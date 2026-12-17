@@ -247,6 +247,33 @@
                              when (and bits acc (not (member acc taken)))
                                collect (list* acc (guest-slot-sym name) bits))))))))
 
+  (defun state-array-element-bits (isa acc)
+    "the bits of an element of ISA's state slot whose accessor is ACC, an array its initform makes with an
+     integer :element-type ((make-array 32 :element-type '(unsigned-byte 32)): the MIPS DR); nil else"
+    (let* ((info (find-isa isa)) (st (and info (core::isa-state info))))
+      (when st
+        (dolist (s #+ctil (get st '%struct-slots)
+                   #-ctil (mapcar (lambda (d) (list (clos:slot-definition-name d) (clos:slot-definition-initform d)))
+                                  (clos:class-slots (find-class st))))
+                   nil)
+          (let ((a (find-symbol (concatenate 'string (symbol-name st) "-" (symbol-name (first s))) (symbol-package st)))
+                (init (second s)))
+            (when (eq a acc)
+              (return
+                (and (consp init) (eq (car init) 'make-array)
+                     (let ((et (getf (cddr init) :element-type)))
+                       (and (consp et) (eq (car et) 'quote) (core::int-type-bits (second et))))))))))))
+
+  (defun state-read-width (isa x)
+    "the bits of X, a read of ISA's state the description keeps outside DEFREGS, by its declaration: (ACC
+     CPU) of an integer slot (STATE-FIELDS: the MIPS LLBIT, 8; IC, 32), or (aref (ACC CPU) i) of an array slot
+     (STATE-ARRAY-ELEMENT-BITS); nil for anything else"
+    (cond ((and (consp x) (symbolp (car x)) (= (length x) 2) (symbolp (second x)))
+           (cddr (assoc (car x) (state-fields isa))))
+          ((and (consp x) (eq (car x) 'aref) (= (length x) 3) (consp (second x)) (= (length (second x)) 2)
+                (symbolp (car (second x))) (symbolp (second (second x))))
+           (state-array-element-bits isa (car (second x))))))
+
   (defun guest-pc-width (isa)
     "width in bits of ISA's guest PC from DEFCONTROL (:addr-width), or nil when undeclared"
     (let ((ctrl (find-control isa nil)))
