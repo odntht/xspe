@@ -479,13 +479,13 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
                 -DVALIDATE=ON -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
         set_tests_properties(present_gxcopy PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     endif()
-    # a PICA200 triangle through the pair PICA -> Vulkan, written back to guest memory in 8x8 tiles
-    # (picagpu.lisp); in a build with the PICA (src/isel/picavk.lisp)
-    if(XSPE_ISEL_PICAVK)
+    # a PICA200 triangle through the presenter (src/present/pica.lisp), written back to guest memory in 8x8 tiles
+    # (picagpu.lisp); in a build with the PICA
+    if(XSPE_PICA AND XSPE_PRESENT_PICA)
         add_test(NAME present_picagpu
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_picagpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_PICAVK};${present_t}/picagpu.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_PRESENT_PICA};${present_t}/picagpu.lisp"
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_picagpu.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/picagpu
                 # the float-to-UNORM conversions: the vertex colours interpolated, the lit colour; the texture's
                 # texels come through exact
@@ -495,7 +495,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         add_test(NAME present_picadep
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_picadep.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_PICAVK};${present_t}/picadep.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_PRESENT_PICA};${present_t}/picadep.lisp"
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_picadep.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/picadep
                 -DVALIDATE=ON -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
         set_tests_properties(present_picadep PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
@@ -503,7 +503,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         add_test(NAME present_picaproc
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_picaproc.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_PICAVK};${present_t}/picaproc.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_PRESENT_PICA};${present_t}/picaproc.lisp"
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_picaproc.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/picaproc
                 -DVALIDATE=ON -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
         set_tests_properties(present_picaproc PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
@@ -511,7 +511,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         add_test(NAME present_picacube
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_picacube.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_PICAVK};${present_t}/picacube.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_PRESENT_PICA};${present_t}/picacube.lisp"
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_picacube.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/picacube
                 -DVALIDATE=ON -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
         set_tests_properties(present_picacube PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
@@ -519,7 +519,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         add_test(NAME present_picalit
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_picalit.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_PICAVK};${present_t}/picalit.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PICA};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_PRESENT_PICA};${present_t}/picalit.lisp"
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_picalit.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/picalit
                 -DVALIDATE=ON -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
         set_tests_properties(present_picalit PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)

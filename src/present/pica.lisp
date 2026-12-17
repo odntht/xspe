@@ -1,4 +1,4 @@
-;;;; picavk.lisp - the pair PICA -> Vulkan: the 3DS GPU's triangles through the presenter.
+;;;; pica.lisp - the PICA200 presenter adapter on Vulkan: the 3DS GPU's triangles through the presenter.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The command processor (src/isa/pica) shades the vertices on the CPU and

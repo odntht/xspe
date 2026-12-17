@@ -132,6 +132,8 @@ set(XSPE_PRESENT_D3DKMT_NV
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtframe.lisp)
 set(XSPE_PRESENT_D3DKMT_GRV ${CMAKE_CURRENT_LIST_DIR}/d3dkmtgrv.lisp)
+# PICA200 Vulkan presenter adapter (pica.lisp), loaded when Vulkan presenter + PICA guest are built
+set(XSPE_PRESENT_PICA ${CMAKE_CURRENT_LIST_DIR}/pica.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "i915")
@@ -167,6 +169,9 @@ elseif(XSPE_GPU STREQUAL "d3dkmt_nv")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_D3DKMT_NV})
 else()
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
+    if(XSPE_GPU_HAS_VK AND "pica" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_PICA})
+    endif()
 endif()
 if(NOT XSPE_GPU_HAS_RASTER AND NOT XSPE_GPU MATCHES "^(voodoo|pica)$")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/noraster.lisp)
