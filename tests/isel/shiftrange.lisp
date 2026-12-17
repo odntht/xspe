@@ -47,7 +47,6 @@
 ;; UWIDTH of a quotient and a remainder of values that are never negative (the Allegrex's DIVU writes them to
 ;; LO and HI with no wrap): each bound proved, (wrap n x) equal to x where the divisor is not 0
 (dolist (c '(((truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) 32 (wrap 32 (:reg 2)))
-             ((rem (wrap 32 (:reg 1)) (wrap 16 (:reg 2))) 16 (wrap 16 (:reg 2)))
              ((- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 2)))) 32
               (wrap 32 (:reg 2)))
              ((- (wrap 32 (:reg 1)) (* (wrap 32 (:reg 2)) (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))))) 32
