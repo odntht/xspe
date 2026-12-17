@@ -13,7 +13,10 @@
 ;;;; block calls the interpreter through (REC-STEP), and its run loop. The
 ;;;; emitters come from the isel plans of the host's pair for the model
 ;;;; (src/isel/mipsx86.lisp, mipsi386.lisp: MIPS-REC-VARIANTS and the others,
-;;;; by the host's key and the model); an instruction with none runs in the
+;;;; by the host's key and the model), and from its auto pair's where the
+;;;; build declares one; a model with no hand pair onto the host (the
+;;;; VR4300 on x86-64: MIPS-HAND-PAIR-P) takes the auto pair's alone, its
+;;;; loads and stores the interpreter's; an instruction with none runs in the
 ;;;; interpreter, called from the block (emit.lisp, rec-emit-fallback). The
 ;;;; rest of src/rec is guest-neutral.
 ;;;;
@@ -216,6 +219,11 @@
     "((name variant ...) ...): the auto pair's plans of ISA onto host KEY, nil when the build has none"
     (isel:auto-pair-plans-for isa key))
 
+  (defun mips-hand-pair-p (isa key)
+    "has the model whose ISA is ISA a hand pair onto host KEY (isel's DEFINE-MIPS-REC-HOST)? A model with
+     none (the VR4300 and the RSP on x86-64) takes the auto pair's plans alone"
+    (and (assoc (cons key (isel::mips-model-key isa)) isel::*mips-rec-hosts* :test #'equal) t))
+
   (defun mips-plan-leaves-ok-p (plan)
     "does every leaf of PLAN read a place the block's state names: a GPR, a register of a MIPS file, a
      state slot (MIPS-SLOT-KNOWN-P) or a value of the fields?"
@@ -324,7 +332,9 @@
      as halves: to the
      register, or into flight, (:slot ldv 64))"
     (let ((defs nil) (bits nil) (addrs nil) (values nil) (highs nil) (isa (rec-mips-isa)))
-      (dolist (row (isel:mips-rec-load-variants (rec-mips-isel-host) isa))
+      ;; a model with no hand pair onto the host (MIPS-HAND-PAIR-P): none, its loads the interpreter's
+      (dolist (row (and (mips-hand-pair-p isa (rec-mips-isel-host))
+                        (isel:mips-rec-load-variants (rec-mips-isel-host) isa)))
         (destructuring-bind (name n avs vvs) row
           (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
@@ -362,7 +372,9 @@
      REC-MEM-WRITE tests), REC-STORE-VALUE (the value plans, into (:keep 1)) and REC-STORE-HIGH (a 128-bit
      store's high 64 bits, a register of a file the plans do not hold: its offset in the state, 0 none)"
     (let ((defs nil) (bits nil) (addrs nil) (values nil) (highs nil) (isa (rec-mips-isa)))
-      (dolist (row (isel:mips-rec-store-variants (rec-mips-isel-host) isa))
+      ;; a model with no hand pair onto the host (MIPS-HAND-PAIR-P): none, its stores the interpreter's
+      (dolist (row (and (mips-hand-pair-p isa (rec-mips-isel-host))
+                        (isel:mips-rec-store-variants (rec-mips-isel-host) isa)))
         (destructuring-bind (name n avs vvs) row
           (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
@@ -529,8 +541,8 @@
      PC; cut to MASK where the model's code addresses wrap: the RSP's),
      P-BRANCH-REG (a register jump's GPR, 255 for none),
      P-BRANCH-LINK-REG and P-BRANCH-LINK (a link's register, 255 for none,
-     and its value). HAND nil: the model has no hand pair onto KEY, its
-     conditions the auto pair's alone"
+     and its value). HAND nil: the model has no hand pair onto KEY
+     (MIPS-HAND-PAIR-P), its conditions the auto pair's alone"
     (let* ((variants (and hand (isel:mips-rec-branch-variants key isa))) (decode (mips-decoder isa))
            (auto (mips-auto-rows isa key))
            (pc64 (model-has-all (isa-model isa) '(:pc64)))
@@ -595,6 +607,7 @@
      (MIPS-AUTO-NATIVE-VARIANTS, their trap conditions a (:trap) write of their own, so no TRAPS) where the
      build has an auto pair onto KEY and the CPU's accesses are the machine's (ACCESS :memory), else the hand
      pair's (MIPS-REC-VARIANTS); a load, a store or a branch the block's glue runs is never the auto pair's.
+     A model with no hand pair onto KEY (MIPS-HAND-PAIR-P: the VR4300's on x86-64) has the auto pair's alone.
      ACCESS :plans: the auto pair's alone, with no hand pair, its loads and stores too (their plans read and
      write guest memory themselves: the RSP's DMEM)"
     (when (eq access :plans)
@@ -611,7 +624,8 @@
                           (mips-auto-native-variants r))))
             (when (and vs (some #'variant-fits-p vs))
               (push (list (first r) vs nil) auto)))))
-      (append (remove-if (lambda (x) (assoc (first x) auto)) (isel:mips-rec-variants key isa))
+      (append (and (mips-hand-pair-p isa key)
+                   (remove-if (lambda (x) (assoc (first x) auto)) (isel:mips-rec-variants key isa)))
               (nreverse auto)))))
 
 ;; The emitters of a guest of the model whose ISA is ISA (the build's CPU
@@ -665,7 +679,7 @@
           instruction is not native in a delay slot, whose interpreter's way needs the slot's state"
          (declare (type u32 insn))
          (case (,(mips-decoder isa) insn) (,twoways t) (t nil)))
-       ,@(branch-defs isa prefix key mask (not (eq access :plans)))
+       ,@(branch-defs isa prefix key mask (mips-hand-pair-p isa key))
        ,@(ecase access
            (:memory `(,@(vaddr-defs)
                       ,@(load-defs)

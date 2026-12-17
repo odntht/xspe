@@ -1,227 +1,166 @@
-vr4300 -> x86-64, cost model x86v4
-add [504] when (/= rd 0) unless (= (add-overflow 32 (reg rs) (reg rt)) 1)
-  (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
-addi [504] when (/= rt 0) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1)
-  (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
-addu [504] when (/= rd 0)
-  (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
-addiu [504] when (/= rt 0)
-  (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
-sub [504] when (/= rd 0) unless (/= (- (sext 32 (reg rs)) (sext 32 (reg rt))) (sext 32 (- (reg rs) (reg rt))))
-  (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
-subu [504] when (/= rd 0)
-  (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
-and [252] when (/= rd 0)
-  (gpr rd): (%1 and.r/m64.r64 (reg rs) (reg rt))
-or [252] when (/= rd 0)
-  (gpr rd): (%1 or.r/m64.r64 (reg rs) (reg rt))
-xor [252] when (/= rd 0)
-  (gpr rd): (%1 xor.r/m64.r64 (reg rs) (reg rt))
-nor [504] when (/= rd 0)
-  (gpr rd): (%1 or.r/m64.r64 (reg rs) (reg rt)) (%2 not.r/m64 %1)
-andi [252] when (/= rt 0)
-  (gpr rt): (%1 and.r/m64.imm32 (reg rs) imm)
-ori [252] when (/= rt 0)
-  (gpr rt): (%1 or.r/m64.imm32 (reg rs) imm)
-xori [252] when (/= rt 0)
-  (gpr rt): (%1 xor.r/m64.imm32 (reg rs) imm)
-lui [252] when (/= rt 0)
-  (gpr rt):
-sll [504] when (/= rd 0)
-  (gpr rd): (%1 sal.r/m64.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
-srl [504] when (/= rd 0)
-  (gpr rd): (%1 shr.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
-sra [504] when (/= rd 0)
-  (gpr rd): (%1 sar.r/m64.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
-sllv [756] when (/= rd 0)
-  (gpr rd): (%1 and.r/m64.imm8 (reg rs) 31) (%2 shlx.r64a.r/m64.r64b (reg rt) %1) (%3 movsxd.r64.r/m32 %2)
-srlv [504] when (/= rd 0)
-  (gpr rd): (%1 shrx.r32a.r/m32.r32b (reg rt) (reg rs)) (%2 movsxd.r64.r/m32 %1)
-srav [756] when (/= rd 0)
-  (gpr rd): (%1 and.r/m64.imm8 (reg rs) 31) (%2 sarx.r64a.r/m64.r64b (reg rt) %1) (%3 movsxd.r64.r/m32 %2)
-slt [756] when (/= rd 0)
-  (gpr rd): (%1 (cc cmp.r/m64.r64 setl.r/m8) (reg rs) (reg rt))
-sltu [756] when (/= rd 0)
-  (gpr rd): (%1 (cc cmp.r/m64.r64 setb.r/m8) (reg rs) (reg rt))
-slti [756] when (/= rt 0)
-  (gpr rt): (%1 (cc cmp.r/m64.imm32 setl.r/m8) (reg rs) (sext 16 imm))
-sltiu [1008] when (/= rt 0)
-  (gpr rt): (%1 (cc cmp.r/m64.r64 setb.r/m8) (reg rs) (wrap 64 (sext 16 imm)))
-dadd [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (reg rt)) 1)
-  (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
-daddu [252] when (/= rd 0)
-  (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
-daddi [252] when (/= rt 0) unless (= (add-overflow 64 (reg rs) (sext 16 imm)) 1)
-  (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-daddiu [252] when (/= rt 0)
-  (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-dsub [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (wrap 64 (lognot (reg rt))) 1) 1)
-  (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
-dsubu [252] when (/= rd 0)
-  (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
-dsll [502] when (/= rd 0)
-  (gpr rd): (%1 sal.r/m64.imm8 (reg rt) sa)
-dsrl [502] when (/= rd 0)
-  (gpr rd): (%1 shr.r/m64.imm8 (reg rt) sa)
-dsra [502] when (/= rd 0)
-  (gpr rd): (%1 sar.r/m64.imm8 (reg rt) sa)
-dsll32 [502] when (/= rd 0)
-  (gpr rd): (%1 sal.r/m64.imm8 (reg rt) (+ sa 32))
-dsrl32 [502] when (/= rd 0)
-  (gpr rd): (%1 shr.r/m64.imm8 (reg rt) (+ sa 32))
-dsra32 [502] when (/= rd 0)
-  (gpr rd): (%1 sar.r/m64.imm8 (reg rt) (+ sa 32))
-dsllv [502] when (/= rd 0)
-  (gpr rd): (%1 shlx.r64a.r/m64.r64b (reg rt) (reg rs))
-dsrlv [502] when (/= rd 0)
-  (gpr rd): (%1 shrx.r64a.r/m64.r64b (reg rt) (reg rs))
-dsrav [502] when (/= rd 0)
-  (gpr rd): (%1 sarx.r64a.r/m64.r64b (reg rt) (reg rs))
-vr4300: 39 instructions with one GPR result, 39 covered
-not covered:
-to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu daddu daddiu dsubu dsll dsrl dsra dsll32 dsrl32 dsra32 dsllv dsrlv dsrav
-add: proved
-addi: proved
-addu: proved
-addiu: proved
-sub: proved
-subu: proved
-and: proved
-or: proved
-xor: proved
-nor: proved
-andi: proved
-ori: proved
-xori: proved
-lui: proved
-sll: proved
-srl: proved
-sra: proved
-sllv: proved
-srlv: proved
-srav: proved
-slt: proved
-sltu: proved
-slti: proved
-sltiu: proved
-dadd: proved
-daddu: proved
-daddi: proved
-daddiu: proved
-dsub: proved
-dsubu: proved
-dsll: proved
-dsrl: proved
-dsra: proved
-dsll32: proved
-dsrl32: proved
-dsra32: proved
-dsllv: proved
-dsrlv: proved
-dsrav: proved
-vr4300 -> x86-64: 39 coverings, 39 proved, 0 refuted, 0 unknown, 0 unsupported
-beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-blez: when (<= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bgtz: when (> (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bltz: when (< (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bgez: when (>= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bltzal: when (< (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
-bgezal: when (>= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
-j: always, target (logior (logand (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) 18446744073441116160) (ash isa.mips::target 2))
-jal: always, target (logior (logand (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) 18446744073441116160) (ash isa.mips::target 2)), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
-beql: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bnel: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-blezl: when (<= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bgtzl: when (> (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bltzl: when (< (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bgezl: when (>= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
-bltzall: when (< (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
-bgezall: when (>= (sext 64 (:reg isa.mips::rs)) 0), likely, target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2)))), links ((31 wrap 64 (sext 32 (+ (isa.mips:mips-npc cpu) 4))))
-beq [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 sete.r/m8) (reg rs) (reg rt))
-bne [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 setne.r/m8) (reg rs) (reg rt))
-blez [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setle.r/m8) (reg rs) 0)
-bgtz [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setg.r/m8) (reg rs) 0)
-bltz [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setl.r/m8) (reg rs) 0)
-bgez [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setge.r/m8) (reg rs) 0)
-bltzal [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setl.r/m8) (reg rs) 0)
-bgezal [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setge.r/m8) (reg rs) 0)
-beql [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 sete.r/m8) (reg rs) (reg rt))
-bnel [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.r64 setne.r/m8) (reg rs) (reg rt))
-blezl [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setle.r/m8) (reg rs) 0)
-bgtzl [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setg.r/m8) (reg rs) 0)
-bltzl [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setl.r/m8) (reg rs) 0)
-bgezl [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setge.r/m8) (reg rs) 0)
-bltzall [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setl.r/m8) (reg rs) 0)
-bgezall [756]
-  (slot nnpc 32): (%1 (cc cmp.r/m64.imm8 setge.r/m8) (reg rs) 0)
-not covered:
-beq: proved
-bne: proved
-blez: proved
-bgtz: proved
-bltz: proved
-bgez: proved
-bltzal: proved
-bgezal: proved
-beql: proved
-bnel: proved
-blezl: proved
-bgtzl: proved
-bltzl: proved
-bgezl: proved
-bltzall: proved
-bgezall: proved
-vr4300 -> x86-64, branch conditions: 16 coverings, 16 proved, 0 refuted, 0 unknown, 0 unsupported
-lb (8 bits)
-  (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movsx.r64.r/m8 (reg 1024))
-lbu (8 bits)
-  (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movzx.r32.r/m8 (reg 1024))
-lh (16 bits)
-  (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movsx.r64.r/m16 (reg 1024))
-lhu (16 bits)
-  (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movzx.r32.r/m16 (reg 1024))
-lw (32 bits)
-  (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 movsxd.r64.r/m32 (reg 1024))
-ld (64 bits)
-  (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt):
-lwu (32 bits)
-  (keep 0): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-  (gpr rt): (%1 mov.r/m32.r32 (reg 1024))
-lb address: proved
-lb value: proved
-lbu address: proved
-lbu value: proved
-lh address: proved
-lh value: proved
-lhu address: proved
-lhu value: proved
-lw address: proved
-lw value: proved
-ld address: proved
-ld value: proved
-lwu address: proved
-lwu value: proved
-vr4300 -> x86-64, loads: 14 coverings, 14 proved, 0 refuted, 0 unknown, 0 unsupported
+vr4300 -> x86-64: 89 of 237 instructions with a proved plan (130 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 148 refused
+  52 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS::MIPS-FP-RAISE): round.w.s round.w.d round.l.s round.l.d trunc.w.s trunc.w.d trunc.l.s trunc.l.d ceil.w.s ceil.w.d ceil.l.s ceil.l.d floor.w.s floor.w.d floor.l.s floor.l.d cvt.w.s cvt.w.d cvt.l.s cvt.l.d c.f.s c.f.d c.un.s c.un.d c.eq.s c.eq.d c.ueq.s c.ueq.d c.olt.s c.olt.d c.ult.s c.ult.d c.ole.s c.ole.d c.ule.s c.ule.d c.sf.s c.sf.d c.ngle.s c.ngle.d c.seq.s c.seq.d c.ngl.s c.ngl.d c.lt.s c.lt.d c.nge.s c.nge.d c.le.s c.le.d c.ngt.s c.ngt.d
+  16 no covering: the host's tiles cover none of its cases: jr jalr mult mfc2 cfc2 dmfc2 mov.s mov.d bc1f bc1t bc1fl bc1tl mfc1 dmfc1 cfc1 ctc1
+  13 no case: a write it cannot take: (:EFFECT RAISE): syscall break bc2f bc2t bc2fl bc2tl c2 c2rsv lwc2 swc2 ldc2 sdc2 rfe
+  9 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS::FP-FINISH-D): add.d sub.d mul.d div.d sqrt.d abs.d neg.d cvt.d.s cvt.d.l
+  9 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS::FP-FINISH-S): add.s sub.s mul.s div.s sqrt.s abs.s neg.s cvt.s.d cvt.s.l
+  8 no case: a value symexec cannot follow: (:EFFECT MEM-WRITE): sb sh sw swl swr sd sdl sdr
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::VR4300-FP-UNIMPLEMENTED): dcfc1 dctc1 c1 c1x
+  3 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-COP2L CPU)): mtc2 ctc2 dmtc2
+  3 a sample disagrees (4 of 8 hold): lh lwl lwu
+  3 not proved: unknown: divu ddiv ddivu
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-TLB-WRITE): tlbwi tlbwr
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-COP0-WRITE): mtc0 dmtc0
+  2 no case: a call whose form is not its declaration's: sc scd
+  2 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-LLBIT CPU)): ll lld
+  2 a sample disagrees (7 of 8 hold): ldl ldr
+  2 a sample disagrees (3 of 8 hold): lbu lhu
+  2 a sample disagrees (5 of 8 hold): lb lwr
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-READ64): sdc1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-READ32): swc1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE64): ldc1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE32): lwc1
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE64): dmtc1
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE32): mtc1
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::FP-FINISH-D): cvt.d.w
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::FP-FINISH-S): cvt.s.w
+  1 no case: a branch target that reads a register under a condition: eret
+  1 no case: a value symexec cannot follow: :UNSUPPORTED: tlbp
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-TLBW): tlbr
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-GAP): div
+  1 a sample disagrees (2 of 8 hold): ld
+  1 a sample disagrees (6 of 8 hold): lw
+x86 tiles: 3111 (cost model x86v4)
+cache [0]
+add [2016] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M32.R32) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) (:GPR ISA.MIPS::RD): (%3 ISA.X86::ADD.R/M32.R32 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%4 ISA.X86::MOVSXD.R64.R/M32 %3) when (/= ISA.MIPS::RD 0)
+add [1512] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M32.R32) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) when (= ISA.MIPS::RD 0)
+addi [2016] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M32.IMM32) (:REG ISA.MIPS::RS) (WRAP 32 (SEXT 16 ISA.MIPS::IMM))) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) (:GPR ISA.MIPS::RT): (%3 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.MIPS::RS) (WRAP 32 (SEXT 16 ISA.MIPS::IMM))) (%4 ISA.X86::MOVSXD.R64.R/M32 %3) when (/= ISA.MIPS::RT 0)
+addi [1512] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M32.IMM32) (:REG ISA.MIPS::RS) (WRAP 32 (SEXT 16 ISA.MIPS::IMM))) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) when (= ISA.MIPS::RT 0)
+addu [504] (:GPR ISA.MIPS::RD): (%1 ISA.X86::ADD.R/M32.R32 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 ISA.X86::MOVSXD.R64.R/M32 %1) when (/= ISA.MIPS::RD 0)
+addu [0] when (= ISA.MIPS::RD 0)
+addiu [504] (:GPR ISA.MIPS::RT): (%1 ISA.X86::ADD.R/M32.IMM32 (:REG ISA.MIPS::RS) (WRAP 32 (SEXT 16 ISA.MIPS::IMM))) (%2 ISA.X86::MOVSXD.R64.R/M32 %1) when (/= ISA.MIPS::RT 0)
+addiu [0] when (= ISA.MIPS::RT 0)
+sub [2016] (:TRAP): (%1 (:OFOUT1 ISA.X86::SUB.R/M32.R32) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) (:GPR ISA.MIPS::RD): (%3 ISA.X86::SUB.R/M32.R32 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%4 ISA.X86::MOVSXD.R64.R/M32 %3) when (/= ISA.MIPS::RD 0)
+sub [1512] (:TRAP): (%1 (:OFOUT1 ISA.X86::SUB.R/M32.R32) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) when (= ISA.MIPS::RD 0)
+subu [504] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SUB.R/M32.R32 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 ISA.X86::MOVSXD.R64.R/M32 %1) when (/= ISA.MIPS::RD 0)
+subu [0] when (= ISA.MIPS::RD 0)
+and [252] (:GPR ISA.MIPS::RD): (%1 ISA.X86::AND.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+and [0] when (= ISA.MIPS::RD 0)
+or [252] (:GPR ISA.MIPS::RD): (%1 ISA.X86::OR.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+or [0] when (= ISA.MIPS::RD 0)
+xor [252] (:GPR ISA.MIPS::RD): (%1 ISA.X86::XOR.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+xor [0] when (= ISA.MIPS::RD 0)
+nor [504] (:GPR ISA.MIPS::RD): (%1 ISA.X86::OR.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 ISA.X86::NOT.R/M64 %1) when (/= ISA.MIPS::RD 0)
+nor [0] when (= ISA.MIPS::RD 0)
+andi [252] (:GPR ISA.MIPS::RT): (%1 ISA.X86::AND.R/M64.IMM32 (:REG ISA.MIPS::RS) ISA.MIPS::IMM) when (/= ISA.MIPS::RT 0)
+andi [0] when (= ISA.MIPS::RT 0)
+ori [252] (:GPR ISA.MIPS::RT): (%1 ISA.X86::OR.R/M64.IMM32 (:REG ISA.MIPS::RS) ISA.MIPS::IMM) when (/= ISA.MIPS::RT 0)
+ori [0] when (= ISA.MIPS::RT 0)
+xori [252] (:GPR ISA.MIPS::RT): (%1 ISA.X86::XOR.R/M64.IMM32 (:REG ISA.MIPS::RS) ISA.MIPS::IMM) when (/= ISA.MIPS::RT 0)
+xori [0] when (= ISA.MIPS::RT 0)
+lui [252] (:GPR ISA.MIPS::RT): (:LEAF (WRAP 64 (SEXT 32 (ASH ISA.MIPS::IMM 16)))) when (/= ISA.MIPS::RT 0)
+lui [0] when (= ISA.MIPS::RT 0)
+sll [756] (:GPR ISA.MIPS::RD): (%1 ISA.X86::MOV.R/M32.R32 (:REG ISA.MIPS::RT)) (%2 ISA.X86::SAL.R/M64.IMM8 %1 ISA.MIPS::SA) (%3 ISA.X86::MOVSXD.R64.R/M32 %2) when (/= ISA.MIPS::RD 0)
+sll [0] when (= ISA.MIPS::RD 0)
+srl [504] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SHR.R/M32.IMM8 (:REG ISA.MIPS::RT) ISA.MIPS::SA) (%2 ISA.X86::MOVSXD.R64.R/M32 %1) when (/= ISA.MIPS::RD 0)
+srl [0] when (= ISA.MIPS::RD 0)
+sra [504] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SAR.R/M64.IMM8 (:REG ISA.MIPS::RT) ISA.MIPS::SA) (%2 ISA.X86::MOVSXD.R64.R/M32 %1) when (/= ISA.MIPS::RD 0)
+sra [0] when (= ISA.MIPS::RD 0)
+sllv [1007] (:GPR ISA.MIPS::RD): (%1 ISA.X86::MOV.R/M32.R32 (:REG ISA.MIPS::RT)) (%2 ISA.X86::AND.R/M32.IMM8 (:REG ISA.MIPS::RS) 31) (%3 ISA.X86::SHLX.R64A.R/M64.R64B %1 %2) (%4 ISA.X86::MOVSXD.R64.R/M32 %3) when (/= ISA.MIPS::RD 0)
+sllv [0] when (= ISA.MIPS::RD 0)
+srlv [504] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SHRX.R32A.R/M32.R32B (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS)) (%2 ISA.X86::MOVSXD.R64.R/M32 %1) when (/= ISA.MIPS::RD 0)
+srlv [0] when (= ISA.MIPS::RD 0)
+srav [756] (:GPR ISA.MIPS::RD): (%1 ISA.X86::AND.R/M32.IMM8 (:REG ISA.MIPS::RS) 31) (%2 ISA.X86::SARX.R64A.R/M64.R64B (:REG ISA.MIPS::RT) %1) (%3 ISA.X86::MOVSXD.R64.R/M32 %2) when (/= ISA.MIPS::RD 0)
+srav [0] when (= ISA.MIPS::RD 0)
+slt [756] (:GPR ISA.MIPS::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+slt [0] when (= ISA.MIPS::RD 0)
+sltu [756] (:GPR ISA.MIPS::RD): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETB.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+sltu [0] when (= ISA.MIPS::RD 0)
+slti [756] (:GPR ISA.MIPS::RT): (%1 (:CC ISA.X86::CMP.R/M64.IMM32 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) (SEXT 16 ISA.MIPS::IMM)) when (/= ISA.MIPS::RT 0)
+slti [0] when (= ISA.MIPS::RT 0)
+sltiu [1008] (:GPR ISA.MIPS::RT): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETB.R/M8) (:REG ISA.MIPS::RS) (WRAP 64 (SEXT 16 ISA.MIPS::IMM))) when (/= ISA.MIPS::RT 0)
+sltiu [0] when (= ISA.MIPS::RT 0)
+multu [2016] (:SLOT LO 64): (%1 ISA.X86::MOV.R/M32.R32 (:REG ISA.MIPS::RS)) (%2 ISA.X86::MOV.R/M32.R32 (:REG ISA.MIPS::RT)) (%3 ISA.X86::IMUL.R32.R/M32 %1 %2) (%4 ISA.X86::MOVSXD.R64.R/M32 %3) (:SLOT HI 64): (%5 ISA.X86::IMUL.R64.R/M64 %1 %2) (%6 ISA.X86::SAR.R/M64.IMM8 %5 32)
+mfhi [252] (:GPR ISA.MIPS::RD): (:LEAF (:SLOT HI)) when (/= ISA.MIPS::RD 0)
+mfhi [0] when (= ISA.MIPS::RD 0)
+mflo [252] (:GPR ISA.MIPS::RD): (:LEAF (:SLOT LO)) when (/= ISA.MIPS::RD 0)
+mflo [0] when (= ISA.MIPS::RD 0)
+mthi [0] (:SLOT HI 64): (:LEAF (:REG ISA.MIPS::RS))
+mtlo [0] (:SLOT LO 64): (:LEAF (:REG ISA.MIPS::RS))
+beq [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+bne [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETNE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+blez [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETLE.R/M8) (:REG ISA.MIPS::RS) 0)
+bgtz [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETG.R/M8) (:REG ISA.MIPS::RS) 0)
+bltz [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) 0)
+bgez [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETGE.R/M8) (:REG ISA.MIPS::RS) 0)
+bltzal [1008] (:GPR 31): (:LEAF (WRAP 64 (SEXT 32 (+ (WRAP 32 (+ PC 4)) 4)))) (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) 0)
+bgezal [1008] (:GPR 31): (:LEAF (WRAP 64 (SEXT 32 (+ (WRAP 32 (+ PC 4)) 4)))) (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 NIL): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETGE.R/M8) (:REG ISA.MIPS::RS) 0)
+j [252] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (LOGIOR (LOGAND (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) 18446744073441116160) (ASH ISA.MIPS::TARGET 2)))) 1 NIL): (:LEAF 1)
+jal [504] (:GPR 31): (:LEAF (WRAP 64 (SEXT 32 (+ (WRAP 32 (+ PC 4)) 4)))) (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (LOGIOR (LOGAND (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) 18446744073441116160) (ASH ISA.MIPS::TARGET 2)))) 1 NIL): (:LEAF 1)
+dadd [1764] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M64.R64) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) (:GPR ISA.MIPS::RD): (%3 ISA.X86::ADD.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+dadd [1512] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M64.R64) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) when (= ISA.MIPS::RD 0)
+daddu [252] (:GPR ISA.MIPS::RD): (%1 ISA.X86::ADD.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+daddu [0] when (= ISA.MIPS::RD 0)
+daddi [1764] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M64.IMM32) (:REG ISA.MIPS::RS) (SEXT 16 ISA.MIPS::IMM)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) (:GPR ISA.MIPS::RT): (%3 ISA.X86::ADD.R/M64.IMM32 (:REG ISA.MIPS::RS) (SEXT 16 ISA.MIPS::IMM)) when (/= ISA.MIPS::RT 0)
+daddi [1512] (:TRAP): (%1 (:OFOUT1 ISA.X86::ADD.R/M64.IMM32) (:REG ISA.MIPS::RS) (SEXT 16 ISA.MIPS::IMM)) (%2 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %1 1) when (= ISA.MIPS::RT 0)
+daddiu [252] (:GPR ISA.MIPS::RT): (%1 ISA.X86::ADD.R/M64.IMM32 (:REG ISA.MIPS::RS) (SEXT 16 ISA.MIPS::IMM)) when (/= ISA.MIPS::RT 0)
+daddiu [0] when (= ISA.MIPS::RT 0)
+dsub [2268] (:TRAP): (%1 ISA.X86::XOR.R/M64.R64 (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS)) (%2 ISA.X86::SUB.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%3 ISA.X86::XOR.R/M64.R64 (:REG ISA.MIPS::RS) %2) (%4 ISA.X86::AND.R/M64.R64 %1 %3) (%5 ISA.X86::SHR.R/M64.IMM8 %4 63) (%6 ISA.X86::AND.R/M32.IMM8 %5 1) (%7 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %6 1) (:GPR ISA.MIPS::RD): (:LEAF :SHARED) when (/= ISA.MIPS::RD 0)
+dsub [2267] (:TRAP): (%1 ISA.X86::XOR.R/M64.R64 (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS)) (%2 ISA.X86::SUB.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (%3 ISA.X86::XOR.R/M64.R64 (:REG ISA.MIPS::RS) %2) (%4 ISA.X86::AND.R/M64.R64 %1 %3) (%5 ISA.X86::SHR.R/M64.IMM8 %4 63) (%6 ISA.X86::AND.R/M32.IMM8 %5 1) (%7 (:CC ISA.X86::CMP.R/M8.IMM8 ISA.X86::SETE.R/M8) %6 1) when (= ISA.MIPS::RD 0)
+dsubu [252] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SUB.R/M64.R64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) when (/= ISA.MIPS::RD 0)
+dsubu [0] when (= ISA.MIPS::RD 0)
+dsll [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SAL.R/M64.IMM8 (:REG ISA.MIPS::RT) ISA.MIPS::SA) when (/= ISA.MIPS::RD 0)
+dsll [0] when (= ISA.MIPS::RD 0)
+dsrl [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SHR.R/M64.IMM8 (:REG ISA.MIPS::RT) ISA.MIPS::SA) when (/= ISA.MIPS::RD 0)
+dsrl [0] when (= ISA.MIPS::RD 0)
+dsra [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SAR.R/M64.IMM8 (:REG ISA.MIPS::RT) ISA.MIPS::SA) when (/= ISA.MIPS::RD 0)
+dsra [0] when (= ISA.MIPS::RD 0)
+dsll32 [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SAL.R/M64.IMM8 (:REG ISA.MIPS::RT) (+ ISA.MIPS::SA 32)) when (/= ISA.MIPS::RD 0)
+dsll32 [0] when (= ISA.MIPS::RD 0)
+dsrl32 [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SHR.R/M64.IMM8 (:REG ISA.MIPS::RT) (+ ISA.MIPS::SA 32)) when (/= ISA.MIPS::RD 0)
+dsrl32 [0] when (= ISA.MIPS::RD 0)
+dsra32 [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SAR.R/M64.IMM8 (:REG ISA.MIPS::RT) (+ ISA.MIPS::SA 32)) when (/= ISA.MIPS::RD 0)
+dsra32 [0] when (= ISA.MIPS::RD 0)
+dsllv [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SHLX.R64A.R/M64.R64B (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS)) when (/= ISA.MIPS::RD 0)
+dsllv [0] when (= ISA.MIPS::RD 0)
+dsrlv [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SHRX.R64A.R/M64.R64B (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS)) when (/= ISA.MIPS::RD 0)
+dsrlv [0] when (= ISA.MIPS::RD 0)
+dsrav [502] (:GPR ISA.MIPS::RD): (%1 ISA.X86::SARX.R64A.R/M64.R64B (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS)) when (/= ISA.MIPS::RD 0)
+dsrav [0] when (= ISA.MIPS::RD 0)
+beql [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+bnel [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETNE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+blezl [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETLE.R/M8) (:REG ISA.MIPS::RS) 0)
+bgtzl [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETG.R/M8) (:REG ISA.MIPS::RS) 0)
+bltzl [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) 0)
+bgezl [756] (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETGE.R/M8) (:REG ISA.MIPS::RS) 0)
+bltzall [1008] (:GPR 31): (:LEAF (WRAP 64 (SEXT 32 (+ (WRAP 32 (+ PC 4)) 4)))) (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) 0)
+bgezall [1008] (:GPR 31): (:LEAF (WRAP 64 (SEXT 32 (+ (WRAP 32 (+ PC 4)) 4)))) (:BRANCH (WRAP 32 (ISA.MIPS::VR4300-PC-TARGET CPU (WRAP 64 (+ (WRAP 64 (SEXT 32 (WRAP 32 (+ PC 4)))) (SEXT 18 (ASH ISA.MIPS::OFFSET 2)))))) 1 T): (%1 (:CC ISA.X86::CMP.R/M64.IMM8 ISA.X86::SETGE.R/M8) (:REG ISA.MIPS::RS) 0)
+teq [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+tne [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETNE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+tge [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETGE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+tgeu [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETAE.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+tlt [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+tltu [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETB.R/M8) (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT))
+teqi [1008] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETE.R/M8) (:REG ISA.MIPS::RS) (WRAP 64 (SEXT 16 ISA.MIPS::IMM)))
+tnei [1008] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETNE.R/M8) (:REG ISA.MIPS::RS) (WRAP 64 (SEXT 16 ISA.MIPS::IMM)))
+tgei [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.IMM32 ISA.X86::SETGE.R/M8) (:REG ISA.MIPS::RS) (SEXT 16 ISA.MIPS::IMM))
+tgeiu [1008] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETAE.R/M8) (:REG ISA.MIPS::RS) (WRAP 64 (SEXT 16 ISA.MIPS::IMM)))
+tlti [756] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.IMM32 ISA.X86::SETL.R/M8) (:REG ISA.MIPS::RS) (SEXT 16 ISA.MIPS::IMM))
+tltiu [1008] (:TRAP): (%1 (:CC ISA.X86::CMP.R/M64.R64 ISA.X86::SETB.R/M8) (:REG ISA.MIPS::RS) (WRAP 64 (SEXT 16 ISA.MIPS::IMM)))
+sync [0]
+sync.p [0]
+dmult [2014] (:SLOT LO 64): (%1 ISA.X86::IMUL.R64.R/M64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (:SLOT HI 64): (%2 (:OUT ISA.X86::IMUL.R/M64 ISA.X86::RDX) (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS))
+dmultu [2014] (:SLOT LO 64): (%1 ISA.X86::IMUL.R64.R/M64 (:REG ISA.MIPS::RS) (:REG ISA.MIPS::RT)) (:SLOT HI 64): (%2 (:OUT ISA.X86::MUL.R/M64 ISA.X86::RDX) (:REG ISA.MIPS::RT) (:REG ISA.MIPS::RS))
+mfc0 [0] when (= ISA.MIPS::RT 0)
+dmfc0 [0] when (= ISA.MIPS::RT 0)
+cfc0 [0]
+ctc0 [0]
+bc0f [0]
+bc0t [0]
+bc0fl [0]
+bc0tl [0]
+wait [0]
+c0 [0]
+mips: 89 instructions, 89 with native code
+not native:
 [exit 0]

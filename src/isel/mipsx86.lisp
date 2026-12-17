@@ -1,10 +1,10 @@
-;;;; mipsx86.lisp - the VR4300, the R5900, the R3000A and the Allegrex on x86-64: their coverings, proved; the RSP's auto pair.
+;;;; mipsx86.lisp - the R5900, the R3000A and the Allegrex on x86-64: their coverings, proved; the VR4300's and the RSP's auto pairs.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The pairs of four models of src/isa/mips with the x86-64 host (x86.lisp):
-;;;; the VR4300 (an N64 build's), the R5900 (a PS2 build's), the R3000A (a PS1
-;;;; build's) and the Allegrex (a PSP build's); the RSP (an N64 build's other
-;;;; MIPS) is an auto pair (below). For each
+;;;; The pairs of three models of src/isa/mips with the x86-64 host (x86.lisp):
+;;;; the R5900 (a PS2 build's), the R3000A (a PS1 build's) and the Allegrex (a
+;;;; PSP build's); the VR4300 (an N64 build's CPU) and the RSP (its other
+;;;; MIPS) are auto pairs (below). For each
 ;;;; instruction with one GPR result, each conditional branch a block holds
 ;;;; and each load it runs from the machine's memory (guest-mips.lisp), the
 ;;;; guest side gives the value it writes, the generic matcher covers it
@@ -15,21 +15,18 @@
 ;;;; listings are the ones the IA-32 pair shares (guest-mips.lisp); this file
 ;;;; gives each model's terms on the host.
 ;;;;
-;;;; The VR4300's terms. A guest GPR is 64 bits, as a host register is: (:reg
-;;;; f) is a 64-bit leaf and a result is written whole, (wrap 64 v). A 32-bit
-;;;; operation's (wrap 64 (sext 32 x)) is the cover's to find (a 32-bit form
-;;;; and a sign extension), as every other form: this file states only the
-;;;; guest's value. On IA-32 the same guest is two halves of 32 bits
-;;;; (mipsi386.lisp).
+;;;; The R5900's terms. A GPR's low 64 bits are a host register (below):
+;;;; (:reg f) is a 64-bit leaf and a result is written whole, (wrap 64 v). A
+;;;; 32-bit operation's (wrap 64 (sext 32 x)) is the cover's to find (a
+;;;; 32-bit form and a sign extension), as every other form: this file states
+;;;; only the guest's value.
 ;;;;
 ;;;;  - a conditional branch: its condition (b2i C) into nnpc, the 32-bit slot
 ;;;;    where a block keeps it (src/rec/mips.lisp);
-;;;;  - a load from RDRAM: the address VA, 64 bits, which the block tests
-;;;;    itself (a sign-extended 32-bit KSEG0 or KSEG1 address, aligned, in
-;;;;    RDRAM), and the value V, the loaded bits as the register (:reg +LOADED-REG+).
+;;;;  - a load: the address VA, 64 bits, which the block tests itself, and
+;;;;    the value V, the loaded bits as the register (:reg +LOADED-REG+).
 ;;;;
-;;;; The R5900's terms are the VR4300's: its GPRs are 128 bits, a GPR's
-;;;; low 64 bits a host register and its high 64 (the state's gprhi) a
+;;;; Its GPRs are 128 bits: a GPR's high 64 (the state's gprhi) are a
 ;;;; register of a file, (:rf gprhi f), which the block reads from and
 ;;;; writes to the state. A multimedia instruction writes both halves
 ;;;; (guest-mips.lisp, MIPS-GUEST-WIDE): one write of the whole register of
@@ -54,7 +51,7 @@
 ;;;; result is the guest's 32-bit value, (wrap 64 (wrap 32 v)), as every
 ;;;; 32-bit form writes it.
 ;;;;
-;;;;  - a conditional branch: (b2i C) into nnpc, as the VR4300's;
+;;;;  - a conditional branch: (b2i C) into nnpc, as the R5900's;
 ;;;;  - a load: the address VA, 32 bits (the block tests it: RAM, aligned),
 ;;;;    and the value V in flight, into the slot mips-ldv as the R3000A's load
 ;;;;    writes it (its load delay: the block lands it after the next
@@ -64,6 +61,14 @@
 ;;;; The Allegrex's terms are the R3000A's: its registers are 32 bits too
 ;;;; (:xlen 32, zero-extended in the state), but it has no load delay, so a
 ;;;; load's value goes to its register as an ALU result does.
+;;;;
+;;;; The VR4300 (the N64's CPU, model vr4300) is the auto pair "vr4300x86"
+;;;; (DEFINE-AUTO-PAIR, autopair.lisp): no terms of its own here. A GPR is 64
+;;;; bits, as a host register is (src/rec/mipsx86m.lisp); its one-result
+;;;; instructions and its branch conditions are the auto pair's plans, and
+;;;; its loads and stores run in the interpreter, called from the block (the
+;;;; recompiler's glue, src/rec/mips.lisp, has no hand pair to take them
+;;;; from). On IA-32 the same guest is two halves of 32 bits (mipsi386.lisp).
 ;;;;
 ;;;; The RSP (the N64's other MIPS, model rsp: src/isa/mips/rsp.lisp) is
 ;;;; the auto pair "rspx86" (DEFINE-AUTO-PAIR, autopair.lisp): no terms of
@@ -78,19 +83,12 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; a model with 64-bit registers (the VR4300, the R5900) in the terms above
+  ;; a model with 64-bit registers (the R5900) in the terms above
   (defun mips-x86-64-value (insn dest e) (list (cons (list :gpr dest) (mips-normal `(wrap 64 ,e) insn 64))))
   (defun mips-x86-64-cond (insn c) (mips-normal `(b2i ,c) insn 64))
   (defun mips-x86-64-address (insn va base)
     (declare (ignore base))
     (list (cons '(:keep 0) (mips-normal `(wrap 64 ,va) insn 64))))
-
-  (define-mips-rec-host :x86 :vr4300
-    :title (lambda () "x86-64")
-    :bits 64
-    :value #'mips-x86-64-value
-    :cond #'mips-x86-64-cond
-    :address #'mips-x86-64-address)
 
   (define-mips-rec-host :x86 :r5900
     :title (lambda () "x86-64")
@@ -144,6 +142,7 @@
     :address #'mips-x86-32-address
     :view #'mips-x86-32-view))
 
-;; the RSP's plans with no list (autopair.lisp): every instruction searched, sampled and proved, its loads
-;; and stores of DMEM as the description gives them (above)
+;; the VR4300's and the RSP's plans with no list (autopair.lisp): every instruction searched, sampled and
+;; proved; the RSP's loads and stores of DMEM as the description gives them (above)
+(define-auto-pair "vr4300x86" :guest isa.mips::vr4300 :host :x86 :var *vr4300x86-auto*)
 (define-auto-pair "rspx86" :guest isa.mips::rsp :host :x86 :var *rspx86-auto*)

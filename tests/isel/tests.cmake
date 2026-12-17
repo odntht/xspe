@@ -573,10 +573,12 @@ i386_files(isel_vr_mmx i586 ${PROJECT_SOURCE_DIR}/tests/isa/x86/ia32/featmmx.lis
 xspe_eval_test(isel_vr4300mmx ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_vr} ${isel_vr_mmx}
     ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost/p5.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386} ${CMAKE_CURRENT_LIST_DIR}/vr4300mmx.lisp)
-# VR4300 -> x86-64 (the tests' znver4 and every feature), an HLE build's: a guest register a host register
-# (mipsx86.lisp); the branches' conditions and the loads from RDRAM a block holds; every plan proved
+# VR4300 -> x86-64 (the tests' znver4 and every feature), an HLE build's, the auto pair (mipsx86.lisp's
+# "vr4300x86": a guest register a host register): every instruction searched, sampled and proved
 xspe_eval_test(isel_vr4300x86 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_vr} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/vr4300x86.lisp)
+set_tests_properties(isel_vr4300x86 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_vr4300x86 OPTS --workers ${XSPE_CTIL_WORKERS})
 # R3000A -> x86-64 (the tests' znver4 and every feature), a PS1 build's: its loads through a machine's bus
 # (src/isa/mips/bus.lisp's flat one), a guest register a host register's low half (mipsx86.lisp); the branches'
 # conditions and the loads a block holds, their values in flight; every plan proved, each load's address error

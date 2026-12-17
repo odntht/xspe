@@ -1100,26 +1100,28 @@ instruction to step, no delay slot, no exception or interrupt to take; the
 loop runs a self-loop at once and never fills a cell with one. A host's own part is its register map
 and the `rec-host-case`s there: a register's offset, a branch's link (one
 register or two halves), and n64.lisp's load from RDRAM (its address test
-and doubleword read). The two isel pairs share their searches, proofs and
-listings (`src/isel/guest-mips.lisp`, `define-mips-rec-host`, by host and
-model); each pair gives only how its host holds a guest register: whole
-(`mipsx86.lisp`) or as halves (`mipsi386.lisp`).
+and doubleword read). On IA-32 the plans are the hand pair's
+(`src/isel/mipsi386.lisp`, `define-mips-rec-host`: a guest register as
+halves) and its auto pair's; on x86-64 they are the auto pair's alone,
+`(define-auto-pair "vr4300x86" ...)` in `src/isel/mipsx86.lisp`: every
+instruction searched, sampled and proved, no list. The glue reads which
+from the pairs the build declares (`mips-hand-pair-p`).
 
 | Part | Where |
 |---|---|
-| the pair: a guest register is a host register, 64 bits; the cover finds a 32-bit operation's form and its `MOVSXD`, a condition's `SETcc` | `src/isel/mipsx86.lisp` |
+| the pair: the auto pair of the model `vr4300`, a guest register a host register, 64 bits; the cover finds a 32-bit operation's form and its `MOVSXD`, a condition's `SETcc`; every plan proved against the description | `src/isel/mipsx86.lisp` |
 | r9 guest memory (RDRAM at its physical address), r10 the state, r11-r15 the hot registers, the scratch and the XMM registers as the PowerPC's | `src/rec/mipsx86m.lisp` |
-| loads from RDRAM: the address is a plan (64 bits); the block tests that it is a sign-extended 32-bit KSEG0 or KSEG1 address in RDRAM, aligned, reads `[membase + offset]` and `BSWAP`s; any other access through the interpreter | `rec-emit-load` |
+| loads from RDRAM (IA-32): the address is a plan (64 bits); the block tests that it is a sign-extended 32-bit KSEG0 or KSEG1 address in RDRAM, aligned, reads `[membase + offset]` and `BSWAP`s; any other access through the interpreter. On x86-64 the auto pair plans no load yet, and the loads and stores run in the interpreter | `rec-emit-load` |
 | libultra's functions found by their code (`:via :match`, src/sys/n64/libultra.lisp: one tree over every pattern, run over the megabyte at the entry point when the CPU first reaches it): a `:thunk` site is the run loop's (`ultra-step` calls the HLE and returns to ra; blocks stop there), an `:inline` one (or `:any`) is a block of one word, `+ultra-word+`, which ends the block and whose interpreter call is the HLE (blocks link into it as into any other); a site is checked against its pattern before each use | `rec-fetch`, `rec-step`, `rec-ends-block-p`, `cpu-steps` |
 
-**Coverage** (`isel_vr4300x86`, every plan proved by SAT): 35 of 39
-instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SRL SRLV SLT SLTU SLTI SLTIU DADD DADDU DADDI DADDIU
-DSUB DSUBU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 DSLLV DSRLV DSRAV. The
-emitters take the 29 without an overflow trap (no plan tests one yet). Not
-covered: SLL SRA SLLV SRAV. Also proved: the 16 branch conditions and the
-7 loads (LB LBU LH LHU LW LD LWU: the address and the value, 14 plans).
-Stores, COP0, COP1 and the multiplier call the interpreter. On both hosts an
+**Coverage** (`isel_vr4300x86`, every plan proved by SAT): the auto pair
+plans 89 of the 237 instructions, among them the 39 with one GPR result
+the hand pair had (ADD ADDI SUB DADD DADDI DSUB with their overflow test,
+a way through the interpreter when it holds), the 16 branch conditions,
+MULTU DMULT DMULTU, MFHI MFLO MTHI MTLO and the trap instructions. The
+loads (a sample disagrees) and the stores call the interpreter, as do
+COP1 and MULT; the forms the auto pair prices dearer than the hand pair
+did, or does not plan (the 7 loads), are rows of issue #2479. On both hosts an
 instruction whose one result goes to r0 and that cannot trap takes no code
 when symexec with that field 0 finds it writes nothing (the description's r0
 keeps 0): NOP (SLL r0, r0, 0) is native, as are the covered instructions'
@@ -1129,6 +1131,9 @@ frames 73% of the delay slots are native, 20% before.
 **Tests.** `rec_vr4300_x86`: the programs of `rec_vr4300_i486`, drawn from
 this pair's covered instructions, as x86-64 code: 81 of 81 end in the
 interpreter's state.
+
+The run below was measured with the hand pair, before the auto pair
+replaced it.
 
 **A run.** A 3D platform game, 1800 frames, `--deterministic --no-gpu
 --no-audio`, no input (its title and demo), one run of each on a shared
@@ -1371,7 +1376,7 @@ interpreted one instruction for instruction.
 
 | Part | Where |
 |---|---|
-| the pair: the VR4300's terms, a GPR's low 64 bits a host register; the high 64 (`gprhi`) are never held in a host register: a plan reads and writes them in the state, `(:rf gprhi f)` (`rec-file-off`); a native SQ reads them from the state (`rec-store-high`) and a native LQ writes them there (`rec-load-high`, the 128-bit read's high half: `mips-load-info`'s `:high`) | `src/isel/mipsx86.lisp` (`define-mips-rec-host :x86 :r5900`), `src/rec/mipsx86m.lisp` |
+| the pair: a GPR's low 64 bits a host register (`mips-x86-64-value`); the high 64 (`gprhi`) are never held in a host register: a plan reads and writes them in the state, `(:rf gprhi f)` (`rec-file-off`); a native SQ reads them from the state (`rec-store-high`) and a native LQ writes them there (`rec-load-high`, the 128-bit read's high half: `mips-load-info`'s `:high`) | `src/isel/mipsx86.lisp` (`define-mips-rec-host :x86 :r5900`), `src/rec/mipsx86m.lisp` |
 | a multimedia instruction whose result is a whole 128-bit GPR (`mips-guest-wide`: it writes the GPR and gprhi's register of the same field, and reads GPRs and gprhi alone): one write of the 128-bit register of the `:join` view `gprq` (`defregs`: gpr below gprhi; `join-view-write`, `join-view-fold` in `guest.lisp`), its operands that view's registers, `(:rf gprq r)`, as the PPU's VMX registers `(:rf vr r)` are: the tiles cover the lane map as one SSE form (VPADDW, VPMAXSW, VPSRLW ...), and the recompiler reads and writes the view through its parts (`gen-join`; `rec-vjoin-in`: VMOVQ from the GPR, VPINSRQ of gprhi's half; `rec-vjoin-out`: VMOVQ, VPEXTRQ). A proof reads the view as its parts (`join-view-unfold`) | `guest.lisp`, `guest-mips.lisp`, `mipsx86.lisp`, `src/rec/gen.lisp`, `src/rec/vec.lisp` |
 | branches as the VR4300's; a delay slot the interpreter runs gets bd the condition (the step leaves bd jmp: `rec-mips-bd-jmp-if`) | `rec-emit-one` |
 | register jumps (JR, JALR) as the R3000A's (above): a block holds them with their delay slot, the target in nnpc, and its end goes on through its cell when the target is the block the cell names | `mips-reg-jump-info`, `rec-emit-branch` |

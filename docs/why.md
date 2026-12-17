@@ -181,7 +181,7 @@ one measure across pairs):
 | PowerPC (`cell`) to x86-64 | 268 of 377 instructions with native code | `isel_ppu` |
 | SPU to x86-64, a PS3 build | 177 of 194 instructions | `isel_spux86f` |
 | SPU to x86-64, flags kept as an `lle` build keeps them | 162 of 194 | `isel_spux86` |
-| VR4300 to x86-64 | 35 of 39 instructions with one register result | `isel_vr4300x86` |
+| VR4300 to x86-64 (the auto pair) | 89 of 237 instructions | `isel_vr4300x86` |
 | VR4300 to IA-32 | 19 of 28 | `isel_vr4300i386` |
 | R3000A to x86-64 | 23 of 24 | `isel_r3000ax86` |
 | Allegrex to x86-64 | 36 of 39 | `isel_allegrexx86` |
