@@ -11,6 +11,9 @@ refusal of SLLI: (SLLI :REFUSED "no covering: the host's tiles cover none of its
 uwidth of a quotient whose divisor may be 0: NIL
 uwidth (TRUNCATE (WRAP 32 (:REG 1)) (+ 1 (WRAP 16 (:REG 2)))): 32
   proved: :PROVED
+test-ranges of a false (= (wrap 32 b) 0): (((WRAP 32 (:REG 2)) 1))
+test-ranges of a false (= (sext 32 b) 0): NIL
+uwidth of the quotient under the else arm's facts: 32
 uwidth (- (WRAP 32 (:REG 1)) (* (TRUNCATE (WRAP 32 (:REG 1)) (WRAP 32 (:REG 2))) (WRAP 32 (:REG 2)))): 32
 uwidth (- (WRAP 32 (:REG 1)) (* (WRAP 32 (:REG 2)) (TRUNCATE (WRAP 32 (:REG 1)) (WRAP 32 (:REG 2))))): 32
 the remainder's lemma at 8 bits: 131584 of 131584 hold
