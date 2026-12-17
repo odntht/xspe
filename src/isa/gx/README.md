@@ -64,7 +64,7 @@ so a game's exact edges may differ by a pixel.
 
 ## On a GPU host
 
-The gc binary draws GX through the presenter (`src/isel/gxvk.lisp`, bound by
+The gc binary draws GX through the presenter (`src/present/gxvk.lisp`, bound by
 `src/sys/gc/gpuvk.lisp`): the vertices transformed here, on the CPU, the
 triangles batched to Vulkan, the TEV in integers (`src/present/envgx.lisp`),
 the EFB Vulkan images, colour and depth, read back when a copy or the CPU

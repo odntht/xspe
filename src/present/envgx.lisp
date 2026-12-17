@@ -404,7 +404,7 @@
   nil)
 
 ;;; ---- the EFB's copies ----------------------------------------------------------------------------
-;;; A copy GX's host keeps on the GPU (src/isel/gxvk.lisp) is a draw over the copy's texels, one
+;;; A copy GX's host keeps on the GPU (src/present/gxvk.lisp) is a draw over the copy's texels, one
 ;;; fragment each (its texel from FragCoord), with src/isa/gx/copy.lisp's arithmetic in integers:
 ;;; each pixel the copy reads fetched from the EFB's colour image (set 0, binding 0, no filtering;
 ;;; outside the EFB its nearest edge pixel), its alpha 255 unless the pixel format is RGBA6_Z24;

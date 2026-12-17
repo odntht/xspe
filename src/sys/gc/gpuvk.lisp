@@ -1,9 +1,9 @@
 ;;;; gpuvk.lisp - the GameCube's GX drawn through the presenter: GX's host hooks bound to the pair GX -> Vulkan.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Loaded by the binary only (XSPE_MACHINE_MAIN), after src/isel/gxvk.lisp.
+;;;; Loaded by the binary only (XSPE_MACHINE_MAIN), after src/present/gxvk.lisp.
 ;;;; With the presenter open, GX's triangles go to Vulkan and the EFB is the
-;;;; GPU's (src/isel/gxvk.lisp's header: what the CPU's side sees, and when), and
+;;;; GPU's (src/present/gxvk.lisp's header: what the CPU's side sees, and when), and
 ;;;; its copies are drawn and kept there, written back where memory is touched;
 ;;;; with --raster-check N the reference rasterizer draws them too, and every
 ;;;; N-th sync compares. With no presenter (--no-gpu, no device) the

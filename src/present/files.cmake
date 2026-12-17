@@ -37,6 +37,8 @@ set(XSPE_PRESENT_VK
     ${XSPE_CORE_CODEC}
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texdeck.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texdec.lisp)
+# GameCube/Wii GX presenter bridge on Vulkan (when GX + Vulkan are present)
+set(XSPE_PRESENT_GX ${CMAKE_CURRENT_LIST_DIR}/gxvk.lisp)
 set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
@@ -167,6 +169,9 @@ elseif(XSPE_GPU STREQUAL "d3dkmt_nv")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_D3DKMT_NV})
 else()
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
+    if("gx" IN_LIST XSPE_GUESTS AND XSPE_GPU_HAS_VK)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_GX})
+    endif()
 endif()
 if(NOT XSPE_GPU_HAS_RASTER AND NOT XSPE_GPU MATCHES "^(voodoo|pica)$")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/noraster.lisp)

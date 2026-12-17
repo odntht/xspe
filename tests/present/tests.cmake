@@ -459,13 +459,14 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DEXPECTED=${present_t}/gshashlater.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gshashlater -DVALIDATE=ON
             -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
     set_tests_properties(present_gshashlater PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
-    # GX's draws through the pair GX -> Vulkan, each compared with the reference rasterizer's (--raster-check 1:
-    # "raster check copy C: EFB equal") and the pixel the CPU then reads (gxgpu.lisp); in a build with GX
-    if(XSPE_ISEL_GXVK)
+    # GX's draws through the GX presenter bridge (src/present/gxvk.lisp), each compared with the reference
+    # rasterizer's (--raster-check 1: "raster check copy C: EFB equal") and the pixel the CPU then reads
+    # (gxgpu.lisp); in a build with GX
+    if(XSPE_PRESENT_GX)
         add_test(NAME present_gxgpu
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_gxgpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GX};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_GXVK};${present_t}/gxgpu.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GX};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_PRESENT_GX};${present_t}/gxgpu.lisp"
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_gxgpu.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gxgpu
                 -DVALIDATE=ON -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
         set_tests_properties(present_gxgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
@@ -474,7 +475,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
         add_test(NAME present_gxcopy
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_gxcopy.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GX};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_GXVK};${present_t}/gxcopy.lisp"
+                "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_GX};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT};${XSPE_PRESENT_GX};${present_t}/gxcopy.lisp"
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_gxcopy.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gxcopy
                 -DVALIDATE=ON -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
         set_tests_properties(present_gxcopy PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)

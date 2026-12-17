@@ -1,4 +1,4 @@
-;;;; gxcopy.lisp - GX's copies drawn on the GPU and kept there (src/isel/gxvk.lisp), each against the same copy made on the CPU's side.
+;;;; gxcopy.lisp - GX's copies drawn on the GPU and kept there (src/present/gxvk.lisp), each against the same copy made on the CPU's side.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; gxgpu.lisp's stream draws a scene of rectangles, one of a colour per

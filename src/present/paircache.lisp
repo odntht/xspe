@@ -1,7 +1,7 @@
 ;;;; paircache.lisp - what a GPU's pair onto Vulkan keeps between draws: its shader modules, samplers, image views, decoded textures, a dummy image.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The pairs src/isel/picavk.lisp (the 3DS's PICA200) and src/isel/gxvk.lisp
+;;;; The pairs src/isel/picavk.lisp (the 3DS's PICA200) and src/present/gxvk.lisp
 ;;;; (the GameCube's GX) each keep one PAIR-CACHE: shader modules by the key
 ;;;; of the state they were written from (64; the vertex shader, made first,
 ;;;; keeps slot 0 when the cache is full), VkSamplers by the key of a
@@ -300,6 +300,14 @@
           (t (if (= bits 24) v (logior (ash v 8) (ash v -8)))))))
 
 ;;; ---- a draw's textures ----------------------------------------------------------------------------
+
+(defun pair-bind-unit (c u view sampler)
+  "record VIEW and SAMPLER at texture binding U of cache C for the next descriptor write"
+  (declare (type pair-cache c) (type u32 u) (type u64 view sampler))
+  (setf (aref (pc-layouts c) u) (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+        (aref (pc-views c) u) view
+        (aref (pc-samplers c) u) sampler)
+  nil)
 
 (defun pair-bind-textures (c p mask)
   "set 0's descriptors for the draw (after the pipeline) from the bindings in MASK -> 1, or 0 when none

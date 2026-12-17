@@ -1,60 +1,28 @@
-;;;; gxvk.lisp - the pair GX -> Vulkan: the GameCube's triangles through the presenter, the EFB a Vulkan image.
+;;;; gxvk.lisp - GameCube/Wii GX presenter bridge onto Vulkan: triangles, EFB coherence, and GPU-kept copies.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; GX (src/isa/gx) transforms the vertices on the CPU, as its reference
+;;;; GX (src/isa/gx) transforms vertices on the CPU, as its reference
 ;;;; rasterizer does, and hands each triangle to its host (GX-HOST-TRIANGLE,
-;;;; bound here by src/sys/gc/gpuvk.lisp); the registers are derived into the
-;;;; abstract graphics state (ISA.GX:GX-DERIVE). What only GX needs on
-;;;; Vulkan is here. Package GXVK. The binding contract with the shaders is
-;;;; in src/present/envgx.lisp's header (envshade's GX mode, in integers).
+;;;; bound by src/sys/gc/gpuvk.lisp); registers are derived into the abstract
+;;;; graphics state (ISA.GX:GX-DERIVE). Package GXVK. The shader binding
+;;;; contract is in src/present/envgx.lisp's header (envshade's GX mode).
 ;;;;
-;;;;   batch      triangles are kept until a register changes (GX-HOST-FLUSH),
-;;;;              a copy or the CPU reads the EFB, or the batch is full; then
-;;;;              drawn in one draw. A vertex is 44 floats: the clip position
-;;;;              (the reference's screen position over the EFB's 640 x 528,
-;;;;              depth over 2^24 - 1, times w), colour 0 and 1 (each channel
-;;;;              / 255), texture coordinates 0-7 (s t q 0)
-;;;;   targets    the EFB's colour, an RGBA8 image of 640 x 528 (gx-efb-rgba8),
-;;;;              and its depth (gx-efb-z24), the presenter's targets at keys no
-;;;;              guest address has; the viewport the whole EFB, depth 0 to 1
-;;;;   fragments  the TEV in integers (PRESENT-GX-MODULE), one module per
-;;;;              state (PRESENT-GX-KEY), cached
-;;;;   textures   texture maps 0-7 decoded on the CPU (ISA.GX:TEX-TEXEL, every
-;;;;              format, TLUTs) into RGBA8 images, image row r = texture row
-;;;;              r; cached by address, format, size and TLUT, checked by a
-;;;;              hash of their bytes once a frame; the base level only. The
-;;;;              modules, samplers, views and textures are kept in the
-;;;;              presenter's PAIR-CACHE (src/present/paircache.lisp), as the
-;;;;              PICA's pair keeps its own
-;;;;   copies     a copy is drawn on the GPU and kept there (PRESENT-GX-COPY):
-;;;;              a draw over its texels (src/present/envgx.lisp's copy shader)
-;;;;              into two images of its size, the filtered colours and what a
-;;;;              texture of its own format samples (a display copy: the
-;;;;              colours the VI shows), its clear a clear of the EFB's images.
-;;;;              Memory behind it keeps what it held: the pages it covers are
-;;;;              counted (ISA.GX:FL-HOST-PAGES), and any access there that
-;;;;              overlaps it, the CPU's, a DMA's, GX's own reads, has it
-;;;;              written back first (PRESENT-GX-WRITE-BACK: the filtered
-;;;;              colours read back and stored as src/isa/gx/copy.lisp stores
-;;;;              them) and forgotten. A texture of the copy's format, size and
-;;;;              address samples its image; a VI whose picture is the display
-;;;;              copy's lines shows its image (PRESENT-GX-XFB-IMAGE). A copy
-;;;;              again to the same place in the same shape draws into the same
-;;;;              images; one that overlaps another has the other written back
-;;;;              first. At most 32 are kept (the oldest written back for a new
-;;;;              one). Made on the CPU's side instead, counted by reason: a
-;;;;              depth copy (its depth read back), a format copy.lisp does not
-;;;;              describe, a copy past MEM1, one the GPU could not draw
-;;;;   coherence  the EFB is the GPU's: before the CPU's side reads it (a copy
-;;;;              made there, the CPU's read: GX-HOST-SYNC, GX-HOST-SYNC-DEPTH)
-;;;;              its colour or depth is read back into the reference's
-;;;;              (FL-COLOR, FL-DEPTH), and what that side changes (such a
-;;;;              copy's clear, the CPU's write: GX-HOST-CLEAR, GX-HOST-POKED) is
-;;;;              loaded back before the next draw
-;;;;   check      with --raster-check N the reference rasterizer draws beside
-;;;;              the GPU and owns memory (every copy is made on its side), and
-;;;;              every N-th sync after a draw compares the GPU's EFB with its
-;;;;              EFB, then carries on from the reference's pixels (GV-CHECK)
+;;;;   batch      triangles queue until state changes (GX-HOST-FLUSH), a copy
+;;;;              or CPU EFB read happens, or the batch is full; then drawn in
+;;;;              one draw. A vertex is 44 floats: clip position, colour 0 and
+;;;;              1, and texture coordinates 0-7 (s t q 0)
+;;;;   targets    EFB colour (640 x 528 RGBA8) and depth (Z24), presenter targets
+;;;;              at sentinel keys (+GV-EFB+, +GV-ZBUF+)
+;;;;   fragments  TEV in integers (PRESENT-GX-MODULE), cached by PRESENT-GX-KEY
+;;;;   textures   maps 0-7 decoded on CPU (ISA.GX:TEX-TEXEL) into RGBA8 images
+;;;;              and cached in PAIR-CACHE (src/present/paircache.lisp)
+;;;;   copies     BP 52h copies drawn on the GPU (PRESENT-GX-COPY) and kept in
+;;;;              *RTCACHE*, tracked via ISA.GX:FL-HOST-PAGES and written back
+;;;;              on overlap/access (PRESENT-GX-WRITE-BACK)
+;;;;   coherence  EFB reads (GX-HOST-SYNC, GX-HOST-SYNC-DEPTH) read back to
+;;;;              FL-COLOR/FL-DEPTH; CPU/clear edits load back before drawing
+;;;;   check      --raster-check N runs the reference beside the GPU and compares
+;;;;              every N-th sync (GV-CHECK)
 
 (defpackage :gxvk
   (:use :cl :core :isa.vk :present)
@@ -73,60 +41,56 @@
 (defconstant +gv-color-code+ (texfmt-code isa.gx:gx-efb-rgba8))
 (defconstant +gv-depth-code+ (texfmt-code isa.gx:gx-efb-z24))
 (defconstant +gv-rgba8+ 37)               ; VK_FORMAT_R8G8B8A8_UNORM
+(defconstant +gv-keep+ 32)
+(defconstant +gv-copy-key+ #x100000000)   ; a kept copy's filtered colours' image: this + its address
+(defconstant +gv-shown-key+ #x200000000)  ; its sampled (or shown) colours' image
 
 (declaim (type u32 *gv-draws* *gv-skips* *gv-why* *gv-syncs* *gv-loads* *gv-pending* *gv-dirty* *gv-cpu-newer*
                *gv-count* *gv-vs* *gv-tex-decoded* *gv-check-every* *gv-sync-number* *gv-checks* *gv-zdirty*
-               *gv-zcpu-newer* *gv-zsyncs* *gv-zloads*)
+               *gv-zcpu-newer* *gv-zsyncs* *gv-zloads* *gv-kept* *gv-copy-number* *gv-writebacks*
+               *gv-xfb-shown* *gv-reused* *gv-lost*)
          (type u64 *gv-differ*)
+         (type u8 *gv-copy-said*)
          (type (simple-array u32 (9)) *gv-why-count*)
+         (type (simple-array u32 (6)) *gv-cpu-copies*)
          (type (simple-array single-float (540672)) *gv-batch*)
-         (type pair-cache *gv-cache*))
+         (type pair-cache *gv-cache*)
+         (type gfx *gv-copy-gfx* *gv-copy-pass*))
 
 (defparameter *gv-draws* 0)
 (defparameter *gv-skips* 0)
-(defparameter *gv-why* 0)                 ; the last skip's reason: 1 modules, 2 data, 3 vertices, 4 pass,
-                                          ; 5 pipeline, 6 the EFB's images, 7 textures, 8 descriptors
+(defparameter *gv-why* 0)                 ; last skip reason: 1 modules, 2 data, 3 vertices, 4 pass,
+                                          ; 5 pipeline, 6 EFB images, 7 textures, 8 descriptors
 (defparameter *gv-why-count* (make-array 9 :element-type 'u32 :initial-element 0))
 (defparameter *gv-syncs* 0)               ; EFB colour read back
 (defparameter *gv-loads* 0)               ; EFB colour loaded from the CPU's side
 (defparameter *gv-pending* 0)             ; 1: draws recorded since the last flush
-(defparameter *gv-dirty* 0)               ; 1: the EFB drawn since it was last read back
-(defparameter *gv-cpu-newer* 1)           ; 1: the CPU's side is newer (load it before the next draw)
+(defparameter *gv-dirty* 0)               ; 1: EFB drawn since it was last read back
+(defparameter *gv-cpu-newer* 1)           ; 1: CPU's side is newer (load before next draw)
 (defparameter *gv-count* 0)               ; vertices in the batch
 (defparameter *gv-batch* (make-array 540672 :element-type 'single-float :initial-element 0.0))
-(defparameter *gv-vs* 0)                  ; the vertex shader's module: its slot + 1
-;; the modules (by PRESENT-GX-KEY), samplers, views and decoded textures (src/present/paircache.lisp)
+(defparameter *gv-vs* 0)                  ; vertex shader's module: slot + 1
 (defparameter *gv-cache* (make-pair-cache))
 (defparameter *gv-tex-decoded* 0)
-;; --raster-check: every N-th sync compared (0 never); the syncs so far; the compares and the pixels that differed
 (defparameter *gv-check-every* 0)
 (defparameter *gv-sync-number* 0)
 (defparameter *gv-checks* 0)
 (defparameter *gv-differ* 0)
-(defparameter *gv-zdirty* 0)              ; 1: the EFB's depth drawn since it was last read back
-(defparameter *gv-zcpu-newer* 1)          ; 1: the CPU's side of the depth is newer (load it before the next draw)
+(defparameter *gv-zdirty* 0)              ; 1: EFB's depth drawn since it was last read back
+(defparameter *gv-zcpu-newer* 1)          ; 1: CPU's side of depth is newer (load before next draw)
 (defparameter *gv-zsyncs* 0)              ; EFB depth read back
 (defparameter *gv-zloads* 0)              ; EFB depth loaded from the CPU's side
-
-;;; the copies kept on the GPU: their place, shape, the copy's control word, the shader's mode (envgx.lisp),
-;;; their images; the bytes from DEST they cover; a copy number, the oldest replaced first
-(defconstant +gv-keep+ 32)
-(defconstant +gv-copy-key+ #x100000000)   ; a kept copy's filtered colours' image: this + its address
-(defconstant +gv-shown-key+ #x200000000)  ; its sampled (or shown) colours' image
-(declaim (type u32 *gv-kept* *gv-copy-number* *gv-writebacks* *gv-xfb-shown* *gv-reused* *gv-lost*)
-         (type (simple-array u32 (6)) *gv-cpu-copies*)
-         (type gfx *gv-copy-gfx* *gv-copy-pass*))
 (defparameter *gv-kept* 0)                ; copies drawn on the GPU and kept there
 (defparameter *gv-copy-number* 0)
 (defparameter *gv-writebacks* 0)          ; kept copies written back to memory
-(defparameter *gv-reused* 0)              ; copies drawn into the images of one of the same place and shape
+(defparameter *gv-reused* 0)              ; copies drawn into images of one of the same place and shape
 (defparameter *gv-xfb-shown* 0)           ; pictures shown from a kept display copy's image
 (defparameter *gv-lost* 0)                ; kept copies whose images could not be read back
-;; copies made on the CPU's side, by reason: 0 the check (the reference owns memory), 1 a depth copy,
-;; 2 a format not described, 3 past MEM1, 4 the GPU's EFB images, 5 the copy's draw
+;; CPU copies by reason: 0 check, 1 depth copy, 2 unsupported format, 3 past MEM1, 4 EFB images, 5 draw
 (defparameter *gv-cpu-copies* (make-array 6 :element-type 'u32 :initial-element 0))
-(defparameter *gv-copy-gfx* (make-gfx))   ; a copy's pipeline
-(defparameter *gv-copy-pass* (make-gfx))  ; a copy's targets
+(defparameter *gv-copy-gfx* (make-gfx))
+(defparameter *gv-copy-pass* (make-gfx))
+(defparameter *gv-copy-said* 0)
 
 (defun gv-skip (p why)
   (declare (type present p) (type u32 why))
@@ -142,9 +106,8 @@
   (setq *gv-vs* 0 *gv-pending* 0 *gv-dirty* 0 *gv-cpu-newer* 1 *gv-zdirty* 0 *gv-zcpu-newer* 1 *gv-count* 0)
   nil)
 
-;; the kept copies go with the presenter's images, unwritten: the run's end closes it after its last
-;; read of memory (--peek); the pages they leave counted are cleared at their next touch
-;; (PRESENT-GX-WRITE-BACK)
+;; Kept copies go with the presenter's images, unwritten: the run's end closes it after its last read (--peek);
+;; the pages they leave counted are cleared at their next touch (PRESENT-GX-WRITE-BACK).
 (defun present-gpu-close (p)
   (declare (type present p))
   (rtcache-reset)
@@ -154,21 +117,11 @@
 
 ;;; ---- kept copies as textures ----------------------------------------------------------------------
 
-(defun gv-map-info (g map)
-  "texture map MAP's guest address, width, height, format and TLUT word"
-  (declare (type isa.gx:flipper g) (type (unsigned-byte 3) map))
-  (let* ((hi (if (>= map 4) #x20 0)) (m (logand map 3)) (bp (isa.gx:fl-bp g))
-         (img0 (aref bp (+ #x88 hi m))))
-    (declare (type u32 hi m img0))
-    (values (ash (ldb (byte 24 0) (aref bp (+ #x94 hi m))) 5)
-            (+ (ldb (byte 10 0) img0) 1) (+ (ldb (byte 10 10) img0) 1)
-            (ldb (byte 4 20) img0) (aref bp (+ #x98 hi m)))))
-
 (defun gv-kept-texture (p g map)
   "texture map MAP's kept copy, one of its format, size, address and rows -> its sampled image (made
    ready to sample), or 0"
   (declare (type present p) (type isa.gx:flipper g) (type (unsigned-byte 3) map))
-  (multiple-value-bind (address w h fmt tlut) (gv-map-info g map)
+  (multiple-value-bind (address w h fmt tlut) (isa.gx:gx-map-info g map)
     (declare (type u32 address w h tlut) (type (unsigned-byte 4) fmt) (ignore tlut))
     (let ((slot (rtcache-find-guest address w h (isa.gx:gx-texture-units fmt w) fmt +gv-keep+)))
       (declare (type u32 slot))
@@ -182,6 +135,12 @@
 ;;; ---- modules, textures, samplers ------------------------------------------------------------------
 
 (define-pair-module gv-module *gv-cache* present-gx-module g (present-gx-key g) "gxvk")
+
+(defun gv-ensure-vs (p g)
+  (declare (type present p) (type isa.gx:flipper g))
+  (when (= *gv-vs* 0)
+    (setq *gv-vs* (gv-module p (isa.gx:fl-gfx g) 0)))
+  *gv-vs*)
 
 (defun gv-hash (g address bytes tlut fmt)
   "an FNV-1a hash of a texture's BYTES at ADDRESS and, for an indexed FMT, its TLUT's entries"
@@ -199,7 +158,7 @@
 (defun gv-decode (p g image map)
   "texture map MAP decoded into IMAGE (the base level) -> 1, or 0 with no room"
   (declare (type present p) (type isa.gx:flipper g) (type u32 image) (type (unsigned-byte 3) map))
-  (multiple-value-bind (base w h fmt tlut) (gv-map-info g map)
+  (multiple-value-bind (base w h fmt tlut) (isa.gx:gx-map-info g map)
     (declare (type u32 base w h tlut) (type (unsigned-byte 4) fmt))
     (present-end-pass p)
     (let ((at (present-upload-block p (* 4 w h))))
@@ -207,7 +166,6 @@
       (when (= at #xFFFFFFFF) (return-from gv-decode 0))
       (dotimes (y h)
         (dotimes (x w)
-          ;; #xRRGGBBAA as the image's bytes R G B A
           (host-vkp-put32 (+ at (* 4 (+ x (* y w))))
                           (bswap 32 (isa.gx:tex-texel g fmt base w x y tlut)))))
       (host-vkp-texture-copy image 0 0 w h 1 at)
@@ -222,7 +180,7 @@
   (let ((kept (gv-kept-texture p g map)))
     (declare (type u32 kept))
     (unless (= kept 0) (return-from gv-texture-image kept)))
-  (multiple-value-bind (address w h fmt tlut) (gv-map-info g map)
+  (multiple-value-bind (address w h fmt tlut) (isa.gx:gx-map-info g map)
     (declare (type u32 address w h tlut) (type (unsigned-byte 4) fmt))
     (let ((key (logior fmt (ash w 4) (ash h 14) (ash (ldb (byte 12 0) tlut) 24)))
           (bytes (isa.gx:gx-texture-bytes fmt w h)))
@@ -245,9 +203,7 @@
              (image (if (logbitp u used) (gv-texture-image p g u) 0))
              (view (if (= image 0) (pair-dummy *gv-cache* p #xFFFFFFFF) (pair-view *gv-cache* p image 1 0))))
         (declare (type u32 image) (type u64 smp view))
-        (setf (aref (pc-layouts *gv-cache*) u) (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-              (aref (pc-samplers *gv-cache*) u) smp
-              (aref (pc-views *gv-cache*) u) view)
+        (pair-bind-unit *gv-cache* u view smp)
         (unless (or (= view 0) (= smp 0)) (setq mask (logior mask (ash 1 u))))))
     mask))
 
@@ -291,6 +247,13 @@
     (when (= ok 1) (setq *gv-zloads* (wrap 32 (+ *gv-zloads* 1)) *gv-zcpu-newer* 0))
     ok))
 
+(defun gv-sync-efb-from-cpu (p g images)
+  "load CPU colour/depth EFB images when newer (a load ends the active pass)"
+  (declare (type present p) (type isa.gx:flipper g) (type u64 images))
+  (when (= *gv-cpu-newer* 1) (gv-load p g (ldb (byte 32 0) images)))
+  (when (= *gv-zcpu-newer* 1) (gv-load-depth p g (ldb (byte 32 32) images)))
+  nil)
+
 ;;; ---- the draw -----------------------------------------------------------------------------------
 
 (defun gv-draw (g)
@@ -300,25 +263,22 @@
     (when (or (= (pr-open p) 0) (< *gv-count* 3)) (setq *gv-count* 0) (return-from gv-draw nil))
     (present-frame p)
     (let* ((gfx (isa.gx:fl-gfx g)) (pg *present-gfx*)
-           (images (gv-efb-images p)) (cimg (ldb (byte 32 0) images))
+           (images (gv-efb-images p))
            (textures 0) (vertices 0))
-      (declare (type u64 images) (type u32 cimg textures vertices))
+      (declare (type u64 images) (type u32 textures vertices))
       (when (= images 0) (return-from gv-draw (gv-skip p 6)))
       (isa.gx:gx-derive g gfx)
       (isa.gx:gx-efb-targets gfx +gv-efb+ +gv-zbuf+)
-      ;; the CPU's side first when it is newer (a load ends the rendering)
-      (when (= *gv-cpu-newer* 1) (gv-load p g cimg))
-      (when (= *gv-zcpu-newer* 1) (gv-load-depth p g (ldb (byte 32 32) images)))
-      (when (= *gv-vs* 0) (setq *gv-vs* (gv-module p gfx 0)))
-      (let ((fs (gv-module p gfx 1)))
-        (declare (type u32 fs))
-        (when (or (= *gv-vs* 0) (= fs 0)) (return-from gv-draw (gv-skip p 1)))
+      (gv-sync-efb-from-cpu p g images)
+      (let ((vs (gv-ensure-vs p g)) (fs (gv-module p gfx 1)))
+        (declare (type u32 vs fs))
+        (when (or (= vs 0) (= fs 0)) (return-from gv-draw (gv-skip p 1)))
         (setq textures (gv-prepare-textures p g))
         (when (= (gv-data p g) 0) (return-from gv-draw (gv-skip p 2)))
         (setq vertices (present-upload-f32s p *gv-batch* (* *gv-count* +gv-floats+)))
         (when (= vertices #xFFFFFFFF) (return-from gv-draw (gv-skip p 3)))
         (when (= (present-pass p gfx) 0) (return-from gv-draw (gv-skip p 4)))
-        (present-init-pass-gfx p pg gfx (pair-module-at *gv-cache* (- *gv-vs* 1))
+        (present-init-pass-gfx p pg gfx (pair-module-at *gv-cache* (- vs 1))
                                (pair-module-at *gv-cache* (- fs 1)) 11)
         (setf (gfx-ref pg stencil test) 0)
         ;; a logic op of COPY is no logic op (the feature logicOp is not required)
@@ -460,9 +420,6 @@
 
 ;;; ---- copies kept on the GPU ------------------------------------------------------------------------
 
-(declaim (type u8 *gv-copy-said*))
-(defparameter *gv-copy-said* 0)           ; 1: a copy's draw failed once and was said
-
 (defun gv-cpu-copy (reason)
   "a copy made on the CPU's side for REASON (*GV-CPU-COPIES*' places) -> 0, what GX-HOST-COPY answers then"
   (declare (type u32 reason))
@@ -485,36 +442,31 @@
   "the copy of MODE, its texels OW x OH from the EFB's (X0, Y0) over H lines, drawn into the images at DEST's keys
    from the EFB's colour image EFB -> 1, or 0 when a part of it could not be made"
   (declare (type present p) (type isa.gx:flipper g) (type u32 mode x0 y0 h ow oh dest efb))
-  (let* ((fs (gv-copy-module p mode)) (cg *gv-copy-gfx*) (cp *gv-copy-pass*)
-         (bp (isa.gx:fl-bp g)) (k0 (aref bp #x53)) (k1 (aref bp #x54)) (words 0) (vertices 0))
-    (declare (type u32 fs k0 k1 words vertices))
-    (when (= *gv-vs* 0) (setq *gv-vs* (gv-module p (isa.gx:fl-gfx g) 0)))
-    (when (or (= fs 0) (= *gv-vs* 0)) (return-from gv-copy-draw 0))
+  (let ((fs (gv-copy-module p mode)) (vs (gv-ensure-vs p g))
+        (cg *gv-copy-gfx*) (cp *gv-copy-pass*) (words 0) (vertices 0))
+    (declare (type u32 fs vs words vertices))
+    (when (or (= fs 0) (= vs 0)) (return-from gv-copy-draw 0))
     (present-frame p)
-    ;; the EFB's colour, sampled at its texels
     (present-sample-image p efb)
     (present-init-nearest-sampler cg)
-    (setf (aref (pc-layouts *gv-cache*) 0) (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-          (aref (pc-views *gv-cache*) 0) (pair-view *gv-cache* p efb 1 0)
-          (aref (pc-samplers *gv-cache*) 0) (pair-sampler *gv-cache* p cg 0))
+    (pair-bind-unit *gv-cache* 0 (pair-view *gv-cache* p efb 1 0) (pair-sampler *gv-cache* p cg 0))
     ;; its words (envgx.lisp's copy section): the origin, the first and last lines, the filter's weights
     (setq words (present-upload-storage p 256))
     (when (= words #xFFFFFFFF) (return-from gv-copy-draw 0))
-    (host-vkp-put32 words x0) (host-vkp-put32 (+ words 4) y0)
-    (host-vkp-put32 (+ words 8) y0) (host-vkp-put32 (+ words 12) (+ y0 h -1))
-    (host-vkp-put32 (+ words 16) (+ (ldb (byte 6 0) k0) (ldb (byte 6 6) k0)))
-    (host-vkp-put32 (+ words 20) (+ (ldb (byte 6 12) k0) (ldb (byte 6 18) k0) (ldb (byte 6 0) k1)))
-    (host-vkp-put32 (+ words 24) (+ (ldb (byte 6 6) k1) (ldb (byte 6 12) k1)))
+    (multiple-value-bind (w0 w1 w2) (isa.gx:gx-copy-filter-weights g)
+      (declare (type (unsigned-byte 8) w0 w1 w2))
+      (host-vkp-put32 words x0) (host-vkp-put32 (+ words 4) y0)
+      (host-vkp-put32 (+ words 8) y0) (host-vkp-put32 (+ words 12) (+ y0 h -1))
+      (host-vkp-put32 (+ words 16) w0) (host-vkp-put32 (+ words 20) w1) (host-vkp-put32 (+ words 24) w2))
     (setq vertices (present-upload-fullscreen-triangle p +gv-floats+))
     (when (= vertices #xFFFFFFFF) (return-from gv-copy-draw 0))
-    ;; the rendering to its two images
     (setf (gfx-ref cp pass width) ow (gfx-ref cp pass height) oh (gfx-ref cp color-target count) 2
           (gfx-ref cp attachment 0 address) (+ +gv-copy-key+ dest) (gfx-ref cp color-target 0 format) +gv-color-code+
           (gfx-ref cp attachment 1 address) (+ +gv-shown-key+ dest) (gfx-ref cp color-target 1 format) +gv-color-code+
           (gfx-ref cp depth-attachment address) 0 (gfx-ref cp depth-target format) 0)
     (when (= (present-pass p cp) 0) (return-from gv-copy-draw 0))
     (host-vkp-bind-gcn words)
-    (present-init-flat-gfx p cg cp (pair-module-at *gv-cache* (- *gv-vs* 1))
+    (present-init-flat-gfx p cg cp (pair-module-at *gv-cache* (- vs 1))
                            (pair-module-at *gv-cache* (- fs 1)) 11 #xF)
     (let ((pipeline (present-pipeline p cg)))
       (declare (type u64 pipeline))
@@ -598,8 +550,8 @@
   (declare (type present p) (type isa.gx:flipper g) (type u32 x0 y0 w h))
   (let ((gfx (isa.gx:fl-gfx g)))
     (isa.gx:gx-efb-targets gfx +gv-efb+ +gv-zbuf+)
-    (when (= (isa.gx:gx-derive-clear-color g x0 y0 w h) 1) (present-clear p gfx) (setq *gv-dirty* 1))
-    (when (= (isa.gx:gx-derive-clear-depth g x0 y0 w h) 1) (present-clear p gfx) (setq *gv-zdirty* 1))
+    (when (= (isa.gx:gx-derive-clear-color g x0 y0 w h) 1) (present-clear p gfx))
+    (when (= (isa.gx:gx-derive-clear-depth g x0 y0 w h) 1) (present-clear p gfx))
     (setq *gv-pending* 1))
   nil)
 
@@ -610,49 +562,52 @@
   (let ((p *present*))
     (when (= (pr-open p) 0) (return-from present-gx-copy 0))
     (when (/= *gv-check-every* 0) (return-from present-gx-copy (gv-cpu-copy 0)))
-    (let* ((bp (isa.gx:fl-bp g)) (ctl (aref bp #x52)) (mode (isa.gx:gx-copy-mode g))
-           (x0 (ldb (byte 10 0) (aref bp #x49))) (y0 (ldb (byte 10 10) (aref bp #x49)))
-           (w (+ (ldb (byte 10 0) (aref bp #x4A)) 1)) (h (+ (ldb (byte 10 10) (aref bp #x4A)) 1))
-           (dest (ash (ldb (byte 24 0) (aref bp #x4B)) 5)) (stride (ldb (byte 10 0) (aref bp #x4D))))
-      (declare (type u32 ctl mode x0 y0 w h dest stride))
-      (when (>= mode #xFFFFFF00) (return-from present-gx-copy (gv-cpu-copy (- mode #xFFFFFF00))))
-      (let* ((half (if (logbitp 6 mode) 0 (ldb (byte 1 5) mode)))
-             (ow (if (= half 1) (ash w -1) w)) (oh (if (= half 1) (ash h -1) h))
-             (span (if (and (> ow 0) (> oh 0)) (isa.gx:gx-copy-span mode ow oh stride) 0)))
-        (declare (type u32 ow oh span))
-        (when (> (+ dest span) isa.gx:+mem-size+) (return-from present-gx-copy (gv-cpu-copy 3)))
-        (present-gx-flush g)
-        (let ((images (gv-efb-images p)))
-          (declare (type u64 images))
-          (when (= images 0) (return-from present-gx-copy (gv-cpu-copy 4)))
-          ;; the EFB as the CPU's side last changed it
-          (when (= *gv-cpu-newer* 1) (gv-load p g (ldb (byte 32 0) images)))
-          (when (= *gv-zcpu-newer* 1) (gv-load-depth p g (ldb (byte 32 32) images)))
-          (when (and (> ow 0) (> oh 0))
-            (let* ((slot (gv-keep-slot p g dest span mode ow oh stride))
-                   (fresh (= (aref (rtc-image *rtcache*) slot) 0))
-                   (cimg (present-target p (+ +gv-copy-key+ dest) ow oh +gv-color-code+))
-                   (simg (present-target p (+ +gv-shown-key+ dest) ow oh +gv-color-code+)))
-              (declare (type u32 slot cimg simg))
-              (setq *gv-copy-number* (wrap 32 (+ *gv-copy-number* 1)))
-              (when (or (= cimg 0) (= simg 0)
-                        (= (gv-copy-draw p g mode x0 y0 h ow oh dest (ldb (byte 32 0) images)) 0))
-                ;; the CPU's side makes it: an earlier copy there of its shape is all overwritten
-                (if fresh (gv-forget-images p dest) (gv-drop p g slot))
-                (when (= *gv-copy-said* 0)
-                  (setq *gv-copy-said* 1)
-                  (lib:say 0 "gxvk: a copy to " (hex dest 8) " (" (udec ow) "x" (udec oh) ", mode " (hex mode 3)
-                           ") could not be drawn on the GPU: it and those like it are made on the CPU's side"))
-                (return-from present-gx-copy (gv-cpu-copy 5)))
-              (rtcache-record slot cimg 1 dest ow oh +gv-color-code+
-                              (if (logbitp 6 mode) #xFFFFFFFF (isa.gx:gx-copy-format mode))
-                              0 stride 0 span 0 simg mode ctl *gv-copy-number*)
-              (rtcache-mark-dirty cimg)
-              (when fresh (isa.gx:gx-pages g dest span 1))
-              (pair-texture-recheck *gv-cache* dest (+ dest span))
-              (setq *gv-kept* (wrap 32 (+ *gv-kept* 1)))))
-          (when (logbitp 11 ctl) (gv-efb-clear p g x0 y0 w h))
-          1)))))
+    (multiple-value-bind (ctl x0 y0 w h dest stride) (isa.gx:gx-copy-params g)
+      (declare (type u32 ctl x0 y0 w h dest stride))
+      (let ((mode (isa.gx:gx-copy-mode g)))
+        (declare (type u32 mode))
+        (when (>= mode #xFFFFFF00) (return-from present-gx-copy (gv-cpu-copy (- mode #xFFFFFF00))))
+        (let* ((half (if (logbitp 6 mode) 0 (ldb (byte 1 5) mode)))
+               (ow (if (= half 1) (ash w -1) w)) (oh (if (= half 1) (ash h -1) h))
+               (span (if (and (> ow 0) (> oh 0)) (isa.gx:gx-copy-span mode ow oh stride) 0)))
+          (declare (type u32 ow oh span))
+          (when (> (+ dest span) isa.gx:+mem-size+) (return-from present-gx-copy (gv-cpu-copy 3)))
+          (present-gx-flush g)
+          (let ((images (gv-efb-images p)))
+            (declare (type u64 images))
+            (when (= images 0) (return-from present-gx-copy (gv-cpu-copy 4)))
+            (gv-sync-efb-from-cpu p g images)
+            (when (and (> ow 0) (> oh 0))
+              (let* ((slot (gv-keep-slot p g dest span mode ow oh stride))
+                     (fresh (= (aref (rtc-image *rtcache*) slot) 0))
+                     (cimg (present-target p (+ +gv-copy-key+ dest) ow oh +gv-color-code+))
+                     (simg (present-target p (+ +gv-shown-key+ dest) ow oh +gv-color-code+)))
+                (declare (type u32 slot cimg simg))
+                (setq *gv-copy-number* (wrap 32 (+ *gv-copy-number* 1)))
+                (when (or (= cimg 0) (= simg 0)
+                          (= (gv-copy-draw p g mode x0 y0 h ow oh dest (ldb (byte 32 0) images)) 0))
+                  ;; CPU side makes it: any earlier copy at that shape is overwritten
+                  (if fresh (gv-forget-images p dest) (gv-drop p g slot))
+                  (when (= *gv-copy-said* 0)
+                    (setq *gv-copy-said* 1)
+                    (lib:say 0 "gxvk: a copy to " (hex dest 8) " (" (udec ow) "x" (udec oh) ", mode " (hex mode 3)
+                             ") could not be drawn on the GPU: it and those like it are made on the CPU's side"))
+                  (return-from present-gx-copy (gv-cpu-copy 5)))
+                (rtcache-record slot cimg 1 dest ow oh +gv-color-code+
+                                (if (logbitp 6 mode) #xFFFFFFFF (isa.gx:gx-copy-format mode))
+                                0 stride 0 span 0 simg mode ctl *gv-copy-number*)
+                (rtcache-mark-dirty cimg)
+                (when fresh (isa.gx:gx-pages g dest span 1))
+                (pair-texture-recheck *gv-cache* dest (+ dest span))
+                (setq *gv-kept* (wrap 32 (+ *gv-kept* 1)))))
+            (when (logbitp 11 ctl) (gv-efb-clear p g x0 y0 w h))
+            1))))))
+
+(defun gv-clear-host-pages (g)
+  (declare (type isa.gx:flipper g))
+  (let ((pages (isa.gx:fl-host-pages g)))
+    (dotimes (k isa.gx:+host-pages+) (setf (aref pages k) 0)))
+  nil)
 
 (defun present-gx-write-back (g pa bytes)
   "before an access of BYTES at PA in a page a kept copy covers: the copies those bytes overlap written back and
@@ -660,8 +615,7 @@
   (declare (type isa.gx:flipper g) (type u32 pa bytes))
   (let ((p *present*))
     (if (= (pr-open p) 0)
-        (let ((pages (isa.gx:fl-host-pages g)))
-          (dotimes (k isa.gx:+host-pages+) (setf (aref pages k) 0)))
+        (gv-clear-host-pages g)
         (unless (= bytes 0)
           (do-rtcache-overlapping (i pa bytes)
             (gv-drop p g i t)))))
@@ -681,7 +635,7 @@
   (declare (type isa.gx:flipper g))
   (let ((p *present*))
     (if (= (pr-open p) 0)
-        (let ((pages (isa.gx:fl-host-pages g))) (dotimes (k isa.gx:+host-pages+) (setf (aref pages k) 0)))
+        (gv-clear-host-pages g)
         (do-rtcache-overlapping (i 0 0)
           (gv-drop p g i))))
   nil)

@@ -1,4 +1,4 @@
-;;;; gxgpu.lisp - GX's draws through the pair GX -> Vulkan (src/isel/gxvk.lisp) on the real device, each compared with the reference rasterizer's.
+;;;; gxgpu.lisp - GX's draws through src/present/gxvk.lisp on the real device, each compared with the reference rasterizer's.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The stream libogc's GX sends (as tests/isa/gx/cmd.lisp's set-up: a

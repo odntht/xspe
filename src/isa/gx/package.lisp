@@ -20,7 +20,7 @@
     #:gx-i4 #:gx-i8 #:gx-ia4 #:gx-ia8 #:gx-rgb565 #:gx-rgb5a3 #:gx-rgba8
     #:gx-ci4 #:gx-ci8 #:gx-ci14x2 #:gx-cmpr
     #:gx-tex-tile-w #:gx-tex-tile-h #:gx-tex-tile-bytes
-    #:gx-texture-units #:gx-texture-bytes #:gx-wrap-mode #:gx-derive-sampler
+    #:gx-texture-units #:gx-texture-bytes #:gx-wrap-mode #:gx-derive-sampler #:gx-map-info
     ;; abstract graphics state derivation (derive.lisp)
     #:gx-efb-targets #:gx-efb-clear-z #:gx-derive-clear-color #:gx-derive-clear-depth
     ;; vertex packing (vtx.lisp)
@@ -31,4 +31,4 @@
     #:gx-peek-color #:gx-peek-depth #:gx-poke-color #:gx-poke-depth
     ;; a copy a host kept, written back, and the colour the VI shows (copy.lisp)
     #:gx-copy-store #:gx-copy-store-xfb #:xfb-rgb
-    #:gx-copy-format #:gx-copy-mode #:gx-copy-span #:gx-pages))
+    #:gx-copy-format #:gx-copy-mode #:gx-copy-span #:gx-copy-filter-weights #:gx-copy-params #:gx-pages))
