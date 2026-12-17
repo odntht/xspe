@@ -254,7 +254,7 @@
       (when st
         (dolist (s #+ctil (get st '%struct-slots)
                    #-ctil (mapcar (lambda (d) (list (clos:slot-definition-name d) (clos:slot-definition-initform d)))
-                                  (clos:class-slots (find-class st))))
+                                  (clos:class-slots (find-class st)))
                    nil)
           (let ((a (find-symbol (concatenate 'string (symbol-name st) "-" (symbol-name (first s))) (symbol-package st)))
                 (init (second s)))
@@ -262,7 +262,7 @@
               (return
                 (and (consp init) (eq (car init) 'make-array)
                      (let ((et (getf (cddr init) :element-type)))
-                       (and (consp et) (eq (car et) 'quote) (core::int-type-bits (second et)))))))))))
+                       (and (consp et) (eq (car et) 'quote) (core::int-type-bits (second et))))))))))))
 
   (defun state-read-width (isa x)
     "the bits of X, a read of ISA's state the description keeps outside DEFREGS, by its declaration: (ACC
