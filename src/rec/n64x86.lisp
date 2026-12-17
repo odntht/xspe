@@ -9,16 +9,15 @@
 ;;;;
 ;;;; Its emitters and its branches with their delay slots are mips.lisp's
 ;;;; (DEFINE-MIPS-EMITTERS, DEFINE-MIPS-BLOCK-GLUE: the RSP-REC- functions),
-;;;; from the plans of src/isel/mipsx86.lisp's pair (:x86 :rsp): an instruction with
-;;;; one GPR result, the conditions of the branches a block holds, and the
-;;;; loads and stores of DMEM, a window of guest memory at 0400_0000h whose
-;;;; offset is cut to 12 bits (src/isel/guest-mips.lisp, "Windows"). A load
-;;;; or store whose bytes do not wrap at DMEM's end is one host access at
-;;;; guest memory + 0400_0000h + the offset, its bytes swapped (the guest's
-;;;; order is big-endian); one that wraps is the interpreter's (RSP-REC-
-;;;; EMIT-WINDOW). COP0 (MFC0, MTC0: the SP's and DP's registers, whose
-;;;; effects are the machine's: DMA, the RDP, the semaphore), BREAK and the
-;;;; vector unit (COP2) run in a block through the interpreter, whose entry
+;;;; from the plans of the auto pair "rspx86" (src/isel/mipsx86.lisp:
+;;;; every instruction searched, sampled and proved), its emitters' :plans:
+;;;; each instruction a plan writes a register or guest memory with, the
+;;;; conditions of the branches a block holds, and the loads and stores of
+;;;; DMEM, each byte at guest memory + 0400_0000h + ((A + k) AND FFFh) as
+;;;; the description gives it, so one that wraps at DMEM's end is native
+;;;; too. COP0 (MFC0 and MTC0: the SP's and DP's registers, whose effects
+;;;; are the machine's: DMA, the RDP, the semaphore), BREAK and the vector
+;;;; unit's operations run in a block through the interpreter, whose entry
 ;;;; RSP-REC-STEP leaves the block on a stop request (BREAK, a halt) or
 ;;;; when a write reached a block's code.
 ;;;;
@@ -41,33 +40,9 @@
 
 ;;; ---- its emitters and its branches (mips.lisp) ------------------------------------------------
 
-(define-mips-emitters :isa 'isa.mips::rsp :prefix rsp-rec :key :x86 :mask #xFFC :access :window)
+(define-mips-emitters :isa 'isa.mips::rsp :prefix rsp-rec :key :x86 :mask #xFFC :access :plans)
 
-(defun rsp-rec-window-p (insn)
-  "is INSN a DMEM access with a native way whose plans hold under its
-   fields (a guard, as a base or a register r0 may fail one: then it is the
-   interpreter's whole)? Counts their registers (the first pass)"
-  (declare (type u32 insn))
-  (and (/= (rsp-rec-window-bits insn) 0) (rsp-rec-window-addr insn nil) (rsp-rec-window-value insn nil)))
-
-(defun rsp-rec-window-count (insn)
-  "an access's temporaries, the first pass (RSP-REC-WINDOW-P counted its registers)"
-  (declare (type u32 insn) (ignore insn))
-  (rec-need-temps 3)
-  nil)
-
-;; A load or store of DMEM: the offset's plans into (:keep 0) (K0), a
-;; store's register's into (:keep 1) (K1). Bytes that wrap at DMEM's end
-;; (an offset past 1000h less the access's bytes; a byte never wraps) are
-;; the interpreter's, called from the block, after the aliases are stored
-;; (as mips.lisp's REC-EMIT-LOAD does). Else one host access at guest
-;; memory + 0400_0000h + K0: a load reads into K0, swaps its bytes into the
-;; value's (big-endian), and gives them to the value's plans as the loaded
-;; bits; a store swaps K1's and writes them.
-(define-rec-window rsp-rec (:wrap-window isa.mips:+rsp-dmem+ #x1000) :bswap)
-
-(define-mips-block-glue rsp-rec :isa 'isa.mips::rsp :map :rsp :step-address rsp-rec-step-address :mask #xFFC
-  :access-p rsp-rec-window-p :count-access rsp-rec-window-count :emit-access rsp-rec-emit-window)
+(define-mips-block-glue rsp-rec :isa 'isa.mips::rsp :map :rsp :step-address rsp-rec-step-address :mask #xFFC)
 
 ;;; ---- its code: IMEM, by content (lcode.lisp) --------------------------------------------------
 

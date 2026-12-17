@@ -6,7 +6,7 @@
 ;;;; is n64x86.lisp. The same roles, as the guests of a build share them,
 ;;;; and the same aliases; its GPRs are 32 bits, each the low word of its
 ;;;; 64-bit slot in the same state struct, held zero-extended in a host
-;;;; register (src/isel/mipsx86.lisp's :rsp, the R3000A's way); its pc a
+;;;; register (as the R3000A's; its plans the auto pair "rspx86"); its pc a
 ;;;; 12-bit offset in IMEM. IA-32 has no map of it: there the RSP runs in
 ;;;; its interpreter.
 

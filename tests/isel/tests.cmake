@@ -682,9 +682,9 @@ xspe_eval_test(isel_r5900x86 ${XSPE_CORE} ${isel_eebus} ${XSPE_X86}
 xspe_mips_files(isel_alxbus allegrex ON)
 xspe_eval_test(isel_allegrexx86 ${XSPE_CORE} ${isel_alxbus} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/allegrexx86.lisp)
-# The N64's RSP -> x86-64 (mipsx86.lisp's :rsp: a 32-bit register in a host register's low half, as the
-# R3000A's): each instruction with one GPR result, the conditions of the branches a block holds, the loads and
-# stores of DMEM (a window, guest-mips.lisp); every plan proved. Both of the N64's models, as its build has them
+# The N64's RSP -> x86-64, the auto pair (mipsx86.lisp's "rspx86": a 32-bit register in a host register's low
+# half): every instruction searched, sampled and proved, its loads and stores of DMEM byte by byte as the
+# description gives them. Both of the N64's models, as its build has them
 xspe_mips_files(isel_rsp "vr4300;rsp" OFF)
 xspe_eval_test(isel_rspx86 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_rsp} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/rspx86.lisp)

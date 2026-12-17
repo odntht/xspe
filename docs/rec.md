@@ -1264,26 +1264,28 @@ machine's own guest on one host: `src/rec/files.cmake`). Its emitters and
 its branches with their delay slots come from the macros the CPU's glue
 is made of (`src/rec/mips.lisp`: `define-mips-emitters`,
 `define-mips-block-glue`, each guest's functions named from its prefix);
-its plans from the shared MIPS searches (`src/isel/guest-mips.lisp`) on
-its own pair, `(define-mips-rec-host :x86 :rsp ...)`.
+its plans from its auto pair, `(define-auto-pair "rspx86" ...)` in
+`src/isel/mipsx86.lisp`: every instruction searched, sampled and proved,
+no list (`define-mips-emitters`' `:plans`).
 
 | Part | Where |
 |---|---|
-| the pair: a 32-bit register in a host register's low half, as the R3000A's: every plan reads its registers as their low 32 bits and writes its result zero-extended, proved on the host register's 64 bits | `src/isel/mipsx86.lisp` |
-| loads and stores of DMEM: symexec gives them as byte accesses at 0400_0000h + ((A + k) AND FFFh); the window offset A and the value (or the stored register) are plans. A block tests that the bytes do not wrap at DMEM's end, then makes one access at guest memory + 0400_0000h + A and swaps its bytes; one that wraps goes to the interpreter | "Windows" in `guest-mips.lisp`, `rsp-rec-emit-window` |
+| the pair: the auto pair of the model `rsp`, a 32-bit register in a host register's low half (the map's `:gpr-bits 32`); every plan proved against the description | `src/isel/mipsx86.lisp` |
+| loads and stores of DMEM: symexec gives them as byte accesses at 0400_0000h + ((A + k) AND FFFh), and the auto pair's plans make those accesses of guest memory themselves, byte by byte, so one that wraps at DMEM's end is native too | `define-mips-emitters`' `:plans` (`src/rec/mips.lisp`) |
 | its code is IMEM, which DMA and the CPU rewrite: blocks are kept by their words (`lcode.lisp`, one instance of 4 KiB), and every write into IMEM is told to the table (a DMA, the CPU's stores, the reset, the boot) | `rsp-imem-written` (`src/sys/n64/sp.lisp`), `rsp-rec-translate` |
 | a 12-bit pc: targets, links and npc cut to FFCh, as the step's `rsp-step-post` cuts them; a block may wrap past IMEM's end | `*rec-pc-mask*` (`emit.lisp`), `define-mips-block-glue`'s `:mask` |
 | COP0 (the SP's and DP's registers), BREAK and the vector unit run in a block through the interpreter, each instruction its own entry, its word decoded when the block was translated; the entry leaves the block on a stop request (BREAK, a halt), on a jump or a branch begun, or on a write that reached a block's code | `rsp-rec-step/NAME`, `mips-insn-step` (`src/isa/mips/exec.lisp`) |
 | the run: blocks one after another while one starts at the pc (remembered where none does), outside a delay slot, and fits in what is left of the RSP's budget (one RCP cycle an instruction), so blocks run the same instructions in the same cycles as steps; else one step. Not while the graphics HLE watches the boot | `rsp-rec-steps`, `rsp-block-steps` (`sp.lisp`, `rsp-run-cycles`) |
 
-**Coverage** (`isel_rspx86`, every plan proved by SAT): the 24
-instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV SLT SLTU SLTI SLTIU (SRAV
-through SARX, a BMI2 host's); the 8 conditions of BEQ BNE BLEZ BGTZ BLTZ BGEZ BLTZAL BGEZAL (J and
-JAL always taken); the 9 DMEM accesses LB LBU LH LHU LW LWU SB SH SW (their
-offset and value, 18 plans). JR and JALR, whose target is a register,
-are stepped with their delay slots. The vector unit (COP2, LWC2, SWC2)
-and COP0 call the interpreter.
+**Coverage** (`isel_rspx86`, every plan proved by SAT): the auto pair
+plans 56 of the 139 instructions, among them the 24 with one GPR result
+(ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR NOR ANDI ORI XORI LUI SLL SRL SRA
+SLLV SRLV SRAV SLT SLTU SLTI SLTIU), the 8 conditions of BEQ BNE BLEZ BGTZ
+BLTZ BGEZ BLTZAL BGEZAL (J and JAL always taken) and the 9 DMEM accesses
+LB LBU LH LHU LW LWU SB SH SW. JR and JALR, whose target is a register,
+are stepped with their delay slots. The vector unit's operations, COP0
+(MFC0 and MTC0) and BREAK call the interpreter; the forms the auto pair prices dearer
+than the hand pair did, or does not plan, are rows of issue #2479.
 
 **On the RSP's thread.** In a run on host threads the RSP's blocks are
 translated and run on its own thread (`src/sys/n64/rspthr.lisp`) while

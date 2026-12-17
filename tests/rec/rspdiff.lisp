@@ -1,15 +1,15 @@
 ;; The N64's RSP recompiled against its interpreter: random programs of
 ;; straight code in IMEM run by rsp-step and by the RSP's run of blocks
 ;; (src/rec/n64x86.lisp's RSP-REC-STEPS: blocks made from the plans of
-;; src/isel/mipsx86.lisp's pair (:x86 :rsp), a register the low word of its slot)
+;; the auto pair "rspx86", src/isel/mipsx86.lisp, a register the low word of its slot)
 ;; from the same state must end in the same state: the registers, pc, npc,
 ;; nnpc, the vector unit's registers and DMEM. Lowered to C
 ;; (tests/rec/tests.cmake) the blocks are real x86-64 code.
 ;;
 ;; The programs: the instructions with plans (RSP-REC-COVERED-NAMES), the
 ;; loads and stores of DMEM (r29 holds FF0h, so that a word or a halfword
-;; at r29 + 0 .. 15 often wraps at DMEM's end: the interpreter's way, else
-;; one host access), forward branches and jumps of 1 to 4 words (never in a
+;; at r29 + 0 .. 15 often wraps at DMEM's end: their plans take each byte
+;; where it wraps to), forward branches and jumps of 1 to 4 words (never in a
 ;; delay slot), and instructions a block calls the interpreter for (SRAV,
 ;; COP0's MFC0 and MTC0 on the description's store, the vector unit's
 ;; VADD, VMUDH, MTC2, MFC2, LQV and SQV). The register fields are random (r0
@@ -106,7 +106,13 @@
                                                  names)))
        (defun window-name (k)
          (declare (type u32 k))
-         (case k ,@(loop for n in names for k from 0 collect `(,k ,n)) (t "?"))))))
+         (case k ,@(loop for n in names for k from 0 collect `(,k ,n)) (t "?")))
+       (defun window-native-p (k)
+         (declare (type u32 k))
+         (case k (,(loop for n in names for k from 0
+                         when (member n (rsp-rec-covered-names) :test #'string-equal) collect k)
+                  t)
+               (t nil))))))
 
 (define-window-words)
 
@@ -241,10 +247,10 @@
   (host-write-string "; branches ") (host-write-udec *rsp-rec-branches*)
   (host-write-string " (native slots ") (host-write-udec *rsp-rec-slots-native*) (host-write-string ")")
   (host-newline)
-  ;; the DMEM accesses a block runs natively (RSP-REC-WINDOW-BITS): one gone turns into the interpreter's
+  ;; the DMEM accesses a block runs natively (RSP-REC-COVERED-NAMES): one gone turns into the interpreter's
   (host-write-string "native DMEM accesses:")
   (dotimes (k (length *window-words*))
-    (unless (= (rsp-rec-window-bits (aref *window-words* k)) 0)
+    (when (window-native-p k)
       (host-write-string " ") (host-write-string (window-name k))))
   (host-newline))
 

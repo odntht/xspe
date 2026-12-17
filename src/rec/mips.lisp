@@ -46,9 +46,10 @@
 ;;;; slots from the two macros the CPU's are made with,
 ;;;; DEFINE-MIPS-EMITTERS and DEFINE-MIPS-BLOCK-GLUE, its functions named
 ;;;; from its prefix (the CPU's rec: REC-NATIVE, REC-EMIT-ONE..., the hooks
-;;;; block.lisp calls); what differs is its own: its accesses (the RSP's
-;;;; loads and stores in its DMEM, a window: src/isel/guest-mips.lisp), and
-;;;; code addresses that wrap at its 4 KiB IMEM (the context's
+;;;; block.lisp calls); what differs is its own: its plans, the auto
+;;;; pair's alone (src/isel/mipsx86.lisp's "rspx86"), whose loads and stores
+;;;; of its DMEM read and write guest memory themselves (DEFINE-MIPS-EMITTERS'
+;;;; :plans), and code addresses that wrap at its 4 KiB IMEM (the context's
 ;;;; *REC-PC-MASK*).
 
 (in-package :rec)
@@ -230,14 +231,16 @@
                       t))))
           (t (every #'mips-plan-leaves-ok-p (cdr plan)))))
 
-  (defun mips-auto-native-variants (row)
+  (defun mips-auto-native-variants (row &optional stores)
     "ROW's (MIPS-AUTO-ROWS) variants whose writes a native emitter commits, a GPR's word, a state slot's
-     (REC-STATE-OFF) and the trap conditions (:trap), and whose plans read the block's state; nil when one
-     of its variants writes anything else (a store, a branch's goal: the block's glue)"
+     (REC-STATE-OFF), the trap conditions (:trap) and, with STORES, a store's bytes (:store: the plans'
+     own accesses of guest memory), and whose plans read the block's state; nil when one of its variants
+     writes anything else (a store without STORES, a branch's goal: the block's glue)"
     (let ((ok (lambda (v)
                 (every (lambda (w)
                          (and (case (caar w)
                                 ((:gpr :gpr-then :trap) t)
+                                (:store stores)
                                 (:slot (and (not (mips-plan-place (second (car w)))) (mips-slot-known-p (second (car w)))))
                                 (t nil))
                               (mips-plan-leaves-ok-p (cdr w))))
@@ -516,7 +519,7 @@
                       (t (setq ok nil))))))
           (and ok (list :reg (second (third e)) :links links))))))
 
-  (defun branch-defs (isa prefix key mask)
+  (defun branch-defs (isa prefix key mask &optional (hand t))
     "the branches a block holds (guest-mips.lisp, MIPS-BRANCH-INFO) of the
      model whose ISA is ISA, PREFIX's: P-BRANCH-KIND (0 none, 1 a condition
      with a plan, 2 always; + 4 likely; + 8 the target a GPR's, a register
@@ -526,8 +529,9 @@
      PC; cut to MASK where the model's code addresses wrap: the RSP's),
      P-BRANCH-REG (a register jump's GPR, 255 for none),
      P-BRANCH-LINK-REG and P-BRANCH-LINK (a link's register, 255 for none,
-     and its value)"
-    (let* ((variants (isel:mips-rec-branch-variants key isa)) (decode (mips-decoder isa))
+     and its value). HAND nil: the model has no hand pair onto KEY, its
+     conditions the auto pair's alone"
+    (let* ((variants (and hand (isel:mips-rec-branch-variants key isa))) (decode (mips-decoder isa))
            (auto (mips-auto-rows isa key))
            (pc64 (model-has-all (isa-model isa) '(:pc64)))
            (defs nil) (kinds nil) (conds nil) (targets nil) (lregs nil) (lvals nil) (bregs nil))
@@ -583,51 +587,22 @@
           (declare (type u32 insn pc) (ignorable pc))
           (let ((npc (wrap 32 (+ pc 4))))
             (declare (type u32 npc) (ignorable npc))
-            (wrap 64 (case (,decode insn) ,@(nreverse lvals) (t 0))))))))
-
-  (defun window-defs (isa prefix key)
-    "the loads and stores a block runs natively in a window (the RSP's DMEM:
-     src/isel/guest-mips.lisp, \"Windows\"), PREFIX's: P-WINDOW-BITS (the
-     access's bits, 0 none), P-WINDOW-STORE-P, P-WINDOW-ADDR (the offset's
-     plans, into (:keep 0)) and P-WINDOW-VALUE (a load's value plans, the
-     loaded bits as (:reg +LOADED-REG+), or a store's register's, into (:keep 1)),
-     P-WINDOW-NAMES"
-    (let ((defs nil) (bits nil) (stores nil) (addrs nil) (values nil) (names nil) (decode (mips-decoder isa)))
-      (dolist (row (isel:mips-rec-window-variants key isa))
-        (destructuring-bind (name kind n avs vvs) row
-          (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
-            (let* ((i (find-insn isa name)) (k (insn-index i))
-                   (fa (mips-rec-name prefix "WINDOW-ADDR/" (symbol-name name)))
-                   (fv (mips-rec-name prefix "WINDOW-VALUE/" (symbol-name name))))
-              (push (gen-emitter fa i avs) defs)
-              (push (gen-emitter fv i vvs) defs)
-              (push `(,k ,n) bits)
-              (when (eq kind :store) (push k stores))
-              (push `(,k (,fa insn emit)) addrs)
-              (push `(,k (,fv insn emit)) values)
-              (push (string-downcase (symbol-name name)) names)))))
-      `(,@(nreverse defs)
-        (defun ,(mips-rec-name prefix "WINDOW-BITS") (insn)
-          (declare (type u32 insn))
-          (case (,decode insn) ,@(nreverse bits) (t 0)))
-        (defun ,(mips-rec-name prefix "WINDOW-STORE-P") (insn)
-          (declare (type u32 insn))
-          (case (,decode insn) (,stores t) (t nil)))
-        (defun ,(mips-rec-name prefix "WINDOW-ADDR") (insn emit)
-          (declare (type u32 insn))
-          (case (,decode insn) ,@(nreverse addrs) (t nil)))
-        (defun ,(mips-rec-name prefix "WINDOW-VALUE") (insn emit)
-          (declare (type u32 insn))
-          (case (,decode insn) ,@(nreverse values) (t nil)))
-        (eval-when (:compile-toplevel :load-toplevel :execute)
-          (defun ,(mips-rec-name prefix "WINDOW-NAMES") () ',(reverse names)))))))
+            (wrap 64 (case (,decode insn) ,@(nreverse lvals) (t 0)))))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun mips-emitter-rows (isa key access)
     "(name variants traps) of each instruction of ISA with a native emitter: the auto pair's variants
      (MIPS-AUTO-NATIVE-VARIANTS, their trap conditions a (:trap) write of their own, so no TRAPS) where the
      build has an auto pair onto KEY and the CPU's accesses are the machine's (ACCESS :memory), else the hand
-     pair's (MIPS-REC-VARIANTS); a load, a store or a branch the block's glue runs is never the auto pair's"
+     pair's (MIPS-REC-VARIANTS); a load, a store or a branch the block's glue runs is never the auto pair's.
+     ACCESS :plans: the auto pair's alone, with no hand pair, its loads and stores too (their plans read and
+     write guest memory themselves: the RSP's DMEM)"
+    (when (eq access :plans)
+      (return-from mips-emitter-rows
+        (loop for r in (mips-auto-rows isa key)
+              for vs = (and (not (mips-branch-info (find-insn isa (first r)))) (mips-auto-native-variants r t))
+              when (and vs (some #'variant-fits-p vs))
+                collect (list (first r) vs nil))))
     (let ((auto nil))
       (when (eq access :memory)
         (dolist (r (mips-auto-rows isa key))
@@ -645,7 +620,8 @@
 ;; GPR result), P-OUTSIDE-P (one no block holds), the branches
 ;; (BRANCH-DEFS, the targets cut to MASK) and its accesses: ACCESS :memory
 ;; (when absent) the machine's CPU's loads, its load delay and block.lisp's
-;; hooks; :window the RSP's DMEM (WINDOW-DEFS); P-COVERED-NAMES
+;; hooks; :plans the auto pair's plans alone, its loads and stores among the
+;; native emitters (MIPS-EMITTER-ROWS: the RSP's DMEM); P-COVERED-NAMES
 (defmacro define-mips-emitters (&key (isa '(rec-mips-isa)) (prefix 'rec) (key '(rec-mips-isel-host)) mask
                                      (access :memory))
   (let ((defs nil) (cases nil) (names nil) (outside nil) (twoways nil) (isa (eval isa)) (key (eval key)))
@@ -689,7 +665,7 @@
           instruction is not native in a delay slot, whose interpreter's way needs the slot's state"
          (declare (type u32 insn))
          (case (,(mips-decoder isa) insn) (,twoways t) (t nil)))
-       ,@(branch-defs isa prefix key mask)
+       ,@(branch-defs isa prefix key mask (not (eq access :plans)))
        ,@(ecase access
            (:memory `(,@(vaddr-defs)
                       ,@(load-defs)
@@ -700,7 +676,7 @@
                       (declaim (notinline rec-ends-block-p))
                       (defun rec-ends-block-p (insn) (declare (type u32 insn) (ignore insn)) nil)
                       (defun rec-hook-p (insn) (declare (type u32 insn) (ignore insn)) nil)))
-           (:window (window-defs isa prefix key)))
+           (:plans nil))
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (defun ,(mips-rec-name prefix "COVERED-NAMES") () ',(reverse names))))))
 
@@ -1067,8 +1043,9 @@
 ;; P-BLOCK-BEGIN (the context its register map MAP gives; MASK the bits its
 ;; code addresses keep, nil all), P-DELAY-BRANCH-P, P-COUNT-ONE and
 ;; P-EMIT-ONE (the two passes of an instruction: a branch, an access,
-;; ACCESS-P true, counted by COUNT-ACCESS and written by EMIT-ACCESS, or one
-;; P-NATIVE has, else the interpreter entry STEP-ADDRESS gives),
+;; ACCESS-P true, counted by COUNT-ACCESS and written by EMIT-ACCESS (no
+;; ACCESS-P: the accesses are P-NATIVE's, the RSP's), or one P-NATIVE has,
+;; else the interpreter entry STEP-ADDRESS gives),
 ;; P-EMIT-BRANCH, P-BRANCH-NEXT, P-BRANCH-LINK-OUT and P-BLOCK-END-PC, and
 ;; the counts *P-BRANCHES* and *P-SLOTS-NATIVE*. CPU true: the machine's CPU,
 ;; whose glue keeps a value in flight (REC-INFLIGHT, REC-LAND: a load delay,
@@ -1145,7 +1122,7 @@
                                   (rec-need-temps 1) t)
                                  ;; the value's plans counted too: the temporaries they hold decide the registers
                                  ;; the block saves
-                                 ((,access-p insn) (,count-access insn) t)
+                                 ,@(when access-p `(((,access-p insn) (,count-access insn) t)))
                                  (t (,native insn nil)))))
                ,@(when cpu '((rec-stack-after insn native nil)))
                native))
@@ -1288,10 +1265,11 @@
                                          (rec-emit-fallback at i insn (,step-address insn))
                                          nil))))
                        ((/= (,kind insn) 0) (,emit-branch at i insn prev))
-                       ((,access-p insn)
-                        ,@(when cpu '((when (/= (rec-load-bits insn) 0)
-                                        (setq *rec-load-mask* (logior *rec-load-mask* (ash 1 i))))))
-                        (,emit-access at i insn prev))
+                       ,@(when access-p
+                           `(((,access-p insn)
+                              ,@(when cpu '((when (/= (rec-load-bits insn) 0)
+                                              (setq *rec-load-mask* (logior *rec-load-mask* (ash 1 i))))))
+                              (,emit-access at i insn prev))))
                        ((,native insn t) ,@(funcall land 'prev) t)
                        (t (rec-emit-fallback at i insn (,step-address insn)) nil)))
                ;; the value this instruction put in flight, natively or not: the next lands it
@@ -1614,8 +1592,7 @@
 ;;;   (:clear M)      the address has no bit of M set (a segment, a mirror outside RAM)
 ;;;   :sext32         the address is a sign-extended word (on IA-32 the plan supplies the guard)
 ;;;   (:range M B S)  the offset (address AND M) - B is below S
-;;;   (:wrap-window B S) the plans give an offset in S bytes at B; a crossing access goes to the step
-;;;   :bswap          last: reverse the bytes of a load or a window store
+;;;   :bswap          last: reverse the bytes of a load
 ;;;   :align          the address is a multiple of the access's size
 ;;;   (:mask M)       the offset in guest memory is the address AND M (RAM's mirrors folded)
 ;;;   (:in LO HI)     that offset is in [LO, HI)
@@ -1689,12 +1666,6 @@
                                 (rec-x86 (rec-form sub.r/m32.imm32) 0 k1 0 ,(third st))
                                 (rec-x86 (rec-form cmp.r/m32.imm32) 0 k1 0 ,(fourth st))
                                 (rec-out (rec-form jae.rel32))))
-                             ((and (consp st) (eq (car st) :wrap-window))
-                              (unless (eq who 'define-rec-window)
-                                (error "~S: a wrapping window needs an offset plan" who))
-                              `((when (> n 8)
-                                  (rec-x86 (rec-form cmp.r/m32.imm32) 0 k0 0 (- ,(third st) (ash n -3)))
-                                  (rec-out (rec-form ja.rel32)))))
                              ((and (eq st :bswap) (not store-p) (eq st (car (last steps)))) nil)
                              ((eq st :align)
                               '((when (> n 8)
@@ -1783,44 +1754,6 @@
        ,@(ram-step-forms 'define-rec-ram-read steps)
        ,(ram-transfer steps nil))
      nil))
-
-(defmacro define-rec-window (prefix &rest steps)
-  "Load and store plans over a wrapping data window. Only a crossing access needs the interpreter."
-  (unless (and (consp (first steps)) (eq (caar steps) :wrap-window)
-               (member (cdr steps) '(nil (:bswap)) :test #'equal))
-    (error "define-rec-window: expected (:wrap-window base size) and optional :bswap, got ~S" steps))
-  (let ((base (second (first steps))) (value (mips-rec-name prefix "WINDOW-VALUE")))
-    `(defun ,(mips-rec-name prefix "EMIT-WINDOW") (at i insn prev)
-       (declare (type u64 at) (type u32 i insn) (type u8 prev) (ignore prev))
-       (let ((n (,(mips-rec-name prefix "WINDOW-BITS") insn))
-             (store (,(mips-rec-name prefix "WINDOW-STORE-P") insn)))
-         (declare (type u32 n))
-         (when (> n 8) (rec-flush-dirty))
-         (setq *rec-reserved* 0 *rec-nouts* 0)
-         (rec-begin-insn)
-         (,(mips-rec-name prefix "WINDOW-ADDR") insn t)
-         (when store (,value insn t))
-         (let ((k0 (aref *rec-kept* 0)) (k1 (aref *rec-kept* 1)))
-           (declare (type u8 k0 k1))
-           ,@(ram-step-forms 'define-rec-window steps)
-           (if store
-               ,(ram-transfer steps t base)
-               (progn ,(ram-transfer steps nil base)
-                      (setf (aref *rec-loaded* 0) k0)
-                      (setq *rec-reserved* 0)
-                      (rec-reserve k0)
-                      (,value insn t))))
-         (setq *rec-reserved* 0)
-         (when (/= *rec-nouts* 0)
-           (let ((dirty *rec-dirty*))
-             (declare (type u64 dirty))
-             (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
-             (let ((done *rec-pos*))
-               (rec-patch-rel32 (aref *rec-outs* 0))
-               (rec-emit-fallback at i insn (,(mips-rec-name prefix "STEP-ADDRESS") insn))
-               (setq *rec-dirty* dirty)
-               (rec-patch-rel32 done)))))
-       t)))
 
 (defmacro define-rec-ram-write (&rest steps)
   `(progn
