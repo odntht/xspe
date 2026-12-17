@@ -69,6 +69,7 @@
     #:gfx-same #:gfx-place-get #:gfx-changes-at #:gfx-deps #:gfx-bit-fields #:gfx-solve-monotone #:gfx-solve-word
     #:u1 #:u2 #:u3 #:u4 #:u5 #:u6 #:u7 #:u8 #:u16 #:u24 #:u32 #:u64 #:u128 #:s8 #:s16 #:s32 #:s64 #:f32 #:f64 #:v128 #:v256 #:v512
     #:*ctil-entries* #:*ctil-engines* #:*ctil-hosts* #:*ctil-state* #:*ctil-state-except* #:*guest-memory* #:*isas* #:add-overflow #:b2i #:bit-at
+    #:*identities* #:defidentity #:identity-rewrite #:identity-cover-rewrites
     #:bit-field #:bits-f32 #:bits-f64 #:bswap #:carry-out #:clz #:copy-insn-info #:copy-isa-info
     #:cpu #:ctz #:decode-tree #:build-setting #:defhost #:define-decoder #:define-engine-entry #:defstore #:define-entry #:define-executor #:define-index-executor #:define-state #:define-state-mirror #:definsn
     #:defisa #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128

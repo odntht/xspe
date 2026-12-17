@@ -1,0 +1,22 @@
+b2i-is-one: :proved
+one-minus-is-one: :proved
+b2i-is-zero: :proved
+not-equal: :proved
+not-not: :proved
+not-of-and-choice: :proved
+not-of-or-choice: :proved
+not-of-or-choice-t: :proved
+not-of-and: :proved
+not-of-or: :proved
+not-less: :proved
+not-less-equal: :proved
+not-greater: :proved
+not-greater-equal: :proved
+not-equal-test: :proved
+not-unequal: :proved
+range-as-unsigned-below: :proved
+range-as-unsigned-below-and: :proved
+outside-range-as-unsigned-at-least: :proved
+simp of the guard: (B2I (OR (AND (= (LOGAND (:REG ST) 6) 0) (/= (LOGAND (:REG ST) 24) 0)) (OR (>= (WRAP 64 (- (WRAP 64 (+ (:REG RS) (SEXT 16 IMM))) 18446744071562067968)) 1073741824) (/= (LOGAND (WRAP 64 (+ (:REG RS) (SEXT 16 IMM))) 3) 0))))
+the guard and its normal form: :proved
+[exit 0]

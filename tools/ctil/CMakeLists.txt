@@ -213,6 +213,7 @@ set(grvkern_lisp_base
     ${PROJECT_SOURCE_DIR}/src/core/package.lisp
     ${PROJECT_SOURCE_DIR}/src/core/types.lisp
     ${PROJECT_SOURCE_DIR}/src/core/bits.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/rules.lisp
     ${PROJECT_SOURCE_DIR}/src/core/float.lisp
     ${PROJECT_SOURCE_DIR}/src/core/fmode.lisp
     ${PROJECT_SOURCE_DIR}/src/core/decflt.lisp

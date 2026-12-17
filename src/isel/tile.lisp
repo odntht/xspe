@@ -49,8 +49,9 @@
      a new one for each instruction, so those memos keep every candidate of one instruction's search, priced
      many times over, and let them go at the next; nil outside a search")
 
-  (defvar *rewrites* nil
-    "((name pattern-vars pattern replacement [widths]) ...): WIDTHS, a DEFREWRITE's :widths, when it has one")
+  (defvar *rewrites* (identity-cover-rewrites)
+    "((name pattern-vars pattern replacement [widths]) ...): WIDTHS, a DEFREWRITE's :widths, when it has one;
+     core's :cover identities first (src/core/rules.lisp)")
 
   (defmacro defrewrite (name vars pattern replacement &key widths)
     "PATTERN (over VARS) may be replaced by REPLACEMENT: an identity. WIDTHS
@@ -4653,25 +4654,6 @@
 (defrewrite bit-complement (x k)
   (- 1 (bit-at x k))
   (b2i (= (bit-at x k) 0)))
-
-;; a test of a 0/1 value against 1 is the test itself
-(defrewrite b2i-is-one (tt)
-  (b2i (= (b2i tt) 1))
-  (b2i tt))
-
-;; 1 - a is 1 exactly when a is 0
-(defrewrite one-minus-is-one (a)
-  (b2i (= (- 1 a) 1))
-  (b2i (= a 0)))
-
-;; a 0/1 value is 0 exactly when its test fails
-(defrewrite b2i-is-zero (tt)
-  (b2i (= (b2i tt) 0))
-  (b2i (not tt)))
-
-(defrewrite not-equal (a b)
-  (b2i (not (= a b)))
-  (b2i (/= a b)))
 
 ;; a bit field is the value shifted down, then masked
 (defrewrite bit-field-is-shift-and-mask (x k m)

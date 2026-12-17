@@ -1215,6 +1215,8 @@
                            (member (car (third x)) '(wrap sext)) (integerp (second (third x)))
                            (>= (second (third x)) (second x)))
                       (simp (list 'sext (second x) (third (third x)))))
+                     ;; core's identities as normal forms, where no rule above took X (src/core/rules.lisp)
+                     ((identity-rewrite x) (simp (identity-rewrite x)))
                      (t x))))))
 
   (defun mask-and-not (x &optional w)
