@@ -626,14 +626,15 @@
 
   (defun perm-static-count (expr)
     "the one subexpression of EXPR known at translation, not a constant, of at most 32 values (a rotate's
-     or shift's count read off a field), or nil"
+     or shift's count, or a lane selector read off a field), or nil"
     (let ((found nil))
       (labels ((walk (x)
-                 (cond ((or (atom x) (eq (car x) 'quote)) nil)
-                       ((and (static-p x) (free-symbols-p x)
+                 (cond ((or (numberp x) (member x '(t nil)) (keywordp x)) nil)
+                       ((and (consp x) (or (eq (car x) 'quote) (keywordp (car x)))) nil)
+                       ((and (not (eq x expr)) (static-p x) (free-symbols-p x)
                              (multiple-value-bind (lo hi) (const-range x) (and lo (<= (- hi lo) 31))))
                         (pushnew x found :test #'equal))
-                       (t (mapc #'walk (cdr x))))))
+                       ((consp x) (mapc #'walk (cdr x))))))
         (walk expr))
       (and (= (length found) 1) (first found))))
 

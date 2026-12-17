@@ -132,10 +132,9 @@
       (:ft '(vfv ft))
       (:i '(vsplat 32 (reg i)))
       (:q '(vsplat 32 (reg q)))
-      (:bc '(let ((v (vfv ft)))
-              (case bc
-                (0 (vsplat 32 (lane-le 32 v 0))) (1 (vsplat 32 (lane-le 32 v 1)))
-                (2 (vsplat 32 (lane-le 32 v 2))) (t (vsplat 32 (lane-le 32 v 3))))))
+      (:bc (let ((x (gensym "X")))
+             `(let ((,x (vf ft (lane-of bc))))
+                (logior ,x (ash ,x 32) (ash ,x 64) (ash ,x 96)))))
       (t (error "vu-srcv ~S" src))))
   (defun vu-op-form (op a b c)
     "a lane of OP: A fs's, B the second operand's, C ACC's; the single with the flags EF-O and
@@ -146,46 +145,47 @@
       (mul `(isa.mips::ee-fmul-form ,a ,b))
       (madd `(vu-madd ,c ,a ,b nil))
       (msub `(vu-madd ,c ,a ,b t))))
-  (defun vu-op-doubles (op a b c m)
+  (defun vu-op-doubles (op a b c)
     "the exact double a lane of OP packs, and for MADD and MSUB the product's (or NIL): A fs's lane, B
-     the second operand's, C ACC's, M 1 where dest names the lane; 0 where it does not (a lane dest
-     leaves is not computed: its single and flags are never kept). VU-OP-VALUE and VU-OP-FLAG spell
-     them alike, so that ctil binds each once in a lane for the value's map and the flags' (its LET*
-     rewrite of lane maps)"
-    (flet ((guard (x) `(if (= ,m 0) 0 ,x)))
-      (ecase op
-        (add (values (guard `(isa.mips::ee-sum-d-form ,a ,b)) nil))
-        (sub (values (guard `(isa.mips::ee-diff-d-form ,a ,b)) nil))
-        (mul (values (guard `(isa.mips::ee-fmul-d-form ,a ,b)) nil))
-        ((madd msub)
-         (let* ((p (guard `(isa.mips::ee-fmul-d-form ,a ,b)))
-                (pv `(isa.mips::ee-pack-value-form ,p nil)))
-           (values (guard `(isa.mips::ee-sum-d-form ,c ,(if (eq op 'msub) `(fneg :f32 ,pv) pv))) p))))))
-  (defun vu-op-value (op a b c m)
+     the second operand's, C ACC's. VU-OP-VALUE and VU-OP-FLAGS spell them alike, so that ctil binds
+     each once in a lane for the value's map and the flags' (its LET* rewrite of lane maps)"
+    (ecase op
+      (add (values `(isa.mips::ee-sum-d-form ,a ,b) nil))
+      (sub (values `(isa.mips::ee-diff-d-form ,a ,b) nil))
+      (mul (values `(isa.mips::ee-fmul-d-form ,a ,b) nil))
+      ((madd msub)
+       (let* ((p `(isa.mips::ee-fmul-d-form ,a ,b))
+              (pv `(isa.mips::ee-pack-value-form ,p nil)))
+         (values `(isa.mips::ee-sum-d-form ,c ,(if (eq op 'msub) `(fneg :f32 ,pv) pv)) p)))))
+  (defun vu-op-value (op a b c)
     "the single of a lane of OP (VU-OP-DOUBLES' operands), its flags left out"
-    `(isa.mips::ee-pack-value-form ,(vu-op-doubles op a b c m) ,(not (eq op 'mul))))
-  (defun vu-op-flag (op k a b c m)
-    "flag K (0 Z, 1 S, 2 U, 3 O) of a lane of OP (VU-OP-DOUBLES' operands) as 0 or 1, a test of the
-     exact double that EE-PACK or EE-PACK-SUM takes (and of the product's, for MADD and MSUB): Z is
-     the result's low 31 bits zero, or U (as VU0's LANE-MAC); both packs give those bits zero exactly
-     for a double below 2^-126 (its sign alone, or EE-PACK-SUM's fraction with U), and a nonzero
-     exponent or +-MAX above. S is the double's sign, U and O EE-PACK's EF-U and EF-O"
-    (multiple-value-bind (dform pform) (vu-op-doubles op a b c m)
+    `(isa.mips::ee-pack-value-form ,(vu-op-doubles op a b c) ,(not (eq op 'mul))))
+  (defun vu-op-flags (op a b c)
+    "all 4 flags of a lane of OP (VU-OP-DOUBLES' operands) packed in bit 7 of bytes 0-3 (7 Z, 15 S,
+     23 U, 31 O), a test of the exact double that EE-PACK or EE-PACK-SUM takes (and of the product's,
+     for MADD and MSUB): Z is the result's low 31 bits zero, or U (as VU0's LANE-MAC); both packs give
+     those bits zero exactly for a double below 2^-126 (its sign alone, or EE-PACK-SUM's fraction with
+     U), and a nonzero exponent or +-MAX above. S is the double's sign, U and O EE-PACK's EF-U and
+     EF-O"
+    (multiple-value-bind (dform pform) (vu-op-doubles op a b c)
       (let ((e '(bit-field d 52 11)))
         (flet ((either (x y) (if pform `(or ,x ,y) x)))
           `(let* (,@(and pform `((p ,pform))) (d ,dform))
-             (b2i ,(ecase k
-                     (0 (either `(< ,e 897) '(isa.mips::ee-u-form p)))
-                     (1 '(= (bit-at d 63) 1))
-                     (2 (either '(isa.mips::ee-u-form d) '(isa.mips::ee-u-form p)))
-                     (3 (either '(isa.mips::ee-o-form d) '(isa.mips::ee-o-form p)))))))))))
+             (logior (ash (b2i ,(either `(< ,e 897) '(isa.mips::ee-u-form p))) 7)
+                     (ash (b2i (= (bit-at d 63) 1)) 15)
+                     (ash (b2i ,(either '(isa.mips::ee-u-form d) '(isa.mips::ee-u-form p))) 23)
+                     (ash (b2i ,(either '(isa.mips::ee-o-form d) '(isa.mips::ee-o-form p))) 31))))))))
 
-;; MAC's group for one flag from F, that flag of each lane (0 or 1 in each 32-bit lane): lane l at bit 3 - l,
-;; dest's lanes alone (dest's bit 3 - l is lane l)
-(defmacro vu-mac-group (f)
+;; MAC's group for flag K (0 Z, 1 S, 2 U, 3 O) from F, packed flags in bit 7 of bytes 0-3 of each
+;; 32-bit lane: lane l at bit 3 - l, dest's lanes alone (dest's bit 3 - l is lane l)
+(defmacro vu-mac-group (f k)
   (let ((v (gensym "F")))
     `(let ((,v ,f))
-       (logand dest (logior (ash (lane-le 32 ,v 0) 3) (ash (lane-le 32 ,v 1) 2) (ash (lane-le 32 ,v 2) 1) (lane-le 32 ,v 3))))))
+       (logand dest
+               (logior ,@(loop for l below 4
+                               for bit = `(bit-at (lane-le 32 ,v ,l) ,(+ (* 8 k) 7))
+                               for sh = (- 3 l)
+                               collect (if (= sh 0) bit `(ash ,bit ,sh))))))))
 
 ;; dest's lanes of N, the others of O (dest's bit 3 - l is lane l)
 (defmacro vu-dest-merge (n o)
@@ -197,30 +197,36 @@
   (let ((to (if (eq kind :acc) '(reg acc) '(vfv fd)))
         (acc-p (member op '(madd msub))))
     (flet ((lanes (form)
-             `(vmap 32 (lambda (a b ,@(and acc-p '(c)) m) ,form) fs-v src-v ,@(and acc-p '((reg acc))) dm)))
-      ;; the value's map and the flags' maps bound one after another over the same operands: ctil lowers
-      ;; them lane by lane, the exact double they test bound once in each lane (its LET* rewrite of
-      ;; lane maps)
-      `(let ((fs-v (vfv fs)) (src-v ,(vu-srcv src))
-             ;; 1 in each lane dest names (dest's bit 3 - l is lane l)
-             (dm (vlanes-le 32 4 (l) (ldb (byte 1 (- 3 l)) dest))))
-         (let* ((v ,(lanes (vu-op-value op 'a 'b 'c 'm)))
-                ,@(loop for k below 4
-                        collect `(,(intern (format nil "F~D" k) :isa.vu) ,(lanes (vu-op-flag op k 'a 'b 'c 'm)))))
+             `(vmap 32 (lambda (a b ,@(and acc-p '(c))) ,form) fs-v src-v ,@(and acc-p '((reg acc))))))
+      ;; the value's map and the packed flags' map bound one after another over the same operands: ctil
+      ;; lowers them lane by lane, the exact double they test bound once in each lane (its LET* rewrite
+      ;; of lane maps)
+      `(let ((fs-v (vfv fs)) (src-v ,(vu-srcv src)))
+         (let* ((v ,(lanes (vu-op-value op 'a 'b 'c)))
+                (fl ,(lanes (vu-op-flags op 'a 'b 'c)))
+                (m (logand (logior dest (ash dest 4) (ash dest 8) (ash dest 12))
+                           (logior ,@(loop for k below 4
+                                           append (loop for l below 4
+                                                        for pos = (+ (* 4 k) (- 3 l))
+                                                        for bit = `(bit-at (lane-le 32 fl ,l) ,(+ (* 8 k) 7))
+                                                        collect (if (= pos 0) bit `(ash ,bit ,pos))))))))
            (let ((r (vu-dest-merge v ,to))
-                 ,@(loop for k below 4
-                         collect `(,(intern (format nil "G~D" k) :isa.vu)
-                                   (vu-mac-group ,(intern (format nil "F~D" k) :isa.vu)))))
+                 (g0 (logand m #x000F)) (g1 (logand m #x00F0))
+                 (g2 (logand m #x0F00)) (g3 (logand m #xF000)))
              ,(if (eq kind :acc) '(set-reg acc r) '(set-vfv fd r))
-             (vu-set-mac-groups g0 g1 g2 g3)))))))
+             (set-reg mac m)
+             (let ((f (logior (b2i (/= g0 0)) (ash (b2i (/= g1 0)) 1)
+                              (ash (b2i (/= g2 0)) 2) (ash (b2i (/= g3 0)) 3))))
+               (set-reg status (logior (logand (reg status) #xFFFFFFF0) f (ash f 6))))))))))
 
 ;; dest's lanes of TO <- FORM, a form of the lane L, each lane's read before any is written
 (defmacro vu-lanes (to form)
-  (let ((o (gensym "O")))
-    `(let ((,o (vfv ,to)))
-       (set-vfv ,to (logior ,@(loop for l below 4
-                                    collect `(ash (if (dest-p ,l) (ldb (byte 32 0) ,(subst l 'l form)) (lane-le 32 ,o ,l))
-                                                  ,(* 32 l))))))))
+  (let ((o (gensym "O")) (v (gensym "V")))
+    `(let ((,o (vfv ,to))
+           (,v (vlanes-le 32 4 (l) ,form)))
+       (set-vfv ,to (vu-dest-merge ,v ,o)))))
+
+(defmacro vu-bc () (vu-srcv :bc))
 
 ;; (defupper name "op bits" kind op src): fd forms "..... dest ft fs fd op", ACC forms with fd 0-7 + 1111
 (defmacro defupper (name enc &rest body)
@@ -231,9 +237,9 @@
 (defupper maddbc "fd:5 0010 bc:2" (:asm "madd" dest fd fs ft bc) (vu-fmac :fd madd :bc))
 (defupper msubbc "fd:5 0011 bc:2" (:asm "msub" dest fd fs ft bc) (vu-fmac :fd msub :bc))
 (defupper maxbc "fd:5 0100 bc:2" (:asm "max" dest fd fs ft bc)
-  (vu-lanes fd (isa.mips::ee-fmax (vf fs l) (vf ft (lane-of bc)))))
+  (let ((b (vu-bc))) (vu-lanes fd (isa.mips::ee-fmax (vf fs l) (lane-le 32 b l)))))
 (defupper minibc "fd:5 0101 bc:2" (:asm "mini" dest fd fs ft bc)
-  (vu-lanes fd (isa.mips::ee-fmin (vf fs l) (vf ft (lane-of bc)))))
+  (let ((b (vu-bc))) (vu-lanes fd (isa.mips::ee-fmin (vf fs l) (lane-le 32 b l)))))
 (defupper mulbc "fd:5 0110 bc:2" (:asm "mul" dest fd fs ft bc) (vu-fmac :fd mul :bc))
 (defupper mulq "fd:5 011100" (:asm "mulq" dest fd fs) (vu-fmac :fd mul :q))
 (defupper maxi "fd:5 011101" (:asm "maxi" dest fd fs) (vu-lanes fd (isa.mips::ee-fmax (vf fs l) (reg i))))

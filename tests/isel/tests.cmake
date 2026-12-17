@@ -1537,6 +1537,12 @@ set_tests_properties(isel_vux86 PROPERTIES TIMEOUT 3600
     PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_vux86 OPTS --workers ${XSPE_CTIL_WORKERS})
 set_property(TEST isel_vux86 APPEND PROPERTY LABELS slow)
+# VU upper front-equivalence proofs (PROVE-SAME bitvector/mask/flag/broadcast identities,
+# static-split/x86vec checks, and bit-exact float/lane boundary & random samples against old semantics)
+add_test(NAME isel_vufront COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_vufront.rsp --eval ${xspe_ctil_cache_args}
+    ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_VUX86}
+    ${CMAKE_CURRENT_LIST_DIR}/vufront.lisp)
+set_tests_properties(isel_vufront PROPERTIES PASS_REGULAR_EXPRESSION "PASS: vufront")
 # Backend-neutral Maxwell 3D -> core:gfx state sync, operations, and interface helpers (src/isel/mxgfx.lisp)
 xspe_eval_test(isel_mxgfx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_DEV_GPU_NVGPU_GM20B}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/mxgfx.lisp
