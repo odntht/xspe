@@ -115,13 +115,14 @@
 
   (defun auto-pair-first-reason (why)
     "the reason an instruction with no variant kept is refused, of WHY (its variants' and its dropped cases'
-     reasons, in that order): the first that is not an unsatisfiable guard, that one noted after it. A variant
-     no field value reaches is what is left of an instruction whose every real case fell (a case dropped, or
-     left out by the front): the case's reason is the instruction's"
+     reasons, in that order). A variant under an unsatisfiable guard is what is left of an instruction whose
+     every real way fell: a case dropped (its reason first, the guard noted after it), or each branch of the
+     cover's static choices (on A32's cond and a shift's type: PLAN-STATIC-GUARDS excludes each branch with
+     no cover, and only one no field value takes is left), which is said so"
     (let ((real (find-if (lambda (r) (string/= r "unsatisfiable guard")) why)))
-      (if (and real (member "unsatisfiable guard" why :test #'string=))
-          (format nil "~A (and a variant under an unsatisfiable guard)" real)
-          (first why))))
+      (cond ((not (member "unsatisfiable guard" why :test #'string=)) (first why))
+            (real (format nil "~A (and a variant under an unsatisfiable guard)" real))
+            (t "no covering: the host's tiles cover no branch of its static choices (what is left, a variant under an unsatisfiable guard)"))))
 
   (defun auto-pair-check (isa host entry)
     "ENTRY (name variant ...) with its variants checked and proved -> (name kept-variants dropped-reasons unsampled-p)"
@@ -184,8 +185,9 @@
               (push (list name "warning: proved, 0 samples applied") refused))
             (when why
               (push (list name (cond ((not kept) (auto-pair-first-reason why))
-                                     ((every #'auto-pair-trivial-p kept) (format nil "trivial: ~A" (first why)))
-                                     (t (format nil "partial: ~A" (first why)))))
+                                     ((every #'auto-pair-trivial-p kept)
+                                      (format nil "trivial: ~A" (auto-pair-first-reason why)))
+                                     (t (format nil "partial: ~A" (auto-pair-first-reason why)))))
                     refused)))))
       (flet ((at (e) (position (first e) todo)))
         (values (sort plans #'< :key #'at)

@@ -184,6 +184,11 @@
     "the static tests (or their negations) on the way to the form symexec
      runs, innermost first")
 
+  (defun sx-own-store-p (w base)
+    "does a branch whose writes are W (BASE the writes before the test) store to memory, a write of its own?"
+    (some (lambda (p) (and (consp (car p)) (eq (caar p) :effect) (member (second (car p)) '(mem-write wmem-write smem-write))))
+          (sx-writes-after w base)))
+
   (defun sx-static-dead-p (tests)
     "do no values of the fields that TESTS (static tests, each to hold) read, each within its width
      (*FIELD-WIDTHS*; not the values *ASSUME* gives them, which a variant's guards widen), make them all hold?
@@ -490,16 +495,13 @@
                     ;; becomes a guard
                     (when static
                       (let ((ea (lone-effect-p wa wb w1)) (eb (lone-effect-p wb wa w1)))
-                        ;; a branch with an effect of its own (a store, a call, a raise), beside one
-                        ;; that no value of the fields takes (a CASE on a 2-bit size listing its four
-                        ;; values: the fifth way does nothing; A32's ConditionHolds on cond<3:1>, its
-                        ;; eight values listed): that branch is the instruction, not left out for the
-                        ;; dead one. Left out, every live way of a nested CASE would go, and the
-                        ;; instruction would be the dead way under guards no field value meets
-                        (cond ((and ea (sx-static-dead-p (cons `(not ,tv) path)))
+                        ;; a branch with a store of its own, beside one that no value of the fields
+                        ;; takes (a CASE on a 2-bit size listing its four values: the fifth way does
+                        ;; nothing): the store's branch is the instruction, not left out for the other
+                        (cond ((and ea (sx-own-store-p wa w1) (sx-static-dead-p (cons `(not ,tv) path)))
                                (restore env after-a)
                                (return-from sx (values a wa)))
-                              ((and eb (sx-static-dead-p (cons tv path)))
+                              ((and eb (sx-own-store-p wb w1) (sx-static-dead-p (cons tv path)))
                                (return-from sx (values b wb))))
                         ;; both branches have an effect of their own (a store beside a raise: A64's
                         ;; STR (SIMD&FP) by its size): the branch whose own effects only raise ends
