@@ -174,7 +174,7 @@ GXP program (what the game gives `sceGxmShaderPatcherRegisterProgram`).
   replaces it.
 
 The bindings the module uses (the contract with the presenter, in the
-headers of `src/isel/ussespvt.lisp` and `src/isel/gxmvk.lisp`): set 1,
+headers of `src/isel/ussespvt.lisp` and `src/present/gxm.lisp`): set 1,
 binding 2, the draw's data block (a storage buffer of words: each
 container's uniform buffer at a word offset, the viewport's z, its state
 and the pass's size); set 0, binding u, a fragment program's texture unit

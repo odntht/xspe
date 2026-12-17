@@ -371,7 +371,7 @@ banks of 32-bit registers, read in a type per operand. Facts from
 | `src/isel/ussespvt.lisp` | the translator at run time: the operands through the ISA's own decode, the guard, the blocks, the interface; what no tile covers, by hand, each with its reason |
 | `src/isel/ussespvx.lisp` | `ussespv-program`: modules per program, stage and key, cached (32) |
 
-Interface (the contract with the presenter's draws, `src/isel/gxmvk.lisp`):
+Interface (the contract with the presenter's draws, `src/present/gxm.lisp`):
 attribute parameter i (its rank among the attributes) at location i (vec4
 floats) into PA; the varyings at ScarletNX's locations (colour 0 1, colour
 1 2, fog 3, texture coordinates 4-13); Position from O0-3 through the

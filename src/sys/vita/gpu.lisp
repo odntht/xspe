@@ -14,7 +14,7 @@
 ;;;;            written by GPU-TICK, in order, once the guest's time is there
 ;;;;   events   GXM-EVENT (src/isa/gxm/state.lisp) defined again: each draw's
 ;;;;            abstract state derived, then drawn by the presenter
-;;;;            (src/isel/gxmvk.lisp) when it is open
+;;;;            (src/present/gxm.lisp) when it is open
 ;;;;
 ;;;; Nothing here depends on the HLE. The display (display.lisp) shows a
 ;;;; frame buffer the GPU drew from the presenter's image of it.
@@ -80,6 +80,48 @@
   (setq *gpu-done-at* (+ (max *gpu-done-at* *cpu-insns*) +gpu-scene-insns+ (* *gpu-scene-draws* +gpu-draw-insns+))
         *gpu-scene-draws* 0)
   *gpu-done-at*)
+
+;;; ---- the shader translation hooks (called from src/present/gxm.lisp) -----------------------------------
+
+(declaim (type isel:usse-shade-key *gpu-shade-key*))
+(defparameter *gpu-shade-key* (isel:make-usse-shade-key))
+
+(defun gxmvk::vita-shade-key-hash (tex-formats local-read depth-form)
+  "the USSE translation's key hash for TEX-FORMATS, LOCAL-READ and DEPTH-FORM"
+  (declare (type (simple-array u32 (16)) tex-formats) (type u8 local-read depth-form))
+  (let ((k *gpu-shade-key*))
+    (dotimes (i 16)
+      (setf (aref (isel:usk-attr-kind k) i) 0
+            (aref (isel:usk-tex-format k) i) (aref tex-formats i)))
+    (setf (isel:usk-harness k) 0
+          (isel:usk-local-read k) local-read
+          (isel:usk-depth-form k) depth-form)
+    (isel:ussespv-key-hash k)))
+
+(defun gxmvk::vita-translate-gxp (p gxp stage)
+  "translate GXP at STAGE under *GPU-SHADE-KEY*, emit its Vulkan module on P, and update GXMVK's iface state"
+  (declare (type present:present p) (type u32 gxp) (type u8 stage))
+  (let* ((mod (isel:ussespv-program gxp (if (= stage 0) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment))
+                                    *gpu-shade-key*))
+         (n (isel:usm-count mod))
+         (h (gxmvk::vita-emit-spv p (isel:usm-words mod) n))
+         (f (isel:usm-iface mod)))
+    (declare (type u32 n) (type u64 h))
+    (when (and (= h 0) (>= lib:*fmt-verbose* 1))
+      (host-write-string "gxmvk: the program (stage ")
+      (host-write-udec stage)
+      (host-write-string ") at ")
+      (host-write-hex gxp 8)
+      (host-write-string " is not translated (")
+      (host-write-udec (isel:usm-why mod))
+      (host-write-string ": ")
+      (isel:ussespv-say-why mod)
+      (host-write-string "); its draws are skipped")
+      (host-newline))
+    (setq gxmvk::*vita-prog-in* (sif-in-used f)
+          gxmvk::*vita-prog-samplers* (sif-sampler-used f)
+          gxmvk::*vita-prog-reads-color* (sif-reads-color f))
+    h))
 
 ;;; ---- the events ----------------------------------------------------------------------------------------
 

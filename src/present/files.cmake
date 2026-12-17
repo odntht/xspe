@@ -37,6 +37,7 @@ set(XSPE_PRESENT_VK
     ${XSPE_CORE_CODEC}
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texdeck.lisp
     ${CMAKE_CURRENT_LIST_DIR}/texdec.lisp)
+set(XSPE_PRESENT_GXM ${CMAKE_CURRENT_LIST_DIR}/gxm.lisp)
 set(XSPE_PRESENT_VD
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
@@ -167,6 +168,9 @@ elseif(XSPE_GPU STREQUAL "d3dkmt_nv")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_D3DKMT_NV})
 else()
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
+    if("gxm" IN_LIST XSPE_GUESTS AND XSPE_GPU_HAS_VK)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_GXM})
+    endif()
 endif()
 if(NOT XSPE_GPU_HAS_RASTER AND NOT XSPE_GPU MATCHES "^(voodoo|pica)$")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/noraster.lisp)

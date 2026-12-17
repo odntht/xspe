@@ -7,7 +7,7 @@ writes and that nothing public describes. This area describes the GPU's state
 in the units of the SceGxm interface instead: what a scene and a draw hold.
 The driver (the HLE's SceGxm, `src/sys/vita/hle/gxm.lisp`) writes it; the
 machine (`src/sys/vita/gpu.lisp`) derives each draw and gives it to the
-presenter (`src/isel/gxmvk*.lisp`). Nothing here depends on the HLE.
+presenter (`src/present/gxm.lisp`). Nothing here depends on the HLE.
 
 | File | What |
 |---|---|

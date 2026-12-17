@@ -41,7 +41,7 @@
 ;;;; control flow holds whatever the branches do), with a trip limit.
 ;;;;
 ;;;; The stage interface (USSE-SHADE-KEY selects the harness). The binding
-;;;; contract with the presenter (src/isel/gxmvk.lisp's header has the same
+;;;; contract with the presenter (src/present/gxm.lisp's header has the same
 ;;;; list; a change goes into both):
 ;;;;   vertex inputs    an attribute parameter's location is its rank among
 ;;;;                    the GXP's attribute parameters (program order), a vec4
@@ -103,7 +103,7 @@
   ;; the presenter reads a pixel's colour in place (VK_KHR_dynamic_rendering_local_read): a program that reads
   ;; it is translated, else refused (why 33)
   (local-read 0 :type u1)
-  ;; the depth transform's form (src/isel/gxmvk.lisp): 0 in the program (z' = zscale z + zoffset w), 1 in the
+  ;; the depth transform's form (src/present/gxm.lisp): 0 in the program (z' = zscale z + zoffset w), 1 in the
   ;; viewport's depth range (z as it is, clip z in [-w, w])
   (depth-form 0 :type u1))
 
@@ -637,7 +637,7 @@
     (setf (aref (isa.usse:uo-type o) 1) ctype (aref (isa.usse:uo-type o) 3) ctype)
     (let* ((dep (if (= (aref (isa.usse:uo-bank o) 2) isa.usse:+b-sa+) (aref (isa.usse:usse-dependent cpu) (logand (aref (isa.usse:uo-num o) 2) 255)) 0))
            (unit (if (= dep 0) 0 (- dep 1)))
-           ;; the binding: a fragment program's unit u at u, a vertex program's at 16 + u (src/isel/gxmvk.lisp)
+           ;; the binding: a fragment program's unit u at u, a vertex program's at 16 + u (src/present/gxm.lisp)
            (bind (if (= (ux-fragment x) 1) unit (+ unit 16))))
       (if (or (= dep 0) (> d 3) (/= sb 0) (>= bind 20))
           (ux-refuse x)
@@ -948,7 +948,7 @@
 
 (defun ux-data-word (x i)
   "word I (an i32 id) of the data block, set 1 binding 2 (a storage buffer of 32-bit words at the draw's
-   dynamic offset, src/isel/gxmvk.lisp) -> an i32 id"
+   dynamic offset, src/present/gxm.lisp) -> an i32 id"
   (declare (type usse-xl x) (type u32 i))
   (let ((sh (ux-sh x)) (m (ux-m x)))
     (when (= (ux-data-var x) 0)
@@ -993,7 +993,7 @@
 
 (defun ux-vertex-inputs (x g)
   "attribute parameter i (in program order: its rank) at input location i, a vec4 of floats, into PA from
-   its resource register in its parameter type (src/isel/gxmvk.lisp feeds each attribute so)"
+   its resource register in its parameter type (src/present/gxm.lisp feeds each attribute so)"
   (declare (type usse-xl x) (type isa.usse:gxp g))
   (let ((sh (ux-sh x)) (f (isa.spirv::sps-iface (ux-sh x))) (rank 0))
     (declare (type u32 rank))
@@ -1087,7 +1087,7 @@
     nil))
 
 (defun ux-position (x p)
-  "the position P (a v4f32 id) as Vulkan takes it, by the data block's words 32-36 (src/isel/gxmvk.lisp):
+  "the position P (a v4f32 id) as Vulkan takes it, by the data block's words 32-36 (src/present/gxm.lisp):
    with the viewport on (word 34), x y as they are (the presenter's Vulkan viewport is GXM's) and z by the
    key's depth form: 0, the viewport's depth transform here, z' = zscale z + zoffset w (words 33 and 32), so
    that z' / w = zoffset + zscale z / w, the window's depth, with Vulkan's depth range [0, 1] (the default

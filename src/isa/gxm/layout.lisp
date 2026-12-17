@@ -13,7 +13,7 @@
 ;;;; Vita3K's renderer/src/texture/format.cpp]. Each layout is written once,
 ;;;; as an integer form (DEFINE-GXM-LAYOUT): it is a Lisp function here, and
 ;;;; the presenter's compute shader is made from the same form
-;;;; (src/isel/gxmvktx.lisp: *GXM-LAYOUT-FORMS* as SX expressions,
+;;;; (src/present/gxm.lisp: *GXM-LAYOUT-FORMS* as SX expressions,
 ;;;; src/present/sx.lisp), so the GPU lays texels out as this description
 ;;;; says; no texture layout is done on the CPU. The forms use + - * logand
 ;;;; logior logxor, (ash x literal), let, and (shl x n) (lsr x n) for shifts

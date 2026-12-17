@@ -9,7 +9,7 @@
 ;;;; packed rows from that function's body, through SX (sx.lisp): no layout
 ;;;; is written here, and none is done on the CPU. This is the Vita's way
 ;;;; (docs/texfmt.md, "Layouts": one integer form is both the CPU's function
-;;;; and, through SX, the presenter's compute shader, src/isel/gxmvktx.lisp),
+;;;; and, through SX, the presenter's compute shader, src/present/gxm.lisp),
 ;;;; with the form kept by core DEFLANE.
 ;;;;
 ;;;; DETILE-FORM puts a lane's body into the terms of SX before SX reads it:

@@ -1898,7 +1898,7 @@ mouse touches the front panel with its left button and the rear panel with
 its right button; a pad script touches them with `touch front|rear X Y`.
 The motion sensors report a console at rest, face up.
 
-The GPU (src/isa/gxm) draws through the presenter (src/isel/gxmvk*.lisp):
+The GPU (src/isa/gxm) draws through the presenter (src/present/gxm.lisp):
 SceGxm's scenes and draws become the abstract graphics state; a frame buffer
 the GPU drew is shown from its image. At the end of a run it says its draws
 and why any was skipped, its programs and textures (`gxmvk:` lines). Until

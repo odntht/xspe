@@ -14,7 +14,7 @@
 ;;;; every thread waits (hle/thread.lisp moves the clock to *DSP-NEXT-VBLANK*).
 ;;;; A vblank after a new frame buffer was set (a flip) shows it through the
 ;;;; presenter: the image of it when the GPU drew it (a colour surface,
-;;;; src/isel/gxmvk.lisp), else the memory as the CPU wrote it
+;;;; src/present/gxm.lisp), else the memory as the CPU wrote it
 ;;;; (src/present/picture.lisp).
 
 (in-package :sys.vita)

@@ -1235,7 +1235,7 @@ static int make_device(void)
 #if PRESENT_FMA
 	P.fma = KIT_VK_FEATURE_SHADER_FMA_FLOAT32 && want_extension(ext, next_n, "VK_KHR_shader_fma", names, &next);
 #endif
-	/* the depth transform in the viewport (src/isel/gxmvk.lisp's form 1): clip z in [-w, w], any depth range */
+	/* the depth transform in the viewport (src/present/gxm.lisp's form 1): clip z in [-w, w], any depth range */
 	memset(&dcc, 0, sizeof dcc);
 	dcc.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT;
 	if (has_extension(ext, next_n, "VK_EXT_depth_clip_control") &&

@@ -146,7 +146,7 @@ a register holds, and each repack is code generated for its format pair.
 * **The PS Vita** (src/isa/gxm/layout.lisp): `morton-yx` (Z order with y in
   bit 0, its swizzled textures and surfaces) and `tile32` (32 x 32 tiles of
   rows). Each is one integer form: a Lisp function, and the source of the
-  presenter's compute shader (src/isel/gxmvktx.lisp) that lays a level out in
+  presenter's compute shader (src/present/gxm.lisp) that lays a level out in
   rows on the GPU after each element is converted by its plan in the guest's
   order; P8 and P4 palettes are looked up by the same shader.
 * **Tiled regions** (`cellGcmSetTile`): nothing to do. Tiling is the memory
