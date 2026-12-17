@@ -609,17 +609,21 @@
                     (when (and e (not (free-flags-p e)) (null (x86-implicit-reads e))
                                (consp e) (member (car e) '(add-overflow sub-overflow carry-out borrow-out)))
                       (let* ((params (remove-if-not (lambda (o) (mentions-p e (list (first o)))) ops))
-                             (okinds (mapcar #'x86-operand-kind params)))
-                        (unless (find-if (lambda (tl) (and (eq (car (getf tl :op)) kind)
-                                                           (equal (getf tl :body) e)
-                                                           (equal (getf tl :okinds) okinds)))
-                                         out)
-                          (push (list :op (list kind (isa.x86:x86f-name f))
-                                      :rkind :i64 :cover-only t
-                                      :params (mapcar #'first params)
-                                      :okinds okinds
-                                      :body e)
-                                out)))))))))))))
+                             (okinds (mapcar #'x86-operand-kind params))
+                             (tile (list :op (list kind (isa.x86:x86f-name f))
+                                         :rkind :i64 :cover-only t
+                                         :params (mapcar #'first params)
+                                         :okinds okinds
+                                         :body e))
+                             (same (find-if (lambda (tl) (and (eq (car (getf tl :op)) kind)
+                                                              (equal (getf tl :body) e)
+                                                              (equal (getf tl :okinds) okinds)))
+                                            out)))
+                        ;; one tile for each flag, body and operand kinds: the cheapest form's (ADD's
+                        ;; overflow, not XADD's, which comes first and costs many times more)
+                        (cond ((null same) (push tile out))
+                              ((< (x86-cost (isa.x86:x86f-name f) nil) (x86-cost (second (getf same :op)) nil))
+                               (setq out (substitute tile same out :test #'eq)))))))))))))))
 
   (defun x86-only-flags-gpr-p (f)
     (and (x86-only-flags-p f)
