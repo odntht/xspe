@@ -686,10 +686,8 @@
           ;; a quotient of values that are never negative is no wider than its dividend
           ((and (eq (car x) 'truncate) (= (length x) 3) (uwidth (third x)))
            (uwidth (second x)))
-          ;; a remainder of values that are never negative is below the divisor: (rem a b), or the
-          ;; spelling (- a (* (truncate a b) b)) of the same a and b (the Allegrex's DIVU's HI)
-          ((and (eq (car x) 'rem) (= (length x) 3) (uwidth (second x)))
-           (uwidth (third x)))
+          ;; a remainder of values that are never negative is below the divisor: the spelling
+          ;; (- a (* (truncate a b) b)) of the same a and b (the Allegrex's DIVU's HI)
           ((and (eq (car x) '-) (= (length x) 3) (remainder-divisor (second x) (third x)) (uwidth (second x)))
            (uwidth (remainder-divisor (second x) (third x))))
           ;; (mod x m) for a positive integer m lies in [0, m - 1]
