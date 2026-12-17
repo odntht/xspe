@@ -683,8 +683,11 @@
           ((and (member (car x) '(rotl rotr)) (integerp (second x))) (second x))
           ((and (eq (car x) 'clmul) (integerp (second x))) (* 2 (second x)))
           ((eq (car x) 'crc32-le) 32)
-          ;; a quotient of values that are never negative is no wider than its dividend
-          ((and (eq (car x) 'truncate) (= (length x) 3) (uwidth (third x)))
+          ;; a quotient of values that are never negative is no wider than its dividend, where the divisor is
+          ;; not 0 by what is known of its range (CONST-RANGE, with the facts of the choices around it): at 0
+          ;; TRUNCATE has no value, and a prover's division gives one of its own
+          ((and (eq (car x) 'truncate) (= (length x) 3) (uwidth (third x))
+                (let ((lo (const-range (third x)))) (and lo (>= lo 1))))
            (uwidth (second x)))
           ;; a remainder of values that are never negative is below the divisor: the spelling
           ;; (- a (* (truncate a b) b)) of the same a and b (the Allegrex's DIVU's HI)

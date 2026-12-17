@@ -45,25 +45,32 @@
                   '(slli :refused "no covering: the host's tiles cover none of its cases"))
 
 ;; UWIDTH of a quotient and a remainder of values that are never negative (the Allegrex's DIVU writes them to
-;; LO and HI with no wrap). The quotient's bound proved, (wrap 32 x) equal to x where the divisor is not 0;
-;; the remainder's spelled form (- a (* (truncate a b) b)), which the prover answers :unknown for, checked on
-;; samples (the edges of 32 bits among them): below 2^32 and never negative
-(let* ((x '(truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))))
-       (r (prove-same `(wrap 32 ,x) x :reg-width 64 :assume '(/= (wrap 32 (:reg 2)) 0))))
+;; LO and HI with no wrap). The quotient's bound only where the divisor's range excludes 0 (at 0 Lisp's
+;; TRUNCATE has no value, a prover's division one of its own): a divisor of (+ 1 (wrap 16 ...)) has one, a register
+;; alone none; the bound proved, (wrap 32 x) equal to x. The remainder's spelled form
+;; (- a (* (truncate a b) b)): its lemma is independent of the width, 0 <= r < b for b > 0, and r = a for b = 0
+;; whatever the quotient there is (it is multiplied by 0), so r < 2^w for every a below 2^w. The prover answers
+;; :unknown at 32 bits; the lemma's test is exhaustive at 8 bits, every a and b, both orders of the product
+(shiftrange-check "uwidth of a quotient whose divisor may be 0"
+                  (uwidth '(truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2)))) nil)
+(let* ((x '(truncate (wrap 32 (:reg 1)) (+ 1 (wrap 16 (:reg 2)))))
+       (r (prove-same `(wrap 32 ,x) x :reg-width 64)))
   (shiftrange-check (format nil "uwidth ~S" x) (uwidth x) 32)
   (format t "  proved: ~S~%" (car r))
   (unless (eq (car r) :proved) (error "~S: ~S" x r)))
 (dolist (x '((- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 2))))
              (- (wrap 32 (:reg 1)) (* (wrap 32 (:reg 2)) (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2)))))))
-  (shiftrange-check (format nil "uwidth ~S" x) (uwidth x) 32)
-  (let ((bad 0) (n 0))
-    (dolist (a '(0 1 2 7 255 65535 2147483647 2147483648 4294967294 4294967295 123456789 3000000000))
-      (dolist (b '(1 2 3 255 65536 2147483647 2147483648 4294967295 77777 3999999999))
-        (incf n)
-        (let* ((q (truncate a b)) (v (if (eq (car (third x)) '*) (- a (* q b)) 0)))
-          (unless (and (>= v 0) (< v (ash 1 32))) (incf bad)))))
-    (format t "  sampled: ~D of ~D within 32 bits~%" (- n bad) n)
-    (unless (zerop bad) (error "~S: ~D samples past 32 bits" x bad))))
+  (shiftrange-check (format nil "uwidth ~S" x) (uwidth x) 32))
+(let ((bad 0) (n 0))
+  (dotimes (a 256)
+    (dotimes (b 256)
+      ;; at b = 0 any quotient: the largest of 8 bits, and 0
+      (dolist (q (if (zerop b) '(0 255) (list (truncate a b))))
+        (dolist (r (list (- a (* q b)) (- a (* b q))))
+          (incf n)
+          (unless (and (>= r 0) (< r 256) (or (zerop b) (< r b)) (or (plusp b) (= r a))) (incf bad))))))
+  (format t "the remainder's lemma at 8 bits: ~D of ~D hold~%" (- n bad) n)
+  (unless (zerop bad) (error "the remainder's lemma fails ~D times at 8 bits" bad)))
 ;; not a remainder: another quotient, or another divisor
 (shiftrange-check "uwidth of a difference with another divisor"
                   (uwidth '(- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 3)))))
