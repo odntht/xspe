@@ -152,6 +152,24 @@
         (return-from present-target-at (+ i 1)))))
   0)
 
+(defun present-color-target-at (p address)
+  "1-based colour render target slot at guest ADDRESS, or 0 for none"
+  (declare (type present p) (type u64 address))
+  (unless (= address 0)
+    (dotimes (i (pr-target-count p))
+      (when (and (= (aref (pr-target-address p) i) address)
+                 (/= (aref (pr-target-image p) i) 0)
+                 (= (present-surface-depth-p (aref (pr-target-format p) i)) 0))
+        (return-from present-color-target-at (+ i 1)))))
+  0)
+
+(defun present-color-target-image (p address)
+  "Image id of the colour render target at guest ADDRESS when P is open, or 0 for none"
+  (declare (type present p) (type u64 address))
+  (let ((slot (if (= (pr-open p) 0) 0 (present-color-target-at p address))))
+    (declare (type u32 slot))
+    (if (= slot 0) 0 (aref (pr-target-image p) (- slot 1)))))
+
 (defun present-has-target-image-p (p image)
   "Non-nil when presenter P currently tracks IMAGE in PR-TARGET-IMAGE"
   (declare (type present p) (type u32 image))

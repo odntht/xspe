@@ -74,14 +74,8 @@
 
 (in-package :gxmvk)
 
-(defmacro vita-modules () 512)
-
-(declaim (type u32 *vita-draws* *vita-skips* *vita-why* *vita-filled* *vita-msaa* *vita-mod-count* *vita-mod-next*
-               *vita-made* *vita-failed*)
+(declaim (type u32 *vita-draws* *vita-skips* *vita-why* *vita-filled* *vita-msaa* *vita-made* *vita-failed*)
          (type (simple-array u32 (9)) *vita-why-count*)
-         (type (simple-array u64 (512)) *vita-mod-key* *vita-mod-handle*)
-         (type (simple-array u32 (512)) *vita-mod-in* *vita-mod-samplers* *vita-mod-color*)
-         (type (simple-array u32 (8192)) *vita-mod-words*)
          (type (simple-array u32 (16)) *vita-offsets*))
 (defparameter *vita-draws* 0)
 (defparameter *vita-skips* 0)
@@ -92,16 +86,6 @@
 (defparameter *vita-msaa* 0)             ; draws to a multisampled target, at one sample
 (defparameter *vita-made* 0)             ; modules translated
 (defparameter *vita-failed* 0)           ; programs that did not translate
-;; modules: key (GXP, stage, its bytes, the key), handle (0: the translation failed), the inputs it reads,
-;; the texture units it samples, the words of each of its 15 uniform buffers
-(defparameter *vita-mod-key* (make-array 512 :element-type 'u64 :initial-element 0))
-(defparameter *vita-mod-handle* (make-array 512 :element-type 'u64 :initial-element 0))
-(defparameter *vita-mod-in* (make-array 512 :element-type 'u32 :initial-element 0))
-(defparameter *vita-mod-samplers* (make-array 512 :element-type 'u32 :initial-element 0))
-(defparameter *vita-mod-color* (make-array 512 :element-type 'u32 :initial-element 0)) ; 1: reads its pixel's colour
-(defparameter *vita-mod-words* (make-array 8192 :element-type 'u32 :initial-element 0))   ; 16 a module
-(defparameter *vita-mod-count* 0)
-(defparameter *vita-mod-next* 0)
 (defparameter *vita-offsets* (make-array 16 :element-type 'u32 :initial-element 0))     ; this draw's bindings
 (declaim (type isel:usse-shade-key *vita-key*))
 (defparameter *vita-key* (isel:make-usse-shade-key))  ; the key of the program translated next (VITA-KEY)
@@ -115,15 +99,16 @@
 
 (defun present-gpu-open (p)
   (declare (type present p) (ignorable p))
-  (setq *vita-mod-count* 0 *vita-mod-next* 0 *vita-write-backs-said* 0)
+  (progs-reset)
+  (setq *vita-write-backs-said* 0)
   (vita-textures-reset)
   nil)
 
 (defun present-gpu-close (p)
   (declare (type present p))
-  (dotimes (i *vita-mod-count*)
-    (unless (= (aref *vita-mod-handle* i) 0) (host-vk-destroy-shader-module (pr-device p) (aref *vita-mod-handle* i) 0)))
-  (setq *vita-mod-count* 0 *vita-mod-next* 0)
+  (dotimes (i (+progs-entries+))
+    (unless (= (progs-handle i) 0) (host-vk-destroy-shader-module (pr-device p) (progs-handle i) 0)))
+  (progs-reset)
   (vita-textures-close p)
   nil)
 
@@ -132,25 +117,19 @@
 (defun vita-module (p gxp stage key)
   "the module of the GXP at GXP for STAGE (0 vertex, 1 fragment) under *VITA-KEY*, whose hash is KEY (VITA-KEY)
    -> its cache slot + 1, 0 when it cannot be made"
-  (declare (type present p) (type u32 gxp stage) (type u64 key))
+  (declare (type present p) (type u32 gxp) (type u8 stage) (type u64 key))
   (when (= (gxp-p gxp) 0) (return-from vita-module 0))
-  (let ((k (present-mix (present-mix (present-mix (logior gxp (ash stage 32)) key)
-                                     (host-mem-hash gxp (min 65536 (max 16 (gxp-size gxp)))))
-                        (gxp-size gxp))))
-    (declare (type u64 k))
-    (dotimes (i *vita-mod-count*)
-      (when (= (aref *vita-mod-key* i) k)
-        (return-from vita-module (if (= (aref *vita-mod-handle* i) 0) 0 (+ i 1)))))
+  (let* ((size (gxp-size gxp))
+         (bytes (min 65536 (max 16 size)))
+         (hash (present-mix (host-mem-hash gxp bytes) size))
+         (found (progs-find gxp 0 stage key)))
+    (declare (type u32 size bytes found) (type u64 hash))
+    (when (and (< found (+progs-entries+)) (= (progs-check found hash) 1))
+      (return-from vita-module (if (= (progs-handle found) 0) 0 (+ found 1))))
     (let* ((mod (isel:ussespv-program gxp (if (= stage 0) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment))
                                       *vita-key*))
-           (n (isel:usm-count mod)) (h 0)
-           (slot (if (< *vita-mod-count* (vita-modules))
-                     (prog1 *vita-mod-count* (setq *vita-mod-count* (+ *vita-mod-count* 1)))
-                     (prog1 *vita-mod-next*
-                       (unless (= (aref *vita-mod-handle* *vita-mod-next*) 0)
-                         (host-vk-destroy-shader-module (pr-device p) (aref *vita-mod-handle* *vita-mod-next*) 0))
-                       (setq *vita-mod-next* (mod (+ *vita-mod-next* 1) (vita-modules)))))))
-      (declare (type u32 n slot) (type u64 h))
+           (n (isel:usm-count mod)) (h 0))
+      (declare (type u32 n) (type u64 h))
       (unless (= n 0)
         (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words (isel:usm-words mod)))
           (if (= (vka-overflow a) 1)
@@ -173,15 +152,17 @@
                    (host-write-string "); its draws are skipped")
                    (host-newline)))
           (setq *vita-made* (+ *vita-made* 1)))
-      (let ((f (isel:usm-iface mod)))
-        (setf (aref *vita-mod-key* slot) k (aref *vita-mod-handle* slot) h
-              (aref *vita-mod-in* slot) (sif-in-used f) (aref *vita-mod-samplers* slot) (sif-sampler-used f)
-              (aref *vita-mod-color* slot) (sif-reads-color f)))
-      ;; each buffer's words: as many as the translation reads into SA (the container's size), or as its
-      ;; uniforms reach, whichever is more
-      (dotimes (c 15)
-        (setf (aref *vita-mod-words* (+ (* 16 slot) c)) (min 4096 (gxm-gxp-container-words gxp c))))
-      (if (= h 0) 0 (+ slot 1)))))
+      (let* ((f (isel:usm-iface mod))
+             (slot (progs-store gxp 0 stage key hash gxp (max 16 size) h (sif-in-used f)
+                                (logior (sif-sampler-used f) (ash (sif-reads-color f) 32)))))
+        (declare (type u32 slot))
+        (unless (= *progs-evicted* 0)
+          (present-retire-shader p *progs-evicted*))
+        ;; each buffer's words: as many as the translation reads into SA (the container's size), or as its
+        ;; uniforms reach, whichever is more
+        (dotimes (c 15)
+          (progs-set-unit slot c (min 4096 (gxm-gxp-container-words gxp c))))
+        (if (= h 0) 0 (+ slot 1))))))
 
 ;;; ---- the depth transform's form ------------------------------------------------------------------------------
 ;;; GXM's viewport maps z / w in [-1, 1] to zoffset + zscale z / w. Two forms make it on Vulkan:
@@ -290,7 +271,7 @@
       (let ((slot (- (if (= s 0) vs fs) 1)))
         (declare (type u32 slot))
         (dotimes (c 16)
-          (let ((words (if (< c 15) (aref *vita-mod-words* (+ (* 16 slot) c)) 0))
+          (let ((words (if (< c 15) (progs-unit slot c) 0))
                 (address (aref (sgx-uniform g) (+ c (* 16 s)))))
             (declare (type u32 words address))
             (if (or (= words 0) (= address 0))
@@ -410,14 +391,6 @@
                   " memory (it is larger than the write-back or the upload buffer, 16 MiB)"))))
   nil)
 
-(defun vita-target-at (p address)
-  "the colour target at guest ADDRESS -> its slot + 1, 0 for none"
-  (declare (type present p) (type u64 address))
-  (dotimes (i (pr-target-count p) 0)
-    (when (and (= (aref (pr-target-address p) i) address)
-               (not (vk-depth-format-p (present-surface-vk-format (aref (pr-target-format p) i)))))
-      (return (+ i 1)))))
-
 (defun vita-surface-refused-p (g code w h address)
   "when the colour surface at ADDRESS of format CODE, W x H, is neither loaded nor stored, report it and return t"
   (declare (type sgx g) (type u32 code w h address))
@@ -484,7 +457,7 @@
   "the scene's colour surface: the presenter's image of it into its memory, waited for"
   (declare (type sgx g))
   (let* ((p *present*) (address (sgx-color-data g))
-         (slot (if (or (= (pr-open p) 0) (= address 0)) 0 (vita-target-at p address))))
+         (slot (if (or (= (pr-open p) 0) (= address 0)) 0 (present-color-target-at p address))))
     (declare (type u32 slot))
     (when (/= slot 0)
       (let* ((i (- slot 1)) (code (aref (pr-target-format p) i)) (image (aref (pr-target-image p) i))
@@ -518,26 +491,26 @@
       (when (= (vita-data p g vs fs) 0) (return-from present-vita-draw (vita-skip p 2)))
       (setq last (vita-max-index g))
       ;; the textures first: uploads end the rendering
-      (setq textures (vita-prepare-textures p g (logior (logand (aref *vita-mod-samplers* (- fs 1)) #xFFFF)
-                                                        (logand (aref *vita-mod-samplers* (- vs 1)) #xF0000))))
+      (setq textures (vita-prepare-textures p g (logior (logand (ldb (byte 32 0) (progs-extra (- fs 1))) #xFFFF)
+                                                        (logand (ldb (byte 32 0) (progs-extra (- vs 1))) #xF0000))))
       (let ((at (present-align p)) (bytes (* (sgx-count g) (if (= (sgx-index-format g) 0) 2 4))))
         (declare (type u32 at bytes))
         (when (> (+ at bytes) (pr-upload-size p)) (return-from present-vita-draw (vita-skip p 7)))
         (host-vkp-put-guest at (sgx-indices g) bytes 0)
         (setf (pr-upload p) (+ at bytes))
-        (setf (pr-want-read p) (aref *vita-mod-color* (- fs 1)))
+        (setf (pr-want-read p) (ldb (byte 1 32) (progs-extra (- fs 1))))
         (let ((open (present-pass p gfx)))
           (setf (pr-want-read p) 0)
           (when (= open 0) (return-from present-vita-draw (vita-skip p 4))))
         ;; the pipeline's state: the derived state, with the host's formats, modules, one sample
         (vita-copy-state pg gfx)
         ;; the vertex input over the copy (the derived state has none)
-        (when (= (vita-vertex-input p g pg last (aref *vita-mod-in* (- vs 1))) 1)
+        (when (= (vita-vertex-input p g pg last (ldb (byte 32 0) (progs-mask (- vs 1)))) 1)
           (return-from present-vita-draw (vita-skip p 3)))
         (setf (gfx-ref pg color-target 0 format) (present-surface-vk-format (gfx-ref gfx color-target 0 format)))
         (when (= (aref (pr-pass-color p) 0) 0) (setf (gfx-ref pg color-target 0 format) 0))
-        (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) (aref *vita-mod-handle* (- vs 1))
-              (gfx-ref pg program (gfx-code shade-stage fragment) identity) (aref *vita-mod-handle* (- fs 1))
+        (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) (progs-handle (- vs 1))
+              (gfx-ref pg program (gfx-code shade-stage fragment) identity) (progs-handle (- fs 1))
               (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
               (gfx-ref pg primitive restart) 0
               (gfx-ref pg depth-target format) (present-surface-vk-format (gfx-ref gfx depth-target format))
@@ -560,8 +533,8 @@
             (setf (pr-pipeline p) pipeline)))
         ;; a fragment program that reads its pixel's colour: colour target 0 as its input attachment (set 0
         ;; binding 20, with the textures), the earlier writes made visible to its reads
-        (let ((reads (aref *vita-mod-color* (- fs 1))))
-          (when (= (vita-bind-textures p textures
+        (let ((reads (ldb (byte 1 32) (progs-extra (- fs 1)))))
+          (when (= (pair-bind-textures *vita-tc* p textures
                                        (if (= reads 1) (host-vkp-image-view (aref (pr-pass-color p) 0)) 0))
                    0)
             (return-from present-vita-draw (vita-skip p 8)))
@@ -597,9 +570,7 @@
 (defun present-vita-target-image (address)
   "the presenter's image of the colour surface at ADDRESS (one the GPU drew), 0 for none"
   (declare (type u64 address))
-  (let* ((p *present*) (slot (if (= (pr-open p) 0) 0 (vita-target-at p address))))
-    (declare (type u32 slot))
-    (if (= slot 0) 0 (aref (pr-target-image p) (- slot 1)))))
+  (present-color-target-image *present* address))
 
 (defun vita-say-status ()
   "at the run's end: the draws, the skips by reason, the programs, the textures"

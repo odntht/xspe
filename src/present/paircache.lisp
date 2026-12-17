@@ -15,26 +15,27 @@
 (in-package :present)
 
 (defmacro pair-modules () 64)
-(defmacro pair-textures () 32)
-(defmacro pair-samplers () 32)
-(defmacro pair-views () 64)
+(defmacro pair-textures () 512)
+(defmacro pair-samplers () 128)
+(defmacro pair-views () 1024)
 
 (defstruct (pair-cache (:conc-name pc-))
   (mod-key (make-array 64 :element-type 'u64 :initial-element 0) :type (simple-array u64 (64)))
   (mod-handle (make-array 64 :element-type 'u64 :initial-element 0) :type (simple-array u64 (64)))
   (mod-count 0 :type u32) (mod-next 0 :type u32)
-  (tex-key (make-array 32 :element-type 'u64 :initial-element 0) :type (simple-array u64 (32)))
-  (tex-hash (make-array 32 :element-type 'u64 :initial-element 0) :type (simple-array u64 (32)))
-  (tex-address (make-array 32 :element-type 'u32 :initial-element 0) :type (simple-array u32 (32)))
-  (tex-image (make-array 32 :element-type 'u32 :initial-element 0) :type (simple-array u32 (32)))
-  (tex-checked (make-array 32 :element-type 'u32 :initial-element 0) :type (simple-array u32 (32)))
+  (tex-key (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (tex-hash (make-array 512 :element-type 'u64 :initial-element 0) :type (simple-array u64 (512)))
+  (tex-address (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
+  (tex-image (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
+  (tex-vkformat (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
+  (tex-checked (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
   (tex-count 0 :type u32) (tex-next 0 :type u32)
-  (smp-key (make-array 32 :element-type 'u64 :initial-element 0) :type (simple-array u64 (32)))
-  (smp-handle (make-array 32 :element-type 'u64 :initial-element 0) :type (simple-array u64 (32)))
+  (smp-key (make-array 128 :element-type 'u64 :initial-element 0) :type (simple-array u64 (128)))
+  (smp-handle (make-array 128 :element-type 'u64 :initial-element 0) :type (simple-array u64 (128)))
   (smp-count 0 :type u32) (smp-next 0 :type u32)
-  (view-key (make-array 64 :element-type 'u64 :initial-element 0) :type (simple-array u64 (64)))
-  (view-handle (make-array 64 :element-type 'u64 :initial-element 0) :type (simple-array u64 (64)))
-  (view-image (make-array 64 :element-type 'u32 :initial-element 0) :type (simple-array u32 (64)))
+  (view-key (make-array 1024 :element-type 'u64 :initial-element 0) :type (simple-array u64 (1024)))
+  (view-handle (make-array 1024 :element-type 'u64 :initial-element 0) :type (simple-array u64 (1024)))
+  (view-image (make-array 1024 :element-type 'u32 :initial-element 0) :type (simple-array u32 (1024)))
   (view-count 0 :type u32) (view-next 0 :type u32)
   (dummy 0 :type u32)
   ;; a draw's textures: per binding its view, sampler and layout
@@ -63,7 +64,8 @@
     (setf (aref (pc-smp-handle c) i) 0 (aref (pc-smp-key c) i) 0))
   (dotimes (i (pc-tex-count c))
     (unless (= (aref (pc-tex-image c) i) 0) (host-vkp-image-free (aref (pc-tex-image c) i)))
-    (setf (aref (pc-tex-image c) i) 0 (aref (pc-tex-address c) i) 0 (aref (pc-tex-key c) i) 0))
+    (setf (aref (pc-tex-image c) i) 0 (aref (pc-tex-address c) i) 0 (aref (pc-tex-key c) i) 0
+          (aref (pc-tex-vkformat c) i) 0))
   (setf (pc-mod-count c) 0 (pc-view-count c) 0 (pc-tex-count c) 0 (pc-smp-count c) 0 (pc-dummy c) 0)
   nil)
 
@@ -152,24 +154,37 @@
       (setf (aref (pc-view-image c) i) 0 (aref (pc-view-key c) i) 0 (aref (pc-view-handle c) i) 0)))
   nil)
 
+(defun pair-view-of (c p image format view-type swizzle aspect levels layers)
+  "a view of IMAGE with FORMAT, VIEW-TYPE, SWIZZLE, ASPECT, LEVELS, LAYERS, from cache C or made -> its
+   handle, 0 on failure"
+  (declare (type pair-cache c) (type present p) (type u32 image format view-type swizzle aspect levels layers))
+  (let ((key (present-mix (present-mix (logior format (ash view-type 32) (ash aspect 40) (ash levels 48))
+                                       swizzle)
+                          layers)))
+    (declare (type u64 key))
+    (dotimes (i (pc-view-count c))
+      (when (and (= (aref (pc-view-image c) i) image) (= (aref (pc-view-key c) i) key))
+        (return-from pair-view-of (aref (pc-view-handle c) i))))
+    (let ((v (vk-emit-image-view *present-arena* (pr-device p) (host-vkp-image-handle image)
+                                 format view-type swizzle aspect levels layers)))
+      (vka-reset *present-arena*)
+      (unless (= v 0)
+        (let ((slot (if (< (pc-view-count c) (pair-views))
+                        (prog1 (pc-view-count c) (setf (pc-view-count c) (+ (pc-view-count c) 1)))
+                        (prog1 (pc-view-next c)
+                          (setf (pc-view-next c) (mod (+ (pc-view-next c) 1) (pair-views)))))))
+          (unless (= (aref (pc-view-handle c) slot) 0)
+            (vk-destroy-image-view (pr-device p) (aref (pc-view-handle c) slot)))
+          (setf (aref (pc-view-image c) slot) image (aref (pc-view-key c) slot) key
+                (aref (pc-view-handle c) slot) v)))
+      v)))
+
 (defun pair-view (c p image levels cube)
   "an RGBA8 view of IMAGE's LEVELS levels (CUBE 1: its six layers as a cube), from the cache or made -> its
    handle, 0 on failure"
   (declare (type pair-cache c) (type present p) (type u32 image levels cube))
-  (dotimes (i (pc-view-count c))
-    (when (= (aref (pc-view-image c) i) image) (return-from pair-view (aref (pc-view-handle c) i))))
-  (let ((v (vk-emit-image-view *present-arena* (pr-device p) (host-vkp-image-handle image) 37
-                               (if (= cube 1) (vk-value VK_IMAGE_VIEW_TYPE_CUBE) (vk-value VK_IMAGE_VIEW_TYPE_2D))
-                               #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) levels (if (= cube 1) 6 1))))
-    (vka-reset *present-arena*)
-    (unless (= v 0)
-      (let ((slot (if (< (pc-view-count c) (pair-views))
-                      (prog1 (pc-view-count c) (setf (pc-view-count c) (+ (pc-view-count c) 1)))
-                      (prog1 (pc-view-next c) (setf (pc-view-next c) (mod (+ (pc-view-next c) 1) (pair-views)))))))
-        (unless (= (aref (pc-view-handle c) slot) 0)
-          (vk-destroy-image-view (pr-device p) (aref (pc-view-handle c) slot)))
-        (setf (aref (pc-view-image c) slot) image (aref (pc-view-key c) slot) image (aref (pc-view-handle c) slot) v)))
-    v))
+  (pair-view-of c p image 37 (if (= cube 1) (vk-value VK_IMAGE_VIEW_TYPE_CUBE) (vk-value VK_IMAGE_VIEW_TYPE_2D))
+                #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) levels (if (= cube 1) 6 1)))
 
 (defun pair-dummy (c p texel)
   "a 1 x 1 RGBA8 image of TEXEL (its bytes R G B A from the low one) for a unit nothing samples -> its view"
@@ -267,18 +282,22 @@
 
 ;;; ---- a draw's textures ----------------------------------------------------------------------------
 
-(defun pair-bind-textures (c p mask)
-  "set 0's descriptors for the draw (after the pipeline) from the bindings in MASK -> 1, or 0 when none
-   could be made"
-  (declare (type pair-cache c) (type present p) (type u32 mask))
-  (let ((ok 1))
-    (declare (type u32 ok))
-    (unless (= mask 0)
-      (let ((writes (vk-texture-writes *present-arena* mask (pc-views c) (pc-samplers c) (pc-layouts c) 0)))
+(defun pair-bind-textures (c p mask &optional (color-view 0))
+  "set 0's descriptors for the draw (after the pipeline) from the bindings in MASK, and with COLOR-VIEW not 0
+   that colour attachment read in place (binding 20) -> 1, or 0 when none could be made"
+  (declare (type pair-cache c) (type present p) (type u32 mask) (type u64 color-view))
+  (let ((m mask) (ok 1))
+    (declare (type u32 m ok))
+    (dotimes (u 20)
+      (when (or (= (aref (pc-views c) u) 0) (= (aref (pc-samplers c) u) 0))
+        (setq m (logand m (lognot (ash 1 u))))))
+    (unless (and (= m 0) (= color-view 0))
+      (let ((writes (vk-texture-writes *present-arena* m (pc-views c) (pc-samplers c) (pc-layouts c) color-view)))
         (declare (type u64 writes))
         (setq ok (if (= writes 0)
                      0
                      (vk-emit-descriptors *present-arena* (pr-cb p) (pr-layout p) (pr-device p) (host-vkp-texture-pool)
-                                          (host-vkp-texture-set-layout) (logcount mask) writes))))
+                                          (host-vkp-texture-set-layout)
+                                          (+ (logcount m) (if (= color-view 0) 0 1)) writes))))
       (vka-reset *present-arena*))
     ok))

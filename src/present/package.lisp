@@ -13,7 +13,8 @@
     #:present-read-rect #:present-read-depth-stencil-rect #:present-reserve-upload
     #:present-emit-dynamic-state #:present-emit-vertex-buffer
     #:present-sample-image #:present-quad-vertices #:present-init-quad-gfx #:present-draw-texture-quad
-    #:present-target-at #:present-has-target-image-p #:present-refresh-crop #:present-show-target
+    #:present-target-at #:present-color-target-at #:present-color-target-image #:present-has-target-image-p
+    #:present-refresh-crop #:present-show-target
     #:present-invalidate-targets #:present-note-target-writes
     #:+texcache-entries+ #:texcache-hash #:texcache-set-hash #:texcache-check-serial
     #:texcache-set-check-serial #:texcache-invalidate
@@ -34,11 +35,16 @@
     ;; the texture-environment stages as shaders (envshade.lisp)
     #:present-env-key #:present-env-module #:present-gx-key #:present-gx-module #:present-gx-copy-key
     #:present-gx-copy-module #:present-texture-shader-module
+    ;; program cache (progs.lisp)
+    #:+progs-entries+ #:*progs* #:*progs-evicted*
+    #:progs-reset #:progs-find #:progs-check #:progs-store #:progs-gen #:progs-handle #:progs-mask
+    #:progs-extra #:progs-corner #:progs-set-corner #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit
+    #:progs-unit-bindless #:progs-set-unit-bindless #:progs-say
     ;; a pair's caches (paircache.lisp)
     #:pair-cache #:make-pair-cache #:pair-cache-open #:pair-cache-close #:pair-module-find #:pair-module-store
-    #:pair-module-at #:define-pair-module #:pair-sampler #:pair-view #:pair-forget-views #:pair-dummy #:pair-texture-find
-    #:pair-texture-check #:pair-texture-new #:pair-bind-textures #:pc-mod-count #:pc-tex-hash #:pc-tex-image
-    #:pc-tex-address #:pc-tex-key #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
+    #:pair-module-at #:define-pair-module #:pair-sampler #:pair-view #:pair-view-of #:pair-forget-views #:pair-dummy #:pair-texture-find
+    #:pair-texture-check #:pair-texture-new #:pair-bind-textures #:pc-mod-count #:pc-tex-count #:pc-tex-hash #:pc-tex-image
+    #:pc-tex-address #:pc-tex-key #:pc-tex-vkformat #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
     #:pair-texture-recheck #:pair-depth-texel #:pair-depth-to-bits #:pair-depth-from-bits
     #:pr-open #:pr-quit #:pr-device #:pr-layout #:pr-cb #:pr-upload #:pr-upload-buffer #:pr-upload-size
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room
@@ -109,5 +115,6 @@
     #:+texdec-eac-unorm+ #:+texdec-eac-snorm+ #:+texdec-eacx2-unorm+ #:+texdec-eacx2-snorm+
     #:texdec-kind-of-codec #:texdec-format-kind #:texdec-format-block-w #:texdec-format-block-h
     #:texdec-build-module #:texdec-dispatch #:texdec-dispatch-block #:texdec-close
-    #:detile-reserve #:*detile-dst*
+    #:detile-begin #:detile-div #:detile-rem #:detile-store #:detile-pipeline-of #:detile-run
+    #:detile-reserve #:*detile-out* #:*detile-dst*
     #:*present-trace* #:*present-format-verbose*))
