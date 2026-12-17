@@ -279,20 +279,6 @@
                                (t nil))))
       (if traps (symexec-traps (insn-canon insn)) (symexec (insn-canon insn)))))
 
-  (defun alpha-equal (a b &optional (pairs (list nil)))
-    "are A and B the same expression up to the names of their uninterned
-     symbols, one for one? Each expansion of a macro names its LAMBDA's and
-     LET's variables afresh (GENSYM), so two symexecs of one instruction
-     differ by those names only"
-    (cond ((and (symbolp a) (symbolp b) a b (null (symbol-package a)) (null (symbol-package b)))
-           (let ((ab (assoc a (car pairs))) (ba (rassoc b (car pairs))))
-             (cond (ab (eq (cdr ab) b))
-                   (ba nil)
-                   (t (push (cons a b) (car pairs)) t))))
-          ((and (consp a) (consp b))
-           (and (alpha-equal (car a) (car b) pairs) (alpha-equal (cdr a) (cdr b) pairs)))
-          (t (equal a b))))
-
   (defun guest-guards (insn writes &optional (base (guest-assumptions insn)))
     "the tests on INSN's fields under which what it writes (WRITES, a function
      of the instruction and the assumptions) is what the assumptions BASE
@@ -404,71 +390,7 @@
   ;; bits, (logior (ash HIGH w) LOW); JOIN-VIEW-FOLD reads them back as the view, so a vector host's tiles
   ;; cover it whole, and JOIN-VIEW-UNFOLD gives a plan's view its parts again for a proof (PROVE reads no
   ;; view). A part of the :gpr file is (:reg n), as CANON-REG gives it. A recompiler reads and writes the
-  ;; view through its parts (src/rec/vec.lisp, REC-VJOIN-IN and -OUT).
-  (defun join-views (isa)
-    "-> ((view low high low-width) ...): ISA's :join views of two files (their names), the low file's width;
-     a view whose parts' widths for ISA's model are not its own is none"
-    (let ((core::*isa-context* isa))
-      (loop for v in (core::regs-views isa)
-            for parts = (core::rf-join v)
-            for (lw hw) = (and parts (= (length parts) 2)
-                               (mapcar (lambda (p) (core::static-value (core::rf-width (core::regs-file isa p)) nil))
-                                       parts))
-            when (and (integerp lw) (integerp hw) (eql (+ lw hw) (core::static-value (core::rf-width v) nil)))
-              collect (list (core::rf-name v) (first parts) (second parts) lw))))
-
-  (defun join-part (isa file n)
-    "the leaf of register N of ISA's file FILE as CANON gives it: (:reg n) for the :gpr file"
-    (let ((f (core::regs-file isa file)))
-      (if (eq (core::rf-role f) :gpr) (list :reg n) (list :rf (core::rf-name f) n))))
-
-  (defun join-part-p (x isa file n)
-    "is X register N of ISA's file FILE, as CANON gives it?"
-    (let ((p (join-part isa file n)))
-      (and (consp x) (eq (car x) (car p)) (= (length x) (length p)) (equal (car (last x)) n)
-           (or (eq (car x) :reg) (core::same-name-p (second x) (second p))))))
-
-  (defun join-view-fold (e isa)
-    "E with each (logior (ash HIGH w) LOW), the parts of a register of one of ISA's :join views, as (:rf VIEW n)"
-    (let ((views (join-views isa)))
-      (labels ((reg-n (x) (and (consp x) (case (car x)
-                                           (:reg (and (= (length x) 2) (list (second x))))
-                                           (:rf (and (= (length x) 3) (list (third x)))))))
-               (one (h l)
-                 (and (consp h) (eq (car h) 'ash) (= (length h) 3)
-                      (let ((n (reg-n l)))
-                        (and n (loop for (v lo hi lw) in views
-                                     thereis (and (eql (third h) lw) (join-part-p l isa lo (car n))
-                                                  (join-part-p (second h) isa hi (car n))
-                                                  (list :rf v (car n))))))))
-               (walk (e)
-                 (cond ((atom e) e)
-                       ((and (eq (car e) 'logior) (= (length e) 3)
-                             (or (one (second e) (third e)) (one (third e) (second e)))))
-                       (t (cons (walk (car e)) (walk (cdr e)))))))
-        (if views (walk e) e))))
-
-  (defun join-view-unfold (e isa)
-    "E with each (:rf VIEW n) of one of ISA's :join views as its parts, (logior (ash HIGH w) LOW)"
-    (let ((views (join-views isa)))
-      (labels ((walk (e)
-                 (cond ((atom e) e)
-                       ((and (eq (car e) :rf) (= (length e) 3) (symbolp (second e))
-                             (find (second e) views :key #'first :test #'core::same-name-p))
-                        (destructuring-bind (v lo hi lw) (find (second e) views :key #'first :test #'core::same-name-p)
-                          (declare (ignore v))
-                          `(logior (ash ,(join-part isa hi (third e)) ,lw) ,(join-part isa lo (third e)))))
-                       (t (cons (walk (car e)) (walk (cdr e)))))))
-        (if views (walk e) e))))
-
-  (defun join-view-write (isa low-file high-file n low high)
-    "-> the target (:rf VIEW n) and the whole value X when register N of LOW-FILE gets LOW and of HIGH-FILE
-     HIGH, the parts of one of ISA's :join views given (wrap w X) and (wrap w' (ash X (- w))); else nil"
-    (let ((x (and (consp low) (eq (car low) 'wrap) (= (length low) 3) (third low))))
-      (loop for (v lo hi lw) in (join-views isa)
-            when (and x (core::same-name-p lo low-file) (core::same-name-p hi high-file) (eql (second low) lw)
-                      (consp high) (eq (car high) 'wrap) (equal (third high) `(ash ,x ,(- lw))))
-              return (values (list :rf v n) x))))
+  ;; :join view helpers (JOIN-VIEWS, JOIN-VIEW-FOLD, JOIN-VIEW-UNFOLD, JOIN-VIEW-WRITE) live in src/core/regs.lisp.
 
   (defvar *guest-value-widths* nil
     "true where a pair holds each guest register as its value, zero-extended in the host's (src/rec's pairs onto

@@ -95,24 +95,19 @@
          (host (isel-host :x86))
          (jviews (join-views isa))
          (tested 0))
-    (dolist (row (mips-rec-variants :x86 isa) tested)
-      (destructuring-bind (name variants traps) row
-        (let ((insn (find-insn isa name)))
-          (dolist (v variants)
-            (when (and (not (mips-noop-variant-p v))
-                       (some (lambda (w)
-                               (and (consp (car w)) (eq (caar w) :rf)
-                                    (find (second (car w)) jviews :key #'first :test #'core::same-name-p)))
-                             (third v)))
-              (multiple-value-bind (ok applied)
-                  (verify-plans insn (third v) samples
-                                :guards (second v)
-                                :traps traps
-                                :host host
-                                :files '(isa.mips::gprhi))
-                (unless (and (> applied 0) (= ok applied))
-                  (error "R5900 :join verify-plans failed for ~(~A~): ~D/~D" name ok applied))
-                (incf tested)))))))))
+    (dolist (row (auto-pair-plans-for isa :x86) tested)
+      (destructuring-bind (name . variants) row
+        (dolist (v variants)
+          (when (and (not (auto-pair-trivial-p v))
+                     (some (lambda (w)
+                             (and (consp (car w)) (eq (caar w) :rf)
+                                  (find (second (car w)) jviews :key #'first :test #'core::same-name-p)))
+                           (third v)))
+            (multiple-value-bind (ok applied)
+                (verify-guest-variant isa host name v samples :files '(isa.mips::gprhi))
+              (unless (and (> applied 0) (= ok applied))
+                (error "R5900 :join verify-plans failed for ~(~A~): ~D/~D" name ok applied))
+              (incf tested))))))))
 
 (let ((*seed* 12345))
   (let ((n (verify-r5900-join-variants 8)))

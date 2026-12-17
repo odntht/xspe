@@ -31,9 +31,8 @@
     "the auto pairs (*AUTO-PAIRS*'s entries) whose plans this file keeps: those the machine's recompiler
      takes, the build model's :rec (XSPE_MACHINE_REC_PAIRS: cmake/switch.cmake); with no build model (a test
      that loads the pairs it needs), each the load declares"
-    (let ((bm (core::find-model 'core::build nil)))
-      (remove-if-not (lambda (p) (or (null bm) (member (fourth p) (getf bm :rec) :test #'string-equal)))
-                     *auto-pairs*)))
+    (remove-if-not (lambda (p) (build-rec-pair-p (first p) (second p) (fourth p)))
+                   *auto-pairs*))
 
   ;; and its auto pairs, each in its own variable (AUTO-PAIR-PLANS-FOR)
   (dolist (p (rec-auto-pairs))

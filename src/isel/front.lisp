@@ -36,7 +36,7 @@
   (export '(guest-slots guest-flag-slots guest-files guest-uniform-files guest-uniform-value-p
             guest-readers guest-default-npc
             guest-field-widths guest-uwidth-leaf-for guest-state-view static-unchanged
-            guest-effects guest-flow guest-front guest-search guest-flag-target-p
+            guest-effects guest-fold-join-effects guest-flow guest-front guest-search guest-flag-target-p
             guest-insn-flag-info block-live-flags variant-for-live-flags variant-dead-flags-cost
             verify-guest-variant prove-guest-variant prove-guest-tilings
             print-guest-tilings print-guest-proofs dump-guest-tilings
@@ -65,10 +65,7 @@
               ;; the flags as registers: a slot of one bit for each flag (GUEST-FLAG-FIELDS)
               (dolist (fl (guest-flag-fields isa))
                 (push (cons (second fl) 1) out))
-              (let ((core::*isa-context* isa))
-                (push (cons (guest-slot-sym (core::rf-name f))
-                            (or (core::rf-storage f) (core::static-value (core::rf-width f) nil)))
-                      out)))))
+              (push (cons (guest-slot-sym (core::rf-name f)) (core::rf-unit-bits isa f)) out))))
       (when (and ctrl (getf ctrl :npc)
                  (not (member 'npc exclude :test #'core::same-name-p)))
         (push (cons 'npc (or (getf ctrl :storage) (getf ctrl :addr-width))) out))
@@ -169,15 +166,13 @@
      static ranges, shifts and DPBs at static places"
     (let* ((sl (or slots (guest-slots isa)))
            (gpr (find :gpr (core::find-regs isa nil) :key #'core::rf-role))
-           (gw (and gpr (or (guest-gpr-held-width isa)
-                            (let ((core::*isa-context* isa))
-                              (or (core::rf-storage gpr) (core::static-value (core::rf-width gpr) nil)))))))
+           (gw (and gpr (or (guest-gpr-held-width isa) (core::rf-unit-bits isa gpr)))))
       (lambda (x)
         (cond ((and (consp x) (eq (car x) :reg)) (and (integerp gw) gw))
               ((and (consp x) (eq (car x) :fpr)) 64)
               ((and (consp x) (eq (car x) :rf))
                (let ((f (core::regs-file isa (second x) nil)))
-                 (and f (let ((core::*isa-context* isa)) (core::static-value (core::rf-width f) nil)))))
+                 (and f (core::rf-static-bits isa f))))
               ((and (consp x) (eq (car x) :slot)) (cdr (assoc (second x) sl)))
               ((and (consp x) (eq (car x) :call-result)) (third x))
               ;; a word of a global array of the ISA (SM53's constant banks): its element's width
@@ -369,6 +364,10 @@
                                 (if (> (length why) 100) (subseq why 0 100) why)))
     (values :fail nil))
 
+  (defun guest-fold-join-effects (isa effects)
+    "pair matching low/high writes of ISA's :join views via CORE:FOLD-JOIN-EFFECTS"
+    (fold-join-effects isa effects))
+
   (defun guest-effects (isa insn assume &key host (memory-model nil mp) slots files extra-readers drop-flags fpr-compat)
     "-> ((target . expr) ...) and static guards for INSN of ISA under ASSUME,
      or (values :fail nil). Targets: (:gpr f), (:rf F idx) (or (:fpr idx)),
@@ -547,7 +546,12 @@
                            (if *guest-effects-each*
                                (push (list* :refused target "a value of state the pair does not name") out)
                                (return-from guest-effects (guest-effects-fail "a value of state the pair does not name")))
-                           (push (cons target (funcall mmodel view)) out)))))))))
+                           (push (cons target view) out)))))))))
+      (setq out (mapcar (lambda (e)
+                          (if (eq (car e) :refused)
+                              e
+                              (cons (car e) (funcall mmodel (cdr e)))))
+                        (guest-fold-join-effects isa out)))
       (when call-info
         (let ((fn (core:call-name call-info))
               (arg-writes nil))
@@ -1008,13 +1012,16 @@
      guest's are made from it, and the others are never made"
     (let* ((wide (and (if (eq wide :pair)
                           (or (some (lambda (s) (and (integerp (cdr s)) (> (cdr s) 64))) slots)
-                          (some (lambda (f)
-                                  (and (or (eq (core::rf-role f) :gpr)
-                                           (member (guest-slot-sym (core::rf-name f)) files))
-                                       (let ((w (let ((core::*isa-context* isa))
-                                                  (core::static-value (core::rf-width f) nil))))
-                                         (and (integerp w) (> w 64)))))
-                                (core::find-regs isa nil)))
+                              (some (lambda (f)
+                                      (and (or (eq (core::rf-role f) :gpr)
+                                               (member (guest-slot-sym (core::rf-name f)) files))
+                                           (let ((w (core::rf-static-bits isa f)))
+                                             (and (integerp w) (> w 64)))))
+                                    (core::find-regs isa nil))
+                              (some (lambda (jv)
+                                      (let ((w (core::rf-static-bits isa (core::regs-file isa (first jv)))))
+                                        (and (integerp w) (> w 64))))
+                                    (join-views isa)))
                           wide)
                       t))
            (space (and (getf (core::find-mem isa nil) :space) t))
@@ -1036,13 +1043,17 @@
   (defun guest-wide-state-p (isa items slots files)
     "do the front's ITEMS ((assume effects ...) ...) read or write state wider than 64 bits: a
      register of such a file of FILES, or a slot of SLOTS that wide?"
-    (let* ((width (lambda (f) (let ((core::*isa-context* isa)) (core::static-value (core::rf-width f) nil))))
-           (wide-files (loop for f in (core::find-regs isa nil)
-                             for w = (funcall width f)
-                             when (and (integerp w) (> w 64) (member (guest-slot-sym (core::rf-name f)) files))
-                               collect (guest-slot-sym (core::rf-name f))))
+    (let* ((wide-files (append
+                        (loop for f in (core::find-regs isa nil)
+                              for w = (core::rf-static-bits isa f)
+                              when (and (integerp w) (> w 64) (member (guest-slot-sym (core::rf-name f)) files))
+                                collect (guest-slot-sym (core::rf-name f)))
+                        (loop for jv in (join-views isa)
+                              for w = (core::rf-static-bits isa (core::regs-file isa (first jv)))
+                              when (and (integerp w) (> w 64))
+                                collect (guest-slot-sym (first jv)))))
            (wide-gprs (some (lambda (f) (and (eq (core::rf-role f) :gpr)
-                                             (let ((w (funcall width f))) (and (integerp w) (> w 64)))))
+                                             (let ((w (core::rf-static-bits isa f))) (and (integerp w) (> w 64)))))
                             (core::find-regs isa nil)))
            (wide-slots (loop for s in slots when (and (integerp (cdr s)) (> (cdr s) 64)) collect (car s))))
       (labels ((wide-p (x)

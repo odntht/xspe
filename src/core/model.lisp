@@ -267,3 +267,17 @@
   (let* ((v (host-model-of family))
          (c (model-clause clauses (lambda (k) (eq k v)))))
     (and c `(progn ,@(cdr c)))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun build-rec-pair-p (guest host name &optional (bm (find-model 'build nil)))
+    "true when pair (GUEST HOST NAME) belongs to build model BM's :rec (or BM is nil)"
+    (or (null bm)
+        (let ((rec (getf bm :rec)) (cpu (getf bm :cpu)))
+          (or (member name rec :test #'string-equal)
+              (and cpu (string-equal (symbol-name guest) (symbol-name cpu))
+                   (let ((hs (symbol-name host)))
+                     (some (lambda (r)
+                             (let ((rs (symbol-name r)))
+                               (and (>= (length rs) (length hs))
+                                    (string-equal rs hs :start1 (- (length rs) (length hs))))))
+                           rec))))))))

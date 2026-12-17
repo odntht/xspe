@@ -416,7 +416,7 @@
 ;; the same for all, and the recompiler (src/rec/mips.lisp) takes their
 ;; plans by the host's key and the model.
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(define-mips-rec-host mips-rec-variants mips-rec-branch-variants mips-rec-load-variants
+  (export '(define-mips-rec-host mips-rec-host-p mips-rec-variants mips-rec-branch-variants mips-rec-load-variants
             mips-rec-store-variants mips-store-info print-mips-rec-stores
             mips-rec-window-variants mips-branch-info mips-jump-target mips-load-info mips-inflight-p
             print-mips-rec print-mips-rec-branches print-mips-rec-loads print-mips-rec-windows mips-uwidth mips-normal
@@ -484,12 +484,50 @@
     `(setq *mips-rec-hosts* (acons (cons ,key ,model) (list ,@plist)
                                    (remove (cons ,key ,model) *mips-rec-hosts* :key #'car :test #'equal))))
 
+  (defun mips-rec-host-p (key guest)
+    "true when KEY and GUEST declare an explicit DEFINE-MIPS-REC-HOST entry"
+    (and (assoc (cons key (mips-model-key guest)) *mips-rec-hosts* :test #'equal) t))
+
+  (defun mips-rec-default-host (key guest)
+    "generic single-limb host terms derived from GUEST and HOST when no
+     DEFINE-MIPS-REC-HOST entry exists (e.g. an auto-paired 32/64-bit model)"
+    (let* ((host (isel-host key))
+           (bits (host-entry host :gpr-width 64))
+           (gpr (find :gpr (core::find-regs guest) :key #'core::rf-role))
+           (gw (or (guest-gpr-held-width guest) (core::rf-static-bits guest gpr)))
+           (c (find-control guest nil))
+           (ld0 (and c (getf c :load-delay)))
+           (ld (and ld0 (let ((core::*isa-context* guest))
+                          (core::static-value (getf ld0 :when t) nil))
+                    ld0)))
+      (when (> gw bits)
+        (error "no pair of the MIPS model ~(~S~) onto the host ~(~S~): the pairs are ~(~S~)"
+               (mips-model-key guest) key (mapcar #'car *mips-rec-hosts*)))
+      (labels ((view (insn) (when (< gw bits) (reg-narrow-view insn gw)))
+               (sub-view (insn e) (if (< gw bits) (sub-reg-view e insn gw) e))
+               (norm (insn e)
+                 (let ((sub (sub-view insn e)))
+                   (mips-normal (if (< gw bits) `(wrap ,bits (wrap ,gw ,sub)) `(wrap ,bits ,sub))
+                                insn bits))))
+        (list :title (lambda () (if (eq key :x86) "x86-64" (string-downcase (symbol-name key))))
+              :note (when (< gw bits) "a register in a host register's low half")
+              :bits bits
+              :value (lambda (insn dest e) (list (cons (list :gpr dest) (norm insn e))))
+              :inflight (when ld (lambda (insn e) (list (cons (list :slot 'ldv 64) (norm insn e)))))
+              :cond (lambda (insn c) (mips-normal `(b2i ,(sub-view insn c)) insn bits))
+              :address (lambda (insn va base)
+                         (declare (ignore base))
+                         (list (cons '(:keep 0) (norm insn va))))
+              :stored (lambda (insn x)
+                        (list (cons '(:keep 1) (norm insn x))))
+              :view (lambda (insn loaded) (declare (ignore loaded)) (view insn))))))
+
   (defun mips-rec-host (key guest prop)
-    "PROP of the pair of the MIPS model GUEST (its ISA) onto host KEY (DEFINE-MIPS-REC-HOST)"
+    "PROP of the pair of the MIPS model GUEST (its ISA) onto host KEY (DEFINE-MIPS-REC-HOST,
+     else generic single-limb terms from MIPS-REC-DEFAULT-HOST)"
     (let ((m (mips-model-key guest)))
       (getf (or (cdr (assoc (cons key m) *mips-rec-hosts* :test #'equal))
-                (error "no pair of the MIPS model ~(~S~) onto the host ~(~S~): the pairs are ~(~S~)"
-                       m key (mapcar #'car *mips-rec-hosts*)))
+                (mips-rec-default-host key guest))
             prop)))
 
   (defmacro with-mips-rec-leaves ((key insn) &body body)

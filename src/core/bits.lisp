@@ -266,3 +266,38 @@
     (cond ((symbolp x) (string= (symbol-name x) name))
           ((consp x) (and (not (eq (car x) 'quote)) (some (lambda (y) (mentions-name-p y name)) x)))
           (t nil))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun subst-named-sym (tree name new)
+    "replace every symbol in TREE whose SYMBOL-NAME matches NAME with NEW"
+    (cond ((symbolp tree) (if (string= (symbol-name tree) name) new tree))
+          ((atom tree) tree)
+          ((eq (car tree) 'quote) tree)
+          (t (cons (subst-named-sym (car tree) name new)
+                   (subst-named-sym (cdr tree) name new)))))
+
+  (defun tree-mentions-p (form syms)
+    "does FORM name one of SYMS (outside a quote)? -> its tail of SYMS"
+    (let ((seen nil) (n 0))
+      (labels ((walk (form)
+                 (cond ((symbolp form) (member form syms))
+                       ((consp form)
+                        (cond ((eq (car form) 'quote) nil)
+                              ((and seen (gethash form seen)) nil)
+                              (t (when (and (null seen) (> (setq n (1+ n)) 64))
+                                   (setq seen (make-hash-table :test 'eq)))
+                                 (when seen (setf (gethash form seen) t))
+                                 (some #'walk form))))
+                       (t nil))))
+        (walk form))))
+
+  (defun alpha-equal (a b &optional (pairs (list nil)))
+    "are A and B the same expression up to the names of their uninterned symbols, one for one?"
+    (cond ((and (symbolp a) (symbolp b) a b (null (symbol-package a)) (null (symbol-package b)))
+           (let ((ab (assoc a (car pairs))) (ba (rassoc b (car pairs))))
+             (cond (ab (eq (cdr ab) b))
+                   (ba nil)
+                   (t (push (cons a b) (car pairs)) t))))
+          ((and (consp a) (consp b))
+           (and (alpha-equal (car a) (car b) pairs) (alpha-equal (cdr a) (cdr b) pairs)))
+          (t (equal a b)))))

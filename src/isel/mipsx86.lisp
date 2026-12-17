@@ -1,19 +1,19 @@
-;;;; mipsx86.lisp - the VR4300, the R5900, the R3000A, the Allegrex and the RSP on x86-64: their coverings, proved.
+;;;; mipsx86.lisp - the VR4300, the R5900 (auto), the R3000A, the Allegrex and the RSP on x86-64: their coverings, proved.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The pairs of five models of src/isa/mips with the x86-64 host (x86.lisp):
-;;;; the VR4300 (an N64 build's), the R5900 (a PS2 build's), the R3000A (a PS1
-;;;; build's), the Allegrex (a PSP build's) and the RSP (an N64 build's other
-;;;; MIPS). For each
-;;;; instruction with one GPR result, each conditional branch a block holds
-;;;; and each load it runs from the machine's memory (guest-mips.lisp), the
-;;;; guest side gives the value it writes, the generic matcher covers it
-;;;; with the build's x86-64 tiles, priced by its cost model, and
-;;;; PRINT-MIPS-REC (and -BRANCHES, -LOADS) of :x86 proves each plan equal
-;;;; to what the instruction writes as symexec finds it (prove.lisp: SAT),
-;;;; for every value of its registers and fields. The searches, proofs and
-;;;; listings are the ones the IA-32 pair shares (guest-mips.lisp); this file
-;;;; gives each model's terms on the host.
+;;;; the VR4300 (an N64 build's), the R5900 (a PS2 build's, now the auto pair
+;;;; "r5900x86" via DEFINE-AUTO-PAIR), the R3000A (a PS1 build's), the Allegrex
+;;;; (a PSP build's) and the RSP (an N64 build's other MIPS). For each hand-paired
+;;;; model's instructions with one GPR result, conditional branches and loads
+;;;; from the machine's memory (guest-mips.lisp), the guest side gives the value
+;;;; it writes, the generic matcher covers it with the build's x86-64 tiles,
+;;;; priced by its cost model, and PRINT-MIPS-REC (and -BRANCHES, -LOADS) of :x86
+;;;; proves each plan equal to what the instruction writes as symexec finds it
+;;;; (prove.lisp: SAT), for every value of its registers and fields. The searches,
+;;;; proofs and listings are the ones the IA-32 pair shares (guest-mips.lisp);
+;;;; this file gives each hand-paired model's terms on the host and declares the
+;;;; R5900 auto pair.
 ;;;;
 ;;;; The VR4300's terms. A guest GPR is 64 bits, as a host register is: (:reg
 ;;;; f) is a 64-bit leaf and a result is written whole, (wrap 64 v). A 32-bit
@@ -28,20 +28,14 @@
 ;;;;    itself (a sign-extended 32-bit KSEG0 or KSEG1 address, aligned, in
 ;;;;    RDRAM), and the value V, the loaded bits as the register (:reg +LOADED-REG+).
 ;;;;
-;;;; The R5900's terms are the VR4300's: its GPRs are 128 bits, a GPR's
-;;;; low 64 bits a host register and its high 64 (the state's gprhi) a
-;;;; register of a file, (:rf gprhi f), which the block reads from and
-;;;; writes to the state. A multimedia instruction writes both halves
-;;;; (guest-mips.lisp, MIPS-GUEST-WIDE): one write of the whole register of
-;;;; the :join view gprq, (:rf gprq f) (guest.lisp, JOIN-VIEW-FOLD), its
-;;;; operands gprq's registers too, covered by the vector tiles as the
-;;;; PPU's (:rf vr n) are; else the low into the GPR, (wrap 64 LO), and the
-;;;; high into gprhi's register, (wrap 64 HI). A store to the machine's memory
-;;;; (guest-mips.lisp, MIPS-STORE-INFO): the address VA into (:keep 0), as
-;;;; a load's, and the value whose low bits it writes into (:keep 1). SQ's
-;;;; value is the register's low 64 bits, and the block reads the high 64
-;;;; from the state; LQ's value is the read's low 64 bits, and the block
-;;;; writes the high 64 to the state.
+;;;; The R5900's pair is the auto pair "r5900x86" (DEFINE-AUTO-PAIR below,
+;;;; autopair.lisp): every instruction is searched, sampled and proved against
+;;;; the description. Its GPRs are 128 bits, a GPR's low 64 bits a host
+;;;; register and its high 64 (the state's gprhi) a register of a file, (:rf
+;;;; gprhi f); multimedia instructions fold into the :join view gprq, (:rf
+;;;; gprq f) (guest.lisp, JOIN-VIEW-FOLD), covered by vector tiles. Bus loads
+;;;; and stores through the machine's memory (guest-mips.lisp, MIPS-STORE-INFO)
+;;;; continue through the generic host terms (MIPS-REC-DEFAULT-HOST).
 ;;;;
 ;;;; The R3000A's terms. A guest GPR is 32 bits [R3000]; a host register of
 ;;;; 64 holds it in its low half, and its high half is not the guest's: the
@@ -103,20 +97,6 @@
     :cond #'mips-x86-64-cond
     :address #'mips-x86-64-address)
 
-  (define-mips-rec-host :x86 :r5900
-    :title (lambda () "x86-64")
-    :bits 64
-    :value #'mips-x86-64-value
-    :cond #'mips-x86-64-cond
-    :address #'mips-x86-64-address
-    :stored (lambda (insn x) (list (cons '(:keep 1) (mips-normal `(wrap 64 ,x) insn 64))))
-    :wide (lambda (insn dest lo file hi whole)
-            (if whole
-                (list (cons (car whole)
-                            (mips-normal (join-view-fold `(wrap 128 ,(cdr whole)) (insn-isa insn)) insn 64)))
-                (list (cons (list :gpr dest) (mips-normal `(wrap 64 ,lo) insn 64))
-                      (cons (list :rf file dest) (mips-normal `(wrap 64 ,hi) insn 64))))))
-
   (defun r3000a-x86-view (insn)
     "((guest (:reg f)) . (wrap 32 (:reg f))) for each register field of
      INSN: an R3000A register in a host register's low half (header)"
@@ -164,3 +144,5 @@
     :address #'mips-x86-32-address
     :stored (lambda (insn x) (list (cons '(:keep 1) (r3000a-x86-value insn x))))
     :view #'mips-x86-32-view))
+
+(define-auto-pair "r5900x86" :guest isa.mips::r5900 :host :x86 :var *r5900x86-auto*)

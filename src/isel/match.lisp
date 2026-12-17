@@ -1248,27 +1248,12 @@
           (if hit
               ;; the answer is a tail of SYMS: kept as its place, for a list EQUAL to the one asked first
               (and (cdr hit) (nthcdr (cdr hit) syms))
-              (let ((answer (mentions-p-1 form syms)))
+              (let ((answer (tree-mentions-p form syms)))
                 (memo-keep *mentions-memo* form
                            (cons (cons syms (and answer (- (length syms) (length answer))))
                                  (if (cdr (cdr (cdr kept))) (list (first kept) (second kept) (third kept)) kept)))
                 answer)))
-        (mentions-p-1 form syms)))
-
-  (defun mentions-p-1 (form syms)
-    "MENTIONS-P, without the memo"
-    (let ((seen nil) (n 0))
-      (labels ((walk (form)
-                 (cond ((symbolp form) (member form syms))
-                       ((consp form)
-                        (cond ((eq (car form) 'quote) nil)
-                              ((and seen (gethash form seen)) nil)
-                              (t (when (and (null seen) (> (setq n (1+ n)) 64))
-                                   (setq seen (make-hash-table :test 'eq)))
-                                 (when seen (setf (gethash form seen) t))
-                                 (some #'walk form))))
-                       (t nil))))
-        (walk form))))
+        (tree-mentions-p form syms)))
 
   (defun lift-immediates (vmap fields &optional (widths nil))
     "VMAP is (vmap w (lambda params body) args...): immediates in the body (subforms
@@ -1326,7 +1311,10 @@
                    (push x args)
                    v))
                (lanes (x)
-                 (cond ((and (consp x) (eq (car x) :reg)) (leaf x))
+                 (cond ((and (consp x)
+                             (or (eq (car x) :reg)
+                                 (and (member (car x) '(:rf :slot)) (eql (uwidth x) 128))))
+                        (leaf x))
                        ((and (consp x) (eq (car x) 'vsplat) (eql (second x) 32)) (leaf x))
                        ((and (consp x) (member (car x) '(logand logior logxor)))
                         (let ((parts (mapcar #'lanes (cdr x))))

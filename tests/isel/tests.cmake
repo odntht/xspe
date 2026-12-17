@@ -727,18 +727,23 @@ xspe_sh_files(isel_cross_sh4 "sh4" OFF)
 xspe_eval_test(isel_cross_matrix ${XSPE_CORE} ${isel_r3k} ${XSPE_RV64} ${XSPE_OR1K} ${XSPE_MICROBLAZE}
     ${XSPE_LOONGARCH} ${isel_cross_sh4} ${XSPE_ISEL_CORE} ${XSPE_ISEL_RV64} ${XSPE_ISEL_SH}
     ${CMAKE_CURRENT_LIST_DIR}/cross_matrix.lisp)
-# R5900 -> x86-64, a PS2 build's: the VR4300's terms (a GPR's low 64 bits); every plan proved, each load's
-# address error against the block's alignment test
+# R5900 -> x86-64 (the tests' znver4 and every feature), a PS2 build's: the auto pair (mipsx86.lisp's
+# "r5900x86": a GPR's low 64 bits a host register, high 64 in gprhi, 128-bit MMI through :join view gprq):
+# every instruction searched, sampled and proved, plus the RAM/scratchpad loads and stores through the
+# machine's bus, their values and address errors proved
 xspe_mips_files(isel_eebus r5900 ON)
 xspe_eval_test(isel_r5900x86 ${XSPE_CORE} ${isel_eebus} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/r5900x86.lisp)
+set_tests_properties(isel_r5900x86 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_r5900x86 OPTS --workers ${XSPE_CTIL_WORKERS})
 # verify-plans :join views (unfolding reads, splitting outputs, hi[zero]=0 sampling) and R5900 gprq variants
 add_test(NAME isel_verify_join
     COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_verify_join.rsp --eval ${xspe_ctil_cache_args}
         ${XSPE_CORE} ${isel_eebus} ${XSPE_X86}
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86}
         ${CMAKE_CURRENT_LIST_DIR}/verifyjoin.lisp)
-set_tests_properties(isel_verify_join PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+set_tests_properties(isel_verify_join PROPERTIES PASS_REGULAR_EXPRESSION "PASS" PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_verify_join OPTS --workers ${XSPE_CTIL_WORKERS})
 # Allegrex -> x86-64, a PSP build's: the R3000A's terms with no load delay; every plan proved, each load's address
 # error against the block's alignment test
 xspe_mips_files(isel_alxbus allegrex ON)

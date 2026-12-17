@@ -128,7 +128,10 @@
     #:regfile #:regfile-p #:rf-name #:rf-count #:rf-width #:rf-storage #:rf-zero #:rf-zero-reads
     #:rf-slot #:rf-role #:rf-scratch #:rf-names #:rf-fields #:rf-uniform #:rf-doc
     #:rf-alias #:rf-join #:rf-view-p #:regs-views #:rf-storage-bits
-    #:regs-units #:regs-unit #:regs-slots #:regs-family #:regs-lanes #:rf-unit-bits #:defreach #:regs-reach #:regs-reached
+    #:regs-units #:regs-unit #:regs-slots #:regs-family #:regs-lanes #:rf-unit-bits #:rf-static-bits
+    #:join-views #:join-part #:join-part-p #:join-view-fold #:join-view-unfold #:join-view-write #:fold-join-effects
+    #:reg-narrow-view #:sub-reg-view
+    #:defreach #:regs-reach #:regs-reached
     ;; flags as registers (regs.lisp): docs/norm.md, topic 2
     #:reg-field #:set-reg-field #:set-reg-fields #:rf-field
     ;; exceptions and traps (exc.lisp): docs/norm.md, topic 3
@@ -154,6 +157,7 @@
     #:borrow-out #:sub-overflow #:even-parity #:sats #:satu #:sats-p #:satu-p #:as-int
     #:avgr #:absdiff #:cls #:bitrev #:mulh #:lut3 #:lut3-bits #:lut3-expression
     #:tree-unfolds-past-p #:mentions-name-p
+    #:subst-named-sym #:tree-mentions-p #:alpha-equal
     ;; memory and byte order (mem.lisp): docs/norm.md, topic 8
     #:*mem-layout* #:defmem #:find-mem #:mem #:set-mem #:ea #:mem-order
     #:host-ea #:host-ea-r4o28 #:host-mem-alias #:host-map-kind #:defmem-host-map
@@ -162,7 +166,7 @@
     #:host-fmem-share #:host-fmem-display #:host-fmem-alias #:host-fmem-unalias #:host-wmem-alias #:host-wmem-unalias #:host-wmem-zero
     ;; CPU models (model.lisp): docs/norm.md, topic 9
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
-    #:build-case #:build-has #:build-value
+    #:build-case #:build-has #:build-value #:build-rec-pair-p
     ;; calling conventions as data (abi.lisp)
     #:defabi #:defabi-isa #:abi #:abi-object-model #:abi-om #:define-rtti #:rtti-name-hash #:abi-reg-number #:abi-reg-dwarf #:abi-args #:abi-results #:abi-reserved
     #:abi-fixed-regs #:abi-callee-saved-slots #:abi-of-build #:abi-hosts #:abi-isa-names #:abi-of-host #:abi-number #:abi-dwarf

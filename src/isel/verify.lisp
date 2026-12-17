@@ -175,10 +175,14 @@
                     ;; without an image, what the guest stores, as VERIFY-PLANS reads it back (a register of
                     ;; 32 bits in a place of 64 may hold what a wider read gave it: the R3000A's MFHI); with
                     ;; one, the image of its value
-                    (g (if (and image (member (car target) '(:gpr :reg))) (funcall image `(wrap ,w ,guest)) guest)))
+                    (g (let ((g0 (if (and image (member (car target) '(:gpr :reg)))
+                                     (funcall image `(wrap ,w ,guest))
+                                     guest)))
+                         (if isa (join-view-unfold g0 isa) g0))))
                (labels ((whole (g h pre)
-                          (prove-same `(wrap ,cw ,g) `(wrap ,cw ,(funcall operand kind h))
-                                      :fields fields :slots slots :assume pre :isa isa :reg-width rw))
+                          (let ((rhs (funcall operand kind h)))
+                            (prove-same `(wrap ,cw ,g) `(wrap ,cw ,(if isa (join-view-unfold rhs isa) rhs))
+                                        :fields fields :slots slots :assume pre :isa isa :reg-width rw)))
                         (split (g h pre)
                           (let ((test (store-static-test h fields)))
                             (if test

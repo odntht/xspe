@@ -509,3 +509,124 @@
 
 (defmacro set-reg-field (file field v)
   `(set-reg-fields ,file ,field ,v))
+
+;; ---- :join view helpers and narrow register views ------------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun reg-narrow-view (insn width)
+    "(((:reg f) . (wrap WIDTH (:reg f))) ...) for each field of INSN"
+    (loop for f in (insn-fields insn)
+          collect (cons (list :reg (first f)) (list 'wrap width (list :reg (first f))))))
+
+  (defun sub-reg-view (e insn width)
+    "E with each register field of INSN narrowed to WIDTH bits"
+    (sublis (reg-narrow-view insn width) e :test #'equal))
+
+  (defun join-views (isa)
+    "-> ((view low high low-width) ...): ISA's :join views of two files (their names), the low file's width;
+     a view whose parts' widths for ISA's model are not its own is none"
+    (let ((*isa-context* isa))
+      (loop for v in (regs-views isa)
+            for parts = (rf-join v)
+            for (lw hw) = (and parts (= (length parts) 2)
+                               (mapcar (lambda (p) (static-value (rf-width (regs-file isa p)) nil))
+                                       parts))
+            when (and (integerp lw) (integerp hw) (eql (+ lw hw) (static-value (rf-width v) nil)))
+              collect (list (rf-name v) (first parts) (second parts) lw))))
+
+  (defun join-part (isa file n)
+    "the leaf of register N of ISA's file FILE: (:reg n) for the :gpr file"
+    (let ((f (regs-file isa file)))
+      (if (eq (rf-role f) :gpr) (list :reg n) (list :rf (rf-name f) n))))
+
+  (defun join-part-p (x isa file n)
+    "is X register N of ISA's file FILE?"
+    (let ((p (join-part isa file n)))
+      (and (consp x) (eq (car x) (car p)) (= (length x) (length p)) (equal (car (last x)) n)
+           (or (eq (car x) :reg) (same-name-p (second x) (second p))))))
+
+  (defun join-view-fold (e isa)
+    "E with each (logior (ash HIGH w) LOW), the parts of a register of one of ISA's :join views, as (:rf VIEW n)"
+    (let ((views (join-views isa)))
+      (labels ((reg-n (x) (and (consp x) (case (car x)
+                                           (:reg (and (= (length x) 2) (list (second x))))
+                                           (:rf (and (= (length x) 3) (list (third x)))))))
+               (one (h l)
+                 (and (consp h) (eq (car h) 'ash) (= (length h) 3)
+                      (let ((n (reg-n l)))
+                        (and n (loop for (v lo hi lw) in views
+                                     thereis (and (eql (third h) lw) (join-part-p l isa lo (car n))
+                                                  (join-part-p (second h) isa hi (car n))
+                                                  (list :rf v (car n))))))))
+               (walk (e)
+                 (cond ((atom e) e)
+                       ((and (eq (car e) 'logior) (= (length e) 3)
+                             (or (one (second e) (third e)) (one (third e) (second e)))))
+                       (t (cons (walk (car e)) (walk (cdr e)))))))
+        (if views (walk e) e))))
+
+  (defun join-view-unfold (e isa)
+    "E with each (:rf VIEW n) of one of ISA's :join views as its parts, (logior (ash HIGH w) LOW)"
+    (let ((views (join-views isa)))
+      (labels ((walk (e)
+                 (cond ((atom e) e)
+                       ((and (eq (car e) :rf) (= (length e) 3) (symbolp (second e))
+                             (find (second e) views :key #'first :test #'same-name-p))
+                        (destructuring-bind (v lo hi lw) (find (second e) views :key #'first :test #'same-name-p)
+                          (declare (ignore v))
+                          `(logior (ash ,(join-part isa hi (third e)) ,lw) ,(join-part isa lo (third e)))))
+                       (t (cons (walk (car e)) (walk (cdr e)))))))
+        (if views (walk e) e))))
+
+  (defun join-view-write (isa low-file high-file n low high)
+    "-> the target (:rf VIEW n) and the whole value X when register N of LOW-FILE gets LOW and of HIGH-FILE
+     HIGH, the parts of one of ISA's :join views given (wrap w X) and (wrap w' (ash X (- w))); else nil"
+    (let ((x (and (consp low) (eq (car low) 'wrap) (= (length low) 3) (third low))))
+      (loop for (v lo hi lw) in (join-views isa)
+            when (and x (same-name-p lo low-file) (same-name-p hi high-file) (eql (second low) lw)
+                      (consp high) (eq (car high) 'wrap) (equal (third high) `(ash ,x ,(- lw))))
+              return (values (list :rf v n) x))))
+
+  (defun fold-join-effects (isa effects)
+    "pair matching low/high writes of ISA's :join views into one write (:rf VIEW n) via JOIN-VIEW-WRITE,
+     and fold reads of its parts in remaining writes via JOIN-VIEW-FOLD"
+    (let ((views (join-views isa)))
+      (unless views (return-from fold-join-effects effects))
+      (let* ((gpr (find :gpr (find-regs isa nil) :key #'rf-role))
+             (gname (and gpr (rf-name gpr)))
+             (used nil)
+             (out nil))
+        (flet ((file-idx (target)
+                 (cond ((and (consp target) (eq (car target) :gpr) gname)
+                        (values gname (second target)))
+                       ((and (consp target) (eq (car target) :rf) (= (length target) 3))
+                        (values (second target) (third target))))))
+          (loop for rest on effects
+                for e = (car rest)
+                unless (member e used :test #'eq)
+                  do (if (eq (car e) :refused)
+                         (push e out)
+                         (multiple-value-bind (f1 idx1) (file-idx (car e))
+                           (let ((paired nil))
+                             (when f1
+                               (loop for e2 in (cdr rest)
+                                     unless (or (member e2 used :test #'eq) (eq (car e2) :refused))
+                                       do (multiple-value-bind (f2 idx2) (file-idx (car e2))
+                                            (when (and f2 (equal idx1 idx2))
+                                              (dolist (jv views)
+                                                (destructuring-bind (v lo hi lw) jv
+                                                  (declare (ignore v lw))
+                                                  (multiple-value-bind (vt whole)
+                                                      (cond ((and (same-name-p f1 lo) (same-name-p f2 hi))
+                                                             (join-view-write isa lo hi idx1 (cdr e) (cdr e2)))
+                                                            ((and (same-name-p f1 hi) (same-name-p f2 lo))
+                                                             (join-view-write isa lo hi idx1 (cdr e2) (cdr e))))
+                                                    (when vt
+                                                      (push e2 used)
+                                                      (push (cons vt (join-view-fold whole isa)) out)
+                                                      (setq paired t)
+                                                      (return)))))
+                                              (when paired (return))))))
+                             (unless paired
+                               (push (cons (car e) (join-view-fold (cdr e) isa)) out)))))))
+        (nreverse out)))))

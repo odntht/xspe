@@ -1400,8 +1400,8 @@ interpreted one instruction for instruction.
 
 | Part | Where |
 |---|---|
-| the pair: the VR4300's terms, a GPR's low 64 bits a host register; the high 64 (`gprhi`) are never held in a host register: a plan reads and writes them in the state, `(:rf gprhi f)` (`rec-file-off`); a native SQ reads them from the state (`rec-store-high`) and a native LQ writes them there (`rec-load-high`, the 128-bit read's high half: `mips-load-info`'s `:high`) | `src/isel/mipsx86.lisp` (`define-mips-rec-host :x86 :r5900`), `src/rec/mipsx86m.lisp` |
-| a multimedia instruction whose result is a whole 128-bit GPR (`mips-guest-wide`: it writes the GPR and gprhi's register of the same field, and reads GPRs and gprhi alone): one write of the 128-bit register of the `:join` view `gprq` (`defregs`: gpr below gprhi; `join-view-write`, `join-view-fold` in `guest.lisp`), its operands that view's registers, `(:rf gprq r)`, as the PPU's VMX registers `(:rf vr r)` are: the tiles cover the lane map as one SSE form (VPADDW, VPMAXSW, VPSRLW ...), and the recompiler reads and writes the view through its parts (`gen-join`; `rec-vjoin-in`: VMOVQ from the GPR, VPINSRQ of gprhi's half; `rec-vjoin-out`: VMOVQ, VPEXTRQ). A proof reads the view as its parts (`join-view-unfold`) | `guest.lisp`, `guest-mips.lisp`, `mipsx86.lisp`, `src/rec/gen.lisp`, `src/rec/vec.lisp` |
+| the pair: the auto pair of the model `r5900`, `(define-auto-pair "r5900x86" ...)` in `src/isel/mipsx86.lisp`: every instruction searched, sampled and proved against the description, a GPR's low 64 bits a host register and the high 64 (`gprhi`) in the state (`(:rf gprhi f)`, `rec-file-off`); a native SQ reads them from the state (`rec-store-high`) and a native LQ writes them there (`rec-load-high`, `mips-load-info`'s `:high`) | `src/isel/mipsx86.lisp`, `src/rec/mips.lisp`, `src/rec/mipsx86m.lisp` |
+| a multimedia instruction whose result is a whole 128-bit GPR: `guest-fold-join-effects` (`src/isel/front.lisp`) pairs matching writes to `gpr` and `gprhi` into one write of the 128-bit `:join` view `gprq` (`defregs`: `gpr` below `gprhi`; `join-view-write`, `join-view-fold` in `guest.lisp`), its operands that view's registers `(:rf gprq r)`; the vector tiles cover 128-bit lanes (`bitwise-as-lanes` in `match.lisp`) and the recompiler emits them through `rec-vjoin-in` / `rec-vjoin-out` (`gen-join`, `mips-auto-native-variants`). SAT proofs and sampling unfold the view to its parts (`join-view-unfold` in `verify.lisp`) | `front.lisp`, `guest.lisp`, `match.lisp`, `verify.lisp`, `src/rec/mips.lisp`, `src/rec/gen.lisp`, `src/rec/vec.lisp` |
 | branches as the VR4300's; a delay slot the interpreter runs gets bd the condition (the step leaves bd jmp: `rec-mips-bd-jmp-if`) | `rec-emit-one` |
 | register jumps (JR, JALR) as the R3000A's (above): a block holds them with their delay slot, the target in nnpc, and its end goes on through its cell when the target is the block the cell names | `mips-reg-jump-info`, `rec-emit-branch` |
 | loads (LQ too) from RAM: the address a plan, aligned, through the segments 00000000h and 20000000h (bits 31, 30 and 28 clear: any of RAM's mirrors there), a load from guest memory at the address AND 1FFFFFFh; the scratchpad (70000000h, 16 KiB, held in guest memory at that address) natively too, by the `(:window B S)` step; the registers and the other segments through the interpreter in the block. Stores (SB, SH, SW, SD, SQ: their address and value plans, `isel_r5900x86`) natively where a load reads, by the same steps in `define-rec-ram-write`, aligned: to the scratchpad by the window step (no block runs from it, so a store there changes no code), to RAM after the `(:code :sys.ps2)` step tests its 256-byte code line (a line a block holds code of goes through the interpreter, whose store drops the blocks); a store elsewhere through the interpreter in the block | `mips-load-info`, ps2.lisp's `rec-mem-read` |
@@ -1412,23 +1412,20 @@ interpreted one instruction for instruction.
 | blocks link (above, "A guest through block.lisp's hooks") within what is left of the slice: a normal end leaves no delay slot, no VU0 program waiting and no store into code (an instruction that would leaves) | `sys.ps2::cpu-steps` |
 | code written in RAM drops the blocks that can hold it, per 256-byte line: every writer of guest memory in `sys.ps2` (its `mem-write`, `guest-move`, `guest-zero`, `iso-read-raw`, which shadow core's and lib's: the EE's stores, DMA, the IPU, the SIF, the IOP's modules, the kernel's calls, the disc); a block's store into one leaves it | `src/sys/ps2/mem.lisp` (`code-write`), `rec-code-check` |
 
-**Coverage** (`isel_r5900x86`, every plan proved by SAT): 103 of 108
-instructions with one GPR result or a whole 128-bit one: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV SLT SLTU SLTI SLTIU DADD DADDU DADDI DADDIU
-DSUB DSUBU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 DSLLV DSRLV DSRAV MOVN MOVZ
-PLZCW, and the multimedia lane maps PADDW/H/B PSUBW/H/B PADDSH/B PSUBSH/B
-PADDUH/B PSUBUH/B PCEQW/H/B PCGTW/H/B PMAXW/H PMINW/H PABSW/H PAND POR PXOR
-PNOR PSLLH PSRLH PSRAH PSLLW PSRLW PSRAW PSLLVW PSRLVW PSRAVW PEXT5 PPAC5,
-and the moves of elements PEXTL/PEXTU W/H/B, PPACW/H/B, PINTH, PINTEH,
-PCPYLD, PCPYUD, PCPYH, PEXCH, PEXCW, PEXEH, PEXEW, PREVH, PROT3W (byte
-gathers: isel.md); not covered: the saturating word forms (PADDSW PSUBSW
-PADDUW PSUBUW, no SSE form) and PADSBH. The
-emitters take the 32 without an overflow trap, and those that cannot trap
-take no code in their forms to r0 (`mips-r0-noop`). Also proved: the 16
-branch conditions (likely ones and those that link; J and JAL need none;
-BC1FL and BC1TL not covered) and 7 loads (LB LBU LH LHU LW LWU LD: the
-address, the value and the address error). LWL LWR LDL LDR, SYSCALL and BREAK, the multipliers, the other multimedia instructions,
-the FPU, COP0 and VU0's macro mode call the interpreter.
+**Coverage** (`isel_r5900x86`, every plan sampled and proved by SAT): the
+auto pair `"r5900x86"` (`define-auto-pair` in `src/isel/mipsx86.lisp`,
+`autopair.lisp`) searches every R5900 instruction and feeds
+`mips-emitter-rows` (`src/rec/mips.lisp`), which takes the proved plans
+that write GPRs, `:join` view `gprq` (`mips-rf-native-write-p`), known
+state slots (`hi`/`lo`/`hi1`/`lo1`/`sa`), or `:trap` conditions (leaving
+COP0/COP1/COP2/VU0 macro instructions and `div`/`divu`/`div1`/`divu1` to
+the interpreter), alongside all native conditional branch conditions and
+J/JAL/JR/JALR jumps. Bus loads (`LB` `LBU` `LH` `LHU` `LW` `LWU` `LD`
+`LQ`) and stores (`SB` `SH` `SW` `SD` `SQ`) stay routed through
+`mips-rec-default-host` and `src/rec/ps2.lisp`'s RAM/scratchpad windows
+and `(:code :sys.ps2)` checks. Those that cannot trap take no code in
+their forms to `r0`. LWL LWR LDL LDR, SYSCALL and BREAK, COP0, the FPU,
+and VU0's macro mode call the interpreter.
 
 **Tests.** `rec_r5900_ps2` (a PS2 build): random programs of 48
 instructions (the covered ones, loads from RAM, its uncached mirror, the
