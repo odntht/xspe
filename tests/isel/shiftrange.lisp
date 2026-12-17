@@ -7,6 +7,11 @@
 ;;;; shift by a register count, which the 1219 has not, is refused with that reason (GUEST-SEARCH-ENTRY). The
 ;;;; 1219's coverage itself waits for a 1219 host layer in the tree. Each value is checked against the form
 ;;;; written here.
+;;;;
+;;;; A left shift's low n bits read only the low n bits of what it shifts: an inner wrap or sext of at least n
+;;;; bits under (wrap n ...) or (sext n ...) goes (MIPS's SLL, (sext 32 (ash (wrap 32 rt) sa)), which a cover
+;;;; zero-extended first), each fold proved equal to the form it came from; a count that may be negative, or a
+;;;; narrower inner wrap, keeps it.
 
 (in-package :isel)
 
@@ -43,3 +48,17 @@
                                                           nil))
                                       nil)
                   '(slli :refused "no covering: the host's tiles cover none of its cases"))
+
+(let ((*field-widths* '((sa . 5))))
+  (dolist (c '(((wrap 32 (ash (wrap 32 (:reg 1)) sa)) (wrap 32 (ash (:reg 1) sa)))
+               ((sext 32 (ash (wrap 32 (:reg 1)) sa)) (sext 32 (ash (:reg 1) sa)))
+               ((sext 32 (ash (wrap 64 (:reg 1)) 3)) (sext 32 (ash (:reg 1) 3)))
+               ((wrap 32 (ash (wrap 32 (:reg 1)) (logand (:reg 2) 31))) (wrap 32 (ash (:reg 1) (logand (:reg 2) 31))))
+               ;; kept: a count that may be negative (a right shift reads higher bits), an inner wrap narrower
+               ((wrap 32 (ash (wrap 32 (:reg 1)) (- sa))) (wrap 32 (ash (wrap 32 (:reg 1)) (- sa))))
+               ((wrap 32 (ash (wrap 16 (:reg 1)) sa)) (wrap 32 (ash (wrap 16 (:reg 1)) sa)))))
+    (let ((got (simp (first c))))
+      (shiftrange-check (format nil "simp ~S" (first c)) got (second c))
+      (let ((r (prove-same (first c) got :fields *field-widths* :reg-width 64)))
+        (format t "  proved: ~S~%" (car r))
+        (unless (eq (car r) :proved) (error "~S -> ~S: ~S" (first c) got r))))))

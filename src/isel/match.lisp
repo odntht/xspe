@@ -618,7 +618,11 @@
     (and (consp x) (eq (car x) 'ash) (= (length x) 3)
          (consp (second x)) (member (car (second x)) '(wrap sext)) (= (length (second x)) 3)
          (integerp (second (second x))) (>= (second (second x)) n)
-         (let ((k (third x))) (if (integerp k) (>= k 0) (and (uwidth k) t)))))
+         (let ((k (third x)))
+           (cond ((integerp k) (>= k 0))
+                 ;; a field: unsigned
+                 ((and (symbolp k) (assoc k *field-widths*)) t)
+                 (t (and (uwidth k) t))))))
 
   (defvar *uwidth-leaf* nil
     "a function (x) -> n when the leaf X is known to lie in [0, 2^n) (a
