@@ -1131,54 +1131,32 @@
 
   (defun mips-rec-ram-window-check (key guest insn info wbits window vvs)
     "run the in-window SAT miter checks (offset, traps, memory read, loaded value) for load INSN over WINDOW"
-    (let* ((host (isel-host key))
-           (n (getf info :n))
-           (dest (getf info :dest))
-           (view (mips-rec-view key insn t))
-           (fields (mips-field-widths insn))
+    (let* ((host (isel-host key)) (n (getf info :n)) (dest (getf info :dest))
+           (view (mips-rec-view key insn t)) (fields (mips-field-widths insn))
            (bits (mips-rec-host key guest :bits))
            (va (let ((*field-widths* fields)) (sublis view (getf info :va) :test #'equal)))
            (v (let ((*field-widths* fields)) (sublis view (getf info :value) :test #'equal)))
-           (guard (guest-ram-window-guard window va :bytes (floor n 8) :bits wbits :align-p t :include-when nil))
-           (phys (guest-ram-window-phys window va wbits))
-           (step-phys (guest-ram-window-step-phys window va wbits))
-           (guest-read (guest-ram-window-read-expr window n va wbits))
-           (host-read (if (and (eq (getf window :order) :be) (> n 8))
-                          `(wrap ,n (bswap ,n (core:mem-read ,n ,step-phys :le)))
-                          `(core:mem-read ,n ,step-phys :le)))
-           (loaded-leaf `(:reg ,+loaded-reg+))
+           (guard (core:address-window-guard window va :bytes (floor n 8) :bits wbits :align-p t :include-when nil))
+           (g-read (core:address-window-read-expr window n va wbits))
+           (h-read (core:address-window-host-read-expr window n (core:address-window-step-phys window va wbits)))
+           (leaf `(:reg ,+loaded-reg+))
            (want-fn (mips-rec-value-want key guest dest v)))
-      (or (let ((r (prove-guest-ram-window-read guest window n phys step-phys
-                                                :assume guard :fields fields :reg-width bits)))
-            (and (not (eq (car r) :proved)) r))
-          (loop for tr in (getf info :traps)
-                for r = (prove-guest-ram-window-read guest window n
-                                                     `(b2i ,(sublis view tr :test #'equal)) 0
-                                                     :assume guard :fields fields :reg-width bits)
+      (or (loop for (g . h) in (core:address-window-miter-pairs
+                                window n va :bits wbits
+                                :traps (mapcar (lambda (tr) (sublis view tr :test #'equal)) (getf info :traps))
+                                :high (getf info :high))
+                for r = (prove-guest-ram-window-read guest window n g h :assume guard :fields fields :reg-width bits)
                 unless (eq (car r) :proved) return r)
-          (let ((r (prove-guest-ram-window-read guest window n guest-read host-read
-                                                :assume guard :fields fields :reg-width bits)))
-            (and (not (eq (car r) :proved)) r))
-          (when (getf info :high)
-            (let ((r (prove-guest-ram-window-read guest window 64
-                                                  `(wrap 64 (ash ,guest-read -64))
-                                                  `(wrap 64 (ash ,host-read -64))
-                                                  :assume guard :fields fields :reg-width bits)))
-              (and (not (eq (car r) :proved)) r)))
           (loop for (target . plan) in (third (first vvs))
                 for p = (catch 'unprovable (host-plan-expr plan host))
-                for w = (if (eq (car target) :rf) (mips-file-width (second target) guest) bits)
-                for want = `(wrap ,(if (eq (car target) :slot) (third target) w)
-                                  ,(subst guest-read loaded-leaf (funcall want-fn target) :test #'equal))
-                for got = (if (and (consp p) (eq (car p) :unsupported))
-                              p
-                              `(wrap ,(if (eq (car target) :slot) (third target) w)
-                                     ,(subst host-read loaded-leaf
-                                             (join-view-unfold
-                                              (funcall (host-entry host :operand) :i64 p) guest)
-                                             :test #'equal)))
-                for r = (if (and (consp p) (eq (car p) :unsupported))
-                            p
+                for w = (if (eq (car target) :slot) (third target)
+                            (if (eq (car target) :rf) (mips-file-width (second target) guest) bits))
+                for want = `(wrap ,w ,(subst g-read leaf (funcall want-fn target) :test #'equal))
+                for got = (if (and (consp p) (eq (car p) :unsupported)) p
+                              `(wrap ,w ,(subst h-read leaf
+                                                (join-view-unfold (funcall (host-entry host :operand) :i64 p) guest)
+                                                :test #'equal)))
+                for r = (if (and (consp p) (eq (car p) :unsupported)) p
                             (prove-guest-ram-window-read guest window n want got
                                                          :assume guard :fields fields :reg-width bits))
                 unless (eq (car r) :proved) return r)
@@ -1187,7 +1165,7 @@
   (defun prove-mips-rec-ram-windows (key guest &optional windows)
     "((label status microseconds) ...): verify every covered load of GUEST over each declared RAM window
      by SAT miter on the in-window fast-path arm"
-    (let* ((ws (or windows (guest-address-map-windows guest)))
+    (let* ((ws (or windows (core:address-map-windows guest)))
            (rows (mips-rec-load-variants key guest)))
       (loop for window in ws
             for wbits = (if (getf window :sext32) 64 32)

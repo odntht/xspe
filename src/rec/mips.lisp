@@ -1828,19 +1828,14 @@
 (defmacro define-rec-ram-window-read (isa &key map name (prefix-exit t))
   "Define REC-MEM-READ from the RAM window table declared on ISA's DEFINE-GUEST-ADDRESS-MAP.
    When PREFIX-EXIT is true (default), out-of-window and misaligned loads exit at the instruction's prefix."
-  (let* ((pkg (find-package :isel))
-         (wins-fn (and pkg (find-symbol "GUEST-ADDRESS-MAP-WINDOWS" pkg)))
-         (steps-fn (and pkg (find-symbol "GUEST-RAM-WINDOW-STEPS" pkg))))
-    (unless (and wins-fn (fboundp wins-fn) steps-fn (fboundp steps-fn))
-      (error "define-rec-ram-window-read: isel frontmem window helpers unavailable for ~S" isa))
-    (let* ((all (funcall (symbol-function wins-fn) isa map))
-           (w (if name
-                  (find name all :key (lambda (x) (getf x :name)))
-                  (first all))))
-      (unless w
-        (error "define-rec-ram-window-read: no RAM window ~@[named ~S ~]declared on DEFINE-GUEST-ADDRESS-MAP for ~S"
-               name isa))
-      `(define-rec-ram-read :prefix-exit ,prefix-exit ,@(funcall (symbol-function steps-fn) w)))))
+  (let* ((all (core:address-map-windows isa map))
+         (w (if name
+                (find name all :key (lambda (x) (getf x :name)))
+                (first all))))
+    (unless w
+      (error "define-rec-ram-window-read: no RAM window ~@[named ~S ~]declared on DEFINE-GUEST-ADDRESS-MAP for ~S"
+             name isa))
+    `(define-rec-ram-read :prefix-exit ,prefix-exit ,@(core:address-window-steps w))))
 
 (defmacro define-rec-window (prefix &rest steps)
   "Load and store plans over a wrapping data window. Only a crossing access needs the interpreter."

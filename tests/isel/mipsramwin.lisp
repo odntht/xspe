@@ -30,7 +30,7 @@
     (error "FAIL ~A: got ~X, want ~X" label got want)))
 
 ;; 1. Verify window table metadata and generated MIPS-BUS-READ8/16/32/64/128 readers
-(let ((ws (guest-address-map-windows 'isa.mips::r5900 'isa.mips::mips-bus-read32)))
+(let ((ws (core:address-map-windows 'isa.mips::r5900 'isa.mips::mips-bus-read32)))
   (unless (= (length ws) 1)
     (error "FAIL: expected 1 declared RAM window, got ~D" (length ws)))
   (core:mem-write 128 #x00001000 #x112233445566778899AABBCCDDEEFF00 :le)
@@ -63,13 +63,11 @@
        (va '(wrap 64 (+ (:reg 4) (sext 16 imm))))
        (fields '((rs . 5) (imm . 16))))
   (dolist (n '(8 16 32 64))
-    (let* ((guard (guest-ram-window-guard be-win va :bytes (floor n 8) :bits 64 :align-p t :include-when nil))
-           (phys (guest-ram-window-phys be-win va 64))
-           (step-phys (guest-ram-window-step-phys be-win va 64))
-           (guest-read (guest-ram-window-read-expr be-win n va 64))
-           (host-read (if (> n 8)
-                          `(wrap ,n (bswap ,n (core:mem-read ,n ,step-phys :le)))
-                          `(core:mem-read ,n ,step-phys :le)))
+    (let* ((guard (core:address-window-guard be-win va :bytes (floor n 8) :bits 64 :align-p t :include-when nil))
+           (phys (core:address-window-phys be-win va 64))
+           (step-phys (core:address-window-step-phys be-win va 64))
+           (guest-read (core:address-window-read-expr be-win n va 64))
+           (host-read (core:address-window-host-read-expr be-win n step-phys))
            (r1 (prove-guest-ram-window-read 'isa.mips::r5900 be-win n phys step-phys
                                             :assume guard :fields fields :reg-width 64))
            (r2 (prove-guest-ram-window-read 'isa.mips::r5900 be-win n guest-read host-read
