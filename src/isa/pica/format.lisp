@@ -269,3 +269,46 @@
            (otherwise
             (let ((v (pica-read-bytes (+ base (floor index 2)) 1)))
               (pica-rgba 0 0 0 (pica-c4to8 (if (= (logand index 1) 1) (ldb (byte 4 4) v) (ldb (byte 4 0) v))))))))))))
+
+;;; ---- surface and mip layout helpers ---------------------------------------------------------------
+
+(defun pica-depth-bits (n)
+  "the depth bits of PICA depth format N"
+  (declare (type u32 n))
+  (if (= n 0) 16 24))
+
+(defun pica-surface-bpp (n depth-p)
+  "the bytes per pixel of PICA colour (DEPTH-P 0) or depth (DEPTH-P 1) format N, 0 for none"
+  (declare (type u32 n) (type u8 depth-p))
+  (if (= depth-p 1) (pica-depth-bytes n) (pica-pixel-bytes n)))
+
+(defun pica-depth-fill (address n)
+  "the first pixel of the depth buffer at ADDRESS (depth format N) -> depth (bits of an f32) and stencil << 32"
+  (declare (type u32 address n))
+  (let* ((bytes (pica-depth-bytes n)) (v (if (= bytes 0) 0 (pica-read-bytes address bytes)))
+         (d (case n
+              (0 (/ (float (ldb (byte 16 0) v) 1.0) 65535.0))
+              (otherwise (/ (float (ldb (byte 24 0) v) 1.0) 16777215.0)))))
+    (declare (type u32 bytes v) (type single-float d))
+    (logior (f32-bits d) (ash (if (= n 3) (ldb (byte 8 24) v) 0) 32))))
+
+(defun pica-texture-bytes (n w h)
+  "the bytes of a W x H PICA texture of format N"
+  (declare (type u32 n w h))
+  (* (pica-tile-bytes n) (floor w 8) (floor h 8)))
+
+(defun pica-texture-levels (w h levels)
+  "the levels of a W x H texture that LEVELS asks for and that are 8 x 8 or larger (a level is at least a tile)"
+  (declare (type u32 w h levels))
+  (let ((n 1))
+    (declare (type u32 n))
+    (loop (when (or (>= n levels) (< (ash w (- n)) 8) (< (ash h (- n)) 8)) (return))
+          (setq n (+ n 1)))
+    n))
+
+(defun pica-level-offset (n w h k)
+  "the byte offset of level K of a W x H texture of format N: the levels one after another, each half the last's width and height [3DBREW] \"GPU/Internal Registers\" (TEXUNITn_ADDR1 is level 0's) *(unverified)*"
+  (declare (type u32 n w h k))
+  (let ((at 0))
+    (declare (type u32 at))
+    (dotimes (i k at) (setq at (+ at (pica-texture-bytes n (ash w (- i)) (ash h (- i))))))))

@@ -16,7 +16,8 @@
     #:present-draw-state #:present-draw-batch
     #:present-sample-image #:present-quad-vertices #:present-init-quad-gfx #:present-draw-texture-quad
     #:present-target-at #:present-has-target-image-p #:present-refresh-crop #:present-show-target
-    #:present-invalidate-targets #:present-note-target-writes
+    #:present-invalidate-targets #:present-note-target-writes #:present-rtcache-ensure
+    #:present-upload-block #:present-with-image-upload
     #:+texcache-entries+ #:texcache-hash #:texcache-set-hash #:texcache-check-serial
     #:texcache-set-check-serial #:texcache-invalidate
     #:texcache-dirty-lo #:texcache-dirty-hi #:texcache-clear-dirty #:texcache-mark-dirty

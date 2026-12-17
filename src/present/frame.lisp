@@ -1532,3 +1532,48 @@
                (gfx-ref ,gv depth-attachment layout) (gfx-ref ,gv depth-attachment pitch)
                (gfx-ref ,gv depth-attachment tile-mode) 1)))))
 
+(defmacro present-with-image-upload ((p at image level layer w h bytes) &body body)
+  "End any active render pass on P, reserve BYTES in the upload buffer at AT, run BODY, and copy into IMAGE -> 1 or 0."
+  (let ((pv (gensym "P")) (iv (gensym "IMG")) (lv (gensym "LVL")) (ly (gensym "LAY"))
+        (wv (gensym "W")) (hv (gensym "H")))
+    `(let ((,pv ,p) (,iv ,image) (,lv ,level) (,ly ,layer) (,wv ,w) (,hv ,h))
+       (declare (type present ,pv) (type u32 ,iv ,lv ,ly ,wv ,hv))
+       (present-end-pass ,pv)
+       (let ((,at (present-upload-block ,pv ,bytes)))
+         (declare (type u32 ,at))
+         (if (= ,at #xFFFFFFFF)
+             0
+             (progn
+               ,@body
+               (host-vkp-texture-copy ,iv ,lv ,ly ,wv ,hv 1 ,at)
+               1))))))
+
+(defmacro present-rtcache-ensure (p img addr w h host-fmt guest-fmt span depth-p)
+  "Ensure *RTCACHE* tracks IMG at (ADDR, W, H, HOST-FMT, DEPTH-P) -> 1 if newly recorded or stale, 0 if already tracked."
+  (let ((pv (gensym "P")) (iv (gensym "IMG")) (av (gensym "ADDR"))
+        (wv (gensym "W")) (hv (gensym "H")) (hf (gensym "HFMT")) (gf (gensym "GFMT"))
+        (sp (gensym "SPAN")) (dp (gensym "DP")) (rc (gensym "RC"))
+        (slot (gensym "SLOT")) (i (gensym "I")) (rimg (gensym "RIMG")))
+    `(let* ((,pv ,p) (,iv ,img) (,av ,addr) (,wv ,w) (,hv ,h) (,hf ,host-fmt) (,gf ,guest-fmt)
+            (,sp ,span) (,dp ,depth-p) (,rc *rtcache*) (,slot (rtcache-slot-of ,iv)))
+       (declare (type present ,pv) (type u32 ,iv ,wv ,hv ,hf ,gf ,slot)
+                (type u64 ,av ,sp) (type (unsigned-byte 8) ,dp))
+       (cond ((and (< ,slot (+rtcache-entries+))
+                   (= (aref (rtc-address ,rc) ,slot) ,av)
+                   (= (aref (rtc-width ,rc) ,slot) ,wv)
+                   (= (aref (rtc-height ,rc) ,slot) ,hv)
+                   (= (aref (rtc-host-fmt ,rc) ,slot) ,hf)
+                   (= (aref (rtc-depth-p ,rc) ,slot) ,dp))
+              (rtcache-record ,slot ,iv 0 ,av ,wv ,hv ,hf ,gf 0 0 0 ,sp ,dp)
+              0)
+             (t
+              (when (< ,slot (+rtcache-entries+))
+                (rtcache-clear-slot ,rc ,slot))
+              (dotimes (,i (+rtcache-entries+))
+                (let ((,rimg (aref (rtc-image ,rc) ,i)))
+                  (declare (type u32 ,rimg))
+                  (when (and (/= ,rimg 0) (not (present-has-target-image-p ,pv ,rimg)))
+                    (rtcache-clear-slot ,rc ,i))))
+              (rtcache-record (rtcache-pick-slot ,av) ,iv 1 ,av ,wv ,hv ,hf ,gf 0 0 0 ,sp ,dp)
+              1)))))
+
