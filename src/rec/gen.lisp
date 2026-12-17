@@ -68,6 +68,16 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
+  ;; A glue that runs a variant's code inside an access of its own (a MIPS load's plans, mips.lisp: the
+  ;; machine's map tests each read, and the access's one way out to the interpreter) binds these two while
+  ;; GEN-EMITTER writes the emitter; else they are the defaults below.
+  (defvar *gen-trap-join* 'rec-trap-join
+    "the function (SLOW INSN) a variant with trap conditions ends with, its interpreter's way (emit.lisp's
+     REC-TRAP-JOIN)")
+  (defvar *gen-mem-read* 'rec-x86-mem
+    "the function (FORM REG ADDR VVVV IMM) a form that reads guest memory at the address in register ADDR is
+     written with (emitx86.lisp's REC-X86-MEM); a store's form is always REC-X86-MEM's")
+
 
 
   (defun gen-steps (steps params args okinds want new-var emit call constraints widen)
@@ -1392,7 +1402,7 @@
                         ;; the space's write hook, once the instruction's writes are in the state
                         (and (> stores 0) '((rec-space-store-check)))
                         ;; the interpreter's way, where the trap conditions' test jumps
-                        (and trap `((rec-trap-join ,slow insn))))
+                        (and trap `((,*gen-trap-join* ,slow insn))))
                 `(,@(and trap '((setq *rec-two-ways* 1)))
                   ,@(loop for w in writes
                           when (and (eq (caar w) :slot) (string= (symbol-name (second (car w))) "NPC"))

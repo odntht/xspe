@@ -215,6 +215,11 @@
     "((name variant ...) ...): the auto pair's plans of ISA onto host KEY, nil when the build has none"
     (isel:auto-pair-plans-for isa key))
 
+  (defun mips-hand-pair-p (isa key)
+    "has the model whose ISA is ISA a hand pair onto host KEY (isel's DEFINE-MIPS-REC-HOST)? A model with
+     none takes its loads from the auto pair (LOAD-DEFS)"
+    (and (assoc (cons key (isel::mips-model-key isa)) isel::*mips-rec-hosts* :test #'equal) t))
+
   (defun mips-plan-leaves-ok-p (plan)
     "does every leaf of PLAN read a place the block's state names: a GPR, a register of a MIPS file, a
      state slot (MIPS-SLOT-KNOWN-P) or a value of the fields?"
@@ -312,16 +317,52 @@
       (when (cdr out) (error "~A puts more than one GPR in flight (~S)" (insn-name i) out))
       (and out (mips-field-code (car out) i))))
 
+  (defun mips-auto-load-rows (isa key)
+    "((name bits variants) ...): the loads of ISA whose auto pair's plans onto host KEY (MIPS-AUTO-ROWS) a
+     block runs whole (REC-EMIT-LOAD-PLAN): each variant writes a GPR and its trap conditions
+     (MIPS-AUTO-NATIVE-VARIANTS), and its code reads guest memory only through the forms GEN-EMITTER writes
+     with *GEN-MEM-READ*, so that the machine's map tests each read (DEFINE-REC-PLAN-READ). Nil for a model
+     with a load delay: the glue lands a value in flight between a load's read and its value's plans, which
+     a whole plan does not have"
+    (unless (mips-load-delay isa)
+      (loop for r in (mips-auto-rows isa key)
+            for i = (find-insn isa (first r))
+            for info = (isel:mips-load-info i)
+            for vs = (and info (not (getf info :high)) (not (isel:mips-store-info i)) (not (mips-branch-info i))
+                          (mips-auto-native-variants r))
+            when (and vs (some #'variant-fits-p vs))
+              collect (list (first r) (getf info :n) vs))))
+
+  (defun mips-plan-reads-ok-p (code)
+    "does the emitter CODE (GEN-EMITTER's, under LOAD-DEFS' bindings) read guest memory, and only through
+     REC-LOAD-PLAN-MEM? A form with an 8-bit register and a memory operand (REC-X86-BYTE's memory way) or of
+     a declared space is not that"
+    (let ((reads 0) (other nil))
+      (labels ((walk (x)
+                 (when (and (consp x) (null (cdr (last x))))
+                   (case (car x)
+                     (rec-load-plan-mem (incf reads))
+                     (rec-x86-space (setq other t))
+                     (rec-x86-byte (when (eql (nth 7 x) 1) (setq other t))))
+                   (mapc #'walk x))))
+        (walk code))
+      (and (> reads 0) (not other))))
+
   (defun load-defs ()
-    "the loads a block runs natively (the pair's :loads plans):
-     REC-LOAD-BITS (the access's bits, 0 none), REC-LOAD-ADDR (the address
+    "the loads a block runs natively: from the hand pair's :loads plans where the model has a hand pair onto
+     the host (MIPS-HAND-PAIR-P), else from its auto pair's (MIPS-AUTO-LOAD-ROWS).
+     A hand pair's: REC-LOAD-BITS (the access's bits, 0 none), REC-LOAD-ADDR (the address
      plans, into the kept registers the machine's REC-MEM-READ reads),
      REC-LOAD-VALUE (the value plans, the loaded bits as (:reg +LOADED-REG+),
      with (:reg +LOADED-HIGH-REG+) their high word on a host that holds them
      as halves: to the
-     register, or into flight, (:slot ldv 64))"
-    (let ((defs nil) (bits nil) (addrs nil) (values nil) (highs nil) (isa (rec-mips-isa)))
-      (dolist (row (isel:mips-rec-load-variants (rec-mips-isel-host) isa))
+     register, or into flight, (:slot ldv 64)).
+     An auto pair's: REC-LOAD-BITS, and REC-LOAD-PLAN, the instruction's whole plans (REC-EMIT-LOAD-PLAN),
+     their reads of guest memory REC-LOAD-PLAN-MEM's and their trap conditions' way REC-LOAD-TRAP-OUT's;
+     REC-LOAD-PLANNED-P tells the two apart"
+    (let* ((defs nil) (bits nil) (addrs nil) (values nil) (highs nil) (plans nil) (planned nil)
+           (isa (rec-mips-isa)) (key (rec-mips-isel-host)) (hand (mips-hand-pair-p isa key)))
+      (dolist (row (and hand (isel:mips-rec-load-variants key isa)))
         (destructuring-bind (name n avs vvs) row
           (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
@@ -337,7 +378,32 @@
               (when high
                 (push `(,k (+ (slot-offset isa.mips::mips ,(second high)) (* 8 ,(mips-field-code (third high) i))))
                       highs))))))
-      `(,@(nreverse defs)
+      (dolist (row (and (not hand) (mips-auto-load-rows isa key)))
+        (destructuring-bind (name n vs) row
+          (let* ((i (find-insn isa name)) (k (insn-index i))
+                 (fp (intern (format nil "REC-LOAD-PLAN/~A" (symbol-name name)) :rec))
+                 (code (let ((*gen-trap-join* 'rec-load-trap-out) (*gen-mem-read* 'rec-load-plan-mem))
+                         (gen-emitter fp i vs))))
+            (when (mips-plan-reads-ok-p code)
+              (push code defs)
+              (push `(,k ,n) bits)
+              (push `(,k (,fp insn emit)) plans)
+              (push k planned)))))
+      `(,@(and planned
+               '((defun rec-load-plan-mem (form reg addr vvvv imm)
+                   "a load's plan's read of guest memory at the address in register ADDR (GEN-EMITTER's
+                    *GEN-MEM-READ*): the machine's test (REC-PLAN-READ-CHECK), then the form"
+                   (declare (type u32 form) (type u8 reg addr vvvv) (type u64 imm))
+                   (rec-plan-read-check addr)
+                   (rec-x86-mem form reg addr vvvv imm))
+                 (defun rec-load-trap-out (slow insn)
+                   "a load's plan's trap conditions (GEN-EMITTER's *GEN-TRAP-JOIN*): their jump SLOW one more
+                    of the access's ways out (REC-OUT), to the interpreter's way of the load"
+                   (declare (type u32 slow) (type u64 insn) (ignore insn))
+                   (setf (aref *rec-outs* *rec-nouts*) slow)
+                   (setq *rec-nouts* (+ *rec-nouts* 1))
+                   nil)))
+        ,@(nreverse defs)
         (defun rec-load-high (insn)
           "a 128-bit load's high 64 bits: the state offset of the register they go to (MIPS-LOAD-INFO's :high),
            0 none"
@@ -347,11 +413,18 @@
           (declare (type u32 insn))
           (case (rec-mips-decode insn) ,@(nreverse bits) (t 0)))
         (defun rec-load-addr (insn emit)
-          (declare (type u32 insn))
+          (declare (type u32 insn) (ignorable insn emit))
           (case (rec-mips-decode insn) ,@(nreverse addrs) (t nil)))
         (defun rec-load-value (insn emit)
-          (declare (type u32 insn))
-          (case (rec-mips-decode insn) ,@(nreverse values) (t nil))))))
+          (declare (type u32 insn) (ignorable insn emit))
+          (case (rec-mips-decode insn) ,@(nreverse values) (t nil)))
+        (defun rec-load-planned-p (insn)
+          "is INSN's native way its auto pair's whole plans (REC-LOAD-PLAN), not an address and a value?"
+          (declare (type u32 insn) (ignorable insn))
+          (case (rec-mips-decode insn) (,(nreverse planned) t) (t nil)))
+        (defun rec-load-plan (insn emit)
+          (declare (type u32 insn) (ignorable insn emit))
+          (case (rec-mips-decode insn) ,@(nreverse plans) (t nil))))))
 
   (defun store-defs ()
     "the stores a block runs natively (the pair's store plans, isel's MIPS-REC-STORE-VARIANTS): REC-STORE-BITS
@@ -1569,12 +1642,14 @@
   "is INSN a load with a native way whose address plan holds under its fields? (A value plan that does not, a
    load to r0's on the VR4300, writes nothing, as the load does)"
   (declare (type u32 insn))
-  (and (/= (rec-load-bits insn) 0) (rec-load-addr insn nil)))
+  (and (/= (rec-load-bits insn) 0)
+       (if (rec-load-planned-p insn) (rec-load-plan insn nil) (rec-load-addr insn nil))))
 
 (defun rec-load-count (insn)
-  "the value's plans of a load the first pass counts (its address's REC-NATIVE-LOAD-P counted)"
+  "the value's plans of a load the first pass counts (its address's REC-NATIVE-LOAD-P counted; a load with
+   whole plans, REC-LOAD-PLANNED-P, counted all of them there)"
   (declare (type u32 insn))
-  (rec-load-value insn nil)
+  (unless (rec-load-planned-p insn) (rec-load-value insn nil))
   (rec-need-temps 3)
   nil)
 
@@ -1784,6 +1859,19 @@
        ,(ram-transfer steps nil))
      nil))
 
+;; (define-rec-plan-read BYTES): the read of a load's whole plans (LOAD-DEFS: a model with no hand pair onto the
+;; host, whose loads are its auto pair's) at the address in register A, the physical one the plans computed
+;; through the model's address map: REC-PLAN-READ-CHECK, out to the interpreter's way (REC-OUT) unless A is below
+;; BYTES (a form, read when the block is translated), the machine's RAM at guest memory's offset A. The plans
+;; test the rest of the map themselves (isel's DEFINE-GUEST-ADDRESS-MAP: the segment, the mode, the alignment).
+(defmacro define-rec-plan-read (bytes)
+  `(defun rec-plan-read-check (a)
+     "out (REC-OUT) unless the address in register A is in the machine's RAM (DEFINE-REC-PLAN-READ)"
+     (declare (type u8 a))
+     (rec-x86 (rec-form cmp.r/m64.imm32) 0 a 0 (wrap 32 ,bytes))
+     (rec-out (rec-form jae.rel32))
+     nil))
+
 (defmacro define-rec-window (prefix &rest steps)
   "Load and store plans over a wrapping data window. Only a crossing access needs the interpreter."
   (unless (and (consp (first steps)) (eq (caar steps) :wrap-window)
@@ -1853,10 +1941,35 @@
                     (rec-x86-mem (rec-form mov.r/m64.r64) v k1 0 0))))))
        nil)))
 
+(defun rec-emit-load-plan (at i insn)
+  "load INSN at AT, the block's I-th, by its auto pair's whole plans (LOAD-DEFS, REC-LOAD-PLAN): they compute
+   the address, read guest memory where the machine's map tests the address (REC-LOAD-PLAN-MEM), and test
+   their trap conditions (the address map's guard: the segment, the mode, the alignment) before they commit
+   the value; each test that fails goes out (REC-OUT) to the interpreter's way, as REC-EMIT-LOAD's do. Such a
+   model has no load delay (MIPS-AUTO-LOAD-ROWS): no value is in flight"
+  (declare (type u64 at) (type u32 i insn))
+  (let ((done 0))
+    (declare (type u32 done))
+    (rec-flush-dirty)
+    (setq *rec-reserved* 0 *rec-nouts* 0)
+    (rec-load-plan insn t)
+    (setq *rec-reserved* 0)
+    (let ((dirty *rec-dirty*))
+      (declare (type u64 dirty))
+      (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+      (setq done *rec-pos*)
+      (dotimes (k *rec-nouts*) (rec-patch-rel32 (aref *rec-outs* k)))
+      (rec-access-fallback at i insn)
+      (setq *rec-dirty* dirty))
+    (rec-patch-rel32 done))
+  t)
+
 (defun rec-emit-load (at i insn prev)
   "load INSN at AT, the block's I-th, PREV the GPR a value is in flight to
    (0 none): from the machine's memory natively, else through the interpreter"
   (declare (type u64 at) (type u32 i insn) (type u8 prev))
+  (when (rec-load-planned-p insn)
+    (return-from rec-emit-load (rec-emit-load-plan at i insn)))
   (let ((n (rec-load-bits insn)) (done 0))
     (declare (type u32 n done))
     (rec-flush-dirty)

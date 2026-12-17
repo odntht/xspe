@@ -729,8 +729,8 @@
                                                       ,(byte-operands ops t) 1 ,addr))
                                       (mem
                                        ;; the r/m is the memory operand [membase + addr]
-                                       `(rec-x86-mem (rec-form-exact ,name) ,(role :reg) ,addr
-                                                     ,(role :vvvv) ,(role :imm)))
+                                       `(,(if store 'rec-x86-mem *gen-mem-read*) (rec-form-exact ,name) ,(role :reg) ,addr
+                                         ,(role :vvvv) ,(role :imm)))
                                       ((/= (byte-operands ops nil) 0)
                                        `(rec-x86-byte (rec-form-exact ,name) ,(role :reg) ,(role :rm)
                                                       ,(role :vvvv) ,(role :imm) ,(byte-operands ops nil) 0 0))

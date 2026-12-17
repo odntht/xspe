@@ -141,6 +141,10 @@
 ;;; +LOADED-HIGH-REG+).
 (define-rec-ram-read :sext32 :align (:range #xDFFFFFFF #x80000000 sys.n64::*rdram-size*) :bswap)
 
+;; a load's whole plans (mips.lisp, DEFINE-REC-PLAN-READ: the VR4300's auto pair's, where the host has no hand
+;; pair): their physical address, KSEG0's or KSEG1's (src/isel/mipsx86.lisp's address map), in RDRAM
+(define-rec-plan-read sys.n64::*rdram-size*)
+
 ;; the interpreter for one instruction, called from recompiled code: one
 ;; step at (mips-pc cpu) (pc, npc and nnpc made exact by the block); true
 ;; when the block must be left (an exception, the instruction went
