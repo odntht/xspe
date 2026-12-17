@@ -1252,6 +1252,107 @@
             (vka-reset a)
             1))))))
 
+(defun present-init-vec4-input (pg nvecs)
+  "configure PG for one vertex binding of NVECS packed R32G32B32A32_SFLOAT attributes"
+  (declare (type gfx pg) (type u32 nvecs))
+  (dotimes (i 16)
+    (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-binding i stride) 0
+          (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex)
+          (gfx-ref pg vertex-binding i divisor) 1))
+  (dotimes (loc nvecs)
+    (setf (gfx-ref pg vertex-attribute loc enable) 1 (gfx-ref pg vertex-attribute loc binding) 0
+          (gfx-ref pg vertex-attribute loc format) (vk-value VK_FORMAT_R32G32B32A32_SFLOAT)
+          (gfx-ref pg vertex-attribute loc offset) (* 16 loc)))
+  (setf (gfx-ref pg vertex-binding 0 stride) (* 16 nvecs) (gfx-ref pg vertex-binding count) 1)
+  nil)
+
+(defun present-init-pass-gfx (p pg g vs fs nvecs)
+  "copy G into PG for active pass of P with shaders VS/FS and NVECS packed vec4 attributes"
+  (declare (type present p) (type gfx pg g) (type u64 vs fs) (type u32 nvecs))
+  (present-copy-gfx pg g)
+  (present-init-vec4-input pg nvecs)
+  (dotimes (i 8)
+    (setf (gfx-ref pg color-target i format)
+          (if (and (< i 4) (/= (aref (pr-pass-color p) i) 0))
+              (present-surface-vk-format (gfx-ref g color-target i format))
+              0)))
+  (setf (gfx-ref pg color-target count) (pr-pass-count p)
+        (gfx-ref pg depth-target format)
+        (if (= (pr-pass-depth p) 0) 0 (present-surface-vk-format (gfx-ref g depth-target format)))
+        (gfx-ref pg depth-target stencil-format)
+        (if (= (pr-pass-depth p) 0) 0 (present-surface-vk-format (gfx-ref g depth-target stencil-format)))
+        (gfx-ref pg program (gfx-code shade-stage vertex) identity) vs
+        (gfx-ref pg program (gfx-code shade-stage fragment) identity) fs
+        (gfx-ref pg primitive topology) (gfx-code topology triangle-list) (gfx-ref pg primitive restart) 0
+        (gfx-ref pg raster depth-negative-one) 0
+        (gfx-ref pg multisample samples) 1 (gfx-ref pg multisample alpha-to-coverage) 0
+        (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1)
+  (when (= (pr-pass-depth p) 0)
+    (setf (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0 (gfx-ref pg stencil test) 0))
+  nil)
+
+(defun present-init-flat-gfx (p pg g vs fs nvecs write-mask)
+  "configure flat unblended no-depth pipeline state PG from G for active pass of P"
+  (declare (type present p) (type gfx pg g) (type u64 vs fs) (type u32 nvecs) (type u4 write-mask))
+  (present-init-pass-gfx p pg g vs fs nvecs)
+  (dotimes (i 8)
+    (setf (gfx-ref pg blend i enable) 0 (gfx-ref pg blend i write-enable) 1
+          (gfx-ref pg blend i write-mask) write-mask
+          (gfx-ref pg blend i src-color) (gfx-code blend-factor one)
+          (gfx-ref pg blend i dst-color) (gfx-code blend-factor zero)
+          (gfx-ref pg blend i color-op) (gfx-code blend-op add)
+          (gfx-ref pg blend i src-alpha) (gfx-code blend-factor one)
+          (gfx-ref pg blend i dst-alpha) (gfx-code blend-factor zero)
+          (gfx-ref pg blend i alpha-op) (gfx-code blend-op add)
+          (gfx-ref pg blend i write-bits) #xFFFFFFFF))
+  (setf (gfx-ref pg blend count) (pr-pass-count p)
+        (gfx-ref pg depth-target format) 0 (gfx-ref pg depth-target stencil-format) 0
+        (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0 (gfx-ref pg depth bounds-test) 0
+        (gfx-ref pg stencil test) 0 (gfx-ref pg alpha-test enable) 0 (gfx-ref pg logic-op enable) 0
+        (gfx-ref pg raster discard) 0 (gfx-ref pg raster cull-mode) (gfx-code cull-mode none)
+        (gfx-ref pg raster polygon-mode-front) (gfx-code polygon-mode fill)
+        (gfx-ref pg raster polygon-mode-back) (gfx-code polygon-mode fill))
+  nil)
+
+(defun present-init-nearest-sampler (g)
+  "configure sampler 0 of G as nearest-filtered and clamped to edge"
+  (declare (type gfx g))
+  (setf (gfx-ref g sampler 0 address-u) (gfx-code address-mode clamp-to-edge)
+        (gfx-ref g sampler 0 address-v) (gfx-code address-mode clamp-to-edge)
+        (gfx-ref g sampler 0 address-w) (gfx-code address-mode clamp-to-edge)
+        (gfx-ref g sampler 0 mag-filter) (gfx-code filter nearest)
+        (gfx-ref g sampler 0 min-filter) (gfx-code filter nearest)
+        (gfx-ref g sampler 0 mipmap-mode) (gfx-code mipmap-mode none)
+        (gfx-ref g sampler 0 max-lod) 0.0)
+  nil)
+
+(defun present-forget-cached-target (c p key)
+  "forget cached views in pair-cache C for any targets at KEY, then forget the targets"
+  (declare (type pair-cache c) (type present p) (type u64 key))
+  (dotimes (i (pr-target-count p))
+    (when (= (aref (pr-target-address p) i) key)
+      (pair-forget-views c p (aref (pr-target-image p) i))))
+  (present-target-forget p key)
+  nil)
+
+(defun present-emit-simple-draw (p pipeline vertices vertex-count
+                                 vpw vph scx scy scw sch dtest dwrite dcmp cull face)
+  "bind PIPELINE, dynamic state, vertex buffer at upload offset VERTICES, emit non-indexed draw, and reset arena"
+  (declare (type present p) (type u64 pipeline) (type u32 vertices vertex-count scw sch)
+           (type single-float vpw vph) (type (signed-byte 32) scx scy)
+           (type u1 dtest dwrite) (type u8 dcmp cull face))
+  (let ((a *present-arena*) (cb (pr-cb p)))
+    (declare (type vk-arena a) (type u64 cb))
+    (unless (= pipeline (pr-pipeline p))
+      (vk-emit-bind-pipeline a cb pipeline)
+      (setf (pr-pipeline p) pipeline))
+    (present-emit-dynamic-state p a cb 0.0 0.0 vpw vph 0.0 1.0 scx scy scw sch
+                                dtest dwrite dcmp cull face 0 0 1 0.0 0.0 0.0 0.0)
+    (present-emit-vertex-buffer p a cb 0 (present-upload-buffer-of p vertices) (present-upload-local p vertices))
+    (vk-emit-draw a cb vertex-count 1 0 0)
+    (vka-reset a))
+  nil)
+
 ;;; ---- pipelines and the upload buffer ----------------------------------------------------------
 
 (defun present-pipeline (p gfx)
@@ -1350,6 +1451,88 @@
                    (detile-reserve p bytes-a bytes-b)
                    (present-upload-block p bytes-a))))
     at))
+
+(defun present-upload-storage (p bytes)
+  "allocate BYTES at 256-byte alignment with 16 MiB descriptor range headroom in the chunk -> offset, or #xFFFFFFFF"
+  (declare (type present p) (type u32 bytes))
+  (let ((span (max bytes (* 16 1024 1024))))
+    (declare (type u32 span))
+    (present-upload-room p (+ 256 span))
+    (let ((at (logand (+ (pr-upload p) 255) (lognot 255))))
+      (declare (type u32 at))
+      (if (> (+ at span) (pr-upload-size p))
+          #xFFFFFFFF
+          (progn (setf (pr-upload p) (+ at bytes)) at)))))
+
+(defun present-upload-f32s (p src count)
+  "upload COUNT single-floats from SRC into the upload buffer -> offset, or #xFFFFFFFF"
+  (declare (type present p) (type (simple-array single-float (*)) src) (type u32 count))
+  (let ((at (present-upload-block p (* 4 count))))
+    (declare (type u32 at))
+    (unless (= at #xFFFFFFFF)
+      (dotimes (i count) (host-vkp-put32 (+ at (* 4 i)) (f32-bits (aref src i)))))
+    at))
+
+(defun present-upload-fullscreen-triangle (p floats)
+  "upload 3 vertices of FLOATS single-floats forming a fullscreen clip triangle -> offset, or #xFFFFFFFF"
+  (declare (type present p) (type u32 floats))
+  (let ((at (present-upload-block p (* 4 3 floats))))
+    (declare (type u32 at))
+    (when (= at #xFFFFFFFF) (return-from present-upload-fullscreen-triangle #xFFFFFFFF))
+    (dotimes (i (* 3 floats)) (host-vkp-put32 (+ at (* 4 i)) 0))
+    (dotimes (v 3)
+      (let ((o (+ at (* 4 floats v))))
+        (declare (type u32 o))
+        (host-vkp-put32 o (f32-bits (if (= v 1) 3.0 -1.0)))
+        (host-vkp-put32 (+ o 4) (f32-bits (if (= v 2) 3.0 -1.0)))
+        (host-vkp-put32 (+ o 12) (f32-bits 1.0))))
+    at))
+
+(defun present-load-rgba8-be (p image w h pixels)
+  "upload W x H big-endian #xRRGGBBAA pixels from PIXELS into IMAGE -> 1, or 0 with no upload room"
+  (declare (type present p) (type u32 image w h) (type (simple-array u32 (*)) pixels))
+  (let ((n (* w h)))
+    (declare (type u32 n))
+    (present-end-pass p)
+    (let ((at (present-upload-block p (* 4 n))))
+      (declare (type u32 at))
+      (when (= at #xFFFFFFFF) (return-from present-load-rgba8-be 0))
+      (dotimes (i n)
+        (host-vkp-put32 (+ at (* 4 i)) (bswap 32 (aref pixels i))))
+      (host-vkp-texture-copy image 0 0 w h 1 at)
+      1)))
+
+(defun present-load-depth-bits (p image w h vkf pixels bits)
+  "upload W x H integer depths of BITS bits from PIXELS into depth IMAGE of Vulkan format VKF -> 1, or 0"
+  (declare (type present p) (type u32 image w h vkf) (type (simple-array u32 (*)) pixels) (type u8 bits))
+  (let* ((tb (pair-depth-texel vkf)) (n (* w h)))
+    (declare (type u32 tb n))
+    (present-end-pass p)
+    (let ((at (present-upload-block p (* tb n))))
+      (declare (type u32 at))
+      (when (= at #xFFFFFFFF) (return-from present-load-depth-bits 0))
+      (dotimes (i n)
+        (let ((v (pair-depth-from-bits vkf (aref pixels i) bits)))
+          (declare (type u32 v))
+          (if (= tb 2) (host-vkp-put16 (+ at (* 2 i)) v) (host-vkp-put32 (+ at (* 4 i)) v))))
+      (host-vkp-texture-copy image 0 0 w h 1 at)
+      1)))
+
+(defun present-copy-rgba8-be (dst n)
+  "copy N read-back RGBA8 pixels into DST as big-endian #xRRGGBBAA words"
+  (declare (type (simple-array u32 (*)) dst) (type u32 n))
+  (dotimes (i n)
+    (setf (aref dst i) (bswap 32 (host-vkp-get (* 4 i) 4))))
+  nil)
+
+(defun present-copy-depth-bits (dst n vkf bits)
+  "copy N read-back depth texels of Vulkan format VKF into DST as BITS-bit integers"
+  (declare (type (simple-array u32 (*)) dst) (type u32 n vkf) (type u8 bits))
+  (let ((tb (pair-depth-texel vkf)))
+    (declare (type u32 tb))
+    (dotimes (i n)
+      (setf (aref dst i) (pair-depth-to-bits vkf (host-vkp-get (* tb i) tb) bits))))
+  nil)
 
 (defun present-refresh-crop (p rt-image crop w h tb)
   "Read back render target RT-IMAGE (W x H, TB bytes/pixel) and upload it into cropped image CROP."

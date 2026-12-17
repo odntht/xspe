@@ -11,7 +11,12 @@
     #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close #:present-target-forget
     #:present-retire-shader #:present-texture-fs #:present-read-tile-w #:present-read-tile-h
     #:present-read-rect #:present-read-depth-stencil-rect #:present-reserve-upload
+    #:present-upload-storage #:present-upload-f32s #:present-upload-fullscreen-triangle
+    #:present-load-rgba8-be #:present-load-depth-bits
+    #:present-copy-rgba8-be #:present-copy-depth-bits
     #:present-emit-dynamic-state #:present-emit-vertex-buffer
+    #:present-init-vec4-input #:present-init-pass-gfx #:present-init-flat-gfx
+    #:present-init-nearest-sampler #:present-emit-simple-draw #:present-forget-cached-target
     #:present-sample-image #:present-quad-vertices #:present-init-quad-gfx #:present-draw-texture-quad
     #:present-target-at #:present-has-target-image-p #:present-refresh-crop #:present-show-target
     #:present-invalidate-targets #:present-note-target-writes
