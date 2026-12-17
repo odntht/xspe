@@ -27,7 +27,7 @@
           (set-reg #x0208 fmt)
           (check (format nil "packer-on-float-fmt-~D" fmt) (= (isa.rsx:rsx-srgb-output-p rsx) 0)))))
 
-    ;; 2. SPIR-V translator (rsxspvt.lisp): MOV H0, c0 with srgb-output 0 vs 1
+    ;; 2. SPIR-V translator (guest-rsx.lisp): MOV H0, c0 with srgb-output 0 vs 1
     (let* ((rs (make-rsx-shade))
            (k (rss-key rs))
            (addr #x24000)

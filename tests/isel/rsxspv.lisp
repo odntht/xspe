@@ -1,95 +1,113 @@
-;;;; rsxspv.lisp - RSX programs -> SPIR-V: the plans, the tiles' normal forms, every covering verified (isel_rsxspv).
+;;;; rsxspv.lisp - RSX programs -> grv -> SPIR-V: every covered VP/FP op against RSX semantics (isel_rsxspv).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isel)
 
 (defparameter *specials*
   (list #x00000000 #x80000000 #x3F800000 #xBF800000 #x7F800000 #xFF800000 #x7FC00000 #x00000001 #x80400000
-        #x3F000000 #x40490FDB #xC2C80000 #x4B000001 #x3EAAAAAB)
-  "zeros, ones, infinities, a NaN, denormals, 0.5, pi, -100, 2^23 + 1, 1/3")
+        #x3F000000 #x40490FDB #xC2C80000 #x4B000001 #x3EAAAAAB))
 
 (defun sample (k)
-  "the K-th sample float (bits): the specials, then pseudo-random finite floats of moderate size"
   (if (< k (length *specials*))
       (nth k *specials*)
-      (let ((e (+ 100 (rnd 5))) (m (rnd 23)) (s (rnd 1)))
-        (logior (ash s 31) (ash (+ e 10) 23) m))))
+      (logior (ash (rnd 1) 31) (ash (+ 110 (rnd 4)) 23) (rnd 23))))
 
-(defun same-float (a b)
-  "the same value: equal bits, or both NaNs"
-  (or (= a b)
-      (and (= (ldb (byte 8 23) a) 255) (/= (ldb (byte 23 0) a) 0)
-           (= (ldb (byte 8 23) b) 255) (/= (ldb (byte 23 0) b) 0))))
+(defun nan-p (a) (and (= (ldb (byte 8 23) a) 255) (/= (ldb (byte 23 0) a) 0)))
 
-(defun eval-body (params values body)
-  (eval `(let ,(mapcar #'list params values) (declare (ignorable ,@params)) ,body)))
+(defun close-p (a b inexact)
+  (or (= a b) (and (nan-p a) (nan-p b))
+      (and inexact (not (nan-p a)) (not (nan-p b))
+           (let ((x (bits-f32 a)) (y (bits-f32 b)))
+             (and (< (abs x) 1e30) (<= (abs (- x y)) (* (expt 2.0 -18) (max (abs x) (abs y) 1.0))))))))
 
-(defun scalar-type (k) (if (eq k :bool) 'isa.spirv::bool 'isa.spirv::f32))
-
-;;; 1. the plans
-(print-rsxspv-plans)
-
-;;; 2. each tile's body as the matcher sees it is the SPIR-V semantics (under the pair's float
-;;;    environment, precision allowances taken as exact) on every sample
-(let ((tiles 0) (failed nil))
-  (dolist (tile (rsxspv-tiles))
-    (let* ((op (getf tile :op)) (params (getf tile :params)) (body (getf tile :body))
-           (sem (eval `(function ,(isa.spirv:spv-sem-lambda op (scalar-type (getf tile :rkind))
-                                                             :ops (mapcar #'scalar-type (getf tile :okinds))
-                                                             :fenv *rsxspv-fenv*))))
-           (ok t))
-      (incf tiles)
-      (dotimes (s 60)
-        (let ((args (loop for k in (getf tile :okinds) for i from 0
-                          collect (if (eq k :bool) (rnd 1) (sample (if (< s 14) (mod (+ s (* 5 i)) 14) (+ 14 s)))))))
-          (unless (same-float (apply sem args) (eval-body params args body))
-            (setq ok nil))))
-      (unless ok (push op failed))))
-  (format t "tiles: ~D, their normal forms agree with the SPIR-V semantics~@[ except ~S~]~%" tiles failed))
-
-;;; 3. every covering computes what the RSX operation does, lane by lane, on the samples
-(defun plan-value (ssa sources values)
-  "the plan's value: each step's SPIR-V semantics on its arguments"
-  (let ((env nil))
-    (labels ((arg (a) (cond ((integerp a) a)
-                            ((assoc a env) (cdr (assoc a env)))
-                            (t (nth (position a (mapcar #'car sources)) values)))))
-      (if (eq (car (first ssa)) :leaf)
-          (arg (second (first ssa)))
-          (progn
-            (dolist (step ssa)
-              (destructuring-bind (var op &rest args) step
-                (let* ((cmp (and (stringp op) (search "OpF" op) (search "rd" op)))
-                       (sel (equal op "OpSelect"))
-                       (fn (eval `(function ,(isa.spirv:spv-sem-lambda
-                                              op (if cmp 'isa.spirv::bool 'isa.spirv::f32)
-                                              :ops (cond (cmp '(isa.spirv::f32 isa.spirv::f32))
-                                                         (sel '(isa.spirv::bool isa.spirv::f32 isa.spirv::f32))
-                                                         (t (make-list (length args) :initial-element 'isa.spirv::f32)))
-                                              :fenv *rsxspv-fenv*)))))
-                  (push (cons var (apply fn (mapcar #'arg args))) env))))
-            (cdr (first env)))))))
-
-(defun guest-lane (insn)
-  "-> params and the lane body of the RSX operation's semantics, as written (a constant written
-   to every component: no params, the constant's bits)"
-  (let* ((form (car (insn-body insn))) (w (second form)))
-    (if (and (consp w) (string= (symbol-name (car w)) "VEC4-SPLAT"))
-        (values nil (eval (second w)))
-        (let* ((v (canon (expand-fmap w))) (parts (vmap-parts v)))
-          (values (second parts) (third parts))))))
-
-(let ((covered 0) (verified 0) (bad nil))
-  (dolist (p (rsxspv-plans))
-    (destructuring-bind (isa name cost ssa sources) p
-      (when cost
-        (incf covered)
-        (multiple-value-bind (params body) (guest-lane (find-insn isa name))
-          (let ((ok t))
-            (dotimes (s 80)
-              (let ((values (loop for i below (length params)
-                                  collect (sample (if (< s 28) (mod (+ s (* 3 i)) 14) (+ 14 s i))))))
-                (unless (same-float (eval-body params values body) (plan-value ssa sources values))
-                  (setq ok nil))))
-            (if ok (incf verified) (push name bad)))))))
-  (format t "coverings: ~D, verified on 80 samples each: ~D~@[; wrong: ~(~S~)~]~%" covered verified bad))
+(let ((frame (make-array +gf-size+ :element-type 'u32 :initial-element 0))
+      (banks (make-array 4096 :element-type 'u32 :initial-element 0))
+      (sh (make-shade))
+      (prog (make-array 2176 :element-type '(unsigned-byte 32) :initial-element 0))
+      (ops 0) (checked 0) (failed nil))
+  (setf (aref frame +gf-ctl+) #xFF (aref frame (+ +gf-ctl+ 1)) #xFF)
+  ;; FP operations
+  (dolist (name *rsxgrv-fp-planned*)
+    (incf ops)
+    (let* ((addr #x20000)
+           (slots (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :src0 (isa.rsx::fp-src-bits :input 0) :attr 2)
+                        (isa.rsx::fp-assemble 'isa.rsx::mov :dst 2 :src0 (isa.rsx::fp-src-bits :input 0) :attr 3)
+                        (isa.rsx::fp-assemble name :dst 0 :src0 (isa.rsx::fp-src-bits :input 0) :attr 1
+                                              :src1 (isa.rsx::fp-src-bits :temp 1)
+                                              :src2 (isa.rsx::fp-src-bits :temp 2) :end t))))
+      (loop for w in (isa.rsx::fp-memory-words slots) for a from addr by 4 do (mem-write 32 a w))
+      (unless (= (rsxgrv-fp-graph addr #x40) 1)
+        (error "fp ~A: rsxgrv-fp-graph failed: why ~D" name *rsxgrv-why*))
+      (when (= (grvspv-compile-ps) 0)
+        (error "fp ~A: grvspv-compile-ps failed: why ~D kind ~D" name *grvspv-why* *grvspv-why-kind*))
+      (grv-dead)
+      (let ((inexact (member (symbol-name name) '("RCP" "RSQ" "EX2" "LG2" "FCOS" "FSIN" "POW" "DIV" "DIVSQ" "LIT" "LIF" "PKG" "UPG") :test #'string=)))
+        (dotimes (s 40)
+          (let ((v1 (vec4 (sample (+ s 0)) (sample (+ s 3)) (sample (+ s 6)) (sample (+ s 9))))
+                (v2 (vec4 (sample (+ s 1)) (sample (+ s 4)) (sample (+ s 7)) (sample (+ s 10))))
+                (v3 (vec4 (sample (+ s 2)) (sample (+ s 5)) (sample (+ s 8)) (sample (+ s 11)))))
+            (shade-reset sh)
+            (shade-set-in sh 0 (vec4 0 0 0 #x3F800000))
+            (shade-set-in sh 1 v1)
+            (shade-set-in sh 2 v2)
+            (shade-set-in sh 3 v3)
+            (isa.rsx:fp-run sh addr 1000)
+            (dotimes (c 4)
+              (setf (aref frame (+ +gf-in+ (* (+ 4 c) 8))) (vec4-ref v1 c)
+                    (aref frame (+ +gf-in+ (* (+ 8 c) 8))) (vec4-ref v2 c)
+                    (aref frame (+ +gf-in+ (* (+ 12 c) 8))) (vec4-ref v3 c)))
+            (setf (aref frame (+ +gf-in+ (* 3 8))) #x3F800000)
+            (unless (= (grvrun frame banks) 0)
+              (error "fp ~A: grvrun failed: why ~D" name *grvrun-why*))
+            (let ((want (shade-temp sh 0)))
+              (dotimes (c 4)
+                (incf checked)
+                (let ((w (vec4-ref want c))
+                      (g (aref frame (+ +gf-out+ (* 8 c)))))
+                  (unless (close-p w g inexact)
+                    (pushnew (list 'fp name c w g) failed :key #'second))))))))))
+  ;; VP vector and scalar operations
+  (dolist (spec (append (mapcar (lambda (n) (list :vec n)) *rsxgrv-vpv-planned*)
+                        (mapcar (lambda (n) (list :sca n)) *rsxgrv-vps-planned*)))
+    (incf ops)
+    (destructuring-bind (slot name) spec
+      (let ((insns (list (isa.rsx::vp-assemble :vec 'isa.rsx::vmov :dtmp 1 :src0 (isa.rsx::vp-src-bits :input 0) :isrc 1)
+                         (isa.rsx::vp-assemble :vec 'isa.rsx::vmov :dtmp 2 :src0 (isa.rsx::vp-src-bits :input 0) :isrc 2)
+                         (if (eq slot :vec)
+                             (isa.rsx::vp-assemble :vec name :vres t :dst 0 :src0 (isa.rsx::vp-src-bits :input 0) :isrc 0
+                                                   :src1 (isa.rsx::vp-src-bits :temp 1) :src2 (isa.rsx::vp-src-bits :temp 2) :end t)
+                             (isa.rsx::vp-assemble :sca name :stmp 63 :dst 0 :smask "xyzw"
+                                                   :src2 (isa.rsx::vp-src-bits :input 0) :isrc 0 :end t)))))
+        (dotimes (k 2176) (setf (aref prog k) 0))
+        (loop for i in insns for s from 0
+              do (dotimes (k 4) (setf (aref prog (+ (* 4 s) k)) (ldb (byte 32 (* 32 (- 3 k))) i))))
+        (unless (= (rsxgrv-vp-graph prog 0 4096) 1)
+          (error "vp ~A: rsxgrv-vp-graph failed: why ~D" name *rsxgrv-why*))
+        (when (= (grvspv-compile-vs) 0)
+          (error "vp ~A: grvspv-compile-vs failed: why ~D kind ~D" name *grvspv-why* *grvspv-why-kind*))
+        (grv-dead)
+        (let ((inexact (member (symbol-name name) '("VRCP" "VRSQ" "VRCC" "VEX2" "VLG2" "SRCP" "SRCC" "SRSQ" "SEXP" "SLOG" "SLIT" "SLG2" "SEX2" "SSIN" "SCOS") :test #'string=)))
+          (dotimes (s 40)
+            (let ((v0 (vec4 (sample (+ s 0)) (sample (+ s 3)) (sample (+ s 6)) (sample (+ s 9))))
+                  (v1 (vec4 (sample (+ s 1)) (sample (+ s 4)) (sample (+ s 7)) (sample (+ s 10))))
+                  (v2 (vec4 (sample (+ s 2)) (sample (+ s 5)) (sample (+ s 8)) (sample (+ s 11)))))
+              (shade-reset sh)
+              (shade-set-in sh 0 v0)
+              (shade-set-in sh 1 v1)
+              (shade-set-in sh 2 v2)
+              (isa.rsx:vp-run sh prog 0 1000)
+              (dotimes (c 4)
+                (setf (aref frame (+ +gf-in+ (* (+ 0 c) 8))) (vec4-ref v0 c)
+                      (aref frame (+ +gf-in+ (* (+ 4 c) 8))) (vec4-ref v1 c)
+                      (aref frame (+ +gf-in+ (* (+ 8 c) 8))) (vec4-ref v2 c)))
+              (unless (= (grvrun frame banks) 0)
+                (error "vp ~A: grvrun failed: why ~D" name *grvrun-why*))
+              (let ((want (shade-out sh 0)))
+                (dotimes (c 4)
+                  (incf checked)
+                  (let ((w (vec4-ref want c))
+                        (g (aref frame (+ +gf-out+ (* 8 c)))))
+                    (unless (close-p w g inexact)
+                      (pushnew (list 'vp name c w g) failed :key #'second)))))))))))
+  (format t "ops: ~D, ~D samples, each against RSX semantics~@[; differ: ~S~]~%" ops checked failed)
+  (when failed (error "FAILED")))

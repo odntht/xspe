@@ -14,11 +14,16 @@
 (defvar *rs* (make-rsx-shade))
 (defvar *modules* 0)
 
-(defun write-module (name)
+(defun write-module (name &optional allow-refuse)
   (let ((n (rss-count *rs*)))
-    (file-out-words (format nil "~A.spv" name) (loop for i below n collect (aref (rss-words *rs*) i)))
-    (incf *modules*)
-    (format t "~A ~D words~:[~; (~D not translated)~]~%" name n (> (rss-failures *rs*) 0) (rss-failures *rs*))))
+    (cond ((= n 0)
+           (unless allow-refuse
+             (error "~A: translation failed (why ~D ~D)" name *rsxgrv-why* *grvspv-why*))
+           (format t "~A refused~%" name))
+          (t
+           (file-out-words (format nil "~A.spv" name) (loop for i below n collect (aref (rss-words *rs*) i)))
+           (incf *modules*)
+           (format t "~A ~D words~:[~; (~D not translated)~]~%" name n (> (rss-failures *rs*) 0) (rss-failures *rs*))))))
 
 (defun vp-program (insns &optional (start 0))
   (let ((prog (make-array 2176 :element-type '(unsigned-byte 32) :initial-element 0)))
@@ -26,14 +31,14 @@
           do (dotimes (k 4) (setf (aref prog (+ (* 4 s) k)) (ldb (byte 32 (* 32 (- 3 k))) i))))
     prog))
 
-(defun vp-module (name insns &optional (start 0))
+(defun vp-module (name insns &optional (start 0) allow-refuse)
   (rsx-vp-translate *rs* (vp-program insns start) start)
-  (write-module name))
+  (write-module name allow-refuse))
 
-(defun fp-module (name slots &optional (address #x20000))
+(defun fp-module (name slots &optional (address #x20000) allow-refuse)
   (loop for w in (isa.rsx::fp-memory-words slots) for a from address by 4 do (mem-write 32 a w))
   (rsx-fp-translate *rs* address)
-  (write-module name))
+  (write-module name allow-refuse))
 
 ;;; vertex programs: each vector operation, each scalar operation (writing o[0], end)
 (let ((s0 (isa.rsx::vp-src-bits :input 0)) (s1 (isa.rsx::vp-src-bits :const 0 :swz "yzwx"))
@@ -48,7 +53,8 @@
                                     isa.rsx::sbrb isa.rsx::sclb))
       (vp-module (format nil "vp-~(~A~)" (insn-name i))
                  (list (isa.rsx::vp-assemble :sca (insn-name i) :vres nil :dst 0 :smask "xyzw" :src2 s0 :isrc 1
-                                             :end t))))))
+                                             :end t))
+                 0 (member (insn-name i) '(isa.rsx::spsh isa.rsx::spop))))))
 
 ;;; vertex: relative constants, saturation, conditional writes, clip planes and the output mask
 (setf (rsk-clip-control (rss-key *rs*)) #x210021 (rsk-output-mask (rss-key *rs*)) #x3FFFFF)
@@ -85,7 +91,9 @@
                      (isa.rsx::fp-assemble (insn-name i) :dst 0 :src0 (isa.rsx::fp-src-bits :input 0 :swz "yxwz") :attr 4
                                            :src1 (isa.rsx::fp-src-bits :const 0) :src2 (isa.rsx::fp-src-bits :temp 3 :half t)
                                            :tex 2 :end t)
-                     (isa.rsx::fp-constant 0.5 2.0 -1.0 4.0)))))
+                     (isa.rsx::fp-constant 0.5 2.0 -1.0 4.0))
+               #x20000 (member (insn-name i) '(isa.rsx::cal isa.rsx::texbem isa.rsx::txpbem
+                                               isa.rsx::bemlum isa.rsx::timeswtex)))))
 
 ;;; fragment: precisions, scale, conditions, half outputs, R/H aliasing, depth export
 (setf (rsk-shader-control (rss-key *rs*)) #x0E)

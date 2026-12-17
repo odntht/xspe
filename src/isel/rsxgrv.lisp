@@ -52,6 +52,8 @@
             *rsxgrv-why* rsxgrv-why-say
             *rsxgrv-reasons* rsxgrv-tiles rsxgrv-cover rsxgrv-components *rsxgrv-rewrites*
             *rsxgrv-spellings*)))
+(declaim (notinline rg-hook-input rg-hook-const rg-sample rg-hook-mark-sample
+                    rg-hook-fp-epilogue rv-hook-branch rv-hook-vtxl rv-hook-vp-epilogue))
 
 ;;; ---- build time: grv's kinds as tiles
 
@@ -637,14 +639,16 @@
   "WPOS.w, the input FP-INPUT multiplies a perspective texture coordinate by"
   (if (= *rsxgrv-wpos-w-input* 0) (grv "input" :imm 3) (grv "frcp" (grv "input" :imm *rsxgrv-wpos-w-input*))))
 
+(defun rg-hook-input (i c) (declare (type u32 i c)) (if (and (= i 0) (= c 3)) (rg-wpos-w) (grv "input" :imm (+ (* 4 i) c))))
 (defun rg-input-raw (i c insn)
   "component C of input I as FP-INPUT gives it (I < 15)"
   (declare (type u32 i c) (type (unsigned-byte 128) insn))
-  (let ((v (if (and (= i 0) (= c 3)) (rg-wpos-w) (grv "input" :imm (+ (* 4 i) c)))))
+  (let ((v (rg-hook-input i c)))
     (declare (type u32 v))
     (cond ((or (= i 1) (= i 2)) (rsxgrv-lane-rsxgrv-sat v))
           ((and (>= i 4) (<= i 13) (= (ldb (byte 1 31) insn) 1)) (rsxgrv-lane-rsxgrv-persp v (rg-wpos-w)))
           (t v))))
+(defun rg-hook-const (j) (declare (type u32 j)) (grv "cbank" (rsxgrv-c (+ (* 4 (logand (+ *rg-ip* 1) 511)) j)) :imm 1))
 
 (defun rg-src (insn k)
   "source K of INSN, its components to *RG-S* 4K .. 4K + 3 (FP-OPERAND)"
@@ -685,9 +689,7 @@
                                           (rsxgrv-lane-fp-operand-lane (rg-input-raw n j insn)
                                                                        (if (or (< n 4) (> n 13)) 0 prec) abs neg)
                                           v)))))))))
-              ((= type 2)
-               (setq v (rsxgrv-lane-fp-operand-lane
-                        (grv "cbank" (rsxgrv-c (+ (* 4 (logand (+ *rg-ip* 1) 511)) j)) :imm 1) prec abs neg)))
+              ((= type 2) (setq v (rsxgrv-lane-fp-operand-lane (rg-hook-const j) prec abs neg)))
               (t (setq v (rsxgrv-lane-fp-operand-lane (rsxgrv-c 0) prec abs neg))))
         (setf (aref *rg-s* (+ (* 4 k) c)) v))))
   nil)
@@ -800,6 +802,7 @@
 
 ;;; ---- the structures
 
+(defun rg-hook-mark-sample (insn) (declare (type (unsigned-byte 128) insn) (ignore insn)) nil)
 (defun rg-mark-insn (insn depth)
   "mark the slots INSN may change (DEPTH: the loops around it inside the range scanned, 0 none)"
   (declare (type (unsigned-byte 128) insn) (type u32 depth))
@@ -809,7 +812,8 @@
           ((= op #x45) (setf (aref *rg-mark* +rg-done+) 1))
           ((= op #x40) (when (and (= depth 0) (> *rg-loops* 0)) (setf (aref *rg-mark* (+ +rg-broke+ *rg-loops* -1)) 1)))
           ((isa.rsx:fp-flow-p op) nil)
-          (t (dotimes (c 4)
+          (t (rg-hook-mark-sample insn)
+             (dotimes (c 4)
                (when (logbitp c mask)
                  (when (= (ldb (byte 1 126) insn) 0)
                    (let ((d (ldb (byte 6 97) insn)))
@@ -999,6 +1003,24 @@
 
 ;;; ---- the program
 
+(defun rg-hook-fp-epilogue (control)
+  (declare (type u32 control))
+  (let ((s (grv "state0" :imm 0)) (killed (aref *rg-st* +rg-killed+))
+        (wide (logtest control #x40)) (srgb (and (not (logtest control #x40)) (logtest control #x100000))))
+    (declare (type u32 s killed))
+    (unless (rg-const-p killed 0) (setq s (grv "kill" s killed)))
+    (dotimes (tg 4)
+      (let ((r (if (= tg 0) 0 (+ tg 1))))
+        (declare (type u32 r))
+        (dotimes (c 4)
+          (let ((v (if wide (aref *rg-st* (+ (* 4 r) c)) (rg-read-h (* 2 r) c))))
+            (declare (type u32 v))
+            (when (and srgb (< c 3)) (setq v (rsxgrv-lane-rsxgrv-srgb-encode v)))
+            (setq s (grv "output" s v :imm (+ (* 4 tg) c)))))))
+    (when (logtest control #x0E) (setq s (grv "output" s (aref *rg-st* 6) :imm 16)))
+    (grv-root s))
+  nil)
+
 (defun rsxgrv-fp-graph (address control)
   "the fragment program at ADDRESS (SET_SHADER_CONTROL CONTROL) as a grv graph (GRV-RESET first; its
    roots given) -> 1, or 0 with *RSXGRV-WHY* the reason"
@@ -1020,21 +1042,7 @@
         (rg-range 0 n)))
   (when (/= *rsxgrv-why* 0) (return-from rsxgrv-fp-graph 0))
   ;; the effects: the kill, then the outputs as PRESENT-SW-FRAGMENT reads them
-  (let ((s (grv "state0" :imm 0)) (killed (aref *rg-st* +rg-killed+))
-        (wide (logtest control #x40))
-        (srgb (and (not (logtest control #x40)) (logtest control #x100000))))
-    (declare (type u32 s killed))
-    (unless (rg-const-p killed 0) (setq s (grv "kill" s killed)))
-    (dotimes (tg 4)
-      (let ((r (if (= tg 0) 0 (+ tg 1))))
-        (declare (type u32 r))
-        (dotimes (c 4)
-          (let ((v (if wide (aref *rg-st* (+ (* 4 r) c)) (rg-read-h (* 2 r) c))))
-            (declare (type u32 v))
-            (when (and srgb (< c 3)) (setq v (rsxgrv-lane-rsxgrv-srgb-encode v)))
-            (setq s (grv "output" s v :imm (+ (* 4 tg) c)))))))
-    (when (logtest control #x0E) (setq s (grv "output" s (aref *rg-st* 6) :imm 16)))
-    (grv-root s))
+  (rg-hook-fp-epilogue control)
   (when (= *grv-full* 1) (rsxgrv-refuse +rsxgrv-r-full+) (return-from rsxgrv-fp-graph 0))
   1)
 
@@ -1322,6 +1330,15 @@
 
 ;;; ---- one slot
 
+(defun rv-hook-vtxl (insn)
+  (declare (type (unsigned-byte 128) insn))
+  (rv-src insn 0)
+  (dotimes (k 4) (grv-stage k (aref *rv-s* k)))
+  (grv-stage 4 (aref *rv-s* 3))
+  (let ((smp (grv-sample (+ 16 (ldb (byte 2 40) insn)) (gfx-code shade-dim dim-2d) (gfx-code shade-lod explicit) 0 5)))
+    (declare (type u32 smp))
+    (dotimes (c 4) (setf (aref *rv-s* c) (grv-out smp c +grv-u32+))))
+  (rv-write insn 0) nil)
 (defun rv-vec (insn)
   "INSN's vector operation"
   (declare (type (unsigned-byte 128) insn))
@@ -1337,16 +1354,7 @@
              (declare (type u32 a))
              (dotimes (c 4)
                (when (logbitp (- 16 c) insn) (rv-merge (+ a c) c (rv-arl (aref *rv-s* c)))))))
-          ((= vi (rsxgrv-vpv-ix vtxl))
-           ;; vertex texture unit 16 + source 1's bits 2..3 at source 0, its level the w (2D, explicit)
-           (rv-src insn 0)
-           (dotimes (k 4) (grv-stage k (aref *rv-s* k)))
-           (grv-stage 4 (aref *rv-s* 3))
-           (let ((smp (grv-sample (+ 16 (ldb (byte 2 40) insn)) (gfx-code shade-dim dim-2d) (gfx-code shade-lod explicit)
-                                  0 5)))
-             (declare (type u32 smp))
-             (dotimes (c 4) (setf (aref *rv-s* c) (grv-out smp c +grv-u32+))))
-           (rv-write insn 0))
+          ((= vi (rsxgrv-vpv-ix vtxl)) (rv-hook-vtxl insn))
           ((= (rsxgrv-vpv-covered vi) 0) (rsxgrv-refuse +rsxgrv-r-vp-op+))
           (t (let ((uses (rsxgrv-vpv-uses vi)))
                (declare (type u32 uses))
@@ -1358,6 +1366,7 @@
                (rv-write insn 0)))))
   nil)
 
+(defun rv-hook-branch (src2) (declare (type u32 src2)) (grv "eq" (grv "and" (grv "shr" (grv "param" :imm 0) (rsxgrv-c (ldb (byte 5 2) src2))) (rsxgrv-c 1)) (rsxgrv-c (ldb (byte 1 7) src2))))
 (defun rv-taken (insn)
   "the lanes that take INSN's flow: on, and its condition (VP-DYNAMIC-P: any component), or the transform
    branch bit (VP-STATIC-P: parameter word 0) for BRB and CLB"
@@ -1365,10 +1374,7 @@
   (let ((on (aref *rv-st* +rv-on+)))
     (declare (type u32 on))
     (if (> (rv-flow insn) 4)
-        (let ((src2 (ldb (byte 17 21) insn)))
-          (declare (type u32 src2))
-          (grv "band" on (grv "eq" (grv "and" (grv "shr" (grv "param" :imm 0) (rsxgrv-c (ldb (byte 5 2) src2))) (rsxgrv-c 1))
-                              (rsxgrv-c (ldb (byte 1 7) src2)))))
+        (grv "band" on (rv-hook-branch (ldb (byte 17 21) insn)))
         (grv "band" on (grv "bor" (grv "bor" (rv-cond-lane insn 0) (rv-cond-lane insn 1))
                             (grv "bor" (rv-cond-lane insn 2) (rv-cond-lane insn 3)))))))
 
@@ -1573,6 +1579,13 @@
 
 ;;; ---- the program
 
+(defun rv-hook-vp-epilogue ()
+  (let ((s (grv "state0" :imm 0)))
+    (declare (type u32 s))
+    (dotimes (k 64) (setq s (grv "output" s (aref *rv-st* (+ +rv-out+ k)) :imm k)))
+    (grv-root s))
+  nil)
+
 (defun rsxgrv-vp-graph (program start limit)
   "the vertex program of PROGRAM (544 slots of 4 words, D0 first) from slot START, VP-RUN's LIMIT of
    instructions, as a grv graph (GRV-RESET first; its roots given): inputs 4 i + c, constants bank 0
@@ -1595,10 +1608,7 @@
         (setf (aref *rv-st* +rv-pend+) (rsxgrv-c start)))
     (rv-range (aref *rv-lo* 0) (+ (aref *rv-hi* 0) 1) 0 0))
   (when (/= *rsxgrv-why* 0) (return-from rsxgrv-vp-graph 0))
-  (let ((s (grv "state0" :imm 0)))
-    (declare (type u32 s))
-    (dotimes (k 64) (setq s (grv "output" s (aref *rv-st* (+ +rv-out+ k)) :imm k)))
-    (grv-root s))
+  (rv-hook-vp-epilogue)
   (when (= *grv-full* 1) (rsxgrv-refuse +rsxgrv-r-full+) (return-from rsxgrv-vp-graph 0))
   1)
 

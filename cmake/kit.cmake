@@ -273,6 +273,23 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         math(EXPR at "${at} + 1")
         list(INSERT kit_lisp ${at} ${kit_grvrdnaplans})
     endif()
+    # grv's plans on SPIR-V (cmake/grvspv.lisp), under the unsafe float model so GPU transcendentals serve
+    list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp grvspv_at)
+    if(grvspv_at GREATER_EQUAL 0)
+        set(kit_grvspvplans ${XSPE_GEN_DIR}/grvspvpl.lisp)
+        set(kit_grvspvplans_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
+            ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp)
+        list(TRANSFORM kit_grvspvplans_in REPLACE "/fmodelexact\\.lisp$" "/fmodelunsafe.lisp")
+        add_custom_command(OUTPUT ${kit_grvspvplans}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_grvspvplans_in}"
+                -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvspv.lisp -DOUT=${kit_grvspvplans}
+                -DWORKERS=${XSPE_CTIL_WORKERS} ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${kit_grvspvplans_in} ${PROJECT_SOURCE_DIR}/cmake/grvspv.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            COMMENT "isel: grv's plans on SPIR-V"
+            VERBATIM)
+        math(EXPR grvspv_at "${grvspv_at} + 1")
+        list(INSERT kit_lisp ${grvspv_at} ${kit_grvspvplans})
+    endif()
     # the Voodoo2 pair's table of the units (src/isel/rdpvd.lisp), made once per change of what it
     # depends on (cmake/rdpvdkeys.lisp) and loaded before rdpvd.lisp
     list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/rdpvd.lisp at)

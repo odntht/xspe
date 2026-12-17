@@ -6,7 +6,7 @@
 ;;;; program (guest memory at the shader address) are shader modules:
 ;;;;
 ;;;;   key     what of the RSX state changes the code (an RSX-SHADE-KEY of
-;;;;           src/isel/rsxspvt.lisp: output mask, clip planes, shader
+;;;;           src/isel/guest-rsx.lisp: output mask, clip planes, shader
 ;;;;           control, texture kinds, two-sided colour, flat shading, colour
 ;;;;           targets, alpha test, window origin)
 ;;;;   cache   512 modules per stage by the hash of the program's code
@@ -149,7 +149,7 @@
             (progn (host-vk-destroy-shader-module (pr-device p) (aref (psh-vs-handle ps) slot) 0)
                    (setf (psh-vs-next ps) (mod (+ slot 1) (present-modules)))))
         (setf (aref (psh-vs-key ps) slot) h (aref (psh-vs-handle ps) slot) handle
-              (aref (psh-vs-inputs ps) slot) (sif-in-used (isa.spirv::sps-iface (isel:rss-sh rs)))
+              (aref (psh-vs-inputs ps) slot) (isel:rss-in-used rs)
               (aref (psh-vs-samplers ps) slot) (isel:rss-sampler-mask rs)
               (psh-vs ps) handle (psh-vs-entry ps) slot (psh-made ps) (+ (psh-made ps) 1))
         1))))
@@ -194,7 +194,7 @@
 
 (defun present-viewport-params (p g at)
   "c[513] and c[514] at AT: the RSX viewport's A and B for a Vulkan viewport over
-   the whole pass (isel::rsxspv-vp-window): A = (w/W, h/H, 1, 1), B = ((2x + w - W)/W,
+   the whole pass (isel:grvgfx-vp-window): A = (w/W, h/H, 1, 1), B = ((2x + w - W)/W,
    (2y + h - H)/H, 0, 0) for the viewport x y w h and the pass W x H"
   (declare (type present p) (type gfx g) (type u32 at) (ignorable p))
   (let ((pw (float (max 1 (gfx-ref g pass width)) 1.0)) (ph (float (max 1 (gfx-ref g pass height)) 1.0))

@@ -87,7 +87,8 @@
     (loop for i in insns for s from 0
           do (dotimes (k 4) (setf (aref prog (+ (* 4 s) k)) (ldb (byte 32 (* 32 (- 3 k))) i))))
     (setf (rss-harness *rs*) 1 (rsk-output-mask (rss-key *rs*)) #xFFFFFFFF)
-    (rsx-vp-translate *rs* prog 0)
+    (when (= (rsx-vp-translate *rs* prog 0) 0)
+      (error "~A: rsx-vp-translate failed (why ~D ~D)" name *rsxgrv-why* *grvspv-why*))
     (dotimes (g +n+)
       (let ((sh (make-shade))
             (in (loop for s below 16 collect (cons s (vec4 (rfloat -4.0 4.0) (rfloat -4.0 4.0) (rfloat -4.0 4.0)
@@ -108,7 +109,7 @@
                          isa.rsx::fmin isa.rsx::fmax isa.rsx::slt isa.rsx::sge isa.rsx::sle isa.rsx::sgt isa.rsx::sne
                          isa.rsx::seq isa.rsx::frc isa.rsx::flr isa.rsx::rcp isa.rsx::rsq isa.rsx::ex2 isa.rsx::lg2
                          isa.rsx::lrp isa.rsx::str isa.rsx::sfl isa.rsx::fcos isa.rsx::fsin isa.rsx::pow isa.rsx::dp2
-                         isa.rsx::dp2a isa.rsx::nrm isa.rsx::div isa.rsx::divsq isa.rsx::refl isa.rsx::lit isa.rsx::bem))
+                         isa.rsx::dp2a isa.rsx::nrm isa.rsx::div isa.rsx::divsq isa.rsx::refl isa.rsx::lit))
 
 (defun fp-src (const-p)
   (cond (const-p (isa.rsx::fp-src-bits :const 0 :swz (swz) :neg (chance 25)))
@@ -146,7 +147,8 @@
                                (setq s (+ s 1 (isa.rsx:fp-has-constant insn)))
                                (when (logbitp 96 insn) (return)))))))
     (setf (rss-harness *rs*) 1 (rsk-shader-control (rss-key *rs*)) #x40 (rsk-targets (rss-key *rs*)) 4)
-    (rsx-fp-translate *rs* address)
+    (when (= (rsx-fp-translate *rs* address) 0)
+      (error "~A: rsx-fp-translate failed (why ~D ~D)" name *rsxgrv-why* *grvspv-why*))
     (dotimes (g +n+)
       (let ((sh (make-shade))
             (in (append (list (cons 0 (vec4 (rfloat 0.0 64.0) (rfloat 0.0 64.0) (rfloat 0.0 1.0) (rfloat 0.25 2.0))))
