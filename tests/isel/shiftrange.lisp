@@ -43,3 +43,19 @@
                                                           nil))
                                       nil)
                   '(slli :refused "no covering: the host's tiles cover none of its cases"))
+
+;; UWIDTH of a quotient and a remainder of values that are never negative (the Allegrex's DIVU writes them to
+;; LO and HI with no wrap): each bound proved, (wrap n x) equal to x where the divisor is not 0
+(dolist (c '(((truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) 32)
+             ((rem (wrap 32 (:reg 1)) (wrap 16 (:reg 2))) 16)
+             ((- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 2)))) 32)
+             ((- (wrap 32 (:reg 1)) (* (wrap 32 (:reg 2)) (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))))) 32)))
+  (let* ((x (first c)) (u (uwidth x))
+         (r (prove-same `(wrap ,(second c) ,x) x :reg-width 64 :assume '(/= (wrap 32 (:reg 2)) 0))))
+    (shiftrange-check (format nil "uwidth ~S" x) u (second c))
+    (format t "  proved: ~S~%" (car r))
+    (unless (eq (car r) :proved) (error "~S: ~S" x r))))
+;; not a remainder: another quotient, or another divisor
+(shiftrange-check "uwidth of a difference with another divisor"
+                  (uwidth '(- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 3)))))
+                  nil)

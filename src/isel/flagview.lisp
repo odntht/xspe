@@ -112,7 +112,8 @@
                                                          (let ((n (funcall single (second x))))
                                                            (if n (cdr n) (cdr (assoc (guest-slot-sym (second x)) sl)))))
                                                         ((symbolp x) (cdr (assoc x *field-widths*)))
-                                                        (t nil))))
+                                                        ;; a plain field of the state, by its declaration
+                                                        (t (state-read-width isa x)))))
                                  (*uwidth-memo* nil))
                              (block scan
                                (dolist (i (isa-insn-list isa) w)

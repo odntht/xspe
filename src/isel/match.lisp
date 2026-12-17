@@ -653,6 +653,14 @@
                 v)))
         (uwidth-1 x)))
 
+  (defun remainder-divisor (a p)
+    "B when P is (* (truncate A B) B) or (* B (truncate A B)), so that (- A P) is A's remainder by B; else nil"
+    (and (consp p) (eq (car p) '*) (= (length p) 3)
+         (let* ((q (find-if (lambda (y) (and (consp y) (eq (car y) 'truncate) (= (length y) 3) (equal (second y) a)))
+                            (cdr p)))
+                (other (and q (if (eq q (second p)) (third p) (second p)))))
+           (and q (equal other (third q)) other))))
+
   (defun uwidth-1 (x)
     "UWIDTH, without the memo"
     (cond ((integerp x) (and (>= x 0) (integer-length x)))
@@ -675,6 +683,15 @@
           ((and (member (car x) '(rotl rotr)) (integerp (second x))) (second x))
           ((and (eq (car x) 'clmul) (integerp (second x))) (* 2 (second x)))
           ((eq (car x) 'crc32-le) 32)
+          ;; a quotient of values that are never negative is no wider than its dividend
+          ((and (eq (car x) 'truncate) (= (length x) 3) (uwidth (third x)))
+           (uwidth (second x)))
+          ;; a remainder of values that are never negative is below the divisor: (rem a b), or the
+          ;; spelling (- a (* (truncate a b) b)) of the same a and b (the Allegrex's DIVU's HI)
+          ((and (eq (car x) 'rem) (= (length x) 3) (uwidth (second x)))
+           (uwidth (third x)))
+          ((and (eq (car x) '-) (= (length x) 3) (remainder-divisor (second x) (third x)) (uwidth (second x)))
+           (uwidth (remainder-divisor (second x) (third x))))
           ;; (mod x m) for a positive integer m lies in [0, m - 1]
           ((and (eq (car x) 'mod) (= (length x) 3) (integerp (third x)) (> (third x) 0))
            (integer-length (1- (third x))))
