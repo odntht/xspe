@@ -1,19 +1,19 @@
-;;;; mipsx86.lisp - the VR4300, the R5900 (auto), the R3000A, the Allegrex and the RSP on x86-64: their coverings, proved.
+;;;; mipsx86.lisp - the VR4300, the R3000A and the RSP on x86-64: their coverings, proved; the R5900 and Allegrex auto pairs.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The pairs of five models of src/isa/mips with the x86-64 host (x86.lisp):
-;;;; the VR4300 (an N64 build's), the R5900 (a PS2 build's, now the auto pair
-;;;; "r5900x86" via DEFINE-AUTO-PAIR), the R3000A (a PS1 build's), the Allegrex
-;;;; (a PSP build's) and the RSP (an N64 build's other MIPS). For each hand-paired
-;;;; model's instructions with one GPR result, conditional branches and loads
-;;;; from the machine's memory (guest-mips.lisp), the guest side gives the value
-;;;; it writes, the generic matcher covers it with the build's x86-64 tiles,
-;;;; priced by its cost model, and PRINT-MIPS-REC (and -BRANCHES, -LOADS) of :x86
-;;;; proves each plan equal to what the instruction writes as symexec finds it
-;;;; (prove.lisp: SAT), for every value of its registers and fields. The searches,
-;;;; proofs and listings are the ones the IA-32 pair shares (guest-mips.lisp);
-;;;; this file gives each hand-paired model's terms on the host and declares the
-;;;; R5900 auto pair.
+;;;; the VR4300 (an N64 build's), the R3000A (a PS1 build's), and the RSP (an
+;;;; N64 build's other MIPS); the R5900 (a PS2 build's, "r5900x86") and the
+;;;; Allegrex (a PSP build's, "allegrexx86") are auto pairs (below). For each
+;;;; hand-paired model's instructions with one GPR result, conditional branches
+;;;; and loads from the machine's memory (guest-mips.lisp), the guest side gives
+;;;; the value it writes, the generic matcher covers it with the build's x86-64
+;;;; tiles, priced by its cost model, and PRINT-MIPS-REC (and -BRANCHES, -LOADS)
+;;;; of :x86 proves each plan equal to what the instruction writes as symexec
+;;;; finds it (prove.lisp: SAT), for every value of its registers and fields. The
+;;;; searches, proofs and listings are the ones the IA-32 pair shares
+;;;; (guest-mips.lisp); this file gives each hand-paired model's terms on the
+;;;; host and declares the retired auto pairs.
 ;;;;
 ;;;; The VR4300's terms. A guest GPR is 64 bits, as a host register is: (:reg
 ;;;; f) is a 64-bit leaf and a result is written whole, (wrap 64 v). A 32-bit
@@ -55,9 +55,11 @@
 ;;;;    instruction, src/rec/mips.lisp), all 64 bits of the slot: V
 ;;;;    zero-extended.
 ;;;;
-;;;; The Allegrex's terms are the R3000A's: its registers are 32 bits too
-;;;; (:xlen 32, zero-extended in the state), but it has no load delay, so a
-;;;; load's value goes to its register as an ALU result does.
+;;;; The Allegrex (the PSP's CPU, model allegrex: src/isa/mips/allegrex.lisp)
+;;;; is the auto pair "allegrexx86" (DEFINE-AUTO-PAIR, autopair.lisp): no terms
+;;;; of its own here. Its registers are 32 bits, as the R3000A's, with no
+;;;; load delay; its fast-path RAM loads use the shared 32-bit x86-64 load
+;;;; plans in guest-mips.lisp and psp.lisp's RAM map.
 ;;;;
 ;;;; The RSP's terms (the N64's other MIPS, model rsp: src/isa/mips/rsp.lisp)
 ;;;; are the R3000A's, its registers 32 bits too, but for its loads and
@@ -108,7 +110,7 @@
      register gets: its registers through the view, the value zero-extended"
     (mips-normal `(wrap 64 (wrap 32 ,(sublis (r3000a-x86-view insn) e :test #'equal))) insn 64))
 
-  ;; a model with 32-bit registers (the R3000A, the Allegrex, the RSP) in the terms above
+  ;; a model with 32-bit registers (the R3000A, the RSP) in the terms above
   (defun mips-x86-32-value (insn dest e) (list (cons (list :gpr dest) (r3000a-x86-value insn e))))
   (defun mips-x86-32-cond (insn c) (mips-normal `(b2i ,(sublis (r3000a-x86-view insn) c :test #'equal)) insn 64))
   (defun mips-x86-32-address (insn va base)
@@ -126,15 +128,6 @@
     :address #'mips-x86-32-address
     :view #'mips-x86-32-view)
 
-  (define-mips-rec-host :x86 :allegrex
-    :title (lambda () "x86-64")
-    :note "a register in a host register's low half"
-    :bits 64
-    :value #'mips-x86-32-value
-    :cond #'mips-x86-32-cond
-    :address #'mips-x86-32-address
-    :view #'mips-x86-32-view)
-
   (define-mips-rec-host :x86 :rsp
     :title (lambda () "x86-64")
     :note "a register in a host register's low half"
@@ -146,3 +139,4 @@
     :view #'mips-x86-32-view))
 
 (define-auto-pair "r5900x86" :guest isa.mips::r5900 :host :x86 :var *r5900x86-auto*)
+(define-auto-pair "allegrexx86" :guest isa.mips::allegrex :host :x86 :var *allegrexx86-auto*)

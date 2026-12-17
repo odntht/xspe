@@ -1,10 +1,10 @@
-;; Allegrex (a PSP build's, its loads through a machine's bus) -> x86-64 (x86v4's costs): each instruction with one
-;; GPR result, a guest register a host register's low half; the conditions of the branches a block holds and the
-;; loads it runs from the machine's memory; every plan proved against the guest's semantics, and each load's address
-;; error against the block's alignment test (src/isel/mipsx86.lisp, guest-mips.lisp)
+;; Allegrex (a PSP build's, its bus loads the machine's RAM map) -> x86-64 (x86v4's costs): the auto pair
+;; (src/isel/mipsx86.lisp's "allegrexx86", autopair.lisp), every instruction searched, its variants sampled
+;; and proved against the guest's semantics by SAT: its coverage with each refusal's reason, then each plan
+;; with its price, and the fast-path RAM loads (guest-mips.lisp)
 (in-package :isel)
-(print-mips-rec :x86 'isa.mips::allegrex)
-(print-mips-rec-branches :x86 'isa.mips::allegrex)
+(print-auto-pair "allegrex -> x86-64" 'isa.mips::allegrex (allegrexx86-plans) (allegrexx86-refusals))
+(print-guest-tilings 'isa.mips::allegrex (isel-host :x86) (allegrexx86-plans))
 (print-mips-rec-loads :x86 'isa.mips::allegrex)
 
 ;; a call whose declaration gives its result's width (DECLARED-CALL-WIDTH): a bus read, DEFBUS's :bus-read-bits on

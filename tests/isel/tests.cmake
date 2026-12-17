@@ -751,11 +751,13 @@ add_test(NAME isel_mips_ram_windows
         ${CMAKE_CURRENT_LIST_DIR}/mipsramwin.lisp)
 set_tests_properties(isel_mips_ram_windows PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 xspe_ctil_opts(TESTS isel_mips_ram_windows OPTS --workers ${XSPE_CTIL_WORKERS})
-# Allegrex -> x86-64, a PSP build's: the R3000A's terms with no load delay; every plan proved, each load's address
-# error against the block's alignment test
+# Allegrex -> x86-64, a PSP build's, the auto pair (mipsx86.lisp's "allegrexx86": a 32-bit register in a host
+# register's low half): every instruction searched, sampled and proved, and the fast-path RAM loads (guest-mips.lisp)
 xspe_mips_files(isel_alxbus allegrex ON)
 xspe_eval_test(isel_allegrexx86 ${XSPE_CORE} ${isel_alxbus} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/allegrexx86.lisp)
+set_tests_properties(isel_allegrexx86 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_allegrexx86 OPTS --workers ${XSPE_CTIL_WORKERS})
 # The N64's RSP -> x86-64 (mipsx86.lisp's :rsp: a 32-bit register in a host register's low half, as the
 # R3000A's): each instruction with one GPR result, the conditions of the branches a block holds, the loads and
 # stores of DMEM (a window, guest-mips.lisp); every plan proved. Both of the N64's models, as its build has them

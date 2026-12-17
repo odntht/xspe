@@ -1259,7 +1259,7 @@ instruction.
 
 | Part | Where |
 |---|---|
-| the pair: the R3000A's terms (a guest register in a host register's low half, a result zero-extended) without a load delay: a load's value goes to its register | `src/isel/mipsx86.lisp` (`define-mips-rec-host :x86 :allegrex`), `src/rec/mipsx86m.lisp` |
+| the pair: the auto pair of the model `allegrex`, a 32-bit register in a host register's low half (the derived map's `:gpr-bits 32`), without a load delay; every plan proved against the description | `src/isel/mipsx86.lisp` (`define-auto-pair "allegrexx86" ...`) |
 | branches as the R3000A's; a delay slot the interpreter runs gets bd and jmp the condition and slotk the taken branch's kind (1 a jump, 2 a conditional branch), as the branch's step leaves them (`alx-slot-post`); a native slot after a taken branch leaves slota its target. A branch whose slot holds a branch or a jump ends the block before it (the Allegrex's rules for it are the interpreter's) | `rec-emit-one`, `rec-block-end-pc`, `rec-mips-model-if` |
 | loads (LQ too) from RAM: the address a plan, aligned, its physical address (AND 1FFFFFFFh: any segment, any mirror) in RAM (08000000h to 0A000000h), a load from guest memory there; VRAM, the scratchpad and a bus error through the interpreter in the block | `mips-load-info`, psp.lisp's `rec-mem-read` |
 | a block starts from RAM through the segments 00000000h and 80000000h, outside a delay slot (bd, slotk) and with no FPU compare's hazard counting (fcch: the step counts it, a native instruction does not); an interpreted compare leaves the block | `rec-phys`, `rec-may-run-p`, `rec-step` |
@@ -1267,18 +1267,13 @@ instruction.
 | code written in RAM (a store of the CPU, an HLE call's: `hle-write`) drops the blocks that can hold it, per 256-byte line; a block's store into one leaves it | `src/sys/psp/bus.lisp` (`code-write`), `rec-code-check` |
 | blocks link (above, "A guest through block.lisp's hooks") within what is left of the slice: a normal end leaves no delay slot, no hazard and no store into code (an instruction that would leaves) | `sys.psp::cpu-steps` |
 
-**Coverage** (`isel_allegrexx86`, every plan proved by SAT): 36 of 39
-instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU MOVN MOVZ
-CLO CLZ MAX MIN SEB SEH WSBH WSBW ROR EXT INS; not covered: SRAV, BITREV,
-RORV (IA-32's search has SRAV and RORV, with CL: `isel_alxi386`). The
-emitters take the 33 without an overflow trap, and those that cannot trap
-take no code in their forms to r0 (`mips-r0-noop`). Also proved: the 16
-branch conditions (likely ones and those that link; J and JAL need none)
-and 5 loads (LB LBU LH LHU LW: the address, the value and the address
-error). Natively, 56 of the CPU's 99 instructions; stores, LWL and LWR,
-JR and JALR (outside a block), SYSCALL and BREAK, the multiplier, the FPU,
-the VFPU and COP0 call the interpreter.
+**Coverage** (`isel_allegrexx86`, every plan proved by SAT): the auto pair
+`"allegrexx86"` plans 89 of 443 instructions (every instruction searched,
+sampled and proved: ALU/shift/bit-op/extend instructions, multiplier/HI/LO
+operations, FPU/VFPU moves, 16 branch conditions and J/JAL, plus fast-path
+RAM loads LB/LBU/LH/LHU/LW through `psp.lisp`'s `rec-mem-read`); stores,
+LWL and LWR, JR and JALR (outside a block), SYSCALL and BREAK, FPU/VFPU
+arithmetic and COP0 call the interpreter.
 
 **Tests.** `rec_allegrex_psp` (a PSP build): random programs of 48
 instructions (the covered ones, loads from RAM, VRAM and the scratchpad,
