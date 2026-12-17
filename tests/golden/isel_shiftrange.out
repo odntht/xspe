@@ -8,4 +8,22 @@ register-count-shift of SLL: (ASH (:REG RS1) (LOGAND (:REG RS2) 31))
 register-count-shift of SLLI: NIL
 refusal of SLL: (SLL :REFUSED "no covering: a shift by a register count, which the host's tiles do not cover")
 refusal of SLLI: (SLLI :REFUSED "no covering: the host's tiles cover none of its cases")
+simp (WRAP 32 (ASH (WRAP 32 (:REG 1)) SA)): (WRAP 32 (ASH (:REG 1) SA))
+  proved: :PROVED
+simp (SEXT 32 (ASH (WRAP 32 (:REG 1)) SA)): (SEXT 32 (ASH (:REG 1) SA))
+  proved: :PROVED
+simp (SEXT 32 (ASH (WRAP 64 (:REG 1)) 3)): (SEXT 32 (ASH (:REG 1) 3))
+  proved: :PROVED
+simp (WRAP 32 (ASH (WRAP 32 (:REG 1)) (LOGAND (:REG 2) 31))): (WRAP 32 (ASH (:REG 1) (LOGAND (:REG 2) 31)))
+  proved: :PROVED
+simp (WRAP 32 (ASH (WRAP 32 (:REG 1)) (- SA))): (WRAP 32 (ASH (WRAP 32 (:REG 1)) (- SA)))
+  proved: :PROVED
+simp (WRAP 32 (ASH (WRAP 16 (:REG 1)) SA)): (WRAP 32 (ASH (WRAP 16 (:REG 1)) SA))
+  proved: :PROVED
+simp (ADD-OVERFLOW 32 (:REG 1) (WRAP 32 (:REG 2))): (ADD-OVERFLOW 32 (:REG 1) (:REG 2))
+  proved: :PROVED
+simp (CARRY-OUT 32 (SEXT 32 (:REG 1)) (WRAP 64 (:REG 2))): (CARRY-OUT 32 (:REG 1) (:REG 2))
+  proved: :PROVED
+simp (ADD-OVERFLOW 32 (:REG 1) (WRAP 16 (:REG 2))): (ADD-OVERFLOW 32 (:REG 1) (WRAP 16 (:REG 2)))
+  proved: :PROVED
 [exit 0]
