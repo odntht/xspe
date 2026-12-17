@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Under --gs gpu and check (src/sys/ps2/show.lisp's GS-TRANSFER-BEGUN) a transfer the device takes
-;;;; (GSVK-XFER-BEGIN 0) is the device's; one it declines (src/isel/gsvk.lisp's XFER-ALONE-P: two of its
+;;;; (GSVK-XFER-BEGIN 0) is the device's; one it declines (src/present/gsvk.lisp's XFER-ALONE-P: two of its
 ;;;; pixels may share bits) is stored by the reference alone, and its pages must be marked newer here
 ;;;; (*GS-NEWER*, GS-WRITTEN) so that they go up before the device next draws. Evaluated, under --gs check
 ;;;; (the gpu mode's sync and pull need a device; GSVK-XFER-BEGIN does not), PSMCT32 rectangles: 64 x 32 at

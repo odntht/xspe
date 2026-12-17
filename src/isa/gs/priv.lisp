@@ -28,7 +28,7 @@
 ;;;; Field row Y is frame line 2Y + FIELD; the frame line of the other
 ;;;; field shows the same row (bob: a line doubled, not a black line).
 ;;;; GS-DISPLAY-ROW gives the row each line of the picture reads, and the
-;;;; GPU's picture (src/isel/gsvk.lisp, GSVK-PICTURE) takes the same two
+;;;; GPU's picture (src/present/gsvk.lisp, GSVK-PICTURE) takes the same two
 ;;;; facts, GS-DISPLAY-FIELD and GS-DISPLAY-HALVES. Without them each field
 ;;;; showed at the same place, and the picture moved one line up and down
 ;;;; at each field. Field mode (FFMD 0) and a progressive picture read row

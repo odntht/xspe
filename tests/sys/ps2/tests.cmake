@@ -45,7 +45,7 @@ xspe_eval_test(ps2_gif ${ps2_files} ${ps2_t}/gif.lisp)
 # gsdecline.lisp), evaluated with no device: in a build whose binary loads show.lisp (a Vulkan presenter)
 if(xspe_ps2_show MATCHES "/show\\.lisp$")
     xspe_eval_test(ps2_gsdecline ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_GS} ${XSPE_VU} ${XSPE_SPIRV} ${XSPE_VK}
-        ${XSPE_PRESENT} ${XSPE_ISEL_GSVK} ${XSPE_RCNT} ${XSPE_DEV_AUDIO_SPU} ${XSPE_SPU2} ${XSPE_DEV} ${XSPE_OHCI} ${XSPE_PS2}
+        ${XSPE_PRESENT} ${XSPE_PRESENT_GS} ${XSPE_RCNT} ${XSPE_DEV_AUDIO_SPU} ${XSPE_SPU2} ${XSPE_DEV} ${XSPE_OHCI} ${XSPE_PS2}
         ${PROJECT_SOURCE_DIR}/src/sys/ps2/video.lisp ${xspe_ps2_show} ${ps2_t}/gsdecline.lisp)
 endif()
 xspe_eval_test(ps2_ipu ${ps2_files} ${ps2_t}/ipu.lisp)

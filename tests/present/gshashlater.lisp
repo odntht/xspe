@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
 ;; --frame-hashes on the PS2's --gs gpu (src/sys/ps2/show.lisp) asks for each picture's hash without a wait
-;; (src/isel/gsvk.lisp, GSVK-PICTURE-HASH-LATER; tools/ctil/resolute/vulkan/present.c, host_vkp_hash_later):
+;; (src/present/gsvk.lisp, GSVK-PICTURE-HASH-LATER; tools/ctil/resolute/vulkan/present.c, host_vkp_hash_later):
 ;; the frame copies the picture into its slot's area of the write-back buffer, and the device layer hashes the
 ;; copy when that slot's fence is next waited for. Eight frames, two in flight, each a GS frame buffer of
 ;; pixels of their own (a transfer) shown as the picture: after each frame's end, the hashes made by then

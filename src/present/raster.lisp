@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Provides the PRESENT-RASTER-* compute primitives over Vulkan (host-vkp-raster-*) used by
-;;;; host-neutral SX rasterizers: sxspr.lisp (PS1 psx-spans) and src/isel/gsvk.lisp (PS2 GS).
+;;;; host-neutral SX rasterizers: sxspr.lisp (PS1 psx-spans) and src/present/gsvk.lisp (PS2 GS).
 ;;;;
 ;;;; The memory is an R16_UINT image (the PS1's halfwords) or R32_UINT image (the GS's words,
 ;;;; PRESENT-RASTER-MEMORY with 32): a run opens one. A barrier follows each dispatch

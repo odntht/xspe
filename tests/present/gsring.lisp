@@ -1,7 +1,7 @@
 ;;;; gsring.lisp - the GS's CLUT loads into a ring of rows on the device, the queued primitives kept
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; Sprites of indexed textures (src/isel/gsvk.lisp, GSVK-CLUT-LOAD, QUEUE, GSVK-FLUSH) drawn on the device and
+;; Sprites of indexed textures (src/present/gsvk.lisp, GSVK-CLUT-LOAD, QUEUE, GSVK-FLUSH) drawn on the device and
 ;; by the reference (src/isa/gs/draw.lisp), through GS register writes. Local memory is filled with random
 ;; words, and the CLUT is put there as the reference's. Then, a step after another, a TEX0 that loads a CLUT
 ;; and a sprite with it: a PSMT8 texture with one of four 32-bit CLUTs (CSM1), a PSMT4 one with one of four

@@ -1,7 +1,7 @@
 ;;;; gspsm.lisp - every PSM a primitive may name drawn on the device as the reference draws it
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; GSVK-DRAW (src/isel/gsvk.lisp) against the reference (src/isa/gs/draw.lisp, GS-PIXEL, GS-READ-PIXEL,
+;; GSVK-DRAW (src/present/gsvk.lisp) against the reference (src/isa/gs/draw.lisp, GS-PIXEL, GS-READ-PIXEL,
 ;; GS-WRITE-PIXEL), through GS register writes. Local memory is filled with random words, then for each FRAME
 ;; PSM of the list, 60 random flat sprites and triangles (each of one depth, colours flat, a sprite's texels
 ;; one to one at their centres: no float step moves a value) with random tests, AFAIL, DATE, blending, PABE,

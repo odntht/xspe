@@ -1,7 +1,7 @@
 ;;;; gsbatch.lisp - the GS's primitives queued and drawn in batches on the device, each pixel's order kept
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; Primitives drawn on the device (src/isel/gsvk.lisp, GSVK-DRAW, QUEUE, GSVK-FLUSH) and by the reference
+;; Primitives drawn on the device (src/present/gsvk.lisp, GSVK-DRAW, QUEUE, GSVK-FLUSH) and by the reference
 ;; (src/isa/gs/draw.lisp), through GS register writes. Local memory is filled with random words, then:
 ;;   A. 300 flat triangles and sprites, overlapping at random over a PSMCT32 frame 640 wide (pages 0 to 139)
 ;;      with a PSMZ24 depth buffer (pages 140 to 279), the depth test GEQUAL with each primitive's own depth,

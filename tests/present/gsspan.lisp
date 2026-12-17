@@ -1,7 +1,7 @@
 ;;;; gsspan.lisp - a host to local transfer's words into the upload buffer in one copy, across chunks and frames
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; The GS's transfer words are held as 64-bit words (src/isel/gsvk.lisp, GV-BUF) and copied into the upload
+;; The GS's transfer words are held as 64-bit words (src/present/gsvk.lisp, GV-BUF) and copied into the upload
 ;; buffer by one HOST-VKP-PUT-SPAN64 a dispatch (XQ-DISPATCH), each word's low half first. The presenter is
 ;; opened as the PS2 opens it, its upload buffer never read back (mode 16): device memory the host writes where
 ;; the device has resizable BAR. Run with that buffer in chunks of 32 MB (KIT_VK_UPLOAD_CHUNK), and again in host

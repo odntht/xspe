@@ -139,6 +139,9 @@ if(XSPE_GPU STREQUAL "amdgpu")
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/rdnaforms.lisp ${CMAKE_CURRENT_LIST_DIR}/grvrdna.lisp
         ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
         ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp ${PROJECT_SOURCE_DIR}/src/present/sxspr.lisp)
+    if("gs" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_GS})
+    endif()
 endif()
 # the software presenter runs SX compute shaders through grvrun.lisp (swgrvraster.lisp + sxspr.lisp) on every CPU host;
 # on x86-64 it also loads the AVX2 fragment back end (grvx64.lisp), whose plans come right after it
@@ -151,6 +154,9 @@ if(XSPE_GPU STREQUAL "sw")
     list(APPEND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
         ${PROJECT_SOURCE_DIR}/src/present/swgrvraster.lisp
         ${PROJECT_SOURCE_DIR}/src/present/sxspr.lisp)
+    if("gs" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_GS})
+    endif()
 endif()
 
 set(xspe_isel_family_tails)
@@ -271,13 +277,6 @@ foreach(host ${XSPE_GPU_ISAS} ${XSPE_HOST})
 endforeach()
 if("spirv" IN_LIST XSPE_GPU_ISAS AND "dxil" IN_LIST XSPE_GPU_ISAS AND XSPE_ISEL_SPVDXIL)
     list(APPEND XSPE_LISP ${XSPE_ISEL_SPVDXIL})
-endif()
-# on non-Vulkan hosts with a compute rasterizer where present loads before isel (amdgpu, sw),
-# the PS2 GS uses the same host-neutral SX shaders and gsvk queue over sxgrv + PRESENT-RASTER-*
-# (adreno and i915 load isel before present, so src/present/files.cmake appends XSPE_ISEL_GSVK after present)
-if(XSPE_GPU_HAS_RASTER AND NOT XSPE_GPU_HAS_VK AND NOT XSPE_GPU STREQUAL "adreno" AND NOT XSPE_GPU STREQUAL "i915"
-   AND "gs" IN_LIST XSPE_GUESTS AND XSPE_ISEL_GSVK)
-    list(APPEND XSPE_LISP ${XSPE_ISEL_GSVK})
 endif()
 # a pair that needs another guest of the build too: XSPE_ISEL_NEEDS_<PAIR>, those guests (pm4vk is
 # Liverpool's command processor with its GCN programs: the PS5's PM4, with RDNA, goes without it; rdnavk

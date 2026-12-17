@@ -37,7 +37,7 @@ needed or read.
 | `iopthr.lisp` | the IOP kernel's threads (thbase: priorities, ready queues, preemption, sleep/wakeup, delays and alarms on the IOP's clock), semaphores (thsemap), event flags (thevent) and message boxes (thmsgbx), as ps2sdk's threadman describes them and a console's ps2autotests outputs show them |
 | `present.lisp` | the picture at each vertical blank: read, hashed, shown through the presenter's device layer; the control mode's trace of the GS's primitives |
 | `video.lisp` | the binary's only: the PS2's output video mode (`ps2-video-mode`) shared across GPU hosts |
-| `show.lisp` | the binary's only: the picture through the presenter, and, with `--gs gpu` or `check`, the GS's local memory kept on the device (src/isel/gsvk.lisp): transfers sent there, pages the reference wrote uploaded, the picture made there; `check` compares the device's memory and picture with the CPU's at every picture |
+| `show.lisp` | the binary's only: the picture through the presenter, and, with `--gs gpu` or `check`, the GS's local memory kept on the device (src/present/gsvk.lisp): transfers sent there, pages the reference wrote uploaded, the picture made there; `check` compares the device's memory and picture with the CPU's at every picture |
 | `showgen.lisp` | the binary's only on non-Vulkan GPU hosts: shows the CPU-rendered GS picture through the presenter and refuses `--gs gpu` |
 | `run.lisp` | the loop: EE slices (`cpu-steps`, the recompiler's blocks where it has them), syscalls, interrupts, vertical blanks, timers, the IOP's answers |
 | `main.lisp` | the binary's entry (docs/run.md, "The PS2") |

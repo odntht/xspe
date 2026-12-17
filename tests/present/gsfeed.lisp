@@ -1,7 +1,7 @@
 ;;;; gsfeed.lisp - primitives that sample pages they write, drawn on the device in the reference's order
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; GSVK-DRAW (src/isel/gsvk.lisp) against the reference (src/isa/gs/draw.lisp), through GS register writes,
+;; GSVK-DRAW (src/present/gsvk.lisp) against the reference (src/isa/gs/draw.lisp), through GS register writes,
 ;; for primitives whose texture lies on pages they write. The reference draws a primitive's pixels row by
 ;; row, each reading its texels before it writes. The device draws them in parallel, so it draws such a
 ;; primitive only where that order gives what the parallel invocations give:

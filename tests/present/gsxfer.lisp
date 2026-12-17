@@ -1,7 +1,7 @@
 ;;;; gsxfer.lisp - the GS's host to local transfers queued and dispatched together on the device
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; Host to local transfers (src/isel/gsvk.lisp, GSVK-XFER-FLUSH, XQ-ADD, XQ-DISPATCH) made on the device and
+;; Host to local transfers (src/present/gsvk.lisp, GSVK-XFER-FLUSH, XQ-ADD, XQ-DISPATCH) made on the device and
 ;; by the reference (src/isa/gs/xfer.lisp), through GS register writes. Local memory is filled with random
 ;; words, then:
 ;;   A. 120 transfers back to back, each a random rectangle of one page in one of the 13 formats (24-bit

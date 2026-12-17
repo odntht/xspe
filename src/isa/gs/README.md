@@ -77,7 +77,7 @@ hardware's exact texel and line rules.
 ## What a presenter is told
 
 A machine that keeps local memory on a GPU (src/sys/ps2/show.lisp, with
-src/isel/gsvk.lisp) defines these functions again (state.lisp, notinline,
+src/present/gsvk.lisp) defines these functions again (state.lisp, notinline,
 nothing by default): `gs-written`, the rectangle of a buffer the reference
 wrote (each primitive's bounding box within the scissor, for FRAME and for
 ZBUF when depth is written; a local to local transfer's destination);

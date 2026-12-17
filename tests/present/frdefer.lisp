@@ -5,7 +5,7 @@
 ;; host_vkp_frame_end): a frame's end submits it and returns, and the slot's next frame_begin, a read
 ;; (host_vkp_wait) or a reader of the shown frame's pixels (host_vkp_pixel, host_vkp_dump) waits for it. Eight
 ;; frames, each a GS frame buffer of one colour sent by a transfer and shown as the picture
-;; (src/isel/gsvk.lisp, GSVK-PICTURE), end one after another; after the fourth and the eighth the shown
+;; (src/present/gsvk.lisp, GSVK-PICTURE), end one after another; after the fourth and the eighth the shown
 ;; frame's pixels are read: each is the colour of the last frame ended, not of one before it. Lowered with the
 ;; unix and vulkan resolutes and run on the real device (gpu.cmake); prints SKIP without one or without
 ;; shaderInt64.

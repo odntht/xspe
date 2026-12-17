@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded by the binary only (XSPE_MACHINE_MAIN), after the presenter and
-;;;; the pair GS -> Vulkan (src/isel/gsvk.lisp).
+;;;; the pair GS -> Vulkan (src/present/gsvk.lisp).
 ;;;;
 ;;;; --gs cpu: the picture present.lisp made in staging memory, R G B A
 ;;;; bytes, becomes a picture of its size (src/present/picture.lisp), blitted

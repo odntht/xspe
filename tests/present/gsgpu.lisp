@@ -1,4 +1,4 @@
-;; the GS's local memory on the device (src/isel/gsvk.lisp) against the reference's (src/isa/gs): all 4 MiB
+;; the GS's local memory on the device (src/present/gsvk.lisp) against the reference's (src/isa/gs): all 4 MiB
 ;; filled by one transfer, then rounds of random host to local transfers (every format, sizes, places,
 ;; widths, their words cut into pieces queued apart), local to local copies and sprites the reference
 ;; draws (their pages marked and uploaded, as src/sys/ps2/show.lisp does), and pictures of random display

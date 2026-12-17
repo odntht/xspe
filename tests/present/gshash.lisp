@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
 ;; The PS2's picture hash (--frame-hashes, the run's summary) of a picture made on the device
-;; (src/isel/gsvk.lisp, GSVK-PICTURE-HASH) is the device layer's FNV-1a of the write-back buffer
+;; (src/present/gsvk.lisp, GSVK-PICTURE-HASH) is the device layer's FNV-1a of the write-back buffer
 ;; (tools/ctil/resolute/vulkan/present.c, host_vkp_hash_rgb): one call for the picture, not a host_vkp_get a
 ;; pixel. Four frames, each a GS frame buffer of pixels of their own (a transfer) shown as the picture: its
 ;; hash, and the hash of its second row alone (an offset and a length), each against the FNV-1a the CPU makes

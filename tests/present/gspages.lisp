@@ -1,7 +1,7 @@
 ;;;; gspages.lisp - the pages of a primitive listed once each, and the reason a batch is drawn by its lowest page
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; GSVK-DRAW and BATCH-ADMIT (src/isel/gsvk.lisp) list each primitive's pages (GSVK-PAGE-MARK) and check
+;; GSVK-DRAW and BATCH-ADMIT (src/present/gsvk.lisp) list each primitive's pages (GSVK-PAGE-MARK) and check
 ;; only those, not all 512. Here:
 ;;   A. GSVK-PAGE-MARK against GSVK-PAGES-OF on 4000 random rectangles of random buffers (bases within a page
 ;;      and past page 511, every format's page size, two rectangles into one array): the same pages marked,

@@ -3,7 +3,7 @@
 ;;;;
 ;;;; The GS shader bodies (transfer, picture, CLUT load, copy, sprite, triangle, line, point, batch, paged)
 ;;;; and gs-swizzle layout helpers, written purely in SX (src/present/sx.lisp on Vulkan, src/present/sxgrv.lisp
-;;;; on raw GPUs). Pair files (gsvk.lisp, and later raw-GPU GS pairs) load after this file (src/isel/files.cmake).
+;;;; on raw GPUs). `src/present/gsvk.lisp` loads after this file (src/present/files.cmake).
 
 (defpackage :gsvk
   (:use :cl :core :isa.gs :present)

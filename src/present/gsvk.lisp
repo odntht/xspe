@@ -1,4 +1,4 @@
-;;;; gsvk.lisp - the pair GS -> Vulkan: the PS2's local memory on the GPU, its transfers and its picture made there.
+;;;; gsvk.lisp - the PS2 GS on the presenter's compute rasterizer: local memory, transfers, batches, and picture.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The GS's 4 MiB local memory (src/isa/gs) is kept on the device as the
@@ -75,7 +75,7 @@
 
 (in-package :gsvk)
 
-;;; ---- the pair's state ------------------------------------------------------------------------------
+;;; ---- the GS rasterizer state -----------------------------------------------------------------------
 
 (defconstant +xfer-buffer-words+ 524288)  ; 4 MiB of a transfer's words held before they go to the device
                                           ; (+PUT-SPAN64-WORDS+: copied to the upload buffer in one call)

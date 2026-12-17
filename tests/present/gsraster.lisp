@@ -1,4 +1,4 @@
-;; the GS's primitives drawn on the device (src/isel/gsvk.lisp, GSVK-DRAW) against the reference's
+;; the GS's primitives drawn on the device (src/present/gsvk.lisp, GSVK-DRAW) against the reference's
 ;; (src/isa/gs/draw.lisp): local memory filled with random words, then rounds of random primitives (points,
 ;; lines, triangles, sprites; flat and Gouraud, UV and STQ textures of every format with CLUT loads, both
 ;; filters and the four wrap modes, fog, the alpha and depth tests with every AFAIL, DATE, blending with

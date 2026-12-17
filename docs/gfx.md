@@ -351,7 +351,7 @@ first N that differ, with their state and whether their texture's page and CLUT
 differ),
 except for a primitive that samples texels it draws itself
 ([src/present/README.md](../src/present/README.md)). The GS's local memory
-is kept on Vulkan (src/isel/gsvk.lisp, the PS2's `--gs`): its transfers are
+is kept on Vulkan (src/present/gsvk.lisp, the PS2's `--gs`): its transfers are
 unpacked there, its CLUT loads made there and its picture made there, each
 word as the reference writes it, and its primitives drawn there by compute shaders that repeat
 the reference's steps. The picture's hash (`--frame-hashes`) is the device layer's FNV-1a of a

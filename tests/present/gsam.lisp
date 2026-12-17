@@ -1,4 +1,4 @@
-;;;; gsam.lisp - Step 6 test (present_gsam): full PS2 GS pair (src/isel/gsvk.lisp + guest-gs.lisp) over
+;;;; gsam.lisp - Step 6 test (present_gsam): full PS2 GS pair (src/present/gsvk.lisp + guest-gs.lisp) over
 ;;;; sxgrv.lisp + grvrdna.lisp + amraster.lisp, executing every submitted PM4 IB on rdnaexec.lisp against
 ;;;; the CPU GS reference (0 words apart and bit-equal FNV-1a RGB picture hash, no GPU hardware needed).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later

@@ -1,7 +1,7 @@
 ;;;; gsclut.lisp - the GS's CLUT on the device: loaded there, not copied into the upload space
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; Sprites of indexed textures (src/isel/gsvk.lisp, GSVK-DRAW, QUEUE and GSVK-FLUSH) drawn on the device and
+;; Sprites of indexed textures (src/present/gsvk.lisp, GSVK-DRAW, QUEUE and GSVK-FLUSH) drawn on the device and
 ;; by the reference (src/isa/gs/draw.lisp), through GS register writes: local memory filled with random words,
 ;; then 100 sprites of a PSMT8 texture whose TEX0 loads CLUT A again before each one (the same entries each
 ;; time), 50 sprites with no texture, 100 sprites of a PSMT4 texture with CLUT B (16-bit entries, CSA 5). Each

@@ -132,6 +132,10 @@ set(XSPE_PRESENT_D3DKMT_NV
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtframe.lisp)
 set(XSPE_PRESENT_D3DKMT_GRV ${CMAKE_CURRENT_LIST_DIR}/d3dkmtgrv.lisp)
+# PS2 GS compute rasterizer over SX (sx.lisp or sxgrv.lisp) and PRESENT-RASTER-*, after guest-gs.lisp
+set(XSPE_PRESENT_GS
+    ${CMAKE_CURRENT_LIST_DIR}/../isel/guest-gs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gsvk.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "i915")
@@ -141,8 +145,8 @@ elseif(XSPE_GPU STREQUAL "i915")
             ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
             ${CMAKE_CURRENT_LIST_DIR}/i9raster.lisp
             ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp)
-        if("gs" IN_LIST XSPE_GUESTS AND XSPE_ISEL_GSVK)
-            list(APPEND XSPE_LISP ${XSPE_ISEL_GSVK})
+        if("gs" IN_LIST XSPE_GUESTS)
+            list(APPEND XSPE_LISP ${XSPE_PRESENT_GS})
         endif()
     endif()
 elseif(XSPE_GPU STREQUAL "amdgpu")
@@ -154,8 +158,8 @@ elseif(XSPE_GPU STREQUAL "adreno")
         ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
         ${CMAKE_CURRENT_LIST_DIR}/swgrvraster.lisp
         ${CMAKE_CURRENT_LIST_DIR}/sxspr.lisp)
-    if("gs" IN_LIST XSPE_GUESTS AND XSPE_ISEL_GSVK)
-        list(APPEND XSPE_LISP ${XSPE_ISEL_GSVK})
+    if("gs" IN_LIST XSPE_GUESTS)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_GS})
     endif()
 elseif(XSPE_GPU STREQUAL "pica")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_PC})
@@ -167,6 +171,9 @@ elseif(XSPE_GPU STREQUAL "d3dkmt_nv")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_D3DKMT_NV})
 else()
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VK})
+    if("gs" IN_LIST XSPE_GUESTS AND XSPE_GPU_HAS_RASTER)
+        list(APPEND XSPE_LISP ${XSPE_PRESENT_GS})
+    endif()
 endif()
 if(NOT XSPE_GPU_HAS_RASTER AND NOT XSPE_GPU MATCHES "^(voodoo|pica)$")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/noraster.lisp)

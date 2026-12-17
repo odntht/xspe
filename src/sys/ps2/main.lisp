@@ -68,7 +68,7 @@
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
 (defun machine-size () (+ 640 (* 65536 448)))
-;; the GS on the device (src/isel/gsvk.lisp) only writes the upload buffer: it may be device memory (ReBAR)
+;; the GS on the device (src/present/gsvk.lisp) only writes the upload buffer: it may be device memory (ReBAR)
 (defun machine-upload-write-only-p () t)
 (define-machine-counters :frames sys.ps2::*vblanks* :insns sys.ps2::*ee-insns* :clock (clock-usec))
 (defun machine-peek (address) (declare (type u32 address)) (sys.ps2::mips-bus-read32-peek address))

@@ -1,7 +1,7 @@
 ;;;; gsshare.lisp - primitives that write FRAME and ZBUF on a page they share, drawn on the device
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; GSVK-DRAW (src/isel/gsvk.lisp) against the reference (src/isa/gs/draw.lisp), through GS register writes,
+;; GSVK-DRAW (src/present/gsvk.lisp) against the reference (src/isa/gs/draw.lisp), through GS register writes,
 ;; for primitives whose FRAME and ZBUF have one base: each pixel's depth word lies on its own page but is
 ;; another pixel's colour word, so which value a word keeps depends on the reference's order of pixels (a
 ;; pixel writes its depth, then its colour; the pixels row by row). The device walks each page's pixels in
