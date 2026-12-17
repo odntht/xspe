@@ -214,4 +214,6 @@ lhu value: proved
 lw address: proved
 lw value: proved
 allegrex -> x86-64, loads: 10 coverings, 10 proved, 0 refuted, 0 unknown, 0 unsupported
+declared width of (mips-bus-read32 a): 32; of (mips-bus-read8 a): 8; of (list a): NIL
+the Allegrex's held GPR width: 32
 [exit 0]
