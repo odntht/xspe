@@ -1501,7 +1501,7 @@ interpreter, called from the block.
 | the pair: a register as two 32-bit halves, as the VR4300's (`(:reg g)`, `(:reg (+ 32 g))`, `(:gpr-then n)`); CR, XER, LR, CTR as 32-bit words; each variant proved with the halves put back together | `src/isel/ppci386.lisp` (`ppu-i386-split`, `prove-ppu-i386`) |
 | a one-bit field a write tests (CMP's L) given 0 and 1, a variant each | `ppu-i386-choices` |
 | the plans, searched once per build | `cmake/kit.cmake`, `gen/ppci386pl.lisp` |
-| npc, LR and CTR taken as 32-bit (the PS3's effective addresses are 32 bits): a plan writes their low word | `ppci386.lisp`, `*ppu-i386-addr-slots*` |
+| Cell/PS3 `npc` is 32-bit (`ppu-addr-width`: LV2 effective addresses are 32 bits), so `*ppu-i386-addr-slots*` writes its low word; `LR` and `CTR` split as 2x32 limbs like GPRs | `util.lisp`, `ppci386.lisp`, `*ppu-i386-addr-slots*` |
 | a static choice inside a write (BO's bits, MFSPR's SPR) split into guarded variants | `ppu-i386-choices` |
 | EBP the state; EAX ECX EDX EBX ESI EDI temporaries, ESI EDI also hot halves in a block whose instructions need four temporaries or fewer (the SPU's map shares them); 2^16 table slots | `src/rec/ppci386m.lisp`, `emit.lisp` (`rec-choose-hot`) |
 | SETcc into a register without a byte form (ESI, EDI) through EAX; a shift by CL (`:fixed`); MUL's and IMUL's EDX | `gen.lisp` (`gen-steps`) |

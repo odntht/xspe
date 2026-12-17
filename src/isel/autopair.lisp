@@ -78,20 +78,20 @@
              (let ((s (if form (subseq s 0 form) s)))
                (if (> (length s) 120) (subseq s 0 120) s))))))
 
-  (defun auto-pair-guard-unsat-p (isa name guards)
+  (defun auto-pair-guard-unsat-p (isa name guards &key slots)
     "true when GUARDS (non-seed guards) of ISA instruction NAME are unsatisfiable by SAT"
     (let ((g (remove-if #'seed-guard-p guards)))
       (and g
            (let ((insn (find-insn isa name)))
              (eq (car (prove-same 0 1
                                   :fields (guest-field-widths isa insn)
-                                  :slots (guest-slots isa)
+                                  :slots (or slots (guest-slots isa))
                                   :assume `(and ,@g)
                                   :isa isa
                                   :reg-width (target-width isa '(:gpr nil))))
                  :proved)))))
 
-  (defun auto-pair-variant (isa host name variant)
+  (defun auto-pair-variant (isa host name variant &key slots files extra-readers fpr-compat addr-slots)
     "VARIANT of ISA instruction NAME on HOST checked on *AUTO-PAIR-SAMPLES* samples and proved -> (values nil
      unsampled-p) when it holds (UNSAMPLED-P non-nil when 0 samples matched a satisfiable guard), else (values
      reason nil)"
@@ -100,27 +100,35 @@
           ;; the samples run the guest's interpreter, whose console (an HLE build's gaps) is no report
           (let ((r nil))
             (with-output-to-string (*standard-output*)
-              (setq r (multiple-value-list (verify-guest-variant isa host name variant *auto-pair-samples*))))
+              (setq r (multiple-value-list (verify-guest-variant isa host name variant *auto-pair-samples*
+                                                                 :slots slots :files files
+                                                                 :extra-readers extra-readers
+                                                                 :addr-slots addr-slots))))
             (values-list r)))
       (cond ((< ok n)
              (values (format nil "a sample disagrees (~D of ~D hold)" ok n) nil))
             ((and (> *auto-pair-samples* 0) (zerop n)
-                  (auto-pair-guard-unsat-p isa name (second variant)))
+                  (auto-pair-guard-unsat-p isa name (second variant) :slots slots))
              (values "unsatisfiable guard" nil))
             (t
-             (let ((r (prove-guest-variant isa host name variant)))
+             (let ((r (prove-guest-variant isa host name variant
+                                           :slots slots :files files :extra-readers extra-readers
+                                           :fpr-compat fpr-compat :addr-slots addr-slots)))
                (if (eq (car r) :proved)
                    (values nil (and (> *auto-pair-samples* 0) (zerop n)))
                    (values (format nil "not proved: ~(~A~)~@[ (~A)~]" (car r)
                                    (let ((why (second r))) (and (stringp why) (if (> (length why) 80) (subseq why 0 80) why))))
                            nil)))))))
 
-  (defun auto-pair-check (isa host entry)
+  (defun auto-pair-check (isa host entry &key slots files extra-readers fpr-compat addr-slots)
     "ENTRY (name variant ...) with its variants checked and proved -> (name kept-variants dropped-reasons unsampled-p)"
     (destructuring-bind (name . variants) entry
       (let ((kept nil) (why nil) (unsampled nil))
         (dolist (v variants)
-          (multiple-value-bind (r uns) (auto-pair-variant isa host name v)
+          (multiple-value-bind (r uns)
+              (auto-pair-variant isa host name v :slots slots :files files
+                                 :extra-readers extra-readers :fpr-compat fpr-compat
+                                 :addr-slots addr-slots)
             (when uns (setq unsampled t))
             (if r (push r why) (push v kept))))
         (list name (nreverse kept) (nreverse why) unsampled))))
@@ -139,7 +147,7 @@
         (= (mod (rtti-name-hash (string-downcase (symbol-name (insn-name insn)))) parts) part)))
 
   (defun guest-plans (isa host &key names (part 0) (parts 1) (seeds (guest-seeds isa)) (strategy :cover)
-                                    (limit *auto-pair-limit*))
+                                    (limit *auto-pair-limit*) slots files extra-readers fpr-compat addr-slots)
     "the plans of ISA's instructions on HOST (an isel table), every one of them (or of NAMES), the PART-th of
      PARTS (hashed deterministically by instruction name modulo PARTS), SEEDS GUEST-FRONT's (the fields of a mode
      slot planned at one value each, front.lisp; the guest's, GUEST-SEEDS: seeds.lisp), STRATEGY GUEST-SEARCH's
@@ -160,6 +168,8 @@
                                  (or (null names) (member (insn-name i) names)))
                          collect (insn-name i)))
            (found (guest-search isa host :names todo :why t :seeds seeds :strategy strategy
+                                         :slots slots :files files :extra-readers extra-readers
+                                         :fpr-compat fpr-compat :addr-slots addr-slots
                                          :limit *auto-pair-limit* :budget *auto-pair-budget*
                                          :failed (lambda (name message)
                                                    (list name :refused (auto-pair-reason message)))))
@@ -168,7 +178,10 @@
            (uncovered (loop for e in found when (eq (second e) :uncovered) collect (list (first e) (third e))))
            (planned (loop for e in found unless (eq (second e) :refused)
                             collect (if (eq (second e) :uncovered) (cons (first e) (cdddr e)) e)))
-           (checked (worker-map (lambda (e) (auto-pair-check isa host e)) planned
+           (checked (worker-map (lambda (e) (auto-pair-check isa host e :slots slots :files files
+                                                             :extra-readers extra-readers
+                                                             :fpr-compat fpr-compat :addr-slots addr-slots))
+                                planned
                                 :what (format nil "the ~(~A~) plans' checks" (core::isa-key isa))
                                 :name #'first :limit *auto-pair-limit*
                                 :failed (lambda (e message)
@@ -187,19 +200,22 @@
                 (sort refused #'< :key #'at)))))
 
   (defun auto-pair-plans (what isa host &key (part 0) (parts 1) names (seeds (guest-seeds isa)) (strategy :cover)
-                                            (limit *auto-pair-limit*) (cache-file nil cache-file-p))
+                                            (limit *auto-pair-limit*) (cache-file nil cache-file-p)
+                                            slots files extra-readers fpr-compat addr-slots)
     "GUEST-PLANS of ISA on HOST (of NAMES, or every instruction) with STRATEGY and LIMIT, from the build's
      search cache under WHAT (and the part) when it has them (PAIR-SEARCH): (plans . refusals). Each
      instruction has its own limit, not the pair's"
-    (let* ((what (auto-pair-what what :strategy strategy :limit limit))
+    (let* ((what (auto-pair-what what :strategy strategy :limit limit :addr-slots addr-slots))
            (what (if (= parts 1) what (format nil "~A, part ~D of ~D" what (1+ part) parts)))
            (file (if cache-file-p cache-file (search-cache-file what)))
            (kept (and file (%cache-read file))))
       (if kept
           (search-cache-plans kept)
-          (let ((r (multiple-value-bind (plans refusals) (guest-plans isa host :part part :parts parts :names names
-                                                                              :seeds seeds :strategy strategy
-                                                                              :limit limit)
+          (let ((r (multiple-value-bind (plans refusals)
+                       (guest-plans isa host :part part :parts parts :names names
+                                    :seeds seeds :strategy strategy :limit limit
+                                    :slots slots :files files :extra-readers extra-readers
+                                    :fpr-compat fpr-compat :addr-slots addr-slots)
                      (cons plans refusals))))
             ;; a result the clock stopped depends on the machine: not kept
             (when (and file (notany #'auto-pair-timed-out-p (cdr r)))
@@ -241,7 +257,8 @@
         (dolist (e (sort reasons #'> :key (lambda (e) (length (cdr e)))))
           (format t "  ~D ~A:~{ ~(~A~)~}~%" (length (cdr e)) (car e) (reverse (cdr e)))))))
 
-  (defmacro define-auto-pair (name &key guest host var (parts 1) (strategy :cover) limit)
+  (defmacro define-auto-pair (name &key guest host var (parts 1) (strategy :cover) limit
+                                       slots files extra-readers fpr-compat addr-slots)
     "pair NAME (the build's name, \"a64x86\"): GUEST (an ISA) on HOST (an ISEL-HOST key) with no list, its
      mode fields planned at one value each (GUEST-SEEDS, seeds.lisp), searched with STRATEGY (GUEST-PLANS's:
      :cover, or :best), each instruction stopped by the clock at LIMIT seconds (*AUTO-PAIR-LIMIT* without
@@ -263,7 +280,11 @@
                     (setq ,var (let ((all (loop for k from 0 below ,parts
                                                 collect (auto-pair-plans ,what ',guest (isel-host ,host)
                                                                          :part k :parts ,parts :strategy ,strategy
-                                                                         :limit (or ,limit *auto-pair-limit*)))))
+                                                                         :limit (or ,limit *auto-pair-limit*)
+                                                                         :slots ,slots :files ,files
+                                                                         :extra-readers ,extra-readers
+                                                                         :fpr-compat ,fpr-compat
+                                                                         :addr-slots ,addr-slots))))
                                  (cons (sort-plans-by-insn ',guest (loop for a in all append (car a)))
                                        (sort-plans-by-insn ',guest (loop for a in all append (cdr a)))))))))
          (defun ,refusals () (,plans) (cdr ,var))
@@ -275,7 +296,9 @@
            ,(format nil "print part PART of PARTS of the ~A plans as a file that adds them to ~A" name var)
            (let ((r (if (gethash ',guest core::*isas*)
                         (auto-pair-plans ,what ',guest (isel-host ,host) :part part :parts parts :strategy ,strategy
-                                         :limit (or ,limit *auto-pair-limit*))
+                                         :limit (or ,limit *auto-pair-limit*)
+                                         :slots ,slots :files ,files :extra-readers ,extra-readers
+                                         :fpr-compat ,fpr-compat :addr-slots ,addr-slots)
                         (cons nil nil)))
                  (*print-pretty* nil))
              (format t ";;;; ~(~A~)pl~D.lisp - the ~A plans of this build, part ~D of ~D (cmake/isplans.cmake). GENERATED.~%"

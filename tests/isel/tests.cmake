@@ -622,6 +622,21 @@ xspe_eval_test(isel_rv64i486auto ${XSPE_CORE} ${XSPE_RV64} ${isel_vr_i386}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${CMAKE_CURRENT_LIST_DIR}/rv64i486au.lisp)
 set_tests_properties(isel_rv64i486auto PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_rv64i486auto OPTS --workers ${XSPE_CTIL_WORKERS})
+# PPU -> IA-32 (i686) Cell/PS3 32-bit NPC guest fact + 2x32 LR/CTR limbs (frontwide/autopair):
+# self-checking unit assertions + unmasked verify-plans + sound prove-guest-wide-variant on PPU branch/SPR ops
+i386_files(isel_ppu_i386 i686 ${PROJECT_SOURCE_DIR}/tests/isa/x86/ia32/feat0.lisp)
+add_test(NAME isel_ppci386_addr_slots
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_ppci386_addr_slots.rsp
+        --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_PPC} ${isel_ppu_i386}
+        ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost/p6.lisp
+        ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-ppc.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/ppci386_addr_slots.lisp)
+set_tests_properties(isel_ppci386_addr_slots PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS}
+    PASS_REGULAR_EXPRESSION "ppci386_addr_slots ok")
+xspe_ctil_opts(TESTS isel_ppci386_addr_slots OPTS --workers ${XSPE_CTIL_WORKERS})
 # VR4300 -> IA-32 on a Pentium MMX (p5): each 64-bit value covered whole with the MMX class, proved and priced
 # against the halves' plans (what the pair, with no 64-bit write yet, would gain)
 i386_files(isel_vr_mmx i586 ${PROJECT_SOURCE_DIR}/tests/isa/x86/ia32/featmmx.lisp)

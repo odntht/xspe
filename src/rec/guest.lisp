@@ -61,21 +61,50 @@
   (defun rec-guest-name (prefix suffix)
     (intern (concatenate 'string (symbol-name prefix) "-" suffix) :rec))
 
+  (defun rec-guest-slot-limb (slot state &optional (limb-bits (if (rec-i386-p) 32 64)))
+    "when SLOT names an upper limb (-HI or -L<k>, WIDE-HI-NAME) of a wider slot in STATE,
+     return (values base-sym k limb-width)"
+    (let* ((name (symbol-name slot))
+           (n (length name))
+           (slots (isel::guest-slots state))
+           (hit-for (lambda (base k)
+                      (let ((hit (assoc base slots :key #'symbol-name :test #'string=)))
+                        (when (and hit (> (cdr hit) (* k limb-bits)))
+                          (values (car hit) k (min limb-bits (- (cdr hit) (* k limb-bits)))))))))
+      (cond ((and (> n 3) (string= "-HI" (subseq name (- n 3))))
+             (funcall hit-for (subseq name 0 (- n 3)) 1))
+            (t (let ((at (search "-L" name :from-end t)))
+                 (when (and at (> (- n at) 2) (every #'digit-char-p (subseq name (+ at 2))))
+                   (funcall hit-for (subseq name 0 at) (parse-integer name :start (+ at 2)))))))))
+
   (defun rec-guest-slots (form state)
     "FORM, an emitter gen.lisp made, with its state slots STATE's: each
      (rec-state-off SLOT) the slot's offset, each (rec-state-width SLOT) its
-     bits (isel's GUEST-SLOTS, from DEFREGS and DEFCONTROL)"
+     bits (isel's GUEST-SLOTS, from DEFREGS and DEFCONTROL, or a wide slot's limb)"
     (cond ((atom form) form)
           ;; the recompiler's scratch word: the spill area's last slot (REC-SCRATCH-OFF-FORM)
           ((and (eq (car form) 'rec-state-off) (symbolp (second form))
                 (string= (symbol-name (second form)) "REC-SCRATCH"))
            (rec-scratch-off-form state))
           ((and (eq (car form) 'rec-state-off) (symbolp (second form)))
-           `(slot-offset ,state ,(intern (symbol-name (second form)) (symbol-package state))))
+           (let* ((slot (second form))
+                  (direct (assoc (symbol-name slot) (isel::guest-slots state) :key #'symbol-name :test #'string=)))
+             (if direct
+                 `(slot-offset ,state ,(intern (symbol-name slot) (symbol-package state)))
+                 (let ((limb-bits (if (rec-i386-p) 32 64)))
+                   (multiple-value-bind (base k) (rec-guest-slot-limb slot state limb-bits)
+                     (if base
+                         `(+ (slot-offset ,state ,(intern (symbol-name base) (symbol-package state)))
+                             ,(* k (floor limb-bits 8)))
+                         `(slot-offset ,state ,(intern (symbol-name slot) (symbol-package state)))))))))
           ((and (eq (car form) 'rec-state-width) (symbolp (second form)))
-           (or (cdr (assoc (symbol-name (second form)) (isel::guest-slots state)
-                           :key #'symbol-name :test #'string=))
-               (error "~S has no state slot ~S (DEFREGS, DEFCONTROL)" state (second form))))
+           (let ((slot (second form)))
+             (or (cdr (assoc (symbol-name slot) (isel::guest-slots state)
+                             :key #'symbol-name :test #'string=))
+                 (multiple-value-bind (base k lw) (rec-guest-slot-limb slot state)
+                   (declare (ignore base k))
+                   lw)
+                 (error "~S has no state slot ~S (DEFREGS, DEFCONTROL)" state slot))))
           ;; a register of a file (isel's (:rf FILE n)): its offset, the file's start and N elements in, and bits
           ((and (member (car form) '(rec-file-off rec-file-width)) (symbolp (second form)))
            (let ((f (or (find (symbol-name (second form)) (find-regs state)

@@ -1125,18 +1125,22 @@
     "the clock's stop of each instruction of an auto pair that declares none (autopair.lisp,
      *AUTO-PAIR-LIMIT*)")
 
-  (defun auto-pair-what (what &key (strategy :cover) limit)
-    "WHAT, the name an auto pair's plans are kept under in the search cache, with its search's STRATEGY and
-     clock (LIMIT) where they are not the defaults (:cover, *AUTO-PAIR-DEFAULT-LIMIT*), so that plans searched
-     otherwise are kept apart (AUTO-PAIR-PLANS, RUN-SHARDED-PLANS)"
-    (let* ((what (if (eq strategy :cover) what (format nil "~A (~(~A~))" what strategy))))
-      (if (or (null limit) (eql limit *auto-pair-default-limit*)) what (format nil "~A (~D s)" what limit))))
+  (defun auto-pair-what (what &key (strategy :cover) limit addr-slots)
+    "WHAT, the name an auto pair's plans are kept under in the search cache, with its search's STRATEGY,
+     clock (LIMIT), and ADDR-SLOTS where they are not the defaults (:cover, *AUTO-PAIR-DEFAULT-LIMIT*, nil),
+     so that plans searched otherwise are kept apart (AUTO-PAIR-PLANS, RUN-SHARDED-PLANS)"
+    (let* ((what (if (eq strategy :cover) what (format nil "~A (~(~A~))" what strategy)))
+           (what (if (or (null limit) (eql limit *auto-pair-default-limit*)) what (format nil "~A (~D s)" what limit))))
+      (if addr-slots
+          (format nil "~A (addr:~{ ~A~})" what
+                  (mapcar (lambda (a) (if (symbolp a) (symbol-name a) a)) addr-slots))
+          what)))
 
   (defun run-sharded-plans (specs)
     "Run or load sharded plan searches for SPECS, each a plist:
-       (:key STRING :what STRING :isa SYMBOL :parts N :search FN :var SYMBOL [:auto BOOL :strategy S :limit L])
+       (:key STRING :what STRING :isa SYMBOL :parts N :search FN :var SYMBOL [:auto BOOL :strategy S :limit L :addr-slots A])
      An :auto spec's search is an auto pair's (AUTO-PAIR-PLANS, given the cache file): its cache key names its
-     STRATEGY and LIMIT where they are not the defaults (AUTO-PAIR-WHAT), as AUTO-PAIR-PLANS's does.
+     STRATEGY, LIMIT, and ADDR-SLOTS where they are not the defaults (AUTO-PAIR-WHAT), as AUTO-PAIR-PLANS's does.
      Computes every shard's search-cache file path BEFORE reading (%setting \"search-part\") or
      (%setting \"search-pair\"), so parallel fixture shards and full downstream runs share identical
      %input-digest keys. When search-part is set (matching :key if search-pair is given), runs only
@@ -1147,7 +1151,8 @@
                    for parts = (getf sp :parts 1)
                    for what = (if (getf sp :auto)
                                   (auto-pair-what (getf sp :what) :strategy (getf sp :strategy :cover)
-                                                                  :limit (getf sp :limit))
+                                                                  :limit (getf sp :limit)
+                                                                  :addr-slots (getf sp :addr-slots))
                                   (getf sp :what))
                    for labels = (loop for k from 0 below parts
                                       collect (if (= parts 1) what (format nil "~A, part ~D of ~D" what (1+ k) parts)))
@@ -1311,7 +1316,7 @@
 
   (defun guest-search (isa host &key names (strategy :cover) no-stores slots files extra-readers drop-flags fpr-compat
                                     seeds narrow-scalar (combine 1) limit failed why budget fresh
-                                    (part 0) (parts 1))
+                                    (part 0) (parts 1) addr-slots)
     "for each instruction of ISA (of NAMES, or all), (name variant ...);
      STRATEGY: :best, :cover, :egraph or :synth (SEARCH-VARIANTS). The
      instructions are searched in WORKER-COUNT workers at once (WORKER-MAP).
@@ -1335,8 +1340,8 @@
                                :slots sl :files fl :extra-readers extra-readers
                                :drop-flags drop-flags :fpr-compat fpr-compat :seeds seeds :combine combine))
            ;; a guest's registers wider than the host's: each write as host words (frontwide.lisp)
-           (front (if limb-width (guest-wide-front isa front limb-width limbs stride sl) front))
-           (cover-slots (if limb-width (guest-wide-slots sl limb-width limbs) sl)))
+           (front (if limb-width (guest-wide-front isa front limb-width limbs stride sl :addr-slots addr-slots) front))
+           (cover-slots (if limb-width (guest-wide-slots sl limb-width limbs :addr-slots addr-slots) sl)))
       (when (and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p))
         (ensure-inferred-rules))
       (with-isel-host (host)
@@ -1429,7 +1434,7 @@
                                               (lambda (v)
                                                 (prove-guest-variant isa host (insn-name insn) v
                                                                      :slots sl :files fl :extra-readers extra-readers
-                                                                     :fpr-compat fpr-compat)))
+                                                                     :fpr-compat fpr-compat :addr-slots addr-slots)))
                                              (search-variants insn (lambda (i) (declare (ignore i)) cases)
                                                               (ecase strategy
                                                                 (:cover (cover-strategy (guest-memo isa insn memo-table) cover-slots hw))
@@ -1472,13 +1477,14 @@
                         :limit limit
                         :failed (and failed (lambda (x message) (funcall failed (insn-name (cdr x)) message))))))))))))
 
-  (defun verify-guest-variant (isa host name variant samples &key slots files extra-readers)
+  (defun verify-guest-variant (isa host name variant samples &key slots files extra-readers addr-slots)
     "VERIFY-PLANS of VARIANT of ISA instruction NAME on HOST; a (:trap) plan's value its trap conditions"
     (multiple-value-bind (limb-width limbs stride) (guest-wide-spec isa host)
       (when limb-width
         (return-from verify-guest-variant
           (verify-guest-wide-variant isa host name variant samples limb-width limbs stride
-                                     :slots slots :files files :extra-readers extra-readers))))
+                                     :slots slots :files files :extra-readers extra-readers
+                                     :addr-slots addr-slots))))
     (let ((sl (or slots (guest-slots isa)))
           (fl (if files files (guest-files isa))))
       (destructuring-bind (cost guards writes assume) variant
@@ -1542,7 +1548,7 @@
                              :extra-readers extra-readers :fpr-compat fpr-compat)
                     `(and ,@(mapcar (lambda (a) `(= ,(car a) ,(cdr a))) assume)))))))
 
-  (defun prove-guest-variant (isa host name variant &key slots files extra-readers fpr-compat)
+  (defun prove-guest-variant (isa host name variant &key slots files extra-readers fpr-compat addr-slots)
     "-> (values status pinned-p) proving every write of VARIANT against raw
      guest semantics by SAT (memory model, byte order, :space wrapping,
      128-bit lanes and flags included); a guest's registers wider than the host's, write by host word
@@ -1551,7 +1557,8 @@
       (when limb-width
         (return-from prove-guest-variant
           (prove-guest-wide-variant isa host name variant limb-width limbs stride
-                                    :slots slots :files files :extra-readers extra-readers :fpr-compat fpr-compat))))
+                                    :slots slots :files files :extra-readers extra-readers
+                                    :fpr-compat fpr-compat :addr-slots addr-slots))))
     (let ((sl (or slots (guest-slots isa)))
           (fl (if files files (guest-files isa))))
       (destructuring-bind (cost guards writes assume) variant
@@ -1614,7 +1621,7 @@
                     (remove *guest-trap-place* writes :key #'car :test #'equal)
                     :host host :fields fields :slots slots :assume quiet :isa isa)))
 
-  (defun prove-guest-tilings (isa host tilings &key slots files extra-readers fpr-compat)
+  (defun prove-guest-tilings (isa host tilings &key slots files extra-readers fpr-compat addr-slots)
     "-> (values rows pinned-count) for every variant of TILINGS, the instructions in WORKER-COUNT
      workers at once (WORKER-MAP), each proof alone"
     (funcall (host-entry host :tiles)) ; build host tiles once outside timings
@@ -1628,7 +1635,8 @@
                                                                       (prove-guest-variant isa host name v
                                                                                            :slots slots :files files
                                                                                            :extra-readers extra-readers
-                                                                                           :fpr-compat fpr-compat)
+                                                                                           :fpr-compat fpr-compat
+                                                                                           :addr-slots addr-slots)
                                                                     (when (and pin (eq (car r) :proved)) (incf pinned))
                                                                     r))
                                                          (list (if (= k 1) name (format nil "~(~A~)/~D" name k)) r us)))
@@ -1650,7 +1658,7 @@
       (dotimes (i (length n) s)
         (setq s (mod (+ (* s 31) (char-code (char n i))) 2147483648)))))
 
-  (defun print-guest-tilings (isa host tilings &key (samples 0) slots files extra-readers)
+  (defun print-guest-tilings (isa host tilings &key (samples 0) slots files extra-readers addr-slots)
     "each instruction's plans, with SAMPLES checks of each (VERIFY-GUEST-VARIANT) where SAMPLES is
      not 0: the instructions then in WORKER-COUNT workers at once (WORKER-MAP), their lines in order"
     (let ((*print-pretty* nil))
@@ -1670,7 +1678,7 @@
                      (when (> samples 0)
                        (multiple-value-bind (ok n)
                            (verify-guest-variant isa host (first x) v samples :slots slots :files files
-                                                 :extra-readers extra-readers)
+                                                 :extra-readers extra-readers :addr-slots addr-slots)
                          (format t " verified ~D/~D" ok n)))
                      (terpri))))
                nil))
@@ -1682,10 +1690,10 @@
               (core::isa-key isa) (length tilings) (count-if #'cdr tilings))
       (format t "not native:~{ ~(~A~)~}~%" (mapcar #'first (remove-if #'cdr tilings)))))
 
-  (defun print-guest-proofs (title isa host tilings &key slots files extra-readers fpr-compat)
+  (defun print-guest-proofs (title isa host tilings &key slots files extra-readers fpr-compat addr-slots)
     (multiple-value-bind (rows pinned)
         (prove-guest-tilings isa host tilings :slots slots :files files
-                             :extra-readers extra-readers :fpr-compat fpr-compat)
+                             :extra-readers extra-readers :fpr-compat fpr-compat :addr-slots addr-slots)
       (prove-report title rows)
       (format t "~A: ~D proved only under the variant's register numbers~%" title pinned)))
 

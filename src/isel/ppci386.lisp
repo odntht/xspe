@@ -17,11 +17,11 @@
 ;;;;    covered on its own; where the prover shows the high half is the low
 ;;;;    one's sign, it is a (:gpr-then (+ 32 rt)) write, one SAR of the new
 ;;;;    low half (gen.lisp);
-;;;;  - a state slot of 64 bits (XER, LR, CTR, npc) is read as its low word
-;;;;    (a leaf (:slot s) is 32 bits here); a write of one is native only
-;;;;    where its high word stays what it was (XER's bits are in its low
-;;;;    word), else the instruction runs in the interpreter (not described
-;;;;    yet: a write of a slot's high word);
+;;;;  - state slots of 64 bits: npc is 32-bit on Cell/PS3 (*ppu-addr-slots*,
+;;;;    src/isa/ppc/util.lisp: its high word is 0); LR and CTR split as two
+;;;;    32-bit limbs (:slot s and :slot s-HI, like GPRs); XER's bits used
+;;;;    here are in its low word (xer-hi stays unchanged), else the
+;;;;    instruction runs in the interpreter;
 ;;;;  - memory: the front's accesses, (le-mem n a) and (le-store n a v), at
 ;;;;    the 32-bit offset a (the PS3's flat map); the recompiler adds guest
 ;;;;    memory's host address as the displacement (src/rec/emit.lisp,
@@ -39,8 +39,8 @@
 ;;;; registers as halves (PROVE-PPU-I386), so a wrong identity here is
 ;;;; refuted, not emitted.
 ;;;;
-;;;; Covered: the branches (b, bc with CTR's decrement, bclr, bcctr, the
-;;;; link forms: npc, LR and CTR are 32-bit, below), the record forms (CR0
+;;;; Covered: the branches (b, bc with 64-bit CTR's decrement, bclr, bcctr,
+;;;; the link forms: npc is 32-bit, LR and CTR are 2x32 limbs), the record forms (CR0
 ;;;; from the result and XER[SO]), the carries of 32-bit sums (XER[CA]:
 ;;;; addc, adde, addic, addic., subfc, subfe, subfic, addze, addme, subfze,
 ;;;; subfme) and srawi's, mullw, mulhw and mulhwu (IMUL's and MUL's EDX:
@@ -57,7 +57,8 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(ppu-i386-tilings dump-ppu-i386-tilings print-ppu-i386 prove-ppu-i386 ppu-i386-split))
+  (export '(ppu-i386-tilings dump-ppu-i386-tilings print-ppu-i386 prove-ppu-i386 ppu-i386-split
+            ppu-i386-auto-plans))
 
   (defparameter *ppu-i386-slots*
     (guest-slots 'isa.ppc::ppu :exclude '(fpscr vscr))
@@ -68,12 +69,12 @@
     (or (cdr (find s *ppu-i386-slots* :key #'car :test #'core::same-name-p)) 64))
 
   ;; THE PS3'S CODE ADDRESSES ARE 32 BITS. The PS3's effective addresses (its HLE's: lv2 maps a
-  ;; process's memory below 4 GiB, src/sys/ps3) are 32 bits, so the slots that hold a code address,
-  ;; npc, LR and CTR (a branch's target, bcctr's), have a high word of 0 on this pair: their plans write
-  ;; and read the low word only, and the proofs take the high word as 0. A fact of the PS3 pair, not of
-  ;; the recompiler (the x86-64 pair, ppcx86.lisp, keeps the 64 bits). CTR as a loop count (bc's
-  ;; decrement) is the low word's: a count below 2^32, as the PS3's 32-bit code keeps it.
-  (defparameter *ppu-i386-addr-slots* '("NPC" "LR" "CTR")
+  ;; process's memory below 4 GiB, src/sys/ps3) are 32 bits, so npc (*ppu-addr-slots*,
+  ;; src/isa/ppc/util.lisp) has a high word of 0 on this pair: its plans write and read the low word
+  ;; only, and the proofs verify the guest expression's high word is 0. LR and CTR are 64-bit 2x32
+  ;; limbs like GPRs. A fact of the PS3 pair, not of the recompiler (the x86-64 pair, ppcx86.lisp,
+  ;; keeps the 64 bits).
+  (defparameter *ppu-i386-addr-slots* *ppu-addr-slots*
     "the 64-bit slots whose high word this pair takes as 0 (above)")
 
   (defun ppu-i386-addr-slot-p (s)
@@ -101,28 +102,68 @@
     "does X need a half no plan can give (a 64-bit product's high half, a slot's high word)?"
     (wide-split-none-p x))
 
+  (defun ppu-i386-slot-limbs ()
+    (guest-wide-slot-limbs *ppu-i386-slots* :addr-slots *ppu-i386-addr-slots*))
+
   (defun ppu-i386-split (x)
     "-> the low and high halves (expressions of 32-bit values, not wrapped) of X, a value of the PPU's
      terms (at most 64 bits) whose registers are (:reg f) and slots (:slot s), or nil when X has a form
      this does not split (split.lisp, WIDE-SPLIT)"
     (wide-split x :limb-width 32 :limbs 2 :reg-stride 32
-                  :slots *ppu-i386-slots* :addr-slots *ppu-i386-addr-slots*))
+                  :slots *ppu-i386-slots* :addr-slots *ppu-i386-addr-slots*
+                  :slot-limbs (ppu-i386-slot-limbs)))
 
   (defun ppu-i386-sext-p (insn e)
     "is the high half of E, a value PPU instruction INSN writes, its low half's sign, for every value of
      the registers and fields (proved)?"
     (wide-sext-p e :limb-width 32 :limbs 2
                    :fields (guest-field-widths 'isa.ppc::ppu insn)
-                   :slots *ppu-i386-slots* :isa 'isa.ppc::ppu))
+                   :slots (ppu-i386-proof-slots) :isa 'isa.ppc::ppu))
 
   (defun ppu-i386-writes (insn effects)
     "-> EFFECTS ((target . expr) ..., the front's, in the host's memory model) of PPU instruction INSN as
-     this host's writes, each register a pair of halves (split.lisp, WIDE-SPLIT-WRITES); nil when one
+     this host's writes, each register and wide non-addr slot (LR/CTR) a pair of halves; nil when one
      does not split"
-    (wide-split-writes insn effects :limb-width 32 :limbs 2 :reg-stride 32
-                       :slots *ppu-i386-slots* :addr-slots *ppu-i386-addr-slots*
-                       :fields (guest-field-widths 'isa.ppc::ppu insn)
-                       :isa 'isa.ppc::ppu :allow-sext-then t))
+    (let* ((fields (guest-field-widths 'isa.ppc::ppu insn))
+           (slot-limbs (ppu-i386-slot-limbs))
+           (proof-slots (ppu-i386-proof-slots))
+           (norm (lambda (expr) (ppu-i386-normal expr insn)))
+           (out nil))
+      (dolist (ef effects (nreverse out))
+        (let ((target (car ef)) (v (cdr ef)))
+          (case (car target)
+            (:gpr
+             (let ((ws (wide-gpr-writes insn (second target) v
+                                        :limb-width 32 :limbs 2 :reg-stride 32
+                                        :slot-limbs slot-limbs :slots proof-slots
+                                        :addr-slots *ppu-i386-addr-slots*
+                                        :fields fields :isa 'isa.ppc::ppu
+                                        :normalizer norm :allow-sext-then t)))
+               (unless ws (return nil))
+               (dolist (w ws) (push w out))))
+            (:slot
+             (let* ((s (second target)) (sw (third target))
+                    (parts (ppu-i386-split v)))
+               (cond ((or (<= sw 32) (ppu-i386-addr-slot-p s))
+                      (unless (and parts (not (wide-split-none-p (first parts)))) (return nil))
+                      (push (cons (list :slot s (min sw 32)) (funcall norm `(wrap 32 ,(first parts)))) out))
+                     (t
+                      (unless (and parts (not (wide-split-none-p parts))) (return nil))
+                      (push (cons (list :slot s 32) (funcall norm `(wrap 32 ,(first parts)))) out)
+                      (unless (equal (second parts) (list :slot (ppu-i386-hi-name s)))
+                        (push (cons (list :slot (ppu-i386-hi-name s) 32)
+                                    (funcall norm `(wrap 32 ,(second parts))))
+                              out))))))
+            (:store
+             (let ((ws (wide-split-writes insn (list ef)
+                                          :limb-width 32 :limbs 2 :reg-stride 32
+                                          :slot-limbs slot-limbs :slots proof-slots
+                                          :addr-slots *ppu-i386-addr-slots*
+                                          :fields fields :isa 'isa.ppc::ppu
+                                          :normalizer norm :allow-sext-then t)))
+               (unless ws (return nil))
+               (dolist (w ws) (push w out))))
+            (t (return nil)))))))
 
   (defun ppu-i386-front ()
     "the front for SEARCH-VARIANTS: GUEST-FRONT's items (no FPR or VR file: the FPU and VMX are not this
@@ -267,6 +308,14 @@
                        :what "the ppu -> i386 plan search"
                        :name #'insn-name))))))
 
+  (defun ppu-i386-auto-plans (&optional names)
+    "PPU -> i386 auto-pair plans via autopair.lisp/frontwide.lisp with *PPU-I386-ADDR-SLOTS*
+     (Step 1 transition toward retiring ppci386.lisp)"
+    (guest-plans 'isa.ppc::ppu (isel-host :i386)
+                 :names names :slots *ppu-i386-slots*
+                 :extra-readers *ppu-extra-readers* :fpr-compat t
+                 :addr-slots *ppu-i386-addr-slots*))
+
   (defvar *ppu-i386-tilings* nil
     "the plans, when a build computed them before (<build>/gen/ppci386pl.lisp, cmake/isplans.cmake:
      the kit's emitters do not search again)")
@@ -304,8 +353,30 @@
   (defun ppu-i386-hi-name (s) (wide-hi-name s 1))
 
   (defun ppu-i386-proof-slots ()
-    (append *ppu-i386-slots*
-            (loop for (s . width) in *ppu-i386-slots* when (> width 32) collect (cons (ppu-i386-hi-name s) 32))))
+    (guest-wide-slots *ppu-i386-slots* 32 2 :addr-slots *ppu-i386-addr-slots*))
+
+  (defun ppu-i386-effect-for (target effects)
+    "-> (values expr high-p) from EFFECTS for host target TARGET (handling 32-bit slot halves)"
+    (or (let ((hit (assoc target effects :test #'equal)))
+          (when hit
+            (values (cdr hit) (and (member (car target) '(:gpr :gpr-then)) (consp (second target))))))
+        (case (car target)
+          ((:gpr :gpr-then)
+           (let ((hit (find-if (lambda (x)
+                                 (and (eq (car (car x)) :gpr)
+                                      (equal `(+ 32 ,(second (car x))) (second target))))
+                               effects)))
+             (when hit (values (cdr hit) t))))
+          (:slot
+           (let ((s (second target)))
+             (or (let ((hit (find-if (lambda (x) (and (eq (car (car x)) :slot) (eq (second (car x)) s)))
+                                     effects)))
+                   (when hit (values (cdr hit) nil)))
+                 (loop for (base . bw) in *ppu-i386-slots*
+                       when (and (> bw 32) (not (ppu-i386-addr-slot-p base)) (eq s (ppu-i386-hi-name base)))
+                         do (let ((hit (find-if (lambda (x) (and (eq (car (car x)) :slot) (eq (second (car x)) base)))
+                                                effects)))
+                              (when hit (return (values (cdr hit) t)))))))))))
 
   (defun prove-ppu-i386-variant (name variant)
     "-> (:proved) or the status of the first write of VARIANT (cost guards writes assume) of PPU
@@ -328,12 +399,7 @@
         (if (eq effects :fail)
             (list :unsupported "symexec gives no writes")
             (or (loop for (target . plan) in writes
-                      for e = (cdr (find-if (lambda (x)
-                                               (let ((tg (car x)))
-                                                 (or (equal tg target)
-                                                     (and (eq (car tg) :gpr) (member (car target) '(:gpr :gpr-then))
-                                                          (equal `(+ 32 ,(second tg)) (second target))))))
-                                             effects))
+                      for (e high) = (multiple-value-list (ppu-i386-effect-for target effects))
                       for v = (sublis halves e :test #'equal)
                       for p = (catch 'unprovable (host-plan-expr plan host))
                       for r = (cond
@@ -349,21 +415,31 @@
                                                  (subst `(wrap 32 ,v) (list :reg (second (car (find :gpr effects :key #'caar))))
                                                         x :test #'equal)
                                                  x))
-                                        (high (and (member (car target) '(:gpr :gpr-then)) (consp (second target))))
-                                        (want (if high `(wrap 32 (ash (wrap 64 ,v) -32)) `(wrap 32 ,v))))
-                                   (prove-same want `(wrap 32 ,got) :fields fields :slots slots :assume pin
-                                                                    :isa 'isa.ppc::ppu))))
+                                        (want (if high `(wrap 32 (ash (wrap 64 ,v) -32)) `(wrap 32 ,v)))
+                                        (res (prove-same want `(wrap 32 ,got) :fields fields :slots slots :assume pin
+                                                         :isa 'isa.ppc::ppu)))
+                                   (if (and (eq (car res) :proved)
+                                            (not high)
+                                            (eq (car target) :slot)
+                                            (> (ppu-i386-slot-width (second target)) 32)
+                                            (ppu-i386-addr-slot-p (second target)))
+                                       (prove-same `(wrap 32 (ash (wrap 64 ,v) -32)) 0
+                                                   :fields fields :slots slots :assume pin :isa 'isa.ppc::ppu)
+                                       res))))
                       unless (eq (car r) :proved) return (append r (list target)))
-                ;; a 64-bit slot written: its high word stays
+                ;; a 64-bit slot written without an upper-limb write (XER): its high word stays
                 (loop for (target) in writes
-                      when (and (eq (car target) :slot) (> (third target) 32)
-                                 (not (ppu-i386-addr-slot-p (second target))))
-                        do (let* ((e (cdr (assoc target effects :test #'equal)))
-                                  (s (second target))
-                                  (r (prove-same `(wrap 32 (ash (wrap 64 ,(sublis halves e :test #'equal)) -32))
-                                                 `(wrap 32 (:slot ,(ppu-i386-hi-name s)))
-                                                 :fields fields :slots slots :assume pin :isa 'isa.ppc::ppu)))
-                             (unless (eq (car r) :proved) (return (append r (list target :high))))))
+                      when (eq (car target) :slot)
+                        do (let* ((s (second target))
+                                  (sw (ppu-i386-slot-width s))
+                                  (hi (ppu-i386-hi-name s)))
+                             (when (and (> sw 32) (not (ppu-i386-addr-slot-p s))
+                                        (not (assoc (list :slot hi 32) writes :test #'equal)))
+                               (let* ((e (ppu-i386-effect-for target effects))
+                                      (r (prove-same `(wrap 32 (ash (wrap 64 ,(sublis halves e :test #'equal)) -32))
+                                                     `(wrap 32 (:slot ,hi))
+                                                     :fields fields :slots slots :assume pin :isa 'isa.ppc::ppu)))
+                                 (unless (eq (car r) :proved) (return (append r (list target :high))))))))
                 (list :proved))))))
 
   (defun prove-ppu-i386 (&optional (tilings (ppu-i386-tilings)))

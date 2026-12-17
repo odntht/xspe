@@ -69,6 +69,14 @@
   (defun ppu-xlen ()
     "the GPR width of the build's PowerPC model, with no ISA in scope"
     (model-prop (isa-model 'ppu) :xlen))
+  (defun ppu-addr-width ()
+    "the control-flow address width (PC/NPC) of the build's PowerPC model:
+     32 on PS3 Cell (LV2 maps process effective addresses below 4 GiB),
+     otherwise the model's XLEN"
+    (if (and (eq (isa-model 'ppu) 'cell)
+             (eq (getf (find-model 'core::build nil) :machine) :ps3))
+        32
+        (ppu-xlen)))
   (defvar *ppc-bus* nil "t when a machine's memory map is under the loads, stores and fetches (bus.lisp)"))
 
 ;; v as a register value: its low XLEN bits
@@ -105,10 +113,15 @@
   :kinds ((:trap 1) (:illegal 2) (:privileged 3)))
 
 ;;; control flow (topic 4): the step sets npc to pc + 4, runs the
-;;; instruction, then moves pc to npc when no exception is pending
-;;; control, its addresses the model's width
+;;; instruction, then moves pc to npc when no exception is pending.
+;;; Control-flow effective addresses are 32-bit on Cell/PS3 (:storage 64
+;;; keeps the state slot u64), otherwise the model's width.
 (defmacro def-ppu-control ()
-  `(defcontrol ppu :pc (ppu-pc cpu) :npc (ppu-npc cpu) :addr-width ,(ppu-xlen) :insn-bytes 4 :rel-base :pc))
+  (let ((xlen (ppu-xlen))
+        (aw (ppu-addr-width)))
+    `(defcontrol ppu :pc (ppu-pc cpu) :npc (ppu-npc cpu) :addr-width ,aw
+                 ,@(when (< aw xlen) `(:storage ,xlen))
+                 :insn-bytes 4 :rel-base :pc)))
 (def-ppu-control)
 
 ;;; memory (topic 8): effective addresses of the model's width, in the

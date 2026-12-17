@@ -32,7 +32,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(guest-wide-spec guest-wide-slots guest-wide-uwidth guest-wide-front guest-wide-joined-targets
-            prove-guest-wide-variant verify-guest-wide-variant)))
+            wide-addr-slot-p prove-guest-wide-variant verify-guest-wide-variant)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -48,20 +48,32 @@
           (values l n (let ((c (or (core::rf-count gpr) 32)))
                         (ash 1 (integer-length (1- c)))))))))
 
-  (defun guest-wide-slots (slots limb-width limbs)
-    "SLOTS ((name . width) ...) with each slot wider than LIMB-WIDTH as its LIMBS limbs: the slot itself and
-     one of LIMB-WIDTH bits for each upper limb (WIDE-HI-NAME), the proof's and the cover's leaves"
+  (defun wide-addr-slot-p (s addr-slots)
+    "true when slot S matches any entry in ADDR-SLOTS (symbols or strings)"
+    (and addr-slots
+         (let ((name (symbol-name s)))
+           (some (lambda (a) (string= name (if (symbolp a) (symbol-name a) a))) addr-slots))))
+
+  (defun wide-addr-slot-names (addr-slots)
+    "ADDR-SLOTS normalized to strings (for split.lisp's WIDE-SPLIT and WIDE-REG-VIEW)"
+    (mapcar (lambda (a) (if (symbolp a) (symbol-name a) a)) addr-slots))
+
+  (defun guest-wide-slots (slots limb-width limbs &key addr-slots)
+    "SLOTS ((name . width) ...) with each slot wider than LIMB-WIDTH (except ADDR-SLOTS) as its LIMBS
+     limbs: the slot itself and one of LIMB-WIDTH bits for each upper limb (WIDE-HI-NAME), the proof's and
+     the cover's leaves"
     (append slots
             (loop for (s . w) in slots
-                  when (and (integerp w) (> w limb-width))
+                  when (and (integerp w) (> w limb-width) (not (wide-addr-slot-p s addr-slots)))
                     append (loop for k from 1 below limbs collect (cons (wide-hi-name s k) limb-width)))))
 
-  (defun guest-wide-slot-limbs (slots)
-    "WIDE-SPLIT's :slot-limbs for SLOTS: a slot no wider than a limb is limb 0 alone, a wider one its limb 0
-     and its upper limbs' slots (GUEST-WIDE-SLOTS)"
+  (defun guest-wide-slot-limbs (slots &key addr-slots)
+    "WIDE-SPLIT's :slot-limbs for SLOTS: a slot no wider than a limb or in ADDR-SLOTS is limb 0 alone
+     (upper limbs 0), a wider one its limb 0 and its upper limbs' slots (GUEST-WIDE-SLOTS)"
     (lambda (s l n)
       (let ((w (cdr (assoc s slots))))
-        (if (and (integerp w) (<= w l))
+        (if (or (and (integerp w) (<= w l))
+                (wide-addr-slot-p s addr-slots))
             (cons (list :slot s) (make-list (1- n) :initial-element 0))
             (cons `(wrap ,l (:slot ,s))
                   (loop for k from 1 below n collect (list :slot (wide-hi-name s k))))))))
@@ -89,18 +101,20 @@
                (if (integerp w) (min w limb-width) limb-width)))
             (t (funcall base x)))))
 
-  (defun guest-wide-writes (isa insn effects limb-width limbs stride slots)
+  (defun guest-wide-writes (isa insn effects limb-width limbs stride slots &key addr-slots)
     "EFFECTS ((target . expr) ..., GUEST-EFFECTS's in the host's memory model) of INSN as host-word writes
      (header), or :fail when one does not split"
     (let* ((fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
-           (slot-limbs (guest-wide-slot-limbs slots))
+           (addr-names (wide-addr-slot-names addr-slots))
+           (slot-limbs (guest-wide-slot-limbs slots :addr-slots addr-names))
            (rf-limbs (guest-wide-rf-limbs isa))
-           (proof-slots (guest-wide-slots slots limb-width limbs))
+           (proof-slots (guest-wide-slots slots limb-width limbs :addr-slots addr-names))
            (norm (lambda (x) (wide-normal x insn :limb-width limb-width
                                                  :uwidth (guest-wide-uwidth (wide-uwidth insn limb-width)
                                                                             limb-width slots))))
            (split (lambda (x) (wide-split x :limb-width limb-width :limbs limbs :reg-stride stride
-                                            :slot-limbs slot-limbs :rf-limbs rf-limbs)))
+                                            :slot-limbs slot-limbs :rf-limbs rf-limbs
+                                            :slots slots :addr-slots addr-names)))
            (out nil))
       (dolist (ef effects (nreverse out))
         (let ((target (car ef)) (v (cdr ef)))
@@ -109,22 +123,28 @@
              (let ((ws (wide-gpr-writes insn (second target) v
                                         :limb-width limb-width :limbs limbs :reg-stride stride
                                         :slot-limbs slot-limbs :rf-limbs rf-limbs :slots proof-slots
+                                        :addr-slots addr-names
                                         :fields fields :isa isa :normalizer norm :allow-sext-then t)))
                (unless ws (return :fail))
                (dolist (w ws) (push w out))))
             (:slot
              (let ((s (second target)) (sw (third target)))
-               (if (<= sw limb-width)
-                   (let ((parts (funcall split v)))
-                     (unless (and parts (not (wide-split-none-p (first parts)))) (return :fail))
-                     (push (cons target (funcall norm `(wrap ,sw ,(first parts)))) out))
-                   (let ((parts (funcall split `(wrap ,sw ,v))))
-                     (unless (and parts (not (wide-split-none-p parts))) (return :fail))
-                     (push (cons (list :slot s limb-width) (funcall norm `(wrap ,limb-width ,(first parts)))) out)
-                     (loop for k from 1 below limbs
-                           do (push (cons (list :slot (wide-hi-name s k) limb-width)
-                                          (funcall norm `(wrap ,limb-width ,(nth k parts))))
-                                    out))))))
+               (cond ((<= sw limb-width)
+                      (let ((parts (funcall split v)))
+                        (unless (and parts (not (wide-split-none-p (first parts)))) (return :fail))
+                        (push (cons target (funcall norm `(wrap ,sw ,(first parts)))) out)))
+                     ((wide-addr-slot-p s addr-names)
+                      (let ((parts (funcall split `(wrap ,sw ,v))))
+                        (unless (and parts (not (wide-split-none-p (first parts)))) (return :fail))
+                        (push (cons (list :slot s limb-width) (funcall norm `(wrap ,limb-width ,(first parts)))) out)))
+                     (t
+                      (let ((parts (funcall split `(wrap ,sw ,v))))
+                        (unless (and parts (not (wide-split-none-p parts))) (return :fail))
+                        (push (cons (list :slot s limb-width) (funcall norm `(wrap ,limb-width ,(first parts)))) out)
+                        (loop for k from 1 below limbs
+                              do (push (cons (list :slot (wide-hi-name s k) limb-width)
+                                             (funcall norm `(wrap ,limb-width ,(nth k parts))))
+                                       out)))))))
             (:store
              (unless (and (consp v) (eq (car v) 'le-store) (integerp (second v))
                           (or (<= (second v) limb-width) (= (second v) (* limbs limb-width))))
@@ -160,7 +180,7 @@
                (push (cons target (funcall norm `(wrap ,(fourth target) ,(first parts)))) out)))
             (t (return :fail)))))))
 
-  (defun guest-wide-front (isa front limb-width limbs stride slots)
+  (defun guest-wide-front (isa front limb-width limbs stride slots &key addr-slots)
     "FRONT (GUEST-FRONT's) with each case's writes as host-word writes (GUEST-WIDE-WRITES); a case with a
      write that does not split is left out: *SEARCH-UNCOVERED* names it as (:wider-than-host target), so
      that the instruction's other cases are a partial plan, not a whole one, and *GUEST-EFFECTS-WHY* says
@@ -174,12 +194,13 @@
              (lost nil)
              (*uwidth-memo* (make-hash-table :test 'equal))
              (out (loop for item in items
-                        for writes = (guest-wide-writes isa insn (second item) limb-width limbs stride slots)
+                        for writes = (guest-wide-writes isa insn (second item) limb-width limbs stride slots
+                                                        :addr-slots addr-slots)
                         if (eq writes :fail)
                           do (push (list :wider-than-host
                                          (car (find-if (lambda (e)
                                                          (eq (guest-wide-writes isa insn (list e) limb-width limbs
-                                                                                stride slots)
+                                                                                stride slots :addr-slots addr-slots)
                                                              :fail))
                                                        (second item))))
                                    lost)
@@ -193,7 +214,7 @@
 
   ;; ---- the limbs of a written place, and the place again ------------------------------
 
-  (defun guest-wide-limb-of (target stride slots limbs limb-width)
+  (defun guest-wide-limb-of (target stride slots limbs limb-width &key addr-slots)
     "-> (values place k) for a host-word write TARGET: the guest's place it is limb K of, ((:gpr f) or
      (:slot s width) or (:store)), the guest's own width for a wide slot"
     (case (car target)
@@ -206,7 +227,7 @@
        (let ((s (second target)))
          ;; an upper limb's slot (WIDE-HI-NAME): the wide slot it is a limb of
          (loop for (base . w) in slots
-               when (and (integerp w) (> w limb-width))
+               when (and (integerp w) (> w limb-width) (not (wide-addr-slot-p base addr-slots)))
                  do (loop for k from 1 below limbs
                           when (eq s (wide-hi-name base k))
                             do (return-from guest-wide-limb-of (values (list :slot base w) k))))
@@ -216,14 +237,14 @@
       (:store (values '(:store) (or (second target) 0)))
       (t (values target 0))))
 
-  (defun guest-wide-joined-targets (writes stride slots limbs limb-width)
+  (defun guest-wide-joined-targets (writes stride slots limbs limb-width &key addr-slots)
     "the guest's places WRITES ((target . plan) ..., host-word writes) write, in their order, each once"
     (let ((out nil))
       (dolist (w writes (nreverse out))
-        (let ((p (guest-wide-limb-of (car w) stride slots limbs limb-width)))
+        (let ((p (guest-wide-limb-of (car w) stride slots limbs limb-width :addr-slots addr-slots)))
           (unless (member p out :test #'equal) (push p out))))))
 
-  (defun guest-wide-view (insn stride slots limbs limb-width)
+  (defun guest-wide-view (insn stride slots limbs limb-width &key addr-slots)
     "((host leaf) . its guest value) for each limb of INSN's register fields and of each wide slot: the
      samples' view of a plan, which reads the guest's places whole"
     (append (loop for f in (insn-fields insn)
@@ -233,27 +254,30 @@
             (loop for (s . w) in slots
                   when (and (integerp w) (> w limb-width))
                     append (cons (cons (list :slot s) `(wrap ,limb-width (:slot ,s)))
-                                 (loop for k from 1 below limbs
-                                       collect (cons (list :slot (wide-hi-name s k))
-                                                     `(wrap ,limb-width (ash (:slot ,s) ,(- (* k limb-width))))))))))
+                                 (unless (wide-addr-slot-p s addr-slots)
+                                   (loop for k from 1 below limbs
+                                         collect (cons (list :slot (wide-hi-name s k))
+                                                       `(wrap ,limb-width (ash (:slot ,s) ,(- (* k limb-width)))))))))))
 
   ;; ---- the proof and the samples --------------------------------------------------------
 
-  (defun prove-guest-wide-variant (isa host name variant limb-width limbs stride &key slots files extra-readers fpr-compat)
+  (defun prove-guest-wide-variant (isa host name variant limb-width limbs stride &key slots files extra-readers fpr-compat addr-slots)
     "-> (values status pinned-p): each host-word write of VARIANT (cost guards writes assume) of ISA
      instruction NAME proved equal to its limb of what the instruction writes (symexec, the raw memory
      model), the guest's registers and wide slots as their limbs (WIDE-REG-VIEW), by SAT"
     (let ((sl (or slots (guest-slots isa)))
-          (fl (if files files (guest-files isa))))
+          (fl (if files files (guest-files isa)))
+          (addr-names (wide-addr-slot-names addr-slots)))
       (destructuring-bind (cost guards writes assume) variant
         (declare (ignore cost))
         (let* ((insn (find-insn isa name))
                (fields (guest-field-widths isa insn))
                (*field-widths* fields)
                (*uwidth-leaf* (guest-uwidth-leaf-for isa :slots sl))
-               (proof-slots (guest-wide-slots sl limb-width limbs))
-               (joined (guest-wide-joined-targets writes stride sl limbs limb-width))
-               (view (wide-reg-view insn :limb-width limb-width :limbs limbs :reg-stride stride :slots sl))
+               (proof-slots (guest-wide-slots sl limb-width limbs :addr-slots addr-names))
+               (joined (guest-wide-joined-targets writes stride sl limbs limb-width :addr-slots addr-names))
+               (view (wide-reg-view insn :limb-width limb-width :limbs limbs :reg-stride stride
+                                         :slots sl :addr-slots addr-names))
                (operand (host-entry host :operand))
                (wl (* limb-width limbs)))
           (multiple-value-bind (effects pin)
@@ -269,7 +293,8 @@
                        (quiet (if trap `(and ,pre (= ,trap 0)) pre)))
                   (values
                    (or (loop for (target . plan) in writes
-                             for (place k) = (multiple-value-list (guest-wide-limb-of target stride sl limbs limb-width))
+                             for (place k) = (multiple-value-list (guest-wide-limb-of target stride sl limbs limb-width
+                                                                                      :addr-slots addr-names))
                              for v = (sublis view (cdr (assoc place effects :test #'equal)) :test #'equal)
                              for p = (catch 'unprovable (host-plan-expr plan host))
                              for r = (cond
@@ -301,19 +326,29 @@
                                                     (:slot (min (third place) wl))
                                                     (:call-arg (fourth place))
                                                     (t wl))))
-                                          (prove-same `(wrap ,(min limb-width w) (ash (wrap ,w ,v) ,(- (* k limb-width))))
-                                                      `(wrap ,(min limb-width w) ,got)
-                                                      :fields fields :slots proof-slots :assume quiet :isa isa))))
+                                          (let ((r (prove-same `(wrap ,(min limb-width w) (ash (wrap ,w ,v) ,(- (* k limb-width))))
+                                                               `(wrap ,(min limb-width w) ,got)
+                                                               :fields fields :slots proof-slots :assume quiet :isa isa)))
+                                            (if (and (eq (car r) :proved)
+                                                     (eq (car place) :slot)
+                                                     (= k 0)
+                                                     (> w limb-width)
+                                                     (wide-addr-slot-p (second place) addr-names))
+                                                (prove-same `(wrap ,(- w limb-width) (ash (wrap ,w ,v) ,(- limb-width)))
+                                                            0
+                                                            :fields fields :slots proof-slots :assume quiet :isa isa)
+                                                r))))))
                              unless (eq (car r) :proved) return (append r (list target)))
                        (list :proved))
                    pin))))))))
 
-  (defun guest-wide-exprs (writes host stride slots limbs limb-width view)
+  (defun guest-wide-exprs (writes host stride slots limbs limb-width view &key addr-slots)
     "((place . expression) ...): each guest place WRITES write, its limbs' plans (PLAN-EXPR, with the
      samples' keys) put back together, every leaf read through VIEW (GUEST-WIDE-VIEW)"
     (let ((parts nil))
       (dolist (w writes)
-        (multiple-value-bind (place k) (guest-wide-limb-of (car w) stride slots limbs limb-width)
+        (multiple-value-bind (place k)
+            (guest-wide-limb-of (car w) stride slots limbs limb-width :addr-slots addr-slots)
           (let ((e (host-plan-expr (cdr w) host :uncovered '(throw 'uncovered :none) :traps t))
                 (hit (assoc place parts :test #'equal)))
             (unless hit (setq hit (list place)) (push hit parts))
@@ -338,17 +373,19 @@
                                        (wide-reassemble (cons lo (loop for k from 1 below limbs collect (funcall limb k)))
                                                         limb-width))))))))
 
-  (defun verify-guest-wide-variant (isa host name variant samples limb-width limbs stride &key slots files extra-readers)
+  (defun verify-guest-wide-variant (isa host name variant samples limb-width limbs stride &key slots files extra-readers addr-slots)
     "VERIFY-PLANS of VARIANT of ISA instruction NAME on HOST, its host-word writes put back together as the
      guest's places (GUEST-WIDE-EXPRS)"
     (let ((sl (or slots (guest-slots isa)))
-          (fl (if files files (guest-files isa))))
+          (fl (if files files (guest-files isa)))
+          (addr-names (wide-addr-slot-names addr-slots)))
       (destructuring-bind (cost guards writes assume) variant
         (declare (ignore cost))
         (let* ((insn (find-insn isa name))
                (*pure-fns* (guest-readers isa :extra extra-readers))
                (all (guest-wide-exprs writes host stride sl limbs limb-width
-                                      (guest-wide-view insn stride sl limbs limb-width)))
+                                      (guest-wide-view insn stride sl limbs limb-width :addr-slots addr-names)
+                                      :addr-slots addr-names))
                ;; the trap conditions' plan: where its value is not 0 the interpreter runs the instruction
                (trap (cdr (assoc *guest-trap-place* all :test #'equal)))
                (exprs (remove *guest-trap-place* all :key #'car :test #'equal)))
@@ -361,4 +398,4 @@
                         :exprs exprs
                         :values (guest-branch-values isa insn assume (mapcar #'car exprs)
                                                      :slots sl :files fl :extra-readers extra-readers)
-                        :clobbered (guest-branch-clobbered (mapcar #'car exprs))))))))))
+                        :clobbered (guest-branch-clobbered (mapcar #'car exprs)))))))))
