@@ -101,7 +101,8 @@
                (if (integerp w) (min w limb-width) limb-width)))
             (t (funcall base x)))))
 
-  (defun guest-wide-writes (isa insn effects limb-width limbs stride slots &key addr-slots)
+  (defun guest-wide-writes (isa insn effects limb-width limbs stride slots
+                            &key addr-slots skip-unchanged-slot-hi (allow-wide-stores t))
     "EFFECTS ((target . expr) ..., GUEST-EFFECTS's in the host's memory model) of INSN as host-word writes
      (header), or :fail when one does not split"
     (let* ((fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
@@ -142,12 +143,16 @@
                         (unless (and parts (not (wide-split-none-p parts))) (return :fail))
                         (push (cons (list :slot s limb-width) (funcall norm `(wrap ,limb-width ,(first parts)))) out)
                         (loop for k from 1 below limbs
-                              do (push (cons (list :slot (wide-hi-name s k) limb-width)
-                                             (funcall norm `(wrap ,limb-width ,(nth k parts))))
-                                       out)))))))
+                              for hi = (nth k parts)
+                              unless (and skip-unchanged-slot-hi
+                                          (equal hi (list :slot (wide-hi-name s k))))
+                                do (push (cons (list :slot (wide-hi-name s k) limb-width)
+                                               (funcall norm `(wrap ,limb-width ,hi)))
+                                         out)))))))
             (:store
              (unless (and (consp v) (eq (car v) 'le-store) (integerp (second v))
-                          (or (<= (second v) limb-width) (= (second v) (* limbs limb-width))))
+                          (or (<= (second v) limb-width)
+                              (and allow-wide-stores (= (second v) (* limbs limb-width)))))
                (return :fail))
              (let ((a (funcall split (third v))) (d (funcall split (fourth v))))
                (unless (and a d (not (wide-split-none-p (list (first a) (first d))))) (return :fail))
@@ -329,15 +334,23 @@
                                           (let ((r (prove-same `(wrap ,(min limb-width w) (ash (wrap ,w ,v) ,(- (* k limb-width))))
                                                                `(wrap ,(min limb-width w) ,got)
                                                                :fields fields :slots proof-slots :assume quiet :isa isa)))
-                                            (if (and (eq (car r) :proved)
-                                                     (eq (car place) :slot)
-                                                     (= k 0)
-                                                     (> w limb-width)
-                                                     (wide-addr-slot-p (second place) addr-names))
-                                                (prove-same `(wrap ,(- w limb-width) (ash (wrap ,w ,v) ,(- limb-width)))
-                                                            0
-                                                            :fields fields :slots proof-slots :assume quiet :isa isa)
-                                                r))))))
+                                            (cond ((not (and (eq (car r) :proved) (eq (car place) :slot) (= k 0) (> w limb-width)))
+                                                   r)
+                                                  ((wide-addr-slot-p (second place) addr-names)
+                                                   (prove-same `(wrap ,(- w limb-width) (ash (wrap ,w ,v) ,(- limb-width)))
+                                                               0
+                                                               :fields fields :slots proof-slots :assume quiet :isa isa))
+                                                  (t
+                                                   (or (loop for m from 1 below limbs
+                                                             for hi = (wide-hi-name (second place) m)
+                                                             for mw = (min limb-width (- w (* m limb-width)))
+                                                             when (and (> mw 0)
+                                                                       (not (assoc (list :slot hi limb-width) writes :test #'equal)))
+                                                               do (let ((hr (prove-same `(wrap ,mw (ash (wrap ,w ,v) ,(- (* m limb-width))))
+                                                                                        `(wrap ,mw (:slot ,hi))
+                                                                                        :fields fields :slots proof-slots :assume quiet :isa isa)))
+                                                                    (unless (eq (car hr) :proved) (return hr))))
+                                                       r)))))))
                              unless (eq (car r) :proved) return (append r (list target)))
                        (list :proved))
                    pin))))))))
@@ -398,4 +411,4 @@
                         :exprs exprs
                         :values (guest-branch-values isa insn assume (mapcar #'car exprs)
                                                      :slots sl :files fl :extra-readers extra-readers)
-                        :clobbered (guest-branch-clobbered (mapcar #'car exprs)))))))))
+                        :clobbered (guest-branch-clobbered (mapcar #'car exprs))))))))))
