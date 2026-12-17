@@ -1206,7 +1206,7 @@ for instruction, its time included.
 
 | Part | Where |
 |---|---|
-| the pair: a guest register (32 bits) in a host register's low half, read as `(wrap 32 (:reg f))` (an alias may hold anything above, the state's slot keeps it zero-extended and the map loads and stores its low word: `:gpr-bits 32`); a result zero-extended | `src/isel/mipsx86.lisp` (`r3000a-x86-view`), `src/rec/mipsx86m.lisp` |
+| the pair: the auto pair of the model `r3000a`, `(define-auto-pair "r3000ax86" ...)` in `src/isel/mipsx86.lisp`: a 32-bit guest register in a host register's low half (`:gpr-bits 32`, zero-extended in the state), every instruction searched, sampled and proved against the description | `src/isel/mipsx86.lisp`, `src/rec/mips.lisp` |
 | branches as the VR4300's: the condition into nnpc, the target from the branch's own pc; a delay slot the interpreter runs gets bd 1 and Cause.BT (`bt`) the condition | `mips-branch-info`, `rec-emit-branch`, `rec-emit-one` |
 | a load or store in a delay slot as anywhere else, natively; its interpreter's way gets the state after the branch's step (as a delay slot the interpreter runs) and leaves the block after it, the slot's step having made pc, npc and nnpc | `rec-access-fallback`, `rec-emit-one` |
 | register jumps (JR, JALR) as a jump taken always with its delay slot: the target, the register's low 32 bits as the jump reads them (before its link and a value in flight land), into nnpc; the block's normal end goes on through its cell, whose test of the pc makes it a one-entry cache of the target for each jump | `mips-reg-jump-info`, `rec-emit-branch`, `rec-branch-next` |
@@ -1220,17 +1220,18 @@ for instruction, its time included.
 | the stack (the machine's `XSPE_MACHINE_ABI mips-o32` and `XSPE_MACHINE_STACK_RAM`: RAM's first 2 MiB through KUSEG, KSEG0, KSEG1): a load or store at a static offset from `sp`, aligned, is one host access at that offset from `rbp` (`:stack-host`), a store after a look at its code line (one that holds translated code goes the interpreter's way); the run loop drops the blocks when `sp` leaves the range they were made for, and a block that wrote `sp` otherwise than by an aligned ADDIU tests it before a link (docs/relaxations.md, "The guest stack is always ours") | `mips.lisp` ("The direct guest stack": `rec-stack-after`, `rec-emit-stack-load`, `rec-emit-stack-store`), ps1.lisp's `rec-sp-mode`, `rec-stack-store-check`, `rec-emit-link-guard` |
 | blocks link (above, "A guest through block.lisp's hooks") within the cycles before the next event, less one, each block counted at the most all its instructions may cost (`rec-chain-cost`); the exit tests what a normal end may leave otherwise than a block's start asks: a load in flight (the last instruction a load) and SR.IsC (an interpreted MTC0); the run's cycles are charged block after block, found by their cells, and an interpreted instruction gets its place in the run | `rec-emit-link-guard`, `rec-account`, `rec-run-block` |
 
-**Coverage** (`isel_r3000ax86`, every plan proved by SAT): 23 of 24
-instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU; not
-covered: SRAV. The emitters take the 20 without an overflow trap, and the
-21 that cannot trap (SRAV too) take no code in their forms to r0
-(`mips-r0-noop`, as the VR4300's: NOP is native). Also proved: the 8 branch conditions (J and JAL
-need none) and 5 loads (LB LBU LH LHU LW: the address, the value in
-flight and the address error). Natively, 35 of the 58 instructions of the
-CPU; stores but those through `sp` (above), LWL and LWR, SYSCALL and BREAK,
-the multiplier, COP0 and the GTE call the interpreter. JR and JALR end a
-block with their delay slot (the table above).
+**Coverage** (`isel_r3000ax86`, every plan proved by SAT): the auto pair
+`"r3000ax86"` searches every instruction of `isa.mips::r3000a` (with
+`:trap` conditions tested before native commit and `r0` no-ops taking no
+code); the recompiler takes those plans for the integer/ALU and branch
+instructions (leaving timed multiplier and GTE instructions in
+`timing3k.lisp` to `rec-step` for exact cycle accounting) alongside the
+8 branch conditions (J and JAL need none), JR/JALR register jumps, and
+the 5 bus loads (LB LBU LH LHU LW: the address, the value in flight via
+`:gpr-delayed`, and the address error). Stores other than those through
+`sp` (above), LWL and LWR, SYSCALL and BREAK, timed multiplier/GTE
+instructions, and COP0 call the interpreter. JR and JALR end a block
+with their delay slot (the table above).
 
 **Tests.** `rec_r3000a_ps1` (a PS1 build): random programs of 48
 instructions (the covered ones, loads from RAM and the scratchpad, I_STAT,

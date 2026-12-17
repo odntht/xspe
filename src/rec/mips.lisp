@@ -385,7 +385,8 @@
      REC-MEM-WRITE tests), REC-STORE-VALUE (the value plans, into (:keep 1)) and REC-STORE-HIGH (a 128-bit
      store's high 64 bits, a register of a file the plans do not hold: its offset in the state, 0 none)"
     (let ((defs nil) (bits nil) (addrs nil) (values nil) (highs nil) (isa (rec-mips-isa)))
-      (dolist (row (isel:mips-rec-store-variants (rec-mips-isel-host) isa))
+      (dolist (row (and (isel:mips-rec-host-p (rec-mips-isel-host) isa)
+                        (isel:mips-rec-store-variants (rec-mips-isel-host) isa)))
         (destructuring-bind (name n avs vvs) row
           (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
@@ -649,6 +650,17 @@
           (defun ,(mips-rec-name prefix "WINDOW-NAMES") () ',(reverse names)))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-timing-step-p (isa insn)
+    "does INSN have R3000A multiplier/GTE timing (timing3k.lisp) that PS1's step charges?"
+    (when (eq (isa-model isa) 'isa.mips::r3000a)
+      (let ((w (insn-mask insn))
+            (rh (find-symbol "R3K-READS-HILO" :isa.mips))
+            (mc (find-symbol "R3K-MULDIV-CYCLES" :isa.mips))
+            (wg (find-symbol "R3K-WAITS-GTE" :isa.mips)))
+        (or (and rh (fboundp rh) (/= (funcall rh w) 0))
+            (and mc (fboundp mc) (/= (funcall mc w 0) 0))
+            (and wg (fboundp wg) (/= (funcall wg w) 0))))))
+
   (defun mips-emitter-rows (isa key access)
     "(name variants traps) of each instruction of ISA with a native emitter: the auto pair's variants
      (MIPS-AUTO-NATIVE-VARIANTS, their trap conditions a (:trap) write of their own, so no TRAPS) where the
@@ -658,7 +670,9 @@
     (when (eq access :plans)
       (return-from mips-emitter-rows
         (loop for r in (mips-auto-rows isa key)
-              for vs = (and (not (mips-branch-info (find-insn isa (first r))))
+              for i = (find-insn isa (first r))
+              for vs = (and (not (mips-branch-info i))
+                            (not (mips-timing-step-p isa i))
                             (mips-auto-native-variants r t isa))
               when (and vs (some #'variant-fits-p vs))
                 collect (list (first r) vs nil))))
@@ -668,6 +682,7 @@
         (dolist (r (mips-auto-rows isa key))
           (let* ((i (find-insn isa (first r)))
                  (vs (and (not (isel:mips-load-info i)) (not (isel:mips-store-info i)) (not (mips-branch-info i))
+                          (not (mips-timing-step-p isa i))
                           (mips-auto-native-variants r nil isa))))
             (when (and vs (some #'variant-fits-p vs))
               (push (list (first r) vs nil) auto)))))
@@ -1225,7 +1240,7 @@
                                  ;; the block saves
                                  ,@(when access-p `(((,access-p insn) (,count-access insn) t)))
                                  (t (,native insn nil)))))
-               ,@(when delay
+               ,@(when (and delay (fboundp 'rec-inflight) (fboundp 'rec-load-bits))
                    `((when (and (/= *rec-ld* 0) (= *rec-ld-loc* 1))
                        (incf *rec-stage-uses*))
                      (let* ((ld (rec-inflight insn))
@@ -1364,7 +1379,7 @@
                         (if (and (not (,two-ways insn)) (,native insn t))
                             (progn ,@(funcall land 'prev)
                                    (setq *rec-br-slot* 1 ,slots (+ ,slots 1)) t)
-                            ,(if cpu
+                            ,(if (and cpu access-p)
                                  `(if (,access-p insn)
                                       ;; a load or store with a native way: its slow way is the interpreter's
                                       ;; slot (REC-ACCESS-FALLBACK)
@@ -1387,7 +1402,7 @@
                        ((,native insn t) ,@(funcall land 'prev) t)
                        (t (rec-emit-fallback at i insn (,step-address insn)) nil)))
                ;; the value this instruction put in flight, natively or not: the next lands it
-               ,@(if delay
+               ,@(if (and delay (fboundp 'rec-inflight) (fboundp 'rec-load-bits))
                      `((let* ((ld (rec-inflight insn))
                               (rt (if (/= ld 0) (wrap 8 (- ld 32)) 0)))
                          (cond ((= rt 0) (setq *rec-ld* 0 *rec-ld-loc* 0))
@@ -2023,7 +2038,7 @@
                   (rec-stage-out t0))
                 (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) 0))))
           (setq *rec-dirty* saved)
-          (rec-patch-rel32 done)))
+          (rec-patch-rel32 done))))
   t)
 
 ;;; ---- an instruction's own interpreter entry ---------------------------------------------------------------

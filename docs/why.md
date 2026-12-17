@@ -184,7 +184,7 @@ one measure across pairs):
 | VR4300 to x86-64 | 35 of 39 instructions with one register result | `isel_vr4300x86` |
 | VR4300 to IA-32 | 19 of 28 | `isel_vr4300i386` |
 | R5900 to x86-64 (the auto pair) | all proved instructions | `isel_r5900x86` |
-| R3000A to x86-64 | 23 of 24 | `isel_r3000ax86` |
+| R3000A to x86-64 (the auto pair) | all proved instructions | `isel_r3000ax86` |
 | Allegrex to x86-64 (the auto pair) | 89 of 443 instructions | `isel_allegrexx86` |
 | RSP to x86-64 | 24 of 30 | `isel_rspx86` |
 | Alpha (`ev67`), the 680x0 (`m68020`), SuperH (`sh2`), the PDP-11 (`j11`) to x86-64 | 179 of 179, 41 of 41, 49 of 49, 25 of 25 with one register result or a store | `isel_alpha`, `isel_m68k`, `isel_sh`, `isel_p11` |
