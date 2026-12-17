@@ -317,6 +317,13 @@ endif()
 xspe_lower_test(grvspv ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact} ${CMAKE_CURRENT_LIST_DIR}/grvspvk.lisp
     ${CMAKE_CURRENT_LIST_DIR}/grvspvl.lisp)
+set(grvspv_gfx_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact} ${CMAKE_CURRENT_LIST_DIR}/grvspv_gfx.lisp)
+add_test(NAME isel_grvspv_gfx
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG}
+        -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_grvspv_gfx.rsp -DVAL=${XSPE_SPIRV_VAL} -DSPV_ENV=vulkan1.2
+        "-DINPUT=${grvspv_gfx_in}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvspv_gfx
+        -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
 # 64-bit integer lowering and OpSRem-ban expansion in grvspv: spirv-val and GPU vs grvrun differential
 set(grvspv64_in ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_exact}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_exact}
@@ -849,15 +856,16 @@ endif()
 # found by the ISA's decode inverted (src/isa/usse/enc.lisp), run on the USSE's interpreter against the bodies
 xspe_eval_test(isel_usse ${XSPE_CORE} ${XSPE_USSE} ${XSPE_USSE_COST} ${XSPE_ISEL_CORE} ${XSPE_ISEL_USSE}
     ${CMAKE_CURRENT_LIST_DIR}/usse.lisp)
-# PICA200 programs (the 3DS's shaders) -> SPIR-V (src/isel/picaspv.lisp): the plans, each covering against the
-# PICA semantics on samples
-set(picaspv_lisp ${XSPE_CORE} ${XSPE_PICA} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_PICASPV})
-xspe_eval_test(isel_picaspv ${picaspv_lisp} ${CMAKE_CURRENT_LIST_DIR}/picaspv.lisp)
-# the run-time translator (src/isel/picaspvt.lisp): lowered to C, its modules' hashes (pvtlow.lisp); its
-# modules valid (spirv-val); and on the device against the interpreter (pvtgpu.lisp, the RSX's runner)
+# PICA200 programs (the 3DS's shaders) -> grv -> SPIR-V (src/isel/guest-pica.lisp + src/isel/grvspv.lisp):
+# every lane-mapped op against the PICA semantics
+set(picaspv_lisp ${XSPE_CORE} ${XSPE_PICA} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${grvspv_grv_unsafe}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvspv.lisp ${grvspv_plans_unsafe} ${PROJECT_SOURCE_DIR}/src/isel/guest-pica.lisp)
+xspe_eval_test(isel_picaspv ${picaspv_lisp} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/picaspv.lisp)
+# the run-time translator (src/isel/guest-pica.lisp -> src/isel/grvspv.lisp): lowered to C, its modules' hashes
+# (pvtlow.lisp); its modules valid (spirv-val); and on the device against the interpreter (pvtgpu.lisp, the RSX's runner)
 xspe_lower_test(picaspvt ${picaspv_lisp} ${CMAKE_CURRENT_LIST_DIR}/pvtlow.lisp)
 add_test(NAME isel_picaspvt_val
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_picaspvt_val.rsp -DVAL=${XSPE_SPIRV_VAL}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} ${XSPE_CC_ARG} -DCTIL_OPTS=@${xspe_ctil_optdir}/isel_picaspvt_val.rsp -DVAL=${XSPE_SPIRV_VAL} -DSPV_ENV=vulkan1.2
         "-DINPUT=${picaspv_lisp};${CMAKE_CURRENT_LIST_DIR}/pvtgpu.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pvtval -P ${CMAKE_CURRENT_LIST_DIR}/usseval.cmake)
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)

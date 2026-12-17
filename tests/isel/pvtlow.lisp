@@ -2,10 +2,10 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Programs of our own (the operations of the plans and by hand, the flow
-;;;; control) translated in the test harness and as a vertex shader, and a
-;;;; program refused (DST). Prints each module's word count, why it failed
-;;;; (0: it did not), and an FNV-1a hash of its words; evaluated, (MAIN)
-;;;; prints the same.
+;;;; control) translated via src/isel/guest-pica.lisp + src/isel/grvspv.lisp
+;;;; in the test harness and as a vertex shader, and a program refused (DST).
+;;;; Prints each module's word count, why it failed (0: it did not), and an
+;;;; FNV-1a hash of its words; evaluated, (MAIN) prints the same.
 
 (in-package :isel)
 
@@ -52,22 +52,21 @@
 (defparameter *low-descs* (low-array (low-descs)))
 (declaim (type (simple-array (unsigned-byte 32) (64)) *low-program*)
          (type (simple-array (unsigned-byte 32) (5)) *low-descs*))
-(defvar *low-x* (make-pica-xl))
 (defvar *low-cpu* (isa.pica:make-pica))
-(declaim (type pica-xl *low-x*) (type isa.pica:pica *low-cpu*))
+(declaim (type isa.pica:pica *low-cpu*))
 
 (defun low-report (name n)
   (declare (type u32 n))
-  (let ((h #xCBF29CE484222325) (x *low-x*))
+  (let ((h #xCBF29CE484222325))
     (declare (type (unsigned-byte 64) h))
-    (dotimes (i n) (setq h (wrap 64 (* (logxor h (aref (px-words x) i)) #x100000001B3))))
+    (dotimes (i n) (setq h (wrap 64 (* (logxor h (aref *gs-words* i)) #x100000001B3))))
     (host-write-string name)
     (host-write-string " words ")
     (host-write-dec n)
     (host-write-string " why ")
-    (host-write-dec (px-why x))
+    (host-write-dec *pg-why*)
     (host-write-string " at ")
-    (host-write-dec (px-fail-pc x))
+    (host-write-dec *pg-fail-pc*)
     (host-write-string " hash ")
     (host-write-hex h 16)
     (host-newline)))
@@ -76,6 +75,6 @@
   (let ((cpu *low-cpu*))
     (dotimes (i 64) (setf (aref (isa.pica:pica-code cpu) i) (aref *low-program* i)))
     (dotimes (i 5) (setf (aref (isa.pica:pica-opdesc cpu) i) (aref *low-descs* i)))
-    (low-report "harness" (picaspvt-translate *low-x* cpu 0 1 255))
-    (low-report "vertex" (picaspvt-translate *low-x* cpu 0 0 0))
-    (low-report "refused" (picaspvt-translate *low-x* cpu 50 0 0))))
+    (low-report "harness" (if (= (pica-grv-translate cpu 0 1 255) 1) (grvspv-compile) 0))
+    (low-report "vertex" (if (= (pica-grv-translate cpu 0 0 0) 1) (grvspv-compile-vs) 0))
+    (low-report "refused" (if (= (pica-grv-translate cpu 50 0 0) 1) (grvspv-compile-vs) 0))))

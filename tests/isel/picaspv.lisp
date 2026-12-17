@@ -1,17 +1,12 @@
-;;;; picaspv.lisp - PICA200 programs -> SPIR-V: the plans, and every covering against the PICA's semantics (isel_picaspv).
+;;;; picaspv.lisp - PICA200 programs -> grv -> SPIR-V: every lane-mapped op against PICA semantics (isel_picaspv).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Each covering's SSA plan is evaluated step by step with the SPIR-V
-;;;; semantics (src/isa/spirv, under *PICASPV-FENV*) and compared with the
-;;;; PICA operation's lane body, on special and pseudo-random floats (the
-;;;; samples of tests/isel/ussespv.lisp). A plan of a transcendental function
-;;;; (GLSL Log2, Exp2, InverseSqrt) agrees within Vulkan's allowance, the pair's
-;;;; policy (docs/shade.md): here 2^-20 relative.
+;;;; Each PICA instruction with a PICA-LANE-MAP is assembled into a minimal
+;;;; shader, lowered to a grv graph (src/isel/guest-pica.lisp), verified via
+;;;; GRVRUN against the instruction's PICA lane body across 60 samples, and
+;;;; compiled to a Vertex SPIR-V module via GRVSPV-COMPILE-VS.
 
 (in-package :isel)
-
-;; *SEED* is tile.lisp's (isel, loaded first: a DEFVAR here never set it), so these samples continue its sequence
-;; RND is tile.lisp's
 
 (defparameter *specials*
   (list #x00000000 #x80000000 #x3F800000 #xBF800000 #x7F800000 #xFF800000 #x7FC00000 #x00000001 #x80400000
@@ -29,44 +24,41 @@
            (let ((x (bits-f32 a)) (y (bits-f32 b)))
              (and (< (abs x) 1e30) (<= (abs (- x y)) (* (expt 2.0 -20) (max (abs x) (abs y)))))))))
 
-(defun plan-value (ssa sources values kind)
-  (let ((env nil) (ty (if (eq kind :f32) 'isa.spirv::f32 'isa.spirv::u32)))
-    (labels ((arg (a) (cond ((integerp a) a) ((assoc a env) (cdr (assoc a env)))
-                            (t (nth (position a (mapcar #'car sources)) values)))))
-      (if (eq (car (first ssa)) :leaf)
-          (arg (second (first ssa)))
-          (progn
-            (dolist (step ssa)
-              (destructuring-bind (var op &rest args) step
-                (let* ((cmp (and (stringp op) (or (search "Equal" op) (search "Less" op) (search "Greater" op))))
-                       (logical (and (stringp op) (eql 0 (search "OpLogical" op))))
-                       (sel (equal op "OpSelect"))
-                       (fn (eval `(function ,(if logical
-                                                 (isa.spirv:spv-sem-lambda op 'isa.spirv::bool)
-                                                 (isa.spirv:spv-sem-lambda
-                                                  op (if cmp 'isa.spirv::bool ty)
-                                                  :ops (cond (cmp (list ty ty)) (sel (list 'isa.spirv::bool ty ty))
-                                                             (t (make-list (length args) :initial-element ty)))
-                                                  :fenv *picaspv-fenv*))))))
-                  (push (cons var (apply fn (mapcar #'arg args))) env))))
-            (cdr (first env)))))))
-
-(print-picaspv-plans)
-
-(let ((plans 0) (checked 0) (failed nil))
-  (dolist (p (picaspv-plans))
-    (when (third p)
-      (incf plans)
-      (let* ((insn (find-insn 'isa.pica::pica (first p))) (kind (second p))
-             (inexact (some (lambda (s) (consp (second s))) (fourth p))))
-        (multiple-value-bind (params body) (picaspv-lane-map insn)
+(let ((cpu (isa.pica:make-pica))
+      (frame (make-array +gf-size+ :element-type 'u32 :initial-element 0))
+      (banks (make-array 4096 :element-type 'u32 :initial-element 0))
+      (ops 0) (checked 0) (failed nil))
+  (setf (aref frame +gf-ctl+) #xFF (aref frame (+ +gf-ctl+ 1)) #xFF)
+  (dolist (insn (isa-insn-list 'isa.pica::pica))
+    (multiple-value-bind (params body) (pica-lane-map insn)
+      (when params
+        (incf ops)
+        (isa.pica:pica-reset cpu)
+        (let* ((fnames (mapcar (lambda (f) (symbol-name (first f))) (insn-fields insn)))
+               (args (list :dest 0 :desc 0)))
+          (when (member "ADDR" fnames :test #'string=) (setq args (append args '(:addr 0))))
+          (when (member "SRC1" fnames :test #'string=) (setq args (append args '(:src1 0))))
+          (when (member "SRC2" fnames :test #'string=) (setq args (append args '(:src2 1))))
+          (when (member "SRC3" fnames :test #'string=) (setq args (append args '(:src3 2))))
+          (setf (aref (isa.pica:pica-code cpu) 0) (apply #'isa.pica:pica-assemble (insn-name insn) args)
+                (aref (isa.pica:pica-code cpu) 1) (isa.pica:pica-assemble 'isa.pica::end)
+                (aref (isa.pica:pica-opdesc cpu) 0) (isa.pica:pica-opdesc-word)))
+        (unless (= (pica-grv-translate cpu 0 0 255) 1)
+          (error "~A: pica-grv-translate failed: why ~D at ~D" (insn-name insn) *pg-why* *pg-fail-pc*))
+        (when (= (grvspv-compile-vs) 0)
+          (error "~A: grvspv-compile-vs failed: why ~D kind ~D" (insn-name insn) *grvspv-why* *grvspv-why-kind*))
+        (grv-dead)
+        (let ((inexact (member (symbol-name (insn-name insn)) '("EX2" "LG2" "RCP" "RSQ") :test #'string=)))
           (dotimes (s 60)
             (let* ((vals (loop for i below (length params)
-                               collect (sample (if (< s 14) (mod (+ s (* 5 i)) 14) (+ 14 s)) kind)))
-                   (want (eval `(let ,(mapcar #'list params vals) (declare (ignorable ,@params)) ,body)))
-                   (got (plan-value (fourth p) (fifth p) vals kind)))
-              (incf checked)
-              (unless (close-p (ldb (byte 32 0) want) (ldb (byte 32 0) got) inexact)
-                (pushnew (list (first p) vals want got) failed :key #'first))))))))
-  (format t "coverings: ~D, ~D samples, each against the PICA semantics~@[; differ: ~S~]~%" plans checked failed)
+                               collect (sample (if (< s 14) (mod (+ s (* 5 i)) 14) (+ 14 s)) :f32)))
+                   (want (eval `(let ,(mapcar #'list params vals) (declare (ignorable ,@params)) ,body))))
+              (loop for v in vals for r from 0 do (setf (aref frame (+ +gf-in+ (* r 4 8))) v))
+              (unless (= (grvrun frame banks) 0)
+                (error "~A: grvrun failed: why ~D" (insn-name insn) *grvrun-why*))
+              (let ((got (aref frame +gf-out+)))
+                (incf checked)
+                (unless (close-p (ldb (byte 32 0) want) (ldb (byte 32 0) got) inexact)
+                  (pushnew (list (insn-name insn) vals want got) failed :key #'first)))))))))
+  (format t "ops: ~D, ~D samples, each against the PICA semantics~@[; differ: ~S~]~%" ops checked failed)
   (when failed (error "FAILED")))

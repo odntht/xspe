@@ -1,14 +1,13 @@
 ;;;; pvtgpu.lisp - differential GPU tests: PICA programs through the interpreter and through SPIR-V (isel_picaspvt_gpu).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Programs of our own, each translated by src/isel/picaspvt.lisp in the
-;;;; harness mode (a compute shader on a storage buffer) and run on the
-;;;; interpreter (src/isa/pica, PICA-RUN) for 64 invocations: v0-v15 in
-;;;; slots 0-15, what the interpreter leaves in o0-o15 and r0-r15 in slots
-;;;; 32-63. tests/isel/gpurun.c (rsxgpu.cmake's runner) runs the modules on
-;;;; the device and compares. The same file writes the modules for
-;;;; spirv-val (isel_picaspvt_val, usseval.cmake), whichever of the two
-;;;; directory variables is bound.
+;;;; Programs of our own, each translated via src/isel/guest-pica.lisp +
+;;;; src/isel/grvspv.lisp in harness mode (a compute shader on a storage
+;;;; buffer) and run on the interpreter (src/isa/pica, PICA-RUN) for 64
+;;;; invocations: v0-v15 in slots 0-15, what the interpreter leaves in o0-o15
+;;;; and r0-r15 in slots 32-63. tests/isel/gpurun.c (rsxgpu.cmake's runner)
+;;;; runs the modules on the device and compares. The same file writes the
+;;;; compute and vertex modules for spirv-val (isel_picaspvt_val, usseval.cmake).
 
 (in-package :isel)
 
@@ -17,8 +16,7 @@
 (defun rfloat (lo hi) (+ lo (/ (float (mod (rnd 16) (round (* 64 (- hi lo))))) 64.0)))
 
 (defconstant +n+ 64)
-(defvar *x* (make-pica-xl))
-(when (boundp '*pvt-nan-preserve*) (setf (px-nan-preserve *x*) (symbol-value '*pvt-nan-preserve*)))
+(setq *grv-group-log2* 6)
 (defvar *cpu* (isa.pica:make-pica))
 (defvar *cases* nil)
 (defconstant +inf+ #x7F800000)
@@ -51,31 +49,38 @@
   "translate WORDS from word 0 in the harness, run them on the interpreter for each of INPUTS (64 lists of
    64 words: v0-v15), write the case"
   (load-unit words bools ints)
-  (let ((n (picaspvt-translate *x* *cpu* 0 1 255)))
-    (when (= n 0) (error "~A: not translated: why ~D at ~D (op ~D)" name (px-why *x*) (px-fail-pc *x*) (px-fail-op *x*)))
-    (write-words name "spv" (loop for i below n collect (aref (px-words *x*) i))))
-  (write-words name "u0" (coerce (isa.pica:pica-unif *cpu*) 'list))
-  (write-words name "u1" (append (coerce (isa.pica:pica-ints *cpu*) 'list) (list (isa.pica:pica-bools *cpu*) 0 0 0)))
-  (let ((in nil) (want nil))
-    (dolist (inv inputs)
-      (dotimes (i 64) (setf (aref (isa.pica:pica-input *cpu*) i) (nth i inv)
-                            (aref (isa.pica:pica-temp *cpu*) i) 0 (aref (isa.pica:pica-out *cpu*) i) 0))
-      (dotimes (i 3) (setf (aref (isa.pica:pica-addr *cpu*) i) 0))
-      (setf (isa.pica:pica-cc *cpu*) 0)
-      (isa.pica:pica-run *cpu* 0 100000)
-      (unless (and (= (isa.pica:pica-exc *cpu*) 0) (= (isa.pica:pica-done *cpu*) 1))
-        (error "~A: the interpreter stopped: exc ~D" name (isa.pica:pica-exc *cpu*)))
-      (setq in (append in inv (make-list 192 :initial-element 0))
-            want (append want inv (make-list 64 :initial-element 0)
-                         (loop for i below 64 collect (aref (isa.pica:pica-out *cpu*) i))
-                         (loop for i below 64 collect (aref (isa.pica:pica-temp *cpu*) i)))))
-    (write-words name "in" in)
-    (write-words name "want" want)
-    ;; the first invocations' specials: a module without SignedZeroInfNanPreserve promises nothing there
-    (write-words name "skip" (loop for g below +n+
-                                   append (loop for w below 64
-                                                collect (if (and (< g 8) (>= w 32) (= (px-nan-preserve *x*) 0)) 15 0))))
-    (push (format nil "~A ~D ~8,'0X 1e-4 2e-3" name +n+ #xFFFFFFFF) *cases*)))
+  (when (= (pica-grv-translate *cpu* 0 1 255) 0)
+    (error "~A: pica-grv-translate harness failed: why ~D at ~D" name *pg-why* *pg-fail-pc*))
+  (let ((n (grvspv-compile)))
+    (when (= n 0) (error "~A: grvspv-compile failed: why ~D kind ~D" name *grvspv-why* *grvspv-why-kind*))
+    (write-words name "spv" (loop for i below n collect (aref *gs-words* i))))
+  (when (boundp '*usseval-dir*)
+    (when (= (pica-grv-translate *cpu* 0 0 0) 0)
+      (error "~A: pica-grv-translate vertex failed: why ~D at ~D" name *pg-why* *pg-fail-pc*))
+    (let ((nv (grvspv-compile-vs)))
+      (when (= nv 0) (error "~A: grvspv-compile-vs failed: why ~D kind ~D" name *grvspv-why* *grvspv-why-kind*))
+      (write-words (format nil "~A_vs" name) "spv" (loop for i below nv collect (aref *gs-words* i)))))
+  (let ((u0 (coerce (isa.pica:pica-unif *cpu*) 'list))
+        (u1 (append (coerce (isa.pica:pica-ints *cpu*) 'list) (list (isa.pica:pica-bools *cpu*) 0 0 0))))
+    (write-words name "u0" u0)
+    (write-words name "u1" u1)
+    (let ((in nil) (want nil))
+      (dolist (inv inputs)
+        (dotimes (i 64) (setf (aref (isa.pica:pica-input *cpu*) i) (nth i inv)
+                              (aref (isa.pica:pica-temp *cpu*) i) 0 (aref (isa.pica:pica-out *cpu*) i) 0))
+        (dotimes (i 3) (setf (aref (isa.pica:pica-addr *cpu*) i) 0))
+        (setf (isa.pica:pica-cc *cpu*) 0)
+        (isa.pica:pica-run *cpu* 0 100000)
+        (unless (and (= (isa.pica:pica-exc *cpu*) 0) (= (isa.pica:pica-done *cpu*) 1))
+          (error "~A: the interpreter stopped: exc ~D" name (isa.pica:pica-exc *cpu*)))
+        (setq in (append in inv (make-list 192 :initial-element 0))
+              want (append want inv (make-list 64 :initial-element 0)
+                           (loop for i below 64 collect (aref (isa.pica:pica-out *cpu*) i))
+                           (loop for i below 64 collect (aref (isa.pica:pica-temp *cpu*) i)))))
+      (write-words name "in" (append in u0 u1))
+      (write-words name "want" want)
+      (write-words name "skip" (make-list (* +n+ 64) :initial-element 0))
+      (push (format nil "~A ~D ~8,'0X 1e-4 2e-3" name +n+ #xFFFFFFFF) *cases*))))
 
 (defun float-inputs ()
   (loop for g below +n+

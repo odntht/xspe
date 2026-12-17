@@ -250,6 +250,7 @@
 ;;; ---- the run time's state
 
 (defconstant +gs-bindings+ 16 "storage buffer bindings 0 .. 15")
+(defconstant +gs-io-slots+ 32 "graphics stage input/output slots 0 .. 31")
 (defconstant +gs-consts+ 1024 "constants made in a module at most (a power of two)")
 (defconstant +gs-phis+ 4096 "θ values carried at once (nested loops' together)")
 
@@ -261,19 +262,24 @@
      (defvar *gs-words* (isa.spirv::make-spv-words) "the module written (SPV-FINISH)")))
 (define-grvspv-module)
 (declaim (type (simple-array u32 (65536)) *gs-id*)
-         (type (simple-array u32 (16)) *gs-sb*)
+         (type (simple-array u32 (16)) *gs-sb* *gs-cbank*)
+         (type (simple-array u32 (32)) *gs-in-var* *gs-out-var*)
          (type (simple-array (unsigned-byte 64) (1024)) *gs-ckey*)
          (type (simple-array u32 (1024)) *gs-cid*)
          (type (simple-array u64 (512)) *gs-c64val*)
          (type (simple-array u32 (512)) *gs-c64cid*)
          (type (simple-array u32 (4096)) *gs-phi-at*)
-         (type u32 *grvspv-why* *grvspv-why-kind* *gs-block* *gs-cn* *gs-c64n* *gs-float* *gs-int64*
+         (type u32 *grvspv-why* *grvspv-why-kind* *gs-stage* *gs-block* *gs-cn* *gs-c64n* *gs-float* *gs-int64*
                *gs-ban-srem* *gs-spec-wg* *gs-spec-wg-id* *gs-spec-wg-default* *gs-approx* *gs-phi-n* *gs-main*
                *gs-glsl* *gs-t-void* *gs-t-fn* *gs-t-u32* *gs-t-u64* *gs-t-bool* *gs-t-f32* *gs-t-v2f32*
-               *gs-t-v3u32* *gs-t-pair* *gs-p-sb-u32* *gs-p-uni-u32* *gs-p-in-v3u32* *gs-params* *gs-wgid*
-               *gs-lid* *gs-words-n*))
+               *gs-t-v4f32* *gs-t-v3u32* *gs-t-pair* *gs-p-sb-u32* *gs-p-uni-u32* *gs-p-cb-st*
+               *gs-p-in-v3u32* *gs-p-in-v4f32* *gs-p-in-f32* *gs-p-out-v4f32* *gs-p-out-f32* *gs-params*
+               *gs-wgid* *gs-lid* *gs-words-n*))
 (defvar *gs-id* (make-array 65536 :element-type 'u32 :initial-element 0) "a node's value: its SPIR-V id, 0 none")
 (defvar *gs-sb* (make-array 16 :element-type 'u32 :initial-element 0) "binding B's variable, 0 not made")
+(defvar *gs-cbank* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *gs-in-var* (make-array 32 :element-type 'u32 :initial-element 0))
+(defvar *gs-out-var* (make-array 32 :element-type 'u32 :initial-element 0))
 (defvar *gs-ckey* (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
   "a constant's key: its kind (0 u32, 1 bool, 2 f32) << 32 | its bits")
 (defvar *gs-cid* (make-array 1024 :element-type 'u32 :initial-element 0) "its id, 0 a free slot")
@@ -283,6 +289,7 @@
   "a θ header's OpPhi: its first word in the code section (its next value written after the body)")
 (defparameter *grvspv-why* 0 "0, or why the last graph was refused (header)")
 (defparameter *grvspv-why-kind* 0 "the kind refused (*GRVSPV-WHY* 1 and 2)")
+(defparameter *gs-stage* (gfx-code shade-stage compute) "active shade-stage (compute, vertex, or fragment)")
 (defparameter *gs-block* 0 "the label of the block being written")
 (defparameter *gs-cn* 0)
 (defparameter *gs-c64n* 0)
@@ -304,11 +311,12 @@
 (defparameter *gs-t-bool* 0)
 (defparameter *gs-t-f32* 0)
 (defparameter *gs-t-v2f32* 0 "made at its first use, as the others below")
-(defparameter *gs-t-v3u32* 0)
+(defparameter *gs-t-v4f32* 0) (defparameter *gs-t-v3u32* 0)
 (defparameter *gs-t-pair* 0 "struct { u32, u32 } (OpUMulExtended's)")
 (defparameter *gs-p-sb-u32* 0 "a pointer to a storage buffer's word")
 (defparameter *gs-p-uni-u32* 0 "a pointer to a parameter word")
-(defparameter *gs-p-in-v3u32* 0)
+(defparameter *gs-p-cb-st* 0) (defparameter *gs-p-in-v3u32* 0) (defparameter *gs-p-in-v4f32* 0)
+(defparameter *gs-p-in-f32* 0) (defparameter *gs-p-out-v4f32* 0) (defparameter *gs-p-out-f32* 0)
 (defparameter *gs-params* 0 "the parameters' variable")
 (defparameter *gs-wgid* 0 "WorkgroupId's variable")
 (defparameter *gs-lid* 0 "LocalInvocationId's variable")
@@ -409,11 +417,9 @@
   (declare (type u32 signed a b))
   (when (= *gs-t-pair* 0)
     (setq *gs-t-pair* (isa.spirv:spv-op *gs-m* isa.spirv::OpTypeStruct :new *gs-t-u32* *gs-t-u32*)))
-  (let ((r (if (= signed 1)
-               (isa.spirv:spv-op *gs-m* isa.spirv::OpSMulExtended *gs-t-pair* :new a b)
-               (isa.spirv:spv-op *gs-m* isa.spirv::OpUMulExtended *gs-t-pair* :new a b))))
-    (declare (type u32 r))
-    (isa.spirv:spv-op *gs-m* isa.spirv::OpCompositeExtract *gs-t-u32* :new r 1)))
+      (let ((r (if (= signed 1) (isa.spirv:spv-op *gs-m* isa.spirv::OpSMulExtended *gs-t-pair* :new a b)
+                   (isa.spirv:spv-op *gs-m* isa.spirv::OpUMulExtended *gs-t-pair* :new a b))))
+        (declare (type u32 r)) (isa.spirv:spv-op *gs-m* isa.spirv::OpCompositeExtract *gs-t-u32* :new r 1)))
 
 (defun gs-unpack-half (u)
   "the f32 of U's low 16 bits as a binary16 (UnpackHalf2x16's first component)"
@@ -514,6 +520,72 @@
     (declare (type u32 v))
     (isa.spirv:spv-op *gs-m* isa.spirv::OpCompositeExtract *gs-t-u32* :new
                       (isa.spirv:spv-op *gs-m* isa.spirv::OpLoad (gs-v3u32) :new v) (logand c 3))))
+
+;;; ---- graphics stages: inputs, outputs, constant banks, kill, derivatives, samples
+
+(defun gs-v4f32 ()
+  (when (= *gs-t-v4f32* 0) (setq *gs-t-v4f32* (isa.spirv:spv-op *gs-m* isa.spirv::OpTypeVector :new *gs-t-f32* 4)))
+  *gs-t-v4f32*)
+
+(defun gs-io (x out)
+  "Emit input load (OUT 0) or output store (OUT 1) for component IMM & 3 of slot IMM >> 2."
+  (declare (type u32 x out))
+  (let* ((imm (grv-imm-of x)) (slot (ash imm -2)) (comp (logand imm 3)) (m *gs-m*)
+         (sh (or (and (= out 1) (= *gs-stage* (gfx-code shade-stage vertex))) (and (= out 0) (= *gs-stage* (gfx-code shade-stage fragment))))))
+    (declare (type u32 imm slot comp))
+    (when (or (= *gs-stage* (gfx-code shade-stage compute)) (>= slot +gs-io-slots+)) (return-from gs-io (gs-refuse 2 (aref *grv-kind* x))))
+    (let ((v (if (= out 1) (aref *gs-out-var* slot) (aref *gs-in-var* slot)))) (declare (type u32 v))
+      (when (= v 0)
+        (if (= out 1)
+            (progn (when (= *gs-p-out-v4f32* 0) (setq *gs-p-out-v4f32* (isa.spirv:spv-op m isa.spirv::OpTypePointer :new 'isa.spirv::Output (gs-v4f32))))
+                   (setf v (isa.spirv:spv-op-in m :types isa.spirv::OpVariable *gs-p-out-v4f32* :new 'isa.spirv::Output) (aref *gs-out-var* slot) v))
+            (progn (when (= *gs-p-in-v4f32* 0) (setq *gs-p-in-v4f32* (isa.spirv:spv-op m isa.spirv::OpTypePointer :new 'isa.spirv::Input (gs-v4f32))))
+                   (setf v (isa.spirv:spv-op-in m :types isa.spirv::OpVariable *gs-p-in-v4f32* :new 'isa.spirv::Input) (aref *gs-in-var* slot) v)))
+        (if (and sh (= slot 0))
+            (isa.spirv:spv-op m isa.spirv::OpDecorate v 'isa.spirv::BuiltIn (if (= out 1) (isa.spirv::spv-enum BuiltIn Position) (isa.spirv::spv-enum BuiltIn FragCoord)))
+            (isa.spirv:spv-op m isa.spirv::OpDecorate v 'isa.spirv::Location (if sh (- slot 1) slot))))
+      (if (= out 1)
+          (progn (when (= *gs-p-out-f32* 0) (setq *gs-p-out-f32* (isa.spirv:spv-op m isa.spirv::OpTypePointer :new 'isa.spirv::Output *gs-t-f32*)))
+                 (isa.spirv:spv-op m isa.spirv::OpStore (isa.spirv:spv-op m isa.spirv::OpAccessChain *gs-p-out-f32* :new v (gs-u32 comp)) (gs-bitcast *gs-t-f32* (gs-val (grv-arg-of x 1)))))
+          (progn (when (= *gs-p-in-f32* 0) (setq *gs-p-in-f32* (isa.spirv:spv-op m isa.spirv::OpTypePointer :new 'isa.spirv::Input *gs-t-f32*)))
+                 (setf (aref *gs-id* x) (gs-bitcast *gs-t-u32* (isa.spirv:spv-op m isa.spirv::OpLoad *gs-t-f32* :new (isa.spirv:spv-op m isa.spirv::OpAccessChain *gs-p-in-f32* :new v (gs-u32 comp))))))))) nil)
+
+(defun gs-cbank (x)
+  "Load dword operand 0 from constant bank IMM (DescriptorSet 3, Binding b)."
+  (declare (type u32 x))
+  (let* ((m *gs-m*) (b (grv-imm-of x)) (idx-node (grv-arg-of x 0))) (declare (type u32 b idx-node))
+    (when (>= b +gs-bindings+) (return-from gs-cbank (gs-refuse 3 b)))
+    (when (= (aref *gs-cbank* b) 0)
+      (when (= *gs-p-cb-st* 0)
+        (let* ((v4 (isa.spirv:spv-op m isa.spirv::OpTypeVector :new *gs-t-u32* 4))
+               (ar (isa.spirv:spv-op m isa.spirv::OpTypeArray :new v4 (gs-u32 4096))) (st (isa.spirv:spv-op m isa.spirv::OpTypeStruct :new ar)))
+          (declare (type u32 v4 ar st))
+          (isa.spirv:spv-op m isa.spirv::OpDecorate ar 'isa.spirv::ArrayStride 16) (isa.spirv:spv-op m isa.spirv::OpMemberDecorate st 0 'isa.spirv::Offset 0)
+          (isa.spirv:spv-op m isa.spirv::OpDecorate st 'isa.spirv::Block) (setq *gs-p-cb-st* (isa.spirv:spv-op m isa.spirv::OpTypePointer :new 'isa.spirv::Uniform st))))
+      (when (= *gs-p-uni-u32* 0) (setq *gs-p-uni-u32* (isa.spirv:spv-op m isa.spirv::OpTypePointer :new 'isa.spirv::Uniform *gs-t-u32*)))
+      (let ((v (isa.spirv:spv-op-in m :types isa.spirv::OpVariable *gs-p-cb-st* :new 'isa.spirv::Uniform))) (declare (type u32 v))
+        (isa.spirv:spv-op m isa.spirv::OpDecorate v 'isa.spirv::DescriptorSet 3) (isa.spirv:spv-op m isa.spirv::OpDecorate v 'isa.spirv::Binding b) (setf (aref *gs-cbank* b) v)))
+    (let* ((cp (= (aref *grv-kind* idx-node) (grv-kind "const")))
+           (row (if cp (gs-u32 (logand (ash (grv-imm-of idx-node) -2) 4095)) (isa.spirv:spv-op m isa.spirv::OpShiftRightLogical *gs-t-u32* :new (gs-val idx-node) (gs-u32 2))))
+           (comp (if cp (gs-u32 (logand (grv-imm-of idx-node) 3)) (isa.spirv:spv-op m isa.spirv::OpBitwiseAnd *gs-t-u32* :new (gs-val idx-node) (gs-u32 3)))))
+      (declare (type u32 row comp))
+      (setf (aref *gs-id* x) (isa.spirv:spv-op m isa.spirv::OpLoad *gs-t-u32* :new (isa.spirv:spv-op m isa.spirv::OpAccessChain *gs-p-uni-u32* :new (aref *gs-cbank* b) (gs-u32 0) row comp))))) nil)
+
+(defun gs-kill (x)
+  "Discard fragment invocation when predicate operand 1 holds."
+  (declare (type u32 x))
+  (when (/= *gs-stage* (gfx-code shade-stage fragment)) (return-from gs-kill (gs-refuse 2 (aref *grv-kind* x))))
+  (let* ((m *gs-m*) (lk (isa.spirv::spv-id m)) (lm (isa.spirv::spv-id m))) (declare (type u32 lk lm))
+    (isa.spirv:spv-op m isa.spirv::OpSelectionMerge lm 'isa.spirv::None) (isa.spirv:spv-op m isa.spirv::OpBranchConditional (gs-val (grv-arg-of x 1)) lk lm)
+    (gs-label lk) (isa.spirv:spv-op m isa.spirv::OpKill) (gs-label lm)) nil)
+
+(defun gs-deriv (x dy)
+  "Emit OpDPdx (DY 0) or OpDPdy (1) on float-bits operand 0."
+  (declare (type u32 x dy))
+  (when (/= *gs-stage* (gfx-code shade-stage fragment)) (return-from gs-deriv (gs-refuse 2 (aref *grv-kind* x))))
+  (let ((m *gs-m*) (f (gs-bitcast *gs-t-f32* (gs-val (grv-arg-of x 0))))) (declare (type u32 f))
+    (setq *gs-float* 1)
+    (setf (aref *gs-id* x) (gs-bitcast *gs-t-u32* (if (= dy 0) (isa.spirv:spv-op m isa.spirv::OpDPdx *gs-t-f32* :new f) (isa.spirv:spv-op m isa.spirv::OpDPdy *gs-t-f32* :new f))))) nil)
 
 ;;; ---- blocks
 
@@ -769,9 +841,13 @@
                   (p (isa.spirv:spv-op m isa.spirv::OpIMul *gs-t-u32* :new q a1)))
              (declare (type u32 a0 a1 q p))
              (setf (aref *gs-id* x) (isa.spirv:spv-op m isa.spirv::OpISub *gs-t-u32* :new a0 p))))
-          ((or (= k (grv-kind "input")) (= k (grv-kind "output")) (= k (grv-kind "cbank")) (= k (grv-kind "kill"))
-               (= k (grv-kind "sample")) (= k (grv-kind "ddx")) (= k (grv-kind "ddy"))
-               (= k (grv-kind "image-load")) (= k (grv-kind "image-store")))
+          ((= k (grv-kind "input")) (gs-io x 0))
+          ((= k (grv-kind "output")) (gs-io x 1))
+          ((= k (grv-kind "cbank")) (gs-cbank x))
+          ((= k (grv-kind "kill")) (gs-kill x))
+          ((= k (grv-kind "ddx")) (gs-deriv x 0))
+          ((= k (grv-kind "ddy")) (gs-deriv x 1))
+          ((or (= k (grv-kind "image-load")) (= k (grv-kind "image-store")) (= k (grv-kind "sample")))
            (gs-refuse 2 k))
           ((/= (aref *grv-p-fuse* x) 0) (grvspv-fuse-emit x (aref *grv-p-fuse* x)))
           ((= (grvspv-emit-kind x) 0) (gs-refuse 1 k)))
@@ -797,11 +873,13 @@
     (isa.spirv::sps-clear-module m)
     (dotimes (i 1024) (setf (aref *gs-cid* i) 0 (aref *gs-ckey* i) 0))
     (dotimes (i 512) (setf (aref *gs-c64cid* i) 0 (aref *gs-c64val* i) 0))
-    (dotimes (i +gs-bindings+) (setf (aref *gs-sb* i) 0))
+    (dotimes (i +gs-bindings+) (setf (aref *gs-sb* i) 0 (aref *gs-cbank* i) 0))
+    (dotimes (i +gs-io-slots+) (setf (aref *gs-in-var* i) 0 (aref *gs-out-var* i) 0))
     (dotimes (x *grv-n*) (setf (aref *gs-id* x) 0))
-    (setq *gs-cn* 0 *gs-c64n* 0 *gs-float* 0 *gs-int64* 0 *gs-approx* 0 *gs-phi-n* 0 *gs-t-v2f32* 0 *gs-t-v3u32* 0
-          *gs-t-pair* 0 *gs-t-u64* 0 *gs-p-sb-u32* 0 *gs-p-uni-u32* 0 *gs-p-in-v3u32* 0 *gs-params* 0 *gs-wgid* 0
-          *gs-lid* 0)
+    (setq *gs-cn* 0 *gs-c64n* 0 *gs-float* 0 *gs-int64* 0 *gs-approx* 0 *gs-phi-n* 0 *gs-t-v2f32* 0
+          *gs-t-v4f32* 0 *gs-t-v3u32* 0 *gs-t-pair* 0 *gs-t-u64* 0 *gs-p-sb-u32* 0 *gs-p-uni-u32* 0 *gs-p-cb-st* 0
+          *gs-p-in-v3u32* 0 *gs-p-in-v4f32* 0 *gs-p-in-f32* 0 *gs-p-out-v4f32* 0 *gs-p-out-f32* 0
+          *gs-params* 0 *gs-wgid* 0 *gs-lid* 0)
     (isa.spirv:spv-op m isa.spirv::OpCapability 'isa.spirv::Shader)
     (setq *gs-glsl* (isa.spirv:spv-op m isa.spirv::OpExtInstImport :new "GLSL.std.450"))
     (isa.spirv:spv-op m isa.spirv::OpMemoryModel 'isa.spirv::Logical 'isa.spirv::GLSL450)
@@ -823,22 +901,31 @@
     (isa.spirv:spv-op m isa.spirv::OpReturn)
     (isa.spirv:spv-op m isa.spirv::OpFunctionEnd)
     (let ((at (isa.spirv:spv-open m :entry isa.spirv::OpEntryPoint)))
-      (isa.spirv::spv-put m :entry (isa.spirv::spv-enum ExecutionModel GLCompute))
+      (isa.spirv::spv-put m :entry
+                          (cond ((= *gs-stage* (gfx-code shade-stage vertex)) (isa.spirv::spv-enum ExecutionModel Vertex))
+                                ((= *gs-stage* (gfx-code shade-stage fragment)) (isa.spirv::spv-enum ExecutionModel Fragment))
+                                (t (isa.spirv::spv-enum ExecutionModel GLCompute))))
       (isa.spirv::spv-put m :entry *gs-main*)
       (isa.spirv::spv-put m :entry #x6E69616D)       ; "main"
       (isa.spirv::spv-put m :entry 0)
       (unless (= *gs-wgid* 0) (isa.spirv::spv-put m :entry *gs-wgid*))
       (unless (= *gs-lid* 0) (isa.spirv::spv-put m :entry *gs-lid*))
+      (dotimes (i +gs-io-slots+)
+        (unless (= (aref *gs-in-var* i) 0) (isa.spirv::spv-put m :entry (aref *gs-in-var* i)))
+        (unless (= (aref *gs-out-var* i) 0) (isa.spirv::spv-put m :entry (aref *gs-out-var* i))))
       (isa.spirv:spv-close m :entry at))
-    (if (/= spec-wg 0)
-        (let* ((wg-def (if (= spec-wg-default 0) 1 spec-wg-default))
-               (wg-x (isa.spirv:spv-op m isa.spirv::OpSpecConstant *gs-t-u32* :new wg-def))
-               (one (gs-u32 1))
-               (wg-v (isa.spirv:spv-op m isa.spirv::OpSpecConstantComposite (gs-v3u32) :new wg-x one one)))
-          (declare (type u32 wg-def wg-x one wg-v))
-          (isa.spirv:spv-op m isa.spirv::OpDecorate wg-x 'isa.spirv::SpecId spec-wg-id)
-          (isa.spirv:spv-op m isa.spirv::OpDecorate wg-v 'isa.spirv::BuiltIn 'isa.spirv::WorkgroupSize))
-        (isa.spirv:spv-op m isa.spirv::OpExecutionMode *gs-main* 'isa.spirv::LocalSize (ash 1 *grv-group-log2*) 1 1))
+    (cond ((= *gs-stage* (gfx-code shade-stage fragment))
+           (isa.spirv:spv-op m isa.spirv::OpExecutionMode *gs-main* 'isa.spirv::OriginUpperLeft))
+          ((= *gs-stage* (gfx-code shade-stage vertex)) nil)
+          ((/= spec-wg 0)
+           (let* ((wg-def (if (= spec-wg-default 0) 1 spec-wg-default))
+                  (wg-x (isa.spirv:spv-op m isa.spirv::OpSpecConstant *gs-t-u32* :new wg-def))
+                  (one (gs-u32 1))
+                  (wg-v (isa.spirv:spv-op m isa.spirv::OpSpecConstantComposite (gs-v3u32) :new wg-x one one)))
+             (declare (type u32 wg-def wg-x one wg-v))
+             (isa.spirv:spv-op m isa.spirv::OpDecorate wg-x 'isa.spirv::SpecId spec-wg-id)
+             (isa.spirv:spv-op m isa.spirv::OpDecorate wg-v 'isa.spirv::BuiltIn 'isa.spirv::WorkgroupSize)))
+          (t (isa.spirv:spv-op m isa.spirv::OpExecutionMode *gs-main* 'isa.spirv::LocalSize (ash 1 *grv-group-log2*) 1 1)))
     (when (= *gs-int64* 1)
       (isa.spirv:spv-op m isa.spirv::OpCapability 'isa.spirv::Int64))
     (when (= *gs-float* 1)
@@ -849,20 +936,33 @@
       (isa.spirv:spv-op m isa.spirv::OpExecutionMode *gs-main* 'isa.spirv::SignedZeroInfNanPreserve 32))
     (isa.spirv:spv-finish m *gs-words* #x00010300)))
 
-(defun grvspv-compile (&key (spec-wg *gs-spec-wg*) (spec-wg-id *gs-spec-wg-id*) (spec-wg-default *gs-spec-wg-default*))
-  "the graph (its roots given) as a GLCompute module in *GS-WORDS* -> its words, or 0 (*GRVSPV-WHY*)"
-  (declare (type u32 spec-wg spec-wg-id spec-wg-default))
-  (setq *grvspv-why* 0 *grvspv-why-kind* 0 *gs-words-n* 0)
+(defun grvspv-compile-stage (stage &key (spec-wg *gs-spec-wg*) (spec-wg-id *gs-spec-wg-id*) (spec-wg-default *gs-spec-wg-default*))
+  "the graph (its roots given) as a SPIR-V module of STAGE (compute, vertex, fragment) in *GS-WORDS* -> its words, or 0 (*GRVSPV-WHY*)"
+  (declare (type u32 stage spec-wg spec-wg-id spec-wg-default))
+  (setq *grvspv-why* 0 *grvspv-why-kind* 0 *gs-words-n* 0 *gs-stage* stage)
   (grv-expand-graph *grvspv-expanded* +grvspv-expand-slot+)
-  (when (/= *grv-full* 0) (gs-refuse 4 0) (return-from grvspv-compile 0))
+  (when (/= *grv-full* 0) (gs-refuse 4 0) (return-from grvspv-compile-stage 0))
   (grv-dead)
-  (when (= (grv-p-outs 1 0 1) 1) (gs-refuse 4 0) (return-from grvspv-compile 0))
+  (when (= (grv-p-outs 1 1 1) 1) (gs-refuse 4 0) (return-from grvspv-compile-stage 0))
   (grv-p-fuse grvspv-fuse-match grvspv-fuse-inner)
   (gs-begin)
   (gs-region 0)
-  (when (/= *grvspv-why* 0) (return-from grvspv-compile 0))
+  (when (/= *grvspv-why* 0) (return-from grvspv-compile-stage 0))
   (let ((n (gs-finish spec-wg spec-wg-id spec-wg-default)))
     (declare (type u32 n))
     (when (= n 0) (gs-refuse 4 0))
     (setq *gs-words-n* n)
     n))
+
+(defun grvspv-compile (&key (spec-wg *gs-spec-wg*) (spec-wg-id *gs-spec-wg-id*) (spec-wg-default *gs-spec-wg-default*))
+  "the graph (its roots given) as a GLCompute module in *GS-WORDS* -> its words, or 0 (*GRVSPV-WHY*)"
+  (declare (type u32 spec-wg spec-wg-id spec-wg-default))
+  (grvspv-compile-stage (gfx-code shade-stage compute) :spec-wg spec-wg :spec-wg-id spec-wg-id :spec-wg-default spec-wg-default))
+(defun grvspv-compile-vs () "the active grv vertex graph as a SPIR-V Vertex module in *GS-WORDS* -> words, or 0."
+  (grvspv-compile-stage (gfx-code shade-stage vertex)))
+(defun grvspv-compile-ps () "the active grv fragment graph as a SPIR-V Fragment module in *GS-WORDS* -> words, or 0."
+  (grvspv-compile-stage (gfx-code shade-stage fragment)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(grvspv-compile-stage grvspv-compile grvspv-compile-vs grvspv-compile-ps
+            *gs-words* *gs-words-n* *grvspv-why* *grvspv-why-kind*)))
