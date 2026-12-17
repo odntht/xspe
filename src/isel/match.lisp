@@ -620,19 +620,6 @@
     "forms (f n ...) whose value is an N-bit unsigned value; a pair's
      front-end adds its host's memory reads")
 
-  (defparameter *memo-limit* 131072
-    "the most answers a search's memo of one function of forms (UWIDTH's, STATIC-P's, SIMP's) keeps: the
-     cover makes forms of its own all the time (a tile's operands bound, a value put in), so a memo that
-     kept every one until the search ends would keep them all (the cons container of a VU upper with a
-     broadcast was full). A memo at the limit starts again empty: it keeps the answers of the forms in
-     use now, and an answer it lost is found again the same")
-
-  (defun memo-keep (table key value)
-    "VALUE kept in TABLE for KEY (a memo of *MEMO-LIMIT* answers at most) -> VALUE"
-    (when (>= (hash-table-count table) *memo-limit*)
-      (clrhash table))
-    (setf (gethash key table) value))
-
   (defvar *uwidth-memo* nil
     "UWIDTH's answers for the forms of the instruction being searched (an EQ hash table, or nil: none
      kept), each with the *UWIDTH-LEAF*, *FIELD-WIDTHS* and *SIZED-FORMS* it was found under")
@@ -975,6 +962,8 @@
                 (fourth e)
                 (let ((f (make)))
                   (push (list w params outer f) (car *simp-lane-leaves*))
+                  (when (> (length (car *simp-lane-leaves*)) 64)
+                    (setf (car *simp-lane-leaves*) (subseq (car *simp-lane-leaves*) 0 64)))
                   f))))))
 
   (defun keep-same (x new)
@@ -1042,7 +1031,7 @@
                   (reordered-args (mapcar (lambda (p) (nth (position p params) args)) ordered))
                   (outer-leaf *uwidth-leaf*)
                   (*uwidth-leaf* (simp-lane-leaf w canon-params outer-leaf))
-                  (body (simp (list 'wrap w (sublis rename (third (third x)))))))
+                  (body (simp (list 'wrap w (dag-sublis rename (third (third x)))))))
              (list* 'vmap w (list 'lambda canon-params body) reordered-args)))
           (t (let ((x (keep-same x (if (symbolp (car x)) (cons (car x) (mapcar #'simp (cdr x))) (mapcar #'simp x)))))
                (cond ;; constant-index lane access in bit-shift / dpb form so vector

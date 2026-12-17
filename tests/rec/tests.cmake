@@ -122,12 +122,13 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     if(XSPE_REC_BYTES)
         xspe_x86_bytes(rec_bytes_lisp ${rec_vu1_x86_lisp})
         add_test(NAME rec_bytes_vu1
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_bytes_vu1.rsp ${xspe_test_caches} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
                 "-DINPUT=${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp"
                 -DNAME=rec_bytes_vu1 "-DONLY=^bytes " -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_bytes_vu1.out ${xspe_golden_args}
                 -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
         set_tests_properties(rec_bytes_vu1 PROPERTIES LABELS golden ${xspe_rec_props})
+        xspe_ctil_opts(TESTS rec_bytes_vu1 OPTS --workers ${xspe_rec_workers})
         # the spill's choice and the exact 0-1 placement on every variant of those plans (src/rec/spillsat.lisp)
         set(rec_spillsat_vu1_lisp ${XSPE_CORE} ${XSPE_MIPS} ${XSPE_VU} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
             ${XSPE_ISEL_VUX86} ${PROJECT_SOURCE_DIR}/src/isel/recplans.lisp)

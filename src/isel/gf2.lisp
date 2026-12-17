@@ -378,9 +378,9 @@
                   (if x
                       (let ((key (list* x c0 (coerce cols 'list))))
                         (list x fn cols c0 (or (gethash key *gf2-map-fits*)
-                                               (setf (gethash key *gf2-map-fits*) (make-hash-table :test 'eq)))))
+                                               (memo-keep *gf2-map-fits* key (make-hash-table :test 'eq)))))
                       :none)))
-        (setf (gethash expr *gf2-spec-memo*) e))
+        (memo-keep *gf2-spec-memo* expr e))
       (and (consp e) e)))
 
   (defun gf2-spec (expr &key (width 128))

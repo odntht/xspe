@@ -192,7 +192,7 @@
      fraction (or a choice of such); nil when not known"
     (if (and (consp x) (null *fexact-bindings*))
         (values-list (multiple-value-bind (hit found) (gethash x *double-facts-memo*)
-                       (if found hit (setf (gethash x *double-facts-memo*) (multiple-value-list (double-facts-1 x))))))
+                       (if found hit (memo-keep *double-facts-memo* x (multiple-value-list (double-facts-1 x))))))
         (double-facts-1 x)))
 
   (defun double-facts-1 (x)
