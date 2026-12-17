@@ -1458,8 +1458,8 @@ the upper's and the lower's own function, each through an entry of its
 own, decoded when the block was made. What a block removes is the
 interpreter's work around them: the fetch, the decode cache's lookup, the
 dispatch, and most of the pipeline's timing. An upper isel has plans for
-(`src/isel/vux86.lisp`'s `*vu-x86-rec-names*`: MUL, MULQ, MULI, MULA, the
-ones `isel_vux86` checks and proves) is its plan's x86-64 code instead,
+(`src/isel/vux86.lisp`'s auto pair, `define-auto-pair "vux86"`, the ones
+`isel_vux86` checks and proves) is its plan's x86-64 code instead,
 where the plan's guards hold for its word (no vf0 operand: its lanes are
 constants the plans leave out), from the same description.
 

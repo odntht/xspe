@@ -343,9 +343,9 @@ one front-end per pair:
   checked and proved as any other, and the proofs leave the dropped one
   out (`contract-dropped-p`);
 * `front.lisp`: the generic front of a DEFINSN guest on a host table, from
-  its declarations alone ("The generic front", below); the PowerPC, the SPU
-  and A64 on x86-64 are its clients (`ppcx86.lisp`, `spux86.lisp`,
-  `a64x86.lisp`);
+  its declarations alone ("The generic front", below); the PowerPC, the SPU,
+  the PS2 vector units and A64 on x86-64 are its clients (`ppcx86.lisp`, `spux86.lisp`,
+  `vux86.lisp`, `a64x86.lisp`);
 * `pair.lisp`: what a pair is when it declares nothing: a DEFINSN guest on
   a host table (`insn-pair-tilings`, `verify-insn-pair`,
   `prove-insn-pair`: each instruction with one result covered with the

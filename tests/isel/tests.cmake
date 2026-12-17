@@ -1528,9 +1528,8 @@ xspe_eval_test(isel_hostisa_vkpath ${XSPE_CORE} ${XSPE_VK} ${PROJECT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${XSPE_ISEL_HOSTISA}
     ${PROJECT_SOURCE_DIR}/src/hostisa/cpu.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/platform/unix.lisp
     ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/vk.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/vkpath.lisp)
-# The PS2 vector units' FMAC instructions on x86-64 (src/isel/vux86.lisp): the plans of the hottest
-# families, with MAC and status, on samples and their proofs; searched in XSPE_CTIL_WORKERS workers, a
-# few minutes an instruction
+# The PS2 vector units' upper instructions on x86-64 (src/isel/vux86.lisp): the auto pair, every
+# instruction searched, sampled and proved in XSPE_CTIL_WORKERS workers
 xspe_eval_test(isel_vux86 ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_VUX86} ${CMAKE_CURRENT_LIST_DIR}/vux86.lisp)
 set_tests_properties(isel_vux86 PROPERTIES TIMEOUT 3600
