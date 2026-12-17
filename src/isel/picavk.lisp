@@ -250,10 +250,6 @@
 
 ;;; ---- modules ------------------------------------------------------------------------------------
 
-(defun pv-module-at (i)
-  (declare (type u32 i))
-  (pair-module-at *pv-cache* i))
-
 (define-pair-module pv-module *pv-cache* present-env-module g (logior (present-env-key g) 2) "picavk")
 
 ;;; ---- textures -----------------------------------------------------------------------------------
@@ -339,10 +335,6 @@
     (host-vkp-image-use image 1)
     ok))
 
-(defun pv-forget-views (p image)
-  (declare (type present p) (type u32 image))
-  (pair-forget-views *pv-cache* p image))
-
 (defun pv-view (p image levels cube)
   "an RGBA view of IMAGE's LEVELS levels (CUBE 1: its six layers as a cube), from the cache or made -> its handle,
    0 on failure"
@@ -388,11 +380,6 @@
               (return-from pv-texture-image 0))
             image)))))
 
-(defun pv-sampler (p g u)
-  "the VkSampler of sampler U, from the cache or made"
-  (declare (type present p) (type gfx g) (type u8 u))
-  (pair-sampler *pv-cache* p g u))
-
 (defun pv-target-at (p address)
   "the colour target at ADDRESS -> its image, 0 for none"
   (declare (type present p) (type u32 address))
@@ -425,17 +412,12 @@
                           (pv-view p image (pv-levels (gfx-ref g texture u width) (gfx-ref g texture u height)
                                                       (gfx-ref g texture u levels))
                                    (if (and (= u 0) (= (gfx-ref g texture u kind) (gfx-code texture-kind cube))) 1 0))))))))
-    (setf (aref (pc-samplers *pv-cache*) u) (pv-sampler p g u)))
+    (setf (aref (pc-samplers *pv-cache*) u) (pair-sampler *pv-cache* p g u)))
   (let ((m 0))
     (declare (type u32 m))
     (dotimes (u 3)
       (unless (or (= (aref (pc-views *pv-cache*) u) 0) (= (aref (pc-samplers *pv-cache*) u) 0)) (setq m (logior m (ash 1 u)))))
     m))
-
-(defun pv-bind-textures (p mask)
-  "set 0's descriptors for the draw (after the pipeline) -> 1, or 0 when none could be made"
-  (declare (type present p) (type u32 mask))
-  (pair-bind-textures *pv-cache* p mask))
 
 ;;; ---- the draw's data ----------------------------------------------------------------------------
 
@@ -455,19 +437,16 @@
 (defun pv-vertex-input (pg)
   "the batch's layout (the header) into PG"
   (declare (type gfx pg))
-  (dotimes (i 16)
-    (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-binding i stride) 0
-          (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex) (gfx-ref pg vertex-binding i divisor) 1))
+  (present-reset-vertex-input pg (* 4 isa.pica:+pica-vertex-words+) 1)
   (dotimes (loc 7)
     (setf (gfx-ref pg vertex-attribute loc enable) 1 (gfx-ref pg vertex-attribute loc binding) 0
-          (gfx-ref pg vertex-attribute loc format) (case loc
-                                                     (3 (vk-value VK_FORMAT_R32G32_SFLOAT))
-                                                     (5 (vk-value VK_FORMAT_R32G32B32_SFLOAT))
-                                                     (6 (vk-value VK_FORMAT_R32_SFLOAT))
-                                                     (otherwise (vk-value VK_FORMAT_R32G32B32A32_SFLOAT)))
+          (gfx-ref pg vertex-attribute loc format)
+          (case loc
+            (3 (vk-value VK_FORMAT_R32G32_SFLOAT))
+            (5 (vk-value VK_FORMAT_R32G32B32_SFLOAT))
+            (6 (vk-value VK_FORMAT_R32_SFLOAT))
+            (otherwise (vk-value VK_FORMAT_R32G32B32A32_SFLOAT)))
           (gfx-ref pg vertex-attribute loc offset) (case loc (0 0) (1 32) (2 48) (3 88) (4 16) (5 72) (otherwise 64))))
-  (setf (gfx-ref pg vertex-binding 0 stride) (* 4 isa.pica:+pica-vertex-words+)
-        (gfx-ref pg vertex-binding count) 1)
   nil)
 
 ;;; ---- the draw -----------------------------------------------------------------------------------
@@ -529,61 +508,22 @@
         (when (= vertices #xFFFFFFFF) (return-from present-pica-draw (pv-skip p 3)))
         (when (= (present-pass p gfx) 0) (return-from present-pica-draw (pv-skip p 4)))
         (when (and (/= clear-depth 0) (/= (pr-pass-depth p) 0))
-          (let ((aspects (logior (if (= clear-depth 1) 2 0) (if (= dn 3) 4 0))))
-            (declare (type u32 aspects))
-            (gfx-clear pg aspects 0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (ldb (byte 32 0) fill))))
-                       (ldb (byte 8 32) fill) 0 0 w h)
-            (let ((gfx pg)) (vk-emit-clear a (pr-cb p) gfx))
-            (vka-reset a)))
+          (present-emit-clear p (logior (if (= clear-depth 1) 2 0) (if (= dn 3) 4 0))
+                              0 0.0 0.0 0.0 0.0 (min 1.0 (max 0.0 (bits-f32 (ldb (byte 32 0) fill))))
+                              (ldb (byte 8 32) fill) 0 0 w h))
         ;; the pipeline's state: the derived state, with the host's formats, the modules, one sample
-        (present-copy-gfx pg gfx)
+        (present-draw-state p pg gfx (pair-module-at *pv-cache* (- *pv-vs* 1)) (pair-module-at *pv-cache* (- fs 1)))
         (pv-vertex-input pg)
-        (setf (gfx-ref pg color-target 0 format) (present-surface-vk-format +pv-target-code+))
-        (when (= (aref (pr-pass-color p) 0) 0) (setf (gfx-ref pg color-target 0 format) 0))
-        (setf (gfx-ref pg program (gfx-code shade-stage vertex) identity) (pv-module-at (- *pv-vs* 1))
-              (gfx-ref pg program (gfx-code shade-stage fragment) identity) (pv-module-at (- fs 1))
-              (gfx-ref pg viewport count) 1 (gfx-ref pg scissor count) 1 (gfx-ref pg multisample samples) 1
-              (gfx-ref pg primitive restart) 0
-              (gfx-ref pg depth-target format) (present-surface-vk-format (gfx-ref gfx depth-target format))
-              (gfx-ref pg depth-target stencil-format) (present-surface-vk-format (gfx-ref gfx depth-target stencil-format))
-              (gfx-ref pg raster depth-negative-one) 0)
-        (when (= (pr-pass-depth p) 0)
-          (setf (gfx-ref pg depth-target format) 0 (gfx-ref pg depth test) 0 (gfx-ref pg depth write) 0
-                (gfx-ref pg depth-target stencil-format) 0))
-        (when (= (gfx-ref pg depth-target stencil-format) 0) (setf (gfx-ref pg stencil test) 0))
         ;; a logic op of COPY is no logic op (the feature logicOp is not required)
         (when (= (gfx-ref pg logic-op op) (gfx-code logic-op copy)) (setf (gfx-ref pg logic-op enable) 0))
-        (let ((pipeline (present-pipeline p pg)))
-          (when (= pipeline 0) (return-from present-pica-draw (pv-skip p 5)))
-          (unless (= pipeline (pr-pipeline p))
-            (vk-emit-bind-pipeline a (pr-cb p) pipeline)
-            (setf (pr-pipeline p) pipeline)))
-        (when (= (pv-bind-textures p textures) 0) (return-from present-pica-draw (pv-skip p 8)))
-        (let* ((cb (pr-cb p)) (vy (gfx-ref gfx viewport 0 y)) (vh (gfx-ref gfx viewport 0 height))
-               (near (gfx-ref gfx viewport 0 min-depth)) (far (gfx-ref gfx viewport 0 max-depth))
-               (sy (gfx-ref gfx scissor 0 y)) (sh (gfx-ref gfx scissor 0 height))
-               (top (if (> (+ sy sh) h) 0 (- h (+ sy sh)))))
-          (declare (type u32 sy sh top))
-          ;; y counted from the top
-          (vk-emit-viewport a cb 0 (gfx-ref gfx viewport 0 x) (- (float h 1.0) (+ vy vh)) (gfx-ref gfx viewport 0 width) vh
-                            (min 1.0 (max 0.0 near)) (min 1.0 (max 0.0 far)))
-          (let ((x (min (gfx-ref gfx scissor 0 x) (pr-pass-width p))) (y (min top (pr-pass-height p))))
-            (vk-emit-scissor a cb 0 x y (min (gfx-ref gfx scissor 0 width) (- (pr-pass-width p) x))
-                             (min sh (- (pr-pass-height p) y))))
-          (vk-emit-depth a cb (gfx-ref pg depth test) (gfx-ref pg depth write) (gfx-ref gfx depth compare))
-          (vk-emit-raster a cb (gfx-ref gfx raster cull-mode) (gfx-ref gfx raster front-face))
-          (vk-emit-stencil-reference a cb 1 (gfx-ref gfx stencil-face 0 reference))
-          (vk-emit-stencil-reference a cb 2 (gfx-ref gfx stencil-face 1 reference))
-          (vk-emit-blend-constants a cb (gfx-ref gfx blend-constant r) (gfx-ref gfx blend-constant g)
-                                   (gfx-ref gfx blend-constant b) (gfx-ref gfx blend-constant a))
-          (vk-emit-vertex-buffer a cb 0 (present-upload-buffer-of p vertices) (present-upload-local p vertices))
-          (vk-emit-draw a cb (isa.pica:pb-count b) 1 0 0))
-        (vka-reset a)
+        (when (= (present-use-pipeline p a (pr-cb p) pg) 0) (return-from present-pica-draw (pv-skip p 5)))
+        (when (= (pair-bind-textures *pv-cache* p textures) 0) (return-from present-pica-draw (pv-skip p 8)))
+        (present-draw-batch p gfx (present-upload-buffer-of p vertices) (present-upload-local p vertices)
+                            (isa.pica:pb-count b) 1 1)
         (unless (or (= cimg 0) (>= cimg (pv-images))) (setf (aref *pv-dirty* cimg) 1))
         (unless (or (= dimg 0) (>= dimg (pv-images)) (= (pr-pass-depth p) 0) (= (gfx-ref pg depth write) 0))
           (setf (aref *pv-dirty* dimg) 1))
-        (setq *pv-pending* 1 *pv-draws* (+ *pv-draws* 1))
-        (setf (pr-draws p) (+ (pr-draws p) 1)))))
+        (setq *pv-pending* 1 *pv-draws* (+ *pv-draws* 1)))))
   nil)
 
 (defun pica-vk-say-status ()

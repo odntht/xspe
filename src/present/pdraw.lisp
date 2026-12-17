@@ -683,28 +683,9 @@
             (when (= pipeline 0) (return-from present-draw (present-draw-skip p 4)))
             (setf (pr-kept-valid p) 1 (pr-kept-key p) key (pr-kept-pipeline p) pipeline
                   (pr-kept-vs p) vs (pr-kept-fs p) fs (pr-kept-pass-serial p) (pr-pass-serial p))))
-      (unless (= pipeline (pr-pipeline p))
-        (vk-emit-bind-pipeline a (pr-cb p) pipeline)
-        (setf (pr-pipeline p) pipeline)))
-    (let* ((cb (pr-cb p))
-           (scx (min (max (gfx-ref gfx scissor 0 x) 0) (pr-pass-width p)))
-           (scy (min (max (gfx-ref gfx scissor 0 y) 0) (pr-pass-height p)))
-           (scw (min (gfx-ref gfx scissor 0 width) (- (pr-pass-width p) scx)))
-           (sch (min (gfx-ref gfx scissor 0 height) (- (pr-pass-height p) scy))))
-      (declare (type (signed-byte 32) scx scy) (type u32 scw sch))
-      (present-emit-dynamic-state
-       p a cb
-       (gfx-ref gfx viewport 0 x) (gfx-ref gfx viewport 0 y)
-       (gfx-ref gfx viewport 0 width) (gfx-ref gfx viewport 0 height)
-       (gfx-ref gfx viewport 0 min-depth) (gfx-ref gfx viewport 0 max-depth)
-       scx scy scw sch
-       (if (= (pr-pass-depth p) 0) 0 (gfx-ref gfx depth test))
-       (if (= (pr-pass-depth p) 0) 0 (gfx-ref gfx depth write))
-       (gfx-ref gfx depth compare)
-       (gfx-ref gfx raster cull-mode) (gfx-ref gfx raster front-face)
-       (gfx-ref gfx stencil-face 0 reference) (gfx-ref gfx stencil-face 1 reference) 0
-       (gfx-ref gfx blend-constant r) (gfx-ref gfx blend-constant g)
-       (gfx-ref gfx blend-constant b) (gfx-ref gfx blend-constant a))
+      (present-bind-pipeline p a (pr-cb p) pipeline))
+    (let ((cb (pr-cb p)))
+      (present-emit-gfx-dynamic p a cb gfx)
       (dotimes (b (min 16 (gfx-ref gfx vertex-binding count)))
         (let ((vbuf (gfx-ref gfx vertex-buffer b buffer))
               (voff (gfx-ref gfx vertex-buffer b offset))
@@ -748,3 +729,15 @@
     (vka-reset a)
     (setf (pr-draws p) (+ (pr-draws p) 1))
     1))
+
+(defun present-draw-batch (p gfx vbuf voff count &optional (y-flip 0) (clamp-depth 0))
+  "emit dynamic state from GFX, bind vertex buffer 0 at VBUF:VOFF, emit a non-indexed draw of COUNT vertices,
+   reset *present-arena*, and count the draw"
+  (declare (type present p) (type gfx gfx) (type u64 vbuf voff) (type u32 count) (type u1 y-flip clamp-depth))
+  (let ((a *present-arena*) (cb (pr-cb p)))
+    (present-emit-gfx-dynamic p a cb gfx y-flip clamp-depth)
+    (present-emit-vertex-buffer p a cb 0 vbuf voff)
+    (vk-emit-draw a cb count 1 0 0)
+    (vka-reset a))
+  (setf (pr-draws p) (+ (pr-draws p) 1))
+  nil)

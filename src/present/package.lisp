@@ -11,7 +11,9 @@
     #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close #:present-target-forget
     #:present-retire-shader #:present-texture-fs #:present-read-tile-w #:present-read-tile-h
     #:present-read-rect #:present-read-depth-stencil-rect #:present-reserve-upload
-    #:present-emit-dynamic-state #:present-emit-vertex-buffer
+    #:present-emit-dynamic-state #:present-emit-gfx-dynamic #:present-emit-vertex-buffer
+    #:present-emit-clear #:present-bind-pipeline #:present-use-pipeline #:present-reset-vertex-input
+    #:present-draw-state #:present-draw-batch
     #:present-sample-image #:present-quad-vertices #:present-init-quad-gfx #:present-draw-texture-quad
     #:present-target-at #:present-has-target-image-p #:present-refresh-crop #:present-show-target
     #:present-invalidate-targets #:present-note-target-writes

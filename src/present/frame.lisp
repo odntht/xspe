@@ -137,6 +137,42 @@
     (setf (pr-dyn-valid p) 1))
   nil)
 
+(defun present-emit-gfx-dynamic (p a cb gfx &optional (y-flip 0) (clamp-depth 0))
+  "emit dynamic state from GFX onto CB (with bottom-up Y-FLIP when 1, and [0, 1] depth clamp when CLAMP-DEPTH is 1)"
+  (declare (type present p) (type vk-arena a) (type u64 cb) (type gfx gfx) (type u1 y-flip clamp-depth))
+  (let* ((pw (pr-pass-width p))
+         (ph (pr-pass-height p))
+         (vy (gfx-ref gfx viewport 0 y))
+         (vh (gfx-ref gfx viewport 0 height))
+         (near (gfx-ref gfx viewport 0 min-depth))
+         (far (gfx-ref gfx viewport 0 max-depth))
+         (sh (gfx-ref gfx scissor 0 height))
+         (scx (min (max (gfx-ref gfx scissor 0 x) 0) pw))
+         (scy-in (max (gfx-ref gfx scissor 0 y) 0))
+         (scy (if (= y-flip 1)
+                  (min (if (or (> scy-in ph) (> sh (- ph scy-in))) 0 (- ph (+ scy-in sh))) ph)
+                  (min scy-in ph)))
+         (scw (min (gfx-ref gfx scissor 0 width) (- pw scx)))
+         (sch (min sh (- ph scy))))
+    (declare (type u32 pw ph sh scw sch) (type (signed-byte 32) scx scy-in scy)
+             (type single-float vy vh near far))
+    (present-emit-dynamic-state
+     p a cb
+     (gfx-ref gfx viewport 0 x)
+     (if (= y-flip 1) (- (float ph 1.0) (+ vy vh)) vy)
+     (gfx-ref gfx viewport 0 width) vh
+     (if (= clamp-depth 1) (min 1.0 (max 0.0 near)) near)
+     (if (= clamp-depth 1) (min 1.0 (max 0.0 far)) far)
+     scx scy scw sch
+     (if (= (pr-pass-depth p) 0) 0 (gfx-ref gfx depth test))
+     (if (= (pr-pass-depth p) 0) 0 (gfx-ref gfx depth write))
+     (gfx-ref gfx depth compare)
+     (gfx-ref gfx raster cull-mode) (gfx-ref gfx raster front-face)
+     (gfx-ref gfx stencil-face 0 reference) (gfx-ref gfx stencil-face 1 reference) 0
+     (gfx-ref gfx blend-constant r) (gfx-ref gfx blend-constant g)
+     (gfx-ref gfx blend-constant b) (gfx-ref gfx blend-constant a)))
+  nil)
+
 (defhost host-vkp-bind-vertex-buffer ((command-buffer u64) (binding u32) (buffer u64) (offset u64) (size u64)) nil
   (present-ref-trace "bind-vertex-buffer" binding buffer offset size)
   (when isa.vk:*vk-reference-model*
@@ -162,6 +198,25 @@
           (aref (pr-vb-buf p) b) vbuf
           (aref (pr-vb-off p) b) voff
           (aref (pr-vb-size p) b) vsize))
+  nil)
+
+(defun present-bind-pipeline (p a cb pipeline)
+  "bind graphics PIPELINE on CB only when it differs from the currently bound pipeline on P"
+  (declare (type present p) (type vk-arena a) (type u64 cb pipeline))
+  (unless (= pipeline (pr-pipeline p))
+    (vk-emit-bind-pipeline a cb pipeline)
+    (setf (pr-pipeline p) pipeline))
+  nil)
+
+(defun present-reset-vertex-input (pg &optional (stride 0) (bindings 0))
+  "reset all 16 vertex attributes and bindings on PG, setting binding 0 STRIDE and BINDINGS count"
+  (declare (type gfx pg) (type u32 stride bindings))
+  (dotimes (i 16)
+    (setf (gfx-ref pg vertex-attribute i enable) 0 (gfx-ref pg vertex-binding i stride) 0
+          (gfx-ref pg vertex-binding i input-rate) (gfx-code input-rate vertex)
+          (gfx-ref pg vertex-binding i divisor) 1))
+  (setf (gfx-ref pg vertex-binding 0 stride) stride
+        (gfx-ref pg vertex-binding count) bindings)
   nil)
 
 (defun present-reset (p)
@@ -954,6 +1009,18 @@
         (setf (pr-clears p) (+ (pr-clears p) 1))
         1))))
 
+(defun present-emit-clear (p aspects att r g b al depth stencil x y w h &optional (layer 0))
+  "emit vkCmdClearAttachments for ASPECTS on attachment ATT of P's active pass and reset *present-arena*"
+  (declare (type present p) (type u32 aspects stencil x y w h layer) (type u8 att)
+           (type single-float r g b al depth))
+  (let ((pg *present-gfx*))
+    (gfx-clear pg aspects att r g b al depth stencil x y w h)
+    (setf (gfx-ref pg clear layer) layer)
+    (let ((gfx pg))
+      (vk-emit-clear *present-arena* (pr-cb p) gfx))
+    (vka-reset *present-arena*))
+  nil)
+
 (defun present-clear (p g)
   "the clear event of the state G, in the rendering to its targets"
   (declare (type present p) (type gfx g))
@@ -994,12 +1061,8 @@
                     (direct-aspects (if partial-stencil (logand aspects 2) aspects)))
                (declare (type u32 direct-aspects))
                (when (/= direct-aspects 0)
-                 (gfx-clear pg direct-aspects att (gfx-ref g clear r) (gfx-ref g clear g) (gfx-ref g clear b)
-                            (gfx-ref g clear a) (gfx-ref g clear depth) (gfx-ref g clear stencil) x y w h)
-                 (setf (gfx-ref pg clear layer) layer)
-                 (let ((gfx pg))
-                   (vk-emit-clear *present-arena* (pr-cb p) gfx))
-                 (vka-reset *present-arena*)
+                 (present-emit-clear p direct-aspects att (gfx-ref g clear r) (gfx-ref g clear g) (gfx-ref g clear b)
+                                     (gfx-ref g clear a) (gfx-ref g clear depth) (gfx-ref g clear stencil) x y w h layer)
                  (setf (pr-clears p) (+ (pr-clears p) 1)))
                (when partial-stencil
                  (present-clear-stencil p g smask x y w h layer))))))))
@@ -1097,6 +1160,7 @@
   (let ((rgba (vk-value VK_FORMAT_R32G32B32A32_SFLOAT)))
     (declare (type u32 rgba))
     (present-copy-gfx cg g)
+    (present-reset-vertex-input cg 32 1)
     (dotimes (i 8)
       (setf (gfx-ref cg color-target i format)
             (if (and (< i 4) (/= (aref (pr-pass-color p) i) 0)) (present-surface-vk-format (gfx-ref g color-target i format)) 0))
@@ -1110,8 +1174,6 @@
           (gfx-ref cg program (gfx-code shade-stage vertex) identity) vs
           (gfx-ref cg program (gfx-code shade-stage fragment) identity) fs
           (gfx-ref cg primitive topology) (gfx-code topology triangle-list) (gfx-ref cg primitive restart) 0
-          (gfx-ref cg vertex-binding count) 1 (gfx-ref cg vertex-binding 0 stride) 32
-          (gfx-ref cg vertex-binding 0 input-rate) (gfx-code input-rate vertex) (gfx-ref cg vertex-binding 0 divisor) 1
           (gfx-ref cg raster discard) 0 (gfx-ref cg raster cull-mode) (gfx-code cull-mode none)
           (gfx-ref cg raster polygon-mode-front) (gfx-code polygon-mode fill)
           (gfx-ref cg raster polygon-mode-back) (gfx-code polygon-mode fill)
@@ -1119,8 +1181,6 @@
           (gfx-ref cg stencil test) 0 (gfx-ref cg alpha-test enable) 0
           (gfx-ref cg multisample samples) 1 (gfx-ref cg multisample alpha-to-coverage) 0
           (gfx-ref cg viewport count) 1 (gfx-ref cg scissor count) 1)
-    (dotimes (i 16)
-      (setf (gfx-ref cg vertex-attribute i enable) 0))
     (setf (gfx-ref cg vertex-attribute 0 enable) 1 (gfx-ref cg vertex-attribute 0 binding) 0
           (gfx-ref cg vertex-attribute 0 format) rgba (gfx-ref cg vertex-attribute 0 offset) 0
           (gfx-ref cg vertex-attribute 3 enable) 1 (gfx-ref cg vertex-attribute 3 binding) 0
@@ -1164,9 +1224,7 @@
         (return-from present-clear-draw nil))
       (present-quad-vertices at x0 y0 r gr x1 y1 r gr b al)
       (setf (pr-upload p) (+ at (* 6 32)))
-      (unless (= pipeline (pr-pipeline p))
-        (vk-emit-bind-pipeline a cb pipeline)
-        (setf (pr-pipeline p) pipeline))
+      (present-bind-pipeline p a cb pipeline)
       (setf (pr-kept-valid p) 0 (pr-dyn-valid p) 0 (pr-vb-valid p) 0)
       ;; the dynamic state of the presenter's pipelines (*present-dynamic-states*)
       (vk-emit-viewport a cb 0 0.0 0.0 pw ph 0.0 1.0)
@@ -1223,9 +1281,7 @@
             (vk-emit-descriptors a cb (pr-layout p) (pr-device p)
                                  (host-vkp-texture-pool) (host-vkp-texture-set-layout)
                                  1 writes)
-            (unless (= pipeline (pr-pipeline p))
-              (vk-emit-bind-pipeline a cb pipeline)
-              (setf (pr-pipeline p) pipeline))
+            (present-bind-pipeline p a cb pipeline)
             (setf (pr-kept-valid p) 0 (pr-dyn-valid p) 0 (pr-vb-valid p) 0)
             (let ((scx (min (max (gfx-ref g scissor 0 x) 0) pw))
                   (scy (min (max (gfx-ref g scissor 0 y) 0) ph)))
@@ -1273,6 +1329,16 @@
                                 (gfx-ref gfx program (gfx-code shade-stage vertex) identity)
                                 (gfx-ref gfx program (gfx-code shade-stage fragment) identity)))
       handle)))
+
+(defun present-use-pipeline (p a cb pg)
+  "look up or build pipeline for PG and bind it on CB when changed -> handle, or 0 on failure"
+  (declare (type present p) (type vk-arena a) (type u64 cb) (type gfx pg))
+  (let ((pipeline (present-pipeline p pg)))
+    (declare (type u64 pipeline))
+    (when (= pipeline 0)
+      (return-from present-use-pipeline 0))
+    (present-bind-pipeline p a cb pipeline)
+    pipeline))
 
 (defconstant +present-writeback-limit+ (* 16 1024 1024))
 (defconstant +present-writeback-chunk+ (* 8 1024 1024))
