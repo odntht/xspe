@@ -288,7 +288,7 @@
                    (expr (static-split (simp (if store e `(wrap ,(if (eq kind :v128) 128 64) ,e)))))
                    ;; what this write's covers met in a cycle, kept for its next spelling (*COVER-SHARE*);
                    ;; dropped when the write is covered, so no table lives on into the next write
-                   (share (make-hash-table :test 'eq)))
+                   (share (let ((h (make-hash-table :test 'eq))) (sub-table h memo 'equal) h)))
               (multiple-value-bind (best-c best-p)
                   (multiple-value-bind (c p)
                       (multiple-value-bind (c p) (let ((*cover-share* share)) (cover-whole expr kind nil memo))

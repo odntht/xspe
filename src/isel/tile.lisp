@@ -344,12 +344,17 @@
      and the memo tables of the covers made under one more binding (SHARE-MEMO), so that the second spelling
      does not compute again what it shares with the first: it computed about 60% of its nodes again
      (isel_m68kx86's left shifts). Kept no longer than the write: across a pair's writes it filled ctil's
-     conses (rec_bytes_vu1), and kept for an instruction it made rec_bytes_vu1 3.9 times slower")
+     conses (rec_bytes_vu1). Only the memo tables that a later spelling covers with again are kept: the
+     strategy's and SHARE-MEMO's, not a pass's own new table")
 
   (defun share-memo (memo key)
     "a memo table for the covers under MEMO with one more binding, which KEY names: a new one, or under
-     *COVER-SHARE* the one that each such cover under MEMO shares"
-    (if *cover-share* (sub-table (sub-table *cover-share* memo 'equal) key 'equal) (make-hash-table :test 'equal)))
+     *COVER-SHARE*, where MEMO has a table, the one that each such cover under MEMO shares (it gets a table
+     of its own there too)"
+    (let ((h (and *cover-share* (gethash memo *cover-share*))))
+      (if h
+          (let ((m (sub-table h key 'equal))) (sub-table *cover-share* m 'equal) m)
+          (make-hash-table :test 'equal))))
 
   (defvar *cover-revalidate* t
     "nil while a failure kept in *COVER-SCRATCH* is covered again (COVER-1): the
@@ -1088,8 +1093,9 @@
         ;; (the covers under way it meets are its memo's, which another memo's covers do not depend on; and it
         ;; covers its own failures again even while another memo's failure is covered again: the cover that
         ;; asked for it may keep what it gives in that memo, so it must give its plan alone, isel_coverreval)
-        ;; (under *COVER-SHARE*, the table of what MEMO's earlier covers met in a cycle, kept for the next)
-        (let* ((share (and *cover-share* (sub-table *cover-share* memo 'equal)))
+        ;; (under *COVER-SHARE*, the table of what MEMO's earlier covers met in a cycle, kept for the next:
+        ;; only a memo the share registered, COVER-STRATEGY's or SHARE-MEMO's, not a pass's own new table)
+        (let* ((share (and *cover-share* (gethash memo *cover-share*)))
                (entry (cons memo (and share (gethash :scratch share))))
                (*cover-scratch* (cons entry *cover-scratch*))
                (*cover-cycle* nil)
