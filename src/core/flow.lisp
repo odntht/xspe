@@ -229,3 +229,43 @@
            (progn (setf ,(getf s :depth) ,at)
                   (branch-to (aref ,(getf s :target) ,at)))
            (raise ,(getf s :underflow))))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *state-fields* (make-hash-table :test 'eq) "an ISA -> its STATE-FIELDS")
+
+  (defun state-fields (isa)
+    "((accessor slot . bits) ...): the integer fields of ISA's state struct that no DEFREGS file and no
+     DEFCONTROL place (PC, NPC) names, each a slot (in :isel) of its type's bits"
+    (multiple-value-bind (hit there) (gethash isa *state-fields*)
+      (if there
+          hit
+          (setf (gethash isa *state-fields*)
+                (let* ((info (find-isa isa)) (st (and info (isa-state info)))
+                       (ctrl (find-control isa nil))
+                       (pkg (or (find-package :isel) *package*))
+                       (taken (append (mapcar #'rf-slot (find-regs isa nil))
+                                      (and ctrl (loop for k in '(:pc :npc)
+                                                      for f = (getf ctrl k)
+                                                      when (consp f) collect (car f))))))
+                  (and st
+                       (loop for (name type) in (struct-slot-specs st)
+                             for bits = (int-type-bits type)
+                             for acc = (find-symbol (concatenate 'string (symbol-name st) "-" (symbol-name name))
+                                                    (symbol-package st))
+                             when (and bits acc (not (member acc taken)))
+                               collect (list* acc (intern (symbol-name name) pkg) bits))))))))
+
+  (defun guest-pc-width (isa)
+    "width in bits of ISA's guest PC from DEFCONTROL (:addr-width), or nil when undeclared"
+    (let ((ctrl (find-control isa nil)))
+      (and ctrl (getf ctrl :pc) (integerp (getf ctrl :addr-width)) (getf ctrl :addr-width))))
+
+  (defun guest-static-field-widths (insn &key (include-pc t))
+    "((field . width) ...) for INSN's fields, prepending (pc . addr-width) when INCLUDE-PC
+     is true and INSN's ISA declares DEFCONTROL :pc and :addr-width"
+    (let ((fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
+          (pw (and include-pc (guest-pc-width (insn-isa insn))))
+          (pc (intern "PC" (or (find-package :isel) *package*))))
+      (if (and pw (not (assoc pc fields :test #'same-name-p)))
+          (cons (cons pc pw) fields)
+          fields))))

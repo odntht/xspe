@@ -765,13 +765,13 @@
 
   ;; ---- proofs -------------------------------------------------------------------------
 
-  (defun mips-rec-prove-writes (key guest insn writes want &optional dest v assume)
+  (defun mips-rec-prove-writes (key guest insn writes want &optional dest v assume host-subst (reg-width 64))
     "the status of WRITES ((target . plan) ...), a variant's of INSN on host
      KEY: each plan proved equal to (funcall WANT target) as the guest's
      semantics give it, at the target's width (a slot's own, else a host
      register's), under ASSUME (the variant's guards, or nil); a (:gpr-then ...)
-     plan reads (:reg DEST) as the new value V. The first status that is not
-     :proved, else (:proved)"
+     plan reads (:reg DEST) as the new value V; HOST-SUBST (new . old) rewrites
+     the unfolded host expression. The first status that is not :proved, else (:proved)"
     (let ((host (isel-host key)) (bits (mips-rec-host key guest :bits)) (fields (mips-field-widths insn)))
       (or (loop for (target . plan) in writes
                 for p = (catch 'unprovable (host-plan-expr plan host))
@@ -783,9 +783,11 @@
                                                        guest)))
                               (when (eq (car target) :gpr-then)
                                 (setq x (subst v (list :reg dest) x :test #'equal)))
+                              (when host-subst
+                                (setq x (subst (car host-subst) (cdr host-subst) x :test #'equal)))
                               (prove-same (funcall want target)
                                           `(wrap ,(if (eq (car target) :slot) (third target) w) ,x)
-                                          :fields fields :assume assume :isa guest)))
+                                          :fields fields :reg-width reg-width :assume assume :isa guest)))
                 unless (eq (car r) :proved) return r)
           (list :proved))))
 
@@ -1131,7 +1133,7 @@
 
   (defun mips-rec-ram-window-check (key guest insn info wbits window vvs)
     "run the in-window SAT miter checks (offset, traps, memory read, loaded value) for load INSN over WINDOW"
-    (let* ((host (isel-host key)) (n (getf info :n)) (dest (getf info :dest))
+    (let* ((n (getf info :n)) (dest (getf info :dest))
            (view (mips-rec-view key insn t)) (fields (mips-field-widths insn))
            (bits (mips-rec-host key guest :bits))
            (va (let ((*field-widths* fields)) (sublis view (getf info :va) :test #'equal)))
@@ -1147,20 +1149,9 @@
                                 :high (getf info :high))
                 for r = (prove-guest-ram-window-read guest window n g h :assume guard :fields fields :reg-width bits)
                 unless (eq (car r) :proved) return r)
-          (loop for (target . plan) in (third (first vvs))
-                for p = (catch 'unprovable (host-plan-expr plan host))
-                for w = (if (eq (car target) :slot) (third target)
-                            (if (eq (car target) :rf) (mips-file-width (second target) guest) bits))
-                for want = `(wrap ,w ,(subst g-read leaf (funcall want-fn target) :test #'equal))
-                for got = (if (and (consp p) (eq (car p) :unsupported)) p
-                              `(wrap ,w ,(subst h-read leaf
-                                                (join-view-unfold (funcall (host-entry host :operand) :i64 p) guest)
-                                                :test #'equal)))
-                for r = (if (and (consp p) (eq (car p) :unsupported)) p
-                            (prove-guest-ram-window-read guest window n want got
-                                                         :assume guard :fields fields :reg-width bits))
-                unless (eq (car r) :proved) return r)
-          (list :proved))))
+          (mips-rec-prove-writes key guest insn (third (first vvs))
+                                 (lambda (target) (subst g-read leaf (funcall want-fn target) :test #'equal))
+                                 dest v guard (cons h-read leaf) bits))))
 
   (defun prove-mips-rec-ram-windows (key guest &optional windows)
     "((label status microseconds) ...): verify every covered load of GUEST over each declared RAM window

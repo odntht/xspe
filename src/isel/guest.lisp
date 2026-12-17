@@ -223,21 +223,7 @@
         (loop for n from 2 to most do (pick changes n nil)))
       (nreverse out)))
 
-  (defvar *state-fields* (make-hash-table :test 'eq) "an ISA -> its STATE-FIELDS")
-
-  (defun state-fields (isa)
-    "((accessor slot . bits) ...): STATE-INT-FIELDS (core), each slot a symbol in :isel: a register the
-     description keeps as a plain field (the CDC 6600's RA, FL, EM). Liz: \"(b)\", every arch's, not a rule of one"
-    (multiple-value-bind (hit there) (gethash isa *state-fields*)
-      (if there
-          hit
-          (setf (gethash isa *state-fields*)
-                (mapcar (lambda (f) (list* (first f) (guest-slot-sym (second f)) (cddr f))) (state-int-fields isa))))))
-
-  (defun guest-pc-width (isa)
-    "width in bits of ISA's guest PC from DEFCONTROL (:addr-width), or nil when undeclared"
-    (let ((ctrl (find-control isa nil)))
-      (and ctrl (getf ctrl :pc) (integerp (getf ctrl :addr-width)) (getf ctrl :addr-width))))
+  ;; STATE-FIELDS, GUEST-PC-WIDTH, and GUEST-STATIC-FIELD-WIDTHS live in src/core/flow.lisp.
 
   (defun guest-static-pc (isa expr)
     "rewrite every occurrence of ISA's DEFCONTROL :pc place (e.g. (m6502-pc cpu)) in EXPR
@@ -252,15 +238,6 @@
                            ((eq (car x) 'quote) x)
                            (t (cons (walk (car x)) (mapcar #'walk (cdr x)))))))
             (walk expr)))))
-
-  (defun guest-static-field-widths (insn &key (include-pc t))
-    "((field . width) ...) for INSN's fields, prepending (pc . addr-width) when INCLUDE-PC
-     is true and INSN's ISA declares DEFCONTROL :pc and :addr-width"
-    (let ((fields (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))
-          (pw (and include-pc (guest-pc-width (insn-isa insn)))))
-      (if (and pw (not (assoc 'pc fields)))
-          (cons (cons 'pc pw) fields)
-          fields)))
 
   (defun guest-writes (insn assume &key traps static-pc)
     "what INSN writes (symexec of its canonical body) under the field values
@@ -335,25 +312,7 @@
                                           `(/= ,f ,(car b))
                                           `(/= ,(car b) ,f)))))))))))))
 
-  (defun field-position (isa place)
-    "-> width and position (a number, or an expression on fields for an
-     element of an arrayed field) of PLACE, (:flag F f [i]) of ISA's
-     registers; nil when it is none"
-    (let* ((file (and (consp place) (eq (car place) :flag) (core::regs-file isa (second place) nil)))
-           (spec (and file (core::rf-field file (third place)))))
-      (when spec
-        (destructuring-bind (name lsb width count stride) spec
-          (declare (ignore name))
-          (let ((i (fourth place)))
-            (values width
-                    ;; element i of an arrayed field, as an MSB-0 manual spells
-                    ;; it ((- 31 bi) for a PowerPC CR bit bi)
-                    (cond ((null count) lsb)
-                          ((integerp i) (+ lsb (* i stride)))
-                          ((= stride -1) `(- ,lsb ,i))
-                          ((< stride 0) `(- ,lsb (* ,(- stride) ,i)))
-                          ((= stride 1) `(+ ,lsb ,i))
-                          (t `(+ ,lsb (* ,stride ,i))))))))))
+  ;; FIELD-POSITION and GUEST-SCRATCH-REGISTERS live in src/core/regs.lisp.
 
   (defun merge-field-writes (isa w)
     "W (SYMEXEC's writes, newest first) with each register's field writes
@@ -378,11 +337,6 @@
             (setq w (append (remove-if mine (subseq w 0 at))
                             (list (cons (list :place (list :rf f)) value))
                             (remove-if mine (subseq w at)))))))))
-
-  (defun guest-scratch-registers (isa)
-    "the names of ISA's registers DEFREGS declares :scratch: written and
-     read within one instruction, so their writes are no result"
-    (mapcar #'core::rf-name (remove-if-not #'core::rf-scratch (core::find-regs isa))))
 
   ;; A register of two files' same-numbered registers, a DEFREGS :join view (core/regs.lisp: the R5900's
   ;; 128-bit GPR, gprq, is gpr below gprhi), is one value to a plan: a leaf and a target (:rf VIEW n) of the

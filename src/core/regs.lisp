@@ -629,4 +629,28 @@
                                               (when paired (return))))))
                              (unless paired
                                (push (cons (car e) (join-view-fold (cdr e) isa)) out)))))))
-        (nreverse out)))))
+        (nreverse out))))
+
+  (defun field-position (isa place)
+    "-> width and position (a number, or an expression on fields for an
+     element of an arrayed field) of PLACE, (:flag F f [i]) of ISA's
+     registers; nil when it is none"
+    (let* ((file (and (consp place) (eq (car place) :flag) (regs-file isa (second place) nil)))
+           (spec (and file (rf-field file (third place)))))
+      (when spec
+        (destructuring-bind (name lsb width count stride) spec
+          (declare (ignore name))
+          (let ((i (fourth place)))
+            (values width
+                    ;; element i of an arrayed field
+                    (cond ((null count) lsb)
+                          ((integerp i) (+ lsb (* i stride)))
+                          ((= stride -1) `(- ,lsb ,i))
+                          ((< stride 0) `(- ,lsb (* ,(- stride) ,i)))
+                          ((= stride 1) `(+ ,lsb ,i))
+                          (t `(+ ,lsb (* ,stride ,i))))))))))
+
+  (defun guest-scratch-registers (isa)
+    "the names of ISA's registers DEFREGS declares :scratch: written and
+     read within one instruction, so their writes are no result"
+    (mapcar #'rf-name (remove-if-not #'rf-scratch (find-regs isa)))))
