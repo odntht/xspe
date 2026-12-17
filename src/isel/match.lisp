@@ -612,6 +612,14 @@
            (list 'ash (strip-mod (second x) w) (third x)))
           (t x)))
 
+  (defun ash-of-wide-p (x n)
+    "is X (ash (wrap m y) k) or (ash (sext m y) k), m >= N, k a count no value of which is negative (a number,
+     or a value UWIDTH bounds: a field, a masked register)? Its low N bits are (ash y k)'s"
+    (and (consp x) (eq (car x) 'ash) (= (length x) 3)
+         (consp (second x)) (member (car (second x)) '(wrap sext)) (= (length (second x)) 3)
+         (integerp (second (second x))) (>= (second (second x)) n)
+         (let ((k (third x))) (if (integerp k) (>= k 0) (and (uwidth k) t)))))
+
   (defvar *uwidth-leaf* nil
     "a function (x) -> n when the leaf X is known to lie in [0, 2^n) (a
      64-bit guest register (:reg r), say), or nil")
@@ -1189,6 +1197,11 @@
                      ((and (eq (car x) '+) (member 0 (cdr x)))
                       (let ((terms (remove 0 (cdr x))))
                         (cond ((null terms) 0) ((null (cdr terms)) (car terms)) (t (cons '+ terms)))))
+                     ;; the low n bits of a left shift read only the low n bits of what it shifts: an
+                     ;; inner wrap or sext of m >= n bits there changes none (sll's (wrap 32 (:reg rt))
+                     ;; under (sext 32 ...), which a cover would zero-extend first)
+                     ((and (member (car x) '(wrap sext)) (integerp (second x)) (ash-of-wide-p (third x) (second x)))
+                      (simp (list (car x) (second x) (list 'ash (third (second (third x))) (third (third x))))))
                      ((and (eq (car x) 'wrap) (integerp (second x)))
                       (let ((y (strip-mod (third x) (second x))))
                         (cond ((and (uwidth y) (<= (uwidth y) (second x))) y) ; cannot change y
