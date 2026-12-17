@@ -1,0 +1,77 @@
+vr4300 -> x86 hand: 39 one-result (6 with traps: add addi sub dadd daddi dsub), 16 branch conditions, 7 loads, 0 stores, 0 window accesses
+vr4300 -> x86 (auto): auto search 418 s
+vr4300 -> x86 (auto): 87 of 237 instructions with a proved plan (126 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 150 refused
+  52 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS::MIPS-FP-RAISE): round.w.s round.w.d round.l.s round.l.d trunc.w.s trunc.w.d trunc.l.s trunc.l.d ceil.w.s ceil.w.d ceil.l.s ceil.l.d floor.w.s floor.w.d floor.l.s floor.l.d cvt.w.s cvt.w.d cvt.l.s cvt.l.d c.f.s c.f.d c.un.s c.un.d c.eq.s c.eq.d c.ueq.s c.ueq.d c.olt.s c.olt.d c.ult.s c.ult.d c.ole.s c.ole.d c.ule.s c.ule.d c.sf.s c.sf.d c.ngle.s c.ngle.d c.seq.s c.seq.d c.ngl.s c.ngl.d c.lt.s c.lt.d c.nge.s c.nge.d c.le.s c.le.d c.ngt.s c.ngt.d
+  18 no covering: the host's tiles cover none of its cases: addi sub jr jalr mult mfc2 cfc2 dmfc2 mov.s mov.d bc1f bc1t bc1fl bc1tl mfc1 dmfc1 cfc1 ctc1
+  13 no case: a write it cannot take: (:EFFECT RAISE): syscall break bc2f bc2t bc2fl bc2tl c2 c2rsv lwc2 swc2 ldc2 sdc2 rfe
+  9 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS::FP-FINISH-D): add.d sub.d mul.d div.d sqrt.d abs.d neg.d cvt.d.s cvt.d.l
+  9 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS::FP-FINISH-S): add.s sub.s mul.s div.s sqrt.s abs.s neg.s cvt.s.d cvt.s.l
+  8 no case: a value symexec cannot follow: (:EFFECT MEM-WRITE): sb sh sw swl swr sd sdl sdr
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::VR4300-FP-UNIMPLEMENTED): dcfc1 dctc1 c1 c1x
+  3 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-COP2L CPU)): mtc2 ctc2 dmtc2
+  3 a sample disagrees (4 of 8 hold): lh lwl lwu
+  3 not proved: unknown: divu ddiv ddivu
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-TLB-WRITE): tlbwi tlbwr
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-COP0-WRITE): mtc0 dmtc0
+  2 no case: a call whose form is not its declaration's: sc scd
+  2 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-LLBIT CPU)): ll lld
+  2 a sample disagrees (7 of 8 hold): ldl ldr
+  2 a sample disagrees (3 of 8 hold): lbu lhu
+  2 a sample disagrees (5 of 8 hold): lb lwr
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-READ64): sdc1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-READ32): swc1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE64): ldc1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE32): lwc1
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE64): dmtc1
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:VR4300-FPR-WRITE32): mtc1
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::FP-FINISH-D): cvt.d.w
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::FP-FINISH-S): cvt.s.w
+  1 no case: a branch target that reads a register under a condition: eret
+  1 no case: a value symexec cannot follow: :UNSUPPORTED: tlbp
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-TLBW): tlbr
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:VR4300-GAP): div
+  1 a sample disagrees (2 of 8 hold): ld
+  1 a sample disagrees (6 of 8 hold): lw
+== vr4300 -> x86 one-result
+hand: 39 instructions planned (39 variants); auto: 87 planned (126 variants)
+hand instructions the auto pair plans: 37 of 39; lost 2; auto gains 50
+per instruction (cheapest variant): 0 same, 33 cheaper, 4 dearer; sum hand 17118 auto 25330
+per hand variant (same assumption): 31 same cost, 0 cheaper, 6 dearer, 0 with no auto variant
+lost:
+  addi [504]: no covering: the host's tiles cover none of its cases
+  sub [504]: no covering: the host's tiles cover none of its cases
+dearer variants:
+  add 504 -> 20543
+  sll 504 -> 756
+  sllv 756 -> 1007
+  dadd 252 -> 1764
+  daddi 252 -> 1764
+  dsub 252 -> 2268
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: cache multu mfhi mflo mthi mtlo beq bne blez bgtz bltz bgez bltzal bgezal j jal beql bnel blezl bgtzl bltzl bgezl bltzall bgezall teq tne tge tgeu tlt tltu teqi tnei tgei tgeiu tlti tltiu sync sync.p dmult dmultu mfc0 dmfc0 cfc0 ctc0 bc0f bc0t bc0fl bc0tl wait c0
+== end vr4300 -> x86 one-result
+== vr4300 -> x86 branch conditions
+hand: 16 instructions planned (16 variants); auto: 87 planned (126 variants)
+hand instructions the auto pair plans: 16 of 16; lost 0; auto gains 71
+per instruction (cheapest variant): 12 same, 0 cheaper, 4 dearer; sum hand 12096 auto 13104
+per hand variant (same assumption): 12 same cost, 0 cheaper, 4 dearer, 0 with no auto variant
+lost:
+dearer variants:
+  bltzal 756 -> 1008
+  bgezal 756 -> 1008
+  bltzall 756 -> 1008
+  bgezall 756 -> 1008
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: cache add addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu multu mfhi mflo mthi mtlo j jal dadd daddu daddi daddiu dsub dsubu dsll dsrl dsra dsll32 dsrl32 dsra32 dsllv dsrlv dsrav teq tne tge tgeu tlt tltu teqi tnei tgei tgeiu tlti tltiu sync sync.p dmult dmultu mfc0 dmfc0 cfc0 ctc0 bc0f bc0t bc0fl bc0tl wait c0
+== end vr4300 -> x86 branch conditions
+vr4300 -> x86 hand loads/stores/windows the auto pair plans:
+  lb: no plan (a sample disagrees (5 of 8 hold))
+  lbu: no plan (a sample disagrees (3 of 8 hold))
+  lh: no plan (a sample disagrees (4 of 8 hold))
+  lhu: no plan (a sample disagrees (3 of 8 hold))
+  lw: no plan (a sample disagrees (6 of 8 hold))
+  ld: no plan (a sample disagrees (2 of 8 hold))
+  lwu: no plan (a sample disagrees (4 of 8 hold))
+[exit 0] 432 s

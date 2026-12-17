@@ -1,0 +1,48 @@
+rsp -> x86 hand: 24 one-result (0 with traps:), 8 branch conditions, 0 loads, 0 stores, 9 window accesses
+rsp -> x86 (auto): auto search 56 s
+rsp -> x86 (auto): 56 of 139 instructions with a proved plan (89 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 83 refused
+  57 no case: a write it cannot take: (:EFFECT ISA.MIPS::RSP-VTE): vmulf vmulu vmudl vmudm vmudn vmudh vmacf vmacu vmadl vmadm vmadn vmadh vrndp vrndn vmulq vmacq vadd vsub vabs vaddc vsubc vsar vlt veq vne vge vmrg vch vcr vand vnand vor vnor vxor vnxor vsut vaddb vsubb vaccb vsucb vsad vsac vsum v30 v31 v46 v47 v70 v71 v72 v73 v74 v75 v76 vrcph vrsqh vmov
+  12 no case: a value symexec cannot follow: :UNSUPPORTED: vcl lbv lsv llv ldv lqv lrv lfv sqv srv spv suv
+  8 no covering: the host's tiles cover none of its cases: lpv luv lhv ltv shv sfv swv stv
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS:RSP-RECIP): vrcp vrcpl vrsq vrsql
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:RSP-COP0-WRITE): mtc0
+  1 no case: a write it cannot take: (:EFFECT RAISE): break
+== rsp -> x86 one-result
+hand: 24 instructions planned (24 variants); auto: 56 planned (89 variants)
+hand instructions the auto pair plans: 24 of 24; lost 0; auto gains 32
+per instruction (cheapest variant): 0 same, 24 cheaper, 0 dearer; sum hand 10320 auto 0
+per hand variant (same assumption): 20 same cost, 2 cheaper, 2 dearer, 0 with no auto variant
+lost:
+dearer variants:
+  sll 502 -> 504
+  sllv 502 -> 504
+cheaper variants:
+  ori 504 -> 252
+  xori 504 -> 252
+hand variants with no auto variant of the same assumption:
+gained: beq bne blez bgtz bltz bgez j jr mfc0 jal jalr bltzal bgezal lb lbu lh lhu lw lwu sb sh sw vnop vnull mfc2 mtc2 cfc2 ctc2 sbv ssv slv sdv
+== end rsp -> x86 one-result
+== rsp -> x86 branch conditions
+hand: 8 instructions planned (8 variants); auto: 56 planned (89 variants)
+hand instructions the auto pair plans: 8 of 8; lost 0; auto gains 48
+per instruction (cheapest variant): 6 same, 0 cheaper, 2 dearer; sum hand 6048 auto 6552
+per hand variant (same assumption): 6 same cost, 0 cheaper, 2 dearer, 0 with no auto variant
+lost:
+dearer variants:
+  bltzal 756 -> 1008
+  bgezal 756 -> 1008
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu j jr mfc0 add addi sub jal jalr lb lbu lh lhu lw lwu sb sh sw vnop vnull mfc2 mtc2 cfc2 ctc2 sbv ssv slv sdv
+== end rsp -> x86 branch conditions
+rsp -> x86 hand loads/stores/windows the auto pair plans:
+  lb: 2 variants, cheapest 0
+  lbu: 2 variants, cheapest 0
+  lh: 2 variants, cheapest 0
+  lhu: 2 variants, cheapest 0
+  lw: 2 variants, cheapest 0
+  lwu: 2 variants, cheapest 0
+  sb: 1 variants, cheapest 1259
+  sh: 1 variants, cheapest 2771
+  sw: 1 variants, cheapest 5795
+[exit 0] 73 s

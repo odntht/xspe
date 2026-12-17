@@ -1,0 +1,16 @@
+;;;; diag.lisp - measurement only: the auto and hand variants of a few MIPS instructions, with their plans
+(in-package :isel)
+(defun diag-print (tag name vs)
+  (dolist (v vs)
+    (destructuring-bind (cost guards writes &rest assume) v
+      (format t "~A ~(~A~) [~D]~@[ when ~S~] ~S~%" tag name cost guards assume)
+      (dolist (w writes)
+        (format t "    ~S <-~{ ~S~}~%" (car w) (or (ignore-errors (plan-ssa (cdr w))) (list (cdr w))))))))
+(defun diag (key model names)
+  (let* ((*print-pretty* nil)
+         (hand (append (mips-rec-variants key model) (mips-rec-branch-variants key model)))
+         (r (multiple-value-bind (p rf) (guest-plans model (isel-host key) :names names) (cons p rf))))
+    (dolist (n names)
+      (diag-print "hand" n (second (assoc n hand)))
+      (diag-print "auto" n (cdr (assoc n (car r))))
+      (let ((x (assoc n (cdr r)))) (when x (format t "auto ~(~A~) refused: ~A~%" n (second x)))))))

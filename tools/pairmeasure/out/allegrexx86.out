@@ -1,0 +1,72 @@
+allegrex -> x86 hand: 39 one-result (3 with traps: add addi sub), 16 branch conditions, 5 loads, 0 stores, 0 window accesses
+allegrex -> x86 (auto): auto search 365 s
+allegrex -> x86 (auto): 89 of 443 instructions with a proved plan (131 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 354 refused
+  261 no case: a write it cannot take: (:EFFECT ISA.MIPS::VFPU-EAT): vadd.s vadd.p vadd.t vadd.q vsub.s vsub.p vsub.t vsub.q vmul.s vmul.p vmul.t vmul.q vmov.s vmov.p vmov.t vmov.q vabs.s vabs.p vabs.t vabs.q vneg.s vneg.p vneg.t vneg.q vsat0.s vsat0.p vsat0.t vsat0.q vsat1.s vsat1.p vsat1.t vsat1.q vzero.s vzero.p vzero.t vzero.q vone.s vone.p vone.t vone.q vidt.p vidt.q vdiv.s vdiv.p vdiv.t vdiv.q vdot.s vdot.p vdot.t vdot.q vhdp.s vhdp.p vhdp.t vhdp.q vscl.s vscl.p vscl.t vscl.q vcmp.s vcmp.p vcmp.t vcmp.q vmin.s vmin.p vmin.t vmin.q vmax.s vmax.p vmax.t vmax.q vsge.s vsge.p vsge.t vsge.q vslt.s vslt.p vslt.t vslt.q vscmp.s vscmp.p vscmp.t vscmp.q vsgn.s vsgn.p vsgn.t vsgn.q vcmovt.s vcmovt.p vcmovt.t vcmovt.q vcmovf.s vcmovf.p vcmovf.t vcmovf.q vcst.s vcst.p vcst.t vcst.q vf2in.s vf2in.p vf2in.t vf2in.q vf2iz.s vf2iz.p vf2iz.t vf2iz.q vf2iu.s vf2iu.p vf2iu.t vf2iu.q vf2id.s vf2id.p vf2id.t vf2id.q vi2f.s vi2f.p vi2f.t vi2f.q viim.s vfim.s vmmul.s vmmul.p vmmul.t vmmul.q vmscl.p vmscl.t vmscl.q vmmov.p vmmov.t vmmov.q vmidt.p vmidt.t vmidt.q vmzero.p vmzero.t vmzero.q vmone.p vmone.t vmone.q vtfm2.p vtfm3.t vtfm4.q vhtfm2.p vhtfm3.t vhtfm4.q vtfm2.t vtfm2.q vtfm3.s vtfm3.q vtfm4.s vtfm4.p vrnds.s vrndi.s vrndi.p vrndi.t vrndi.q vrndf1.s vrndf1.p vrndf1.t vrndf1.q vrndf2.s vrndf2.p vrndf2.t vrndf2.q vf2h.p vf2h.q vh2f.s vh2f.p vuc2ifs.s vuc2ifs.q vc2i.s vc2i.q vus2i.s vus2i.p vs2i.s vs2i.p vi2uc.q vi2c.q vi2us.p vi2us.q vi2s.p vi2s.q vt4444.q vt5551.q vt5650.q vocp.s vocp.p vocp.t vocp.q vsocp.s vsocp.p vbfy1.p vbfy1.q vbfy2.q vsrt1.q vsrt2.q vsrt3.q vsrt4.q vcrs.t vdet.s vdet.p vdet.t vdet.q vfad.p vfad.t vfad.q vavg.p vavg.t vavg.q vcrsp.s vcrsp.p vcrsp.t vqmul.q vrcp.s vrcp.p vrcp.t vrcp.q vrsq.s vrsq.p vrsq.t vrsq.q vsin.s vsin.p vsin.t vsin.q vcos.s vcos.p vcos.t vcos.q vexp2.s vexp2.p vexp2.t vexp2.q vlog2.s vlog2.p vlog2.t vlog2.q vsqrt.s vsqrt.p vsqrt.t vsqrt.q vasin.s vasin.p vasin.t vasin.q vnrcp.s vnrcp.p vnrcp.t vnrcp.q vnsin.s vnsin.p vnsin.t vnsin.q vrexp2.s vrexp2.p vrexp2.t vrexp2.q vlgb.s vwbn.s vsbn.s vsbz.s
+  25 no case: a write it cannot take: (:EFFECT RAISE): syscall break dbreak jalx c3 c1 mfc0 mtc0 cfc0 ctc0 eret tlbp tlbr tlbwi tlbwr c0 bc0f bc0t bc0fl bc0tl mfc2 mtc2 cfc2 ctc2 c2
+  16 no case: a write it cannot take: (:PLACE (ISA.MIPS::MIPS-FCCO CPU)): c.f.s c.un.s c.eq.s c.ueq.s c.olt.s c.ult.s c.ole.s c.ule.s c.sf.s c.ngle.s c.seq.s c.ngl.s c.lt.s c.nge.s c.le.s c.ngt.s
+  11 no case: a write it cannot take: (:EFFECT ISA.MIPS::MIPS-FP-RAISE): add.s sub.s mul.s div.s sqrt.s cvt.s.w cvt.w.s round.w.s trunc.w.s ceil.w.s floor.w.s
+  7 no case: a value symexec cannot follow: :UNSUPPORTED: lvl.q lvr.q svl.q svr.q vrot.p vrot.t vrot.q
+  6 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32): sw swl swr swc1 sv.s sv.q
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-VFC): bvf bvt bvfl bvtl
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::MIPS-FCCO): bc1f bc1t bc1fl bc1tl
+  3 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ32): lwl lwr lwc1
+  2 not proved: unknown: div divu
+  2 no covering: the host's tiles cover none of its cases: addi sub
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) (ISA.MIPS::VFPU-LANE (LOGIOR ISA.MIPS:: lv.q
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) (LOGIOR ISA.MIPS::VML (ASH ISA.MIPS::V: lv.s
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) ISA.MIPS::VD)): vmfvc
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 2)): vpfxd
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 1)): vpfxt
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 0)): vpfxs
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-DR CPU) ISA.MIPS::RD)): mtdr
+  1 no case: a next pc other than the step's: dret
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32): sc
+  1 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-LLBIT CPU)): ll
+  1 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-IC CPU)): mtic
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE16): sh
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE8): sb
+== allegrex -> x86 one-result
+hand: 39 instructions planned (39 variants); auto: 89 planned (131 variants)
+hand instructions the auto pair plans: 37 of 39; lost 2; auto gains 52
+per instruction (cheapest variant): 0 same, 36 cheaper, 1 dearer; sum hand 25415 auto 20039
+per hand variant (same assumption): 27 same cost, 6 cheaper, 4 dearer, 0 with no auto variant
+lost:
+  addi [252]: no covering: the host's tiles cover none of its cases
+  sub [252]: no covering: the host's tiles cover none of its cases
+dearer variants:
+  add 252 -> 20291
+  sll 502 -> 504
+  sllv 502 -> 504
+  ins 1259 -> 1510
+cheaper variants:
+  ori 504 -> 252
+  xori 504 -> 252
+  movn 1006 -> 504
+  movz 1006 -> 504
+  max 1006 -> 504
+  min 1006 -> 504
+hand variants with no auto variant of the same assumption:
+gained: mult multu mfhi mflo mthi mtlo lb lbu lh lhu lw beq bne blez bgtz bltz bgez bltzal bgezal j jal jr jalr beql bnel blezl bgtzl bltzl bgezl bltzall bgezall sync sync.p mfc1 mtc1 sp3nop madd maddu msub msubu mfic cache mfdr abs.s neg.s mov.s cfc1 ctc1 mfvc mtvc vmtvc vsync
+== end allegrex -> x86 one-result
+== allegrex -> x86 branch conditions
+hand: 16 instructions planned (16 variants); auto: 89 planned (131 variants)
+hand instructions the auto pair plans: 16 of 16; lost 0; auto gains 73
+per instruction (cheapest variant): 12 same, 0 cheaper, 4 dearer; sum hand 12096 auto 13104
+per hand variant (same assumption): 12 same cost, 0 cheaper, 4 dearer, 0 with no auto variant
+lost:
+dearer variants:
+  bltzal 756 -> 1008
+  bgezal 756 -> 1008
+  bltzall 756 -> 1008
+  bgezall 756 -> 1008
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: add addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mult multu mfhi mflo mthi mtlo lb lbu lh lhu lw j jal jr jalr movn movz sync sync.p mfc1 mtc1 clo clz max min sp3nop seb seh wsbh wsbw bitrev ror rorv ext ins madd maddu msub msubu mfic cache mfdr abs.s neg.s mov.s cfc1 ctc1 mfvc mtvc vmtvc vsync
+== end allegrex -> x86 branch conditions
+allegrex -> x86 hand loads/stores/windows the auto pair plans:
+  lb: 1 variants, cheapest 0
+  lbu: 1 variants, cheapest 0
+  lh: 1 variants, cheapest 1260
+  lhu: 1 variants, cheapest 1260
+  lw: 1 variants, cheapest 1260
+[exit 0] 389 s

@@ -1,0 +1,107 @@
+allegrex -> i386 hand: 37 one-result (3 with traps: add addi sub), 16 branch conditions, 3 loads, 0 stores, 0 window accesses
+allegrex -> i386 (auto): auto search 1 s
+allegrex -> i386 (auto): 17 of 443 instructions with a proved plan (19 variants), 0 of them partial; 42 with only plans that write nothing (42 variants); 384 refused
+  261 no case: a write it cannot take: (:EFFECT ISA.MIPS::VFPU-EAT): vadd.s vadd.p vadd.t vadd.q vsub.s vsub.p vsub.t vsub.q vmul.s vmul.p vmul.t vmul.q vmov.s vmov.p vmov.t vmov.q vabs.s vabs.p vabs.t vabs.q vneg.s vneg.p vneg.t vneg.q vsat0.s vsat0.p vsat0.t vsat0.q vsat1.s vsat1.p vsat1.t vsat1.q vzero.s vzero.p vzero.t vzero.q vone.s vone.p vone.t vone.q vidt.p vidt.q vdiv.s vdiv.p vdiv.t vdiv.q vdot.s vdot.p vdot.t vdot.q vhdp.s vhdp.p vhdp.t vhdp.q vscl.s vscl.p vscl.t vscl.q vcmp.s vcmp.p vcmp.t vcmp.q vmin.s vmin.p vmin.t vmin.q vmax.s vmax.p vmax.t vmax.q vsge.s vsge.p vsge.t vsge.q vslt.s vslt.p vslt.t vslt.q vscmp.s vscmp.p vscmp.t vscmp.q vsgn.s vsgn.p vsgn.t vsgn.q vcmovt.s vcmovt.p vcmovt.t vcmovt.q vcmovf.s vcmovf.p vcmovf.t vcmovf.q vcst.s vcst.p vcst.t vcst.q vf2in.s vf2in.p vf2in.t vf2in.q vf2iz.s vf2iz.p vf2iz.t vf2iz.q vf2iu.s vf2iu.p vf2iu.t vf2iu.q vf2id.s vf2id.p vf2id.t vf2id.q vi2f.s vi2f.p vi2f.t vi2f.q viim.s vfim.s vmmul.s vmmul.p vmmul.t vmmul.q vmscl.p vmscl.t vmscl.q vmmov.p vmmov.t vmmov.q vmidt.p vmidt.t vmidt.q vmzero.p vmzero.t vmzero.q vmone.p vmone.t vmone.q vtfm2.p vtfm3.t vtfm4.q vhtfm2.p vhtfm3.t vhtfm4.q vtfm2.t vtfm2.q vtfm3.s vtfm3.q vtfm4.s vtfm4.p vrnds.s vrndi.s vrndi.p vrndi.t vrndi.q vrndf1.s vrndf1.p vrndf1.t vrndf1.q vrndf2.s vrndf2.p vrndf2.t vrndf2.q vf2h.p vf2h.q vh2f.s vh2f.p vuc2ifs.s vuc2ifs.q vc2i.s vc2i.q vus2i.s vus2i.p vs2i.s vs2i.p vi2uc.q vi2c.q vi2us.p vi2us.q vi2s.p vi2s.q vt4444.q vt5551.q vt5650.q vocp.s vocp.p vocp.t vocp.q vsocp.s vsocp.p vbfy1.p vbfy1.q vbfy2.q vsrt1.q vsrt2.q vsrt3.q vsrt4.q vcrs.t vdet.s vdet.p vdet.t vdet.q vfad.p vfad.t vfad.q vavg.p vavg.t vavg.q vcrsp.s vcrsp.p vcrsp.t vqmul.q vrcp.s vrcp.p vrcp.t vrcp.q vrsq.s vrsq.p vrsq.t vrsq.q vsin.s vsin.p vsin.t vsin.q vcos.s vcos.p vcos.t vcos.q vexp2.s vexp2.p vexp2.t vexp2.q vlog2.s vlog2.p vlog2.t vlog2.q vsqrt.s vsqrt.p vsqrt.t vsqrt.q vasin.s vasin.p vasin.t vasin.q vnrcp.s vnrcp.p vnrcp.t vnrcp.q vnsin.s vnsin.p vnsin.t vnsin.q vrexp2.s vrexp2.p vrexp2.t vrexp2.q vlgb.s vwbn.s vsbn.s vsbz.s
+  41 no covering: the host's tiles cover none of its cases: add addi sub mult multu div lh lhu lw sb sh sw beq bne blez bgtz bltz bgez bltzal bgezal jr jalr beql bnel blezl bgtzl bltzl bgezl bltzall bgezall mtc1 lwc1 swc1 divu madd maddu msub msubu abs.s neg.s mov.s
+  27 trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RD): addu subu and or xor nor sll srl sra sllv srlv srav slt sltu movn movz clo clz max min seb seh wsbh wsbw bitrev ror rorv
+  25 no case: a write it cannot take: (:EFFECT RAISE): syscall break dbreak jalx c3 c1 mfc0 mtc0 cfc0 ctc0 eret tlbp tlbr tlbwi tlbwr c0 bc0f bc0t bc0fl bc0tl mfc2 mtc2 cfc2 ctc2 c2
+  16 no case: a write it cannot take: (:PLACE (ISA.MIPS::MIPS-FCCO CPU)): c.f.s c.un.s c.eq.s c.ueq.s c.olt.s c.ult.s c.ole.s c.ule.s c.sf.s c.ngle.s c.seq.s c.ngl.s c.lt.s c.nge.s c.le.s c.ngt.s
+  13 trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT): addiu andi ori xori slti sltiu lb lbu lwl lwr mfc1 ext ins
+  11 no case: a write it cannot take: (:EFFECT ISA.MIPS::MIPS-FP-RAISE): add.s sub.s mul.s div.s sqrt.s cvt.s.w cvt.w.s round.w.s trunc.w.s ceil.w.s floor.w.s
+  7 no case: a value symexec cannot follow: :UNSUPPORTED: lvl.q lvr.q svl.q svr.q vrot.p vrot.t vrot.q
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-VFC): bvf bvt bvfl bvtl
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::MIPS-FCCO): bc1f bc1t bc1fl bc1tl
+  2 no covering: a shift by a register count, which the host's tiles do not cover: swl swr
+  2 trivial: not proved: refuted: mfhi mflo
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::VFPU-LANE): sv.q
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) (ISA.MIPS::VFPU-LANE (LOGIOR ISA.MIPS:: lv.q
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-VFR): sv.s
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) (LOGIOR ISA.MIPS::VML (ASH ISA.MIPS::V: lv.s
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) ISA.MIPS::VD)): vmfvc
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 2)): vpfxd
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 1)): vpfxt
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 0)): vpfxs
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-DR CPU) ISA.MIPS::RD)): mtdr
+  1 no case: a next pc other than the step's: dret
+  1 no case: a value symexec cannot follow: (:EFFECT MEM-WRITE): sc
+  1 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-LLBIT CPU)): ll
+  1 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-IC CPU)): mtic
+== allegrex -> i386 one-result
+hand: 37 instructions planned (37 variants); auto: 59 planned (61 variants)
+hand instructions the auto pair plans: 34 of 37; lost 3; auto gains 25
+per instruction (cheapest variant): 0 same, 34 cheaper, 0 dearer; sum hand 37641 auto 0
+per hand variant (same assumption): 1 same cost, 0 cheaper, 0 dearer, 33 with no auto variant
+lost:
+  add [502]: no covering: the host's tiles cover none of its cases
+  addi [502]: no covering: the host's tiles cover none of its cases
+  sub [502]: no covering: the host's tiles cover none of its cases
+dearer variants:
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+  addu [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  addiu [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  subu [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  and [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  or [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  xor [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  nor [1004] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  andi [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  ori [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  xori [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  sll [1002] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  srl [1002] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  sra [1002] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  sllv [1002] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  srlv [1002] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  srav [1002] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  slt [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  sltu [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  slti [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  sltiu [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  movn [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  movz [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  max [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  min [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  seb [502] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  seh [502] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  wsbh [2508] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  wsbw [502] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  bitrev [4026] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  ror [1002] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  rorv [1002] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  ext [1004] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  ins [2509] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+gained: mfhi mflo mthi mtlo lb lbu lwl lwr j jal sync sync.p mfc1 clo clz sp3nop mfic cache mfdr cfc1 ctc1 mfvc mtvc vmtvc vsync
+== end allegrex -> i386 one-result
+== allegrex -> i386 branch conditions
+hand: 16 instructions planned (16 variants); auto: 59 planned (61 variants)
+hand instructions the auto pair plans: 0 of 16; lost 16; auto gains 59
+per instruction (cheapest variant): 0 same, 0 cheaper, 0 dearer; sum hand 0 auto 0
+per hand variant (same assumption): 0 same cost, 0 cheaper, 0 dearer, 0 with no auto variant
+lost:
+  beq [1506]: no covering: the host's tiles cover none of its cases
+  bne [1506]: no covering: the host's tiles cover none of its cases
+  blez [1506]: no covering: the host's tiles cover none of its cases
+  bgtz [1506]: no covering: the host's tiles cover none of its cases
+  bltz [1506]: no covering: the host's tiles cover none of its cases
+  bgez [1506]: no covering: the host's tiles cover none of its cases
+  bltzal [1506]: no covering: the host's tiles cover none of its cases
+  bgezal [1506]: no covering: the host's tiles cover none of its cases
+  beql [1506]: no covering: the host's tiles cover none of its cases
+  bnel [1506]: no covering: the host's tiles cover none of its cases
+  blezl [1506]: no covering: the host's tiles cover none of its cases
+  bgtzl [1506]: no covering: the host's tiles cover none of its cases
+  bltzl [1506]: no covering: the host's tiles cover none of its cases
+  bgezl [1506]: no covering: the host's tiles cover none of its cases
+  bltzall [1506]: no covering: the host's tiles cover none of its cases
+  bgezall [1506]: no covering: the host's tiles cover none of its cases
+dearer variants:
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mfhi mflo mthi mtlo lb lbu lwl lwr j jal movn movz sync sync.p mfc1 clo clz max min sp3nop seb seh wsbh wsbw bitrev ror rorv ext ins mfic cache mfdr cfc1 ctc1 mfvc mtvc vmtvc vsync
+== end allegrex -> i386 branch conditions
+allegrex -> i386 hand loads/stores/windows the auto pair plans:
+  lb: 1 variants, cheapest 0
+  lbu: 1 variants, cheapest 0
+  lw: no plan (no covering: the host's tiles cover none of its cases)
+[exit 0] 4 s

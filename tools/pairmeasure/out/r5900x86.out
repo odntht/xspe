@@ -1,0 +1,156 @@
+r5900 -> x86 hand: 104 one-result (6 with traps: add addi sub dadd daddi dsub), 16 branch conditions, 8 loads, 6 stores, 0 window accesses
+r5900 -> x86 (auto): auto search 904 s
+r5900 -> x86 (auto): 232 of 418 instructions with a proved plan (366 variants), 0 of them partial; 9 with only plans that write nothing (9 variants); 177 refused
+  72 no case: a write it cannot take: (:EFFECT ISA.MIPS::VU0-SET-MAC): vadd vaddi vaddq vaddx vaddy vaddz vaddw vadda vaddai vaddaq vaddax vadday vaddaz vaddaw vsub vsubi vsubq vsubx vsuby vsubz vsubw vsuba vsubai vsubaq vsubax vsubay vsubaz vsubaw vmul vmuli vmulq vmulx vmuly vmulz vmulw vmula vmulai vmulaq vmulax vmulay vmulaz vmulaw vmadd vmaddi vmaddq vmaddx vmaddy vmaddz vmaddw vmadda vmaddai vmaddaq vmaddax vmadday vmaddaz vmaddaw vmsub vmsubi vmsubq vmsubx vmsuby vmsubz vmsubw vmsuba vmsubai vmsubaq vmsubax vmsubay vmsubaz vmsubaw vopmula.xyz vopmsub.xyz
+  17 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-FCR31): add.s sub.s mul.s div.s sqrt.s rsqrt.s abs.s neg.s adda.s suba.s mula.s madd.s msub.s madda.s msuba.s max.s min.s
+  8 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32): sw swl swr swc1 viswr.x viswr.y viswr.z viswr.w
+  7 trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RD): paddsw psubsw padduw psubuw qfsrv pmfhl.slw pmfhl.sh
+  7 not proved: unknown: div divu div1 divu1 pdivw pdivuw pdivbw
+  6 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-FMIN): vmini vminii vminix vminiy vminiz vminiw
+  6 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-FMAX): vmax vmaxi vmaxx vmaxy vmaxz vmaxw
+  5 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ32): lwl lwr lwc1 vlqi vlqd
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-ITOF): vitof0 vitof4 vitof12 vitof15
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-FTOI): vftoi0 vftoi4 vftoi12 vftoi15
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-F64): c.eq.s c.lt.s c.le.s vclipw.xyz
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-CPCOND0): bc0f bc0t bc0fl bc0tl
+  4 no covering: the host's tiles cover none of its cases: addi sub phmadh phmsbh
+  3 no case: a write it cannot take: (:EFFECT ISA.MIPS::VU0-SET-FDIV): vdiv vsqrt vrsqrt
+  3 no case: a next pc other than the step's: bc1f bc1t eret
+  3 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE64): sd sdl sdr
+  2 trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT): qmfc2 qmfc2.i
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::R5900-COUNTERS-SYNC): mfps mfpc
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE128): sq sqc2
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ128): lq lqc2
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ64): ldl ldr
+  2 no case: a write it cannot take: (:EFFECT RAISE): syscall break
+  1 a sample disagrees (7 of 8 hold): ctc2.i
+  1 a sample disagrees (6 of 8 hold): ctc2
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-FCVT-WS): trunc.w.s
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::EE-FCVT-SW): cvt.s.w
+  1 no case: a value symexec cannot follow: :UNSUPPORTED: tlbp
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-TLB): tlbr
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-TLB CPU) (* 4 (WRAP 6 (:RF ISA.MIPS::COP0 1)))): tlbwr
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-TLB CPU) (* 4 (WRAP 6 (:RF ISA.MIPS::COP0 0)))): tlbwi
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-COP0X CPU) (+ 8 (WRAP 1 ISA.MIPS::F1_5)))): mtpc
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-COP0X CPU) 6)): mtdvbm
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-COP0X CPU) 5)): mtdvb
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-COP0X CPU) 4)): mtdabm
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-COP0X CPU) 3)): mtdab
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-COP0X CPU) 2)): mtiabm
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-COP0X CPU) 1)): mtiab
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE16): sh
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE8): sb
+== r5900 -> x86 one-result
+hand: 104 instructions planned (104 variants); auto: 241 planned (375 variants)
+hand instructions the auto pair plans: 102 of 104; lost 2; auto gains 139
+per instruction (cheapest variant): 0 same, 98 cheaper, 4 dearer; sum hand 113648 auto 25330
+per hand variant (same assumption): 34 same cost, 0 cheaper, 68 dearer, 0 with no auto variant
+lost:
+  addi [504]: no covering: the host's tiles cover none of its cases
+  sub [504]: no covering: the host's tiles cover none of its cases
+dearer variants:
+  add 504 -> 20543
+  sll 504 -> 756
+  sllv 756 -> 1007
+  dadd 252 -> 1764
+  daddi 252 -> 1764
+  dsub 252 -> 2268
+  paddw 335 -> 6041
+  paddh 335 -> 6041
+  paddb 335 -> 6041
+  psubw 335 -> 6041
+  psubh 335 -> 6041
+  psubb 335 -> 6041
+  paddsh 502 -> 6041
+  paddsb 502 -> 6041
+  psubsh 502 -> 6041
+  psubsb 502 -> 6041
+  padduh 502 -> 6041
+  paddub 502 -> 6041
+  psubuh 502 -> 6041
+  psubub 502 -> 6041
+  padsbh 19604 -> 24241
+  pceqw 503 -> 6043
+  pceqh 503 -> 6043
+  pceqb 503 -> 6043
+  pcgtw 503 -> 6043
+  pcgth 503 -> 6043
+  pcgtb 503 -> 6043
+  pmaxw 502 -> 6041
+  pmaxh 502 -> 6041
+  pminw 502 -> 6041
+  pminh 502 -> 6041
+  pabsw 2339 -> 4382
+  pabsh 2339 -> 4382
+  pand 336 -> 6044
+  por 336 -> 6043
+  pxor 336 -> 6043
+  pnor 1004 -> 6379
+  psllh 502 -> 3033
+  psrlh 502 -> 3033
+  psrah 502 -> 3033
+  psllw 502 -> 3033
+  psrlw 502 -> 3033
+  psraw 502 -> 3033
+  psllvw 5366 -> 9095
+  psrlvw 4529 -> 9091
+  psravw 4531 -> 9093
+  pextlw 1002 -> 11096
+  pextuw 1002 -> 11088
+  pextlh 1002 -> 16158
+  pextuh 1002 -> 15146
+  pextlb 1002 -> 28274
+  pextub 1002 -> 27262
+  ppacw 1003 -> 11098
+  ppach 2668 -> 16158
+  ppacb 2668 -> 28274
+  pinth 2337 -> 15652
+  pinteh 1668 -> 16158
+  pcpyld 1002 -> 7045
+  pcpyud 1002 -> 9045
+  pcpyh 1333 -> 9139
+  pexch 1333 -> 14148
+  pexcw 1002 -> 8089
+  pexeh 1333 -> 14148
+  pexew 1002 -> 8089
+  prevh 1333 -> 14148
+  prot3w 1002 -> 8089
+  pext5 5007 -> 7054
+  ppac5 5007 -> 7054
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: mfhi mflo mthi mtlo lb lbu lh lhu lw beq bne blez bgtz bltz bgez bltzal bgezal j jal jr jalr ld lwu beql bnel blezl bgtzl bltzl bgezl bltzall bgezall teq tne tge tgeu tlt tltu teqi tnei tgei tgeiu tlti tltiu sync sync.p pref cache mfc1 mtc1 bc1fl bc1tl mult multu madd maddu mult1 multu1 madd1 maddu1 mfhi1 mflo1 mthi1 mtlo1 mfsa mtsa mtsab mtsah mfc0 mtc0 mfiab mfiabm mfdab mfdabm mfdvb mfdvbm mtps ei di paddsw psubsw padduw psubuw qfsrv pmfhi pmflo pmthi pmtlo pmfhl.lw pmfhl.uw pmfhl.slw pmfhl.lh pmfhl.sh pmthl.lw pmultw pmultuw pmaddw pmadduw pmsubw pmulth pmaddh pmsubh cfc1 ctc1 mov.s c.f.s vabs vmove vmr32 vwaitq vnop viadd visub viaddi viand vior vmfir vmtir vsqi vsqd vilwr.x vilwr.y vilwr.z vilwr.w vrinit vrxor vrget vrnext vcallms vcallmsr qmfc2 qmfc2.i qmtc2 qmtc2.i cfc2 cfc2.i bc2f bc2t bc2fl bc2tl
+== end r5900 -> x86 one-result
+== r5900 -> x86 branch conditions
+hand: 16 instructions planned (16 variants); auto: 241 planned (375 variants)
+hand instructions the auto pair plans: 16 of 16; lost 0; auto gains 225
+per instruction (cheapest variant): 10 same, 4 cheaper, 2 dearer; sum hand 12096 auto 12088
+per hand variant (same assumption): 10 same cost, 4 cheaper, 2 dearer, 0 with no auto variant
+lost:
+dearer variants:
+  bgezal 756 -> 1008
+  bgezall 756 -> 1008
+cheaper variants:
+  bltz 756 -> 502
+  bltzal 756 -> 754
+  bltzl 756 -> 502
+  bltzall 756 -> 754
+hand variants with no auto variant of the same assumption:
+gained: add addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mfhi mflo mthi mtlo lb lbu lh lhu lw j jal jr jalr dadd daddu daddi daddiu dsub dsubu dsll dsrl dsra dsll32 dsrl32 dsra32 dsllv dsrlv dsrav movn movz ld lwu teq tne tge tgeu tlt tltu teqi tnei tgei tgeiu tlti tltiu sync sync.p pref cache mfc1 mtc1 bc1fl bc1tl mult multu madd maddu mult1 multu1 madd1 maddu1 mfhi1 mflo1 mthi1 mtlo1 mfsa mtsa mtsab mtsah mfc0 mtc0 mfiab mfiabm mfdab mfdabm mfdvb mfdvbm mtps ei di paddw paddh paddb psubw psubh psubb paddsw paddsh paddsb psubsw psubsh psubsb padduw padduh paddub psubuw psubuh psubub padsbh pceqw pceqh pceqb pcgtw pcgth pcgtb pmaxw pmaxh pminw pminh pabsw pabsh pand por pxor pnor psllh psrlh psrah psllw psrlw psraw psllvw psrlvw psravw qfsrv plzcw pextlw pextuw pextlh pextuh pextlb pextub ppacw ppach ppacb pinth pinteh pcpyld pcpyud pcpyh pexch pexcw pexeh pexew prevh prot3w pext5 ppac5 pmfhi pmflo pmthi pmtlo pmfhl.lw pmfhl.uw pmfhl.slw pmfhl.lh pmfhl.sh pmthl.lw pmultw pmultuw pmaddw pmadduw pmsubw pmulth pmaddh pmsubh cfc1 ctc1 mov.s c.f.s vabs vmove vmr32 vwaitq vnop viadd visub viaddi viand vior vmfir vmtir vsqi vsqd vilwr.x vilwr.y vilwr.z vilwr.w vrinit vrxor vrget vrnext vcallms vcallmsr qmfc2 qmfc2.i qmtc2 qmtc2.i cfc2 cfc2.i bc2f bc2t bc2fl bc2tl
+== end r5900 -> x86 branch conditions
+r5900 -> x86 hand loads/stores/windows the auto pair plans:
+  lb: 1 variants, cheapest 0
+  lbu: 1 variants, cheapest 0
+  lh: 1 variants, cheapest 1260
+  lhu: 1 variants, cheapest 1260
+  lw: 1 variants, cheapest 1260
+  ld: 1 variants, cheapest 1260
+  lwu: 1 variants, cheapest 1260
+  lq: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ128))
+  sb: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE8))
+  sh: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE16))
+  sw: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32))
+  sd: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE64))
+  swc1: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32))
+  sq: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE128))
+[exit 0] 1009 s

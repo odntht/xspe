@@ -1,0 +1,82 @@
+r3000a -> i386 hand: 24 one-result (3 with traps: add addi sub), 8 branch conditions, 3 loads, 0 stores, 0 window accesses
+r3000a -> i386 (auto): auto search 1 s
+r3000a -> i386 (auto): 31 of 115 instructions with a proved plan (32 variants), 0 of them partial; 22 with only plans that write nothing (22 variants); 62 refused
+  26 no covering: the host's tiles cover none of its cases: add addi sub mult multu div divu lh lhu lw sb sh sw beq bne blez bgtz bltz bgez bltzal bgezal jr jalr mtc0 rfe c0
+  14 trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RD): addu subu and or xor nor sll srl sra sllv srlv srav slt sltu
+  8 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-NC): ncs nct nccs ncct ncds ncdt cc cdp
+  6 trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT): addiu andi ori xori slti sltiu
+  4 no case: a write it cannot take: (:EFFECT RAISE): syscall break bc0f bc0t
+  3 no case: a write it cannot take: (:EFFECT ISA.MIPS:GTE-WRITE): mtc2 ctc2 lwc2
+  3 no case: a write it cannot take: (:EFFECT ISA.MIPS:GTE-READ): mfc2 cfc2 swc2
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-DPC): dpcs dpct
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-AVSZ): avsz3 avsz4
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-RTP): rtps rtpt
+  2 no covering: a shift by a register count, which the host's tiles do not cover: swl swr
+  2 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:MIPS-LFV): lwl lwr
+  2 trivial: not proved: refuted: mfhi mflo
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-DCPL): dcpl
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-INTPL): intpl
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-GPL): gpl
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-GPF): gpf
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-OP): op
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-SQR): sqr
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-MVMVA): mvmva
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-NCLIP): nclip
+== r3000a -> i386 one-result
+hand: 24 instructions planned (24 variants); auto: 53 planned (54 variants)
+hand instructions the auto pair plans: 21 of 24; lost 3; auto gains 32
+per instruction (cheapest variant): 0 same, 21 cheaper, 0 dearer; sum hand 18060 auto 0
+per hand variant (same assumption): 1 same cost, 0 cheaper, 0 dearer, 20 with no auto variant
+lost:
+  add [502]: no covering: the host's tiles cover none of its cases
+  addi [502]: no covering: the host's tiles cover none of its cases
+  sub [502]: no covering: the host's tiles cover none of its cases
+dearer variants:
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+  addu [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  addiu [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  subu [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  and [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  or [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  xor [502] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  nor [1004] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  andi [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  ori [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  xori [502] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  sll [1002] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  srl [1002] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  sra [1002] ((isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  sllv [1002] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  srlv [1002] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  srav [1002] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  slt [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  sltu [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3) (isa.mips::rd . 1)) (auto's cheapest 0)
+  slti [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+  sltiu [1506] ((isa.mips::rs . 2) (isa.mips::rt . 3)) (auto's cheapest 0)
+gained: mfhi mflo mthi mtlo lb lbu j jal mfc0 lwc0 swc0 mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 bc2f bc2t c2
+== end r3000a -> i386 one-result
+== r3000a -> i386 branch conditions
+hand: 8 instructions planned (8 variants); auto: 53 planned (54 variants)
+hand instructions the auto pair plans: 0 of 8; lost 8; auto gains 53
+per instruction (cheapest variant): 0 same, 0 cheaper, 0 dearer; sum hand 0 auto 0
+per hand variant (same assumption): 0 same cost, 0 cheaper, 0 dearer, 0 with no auto variant
+lost:
+  beq [1506]: no covering: the host's tiles cover none of its cases
+  bne [1506]: no covering: the host's tiles cover none of its cases
+  blez [1506]: no covering: the host's tiles cover none of its cases
+  bgtz [1506]: no covering: the host's tiles cover none of its cases
+  bltz [1506]: no covering: the host's tiles cover none of its cases
+  bgez [1506]: no covering: the host's tiles cover none of its cases
+  bltzal [1506]: no covering: the host's tiles cover none of its cases
+  bgezal [1506]: no covering: the host's tiles cover none of its cases
+dearer variants:
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mfhi mflo mthi mtlo lb lbu j jal mfc0 lwc0 swc0 mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 bc2f bc2t c2
+== end r3000a -> i386 branch conditions
+r3000a -> i386 hand loads/stores/windows the auto pair plans:
+  lb: 1 variants, cheapest 0
+  lbu: 1 variants, cheapest 0
+  lw: no plan (no covering: the host's tiles cover none of its cases)
+[exit 0] 3 s

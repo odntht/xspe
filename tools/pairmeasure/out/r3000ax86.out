@@ -1,0 +1,65 @@
+r3000a -> x86 hand: 24 one-result (3 with traps: add addi sub), 8 branch conditions, 5 loads, 0 stores, 0 window accesses
+r3000a -> x86 (auto): auto search 190 s
+r3000a -> x86 (auto): 65 of 115 instructions with a proved plan (90 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 50 refused
+  8 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-NC): ncs nct nccs ncct ncds ncdt cc cdp
+  4 no case: a write it cannot take: (:EFFECT RAISE): syscall break bc0f bc0t
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32): sw swl swr swc2
+  4 no covering: the host's tiles cover none of its cases: addi sub rfe c0
+  3 no case: a write it cannot take: (:EFFECT ISA.MIPS:GTE-WRITE): mtc2 ctc2 lwc2
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-DPC): dpcs dpct
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-AVSZ): avsz3 avsz4
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-RTP): rtps rtpt
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:GTE-READ): mfc2 cfc2
+  2 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:MIPS-LFV): lwl lwr
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ16): lh lhu
+  2 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ8): lb lbu
+  2 not proved: unknown: div divu
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-DCPL): dcpl
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-INTPL): intpl
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-GPL): gpl
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-GPF): gpf
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-OP): op
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-SQR): sqr
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-MVMVA): mvmva
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-NCLIP): nclip
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE16): sh
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE8): sb
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ32): lw
+== r3000a -> x86 one-result
+hand: 24 instructions planned (24 variants); auto: 65 planned (90 variants)
+hand instructions the auto pair plans: 22 of 24; lost 2; auto gains 43
+per instruction (cheapest variant): 0 same, 21 cheaper, 1 dearer; sum hand 9816 auto 20039
+per hand variant (same assumption): 17 same cost, 2 cheaper, 3 dearer, 0 with no auto variant
+lost:
+  addi [252]: no covering: the host's tiles cover none of its cases
+  sub [252]: no covering: the host's tiles cover none of its cases
+dearer variants:
+  add 252 -> 20291
+  sll 502 -> 504
+  sllv 502 -> 504
+cheaper variants:
+  ori 504 -> 252
+  xori 504 -> 252
+hand variants with no auto variant of the same assumption:
+gained: mult multu mfhi mflo mthi mtlo beq bne blez bgtz bltz bgez bltzal bgezal j jal jr jalr mfc0 mtc0 lwc0 swc0 mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 bc2f bc2t c2
+== end r3000a -> x86 one-result
+== r3000a -> x86 branch conditions
+hand: 8 instructions planned (8 variants); auto: 65 planned (90 variants)
+hand instructions the auto pair plans: 8 of 8; lost 0; auto gains 57
+per instruction (cheapest variant): 6 same, 0 cheaper, 2 dearer; sum hand 6048 auto 6552
+per hand variant (same assumption): 6 same cost, 0 cheaper, 2 dearer, 0 with no auto variant
+lost:
+dearer variants:
+  bltzal 756 -> 1008
+  bgezal 756 -> 1008
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+gained: add addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mult multu mfhi mflo mthi mtlo j jal jr jalr mfc0 mtc0 lwc0 swc0 mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 bc2f bc2t c2
+== end r3000a -> x86 branch conditions
+r3000a -> x86 hand loads/stores/windows the auto pair plans:
+  lb: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ8))
+  lbu: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ8))
+  lh: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ16))
+  lhu: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ16))
+  lw: no plan (no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ32))
+[exit 0] 206 s

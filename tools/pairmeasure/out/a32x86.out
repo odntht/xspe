@@ -1,0 +1,991 @@
+aarch32 -> x86-64 hand pair: 930 entries
+a32: 432 instructions
+t32: 417 instructions
+t16: 81 instructions
+a32 -> x86-64 (auto): auto search 1341 s
+a32 -> x86-64 (auto): 188 of 432 instructions with a proved plan (399 variants), 10 of them partial; 0 with only plans that write nothing (0 variants); 244 refused
+  65 no covering: the host's tiles cover none of its cases: bl-i-a2 vadd-i-a1 vsub-i-a1 vhadd-a1 vrhadd-a1 vqadd-a1 vqsub-a1 vceq-r-a1 vcge-r-a1 vcgt-r-a1 vtst-a1 vmax-i-a1 vabd-i-a1 vaba-a1 vmul-i-a1 vmla-i-a1 vpadd-i-a1 vpmax-i-a1 vqdmulh-a1 vqrdmulh-a1 vmla-i-a2 vmul-i-a2 vqdmlal-a1 vqdmlsl-a1 vqdmull-a1 vcls-a1 vclz-a1 vcnt-a1 vmvn-r-a1 vqabs-a1 vqneg-a1 vmovn-a1 vqmovn-a1 vshll-a2 vshr-a1 vsra-a1 vrshr-a1 vrsra-a1 vsri-a1 vshl-i-a1 vsli-a1 vqshl-i-a1 vshrn-a1 vrshrn-a1 vqshrn-a1 vqrshrn-a1 vshll-a1 vmovl-a1 vabs-a1 vneg-a1 vceq-i-a1 vcge-i-a1 vcgt-i-a1 vcle-i-a1 vclt-i-a1 vrecpe-a1 vrsqrte-a1 vld1-a-a1 vld2-a-a1 vld3-a-a1 vld4-a-a1 vdup-s-a1 vext-a1 vtbl-a1 vrev16-a1
+  64 unsatisfiable guard: tst-rr-a1 teq-rr-a1 smlabb-a1 smlawb-a1 smlad-a1 smlsd-a1 smuad-a1 stm-a1 stmib-a1 stmda-a1 stmdb-a1 bl-i-a1 blx-r-a1 mrs-a1 ssat-a1 usat-a1 ssat16-a1 usat16-a1 qadd-a1 qsub-a1 qdadd-a1 qdsub-a1 sadd16-a1 sasx-a1 ssax-a1 ssub16-a1 sadd8-a1 ssub8-a1 qadd16-a1 qasx-a1 qsax-a1 qsub16-a1 qadd8-a1 qsub8-a1 uasx-a1 usax-a1 usub16-a1 usub8-a1 uqasx-a1 uqsax-a1 uqsub16-a1 uqsub8-a1 usad8-a1 usada8-a1 vmov-rs-a1 vmov-sr-a1 vaddl-a1 vsubl-a1 vaddhn-a1 vsubhn-a1 vraddhn-a1 vrsubhn-a1 vabd-i-a2 vaba-a2 vqdmlal-a2 vqdmlsl-a2 vqdmull-a2 vmla-s-a2 vmul-s-a2 vmla-s-a1 vst2-m-a1 vst3-m-a1 vst4-m-a1 vdup-r-a1
+  27 no case: a value symexec cannot follow: (:EFFECT RAISE): str-r-a1 strb-i-a1 strb-r-a1 strh-i-a1 strh-r-a1 strd-i-a1 strd-r-a1 strt-a2 strbt-a1 strbt-a2 strht-a1 strht-a2 bkpt-a1 ldrex-a1 ldrexb-a1 ldrexh-a1 ldrexd-a1 strex-a1 strexb-a1 strexh-a1 strexd-a1 mrrc-a1 mcrr-a1 vldm-a1 vldm-a2 vstm-a1 vstm-a2
+  21 no case: a value symexec cannot follow: :UNSUPPORTED: vand-r-a1 vbic-r-a1 vorr-r-a1 vorn-r-a1 veor-a1 vbif-a1 vqdmulh-a2 vqrdmulh-a2 vpaddl-a1 vpadal-a1 vmov-i-a1 vmov-i-a3 vmov-i-a4 vmov-i-a5 vmvn-i-a1 vmvn-i-a2 vmvn-i-a3 vorr-i-a1 vorr-i-a2 vbic-i-a1 vbic-i-a2
+  12 past the effort budget of 40000000 search steps: adc-r-a1 sub-r-a1 sbc-r-a1 rsb-r-a1 rsc-r-a1 cmp-r-a1 cmn-r-a1 sub-sp-r-a1 ldm-a1 ldmib-a1 ldmda-a1 ldmdb-a1
+  9 partial: unsatisfiable guard: adc-i-a1 rsc-i-a1 and-rr-a1 eor-rr-a1 orr-rr-a1 bic-rr-a1 mov-rr-a1 mvn-rr-a1 msr-r-a1
+  8 no case: a value symexec cannot follow: (:EFFECT MEM-WRITE): str-i-a1 strt-a1 vstr-a1 vst1-m-a1 vst1-m-a2 vst1-m-a3 vst1-m-a4 vst2-m-a2
+  4 no case: a write it cannot take: (:EFFECT ISA.A32::NEON-FCMP): vceq-r-a2 vcge-r-a2 vcgt-r-a2 vacge-a1
+  4 no covering: a shift by a register count, which the host's tiles do not cover: vshl-r-a1 vrshl-a1 vqshl-r-a1 vqrshl-a1
+  3 a sample disagrees (0 of 8 hold): vtrn-a1 vzip-a1 vuzp-a1
+  3 unbound variable: INSN: vld2-m-a1 vld3-m-a1 vld4-m-a1
+  3 no case: a write it cannot take: (:EFFECT ISA.A32::FP-ADD-32): vadd-f-a1 vmla-f-a1 vpadd-f-a1
+  3 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-FROM-FIXED-32): vcvt-xv-a1 vcvt-is-a1 vcvt-xs-a1
+  3 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-ADD-32): vadd-f-a2 vmla-f-a2 vnmla-a1
+  2 no case: a write it cannot take: (:EFFECT ISA.A32::FP-MAXMIN-32): vmax-f-a1 vpmax-f-a1
+  2 no case: a write it cannot take: (:EFFECT ISA.A32::FP-SUB-32): vsub-f-a1 vabd-f-a1
+  2 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-COMPARE-32): vcmp-a1 vcmp-a2
+  2 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-MUL-32): vmul-f-a2 vnmla-a2
+  1 a sample disagrees (7 of 8 hold): vswp-a1
+  1 D 32 is read but not sampled (VERIFY-PLANS's SLOTS, FILES): vmul-s-a1
+  1 no case: a write it cannot take: (:EFFECT ISA.A32::FP-S2H): vcvt-hs-a1
+  1 no case: a write it cannot take: (:EFFECT ISA.A32::FP-RSQRT-STEP): vrsqrts-a1
+  1 no case: a write it cannot take: (:EFFECT ISA.A32::FP-RECIP-STEP): vrecps-a1
+  1 no case: a write it cannot take: (:EFFECT ISA.A32::FP-MUL-32): vmul-f-a1
+  1 partial: a sample disagrees (3 of 8 hold): vmov-ss-a1
+  1 a sample disagrees (5 of 8 hold): vldr-a1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-H2S): vcvtb-a1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-TO-FIXED-64): vcvt-iv-a1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-D2S): vcvt-ds-a1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-SQRT-32): vsqrt-a1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-DIV-32): vdiv-a1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-SUB-32): vsub-f-a2
+  1 warning: proved, 0 samples applied: mcr-a1
+  1 no case: a write it cannot take: (:EFFECT END-BLOCK): isb-a1
+  1 no case: a write it cannot take: (:PLACE (ISA.A32:ARM-EXCL-ON CPU)): clrex-a1
+  1 no case: a write it cannot take: (:EFFECT RAISE): udf-a1
+== a32 -> x86-64
+hand: 241 instructions planned (708 variants); auto: 188 planned (399 variants)
+hand instructions the auto pair plans: 187 of 241; lost 54; auto gains 1
+per instruction (cheapest variant): 43 same, 0 cheaper, 144 dearer; sum hand 520460 auto 1453790
+per hand variant (same assumption): 0 same cost, 0 cheaper, 0 dearer, 517 with no auto variant
+lost:
+  adc-r-a1 [1762]: past the effort budget of 40000000 search steps
+  sub-r-a1 [1260]: past the effort budget of 40000000 search steps
+  sbc-r-a1 [2014]: past the effort budget of 40000000 search steps
+  rsb-r-a1 [1260]: past the effort budget of 40000000 search steps
+  rsc-r-a1 [2013]: past the effort budget of 40000000 search steps
+  cmp-r-a1 [0]: past the effort budget of 40000000 search steps
+  cmn-r-a1 [0]: past the effort budget of 40000000 search steps
+  tst-rr-a1 [0]: unsatisfiable guard
+  teq-rr-a1 [0]: unsatisfiable guard
+  sub-sp-r-a1 [1260]: past the effort budget of 40000000 search steps
+  smlabb-a1 [1512]: unsatisfiable guard
+  smlad-a1 [3019]: unsatisfiable guard
+  smlsd-a1 [3019]: unsatisfiable guard
+  smuad-a1 [2767]: unsatisfiable guard
+  str-i-a1 [1004]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  str-r-a1 [1763]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strb-i-a1 [1005]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strb-r-a1 [2014]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strh-i-a1 [1005]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strh-r-a1 [1005]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strd-i-a1 [2767]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strd-r-a1 [2767]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strt-a1 [1254]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  strt-a2 [2513]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strbt-a1 [1256]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strbt-a2 [2515]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strht-a1 [1256]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strht-a2 [1256]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  stm-a1 [756]: unsatisfiable guard
+  stmib-a1 [756]: unsatisfiable guard
+  stmda-a1 [1512]: unsatisfiable guard
+  stmdb-a1 [1260]: unsatisfiable guard
+  bl-i-a1 [756]: unsatisfiable guard
+  bl-i-a2 [756]: no covering: the host's tiles cover none of its cases
+  blx-r-a1 [756]: unsatisfiable guard
+  sadd16-a1 [2515]: unsatisfiable guard
+  sasx-a1 [2515]: unsatisfiable guard
+  ssax-a1 [2515]: unsatisfiable guard
+  ssub16-a1 [2515]: unsatisfiable guard
+  sadd8-a1 [6533]: unsatisfiable guard
+  ssub8-a1 [6533]: unsatisfiable guard
+  uasx-a1 [2515]: unsatisfiable guard
+  usax-a1 [2515]: unsatisfiable guard
+  usub16-a1 [2515]: unsatisfiable guard
+  usub8-a1 [6533]: unsatisfiable guard
+  vldr-a1 [2017]: a sample disagrees (5 of 8 hold)
+  vstr-a1 [1259]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vmov-rs-a1 [1509]: unsatisfiable guard
+  vmov-sr-a1 [756]: unsatisfiable guard
+  vst1-m-a1 [1761]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-m-a2 [2766]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-m-a3 [3771]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-m-a4 [4776]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst2-m-a2 [8804]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+dearer variants:
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+  add-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  add-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  add-i-a1 [4540] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  add-i-a1 [252] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  add-i-a1 [1010] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  add-r-a1 [1511] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-r-a1 [1511] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-r-a1 [9571] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-r-a1 [1762] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-r-a1 [3526] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-r-a1 [1260] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  add-rr-a1 [2265] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  add-rr-a1 [2265] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  add-rr-a1 [14850] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  adc-i-a1 [1007] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5532)
+  adc-i-a1 [1007] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5532)
+  adc-i-a1 [4790] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5532)
+  adc-i-a1 [1258] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5532)
+  adc-i-a1 [1514] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5532)
+  adc-rr-a1 [2767] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7038)
+  adc-rr-a1 [2767] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7038)
+  adc-rr-a1 [16103] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7038)
+  sub-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  sub-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  sub-i-a1 [4790] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  sub-i-a1 [252] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  sub-i-a1 [1261] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  sub-rr-a1 [3019] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  sub-rr-a1 [3019] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  sub-rr-a1 [17618] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  sbc-i-a1 [756] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5281)
+  sbc-i-a1 [756] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5281)
+  sbc-i-a1 [4542] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5281)
+  sbc-i-a1 [1007] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5281)
+  sbc-i-a1 [2267] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5281)
+  sbc-rr-a1 [3019] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  sbc-rr-a1 [3019] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  sbc-rr-a1 [17363] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  rsb-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  rsb-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  rsb-i-a1 [4539] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  rsb-i-a1 [252] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  rsb-i-a1 [1261] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  rsb-rr-a1 [3019] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  rsb-rr-a1 [3019] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  rsb-rr-a1 [17867] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  rsc-i-a1 [1258] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  rsc-i-a1 [1258] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  rsc-i-a1 [5041] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  rsc-i-a1 [1258] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  rsc-i-a1 [1765] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5783)
+  rsc-rr-a1 [3018] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  rsc-rr-a1 [3018] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  rsc-rr-a1 [17358] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  cmp-i-a1 [0] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11815)
+  cmp-i-a1 [4788] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11815)
+  cmp-i-a1 [0] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 11815)
+  cmp-i-a1 [1008] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 11815)
+  cmp-rr-a1 [0] ((isa.a32::rn . 6) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 19096)
+  cmp-rr-a1 [14599] ((isa.a32::rn . 6) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 19096)
+  cmn-i-a1 [0] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11815)
+  cmn-i-a1 [4538] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11815)
+  cmn-i-a1 [0] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 11815)
+  cmn-i-a1 [1008] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 11815)
+  cmn-rr-a1 [0] ((isa.a32::rn . 6) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17839)
+  cmn-rr-a1 [12585] ((isa.a32::rn . 6) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17839)
+  and-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  and-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  and-i-a1 [2774] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  and-i-a1 [252] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  and-i-a1 [1008] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  and-r-a1 [1511] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  and-r-a1 [1511] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  and-r-a1 [6297] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  and-r-a1 [1762] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  and-r-a1 [3526] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  and-r-a1 [1260] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  and-rr-a1 [2265] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  and-rr-a1 [2265] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  and-rr-a1 [9564] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  eor-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  eor-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  eor-i-a1 [2524] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  eor-i-a1 [252] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  eor-i-a1 [1010] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  eor-r-a1 [1511] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  eor-r-a1 [1511] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  eor-r-a1 [6549] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  eor-r-a1 [1762] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  eor-r-a1 [3526] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  eor-r-a1 [1260] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  eor-rr-a1 [2265] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  eor-rr-a1 [2265] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  eor-rr-a1 [9816] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  orr-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  orr-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  orr-i-a1 [2524] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  orr-i-a1 [252] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  orr-i-a1 [1010] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  orr-r-a1 [1511] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  orr-r-a1 [1511] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  orr-r-a1 [6549] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  orr-r-a1 [1762] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  orr-r-a1 [3526] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  orr-r-a1 [1260] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  orr-rr-a1 [2265] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  orr-rr-a1 [2265] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  orr-rr-a1 [9816] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  bic-i-a1 [252] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  bic-i-a1 [252] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  bic-i-a1 [2269] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  bic-i-a1 [252] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  bic-i-a1 [756] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  bic-r-a1 [1763] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6034)
+  bic-r-a1 [1763] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6034)
+  bic-r-a1 [7053] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6034)
+  bic-r-a1 [2014] ((isa.a32::rn . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6034)
+  bic-r-a1 [4030] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6034)
+  bic-r-a1 [1512] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 6034)
+  bic-rr-a1 [2517] ((isa.a32::s . 0) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6787)
+  bic-rr-a1 [2517] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6787)
+  bic-rr-a1 [10320] ((isa.a32::s . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6787)
+  mov-i-a1 [252] ((isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  mov-i-a1 [252] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  mov-i-a1 [1512] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  mov-i-a1 [504] ((isa.a32::rd . 15) (isa.a32::s . 0) (itstate . 0)) (auto's cheapest 4779)
+  mov-r-a1 [1259] ((isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  mov-r-a1 [1259] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  mov-r-a1 [5793] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  mov-r-a1 [3022] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  mov-r-a1 [1008] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5532)
+  mov-rr-a1 [2013] ((isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6285)
+  mov-rr-a1 [2013] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6285)
+  mov-rr-a1 [9060] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6285)
+  mvn-i-a1 [252] ((isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  mvn-i-a1 [252] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  mvn-i-a1 [1512] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  mvn-i-a1 [504] ((isa.a32::rd . 15) (isa.a32::s . 0) (itstate . 0)) (auto's cheapest 4779)
+  mvn-r-a1 [1511] ((isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  mvn-r-a1 [1511] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  mvn-r-a1 [6549] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  mvn-r-a1 [3524] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  mvn-r-a1 [1260] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  mvn-rr-a1 [2265] ((isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  mvn-rr-a1 [2265] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  mvn-rr-a1 [9816] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rs . 7) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  tst-i-a1 [0] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 10809)
+  tst-i-a1 [2772] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 10809)
+  tst-i-a1 [0] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 10809)
+  tst-i-a1 [1260] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 10809)
+  tst-r-a1 [0] ((isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 13821)
+  tst-r-a1 [4786] ((isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 13821)
+  tst-r-a1 [0] ((isa.a32::rn . 15) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 13821)
+  tst-r-a1 [5288] ((isa.a32::rn . 15) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 13821)
+  tst-r-a1 [0] ((isa.a32::rm . 15) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13821)
+  tst-r-a1 [4284] ((isa.a32::rm . 15) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13821)
+  teq-i-a1 [0] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 10809)
+  teq-i-a1 [2522] ((isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 10809)
+  teq-i-a1 [0] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 10809)
+  teq-i-a1 [1260] ((isa.a32::rn . 15) (itstate . 0)) (auto's cheapest 10809)
+  teq-r-a1 [0] ((isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 12817)
+  teq-r-a1 [5038] ((isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 12817)
+  teq-r-a1 [0] ((isa.a32::rn . 15) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 12817)
+  teq-r-a1 [5540] ((isa.a32::rn . 15) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 12817)
+  teq-r-a1 [0] ((isa.a32::rm . 15) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 12817)
+  teq-r-a1 [4536] ((isa.a32::rm . 15) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 12817)
+  add-sp-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5030)
+  add-sp-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5030)
+  add-sp-i-a1 [4540] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5030)
+  add-sp-i-a1 [1010] ((isa.a32::rd . 15) (isa.a32::s . 0) (itstate . 0)) (auto's cheapest 5030)
+  add-sp-r-a1 [1511] ((isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-sp-r-a1 [1511] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-sp-r-a1 [9571] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-sp-r-a1 [3526] ((isa.a32::rd . 15) (isa.a32::s . 0) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5783)
+  add-sp-r-a1 [1260] ((isa.a32::rm . 15) (isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5783)
+  sub-sp-i-a1 [504] ((isa.a32::s . 0) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5030)
+  sub-sp-i-a1 [504] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5030)
+  sub-sp-i-a1 [4790] ((isa.a32::s . 1) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5030)
+  sub-sp-i-a1 [1261] ((isa.a32::rd . 15) (isa.a32::s . 0) (itstate . 0)) (auto's cheapest 5030)
+  adr-a1 [252] ((isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  adr-a1 [504] ((isa.a32::rd . 15) (itstate . 0)) (auto's cheapest 4779)
+  adr-a2 [252] ((isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  adr-a2 [504] ((isa.a32::rd . 15) (itstate . 0)) (auto's cheapest 4779)
+  mov-i-a2 [252] ((isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 4779)
+  movt-a1 [504] ((isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5281)
+  mul-a1 [1004] ((isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  mul-a1 [1004] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  mul-a1 [2021] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4779)
+  mla-a1 [1006] ((isa.a32::s . 0) (isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5030)
+  mla-a1 [1006] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5030)
+  mla-a1 [2275] ((isa.a32::s . 1) (isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5030)
+  mls-a1 [1006] ((isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5030)
+  umull-a1 [1012] ((isa.a32::s . 0) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 10311)
+  umull-a1 [1012] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 10311)
+  umull-a1 [2278] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 10311)
+  umlal-a1 [1767] ((isa.a32::s . 0) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11817)
+  umlal-a1 [1767] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11817)
+  umlal-a1 [3035] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11817)
+  smull-a1 [1516] ((isa.a32::s . 0) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11315)
+  smull-a1 [1516] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11315)
+  smull-a1 [2784] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11315)
+  smlal-a1 [2271] ((isa.a32::s . 0) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 12821)
+  smlal-a1 [2271] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 12821)
+  smlal-a1 [3541] ((isa.a32::s . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 12821)
+  umaal-a1 [1518] ((isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 11315)
+  smulbb-a1 [1260] ((isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::n . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5783)
+  smulbb-a1 [1260] ((isa.a32::m . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::n . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5783)
+  smulbb-a1 [1260] ((isa.a32::n . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5783)
+  smulbb-a1 [1260] ((isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::m . 1) (isa.a32::n . 1) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5783)
+  smlalbb-a1 [2775] ((isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::n . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13825)
+  smlalbb-a1 [2775] ((isa.a32::m . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::n . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13825)
+  smlalbb-a1 [2775] ((isa.a32::n . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13825)
+  smlalbb-a1 [2775] ((isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::m . 1) (isa.a32::n . 1) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13825)
+  smulwb-a1 [1512] ((isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6034)
+  smulwb-a1 [1764] ((isa.a32::m . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6034)
+  smusd-a1 [2767] ((isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7289)
+  smusd-a1 [3019] ((isa.a32::m . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7289)
+  smlald-a1 [4283] ((isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 16837)
+  smlald-a1 [4536] ((isa.a32::m . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 16837)
+  smlsld-a1 [4283] ((isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::m . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 16837)
+  smlsld-a1 [4536] ((isa.a32::m . 1) (isa.a32::rdhi . 3) (isa.a32::rdlo . 4) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 16837)
+  smmla-a1 [1512] ((isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::r . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6034)
+  smmla-a1 [1512] ((isa.a32::ra . 15) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::r . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6034)
+  smmla-a1 [2015] ((isa.a32::r . 1) (isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6034)
+  smmls-a1 [1512] ((isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::r . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6034)
+  smmls-a1 [2015] ((isa.a32::r . 1) (isa.a32::rd . 2) (isa.a32::ra . 1) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6034)
+  smmul-a1 [1009] ((isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::r . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5532)
+  smmul-a1 [1512] ((isa.a32::r . 1) (isa.a32::rd . 2) (isa.a32::rm . 5) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5532)
+  ldr-i-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-i-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-i-a1 [1012] ((isa.a32::rn . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-i-a1 [2026] ((isa.a32::rt . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5281)
+  ldr-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldr-r-a1 [2019] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldr-r-a1 [2019] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldr-r-a1 [2019] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldr-r-a1 [3285] ((isa.a32::rt . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldr-r-a1 [2019] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldr-r-a1 [3530] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldr-r-a1 [3530] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldrb-i-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-i-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-i-a1 [1012] ((isa.a32::rn . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrb-r-a1 [2019] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldrb-r-a1 [2019] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldrb-r-a1 [2019] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldrb-r-a1 [2019] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldrb-r-a1 [3530] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldrb-r-a1 [3530] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6538)
+  ldrh-i-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-i-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-i-a1 [1012] ((isa.a32::rn . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-r-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-r-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-r-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-r-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-r-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrh-r-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-i-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-i-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-i-a1 [1012] ((isa.a32::rn . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-r-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-r-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-r-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-r-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-r-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsb-r-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-i-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-i-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-i-a1 [1012] ((isa.a32::rn . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-i-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-i-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-l-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-r-a1 [760] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-r-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-r-a1 [760] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-r-a1 [760] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-r-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrsh-r-a1 [761] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  ldrd-i-a1 [2276] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-i-a1 [2529] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-i-a1 [2276] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-i-a1 [1772] ((isa.a32::rn . 15) (isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-i-a1 [2529] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-i-a1 [2530] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-i-a1 [2530] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-l-a1 [1520] ((isa.a32::u . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 15592)
+  ldrd-l-a1 [1520] ((isa.a32::u . 1) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 15592)
+  ldrd-r-a1 [2276] ((isa.a32::p . 0) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-r-a1 [2529] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-r-a1 [2276] ((isa.a32::u . 1) (isa.a32::p . 0) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-r-a1 [2529] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-r-a1 [2530] ((isa.a32::p . 1) (isa.a32::u . 0) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17098)
+  ldrd-r-a1 [2530] ((isa.a32::p . 1) (isa.a32::u . 1) (isa.a32::w . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17098)
+  ldrt-a1 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrt-a1 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrt-a2 [2019] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 11064)
+  ldrt-a2 [2019] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 11064)
+  ldrbt-a1 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrbt-a1 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrbt-a2 [2019] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 11064)
+  ldrbt-a2 [2019] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 11064)
+  ldrht-a1 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrht-a1 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrht-a2 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 9809)
+  ldrht-a2 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 9809)
+  ldrsbt-a1 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrsbt-a1 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrsbt-a2 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 9809)
+  ldrsbt-a2 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 9809)
+  ldrsht-a1 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrsht-a1 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 9809)
+  ldrsht-a2 [760] ((isa.a32::u . 0) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 9809)
+  ldrsht-a2 [760] ((isa.a32::u . 1) (isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 9809)
+  b-a1 [252] ((itstate . 0)) (auto's cheapest 252)
+  bx-a1 [504] ((isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6790)
+  bx-a1 [504] ((isa.a32::rm . 15) (itstate . 0)) (auto's cheapest 6790)
+  msr-i-a1 [0] ((isa.a32::r . 0) (itstate . 0)) (auto's cheapest 17843)
+  msr-i-a1 [4536] ((isa.a32::r . 0) (itstate . 0)) (auto's cheapest 17843)
+  msr-r-a1 [0] ((isa.a32::r . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 17843)
+  msr-r-a1 [4536] ((isa.a32::r . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 17843)
+  msr-r-a1 [0] ((isa.a32::rn . 15) (isa.a32::r . 0) (itstate . 0)) (auto's cheapest 17843)
+  msr-r-a1 [4536] ((isa.a32::rn . 15) (isa.a32::r . 0) (itstate . 0)) (auto's cheapest 17843)
+  nop-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  yield-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  wfe-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  wfi-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  sev-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  sevl-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  pld-i-a1 [0] ((isa.a32::u . 0) (isa.a32::r . 0) (itstate . 0)) (auto's cheapest 0)
+  pld-l-a1 [0] ((isa.a32::u . 0) (itstate . 0)) (auto's cheapest 0)
+  pld-r-a1 [0] ((isa.a32::u . 0) (isa.a32::r . 0) (itstate . 0)) (auto's cheapest 0)
+  pli-i-a1 [0] ((isa.a32::u . 0) (itstate . 0)) (auto's cheapest 0)
+  pli-r-a1 [0] ((isa.a32::u . 0) (itstate . 0)) (auto's cheapest 0)
+  shadd16-a1 [4023] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8544)
+  shasx-a1 [4023] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8544)
+  shsax-a1 [4023] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8544)
+  shsub16-a1 [4023] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8544)
+  shadd8-a1 [9547] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 14067)
+  shsub8-a1 [9547] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 14067)
+  uadd16-a1 [2515] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17090)
+  uadd16-a1 [4779] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 17090)
+  uadd8-a1 [6533] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 26126)
+  uadd8-a1 [11309] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 26126)
+  uqadd16-a1 [4022] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8544)
+  uqadd8-a1 [9546] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 14066)
+  uhadd16-a1 [2515] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7038)
+  uhasx-a1 [2766] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  uhsax-a1 [2767] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7289)
+  uhsub16-a1 [3018] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7540)
+  uhadd8-a1 [6533] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 11054)
+  uhsub8-a1 [7538] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 12058)
+  sel-a1 [5530] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 10050)
+  pkh-a1 [1007] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::tb . 0) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  pkh-a1 [1259] ((isa.a32::tb . 1) (isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  sxtb-a1 [756] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  sxth-a1 [756] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  uxtb-a1 [504] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5030)
+  uxth-a1 [504] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5030)
+  sxtab-a1 [1008] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  sxtab-a1 [1259] ((isa.a32::rn . 15) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  sxtah-a1 [1008] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  sxtah-a1 [1259] ((isa.a32::rn . 15) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  uxtab-a1 [756] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  uxtab-a1 [1007] ((isa.a32::rn . 15) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  uxtah-a1 [756] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  uxtah-a1 [1007] ((isa.a32::rn . 15) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5281)
+  sxtb16-a1 [2517] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7038)
+  uxtb16-a1 [1007] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  sxtab16-a1 [3522] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8042)
+  sxtab16-a1 [3522] ((isa.a32::rn . 15) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8042)
+  uxtab16-a1 [3019] ((isa.a32::rn . 6) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7540)
+  uxtab16-a1 [3019] ((isa.a32::rn . 15) (isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7540)
+  clz-a1 [1004] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4779)
+  rbit-a1 [4026] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 8545)
+  rev-a1 [252] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4779)
+  rev16-a1 [2013] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 6536)
+  revsh-a1 [1008] ((isa.a32::rd . 2) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5532)
+  bfc-a1 [252] ((isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5030)
+  bfi-a1 [1258] ((isa.a32::rd . 2) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5281)
+  bfi-a1 [755] ((isa.a32::rn . 15) (isa.a32::rd . 2) (itstate . 0)) (auto's cheapest 5281)
+  sbfx-a1 [1764] ((isa.a32::rd . 2) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 6285)
+  ubfx-a1 [504] ((isa.a32::rd . 2) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5030)
+  dmb-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  dsb-a1 [0] ((itstate . 0)) (auto's cheapest 0)
+  mrc-a1 [252] ((isa.a32::coproc . 1) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 4779)
+  mcr-a1 [252] ((isa.a32::coproc . 1) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5030)
+  vabs-a2 [5535] ((isa.a32::d . 0) (isa.a32::m . 0) (isa.a32::size . 2) (itstate . 0)) (auto's cheapest 16344)
+  vabs-a2 [4025] ((isa.a32::d . 0) (isa.a32::m . 0) (isa.a32::size . 3) (itstate . 0)) (auto's cheapest 16344)
+  vneg-a2 [5535] ((isa.a32::d . 0) (isa.a32::m . 0) (isa.a32::size . 2) (itstate . 0)) (auto's cheapest 16344)
+  vneg-a2 [4025] ((isa.a32::d . 0) (isa.a32::m . 0) (isa.a32::size . 3) (itstate . 0)) (auto's cheapest 16344)
+  vmov-r-a2 [5283] ((isa.a32::d . 0) (isa.a32::m . 0) (isa.a32::size . 2) (itstate . 0)) (auto's cheapest 15591)
+  vmov-r-a2 [3522] ((isa.a32::d . 0) (isa.a32::m . 0) (isa.a32::size . 3) (itstate . 0)) (auto's cheapest 15591)
+  vmov-i-a2 [4528] ((isa.a32::d . 0) (isa.a32::size . 2) (itstate . 0)) (auto's cheapest 14838)
+  vmov-i-a2 [3522] ((isa.a32::d . 0) (isa.a32::size . 3) (itstate . 0)) (auto's cheapest 14838)
+  vmov-s-a1 [1258] ((isa.a32::op . 0) (isa.a32::rt . 8) (isa.a32::n . 0) (itstate . 0)) (auto's cheapest 5281)
+  vmov-s-a1 [756] ((isa.a32::op . 1) (isa.a32::rt . 8) (isa.a32::n . 0) (itstate . 0)) (auto's cheapest 5281)
+  vmov-ss-a1 [1512] ((isa.a32::op . 1) (isa.a32::rt2 . 9) (isa.a32::rt . 8) (isa.a32::m . 0) (itstate . 0)) (auto's cheapest 10562)
+  vmov-d-a1 [504] ((isa.a32::op . 0) (isa.a32::rt2 . 9) (isa.a32::rt . 8) (isa.a32::m . 0) (itstate . 0)) (auto's cheapest 5281)
+  vmov-d-a1 [1259] ((isa.a32::op . 1) (isa.a32::rt2 . 9) (isa.a32::rt . 8) (isa.a32::m . 0) (itstate . 0)) (auto's cheapest 5281)
+  vmrs-a1 [252] ((isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 4779)
+  vmrs-a1 [0] ((isa.a32::rt . 15) (itstate . 0)) (auto's cheapest 4779)
+  vmrs-a1 [3024] ((isa.a32::rt . 15) (itstate . 0)) (auto's cheapest 4779)
+  vmsr-a1 [252] ((isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 5030)
+  vld1-m-a1 [13580] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 13328)
+  vld1-m-a1 [13580] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13328)
+  vld1-m-a1 [13328] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 13328)
+  vld1-m-a2 [26152] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 25900)
+  vld1-m-a2 [26152] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 25900)
+  vld1-m-a2 [25900] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 25900)
+  vld1-m-a3 [38724] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 38472)
+  vld1-m-a3 [38724] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 38472)
+  vld1-m-a3 [38472] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 38472)
+  vld1-m-a4 [51296] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 51044)
+  vld1-m-a4 [51296] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 51044)
+  vld1-m-a4 [51044] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 51044)
+  vld2-m-a2 [51296] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 51044)
+  vld2-m-a2 [51296] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 51044)
+  vld2-m-a2 [51044] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 51044)
+  vld1-1-a1 [2017] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 1765)
+  vld1-1-a1 [2017] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1765)
+  vld1-1-a1 [1765] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1765)
+  vld1-1-a2 [2521] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 2269)
+  vld1-1-a2 [2521] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2269)
+  vld1-1-a2 [2269] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2269)
+  vld1-1-a3 [2521] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 2269)
+  vld1-1-a3 [2521] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2269)
+  vld1-1-a3 [2269] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2269)
+  vld2-1-a1 [4286] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a1 [4286] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a1 [4034] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a2 [4286] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a2 [4286] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a2 [4034] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a3 [4286] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a3 [4286] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4034)
+  vld2-1-a3 [4034] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4034)
+  vld3-1-a1 [5547] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a1 [5547] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a1 [5295] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a2 [5547] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a2 [5547] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a2 [5295] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a3 [5547] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a3 [5547] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5295)
+  vld3-1-a3 [5295] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 5295)
+  vld4-1-a1 [7816] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a1 [7816] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a1 [7564] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a2 [7816] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a2 [7816] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a2 [7564] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a3 [7816] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a3 [7816] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7564)
+  vld4-1-a3 [7564] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 7564)
+  vst1-1-a1 [1508] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 1256)
+  vst1-1-a1 [1508] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1256)
+  vst1-1-a1 [1256] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1256)
+  vst1-1-a2 [2012] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 1760)
+  vst1-1-a2 [2012] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1760)
+  vst1-1-a2 [1760] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1760)
+  vst1-1-a3 [2012] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 1760)
+  vst1-1-a3 [2012] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1760)
+  vst1-1-a3 [1760] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 1760)
+  vst2-1-a1 [3017] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a1 [3017] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a1 [2765] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a2 [3017] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a2 [3017] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a2 [2765] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a3 [3017] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a3 [3017] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2765)
+  vst2-1-a3 [2765] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 2765)
+  vst3-1-a1 [3518] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a1 [3518] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a1 [3266] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a2 [3518] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a2 [3518] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a2 [3266] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a3 [3518] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a3 [3518] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 3266)
+  vst3-1-a3 [3266] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 3266)
+  vst4-1-a1 [5027] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a1 [5027] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a1 [4775] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a2 [5027] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a2 [5027] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a2 [4775] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a3 [5027] ((isa.a32::d . 0) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a3 [5027] ((isa.a32::rm . 13) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4775)
+  vst4-1-a3 [4775] ((isa.a32::rm . 15) (isa.a32::d . 0) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 4775)
+gained: svc-a1
+== end a32 -> x86-64
+t32 -> x86-64 (auto): auto search 81 s
+t32 -> x86-64 (auto): 16 of 417 instructions with a proved plan (16 variants), 0 of them partial; 3 with only plans that write nothing (3 variants); 398 refused
+  288 no covering: the host's tiles cover none of its cases: add-i-t3 sub-i-t3 adc-i-t1 sbc-i-t1 rsb-i-t2 cmp-i-t2 cmn-i-t1 add-i-t4 sub-i-t4 add-sp-i-t3 sub-sp-i-t2 add-sp-i-t4 sub-sp-i-t3 adr-t2 adr-t3 and-i-t1 eor-i-t1 bic-i-t1 orr-i-t1 orn-i-t1 mov-i-t2 mvn-i-t1 tst-i-t1 teq-i-t1 mov-i-t3 movt-t1 add-r-t3 adc-r-t2 sbc-r-t2 rsb-r-t1 cmp-r-t3 cmn-r-t2 add-sp-r-t3 and-r-t2 eor-r-t2 bic-r-t2 orr-r-t2 mov-r-t3 mvn-r-t2 tst-r-t2 teq-r-t1 mul-t2 mla-t1 mls-t1 umull-t1 umlal-t1 smull-t1 smlal-t1 umaal-t1 smlabb-t1 smulbb-t1 smlalbb-t1 smlawb-t1 smulwb-t1 smlad-t1 smlsd-t1 smuad-t1 smusd-t1 smlald-t1 smlsld-t1 smmla-t1 smmls-t1 smmul-t1 ssat-t1 usat-t1 ssat16-t1 usat16-t1 qadd-t1 qsub-t1 qdadd-t1 qdsub-t1 sadd16-t1 sasx-t1 ssax-t1 ssub16-t1 sadd8-t1 ssub8-t1 qadd16-t1 qasx-t1 qsax-t1 qsub16-t1 qadd8-t1 qsub8-t1 shadd16-t1 shasx-t1 shsax-t1 shsub16-t1 shadd8-t1 shsub8-t1 uadd16-t1 uasx-t1 usax-t1 usub16-t1 uadd8-t1 usub8-t1 uqadd16-t1 uqasx-t1 uqsax-t1 uqsub16-t1 uqadd8-t1 uqsub8-t1 uhadd16-t1 uhasx-t1 uhsax-t1 uhsub16-t1 uhadd8-t1 uhsub8-t1 sel-t1 usad8-t1 usada8-t1 pkh-t1 sxtb-t2 sxth-t2 uxtb-t2 uxth-t2 sxtab-t1 sxtah-t1 uxtab-t1 uxtah-t1 sxtb16-t1 uxtb16-t1 sxtab16-t1 uxtab16-t1 clz-t1 rbit-t1 rev-t2 rev16-t2 revsh-t2 bfc-t1 bfi-t1 sbfx-t1 ubfx-t1 mrs-t1 msr-r-t1 udf-t2 ldr-i-t3 ldr-i-t4 ldr-l-t2 ldr-r-t2 ldrt-t1 ldrb-i-t2 ldrh-i-t2 ldrsb-i-t1 ldrb-i-t3 ldrh-i-t3 ldrsb-i-t2 ldrsh-i-t2 ldrb-l-t1 ldrh-l-t1 ldrsb-l-t1 ldrb-r-t2 ldrh-r-t2 ldrsb-r-t2 ldrbt-t1 ldrht-t1 ldrsbt-t1 ldrsht-t1 ldrd-i-t1 ldrd-l-t1 ldm-t2 ldmdb-t1 stm-t2 stmdb-t1 b-t4 bl-i-t1 bl-i-t2 tbb-t1 mrc-t1 mcr-t1 vabs-t2 vneg-t2 vmov-r-t2 vmov-i-t2 vldr-t1 vmov-s-t1 vmov-ss-t1 vmov-d-t1 vmov-rs-t1 vmov-sr-t1 vmrs-t1 vmsr-t1 vadd-i-t1 vsub-i-t1 vhadd-t1 vrhadd-t1 vqadd-t1 vqsub-t1 vceq-r-t1 vcge-r-t1 vcgt-r-t1 vtst-t1 vmax-i-t1 vabd-i-t1 vaba-t1 vmul-i-t1 vmla-i-t1 vpadd-i-t1 vpmax-i-t1 vqdmulh-t1 vqrdmulh-t1 vaddl-t1 vsubl-t1 vaddhn-t1 vsubhn-t1 vraddhn-t1 vrsubhn-t1 vabd-i-t2 vaba-t2 vmla-i-t2 vmul-i-t2 vqdmlal-t1 vqdmlsl-t1 vqdmull-t1 vqdmlal-t2 vqdmlsl-t2 vqdmull-t2 vmla-s-t2 vmul-s-t2 vcls-t1 vclz-t1 vcnt-t1 vmvn-r-t1 vqabs-t1 vqneg-t1 vmovn-t1 vqmovn-t1 vshll-t2 vshr-t1 vsra-t1 vrshr-t1 vrsra-t1 vsri-t1 vshl-i-t1 vsli-t1 vqshl-i-t1 vshrn-t1 vrshrn-t1 vqshrn-t1 vqrshrn-t1 vshll-t1 vmovl-t1 vabs-t1 vneg-t1 vceq-i-t1 vcge-i-t1 vcgt-i-t1 vcle-i-t1 vclt-i-t1 vrecpe-t1 vrsqrte-t1 vmul-s-t1 vmla-s-t1 vld1-m-t1 vld1-m-t2 vld1-m-t3 vld1-m-t4 vld2-m-t1 vld2-m-t2 vld3-m-t1 vld4-m-t1 vst2-m-t1 vst3-m-t1 vst4-m-t1 vld1-1-t1 vld1-1-t2 vld1-1-t3 vld2-1-t1 vld2-1-t2 vld2-1-t3 vld3-1-t1 vld3-1-t2 vld3-1-t3 vld4-1-t1 vld4-1-t2 vld4-1-t3 vld1-a-t1 vld2-a-t1 vld3-a-t1 vld4-a-t1 vdup-r-t1 vdup-s-t1 vext-t1 vtbl-t1 vtrn-t1 vzip-t1 vuzp-t1 vswp-t1 vrev16-t1
+  25 no case: a value symexec cannot follow: (:EFFECT RAISE): sub-i-t5 str-i-t3 str-r-t2 strt-t1 strb-i-t2 strh-i-t2 strb-r-t2 strh-r-t2 strbt-t1 strht-t1 strd-i-t1 ldrex-t1 ldrexb-t1 ldrexh-t1 ldrexd-t1 strex-t1 strexb-t1 strexh-t1 strexd-t1 mrrc-t1 mcrr-t1 vldm-t1 vldm-t2 vstm-t1 vstm-t2
+  21 no case: a value symexec cannot follow: :UNSUPPORTED: vand-r-t1 vbic-r-t1 vorr-r-t1 vorn-r-t1 veor-t1 vbif-t1 vqdmulh-t2 vqrdmulh-t2 vpaddl-t1 vpadal-t1 vmov-i-t1 vmov-i-t3 vmov-i-t4 vmov-i-t5 vmvn-i-t1 vmvn-i-t2 vmvn-i-t3 vorr-i-t1 vorr-i-t2 vbic-i-t1 vbic-i-t2
+  21 no case: a value symexec cannot follow: (:EFFECT MEM-WRITE): str-i-t4 strb-i-t3 strh-i-t3 vstr-t1 vst1-m-t1 vst1-m-t2 vst1-m-t3 vst1-m-t4 vst2-m-t2 vst1-1-t1 vst1-1-t2 vst1-1-t3 vst2-1-t1 vst2-1-t2 vst2-1-t3 vst3-1-t1 vst3-1-t2 vst3-1-t3 vst4-1-t1 vst4-1-t2 vst4-1-t3
+  6 no covering: a shift by a register count, which the host's tiles do not cover: lsl-r-t2 mov-rr-t2 vshl-r-t1 vrshl-t1 vqshl-r-t1 vqrshl-t1
+  5 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-ADD-32): vadd-f-t2 vmla-f-t2 vnmla-t1 vadd-f-t1 vpadd-f-t1
+  4 no case: a value symexec cannot follow: (:EFFECT ISA.A32::NEON-FCMP): vceq-r-t2 vcge-r-t2 vcgt-r-t2 vacge-t1
+  4 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-MUL-32): vmul-f-t2 vnmla-t2 vmul-f-t1 vmla-f-t1
+  3 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-SUB-32): vsub-f-t2 vsub-f-t1 vabd-f-t1
+  3 trivial: no covering of one of its cases: a write to (:GPR ISA.A32::RT): ldrsh-i-t1 ldrsh-l-t1 ldrsh-r-t2
+  3 past the effort budget of 40000000 search steps: sub-r-t2 sub-sp-r-t1 orn-r-t1
+  2 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-TO-FIXED-32): vcvt-is-t1 vcvt-xs-t1
+  2 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-MAXMIN-32): vmax-f-t1 vpmax-f-t1
+  2 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-COMPARE-32): vcmp-t1 vcmp-t2
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-S2H): vcvt-hs-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-RSQRT-STEP): vrsqrts-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-RECIP-STEP): vrecps-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-H2S): vcvtb-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-FROM-FIXED-32): vcvt-xv-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-TO-FIXED-64): vcvt-iv-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-D2S): vcvt-ds-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-SQRT-32): vsqrt-t1
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.A32::FP-DIV-32): vdiv-t1
+  1 no case: a value symexec cannot follow: (:EFFECT END-BLOCK): isb-t1
+  1 no case: a write it cannot take: (:PLACE (ISA.A32:ARM-EXCL-ON CPU)): clrex-t1
+  1 unsatisfiable guard: b-t3
+== t32 -> x86-64
+hand: 229 instructions planned (530 variants); auto: 19 planned (19 variants)
+hand instructions the auto pair plans: 19 of 229; lost 210; auto gains 0
+per instruction (cheapest variant): 19 same, 0 cheaper, 0 dearer; sum hand 0 auto 0
+per hand variant (same assumption): 0 same cost, 0 cheaper, 0 dearer, 25 with no auto variant
+lost:
+  add-i-t3 [504]: no covering: the host's tiles cover none of its cases
+  sub-i-t3 [504]: no covering: the host's tiles cover none of its cases
+  adc-i-t1 [1007]: no covering: the host's tiles cover none of its cases
+  sbc-i-t1 [756]: no covering: the host's tiles cover none of its cases
+  rsb-i-t2 [504]: no covering: the host's tiles cover none of its cases
+  cmp-i-t2 [0]: no covering: the host's tiles cover none of its cases
+  cmn-i-t1 [0]: no covering: the host's tiles cover none of its cases
+  add-i-t4 [252]: no covering: the host's tiles cover none of its cases
+  sub-i-t4 [252]: no covering: the host's tiles cover none of its cases
+  add-sp-i-t3 [504]: no covering: the host's tiles cover none of its cases
+  sub-sp-i-t2 [504]: no covering: the host's tiles cover none of its cases
+  add-sp-i-t4 [252]: no covering: the host's tiles cover none of its cases
+  sub-sp-i-t3 [252]: no covering: the host's tiles cover none of its cases
+  adr-t2 [252]: no covering: the host's tiles cover none of its cases
+  adr-t3 [252]: no covering: the host's tiles cover none of its cases
+  and-i-t1 [504]: no covering: the host's tiles cover none of its cases
+  eor-i-t1 [504]: no covering: the host's tiles cover none of its cases
+  bic-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  orr-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  orn-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  mov-i-t2 [252]: no covering: the host's tiles cover none of its cases
+  mvn-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  tst-i-t1 [0]: no covering: the host's tiles cover none of its cases
+  teq-i-t1 [0]: no covering: the host's tiles cover none of its cases
+  mov-i-t3 [252]: no covering: the host's tiles cover none of its cases
+  movt-t1 [504]: no covering: the host's tiles cover none of its cases
+  add-r-t3 [1511]: no covering: the host's tiles cover none of its cases
+  sub-r-t2 [1511]: past the effort budget of 40000000 search steps
+  adc-r-t2 [2013]: no covering: the host's tiles cover none of its cases
+  sbc-r-t2 [2265]: no covering: the host's tiles cover none of its cases
+  rsb-r-t1 [1511]: no covering: the host's tiles cover none of its cases
+  cmp-r-t3 [0]: no covering: the host's tiles cover none of its cases
+  cmn-r-t2 [0]: no covering: the host's tiles cover none of its cases
+  add-sp-r-t3 [1511]: no covering: the host's tiles cover none of its cases
+  sub-sp-r-t1 [1511]: past the effort budget of 40000000 search steps
+  and-r-t2 [1511]: no covering: the host's tiles cover none of its cases
+  eor-r-t2 [1511]: no covering: the host's tiles cover none of its cases
+  bic-r-t2 [1763]: no covering: the host's tiles cover none of its cases
+  orr-r-t2 [1511]: no covering: the host's tiles cover none of its cases
+  orn-r-t1 [1763]: past the effort budget of 40000000 search steps
+  mov-r-t3 [1259]: no covering: the host's tiles cover none of its cases
+  mvn-r-t2 [1511]: no covering: the host's tiles cover none of its cases
+  tst-r-t2 [0]: no covering: the host's tiles cover none of its cases
+  teq-r-t1 [0]: no covering: the host's tiles cover none of its cases
+  mov-rr-t2 [2013]: no covering: a shift by a register count, which the host's tiles do not cover
+  mul-t2 [1004]: no covering: the host's tiles cover none of its cases
+  mla-t1 [1006]: no covering: the host's tiles cover none of its cases
+  mls-t1 [1006]: no covering: the host's tiles cover none of its cases
+  umull-t1 [1012]: no covering: the host's tiles cover none of its cases
+  umlal-t1 [1767]: no covering: the host's tiles cover none of its cases
+  smull-t1 [1516]: no covering: the host's tiles cover none of its cases
+  smlal-t1 [2271]: no covering: the host's tiles cover none of its cases
+  umaal-t1 [1518]: no covering: the host's tiles cover none of its cases
+  smlabb-t1 [1512]: no covering: the host's tiles cover none of its cases
+  smulbb-t1 [1260]: no covering: the host's tiles cover none of its cases
+  smlalbb-t1 [2775]: no covering: the host's tiles cover none of its cases
+  smlawb-t1 [2015]: no covering: the host's tiles cover none of its cases
+  smulwb-t1 [1512]: no covering: the host's tiles cover none of its cases
+  smlad-t1 [3019]: no covering: the host's tiles cover none of its cases
+  smlsd-t1 [3019]: no covering: the host's tiles cover none of its cases
+  smuad-t1 [2767]: no covering: the host's tiles cover none of its cases
+  smusd-t1 [2767]: no covering: the host's tiles cover none of its cases
+  smlald-t1 [4283]: no covering: the host's tiles cover none of its cases
+  smlsld-t1 [4283]: no covering: the host's tiles cover none of its cases
+  smmla-t1 [1512]: no covering: the host's tiles cover none of its cases
+  smmls-t1 [1512]: no covering: the host's tiles cover none of its cases
+  smmul-t1 [1009]: no covering: the host's tiles cover none of its cases
+  sadd16-t1 [2515]: no covering: the host's tiles cover none of its cases
+  sasx-t1 [2515]: no covering: the host's tiles cover none of its cases
+  ssax-t1 [2515]: no covering: the host's tiles cover none of its cases
+  ssub16-t1 [2515]: no covering: the host's tiles cover none of its cases
+  sadd8-t1 [6533]: no covering: the host's tiles cover none of its cases
+  ssub8-t1 [6533]: no covering: the host's tiles cover none of its cases
+  shadd16-t1 [4023]: no covering: the host's tiles cover none of its cases
+  shasx-t1 [4023]: no covering: the host's tiles cover none of its cases
+  shsax-t1 [4023]: no covering: the host's tiles cover none of its cases
+  shsub16-t1 [4023]: no covering: the host's tiles cover none of its cases
+  shadd8-t1 [9547]: no covering: the host's tiles cover none of its cases
+  shsub8-t1 [9547]: no covering: the host's tiles cover none of its cases
+  uadd16-t1 [2515]: no covering: the host's tiles cover none of its cases
+  uasx-t1 [2515]: no covering: the host's tiles cover none of its cases
+  usax-t1 [2515]: no covering: the host's tiles cover none of its cases
+  usub16-t1 [2515]: no covering: the host's tiles cover none of its cases
+  uadd8-t1 [6533]: no covering: the host's tiles cover none of its cases
+  usub8-t1 [6533]: no covering: the host's tiles cover none of its cases
+  uqadd16-t1 [4022]: no covering: the host's tiles cover none of its cases
+  uqadd8-t1 [9546]: no covering: the host's tiles cover none of its cases
+  uhadd16-t1 [2515]: no covering: the host's tiles cover none of its cases
+  uhasx-t1 [2766]: no covering: the host's tiles cover none of its cases
+  uhsax-t1 [2767]: no covering: the host's tiles cover none of its cases
+  uhsub16-t1 [3018]: no covering: the host's tiles cover none of its cases
+  uhadd8-t1 [6533]: no covering: the host's tiles cover none of its cases
+  uhsub8-t1 [7538]: no covering: the host's tiles cover none of its cases
+  sel-t1 [5530]: no covering: the host's tiles cover none of its cases
+  pkh-t1 [1007]: no covering: the host's tiles cover none of its cases
+  sxtb-t2 [756]: no covering: the host's tiles cover none of its cases
+  sxth-t2 [756]: no covering: the host's tiles cover none of its cases
+  uxtb-t2 [504]: no covering: the host's tiles cover none of its cases
+  uxth-t2 [504]: no covering: the host's tiles cover none of its cases
+  sxtab-t1 [1008]: no covering: the host's tiles cover none of its cases
+  sxtah-t1 [1008]: no covering: the host's tiles cover none of its cases
+  uxtab-t1 [756]: no covering: the host's tiles cover none of its cases
+  uxtah-t1 [756]: no covering: the host's tiles cover none of its cases
+  sxtb16-t1 [2517]: no covering: the host's tiles cover none of its cases
+  uxtb16-t1 [1007]: no covering: the host's tiles cover none of its cases
+  sxtab16-t1 [3522]: no covering: the host's tiles cover none of its cases
+  uxtab16-t1 [3019]: no covering: the host's tiles cover none of its cases
+  clz-t1 [252]: no covering: the host's tiles cover none of its cases
+  rbit-t1 [252]: no covering: the host's tiles cover none of its cases
+  rev-t2 [252]: no covering: the host's tiles cover none of its cases
+  rev16-t2 [252]: no covering: the host's tiles cover none of its cases
+  revsh-t2 [252]: no covering: the host's tiles cover none of its cases
+  bfc-t1 [252]: no covering: the host's tiles cover none of its cases
+  bfi-t1 [755]: no covering: the host's tiles cover none of its cases
+  sbfx-t1 [1764]: no covering: the host's tiles cover none of its cases
+  ubfx-t1 [504]: no covering: the host's tiles cover none of its cases
+  msr-r-t1 [0]: no covering: the host's tiles cover none of its cases
+  ldr-i-t3 [760]: no covering: the host's tiles cover none of its cases
+  ldr-i-t4 [760]: no covering: the host's tiles cover none of its cases
+  ldr-l-t2 [760]: no covering: the host's tiles cover none of its cases
+  ldr-r-t2 [1012]: no covering: the host's tiles cover none of its cases
+  ldrt-t1 [760]: no covering: the host's tiles cover none of its cases
+  str-i-t3 [1004]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  str-i-t4 [1004]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  str-r-t2 [1006]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strt-t1 [1004]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  ldrb-i-t2 [760]: no covering: the host's tiles cover none of its cases
+  ldrh-i-t2 [760]: no covering: the host's tiles cover none of its cases
+  ldrsb-i-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrb-i-t3 [760]: no covering: the host's tiles cover none of its cases
+  ldrh-i-t3 [760]: no covering: the host's tiles cover none of its cases
+  ldrsb-i-t2 [760]: no covering: the host's tiles cover none of its cases
+  ldrsh-i-t2 [760]: no covering: the host's tiles cover none of its cases
+  ldrb-l-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrh-l-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrsb-l-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrb-r-t2 [1012]: no covering: the host's tiles cover none of its cases
+  ldrh-r-t2 [1012]: no covering: the host's tiles cover none of its cases
+  ldrsb-r-t2 [1012]: no covering: the host's tiles cover none of its cases
+  ldrbt-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrht-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrsbt-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrsht-t1 [760]: no covering: the host's tiles cover none of its cases
+  strb-i-t2 [1005]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strh-i-t2 [1005]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strb-i-t3 [1005]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  strh-i-t3 [1005]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  strb-r-t2 [1007]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strh-r-t2 [1007]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strbt-t1 [1005]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  strht-t1 [1005]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  ldrd-i-t1 [2276]: no covering: the host's tiles cover none of its cases
+  ldrd-l-t1 [1520]: no covering: the host's tiles cover none of its cases
+  strd-i-t1 [2767]: no case: a value symexec cannot follow: (:EFFECT RAISE)
+  stm-t2 [756]: no covering: the host's tiles cover none of its cases
+  stmdb-t1 [1260]: no covering: the host's tiles cover none of its cases
+  b-t3 [252]: unsatisfiable guard
+  b-t4 [252]: no covering: the host's tiles cover none of its cases
+  bl-i-t1 [756]: no covering: the host's tiles cover none of its cases
+  bl-i-t2 [756]: no covering: the host's tiles cover none of its cases
+  tbb-t1 [2020]: no covering: the host's tiles cover none of its cases
+  mrc-t1 [252]: no covering: the host's tiles cover none of its cases
+  mcr-t1 [252]: no covering: the host's tiles cover none of its cases
+  vabs-t2 [4025]: no covering: the host's tiles cover none of its cases
+  vneg-t2 [4025]: no covering: the host's tiles cover none of its cases
+  vmov-r-t2 [3522]: no covering: the host's tiles cover none of its cases
+  vmov-i-t2 [3522]: no covering: the host's tiles cover none of its cases
+  vldr-t1 [2017]: no covering: the host's tiles cover none of its cases
+  vstr-t1 [1259]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vmov-s-t1 [756]: no covering: the host's tiles cover none of its cases
+  vmov-ss-t1 [1512]: no covering: the host's tiles cover none of its cases
+  vmov-d-t1 [504]: no covering: the host's tiles cover none of its cases
+  vmov-rs-t1 [1509]: no covering: the host's tiles cover none of its cases
+  vmov-sr-t1 [756]: no covering: the host's tiles cover none of its cases
+  vmrs-t1 [0]: no covering: the host's tiles cover none of its cases
+  vmsr-t1 [252]: no covering: the host's tiles cover none of its cases
+  vld1-m-t1 [13328]: no covering: the host's tiles cover none of its cases
+  vld1-m-t2 [25900]: no covering: the host's tiles cover none of its cases
+  vld1-m-t3 [38472]: no covering: the host's tiles cover none of its cases
+  vld1-m-t4 [51044]: no covering: the host's tiles cover none of its cases
+  vld2-m-t2 [51044]: no covering: the host's tiles cover none of its cases
+  vst1-m-t1 [1761]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-m-t2 [2766]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-m-t3 [3771]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-m-t4 [4776]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst2-m-t2 [8804]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vld1-1-t1 [1765]: no covering: the host's tiles cover none of its cases
+  vld1-1-t2 [2269]: no covering: the host's tiles cover none of its cases
+  vld1-1-t3 [2269]: no covering: the host's tiles cover none of its cases
+  vld2-1-t1 [4034]: no covering: the host's tiles cover none of its cases
+  vld2-1-t2 [4034]: no covering: the host's tiles cover none of its cases
+  vld2-1-t3 [4034]: no covering: the host's tiles cover none of its cases
+  vld3-1-t1 [5295]: no covering: the host's tiles cover none of its cases
+  vld3-1-t2 [5295]: no covering: the host's tiles cover none of its cases
+  vld3-1-t3 [5295]: no covering: the host's tiles cover none of its cases
+  vld4-1-t1 [7564]: no covering: the host's tiles cover none of its cases
+  vld4-1-t2 [7564]: no covering: the host's tiles cover none of its cases
+  vld4-1-t3 [7564]: no covering: the host's tiles cover none of its cases
+  vst1-1-t1 [1256]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-1-t2 [1760]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst1-1-t3 [1760]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst2-1-t1 [2765]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst2-1-t2 [2765]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst2-1-t3 [2765]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst3-1-t1 [3266]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst3-1-t2 [3266]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst3-1-t3 [3266]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst4-1-t1 [4775]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst4-1-t2 [4775]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  vst4-1-t3 [4775]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+dearer variants:
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+  nop-t2 [0] ((itstate . 0)) (auto's cheapest 0)
+  yield-t2 [0] ((itstate . 0)) (auto's cheapest 0)
+  wfe-t2 [0] ((itstate . 0)) (auto's cheapest 0)
+  wfi-t2 [0] ((itstate . 0)) (auto's cheapest 0)
+  sev-t2 [0] ((itstate . 0)) (auto's cheapest 0)
+  sevl-t2 [0] ((itstate . 0)) (auto's cheapest 0)
+  pld-i-t1 [0] ((isa.a32::w . 0) (itstate . 0)) (auto's cheapest 0)
+  pld-i-t2 [0] ((isa.a32::w . 0) (itstate . 0)) (auto's cheapest 0)
+  pld-l-t1 [0] ((isa.a32::u . 0) (itstate . 0)) (auto's cheapest 0)
+  pld-r-t1 [0] ((isa.a32::w . 0) (itstate . 0)) (auto's cheapest 0)
+  pli-i-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  pli-i-t2 [0] ((itstate . 0)) (auto's cheapest 0)
+  pli-i-t3 [0] ((isa.a32::u . 0) (itstate . 0)) (auto's cheapest 0)
+  pli-r-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  ldrsh-i-t1 [760] ((isa.a32::rn . 6) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-i-t1 [760] ((isa.a32::rn . 15) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-i-t1 [0] ((isa.a32::rt . 15) (isa.a32::rn . 6) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-l-t1 [760] ((isa.a32::u . 0) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-l-t1 [760] ((isa.a32::u . 1) (isa.a32::rt . 8) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-l-t1 [0] ((isa.a32::rt . 15) (isa.a32::u . 0) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-r-t2 [1012] ((isa.a32::rn . 6) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-r-t2 [1263] ((isa.a32::rn . 15) (isa.a32::rt . 8) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 0)
+  ldrsh-r-t2 [0] ((isa.a32::rt . 15) (isa.a32::rn . 6) (isa.a32::rm . 5) (itstate . 0)) (auto's cheapest 0)
+  dmb-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  dsb-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+gained:
+== end t32 -> x86-64
+t16 -> x86-64 (auto): auto search 4 s
+t16 -> x86-64 (auto): 8 of 81 instructions with a proved plan (8 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 73 refused
+  60 no covering: the host's tiles cover none of its cases: add-i-t1 add-i-t2 sub-i-t1 sub-i-t2 add-r-t1 sub-r-t1 adc-r-t1 sbc-r-t1 rsb-i-t1 cmp-i-t1 cmp-r-t1 cmn-r-t1 add-r-t2 cmp-r-t2 add-sp-i-t1 add-sp-i-t2 sub-sp-i-t1 add-sp-r-t1 add-sp-r-t2 adr-t1 and-r-t1 eor-r-t1 orr-r-t1 bic-r-t1 mvn-r-t1 tst-r-t1 mov-i-t1 mov-r-t1 mov-r-t2 lsl-i-t1 lsr-i-t1 asr-i-t1 mul-t1 sxtb-t1 sxth-t1 uxtb-t1 uxth-t1 rev-t1 rev16-t1 revsh-t1 svc-t1 udf-t1 ldr-i-t1 ldr-i-t2 ldr-l-t1 ldr-r-t1 ldrb-i-t1 ldrb-r-t1 ldrh-i-t1 ldrh-r-t1 ldrsb-r-t1 ldrsh-r-t1 ldm-t1 stm-t1 pop-t1 push-t1 b-t2 bx-t1 blx-r-t1 cbnz-t1
+  7 no case: a value symexec cannot follow: (:EFFECT MEM-WRITE): str-i-t1 str-i-t2 str-r-t1 strb-i-t1 strb-r-t1 strh-i-t1 strh-r-t1
+  5 no covering: a shift by a register count, which the host's tiles do not cover: lsl-r-t1 lsr-r-t1 asr-r-t1 ror-r-t1 mov-rr-t1
+  1 no case: a write it cannot take: (:EFFECT RAISE): bkpt-t1
+== t16 -> x86-64
+hand: 73 instructions planned (143 variants); auto: 8 planned (8 variants)
+hand instructions the auto pair plans: 8 of 73; lost 65; auto gains 0
+per instruction (cheapest variant): 6 same, 0 cheaper, 2 dearer; sum hand 756 auto 11820
+per hand variant (same assumption): 0 same cost, 0 cheaper, 0 dearer, 10 with no auto variant
+lost:
+  add-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  add-i-t2 [252]: no covering: the host's tiles cover none of its cases
+  sub-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  sub-i-t2 [252]: no covering: the host's tiles cover none of its cases
+  add-r-t1 [252]: no covering: the host's tiles cover none of its cases
+  sub-r-t1 [252]: no covering: the host's tiles cover none of its cases
+  adc-r-t1 [756]: no covering: the host's tiles cover none of its cases
+  sbc-r-t1 [1007]: no covering: the host's tiles cover none of its cases
+  rsb-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  cmp-i-t1 [0]: no covering: the host's tiles cover none of its cases
+  cmp-r-t1 [0]: no covering: the host's tiles cover none of its cases
+  cmn-r-t1 [0]: no covering: the host's tiles cover none of its cases
+  add-r-t2 [504]: no covering: the host's tiles cover none of its cases
+  cmp-r-t2 [0]: no covering: the host's tiles cover none of its cases
+  add-sp-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  add-sp-i-t2 [252]: no covering: the host's tiles cover none of its cases
+  sub-sp-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  add-sp-r-t1 [1007]: no covering: the host's tiles cover none of its cases
+  add-sp-r-t2 [252]: no covering: the host's tiles cover none of its cases
+  adr-t1 [252]: no covering: the host's tiles cover none of its cases
+  and-r-t1 [252]: no covering: the host's tiles cover none of its cases
+  eor-r-t1 [252]: no covering: the host's tiles cover none of its cases
+  orr-r-t1 [252]: no covering: the host's tiles cover none of its cases
+  bic-r-t1 [502]: no covering: the host's tiles cover none of its cases
+  mvn-r-t1 [252]: no covering: the host's tiles cover none of its cases
+  tst-r-t1 [0]: no covering: the host's tiles cover none of its cases
+  mov-i-t1 [252]: no covering: the host's tiles cover none of its cases
+  mov-r-t1 [252]: no covering: the host's tiles cover none of its cases
+  mov-r-t2 [0]: no covering: the host's tiles cover none of its cases
+  lsl-i-t1 [502]: no covering: the host's tiles cover none of its cases
+  lsr-i-t1 [502]: no covering: the host's tiles cover none of its cases
+  asr-i-t1 [504]: no covering: the host's tiles cover none of its cases
+  ror-r-t1 [1762]: no covering: a shift by a register count, which the host's tiles do not cover
+  mov-rr-t1 [2013]: no covering: a shift by a register count, which the host's tiles do not cover
+  mul-t1 [1004]: no covering: the host's tiles cover none of its cases
+  sxtb-t1 [504]: no covering: the host's tiles cover none of its cases
+  sxth-t1 [504]: no covering: the host's tiles cover none of its cases
+  uxtb-t1 [252]: no covering: the host's tiles cover none of its cases
+  uxth-t1 [252]: no covering: the host's tiles cover none of its cases
+  rev-t1 [252]: no covering: the host's tiles cover none of its cases
+  rev16-t1 [2013]: no covering: the host's tiles cover none of its cases
+  revsh-t1 [1008]: no covering: the host's tiles cover none of its cases
+  ldr-i-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldr-i-t2 [760]: no covering: the host's tiles cover none of its cases
+  ldr-l-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldr-r-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrb-i-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrb-r-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrh-i-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrh-r-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrsb-r-t1 [760]: no covering: the host's tiles cover none of its cases
+  ldrsh-r-t1 [760]: no covering: the host's tiles cover none of its cases
+  str-i-t1 [1004]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  str-i-t2 [1004]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  str-r-t1 [1004]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  strb-i-t1 [1005]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  strb-r-t1 [1005]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  strh-i-t1 [1005]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  strh-r-t1 [1005]: no case: a value symexec cannot follow: (:EFFECT MEM-WRITE)
+  stm-t1 [1260]: no covering: the host's tiles cover none of its cases
+  push-t1 [1764]: no covering: the host's tiles cover none of its cases
+  b-t2 [252]: no covering: the host's tiles cover none of its cases
+  bx-t1 [504]: no covering: the host's tiles cover none of its cases
+  blx-r-t1 [756]: no covering: the host's tiles cover none of its cases
+  cbnz-t1 [1762]: no covering: the host's tiles cover none of its cases
+dearer variants:
+cheaper variants:
+hand variants with no auto variant of the same assumption:
+  nop-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  yield-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  wfe-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  wfi-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  sev-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  sevl-t1 [0] ((itstate . 0)) (auto's cheapest 0)
+  b-t1 [252] ((itstate . 0)) (auto's cheapest 8043)
+  it-t1 [504] ((itstate . 0)) (auto's cheapest 3777)
+  it-t1 [504] ((itstate . 232)) (auto's cheapest 3777)
+  it-t1 [504] ((itstate . 228)) (auto's cheapest 3777)
+gained:
+== end t16 -> x86-64
+[exit 0] 1552 s
