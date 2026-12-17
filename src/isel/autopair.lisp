@@ -113,6 +113,16 @@
                                    (let ((why (second r))) (and (stringp why) (if (> (length why) 80) (subseq why 0 80) why))))
                            nil)))))))
 
+  (defun auto-pair-first-reason (why)
+    "the reason an instruction with no variant kept is refused, of WHY (its variants' and its dropped cases'
+     reasons, in that order): the first that is not an unsatisfiable guard, that one noted after it. A variant
+     no field value reaches is what is left of an instruction whose every real case fell (a case dropped, or
+     left out by the front): the case's reason is the instruction's"
+    (let ((real (find-if (lambda (r) (string/= r "unsatisfiable guard")) why)))
+      (if (and real (member "unsatisfiable guard" why :test #'string=))
+          (format nil "~A (and a variant under an unsatisfiable guard)" real)
+          (first why))))
+
   (defun auto-pair-check (isa host entry)
     "ENTRY (name variant ...) with its variants checked and proved -> (name kept-variants dropped-reasons unsampled-p)"
     (destructuring-bind (name . variants) entry
@@ -173,7 +183,7 @@
             (when (and kept unsampled)
               (push (list name "warning: proved, 0 samples applied") refused))
             (when why
-              (push (list name (cond ((not kept) (first why))
+              (push (list name (cond ((not kept) (auto-pair-first-reason why))
                                      ((every #'auto-pair-trivial-p kept) (format nil "trivial: ~A" (first why)))
                                      (t (format nil "partial: ~A" (first why)))))
                     refused)))))
