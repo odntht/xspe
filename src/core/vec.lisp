@@ -82,3 +82,21 @@
 (defmacro vlanes-be (w (i) expr &optional (total 128))
   (let ((n (floor total w)) (k (gensym "K")))
     `(vlanes-le ,w ,n (,k) (let ((,i (- ,(1- n) ,k))) (declare (ignorable ,i)) ,expr))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vmap-dpb-form (parts simp &optional (widths '(16)))
+    "when VMAP PARTS (w params body args) has lane width W in WIDTHS, expand it into
+     sequential lane DPB insertions into 0 (simplified by SIMP), or nil"
+    (when (member (first parts) widths)
+      (destructuring-bind (w params body args) parts
+        (let* ((n (floor 128 w))
+               (lane-forms
+                 (loop for k below n
+                       for sub = (loop for p in params for a in args
+                                       collect (cons p (if (integerp a)
+                                                           (ldb (byte w (* w k)) a)
+                                                           (if (= k 0) `(wrap ,w ,a) `(bit-field ,a ,(* w k) ,w)))))
+                       collect (funcall simp (sublis sub body)))))
+          (let ((acc 0))
+            (dotimes (k n acc)
+              (setq acc `(dpb ,(nth k lane-forms) (byte ,w ,(* w k)) ,acc)))))))))

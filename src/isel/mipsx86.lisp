@@ -155,8 +155,7 @@
     :address #'mips-x86-32-address
     :view #'mips-x86-32-view)
 
-  (export '(rsp-x86-tilings verify-rsp-x86 prove-rsp-variant prove-rsp-x86
-            print-rsp-x86 print-rsp-x86-proofs rspx86-plans rspx86-refusals))
+  (export '(rspx86-plans rspx86-refusals))
 
   (define-mips-rec-host :x86 :rsp
     :title (lambda () "x86-64")
@@ -166,38 +165,7 @@
     :cond #'mips-x86-32-cond
     :address #'mips-x86-32-address
     :stored (lambda (insn x) (list (cons '(:keep 1) (r3000a-x86-value insn x))))
-    :view #'mips-x86-32-view)
-
-  (defvar *rsp-x86-tilings* nil
-    "precomputed RSP -> x86-64 auto plans when generated at build time")
-
-  (defun rsp-x86-tilings ()
-    "the RSP -> x86-64 auto plans (RSPX86-PLANS)"
-    (or *rsp-x86-tilings* (setq *rsp-x86-tilings* (rspx86-plans))))
-
-  (defun rsp-x86-tilings-of (&optional names)
-    "the RSP -> x86-64 auto plans for NAMES, or all plans when NAMES is nil"
-    (let ((all (rsp-x86-tilings)))
-      (if names
-          (remove-if-not (lambda (p) (member (first p) names)) all)
-          all)))
-
-  (defun verify-rsp-x86 (name variant samples)
-    (verify-guest-variant 'isa.mips::rsp (isel-host :x86) name variant samples))
-
-  (defun prove-rsp-variant (name variant)
-    (prove-guest-variant 'isa.mips::rsp (isel-host :x86) name variant))
-
-  (defun prove-rsp-x86 (&optional (tilings (rsp-x86-tilings)))
-    (prove-guest-tilings 'isa.mips::rsp (isel-host :x86) tilings))
-
-  (defun print-rsp-x86 (&optional (samples 0) names)
-    (print-guest-tilings 'isa.mips::rsp (isel-host :x86)
-                         (rsp-x86-tilings-of names) :samples samples))
-
-  (defun print-rsp-x86-proofs (&optional names)
-    (print-guest-proofs "rsp -> x86-64" 'isa.mips::rsp (isel-host :x86)
-                        (rsp-x86-tilings-of names))))
+    :view #'mips-x86-32-view))
 
 ;; Auto plans for every RSP instruction (scalar + VU) onto x86-64, verified and proved per op
 (define-auto-pair "rspx86" :guest isa.mips::rsp :host :x86 :var *rspx86-auto*)
