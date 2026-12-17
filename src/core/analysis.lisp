@@ -5,10 +5,10 @@
 ;;;; (FILE-VALUE-WIDTH), the registers narrower than their places (NARROW-REGISTERS), an invariant that every
 ;;;; instruction's writes keep (WRITES-KEEP-WIDTHS-P), the widths that a declaration of the state gives
 ;;;; (STATE-INT-FIELDS, STATE-READ-WIDTH) or a call's (DECLARED-CALL-WIDTH), the bounds of a quotient and a
-;;;; remainder (QUOTIENT-REMAINDER-WIDTH), and a choice read arm by arm under its test's facts (WIDTH-BY-ARMS,
-;;;; ZERO-TEST-FACTS). The analysis of a value itself (its width, the ranges a test gives) is the caller's
-;;;; (isel's UWIDTH, CONST-RANGE, TEST-RANGES): each function here takes it as an argument, so that core loads
-;;;; first and names no ISA.
+;;;; remainder (QUOTIENT-REMAINDER-WIDTH), a choice read arm by arm under its test's facts (WIDTH-BY-ARMS,
+;;;; ZERO-TEST-FACTS), and a left shift's fold (ASH-WIDE-FOLD). The analysis of a value itself (its width, the
+;;;; ranges a test gives) is the caller's (isel's UWIDTH, CONST-RANGE, TEST-RANGES): each function here takes
+;;;; it as an argument, so that core loads first and names no ISA.
 
 (in-package :core)
 
@@ -138,4 +138,25 @@
                           (lambda () (width-by-arms (fourth x) width assume)))))
           (and a b (max a b)))
         (funcall width x)))
+
+  (defun ash-of-wide-p (x n count-ok)
+    "is X (ash (wrap m y) k) or (ash (sext m y) k), m >= N, k a count no value of which is negative (a number
+     at least 0, or a value COUNT-OK, k -> true or nil, says is never negative)? Its low N bits are (ash y k)'s"
+    (and (consp x) (eq (car x) 'ash) (= (length x) 3)
+         (consp (second x)) (member (car (second x)) '(wrap sext)) (= (length (second x)) 3)
+         (integerp (second (second x))) (>= (second (second x)) n)
+         (let ((k (third x)))
+           (if (integerp k) (>= k 0) (and (funcall count-ok k) t)))))
+
+  (defun ash-wide-fold (x count-ok)
+    "X with each (wrap n (ash (wrap m y) k)) or (sext n ...) of ASH-OF-WIDE-P (m >= n, k never negative by
+     COUNT-OK) as (wrap n (ash y k)): the low n bits of a left shift read only the low n bits of what it
+     shifts. Not a rewrite to apply always: a host with no narrow shift reads the operand's width from the
+     inner wrap, so a selection covers this spelling beside X and keeps the cheaper plan"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((and (member (car x) '(wrap sext)) (= (length x) 3) (integerp (second x))
+                (ash-of-wide-p (third x) (second x) count-ok))
+           (list (car x) (second x) (list 'ash (ash-wide-fold (third (second (third x))) count-ok) (third (third x)))))
+          (t (cons (car x) (mapcar (lambda (y) (ash-wide-fold y count-ok)) (cdr x))))))
 )
