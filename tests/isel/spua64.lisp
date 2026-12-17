@@ -82,7 +82,9 @@
                         '(a64-sstore 8 (wrap 18 (:reg a)) (:reg b) :wide)))
 
 ;; 2. Every SPU instruction the derived A64 tiles cover: plan, 8 samples of the whole state against
-;;    the SPU interpreter, then SAT proof of every write.
+;;    the SPU interpreter, then SAT proof of every write. The plans are the auto pair's (spua64.lisp,
+;;    AUTO-PAIR-PLANS), from the build's search cache when it has them for these inputs: a warm run skips
+;;    the search.
 (setq *spu-a64-tilings* (spu-a64-tilings))
 (print-spu-a64 8)
 (print-spu-a64-proofs)
