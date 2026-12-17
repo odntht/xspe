@@ -136,12 +136,8 @@
           (let ((place (getf ctrl k)))
             (when (and (consp place) (symbolp (car place)))
               (pushnew (car place) out))))
-        (let ((ld (guest-load-delay-spec isa)))
-          (when ld
-            (dolist (k '(:reg :value :copy-reg :copy))
-              (let ((place (getf ld k)))
-                (when (and (consp place) (symbolp (car place)))
-                  (pushnew (car place) out)))))))
+        (dolist (p (load-delay-places isa))
+          (pushnew p out)))
       (when exc
         (let ((place (core::exct-place exc)))
           (when (and (consp place) (symbolp (car place)))
@@ -151,60 +147,13 @@
 
   (defun guest-load-delay-spec (isa)
     "when ISA declares an active :load-delay (DEFCONTROL), that plist, else nil"
-    (let* ((ctrl (find-control isa nil))
-           (ld (and ctrl (getf ctrl :load-delay))))
-      (when (and ld (let ((core::*isa-context* isa))
-                      (core::static-value (getf ld :when t) nil)))
-        ld)))
+    (load-delay-spec isa))
 
   (defun guest-load-delay-fold (isa w)
-    "fold ISA's active :load-delay (:reg + :value) writes in W into a
-     (:gpr-delayed dest) write; an unchanged pair (dest = 0) drops, and a
-     guarded pair adds its nonzero guard to *STATIC-GUARDS* so unpinned
-     proofs verify all dest /= 0"
-    (let ((ld (guest-load-delay-spec isa)))
-      (if (null ld)
-          w
-          (let* ((reg (getf ld :reg))
-                 (val (getf ld :value))
-                 (rp (list :place reg))
-                 (vp (list :place val))
-                 (rw (assoc rp w :test #'equal))
-                 (vw (assoc vp w :test #'equal)))
-            (if (not (and rw vw))
-                w
-                (let ((rv (cdr rw)) (vv (cdr vw))
-                      (dest nil) (expr nil) (guard nil) (drop nil))
-                  (cond ((and (equal rv reg) (equal vv val))
-                         (setq drop t))
-                        ((and (consp rv) (eq (car rv) 'if) (= (length rv) 4)
-                              (consp vv) (eq (car vv) 'if) (= (length vv) 4)
-                              (equal (second rv) (second vv))
-                              (consp (second rv)) (member (car (second rv)) '(= /=)) (= (length (second rv)) 3)
-                              (or (eql (second (second rv)) 0) (eql (third (second rv)) 0)))
-                         (let* ((test (second rv))
-                                (g (if (eql (second test) 0) (third test) (second test))))
-                           (cond ((and (eq (car test) '=) (equal (third rv) reg) (equal (third vv) val)
-                                       (equal (fourth rv) g) (not (mentions-p (fourth vv) (list reg val))))
-                                  (setq dest (fourth rv) expr (fourth vv) guard `(/= ,g 0)))
-                                 ((and (eq (car test) '/=) (equal (fourth rv) reg) (equal (fourth vv) val)
-                                       (equal (third rv) g) (not (mentions-p (third vv) (list reg val))))
-                                  (setq dest (third rv) expr (third vv) guard `(/= ,g 0))))))
-                        ((and (not (mentions-p rv (list reg val)))
-                              (not (mentions-p vv (list reg val))))
-                         (setq dest rv expr vv)))
-                  (cond (drop
-                         (remove-if (lambda (p) (or (eq p rw) (eq p vw))) w))
-                        (dest
-                         (when guard (pushnew guard *static-guards* :test #'equal))
-                         (let ((placed nil) (out nil))
-                           (dolist (p w (nreverse out))
-                             (cond ((or (eq p rw) (eq p vw))
-                                    (unless placed
-                                      (push (cons (list :gpr-delayed dest) expr) out)
-                                      (setq placed t)))
-                                   (t (push p out))))))
-                        (t w))))))))
+    "fold ISA's active :load-delay (:reg + :value) writes in W into (:gpr-delayed dest)"
+    (multiple-value-bind (nw guard) (load-delay-fold-writes isa w)
+      (when guard (pushnew guard *static-guards* :test #'equal))
+      nw))
 
   (defun guest-default-npc (isa)
     "the default next-PC expression (wrap addr-width (+ pc-place insn-bytes)), or nil"

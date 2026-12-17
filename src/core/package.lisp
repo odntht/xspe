@@ -141,6 +141,7 @@
     #:defcontrol #:find-control #:defspecifiers #:find-specifier #:find-mode-field #:insn-pc #:branch-to #:pc-rel #:link-address #:nullify #:branch-now
     #:set-reg-load #:end-block #:step-begin #:step-end
     #:*state-fields* #:state-fields #:guest-pc-width #:guest-static-field-widths
+    #:load-delay-spec #:load-delay-places #:load-delay-fold-writes
     ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
     #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be
     ;; the AES tables and transformations of [FIPS197] (crypto/aes.lisp)

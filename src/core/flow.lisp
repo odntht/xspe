@@ -269,3 +269,69 @@
       (if (and pw (not (assoc pc fields :test #'same-name-p)))
           (cons (cons pc pw) fields)
           fields))))
+
+;; ---- load-delay control helpers ---------------------------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun load-delay-spec (isa)
+    "when ISA declares an active :load-delay (DEFCONTROL), that plist, else nil"
+    (let* ((ctrl (find-control isa nil))
+           (ld (and ctrl (getf ctrl :load-delay))))
+      (when (and ld (let ((*isa-context* isa))
+                      (static-value (getf ld :when t) nil)))
+        ld)))
+
+  (defun load-delay-places (isa)
+    "state accessor symbols named in ISA's active :load-delay plist"
+    (let ((ld (load-delay-spec isa)))
+      (when ld
+        (loop for k in '(:reg :value :copy-reg :copy)
+              for place = (getf ld k)
+              when (and (consp place) (symbolp (car place)))
+                collect (car place)))))
+
+  (defun load-delay-fold-writes (isa w)
+    "fold ISA's active :load-delay (:reg + :value) writes in W into (:gpr-delayed dest);
+     returns (values new-writes extra-guard)"
+    (let ((ld (load-delay-spec isa)))
+      (if (null ld)
+          (values w nil)
+          (let* ((reg (getf ld :reg))
+                 (val (getf ld :value))
+                 (rp (list :place reg))
+                 (vp (list :place val))
+                 (rw (assoc rp w :test #'equal))
+                 (vw (assoc vp w :test #'equal)))
+            (if (not (and rw vw))
+                (values w nil)
+                (let ((rv (cdr rw)) (vv (cdr vw))
+                      (dest nil) (expr nil) (guard nil) (drop nil))
+                  (cond ((and (equal rv reg) (equal vv val))
+                         (setq drop t))
+                        ((and (consp rv) (eq (car rv) 'if) (= (length rv) 4)
+                              (consp vv) (eq (car vv) 'if) (= (length vv) 4)
+                              (equal (second rv) (second vv))
+                              (consp (second rv)) (member (car (second rv)) '(= /=)) (= (length (second rv)) 3)
+                              (or (eql (second (second rv)) 0) (eql (third (second rv)) 0)))
+                         (let* ((test (second rv))
+                                (g (if (eql (second test) 0) (third test) (second test))))
+                           (cond ((and (eq (car test) '=) (equal (third rv) reg) (equal (third vv) val)
+                                       (equal (fourth rv) g) (not (tree-mentions-p (fourth vv) (list reg val))))
+                                  (setq dest (fourth rv) expr (fourth vv) guard `(/= ,g 0)))
+                                 ((and (eq (car test) '/=) (equal (fourth rv) reg) (equal (fourth vv) val)
+                                       (equal (third rv) g) (not (tree-mentions-p (third vv) (list reg val))))
+                                  (setq dest (third rv) expr (third vv) guard `(/= ,g 0))))))
+                        ((and (not (tree-mentions-p rv (list reg val)))
+                              (not (tree-mentions-p vv (list reg val))))
+                         (setq dest rv expr vv)))
+                  (cond (drop
+                         (values (remove-if (lambda (p) (or (eq p rw) (eq p vw))) w) nil))
+                        (dest
+                         (let ((placed nil) (out nil))
+                           (dolist (p w (values (nreverse out) guard))
+                             (cond ((or (eq p rw) (eq p vw))
+                                    (unless placed
+                                      (push (cons (list :gpr-delayed dest) expr) out)
+                                      (setq placed t)))
+                                   (t (push p out))))))
+                        (t (values w nil))))))))))
