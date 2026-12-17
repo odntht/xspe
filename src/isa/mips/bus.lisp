@@ -60,3 +60,45 @@
 ;; written here)
 (defbus mips-bus mips :order (mips-order) :addr-width 32 :sizes (8 16 32 64 128) :fetch 32
   :lanes (:sizes (8 16) :shift lane-shift) :bus (mips-mem-bus))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-window-isel-fn (name)
+    (let* ((pkg (find-package :isel))
+           (sym (and pkg (find-symbol name pkg))))
+      (unless (and sym (fboundp sym))
+        (error "define-mips-bus-window-readers: isel:~A is unavailable (load src/isel/frontmem.lisp first)" name))
+      (symbol-function sym)))
+
+  (defun mips-window-reader-body (windows n a addr-bits fallback cpu)
+    (let ((guard-fn (mips-window-isel-fn "GUEST-RAM-WINDOW-GUARD"))
+          (phys-fn (mips-window-isel-fn "GUEST-RAM-WINDOW-PHYS"))
+          (matching (remove-if-not (lambda (w) (member n (getf w :sizes '(8 16 32)))) windows))
+          (else-form (if fallback `(,fallback ,n ,a) 0)))
+      (if (null matching)
+          else-form
+          `(cond
+             ,@(loop for w in matching
+                     collect `(,(funcall guard-fn w a :bytes (floor n 8) :bits addr-bits
+                                         :align-p nil :include-when t :cpu cpu)
+                               (mem-read ,n ,(funcall phys-fn w a addr-bits) ,(or (getf w :order) :be))))
+             (t ,else-form))))))
+
+(defmacro define-mips-bus-window-readers (&key isa map windows (prefix '*mips-bus*)
+                                                (sizes '(8 16 32 64 128)) fallback cpu (addr-bits 32))
+  "Generate PREFIX-READ8..PREFIX-READ128 from the RAM window table declared on ISA's DEFINE-GUEST-ADDRESS-MAP
+   (or explicit WINDOWS), reading guest memory in each window's declared physical offset and endianness and
+   calling (FALLBACK bits a) (or 0 when nil) for out-of-window addresses."
+  (let* ((pfx (cond ((symbolp prefix) (if (boundp prefix) (symbol-value prefix) prefix))
+                    ((and (consp prefix) (eq (car prefix) 'quote) (symbolp (second prefix))) (second prefix))
+                    (t *mips-bus*)))
+         (ws (or windows
+                 (funcall (mips-window-isel-fn "GUEST-ADDRESS-MAP-WINDOWS")
+                          (or isa (error "define-mips-bus-window-readers: :isa or :windows required"))
+                          map)))
+         (a (intern "A" :isa.mips)))
+    `(progn
+       ,@(loop for n in sizes
+               for fn = (intern (format nil "~A-READ~D" (symbol-name pfx) n) :isa.mips)
+               collect `(defun ,fn (,a)
+                          (declare (type (unsigned-byte ,addr-bits) ,a))
+                          ,(mips-window-reader-body ws n a addr-bits fallback cpu))))))

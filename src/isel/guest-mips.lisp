@@ -419,7 +419,8 @@
   (export '(define-mips-rec-host mips-rec-host-p mips-rec-variants mips-rec-branch-variants mips-rec-load-variants
             mips-rec-store-variants mips-store-info print-mips-rec-stores
             mips-rec-window-variants mips-branch-info mips-jump-target mips-load-info mips-inflight-p
-            print-mips-rec print-mips-rec-branches print-mips-rec-loads print-mips-rec-windows mips-uwidth mips-normal
+            print-mips-rec print-mips-rec-branches print-mips-rec-loads print-mips-rec-windows
+            prove-mips-rec-ram-windows print-mips-rec-ram-windows mips-uwidth mips-normal
             mips-field-widths))
 
   (defun mips-uwidth (insn bits)
@@ -1126,4 +1127,80 @@
           (dolist (v (list (first avs) (first vvs)))
             (when v (print-mips-rec-writes (third v))))))
       (prove-report (format nil "~(~A~) -> ~A, window loads and stores" guest (mips-rec-title key guest))
-                    (prove-mips-rec-windows key guest rows)))))
+                    (prove-mips-rec-windows key guest rows))))
+
+  (defun mips-rec-ram-window-check (key guest insn info wbits window vvs)
+    "run the in-window SAT miter checks (offset, traps, memory read, loaded value) for load INSN over WINDOW"
+    (let* ((host (isel-host key))
+           (n (getf info :n))
+           (dest (getf info :dest))
+           (view (mips-rec-view key insn t))
+           (fields (mips-field-widths insn))
+           (bits (mips-rec-host key guest :bits))
+           (va (let ((*field-widths* fields)) (sublis view (getf info :va) :test #'equal)))
+           (v (let ((*field-widths* fields)) (sublis view (getf info :value) :test #'equal)))
+           (guard (guest-ram-window-guard window va :bytes (floor n 8) :bits wbits :align-p t :include-when nil))
+           (phys (guest-ram-window-phys window va wbits))
+           (step-phys (guest-ram-window-step-phys window va wbits))
+           (guest-read (guest-ram-window-read-expr window n va wbits))
+           (host-read (if (and (eq (getf window :order) :be) (> n 8))
+                          `(wrap ,n (bswap ,n (core:mem-read ,n ,step-phys :le)))
+                          `(core:mem-read ,n ,step-phys :le)))
+           (loaded-leaf `(:reg ,+loaded-reg+))
+           (want-fn (mips-rec-value-want key guest dest v)))
+      (or (let ((r (prove-guest-ram-window-read guest window n phys step-phys
+                                                :assume guard :fields fields :reg-width bits)))
+            (and (not (eq (car r) :proved)) r))
+          (loop for tr in (getf info :traps)
+                for r = (prove-guest-ram-window-read guest window n
+                                                     `(b2i ,(sublis view tr :test #'equal)) 0
+                                                     :assume guard :fields fields :reg-width bits)
+                unless (eq (car r) :proved) return r)
+          (let ((r (prove-guest-ram-window-read guest window n guest-read host-read
+                                                :assume guard :fields fields :reg-width bits)))
+            (and (not (eq (car r) :proved)) r))
+          (when (getf info :high)
+            (let ((r (prove-guest-ram-window-read guest window 64
+                                                  `(wrap 64 (ash ,guest-read -64))
+                                                  `(wrap 64 (ash ,host-read -64))
+                                                  :assume guard :fields fields :reg-width bits)))
+              (and (not (eq (car r) :proved)) r)))
+          (loop for (target . plan) in (third (first vvs))
+                for p = (catch 'unprovable (host-plan-expr plan host))
+                for w = (if (eq (car target) :rf) (mips-file-width (second target) guest) bits)
+                for want = `(wrap ,(if (eq (car target) :slot) (third target) w)
+                                  ,(subst guest-read loaded-leaf (funcall want-fn target) :test #'equal))
+                for got = (if (and (consp p) (eq (car p) :unsupported))
+                              p
+                              `(wrap ,(if (eq (car target) :slot) (third target) w)
+                                     ,(subst host-read loaded-leaf
+                                             (join-view-unfold
+                                              (funcall (host-entry host :operand) :i64 p) guest)
+                                             :test #'equal)))
+                for r = (if (and (consp p) (eq (car p) :unsupported))
+                            p
+                            (prove-guest-ram-window-read guest window n want got
+                                                         :assume guard :fields fields :reg-width bits))
+                unless (eq (car r) :proved) return r)
+          (list :proved))))
+
+  (defun prove-mips-rec-ram-windows (key guest &optional windows)
+    "((label status microseconds) ...): verify every covered load of GUEST over each declared RAM window
+     by SAT miter on the in-window fast-path arm"
+    (let* ((ws (or windows (guest-address-map-windows guest)))
+           (rows (mips-rec-load-variants key guest)))
+      (loop for window in ws
+            for wbits = (if (getf window :sext32) 64 32)
+            append (loop for (name n avs vvs) in rows
+                         for insn = (find-insn guest name)
+                         for info = (mips-load-info insn)
+                         when (and avs vvs (member n (getf window :sizes '(8 16 32))))
+                           collect (multiple-value-bind (r us)
+                                       (timed (mips-rec-ram-window-check key guest insn info wbits window vvs))
+                                     (list (format nil "~(~A~) window ~(~A~)" name (getf window :name :ram))
+                                           r us))))))
+
+  (defun print-mips-rec-ram-windows (key guest &optional windows)
+    "prove and report every covered load of GUEST on host KEY over the declared RAM windows"
+    (prove-report (format nil "~(~A~) -> ~A, ram windows" guest (mips-rec-title key guest))
+                  (prove-mips-rec-ram-windows key guest windows))))

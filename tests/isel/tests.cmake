@@ -744,6 +744,13 @@ add_test(NAME isel_verify_join
         ${CMAKE_CURRENT_LIST_DIR}/verifyjoin.lisp)
 set_tests_properties(isel_verify_join PROPERTIES PASS_REGULAR_EXPRESSION "PASS" PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_verify_join OPTS --workers ${XSPE_CTIL_WORKERS})
+# RAM window table on define-guest-address-map, generated mips-bus-read8..128 readers, and in-window SAT miter
+add_test(NAME isel_mips_ram_windows
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_mips_ram_windows.rsp --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86}
+        ${CMAKE_CURRENT_LIST_DIR}/mipsramwin.lisp)
+set_tests_properties(isel_mips_ram_windows PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+xspe_ctil_opts(TESTS isel_mips_ram_windows OPTS --workers ${XSPE_CTIL_WORKERS})
 # Allegrex -> x86-64, a PSP build's: the R3000A's terms with no load delay; every plan proved, each load's address
 # error against the block's alignment test
 xspe_mips_files(isel_alxbus allegrex ON)

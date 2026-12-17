@@ -372,9 +372,12 @@
           (let ((n (progn (setq *rec-entered* (+ *rec-entered* 1))
                           (host-code-run-chain (aref *rec-entry* slot) cpu (- budget total)))))
             (declare (type u32 n))
-            (when (= *rec-unrun* 1)
-              ;; it left before its last instruction, a device access
-              (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
+            (cond ((= *rec-unrun* 1)
+                   ;; it left before its last instruction, a device access
+                   (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
+                  ((= *rec-prefix-exited* 1)
+                   ;; it left at an out-of-window / unaligned load's prefix
+                   (setq *rec-prefix-exited* 0 *rec-step-next* 1)))
             (rec-count-chain len n (isa.mips::mips-pc cpu))
             ;; what inline HLE calls charged beyond their one instruction each
             (setq total (+ total n sys.n64.libultra:*ultra-extra*) sys.n64.libultra:*ultra-extra* 0)

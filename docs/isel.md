@@ -391,7 +391,11 @@ one front-end per pair:
   with no effect: the VR4300's KSEG0 and KSEG1), and the front reads each
   call as that expression under a guard, a trap condition where the address
   is outside or unaligned: the recompiler leaves those to the interpreter.
-  The declaration is the build's axiom; the plans are proved under it. A
+  The declaration is the build's axiom; the plans are proved under it.
+  Address maps can also carry `:windows` descriptors for RAM windows, from
+  which MIPS bus readers (`define-mips-bus-window-readers`), guarded load fast
+  paths (`define-rec-ram-window-read`), and in-window SAT miters
+  (`prove-guest-ram-window-read`, `prove-mips-rec-ram-windows`) are derived. A
   store of the guest's width on a narrower host is a store of each host
   word (`frontwide.lisp`), the words proved together against the guest's;
 * `recplans.lisp`: the plans the recompiler takes, got right after the

@@ -486,6 +486,15 @@ delay slot (`defcontrol :delay`), and a host that writes no test
 `rec_m68000_md`'s register-mode programs ran 171949 instructions natively
 with it, against 152926 without.
 
+MIPS RAM window loads (`src/rec/mips.lisp`'s `define-rec-ram-window-read`,
+or `define-rec-ram-read :prefix-exit t`, built from the `:windows` table on
+`define-guest-address-map`) also reuse `block.lisp`'s prefix-exit stubs on
+x86-64: the in-window guarded fast path keeps aliases dirty without flushing,
+while out-of-window or misaligned loads jump to a shared prefix-exit stub
+that flushes dirty aliases, restores `pc`/`npc` (or delay-slot state), adds
+prior native count to `chain->native`, marks `*rec-prefix-exited*`, and exits
+with `i` so the run loop steps the load through `mips-bus-read8/16/32/64/128`.
+
 Struct offsets and the addresses of the step entries are host facts only the lowered C
 knows: `(slot-offset ppu gpr)` and `(entry-address rec-step/add)`
 (`src/core/native.lisp`) lower to `offsetof()` and to the entry's address; a

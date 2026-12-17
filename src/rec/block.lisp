@@ -468,10 +468,16 @@
          (declare (type u64 n))
          (if (> n +rec-max-insns+) +rec-max-insns+ n)))))
 
-(declaim (type (simple-array u32 (#.+rec-max-insns+)) *rec-prefix-jump* *rec-prefix-ran* *rec-prefix-vdirty*)
-         (type (simple-array u64 (#.+rec-max-insns+)) *rec-prefix-pc* *rec-prefix-dirty*))
-(defparameter *rec-prefix-jump* (make-array +rec-max-insns+ :element-type 'u32 :initial-element 0)
-  "each prefix exit's test: where its jump's displacement ends")
+(defconstant +rec-prefix-max-jumps+ 8 "maximum guard jumps merged into one prefix-exit stub")
+(declaim (type (simple-array u32 (#.(* +rec-max-insns+ 8))) *rec-prefix-jumps*)
+         (type (simple-array u32 (#.+rec-max-insns+)) *rec-prefix-ran* *rec-prefix-vdirty* *rec-prefix-native*)
+         (type (simple-array u8 (#.+rec-max-insns+)) *rec-prefix-njumps* *rec-prefix-flags*)
+         (type (simple-array u64 (#.+rec-max-insns+)) *rec-prefix-pc* *rec-prefix-dirty*)
+         (type u8 *rec-prefix-exited*))
+(defparameter *rec-prefix-jumps* (make-array (* +rec-max-insns+ 8) :element-type 'u32 :initial-element 0)
+  "each prefix exit's tests: where each jump's displacement ends")
+(defparameter *rec-prefix-njumps* (make-array +rec-max-insns+ :element-type 'u8 :initial-element 0)
+  "the number of jumps recorded for each prefix exit")
 (defparameter *rec-prefix-ran* (make-array +rec-max-insns+ :element-type 'u32 :initial-element 0)
   "the instructions run before it")
 (defparameter *rec-prefix-pc* (make-array +rec-max-insns+ :element-type 'u64 :initial-element 0)
@@ -480,6 +486,21 @@
   "the aliases written and not stored there (*rec-dirty*)")
 (defparameter *rec-prefix-vdirty* (make-array +rec-max-insns+ :element-type 'u32 :initial-element 0)
   "the vector aliases written and not stored there (*rec-vdirty*)")
+(defparameter *rec-prefix-native* (make-array +rec-max-insns+ :element-type 'u32 :initial-element 0)
+  "the native instructions run in the block before this prefix exit")
+(defparameter *rec-prefix-flags* (make-array +rec-max-insns+ :element-type 'u8 :initial-element 0)
+  "bit 0: delay slot state; bit 1: advance npc and set *REC-PREFIX-EXITED* / chain->native")
+(defparameter *rec-prefix-exited* 0
+  "1 when a block left through a load prefix exit so its run loop steps the unrun instruction once")
+
+(define-entry rec-prefix-mark "rec_prefix_mark" ()
+  (setq *rec-prefix-exited* 1)
+  nil)
+
+(declaim (notinline rec-prefix-slot-state))
+(defun rec-prefix-slot-state ()
+  "hook a delay-slot guest redefines (mips.lisp) to flush slot state on a delay-slot prefix exit"
+  nil)
 
 (defun rec-prefix-check (at i)
   "before instruction I of the block (I > 0), at guest address AT: the host's test of the instructions the block may
@@ -487,36 +508,76 @@
   (declare (type u64 at) (type u32 i))
   (let ((k *rec-prefix-n*))
     (declare (type u32 k))
-    (setf (aref *rec-prefix-jump* k) (rec-emit-fit-test i)
+    (setf (aref *rec-prefix-jumps* (* k +rec-prefix-max-jumps+)) (rec-emit-fit-test i)
+          (aref *rec-prefix-njumps* k) 1
           (aref *rec-prefix-ran* k) i
           (aref *rec-prefix-pc* k) at
           (aref *rec-prefix-dirty* k) *rec-dirty*
-          (aref *rec-prefix-vdirty* k) *rec-vdirty*)
+          (aref *rec-prefix-vdirty* k) *rec-vdirty*
+          (aref *rec-prefix-native* k) 0
+          (aref *rec-prefix-flags* k) 0)
     (setq *rec-prefix-n* (+ k 1)))
+  nil)
+
+(defun rec-prefix-load (at i dirty vdirty native-before slot-p njumps outs)
+  "record a prefix exit before out-of-window / unaligned load I at AT using the NJUMPS guard jumps in OUTS"
+  (declare (type u64 at dirty) (type u32 i vdirty native-before) (type u8 njumps)
+           (type (simple-array u32 (*)) outs))
+  (when (/= njumps 0)
+    (let ((k *rec-prefix-n*) (base (* *rec-prefix-n* +rec-prefix-max-jumps+)))
+      (declare (type u32 k base))
+      (dotimes (j njumps)
+        (setf (aref *rec-prefix-jumps* (+ base j)) (aref outs j)))
+      (setf (aref *rec-prefix-njumps* k) njumps
+            (aref *rec-prefix-ran* k) i
+            (aref *rec-prefix-pc* k) at
+            (aref *rec-prefix-dirty* k) dirty
+            (aref *rec-prefix-vdirty* k) vdirty
+            (aref *rec-prefix-native* k) native-before
+            (aref *rec-prefix-flags* k) (if slot-p 3 2))
+      (setq *rec-prefix-n* (+ k 1))))
   nil)
 
 (defun rec-prefix-stubs ()
   "after the block's end, the stub of each of its prefix exits: the aliases its test found written stored, pc and
-   npc the address of the instruction it leaves before, the instructions before it run"
+   npc updated (or delay-slot state for a MIPS slot exit), the instructions before it run"
   (dotimes (k *rec-prefix-n*)
-    (rec-patch-rel32 (aref *rec-prefix-jump* k))
-    (setq *rec-dirty* (aref *rec-prefix-dirty* k) *rec-vdirty* (aref *rec-prefix-vdirty* k))
-    (rec-flush-dirty)
-    (rec-store-pc (rec-pc-off) (aref *rec-prefix-pc* k))
-    (rec-store-pc (rec-npc-off) (aref *rec-prefix-pc* k))
-    (rec-exit-with (aref *rec-prefix-ran* k)))
+    (let ((base (* k +rec-prefix-max-jumps+))
+          (nj (aref *rec-prefix-njumps* k))
+          (flags (aref *rec-prefix-flags* k))
+          (at (aref *rec-prefix-pc* k)))
+      (declare (type u32 base) (type u8 nj flags) (type u64 at))
+      (dotimes (j nj) (rec-patch-rel32 (aref *rec-prefix-jumps* (+ base j))))
+      (setq *rec-dirty* (aref *rec-prefix-dirty* k) *rec-vdirty* (aref *rec-prefix-vdirty* k))
+      (rec-flush-dirty)
+      (cond ((logbitp 0 flags)
+             (let ((ns *rec-no-sync*))
+               (declare (type u8 ns))
+               (rec-prefix-slot-state)
+               (setq *rec-no-sync* ns))
+             (rec-store-pc (rec-pc-off) at))
+            ((logbitp 1 flags)
+             (rec-store-pc (rec-pc-off) at)
+             (rec-npc-sync at))
+            (t
+             (rec-store-pc (rec-pc-off) at)
+             (rec-store-pc (rec-npc-off) at)))
+      (when (logbitp 1 flags)
+        (rec-emit-prefix-native (aref *rec-prefix-native* k))
+        (rec-emit-prefix-mark (entry-address rec-prefix-mark)))
+      (rec-exit-with (aref *rec-prefix-ran* k))))
   (setq *rec-prefix-n* 0)
   nil)
 
 (defun rec-prefix-links (pc)
   "say that the block at PC links (rec-links-p) while its guest has prefix exits, whose count would take the chain
-   record's place in its frame, and stop the run: an index past *rec-prefix-jump*'s end, as rec-scratch-exhausted
+   record's place in its frame, and stop the run: an index past *rec-prefix-jumps*'s end, as rec-scratch-exhausted
    does (lowered code has no other error)"
   (declare (type u64 pc))
   (host-write-string "rec: the block at ") (host-write-hex pc 16)
   (host-write-string " links (rec-links-p) and its guest has prefix exits (define-rec-prefix-exit): no block has both")
   (host-newline)
-  (setf (aref *rec-prefix-jump* (+ +rec-max-insns+ *rec-chain*)) 0)
+  (setf (aref *rec-prefix-jumps* (+ (* +rec-max-insns+ +rec-prefix-max-jumps+) *rec-chain*)) 0)
   nil)
 
 (defun rec-prefix-stub-bytes ()
@@ -859,13 +920,15 @@
        (defun ,name (cpu max)
          (declare (type ,state cpu) (type u32 max))
          (if (= *rec-enabled* 0)
-             (,run cpu #xFFFFFFFF max)
+             (progn (setq *rec-prefix-exited* 0) (,run cpu #xFFFFFFFF max))
              (let ((total 0))
                (declare (type u32 total))
                (loop
-                 (when (or (>= total max) (/= ,exc 0)) (return total))
+                 (when (or (>= total max) (/= ,exc 0))
+                   (setq *rec-prefix-exited* 0)
+                   (return total))
                  (rec-code-check)
-                 (let ((ran 0))
+                 (let ((ran 0) (stepped nil))
                    (declare (type u32 ran))
                    (if (rec-may-run-p cpu)
                        (let* ((pc ,pc) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
@@ -873,18 +936,22 @@
                          (rec-link-after pc slot len)
                          (cond ((= len 0))
                                ((> len (- max total)) (setq *rec-fit-steps* (+ *rec-fit-steps* 1)))
-                               (t (setq *rec-entered* (+ *rec-entered* 1))
+                               (t (setq *rec-entered* (+ *rec-entered* 1) *rec-prefix-exited* 0)
                                   ,@(when retired `((setq *rec-blk-retired* ,(rec-guest-place retired "retired" state))))
                                   (let ((n (host-code-run-chain (aref *rec-entry* slot) cpu (- max total))))
                                     (declare (type u32 n))
                                     (setq ran (rec-count-chain len n ,pc)))
                                   ,@(when retired
                                       `((setf ,(rec-guest-place retired "retired" state)
-                                              (wrap 64 (+ *rec-blk-retired* ran))))))))
+                                              (wrap 64 (+ *rec-blk-retired* ran)))))
+                                  (when (= *rec-prefix-exited* 1)
+                                    (setq *rec-prefix-exited* 0)
+                                    (rec-link-forget)
+                                    (setq stepped t)))))
                        (rec-link-forget))
-                   (when (= ran 0)
+                   (when (and (or (= ran 0) stepped) (< (+ total ran) max) (= ,exc 0))
                      (,step cpu)
-                     (setq ran 1))
+                     (setq ran (+ ran 1)))
                    (setq total (+ total ran))))))))))
 
 ;;; ---- a clean boundary ---------------------------------------------------------------------------------------

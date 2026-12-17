@@ -159,12 +159,20 @@
 
 ;; the prefix exit's test (block.lisp): the host layer's (emitx86.lisp, x86-64), which says so at build time
 ;; (rec-prefix-exit-host-p); define-rec-prefix-exit refuses a host without one, so this one is never asked
-(declaim (notinline rec-emit-fit-test))
+(declaim (notinline rec-emit-fit-test rec-emit-prefix-mark rec-emit-prefix-native))
 (defun rec-emit-fit-test (i)
   "before instruction I of the block: a jump taken where the block may run I instructions or fewer -> where the
    jump's displacement ends (REC-PATCH-REL32's)"
   (declare (type u32 i) (ignore i))
   0)
+(defun rec-emit-prefix-mark (addr)
+  "mark a block prefix exit via runtime entry ADDR before returning (x86-64: emitx86.lisp)"
+  (declare (type u64 addr) (ignore addr))
+  nil)
+(defun rec-emit-prefix-native (n)
+  "on a linked block's prefix exit, add N native instructions before it to chain->native"
+  (declare (type u32 n) (ignore n))
+  nil)
 
 ;; a guest's glue (a32x86.lisp, mips.lisp, ppci386.lisp) defines these again over its own state
 (declaim (notinline rec-gpr-off rec-fpr-off rec-pc-off rec-npc-off))

@@ -825,6 +825,24 @@
   (rec-x86 (rec-form mov.r32.imm32) 0 0 0 n)
   (rec-emit-jmp *rec-exit*))
 
+(defun rec-emit-prefix-mark (addr)
+  "mark a block prefix exit via runtime entry ADDR (x86-64 only)"
+  (declare (type u64 addr) (ignorable addr))
+  (rec-host-case
+    :x86-64 ((rec-emit-entry-call addr 0))
+    :i386 (nil)))
+
+(defun rec-emit-prefix-native (n)
+  "on a linked block's prefix exit, add N native instructions run before it to chain->native"
+  (declare (type u32 n))
+  (when (= *rec-chain* 1)
+    (rec-host-case
+      :x86-64 ((rec-x86-at (rec-glue :load 64) 1 4 (rec-chain-arg) 0)
+               (rec-x86-at (rec-form add.r/m32.imm32) 0 1 16 n))
+      :i386 ((rec-x86-at (rec-glue :load 32) 1 4 (rec-chain-arg) 0)
+             (rec-x86-at (rec-form add.r/m32.imm32) 0 1 16 n))))
+  nil)
+
 ;; the build-time fact define-rec-prefix-exit asks for (block.lisp): x86-64 writes the test, IA-32 not yet
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun rec-prefix-exit-host-p () (not (rec-i386-p))))

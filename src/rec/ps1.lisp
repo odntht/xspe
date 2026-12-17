@@ -404,9 +404,12 @@
               (left (min #xFFFFFFFF (max room (aref *rec-worst-all* slot))))
               (n (host-code-run-chain (aref *rec-entry* slot) cpu left)))
          (declare (type u64 room left) (type u32 n))
-         (when (= *rec-unrun* 1)
-           ;; it left before its last instruction, a device's access
-           (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
+         (cond ((= *rec-unrun* 1)
+                ;; it left before its last instruction, a device's access
+                (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
+               ((= *rec-prefix-exited* 1)
+                ;; it left at an out-of-window / unaligned load's prefix
+                (setq *rec-prefix-exited* 0 *rec-step-next* 1)))
          (rec-account n)
          (rec-count-chain len n (isa.mips::mips-pc cpu))
          (setq sys.ps1::*insns* (+ sys.ps1::*insns* n))

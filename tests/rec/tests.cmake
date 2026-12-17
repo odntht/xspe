@@ -271,6 +271,24 @@ if(XSPE_MACHINE STREQUAL "ps2" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
         set_tests_properties(rec_bytes_r5900 PROPERTIES LABELS golden ${xspe_rec_props})
     endif()
 endif()
+# MIPS RAM windows (loads only): bus readers generated from define-guest-address-map's window table, guarded fast
+# path over 8/16/32/64/128 loads, and prefix-exit fallback re-running through mips-bus-read8..128
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    xspe_mips_files(rec_ee_ramwin r5900 ON)
+    set(rec_ee_ramwin_lisp ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/eeps2.lisp ${rec_ee_ramwin} ${XSPE_X86_BUILD}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86})
+    foreach(f package regmap)
+        list(APPEND rec_ee_ramwin_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    xspe_rec_auto_regmap(rec_ee_ramwin_lisp "${rec_auto_gen}" mips x86)
+    foreach(f hosts emit emitx86 vec space gen genx86 block mips)
+        list(APPEND rec_ee_ramwin_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    xspe_lower_run(rec_mips_ram_windows rec_mips_ram_windows NO_ECL ONLY "^PASS" ${rec_ee_ramwin_lisp}
+        ${CMAKE_CURRENT_LIST_DIR}/mipsramwin.lisp)
+    set_tests_properties(rec_mips_ram_windows PROPERTIES ${xspe_rec_props})
+    xspe_ctil_opts(TESTS rec_mips_ram_windows OPTS --workers ${xspe_rec_workers})
+endif()
 
 # a field of a state register committed from a temporary another commit reads again works on a copy of it (the
 # emitter alone, on AArch32's map: MOVS's N and C with a rotated immediate are one value)

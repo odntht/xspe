@@ -1286,6 +1286,9 @@
                               (rec-x86 (rec-form mov.r32.imm32) 0 0 0 (+ i 1))
                               (rec-emit-jmp *rec-exit*))
                        (rec-emit-fallback at i insn))
+                   nil)
+                 (defun rec-prefix-slot-state ()
+                   (,slot-state)
                    nil)))
 
            (defun ,(n "EMIT-ONE") (at i insn)
@@ -1623,9 +1626,9 @@
 ;;; computes the address from the base's old value (the base may be the
 ;;; register in flight) and lands it, or an exception does.
 
-(declaim (type (simple-array u32 (4)) *rec-outs*) (type u8 *rec-nouts*))
-(defparameter *rec-outs* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
-  "where the rel32 of each jump to the interpreter's way of the load being written ends")
+(declaim (type (simple-array u32 (8)) *rec-outs*) (type u8 *rec-nouts*))
+(defparameter *rec-outs* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+  "where the rel32 of each jump to the interpreter's way or prefix exit of the load being written ends")
 (defparameter *rec-nouts* 0)
 
 (defun rec-out (form)
@@ -1801,17 +1804,43 @@
                                  (rec-x86-mem (rec-form mov.r64.r/m64) k1 k1 0 0)
                                  (rec-x86-ctx (rec-form mov.r/m64.r64) k1 high)))))))))))
 
+(declaim (notinline rec-prefix-load-p))
+(defun rec-prefix-load-p ()
+  "true when out-of-window / misaligned native loads exit via a block prefix exit (PR #2478)"
+  nil)
+
 (defmacro define-rec-ram-read (&rest steps)
-  `(defun rec-mem-read (n high)
-     "The N-bit load at the address in the kept register, else the interpreter's way."
-     (declare (type u32 n high) (ignorable high))
-     (let ((k0 (aref *rec-kept* 0))
-           (k1 ,(if (and (member :sext32 steps) (rec-i386-p)) '(aref *rec-kept* 1) '(rec-temp)))
-           (windows 0) (past 0))
-       (declare (type u8 k0 k1) (type u32 windows past) (ignorable windows past))
-       ,@(ram-step-forms 'define-rec-ram-read steps)
-       ,(ram-transfer steps nil))
-     nil))
+  (let* ((prefix-p (and (eq (first steps) :prefix-exit) (second steps)))
+         (clean (if (eq (first steps) :prefix-exit) (cddr steps) steps)))
+    `(progn
+       (defun rec-prefix-load-p () ,(if prefix-p t nil))
+       (defun rec-mem-read (n high)
+         "The N-bit load at the address in the kept register, else the interpreter's way or prefix exit."
+         (declare (type u32 n high) (ignorable high))
+         (let ((k0 (aref *rec-kept* 0))
+               (k1 ,(if (and (member :sext32 clean) (rec-i386-p)) '(aref *rec-kept* 1) '(rec-temp)))
+               (windows 0) (past 0))
+           (declare (type u8 k0 k1) (type u32 windows past) (ignorable windows past))
+           ,@(ram-step-forms 'define-rec-ram-read clean)
+           ,(ram-transfer clean nil))
+         nil))))
+
+(defmacro define-rec-ram-window-read (isa &key map name (prefix-exit t))
+  "Define REC-MEM-READ from the RAM window table declared on ISA's DEFINE-GUEST-ADDRESS-MAP.
+   When PREFIX-EXIT is true (default), out-of-window and misaligned loads exit at the instruction's prefix."
+  (let* ((pkg (find-package :isel))
+         (wins-fn (and pkg (find-symbol "GUEST-ADDRESS-MAP-WINDOWS" pkg)))
+         (steps-fn (and pkg (find-symbol "GUEST-RAM-WINDOW-STEPS" pkg))))
+    (unless (and wins-fn (fboundp wins-fn) steps-fn (fboundp steps-fn))
+      (error "define-rec-ram-window-read: isel frontmem window helpers unavailable for ~S" isa))
+    (let* ((all (funcall (symbol-function wins-fn) isa map))
+           (w (if name
+                  (find name all :key (lambda (x) (getf x :name)))
+                  (first all))))
+      (unless w
+        (error "define-rec-ram-window-read: no RAM window ~@[named ~S ~]declared on DEFINE-GUEST-ADDRESS-MAP for ~S"
+               name isa))
+      `(define-rec-ram-read :prefix-exit ,prefix-exit ,@(funcall (symbol-function steps-fn) w)))))
 
 (defmacro define-rec-window (prefix &rest steps)
   "Load and store plans over a wrapping data window. Only a crossing access needs the interpreter."
@@ -1884,11 +1913,14 @@
 
 (defun rec-emit-load (at i insn prev)
   "load INSN at AT, the block's I-th, PREV the GPR a value is in flight to
-   (0 none): from the machine's memory natively, else through the interpreter"
+   (0 none): from the machine's memory natively, else through a prefix exit
+   (when REC-PREFIX-LOAD-P and host supports prefix exits) or inline interpreter fallback"
   (declare (type u64 at) (type u32 i insn) (type u8 prev))
-  (let ((n (rec-load-bits insn)) (done 0))
-    (declare (type u32 n done))
-    (rec-flush-dirty)
+  (let ((n (rec-load-bits insn))
+        (prefix-p (and (rec-prefix-load-p) (rec-prefix-exit-host-p)))
+        (dirty *rec-dirty*) (vdirty *rec-vdirty*) (br *rec-br*) (done 0))
+    (declare (type u32 n vdirty done) (type u64 dirty) (type u8 br))
+    (unless prefix-p (rec-flush-dirty))
     ;; the temporaries free again: REC-NATIVE-LOAD-P counted the plans
     (setq *rec-reserved* 0 *rec-nouts* 0)
     (rec-begin-insn)
@@ -1905,22 +1937,24 @@
     ;; before it, which reads the base's old value and lands it itself (the base may be the register it lands in)
     (unless (= prev 0)
       (rec-land prev insn)
-      (rec-flush-dirty))
+      (unless prefix-p (rec-flush-dirty)))
     (rec-load-value insn t)
     (setq *rec-reserved* 0)
     (let ((rt (rec-inflight insn)))
       (declare (type u8 rt) (ignorable rt))
       (rec-with-load-delay (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) (wrap 8 (- rt 32)))))
-    (let ((dirty *rec-dirty*))
-      (declare (type u64 dirty))
-      (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
-      (setq done *rec-pos*)
-      ;; the interpreter's way; after it the aliases are what the state
-      ;; holds, so the native way's dirty ones stay right
-      (dotimes (k *rec-nouts*) (rec-patch-rel32 (aref *rec-outs* k)))
-      (rec-access-fallback at i insn)
-      (setq *rec-dirty* dirty))
-    (rec-patch-rel32 done))
+    (if prefix-p
+        (rec-prefix-load at i dirty vdirty *rec-native-before* (= br 2) *rec-nouts* *rec-outs*)
+        (let ((saved *rec-dirty*))
+          (declare (type u64 saved))
+          (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+          (setq done *rec-pos*)
+          ;; the interpreter's way; after it the aliases are what the state
+          ;; holds, so the native way's dirty ones stay right
+          (dotimes (k *rec-nouts*) (rec-patch-rel32 (aref *rec-outs* k)))
+          (rec-access-fallback at i insn)
+          (setq *rec-dirty* saved)
+          (rec-patch-rel32 done))))
   t)
 
 ;;; ---- an instruction's own interpreter entry ---------------------------------------------------------------
