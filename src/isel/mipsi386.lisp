@@ -34,29 +34,26 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(mips-i386-tilings verify-mips-i386 prove-mips-i386 print-mips-i386))
 
-  (defun mips-i386-host (e insn)
-    "E, a value or a store of R3000A instruction INSN, in the host's terms
-     (header)"
-    (let* ((regs (loop for f in (insn-fields insn)
-                       collect (cons (list :reg (first f)) `(wrap 32 (:reg ,(first f))))))
-           (x (host-memory-model (sublis regs e :test #'equal) (isel-host :i386) (insn-isa insn))))
-      (if (and (consp x) (eq (car x) 'le-store))
-          (list (first x) (second x) (mips-normal (third x) insn 32)
-                (mips-normal `(wrap ,(second x) ,(fourth x)) insn 32))
-          (mips-normal `(wrap 32 ,x) insn 32))))
+  (defun mips-i386-32-view (insn &optional loaded)
+    "((guest (:reg f)) . (wrap 32 (:reg f))) for each register field of INSN"
+    (declare (ignore loaded))
+    (loop for f in (insn-fields insn)
+          collect (cons (list :reg (first f)) `(wrap 32 (:reg ,(first f))))))
 
   (defun mips-i386-result (insn)
     "-> the register field written (nil for a store), the value and the trap
      conditions in the host's terms; nil when INSN has no such result"
     (multiple-value-bind (dest e traps ok) (mips-guest-raw insn)
       (when ok
-        (values dest (mips-i386-host e insn)
-                (mapcar (lambda (tr) (mips-normal (sublis (loop for f in (insn-fields insn)
-                                                                     collect (cons (list :reg (first f))
-                                                                                   `(wrap 32 (:reg ,(first f)))))
-                                                               `(b2i ,tr) :test #'equal)
-                                                       insn 32))
-                        traps)))))
+        (let* ((view (mips-i386-32-view insn))
+               (x (host-memory-model (sublis view e :test #'equal) (isel-host :i386) (insn-isa insn))))
+          (values dest
+                  (if (and (consp x) (eq (car x) 'le-store))
+                      (list (first x) (second x) (mips-normal (third x) insn 32)
+                            (mips-normal `(wrap ,(second x) ,(fourth x)) insn 32))
+                      (mips-normal `(wrap 32 ,x) insn 32))
+                  (mapcar (lambda (tr) (mips-normal `(b2i ,(sublis view tr :test #'equal)) insn 32))
+                          traps))))))
 
   (defun mips-i386-tilings (guest)
     "for each instruction of the 32-bit MIPS model GUEST with one GPR result,
@@ -75,17 +72,7 @@
     "((name status microseconds) ...): each plan of TILINGS proved equal to
      the value GUEST's instruction writes (its load's value in flight; the
      trap conditions apart) as symexec finds it"
-    (loop for (name cost plan dest) in tilings
-          when plan
-            collect (multiple-value-bind (r us)
-                        (timed
-                          (let ((insn (find-insn guest name)))
-                            (prove-write (if dest (list :gpr dest) '(:store))
-                                         (nth-value 1 (mips-guest-raw insn))
-                                         plan :host (isel-host :i386)
-                                         :fields (mips-field-widths insn)
-                                         :isa guest)))
-                      (list name r us))))
+    (prove-insn-pair guest (isel-host :i386) tilings :raw-fn #'mips-guest-raw))
 
   (defun print-mips-i386 (guest &optional (samples 0))
     "every plan of GUEST on the build's i386 model, verified on SAMPLES random
@@ -115,15 +102,11 @@
   ;; ---- a 32-bit model: a register in a host register --------------------------------------
   ;; A model of :xlen 32 (the R3000A) has registers as wide as the host's: guest register g is
   ;; host place g, its 32 bits (the state's slot holds it zero-extended: src/isa/mips/state.lisp, so
-  ;; its low word is the whole value). The terms are MIPS-I386-HOST's (above): a register read as
+  ;; its low word is the whole value). The terms are MIPS-I386-RESULT's (above): a register read as
   ;; (wrap 32 (:reg f)), a value written as (wrap 32 v), a load's value in flight to the load-delay
   ;; slot's low word ((:slot ldv 32): the slot's high word stays 0, as the interpreter leaves it), a
   ;; load's address as its 32 bits. One declaration for each such model of the build: nothing in it
   ;; is the model's own.
-  (defun mips-i386-32-view (insn &optional loaded)
-    (declare (ignore loaded))
-    (loop for f in (insn-fields insn)
-          collect (cons (list :reg (first f)) `(wrap 32 (:reg ,(first f))))))
   (defun mips-i386-32-value (insn e)
     (mips-normal `(wrap 32 ,(sublis (mips-i386-32-view insn) e :test #'equal)) insn 32))
 
@@ -161,43 +144,17 @@
   ;; The fact "high = the sign of low". Most VR4300 instructions are 32-bit
   ;; ones, which write (sext 32 x): their high half is the low half's bit 31
   ;; repeated. Where the prover shows that (for every value of the
-  ;; registers and fields, VR4300-SEXT-P), the high half is written after
+  ;; registers and fields, WIDE-SEXT-P), the high half is written after
   ;; the low one, from it: a write to (:gpr-then (+ 32 rd)), its plan the
   ;; cover of (wrap 32 (ash (sext 32 (wrap 32 (:reg rd))) -31)), one SAR
   ;; r32, 31 of the new low half. The proof of that plan puts the guest's
   ;; low half in place of (:reg rd).
-
-  (defun vr4300-halves (insn)
-    "((guest (:reg f)) . f's value from its halves) for each register field
-     of INSN: the proof's view of a guest register (split.lisp, WIDE-REG-VIEW)"
-    (wide-reg-view insn :limb-width 32 :limbs 2 :reg-stride 32))
-
-  (defun vr4300-sext-p (insn e)
-    "is the high half of E, a value VR4300 instruction INSN writes, its low
-     half's sign, for every value of the registers and fields (proved)?"
-    (wide-sext-p e :limb-width 32 :limbs 2
-                   :fields (mips-field-widths insn) :isa (insn-isa insn)))
-
-  (defun vr4300-split (x)
-    "-> the low and high halves (expressions of 32-bit values, not wrapped)
-     of X, a 64-bit value of the guest's terms whose registers are (:reg
-     f); nil when X has a form this does not split (split.lisp, WIDE-SPLIT)"
-    (wide-split x :limb-width 32 :limbs 2 :reg-stride 32))
-
-  ;; The VR4300's terms on IA-32 (DEFINE-MIPS-REC-HOST, guest-mips.lisp): a
-  ;; value written as its halves (WIDE-GPR-WRITES, split.lisp), the high one
-  ;; from the new low one where the prover shows it is its sign; a branch's
-  ;; condition and a trap's, 0 or 1, as the low half's; a load's address as
-  ;; its low half and the base's guard (below), the loaded word as two
-  ;; registers, (:reg +LOADED-REG+) its low half and (:reg +LOADED-HIGH-REG+)
-  ;; its high half (a doubleword's).
-  (defun vr4300-i386-value (insn dest e)
-    "the writes of E, the 64-bit value INSN writes to GPR field DEST, as
-     its halves; nil when WIDE-SPLIT does not split it"
-    (wide-gpr-writes insn dest e :limb-width 32 :limbs 2 :reg-stride 32
-                     :fields (mips-field-widths insn) :isa (insn-isa insn)
-                     :normalizer (lambda (x) (mips-normal x insn 32))
-                     :allow-sext-then t))
+  ;;
+  ;; The VR4300's terms on IA-32 (DEFINE-MIPS-REC-HOST, guest-mips.lisp):
+  ;; guest registers as halves via WIDE-REG-VIEW / WIDE-SPLIT /
+  ;; WIDE-GPR-WRITES (split.lisp), a branch's or trap's condition as the
+  ;; low half's, a load's address as its low half and base guard, and the
+  ;; loaded word as (:reg +LOADED-REG+) / (:reg +LOADED-HIGH-REG+).
 
   (defun vr4300-base-guard (f)
     "1 when register F is a negative sign-extended 32-bit value (its high
@@ -211,17 +168,20 @@
     :title (lambda () (format nil "i386 (~(~A~))" (isa.i386::i386-model)))
     :note "registers as 32-bit halves"
     :bits 32
-    :value #'vr4300-i386-value
+    :value (lambda (insn dest e)
+             (wide-gpr-writes insn dest e
+                              :fields (mips-field-widths insn) :isa (insn-isa insn)
+                              :normalizer (lambda (x) (mips-normal x insn 32))))
     :cond (lambda (insn c)
-            (let ((s (vr4300-split `(b2i ,c))))
+            (let ((s (wide-split `(b2i ,c))))
               (and s (mips-normal `(wrap 32 ,(first s)) insn 32))))
     :address (lambda (insn va base)
-               (let ((s (vr4300-split va)))
+               (let ((s (wide-split va)))
                  (when s
                    (list (cons '(:keep 0) (mips-normal `(wrap 32 ,(first s)) insn 32))
                          (cons '(:keep 1) (mips-normal (vr4300-base-guard base) insn 32))))))
     :view (lambda (insn loaded)
-            (append (vr4300-halves insn)
+            (append (wide-reg-view insn)
                     (and loaded `(((:reg ,+loaded-reg+)
                                    . (logior (wrap 32 (:reg ,+loaded-reg+)) (ash (wrap 32 (:reg ,+loaded-high-reg+)) 32)))))))
     ;; (:keep 1), the guard as it is; the check, what it gives
