@@ -14,12 +14,17 @@
     ;; local memory (lmem.lisp)
     #:gs-read-pixel #:gs-write-pixel #:gs-psm-bits
     #:gs-mem-read8 #:gs-mem-write8 #:gs-color32
+    #:gs-page-h #:gs-pages-of #:gs-page-mark #:gs-pages-clear #:gs-absdiff
     ;; registers (regs.lisp): the ISA
     #:defgsreg #:gs-write #:gs-reg-name #:gs-reg-addresses #:gs-reg-fields
     ;; drawing (draw.lisp)
     #:gs-kick #:gs-draw-prim
+    #:gs-psm-of #:gs-compare-code #:gs-wrap-code #:gs-written-bits
+    #:gs-clamp-texel #:gs-texel-wrap #:gs-texel-floor16 #:gs-texel-set
+    #:gs-prim-box #:gs-band-pages-meet-p
     ;; transfers (xfer.lisp)
     #:gs-hwreg #:gs-xfer-read #:gsm-xfer-dir #:gsm-xfer-there
+    #:gs-span-alone-p #:gs-xfer-alone-p
     ;; GIF packets (gif.lisp)
     #:gif #:make-gif #:gif-qword #:gif-reset #:gif-idle-p #:gif-eop #:gif-tags
     ;; privileged registers, the display (priv.lisp)

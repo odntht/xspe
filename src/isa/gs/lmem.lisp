@@ -90,3 +90,56 @@
              (if (logbitp 15 v) #x80000000 0)))
     ((#x01 #x31) (logand v #xFFFFFF))
     (t v)))
+
+;;; ---- pages and pixel comparison ---------------------------------------------------------
+
+(defun gs-page-h (psm)
+  "the height in pixels of a page of format PSM"
+  (declare (type (unsigned-byte 8) psm))
+  (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
+
+(defun gs-pages-of (pages bp bw psm x0 y0 x1 y1 value)
+  "set PAGES' entries (512, one a page) of the pages pixels X0..X1, Y0..Y1 of a buffer lie on to VALUE"
+  (declare (type (simple-array (unsigned-byte 8) (512)) pages)
+           (type (unsigned-byte 32) bp bw x0 y0 x1 y1 value) (type (unsigned-byte 8) psm))
+  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (ph (gs-page-h psm))
+         (across (if (= pw 128) (ash bw -1) bw)) (base (ash bp -5)) (two (/= (logand bp 31) 0)))
+    (loop for py from (floor y0 ph) to (floor y1 ph) do
+      (loop for px from (floor x0 pw) to (floor x1 pw) do
+        (let ((p (logand (+ base (* py across) px) 511)))
+          (setf (aref pages p) value)
+          ;; a buffer that starts within a page reaches into the next one
+          (when two (setf (aref pages (logand (+ p 1) 511)) value))))))
+  nil)
+
+(defun gs-page-mark (pages pl n bp bw psm x0 y0 x1 y1)
+  "the pages pixels X0..X1, Y0..Y1 of a buffer lie on (as GS-PAGES-OF finds them) set to 1 in PAGES (512, 0
+   or 1 each), and those that were 0 listed in PL after its first N -> the new count: PL lists PAGES' pages
+   set, each once, when it did before"
+  (declare (type (simple-array (unsigned-byte 8) (512)) pages)
+           (type (simple-array (unsigned-byte 32) (512)) pl)
+           (type (unsigned-byte 32) n bp bw x0 y0 x1 y1) (type (unsigned-byte 8) psm))
+  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (ph (gs-page-h psm))
+         (across (if (= pw 128) (ash bw -1) bw)) (base (ash bp -5)) (two (/= (logand bp 31) 0)) (m n))
+    (declare (type (unsigned-byte 32) m))
+    (loop for py from (floor y0 ph) to (floor y1 ph) do
+      (loop for px from (floor x0 pw) to (floor x1 pw) do
+        (let ((p (logand (+ base (* py across) px) 511)))
+          (when (= (aref pages p) 0) (setf (aref pages p) 1 (aref pl m) p) (setq m (+ m 1)))
+          ;; a buffer that starts within a page reaches into the next one
+          (when two
+            (let ((q (logand (+ p 1) 511)))
+              (when (= (aref pages q) 0) (setf (aref pages q) 1 (aref pl m) q) (setq m (+ m 1))))))))
+    m))
+
+(defun gs-pages-clear (pages pl n)
+  "PAGES' entries of the first N pages PL lists set to 0"
+  (declare (type (simple-array (unsigned-byte 8) (512)) pages)
+           (type (simple-array (unsigned-byte 32) (512)) pl)
+           (type (unsigned-byte 32) n))
+  (dotimes (j n) (setf (aref pages (aref pl j)) 0))
+  nil)
+
+(defun gs-absdiff (a b)
+  (declare (type (unsigned-byte 32) a b))
+  (if (> a b) (- a b) (- b a)))

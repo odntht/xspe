@@ -102,8 +102,8 @@
   (drawn 0 :type u64) (declined-draws 0 :type u64)
   (decl-tex 0 :type u64) (decl-fz 0 :type u64)  ; declined: by sampling, by FRAME and ZBUF
   (tu0 0 :type u32) (tv0 0 :type u32) (tu1 0 :type u32) (tv1 0 :type u32)  ; the texels it may sample
-  (bx0 0 :type s32) (by0 0 :type s32) (bx1 0 :type s32) (by1 0 :type s32)  ; the pixels it covers (PRIM-BOX)
-  (tc (make-array 2 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (2)))  ; TEXEL-SET's
+  (box (make-array 4 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (4)))  ; GS-PRIM-BOX's
+  (tc (make-array 2 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (2)))  ; GS-TEXEL-SET's
   (ru0 0 :type s32) (rv0 0 :type s32) (ru1 0 :type s32) (rv1 0 :type s32)  ; their coordinates' range, gathered
   ;; the primitive's parameters, written here and copied into a block a dispatch (a primitive drawn in bands
   ;; of rows is several dispatches of one set of them); banded 1: draw it so, 2: page by page (GS-PAGED-SHADER),
@@ -210,6 +210,11 @@
   ;; the transfer queue's dispatches, by what dispatched it (+XWHY-...+)
   (xwhy (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (4))))
 
+(defmacro gv-bx0 (v) `(aref (gv-box ,v) 0))
+(defmacro gv-by0 (v) `(aref (gv-box ,v) 1))
+(defmacro gv-bx1 (v) `(aref (gv-box ,v) 2))
+(defmacro gv-by1 (v) `(aref (gv-box ,v) 3))
+
 (declaim (type gsvk *gv*))
 (defvar *gv* (make-gsvk))
 
@@ -297,29 +302,11 @@
       (dotimes (j (gv-xpn v)) (setf (aref pages (aref (gv-xpl v) j)) value))))
   nil)
 
-(defun xfer-alone-p (bb pos reg)
-  "does every pixel of the transfer land on bits no other of its pixels lands on: its rectangle within its
-   buffer's width, within the 2048 x 2048 coordinates, on fewer pages than local memory has. Else two of its
-   pixels may share a word's bits, and the reference's later one wins, an order the device's parallel
-   invocations do not keep"
-  (declare (type u64 bb pos reg))
-  (let ((dx (gsf pos 32 11)) (dy (gsf pos 48 11)) (w (gsf reg 0 12)) (h (gsf reg 32 12)))
-    (and (<= (+ dx w) 2048) (<= (+ dy h) 2048) (> w 0) (> h 0)
-         (span-alone-p (gsf bb 48 6) (gsf bb 56 6) dx dy (+ dx w -1) (+ dy h -1)))))
-
-(defun span-alone-p (bw psm x0 y0 x1 y1)
-  "do pixels X0..X1, Y0..Y1 of a buffer of width BW and format PSM each have bits of their own: within its
-   width, on fewer pages than local memory has"
-  (declare (type u32 bw x0 y0 x1 y1) (type u8 psm))
-  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (ph (page-h psm))
-         (across (if (= pw 128) (ash bw -1) bw)))
-    (and (> across 0) (< x1 (* pw across)) (< (* across (+ 1 (- (floor y1 ph) (floor y0 ph)))) 512))))
-
 (defun page-list (pl bp bw psm x0 y0 x1 y1)
-  "the pages pixels X0..X1, Y0..Y1 of a buffer lie on (as GSVK-PAGES-OF finds them) into PL -> their count
+  "the pages pixels X0..X1, Y0..Y1 of a buffer lie on (as GS-PAGES-OF finds them) into PL -> their count
    (at most 1024: the rest are not listed)"
   (declare (type (simple-array (unsigned-byte 32) (1024)) pl) (type u32 bp bw x0 y0 x1 y1) (type u8 psm))
-  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (ph (page-h psm))
+  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (ph (gs-page-h psm))
          (across (if (= pw 128) (ash bw -1) bw)) (base (ash bp -5)) (two (/= (logand bp 31) 0)) (n 0))
     (declare (type u32 n))
     (loop for py from (floor y0 ph) to (floor y1 ph) do
@@ -399,7 +386,7 @@
             (gv-bits v) (gs-psm-bits (gsf bb 56 6)) (gv-p0 v) 0 (gv-got v) 0 (gv-sbit v) 0 (gv-words v) 0
             (gv-hs v) next-hs (gv-tail-word v) 0 (gv-tail-pending v) 0))
     (cond ((= n 0) 0)
-          ((xfer-alone-p bb pos reg)
+          ((gs-xfer-alone-p bb pos reg)
            (let ((dx (gsf pos 32 11)) (dy (gsf pos 48 11)))
              (setf (gv-on v) 1 (gv-xser v) (+ (gv-xser v) 1)
                    (gv-xpn v) (page-list (gv-xpl v) (gsf bb 32 14) (gsf bb 48 6) (gsf bb 56 6) dx dy
@@ -506,7 +493,7 @@
               (when (and (<= tx0 x1) (<= x0 tx1) (<= ty0 y1) (<= y0 ty1))
                 (setq clash 1))
               (setq bx0 (min bx0 tx0) by0 (min by0 ty0) bx1 (max bx1 tx1) by1 (max by1 ty1)))))
-        (unless (span-alone-p bw psm bx0 by0 bx1 by1) (setq clash 1))))
+        (unless (gs-span-alone-p bw psm bx0 by0 bx1 by1) (setq clash 1))))
     (cond ((= clash 1) (xq-dispatch v +xwhy-page+))
           ((= (present-raster-xfer-in-place-p) 1)
            (when (or (> (+ (gv-xnr v) 1) (floor (gv-xrec-cap v) +gx-rec-words+))
@@ -757,44 +744,18 @@
 ;;; ---- pages a rectangle of a buffer lies on ----------------------------------------------------------
 
 (defun gsvk-pages-of (pages bp bw psm x0 y0 x1 y1 value)
-  "set PAGES' entries (512, one a page) of the pages pixels X0..X1, Y0..Y1 of a buffer lie on to VALUE"
   (declare (type (simple-array (unsigned-byte 8) (512)) pages) (type u32 bp bw x0 y0 x1 y1 value) (type u8 psm))
-  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64))
-         (ph (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
-         (across (if (= pw 128) (ash bw -1) bw)) (base (ash bp -5)) (two (/= (logand bp 31) 0)))
-    (loop for py from (floor y0 ph) to (floor y1 ph) do
-      (loop for px from (floor x0 pw) to (floor x1 pw) do
-        (let ((p (logand (+ base (* py across) px) 511)))
-          (setf (aref pages p) value)
-          ;; a buffer that starts within a page reaches into the next one
-          (when two (setf (aref pages (logand (+ p 1) 511)) value))))))
-  nil)
+  (gs-pages-of pages bp bw psm x0 y0 x1 y1 value))
 
 (defun gsvk-page-mark (pages pl n bp bw psm x0 y0 x1 y1)
-  "the pages pixels X0..X1, Y0..Y1 of a buffer lie on (as GSVK-PAGES-OF finds them) set to 1 in PAGES (512, 0
-   or 1 each), and those that were 0 listed in PL after its first N -> the new count: PL lists PAGES' pages
-   set, each once, when it did before"
   (declare (type (simple-array (unsigned-byte 8) (512)) pages) (type (simple-array (unsigned-byte 32) (512)) pl)
            (type u32 n bp bw x0 y0 x1 y1) (type u8 psm))
-  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (ph (page-h psm))
-         (across (if (= pw 128) (ash bw -1) bw)) (base (ash bp -5)) (two (/= (logand bp 31) 0)) (m n))
-    (declare (type u32 m))
-    (loop for py from (floor y0 ph) to (floor y1 ph) do
-      (loop for px from (floor x0 pw) to (floor x1 pw) do
-        (let ((p (logand (+ base (* py across) px) 511)))
-          (when (= (aref pages p) 0) (setf (aref pages p) 1 (aref pl m) p) (setq m (+ m 1)))
-          ;; a buffer that starts within a page reaches into the next one
-          (when two
-            (let ((q (logand (+ p 1) 511)))
-              (when (= (aref pages q) 0) (setf (aref pages q) 1 (aref pl m) q) (setq m (+ m 1))))))))
-    m))
+  (gs-page-mark pages pl n bp bw psm x0 y0 x1 y1))
 
 (defun gsvk-pages-clear (pages pl n)
-  "PAGES' entries of the first N pages PL lists set to 0"
   (declare (type (simple-array (unsigned-byte 8) (512)) pages) (type (simple-array (unsigned-byte 32) (512)) pl)
            (type u32 n))
-  (dotimes (j n) (setf (aref pages (aref pl j)) 0))
-  nil)
+  (gs-pages-clear pages pl n))
 
 ;;; ---- drawing a primitive the abstract state holds ----------------------------------------------------
 
@@ -804,10 +765,6 @@
   "what the device last drew on page P: 0 32- or 24-bit colours, 1 16-bit colours, 2 and 3 depths (32/24, 16)"
   (declare (type u32 p))
   (aref (gv-page-kind *gv*) (logand p 511)))
-
-(defun gs-absdiff (a b)
-  (declare (type u32 a b))
-  (if (> a b) (- a b) (- b a)))
 
 (defun gsvk-near-kind-p (kind dev ref)
   "are the words DEV and REF of a page last drawn as KIND (GSVK-PAGE-KIND) a float step apart: 32- and 24-bit
@@ -848,14 +805,6 @@
         (setf (aref want p) 1))))
   nil)
 
-(defun clamp-texel (c size mode lo hi)
-  "a texel coordinate range's end C (whole texels) as CLAMP's MODE leaves it: -1 when it may wrap anywhere"
-  (declare (type s32 c) (type u32 size mode lo hi))
-  (case mode
-    (1 (max 0 (min c (- size 1))))
-    (2 (max lo (min c hi)))
-    (t (if (and (>= c 0) (< c size)) c -1))))
-
 (defun texel-span-begin (v)
   "an empty range of texel coordinates, for TEXEL-SPAN-NOTE"
   (declare (type gsvk v))
@@ -885,19 +834,19 @@
    repeat may take it anywhere (or nothing was gathered), into (TU0 TV0 TU1 TV1)"
   (declare (type gfx g) (type gsvk v) (type u32 tw th))
   (let* ((none (> (gv-ru0 v) (gv-ru1 v)))
-         (a (clamp-texel (- (gv-ru0 v) 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
-                         (gfx-ref g sampler 0 region-u1)))
-         (b (clamp-texel (+ (gv-ru1 v) 1) tw (wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
-                         (gfx-ref g sampler 0 region-u1)))
-         (c (clamp-texel (- (gv-rv0 v) 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
-                         (gfx-ref g sampler 0 region-v1)))
-         (d (clamp-texel (+ (gv-rv1 v) 1) th (wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
-                         (gfx-ref g sampler 0 region-v1))))
+         (a (gs-clamp-texel (- (gv-ru0 v) 1) tw (gs-wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
+                            (gfx-ref g sampler 0 region-u1)))
+         (b (gs-clamp-texel (+ (gv-ru1 v) 1) tw (gs-wrap-code (gfx-ref g sampler 0 address-u)) (gfx-ref g sampler 0 region-u0)
+                            (gfx-ref g sampler 0 region-u1)))
+         (c (gs-clamp-texel (- (gv-rv0 v) 1) th (gs-wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
+                            (gfx-ref g sampler 0 region-v1)))
+         (d (gs-clamp-texel (+ (gv-rv1 v) 1) th (gs-wrap-code (gfx-ref g sampler 0 address-v)) (gfx-ref g sampler 0 region-v0)
+                            (gfx-ref g sampler 0 region-v1))))
     ;; region repeat maps any coordinate inside the texture's region: all of it
-    (if (or none (< a 0) (< b 0) (= (wrap-code (gfx-ref g sampler 0 address-u)) 3))
+    (if (or none (< a 0) (< b 0) (= (gs-wrap-code (gfx-ref g sampler 0 address-u)) 3))
         (setf (gv-tu0 v) 0 (gv-tu1 v) (- tw 1))
         (setf (gv-tu0 v) (min a b) (gv-tu1 v) (max a b)))
-    (if (or none (< c 0) (< d 0) (= (wrap-code (gfx-ref g sampler 0 address-v)) 3))
+    (if (or none (< c 0) (< d 0) (= (gs-wrap-code (gfx-ref g sampler 0 address-v)) 3))
         (setf (gv-tv0 v) 0 (gv-tv1 v) (- th 1))
         (setf (gv-tv0 v) (min c d) (gv-tv1 v) (max c d))))
   nil)
@@ -929,35 +878,6 @@
 (defun gsvk-drawn-fbp () (gv-fbp *gv*)) (defun gsvk-drawn-fbw () (gv-fbw *gv*)) (defun gsvk-drawn-fpsm () (gv-fpsm *gv*))
 (defun gsvk-drawn-zbp () (gv-zbp *gv*)) (defun gsvk-drawn-zpsm () (gv-zpsm *gv*)) (defun gsvk-drawn-z () (gv-zw *gv*))
 
-(defun psm-of (format layout)
-  "the GS's PSM of a buffer of texel FORMAT and LAYOUT (the inverse of draw.lisp's GS-PSM-FORMAT and -LAYOUT)"
-  (declare (type u32 format layout))
-  (cond ((= format (texfmt-code a8b8g8r8)) #x00) ((= format (texfmt-code x8b8g8r8)) #x01)
-        ((= format (texfmt-code a1b5g5r5)) (if (= layout (gfx-code texture-layout gs-swizzle-s)) #x0A #x02))
-        ((= format (texfmt-code index8)) #x13) ((= format (texfmt-code index4)) #x14)
-        ((= format (texfmt-code index8h)) #x1B) ((= format (texfmt-code index4hl)) #x24)
-        ((= format (texfmt-code index4hh)) #x2C) ((= format (texfmt-code d32)) #x30)
-        ((= format (texfmt-code x8d24)) #x31)
-        ((= layout (gfx-code texture-layout gs-swizzle-zs)) #x3A) ((= layout (gfx-code texture-layout gs-swizzle-z)) #x32)
-        ;; d16 in the plain layout: a PSM the GS does not name (GS-PSM-FORMAT's and GS-PSM-LAYOUT's other case)
-        (t +psm-none+)))
-
-(defun compare-code (op table)
-  "TABLE 0: ATST's number of a compare op (0 never .. 7 not-equal); 1: ZTST's (0 never, 1 always, 2 gequal, 3 greater)"
-  (declare (type u32 op) (type u8 table))
-  (if (= table 1)
-      (cond ((= op (gfx-code compare-op never)) 0) ((= op (gfx-code compare-op always)) 1)
-            ((= op (gfx-code compare-op greater-or-equal)) 2) (t 3))
-      (cond ((= op (gfx-code compare-op never)) 0) ((= op (gfx-code compare-op always)) 1)
-            ((= op (gfx-code compare-op less)) 2) ((= op (gfx-code compare-op less-or-equal)) 3)
-            ((= op (gfx-code compare-op equal)) 4) ((= op (gfx-code compare-op greater-or-equal)) 5)
-            ((= op (gfx-code compare-op greater)) 6) (t 7))))
-
-(defun wrap-code (m)
-  (declare (type u32 m))
-  (cond ((= m (gfx-code address-mode repeat)) 0) ((= m (gfx-code address-mode clamp-to-edge)) 1)
-        ((= m (gfx-code address-mode region-clamp)) 2) (t 3)))
-
 (defmacro pv! (at name value)
   "parameter NAME of the primitive's parameters (AT names the block they go to, at its dispatch)"
   (declare (ignorable at))
@@ -973,15 +893,15 @@
    (+PSM-NONE+)"
   (declare (type gsm gs))
   (let* ((v *gv*) (g (gsm-gfx gs)) (n (gfx-ref g immediate count)) (top (gfx-ref g primitive topology))
-         (fpsm (psm-of (gfx-ref g color-target 0 format) (gfx-ref g attachment 0 layout)))
-         (zpsm (psm-of (gfx-ref g depth-target format) (gfx-ref g depth-attachment layout)))
+         (fpsm (gs-psm-of (gfx-ref g color-target 0 format) (gfx-ref g attachment 0 layout)))
+         (zpsm (gs-psm-of (gfx-ref g depth-target format) (gfx-ref g depth-attachment layout)))
          (fbp (floor (gfx-ref g attachment 0 address) 256)) (fbw (floor (gfx-ref g attachment 0 pitch) 64))
          (zbp (floor (gfx-ref g depth-attachment address) 256))
          (zte (gfx-ref g depth test)) (zw (if (and (= zte 1) (= (gfx-ref g depth write) 1)) 1 0))
          ;; ZBUF read: written, or a test that compares (ALWAYS and NEVER read nothing that decides)
-         (zt (if (or (= zw 1) (and (= zte 1) (>= (compare-code (gfx-ref g depth compare) 1) 2))) 1 0))
+         (zt (if (or (= zw 1) (and (= zte 1) (>= (gs-compare-code (gfx-ref g depth compare) 1) 2))) 1 0))
          (tme (gfx-ref g texture 0 enable))
-         (tpsm (psm-of (gfx-ref g texture 0 format) (gfx-ref g texture 0 layout)))
+         (tpsm (gs-psm-of (gfx-ref g texture 0 format) (gfx-ref g texture 0 layout)))
          (tbp (floor (gfx-ref g texture 0 address) 256)) (tbw (floor (gfx-ref g texture 0 pitch) 64))
          (tw (gfx-ref g texture 0 width)) (th (gfx-ref g texture 0 height))
          (scx0 (gfx-ref g scissor 0 x)) (scy0 (gfx-ref g scissor 0 y))
@@ -1005,14 +925,14 @@
             (fmeet 0) (zmeet 0) (fz 0))
         (declare (type u32 clash fmeet zmeet fz))
         ;; the last primitive's pages cleared through their lists, then its own marked and listed
-        (gsvk-pages-clear pages fl (gv-fpn v)) (gsvk-pages-clear zp zl (gv-zpn v)) (gsvk-pages-clear tp tl (gv-tpn v))
-        (setf (gv-fpn v) (gsvk-page-mark pages fl 0 fbp fbw fpsm px0 py0 px1 py1) (gv-zpn v) 0 (gv-tpn v) 0)
+        (gs-pages-clear pages fl (gv-fpn v)) (gs-pages-clear zp zl (gv-zpn v)) (gs-pages-clear tp tl (gv-tpn v))
+        (setf (gv-fpn v) (gs-page-mark pages fl 0 fbp fbw fpsm px0 py0 px1 py1) (gv-zpn v) 0 (gv-tpn v) 0)
         ;; ZBUF's pages where it is read (written, or tested GEQUAL or GREATER: ZT 1) or written (ZPAGES: those it
         ;; writes when ZW is 1)
-        (when (= zt 1) (setf (gv-zpn v) (gsvk-page-mark zp zl 0 zbp fbw zpsm px0 py0 px1 py1)))
+        (when (= zt 1) (setf (gv-zpn v) (gs-page-mark zp zl 0 zbp fbw zpsm px0 py0 px1 py1)))
         (when (= tme 1)
           (texel-rect g n tw th)
-          (setf (gv-tpn v) (gsvk-page-mark tp tl 0 tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v))))
+          (setf (gv-tpn v) (gs-page-mark tp tl 0 tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v))))
         ;; 1 when a texture's page is one it writes, else 2 when FRAME's page is one of ZBUF's (tested: a
         ;; pixel's depth may be another's colour)
         (dotimes (j (gv-tpn v))
@@ -1076,10 +996,10 @@
             (host-write-udec (gv-tu1 v)) (host-write-string ",") (host-write-udec (gv-tv1 v))
             (host-write-string (if (= tme 1) "" " (not textured)")) (host-newline))
           (return-from gsvk-draw 0)))
-      (gsvk-pages-of (gv-page-kind v) fbp fbw fpsm px0 py0 px1 py1
-                     (case fpsm ((#x02 #x0A) 1) ((#x32 #x3A) 3) ((#x30 #x31) 2) (t 0)))
+      (gs-pages-of (gv-page-kind v) fbp fbw fpsm px0 py0 px1 py1
+                   (case fpsm ((#x02 #x0A) 1) ((#x32 #x3A) 3) ((#x30 #x31) 2) (t 0)))
       (when (= zw 1)
-        (gsvk-pages-of (gv-page-kind v) zbp fbw zpsm px0 py0 px1 py1 (if (or (= zpsm #x32) (= zpsm #x3A)) 3 2)))
+        (gs-pages-of (gv-page-kind v) zbp fbw zpsm px0 py0 px1 py1 (if (or (= zpsm #x32) (= zpsm #x3A)) 3 2)))
       (gsvk-xfer-flush)
       ;; a primitive drawn from a copy: the batch first, then the copy of the pages it samples
       (when (= (gv-snap v) 1)
@@ -1099,8 +1019,8 @@
         (pv! at :gd-fpsm fpsm) (pv! at :gd-fbmsk (lognot (gfx-ref g blend 0 write-bits)))
         (pv! at :gd-zbp zbp) (pv! at :gd-zkind (gs-psm-kind zpsm)) (pv! at :gd-zs (gs-psm-s zpsm)) (pv! at :gd-zpsm zpsm)
         (pv! at :gd-zwrite (gfx-ref g depth write)) (pv! at :gd-zte zte)
-        (pv! at :gd-ztst (compare-code (gfx-ref g depth compare) 1))
-        (pv! at :gd-ate (gfx-ref g alpha-test enable)) (pv! at :gd-atst (compare-code (gfx-ref g alpha-test compare) 0))
+        (pv! at :gd-ztst (gs-compare-code (gfx-ref g depth compare) 1))
+        (pv! at :gd-ate (gfx-ref g alpha-test enable)) (pv! at :gd-atst (gs-compare-code (gfx-ref g alpha-test compare) 0))
         (pv! at :gd-aref (floor (+ (* (gfx-ref g alpha-test reference) 255.0) 0.5))) (pv! at :gd-afail (gfx-ref g alpha-test fail))
         (pv! at :gd-date (gfx-ref g mask-bit test)) (pv! at :gd-datm (gfx-ref g mask-bit pass))
         (pv! at :gd-abe (gfx-ref g combine enable)) (pv! at :gd-ba (gfx-ref g combine a)) (pv! at :gd-bb (gfx-ref g combine b))
@@ -1116,7 +1036,7 @@
         (pv! at :gd-tpsm tpsm) (pv! at :gd-trow (if (= (gv-snap v) 1) +snap-row+ 0)) (pv! at :gd-tw tw) (pv! at :gd-th th)
         (pv! at :gd-cpsm (if (= (gfx-ref g texture 0 clut-format) (texfmt-code a8b8g8r8)) 0 2))
         (pv! at :gd-csa (floor (gfx-ref g texture 0 clut-offset) 16))
-        (pv! at :gd-wms (wrap-code (gfx-ref g sampler 0 address-u))) (pv! at :gd-wmt (wrap-code (gfx-ref g sampler 0 address-v)))
+        (pv! at :gd-wms (gs-wrap-code (gfx-ref g sampler 0 address-u))) (pv! at :gd-wmt (gs-wrap-code (gfx-ref g sampler 0 address-v)))
         (pv! at :gd-minu (gfx-ref g sampler 0 region-u0)) (pv! at :gd-maxu (gfx-ref g sampler 0 region-u1))
         (pv! at :gd-minv (gfx-ref g sampler 0 region-v0)) (pv! at :gd-maxv (gfx-ref g sampler 0 region-v1))
         (pv! at :gd-ta0 (gfx-ref g texture 0 alpha0)) (pv! at :gd-ta1 (gfx-ref g texture 0 alpha1))
@@ -1146,44 +1066,6 @@
           (aref sh (+ (sx-param-index :pv-q0) dst)) (f32-bits (gfx-ref g immediate src q))))
   nil)
 
-(defun page-h (psm)
-  "the height in pixels of a page of format PSM"
-  (declare (type u8 psm))
-  (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
-
-(defun band-pages-meet-p (v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm px0 r px1 e)
-  "1 when pixel rows R..E (columns PX0..PX1) write a page that they also sample (the texels TU0..TV1) or
-   reach as both FRAME and ZBUF (ZW 1: ZBUF tested), where the reference's order of pixels within the rows
-   would decide"
-  (declare (type gsvk v) (type u32 fbp fbw zbp zw tme tbp tbw) (type u8 fpsm zpsm tpsm) (type s32 px0 r px1 e))
-  (let ((bp (gv-bp v)) (bz (gv-bz v)) (bt (gv-bt v)) (meet 0))
-    (dotimes (p 512) (setf (aref bp p) 0 (aref bz p) 0 (aref bt p) 0))
-    (gsvk-pages-of bp fbp fbw fpsm px0 r px1 e 1)
-    (when (= zw 1) (gsvk-pages-of bz zbp fbw zpsm px0 r px1 e 1))
-    (when (= tme 1) (gsvk-pages-of bt tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v) 1))
-    (dotimes (p 512)
-      (when (or (and (= (aref bt p) 1) (or (= (aref bp p) 1) (= (aref bz p) 1)))
-                (and (= (aref bp p) 1) (= (aref bz p) 1)))
-        (setq meet 1)))
-    meet))
-
-(defun prim-box (g v top scx0 scy0 scx1 scy1)
-  "the box of the pixels a sprite or a triangle covers, as draw.lisp's GS-SPRITE and GS-TRIANGLE bound them
-   within the scissor, into BX0 BY0 BX1 BY1 (ends excluded) -> 1, or 0 when it is empty"
-  (declare (type gfx g) (type gsvk v) (type u32 top) (type s32 scx0 scy0 scx1 scy1))
-  (let ((n (if (= top (gfx-code topology rectangle-list)) 2 3))
-        (x0 #x7FFFFFFF) (y0 #x7FFFFFFF) (x1 (- #x7FFFFFFF)) (y1 (- #x7FFFFFFF)))
-    (declare (type s32 x0 y0 x1 y1))
-    (dotimes (i n)
-      (setq x0 (min x0 (gfx-ref g immediate i x)) x1 (max x1 (gfx-ref g immediate i x))
-            y0 (min y0 (gfx-ref g immediate i y)) y1 (max y1 (gfx-ref g immediate i y))))
-    (if (= n 2)
-        (setf (gv-bx0 v) (max scx0 (ash (+ x0 15) -4)) (gv-bx1 v) (min (+ 1 scx1) (ash (+ x1 15) -4))
-              (gv-by0 v) (max scy0 (ash (+ y0 15) -4)) (gv-by1 v) (min (+ 1 scy1) (ash (+ y1 15) -4)))
-        (setf (gv-bx0 v) (max scx0 (ash (+ x0 15) -4)) (gv-bx1 v) (+ 1 (min scx1 (ash x1 -4)))
-              (gv-by0 v) (max scy0 (ash (+ y0 15) -4)) (gv-by1 v) (+ 1 (min scy1 (ash y1 -4)))))
-    (if (and (< (gv-bx0 v) (gv-bx1 v)) (< (gv-by0 v) (gv-by1 v))) 1 0)))
-
 (defun gsvk-copy-pages (v)
   "the pages the primitive samples (TPAGES) copied to the rows from +SNAP-ROW+ on, run by run"
   (declare (type gsvk v))
@@ -1204,49 +1086,6 @@
     (setf (gv-copied v) (+ (gv-copied v) 1)))
   nil)
 
-(defun written-bits (fpsm fbmsk)
-  "the bits of a word a pixel of FRAME format FPSM may change, FBMSK given (each pixel's of the word)"
-  (declare (type u8 fpsm) (type u32 fbmsk))
-  (let ((keep (logand (lognot fbmsk) #xFFFFFFFF)))
-    (declare (type u32 keep))
-    (case fpsm
-      ((#x02 #x0A)
-       (let ((h (logand (lognot (logior (ldb (byte 5 3) fbmsk) (ash (ldb (byte 5 11) fbmsk) 5)
-                                        (ash (ldb (byte 5 19) fbmsk) 10) (ash (ldb (byte 1 31) fbmsk) 15)))
-                        #xFFFF)))
-         (logior h (ash h 16))))
-      ((#x32 #x3A) (let ((h (logand keep #xFFFF))) (logior h (ash h 16))))
-      (#x13 (let ((b (logand keep #xFF))) (* b #x01010101)))
-      (#x14 (let ((b (logand keep #xF))) (* b #x11111111)))
-      (t (wrap 32 (ash (logand keep (gs-psm-mask fpsm)) (gs-psm-shift fpsm)))))))
-
-(defun texel-wrap (c size mode lo hi)
-  "draw.lisp's GS-WRAP: texel coordinate C wrapped by CLAMP's MODE"
-  (declare (type s32 c) (type u32 size mode lo hi))
-  (case mode
-    (0 (logand c (- size 1)))
-    (1 (max 0 (min c (- size 1))))
-    (2 (max lo (min c hi)))
-    (t (logior (logand c lo) hi))))
-
-(defun texel-floor16 (tc)
-  "draw.lisp's GS-TEXEL-FLOOR: TC (sixteenths) rounded down, held at 2^30 either way, 0 when unordered"
-  (declare (type single-float tc))
-  (cond ((< (abs tc) 1073741824.0) (floor tc))
-        ((> tc 0.0) 1073741824)
-        ((< tc 0.0) -1073741824)
-        (t 0)))
-
-(defun texel-set (c a mmag size mode lo hi)
-  "the texel coordinates (wrapped) a coordinate A in sixteenths samples, whole texels: C's two entries (the
-   second -1 when nearest)"
-  (declare (type (simple-array (signed-byte 32) (2)) c) (type s32 a) (type u32 mmag size mode lo hi))
-  (let ((t0 (if (= mmag 1) (ash (- a 8) -4) (ash a -4))))
-    (declare (type s32 t0))
-    (setf (aref c 0) (texel-wrap t0 size mode lo hi)
-          (aref c 1) (if (= mmag 1) (texel-wrap (+ t0 1) size mode lo hi) -1)))
-  nil)
-
 (defun sprite-feeds-back-p (g v tw th)
   "1 when a pixel of the sprite (its box BX0 .. BY1) samples a texel of its own box that a pixel before it in
    the reference's order (GS-SPRITE's rows, each left to right) wrote: the texture is its frame's buffer, so
@@ -1262,7 +1101,7 @@
          (v0 (if (= fst 1) (float (gfx-ref g immediate 0 v) 1.0) (/ (gfx-ref g immediate 0 tt) q1)))
          (u1 (if (= fst 1) (float (gfx-ref g immediate 1 u) 1.0) (/ (gfx-ref g immediate 1 s) q1)))
          (v1 (if (= fst 1) (float (gfx-ref g immediate 1 v) 1.0) (/ (gfx-ref g immediate 1 tt) q1)))
-         (wms (wrap-code (gfx-ref g sampler 0 address-u))) (wmt (wrap-code (gfx-ref g sampler 0 address-v)))
+         (wms (gs-wrap-code (gfx-ref g sampler 0 address-u))) (wmt (gs-wrap-code (gfx-ref g sampler 0 address-v)))
          (c (gv-tc v)) (bx0 (gv-bx0 v)) (by0 (gv-by0 v)) (bx1 (gv-bx1 v)) (by1 (gv-by1 v))
          (any 0) (left 0) (above 0) (self 0))
     (declare (type s32 x0 y0 x1 y1 bx0 by0 bx1 by1) (type single-float q1 u0 v0 u1 v1) (type u32 any left above self))
@@ -1273,8 +1112,8 @@
       ;; the columns: GS-SPRITE's U at each
       (loop for px from bx0 below bx1 do
         (let* ((tu (+ u0 (* (- u1 u0) (/ (float (the s32 (- (* px 16) x0)) 1.0) dx))))
-               (iu (if (= fst 1) (floor tu) (texel-floor16 (* tu (float (* 16 tw) 1.0))))))
-          (texel-set c iu mmag tw wms (gfx-ref g sampler 0 region-u0) (gfx-ref g sampler 0 region-u1))
+               (iu (if (= fst 1) (floor tu) (gs-texel-floor16 (* tu (float (* 16 tw) 1.0))))))
+          (gs-texel-set c iu mmag tw wms (gfx-ref g sampler 0 region-u0) (gfx-ref g sampler 0 region-u1))
           (dotimes (k 2)
             (let ((u (aref c k)))
               (when (and (>= u bx0) (< u bx1))
@@ -1283,8 +1122,8 @@
       ;; the rows: its V at each
       (loop for py from by0 below by1 do
         (let* ((tv (+ v0 (* (- v1 v0) (/ (float (the s32 (- (* py 16) y0)) 1.0) dy))))
-               (iv (if (= fst 1) (floor tv) (texel-floor16 (* tv (float (* 16 th) 1.0))))))
-          (texel-set c iv mmag th wmt (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1))
+               (iv (if (= fst 1) (floor tv) (gs-texel-floor16 (* tv (float (* 16 th) 1.0))))))
+          (gs-texel-set c iv mmag th wmt (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1))
           (dotimes (k 2)
             (let ((r (aref c k)))
               (when (and (>= r by0) (< r py)) (setq above 1))
@@ -1313,11 +1152,11 @@
               (dv0 (floor (- fv0 half eps))) (dv1 (+ (floor (+ (- fv1 half) eps)) mmag)))
           (declare (type s32 du0 du1 dv0 dv1))
           (if (and (= (wrap-keeps-p (+ (gv-bx0 v) du0) (+ (gv-bx1 v) -1 du1) tw
-                                    (wrap-code (gfx-ref g sampler 0 address-u))
+                                    (gs-wrap-code (gfx-ref g sampler 0 address-u))
                                     (gfx-ref g sampler 0 region-u0) (gfx-ref g sampler 0 region-u1))
                       1)
                    (= (wrap-keeps-p (+ (gv-by0 v) dv0) (+ (gv-by1 v) -1 dv1) th
-                                    (wrap-code (gfx-ref g sampler 0 address-v))
+                                    (gs-wrap-code (gfx-ref g sampler 0 address-v))
                                     (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1))
                       1)
                    (or (>= dv0 1) (and (>= dv0 0) (>= du0 0))))
@@ -1341,9 +1180,9 @@
   (declare (type gfx g) (type gsvk v) (type u32 top fbp fbw zw fmeet zmeet tbp tbw tw th) (type u8 fpsm zpsm tpsm)
            (type s32 scx0 scy0 scx1 scy1))
   (let* ((rbits (if (= (gs-psm-kind tpsm) 0) (wrap 32 (ash (gs-psm-mask tpsm) (gs-psm-shift tpsm))) #xFFFFFFFF))
-         (fbits (if (= fmeet 1) (written-bits fpsm (wrap 32 (lognot (gfx-ref g blend 0 write-bits)))) 0))
+         (fbits (if (= fmeet 1) (gs-written-bits fpsm (wrap 32 (lognot (gfx-ref g blend 0 write-bits)))) 0))
          (zbits (if (= zmeet 1) (case zpsm (#x31 #xFFFFFF) (t #xFFFFFFFF)) 0))
-         (kind (gs-psm-kind fpsm)) (ph (page-h fpsm)))
+         (kind (gs-psm-kind fpsm)) (ph (gs-page-h fpsm)))
     (declare (type u32 rbits fbits zbits kind ph))
     (cond
       ((= (logand rbits (logior fbits zbits)) 0) 1)
@@ -1352,7 +1191,7 @@
       ((or (/= (logand rbits zbits) 0) (/= tbp fbp) (/= tbw fbw) (/= (gs-psm-kind tpsm) kind) (> kind 1)
            (/= (gs-psm-z tpsm) (gs-psm-z fpsm)) (/= (gs-psm-s tpsm) (gs-psm-s fpsm)) (= fbw 0)
            (not (or (= top (gfx-code topology rectangle-list)) (= top (gfx-code topology triangle-list))))
-           (= (prim-box g v top scx0 scy0 scx1 scy1) 0))
+           (= (gs-prim-box g (gv-box v) top scx0 scy0 scx1 scy1) 0))
        0)
       ;; a pixel and a texel of one place one field: pixels and texels within the width, on fewer than 512
       ;; pages
@@ -1375,10 +1214,10 @@
    format's blocks are another order of the same page's). 0 otherwise: a pixel's two words on two pages,
    each another pixel's, where only the reference's order over the whole primitive decides"
   (declare (type gfx g) (type gsvk v) (type u32 top fbp fbw zbp) (type u8 fpsm zpsm) (type s32 scx0 scy0 scx1 scy1))
-  (let ((ph (page-h fpsm)))
+  (let ((ph (gs-page-h fpsm)))
     (if (and (or (= top (gfx-code topology rectangle-list)) (= top (gfx-code topology triangle-list)))
-             (= fbp zbp) (= ph (page-h zpsm)) (/= fpsm #x13) (/= fpsm #x14) (> fbw 0)
-             (= (prim-box g v top scx0 scy0 scx1 scy1) 1)
+             (= fbp zbp) (= ph (gs-page-h zpsm)) (/= fpsm #x13) (/= fpsm #x14) (> fbw 0)
+             (= (gs-prim-box g (gv-box v) top scx0 scy0 scx1 scy1) 1)
              (<= (gv-bx1 v) (* 64 fbw))
              (< (- (+ (* (floor (- (gv-by1 v) 1) ph) fbw) (ash (- (gv-bx1 v) 1) -6))
                    (+ (* (floor (gv-by0 v) ph) fbw) (ash (gv-bx0 v) -6)))
@@ -1388,7 +1227,7 @@
 (defun paged-dispatch (v at kind)
   "the primitive drawn page by page over the box BX0 .. BY1 (PRIM-BOX's) -> 1"
   (declare (type gsvk v) (type u32 at kind))
-  (let* ((ph (page-h (gv-fpsm v))) (x0 (gv-bx0 v)) (y0 (gv-by0 v)) (x1 (gv-bx1 v)) (y1 (gv-by1 v)))
+  (let* ((ph (gs-page-h (gv-fpsm v))) (x0 (gv-bx0 v)) (y0 (gv-by0 v)) (x1 (gv-bx1 v)) (y1 (gv-by1 v)))
     (declare (type s32 x0 y0 x1 y1))
     (pv! at :gd-ox x0) (pv! at :gd-oy y0) (pv! at :ps-x1 x1) (pv! at :ps-y1 y1) (pv! at :ps-kind kind)
     (dispatch v (gv-paged v) at (+ 1 (- (ash (- x1 1) -6) (ash x0 -6))) (+ 1 (- (floor (- y1 1) ph) (floor y0 ph))))
@@ -1406,12 +1245,14 @@
          (va (if (= fst 1) (float (gfx-ref g immediate 0 v) 1.0) (/ (gfx-ref g immediate 0 tt) q1)))
          (vb (if (= fst 1) (float (gfx-ref g immediate 1 v) 1.0) (/ (gfx-ref g immediate 1 tt) q1)))
          (y0 (min ya yb)) (y1 (max ya yb)) (v0 (if (<= ya yb) va vb)) (v1 (if (<= ya yb) vb va))
-         (dy (float (max 1 (- y1 y0)) 1.0)) (ph (page-h fpsm)) (r py0) (ok 1))
+         (dy (float (max 1 (- y1 y0)) 1.0)) (ph (gs-page-h fpsm)) (r py0) (ok 1))
     (declare (type s32 ya yb y0 y1 r) (type single-float va vb v0 v1 dy q1))
     (loop while (and (= ok 1) (<= r py1)) do
       (let* ((e (min py1 (- (* ph (+ 1 (floor r ph))) 1))))
         (when (= tme 1) (sprite-band-texel-rows g v v0 v1 y0 dy fst th r e))
-        (when (= (band-pages-meet-p v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm px0 r px1 e) 1)
+        (when (= (gs-band-pages-meet-p (gv-bp v) (gv-bz v) (gv-bt v) fbp fbw fpsm zbp zpsm zw
+                                        tme tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v) px0 r px1 e)
+                 1)
           (setq ok 0))
         (setq r (+ e 1))))
     ok))
@@ -1457,12 +1298,14 @@
    PY0..PY1, each band's texels from TRIANGLE-BAND-TEXELS), 0 when they meet within a band"
   (declare (type gfx g) (type gsvk v) (type u32 fbp fbw zbp zw tme tbp tbw tw th) (type u8 fpsm zpsm tpsm)
            (type s32 px0 py0 px1 py1))
-  (let ((ph (page-h fpsm)) (r py0) (ok 1))
+  (let ((ph (gs-page-h fpsm)) (r py0) (ok 1))
     (declare (type s32 r))
     (loop while (and (= ok 1) (<= r py1)) do
       (let ((e (min py1 (- (* ph (+ 1 (floor r ph))) 1))))
         (when (= tme 1) (triangle-band-texels g v r e tw th))
-        (when (= (band-pages-meet-p v fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm px0 r px1 e) 1)
+        (when (= (gs-band-pages-meet-p (gv-bp v) (gv-bz v) (gv-bt v) fbp fbw fpsm zbp zpsm zw
+                                        tme tbp tbw tpsm (gv-tu0 v) (gv-tv0 v) (gv-tu1 v) (gv-tv1 v) px0 r px1 e)
+                 1)
           (setq ok 0))
         (setq r (+ e 1))))
     ok))
@@ -1486,9 +1329,9 @@
   (declare (type gfx g) (type gsvk v) (type single-float v0 v1 dy) (type s32 y0 r e) (type u32 fst th))
   (progn
     (let* ((a (sprite-texel-row r v0 v1 y0 dy fst th)) (b (sprite-texel-row e v0 v1 y0 dy fst th))
-           (mode (wrap-code (gfx-ref g sampler 0 address-v)))
-           (lo (clamp-texel (- (min a b) 1) th mode (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1)))
-           (hi (clamp-texel (+ (max a b) 1) th mode (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1))))
+           (mode (gs-wrap-code (gfx-ref g sampler 0 address-v)))
+           (lo (gs-clamp-texel (- (min a b) 1) th mode (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1)))
+           (hi (gs-clamp-texel (+ (max a b) 1) th mode (gfx-ref g sampler 0 region-v0) (gfx-ref g sampler 0 region-v1))))
       (if (or (< lo 0) (< hi 0) (= mode 3))
           (setf (gv-tv0 v) 0 (gv-tv1 v) (- th 1))
           (setf (gv-tv0 v) (min lo hi) (gv-tv1 v) (max lo hi)))))
@@ -1528,7 +1371,7 @@
              ((= (gv-banded v) 2) (paged-dispatch v at +gb-sprite+))
              (t
                ;; in the bands of FRAME's page rows, top first: the reference's row order between them
-               (let ((ph (page-h (gv-fpsm v))) (r py0))
+               (let ((ph (gs-page-h (gv-fpsm v))) (r py0))
                  (declare (type s32 r))
                  (loop while (< r py1) do
                    (let ((e (min py1 (* ph (+ 1 (floor r ph))))))
@@ -1561,7 +1404,7 @@
                ((= (gv-banded v) 2) (paged-dispatch v at +gb-triangle+))
                (t
                  ;; in the bands of FRAME's page rows, top first, as the sprite's
-                 (let ((ph (page-h (gv-fpsm v))) (r by0))
+                 (let ((ph (gs-page-h (gv-fpsm v))) (r by0))
                    (declare (type s32 r))
                    (loop while (<= r by1) do
                      (let ((e (min by1 (- (* ph (+ 1 (floor r ph))) 1))))
@@ -1611,7 +1454,7 @@
   "the page pixel (X, Y) of a buffer lies on, counted from the buffer's first"
   (declare (type u32 bw) (type u8 psm) (type s32 x y))
   (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (across (if (= pw 128) (ash bw -1) bw)))
-    (+ (* (floor y (page-h psm)) across) (floor x pw))))
+    (+ (* (floor y (gs-page-h psm)) across) (floor x pw))))
 
 (defun batch-reset (v)
   "the batch's marks cleared"
@@ -1637,8 +1480,8 @@
     (declare (type u32 fkey zkey fn zn tn clash) (type s32 lo hi))
     (when (or (= zw 1) (= zread 1))
       (setq lo (min lo (buf-page fbw zpsm px0 py0)) hi (max hi (buf-page fbw zpsm px1 py1))))
-    (gsvk-pages-clear zr rl (gv-rpn v))
-    (setf (gv-rpn v) (if (= zread 1) (gsvk-page-mark zr rl 0 zbp fbw zpsm px0 py0 px1 py1) 0))
+    (gs-pages-clear zr rl (gv-rpn v))
+    (setf (gv-rpn v) (if (= zread 1) (gs-page-mark zr rl 0 zbp fbw zpsm px0 py0 px1 py1) 0))
     (when (= (present-raster-recs-in-place-p) 1)
       (when (= (gv-qn v) 0)
         (present-raster-recs-begin))

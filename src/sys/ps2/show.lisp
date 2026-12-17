@@ -112,11 +112,6 @@
   (declare (type u8 psm))
   (case psm ((#x13 #x14) 128) (t 64)))
 
-(defun gs-page-h (psm)
-  "the height in pixels of a page of format PSM"
-  (declare (type u8 psm))
-  (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
-
 (defun gs-written (g bp bw psm x0 y0 x1 y1)
   "the reference wrote these pixels: their pages are newer here than on the device"
   (declare (type gsm g) (type u32 bp bw x0 y0 x1 y1) (type u8 psm) (ignorable g))
