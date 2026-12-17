@@ -1274,6 +1274,16 @@
                                 (gfx-ref gfx program (gfx-code shade-stage fragment) identity)))
       handle)))
 
+(defun present-use-pipeline (p a cb pg)
+  "obtain the pipeline of state PG and bind it on CB when different from the active one -> handle, or 0 on failure"
+  (declare (type present p) (type vk-arena a) (type u64 cb) (type gfx pg))
+  (let ((pipeline (present-pipeline p pg)))
+    (declare (type u64 pipeline))
+    (when (and (/= pipeline 0) (/= pipeline (pr-pipeline p)))
+      (vk-emit-bind-pipeline a cb pipeline)
+      (setf (pr-pipeline p) pipeline))
+    pipeline))
+
 (defconstant +present-writeback-limit+ (* 16 1024 1024))
 (defconstant +present-writeback-chunk+ (* 8 1024 1024))
 
@@ -1350,6 +1360,20 @@
                    (detile-reserve p bytes-a bytes-b)
                    (present-upload-block p bytes-a))))
     at))
+
+(defmacro present-with-image-upload ((p at image level layer w h bytes) &body body)
+  "End any open pass, reserve BYTES in the upload buffer as AT, run BODY, and copy into IMAGE (LEVEL, LAYER, W x H) -> T on fit, NIL when full."
+  (let ((pv (gensym "P")) (iv (gensym "IMG")) (lv (gensym "LVL")) (lyv (gensym "LAY"))
+        (wv (gensym "W")) (hv (gensym "H")) (bv (gensym "BYTES")))
+    `(let* ((,pv ,p) (,iv ,image) (,lv ,level) (,lyv ,layer) (,wv ,w) (,hv ,h) (,bv ,bytes))
+       (declare (type present ,pv) (type u32 ,iv ,lv ,lyv ,wv ,hv ,bv))
+       (present-end-pass ,pv)
+       (let ((,at (present-upload-block ,pv ,bv)))
+         (declare (type u32 ,at))
+         (unless (= ,at #xFFFFFFFF)
+           ,@body
+           (host-vkp-texture-copy ,iv ,lv ,lyv ,wv ,hv 1 ,at)
+           t)))))
 
 (defun present-refresh-crop (p rt-image crop w h tb)
   "Read back render target RT-IMAGE (W x H, TB bytes/pixel) and upload it into cropped image CROP."

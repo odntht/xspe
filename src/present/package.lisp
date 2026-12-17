@@ -6,11 +6,11 @@
   (:export
     ;; the presenter (frame.lisp): open it, render the state's targets, clears, pipelines, show
     #:present #:*present* #:*present-arena* #:*present-gfx* #:present-open #:present-close #:present-poll
-    #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-pipeline #:present-pipeline-key
+    #:present-frame #:present-frame-end #:present-end-pass #:present-pass #:present-clear #:present-pipeline #:present-use-pipeline #:present-pipeline-key
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-surface-vk-format
     #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close #:present-target-forget
     #:present-retire-shader #:present-texture-fs #:present-read-tile-w #:present-read-tile-h
-    #:present-read-rect #:present-read-depth-stencil-rect #:present-reserve-upload
+    #:present-read-rect #:present-read-depth-stencil-rect #:present-reserve-upload #:present-with-image-upload
     #:present-emit-dynamic-state #:present-emit-vertex-buffer
     #:present-sample-image #:present-quad-vertices #:present-init-quad-gfx #:present-draw-texture-quad
     #:present-target-at #:present-color-target-at #:present-color-target-image #:present-has-target-image-p
