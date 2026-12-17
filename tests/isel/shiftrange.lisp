@@ -8,10 +8,10 @@
 ;;;; 1219's coverage itself waits for a 1219 host layer in the tree. Each value is checked against the form
 ;;;; written here.
 ;;;;
-;;;; A left shift's low n bits read only the low n bits of what it shifts: an inner wrap or sext of at least n
-;;;; bits under (wrap n ...) or (sext n ...) goes (MIPS's SLL, (sext 32 (ash (wrap 32 rt) sa)), which a cover
-;;;; zero-extended first), each fold proved equal to the form it came from; a count that may be negative, or a
-;;;; narrower inner wrap, keeps it.
+;;;; A left shift's low n bits read only the low n bits of what it shifts: ASH-WIDE-FOLD drops an inner wrap or
+;;;; sext of at least n bits under (wrap n ...) or (sext n ...) (MIPS's SLL, (sext 32 (ash (wrap 32 rt) sa)),
+;;;; which a cover zero-extended first), the spelling the cover tries beside the other; each fold proved equal
+;;;; to the form it came from; a count that may be negative, or a narrower inner wrap, keeps it.
 
 (in-package :isel)
 
@@ -57,8 +57,8 @@
                ;; kept: a count that may be negative (a right shift reads higher bits), an inner wrap narrower
                ((wrap 32 (ash (wrap 32 (:reg 1)) (- sa))) (wrap 32 (ash (wrap 32 (:reg 1)) (- sa))))
                ((wrap 32 (ash (wrap 16 (:reg 1)) sa)) (wrap 32 (ash (wrap 16 (:reg 1)) sa)))))
-    (let ((got (simp (first c))))
-      (shiftrange-check (format nil "simp ~S" (first c)) got (second c))
+    (let ((got (ash-wide-fold (first c))))
+      (shiftrange-check (format nil "ash-wide-fold ~S" (first c)) got (second c))
       (let ((r (prove-same (first c) got :fields *field-widths* :reg-width 64)))
         (format t "  proved: ~S~%" (car r))
         (unless (eq (car r) :proved) (error "~S -> ~S: ~S" (first c) got r))))))

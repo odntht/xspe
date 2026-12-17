@@ -312,8 +312,14 @@
                           (multiple-value-bind (c p) (if (and hx (not (equal hx expr)))
                                                          (progn (setq expr hx) (cover hx kind nil memo))
                                                          (values c p))
-                            ;; a next pc: also its spellings of branchsel.lisp, the cheaper kept
-                            (cover-next-pc c p expr kind memo target))))))
+                            ;; a next pc: also its spellings of branchsel.lisp, the cheaper kept; a left
+                            ;; shift's operand without an inner wrap it needs not (ASH-WIDE-FOLD), the cheaper kept
+                            (multiple-value-bind (c p) (cover-next-pc c p expr kind memo target)
+                              (let ((fx (ash-wide-fold expr)))
+                                (if (equal fx expr)
+                                    (values c p)
+                                    (multiple-value-bind (c2 p2) (cover-whole fx kind nil memo)
+                                      (if (and c2 (or (null c) (< c2 c))) (values c2 p2) (values c p)))))))))))
                 (cond
                   ;; the engines' pieces model integers of 64 bits or less and main memory's stores
                   ((and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p)

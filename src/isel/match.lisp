@@ -624,6 +624,18 @@
                  ((and (symbolp k) (assoc k *field-widths*)) t)
                  (t (and (uwidth k) t))))))
 
+  (defun ash-wide-fold (x)
+    "X with each (wrap n (ash (wrap m y) k)) or (sext n ...) of ASH-OF-WIDE-P (m >= n, k never negative) as
+     (wrap n (ash y k)): the low n bits of a left shift read only the low n bits of what it shifts. Not a
+     SIMP rule: a host with no narrow shift reads the operand's width from the inner wrap (the CDC 6600's,
+     the 6502's ASL), so the cover takes this spelling beside X and keeps the cheaper plan (COVER-STRATEGY)"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((and (member (car x) '(wrap sext)) (= (length x) 3) (integerp (second x))
+                (ash-of-wide-p (third x) (second x)))
+           (list (car x) (second x) (list 'ash (ash-wide-fold (third (second (third x)))) (third (third x)))))
+          (t (cons (car x) (mapcar #'ash-wide-fold (cdr x))))))
+
   (defvar *uwidth-leaf* nil
     "a function (x) -> n when the leaf X is known to lie in [0, 2^n) (a
      64-bit guest register (:reg r), say), or nil")
@@ -1201,11 +1213,6 @@
                      ((and (eq (car x) '+) (member 0 (cdr x)))
                       (let ((terms (remove 0 (cdr x))))
                         (cond ((null terms) 0) ((null (cdr terms)) (car terms)) (t (cons '+ terms)))))
-                     ;; the low n bits of a left shift read only the low n bits of what it shifts: an
-                     ;; inner wrap or sext of m >= n bits there changes none (sll's (wrap 32 (:reg rt))
-                     ;; under (sext 32 ...), which a cover would zero-extend first)
-                     ((and (member (car x) '(wrap sext)) (integerp (second x)) (ash-of-wide-p (third x) (second x)))
-                      (simp (list (car x) (second x) (list 'ash (third (second (third x))) (third (third x))))))
                      ((and (eq (car x) 'wrap) (integerp (second x)))
                       (let ((y (strip-mod (third x) (second x))))
                         (cond ((and (uwidth y) (<= (uwidth y) (second x))) y) ; cannot change y
