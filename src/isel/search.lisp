@@ -285,10 +285,13 @@
                 (values nil nil))
             (let* ((store (eq kind :effect))
                    (w (if (eq (car target) :slot) (third target) 64))
-                   (expr (static-split (simp (if store e `(wrap ,(if (eq kind :v128) 128 64) ,e))))))
+                   (expr (static-split (simp (if store e `(wrap ,(if (eq kind :v128) 128 64) ,e)))))
+                   ;; what this write's covers met in a cycle, kept for its next spelling (*COVER-SHARE*);
+                   ;; dropped when the write is covered, so no table lives on into the next write
+                   (share (make-hash-table :test 'eq)))
               (multiple-value-bind (best-c best-p)
                   (multiple-value-bind (c p)
-                      (multiple-value-bind (c p) (cover-whole expr kind nil memo)
+                      (multiple-value-bind (c p) (let ((*cover-share* share)) (cover-whole expr kind nil memo))
                         ;; no cover: the value for each value of the small fields its lanes' indexes read
                         ;; (STATIC-SPLIT-LANES: A64's H:L:M of a multiply by an element), the guards' given;
                         ;; all of them only when the first has a plan (a float lane map has none either way)
@@ -319,7 +322,7 @@
                                                                             (uwidth k))))))
                                 (if (equal fx expr)
                                     (values c p)
-                                    (multiple-value-bind (c2 p2) (cover-whole fx kind nil memo)
+                                    (multiple-value-bind (c2 p2) (let ((*cover-share* share)) (cover-whole fx kind nil memo))
                                       (if (and c2 (or (null c) (< c2 c))) (values c2 p2) (values c p)))))))))))
                 (cond
                   ;; the engines' pieces model integers of 64 bits or less and main memory's stores

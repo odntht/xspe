@@ -6,9 +6,10 @@
 ;;;; instruction's writes keep (WRITES-KEEP-WIDTHS-P), the widths that a declaration of the state gives
 ;;;; (STATE-INT-FIELDS, STATE-READ-WIDTH) or a call's (DECLARED-CALL-WIDTH), the bounds of a quotient and a
 ;;;; remainder (QUOTIENT-REMAINDER-WIDTH), a choice read arm by arm under its test's facts (WIDTH-BY-ARMS,
-;;;; ZERO-TEST-FACTS), and a left shift's fold (ASH-WIDE-FOLD). The analysis of a value itself (its width, the
-;;;; ranges a test gives) is the caller's (isel's UWIDTH, CONST-RANGE, TEST-RANGES): each function here takes
-;;;; it as an argument, so that core loads first and names no ISA.
+;;;; ZERO-TEST-FACTS), a left shift's fold (ASH-WIDE-FOLD), and a table of tables that a later analysis
+;;;; shares with an earlier one (SUB-TABLE). The analysis of a value itself (its width, the ranges a test
+;;;; gives) is the caller's (isel's UWIDTH, CONST-RANGE, TEST-RANGES): each function here takes it as an
+;;;; argument, so that core loads first and names no ISA.
 
 (in-package :core)
 
@@ -159,4 +160,9 @@
                 (ash-of-wide-p (third x) (second x) count-ok))
            (list (car x) (second x) (list 'ash (ash-wide-fold (third (second (third x))) count-ok) (third (third x)))))
           (t (cons (car x) (mapcar (lambda (y) (ash-wide-fold y count-ok)) (cdr x))))))
+
+  (defun sub-table (table key test)
+    "TABLE's entry for KEY, a hash table of TEST that is made and kept there when TABLE has none: a memo of
+     memos, which a later analysis shares with an earlier one"
+    (or (gethash key table) (setf (gethash key table) (make-hash-table :test test))))
 )

@@ -337,6 +337,20 @@
      cover with another memo table (a lane's body, with its own operands) is a
      cover from the top of its own: it does not read these")
 
+  (defvar *cover-share* nil
+    "nil, or a table (memo -> its table, SUB-TABLE) that COVER-STRATEGY makes for one write and drops when the
+     write is covered: the covers from the top of the write's spellings (the write as it is, then
+     ASH-WIDE-FOLD's) keep in it what a memo table's covers met in a cycle (*COVER-SCRATCH*, its key :SCRATCH)
+     and the memo tables of the covers made under one more binding (SHARE-MEMO), so that the second spelling
+     does not compute again what it shares with the first: it computed about 60% of its nodes again
+     (isel_m68kx86's left shifts). Kept no longer than the write: across a pair's writes it filled ctil's
+     conses (rec_bytes_vu1), and kept for an instruction it made rec_bytes_vu1 3.9 times slower")
+
+  (defun share-memo (memo key)
+    "a memo table for the covers under MEMO with one more binding, which KEY names: a new one, or under
+     *COVER-SHARE* the one that each such cover under MEMO shares"
+    (if *cover-share* (sub-table (sub-table *cover-share* memo 'equal) key 'equal) (make-hash-table :test 'equal)))
+
   (defvar *cover-revalidate* t
     "nil while a failure kept in *COVER-SCRATCH* is covered again (COVER-1): the
      covers under it read what is kept. A cover from the top of another memo
@@ -1049,7 +1063,7 @@
             (multiple-value-bind (c p)
                 (if (and c (gethash :length-tie memo))
                     (multiple-value-bind (c0 p0)
-                        (let ((*length-ties* nil)) (cover-0 expr kind leaves (make-hash-table :test 'equal)))
+                        (let ((*length-ties* nil)) (cover-0 expr kind leaves (share-memo memo :no-length-ties)))
                       (if (and c0 (< c0 c)) (values c0 p0) (values c p)))
                     (values c p))
               ;; (only when the whole plan holds what a local choice gave: a choice the plan does not use
@@ -1074,11 +1088,16 @@
         ;; (the covers under way it meets are its memo's, which another memo's covers do not depend on; and it
         ;; covers its own failures again even while another memo's failure is covered again: the cover that
         ;; asked for it may keep what it gives in that memo, so it must give its plan alone, isel_coverreval)
-        (let ((*cover-scratch* (cons (cons memo nil) *cover-scratch*))
-              (*cover-cycle* nil)
-              (*cover-cycle-keys* nil)
-              (*cover-revalidate* t))
-          (cover-1 expr kind leaves memo))))
+        ;; (under *COVER-SHARE*, the table of what MEMO's earlier covers met in a cycle, kept for the next)
+        (let* ((share (and *cover-share* (sub-table *cover-share* memo 'equal)))
+               (entry (cons memo (and share (gethash :scratch share))))
+               (*cover-scratch* (cons entry *cover-scratch*))
+               (*cover-cycle* nil)
+               (*cover-cycle-keys* nil)
+               (*cover-revalidate* t))
+          (multiple-value-bind (c p) (cover-1 expr kind leaves memo)
+            (when share (setf (gethash :scratch share) (cdr entry)))
+            (values c p)))))
 
   (defvar *held-leaves* nil
     "the leaves ((kind . leaf-plan) ...) that the rest of the plan holds already (COVER-WHOLE): a host
@@ -1114,7 +1133,7 @@
     (let ((facts (test-ranges test truth)))
       (if facts
           (let ((*range-facts* (append facts *range-facts*)))
-            (cover x kind leaves (make-hash-table :test 'equal)))
+            (cover x kind leaves (share-memo memo (list :range-facts facts))))
           (cover x kind leaves memo))))
 
   (defun tile-match (tile expr &optional (b :ask))
