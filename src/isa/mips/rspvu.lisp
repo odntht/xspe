@@ -74,10 +74,28 @@
          ((< ,e 8) (logior (logand ,n 4) (logand ,e 3)))
          (t (logand ,e 7))))
 
-(defun rsp-vte (v e)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rsp-elem-const (e n)
+    "element index of vector lane N under selector E (constant specialization)"
+    (cond ((< e 2) n)
+          ((< e 4) (logior (logand n 6) (logand e 1)))
+          ((< e 8) (logior (logand n 4) (logand e 3)))
+          (t (logand e 7)))))
+
+(defmacro rsp-vte (v e)
   "the vector V through element selector E"
-  (declare (type (unsigned-byte 128) v) (type (unsigned-byte 4) e))
-  (vlanes-be 16 (n) (lane-be 16 v (rsp-elem e n))))
+  (let ((vv (gensym "V")) (ee (gensym "E")))
+    `(let ((,vv (wrap 128 ,v)) (,ee (bit-field ,e 0 4)))
+       (logior (if (< ,ee 2) ,vv 0)
+               ,@(loop for k from 2 below 16
+                       collect `(if (= ,ee ,k)
+                                    (logior
+                                      ,@(loop for n below 8
+                                              for dst = (* 16 (- 7 n))
+                                              for src = (* 16 (- 7 (rsp-elem-const k n)))
+                                              for piece = (if (= src 0) `(wrap 16 ,vv) `(bit-field ,vv ,src 16))
+                                              collect (if (= dst 0) piece `(ash ,piece ,dst))))
+                                    0))))))
 
 ;; a computational instruction lane by lane: for N 0..7, S lane N of vs and
 ;; TV lane N of vt through e (both u16, read before anything is written);
@@ -248,12 +266,11 @@
 ;; VSAR: "res[n] = e == 8 ? acc_hi[n] : e == 9 ? acc_mid[n] : e == 10 ?
 ;; acc_lo[n] : 0"; the accumulator is left as it is
 (defmips vsar (:only :rsp) (:asm "vsar" vd vs vt e) (:doc "Vector Accumulator Read (a slice)")
-  (rsp-vop (n s tv)
-    (case e
-      (8 (bit-field (reg rspacc n) 32 16))
-      (9 (bit-field (reg rspacc n) 16 16))
-      (10 (bit-field (reg rspacc n) 0 16))
-      (t 0))))
+  (case (wrap 4 e)
+    (8 (set-reg rspvr vd (vlanes-be 16 (n) (bit-field (reg rspacc n) 32 16))))
+    (9 (set-reg rspvr vd (vlanes-be 16 (n) (bit-field (reg rspacc n) 16 16))))
+    (10 (set-reg rspvr vd (vlanes-be 16 (n) (bit-field (reg rspacc n) 0 16))))
+    (t (set-reg rspvr vd 0))))
 
 ;;; ---- selects and compares --------------------------------------------------------
 ;;; COMPARE: "res[n] = cond ? s : t; vcc_lo = cond; acc_lo = res", then
@@ -466,7 +483,9 @@
           (out (progn ,@out)))
      (declare (ignorable src))
      (dotimes (n 8) (set-acc-lo n (lane-be 16 vte n)))
-     (set-reg rspvr vd (set-lane-be 16 (reg rspvr vd) de out))))
+     (case de
+       ,@(loop for k below 8
+               collect `(,k (set-reg rspvr vd (set-lane-be 16 (reg rspvr vd) ,k out)))))))
 
 ;; VRCP, VRSQ: "r = vu_rcp((i16)src); out = (u16)r; div_out = r >> 16; dph = false"
 (defmacro rsp-vrecip-single (rsq)
@@ -510,7 +529,9 @@
 
 ;; VMOV: "out = vte[de]"
 (defmips vmov (:only :rsp) (:asm "vmov" vd vs vt e) (:doc "Vector Element Move")
-  (rsp-single-lane (lane-be 16 vte de)))
+  (rsp-single-lane
+    (case (wrap 3 vs)
+      ,@(loop for k below 8 collect `(,k (lane-be 16 vte ,k))))))
 
 ;;; ---- moves (MOVES) -------------------------------------------------------------------
 
@@ -551,8 +572,10 @@
 ;; LBV LSV LLV LDV: "for (b = e; b < e + size && b < 16; b++) vr_set_byte(vt, b, dmem_r8(addr++))"
 (defmacro rsp-load-bytes (size)
   `(let ((a (rsp-vaddr ,size)))
-     (loop for b from e below (min (+ e ,size) 16)
-           do (set-vbyte vt b (dmem8 (+ a (- b e)))))))
+     ,@(loop for i below size
+             collect `(let ((b (+ e ,i)))
+                        (when (< b 16)
+                          (set-vbyte vt b (dmem8 (+ a ,i))))))))
 
 (defmips lbv (:only :rsp) (:asm "lbv" vt e (simm offset) rs) (:doc "Load Byte into Vector")
   (rsp-load-bytes 1))
@@ -596,8 +619,10 @@
 (defmips lfv (:only :rsp) (:asm "lfv" vt e (simm offset) rs) (:doc "Load Fourth Bytes into Vector (every fourth byte << 7)")
   (let* ((a (rsp-vaddr 16)) (index (- (wrap 3 a) e)) (base (logandc2 a 7))
          (tmp (vlanes-be 16 (n) (ash (dmem8 (+ base (wrap 4 (+ index (* (logand n 3) 4) (* (ash n -2) 8))))) 7))))
-    (loop for b from e below (min (+ e 8) 16)
-          do (set-vbyte vt b (lane-be 8 tmp b)))))
+    ,@(loop for i below 8
+            collect `(let ((b (+ e ,i)))
+                       (when (< b 16)
+                         (set-vbyte vt b (lane-be 8 tmp b)))))))
 
 ;; LTV: "transposed load": "begin = addr & ~7; addr = begin + ((e + (addr &
 ;; 8)) & 15); base = vt & ~7; off = e >> 1"; for n < 8 two bytes of
@@ -647,11 +672,12 @@
 ;; (u8)(vr[vt][b & 7] >> 7); dmem_w8(addr++, v) }"
 (defmacro rsp-store-packed (spv)
   `(let ((a (rsp-vaddr 8)))
-     (loop for b from e below (+ e 8)
-           do (set-dmem8 (+ a (- b e))
-                         (if ,(if spv '(< (wrap 4 b) 8) '(>= (wrap 4 b) 8))
-                             (vbyte vt (ash (wrap 3 b) 1))
-                             (bit-field (vlane vt b) 7 8))))))
+     ,@(loop for i below 8
+             collect `(let ((b (+ e ,i)))
+                        (set-dmem8 (+ a ,i)
+                                   (if ,(if spv '(< (wrap 4 b) 8) '(>= (wrap 4 b) 8))
+                                       (vbyte vt (ash (wrap 3 b) 1))
+                                       (bit-field (vlane vt b) 7 8)))))))
 
 (defmips spv (:only :rsp) (:asm "spv" vt e (simm offset) rs) (:doc "Store Packed Signed from Vector (the high bytes)")
   (rsp-store-packed t))

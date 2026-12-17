@@ -824,6 +824,8 @@ xspe_eval_test(isel_allegrexx86 ${XSPE_CORE} ${isel_alxbus} ${XSPE_X86}
 xspe_mips_files(isel_rsp "vr4300;rsp" OFF)
 xspe_eval_test(isel_rspx86 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_rsp} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/rspx86.lisp)
+set_tests_properties(isel_rspx86 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_rspx86 OPTS --workers ${XSPE_CTIL_WORKERS})
 # The Allegrex (the PSP's CPU, a 32-bit MIPS with no load delay) -> IA-32 (i686), the R3000A's pair on its
 # description alone (allegrex, the flat memory): every covering sampled and proved, then the count of the
 # instructions the pair covers, per instruction set (mipssets.lisp)
