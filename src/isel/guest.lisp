@@ -262,7 +262,7 @@
               (return
                 (and (consp init) (eq (car init) 'make-array)
                      (let ((et (getf (cddr init) :element-type)))
-                       (and (consp et) (eq (car et) 'quote) (core::int-type-bits (second et))))))))))))
+                       (and (consp et) (eq (car et) 'quote) (core::int-type-bits (second et)))))))))))
 
   (defun state-read-width (isa x)
     "the bits of X, a read of ISA's state the description keeps outside DEFREGS, by its declaration: (ACC
