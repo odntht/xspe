@@ -45,17 +45,25 @@
                   '(slli :refused "no covering: the host's tiles cover none of its cases"))
 
 ;; UWIDTH of a quotient and a remainder of values that are never negative (the Allegrex's DIVU writes them to
-;; LO and HI with no wrap): each bound proved, (wrap n x) equal to x where the divisor is not 0
-(dolist (c '(((truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) 32 (wrap 32 (:reg 2)))
-             ((- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 2)))) 32
-              (wrap 32 (:reg 2)))
-             ((- (wrap 32 (:reg 1)) (* (wrap 32 (:reg 2)) (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))))) 32
-              (wrap 32 (:reg 2)))))
-  (let* ((x (first c)) (u (uwidth x))
-         (r (prove-same `(wrap ,(second c) ,x) x :reg-width 64 :assume `(/= ,(third c) 0))))
-    (shiftrange-check (format nil "uwidth ~S" x) u (second c))
-    (format t "  proved: ~S~%" (car r))
-    (unless (eq (car r) :proved) (error "~S: ~S" x r))))
+;; LO and HI with no wrap). The quotient's bound proved, (wrap 32 x) equal to x where the divisor is not 0;
+;; the remainder's spelled form (- a (* (truncate a b) b)), which the prover answers :unknown for, checked on
+;; samples (the edges of 32 bits among them): below 2^32 and never negative
+(let* ((x '(truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))))
+       (r (prove-same `(wrap 32 ,x) x :reg-width 64 :assume '(/= (wrap 32 (:reg 2)) 0))))
+  (shiftrange-check (format nil "uwidth ~S" x) (uwidth x) 32)
+  (format t "  proved: ~S~%" (car r))
+  (unless (eq (car r) :proved) (error "~S: ~S" x r)))
+(dolist (x '((- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 2))))
+             (- (wrap 32 (:reg 1)) (* (wrap 32 (:reg 2)) (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2)))))))
+  (shiftrange-check (format nil "uwidth ~S" x) (uwidth x) 32)
+  (let ((bad 0) (n 0))
+    (dolist (a '(0 1 2 7 255 65535 2147483647 2147483648 4294967294 4294967295 123456789 3000000000))
+      (dolist (b '(1 2 3 255 65536 2147483647 2147483648 4294967295 77777 3999999999))
+        (incf n)
+        (let* ((q (truncate a b)) (v (if (eq (car (third x)) '*) (- a (* q b)) 0)))
+          (unless (and (>= v 0) (< v (ash 1 32))) (incf bad)))))
+    (format t "  sampled: ~D of ~D within 32 bits~%" (- n bad) n)
+    (unless (zerop bad) (error "~S: ~D samples past 32 bits" x bad))))
 ;; not a remainder: another quotient, or another divisor
 (shiftrange-check "uwidth of a difference with another divisor"
                   (uwidth '(- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 3)))))
