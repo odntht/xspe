@@ -1621,11 +1621,7 @@
              (when (and (integerp a) (not (integerp b)))
                (psetq a b b a op (case op (> '<) (< '>) (>= '<=) (<= '>=) (t op))))
              (let ((eff (if truth op (case op (> '<=) (< '>=) (>= '<) (<= '>) (t nil)))))
-               (cond ;; a value never negative that is not 0 is at least 1 (a divisor the else arm of its
-                     ;; zero test reads: the Allegrex's DIVU)
-                     ((and (eq op '=) (not truth) (eql b 0) (consp a) (uwidth a))
-                      (list (list* a 1 nil)))
-                     ((and (integerp b) (consp a))
+               (cond ((and (integerp b) (consp a))
                       (case eff
                         (> (list (list* a (1+ b) nil)))
                         (>= (list (list* a b nil)))

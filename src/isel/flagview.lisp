@@ -73,13 +73,24 @@
 
   (defvar *guest-gpr-held-widths* (make-hash-table :test 'eq) "an ISA -> GUEST-GPR-HELD-WIDTH's result")
 
+  (defun zero-test-facts (test truth)
+    "((x 1)) when TEST is (= x 0) or (= 0 x), false (TRUTH nil), and UWIDTH says x is never negative: x is
+     then at least 1 (a divisor the else arm of its zero test reads: the Allegrex's DIVU); else nil. For the
+     held-width scan alone (UWIDTH-BY-ARMS): as a fact of TEST-RANGES, which every cover reads, a lower bound
+     with no upper one made SIMP overflow in the PPU's rlwimi"
+    (and (not truth) (consp test) (eq (car test) '=) (= (length test) 3)
+         (let ((x (cond ((eql (third test) 0) (second test)) ((eql (second test) 0) (third test)))))
+           (and (consp x) (uwidth x) (list (list* x 1 nil))))))
+
   (defun uwidth-by-arms (x)
-    "UWIDTH of X, each arm of a choice in it read under what the choice's test says there (TEST-RANGES,
-     *RANGE-FACTS*), as RANGE-ASSUME reads them: the larger of the arms', nil where an arm has none (a
-     quotient of the else arm of its divisor's zero test, the Allegrex's DIVU)"
+    "UWIDTH of X, each arm of a choice in it read under what the choice's test says there (TEST-RANGES, and
+     ZERO-TEST-FACTS, in *RANGE-FACTS*), as RANGE-ASSUME reads them: the larger of the arms', nil where an
+     arm has none (a quotient of the else arm of its divisor's zero test, the Allegrex's DIVU)"
     (if (and (consp x) (eq (car x) 'if) (= (length x) 4))
         (let ((a (let ((*range-facts* (append (test-ranges (second x) t) *range-facts*))) (uwidth-by-arms (third x))))
-              (b (let ((*range-facts* (append (test-ranges (second x) nil) *range-facts*))) (uwidth-by-arms (fourth x)))))
+              (b (let ((*range-facts* (append (test-ranges (second x) nil) (zero-test-facts (second x) nil)
+                                              *range-facts*)))
+                   (uwidth-by-arms (fourth x)))))
           (and a b (max a b)))
         (uwidth x)))
 

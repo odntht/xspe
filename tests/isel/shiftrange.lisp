@@ -58,15 +58,19 @@
   (shiftrange-check (format nil "uwidth ~S" x) (uwidth x) 32)
   (format t "  proved: ~S~%" (car r))
   (unless (eq (car r) :proved) (error "~S: ~S" x r)))
-;; the else arm of a zero test: a value never negative that is not 0 is at least 1 (TEST-RANGES), so under that
-;; arm's facts the quotient by it has its bound; a value that may be negative gets no fact
-(shiftrange-check "test-ranges of a false (= (wrap 32 b) 0)" (test-ranges '(= (wrap 32 (:reg 2)) 0) nil)
+;; the else arm of a zero test: a value never negative that is not 0 is at least 1, a fact of the held-width
+;; scan alone (ZERO-TEST-FACTS, UWIDTH-BY-ARMS; TEST-RANGES makes none), so the quotient by it has its bound
+;; there; a value that may be negative gets no fact
+(shiftrange-check "zero-test-facts of a false (= (wrap 32 b) 0)" (zero-test-facts '(= (wrap 32 (:reg 2)) 0) nil)
                   '(((wrap 32 (:reg 2)) 1)))
-(shiftrange-check "test-ranges of a false (= (sext 32 b) 0)" (test-ranges '(= (sext 32 (:reg 2)) 0) nil) nil)
-(shiftrange-check "uwidth of the quotient under the else arm's facts"
-                  (let ((*range-facts* (test-ranges '(= (wrap 32 (:reg 2)) 0) nil)))
-                    (uwidth '(truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2)))))
+(shiftrange-check "zero-test-facts of a false (= (sext 32 b) 0)" (zero-test-facts '(= (sext 32 (:reg 2)) 0) nil) nil)
+(shiftrange-check "test-ranges of a false (= (wrap 32 b) 0)" (test-ranges '(= (wrap 32 (:reg 2)) 0) nil) nil)
+(shiftrange-check "uwidth-by-arms of a quotient in its divisor's zero test's else arm"
+                  (uwidth-by-arms '(if (= (wrap 32 (:reg 2)) 0) (wrap 32 (:reg 1))
+                                    (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2)))))
                   32)
+(shiftrange-check "uwidth-by-arms of a quotient with no zero test"
+                  (uwidth-by-arms '(truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2)))) nil)
 (dolist (x '((- (wrap 32 (:reg 1)) (* (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2))) (wrap 32 (:reg 2))))
              (- (wrap 32 (:reg 1)) (* (wrap 32 (:reg 2)) (truncate (wrap 32 (:reg 1)) (wrap 32 (:reg 2)))))))
   (shiftrange-check (format nil "uwidth ~S" x) (uwidth x) 32))
