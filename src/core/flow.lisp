@@ -334,4 +334,31 @@
                                       (push (cons (list :gpr-delayed dest) expr) out)
                                       (setq placed t)))
                                    (t (push p out))))))
-                        (t (values w nil))))))))))
+                        (t (values w nil)))))))))
+
+  (defun load-delay-copy-slots (isa)
+    "((slot . bits) ...) for ISA's active :load-delay :copy-reg and :copy state fields"
+    (let ((ld (load-delay-spec isa)))
+      (when ld
+        (loop for k in '(:copy-reg :copy)
+              for place = (getf ld k)
+              for sf = (and (consp place) (find (car place) (state-fields isa) :key #'first))
+              when sf collect (cons (second sf) (cddr sf))))))
+
+  (defun guest-default-npc (isa)
+    "the default next-PC expression (wrap addr-width (+ pc-place insn-bytes)), or nil"
+    (let ((ctrl (find-control isa nil)))
+      (when (and ctrl (getf ctrl :pc) (getf ctrl :npc))
+        `(wrap ,(getf ctrl :addr-width) (+ ,(getf ctrl :pc) ,(getf ctrl :insn-bytes))))))
+
+  (defun state-width (isa name)
+    "the width of ISA's register NAME (any package): its DEFREGS file's, for
+     ISA's model, or DEFCONTROL's address width for PC and NPC"
+    (let ((f (regs-file isa name nil)) (c (find-control isa nil))
+          (sf (find (symbol-name name) (state-fields isa) :key (lambda (x) (symbol-name (second x))) :test #'string=)))
+      (cond (f (let ((*isa-context* isa)) (static-value (rf-width f) nil)))
+            ((and c (member (symbol-name name) '("PC" "NPC") :test #'string=)) (getf c :addr-width))
+            (sf (cddr sf))
+            (t (error "~S declares no register ~S: no DEFREGS file, not PC or NPC of its DEFCONTROL, and no ~
+                       integer field of its state"
+                      isa name))))))

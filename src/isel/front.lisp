@@ -69,18 +69,11 @@
       (when (and ctrl (getf ctrl :npc)
                  (not (member 'npc exclude :test #'core::same-name-p)))
         (push (cons 'npc (or (getf ctrl :storage) (getf ctrl :addr-width))) out))
-      (let ((ld (guest-load-delay-spec isa)))
-        (when ld
-          (dolist (k '(:copy-reg :copy))
-            (let* ((place (getf ld k))
-                   (sf (and (consp place) (find (car place) (state-fields isa) :key #'first))))
-              (when (and sf (not (member (second sf) exclude :test #'core::same-name-p))
-                         (not (assoc (second sf) out)))
-                (push (cons (second sf) (cddr sf)) out))))))
-      ;; under *SX-STATE-VIEW*, the state's other scalar fields (STATE-FIELDS: the CDC 6600's RA, FL, EM)
-      (dolist (f (and *sx-state-view* (state-fields isa)))
-        (unless (or (member (second f) exclude :test #'core::same-name-p) (assoc (second f) out))
-          (push (cons (second f) (cddr f)) out)))
+      ;; active :load-delay copy slots and (under *SX-STATE-VIEW*) other scalar fields (STATE-FIELDS)
+      (dolist (f (append (load-delay-copy-slots isa)
+                         (and *sx-state-view* (mapcar (lambda (s) (cons (second s) (cddr s))) (state-fields isa)))))
+        (unless (or (member (car f) exclude :test #'core::same-name-p) (assoc (car f) out))
+          (push f out)))
       (nreverse out)))
 
   (defun guest-flag-slots (isa)
@@ -149,17 +142,7 @@
     "when ISA declares an active :load-delay (DEFCONTROL), that plist, else nil"
     (load-delay-spec isa))
 
-  (defun guest-load-delay-fold (isa w)
-    "fold ISA's active :load-delay (:reg + :value) writes in W into (:gpr-delayed dest)"
-    (multiple-value-bind (nw guard) (load-delay-fold-writes isa w)
-      (when guard (pushnew guard *static-guards* :test #'equal))
-      nw))
-
-  (defun guest-default-npc (isa)
-    "the default next-PC expression (wrap addr-width (+ pc-place insn-bytes)), or nil"
-    (let ((ctrl (find-control isa nil)))
-      (when (and ctrl (getf ctrl :pc) (getf ctrl :npc))
-        `(wrap ,(getf ctrl :addr-width) (+ ,(getf ctrl :pc) ,(getf ctrl :insn-bytes))))))
+  ;; GUEST-DEFAULT-NPC lives in src/core/flow.lisp.
 
   (defun guest-field-widths (isa insn)
     "((pc . addr-width) (field . width) ...) for INSN of ISA, and (insn . width) where its canonical body
@@ -432,7 +415,9 @@
            ;; ... and its control writes one branch goal (frontflow.lisp)
            (w (let ((f (guest-branch-fold isa w)))
                 (if (stringp f) (return-from guest-effects (guest-effects-fail f)) f)))
-           (w (guest-load-delay-fold isa w))
+           (w (multiple-value-bind (nw guard) (load-delay-fold-writes isa w)
+                (when guard (pushnew guard *static-guards* :test #'equal))
+                nw))
            (w (if (second mapped) (guest-address-map-writes isa w) w))
            (call-entries (remove-if-not (lambda (p)
                                           (and (consp (car p)) (eq (caar p) :effect)

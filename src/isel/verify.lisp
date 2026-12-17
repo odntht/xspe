@@ -53,22 +53,8 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(state-width target-width prove-write prove-writes guest-accesses verify-plans))
 
-  (defun gpr-file (isa)
-    "ISA's GPR file (DEFREGS :role :gpr)"
-    (or (find :gpr (core::find-regs isa) :key #'core::rf-role)
-        (error "~S declares no file with :role :gpr (DEFREGS)" isa)))
-
-  (defun state-width (isa name)
-    "the width of ISA's register NAME (any package): its DEFREGS file's, for
-     ISA's model, or DEFCONTROL's address width for PC and NPC"
-    (let ((f (core::regs-file isa name nil)) (c (find-control isa nil))
-          (sf (find (symbol-name name) (state-fields isa) :key (lambda (x) (symbol-name (second x))) :test #'string=)))
-      (cond (f (let ((core::*isa-context* isa)) (core::static-value (core::rf-width f) nil)))
-            ((and c (member (symbol-name name) '("PC" "NPC") :test #'string=)) (getf c :addr-width))
-            (sf (cddr sf))
-            (t (error "~S declares no register ~S: no DEFREGS file, not PC or NPC of its DEFCONTROL, and no ~
-                       integer field of its state"
-                      isa name)))))
+  ;; GPR-FILE and REGISTER-FIELDS-READ live in src/core/regs.lisp;
+  ;; STATE-WIDTH in src/core/flow.lisp; GUEST-ACCESSES in src/core/mem.lisp.
 
   (defun target-width (isa target)
     "the width of the place TARGET (header) names in ISA's state"
@@ -237,24 +223,7 @@
 
   ;; ---- the sampling verifier -----------------------------------------------------
 
-  (defun guest-accesses (x)
-    "the (mem-read/write ...), (wmem-read/write ...) and (smem-read/write ...) forms in X"
-    (cond ((atom x) nil)
-          ((and (member (car x) '(mem-read mem-write wmem-read wmem-write smem-read smem-write))
-                (consp (cdr x)) (consp (cddr x)))
-           (list x))
-          (t (append (guest-accesses (car x)) (guest-accesses (cdr x))))))
-
-  (defun register-fields-read (x fields)
-    "the FIELDS that X reads as GPR numbers, (:reg f)"
-    (let ((out nil))
-      (labels ((walk (y)
-                 (when (consp y)
-                   (if (and (eq (car y) :reg) (member (second y) fields))
-                       (pushnew (second y) out)
-                       (progn (walk (car y)) (walk (cdr y)))))))
-        (walk x))
-      out))
+  ;; GUEST-ACCESSES lives in src/core/mem.lisp; REGISTER-FIELDS-READ in src/core/regs.lisp.
 
   (defun place-function (form &optional args)
     "-> FORM, a place of a guest's state over a variable named CPU (DEFREGS's,
@@ -534,10 +503,7 @@
            (ld (load-delay-spec isa))
            (ld-reg (and ld (place-function (getf ld :reg))))
            (ld-val (and ld (place-function (getf ld :value))))
-           (copy-slot (let ((cr (and ld (getf ld :copy-reg))))
-                        (and (consp cr)
-                             (let ((sf (find (car cr) (state-fields isa) :key #'first)))
-                               (and sf (second sf))))))
+           (copy-slot (caar (load-delay-copy-slots isa)))
            (mem-spec (core::find-mem isa nil))
            (mem-space (and mem-spec (getf mem-spec :space)))
            (mem-slot (and mem-spec (getf mem-spec :slot)))
@@ -794,12 +760,7 @@
                                                                expect)))
                                                      (let ((k (target-key isa target fields fv)))
                                                        (when (eq (car target) :gpr-delayed) (push k delayed))
-                                                       (push (cons k
-                                                                   (ldb (byte (if (member (car target) '(:gpr :reg :gpr-delayed))
-                                                                                  (max 64 gw)
-                                                                                  (target-width isa target))
-                                                                              0)
-                                                                        v))
+                                                       (push (cons k (ldb (byte (compared-width isa target) 0) v))
                                                              expect)))))))
                                (when (and stored (not (equal (span-bytes) want))) (setq good nil))
                                (when (and call-info cpu-call)
@@ -838,13 +799,12 @@
                                         (want-delayed (and gpr-p (member k delayed :test #'equal)))
                                         (has-delayed (and gpr-p ld-reg (eql (funcall ld-reg cpu) (cdr k))))
                                         (raw (cond (want-delayed
-                                                    (unless has-delayed (setq good nil))
-                                                    (unless (= (funcall (state-access isa gname) cpu (cdr k)) (cdr x))
+                                                    (unless (and has-delayed (= (funcall gpr-ref cpu (cdr k)) (cdr x)))
                                                       (setq good nil))
                                                     (funcall ld-val cpu))
                                                    (has-delayed
                                                     (setq good nil)
-                                                    (funcall (state-access isa gname) cpu (cdr k)))
+                                                    (funcall gpr-ref cpu (cdr k)))
                                                    (t
                                                     (funcall (state-access isa (intern (car k) :keyword)) cpu (cdr k)))))
                                         (got (if dm (logand raw (lognot dm)) raw))

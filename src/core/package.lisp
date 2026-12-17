@@ -131,6 +131,7 @@
     #:regs-units #:regs-unit #:regs-slots #:regs-family #:regs-lanes #:rf-unit-bits #:rf-static-bits
     #:join-views #:join-part #:join-part-p #:join-view-fold #:join-view-unfold #:join-view-write #:fold-join-effects
     #:reg-narrow-view #:sub-reg-view #:field-position #:guest-scratch-registers
+    #:gpr-file #:register-fields-read
     #:defreach #:regs-reach #:regs-reached
     ;; flags as registers (regs.lisp): docs/norm.md, topic 2
     #:reg-field #:set-reg-field #:set-reg-fields #:rf-field
@@ -141,7 +142,8 @@
     #:defcontrol #:find-control #:defspecifiers #:find-specifier #:find-mode-field #:insn-pc #:branch-to #:pc-rel #:link-address #:nullify #:branch-now
     #:set-reg-load #:end-block #:step-begin #:step-end
     #:*state-fields* #:state-fields #:guest-pc-width #:guest-static-field-widths
-    #:load-delay-spec #:load-delay-places #:load-delay-fold-writes
+    #:load-delay-spec #:load-delay-places #:load-delay-fold-writes #:load-delay-copy-slots
+    #:guest-default-npc #:state-width
     ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
     #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be
     ;; the AES tables and transformations of [FIPS197] (crypto/aes.lisp)
@@ -166,6 +168,7 @@
     #:define-guest-address-map #:guest-address-maps #:normalize-address-window #:address-map-windows
     #:address-window-guard #:address-window-phys #:address-window-read-expr #:address-window-host-read-expr
     #:address-window-steps #:address-window-step-phys #:address-window-miter-pairs
+    #:guest-accesses
     ;; a machine's memory map under an ISA's accesses (bus.lisp)
     #:defbus #:defbusmap #:defbus-fault-host #:bus-mmio-mechanism
     #:host-fmem-share #:host-fmem-display #:host-fmem-alias #:host-fmem-unalias #:host-wmem-alias #:host-wmem-unalias #:host-wmem-zero

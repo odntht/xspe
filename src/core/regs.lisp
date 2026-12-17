@@ -653,4 +653,20 @@
   (defun guest-scratch-registers (isa)
     "the names of ISA's registers DEFREGS declares :scratch: written and
      read within one instruction, so their writes are no result"
-    (mapcar #'rf-name (remove-if-not #'rf-scratch (find-regs isa)))))
+    (mapcar #'rf-name (remove-if-not #'rf-scratch (find-regs isa))))
+
+  (defun gpr-file (isa)
+    "ISA's GPR file (DEFREGS :role :gpr)"
+    (or (find :gpr (find-regs isa) :key #'rf-role)
+        (error "~S declares no file with :role :gpr (DEFREGS)" isa)))
+
+  (defun register-fields-read (x fields)
+    "the FIELDS that X reads as GPR numbers, (:reg f)"
+    (let ((out nil))
+      (labels ((walk (y)
+                 (when (consp y)
+                   (if (and (eq (car y) :reg) (member (second y) fields))
+                       (pushnew (second y) out)
+                       (progn (walk (car y)) (walk (cdr y)))))))
+        (walk x))
+      out)))

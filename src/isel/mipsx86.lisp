@@ -88,24 +88,17 @@
     :cond #'mips-x86-64-cond
     :address #'mips-x86-64-address)
 
-  (defun mips-x86-32-reg-view (insn)
-    "((guest (:reg f)) . (wrap 32 (:reg f))) for each register field of
-     INSN: a 32-bit MIPS register in a host register's low half (header)"
-    (loop for f in (insn-fields insn)
-          collect (cons (list :reg (first f)) `(wrap 32 (:reg ,(first f))))))
-
   (defun mips-x86-32-norm (insn e)
     "E, a 32-bit value of instruction INSN, as the 64 bits a host register
      gets: its registers through the view, the value zero-extended"
-    (mips-normal `(wrap 64 (wrap 32 ,(sublis (mips-x86-32-reg-view insn) e :test #'equal))) insn 64))
+    (mips-normal `(wrap 64 (wrap 32 ,(core:sub-reg-view e insn 32))) insn 64))
 
   ;; a model with 32-bit registers (the RSP) in the terms above
   (defun mips-x86-32-value (insn dest e) (list (cons (list :gpr dest) (mips-x86-32-norm insn e))))
-  (defun mips-x86-32-cond (insn c) (mips-normal `(b2i ,(sublis (mips-x86-32-reg-view insn) c :test #'equal)) insn 64))
+  (defun mips-x86-32-cond (insn c) (mips-normal `(b2i ,(core:sub-reg-view c insn 32)) insn 64))
   (defun mips-x86-32-address (insn va base)
     (declare (ignore base))
     (list (cons '(:keep 0) (mips-x86-32-norm insn va))))
-  (defun mips-x86-32-view (insn loaded) (declare (ignore loaded)) (mips-x86-32-reg-view insn))
 
   (define-mips-rec-host :x86 :rsp
     :title (lambda () "x86-64")
@@ -115,7 +108,7 @@
     :cond #'mips-x86-32-cond
     :address #'mips-x86-32-address
     :stored (lambda (insn x) (list (cons '(:keep 1) (mips-x86-32-norm insn x))))
-    :view #'mips-x86-32-view))
+    :view (lambda (insn loaded) (declare (ignore loaded)) (core:reg-narrow-view insn 32))))
 
 (define-auto-pair "r5900x86" :guest isa.mips::r5900 :host :x86 :var *r5900x86-auto*)
 (define-auto-pair "allegrexx86" :guest isa.mips::allegrex :host :x86 :var *allegrexx86-auto*)

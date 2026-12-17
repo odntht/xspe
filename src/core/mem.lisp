@@ -1102,4 +1102,12 @@
               (loop for tr in traps collect (cons `(b2i ,tr) 0))
               (list (cons g-read h-read))
               (when high
-                (list (cons `(wrap 64 (ash ,g-read -64)) `(wrap 64 (ash ,h-read -64)))))))))
+                (list (cons `(wrap 64 (ash ,g-read -64)) `(wrap 64 (ash ,h-read -64))))))))
+
+  (defun guest-accesses (x)
+    "the (mem-read/write ...), (wmem-read/write ...) and (smem-read/write ...) forms in X"
+    (cond ((atom x) nil)
+          ((and (member (car x) '(mem-read mem-write wmem-read wmem-write smem-read smem-write))
+                (consp (cdr x)) (consp (cddr x)))
+           (list x))
+          (t (append (guest-accesses (car x)) (guest-accesses (cdr x)))))))
