@@ -296,6 +296,13 @@
   (setq *rec-enabled* 1)
   (state-parts))
 
+(defun live-part-p (i)
+  "true when state part I is architecturally live: ldv (38) only when ldr (37)
+   is nonzero, and lfv (40) only when lfr (39) is nonzero"
+  (declare (type u32 i))
+  (not (or (and (= i 38) (= (aref *was* 37) 0) (= (aref *got* 37) 0))
+           (and (= i 40) (= (aref *was* 39) 0) (= (aref *got* 39) 0)))))
+
 (defun compare (pc from n k)
   "the program (ARM's) interpreted, then recompiled: the state's hash, and whether they agree, else each part that
    differs, interpreted then recompiled; first each part they started with that differs (START DIFFERS)"
@@ -305,7 +312,8 @@
   (let ((e0 (rec-entered)) (l0 (rec-linked)) (same t))
     (declare (type u64 e0 l0))
     (arm pc from n k 1)
-    (dotimes (i +parts+) (unless (= (aref *was* i) (aref *got* i)) (setq same nil)))
+    (dotimes (i +parts+)
+      (when (and (live-part-p i) (/= (aref *was* i) (aref *got* i))) (setq same nil)))
     (dotimes (i +parts+)
       (unless (= (aref *start-was* i) (aref *start-got* i))
         (setq same nil)
@@ -322,7 +330,7 @@
         (progn
           (host-write-string ": DIFFER")
           (dotimes (i +parts+)
-            (unless (= (aref *was* i) (aref *got* i))
+            (when (and (live-part-p i) (/= (aref *was* i) (aref *got* i)))
               (host-write-string " ") (say-part i) (host-write-string " ")
               (host-write-hex (aref *was* i) 8) (host-write-string "/") (host-write-hex (aref *got* i) 8)))))
     (host-newline)))

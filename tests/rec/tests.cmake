@@ -159,6 +159,13 @@ if(XSPE_MACHINE STREQUAL "ps1" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_r3000a_ps1.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(rec_r3000a_ps1 PROPERTIES LABELS golden ${xspe_rec_props})
     xspe_ctil_opts(TESTS rec_r3000a_ps1 OPTS --workers ${xspe_rec_workers})
+    add_test(NAME rec_r3000a_load_delay
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_r3000a_load_delay.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_r3k_lisp};${CMAKE_CURRENT_LIST_DIR}/r3kloaddelay.lisp" -DNAME=rec_r3000a_load_delay
+            ${xspe_lowcmp_cache} -P ${CMAKE_CURRENT_LIST_DIR}/selfcheck.cmake)
+    set_tests_properties(rec_r3000a_load_delay PROPERTIES PASS_REGULAR_EXPRESSION "PASS" ${xspe_rec_props})
+    xspe_ctil_opts(TESTS rec_r3000a_load_delay OPTS --workers ${xspe_rec_workers})
     # in the rec_bytes tests' pinned x86 selection (XSPE_X86_BYTES, tests/CMakeLists.txt)
     if(XSPE_REC_BYTES)
         xspe_x86_bytes(rec_bytes_lisp ${rec_r3k_lisp})
@@ -192,6 +199,13 @@ if(XSPE_MACHINE STREQUAL "ps1" AND XSPE_HAVE_I486)
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_r3000a_i386.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(rec_r3000a_i386 PROPERTIES LABELS golden ${xspe_rec_props})
     xspe_ctil_opts(TESTS rec_r3000a_i386 OPTS --workers ${xspe_rec_workers})
+    add_test(NAME rec_r3000a_load_delay_i386
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_r3000a_load_delay_i386.rsp -DPREFIX=${XSPE_PREFIX} ${rec_r3k_cc}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_r3k_i386_lisp};${CMAKE_CURRENT_LIST_DIR}/r3kloaddelay.lisp" -DNAME=rec_r3000a_load_delay_i386
+            ${xspe_lowcmp_cache} -P ${CMAKE_CURRENT_LIST_DIR}/selfcheck.cmake)
+    set_tests_properties(rec_r3000a_load_delay_i386 PROPERTIES PASS_REGULAR_EXPRESSION "PASS" ${xspe_rec_props})
+    xspe_ctil_opts(TESTS rec_r3000a_load_delay_i386 OPTS --workers ${xspe_rec_workers})
 endif()
 # The Mega Drive's 68000 recompiled onto x86-64 (src/rec/m68kx86m.lisp, m68kx86.lisp, md.lisp) against its
 # interpreter on the Mega Drive machine itself (src/sys/md), in an MD build on an x86-64 host: random programs

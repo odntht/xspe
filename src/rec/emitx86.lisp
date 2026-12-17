@@ -523,14 +523,37 @@
    return address and the two others"
   (rec-host-case
     :x86-64 (0)
-    :i386 ((+ (rec-stack-pad) (* 4 *rec-npush*) 12))))
+    :i386 ((+ (rec-stack-pad) (* 4 *rec-npush*) (if (= *rec-stage-spill* 1) 16 0) 12))))
+
+(defun rec-stage-out (r)
+  "write host register R into the solver-placed delayed-load stage (register or stack spill)"
+  (declare (type u8 r))
+  (cond ((/= *rec-stage-reg* +no-reg+)
+         (unless (= r *rec-stage-reg*) (rec-mov *rec-stage-reg* r)))
+        ((= *rec-stage-spill* 1)
+         (rec-x86-at (rec-glue :store 64) r 4 *rec-stage-off* 0))
+        (t (error "rec-stage-out: no stage placement active for this block")))
+  nil)
+
+(defun rec-stage-in (r)
+  "load the solver-placed delayed-load stage into host register R"
+  (declare (type u8 r))
+  (cond ((/= *rec-stage-reg* +no-reg+)
+         (unless (= r *rec-stage-reg*) (rec-mov r *rec-stage-reg*)))
+        ((= *rec-stage-spill* 1)
+         (rec-x86-at (rec-glue :load 64) r 4 *rec-stage-off* 0))
+        (t (error "rec-stage-in: no stage placement active for this block")))
+  nil)
 
 (defun rec-emit-pops ()
   "undo the entry's pushes and alignment"
   ;; a linked block's frame holds the chain record's address on x86-64, a block with prefix exits the
-  ;; instructions it may run (rec-emit-prologue)
-  (when (or (= *rec-chain* 1) (= *rec-prefix-exit* 1))
-    (rec-host-case :x86-64 ((rec-x86 (rec-form add.r/m64.imm8) 0 4 0 16)) :i386 (nil)))
+  ;; instructions it may run (rec-emit-prologue), and a spilled stage shares or allocates 16 bytes
+  (rec-host-case
+    :x86-64 ((when (or (= *rec-chain* 1) (= *rec-prefix-exit* 1) (= *rec-stage-spill* 1))
+               (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 16)))
+    :i386 ((when (= *rec-stage-spill* 1)
+             (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 16))))
   (let ((pad (rec-stack-pad)))
     (declare (type u8 pad))
     (when (> pad 0) (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 pad)))
@@ -788,24 +811,28 @@
       (rec-x86 (rec-glue :push) 0 (aref *rec-push* i) 0 0))
     (when (> pad 0) (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 pad))
     ;; rdx: this host thread's chain record (host-code-run-chain), kept in the frame (x86-64)
-    (when (= *rec-chain* 1)
-      (rec-host-case
-        :x86-64 ((rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 16)
-                 (rec-x86-at (rec-glue :store 64) 2 4 0 0))
-        ;; IA-32: it stays the third argument (rec-chain-arg)
-        :i386 (nil)))
-    ;; edx: the instructions a block with prefix exits may run (host-code-run-upto), kept in the frame (x86-64;
-    ;; IA-32 has no test that reads them: rec-emit-fit-test)
-    (when (= *rec-prefix-exit* 1)
-      (rec-host-case
-        :x86-64 ((rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 16)
-                 (rec-x86-at (rec-glue :store 32) 2 4 0 0))
-        :i386 (nil)))
+    (rec-host-case
+      :x86-64 ((cond ((= *rec-chain* 1)
+                      (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 16)
+                      (rec-x86-at (rec-glue :store 64) 2 4 0 0)
+                      (when (= *rec-stage-spill* 1) (setq *rec-stage-off* 8)))
+                     ((= *rec-prefix-exit* 1)
+                      (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 16)
+                      (rec-x86-at (rec-glue :store 32) 2 4 0 0)
+                      (when (= *rec-stage-spill* 1) (setq *rec-stage-off* 8)))
+                     ((= *rec-stage-spill* 1)
+                      (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 16)
+                      (setq *rec-stage-off* 0))))
+      ;; IA-32: chain stays the third argument (rec-chain-arg); stage spill allocates 16 bytes
+      :i386 ((when (= *rec-stage-spill* 1)
+               (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 16)
+               (setq *rec-stage-off* 0))))
     (rec-host-case
       :x86-64 ((rec-mov (rec-reg :context) 7)                    ; rdi: the state
                (rec-mov (rec-reg :membase) 6))                   ; rsi: guest memory
       ;; cdecl: the state is the first argument, above the return address
-      :i386 ((rec-emit-m (rec-glue :load 32) (rec-reg :context) 4 8 1 (+ pad (* 4 *rec-npush*) 4) 0 0)))
+      :i386 ((rec-emit-m (rec-glue :load 32) (rec-reg :context) 4 8 1
+                         (+ pad (* 4 *rec-npush*) (if (= *rec-stage-spill* 1) 16 0) 4) 0 0)))
     (if (= *rec-aot-frame* 1) (rec-load-hot) (rec-load-hot-entry))
     (rec-emit-entry-facts)
     ;; a block of a function's frame is entered here from the function's other blocks, which may have written
@@ -917,6 +944,7 @@
    two joined; INSN the guest's word, 64 bits for the C bitcode's (REC-EMIT-FALLBACK's)"
   (declare (type u32 slow) (type u64 insn))
   (rec-flush-dirty)
+  (rec-fast-land)
   (rec-x86 (rec-glue :jump) 0 0 0 0)
   (let ((done *rec-pos*))
     (declare (type u32 done))
@@ -1037,6 +1065,7 @@
   (declare (type u64 pc step insn) (type u32 i))
   (when (and (= *rec-aot* 1) (rec-aot-own-p insn))
     (return-from rec-emit-fallback (rec-aot-own pc i insn)))
+  (rec-pre-fallback)
   (rec-flush-dirty)
   (rec-store-pc (rec-pc-off) pc)
   (if (= *rec-no-sync* 1)

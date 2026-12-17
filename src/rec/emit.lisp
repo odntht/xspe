@@ -125,6 +125,24 @@
 
 (defconstant +no-reg+ 255)
 
+(declaim (type u32 *rec-stage-uses* *rec-stage-off*) (type u8 *rec-stage-reg* *rec-stage-spill*))
+(defparameter *rec-stage-uses* 0
+  "number of instructions in the block reading or writing a staged delayed-load value")
+(defparameter *rec-stage-reg* 255
+  "host register holding the block's staged delayed-load value (+no-reg+ when spilled or unused)")
+(defparameter *rec-stage-spill* 0
+  "1 when the block's staged delayed-load value lives in a host stack spill slot")
+(defparameter *rec-stage-off* 0
+  "byte offset from the host stack pointer of the staged delayed-load spill slot")
+
+(declaim (notinline rec-stage-out rec-pre-fallback rec-fast-land))
+(defun rec-stage-out (r)
+  "fail closed on hosts without block-level delayed-load staging"
+  (declare (type u8 r) (ignore r))
+  (error "rec-stage-out: block delayed-load staging is not implemented on this host"))
+(defun rec-pre-fallback () nil)
+(defun rec-fast-land () nil)
+
 (declaim (type u8 *rec-chain* *rec-cell-per-inst* *rec-link-ways* *rec-space-cold-on*) (type u32 *rec-cell-now* *rec-scold-n*))
 (defparameter *rec-chain* 0 "1: the guest's blocks link their normal exits (hosts.lisp)")
 (defparameter *rec-link-ways* 1 "link cells per exit: 2 for two-way inline link cache, 1 for single-way")
@@ -488,35 +506,55 @@
 
 ;;; ---- hot registers ---------------------------------------------------------------------------------
 
+(defun rec-saved-reg-p (r)
+  "is host register R callee-saved across C calls (*rec-saved*)?"
+  (declare (type u8 r))
+  (dotimes (i (length *rec-saved*) nil)
+    (when (= (aref *rec-saved* i) r) (return t))))
+
+(defun rec-stage-want ()
+  "destination host register for a staged delayed load, or +no-reg+ when spilled"
+  (if (/= *rec-stage-reg* +no-reg+) *rec-stage-reg* +no-reg+))
+
 (defun rec-choose-hot ()
-  "give the most used guest GPRs (two uses at least) the alias registers. A
-   register the map gives both roles (an alias and a scratch one, regmap.lisp)
-   is the block's temporary when its instructions need that many at once (the
-   first pass's *rec-temps-max*: rec-temp takes the scratch registers in
-   order), else an alias. A block of an ahead-of-time function's frame takes
-   the function's (*rec-aot-plan*)"
+  "give the most used guest GPRs (two uses at least) and any block-staged
+   delayed load value the alias registers. A register the map gives both
+   roles (an alias and a scratch one, regmap.lisp) is the block's temporary
+   when its instructions need that many at once (the first pass's
+   *rec-temps-max*: rec-temp takes the scratch registers in order), else an
+   alias. A block of an ahead-of-time function's frame takes the function's
+   (*rec-aot-plan*)"
   (dotimes (g *rec-gprs-held*) (setf (aref *rec-alias* g) +no-reg+))
-  (setq *rec-alias-scratch* 0)
+  (setq *rec-alias-scratch* 0 *rec-stage-reg* +no-reg+ *rec-stage-spill* 0 *rec-stage-off* 0)
   (when (= *rec-aot-frame* 1)
     (dotimes (k *rec-nalias*)
       (let ((g (aref *rec-aot-plan* k)))
         (when (< g *rec-gprs-held*)
           (setf (aref *rec-alias* g) (aref *rec-alias-regs* k)))))
+    (when (> *rec-stage-uses* 0) (setq *rec-stage-spill* 1))
     (rec-choose-vhot)
     (return-from rec-choose-hot nil))
-  (dotimes (k *rec-nalias*)
-    (let ((r (aref *rec-alias-regs* k)) (idx +rec-nscratch+))
-      (dotimes (i +rec-nscratch+) (when (= (aref *rec-scratch* i) r) (setq idx i)))
-      ;; a scratch register the block's instructions take is no alias here
-      (when (or (= idx +rec-nscratch+) (>= idx *rec-temps-max*))
-        (let ((best *rec-gprs-held*) (most 1))
-          (dotimes (g *rec-gprs-held*)
-            (when (and (> (aref *rec-uses* g) most) (= (aref *rec-alias* g) +no-reg+))
-              (setq best g most (aref *rec-uses* g))))
-          (when (< best *rec-gprs-held*)
-            (setf (aref *rec-alias* best) r)
-            (when (< idx +rec-nscratch+)
-              (setq *rec-alias-scratch* (logior *rec-alias-scratch* (ash 1 idx)))))))))
+  (let ((stage-left (> *rec-stage-uses* 0)))
+    (dotimes (k *rec-nalias*)
+      (let ((r (aref *rec-alias-regs* k)) (idx +rec-nscratch+))
+        (dotimes (i +rec-nscratch+) (when (= (aref *rec-scratch* i) r) (setq idx i)))
+        ;; a scratch register the block's instructions take is no alias here
+        (when (or (= idx +rec-nscratch+) (>= idx *rec-temps-max*))
+          (let ((best *rec-gprs-held*) (most 1))
+            (dotimes (g *rec-gprs-held*)
+              (when (and (> (aref *rec-uses* g) most) (= (aref *rec-alias* g) +no-reg+))
+                (setq best g most (aref *rec-uses* g))))
+            (cond ((and stage-left (rec-saved-reg-p r)
+                        (not (and (< r 32) (logbitp r *rec-held-host*)))
+                        (>= *rec-stage-uses* most))
+                   (setq *rec-stage-reg* r stage-left nil)
+                   (when (< idx +rec-nscratch+)
+                     (setq *rec-alias-scratch* (logior *rec-alias-scratch* (ash 1 idx)))))
+                  ((< best *rec-gprs-held*)
+                   (setf (aref *rec-alias* best) r)
+                   (when (< idx +rec-nscratch+)
+                     (setq *rec-alias-scratch* (logior *rec-alias-scratch* (ash 1 idx))))))))))
+    (when stage-left (setq *rec-stage-spill* 1)))
   (rec-choose-vhot)
   nil)
 
@@ -564,6 +602,7 @@
   (declare (type u8 r))
   (let ((used (and (< r 32) (or (logbitp r (rec-base-mask)) (logbitp r *rec-held-host*)))))
     (dotimes (g *rec-gprs-held*) (when (= (aref *rec-alias* g) r) (setq used t)))
+    (when (= *rec-stage-reg* r) (setq used t))
     (dotimes (i *rec-temps-max*) (when (= (aref *rec-scratch* i) r) (setq used t)))
     used))
 
@@ -787,6 +826,7 @@
        and the two joined"
       (declare (type u32 slow) (type u64 insn))
       (rec-flush-dirty)
+      (rec-fast-land)
       (,skip)
       (let ((done *rec-pos*))
         (declare (type u32 done))
@@ -817,6 +857,7 @@
       ;; an instruction an ahead-of-time object writes itself (aot.lisp): its own code instead
       (when (and (= *rec-aot* 1) (rec-aot-own-p insn))
         (return-from rec-emit-fallback (rec-aot-own pc i insn)))
+      (rec-pre-fallback)
       (rec-flush-dirty)
       (rec-store-pc (rec-pc-off) pc)
       (if (= *rec-no-sync* 1)

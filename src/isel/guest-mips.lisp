@@ -774,6 +774,8 @@
      the unfolded host expression. The first status that is not :proved, else (:proved)"
     (let ((host (isel-host key)) (bits (mips-rec-host key guest :bits)) (fields (mips-field-widths insn)))
       (or (loop for (target . plan) in writes
+                when (eq (car target) :gpr-delayed)
+                  return (list :unsupported "mips-rec-prove-writes: :gpr-delayed is not handled here")
                 for p = (catch 'unprovable (host-plan-expr plan host))
                 for w = (if (eq (car target) :rf) (mips-file-width (second target) guest) bits)
                 for r = (if (and (consp p) (eq (car p) :unsupported))
@@ -800,7 +802,8 @@
       (lambda (target)
         (cond ((equal target (list :gpr dest)) `(wrap ,bits ,v))
               ((eq (car target) :slot) `(wrap ,(third target) ,v))
-              (t `(wrap 32 (ash (wrap 64 ,v) -32)))))))
+              ((eq (car target) :gpr-then) `(wrap 32 (ash (wrap 64 ,v) -32)))
+              (t (error "mips-rec-value-want: unsupported target ~S" target))))))
 
   (defun mips-rec-view (key insn &optional loaded)
     (let ((f (mips-rec-host key (insn-isa insn) :view))) (and f (funcall f insn loaded))))

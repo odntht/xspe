@@ -371,7 +371,7 @@
     (cond ((eq (car target) :store) :effect)
           ((eq (car target) :call) :call)
           ((eq (car target) :call-arg) :i64)
-          ((member (car target) '(:gpr-then :word :word-then)) :i64)
+          ((member (car target) '(:gpr-then :gpr-delayed :word :word-then)) :i64)
           ((and plan (eq (car plan) :op)) (third plan))
           (isel::*prove-isa* (isel::write-kind target))
           (t :i64)))
@@ -1236,6 +1236,9 @@
            (main (remove-if #'then-write-p rest-writes))
            (single (and (not calls) (= (count :gpr main :key #'caar) 1) (null (remove :gpr main :key #'caar))
                         (member (plan-kind (car (first main)) (cdr (first main))) '(:i64 :v128))))
+           (single-delayed (and (not calls) (= (count :gpr-delayed main :key #'caar) 1)
+                                (null (remove :gpr-delayed main :key #'caar))
+                                (eq (plan-kind (car (first main)) (cdr (first main))) :i64)))
            (order (append (remove :store main :key #'caar) (remove-if-not (lambda (w) (eq (caar w) :store)) main)
                           (remove-if-not #'then-write-p rest-writes)))
            (stores (loop for w in writes sum (plan-count (cdr w) #'space-store-p)))
@@ -1271,9 +1274,10 @@
                    (unless (eq same t)
                      (multiple-value-bind (forms root vs)
                          (gen-plan plan kind
-                                   (if single
-                                       (if (eq kind :v128) `(rec-vec-want ,(second target)) `(rec-gpr-want ,(second target)))
-                                       255)
+                                   (cond (single
+                                          (if (eq kind :v128) `(rec-vec-want ,(second target)) `(rec-gpr-want ,(second target))))
+                                         (single-delayed '(rec-stage-want))
+                                         (t 255))
                                    share
                                    ;; a write left out under a static test: what it computes is not there for the others
                                    (and same (list (list plan :same))))
@@ -1306,6 +1310,7 @@
                                           (t (error "no emitter for the 128-bit target ~S" target)))
                                         (case (car target)
                                           ((:gpr :gpr-then) `((rec-gpr-out ,(second target) ,root)))
+                                          (:gpr-delayed `((unless (= ,(second target) 0) (rec-stage-out ,root))))
                                           ;; a 32-bit word of a guest register wider than the host's (spui386.lisp)
                                           ((:word :word-then) `((rec-word-out ,(second target) ,root)))
                                           (:slot `((rec-state-out (rec-state-off ,(second target)) ,(third target) ,root)))

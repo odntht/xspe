@@ -596,7 +596,7 @@
     (declare (type u32 n) (type u64 at))
     ;; pass 1: the block's extent and its register uses
     (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
-    (setq *rec-temps-max* 0)
+    (setq *rec-temps-max* 0 *rec-stage-uses* 0 *rec-stage-reg* +no-reg+ *rec-stage-spill* 0 *rec-stage-off* 0)
     (rec-vbegin-block)
     (rec-block-begin key)
     (loop
@@ -641,7 +641,7 @@
         (let ((insn (rec-fetch at)))
           (when (and (> i 0) (= *rec-prefix-exit* 1)) (rec-prefix-check at i))
           (rec-begin-insn)
-          (setq *rec-insn-pc* at *rec-insn-index* i *rec-native-before* (logcount mask))
+          (setq *rec-insn-pc* at *rec-insn-index* i *rec-insn-word* insn *rec-native-before* (logcount mask))
           (if (rec-emit-one at i insn)
               (progn (setq *rec-native* (+ *rec-native* 1) mask (logior mask (ash 1 i)))
                      (rec-insn-done insn 0))

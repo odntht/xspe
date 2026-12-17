@@ -417,7 +417,8 @@
   ;; delay the taken bit is separate. A slot with a kind also keeps its target.
   :delay-state (:flag (mips-bd cpu) :taken-only (model-has :bd-taken) :taken (mips-bt cpu)
                 :kind (mips-slotk cpu) :target (mips-slota cpu) :when (model-has :slot-target))
-  :load-delay (:reg (mips-ldr cpu) :value (mips-ldv cpu) :copy (mips-lfv cpu) :when (model-has :load-delay))
+  :load-delay (:reg (mips-ldr cpu) :value (mips-ldv cpu) :copy-reg (mips-lfr cpu) :copy (mips-lfv cpu)
+               :when (model-has :load-delay))
   :addr-width 32 :insn-bytes 4 :rel-base (mips-rel-base)
   ;; what a step leaves for the next instruction (above): a delay slot (bd; bt, the R3000A's taken one), a load in
   ;; flight (ldr), the Allegrex's branch kind in a slot (slotk) and FPU compare hazard (fcch); 0 in a model

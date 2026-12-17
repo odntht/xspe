@@ -73,7 +73,7 @@
   (defun target-width (isa target)
     "the width of the place TARGET (header) names in ISA's state"
     (ecase (car target)
-      ((:gpr :reg :gpr-then) (state-width isa (core::rf-name (gpr-file isa))))
+      ((:gpr :reg :gpr-then :gpr-delayed) (state-width isa (core::rf-name (gpr-file isa))))
       (:rf (state-width isa (second target)))
       (:fpr (state-width isa :fpr))
       (:slot (third target))
@@ -146,7 +146,7 @@
     "the bits of TARGET that a plan must give: a guest register's whole host register (at least 64
      bits: VERIFY-PLANS compares as many), another target its own width"
     (let ((w (target-width isa target)))
-      (if (member (car target) '(:gpr :reg)) (max 64 w) w)))
+      (if (member (car target) '(:gpr :reg :gpr-delayed)) (max 64 w) w)))
 
   (defun prove-write (target guest plan &key host fields slots assume isa image)
     "-> the status of one write: GUEST, what ISA's instruction writes to
@@ -175,7 +175,7 @@
                     ;; without an image, what the guest stores, as VERIFY-PLANS reads it back (a register of
                     ;; 32 bits in a place of 64 may hold what a wider read gave it: the R3000A's MFHI); with
                     ;; one, the image of its value
-                    (g (let ((g0 (if (and image (member (car target) '(:gpr :reg)))
+                    (g (let ((g0 (if (and image (member (car target) '(:gpr :reg :gpr-delayed)))
                                      (funcall image `(wrap ,w ,guest))
                                      guest)))
                          (if isa (join-view-unfold g0 isa) g0))))
@@ -483,7 +483,7 @@
                           (1- (core::rf-count gpr)))))
            (zero (core::rf-zero gpr))
            (fixed-gprs (loop for (target . nil) in plans
-                             for x = (and (member (car target) '(:gpr :reg)) (second target))
+                             for x = (and (member (car target) '(:gpr :reg :gpr-delayed)) (second target))
                              when (integerp x) collect x
                              when (and x (symbolp x) (constantp x) (integerp (symbol-value x)))
                                collect (symbol-value x)))
@@ -531,9 +531,16 @@
            (exc-read (and exc (not (find-if (lambda (w) (and (eq (car (car w)) :slot) (eq (second (car w)) exc-slot)))
                                             plans))
                           (place-function (core::exct-place exc))))
-           (ld (getf control :load-delay))
+           (ld (let ((raw (getf control :load-delay)))
+                 (and raw (let ((core::*isa-context* isa))
+                            (core::static-value (getf raw :when t) nil))
+                      raw)))
            (ld-reg (and ld (place-function (getf ld :reg))))
            (ld-val (and ld (place-function (getf ld :value))))
+           (copy-slot (let ((cr (and ld (getf ld :copy-reg))))
+                        (and (consp cr)
+                             (let ((sf (find (car cr) (state-fields isa) :key #'first)))
+                               (and sf (second sf))))))
            (mem-spec (core::find-mem isa nil))
            (mem-space (and mem-spec (getf mem-spec :space)))
            (mem-slot (and mem-spec (getf mem-spec :slot)))
@@ -591,8 +598,12 @@
                              (mapcar (lambda (r) (if (= (car r) (second src)) (cons (car r) v) r)) regs))
                            regs))
                  (regs (if zero (cons (cons zero 0) regs) (cons (cons 0 (rnd gw)) regs)))
+                 (nz-regs (loop for r in regs unless (eql (car r) zero) collect (car r)))
                  (sl (mapcar (lambda (x)
-                               (let ((v (if (string= (symbol-name (car x)) "NPC") (+ pc bytes) (rnd (cdr x)))))
+                               (let ((v (cond ((string= (symbol-name (car x)) "NPC") (+ pc bytes))
+                                              ((and copy-slot (eq (car x) copy-slot) (oddp s) nz-regs)
+                                               (nth (mod (floor s 2) (length nz-regs)) nz-regs))
+                                              (t (rnd (cdr x))))))
                                  (cons (car x) (if slot-value (funcall slot-value (car x) v) v))))
                              slots))
                  (fl (loop for name in files
@@ -649,12 +660,7 @@
                        (mapcar (lambda (sp) (loop for i below (cdr sp) collect (read-byte-at (+ (car sp) i)))) spans))
                      (restore (bytes)
                        (loop for sp in spans for bs in bytes
-                             do (loop for b in bs for i from 0 do (write-byte-at (+ (car sp) i) b))))
-                     (actual (key)
-                       (let ((name (car key)) (n (cdr key)))
-                         (if (and (string= name (symbol-name gname)) ld-reg (eql (funcall ld-reg cpu) n))
-                             (funcall ld-val cpu)
-                             (funcall (state-access isa (intern name :keyword)) cpu n)))))
+                             do (loop for b in bs for i from 0 do (write-byte-at (+ (car sp) i) b)))))
               (dolist (sp spans)
                 (dotimes (i (cdr sp)) (write-byte-at (+ (car sp) i) (rnd 8))))
               (dolist (r regs) (unless (eql (car r) zero) (funcall (nth-value 1 (state-access isa gname)) cpu (car r) (cdr r))))
@@ -744,7 +750,7 @@
                             ;; raised: under the view with no trap condition (a miss), else with one
                             (raised (unless *sx-state-view* (incf ok)))
                             (t
-                             (let ((want (span-bytes)) (good (not trapped)) (expect nil) (stored nil))
+                             (let ((want (span-bytes)) (good (not trapped)) (expect nil) (delayed nil) (stored nil))
                                (loop for (target . nil) in plans for v in results for fn in plan-fns
                                      do (cond ((member (car target) '(:store :sstore))
                                                ;; the stores one after another, from the memory the instruction
@@ -789,13 +795,15 @@
                                                                          0
                                                                          (ldb (byte (- vw lw) lw) v)))
                                                                expect)))
-                                                     (push (cons (target-key isa target fields fv)
-                                                                 (ldb (byte (if (member (car target) '(:gpr :reg))
-                                                                                (max 64 gw)
-                                                                                (target-width isa target))
-                                                                            0)
-                                                                      v))
-                                                           expect))))))
+                                                     (let ((k (target-key isa target fields fv)))
+                                                       (when (eq (car target) :gpr-delayed) (push k delayed))
+                                                       (push (cons k
+                                                                   (ldb (byte (if (member (car target) '(:gpr :reg :gpr-delayed))
+                                                                                  (max 64 gw)
+                                                                                  (target-width isa target))
+                                                                              0)
+                                                                        v))
+                                                             expect)))))))
                                (when (and stored (not (equal (span-bytes) want))) (setq good nil))
                                (when (and call-info cpu-call)
                                  (dolist (sl-name (core:call-writes-slots call-info))
@@ -821,12 +829,28 @@
                                        (push (cons (car e) 0) state)
                                        (error "~A writes ~A ~D, which the samples do not hold (VERIFY-PLANS's SLOTS, FILES)"
                                               (insn-name insn) (car (car e)) (cdr (car e))))))
-                               ;; every sampled register: a target its plan's value, the rest as it was
+                               ;; every sampled register: a target its plan's value, the rest as it was;
+                               ;; a :gpr-delayed target must land in load-delay without altering GPR[rt] yet,
+                               ;; and any unrequested pending load write fails closed
                                (dolist (x state)
                                  (let* ((e (assoc (car x) expect :test #'equal))
                                         (dm (cdr (assoc (car (car x)) dead
                                                         :test (lambda (a b) (string= a (symbol-name b))))))
-                                        (got (if dm (logand (actual (car x)) (lognot dm)) (actual (car x))))
+                                        (k (car x))
+                                        (gpr-p (string= (car k) (symbol-name gname)))
+                                        (want-delayed (and gpr-p (member k delayed :test #'equal)))
+                                        (has-delayed (and gpr-p ld-reg (eql (funcall ld-reg cpu) (cdr k))))
+                                        (raw (cond (want-delayed
+                                                    (unless has-delayed (setq good nil))
+                                                    (unless (= (funcall (state-access isa gname) cpu (cdr k)) (cdr x))
+                                                      (setq good nil))
+                                                    (funcall ld-val cpu))
+                                                   (has-delayed
+                                                    (setq good nil)
+                                                    (funcall (state-access isa gname) cpu (cdr k)))
+                                                   (t
+                                                    (funcall (state-access isa (intern (car k) :keyword)) cpu (cdr k)))))
+                                        (got (if dm (logand raw (lognot dm)) raw))
                                         (e (if (and e dm) (cons (car e) (logand (cdr e) (lognot dm))) e))
                                         (x (if dm (cons (car x) (logand (cdr x) (lognot dm))) x)))
                                    (unless (if (and (not e)
@@ -850,7 +874,7 @@
   (defun target-eval-index (target fields fv)
     "evaluate TARGET's register index expression under FIELDS/FV (0 when none)"
     (let ((expr (ecase (car target)
-                  ((:gpr :reg :fpr) (second target))
+                  ((:gpr :reg :gpr-delayed :fpr) (second target))
                   (:rf (if (cddr target) (third target) 0))
                   (:slot 0))))
       (if (integerp expr)
@@ -862,7 +886,7 @@
      field values FV of FIELDS"
     (let ((idx (target-eval-index target fields fv)))
       (ecase (car target)
-        ((:gpr :reg) (cons (symbol-name (core::rf-name (gpr-file isa))) idx))
+        ((:gpr :reg :gpr-delayed) (cons (symbol-name (core::rf-name (gpr-file isa))) idx))
         (:fpr (cons "FPR" idx))
         (:rf (cons (symbol-name (second target)) idx))
         (:slot (cons (symbol-name (second target)) 0))))))

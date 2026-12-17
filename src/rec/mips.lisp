@@ -338,7 +338,20 @@
         (destructuring-bind (name n avs vvs) row
           (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
-                   (high (getf (isel:mips-load-info i) :high))
+                   (info (isel:mips-load-info i))
+                   (high (getf info :high))
+                   (dest (getf info :dest))
+                   (vvs (if (getf info :inflight)
+                            (loop for v in vvs
+                                  collect (list (first v) (second v)
+                                                (mapcar (lambda (w)
+                                                          (if (and (consp (car w)) (eq (caar w) :slot)
+                                                                   (string= (symbol-name (second (car w))) "LDV"))
+                                                              (cons (list :gpr-delayed dest) (cdr w))
+                                                              w))
+                                                        (third v))
+                                                (fourth v)))
+                            vvs))
                    (fa (intern (format nil "REC-LOAD-ADDR/~A" (symbol-name name)) :rec))
                    (fv (intern (format nil "REC-LOAD-VALUE/~A" (symbol-name name)) :rec)))
               (push (gen-emitter fa i avs) defs)
@@ -1014,38 +1027,75 @@
 ;; mode (the key is the address), no static state
 (defun rec-insn-bytes (insn) (declare (type u32 insn) (ignore insn)) 4)
 (defun rec-insn-done (insn fallback) (declare (type u32 insn) (type u8 fallback) (ignore insn fallback)) nil)
-(defun rec-block-end-sync (at) (declare (type u64 at) (ignore at)) nil)
-(defun rec-block-counted (n) (declare (type u32 n)) (rec-call-decide) (rec-syscall-end n) n)
+(defun rec-block-end-sync (at) (declare (type u64 at) (ignore at)) (rec-materialize-stage) nil)
+(defun rec-block-counted (n)
+  (declare (type u32 n))
+  (when (and (/= *rec-ld* 0) (= *rec-ld-loc* 1)) (incf *rec-stage-uses*))
+  (rec-call-decide)
+  (rec-syscall-end n)
+  n)
 
 ;;; ---- the load delay ---------------------------------------------------------------------------------
 
-(declaim (type u8 *rec-ld*) (type u64 *rec-load-mask*))
+(declaim (type u8 *rec-ld* *rec-ld-loc*) (type u64 *rec-load-mask*))
 (defparameter *rec-ld* 0
-  "32 + the GPR the instruction just translated put a value in flight to (r0 too), 0 when it put none (REC-INFLIGHT)")
+  "32 + the non-zero GPR the instruction just translated put a value in flight to, 0 when none (REC-INFLIGHT)")
+(defparameter *rec-ld-loc* 0
+  "where *REC-LD* currently lives: 0 none, 1 solver-placed block stage, 2 guest state (ldr/ldv)")
 (defparameter *rec-load-mask* 0
   "the instructions of the block being written that are loads with a native way (bit i: the i-th): a machine
    that charges their time keeps it")
 
+(defun rec-materialize-stage ()
+  "materialize any block-staged delayed load (*REC-LD* /= 0, *REC-LD-LOC* = 1) into cpu->ldv and cpu->ldr
+   before a side-exit or block end"
+  (rec-with-load-delay
+    (when (and (/= *rec-ld* 0) (= *rec-ld-loc* 1))
+      (let ((r (wrap 8 (- *rec-ld* 32))))
+        (declare (type u8 r))
+        (when (/= r 0)
+          (rec-begin-insn)
+          (let ((t0 (if (/= *rec-stage-reg* +no-reg+)
+                        *rec-stage-reg*
+                        (let ((tmp (rec-temp)))
+                          (rec-stage-in tmp)
+                          tmp))))
+            (rec-x86-ctx (rec-form mov.r/m64.r64) t0 (rec-ldv-off))
+            (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) r))))))
+  nil)
+
+(defun rec-pre-fallback ()
+  "materialize staged delayed load before calling the C interpreter step"
+  (rec-materialize-stage)
+  nil)
+
 (defun rec-land (prev insn)
   "INSN, native, ran with a value in flight (PREV: 32 + its GPR, 0 none,
-   *REC-LD*'s): as the step leaves the state after it, lfv holds that value,
-   the value lands in its GPR unless INSN wrote it (or it is r0), and
-   nothing is in flight. A load (REC-EMIT-LOAD) lands the value before its
-   own, and only when it is to another GPR: one to the same replaces it,
-   ldr as it was"
+   *REC-LD*'s): when staged (*REC-LD-LOC* = 1), land into GPR[r] unless INSN
+   writes r without touching ldr/ldv/lfv; when in guest state (*REC-LD-LOC* = 2),
+   sync lfv = ldv, land into GPR[r] unless written, and clear ldr"
   (declare (type u8 prev) (type u32 insn) (ignorable prev insn))
   (rec-with-load-delay
     (when (/= prev 0)
-      (let ((r (wrap 8 (- prev 32))) (load (/= (rec-inflight insn) 0)))
+      (let ((r (wrap 8 (- prev 32))))
         (declare (type u8 r))
-        (rec-begin-insn)
-        (let ((t0 (rec-temp)))
-          (rec-x86-ctx (rec-form mov.r64.r/m64) t0 (rec-ldv-off))
-          (rec-x86-ctx (rec-form mov.r/m64.r64) t0 (rec-lfv-off))
-          (unless (or (= r 0) (= (rec-writes-gpr insn) r))
-            (rec-gpr-out r t0)))
-        (unless (and load (= (rec-writes-gpr insn) r))
-          (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) 0)))))
+        (cond ((= *rec-ld-loc* 1)
+               (unless (or (= r 0) (= (rec-writes-gpr insn) r))
+                 (rec-begin-insn)
+                 (let ((t0 (if (/= *rec-stage-reg* +no-reg+)
+                               *rec-stage-reg*
+                               (let ((tmp (rec-temp)))
+                                 (rec-stage-in tmp)
+                                 tmp))))
+                   (rec-gpr-out r t0))))
+              (t
+               (rec-begin-insn)
+               (let ((t0 (rec-temp)))
+                 (rec-x86-ctx (rec-form mov.r64.r/m64) t0 (rec-ldv-off))
+                 (rec-x86-ctx (rec-form mov.r/m64.r64) t0 (rec-lfv-off))
+                 (unless (or (= r 0) (= (rec-writes-gpr insn) r))
+                   (rec-gpr-out r t0)))
+               (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) 0))))))
   nil)
 
 ;;; The branch at a block's end. A branch or jump whose target is static in
@@ -1132,7 +1182,7 @@
            (defun ,(n "BLOCK-BEGIN") (key)
              (declare (type u64 key) (ignore key))
              ,@(mips-rec-context map mask)
-             (setq *rec-br* 0 *rec-br-slot* 0 *rec-br-reg* 0 *rec-ld* 0 *rec-load-mask* 0)
+             (setq *rec-br* 0 *rec-br-slot* 0 *rec-br-reg* 0 *rec-ld* 0 *rec-ld-loc* 0 *rec-load-mask* 0)
              ,@(when cpu '((rec-stack-begin)))
              ;; the fold (DEFINE-MIPS-FOLD) and the call's record start again (the first pass's)
              ,@(when cpu '((setq *rec-kn* 1 *rec-cnt-state* 0 *rec-cnt-slot-native* 0 *rec-sys-state* 0)))
@@ -1175,6 +1225,16 @@
                                  ;; the block saves
                                  ,@(when access-p `(((,access-p insn) (,count-access insn) t)))
                                  (t (,native insn nil)))))
+               ,@(when delay
+                   `((when (and (/= *rec-ld* 0) (= *rec-ld-loc* 1))
+                       (incf *rec-stage-uses*))
+                     (let* ((ld (rec-inflight insn))
+                            (rt (if (/= ld 0) (wrap 8 (- ld 32)) 0)))
+                       (cond ((= rt 0) (setq *rec-ld* 0 *rec-ld-loc* 0))
+                             ((and native (/= (rec-load-bits insn) 0))
+                              (incf *rec-stage-uses*)
+                              (setq *rec-ld* ld *rec-ld-loc* 1))
+                             (t (setq *rec-ld* ld *rec-ld-loc* 2))))))
                ,@(when cpu '((rec-stack-after insn native nil)))
                native))
 
@@ -1327,7 +1387,14 @@
                        ((,native insn t) ,@(funcall land 'prev) t)
                        (t (rec-emit-fallback at i insn (,step-address insn)) nil)))
                ;; the value this instruction put in flight, natively or not: the next lands it
-               ,(if delay '(setq *rec-ld* (rec-inflight insn)) '(setq *rec-ld* 0))
+               ,@(if delay
+                     `((let* ((ld (rec-inflight insn))
+                              (rt (if (/= ld 0) (wrap 8 (- ld 32)) 0)))
+                         (cond ((= rt 0) (setq *rec-ld* 0 *rec-ld-loc* 0))
+                               ((and native (/= (rec-load-bits insn) 0))
+                                (setq *rec-ld* ld *rec-ld-loc* 1))
+                               (t (setq *rec-ld* ld *rec-ld-loc* 2)))))
+                     '((setq *rec-ld* 0 *rec-ld-loc* 0)))
                ,@(when cpu '((rec-stack-after insn native t)))
                native))
 
@@ -1495,10 +1562,7 @@
        (setq *rec-reserved* 0)
        (rec-reserve k)
        (rec-load-value insn t)
-       (setq *rec-reserved* 0))
-     (let ((rt (rec-inflight insn)))
-       (declare (type u8 rt) (ignorable rt))
-       (rec-with-load-delay (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) (wrap 8 (- rt 32))))))
+       (setq *rec-reserved* 0)))
    nil)
   t)
 
@@ -1945,11 +2009,21 @@
           (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
           (setq done *rec-pos*)
           ;; the interpreter's way; after it the aliases are what the state
-          ;; holds, so the native way's dirty ones stay right
+          ;; holds, so the native way's dirty ones stay right; sync any
+          ;; non-delay-slot scratchpad/device load back into block stage and lfv
           (dotimes (k *rec-nouts*) (rec-patch-rel32 (aref *rec-outs* k)))
           (rec-access-fallback at i insn)
+          (rec-with-load-delay
+            (let ((rt (rec-inflight insn)))
+              (when (and (/= rt 0) (/= (wrap 8 (- rt 32)) 0) (/= *rec-br* 2))
+                (rec-begin-insn)
+                (let ((t0 (rec-temp)))
+                  (rec-x86-ctx (rec-form mov.r64.r/m64) t0 (rec-ldv-off))
+                  (rec-x86-ctx (rec-form mov.r/m64.r64) t0 (rec-lfv-off))
+                  (rec-stage-out t0))
+                (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) 0))))
           (setq *rec-dirty* saved)
-          (rec-patch-rel32 done))))
+          (rec-patch-rel32 done)))
   t)
 
 ;;; ---- an instruction's own interpreter entry ---------------------------------------------------------------

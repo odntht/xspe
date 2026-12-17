@@ -1494,3 +1494,11 @@ xspe_eval_test(isel_carrysh ${XSPE_CORE} ${XSPE_X86} ${isel_carrysh_i386}
 xspe_eval_test(isel_flagfuse ${XSPE_CORE} ${XSPE_X86} ${isel_m65_l} ${isel_c60_6600}
     ${isel_ppc_cell} ${XSPE_A64_EL0} ${XSPE_RV64} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/flagfuse.lisp)
+# R3000A load-delay (:gpr-delayed rt): fold, fail-closed checks, autopair SAT proofs, and 3 edge cases
+add_test(NAME isel_r3000a_load_delay
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_r3000a_load_delay.rsp --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${isel_r3k_flat} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp ${CMAKE_CURRENT_LIST_DIR}/r3000a_load_delay.lisp)
+set_tests_properties(isel_r3000a_load_delay PROPERTIES PASS_REGULAR_EXPRESSION "PASS"
+    PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_r3000a_load_delay OPTS --workers ${XSPE_CTIL_WORKERS})
