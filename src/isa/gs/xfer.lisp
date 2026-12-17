@@ -133,3 +133,21 @@
       (setf (gsm-xfer-acc g) (if (> have 64) (ldb (byte 64 64) acc) 0)
             (gsm-xfer-bits g) (if (> have 64) (- have 64) 0))
       out)))
+
+(defun gs-span-alone-p (bw psm x0 y0 x1 y1)
+  "do pixels X0..X1, Y0..Y1 of a buffer of width BW and format PSM each have bits of their own: within its
+   width, on fewer pages than local memory has"
+  (declare (type (unsigned-byte 32) bw x0 y0 x1 y1) (type (unsigned-byte 8) psm))
+  (let* ((pw (if (or (= psm #x13) (= psm #x14)) 128 64)) (ph (gs-page-h psm))
+         (across (if (= pw 128) (ash bw -1) bw)))
+    (and (> across 0) (< x1 (* pw across)) (< (* across (+ 1 (- (floor y1 ph) (floor y0 ph)))) 512))))
+
+(defun gs-xfer-alone-p (bb pos reg)
+  "does every pixel of the transfer land on bits no other of its pixels lands on: its rectangle within its
+   buffer's width, within the 2048 x 2048 coordinates, on fewer pages than local memory has. Else two of its
+   pixels may share a word's bits, and the reference's later one wins, an order the device's parallel
+   invocations do not keep"
+  (declare (type (unsigned-byte 64) bb pos reg))
+  (let ((dx (gsf pos 32 11)) (dy (gsf pos 48 11)) (w (gsf reg 0 12)) (h (gsf reg 32 12)))
+    (and (<= (+ dx w) 2048) (<= (+ dy h) 2048) (> w 0) (> h 0)
+         (gs-span-alone-p (gsf bb 48 6) (gsf bb 56 6) dx dy (+ dx w -1) (+ dy h -1)))))

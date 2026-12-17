@@ -167,6 +167,39 @@
     ((#x30 #x31 #x32) (gfx-code texture-layout gs-swizzle-z))
     (t (gfx-code texture-layout gs-swizzle))))
 
+(defun gs-psm-of (format layout)
+  "the GS's PSM of a buffer of texel FORMAT and LAYOUT (the inverse of GS-PSM-FORMAT and GS-PSM-LAYOUT)"
+  (declare (type (unsigned-byte 32) format layout))
+  (cond ((= format (texfmt-code a8b8g8r8)) #x00) ((= format (texfmt-code x8b8g8r8)) #x01)
+        ((= format (texfmt-code a1b5g5r5)) (if (= layout (gfx-code texture-layout gs-swizzle-s)) #x0A #x02))
+        ((= format (texfmt-code index8)) #x13) ((= format (texfmt-code index4)) #x14)
+        ((= format (texfmt-code index8h)) #x1B) ((= format (texfmt-code index4hl)) #x24)
+        ((= format (texfmt-code index4hh)) #x2C) ((= format (texfmt-code d32)) #x30)
+        ((= format (texfmt-code x8d24)) #x31)
+        ((= layout (gfx-code texture-layout gs-swizzle-zs)) #x3A) ((= layout (gfx-code texture-layout gs-swizzle-z)) #x32)
+        ;; d16 in the plain layout: a PSM the GS does not name (GS-PSM-FORMAT's and GS-PSM-LAYOUT's other case)
+        (t #x3F)))
+
+(defun gs-written-bits (fpsm fbmsk)
+  "the bits of a word a pixel of FRAME format FPSM may change, FBMSK given (each pixel's of the word)"
+  (declare (type (unsigned-byte 8) fpsm) (type (unsigned-byte 32) fbmsk))
+  (let ((keep (logand (lognot fbmsk) #xFFFFFFFF)))
+    (declare (type (unsigned-byte 32) keep))
+    (case fpsm
+      ((#x01 #x31) (logand keep #xFFFFFF))
+      ((#x02 #x0A)
+       (let ((h (logand (lognot (logior (ldb (byte 5 3) fbmsk) (ash (ldb (byte 5 11) fbmsk) 5)
+                                        (ash (ldb (byte 5 19) fbmsk) 10) (ash (ldb (byte 1 31) fbmsk) 15)))
+                        #xFFFF)))
+         (logior h (ash h 16))))
+      ((#x32 #x3A) (let ((h (logand keep #xFFFF))) (logior h (ash h 16))))
+      (#x13 (let ((b (logand keep #xFF))) (* b #x01010101)))
+      (#x14 (let ((b (logand keep #xF))) (* b #x11111111)))
+      (#x1B (ash (logand keep #xFF) 24))
+      (#x24 (ash (logand keep #xF) 24))
+      (#x2C (ash (logand keep #xF) 28))
+      (t keep))))
+
 ;; TEST.ATST [GSUM]: 0 NEVER 1 ALWAYS 2 LESS 3 LEQUAL 4 EQUAL 5 GEQUAL 6 GREATER 7 NOTEQUAL
 (defun gs-atst-compare (atst)
   (declare (type (unsigned-byte 8) atst))
@@ -183,12 +216,28 @@
     (0 (gfx-code compare-op never)) (1 (gfx-code compare-op always))
     (2 (gfx-code compare-op greater-or-equal)) (t (gfx-code compare-op greater))))
 
+(defun gs-compare-code (op table)
+  "TABLE 0: ATST's number of a compare op (0 never .. 7 not-equal); 1: ZTST's (0 never, 1 always, 2 gequal, 3 greater)"
+  (declare (type (unsigned-byte 32) op) (type (unsigned-byte 8) table))
+  (if (= table 1)
+      (cond ((= op (gfx-code compare-op never)) 0) ((= op (gfx-code compare-op always)) 1)
+            ((= op (gfx-code compare-op greater-or-equal)) 2) (t 3))
+      (cond ((= op (gfx-code compare-op never)) 0) ((= op (gfx-code compare-op always)) 1)
+            ((= op (gfx-code compare-op less)) 2) ((= op (gfx-code compare-op less-or-equal)) 3)
+            ((= op (gfx-code compare-op equal)) 4) ((= op (gfx-code compare-op greater-or-equal)) 5)
+            ((= op (gfx-code compare-op greater)) 6) (t 7))))
+
 ;; CLAMP.WMS/WMT: 0 repeat, 1 clamp, 2 region clamp, 3 region repeat
 (defun gs-wrap-mode (m)
   (declare (type (unsigned-byte 8) m))
   (case m
     (0 (gfx-code address-mode repeat)) (1 (gfx-code address-mode clamp-to-edge))
     (2 (gfx-code address-mode region-clamp)) (t (gfx-code address-mode region-repeat))))
+
+(defun gs-wrap-code (m)
+  (declare (type (unsigned-byte 32) m))
+  (cond ((= m (gfx-code address-mode repeat)) 0) ((= m (gfx-code address-mode clamp-to-edge)) 1)
+        ((= m (gfx-code address-mode region-clamp)) 2) (t 3)))
 
 (defun gs-state (g attr)
   "the primitive of attributes ATTR, its queued vertices and *GD*'s registers as the abstract state; its draw"
@@ -301,6 +350,30 @@
     (1 (max 0 (min c (- size 1))))
     (2 (max lo (min c hi)))
     (t (logior (logand c lo) hi))))
+
+(defun gs-texel-wrap (c size mode lo hi)
+  "GS-WRAP: texel coordinate C wrapped by CLAMP's MODE"
+  (declare (type (signed-byte 32) c) (type (unsigned-byte 32) size mode lo hi))
+  (gs-wrap c size mode lo hi))
+
+(defun gs-clamp-texel (c size mode lo hi)
+  "a texel coordinate range's end C (whole texels) as CLAMP's MODE leaves it: -1 when it may wrap anywhere"
+  (declare (type (signed-byte 32) c) (type (unsigned-byte 32) size mode lo hi))
+  (case mode
+    (1 (max 0 (min c (- size 1))))
+    (2 (max lo (min c hi)))
+    (t (if (and (>= c 0) (< c size)) c -1))))
+
+(defun gs-texel-set (c a mmag size mode lo hi)
+  "the texel coordinates (wrapped) a coordinate A in sixteenths samples, whole texels: C's two entries (the
+   second -1 when nearest)"
+  (declare (type (simple-array (signed-byte 32) (2)) c)
+           (type (signed-byte 32) a) (type (unsigned-byte 32) mmag size mode lo hi))
+  (let ((t0 (if (= mmag 1) (ash (- a 8) -4) (ash a -4))))
+    (declare (type (signed-byte 32) t0))
+    (setf (aref c 0) (gs-texel-wrap t0 size mode lo hi)
+          (aref c 1) (if (= mmag 1) (gs-texel-wrap (+ t0 1) size mode lo hi) -1)))
+  nil)
 
 ;;; ---- the pixel pipeline ------------------------------------------------------------------------
 
@@ -465,6 +538,48 @@
         ((> tc 0.0) 1073741824)
         ((< tc 0.0) -1073741824)
         (t 0)))
+
+(defun gs-texel-floor16 (tc)
+  "GS-TEXEL-FLOOR: TC (sixteenths) rounded down, held at 2^30 either way, 0 when unordered"
+  (declare (type single-float tc))
+  (gs-texel-floor tc))
+
+(defun gs-prim-box (g box top scx0 scy0 scx1 scy1)
+  "the box of the pixels a sprite or a triangle covers, as GS-SPRITE and GS-TRIANGLE bound them within
+   the scissor, into BOX's 4 entries (BX0 BY0 BX1 BY1, ends excluded) -> 1, or 0 when it is empty"
+  (declare (type gfx g) (type (simple-array (signed-byte 32) (4)) box)
+           (type (unsigned-byte 32) top) (type (signed-byte 32) scx0 scy0 scx1 scy1))
+  (let ((n (if (= top (gfx-code topology rectangle-list)) 2 3))
+        (x0 #x7FFFFFFF) (y0 #x7FFFFFFF) (x1 (- #x7FFFFFFF)) (y1 (- #x7FFFFFFF)))
+    (declare (type (signed-byte 32) x0 y0 x1 y1))
+    (dotimes (i n)
+      (setq x0 (min x0 (gfx-ref g immediate i x)) x1 (max x1 (gfx-ref g immediate i x))
+            y0 (min y0 (gfx-ref g immediate i y)) y1 (max y1 (gfx-ref g immediate i y))))
+    (let ((bx0 (max scx0 (ash (+ x0 15) -4)))
+          (by0 (max scy0 (ash (+ y0 15) -4)))
+          (bx1 (if (= n 2) (min (+ 1 scx1) (ash (+ x1 15) -4)) (+ 1 (min scx1 (ash x1 -4)))))
+          (by1 (if (= n 2) (min (+ 1 scy1) (ash (+ y1 15) -4)) (+ 1 (min scy1 (ash y1 -4))))))
+      (declare (type (signed-byte 32) bx0 by0 bx1 by1))
+      (setf (aref box 0) bx0 (aref box 1) by0 (aref box 2) bx1 (aref box 3) by1)
+      (if (and (< bx0 bx1) (< by0 by1)) 1 0))))
+
+(defun gs-band-pages-meet-p (bp bz bt fbp fbw fpsm zbp zpsm zw tme tbp tbw tpsm tu0 tv0 tu1 tv1 px0 r px1 e)
+  "1 when pixel rows R..E (columns PX0..PX1) write a page that they also sample (the texels TU0..TV1) or
+   reach as both FRAME and ZBUF (ZW 1: ZBUF tested), where the reference's order of pixels within the rows
+   would decide; BP, BZ and BT are 512-byte scratch arrays"
+  (declare (type (simple-array (unsigned-byte 8) (512)) bp bz bt)
+           (type (unsigned-byte 32) fbp fbw zbp zw tme tbp tbw tu0 tv0 tu1 tv1)
+           (type (unsigned-byte 8) fpsm zpsm tpsm) (type (signed-byte 32) px0 r px1 e))
+  (let ((meet 0))
+    (dotimes (p 512) (setf (aref bp p) 0 (aref bz p) 0 (aref bt p) 0))
+    (gs-pages-of bp fbp fbw fpsm px0 r px1 e 1)
+    (when (= zw 1) (gs-pages-of bz zbp fbw zpsm px0 r px1 e 1))
+    (when (= tme 1) (gs-pages-of bt tbp tbw tpsm tu0 tv0 tu1 tv1 1))
+    (dotimes (p 512)
+      (when (or (and (= (aref bt p) 1) (or (= (aref bp p) 1) (= (aref bz p) 1)))
+                (and (= (aref bp p) 1) (= (aref bz p) 1)))
+        (setq meet 1)))
+    meet))
 
 (defun gs-texcoord (d s q size)
   "an ST coordinate S / Q as a texel coordinate (in sixteenths, as UV's) of a texture SIZE texels across"
