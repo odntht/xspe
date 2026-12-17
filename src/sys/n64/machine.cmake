@@ -5,8 +5,9 @@
 # README.md). The VR4300 runs in recompiled blocks by default
 # (src/rec/mips.lisp, with mipsx86m.lisp's map on x86-64 and
 # mipsi386m.lisp's on IA-32; --interp or the interp switch interprets
-# it), the RSP in its
-# interpreter; every CPU access goes through the N64's
+# it), the RSP in recompiled blocks on x86-64 (src/rec/n64x86.lisp,
+# src/isel/mipsx86.lisp's "rspx86") and in its interpreter elsewhere;
+# every CPU access goes through the N64's
 # memory map with a physical address (the mips-bus switch,
 # src/isa/mips/bus.lisp); the presenter (src/present) shows the VI's
 # picture (present.lisp, show.lisp).
@@ -18,6 +19,9 @@ set(XSPE_GUESTS mips rdp)
 xspe_machine_models(mips vr4300 rsp REQUIRE vr4300 rsp)
 # the guest whose recompiler runs the VR4300 (cmake/switch.cmake): src/rec/mips<host>.lisp
 set(XSPE_MACHINE_REC mips)
+# the RSP runs in its own recompiled blocks alongside the VR4300 where the host has glue and an auto pair for it
+# (src/rec/n64x86.lisp, src/isel/mipsx86.lisp's "rspx86")
+set(XSPE_MACHINE_REC_MODELS rsp)
 # hle (the default): the boot ROM skipped, the cartridge's IPL3 run from
 # DMEM; lle: also what only the boot ROM and test programs see, and --pif
 # (src/sys/n64/README.md, "HLE and LLE"). The HLE's own area: the graphics

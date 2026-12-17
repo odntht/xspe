@@ -144,6 +144,9 @@ foreach(guest ${XSPE_MACHINE_REC})
 endforeach()
 xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${CMAKE_CURRENT_LIST_DIR}/../src/rec ${XSPE_HOST} "${XSPE_MACHINE_CPU}"
     ${XSPE_MACHINE_REC})
+xspe_rec_model_pairs(XSPE_MACHINE_REC_MODEL_PAIRS ${CMAKE_CURRENT_LIST_DIR}/../src/rec
+    ${CMAKE_CURRENT_LIST_DIR}/../src/isel ${xspe_machine_id} ${XSPE_HOST} "${XSPE_MACHINE_REC}"
+    ${XSPE_MACHINE_REC_MODELS})
 if(XSPE_MACHINE_REC_PAIRS)
     set(xspe_interp_default OFF)
 else()
@@ -1650,7 +1653,7 @@ list(JOIN xspe_modes_lisp " " xspe_modes_lisp)
 # the machine's recompiler pairs onto the CPU host, whether or not the interp switch leaves them out, and the
 # host: a run's first line says which runs its CPU and why (src/run/machine.lisp, CPU-WORDS)
 set(xspe_rec_lisp)
-foreach(p ${XSPE_MACHINE_REC_PAIRS})
+foreach(p ${XSPE_MACHINE_REC_PAIRS} ${XSPE_MACHINE_REC_MODEL_PAIRS})
     list(APPEND xspe_rec_lisp ":${p}")
 endforeach()
 list(JOIN xspe_rec_lisp " " xspe_rec_lisp)

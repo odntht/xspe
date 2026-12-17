@@ -30,6 +30,28 @@ function(xspe_rec_pairs out recdir host cpu)
     set(${out} ${pairs} PARENT_SCOPE)
 endfunction()
 
+# Secondary ISA models of a machine whose recompiler glue runs alongside its CPU (the N64's RSP on x86-64:
+# src/rec/n64x86.lisp, src/isel/mipsx86.lisp's "rspx86"): finds each auto pair declared in a guest's isel file
+# when the machine's host glue exists, and records its guest ISA in XSPE_REC_MODEL_GUEST_<pair>.
+function(xspe_rec_model_pairs out recdir iseldir machine host guests)
+    set(pairs)
+    if(EXISTS ${recdir}/${machine}${host}.lisp)
+        foreach(model ${ARGN})
+            foreach(guest ${guests})
+                if(EXISTS ${iseldir}/${guest}${host}.lisp)
+                    file(STRINGS ${iseldir}/${guest}${host}.lisp _decl
+                         REGEX "^\\(define-auto-pair \"${model}${host}\"")
+                    if(_decl)
+                        list(APPEND pairs ${model}${host})
+                        set(XSPE_REC_MODEL_GUEST_${model}${host} ${guest} PARENT_SCOPE)
+                    endif()
+                endif()
+            endforeach()
+        endforeach()
+    endif()
+    set(${out} ${pairs} PARENT_SCOPE)
+endfunction()
+
 function(xspe_rec_write_if_changed path content)
     set(_existing "")
     if(EXISTS "${path}")

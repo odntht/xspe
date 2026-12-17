@@ -219,6 +219,7 @@ set(XSPE_MACHINE_DEVICE_AREAS)
 set(XSPE_MACHINE_BASE)
 set(XSPE_MACHINE_OS)
 set(XSPE_MACHINE_GPUS)
+set(XSPE_MACHINE_REC_MODELS)
 # a family's models of the build (cmake/models.cmake): a machine's machine.cmake sets its list's default, and
 # every ISA's files.cmake reads it
 include(${PROJECT_SOURCE_DIR}/cmake/models.cmake)

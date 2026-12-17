@@ -1,10 +1,10 @@
-;;;; mipsx86.lisp - the VR4300, the R5900, the R3000A, the Allegrex and the RSP on x86-64: their coverings, proved.
+;;;; mipsx86.lisp - the VR4300, the R5900, the R3000A and the Allegrex on x86-64: their coverings, proved; the RSP's auto pair.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The pairs of five models of src/isa/mips with the x86-64 host (x86.lisp):
+;;;; The pairs of four models of src/isa/mips with the x86-64 host (x86.lisp):
 ;;;; the VR4300 (an N64 build's), the R5900 (a PS2 build's), the R3000A (a PS1
-;;;; build's), the Allegrex (a PSP build's) and the RSP (an N64 build's other
-;;;; MIPS). For each
+;;;; build's) and the Allegrex (a PSP build's); the RSP (an N64 build's other
+;;;; MIPS) is an auto pair (below). For each
 ;;;; instruction with one GPR result, each conditional branch a block holds
 ;;;; and each load it runs from the machine's memory (guest-mips.lisp), the
 ;;;; guest side gives the value it writes, the generic matcher covers it
@@ -65,12 +65,11 @@
 ;;;; (:xlen 32, zero-extended in the state), but it has no load delay, so a
 ;;;; load's value goes to its register as an ALU result does.
 ;;;;
-;;;; The RSP's terms (the N64's other MIPS, model rsp: src/isa/mips/rsp.lisp)
-;;;; are the R3000A's, its registers 32 bits too, but for its loads and
-;;;; stores: they reach DMEM, a window of guest memory whose offset wraps at
-;;;; 4 KiB (guest-mips.lisp, "Windows"): the offset A, 12 bits, which the
-;;;; block tests and reads at, and a store's register (:keep 1), both
-;;;; zero-extended as a result is.
+;;;; The RSP (the N64's other MIPS, model rsp: src/isa/mips/rsp.lisp) is
+;;;; the auto pair "rspx86" (DEFINE-AUTO-PAIR, autopair.lisp): no terms of
+;;;; its own here. Its registers are 32 bits, as the R3000A's; its loads and
+;;;; stores reach DMEM, 4 KiB of guest memory whose offset wraps, each byte
+;;;; at 0400_0000h + ((A + k) AND FFFh) as the description gives it.
 ;;;;
 ;;;; A trap condition (ADD's overflow) is part of a plan, tested before it;
 ;;;; the recompiler leaves such an instruction to the interpreter (no plan
@@ -128,7 +127,7 @@
      register gets: its registers through the view, the value zero-extended"
     (mips-normal `(wrap 64 (wrap 32 ,(sublis (r3000a-x86-view insn) e :test #'equal))) insn 64))
 
-  ;; a model with 32-bit registers (the R3000A, the Allegrex, the RSP) in the terms above
+  ;; a model with 32-bit registers (the R3000A, the Allegrex) in the terms above
   (defun mips-x86-32-value (insn dest e) (list (cons (list :gpr dest) (r3000a-x86-value insn e))))
   (defun mips-x86-32-cond (insn c) (mips-normal `(b2i ,(sublis (r3000a-x86-view insn) c :test #'equal)) insn 64))
   (defun mips-x86-32-address (insn va base)
@@ -153,19 +152,8 @@
     :value #'mips-x86-32-value
     :cond #'mips-x86-32-cond
     :address #'mips-x86-32-address
-    :view #'mips-x86-32-view)
-
-  (export '(rspx86-plans rspx86-refusals))
-
-  (define-mips-rec-host :x86 :rsp
-    :title (lambda () "x86-64")
-    :note "a register in a host register's low half"
-    :bits 64
-    :value #'mips-x86-32-value
-    :cond #'mips-x86-32-cond
-    :address #'mips-x86-32-address
-    :stored (lambda (insn x) (list (cons '(:keep 1) (r3000a-x86-value insn x))))
     :view #'mips-x86-32-view))
 
-;; Auto plans for every RSP instruction (scalar + VU) onto x86-64, verified and proved per op
+;; the RSP's plans with no list (autopair.lisp): every instruction searched, sampled and proved, its loads
+;; and stores of DMEM as the description gives them (above)
 (define-auto-pair "rspx86" :guest isa.mips::rsp :host :x86 :var *rspx86-auto*)
