@@ -612,6 +612,30 @@
            (list 'ash (strip-mod (second x) w) (third x)))
           (t x)))
 
+  (defun ash-of-wide-p (x n)
+    "is X (ash (wrap m y) k) or (ash (sext m y) k), m >= N, k a count no value of which is negative (a number,
+     or a value UWIDTH bounds: a field, a masked register)? Its low N bits are (ash y k)'s"
+    (and (consp x) (eq (car x) 'ash) (= (length x) 3)
+         (consp (second x)) (member (car (second x)) '(wrap sext)) (= (length (second x)) 3)
+         (integerp (second (second x))) (>= (second (second x)) n)
+         (let ((k (third x)))
+           (cond ((integerp k) (>= k 0))
+                 ;; a field: unsigned
+                 ((and (symbolp k) (assoc k *field-widths*)) t)
+                 (t (and (uwidth k) t))))))
+
+  (defun ash-wide-fold (x)
+    "X with each (wrap n (ash (wrap m y) k)) or (sext n ...) of ASH-OF-WIDE-P (m >= n, k never negative) as
+     (wrap n (ash y k)): the low n bits of a left shift read only the low n bits of what it shifts. Not a
+     SIMP rule: a host with no narrow shift reads the operand's width from the inner wrap (the CDC 6600's,
+     the 6502's ASL), so the cover takes this spelling beside X and keeps the cheaper plan (COVER-STRATEGY)"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((and (member (car x) '(wrap sext)) (= (length x) 3) (integerp (second x))
+                (ash-of-wide-p (third x) (second x)))
+           (list (car x) (second x) (list 'ash (ash-wide-fold (third (second (third x)))) (third (third x)))))
+          (t (cons (car x) (mapcar #'ash-wide-fold (cdr x))))))
+
   (defvar *uwidth-leaf* nil
     "a function (x) -> n when the leaf X is known to lie in [0, 2^n) (a
      64-bit guest register (:reg r), say), or nil")
