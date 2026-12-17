@@ -22,6 +22,7 @@
             lbv lsv llv ldv lqv lrv lpv luv lhv lfv ltv
             sbv ssv slv sdv sqv srv spv suv shv sfv swv stv)))
 
-(print-auto-pair "rsp -> x86-64" 'isa.mips::rsp (rspx86-plans) (rspx86-refusals))
-(print-rsp-x86 8 *rsp-vu-names*)
-(print-rsp-x86-proofs *rsp-vu-names*)
+(let ((vu-plans (remove-if-not (lambda (p) (member (first p) *rsp-vu-names*)) (rspx86-plans))))
+  (print-auto-pair "rsp -> x86-64" 'isa.mips::rsp (rspx86-plans) (rspx86-refusals))
+  (print-guest-tilings 'isa.mips::rsp (isel-host :x86) vu-plans :samples 8)
+  (print-guest-proofs "rsp -> x86-64" 'isa.mips::rsp (isel-host :x86) vu-plans))
