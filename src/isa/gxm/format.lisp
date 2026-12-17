@@ -286,3 +286,17 @@
          (case code ,@(loop for f in fs when (tf-codec f) collect `(,(tf-code f) ,(first (tf-block f))))
            (otherwise 1))))))
 (define-gxm-format-sizes)
+
+(defun gxm-palette-entries (cls)
+  "the palette entries of texture class CLS (16 for P4, 256 for P8, 0 otherwise)"
+  (declare (type u32 cls))
+  (cond ((= cls +gxm-class-palette4+) 16)
+        ((= cls +gxm-class-palette8+) 256)
+        (t 0)))
+
+(defun gxm-texture-upload-unit (code cls)
+  "the upload element bytes and block side of texture format CODE and class CLS -> (values bytes block)"
+  (declare (type u32 code cls))
+  (if (/= (gxm-palette-entries cls) 0)
+      (values 1 1)
+      (values (gxm-format-bytes code) (gxm-format-block-side code))))

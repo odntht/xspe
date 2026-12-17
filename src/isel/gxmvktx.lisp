@@ -230,8 +230,6 @@
 
 ;;; ---- uploads ------------------------------------------------------------------------------------------------
 
-(defun vita-log2 (v) (declare (type u32 v)) (let ((k 0)) (declare (type u32 k)) (loop while (< (ash 1 k) v) do (setq k (+ k 1))) k))
-
 (defun vita-convert (code src dst n)
   "N elements of texture format CODE from guest SRC (packed) to upload DST by its plan"
   (declare (type u32 code src dst n))
@@ -259,46 +257,52 @@
       (setf (vtc-dispatches *vita-tc*) (+ (vtc-dispatches *vita-tc*) 1))
       1)))
 
+(defun vita-block-room-p (p block-at end)
+  (declare (type present p) (type u32 block-at end))
+  (and (<= (+ block-at (* 4 end)) (pr-upload-size p)) (<= (* 4 end) (* 16 1024 1024))
+       (<= block-at (- (pr-upload-size p) (* 16 1024 1024)))))
+
+(defun vita-dispatch-block (p at count src dst dw dh pcols prows mode eshift pal kind pitch end image level layer w h)
+  "write the detile compute header at AT, advance upload by END words, dispatch COUNT items, and copy into IMAGE -> 0 or 2"
+  (declare (type present p) (type u32 at count src dst dw dh pcols prows mode eshift pal kind pitch end image level layer w h))
+  (dotimes (i 14)
+    (host-vkp-put32 (+ at (* 4 i))
+                    (case i (0 count) (1 src) (2 dst) (3 dw) (4 dh)
+                          (5 (min (gxm-log2 pcols) (gxm-log2 prows))) (6 (floor (+ dw 31) 32)) (7 mode)
+                          (8 eshift) (9 pal) (10 kind) (11 pitch) (12 (- end 1)) (otherwise 0))))
+  (setf (pr-upload p) (+ at (* 4 end)))
+  (when (= (vita-dispatch p at count) 0) (return-from vita-dispatch-block 2))
+  (host-vkp-texture-copy image level layer w h 1 (+ at (* 4 dst)))
+  0)
+
 (defun vita-upload-level (p g u image level layer base)
   "level LEVEL (face LAYER) of unit U's texture, its guest data at BASE, into IMAGE -> 0, 1 when the
    upload buffer is full, 2 when it cannot be made"
   (declare (type present p) (type gfx g) (type u8 u) (type u32 image level layer base))
   (let* ((code (gfx-ref g texture u format)) (cls (gfx-ref g texture u tile-mode))
-         (block (gxm-format-block-side code))
+         (entries (gxm-palette-entries cls)) (block (gxm-format-block-side code))
          (hbytes (vk-format-host-bytes code :texture))
          (w (max 1 (ash (gfx-ref g texture u width) (- level)))) (h (max 1 (ash (gfx-ref g texture u height) (- level))))
          (cols (floor (+ w block -1) block)) (rows (floor (+ h block -1) block))
-         (layout (gfx-ref g texture u layout))
-         (mode (cond ((= layout (gfx-code texture-layout morton-yx)) 0)
-                     ((= layout (gfx-code texture-layout tile32)) 1) (t 2)))
-         (pcols (if (= mode 0) (gxm-pow2 cols) (if (= mode 1) (* 32 (floor (+ cols 31) 32)) cols)))
-         (prows (if (= mode 0) (gxm-pow2 rows) (if (= mode 1) (* 32 (floor (+ rows 31) 32)) rows)))
+         (mode (gxm-layout-mode (gfx-ref g texture u layout)))
+         (pcols (gxm-padded-extent mode cols)) (prows (gxm-padded-extent mode rows))
          (pitch (gfx-ref g texture u pitch))
          (block-at (logand (+ (pr-upload p) 255) (lognot 255)))
          (out-bytes (* cols rows hbytes)))
-    (declare (type u32 code cls block hbytes w h cols rows layout mode pcols prows pitch block-at out-bytes))
+    (declare (type u32 code cls entries block hbytes w h cols rows mode pcols prows pitch block-at out-bytes))
     (cond
       ;; palettes: the indices as they lie, the entries; the GPU looks them up in the level's layout
-      ((or (= cls +gxm-class-palette8+) (= cls +gxm-class-palette4+))
-       (let* ((p4 (= cls +gxm-class-palette4+)) (entries (if p4 16 256))
+      ((/= entries 0)
+       (let* ((p4 (= entries 16))
               (src-bytes (if (= mode 2) (* pitch h) (if p4 (floor (+ (* pcols prows) 1) 2) (* pcols prows))))
-              (src 16) (pal 0) (dst 0) (end 0))
-         (declare (type u32 entries src-bytes src pal dst end))
-         (setq pal (+ src (* 4 (floor (+ src-bytes 15) 16))) dst (+ pal entries) end (+ dst (* w h)))
-         (when (or (> (+ block-at (* 4 end)) (pr-upload-size p)) (> (* 4 end) (* 16 1024 1024))
-                   (> block-at (- (pr-upload-size p) (* 16 1024 1024))))
-           (return-from vita-upload-level 1))
+              (src 16) (pal (+ src (* 4 (floor (+ src-bytes 15) 16)))) (dst (+ pal entries)) (end (+ dst (* w h))))
+         (declare (type u32 src-bytes src pal dst end))
+         (unless (vita-block-room-p p block-at end) (return-from vita-upload-level 1))
          (host-vkp-put-guest (+ block-at (* 4 src)) base src-bytes 0)
          (host-vkp-put-guest (+ block-at (* 4 pal)) (gfx-ref g texture u clut-address) (* 4 entries) 0)
-         (dotimes (i 14)
-           (host-vkp-put32 (+ block-at (* 4 i))
-                           (case i (0 (* w h)) (1 src) (2 dst) (3 w) (4 h)
-                                 (5 (min (vita-log2 pcols) (vita-log2 prows))) (6 (floor (+ w 31) 32)) (7 mode)
-                                 (8 0) (9 pal) (10 (if p4 2 1)) (11 (if (= mode 2) (if p4 (* 2 pitch) pitch) w))
-                                 (12 (- end 1)) (otherwise 0))))
-         (setf (pr-upload p) (+ block-at (* 4 end)))
-         (when (= (vita-dispatch p block-at (* w h)) 0) (return-from vita-upload-level 2))
-         (host-vkp-texture-copy image level layer w h 1 (+ block-at (* 4 dst)))))
+         (return-from vita-upload-level
+           (vita-dispatch-block p block-at (* w h) src dst w h pcols prows mode 0 pal
+                                (if p4 2 1) (if (= mode 2) (if p4 (* 2 pitch) pitch) w) end image level layer w h))))
       ((/= cls +gxm-class-plain+)
        (setf (vtc-yuv *vita-tc*) (+ (vtc-yuv *vita-tc*) 1))
        (return-from vita-upload-level 2))
@@ -313,51 +317,39 @@
        (host-vkp-texture-copy image level layer w h 1 block-at))
       ;; swizzled or tiled: the elements converted in their order, then laid out by the GPU
       (t
-       (when (/= (ash 1 (vita-log2 hbytes)) hbytes) (return-from vita-upload-level 2))
+       (when (/= (ash 1 (gxm-log2 hbytes)) hbytes) (return-from vita-upload-level 2))
        (let* ((src 16) (src-words (floor (+ (* pcols prows hbytes) 15) 16)) (dst (+ src (* 4 src-words)))
               (out-words (floor (+ out-bytes 3) 4)) (end (+ dst (* 4 (floor (+ out-words 3) 4)))))
          (declare (type u32 src src-words dst out-words end))
-         (when (or (> (+ block-at (* 4 end)) (pr-upload-size p)) (> (* 4 end) (* 16 1024 1024))
-                   (> block-at (- (pr-upload-size p) (* 16 1024 1024))))
-           (return-from vita-upload-level 1))
+         (unless (vita-block-room-p p block-at end) (return-from vita-upload-level 1))
          (vita-convert code base (+ block-at (* 4 src)) (* pcols prows))
-         (dotimes (i 14)
-           (host-vkp-put32 (+ block-at (* 4 i))
-                           (case i (0 out-words) (1 src) (2 dst) (3 cols) (4 rows)
-                                 (5 (min (vita-log2 pcols) (vita-log2 prows))) (6 (floor (+ cols 31) 32)) (7 mode)
-                                 (8 (vita-log2 hbytes)) (9 0) (10 0) (11 cols) (12 (- end 1)) (otherwise 0))))
-         (setf (pr-upload p) (+ block-at (* 4 end)))
-         (when (= (vita-dispatch p block-at out-words) 0) (return-from vita-upload-level 2))
-         (host-vkp-texture-copy image level layer w h 1 (+ block-at (* 4 dst))))))
+         (return-from vita-upload-level
+           (vita-dispatch-block p block-at out-words src dst cols rows pcols prows mode (gxm-log2 hbytes) 0 0 cols end
+                                image level layer w h)))))
     0))
 
 (defun vita-upload (p g u image)
   "every level (and face) of unit U's texture into IMAGE -> 0, 1 when the upload buffer is full, 2 when it
    cannot be made"
   (declare (type present p) (type gfx g) (type u8 u) (type u32 image))
-  (let* ((code (gfx-ref g texture u format)) (cube (= (gfx-ref g texture u kind) (gfx-code texture-kind cube)))
-         (layout (gfx-ref g texture u layout))
-         (type (cond ((= layout (gfx-code texture-layout tile32)) 4)
-                     ((= layout (gfx-code texture-layout linear)) (if (= (gfx-ref g texture u levels) 1) 6 3))
-                     (cube 2)
-                     (t 0)))
-         (bytes (gxm-format-bytes code)) (block (gxm-format-block-side code))
-         (w (gfx-ref g texture u width)) (h (gfx-ref g texture u height)) (levels (gfx-ref g texture u levels))
-         (face (if cube (gxm-cube-face-bytes (if (= levels 1) 15 0) w h bytes block) 0))
-         (r 0))
-    (declare (type u32 code layout type bytes block w h levels face r))
-    (when (or (= (gfx-ref g texture u tile-mode) +gxm-class-palette8+) (= (gfx-ref g texture u tile-mode) +gxm-class-palette4+))
-      (setq bytes 1 block 1))
-    (dotimes (f (if cube 6 1))
-      (dotimes (l levels)
-        (when (= r 0)
-          (setq r (vita-upload-level p g u image l f
-                                     (wrap 32 (+ (gfx-ref g texture u address) (* f face)
-                                                 (gxm-level-offset type (if (= levels 1) 1 0) w h bytes block l))))))))
-    (when (= r 0)
-      (host-vkp-image-use image 1)
-      (setf (vtc-uploads *vita-tc*) (+ (vtc-uploads *vita-tc*) 1)))
-    r))
+  (multiple-value-bind (bytes block) (gxm-texture-upload-unit (gfx-ref g texture u format) (gfx-ref g texture u tile-mode))
+    (declare (type u32 bytes block))
+    (let* ((cube (= (gfx-ref g texture u kind) (gfx-code texture-kind cube)))
+           (w (gfx-ref g texture u width)) (h (gfx-ref g texture u height)) (levels (gfx-ref g texture u levels))
+           (type (gxm-texture-layout-type (gfx-ref g texture u layout) levels cube))
+           (face (if cube (gxm-cube-face-bytes (if (= levels 1) 15 0) w h bytes block) 0))
+           (r 0))
+      (declare (type u32 w h levels type face r))
+      (dotimes (f (if cube 6 1))
+        (dotimes (l levels)
+          (when (= r 0)
+            (setq r (vita-upload-level p g u image l f
+                                       (wrap 32 (+ (gfx-ref g texture u address) (* f face)
+                                                   (gxm-level-offset type (if (= levels 1) 1 0) w h bytes block l))))))))
+      (when (= r 0)
+        (host-vkp-image-use image 1)
+        (setf (vtc-uploads *vita-tc*) (+ (vtc-uploads *vita-tc*) 1)))
+      r)))
 
 ;;; ---- the cache --------------------------------------------------------------------------------------------
 
@@ -521,14 +513,6 @@
         (host-vkp-image-use image 1)
         (setf (vtc-dummy c) image)))
     (vita-view p (vtc-dummy c) format (vk-value VK_IMAGE_VIEW_TYPE_2D) #x06050403 (vk-value VK_IMAGE_ASPECT_COLOR_BIT) 1 1)))
-
-(defun vita-target-at (p address)
-  "the colour target at guest ADDRESS -> its slot + 1, 0 for none"
-  (declare (type present p) (type u64 address))
-  (dotimes (i (pr-target-count p) 0)
-    (when (and (= (aref (pr-target-address p) i) address)
-               (not (vk-depth-format-p (present-surface-vk-format (aref (pr-target-format p) i)))))
-      (return (+ i 1)))))
 
 (defun vita-prepare-unit (p g u)
   "unit U's view, sampler and layout for this draw (uploads end the rendering)"

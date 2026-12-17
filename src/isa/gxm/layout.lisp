@@ -156,3 +156,43 @@
                                    (and (>= width 16) (>= height 16) (or (= bpp 16) (= bpp 32)))
                                    (and (>= width 8) (>= height 8) (= bpp 64))))
                           2048 4))))
+
+(defun gxm-color-surface-layout (type w h bytes)
+  "the colour surface's layout as stored: 0 linear rows, 1 tiled, 2 swizzled"
+  (declare (type u32 type w h bytes))
+  (cond ((/= bytes 4) 0)
+        ((= type #x04000000) 1)
+        ((and (= type #x08000000) (= (logand w (- w 1)) 0) (= (logand h (- h 1)) 0)) 2)
+        (t 0)))
+
+(defun gxm-surface-pixel-address (layout address stride x y w h bytes)
+  "the guest address of pixel (X, Y) of a linear (LAYOUT 0, row stride STRIDE, BYTES per pixel),
+   tiled (1) or swizzled (2) surface"
+  (declare (type u32 layout address stride x y w h bytes))
+  (wrap 32 (+ address (case layout
+                        (1 (* bytes (gxm-tiled-index x y w)))
+                        (2 (* bytes (gxm-swizzle-index x y w h)))
+                        (otherwise (+ (* y stride) (* x bytes)))))))
+
+(defun gxm-layout-mode (layout)
+  "the layout mode for canonical texture-layout LAYOUT: 0 swizzled, 1 tiled, 2 linear"
+  (declare (type u32 layout))
+  (cond ((= layout (gfx-code texture-layout morton-yx)) 0)
+        ((= layout (gfx-code texture-layout tile32)) 1)
+        (t 2)))
+
+(defun gxm-padded-extent (mode n)
+  "element count N padded for layout MODE (0 swizzled pow2, 1 tiled 32, 2 linear)"
+  (declare (type u32 mode n))
+  (case mode
+    (0 (gxm-pow2 n))
+    (1 (gxm-round-up n 32))
+    (otherwise n)))
+
+(defun gxm-texture-layout-type (layout levels cube)
+  "SceGxmTextureType >> 29 for canonical texture-layout LAYOUT, level count LEVELS, and CUBE (non-nil / non-zero)"
+  (declare (type u32 layout levels))
+  (cond ((= layout (gfx-code texture-layout tile32)) 4)
+        ((= layout (gfx-code texture-layout linear)) (if (= levels 1) 6 3))
+        ((and cube (not (eql cube 0))) 2)
+        (t 0)))

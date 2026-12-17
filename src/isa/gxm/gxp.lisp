@@ -110,6 +110,21 @@
           (setq end (max end (+ (gxp-param-resource q) (gxp-param-words q)))))))
     end))
 
+(defun gxm-gxp-container-words (gxp c)
+  "the 32-bit words of uniform buffer C (0..14) the GXP needs: its container table's size (offsets
+   144/148) or its uniforms' reach, whichever is more"
+  (declare (type u32 gxp c))
+  (let ((table (wrap 32 (+ gxp 148 (gxp-word gxp 148))))
+        (size 0))
+    (declare (type u32 table size))
+    (dotimes (i (min (gxp-word gxp 144) 64))
+      (let ((entry (wrap 32 (+ table (* 8 i)))))
+        (declare (type u32 entry))
+        (when (= (mem-read 16 entry :le) c)
+          (setq size (mem-read 16 (wrap 32 (+ entry 6)) :le))
+          (return))))
+    (max (gxp-container-words gxp c) size)))
+
 (defun gxp-attribute-location (gxp register)
   "the vertex input location of the attribute whose resource index is REGISTER: its rank among the
    program's attribute parameters, #xFFFFFFFF when it has none there"
