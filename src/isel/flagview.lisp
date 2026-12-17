@@ -73,6 +73,16 @@
 
   (defvar *guest-gpr-held-widths* (make-hash-table :test 'eq) "an ISA -> GUEST-GPR-HELD-WIDTH's result")
 
+  (defun uwidth-by-arms (x)
+    "UWIDTH of X, each arm of a choice in it read under what the choice's test says there (TEST-RANGES,
+     *RANGE-FACTS*), as RANGE-ASSUME reads them: the larger of the arms', nil where an arm has none (a
+     quotient of the else arm of its divisor's zero test, the Allegrex's DIVU)"
+    (if (and (consp x) (eq (car x) 'if) (= (length x) 4))
+        (let ((a (let ((*range-facts* (append (test-ranges (second x) t) *range-facts*))) (uwidth-by-arms (third x))))
+              (b (let ((*range-facts* (append (test-ranges (second x) nil) *range-facts*))) (uwidth-by-arms (fourth x)))))
+          (and a b (max a b)))
+        (uwidth x)))
+
   (defun guest-narrow-registers (isa)
     "((file . width) ...): ISA's GPR file and its registers of a file of one (DEFREGS) whose :width, WIDTH, is
      below their :storage (the R3000A's GPRs, HI and LO: 32 bits in places of 64)"
@@ -126,7 +136,7 @@
                                             (limit (cond ((and (consp place) (eq (car place) :reg)) w)
                                                          (rf (cdr (funcall single rf))))))
                                        (when limit
-                                         (let ((u (and (not (eq (cdr x) :unknown)) (uwidth (simp (cdr x))))))
+                                         (let ((u (and (not (eq (cdr x) :unknown)) (uwidth-by-arms (simp (cdr x))))))
                                            (unless (and u (<= u limit))
                                              (return-from scan nil))))))))))))))))))
 
