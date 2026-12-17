@@ -123,3 +123,37 @@
                    (ash (ldb (byte 8 12) ra) 24))))
         ((= k 20) (ldb (byte 16 0) (bp g #xF3)))
         (t 0)))
+
+(defun gx-efb-targets (gfx color-addr depth-addr)
+  "the EFB as GFX's colour target 0 (at COLOR-ADDR) and depth target (at DEPTH-ADDR)"
+  (declare (type gfx gfx) (type u64 color-addr depth-addr))
+  (setf (gs pass width) +efb-width+ (gs pass height) +efb-height+
+        (gs color-target count) 1 (gs attachment 0 address) color-addr
+        (gs color-target 0 format) (texfmt-code gx-efb-rgba8)
+        (gs depth-attachment address) depth-addr (gs depth-target format) (texfmt-code gx-efb-z24))
+  nil)
+
+(defun gx-efb-clear-z (g)
+  "BP 51h's clear depth normalised to [0, 1]"
+  (declare (type flipper g))
+  (/ (float (bpf g #x51 0 24) 1.0) 16777215.0))
+
+(defun gx-derive-clear-color (g x0 y0 w h)
+  "G's colour/alpha clear of (X0, Y0, W, H) from BP 41h, 4Fh, 50h into its abstract state -> 1 if enabled, else 0"
+  (declare (type flipper g) (type u32 x0 y0 w h))
+  (let* ((cm (bp g #x41))
+         (mask (logior (if (logbitp 3 cm) 7 0) (if (logbitp 4 cm) 8 0))))
+    (declare (type u32 cm mask))
+    (when (= mask 0) (return-from gx-derive-clear-color 0))
+    (let ((r (/ (float (bpf g #x4F 0 8) 1.0) 255.0)) (al (/ (float (bpf g #x4F 8 8) 1.0) 255.0))
+          (b (/ (float (bpf g #x50 0 8) 1.0) 255.0)) (gr (/ (float (bpf g #x50 8 8) 1.0) 255.0)))
+      (declare (type single-float r al b gr))
+      (gfx-clear-masked (fl-gfx g) 1 0 mask r gr b al 0.0 0 x0 y0 w h))
+    1))
+
+(defun gx-derive-clear-depth (g x0 y0 w h)
+  "G's depth clear of (X0, Y0, W, H) from BP 40h, 51h into its abstract state -> 1 if enabled, else 0"
+  (declare (type flipper g) (type u32 x0 y0 w h))
+  (unless (logbitp 4 (bp g #x40)) (return-from gx-derive-clear-depth 0))
+  (gfx-clear (fl-gfx g) 2 0 0.0 0.0 0.0 0.0 (gx-efb-clear-z g) 0 x0 y0 w h)
+  1)

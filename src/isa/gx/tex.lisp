@@ -46,6 +46,85 @@
 
 (in-package :isa.gx)
 
+;;; ---- texture formats (0..14) as core texel formats and derived tile geometry -------------------
+
+(deftexfmt gx-i4 (:code #x18000 :usage (:texture) :codec "GX_I4" :block (8 8 32) :channels (i i i i)
+                  :props (:tile (8 8 32))))
+(deftexfmt gx-i8 (:code #x18001 :usage (:texture) :channels (i i i i) :props (:tile (8 4 32)))
+  (8 (i 8 unorm)))
+(deftexfmt gx-ia4 (:code #x18002 :usage (:texture) :channels (i i i a) :props (:tile (8 4 32)))
+  (8 (a 4 unorm) (i 4 unorm)))
+(deftexfmt gx-ia8 (:code #x18003 :usage (:texture) :channels (i i i a) :props (:tile (4 4 32)))
+  (16 (a 8 unorm) (i 8 unorm)))
+(deftexfmt gx-rgb565 (:code #x18004 :usage (:texture) :props (:tile (4 4 32)))
+  (16 (r 5 unorm) (g 6 unorm) (b 5 unorm)))
+(deftexfmt gx-rgb5a3 (:code #x18005 :usage (:texture) :codec "GX_RGB5A3" :block (4 4 32)
+                      :props (:tile (4 4 32))))
+(deftexfmt gx-rgba8 (:code #x18006 :usage (:texture) :props (:tile (4 4 64)))
+  (32 (a 8 unorm) (r 8 unorm) (g 8 unorm) (b 8 unorm)))
+(deftexfmt gx-ci4 (:code #x18008 :usage (:texture) :codec "GX_CI4" :block (8 8 32) :channels (i 0 0 1)
+                   :props (:tile (8 8 32))))
+(deftexfmt gx-ci8 (:code #x18009 :usage (:texture) :channels (i 0 0 1) :props (:tile (8 4 32)))
+  (8 (i 8 uint)))
+(deftexfmt gx-ci14x2 (:code #x1800A :usage (:texture) :channels (i 0 0 1) :props (:tile (4 4 32)))
+  (16 (x 2 uint) (i 14 uint)))
+(deftexfmt gx-cmpr (:code #x1800E :usage (:texture) :codec "GX_CMPR" :block (8 8 32)
+                    :props (:tile (8 8 32))))
+
+(defmacro define-gx-tex-formats ()
+  "derive GX-TEX-TILE-W, GX-TEX-TILE-H and GX-TEX-TILE-BYTES from the DEFTEXFMTs registered here"
+  (let ((fs (loop for f in (reverse *texfmts*)
+                  when (and (not (tf-host f)) (<= #x18000 (tf-code f) #x1800E) (getf (tf-props f) :tile))
+                    collect (cons (- (tf-code f) #x18000) (getf (tf-props f) :tile)))))
+    `(progn
+       (defun gx-tex-tile-w (fmt)
+         "tile width in texels of GX texture format FMT"
+         (declare (type (unsigned-byte 4) fmt))
+         (case fmt ,@(loop for (id tw) in fs collect `(,id ,tw)) (otherwise 4)))
+       (defun gx-tex-tile-h (fmt)
+         "tile height in texels of GX texture format FMT"
+         (declare (type (unsigned-byte 4) fmt))
+         (case fmt ,@(loop for (id tw th) in fs collect `(,id ,th)) (otherwise 4)))
+       (defun gx-tex-tile-bytes (fmt)
+         "bytes per tile of GX texture format FMT"
+         (declare (type (unsigned-byte 4) fmt))
+         (case fmt ,@(loop for (id tw th bytes) in fs collect `(,id ,bytes)) (otherwise 32))))))
+(define-gx-tex-formats)
+
+(defun gx-texture-units (fmt w)
+  "a texture of GX format FMT, W texels wide: its rows of tiles in 32-byte units"
+  (declare (type (unsigned-byte 4) fmt) (type u32 w))
+  (let ((tw (gx-tex-tile-w fmt)) (tb (gx-tex-tile-bytes fmt)))
+    (declare (type u32 tw tb))
+    (* (ash tb -5) (floor (+ w tw -1) tw))))
+
+(defun gx-texture-bytes (fmt w h)
+  "the bytes of a texture of GX format FMT, W x H, in whole tiles"
+  (declare (type (unsigned-byte 4) fmt) (type u32 w h))
+  (let ((tw (gx-tex-tile-w fmt)) (th (gx-tex-tile-h fmt)) (tb (gx-tex-tile-bytes fmt)))
+    (declare (type u32 tw th tb))
+    (* tb (floor (+ w tw -1) tw) (floor (+ h th -1) th))))
+
+(defun gx-wrap-mode (w)
+  "GX's wrap (0 clamp, 1 repeat, 2 mirror) as the abstract state's address mode"
+  (declare (type (unsigned-byte 2) w))
+  (case w (1 (gfx-code address-mode repeat)) (2 (gfx-code address-mode mirrored-repeat))
+    (t (gfx-code address-mode clamp-to-edge))))
+
+(defun gx-derive-sampler (g map)
+  "texture map MAP's SETMODE0 into G's abstract state sampler 0 (the base level)"
+  (declare (type flipper g) (type (unsigned-byte 3) map))
+  (let ((mode0 (bp g (+ #x80 (if (>= map 4) #x20 0) (logand map 3)))) (gfx (fl-gfx g)))
+    (declare (type u32 mode0) (type gfx gfx))
+    (setf (gs sampler 0 address-u) (gx-wrap-mode (ldb (byte 2 0) mode0))
+          (gs sampler 0 address-v) (gx-wrap-mode (ldb (byte 2 2) mode0))
+          (gs sampler 0 address-w) (gfx-code address-mode clamp-to-edge)
+          (gs sampler 0 mag-filter) (if (logbitp 4 mode0) (gfx-code filter linear) (gfx-code filter nearest))
+          (gs sampler 0 min-filter) (if (logbitp 4 mode0) (gfx-code filter linear) (gfx-code filter nearest))
+          (gs sampler 0 mipmap-mode) (gfx-code mipmap-mode none)
+          (gs sampler 0 max-lod) 0.0))
+  nil)
+
 (defun rgba (r g b a)
   (declare (type u8 r g b a))
   (logior (ash r 24) (ash g 16) (ash b 8) a))

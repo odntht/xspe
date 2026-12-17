@@ -263,3 +263,27 @@
                       (setq s s2 tt t2 q q2))))
                 (setf (aref (fl-vt g) o) s (aref (fl-vt g) (+ o 1)) tt (aref (fl-vt g) (+ o 2)) q)))))))
   nil)
+
+(defconstant +gx-vertex-floats+ 44)
+
+(defun gx-pack-vertex (g slot buf at)
+  "vertex SLOT of G's primitive packed as +GX-VERTEX-FLOATS+ (44) floats into BUF at AT: clip xyzw,
+   colours 0 and 1, texture coordinates 0-7 (s t q 0)"
+  (declare (type flipper g) (type (unsigned-byte 2) slot)
+           (type (simple-array single-float (*)) buf) (type u32 at))
+  (let ((w (aref (fl-vw g) slot))
+        (c0 (aref (fl-vc0 g) slot)) (c1 (aref (fl-vc1 g) slot)) (vt (fl-vt g)))
+    (declare (type u32 c0 c1) (type single-float w))
+    (setf (aref buf at) (* w (- (/ (* 2.0 (aref (fl-vx g) slot)) (float +efb-width+ 1.0)) 1.0))
+          (aref buf (+ at 1)) (* w (- (/ (* 2.0 (aref (fl-vy g) slot)) (float +efb-height+ 1.0)) 1.0))
+          (aref buf (+ at 2)) (* w (/ (aref (fl-vz g) slot) 16777215.0))
+          (aref buf (+ at 3)) w)
+    (dotimes (i 4)
+      (setf (aref buf (+ at 4 i)) (/ (float (ldb (byte 8 (- 24 (* 8 i))) c0) 1.0) 255.0)
+            (aref buf (+ at 8 i)) (/ (float (ldb (byte 8 (- 24 (* 8 i))) c1) 1.0) 255.0)))
+    (dotimes (n 8)
+      (setf (aref buf (+ at 12 (* 4 n))) (aref vt (+ (* 24 slot) (* 3 n)))
+            (aref buf (+ at 13 (* 4 n))) (aref vt (+ (* 24 slot) (* 3 n) 1))
+            (aref buf (+ at 14 (* 4 n))) (aref vt (+ (* 24 slot) (* 3 n) 2))
+            (aref buf (+ at 15 (* 4 n))) 0.0)))
+  nil)

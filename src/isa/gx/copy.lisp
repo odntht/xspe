@@ -231,6 +231,46 @@
   (mem-write 32 (+ dest (* y stride 32) (* 2 x)) (xfb-pair c0 c1))
   nil)
 
+(defun gx-copy-format (mode)
+  "the texture format a kept texture copy of MODE (envgx.lisp's copy mode) is sampled as: its texels' own"
+  (declare (type u32 mode))
+  (let ((fmt (ldb (byte 4 0) mode)))
+    (declare (type (unsigned-byte 4) fmt))
+    (if (logbitp 4 mode) fmt (case fmt ((1 7 8 9 10) 1) (t fmt)))))
+
+(defun gx-copy-mode (g)
+  "the copy BP 52h asks for as envgx.lisp's copy mode, or #xFFFFFF00 + the reason it is made on the CPU's side:
+   1 a depth copy (the pixel format Z24), 2 a format copy.lisp does not describe"
+  (declare (type flipper g))
+  (let* ((bp (fl-bp g)) (ctl (aref bp #x52)) (pf (ldb (byte 3 0) (aref bp #x43)))
+         (fmt (logior (ldb (byte 3 4) ctl) (logand ctl 8))) (intensity (ldb (byte 1 15) ctl))
+         (common (logior (ash (ldb (byte 2 0) ctl) 7) (if (= pf 1) (ash 1 9) 0))))
+    (declare (type u32 ctl common) (type (unsigned-byte 3) pf) (type (unsigned-byte 4) fmt) (type (unsigned-byte 1) intensity))
+    (cond ((logbitp 14 ctl) (logior common (ash 1 6)))
+          ((= pf 3) (+ #xFFFFFF00 1))
+          ((if (= intensity 1) (< fmt 4) (< fmt 11))
+           (logior common fmt (ash intensity 4) (ash (ldb (byte 1 9) ctl) 5)))
+          (t (+ #xFFFFFF00 2)))))
+
+(defun gx-copy-span (mode w h stride)
+  "the bytes from its destination a copy of MODE covers, W x H texels (a display copy's pixels), its rows of tiles
+   (or lines) STRIDE 32-byte units apart, aligned from DEFTEXFMT"
+  (declare (type u32 mode w h stride))
+  (if (logbitp 6 mode)
+      (+ (* (- h 1) stride 32) (* 4 (ash w -1)))
+      (let* ((fmt (gx-copy-format mode))
+             (tw (gx-tex-tile-w fmt)) (th (gx-tex-tile-h fmt)) (tile (gx-tex-tile-bytes fmt)))
+        (declare (type (unsigned-byte 4) fmt) (type u32 tw th tile))
+        (+ (* (- (floor (+ h th -1) th) 1) stride 32) (* (floor (+ w tw -1) tw) tile)))))
+
+(defun gx-pages (g dest span delta)
+  "the 4 KiB pages BYTES SPAN from DEST cover counted one copy more (DELTA 1) or less (0)"
+  (declare (type flipper g) (type u32 dest span) (type (unsigned-byte 1) delta))
+  (let ((pages (fl-host-pages g)))
+    (loop for k from (ash dest -12) to (ash (+ dest span -1) -12)
+          do (setf (aref pages k) (if (= delta 1) (min 255 (+ (aref pages k) 1)) (max 0 (- (aref pages k) 1))))))
+  nil)
+
 (defun efb-clear (g x0 y0 w h)
   "the rectangle filled with BP 4Fh-51h's colour and depth, as the updates allow"
   (declare (type flipper g) (type u32 x0 y0 w h))
