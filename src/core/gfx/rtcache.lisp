@@ -36,6 +36,14 @@
    :type (simple-array (unsigned-byte 8) (128)))
   (write-gen (make-array 128 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (128)))
+  (aux-image (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
+  (tag (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
+  (flags (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
+  (age (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (128)))
   (next 0 :type (unsigned-byte 32)))
 
 (declaim (type rtcache *rtcache*))
@@ -48,7 +56,8 @@
         (aref (rtc-host-fmt rc) slot) 0 (aref (rtc-guest-fmt rc) slot) 0 (aref (rtc-image rc) slot) 0
         (aref (rtc-layout rc) slot) 0 (aref (rtc-pitch rc) slot) 0 (aref (rtc-tile-mode rc) slot) 0
         (aref (rtc-span-bytes rc) slot) 0 (aref (rtc-depth-p rc) slot) 0 (aref (rtc-dirty rc) slot) 0
-        (aref (rtc-write-gen rc) slot) 0)
+        (aref (rtc-write-gen rc) slot) 0 (aref (rtc-aux-image rc) slot) 0 (aref (rtc-tag rc) slot) 0
+        (aref (rtc-flags rc) slot) 0 (aref (rtc-age rc) slot) 0)
   nil)
 
 (defun rtcache-reset ()
@@ -140,6 +149,21 @@
                  (= (aref (rtc-host-fmt rc) i) host-fmt))
         (return-from rtcache-find-match i)))))
 
+(defun rtcache-find-guest (address width height pitch guest-fmt &optional (limit (+rtcache-entries+)))
+  "Return active slot in [0, LIMIT) matching (ADDRESS WIDTH HEIGHT PITCH GUEST-FMT), or +RTCACHE-ENTRIES+."
+  (declare (type (unsigned-byte 64) address) (type (unsigned-byte 32) width height pitch guest-fmt limit))
+  (let ((rc *rtcache*)
+        (n (min limit (+rtcache-entries+))))
+    (declare (type (unsigned-byte 32) n))
+    (dotimes (i n (+rtcache-entries+))
+      (when (and (/= (aref (rtc-image rc) i) 0)
+                 (= (aref (rtc-address rc) i) address)
+                 (= (aref (rtc-width rc) i) width)
+                 (= (aref (rtc-height rc) i) height)
+                 (= (aref (rtc-pitch rc) i) pitch)
+                 (= (aref (rtc-guest-fmt rc) i) guest-fmt))
+        (return-from rtcache-find-guest i)))))
+
 (defun rtcache-pick-slot (address)
   "Select slot for ADDRESS: matching address first, else first empty slot, else round-robin eviction."
   (declare (type (unsigned-byte 64) address))
@@ -156,9 +180,23 @@
       (setf (rtc-next rc) (mod (+ slot 1) (+rtcache-entries+))))
     slot))
 
-(defun rtcache-record (slot image reset-p address width height host-fmt guest-fmt layout pitch tile-mode span-bytes depth-p)
+(defun rtcache-pick-lru-slot (rc &optional (limit (+rtcache-entries+)))
+  "Select slot in [0, LIMIT): first empty slot, else least-recently-used slot (minimum age)."
+  (declare (type rtcache rc) (type (unsigned-byte 32) limit))
+  (let ((n (min limit (+rtcache-entries+)))
+        (oldest 0))
+    (declare (type (unsigned-byte 32) n oldest))
+    (dotimes (i n)
+      (when (= (aref (rtc-image rc) i) 0)
+        (return-from rtcache-pick-lru-slot i))
+      (when (< (aref (rtc-age rc) i) (aref (rtc-age rc) oldest))
+        (setq oldest i)))
+    oldest))
+
+(defun rtcache-record (slot image reset-p address width height host-fmt guest-fmt layout pitch tile-mode span-bytes depth-p
+                       &optional (aux-image 0) (tag 0) (flags 0) (age 0))
   "Update metadata for render-target cache SLOT and return IMAGE."
-  (declare (type (unsigned-byte 32) slot image width height host-fmt guest-fmt pitch)
+  (declare (type (unsigned-byte 32) slot image width height host-fmt guest-fmt pitch aux-image tag flags age)
            (type (unsigned-byte 8) reset-p layout tile-mode depth-p)
            (type (unsigned-byte 64) address span-bytes))
   (let ((rc *rtcache*))
@@ -167,7 +205,11 @@
           (aref (rtc-pitch rc) slot) pitch
           (aref (rtc-tile-mode rc) slot) tile-mode
           (aref (rtc-span-bytes rc) slot) span-bytes
-          (aref (rtc-depth-p rc) slot) depth-p)
+          (aref (rtc-depth-p rc) slot) depth-p
+          (aref (rtc-aux-image rc) slot) aux-image
+          (aref (rtc-tag rc) slot) tag
+          (aref (rtc-flags rc) slot) flags
+          (aref (rtc-age rc) slot) age)
     (when (/= reset-p 0)
       (setf (aref (rtc-address rc) slot) address
             (aref (rtc-width rc) slot) width
@@ -215,6 +257,15 @@
   (let ((slot (rtcache-slot-of image)))
     (declare (type (unsigned-byte 32) slot))
     (if (< slot (+rtcache-entries+)) (aref (rtc-write-gen *rtcache*) slot) 0)))
+
+(defmacro do-rtcache-active ((slot &optional (rc '*rtcache*) (limit '(+rtcache-entries+))) &body body)
+  "Execute BODY with SLOT bound to each active render-target cache slot in [0, LIMIT)."
+  (let ((lim (gensym "LIM")))
+    `(let ((,lim (min ,limit (+rtcache-entries+))))
+       (declare (type (unsigned-byte 32) ,lim))
+       (dotimes (,slot ,lim)
+         (when (/= (aref (rtc-image ,rc) ,slot) 0)
+           ,@body)))))
 
 (defmacro do-rtcache-overlapping ((slot gva bytes &key dirty-only) &body body)
   "Execute BODY with SLOT bound to each cached render-target slot overlapping [GVA, GVA + BYTES) (all when BYTES = 0)."

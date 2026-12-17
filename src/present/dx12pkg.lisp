@@ -47,11 +47,11 @@
     #:tcx-count #:tcx-uploads #:tcx-hits #:tcx-written #:tcx-evicted #:tcx-bumped #:tcx-skipped
     #:+rtcache-entries+ #:*rtcache* #:rtcache #:rtc-address #:rtc-width #:rtc-height #:rtc-host-fmt
     #:rtc-guest-fmt #:rtc-image #:rtc-layout #:rtc-pitch #:rtc-tile-mode #:rtc-span-bytes
-    #:rtc-depth-p #:rtc-dirty #:rtc-write-gen #:rtc-next
+    #:rtc-depth-p #:rtc-dirty #:rtc-write-gen #:rtc-aux-image #:rtc-tag #:rtc-flags #:rtc-age #:rtc-next
     #:rtcache-clear-slot #:rtcache-reset #:rtcache-slot-of #:rtcache-at #:rtcache-dims
     #:rtcache-host-fmt #:rtcache-write-gen #:rtcache-dirty-p #:rtcache-mark-dirty #:rtcache-finish-writeback #:rtcache-overlaps-p
-    #:rtcache-find-match #:rtcache-pick-slot #:rtcache-record #:rtcache-attached-p
-    #:do-rtcache-overlapping #:rtcache-find-for-cpu #:with-rtcache-slot
+    #:rtcache-find-match #:rtcache-find-guest #:rtcache-pick-slot #:rtcache-pick-lru-slot #:rtcache-record #:rtcache-attached-p
+    #:do-rtcache-active #:do-rtcache-overlapping #:rtcache-find-for-cpu #:with-rtcache-slot
     #:+progs-entries+ #:*progs* #:*progs-evicted*
     #:progs-reset #:progs-find #:progs-check #:progs-store #:progs-gen #:progs-handle #:progs-mask
     #:progs-extra #:progs-corner #:progs-set-corner #:progs-start #:progs-bytes #:progs-unit #:progs-set-unit #:progs-say

@@ -24,11 +24,12 @@
     ;; generic render-target cache (rtcache.lisp)
     #:+rtcache-entries+ #:*rtcache* #:rtcache #:rtc-address #:rtc-width #:rtc-height #:rtc-host-fmt
     #:rtc-guest-fmt #:rtc-image #:rtc-layout #:rtc-pitch #:rtc-tile-mode #:rtc-span-bytes
-    #:rtc-depth-p #:rtc-dirty #:rtc-write-gen #:rtc-next
+    #:rtc-depth-p #:rtc-dirty #:rtc-write-gen #:rtc-aux-image #:rtc-tag #:rtc-flags #:rtc-age #:rtc-next
     #:rtcache-clear-slot #:rtcache-reset #:rtcache-slot-of #:rtcache-at #:rtcache-dims
     #:rtcache-host-fmt #:rtcache-write-gen #:rtcache-dirty-p #:rtcache-mark-dirty
-    #:rtcache-finish-writeback #:rtcache-overlaps-p #:rtcache-find-match #:rtcache-pick-slot
-    #:rtcache-record #:rtcache-attached-p #:do-rtcache-overlapping #:rtcache-find-for-cpu
+    #:rtcache-finish-writeback #:rtcache-overlaps-p #:rtcache-find-match #:rtcache-find-guest
+    #:rtcache-pick-slot #:rtcache-pick-lru-slot
+    #:rtcache-record #:rtcache-attached-p #:do-rtcache-active #:do-rtcache-overlapping #:rtcache-find-for-cpu
     #:with-rtcache-slot
     #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h
     ;; the texture-environment stages as shaders (envshade.lisp)
@@ -37,7 +38,7 @@
     ;; a pair's caches (paircache.lisp)
     #:pair-cache #:make-pair-cache #:pair-cache-open #:pair-cache-close #:pair-module-find #:pair-module-store
     #:pair-module-at #:define-pair-module #:pair-sampler #:pair-view #:pair-forget-views #:pair-dummy #:pair-texture-find
-    #:pair-texture-check #:pair-texture-new #:pair-bind-textures #:pc-mod-count #:pc-tex-hash #:pc-tex-image
+    #:pair-texture-check #:pair-texture-new #:pair-texture-get #:pair-bind-textures #:pc-mod-count #:pc-tex-hash #:pc-tex-image
     #:pc-tex-address #:pc-tex-key #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
     #:pair-texture-recheck #:pair-depth-texel #:pair-depth-to-bits #:pair-depth-from-bits
     #:pr-open #:pr-quit #:pr-device #:pr-layout #:pr-cb #:pr-upload #:pr-upload-buffer #:pr-upload-size

@@ -229,6 +229,40 @@
       (setf (aref (pc-tex-checked c) i) 0)))
   nil)
 
+(defmacro pair-texture-get (c p address key w h layers levels fmt cube hash-form decode-fn)
+  "Find or allocate a cached decoded texture in C at ADDRESS/KEY, refreshing via DECODE-FN when HASH-FORM changes once per frame."
+  (let ((cv (gensym "C")) (pv (gensym "P")) (addr (gensym "ADDR")) (kv (gensym "KEY"))
+        (wv (gensym "W")) (hv (gensym "H")) (lv (gensym "LAY")) (ml (gensym "LVL"))
+        (fv (gensym "FMT")) (cb (gensym "CUBE")) (fr (gensym "FRAME")) (sl (gensym "SLOT"))
+        (img (gensym "IMG")) (nh (gensym "HASH")))
+    `(let* ((,cv ,c) (,pv ,p) (,addr ,address) (,kv ,key) (,wv ,w) (,hv ,h)
+            (,lv ,layers) (,ml ,levels) (,fv ,fmt) (,cb ,cube)
+            (,fr (+ (pr-frames ,pv) 1)) (,sl (pair-texture-find ,cv ,addr ,kv)))
+       (declare (type pair-cache ,cv) (type present ,pv) (type u32 ,addr ,wv ,hv ,lv ,ml ,fv ,cb ,fr ,sl)
+                (type u64 ,kv))
+       (if (/= ,sl #xFFFFFFFF)
+           (progn
+             (when (= (pair-texture-check ,cv ,sl ,fr) 1)
+               (let ((,nh ,hash-form))
+                 (declare (type u64 ,nh))
+                 (unless (= ,nh (aref (pc-tex-hash ,cv) ,sl))
+                   (setf (aref (pc-tex-hash ,cv) ,sl) ,nh)
+                   (when (= (,decode-fn (aref (pc-tex-image ,cv) ,sl)) 0)
+                     (setf (aref (pc-tex-hash ,cv) ,sl) 0)))))
+             (aref (pc-tex-image ,cv) ,sl))
+           (let ((,sl (pair-texture-new ,cv ,pv ,fr)))
+             (declare (type u32 ,sl))
+             (if (= ,sl #xFFFFFFFF)
+                 0
+                 (let ((,img (host-vkp-texture ,wv ,hv 1 ,lv ,ml ,fv ,cb)))
+                   (declare (type u32 ,img))
+                   (setf (aref (pc-tex-address ,cv) ,sl) ,addr (aref (pc-tex-key ,cv) ,sl) ,kv
+                         (aref (pc-tex-image ,cv) ,sl) ,img (aref (pc-tex-checked ,cv) ,sl) ,fr
+                         (aref (pc-tex-hash ,cv) ,sl) ,hash-form)
+                   (if (or (= ,img 0) (= (,decode-fn ,img) 0))
+                       (progn (setf (aref (pc-tex-address ,cv) ,sl) 0 (aref (pc-tex-key ,cv) ,sl) 0) 0)
+                       ,img))))))))
+
 ;;; ---- depth texels ---------------------------------------------------------------------------------
 ;;; A depth image's texel as a copy to or from a buffer holds it: 2 bytes for D16, 4 for the
 ;;; 24-bit formats (the depth in the low 24 bits) and D32_SFLOAT (its float's bits)
