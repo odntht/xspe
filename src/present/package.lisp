@@ -32,7 +32,7 @@
     #:with-rtcache-slot
     #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h
     ;; the texture-environment stages as shaders (envshade.lisp)
-    #:present-env-key #:present-env-module #:present-gx-key #:present-gx-module #:present-gx-copy-key
+    #:present-env-key #:present-env-module #:present-env-data #:present-gx-key #:present-gx-module #:present-gx-copy-key
     #:present-gx-copy-module #:present-texture-shader-module
     ;; a pair's caches (paircache.lisp)
     #:pair-cache #:make-pair-cache #:pair-cache-open #:pair-cache-close #:pair-module-find #:pair-module-store

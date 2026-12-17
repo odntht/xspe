@@ -189,6 +189,18 @@
         (setq v (logior v (ash (ldb (byte 8 (* 8 (logand a 3))) (pica-read32 (logand a (lognot 3)))) (* 8 i))))))
     v))
 
+(defun pica-write-bytes (pa n v)
+  "the N (1-4) low bytes of V at physical PA, little-endian"
+  (declare (type u32 pa n v))
+  (if (and (= n 4) (= (logand pa 3) 0))
+      (pica-write32 pa v)
+      (dotimes (i n)
+        (let* ((a (wrap 32 (+ pa i))) (word (logand a (lognot 3))) (shift (* 8 (logand a 3)))
+               (w (pica-read32 word)) (b (logand (ash v (- (* 8 i))) #xFF)))
+          (declare (type u32 a word shift w b))
+          (pica-write32 word (logior (logand w (lognot (ash #xFF shift))) (ash b shift))))))
+  nil)
+
 (defun pica-etc1 (hi lo x y)
   "texel (X, Y) of a 4x4 ETC1 block whose 64-bit word is HI:LO, as #x00BBGGRR [SCARLETNX] (snx_ctr_etc1, from
    Azahar's etc1.cpp)"
