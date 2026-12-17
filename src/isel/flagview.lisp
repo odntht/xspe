@@ -74,18 +74,23 @@
   (defvar *guest-gpr-held-widths* (make-hash-table :test 'eq) "an ISA -> GUEST-GPR-HELD-WIDTH's result")
 
   (defun guest-gpr-held-width (isa)
-    "for a guest of *FLAG-REGISTERS* (its registers held in a host's registers), the bits its GPRs hold: their
-     DEFREGS :width W when every instruction writes a GPR a value of at most W bits, read from GPRs of W bits
-     (an invariant the writes keep: the 6502's A, X and Y hold 8 bits in a place of 16, the 65C816's), so a
-     plan is proved for registers of W bits (PROVE-WRITE) and sees them so (GUEST-UWIDTH-LEAF-FOR); nil
-     for another ISA, or when a write may be wider"
-    (when (guest-flags-file isa)
+    "for a guest of *FLAG-REGISTERS* (its registers held in a host's registers), or one whose GPRs are
+     narrower than their place in the state (DEFREGS :width below :storage: the R3000A's 32 bits in a slot of
+     64), the bits its GPRs hold: their :width W when every instruction writes a GPR a value of at most W
+     bits, read from GPRs of W bits (an invariant the writes keep: the 6502's A, X and Y hold 8 bits in a
+     place of 16, the 65C816's; the R3000A's registers 32 bits zero-extended), so a plan is proved for
+     registers of W bits (PROVE-WRITE) and sees them so (GUEST-UWIDTH-LEAF-FOR); nil for another ISA (its
+     GPRs as wide as their place: the place's width is theirs), or when a write may be wider"
+    (when (or (guest-flags-file isa)
+              (let ((gpr (find :gpr (core::find-regs isa nil) :key #'core::rf-role)))
+                (and gpr (core::rf-storage gpr) (integerp (file-value-width isa gpr))
+                     (< (file-value-width isa gpr) (core::rf-storage gpr)))))
       (multiple-value-bind (hit there) (gethash isa *guest-gpr-held-widths*)
         (if there
             hit
             (setf (gethash isa *guest-gpr-held-widths*)
                   (let* ((gpr (find :gpr (core::find-regs isa nil) :key #'core::rf-role))
-                         (w (and gpr (let ((core::*isa-context* isa)) (core::static-value (core::rf-width gpr) nil))))
+                         (w (and gpr (file-value-width isa gpr)))
                          (sl (guest-slots isa)))
                     (and (integerp w)
                          (let ((*uwidth-leaf* (lambda (x)
