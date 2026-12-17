@@ -6,3 +6,11 @@
 (print-mips-rec :x86 'isa.mips::allegrex)
 (print-mips-rec-branches :x86 'isa.mips::allegrex)
 (print-mips-rec-loads :x86 'isa.mips::allegrex)
+
+;; a call whose declaration gives its result's width (DECLARED-CALL-WIDTH): a bus read, DEFBUS's :bus-read-bits on
+;; its name, so the held-width scan bounds LL's value; an undeclared function, none. The Allegrex's GPRs then
+;; held at 32 bits with the bus too
+(format t "declared width of (mips-bus-read32 a): ~S; of (mips-bus-read8 a): ~S; of (list a): ~S~%"
+        (declared-call-width '(isa.mips:mips-bus-read32 a)) (declared-call-width '(isa.mips:mips-bus-read8 a))
+        (declared-call-width '(list a)))
+(format t "the Allegrex's held GPR width: ~S~%" (guest-gpr-held-width 'isa.mips::allegrex))

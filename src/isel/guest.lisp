@@ -274,6 +274,14 @@
                 (symbolp (car (second x))) (symbolp (second (second x))))
            (state-array-element-bits isa (car (second x))))))
 
+  (defun declared-call-width (x)
+    "the bits of X, a call whose declaration gives its result's width: a DEFCALL's result bits, or a bus
+     read's (DEFBUS: :bus-read-bits on its name, a machine's own definition of it too); nil for any other"
+    (and (consp x) (symbolp (car x)) (car x)
+         (let ((info (core:find-call (car x))))
+           (or (and info (core:call-result-bits info))
+               (let ((n (get (car x) :bus-read-bits))) (and (integerp n) n))))))
+
   (defun guest-pc-width (isa)
     "width in bits of ISA's guest PC from DEFCONTROL (:addr-width), or nil when undeclared"
     (let ((ctrl (find-control isa nil)))

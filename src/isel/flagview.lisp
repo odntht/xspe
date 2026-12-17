@@ -134,7 +134,7 @@
                                                            (if n (cdr n) (cdr (assoc (guest-slot-sym (second x)) sl)))))
                                                         ((symbolp x) (cdr (assoc x *field-widths*)))
                                                         ;; a plain field of the state, by its declaration
-                                                        (t (state-read-width isa x)))))
+                                                        (t (or (state-read-width isa x) (declared-call-width x))))))
                                  (*uwidth-memo* nil))
                              (block scan
                                (dolist (i (isa-insn-list isa) w)

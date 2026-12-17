@@ -229,6 +229,12 @@
                           nil)))
        ,@(when defmem
            `((defmem ,state :order ,order :addr-width ,addr-width :bus ,(if bus-p bus prefix))))
+       ;; each read's width, on its name: a machine defines the function again, the width stays (isel's
+       ;; UWIDTH reads it: DECLARED-CALL-WIDTH)
+       (eval-when (:compile-toplevel :load-toplevel :execute)
+         ,@(loop for n in (append single pairs)
+                 collect `(setf (get ',(bus-fn prefix "READ" n) :bus-read-bits) ,n))
+         ,@(when fetch-fn `((setf (get ',fetch-fn :bus-read-bits) ,fetch))))
        ;; the flat path, for a machine's map (DEFBUSMAP) and the accesses' inline window
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (when (gethash ',state *mems*)
