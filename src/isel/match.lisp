@@ -612,6 +612,10 @@
            (list 'ash (strip-mod (second x) w) (third x)))
           (t x)))
 
+  (defun wide-of-p (x n)
+    "is X (wrap m y) or (sext m y), m >= N: a value whose low N bits are Y's?"
+    (and (consp x) (member (car x) '(wrap sext)) (= (length x) 3) (integerp (second x)) (>= (second x) n)))
+
   (defun ash-of-wide-p (x n)
     "is X (ash (wrap m y) k) or (ash (sext m y) k), m >= N, k a count no value of which is negative (a number,
      or a value UWIDTH bounds: a field, a masked register)? Its low N bits are (ash y k)'s"
@@ -1204,6 +1208,16 @@
                      ;; the low n bits of a left shift read only the low n bits of what it shifts: an
                      ;; inner wrap or sext of m >= n bits there changes none (sll's (wrap 32 (:reg rt))
                      ;; under (sext 32 ...), which a cover would zero-extend first)
+                     ;; an n-bit carry or overflow reads only the low n bits of its operands (core's
+                     ;; ADD-OVERFLOW: (sext n a), (sext n b)): x86 ADD r/m32,r32's OF, (add-overflow 32
+                     ;; dest (wrap 32 src)), is the guest's (add-overflow 32 a b)
+                     ((and (member (car x) '(add-overflow sub-overflow carry-out borrow-out)) (integerp (second x))
+                           (>= (length x) 4)
+                           (some (lambda (y) (wide-of-p y (second x))) (list (third x) (fourth x))))
+                      (simp (list* (car x) (second x)
+                                   (mapcar (lambda (y) (if (wide-of-p y (second x)) (third y) y))
+                                           (list (third x) (fourth x)))
+                                   (cddddr x))))
                      ((and (member (car x) '(wrap sext)) (integerp (second x)) (ash-of-wide-p (third x) (second x)))
                       (simp (list (car x) (second x) (list 'ash (third (second (third x))) (third (third x))))))
                      ((and (eq (car x) 'wrap) (integerp (second x)))

@@ -11,7 +11,8 @@
 ;;;; A left shift's low n bits read only the low n bits of what it shifts: an inner wrap or sext of at least n
 ;;;; bits under (wrap n ...) or (sext n ...) goes (MIPS's SLL, (sext 32 (ash (wrap 32 rt) sa)), which a cover
 ;;;; zero-extended first), each fold proved equal to the form it came from; a count that may be negative, or a
-;;;; narrower inner wrap, keeps it.
+;;;; narrower inner wrap, keeps it. The same for an n-bit carry or overflow's operands (x86 ADD r/m32,r32's OF,
+;;;; (add-overflow 32 dest (wrap 32 src)), and the guest's (add-overflow 32 a b)).
 
 (in-package :isel)
 
@@ -56,7 +57,12 @@
                ((wrap 32 (ash (wrap 32 (:reg 1)) (logand (:reg 2) 31))) (wrap 32 (ash (:reg 1) (logand (:reg 2) 31))))
                ;; kept: a count that may be negative (a right shift reads higher bits), an inner wrap narrower
                ((wrap 32 (ash (wrap 32 (:reg 1)) (- sa))) (wrap 32 (ash (wrap 32 (:reg 1)) (- sa))))
-               ((wrap 32 (ash (wrap 16 (:reg 1)) sa)) (wrap 32 (ash (wrap 16 (:reg 1)) sa)))))
+               ((wrap 32 (ash (wrap 16 (:reg 1)) sa)) (wrap 32 (ash (wrap 16 (:reg 1)) sa)))
+               ;; an n-bit overflow or carry of operands wrapped or extended past n bits
+               ((add-overflow 32 (:reg 1) (wrap 32 (:reg 2))) (add-overflow 32 (:reg 1) (:reg 2)))
+               ((carry-out 32 (sext 32 (:reg 1)) (wrap 64 (:reg 2))) (carry-out 32 (:reg 1) (:reg 2)))
+               ;; kept: a narrower wrap
+               ((add-overflow 32 (:reg 1) (wrap 16 (:reg 2))) (add-overflow 32 (:reg 1) (wrap 16 (:reg 2))))))
     (let ((got (simp (first c))))
       (shiftrange-check (format nil "simp ~S" (first c)) got (second c))
       (let ((r (prove-same (first c) got :fields *field-widths* :reg-width 64)))
