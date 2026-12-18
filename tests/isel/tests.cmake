@@ -1529,9 +1529,11 @@ xspe_eval_test(isel_hostisa_vkpath ${XSPE_CORE} ${XSPE_VK} ${PROJECT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/src/hostisa/cpu.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/platform/unix.lisp
     ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/vk.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/vkpath.lisp)
 # The PS2 vector units' upper instructions on x86-64 (src/isel/vux86.lisp): the auto pair, every
-# instruction searched, sampled and proved in XSPE_CTIL_WORKERS workers
-xspe_eval_test(isel_vux86 ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
-    ${XSPE_ISEL_VUX86} ${CMAKE_CURRENT_LIST_DIR}/vux86.lisp)
+# instruction searched, sampled and proved, the search in parts by the fixture isel_vux86_search
+# (tests/rec/tests.cmake, tests/rec/vuplans.lisp), whose files these are up to the test's own
+set(isel_vu_search_lisp ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${XSPE_ISEL_VUX86} ${PROJECT_SOURCE_DIR}/tests/rec/vuplans.lisp)
+xspe_eval_test(isel_vux86 ${isel_vu_search_lisp} ${CMAKE_CURRENT_LIST_DIR}/vux86.lisp)
 set_tests_properties(isel_vux86 PROPERTIES TIMEOUT 3600
     PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_vux86 OPTS --workers ${XSPE_CTIL_WORKERS})
