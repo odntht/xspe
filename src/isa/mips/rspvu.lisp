@@ -527,11 +527,16 @@
 (defmips vrsqh (:only :rsp) (:asm "vrsqh" vd vs vt e) (:doc "Vector Element Reciprocal Square Root (high input)")
   (rsp-vrecip-high))
 
+(defmacro rsp-lane-be-case (v idx)
+  (let ((gv (gensym "V")) (gi (gensym "IDX")))
+    `(let ((,gv ,v) (,gi ,idx))
+       (case ,gi
+         ,@(loop for k below 7 collect `(,k (lane-be 16 ,gv ,k)))
+         (t (lane-be 16 ,gv 7))))))
+
 ;; VMOV: "out = vte[de]"
 (defmips vmov (:only :rsp) (:asm "vmov" vd vs vt e) (:doc "Vector Element Move")
-  (rsp-single-lane
-    (case (wrap 3 vs)
-      ,@(loop for k below 8 collect `(,k (lane-be 16 vte ,k))))))
+  (rsp-single-lane (rsp-lane-be-case vte de)))
 
 ;;; ---- moves (MOVES) -------------------------------------------------------------------
 
@@ -613,16 +618,21 @@
 (defmips lhv (:only :rsp) (:asm "lhv" vt e (simm offset) rs) (:doc "Load Alternate Bytes into Vector (every other byte << 7)")
   (rsp-load-packed 2 7))
 
+(defmacro rsp-lfv-copy (vt e tmp)
+  (let ((gvt (gensym "VT")) (ge (gensym "E")) (gt (gensym "TMP")) (gb (gensym "B")))
+    `(let ((,gvt ,vt) (,ge ,e) (,gt ,tmp))
+       ,@(loop for i below 8
+               collect `(let ((,gb (+ ,ge ,i)))
+                          (when (< ,gb 16)
+                            (set-vbyte ,gvt ,gb (lane-be 8 ,gt ,gb))))))))
+
 ;; LFV: "every fourth byte << 7": "tmp[n] = dmem_r8(addr + ((index + n *
 ;; 4) & 15)) << 7; tmp[n + 4] = dmem_r8(addr + ((index + n * 4 + 8) & 15))
 ;; << 7" for n < 4; then bytes e .. min(e + 8, 16) - 1 of vt from tmp's
 (defmips lfv (:only :rsp) (:asm "lfv" vt e (simm offset) rs) (:doc "Load Fourth Bytes into Vector (every fourth byte << 7)")
   (let* ((a (rsp-vaddr 16)) (index (- (wrap 3 a) e)) (base (logandc2 a 7))
          (tmp (vlanes-be 16 (n) (ash (dmem8 (+ base (wrap 4 (+ index (* (logand n 3) 4) (* (ash n -2) 8))))) 7))))
-    ,@(loop for i below 8
-            collect `(let ((b (+ e ,i)))
-                       (when (< b 16)
-                         (set-vbyte vt b (lane-be 8 tmp b)))))))
+    (rsp-lfv-copy vt e tmp)))
 
 ;; LTV: "transposed load": "begin = addr & ~7; addr = begin + ((e + (addr &
 ;; 8)) & 15); base = vt & ~7; off = e >> 1"; for n < 8 two bytes of
