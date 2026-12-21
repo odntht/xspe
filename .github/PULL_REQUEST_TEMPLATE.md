@@ -25,4 +25,4 @@ If an item does not apply, check it and append `— N/A: <concrete reason>` (nev
 - [ ] **[build]** Affected targets build cleanly with no new warnings.
 - [ ] **[tests]** Ran affected tests (`ctest` / `tools/ci` suites) with zero new failures and zero timeouts.
 - [ ] **[goldens]** Updated and verified every affected golden file (and restored `XSPE_ACCEPT=OFF`).
-- [ ] **[track]** PR uses a `[Phase 3]` / `[Track A..D]` / `[Phase 2]` title prefix and touches only its track's owned paths in `docs/plan.md` (or cites cross-track owner ack in `Summary`).
+- [ ] **[track]** PR uses a `[Phase 3]` / `[Track A..E]` / `[Phase 2]` title prefix and touches only its track's owned paths in `docs/plan.md` (or cites cross-track owner ack in `Summary`).
