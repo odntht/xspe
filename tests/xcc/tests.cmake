@@ -372,6 +372,9 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot>
                 -DCTIL=$<TARGET_FILE:ctil> -DSRC=${PROJECT_SOURCE_DIR}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_kit_subleq -P ${cc_t}/kit_subleq.cmake)
+        add_test(NAME xcc_frame
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/frame.c
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_frame -P ${cc_t}/frame.cmake)
         add_test(NAME xcc_local_color
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/local_color.c
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_local_color -P ${cc_t}/local_color.cmake)

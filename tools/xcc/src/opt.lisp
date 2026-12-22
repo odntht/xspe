@@ -5875,10 +5875,12 @@
                      (setq changed 1))
                    (setf (opt stack-store slot) (+ k 1)))))
               ((and (= op +o-ld+) (= a +r-sp+) (< b 32768))
-               ;; Even a partial or unaligned read observes each touched word.
-               (let ((lo (ash b -3)) (hi (min (- +opt-stack-words+ 1) (ash (+ b (- (ash 1 w) 1)) -3))))
-                 (setf (opt stack-read lo) 1 (opt stack-read hi) 1
-                       (opt stack-store lo) 0 (opt stack-store hi) 0)))
+               ;; STACK-READ has a bit for each byte of the word that some load observes; a
+               ;; partial read ends the overwrite window of each word it touches.
+               (dotimes (i (ash 1 w))
+                 (let ((at (min (- +opt-stack-words+ 1) (ash (+ b i) -3))))
+                   (setf (opt stack-read at) (logior (opt stack-read at) (ash 1 (logand (+ b i) 7)))
+                         (opt stack-store at) 0))))
               (t
                ;; Keep the whole-frame proof conservative around synchronization
                ;; and instructions that materialize or restore stack pointers.
@@ -5904,7 +5906,7 @@
                      (= (ldb (byte 16 16) v) +r-sp+))
             (let ((d (ldb (byte 16 32) v)) (w (ldb (byte 4 52) v)))
               (when (and (>= d 8) (< d 32768) (<= (+ (logand d 7) (ash 1 w)) 8)
-                         (= (opt stack-read (ash d -3)) 0))
+                         (= (logand (opt stack-read (ash d -3)) (ash (- (ash 1 (ash 1 w)) 1) (logand d 7))) 0))
                 (setf (opt wflag k) +of-dead+)
                 (setq changed 1)))))))
     changed))
