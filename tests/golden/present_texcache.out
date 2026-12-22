@@ -6,8 +6,8 @@ find 10000 64x64: entry 0 fresh 0 evicted 0
 find 10000 64x64: entry 0 fresh 1 evicted 0
 maxwell: an access at GPU address 0x2000000000, which is not mapped
 find 10000 64x64: entry 0 fresh 0 evicted 0
-find 700000 16x16: entry 0 fresh 1 evicted 100
-find 701000 16x16: entry 1 fresh 1 evicted 101
+find 9FE000 16x16: entry 0 fresh 1 evicted 100
+find 9FF000 16x16: entry 1 fresh 1 evicted 101
 find 10000 64x64: entry 2 fresh 1 evicted 0
-present: textures 1024 of 1024, uploads 7, hits 3, written over 2, taken over 3
+present: textures 2048 of 2048, uploads 7, hits 3, written over 2, taken over 3
 [exit 0]
