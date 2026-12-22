@@ -145,6 +145,16 @@ extern void (*CTIL_N(vk_flush_barriers_fn))(VkCommandBuffer cb);
 
 #define MAX_IMAGES 2048
 #define UPLOAD_SIZE (256u << 20)    /* the upload space */
+#ifdef CTIL_HAVE_HOST_VAR_VKP_STATE
+#define VKP_STATE_SYNC() do { \
+	CTIL_N(vkp_state).up_chunk = P.up_chunk; \
+	CTIL_N(vkp_state).up_cached = P.up_cached; \
+	CTIL_N(vkp_state).hash_n = P.hash_n; \
+	CTIL_N(vkp_state).q_accum = P.q_accum; \
+} while (0)
+#else
+#define VKP_STATE_SYNC() ((void)0)
+#endif
 #define UPLOAD_CHUNKS 8               /* its allocations at most: chunks of 32 MB or more */
 #define WRITEBACK_SIZE (16u << 20)
 /* a picture copied at its frame's end to be hashed once the frame has run (host_vkp_hash_later): slot S's area of the
@@ -583,6 +593,7 @@ static int make_upload(void)
 	}
 	for (;;) {
 		P.up_chunk = chunk;
+		VKP_STATE_SYNC();
 		P.up_n = UPLOAD_SIZE / chunk;
 		for (k = 0; k < P.up_n; k++)
 			if (make_buffer_in(chunk, usage, local, &P.up_buf[k], &P.up_mem[k], &P.up_ptr[k]))
@@ -617,6 +628,7 @@ static int make_upload(void)
 		ut = memory_type(ureq.memoryTypeBits,
 			local ? local : (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
 		P.up_cached = (ut >= 0 && (mp.memoryTypes[ut].propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) ? 1u : 0u;
+		VKP_STATE_SYNC();
 		bt = memory_type(ureq.memoryTypeBits, bar);
 		P.vram_visible = (bt >= 0 && !up_host_off &&
 			mp.memoryHeaps[mp.memoryTypes[bt].heapIndex].size >= 16ull * UPLOAD_SIZE) ? 1u : 0u;
@@ -1026,6 +1038,7 @@ static void hash_push(uint64_t h)
 	}
 	P.hashes[(P.hash_head + P.hash_n) % HASH_RING] = h;
 	P.hash_n++;
+	VKP_STATE_SYNC();
 }
 
 /* slot S's fence was waited for: what its frame freed, occlusion query results, and the hash of the picture it copied */
@@ -1042,6 +1055,7 @@ static void slot_done(uint32_t s)
 				uint32_t k;
 				for (k = 0; k < n; k++)
 					P.q_accum += vals[k];
+				VKP_STATE_SYNC();
 			}
 		}
 		P.q_used[s] = 0;
@@ -2408,6 +2422,7 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	if (P.open)
 		return 0;
 	memset(&P, 0, sizeof P);
+	VKP_STATE_SYNC();
 	memset(prog_offsets, 0, sizeof prog_offsets);
 	prog_bound_valid = 0;
 	P.width = width;
@@ -2720,6 +2735,7 @@ void CTIL_N(host_vkp_close)(void)
 #endif
 	vkDestroyInstance(P.inst, NULL);
 	memset(&P, 0, sizeof P);
+	VKP_STATE_SYNC();
 }
 
 uint64_t CTIL_N(host_vkp_device)(void)
@@ -2961,10 +2977,12 @@ uint64_t CTIL_N(host_vkp_upload_buffer)(uint32_t k)
 	return k < P.up_n ? (uint64_t)(uintptr_t)P.up_buf[k] : 0;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_VKP_UPLOAD_SIZE
 uint32_t CTIL_N(host_vkp_upload_size)(void)
 {
 	return UPLOAD_SIZE;
 }
+#endif
 
 uint32_t CTIL_N(host_vkp_in_flight)(void)
 {
@@ -2972,16 +2990,20 @@ uint32_t CTIL_N(host_vkp_in_flight)(void)
 }
 
 /* the bytes of a chunk of the upload space (UPLOAD_SIZE when it is one allocation) */
+#ifndef CTIL_HOST_BODY_HOST_VKP_UPLOAD_CHUNK
 uint32_t CTIL_N(host_vkp_upload_chunk)(void)
 {
 	return P.up_chunk;
 }
+#endif
 
 /* 1 when the upload buffer's memory type has VK_MEMORY_PROPERTY_HOST_CACHED_BIT, else 0 */
+#ifndef CTIL_HOST_BODY_HOST_VKP_UPLOAD_CACHED
 uint32_t CTIL_N(host_vkp_upload_cached)(void)
 {
 	return P.up_cached;
 }
+#endif
 
 /* 1 when a DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT heap >= 16 x UPLOAD_SIZE is available (ReBAR/UMA) */
 uint32_t CTIL_N(host_vkp_vram_visible)(void)
@@ -5322,10 +5344,12 @@ int32_t CTIL_N(host_vkp_hash_later)(uint32_t image, uint32_t width, uint32_t hei
 }
 
 /* the hashes host_vkp_hash_later made and host_vkp_hash_take has not given yet */
+#ifndef CTIL_HOST_BODY_HOST_VKP_HASHES
 uint32_t CTIL_N(host_vkp_hashes)(void)
 {
 	return P.hash_n;
 }
+#endif
 
 /* the oldest of them, taken; 0 when there is none */
 uint64_t CTIL_N(host_vkp_hash_take)(void)
@@ -5336,6 +5360,7 @@ uint64_t CTIL_N(host_vkp_hash_take)(void)
 	h = P.hashes[P.hash_head];
 	P.hash_head = (P.hash_head + 1) % HASH_RING;
 	P.hash_n--;
+	VKP_STATE_SYNC();
 	return h;
 }
 
@@ -6091,6 +6116,7 @@ uint32_t CTIL_N(host_vkp_query_room)(void)
 void CTIL_N(host_vkp_query_clear)(void)
 {
 	P.q_accum = 0;
+	VKP_STATE_SYNC();
 	P.q_gen++;
 	if (P.recording) {
 		P.q_slot_gen[P.slot] = P.q_gen;
@@ -6098,7 +6124,9 @@ void CTIL_N(host_vkp_query_clear)(void)
 	}
 }
 
+#ifndef CTIL_HOST_BODY_HOST_VKP_QUERY_READ
 uint64_t CTIL_N(host_vkp_query_read)(void)
 {
 	return P.q_accum;
 }
+#endif

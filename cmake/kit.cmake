@@ -449,14 +449,27 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     else()
         set(xspe_gpu_limits_target vk_limits)
     endif()
+    # Host body layers (src/hostisa/body.lisp): declare shared C/Lisp state via DEFINE-HOST-VAR and fold
+    # platform/GPU constants and no-ops directly into the lowered kit.
+    list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp)
+    if(XSPE_PLATFORM STREQUAL "dos")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/dosbody.lisp)
+    elseif(XSPE_PLATFORM STREQUAL "lv2")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/lv2body.lisp)
+    elseif(XSPE_ON_WINDOWS)
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/winbody.lisp)
+    else()
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/unixbody.lisp)
+    endif()
     if(xspe_gpu_none)
-        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp
-            ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/none.lisp)
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/none.lisp)
+    elseif(XSPE_GPU STREQUAL "dx12")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/dx12body.lisp)
+    elseif(NOT XSPE_GPU MATCHES "^(voodoo|sgx|i915|sw|amdgpu|adreno|pica|dx8|mtl|d3dkmt_nv|nvrm)$")
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/vkbody.lisp)
     endif()
-    if(xspe_host_layers)   # the host layers in Lisp, last of the description (docs/ctil.md)
-        list(APPEND kit_lisp ${xspe_host_layers})
-        list(REMOVE_DUPLICATES kit_lisp)
-    endif()
+    list(APPEND kit_lisp ${xspe_host_layers})   # last of the description (docs/ctil.md)
+    list(REMOVE_DUPLICATES kit_lisp)
     set(kit_rsp ${XSPE_GEN_DIR}/kit.rsp)
     include(${PROJECT_SOURCE_DIR}/cmake/rsp.cmake)
     xspe_write_rsp(${kit_rsp} ${kit_lisp} ${XSPE_MAIN})
@@ -562,13 +575,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         list(APPEND kit_thinlto_link_opts "-Wl,--thinlto-jobs=${_xspe_lto_jobs}")
         message(STATUS "Kit ThinLTO: ${kit_parts_n} parts, --thinlto-jobs=${_xspe_lto_jobs} (${XSPE_KIT_LLD}, host RAM ${_xspe_ram_mb} MiB)")
     endif()
-    add_custom_command(OUTPUT ${kit_c}
-        COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_c} ${xspe_ctil_cache_args} -R ${xspe_resolutes}
-            --prefix ${XSPE_PREFIX} @${kit_rsp}
-        DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
-        COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C"
-        VERBATIM)
+    set(kit_host_h ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}_host.h)
     if(kit_parts_n GREATER 1)
+        add_custom_command(OUTPUT ${kit_c}
+            COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_c} ${xspe_ctil_cache_args} -R ${xspe_resolutes}
+                --prefix ${XSPE_PREFIX} @${kit_rsp}
+            DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+            COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C"
+            VERBATIM)
         set(kit_shared_h ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}_shared.h)
         set(kit_c_srcs)
         math(EXPR kit_parts_last "${kit_parts_n} - 1")
@@ -576,20 +590,26 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             list(APPEND kit_c_srcs ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}_p${_kp}.c)
         endforeach()
         list(GET kit_c_srcs 0 kit_part0)
-        add_custom_command(OUTPUT ${kit_c_srcs} ${kit_shared_h}
+        add_custom_command(OUTPUT ${kit_c_srcs} ${kit_shared_h} ${kit_host_h}
             COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_part0} --emit-parts ${kit_parts_n}
-                ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} @${kit_rsp}
+                --emit-host-h ${kit_host_h} ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} @${kit_rsp}
             DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C (${kit_parts_n} parts)"
             VERBATIM)
     else()
+        add_custom_command(OUTPUT ${kit_c} ${kit_host_h}
+            COMMAND $<TARGET_FILE:ctil> @${xspe_ctilw_rsp} --emit ${kit_c} --emit-host-h ${kit_host_h}
+                ${xspe_ctil_cache_args} -R ${xspe_resolutes} --prefix ${XSPE_PREFIX} @${kit_rsp}
+            DEPENDS ctil ${xspe_gpu_limits_target} ${xspe_ctilw_rsp} ${kit_rsp} ${kit_lisp} ${XSPE_MAIN} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+            COMMENT "ctil: the ${XSPE_MACHINE_PATH} machine to C"
+            VERBATIM)
         set(kit_c_srcs ${kit_c})
     endif()
     if(XSPE_PLATFORM STREQUAL "dos")
-        dos_kit_target(${kit_c})
+        dos_kit_target(${kit_c} ${kit_host_h})
         return()
     elseif(XSPE_PLATFORM STREQUAL "lv2")
-        lv2_kit_target(${kit_c})
+        lv2_kit_target(${kit_c} ${kit_host_h})
         return()
     endif()
     if(xspe_gpu_none)
@@ -730,9 +750,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         list(APPEND _kit_c_opts -flto=thin -g0)
     endif()
     set_source_files_properties(${kit_c_srcs} PROPERTIES COMPILE_OPTIONS "${_kit_c_opts}")
+    target_sources(${XSPE_PREFIX} PRIVATE ${kit_host_h})
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
-        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
-    target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/android ${xspe_rt_inc}/win32
+        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\""
+        "CTIL_HOST_H=\"${XSPE_PREFIX}_host.h\"")
+    target_include_directories(${XSPE_PREFIX} PRIVATE ${CMAKE_BINARY_DIR} ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/android ${xspe_rt_inc}/win32
         ${xspe_rt_inc}/vulkan ${xspe_rt_inc}/dx12 ${xspe_rt_inc}/metal ${xspe_rt_inc}/voodoo ${xspe_rt_inc}/screen
         ${xspe_rt_inc}/pica ${xspe_rt_inc}/dx8 ${xspe_rt_inc}/hsa ${xspe_rt_inc}/d3dkmt ${xspe_rt_inc}/amdgpu ${xspe_rt_inc}/d3dkmt_nv ${xspe_rt_inc}/nvrm ${xspe_rt_inc}/adreno
         ${xspe_rt_inc}/window ${XSPE_GEN_DIR})

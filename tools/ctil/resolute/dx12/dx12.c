@@ -44,8 +44,13 @@ static ID3D12InfoQueue *g_info_queue = NULL;
 static int g_debug_requested = 0;
 static int g_debug_enabled = 0;
 static int32_t g_debug_errors = 0;
+#ifdef CTIL_HAVE_HOST_VAR_DX12_STATE
+#define g_is_uma (CTIL_N(dx12_state).is_uma)
+#define g_is_cc_uma (CTIL_N(dx12_state).is_cc_uma)
+#else
 static uint32_t g_is_uma = 0;
 static uint32_t g_is_cc_uma = 0;
+#endif
 
 void CTIL_N(dx12_reset_architecture)(void)
 {
@@ -74,15 +79,19 @@ void CTIL_N(dx12_query_architecture)(ID3D12Device *dev)
 	}
 }
 
+#ifndef CTIL_HOST_BODY_HOST_DX12_IS_UMA
 uint32_t CTIL_N(host_dx12_is_uma)(void)
 {
 	return g_is_uma;
 }
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_DX12_IS_CC_UMA
 uint32_t CTIL_N(host_dx12_is_cc_uma)(void)
 {
 	return g_is_cc_uma;
 }
+#endif
 
 static ID3D12DescriptorHeap *g_null_rtv_heap = NULL;
 static ID3D12Device *g_null_rtv_dev = NULL;
