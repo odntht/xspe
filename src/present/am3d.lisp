@@ -418,7 +418,7 @@
                *am3d-vp-last-cb-at* *am3d-vp-last-cb-len* *am3d-sp-param0*
                *am3d-vp-cs-init* *am3d-vp-last-rsrc1*
                *am3d-vp-dedup-saved* *am3d-depth-rtt-tmu-hits*)
-         (type u64 *am3d-vp-last-va*)
+         (type u64 *am3d-vp-last-va* *am3d-zf-sampled*)
          (type (simple-array u64 (1024)) *am3d-vp-hash* *am3d-vp-outsig* *am3d-vp-va*)
          (type (simple-array u32 (1024)) *am3d-vp-vgprs* *am3d-vp-inmask* *am3d-vp-nin* *am3d-vp-nv* *am3d-vp-cbmax*)
          (type (simple-array u32 (2048)) *am3d-vp-ht* *am3d-vp-last-cb-words*)
@@ -553,6 +553,7 @@
 (defparameter *am3d-vp-last-rsrc1* #xFFFFFFFF)
 (defparameter *am3d-sp-param0* #xFFFFFFFF)
 (defparameter *am3d-vp-dedup-saved* 0 "redundant vertex shadings eliminated by indexed vertex deduplication")
+(defparameter *am3d-zf-sampled* 0 "depth surfaces that a draw samples in place, a bit each, not written since")
 (defparameter *am3d-depth-rtt-tmu-hits* 0 "zero-readback GPU-direct SW_64KB_Z_X depth RTT TMU texture binds")
 (defvar *am3d-vp-hash* (make-array +am3d-vp-max+ :element-type 'u64 :initial-element 0))
 (defvar *am3d-vp-outsig* (make-array +am3d-vp-max+ :element-type 'u64 :initial-element 0))
@@ -1243,7 +1244,7 @@
         *am3d-gfx-submits* 0 *am3d-gfx-progs-compiled* 0 *am3d-gfx-fence-val* 1
         *am3d-ring-cur* 0 *am3d-gp-n* 0 *am3d-vp-n* 0
         *am3d-vp-draws* 0 *am3d-vp-compiled* 0 *am3d-vp-refused* 0
-        *am3d-vp-dedup-saved* 0 *am3d-depth-rtt-tmu-hits* 0
+        *am3d-vp-dedup-saved* 0 *am3d-depth-rtt-tmu-hits* 0 *am3d-zf-sampled* 0
         *am3d-pp-vp-gpu-routed* 0 *am3d-pp-vp-cpu-routed* 0)
   (when (or (= (am3d-build-clear-kernel) 0) (= (am3d-build-clear-wide-kernel) 0)
             (= (am3d-build-copy-kernel) 0) (= (am3d-build-rtt2tex-kernel) 0))
@@ -4106,6 +4107,16 @@
 (declaim (type u32 *am3d-depth-rtt-swiz*))
 (defparameter *am3d-depth-rtt-swiz* #xFAC)
 
+(defun am3d-gfx-wait-sampled (zslot)
+  "depth surface ZSLOT is about to be written: when an earlier draw samples it in place, its pixel shaders end first.
+   Nothing else orders a later draw's depth writes behind them. Other surfaces keep their mark: the draw being
+   prepared may have set one"
+  (declare (type u32 zslot))
+  (when (and (< zslot +sw-surfaces+) (logbitp zslot *am3d-zf-sampled*))
+    (rdna-ib-gfx-event *am3d-ib* +gfx10-event-ps-partial-flush+)
+    (setq *am3d-zf-sampled* (logandc2 *am3d-zf-sampled* (the u64 (ash 1 zslot)))))
+  nil)
+
 (defun am3d-find-gpu-depth-rtt (u)
   "if texture unit U samples a linear 2D GPU-resident Z32F depth surface (SW_64KB_Z_X) on hardware GFX
    without an active write hazard, return its surface slot (and set *AM3D-DEPTH-RTT-SWIZ*), else +SW-SURFACES+"
@@ -4199,6 +4210,7 @@
                      (aref *am3d-draw-tex-pitch* u) 0
                      (aref *am3d-draw-tex-swiz* u) *am3d-depth-rtt-swiz*)
                (setq need-depth-flush 1
+                     *am3d-zf-sampled* (logior *am3d-zf-sampled* (the u64 (ash 1 ds)))
                      *am3d-depth-rtt-tmu-hits* (+ *am3d-depth-rtt-tmu-hits* 1))))
             (t
              (let* ((w (max 1 (aref *sw-tx-width* u)))
@@ -5661,6 +5673,7 @@
   (declare (type u32 has-c cslot has-z zslot has-s x0 y0 x1 y1 r-bits g-bits b-bits a-bits zfloat sval smask cmask))
   (when (= (am3d-gfx-ensure-room 360 0 0) 0) (return-from am3d-gfx-clear-rect 0))
   (am3d-gfx-emit-preamble)
+  (when (= has-z 1) (am3d-gfx-wait-sampled zslot))
   (let* ((w (if (= has-c 1) (aref *am3d-sf-w* cslot) (aref *am3d-zf-w* zslot)))
          (h (if (= has-c 1) (aref *am3d-sf-h* cslot) (aref *am3d-zf-h* zslot)))
          (pitch-px (if (= has-c 1) (aref *am3d-sf-pitch-px* cslot) w))
@@ -6426,6 +6439,7 @@
             (setq *am3d-gfx-fail-why* +am3d-r-room+)
             (return-from am3d-gfx-draw-core 0))
           (am3d-gfx-emit-preamble)
+          (when (and (= zon 1) (= *sw-depth-test* 1) (= *sw-depth-write* 1)) (am3d-gfx-wait-sampled zslot))
           ;; Upload optional texture descriptors (TMU T#/S# or software), FP/VP constants, and vertices
           (let* ((g *am*)
                  (ib *am3d-ib*)

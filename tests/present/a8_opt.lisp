@@ -35,7 +35,7 @@
   (unless (and (= ok-cap 1) (= *a8r-nprog* 300) (= found-all 1))
     (error "present_a8_opt: O(1) 1024-entry program cache check failed")))
 
-;; 2. Verify shared sw-decode-bc-row + a8r-textures plan=0 fallback matches sw-texel bit-for-bit across BC1/BC2/BC3
+;; 2. Verify shared sw-decode-bc-row, which a8r-textures' plan=0 fallback calls, matches sw-texel bit-for-bit across BC1/BC2/BC3
 ;; Populate guest BC1 (#x40000), BC2 (#x40100), BC3 (#x40200) blocks
 (let ((b0 #xF800) (b1 #x001F) (sel #xE4B19C27))
   (mem-write 32 (+ #x40000 0) (logior (ash (logand b0 #xFF) 24) (ash (ldb (byte 8 8) b0) 16)
@@ -51,7 +51,7 @@
 (mem-write 32 (+ #x40200 8) #xE0071F00)
 (mem-write 32 (+ #x40200 12) #xD2874B1E)
 
-;; Force a8r-tex-plan to return 0 so a8r-textures exercises the shared sw-decode-bc-row fallback path
+;; The decoder alone, called here as a8r-textures' fallback calls it: a8r-textures itself does not run in this test
 (let ((mism 0))
   (dolist (spec '((#x40000 #xA6 8 1 #x60A)
                   (#x40100 #xA7 16 2 #x360)
