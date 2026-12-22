@@ -83,13 +83,6 @@
   (let* ((m (cue-number p end)) (q (+ p 3)) (s (cue-number q end)) (f (cue-number (+ q 3) end)))
     (+ (* (+ (* m 60) s) 75) f)))
 
-(defmacro word-is (p s)
-  "T when the bytes at P are the literal S, case ignored"
-  (let ((e (gensym "P")))
-    `(let ((,e ,p))
-       (and ,@(loop for c across s for k from 0
-                    collect `(= (upcase8 (mem-read 8 (+ ,e ,k))) ,(char-code (char-upcase c))))))))
-
 (defun disc-open-file (dir dlen name nlen path)
   "open DIR (DLEN bytes, the CUE's directory with its /) + NAME as a host file; PATH is scratch"
   (declare (type u32 dir dlen name nlen path))
@@ -105,7 +98,7 @@
     (loop while (< p end) do
       (let* ((s (cue-skip-space p end)) (e (cue-line-end s end)))
         (cond
-          ((word-is s "FILE ")
+          ((bytes-ci= s "FILE ")
            ;; the next file starts where the last one ends
            (when (>= file 0)
              (setq base (+ base (floor (host-file-size file) raw-sector))))
@@ -119,15 +112,15 @@
              (when (< file 0)
                (say 0 "disc: cannot open " (text nstart (- nend nstart)))
                (return-from disc-parse-cue fmt-e-io))))
-          ((word-is s "TRACK ")
+          ((bytes-ci= s "TRACK ")
            (let ((q (cue-skip-space (+ s 6) e)))
              (setq track (min 99 (cue-number q e)))
              (let ((ty (cue-skip-space (cue-word-end q e) e)))
                (setf (aref *disc-file* track) file
                      (aref *disc-file-base* track) (+ 150 base)
-                     (aref *disc-type* track) (cond ((word-is ty "AUDIO") 2) ((word-is ty "MODE1") 1) (t 0))))
+                     (aref *disc-type* track) (cond ((bytes-ci= ty "AUDIO") 2) ((bytes-ci= ty "MODE1") 1) (t 0))))
              (setq *disc-tracks* (max *disc-tracks* track))))
-          ((word-is s "INDEX ")
+          ((bytes-ci= s "INDEX ")
            (let* ((q (cue-skip-space (+ s 6) e)) (n (cue-number q e))
                   (at (+ 150 base (cue-msf (cue-skip-space (cue-word-end q e) e) e))))
              (when (> track 0)
@@ -196,16 +189,12 @@
         ((chd-probe-handle h)
          (let ((r (disc-open-chd h)))
            (unless (= r 0) (return-from disc-open r))))
-        ((and (> len 4) (= (upcase8 (mem-read 8 (+ name len -1))) 69)        ; ".cue"
-              (= (upcase8 (mem-read 8 (+ name len -2))) 85)
-              (= (upcase8 (mem-read 8 (+ name len -3))) 67)
-              (= (mem-read 8 (+ name len -4)) 46))
+        ((and (> len 4) (path-has-suffix name len ".cue"))
          (let* ((size (min 65536 (max 0 (host-file-size h)))) (cue (stage-alloc (+ size 1)))
-                (dlen len))
+                (dlen (- (path-name-start name len) name)))
            (declare (type u32 dlen))
            (host-file-read h 0 cue size)
            (host-file-close h)
-           (loop while (and (> dlen 0) (/= (mem-read 8 (+ name dlen -1)) 47)) do (setq dlen (- dlen 1)))
            (let ((r (disc-parse-cue cue size name dlen)))
              (unless (= r 0) (return-from disc-open r)))))
         (t

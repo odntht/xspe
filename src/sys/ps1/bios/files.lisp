@@ -149,10 +149,9 @@
   (when (< (bu-slot pattern) 3) (return-from f-firstfile (bu-firstfile pattern dirent)))
   (setq *bu-find-slot* 2)
   (if (and (cdrom-path-p pattern) (= (find-file pattern) 0))
-      (let ((n (iso-path pattern)) (k 0))
+      (let* ((n (iso-path pattern)) (k (- (path-name-start *path-buf* n) *path-buf*)))
         (declare (type u32 k))
         ;; the name: after the last /
-        (dotimes (i n) (when (= (mem-read 8 (+ *path-buf* i)) 47) (setq k (+ i 1))))
         (dotimes (i 20) (wr8 (+ dirent i) (if (< (+ k i) n) (mem-read 8 (+ *path-buf* k i)) 0)))
         (wr32 (+ dirent #x14) 0) (wr32 (+ dirent #x18) *iso-file-size*) (wr32 (+ dirent #x1C) 0)
         (wr32 (+ dirent #x20) *iso-file-lba*) (wr32 (+ dirent #x24) 0)
@@ -326,13 +325,6 @@
     (set-pc pc))
   nil)
 
-(defmacro ci= (p s)
-  "T when the guest bytes at P are the literal S, ASCII case ignored"
-  (let ((e (gensym "P")))
-    `(let ((,e ,p))
-       (and ,@(loop for c across s for k from 0
-                    collect `(= (upcase8 (mem-read 8 (+ ,e ,k))) ,(char-code (char-upcase c))))))))
-
 (defun cnf-value (p end)
   "the value after KEY = at P: its start (skipping spaces and the =)"
   (declare (type u32 p end))
@@ -346,11 +338,8 @@
   (let ((v 0))
     (declare (type u32 v))
     (loop while (< p end) do
-      (let* ((c (mem-read 8 p))
-             (d (cond ((and (>= c 48) (<= c 57)) (- c 48))
-                      ((and (>= (logior c 32) 97) (<= (logior c 32) 102)) (+ 10 (- (logior c 32) 97)))
-                      (t 99))))
-        (when (= d 99) (return))
+      (let ((d (keyfile-hex (mem-read 8 p))))
+        (when (>= d 16) (return))
         (setq v (wrap 32 (+ (* v 16) d)) p (+ p 1))))
     v))
 
@@ -398,16 +387,16 @@
                 (declare (type u32 e))
                 (loop while (and (< e end) (/= (mem-read 8 e) 10) (/= (mem-read 8 e) 13)) do (setq e (+ e 1)))
                 (loop while (and (< p e) (or (= (mem-read 8 p) 32) (= (mem-read 8 p) 9))) do (setq p (+ p 1)))
-                (cond ((ci= p "BOOT")
+                (cond ((bytes-ci= p "BOOT")
                        (let ((v (cnf-value p e)) (n 0))
                          (declare (type u32 n))
                          (loop while (and (< (+ v n) e) (> (mem-read 8 (+ v n)) 32) (< n 250)) do
                            (mem-write 8 (+ boot n) (mem-read 8 (+ v n)))
                            (setq n (+ n 1)))
                          (mem-write 8 (+ boot n) 0)))
-                      ((ci= p "TCB") (setq tcbs (cnf-hex (cnf-value p e) e)))
-                      ((ci= p "EVENT") (setq evcbs (cnf-hex (cnf-value p e) e)))
-                      ((ci= p "STACK") (setq sp (cnf-hex (cnf-value p e) e))))
+                      ((bytes-ci= p "TCB") (setq tcbs (cnf-hex (cnf-value p e) e)))
+                      ((bytes-ci= p "EVENT") (setq evcbs (cnf-hex (cnf-value p e) e)))
+                      ((bytes-ci= p "STACK") (setq sp (cnf-hex (cnf-value p e) e))))
                 (setq p (+ e 1))))))
         (say 1 "bios: no SYSTEM.CNF: PSX.EXE"))
     (setq tcbs (max 1 (min 16 tcbs)) evcbs (max 4 evcbs))

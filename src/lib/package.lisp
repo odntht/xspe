@@ -9,7 +9,7 @@
     #:fmt-e-unsupported #:fmt-e-notfound #:fmt-error-known-p #:say-fmt-error #:*fmt-verbose* #:say #:say-on
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc #:stage-alloc-page
     #:path-name-start #:path-ends-ci #:path-has-suffix #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16
-    #:le32 #:bytes= #:put-literal #:upcase8 #:define-slot-cards
+    #:le32 #:bytes= #:put-literal #:upcase8 #:define-slot-cards #:bytes-ci=
     #:bytes-equal-ci #:put-table
     #:own-memory
     ;; guest address arenas (arena.lisp)

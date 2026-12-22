@@ -387,6 +387,16 @@
        (and ,@(loop for c across s for k from 0
                     collect `(= (mem-read 8 (+ ,e ,k)) ,(char-code c)))))))
 
+;; T when the bytes at EA are those of the string literal S, ignoring ASCII case
+(defmacro bytes-ci= (ea s)
+  (let ((e (gensym "EA")))
+    `(let ((,e ,ea))
+       (and ,@(loop for c across s for k from 0
+                    for u = (char-code (char-upcase c))
+                    collect (if (and (>= u 65) (<= u 90))
+                                `(= (upcase8 (mem-read 8 (+ ,e ,k))) ,u)
+                                `(= (mem-read 8 (+ ,e ,k)) ,u)))))))
+
 ;; store the string literal S (no NUL) at EA -> its length
 (defmacro put-literal (ea s)
   (let ((e (gensym "EA")))
