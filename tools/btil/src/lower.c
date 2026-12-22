@@ -10626,7 +10626,8 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 		if (!INTP(v))
 			ctil_error(form, "integer expected in initialiser, got %s", print_to_string(v, 1));
 		if (wcls_t(t) == 512) {
-			const uint64_t *w = INT_IV(v).w;
+			const iv wide = INT_IV(v);
+			const uint64_t *w = wide.w;
 			sb_printf(b, "{{{UINT64_C(0x%llx), UINT64_C(0x%llx)}, {UINT64_C(0x%llx), UINT64_C(0x%llx)}}, "
 				  "{{UINT64_C(0x%llx), UINT64_C(0x%llx)}, {UINT64_C(0x%llx), UINT64_C(0x%llx)}}}",
 				  (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2],
