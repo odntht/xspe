@@ -108,14 +108,14 @@
 (defun n64-vi-shot ()
   "--vi-shot: the VI's picture as FS-ROOT/n64/vi-shot.ppm (a binary PPM), with no presenter"
   (n64-rdpgrv-flush)
-  (let* ((s (vi-picture-size)) (w (logand s #xFFFF)) (h (ash s -16))
+  (let* ((top *stage-top*) (s (vi-picture-size)) (w (logand s #xFFFF)) (h (ash s -16))
          (path (stage-alloc 32)) (buf (stage-alloc (+ 32 (* w h 3)))))
-    (declare (type u32 w h path buf))
+    (declare (type u32 top w h path buf))
     (if (or (= w 0) (= buf 0))
         (say 0 "vi-shot: no picture")
         (progn
           (put-literal path "/n64")
-          (host-fs-mkdir path 4)
+          (save-file-mkdir path 4)
           (put-literal path "/n64/vi-shot.ppm")
           (put-literal buf "P6
 0000 0000
@@ -132,9 +132,8 @@
                   (mem-write 8 (+ i 1) (ldb (byte 8 16) p))
                   (mem-write 8 (+ i 2) (ldb (byte 8 8) p))
                   (setq i (+ i 3))))))
-          (let ((f (host-fs-open path 16 #o1101)))
-            (if (< f 0)
-                (say 0 "vi-shot: cannot write n64/vi-shot.ppm")
-                (progn (host-fs-write f buf (+ 17 (* w h 3))) (host-fs-close f)
-                       (say 1 "vi-shot: n64/vi-shot.ppm, " (udec w) "x" (udec h))))))))
+          (if (= (file-write-whole path 16 buf (+ 17 (* w h 3))) 1)
+              (say 1 "vi-shot: n64/vi-shot.ppm, " (udec w) "x" (udec h))
+              (say 0 "vi-shot: cannot write n64/vi-shot.ppm"))))
+    (setq *stage-top* top))
   nil)

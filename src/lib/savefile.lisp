@@ -37,6 +37,7 @@
 (defhost host-fs-size ((h u32)) s64 0)
 (defhost host-fs-seek ((h u32) (off s64) (whence u32)) s64 off)
 (defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
+(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
 (defhost host-fs-unlink ((path u32) (len u32)) s32 0)
 (defhost host-fs-replace ((from u32) (flen u32) (to u32) (tlen u32)) s32 -1)
 
@@ -84,6 +85,16 @@
         (progn (say 0 "save: " (text path len)
                     " is there and cannot be read: nothing is run, the file stays as it is")
                -2))))
+
+(defun save-file-close (h)
+  "close a save file handle opened by SAVE-FILE-OPEN"
+  (declare (type u32 h))
+  (host-fs-close h))
+
+(defun save-file-mkdir (path len)
+  "create the save directory named by the LEN bytes at PATH"
+  (declare (type u32 path len))
+  (host-fs-mkdir path len))
 
 (defun file-write-whole (path len ea n)
   "the N guest bytes at EA as the guest file named by the LEN bytes at PATH -> 1; 0 when not every byte could be
