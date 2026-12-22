@@ -97,6 +97,7 @@
 (defparameter *save-ask* 0)              ; 1: the save service's next word is its block's address
 (defparameter *save-block* 0)            ; that address, 0 none yet
 (defparameter *save-path* 0)
+(define-run-variables *save-path*)       ; an address this run gave out
 (defparameter *opt-save-size* 0)         ; --save-size: the chip's bytes, 0 not given
 (defparameter *auxspidata* #xFF)
 (defparameter *auxspi-until* 0)          ; the cycle a byte's transfer ends at
@@ -150,6 +151,7 @@
 (defparameter *fw-keep* 0)               ; 1: the file is written after a change
 (defparameter *fw-dirty* 0)
 (defparameter *fw-path* 0)               ; in staging, the file's bytes read 64 after it
+(define-run-variables *fw-keep* *fw-path*)   ; the user's --saves and what this run found of the file, an address
 
 (defun fw-save-path ()
   "\"/nds/firmware-<*FW-ID*>.sav\" in staging -> its length"

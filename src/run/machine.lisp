@@ -297,6 +297,14 @@
       (eval-when (:compile-toplevel :load-toplevel :execute)
         (setq *own-command-line* t))
       ,(needed-check own)
+      ;; what the user asks of this run is in no state, whatever package holds it. A list inside an option is not looked
+      ;; into, on purpose: those of a :device are a card's registers' places, read at each access, so the card is the
+      ;; machine's and stays in its state
+      (define-run-variables ,@(loop for o in own
+                                    append (remove-if-not (lambda (x)
+                                                            (and x (symbolp x) (not (keywordp x))
+                                                                 (char= (char (symbol-name x) 0) #\*)))
+                                                          (rest o))))
       (define-options parse-args usage
        (:arg *opt-image* "IMAGE" ,image)
        (:group "options of every machine:")

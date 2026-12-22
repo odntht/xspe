@@ -28,6 +28,7 @@
 (defparameter *gbacard-kind* 0)          ; SAVE-TAG's
 (defparameter *gbasave-dirty* 0)
 (defparameter *gbasave-path* 0)
+(define-run-variables *gbasave-path*)    ; an address this run gave out
 (defparameter *gbaflash-phase* 0)
 (defparameter *gbaflash-cmd* 0)
 (defparameter *gbaflash-id* 0)

@@ -56,6 +56,9 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     set_tests_properties(run_root PROPERTIES TIMEOUT 300)
     # the control mode: an answer on a line of its own after the guest's partial console line; a close of the window
     # while it waits for a command, and during a run, ends the run
+    # a machine's options are in no save state of it (define-machine-options, define-run-variables)
+    xspe_eval_test(run_stateopts ${XSPE_CORE} ${XSPE_LIB} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_RUN}
+        ${CMAKE_CURRENT_LIST_DIR}/stateopts.lisp)
     add_test(NAME run_control
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/run_control.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}

@@ -82,6 +82,8 @@
   "The machine's state, for save states: package names (strings) and symbols.")
 (defvar *ctil-state-except* nil
   "Globals of the state's packages that are not the machine's state (counters for diagnostics).")
+(defvar *ctil-state-run* nil
+  "The globals DEFINE-RUN-VARIABLES named.")
 
 ;; (define-state :packages (pkg ...) :variables (sym ...) :except (sym ...)):
 ;; the globals that are the machine's state, every global of the packages and
@@ -90,7 +92,14 @@
 ;; loads them with guest memory.
 (defmacro define-state (&key packages variables except)
   `(setq *ctil-state* (append ',(mapcar #'string packages) ',variables)
-         *ctil-state-except* ',except))
+         *ctil-state-except* (append ',except *ctil-state-run*)))
+
+;; (define-run-variables sym ...): globals that are the run's and not the machine's, though their package is in the
+;; state: what the user asked of this run (define-machine-options names its own), and what follows from it, as an
+;; address the run gave out. A load leaves them as they are. Before or after define-state
+(defmacro define-run-variables (&rest variables)
+  `(setq *ctil-state-run* (append ',variables *ctil-state-run*)
+         *ctil-state-except* (append ',variables *ctil-state-except*)))
 
 ;; Calls once for each page (docs/ctil.md): (define-paged fn arg bits)
 ;; declares that FN keeps the low BITS bits of its argument number ARG (0 is

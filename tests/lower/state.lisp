@@ -1,21 +1,27 @@
 ;; lowering: define-state's table for the resolute's save states: every
-;; global of the packages named, the variables named, less the :except ones
+;; global of the packages named, the variables named, less the :except ones and those that are the run's
+;; (define-run-variables), named before or after
 ;; (state.c prints the table's names and sizes)
 (defpackage :state-test (:use :common-lisp :core))
 (in-package :state-test)
 (declaim (type (unsigned-byte 32) *kept* *counter*) (type (simple-array (unsigned-byte 64) (4)) *table*))
 (defvar *kept* 1)
 (defvar *counter* 2)
+(declaim (type (unsigned-byte 32) *asked* *given*))
+(defvar *asked* 5)
+(defvar *given* 6)
 (defvar *table* (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0))
 (in-package :core)
 (declaim (type (unsigned-byte 16) *named* *other*))
 (defvar *named* 3)
 (defvar *other* 4)
+(define-run-variables state-test::*asked*)
 (define-state :packages (:state-test) :variables (*named*) :except (state-test::*counter*))
+(define-run-variables state-test::*given*)
 (defhost host-test-state-list () nil nil)
 (define-entry main "main" ()
   ;; the globals are used, so they are in the program
-  (setq state-test::*kept* (+ state-test::*kept* state-test::*counter* *named* *other*))
+  (setq state-test::*kept* (+ state-test::*kept* state-test::*counter* state-test::*asked* state-test::*given* *named* *other*))
   (setf (aref state-test::*table* 0) state-test::*kept*)
   (host-test-state-list)
   nil)

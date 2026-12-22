@@ -51,6 +51,7 @@
 (defparameter *ee-block* 0)
 (defparameter *ee-busy-until* 0)
 (defparameter *save-path* 0)
+(define-run-variables *save-path*)       ; an address this run gave out
 
 (defun save-size ()
   "the bytes the save kind holds, its file's size (none: 0)"

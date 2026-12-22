@@ -29,6 +29,7 @@
 (declaim (type u8 *saves-on*) (type u32 *save-path*))
 (defparameter *saves-on* 0)
 (defparameter *save-path* 0)           ; staging: "/n64/XXXXXXXX.ext"
+(define-run-variables *saves-on* *save-path*)   ; the user's --saves, and an address this run gave out
 
 (defun save-path (ext)
   "\"/n64/<CRC1>.<EXT>\" in staging (EXT: 0 sra, 1 eep, 2 mpk) -> its length"
