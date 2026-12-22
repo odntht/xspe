@@ -64,6 +64,7 @@
     (when (and (>= line 2) (< line 194)) (dma-trigger +dma-line+))
     (when (< line +screen-lines+) (dma-trigger +dma-display+))
     (when (= *arm7-lle* 0) (arm7-line line))
+    (when (= line +screen-lines+) (saves-flush))
     (cond ((= line +screen-lines+)
            (setq *dispstat* (logior *dispstat* 1))
            (nds-gpu-vblank)

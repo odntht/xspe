@@ -15,6 +15,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/dma.lisp
     ${CMAKE_CURRENT_LIST_DIR}/key1.lisp
     ${CMAKE_CURRENT_LIST_DIR}/card.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/save.lisp
     ${CMAKE_CURRENT_LIST_DIR}/spu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lcd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ipc.lisp

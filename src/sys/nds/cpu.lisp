@@ -58,6 +58,7 @@
   nil)
 
 (defun board-say-summary ()
+  (save-files-last (saves-flush))
   (bios-say-summary)
   (when (= *arm7-lle* 1)
     (say 0 "run: ARM7 instructions " (udec *arm7-insns*) ", its registers not described " (udec *io7-unknown*)

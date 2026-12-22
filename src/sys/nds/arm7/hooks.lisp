@@ -55,8 +55,7 @@
                (touch-sample) (pxi-reply +pxi-touch+ (logior #x03009000 i) 0) (setq done 1))
              (setq i (+ i 1))))
   (when (= line +screen-lines+)
-    (dma-write 32 #x027FFC3C (wrap 32 (+ (dma-read 32 #x027FFC3C) 1)))
-    (saves-flush))
+    (dma-write 32 #x027FFC3C (wrap 32 (+ (dma-read 32 #x027FFC3C) 1))))
   nil)
 
 (defun arm7-reset ()
@@ -64,15 +63,12 @@
   (dotimes (i 8) (setf (aref *power-reg* i) 0))
   (setf (aref *power-reg* 0) #x0D)       ; the sound on, both backlights on
   (setq *touch-state* 0 *touch-samples* 0 *flash-we* 0 *save-command* 0 *save-words* 0 *save-buffer* 0
-        *save-size* 0 *save-dirty* 0 *pxi-requests* 0 *pxi-unknown* 0)
-  (dotimes (i (ash +save-max+ -3)) (mem-write 64 (+ +save-store+ (* 8 i)) #xFFFFFFFFFFFFFFFF :le))
-  (when (= *opt-saves* 1) (saves-open))
+        *pxi-requests* 0 *pxi-unknown* 0)
   (flash-make)
   (sound-reset)
   nil)
 
 (defun arm7-say-summary ()
-  (save-files-last (saves-flush))
   (say 1 "arm7: requests " (udec *pxi-requests*) ", of unknown services " (udec *pxi-unknown*) ", save memory "
        (hex *save-size* 1) " bytes")
   (sound-say-summary)

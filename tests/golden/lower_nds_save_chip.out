@@ -1,0 +1,18 @@
+save: the card's save memory is taken as 512 bytes of EEPROM, as --save-size says
+512: F2 F0 5A C3 FF 5A FF
+save: the card's save memory is taken as 512 bytes of EEPROM, as --save-size says
+512: F2 F0 5A C3 FF 5A FF
+its byte 1E0h: 5A
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+8192: 02 00 5A C3 FF 5A FF
+save: the card's save memory is taken as 65536 bytes of EEPROM, as --save-size says
+65536: 02 00 5A C3 FF 5A FF
+save: the card's save memory is taken as 131072 bytes of EEPROM, as --save-size says
+131072: 02 00 5A C3 FF 5A FF
+save: the card's save memory is taken as 262144 bytes of flash, as --save-size says
+262144: 02 00 5A C3 FF 5A FF
+save: the card's save memory is taken as 1048576 bytes of flash, as --save-size says
+1048576: 02 00 5A C3 FF 5A FF
+flash, 5Ah programmed with 0Fh, its page erased, the next page: 0A FF 77
+busy, then not: 80 00
+no card: 00

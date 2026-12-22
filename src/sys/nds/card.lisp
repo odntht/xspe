@@ -59,8 +59,7 @@
 ;;;; the console has each its own. A block is there at once: a DMA
 ;;;; channel that waits for the card takes it whole. AUXSPICNT (040001A0h:
 ;;;; bit 14 the transfer-done interrupt, 15 the slot on) and AUXSPIDATA
-;;;; (040001A2h): the save memory is on that serial bus, which the SDK drives
-;;;; from the ARM7 (arm7/pxi.lisp); nothing answers there, and it reads 0.
+;;;; (040001A2h): the save memory is on that serial bus (save.lisp).
 
 (in-package :sys.nds)
 
@@ -390,8 +389,6 @@
         ((= *sdk-version* 0)
          (say 1 " bytes (run: the card has no SDK's module parameters, so its own ARM7 program)"))
         (t (say 1 " bytes (run: this build has no HLE ARM7, so the SDK's own ARM7 program)")))
-  (when (and (= *arm7-lle* 1) (= *opt-saves* 1))
-    (say 0 "card: --saves keeps nothing in this run: the save memory is the HLE ARM7's, and nothing answers on AUXSPI"))
   (say 1 "card: secure area " (udec *secure-kind*)
        " (0 zero, 1 decrypted, 2 code, 3 decrypted with its ID, 4 decrypted with the ARM7 BIOS); files " (udec *fat-files*) ", directories " (udec *fnt-dirs*) ", overlays ARM9 " (udec *ovl9-count*)
        " ARM7 " (udec *ovl7-count*) " (compressed " (udec *ovl-compressed*) ")")
@@ -400,7 +397,7 @@
 
 ;;; ---- the slot --------------------------------------------------------------------------------------
 
-(declaim (type u32 *romctrl* *card-addr*) (type u8 *card-kind* *auxspidata*) (type u16 *auxspicnt*)
+(declaim (type u32 *romctrl* *card-addr*) (type u8 *card-kind*) (type u16 *auxspicnt*)
          (type (simple-array u8 (8)) *card-cmd*) (type u64 *card-commands*))
 (defparameter *romctrl* 0)
 (defparameter *card-cmd* (make-array 8 :element-type 'u8 :initial-element 0))
@@ -408,8 +405,7 @@
 (defparameter *card-kind* 0)             ; what the block reads: 0 nothing (FFh), 1 the image, 2 the chip ID, 3 zeros
 (declaim (type u8 *card-mode*))
 (defparameter *card-mode* 2)             ; how the card takes commands: 0 plain, 1 KEY1, 2 as a started game's
-(defparameter *auxspicnt* 0)
-(defparameter *auxspidata* 0)             ; 0 with no chip: FFh would be a status (05h) that is busy for ever
+(defparameter *auxspicnt* 0)            ; AUXSPICNT (save.lisp)
 (defparameter *card-commands* 0)
 
 (defun card-done ()
@@ -487,6 +483,6 @@
         v)))
 
 (defun card-reset ()
-  (setq *romctrl* #x20000000 *card-left* 0 *card-addr* 0 *card-kind* 0 *card-mode* 2 *auxspicnt* 0 *auxspidata* 0)
+  (setq *romctrl* #x20000000 *card-left* 0 *card-addr* 0 *card-kind* 0 *card-mode* 2)
   (dotimes (i 8) (setf (aref *card-cmd* i) 0))
   nil)

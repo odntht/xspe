@@ -25,10 +25,8 @@
 ;;;; in UTC: the platform gives no time zone), or with --deterministic
 ;;;; 2026-01-01 00:00:00 and the guest's time since the boot; the touch
 ;;;; screen is the host's pointer (io.lisp); no microphone (each request done,
-;;;; nothing sampled). The save memory (1 MiB at most, FFh where nothing was
-;;;; written) is read at the boot and written back at the vertical blank after
-;;;; a change with --saves, as the N64's saves are (src/sys/n64/save.lisp): in
-;;;; the platform's file system root, nds/<game code>.sav.
+;;;; nothing sampled). The save memory and its file
+;;;; are save.lisp's.
 
 (in-package :sys.nds)
 
@@ -42,18 +40,11 @@
 (defconstant +pxi-os+ 12)
 (defconstant +pxi-card+ 13)
 
-;; the host's clock (src/sys/ps3/lv2/hosts.lisp has it; clock 1 is the epoch's microseconds) and the guest file
-;; system (as src/sys/n64/save.lisp declares them again)
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
-(defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
-
 ;; a request's words as they come, 16 at most, for each of the services that take several
 (declaim (type (simple-array u16 (64)) *pxi-words*) (type (simple-array u8 (8)) *power-reg*)
          (type (simple-array u32 (4)) *touch-lines*)
-         (type u8 *touch-state* *flash-we* *save-dirty* *save-words*) (type u32 *touch-samples* *save-command*
-         *save-buffer* *save-size* *save-path*) (type u64 *pxi-requests* *pxi-unknown*))
+         (type u8 *touch-state* *flash-we* *save-words*) (type u32 *touch-samples* *save-command*
+         *save-buffer*) (type u64 *pxi-requests* *pxi-unknown*))
 (defparameter *pxi-words* (make-array 64 :element-type 'u16 :initial-element 0))   ; 0 firmware, 16 touch, 32 power, 48 mic
 (defparameter *power-reg* (make-array 8 :element-type 'u8 :initial-element 0))
 (defparameter *touch-lines* (make-array 4 :element-type 'u32 :initial-element 0))
@@ -63,9 +54,6 @@
 (defparameter *save-command* 0)
 (defparameter *save-words* 0)
 (defparameter *save-buffer* 0)
-(defparameter *save-size* 0)
-(defparameter *save-dirty* 0)
-(defparameter *save-path* 0)
 (defparameter *pxi-requests* 0)
 (defparameter *pxi-unknown* 0)
 
@@ -276,31 +264,4 @@
           (t nil))
         (when ok (dma-write 32 block result))
         (pxi-reply +pxi-save+ 1 1)))
-  nil)
-
-(defun save-path ()
-  "\"/nds/<game code>.sav\" in staging -> its length"
-  (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
-  (put-literal *save-path* "/nds/")
-  (guest-move (+ *save-path* 5) (+ +card-base+ 12) 4)
-  (put-literal (+ *save-path* 9) ".sav")
-  13)
-
-(defun saves-open ()
-  "--saves: the save memory from its file"
-  (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
-  (put-literal *save-path* "/nds")
-  (host-fs-mkdir *save-path* 4)
-  (let ((h (host-fs-open *save-path* (save-path) 0)))
-    (when (>= h 0)
-      (let ((got (host-fs-read h +save-store+ +save-max+)))
-        (setq *save-size* (wrap 32 got))
-        (say 1 "save: " (udec got) " bytes from " (text *save-path* 13)))
-      (host-fs-close h)))
-  nil)
-
-(defun saves-flush ()
-  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> *save-size* 0))
-    (let ((len (save-path)))
-      (setq *save-dirty* (save-file-flush 0 *save-path* len +save-store+ *save-size*))))
   nil)

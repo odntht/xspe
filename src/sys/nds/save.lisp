@@ -1,0 +1,216 @@
+;;;; save.lisp - the card's save memory: its bytes and their file, and the chip on the card's serial bus (AUXSPI).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2016-2026 melonDS team
+;;;; Copyright 2026 the ScarletNX contributors
+;;;;
+;;;; The bytes are at +SAVE-STORE+ (params.lisp), FFh where nothing was
+;;;; written. With --saves they are FS-ROOT/nds/<game code>.sav: read at the
+;;;; boot, written at the vertical blank after a change. The HLE ARM7 reads
+;;;; and writes them for the game's requests (arm7/pxi.lisp); a program that
+;;;; drives the hardware reaches them through the chip below, on the CPU that
+;;;; has the card slot (io.lisp, io7.lisp).
+;;;;
+;;;; AUXSPICNT (040001A0h): bits 0-1 the baud (4 MHz >> n), 6 the chip select
+;;;; held after the byte, 7 busy, 13 the serial bus (0 the card's commands),
+;;;; 14 the card's interrupt, 15 the slot on. A byte written to AUXSPIDATA
+;;;; (040001A2h) goes out as the chip's answer comes in, 8 bits at 8 << n
+;;;; cycles each. The chip is ported from [MELONDS] src/NDSCart.cpp and
+;;;; src/NDSCart/CartRetail.cpp:
+;;;;
+;;;;   512 bytes          an EEPROM with one address byte: 03h, 0Bh read, 02h,
+;;;;                      0Ah write (0Bh and 0Ah the upper 256)
+;;;;   8, 64, 128 KiB     an EEPROM with two address bytes (128 KiB: three):
+;;;;                      03h read, 02h write
+;;;;   256, 512, 1024 KiB a flash with three: 03h, 0Bh read, 0Ah write, 02h
+;;;;                      program (it clears bits only), DBh, D8h erase 256
+;;;;                      bytes, 64 KiB
+;;;;
+;;;; and for all 06h, 04h write enable and disable, 05h the status, 01h its
+;;;; write (EEPROMs), 9Fh the ID (FFh). melonDS programs and erases to 0; a
+;;;; flash's erased byte is FFh, as here *(unverified: no chip read)*.
+;;;;
+;;;; A card does not say which chip it has, and xspe keeps no list of games:
+;;;; --save-size gives it, else the save file's size when it is one of these,
+;;;; else it is guessed: 8 KiB with no file, the next of these sizes for a file
+;;;; of another size (the HLE ARM7 makes a file as long as the game's last
+;;;; byte). The choice is said at the chip's first command.
+;;;;
+;;;; A file that is there is never made shorter, nor written by a chip guessed
+;;;; from its size: that run keeps nothing, and says so. A file longer than
+;;;; --save-size, or than 1 MiB, stops the run at the boot.
+;;;;
+;;;; Not described: the write protect bits, a write's time and its page's
+;;;; end, the 8 MiB chips and more (NAND).
+
+(in-package :sys.nds)
+
+;; the guest file system (as src/sys/n64/save.lisp declares it again)
+(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
+(defhost host-fs-close ((h u32)) s32 0)
+(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
+(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
+
+(declaim (type u8 *save-dirty* *save-hold* *save-cmd* *save-status* *auxspidata*)
+         (type u32 *save-size* *save-path* *save-pos* *save-addr* *save-chip*)
+         (type u64 *opt-save-size* *auxspi-until*))
+(defparameter *save-size* 0)             ; the bytes the file has or gets
+(defparameter *save-dirty* 0)
+(defparameter *save-hold* 0)             ; 1: the chip is a guess that must not write the file
+(defparameter *save-path* 0)
+(defparameter *opt-save-size* 0)         ; --save-size: the chip's bytes, 0 not given
+(defparameter *auxspidata* #xFF)
+(defparameter *auxspi-until* 0)          ; the cycle a byte's transfer ends at
+(defparameter *save-chip* 0)             ; the chip's bytes, 0 until its first command
+(defparameter *save-pos* 0)              ; the byte of the command, 0 its first
+(defparameter *save-cmd* 0)
+(defparameter *save-addr* 0)
+(defparameter *save-status* 0)
+
+(defun save-path ()
+  "\"/nds/<game code>.sav\" in staging -> its length"
+  (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
+  (put-literal *save-path* "/nds/")
+  (guest-move (+ *save-path* 5) (+ +card-base+ 12) 4)
+  (put-literal (+ *save-path* 9) ".sav")
+  13)
+
+(defun saves-open ()
+  "--saves: the save memory from the card's file; one that does not fit stops the run"
+  (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
+  (put-literal *save-path* "/nds")
+  (host-fs-mkdir *save-path* 4)
+  (let ((h (host-fs-open *save-path* (save-path) 0)))
+    (when (>= h 0)
+      (let* ((got (host-fs-read h +save-store+ +save-max+))
+             ;; a byte after the most there can be
+             (more (if (= got +save-max+) (host-fs-read h (+ *save-path* 32) 1) 0)))
+        (declare (type s64 got more))
+        (setq *save-size* (if (> got 0) (wrap 32 got) 0))
+        (say 1 "save: " (udec *save-size*) " bytes from " (text *save-path* 13))
+        (when (or (> more 0) (and (/= *opt-save-size* 0) (> *save-size* *opt-save-size*)))
+          (say 0 "save: " (text *save-path* 13) " is longer than "
+               (udec (if (> more 0) +save-max+ (wrap 32 *opt-save-size*)))
+               " bytes, the save memory's size: nothing is run, the file stays as it is")
+          (setq *board-stop* 3)))
+      (host-fs-close h)))
+  nil)
+
+(defun saves-flush ()
+  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> *save-size* 0))
+    (let ((len (save-path)))
+      (setq *save-dirty* (save-file-flush 0 *save-path* len +save-store+ *save-size*))))
+  nil)
+
+(defun save-reset ()
+  "the save memory at the boot, from its file with --saves"
+  (setq *save-size* 0 *save-dirty* 0 *save-hold* 0 *auxspicnt* 0 *auxspidata* #xFF *auxspi-until* 0 *save-chip* 0
+        *save-pos* 0 *save-cmd* 0 *save-addr* 0 *save-status* 0)
+  (dotimes (i (ash +save-max+ -3)) (mem-write 64 (+ +save-store+ (* 8 i)) #xFFFFFFFFFFFFFFFF :le))
+  (when (and (= *opt-saves* 1) (/= *card-size* 0)) (saves-open))
+  nil)
+
+;;; ---- the chip --------------------------------------------------------------------------------------------
+
+(defun save-chip-pick ()
+  "the chip's size, at its first command; one guessed from a file's odd size does not write the file"
+  (let ((n (if (/= *opt-save-size* 0) (wrap 32 *opt-save-size*) *save-size*)))
+    (declare (type u32 n))
+    (setq *save-chip* (cond ((= n 0) #x2000) ((<= n #x200) #x200) ((<= n #x2000) #x2000) ((<= n #x10000) #x10000)
+                            ((<= n #x20000) #x20000) ((<= n #x40000) #x40000) ((<= n #x80000) #x80000) (t #x100000)))
+    (setq *save-hold* (if (or (= n 0) (= n *save-chip*)) 0 1))
+    (say-on 0 "save: the card's save memory is taken as " (udec *save-chip*) " bytes of ")
+    (if (> *save-chip* #x20000) (say-on 0 "flash, ") (say-on 0 "EEPROM, "))
+    (cond ((/= *opt-save-size* 0) (say 0 "as --save-size says"))
+          ((= n 0) (say 0 "with no file to tell (--save-size gives the game's own)"))
+          ((= *save-hold* 0) (say 0 "its file's size"))
+          (t (say 0 "a guess from its file's " (udec n)
+                  " bytes: the file is not written in this run (--save-size gives the game's own)"))))
+  nil)
+
+(defmacro save-at (a) `(+ +save-store+ (logand ,a (- *save-chip* 1))))
+
+(defun save-put (a v)
+  "the chip's byte at A, when writes are enabled"
+  (declare (type u32 a) (type u8 v))
+  (when (logbitp 1 *save-status*)
+    (mem-write 8 (save-at a) v)
+    (when (= *save-hold* 0) (setq *save-dirty* 1 *save-size* *save-chip*)))
+  nil)
+
+(defun save-erase (from bytes)
+  (declare (type u32 from bytes))
+  (let ((a (logand from (lognot (- bytes 1)))))
+    (declare (type u32 a))
+    (dotimes (i bytes) (save-put (+ a i) #xFF)))
+  nil)
+
+(defun save-byte (v)
+  "the byte V of a command after its first -> the chip's answer"
+  (declare (type u8 v))
+  (let* ((c *save-cmd*) (flash (> *save-chip* #x20000)) (tiny (= *save-chip* #x200)) (pos *save-pos*)
+         (abytes (cond (tiny 1) ((> *save-chip* #x10000) 3) (t 2)))
+         (read (or (= c #x03) (and (= c #x0B) (or flash tiny))))
+         (write (or (= c #x02) (and (= c #x0A) (or flash tiny))))
+         (erase (and flash (or (= c #xDB) (= c #xD8)))))
+    (declare (type u8 c abytes) (type u32 pos))
+    (cond ((= c #x05) (if tiny (logior *save-status* #xF0) *save-status*))
+          ((and (= c #x01) (not flash))
+           (when (= pos 1) (setq *save-status* (logior (logand *save-status* 1) (logand v #x0C))))
+           0)
+          ((not (or read write erase)) #xFF)
+          ((<= pos abytes)
+           (setq *save-addr* (logior (wrap 32 (ash *save-addr* 8)) v))
+           (when (= pos abytes)
+             (when (and tiny (>= c #x0A)) (setq *save-addr* (+ *save-addr* #x100)))
+             (when erase (save-erase *save-addr* (if (= c #xDB) #x100 #x10000))))
+           0)
+          (erase 0)
+          ;; a flash's fast read: a byte before the first
+          ((and flash (= c #x0B) (= pos 4)) 0)
+          (t (let ((a *save-addr*))
+               (declare (type u32 a))
+               (setq *save-addr* (wrap 32 (+ a 1)))
+               (cond (read (mem-read 8 (save-at a)))
+                     (t (save-put a (if (and flash (= c #x02)) (logand v (mem-read 8 (save-at a))) v)) 0)))))))
+
+(defun save-release ()
+  "the chip select goes up: a write that was under way ends, and with it the write enable"
+  (when (and (> *save-pos* 0)
+             (or (= *save-cmd* #x02) (= *save-cmd* #x0A) (= *save-cmd* #xDB) (= *save-cmd* #xD8)))
+    (setq *save-status* (logand *save-status* #xFD)))
+  (setq *save-pos* 0 *save-cmd* 0)
+  nil)
+
+(defun save-exchange (v)
+  "a byte to the chip -> the byte it answers"
+  (declare (type u8 v))
+  (when (= *save-chip* 0) (save-chip-pick))
+  (cond ((/= *save-pos* 0)
+         (let ((r (save-byte v))) (declare (type u8 r)) (setq *save-pos* (+ *save-pos* 1)) r))
+        ((= v #x04) (setq *save-status* (logand *save-status* #xFD)) 0)
+        ((= v #x06) (setq *save-status* (logior *save-status* 2)) 0)
+        (t (setq *save-cmd* v *save-addr* 0 *save-pos* 1) #xFF)))
+
+;;; ---- its bus ---------------------------------------------------------------------------------------------
+
+(defmacro slot-clock () "the cycle of the CPU that runs" '(if (= *running-cpu* 1) *arm7-cycles* *cycles*))
+
+(defun auxspicnt-read () (logior *auxspicnt* (if (< (slot-clock) *auxspi-until*) #x80 0)))
+
+(defun auxspicnt-write (v)
+  (declare (type u16 v))
+  ;; bit 13 cleared: the chip select goes up
+  (when (and (logbitp 13 *auxspicnt*) (not (logbitp 13 v))) (save-release))
+  (setq *auxspicnt* (logand v #xE043))
+  nil)
+
+(defun auxspidata-read ()
+  (if (and (logbitp 15 *auxspicnt*) (logbitp 13 *auxspicnt*) (>= (slot-clock) *auxspi-until*)) *auxspidata* 0))
+
+(defun auxspidata-write (v)
+  (declare (type u8 v))
+  (when (and (logbitp 15 *auxspicnt*) (logbitp 13 *auxspicnt*) (>= (slot-clock) *auxspi-until*))
+    (setq *auxspidata* (if (= *card-size* 0) 0 (save-exchange v)))
+    (unless (logbitp 6 *auxspicnt*) (save-release))
+    (setq *auxspi-until* (+ (slot-clock) (ash 64 (ldb (byte 2 0) *auxspicnt*)))))
+  nil)
