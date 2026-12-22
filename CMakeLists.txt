@@ -77,8 +77,6 @@ if(xspe_cores LESS 1)
     set(xspe_cores 1)
 endif()
 set(XSPE_CTIL_WORKERS ${xspe_cores} CACHE STRING "the workers of ctil's plan searches in the build (ctil --workers)")
-# serialize bulk ctil plan invocations under Ninja so parallel build steps never contend on CPU/GPU
-set_property(GLOBAL APPEND PROPERTY JOB_POOLS isel_plan=1)
 # where a pair's plan search keeps its plans for the next build or test that reads the same (XSPE_SEARCH_CACHE)
 include(cmake/searchcache.cmake)
 # where ctil keeps whole runs for the next build that reads the same (XSPE_CTIL_CACHE, XSPE_CTIL_CACHE_MAX)

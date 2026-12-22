@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # ctil's C is btil's (tools/btil/src, the bootstrap in C99), until ctil in Lisp passes the tests: this
 # file builds it with ctil's Lisp files (lisp/), engines and resolutes, and the target ctil is its binary.
+# serialize bulk ctil plan invocations under Ninja so parallel build steps never contend on CPU/GPU: here, for the
+# build and for a project that is ctil alone (host/), whose steps name the pool too
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS isel_plan=1)
 if(CMAKE_CROSSCOMPILING)
     # a cross build runs a ctil of the building machine (host.cmake) and makes none for the target
     include(${CMAKE_CURRENT_SOURCE_DIR}/host.cmake)
