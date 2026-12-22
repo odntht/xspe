@@ -1753,9 +1753,24 @@
       (rec-translate bpc)))
   nil)
 
+(defconstant +aot-end-words+ 6 "the most words of a return that is written again at a jump to it")
+
+(defun aot-short-end-p (pc)
+  "the block at PC, entered from this function alone, is a return and at most +aot-end-words+ words with it"
+  (declare (type u64 pc))
+  (let ((i (floor (- pc *aot-base*) 8)))
+    (declare (type u64 i))
+    (and (aot-frame-p pc) (= (logand (mem-read 8 (+ +aot-mark+ i)) 16) 0)
+         (loop for e from i below (min (+ i +aot-end-words+) (floor (- *aot-fn-hi* *aot-base*) 8))
+               do (let* ((w (aot-raw-word e)) (k (if (= w 0) 0 (aot-lv-insn w))))
+                    (declare (type u64 w) (type u32 k))
+                    (when (= w +aot-w-ret+) (return t))
+                    (unless (or (= k 0) (= (aot-lv-flow k) 0)) (return nil)))))))
+
 (defun aot-write-blocks (lo hi)
   "the function's blocks from code word LO to HI that are due now (AOT-DUE-P), each followed by the one its end goes on to
-   (AOT-AFTER); one written marks the start of the next"
+   (AOT-AFTER); one written marks the start of the next. Where a hot one ends in a jump all the same, to a short return
+   (AOT-SHORT-END-P), that return is written here once more, and the jump goes (REC-AOT-COMMIT)"
   (declare (type u64 lo hi))
   (loop for i from lo below hi
         do (let ((b i))
@@ -1765,7 +1780,12 @@
                         (declare (type u64 at))
                         (aot-put-word at (logior (aot-word at) 64))
                         (aot-write-block b (mem-read 8 (+ +aot-mark+ b)))
-                        (setq b (aot-after b *aot-blk-n*))))))
+                        (setq b (aot-after b *aot-blk-n*))
+                        (when (and (= b +aot-none+) (= *aot-cold-now* 0) (= *aot-last-fall-ok* 1)
+                                   (aot-short-end-p *aot-last-fall-pc*))
+                          (let ((end (floor (- *aot-last-fall-pc* *aot-base*) 8)))
+                            (declare (type u64 end))
+                            (aot-write-block end (mem-read 8 (+ +aot-mark+ end)))))))))
   nil)
 
 (defun aot-link-all ()

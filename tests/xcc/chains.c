@@ -84,6 +84,23 @@ NI long loop(long n)
 }
 NI long again(long n) { return n < 2 ? n : n & 1 ? again(n - 1) + note(n) : again(n / 2) - 1; }
 
+/* arms that share one short return, from behind calls and from inside a loop */
+NI long arms(long x, const unsigned *t)
+{
+	long i;
+
+	switch (x & 7) {
+	case 0: return note(x);
+	case 1: x ^= 21; return x + note(x);
+	case 2: return x * 9 - 4;
+	case 3: for (i = 0; i < x; i++) if (t[i & 7] == 9) return i;
+		return note(x) >> 1;
+	case 5: if (x > 5) return note(x + 2) * 5;
+		break;
+	}
+	return ~x;
+}
+
 int main(void)
 {
 	static const unsigned t[8] = {3, 1, 4, 1, 5, 9, 2, 6};
@@ -97,6 +114,7 @@ int main(void)
 		for (y = -2; y < 5; y++)
 			h = h * 33 + (unsigned long)(meet(x, y) + cases(x, y) * 3);
 		h = h * 33 + (unsigned long)loop(x * x * 2);
+		h = h * 33 + (unsigned long)arms(x, t);
 	}
 	printf("chains %lx %d\n", h & 0xFFFFFFFFFFFul, calls);
 	return 0;

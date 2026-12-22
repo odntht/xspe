@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """chains.py LISTING FUNCTION...: of a listing by llvm-objdump -d --no-show-raw-insn of an object by cbcaot, each jump (jmp)
 forward in one of the FUNCTIONs to a place that no other jump or branch of it goes to and nothing runs on into: the block
-there could stand right behind the jump, which then goes (src/rec/aot.lisp, aot-after). There must be none."""
+there could stand right behind the jump, which then goes (src/rec/aot.lisp, aot-after). And each jump, either way, to a return
+of at most six instructions: that is written again where the jump stood (aot-short-end-p). There must be none of the two."""
 import re
 import sys
 
@@ -25,7 +26,10 @@ def functions(text):
         yield name, body
 
 
-def lone(body):
+SHORT = 6
+
+
+def jumps(body):
     at = {a: i for i, (a, _, _) in enumerate(body)}
     goal = [None] * len(body)
     ways = [0] * len(body)
@@ -36,8 +40,15 @@ def lone(body):
             ways[goal[i]] += 1
     for i, (a, op, _) in enumerate(body):
         g = goal[i]
-        if op.startswith('jmp') and g is not None and g > i and ways[g] == 1 and body[g - 1][1] in ENDS:
-            yield a, body[g][0]
+        if not op.startswith('jmp') or g is None:
+            continue
+        if g > i and ways[g] == 1 and body[g - 1][1] in ENDS:
+            yield a, body[g][0], 'where nothing else does'
+        for _, end, _ in body[g:g + SHORT]:
+            if end.startswith('ret'):
+                yield a, body[g][0], 'a short return'
+            if end.startswith(('ret', 'j', 'call')):
+                break
 
 
 def main():
@@ -46,9 +57,9 @@ def main():
         if name not in want:
             continue
         want.remove(name)
-        for a, to in lone(body):
+        for a, to, why in jumps(body):
             bad += 1
-            print(f'{name}: the jump at {a:x} goes to {to:x}, where nothing else does')
+            print(f'{name}: the jump at {a:x} goes to {to:x}, {why}')
     for name in sorted(want):
         print(f'the listing has no function {name}')
     return 1 if bad or want else 0

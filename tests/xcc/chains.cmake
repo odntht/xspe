@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What a block is followed by in cbcaot's object (src/rec/aot.lisp, aot-after): chains.c prints the same at -O0, at -O2 and
-# built by the host's compiler; and no jump forward in its functions goes to a block that could stand behind it (chains.py).
+# built by the host's compiler; and no jump forward in its functions goes to a block that could stand behind it, and none to
+# a short return (chains.py).
 # cmake -DXCC=... -DCBCAOT=... -DCC=... -DOBJDUMP=... -DPYTHON=... -DLIBC=<tools/xcc/libc> -DSRC=chains.c -DCHECK=chains.py
 #       -DOUT=<dir> -P chains.cmake
 cmake_minimum_required(VERSION 3.28)
@@ -34,4 +35,4 @@ if(NOT rc EQUAL 0)
 endif()
 run(listing "${OBJDUMP}" -d --no-show-raw-insn "${OUT}/chains.o")
 file(WRITE "${OUT}/chains.txt" "${listing}")
-run(ignored "${PYTHON}" "${CHECK}" "${OUT}/chains.txt" own_end meet cases long_run loop again main)
+run(ignored "${PYTHON}" "${CHECK}" "${OUT}/chains.txt" own_end meet cases long_run loop again arms main)
