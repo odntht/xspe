@@ -6,7 +6,7 @@
  * (r13, from PT_TLS) and calls the entry: r3 argc, r4 argv, r5 envp, arrays of 64-bit addresses, r2 the
  * descriptor's TOC (src/sys/ps3/loader/boot.lisp has the same from the other side). Nothing is left to set up here.
  */
-#include "lv2sc.h"
+#include "lv2prx.h"
 
 int main(int argc, char **argv, char **envp);
 
@@ -33,9 +33,18 @@ __asm__(".pushsection .sys_proc_prx_param,\"a\",@progbits\n"
 	".long 0\n"
 	".popsection\n");
 
+/* the end is liblv2's, which runs what its modules registered for it. So every program imports a function of liblv2:
+ * one with no import at all and the root flag that make_self sets is, to our PS3 kit, a system program that sets
+ * itself up, and gets no thread-local storage (ldr-self-managed-p, src/sys/ps3/loader/boot.lisp; what a console does
+ * with one is not known) */
+LV2_PRX(void, sys_process_exit, int32_t status);
+
 __attribute__((used, noreturn)) static void lv2_enter(uint64_t argc, char **argv, char **envp)
 {
-	lv2_exit(main((int)argc, argv, envp));
+	int status = main((int)argc, argv, envp);
+
+	sys_process_exit(status);
+	lv2_exit(status);
 }
 
 LV2_OPD(lv2_start, lv2_enter); /* lv2.ld's ENTRY */
