@@ -17,7 +17,9 @@
 ;;;;    N chooses how many times it stores, so its store is :UNKNOWN to SYMEXEC, which names the test
 ;;;;    (*SX-COUNT-TESTS*), and a guest's front plans it at each value of N (GUEST-FRONT,
 ;;;;    FRONT-SPLIT-FIELDS): a case for N 0 and one for N 1, each with its own (= n k) guard, and none
-;;;;    for the values that raise.
+;;;;    for the values that raise;
+;;;;  - STL stores a byte for each bit of its field D: no store is left out for a guard, D has a case for
+;;;;    each value, and the one for 0 stores nothing.
 
 (in-package :core)
 
@@ -35,6 +37,9 @@
     (0 (set-mem 16 (reg gpr ra) (reg gpr rb)))
     (1 (set-mem 8 (reg gpr ra) (ash (reg gpr rb) -8)) (set-mem 8 (wrap 16 (+ (reg gpr ra) 1)) (reg gpr rb)))
     (t (raise :illegal))))
+(definsn nrm stl "1111 ra:3 rb:3 d:2 0110"
+  (when (logbitp 0 d) (set-mem 8 (reg gpr ra) (reg gpr rb)))
+  (when (logbitp 1 d) (set-mem 8 (wrap 16 (+ (reg gpr ra) 1)) (ash (reg gpr rb) -8))))
 
 (in-package :isel)
 
@@ -63,18 +68,19 @@
       (format t "  writes ~S~%" (tidy (reverse writes)))
       (format t "  guards ~S~%" (tidy (reverse *static-guards*))))))
 
-;; STN: the test that chooses how many times it stores, then the front's cases
-(let* ((*print-pretty* nil)
-       (insn (find-insn 'core::nrm 'core::stn))
-       (*field-widths* (guest-field-widths 'core::nrm insn))
-       (*pure-fns* (guest-readers 'core::nrm))
-       (*static-test-p* #'static-p))
-  (let* ((*assume* (guest-assumptions insn))
-         (*static-guards* nil)
-         (*sx-count-tests* (list nil))
-         (writes (symexec (insn-canon insn))))
-    (format t "stn: writes ~S~%" (tidy (reverse writes)))
-    (format t "  count tests ~S~%" (tidy (car *sx-count-tests*))))
-  (dolist (item (funcall (guest-front 'core::nrm nil) insn))
-    (format t "  case ~S~%    effects ~S~%    guards ~S~%"
-            (first item) (tidy (second item)) (tidy (funcall (third item))))))
+;; STN and STL: the tests that choose how many times each stores, then the front's cases
+(dolist (name '(core::stn core::stl))
+  (let* ((*print-pretty* nil)
+         (insn (find-insn 'core::nrm name))
+         (*field-widths* (guest-field-widths 'core::nrm insn))
+         (*pure-fns* (guest-readers 'core::nrm))
+         (*static-test-p* #'static-p))
+    (let* ((*assume* (guest-assumptions insn))
+           (*static-guards* nil)
+           (*sx-count-tests* (list nil))
+           (writes (symexec (insn-canon insn))))
+      (format t "~(~A~): writes ~S~%" name (tidy (reverse writes)))
+      (format t "  count tests ~S~%" (tidy (car *sx-count-tests*))))
+    (dolist (item (funcall (guest-front 'core::nrm nil) insn))
+      (format t "  case ~S~%    effects ~S~%    guards ~S~%"
+              (first item) (tidy (second item)) (tidy (funcall (third item)))))))
