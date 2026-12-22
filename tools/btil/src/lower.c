@@ -1370,6 +1370,18 @@ static char *c_string(L s)
 			sb_printf(&b, "\\%c", ch);
 		else if (ch == '\n')
 			sb_add(&b, "\\n");
+		else if (ch == '\t')
+			sb_add(&b, "\\t");
+		else if (ch == '\r')
+			sb_add(&b, "\\r");
+		else if (ch == '\b')
+			sb_add(&b, "\\b");
+		else if (ch == '\f')
+			sb_add(&b, "\\f");
+		else if (ch == '\v')
+			sb_add(&b, "\\v");
+		else if (ch == '\a')
+			sb_add(&b, "\\a");
 		else if (ch < 32 || ch > 126)
 			sb_printf(&b, "\\%03o", ch);
 		else
@@ -9379,15 +9391,15 @@ static cv lw_text_prim(fctx *c, L form, const char *n, nview nv, int *handled)
 	if (NV_EQ(nv, NV(pct_TEXT_BYTE))) {
 		cv b = lw(c, car(a), 1), at = lw(c, car(CDR(a)), 1), x = lw(c, car(CDR(CDR(a))), 1);
 		need_int(x, form);
-		emit(c, "(%s)[%s] = (uint8_t)(%s);", b.e, at.e, to_dom(x, 0, form));
+		emit(c, "(%s)[%s] = CTIL_EXEC_BYTE(%s);", b.e, at.e, to_dom(x, 0, form));
 		return CV(fmt("((uint32_t)(%s + 1))", at.e), lt_int(0, 32));
 	}
 	if (NV_EQ(nv, NV(pct_TEXT_FRESH))) {
 		cv b = lw(c, car(a), 1), at = lw(c, car(CDR(a)), 1);
 		char *r = newtmp(c, "ta");
 		emit(c, "uint32_t %s = %s;", r, at.e);
-		emit(c, "if (%s == 0) %s(); else if ((%s)[%s - 1] != 10) (%s)[%s++] = 10;", r, text_host_c("FRESH-LINE"), b.e,
-		     r, b.e, r);
+		emit(c, "if (%s == 0) %s(); else if ((%s)[%s - 1] != (uint8_t)'\\n') (%s)[%s++] = (uint8_t)'\\n';", r,
+		     text_host_c("FRESH-LINE"), b.e, r, b.e, r);
 		return CV(r, lt_int(0, 32));
 	}
 	if (NV_EQ(nv, NV(pct_TEXT_WIDTH))) {
