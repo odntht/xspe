@@ -1,0 +1,112 @@
+/* lv2imp.S - the firmware modules' functions the kit calls, made by tools/lv2/lv2imp.lisp: do not edit. */
+#include "lv2nums.h"
+
+/* ---- cellSysutil ---- */
+	.section .rodata.sceFNID,"a",@progbits
+	.balign 4
+.Lnids_cellSysutil:
+	.long LV2_NID_cellVideoOutGetState
+	.section .data.sceFStub,"aw",@progbits
+	.balign 4
+.Lslots_cellSysutil:
+.Lslot_cellVideoOutGetState:
+	.long 0
+	.section .rodata,"a",@progbits
+.Lname_cellSysutil:
+	.asciz "cellSysutil"
+	.section .lib.stub,"a",@progbits
+	.balign 4
+	.byte 0x2C, 0
+	.short 1, 9, 1, 0, 0
+	.long 0
+	.long .Lname_cellSysutil, .Lnids_cellSysutil, .Lslots_cellSysutil, 0, 0, 0, 0
+
+	.text
+	.balign 16
+	.globl cellVideoOutGetState
+	.type cellVideoOutGetState,@function
+cellVideoOutGetState:
+	mflr 0
+	std 0,16(1)
+	stdu 1,-128(1)
+	std 2,40(1)
+	addis 12,2,.Lslot_cellVideoOutGetState@toc@ha
+	lwz 12,.Lslot_cellVideoOutGetState@toc@l(12)
+	lwz 0,0(12)
+	lwz 2,4(12)
+	mtctr 0
+	bctrl
+	ld 2,40(1)
+	addi 1,1,128
+	ld 0,16(1)
+	mtlr 0
+	blr
+	.size cellVideoOutGetState,.-cellVideoOutGetState
+
+/* ---- sys_io ---- */
+	.section .rodata.sceFNID,"a",@progbits
+	.balign 4
+.Lnids_sys_io:
+	.long LV2_NID_cellPadInit
+	.long LV2_NID_cellPadEnd
+	.section .data.sceFStub,"aw",@progbits
+	.balign 4
+.Lslots_sys_io:
+.Lslot_cellPadInit:
+	.long 0
+.Lslot_cellPadEnd:
+	.long 0
+	.section .rodata,"a",@progbits
+.Lname_sys_io:
+	.asciz "sys_io"
+	.section .lib.stub,"a",@progbits
+	.balign 4
+	.byte 0x2C, 0
+	.short 1, 9, 2, 0, 0
+	.long 0
+	.long .Lname_sys_io, .Lnids_sys_io, .Lslots_sys_io, 0, 0, 0, 0
+
+	.text
+	.balign 16
+	.globl cellPadInit
+	.type cellPadInit,@function
+cellPadInit:
+	mflr 0
+	std 0,16(1)
+	stdu 1,-128(1)
+	std 2,40(1)
+	addis 12,2,.Lslot_cellPadInit@toc@ha
+	lwz 12,.Lslot_cellPadInit@toc@l(12)
+	lwz 0,0(12)
+	lwz 2,4(12)
+	mtctr 0
+	bctrl
+	ld 2,40(1)
+	addi 1,1,128
+	ld 0,16(1)
+	mtlr 0
+	blr
+	.size cellPadInit,.-cellPadInit
+
+	.text
+	.balign 16
+	.globl cellPadEnd
+	.type cellPadEnd,@function
+cellPadEnd:
+	mflr 0
+	std 0,16(1)
+	stdu 1,-128(1)
+	std 2,40(1)
+	addis 12,2,.Lslot_cellPadEnd@toc@ha
+	lwz 12,.Lslot_cellPadEnd@toc@l(12)
+	lwz 0,0(12)
+	lwz 2,4(12)
+	mtctr 0
+	bctrl
+	ld 2,40(1)
+	addi 1,1,128
+	ld 0,16(1)
+	mtlr 0
+	blr
+	.size cellPadEnd,.-cellPadEnd
+[exit 0]

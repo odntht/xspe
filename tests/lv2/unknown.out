@@ -1,0 +1,4 @@
+/* lv2imp.S - the firmware modules' functions the kit calls, made by tools/lv2/lv2imp.lisp: do not edit. */
+#include "lv2nums.h"
+ctil: <src>/tools/lv2/lv2imp.lisp:<line>: no library of src/sys/ps3/gen/funcs.lisp has cellPadNoSuchFunction: (ERROR "no library of src/sys/ps3/gen/funcs.lisp has ~A" N)
+[exit 1]

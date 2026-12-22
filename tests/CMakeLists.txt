@@ -1216,6 +1216,8 @@ endforeach()
 include(${CMAKE_CURRENT_SOURCE_DIR}/xcc/tests.cmake)
 # the abstract window state's (tests/window), on its own line too
 include(${CMAKE_CURRENT_SOURCE_DIR}/window/tests.cmake)
+# a kit's host side on a PS3
+include(${CMAKE_CURRENT_SOURCE_DIR}/lv2/tests.cmake)
 # the media state's and the media formats' (tests/media), on its own line too
 include(${CMAKE_CURRENT_SOURCE_DIR}/media/tests.cmake)
 # tools/emummc's
