@@ -45,7 +45,8 @@
 ;;;;
 ;;;; The choice is said at the chip's first command. A file that is there is
 ;;;; never made shorter: one longer than --save-size, or than 1 MiB, stops
-;;;; the run at the boot, one longer than the game's chip is not written.
+;;;; the run at the boot; one longer than the game's chip (a flash card's, of
+;;;; 512 KiB whatever the game) is written with its bytes past the chip kept.
 ;;;;
 ;;;; Not described: the write protect bits, a write's time and its page's
 ;;;; end, the 8 MiB chips and more (NAND).
@@ -158,12 +159,12 @@
     (setq *save-chip* (cond ((= n 0) #x2000) ((<= n #x200) #x200) ((<= n #x2000) #x2000) ((<= n #x10000) #x10000)
                             ((<= n #x20000) #x20000) ((<= n #x40000) #x40000) ((<= n #x80000) #x80000) (t #x100000)))
     (setq *save-sure* (if (or (/= opt 0) (/= named 0)) 1 0)
-          *save-hold* (if (and (= n *save-chip*) (<= file n)) 0 1))
+          *save-hold* (if (= n *save-chip*) 0 1))
     (say-on 0 "save: the card's save memory is taken as " (udec *save-chip*) " bytes of ")
     (if (> *save-chip* #x20000) (say-on 0 "flash, ") (say-on 0 "EEPROM, "))
     (cond ((/= opt 0) (say 0 "as --save-size says"))
-          ((and (/= named 0) (= *save-hold* 1))
-           (say 0 "as the game says; its file has " (udec file) " and is not written in this run"))
+          ((and (/= named 0) (> file named))
+           (say 0 "as the game says; its file has " (udec file) " and keeps those past that as they are"))
           ((/= named 0) (say 0 "as the game says"))
           ((= n 0)
            (say 0 "a guess with no file to tell: none is written; --save-size with the game's own keeps its save"))
@@ -193,7 +194,7 @@
   (when (logbitp 1 *save-status*)
     (mem-write 8 (save-at a) v)
     (setq *save-wrote* 1)
-    (when (= *save-hold* 0) (setq *save-dirty* 1 *save-size* *save-chip*)))
+    (when (= *save-hold* 0) (setq *save-dirty* 1 *save-size* (max *save-size* *save-chip*))))
   nil)
 
 (defun save-erase (from bytes)

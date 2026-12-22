@@ -21,8 +21,8 @@ save: the card's save memory is taken as 8192 bytes of EEPROM, as the game says
 8192 bytes, written, the file 8192
 save: the card's save memory is taken as 262144 bytes of flash, as the game says
 262144 bytes, written, the file 262144
-save: the card's save memory is taken as 262144 bytes of flash, as the game says; its file has 524288 and is not written in this run
-262144 bytes, not written, the file 524288
+save: the card's save memory is taken as 262144 bytes of flash, as the game says; its file has 524288 and keeps those past that as they are
+262144 bytes, written, the file 524288
 save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
 8192 bytes, not written, the file 0
 save: the card's save memory is taken as 8192 bytes of EEPROM, its file's size
