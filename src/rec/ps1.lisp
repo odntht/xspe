@@ -306,9 +306,9 @@
 ;; the instructions run, its own and those of the blocks its normal end went
 ;; on into (the header; hosts.lisp). A Lisp runs no machine code: the
 ;; reference interprets the instructions the blocks were made from, with
-;; their exit rules.
+;; their exit rules. One way an exit (REC-LINK-WAYS): REC-ACCOUNT finds a run's
+;; blocks by their cells, and a second would leave open which side ran.
 (defun rec-links-p () t)
-(defun rec-link-ways () 2)
 (defun rec-step-pos-p () t)
 
 (defun rec-chain-cost (pc n)

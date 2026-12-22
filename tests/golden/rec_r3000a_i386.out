@@ -25,8 +25,9 @@ prog 23: state 7C664D87B1491543, pc 80000080, insns 6241, now 29604: same, enter
 self-modifying loop: state 1C77A105BA5802CD, pc 80012020, insns 6441, now 6459: same, entered 1815 times, 0 through links
 a loop rewritten from another line: state 2628F2BF31EA1972, pc 80014104, insns 6439, now 6459: same, entered 1908 times, 0 through links
 the stack: state 8E4CA30381E935D4, pc 8001602C, insns 6025, now 12918: same, entered 647 times, 0 through links
-blocks 6528
-instructions native 158808
+both sides of a branch: state 57273D9133DCBDBA, pc 80018020, insns 6599, now 14537: same, entered 907 times, 834 through links
+blocks 6535
+instructions native 158832
 instructions fallback 6209
-branches 4445 (native slots 4029); device exits 434, lines dropped 1737, stepped for an event 7404, cells emptied for a dropped block 2075
+branches 4452 (native slots 4036); device exits 434, lines dropped 1737, stepped for an event 7457, cells emptied for a dropped block 2075
 through sp: loads 0, stores 0 direct, 0 generic; sp ranges changed 0

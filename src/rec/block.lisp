@@ -774,7 +774,8 @@
   nil)
 
 (defun rec-link-ways ()
-  "inline link cache ways per exit for a linking hook guest (1 or 2; 64-bit hosts only)"
+  "inline link cache ways per exit for a linking hook guest (1 or 2; 64-bit hosts only). A machine that follows a
+   run through its cells afterwards, as the PS1's REC-ACCOUNT does, must have one: nothing says which way was taken"
   1)
 
 (declaim (notinline rec-link-probe-p))

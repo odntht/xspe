@@ -762,8 +762,9 @@ recording reverse-link edges (`rec-link-fill`) for hook guests so `rec-unlink-dr
 clears them cleanly on `rec-drop`. On RV64 (`emitrv64.lisp`), `rec-emit-link`,
 fixed 8-word cell address repatching (`rec-cell-repatch-at`), and the RVWMO
 acquire-fenced table probe stub implement the same 2-way chaining protocol.
-On PS1 (`ps1.lisp`), `rec-link-ways` is 2 so both sides of conditional branches
-link directly.
+The PS1 (`ps1.lisp`) keeps one way: it charges a run's time after the run, block
+after block through their cells (`rec-account`), and with two nothing says which
+side of a branch ran.
 
 so a run returns every instruction it ran. `host-code-run-chain` sets the
 record (no instructions, `left` the budget); the run loop, `rec-run-one`,

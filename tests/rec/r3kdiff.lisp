@@ -160,10 +160,21 @@
        (addu 18 29 0) (addu 29 20 0) (addu 5 4 3) (sw 5 0 29) (addu 29 18 0)
        (j word) (sll 0 0 0)
        word (addiu 1 0 0) (addu 6 6 1) (j loop) (sll 0 0 0))
-     #x80016000)))
+     #x80016000))
+
+  ;; A branch taken every other round, all of it native: a run goes on through both sides of one exit, whose blocks
+  ;; differ in length and in loads, so a run's time charged along any other way than it took is wrong (REC-ACCOUNT)
+  (defparameter *two-ways*
+    (isa.mips::mips-assemble
+     :r3000a
+     '(start (lui 9 #x8004) (addu 1 0 0) (addu 5 0 0)
+       loop (xori 1 1 1) (bne 1 0 odd) (sll 0 0 0)
+       (lw 2 0 9) (lw 3 4 9) (lw 4 8 9) (sll 0 0 0) (j loop) (sll 0 0 0)
+       odd (addiu 5 5 1) (j loop) (sll 0 0 0))
+     #x80018000)))
 
 (defmacro define-programs ()
-  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *selfmod-far* *stack*)))
+  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *selfmod-far* *stack* *two-ways*)))
     `(progn
        (defconstant +nprogs+ ,(length progs))
        (defconstant +selfmod-at+ ,(* +rlen+ (length progs)) "where the self-modifying loop's words are in *WORDS*")
@@ -173,6 +184,8 @@
        (defconstant +stack-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*) (length *selfmod-far*))
          "and the stack's")
        (defconstant +stack-len+ ,(length *stack*))
+       (defconstant +two-ways-at+ ,(- (length words) (length *two-ways*)) "and the alternating loop's")
+       (defconstant +two-ways-len+ ,(length *two-ways*))
        (declaim (type (simple-array u32 (,(length words))) *words*)
                 (type (simple-array u32 (,(* 32 (length progs)))) *init*)
                 (type (simple-array u32 (5)) *handler-words*))
@@ -361,6 +374,8 @@
   (compare #x80014000 +selfmod-far-at+ +selfmod-far-len+ -1)
   (host-write-string "the stack")
   (compare #x80016000 +stack-at+ +stack-len+ -1)
+  (host-write-string "both sides of a branch")
+  (compare #x80018000 +two-ways-at+ +two-ways-len+ -1)
   (host-write-string "blocks ") (host-write-udec *rec-blocks*)
   (host-newline)
   (host-write-string "instructions native ") (host-write-udec *rec-native*)
