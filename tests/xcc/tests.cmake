@@ -63,6 +63,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         VERBATIM)
     list(APPEND cc_images ${cc_image})
     xspe_eval_test(xcc_run_frame ${XSPE_CORE} ${XSPE_CBC} ${cc_image} ${cc_t}/lower.lisp)
+    find_package(Threads REQUIRED)
     # a program of one or more files, x86_64-sysv, run two ways against one
     # golden file: check(k) in the C bitcode's interpreter (run.lisp), and
     # the same files built by the C compiler of the build with driver.c, on
@@ -111,7 +112,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         if(cc_native AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             add_executable(xcc_${name}_cc ${cc_t}/driver.c ${cc_srcs})
             target_compile_options(xcc_${name}_cc PRIVATE -w)
-            target_link_libraries(xcc_${name}_cc PRIVATE m)
+            target_link_libraries(xcc_${name}_cc PRIVATE m Threads::Threads)
             add_test(NAME xcc_${name}_cc
                 COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:xcc_${name}_cc>
                     -DEXPECTED=${XSPE_GOLDEN_DIR}/xcc_${name}.out -P ${cc_t}/native.cmake)
