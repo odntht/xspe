@@ -35,7 +35,8 @@
                                          *di-sec-buf* *di-sec-cache* +wii-common-key+
                                          *wbfs-active* *wbfs-sec-shift* *wbfs-n-blocks*
                                          *wbfs-file-size* *wbfs-wlba*
-                                         *rvz-work* *rvz-stride* *rvz-cache*))
+                                         *rvz-work* *rvz-data* *rvz-chunk* *rvz-room* *rvz-stride*
+                                         *rvz-cache*))
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
