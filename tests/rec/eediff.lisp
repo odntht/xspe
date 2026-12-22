@@ -413,6 +413,17 @@
   "are VCALLMS and VCALLMSR outside the blocks (REC-OUTSIDE-P)?"
   `(and (rec-outside-p ,(zero-word 'isa.mips::vcallms)) (rec-outside-p ,(zero-word 'isa.mips::vcallmsr))))
 
+;; every instruction's emitter within the registers its count says (needs.lisp)
+(define-needs-check ee-needs isa.mips::r5900 rec isa.mips::r5900-decode isa.mips::daddu :begin nil)
+(define-needs-check ee-needs-la isa.mips::r5900 rec isa.mips::r5900-decode nil :begin nil :native rec-load-addr
+  :what "load addresses")
+(define-needs-check ee-needs-lv isa.mips::r5900 rec isa.mips::r5900-decode nil :begin nil :native rec-load-value
+  :what "load values")
+(define-needs-check ee-needs-sa isa.mips::r5900 rec isa.mips::r5900-decode nil :begin nil :native rec-store-addr
+  :what "store addresses")
+(define-needs-check ee-needs-sv isa.mips::r5900 rec isa.mips::r5900-decode nil :begin nil :native rec-store-value
+  :what "store values")
+
 (define-entry main "main" ()
   (unless (vu0-starts-outside-p)
     (host-write-string "VCALLMS or VCALLMSR held by a block, not stepped by the run loop") (host-newline))
@@ -453,6 +464,12 @@
   (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
   (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
   (host-write-string ", cells emptied for a dropped block ") (host-write-udec *rec-unlinked*)
-  (host-newline))
+  (host-newline)
+  (needs-say-taken-back)
+  (ee-needs)
+  (ee-needs-la)
+  (ee-needs-lv)
+  (ee-needs-sa)
+  (ee-needs-sv))
 
 #-ctil (main)

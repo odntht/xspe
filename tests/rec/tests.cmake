@@ -160,11 +160,11 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     add_test(NAME rec_vu1_x86
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_vu1_x86.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-            "-DINPUT=${rec_vu1_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp" -DNAME=rec_vu1_x86
+            "-DINPUT=${rec_vu1_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp" -DNAME=rec_vu1_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vu1_x86.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(rec_vu1_x86 PROPERTIES LABELS golden ${xspe_rec_props})
     xspe_ctil_opts(TESTS rec_vu1_x86 OPTS --workers ${xspe_rec_workers})
-    set_property(GLOBAL PROPERTY xspe_input_rec_vu1_x86 "${rec_vu1_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp")
+    set_property(GLOBAL PROPERTY xspe_input_rec_vu1_x86 "${rec_vu1_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp")
     xspe_rec_sharded_search(rec_vu1_x86_search 16 PAIR vux86 TESTS rec_vu1_x86 INPUT ${rec_vu1_search_lisp})
     # its blocks' bytes, hashed (bytes.lisp): the golden file names each block a change of the host layer touches
     # in the rec_bytes tests' pinned x86 selection (XSPE_X86_BYTES, tests/CMakeLists.txt)
@@ -173,13 +173,13 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
         add_test(NAME rec_bytes_vu1
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_bytes_vu1.rsp ${xspe_test_caches} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-                "-DINPUT=${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp"
+                "-DINPUT=${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp"
                 -DNAME=rec_bytes_vu1 "-DONLY=^bytes " -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_bytes_vu1.out ${xspe_golden_args}
                 -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
         set_tests_properties(rec_bytes_vu1 PROPERTIES LABELS golden ${xspe_rec_props})
         xspe_ctil_opts(TESTS rec_bytes_vu1 OPTS --workers ${xspe_rec_workers})
         set_property(GLOBAL PROPERTY xspe_input_rec_bytes_vu1
-            "${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp")
+            "${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp")
         # the spill's choice and the exact 0-1 placement on every variant of those plans (src/rec/spillsat.lisp)
         set(rec_spillsat_vu1_lisp ${rec_vu1_search_lisp} ${PROJECT_SOURCE_DIR}/src/isel/recplans.lisp)
         foreach(f package regmap)
@@ -369,11 +369,11 @@ if(XSPE_MACHINE STREQUAL "ps2" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
     add_test(NAME rec_r5900_ps2
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_r5900_ps2.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-            "-DINPUT=${rec_ee_lisp};${CMAKE_CURRENT_LIST_DIR}/eediff.lisp" -DNAME=rec_r5900_ps2
+            "-DINPUT=${rec_ee_lisp};${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/eediff.lisp" -DNAME=rec_r5900_ps2
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_r5900_ps2.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(rec_r5900_ps2 PROPERTIES LABELS golden ${xspe_rec_props})
     xspe_ctil_opts(TESTS rec_r5900_ps2 OPTS --workers ${xspe_rec_workers})
-    set_property(GLOBAL PROPERTY xspe_input_rec_r5900_ps2 "${rec_ee_lisp};${CMAKE_CURRENT_LIST_DIR}/eediff.lisp")
+    set_property(GLOBAL PROPERTY xspe_input_rec_r5900_ps2 "${rec_ee_lisp};${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/eediff.lisp")
     xspe_rec_sharded_search(rec_r5900_ps2_search 8 PAIR mipsx86 TESTS rec_r5900_ps2 INPUT ${rec_ee_search_lisp})
     # in the rec_bytes tests' pinned x86 selection (XSPE_X86_BYTES, tests/CMakeLists.txt)
     if(XSPE_REC_BYTES)
@@ -381,12 +381,12 @@ if(XSPE_MACHINE STREQUAL "ps2" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
         add_test(NAME rec_bytes_r5900
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
-                "-DINPUT=${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/eediff.lisp"
+                "-DINPUT=${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/eediff.lisp"
                 -DNAME=rec_bytes_r5900 "-DONLY=^bytes " -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_bytes_r5900.out ${xspe_golden_args}
                 -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
         set_tests_properties(rec_bytes_r5900 PROPERTIES LABELS golden ${xspe_rec_props})
         set_property(GLOBAL PROPERTY xspe_input_rec_bytes_r5900
-            "${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/eediff.lisp")
+            "${rec_bytes_lisp};${CMAKE_CURRENT_LIST_DIR}/bytes.lisp;${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/eediff.lisp")
         xspe_x86_bytes(rec_bytes_ee_search_lisp ${rec_ee_search_lisp})
         xspe_rec_sharded_search(rec_bytes_r5900_search 8 PAIR mipsx86 TESTS rec_bytes_r5900 INPUT ${rec_bytes_ee_search_lisp})
     endif()
@@ -895,7 +895,7 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     if(XSPE_ISEL_RECPLANS)
         xspe_eval_test(rec_recplans ${rec_isel} ${rec_t}/recplans.lisp)
     endif()
-    xspe_lower_run(rec_diff rec_diff ${rec_lisp_build} ${rec_t}/diff.lisp)
+    xspe_lower_run(rec_diff rec_diff ${rec_lisp_build} ${rec_t}/needs.lisp ${rec_t}/diff.lisp)
     # the bytes of rec_diff's blocks and of rec_spuvec's, hashed (bytes.lisp): the golden files name each block a
     # change of the host layer touches. In the rec_bytes tests' pinned x86 selection (XSPE_X86_BYTES,
     # tests/CMakeLists.txt), so not with the kit's plans (searched in the build's) nor its mode: their own search,
@@ -903,7 +903,7 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     if(XSPE_REC_BYTES)
         set(rec_bytes_isel ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BYTES} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${XSPE_ISEL_RECPLANS})
         xspe_lower_run(rec_bytes_ppu rec_bytes_ppu NO_ECL ONLY "^bytes " ${rec_bytes_isel} ${XSPE_REC} ${rec_t}/bytes.lisp
-            ${rec_t}/diff.lisp)
+            ${rec_t}/needs.lisp ${rec_t}/diff.lisp)
         if(XSPE_ISEL_RECPLANS)
             xspe_search_fixture(rec_bytes_ppu_search TESTS rec_bytes_ppu INPUT ${rec_bytes_isel})
         else()

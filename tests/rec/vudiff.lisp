@@ -104,7 +104,7 @@
                   (list +lnop+ +unop+)))))
 
 
-(defconstant +nprogs+ 42 "40 random programs, the link's and the delay slot's below")
+(defconstant +nprogs+ 43 "40 random programs, the link's, the delay slot's and the full block's below")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun vu-delay-call-program ()
@@ -116,11 +116,23 @@
                   (list (logior (ash #x40 25) (ash 1 11) (ash 27 6) 60) +unop+)        ; xgkick vi1 (its slot)
                   (list (logior (ash 8 25) (ash 2 16) 7) +unop+)                       ; iaddiu vi2, vi0, 7
                   (list (logior (ash 8 25) (ash 3 16) 5) (logior +unop+ (ash 1 30)))   ; iaddiu vi3, vi0, 5; E
-                  (list +lnop+ +unop+)))))
+                  (list +lnop+ +unop+))))
+
+  (defun vu-full-block-program ()
+    "MULs in a block that holds eight VF, each used three times: the block gives every register the MUL's count
+     leaves free to a VF, so its emitter may take no more than that count (gen.lisp; one that took 11 with 7
+     counted found none and stopped the run)"
+    (mapcar (lambda (p) (logior (first p) (ash (second p) 32)))
+            (append (loop for k below 8
+                          collect (flet ((r (i) (+ 1 (mod i 8))))
+                                    (list +lnop+
+                                          ;; mul.xyzw vf(k), vf(k+1), vf(k+2)
+                                          (logior (ash 15 21) (ash (r (+ k 2)) 16) (ash (r (+ k 1)) 11) (ash (r k) 6) #x2A))))
+                    (list (list +lnop+ (logior +unop+ (ash 1 30))) (list +lnop+ +unop+))))))
 
 (defmacro define-vu-programs ()
-  (let* ((progs (append (loop repeat (- +nprogs+ 2) collect (vu-program))
-                        (list (vu-link-call-program) (vu-delay-call-program))))
+  (let* ((progs (append (loop repeat (- +nprogs+ 3) collect (vu-program))
+                        (list (vu-link-call-program) (vu-delay-call-program) (vu-full-block-program))))
          (all (apply #'append progs)))
     `(progn
        (declaim (type (simple-array u64 (,(length all))) *prog-words*)
@@ -237,6 +249,10 @@
   (setf (isa.vu::vu-vf-ready-max *a*) 0 (isa.vu::vu-q-pending *a*) 0)
   nil)
 
+;; every upper's and lower's emitter within the registers its count says (needs.lisp)
+(define-needs-check vu-upper-needs isa.vu::vu-upper vu-rec isa.vu::vu-decode-upper isa.vu::mul)
+(define-needs-check vu-lower-needs isa.vu::vu-lower vu-rec-lower isa.vu::vu-decode-lower isa.vu::div)
+
 (define-entry main "main" ()
   ;; each program, then each again in lockstep, then each again over the last (found or made by their words)
   (dotimes (k +nprogs+) (put-program k) (run-one k))
@@ -259,6 +275,9 @@
   (dotimes (k +nprogs+) (put-program (- +nprogs+ 1 k)) (run-one (- +nprogs+ 1 k)))
   (host-write-string "blocks ") (host-write-udec *lcode-blocks*)
   (host-write-string ", found by content ") (host-write-udec (lcode-found))
-  (host-write-string ", words changed ") (host-write-udec *vu-rec-changed*) (host-newline))
+  (host-write-string ", words changed ") (host-write-udec *vu-rec-changed*) (host-newline)
+  (needs-say-taken-back)
+  (vu-upper-needs)
+  (vu-lower-needs))
 
 #-ctil (main)

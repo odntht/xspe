@@ -655,6 +655,10 @@
     (host-write-string (if (and (= n1 n2) (same-p *a* *b*)) " same" " DIFFER"))
     (host-newline)))
 
+;; every PPU and SPU instruction's emitter within the registers its count says (needs.lisp)
+(define-needs-check ppu-needs isa.ppc::ppu rec isa.ppc:ppu-decode isa.ppc::add)
+(define-needs-check spu-needs isa.spu::spu spu-rec isa.spu:spu-decode isa.spu::fma)
+
 (define-entry main "main" ()
   (dotimes (k +nprogs+) (run-one k 0 100000))
   ;; budgets that end inside blocks, and a stop inside one
@@ -697,6 +701,9 @@
   ;; ran natively, and their results
   (run-nans (+ +nprogs+ 1) 11 14 14)
   (run-nans (+ +nprogs+ 2) 11 17 13)
-  (run-nans (+ +nprogs+ 3) 11 18 18))
+  (run-nans (+ +nprogs+ 3) 11 18 18)
+  (needs-say-taken-back)
+  (ppu-needs)
+  (spu-needs))
 
 #-ctil (main)
