@@ -241,6 +241,13 @@ uint32_t CTIL_N(host_code_chain_native)(void);
 uint32_t CTIL_N(host_code_chain_probed)(void);
 void CTIL_N(host_code_link_probe_set)(uint32_t cell, uint8_t v);
 uint64_t CTIL_N(host_code_base)(void);
+uint8_t CTIL_N(host_lcode_prof_enabled)(void);
+uint32_t CTIL_N(host_lcode_prof_alloc_bid)(void);
+uint64_t CTIL_N(host_lcode_prof_count_base)(void);
+void CTIL_N(host_lcode_prof_record)(uint32_t bid, uint32_t slot, uint32_t pc, uint32_t n,
+                                     uint32_t region_off, uint32_t entry_off, uint32_t total_bytes,
+                                     uint64_t mask, const uint32_t *ipos, const uint32_t *words,
+                                     const uint8_t *code);
 uint64_t CTIL_N(host_code_stub)(const uint8_t *buf, uint32_t len);
 void CTIL_N(host_rec_pending_set)(uint32_t cell, uint64_t pc, uint32_t gen);
 uint32_t CTIL_N(host_rec_pending_cell)(void);

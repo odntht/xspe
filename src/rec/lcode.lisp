@@ -89,6 +89,15 @@
   (setq *ref-lcode-leave* v)
   nil)
 
+(defhost host-lcode-prof-enabled () u8 0)
+(defhost host-lcode-prof-alloc-bid () u32 0)
+(defhost host-lcode-prof-count-base () u64 0)
+(defhost host-lcode-prof-record ((bid u32) (slot u32) (pc u32) (n u32) (region-off u32) (entry-off u32)
+                                 (total-bytes u32) (mask u64) (ipos (simple-array u32 (65)))
+                                 (words (simple-array u32 (64))) (code (simple-array u8 (65536)))) nil
+  (declare (ignore bid slot pc n region-off entry-off total-bytes mask ipos words code))
+  nil)
+
 ;; the counters of a local table (host-rec-count-add's, after block.lisp's)
 (defconstant +lcode-count-found+ 3 "blocks found by content (compared and equal) where the fast table had none")
 (defconstant +lcode-count-bumps+ 4 "new epochs: writes that hit a code page")
@@ -635,8 +644,22 @@
          (declare (type u32 inst pc n entry cell) (type u64 mask) (type u8 noprobe) (type ,mem-type mem))
          (if (rec-no-room-p *rec-pos* (if (lcode-room-p n) 0 1))
              +rec-no-room+
-             (progn (rec-bytes-block pc)
-                    (lcode-insert inst mem pc n (+ (rec-code-commit +rec-by-content+) entry) mask cell noprobe))))
+             (let ((pm (host-lcode-prof-enabled)) (bid 0))
+               (declare (type u8 pm) (type u32 bid))
+               (when (/= pm 0)
+                 (setq bid (host-lcode-prof-alloc-bid))
+                 (when (and (= pm 2) (> *rec-prof-imm* 0))
+                   (let ((a (wrap 64 (+ (host-lcode-prof-count-base) (* (the u64 bid) 8)))))
+                     (declare (type u64 a))
+                     (dotimes (k 8)
+                       (setf (aref *rec-code* (+ (- *rec-prof-imm* 8) k)) (ldb (byte 8 (* 8 k)) a))))))
+               (rec-bytes-block pc)
+               (let* ((at (rec-code-commit +rec-by-content+))
+                      (slot (lcode-insert inst mem pc n (+ at entry) mask cell noprobe)))
+                 (declare (type u32 at slot))
+                 (when (/= pm 0)
+                   (host-lcode-prof-record bid slot pc n at entry *rec-pos* mask *rec-prof-ipos* *rec-prof-words* *rec-code*))
+                 slot))))
 
        (defun lcode-count-run (slot n)
          "count a run of block SLOT that ran N guest instructions (the first N)"

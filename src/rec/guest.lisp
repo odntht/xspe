@@ -695,6 +695,10 @@
                 (when (or (>= i n) (and (> i 0) (not (rec-room-p)))) (return))
                 (let* ((at ,(funcall at 'i)) (insn ,(funcall word 'at)))
                   ,@(when explore '((rec-explore-mark i)))
+                  ,@(when local
+                      '((when (< i 64)
+                          (setf (aref *rec-prof-ipos* i) *rec-pos*
+                                (aref *rec-prof-words* i) insn))))
                   (rec-begin-insn)
                   (setq *rec-insn-pc* at *rec-insn-index* i *rec-insn-word* insn)
                   (when (and (= *rec-aot* 1) (< i 64)) (setf (aref *rec-aot-ipos* i) *rec-pos*))
@@ -730,6 +734,9 @@
               ,@(when p-sync `((,p-sync)))
               ,@(when dv-exit '((setq dvw (if (= i n) 1 0))))
               (setq n i)
+              ,@(when local
+                  '((when (<= n 64)
+                      (setf (aref *rec-prof-ipos* n) *rec-pos*))))
               ,@(let ((no-link (if (and chain no-chain) `(and (> n 0) (,no-chain *rec-insn-word*)) nil)))
                   (if explore
                       `((rec-explore-mark n)

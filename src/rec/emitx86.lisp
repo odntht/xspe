@@ -1373,6 +1373,18 @@
         (rec-emit-jmp *rec-exit*))))
   nil)
 
+(defun rec-prof-emit-entry ()
+  (rec-host-case
+    :x86-64 ((when (and (= *rec-cell-per-inst* 1) (= (host-lcode-prof-enabled) 2))
+               (rec-x86-at (rec-glue :load 64) 0 4 0 0)
+               (rec-x86-at (rec-glue :load 32) 8 0 40 0)
+               (rec-x86 (rec-form shl.r/m64.imm8) 0 8 0 20)
+               (rec-x86 (rec-form mov.r64.imm64) 0 0 0 0)
+               (setq *rec-prof-imm* *rec-pos*)
+               (rec-emit-m (rec-form add.r/m64.imm8) 0 0 8 1 0 0 1)))
+    :i386 (nil))
+  nil)
+
 (defun rec-emit-prologue ()
   "-> the entry offset. The exit sequence comes first, so that early exits
    jump back to a known place"

@@ -5171,6 +5171,89 @@ uint64_t CTIL_N(host_code_base)(void)
 	return (uint64_t)(uintptr_t)code_base;
 }
 
+/* Diagnostic SPU/lcode block metadata & per-instance execution counter:
+ *   XSPE_SPU_PROF=<path>  records block metadata + per-insn host offsets + raw bytes (zero JIT perturbation)
+ *   XSPE_SPU_COUNT=<path> also emits a per-instance block-entry counter and dumps totals at exit */
+static uint64_t spu_prof_counts[16][131072];
+static uint32_t spu_prof_nbids;
+static FILE *spu_prof_fp;
+static int spu_prof_init_done;
+static uint8_t spu_prof_mode;
+
+static void spu_prof_atexit(void)
+{
+	const char *cpath = getenv("XSPE_SPU_COUNT");
+	if (spu_prof_fp) {
+		fflush(spu_prof_fp);
+		fclose(spu_prof_fp);
+		spu_prof_fp = NULL;
+	}
+	if (cpath && *cpath && spu_prof_nbids > 0) {
+		FILE *cf = fopen(cpath, "wb");
+		if (cf) {
+			uint32_t nb = spu_prof_nbids;
+			fwrite(&nb, sizeof nb, 1, cf);
+			for (uint32_t b = 0; b < nb; b++) {
+				uint64_t s = 0;
+				for (int i = 0; i < 16; i++)
+					s += spu_prof_counts[i][b];
+				fwrite(&s, sizeof s, 1, cf);
+			}
+			fclose(cf);
+		}
+	}
+}
+
+uint8_t CTIL_N(host_lcode_prof_enabled)(void)
+{
+	if (!spu_prof_init_done) {
+		const char *p = getenv("XSPE_SPU_PROF");
+		const char *c = getenv("XSPE_SPU_COUNT");
+		spu_prof_mode = (p && *p) ? ((c && *c) ? 2 : 1) : 0;
+		spu_prof_init_done = 1;
+	}
+	return spu_prof_mode;
+}
+
+uint32_t CTIL_N(host_lcode_prof_alloc_bid)(void)
+{
+	uint32_t b = spu_prof_nbids;
+	if (spu_prof_nbids < 131071)
+		spu_prof_nbids++;
+	return b;
+}
+
+uint64_t CTIL_N(host_lcode_prof_count_base)(void)
+{
+	return (uint64_t)(uintptr_t)&spu_prof_counts[0][0];
+}
+
+void CTIL_N(host_lcode_prof_record)(uint32_t bid, uint32_t slot, uint32_t pc, uint32_t n,
+                                     uint32_t region_off, uint32_t entry_off, uint32_t total_bytes,
+                                     uint64_t mask, const uint32_t *ipos, const uint32_t *words,
+                                     const uint8_t *code)
+{
+	if (!spu_prof_fp) {
+		const char *p = getenv("XSPE_SPU_PROF");
+		if (!p || !*p)
+			return;
+		spu_prof_fp = fopen(p, "wb");
+		if (!spu_prof_fp)
+			return;
+		static const char magic[8] = {'S', 'P', 'U', 'P', 'R', 'O', 'F', '1'};
+		uint64_t base = CTIL_N(host_code_base)();
+		fwrite(magic, 1, 8, spu_prof_fp);
+		fwrite(&base, sizeof base, 1, spu_prof_fp);
+		atexit(spu_prof_atexit);
+	}
+	uint32_t hdr[7] = {bid, slot, pc, n, region_off, entry_off, total_bytes};
+	fwrite(hdr, sizeof(uint32_t), 7, spu_prof_fp);
+	fwrite(&mask, sizeof mask, 1, spu_prof_fp);
+	fwrite(ipos, sizeof(uint32_t), n + 1, spu_prof_fp);
+	fwrite(words, sizeof(uint32_t), n, spu_prof_fp);
+	fwrite(code, 1, total_bytes, spu_prof_fp);
+}
+
 /* copy LEN bytes into the region at a 16-byte boundary (the translation lock
  * held, src/rec/hosts.lisp) */
 static uint32_t host_code_commit_aligned(const uint8_t *buf, uint32_t len, size_t align)

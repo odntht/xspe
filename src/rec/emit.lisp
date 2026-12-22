@@ -110,7 +110,8 @@
             *rec-two-ways*
             *rec-blk-n* *rec-blk-entry* *rec-blk-mask* *rec-blk-hook*
             *rec-comp-native* *rec-comp-fallback* *rec-blk-need-cell* *rec-blk-devirt* *rec-blk-idiom*
-            *rec-blk-known* *rec-blk-exit-n* *rec-blk-exit-t0* *rec-blk-exit-t1*)
+            *rec-blk-known* *rec-blk-exit-n* *rec-blk-exit-t0* *rec-blk-exit-t1*
+            *rec-prof-imm* *rec-prof-ipos* *rec-prof-words*)
 
 (defparameter *rec-code* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)
   "the block being written")
@@ -846,9 +847,17 @@
 (defconstant +aot-in-fn+ #x80000000 "cbc_aot_table: the block is inside a function, not its first")
 (defconstant +aot-has-slot+ #x40000000 "cbc_aot_table: the block's function has its return address at [r255]")
 (defconstant +aot-off-mask+ #x3FFFFFFF "cbc_aot_table: the block's offset in .text + 1")
-(declaim (type (simple-array u32 (64)) *rec-aot-ipos*))
+(declaim (type (simple-array u32 (64)) *rec-aot-ipos*)
+         (type u32 *rec-prof-imm*)
+         (type (simple-array u32 (65)) *rec-prof-ipos*)
+         (type (simple-array u32 (64)) *rec-prof-words*))
 (defparameter *rec-aot-ipos* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
   "byte offset in *rec-code* at the start of instruction I of the current AOT block")
+(defparameter *rec-prof-imm* 0)
+(defparameter *rec-prof-ipos* (make-array 65 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *rec-prof-words* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
+(declaim (notinline rec-prof-emit-entry))
+(defun rec-prof-emit-entry () nil)
 
 (defun rec-call-arg-reg (k a0 a1 a2 a3 a4)
   "the host register holding argument K (0..4) of REC-EMIT-CALL"
@@ -1052,7 +1061,7 @@
    Ahead of time (*rec-aot* = 1) blocks share one cold epilogue at the end of .text instead of repeating it at 0."
   (setq *rec-pos* 0 *rec-dirty* 0 *rec-exit* 0 *rec-npc-set* 0 *rec-aot-nrel* 0 *rec-aot-ended* 0 *rec-scold-n* 0
         *rec-exit-probes* 0 *rec-exit-ntargets* 0 *rec-exit-target0* 0 *rec-exit-target1* 0
-        *rec-blk-known* 0 *rec-blk-exit-n* 0 *rec-blk-exit-t0* 0 *rec-blk-exit-t1* 0)
+        *rec-blk-known* 0 *rec-blk-exit-n* 0 *rec-blk-exit-t0* 0 *rec-blk-exit-t1* 0 *rec-prof-imm* 0)
   (rec-choose-saved)
   (when (= *rec-aot* 0)
     (rec-emit-epilogue))
@@ -1061,6 +1070,7 @@
 (defun rec-prologue-finish (entry)
   "load hot aliases, emit entry facts, mark the AOT inner entry when in a function frame -> ENTRY"
   (declare (type u32 entry))
+  (rec-prof-emit-entry)
   (if (= *rec-aot-frame* 1) (rec-aot-load-hot-entry) (rec-load-hot-entry))
   (rec-emit-entry-facts)
   ;; a block of an ahead-of-time function's frame is entered here from the function's other blocks, which
