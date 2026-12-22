@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The bitcode's full fence on x86-64 (src/rec/emitx86.lisp, rec-aot-emit-atomic): fence.c's two threads never both
-# read the old value. The bytes of each kind: a full one is `lock or dword [rsp], 0` and no mfence, which takes eight
+# read the old value, with a fence and with an atomic change in the store's place (-DCHANGE). The bytes of each kind: a full one is `lock or dword [rsp], 0` and no mfence, which takes eight
 # times as long; the weaker orders and a signal's fence are none; _mm_lfence is an lfence.
 # cmake -DXCC=... -DCBCAOT=... -DSRC=<tests/xcc/fence.c> -DOUT=<dir> -P fence.cmake
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
-foreach(o -O0 -O2)
-    execute_process(COMMAND "${XCC}" ${o} -o "${OUT}/fence${o}" "${SRC}"
+foreach(o -O0 -O2 -O2-DCHANGE)
+    string(REPLACE "-D" ";-D" flags "${o}")
+    execute_process(COMMAND "${XCC}" ${flags} -o "${OUT}/fence${o}" "${SRC}"
         OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "xcc ${o} fence.c failed (${rc}):\n${out}${err}")

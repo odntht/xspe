@@ -623,6 +623,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>
                     ${cc_a64_shared_args} -DPYTHON=${Python3_EXECUTABLE} -DSRC=${PROJECT_SOURCE_DIR}
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_a64_shared -P ${cc_t}/a64shared.cmake)
+            # its loads and stores are the host's, not calls of the interpreter's step
+            add_test(NAME xcc_a64_native
+                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>
+                    -DPYTHON=${Python3_EXECUTABLE} -DSRC=${PROJECT_SOURCE_DIR}
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_a64_native -P ${cc_t}/a64native.cmake)
         endif()
         if(XSPE_PLATFORM STREQUAL "unix" AND NOT WIN32)
             add_test(NAME cbcaot_a64_veneer

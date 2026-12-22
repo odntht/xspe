@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* A full fence between a store and a load (fence.cmake). Two threads each store to a word of their own and then load
  * the other's: with a sequentially consistent fence between the two, they never both read the old value. x86-64 lets
- * them without it (-DNO_FENCE counts how often). */
+ * them without it (-DNO_FENCE counts how often). With -DCHANGE the store is an atomic change and there is no fence: a
+ * change and a load, both sequentially consistent, keep their order by themselves. */
 #include <pthread.h>
 #include <sched.h>
 #include <stdint.h>
@@ -30,11 +31,16 @@ meet(int me, uint32_t n)
 static uint32_t
 store_then_load(int me)
 {
+#ifdef CHANGE
+	__atomic_fetch_add(&mine[me].word, 1, __ATOMIC_SEQ_CST);
+	return __atomic_load_n(&mine[!me].word, __ATOMIC_SEQ_CST);
+#else
 	__atomic_store_n(&mine[me].word, 1, __ATOMIC_RELAXED);
 #ifndef NO_FENCE
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 #endif
 	return __atomic_load_n(&mine[!me].word, __ATOMIC_RELAXED);
+#endif
 }
 
 static void *
