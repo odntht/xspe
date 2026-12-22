@@ -41,8 +41,11 @@
     "the semantics of the opcode NAME (a symbol or string), or nil"
     (gethash (string-downcase (string name)) *rdna-sems*))
   (defun register-rdna-sem (name width body hand)
-    (setf (gethash (string-downcase (string name)) *rdna-sems*)
-          (make-rdna-sem :name name :width width :body body :hand hand))
+    "a hand-written semantics stands against the table's generated one, which is loaded after it"
+    (let ((had (find-rdna-sem name)))
+      (unless (and had (rdnas-hand had) (not hand))
+        (setf (gethash (string-downcase (string name)) *rdna-sems*)
+              (make-rdna-sem :name name :width width :body body :hand hand))))
     name)
   (defun rdna-sem-list ()
     (let ((l nil)) (maphash (lambda (k v) (declare (ignore k)) (push v l)) *rdna-sems*)
@@ -639,13 +642,26 @@
 (defrdnasem-hand v_cvt_nearest_i32_f32 32 "[AMDMRISA] RDNA 3/4 rename of V_CVT_RPI_I32_F32"
   (rdna-d (wrap 32 (fcvt-to-int :f32 :rdn (fadd :f32 :rne (rdna-s 0) (fconst :f32 0.5)) -2147483648 2147483647))))
 
+;; The product has 27 bits: rounded in binary32 and then to an integer, B801h gave -16400 where a card gives -16399
+;; (rdna_half_gpu). 1.5 * 2^23 added in the same step has the last place at 1, so that this one rounding is the integer's.
 (defrdnasem-hand v_cvt_norm_i16_f16 16 "[RDNA2ISA] 12.8 V_CVT_NORM_I16_F16: binary16 -> snorm16"
-  (rdna-d (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))
-                                                (fconst :f32 32767.0)) -32767 32767))))
+  (rdna-d (wrap 16 (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))
+                                                                (fconst :f32 32767.0) (fconst :f32 12582912.0))
+                                                (fconst :f32 12582912.0))
+                                -32767 32767))))
 
 (defrdnasem-hand v_cvt_norm_u16_f16 16 "[RDNA2ISA] 12.8 V_CVT_NORM_U16_F16: binary16 -> unorm16"
-  (rdna-d (fcvt-to-int :f32 :rne (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))
-                                       (fconst :f32 65535.0)) 0 65535)))
+  (rdna-d (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))
+                                                       (fconst :f32 65535.0) (fconst :f32 12582912.0))
+                                       (fconst :f32 12582912.0))
+                       0 65535)))
+
+;; The guide has D = S0 - floor(S0) alone, which rounds to 1 for a small negative number; a card gives the largest number
+;; below 1 (rdna_half_gpu), as LLVM's own pattern for it does.
+(defrdnasem-hand v_fract_f16 16 "[RDNA2ISA] 12.8 V_FRACT_F16, below 1"
+  (rdna-d (let ((x (ldb (byte 16 0) (rdna-s 0))))
+            (let ((r (fsub :f16 :rne x (fround-int :f16 :rdn x))))
+              (if (= r #x3C00) #x3BFF r)))))
 
 (defrdnasem-hand v_cvt_off_f32_i4 32 "[RDNA2ISA] 12.8 V_CVT_OFF_F32_I4: 4-bit signed offset / 16.0"
   (rdna-d (fmul :f32 :rne (int-to-f :f32 :rne (sext 4 (ldb (byte 4 0) (rdna-s 0)))) (fconst :f32 0.0625))))
