@@ -18,7 +18,7 @@
 ;; rewrites an instruction of its own loop each time round (a store into translated code: the block leaves, its
 ;; line's blocks are dropped and made again from the new word), and one whose loop rewrites a block that a block of
 ;; another line goes on into (the blocks link: the cell that names the dropped block is emptied, or the old code
-;; runs). Each line says how many times blocks were entered from the run loop and how many of those runs went on
+;; runs), and one whose stores run with the cache isolated and not. Each line says how many times blocks were entered from the run loop and how many of those runs went on
 ;; into another block through a link: a run of linked blocks is charged its cycles block after block, the cache's
 ;; tags as they go, and an interpreted instruction in a later block of the run finds them charged before it.
 (in-package :rec)
@@ -160,10 +160,22 @@
        (addu 18 29 0) (addu 29 20 0) (addu 5 4 3) (sw 5 0 29) (addu 29 18 0)
        (j word) (sll 0 0 0)
        word (addiu 1 0 0) (addu 6 6 1) (j loop) (sll 0 0 0))
-     #x80016000)))
+     #x80016000))
+
+  ;; Stores with SR.IsC set by an MTC0 of the same block (no store reaches RAM, each empties its line's valid bits)
+  ;; and clear, through sp and through another register (r8), through KSEG1 (r10) and RAM's second mirror (r9), of
+  ;; each size, and one at an unaligned address (it raises)
+  (defparameter *isolated*
+    (isa.mips::mips-assemble
+     :r3000a
+     '(start (lui 8 #x8004) (lui 9 #x8024) (lui 10 #xA004) (lui 4 #x0001) (addu 3 0 0)
+       loop (addiu 3 3 1) (mtc0 4 12) (sw 3 #x40 29) (sw 3 #x44 8) (sh 3 #x48 8) (sb 3 #x4C 29) (mtc0 0 12)
+       (sw 3 #x50 29) (sw 3 #x54 8) (sh 3 #x58 8) (sb 3 #x5D 8) (sw 3 #x60 9) (sh 3 #x66 10) (sw 3 #x6A 8)
+       (j loop) (sll 0 0 0))
+     #x80018000)))
 
 (defmacro define-programs ()
-  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *selfmod-far* *stack*)))
+  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *selfmod-far* *stack* *isolated*)))
     `(progn
        (defconstant +nprogs+ ,(length progs))
        (defconstant +selfmod-at+ ,(* +rlen+ (length progs)) "where the self-modifying loop's words are in *WORDS*")
@@ -173,6 +185,9 @@
        (defconstant +stack-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*) (length *selfmod-far*))
          "and the stack's")
        (defconstant +stack-len+ ,(length *stack*))
+       (defconstant +isolated-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*) (length *selfmod-far*) (length *stack*))
+         "and the isolated cache's")
+       (defconstant +isolated-len+ ,(length *isolated*))
        (declaim (type (simple-array u32 (,(length words))) *words*)
                 (type (simple-array u32 (,(* 32 (length progs)))) *init*)
                 (type (simple-array u32 (5)) *handler-words*))
@@ -361,6 +376,8 @@
   (compare #x80014000 +selfmod-far-at+ +selfmod-far-len+ -1)
   (host-write-string "the stack")
   (compare #x80016000 +stack-at+ +stack-len+ -1)
+  (host-write-string "the isolated cache")
+  (compare #x80018000 +isolated-at+ +isolated-len+ -1)
   (host-write-string "blocks ") (host-write-udec *rec-blocks*)
   (host-newline)
   (host-write-string "instructions native ") (host-write-udec *rec-native*)

@@ -96,7 +96,7 @@
     (rec-emit-ram-read 16 9 10 0 1)
     (rec-emit-ram-read 32 9 10 0 1)
     (rec-emit-ram-read 64 9 10 0 1)
-    (rec-emit-ram-write 32 9 10 0)
+    (rec-emit-ram-write 32 9 10 0 0)
     (rec-emit-window-access 1 16 9 10 16 1)
     (rec-emit-window-access 0 32 9 10 16 1)
     (dolist (g (list g1 g2 g3 g4 g5 g6 g7 g8)) (rec-patch-rel32 g)))

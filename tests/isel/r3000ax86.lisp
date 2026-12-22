@@ -7,6 +7,7 @@
 (print-mips-rec :x86 'isa.mips::r3000a :auto t)
 (print-mips-rec-branches :x86 'isa.mips::r3000a)
 (print-mips-rec-loads :x86 'isa.mips::r3000a)
+(print-mips-rec-stores :x86 'isa.mips::r3000a)
 (print-auto-pair "r3000a -> x86-64" 'isa.mips::r3000a
                  (auto-pair-plans-for 'isa.mips::r3000a :x86)
                  (auto-pair-refusals 'isa.mips::r3000a :x86))

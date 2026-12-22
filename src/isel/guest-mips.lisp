@@ -134,6 +134,16 @@
   ;;    trap condition that VA is not aligned (MIPS-LOAD-ALIGN-P);
   ;;  - the Allegrex: rt as V (or as the VR4300's form), V and its address
   ;;    error as the R3000A's.
+  (defun mips-access-va (a access n)
+    "the virtual address of an N-bit access (ACCESS 0 a load, 1 a store) whose bus address is A: of the VR4300's
+     translated one, its fault address the same, else nil; A itself in a model that does not translate (the
+     R3000A, the Allegrex)"
+    (if (and (consp a) (eq (car a) 'wrap) (eql (second a) 32) (consp (third a))
+             (string= (symbol-name (car (third a))) "VR4300-TRANSLATE"))
+        (destructuring-bind (va acc size fault) (cddr (third a))
+          (and (eql acc access) (eql (* 8 size) n) (equal va fault) va))
+        a))
+
   (defun mips-load-info (insn)
     "for a load that writes one register (or puts it in flight) from one
      memory read at its address: (:dest field :n bits :va expression :value
@@ -185,14 +195,7 @@
                 (walk v))
               (when (= (length reads) 1)
                 (destructuring-bind (n a form) (first reads)
-                  (let ((va (cond
-                              ;; the VR4300's translated address, its fault address the same
-                              ((and (consp a) (eq (car a) 'wrap) (eql (second a) 32) (consp (third a))
-                                    (string= (symbol-name (car (third a))) "VR4300-TRANSLATE"))
-                               (destructuring-bind (va acc size fault) (cddr (third a))
-                                 (and (eql acc 0) (eql (* 8 size) n) (equal va fault) va)))
-                              ;; the address as it is (a model that does not translate: the R3000A, the Allegrex)
-                              (t a))))
+                  (let ((va (mips-access-va a 0 n)))
                     ;; a 128-bit read: its low 64 bits the loaded bits, its high 64 the file's register
                     (when (and va (if high
                                       (and (= n 128) (equal (cdr high) `(wrap 64 (ash ,form -64))))
@@ -225,18 +228,32 @@
   ;; V's low N bits: the value is V. A write of 128 bits (the R5900's SQ)
   ;; is two halves: the low 64 bits the value, and the high 64 bits (:high)
   ;; a guest register a plan does not hold (the R5900's gprhi), which the
-  ;; block reads from the state.
+  ;; block reads from the state. The VR4300 writes where its translation
+  ;; raised nothing, (if (= exc 0) (PREFIX-WRITEn PA X) :none): the native
+  ;; way's addresses are translated without an exception, and a block runs
+  ;; with none pending.
   (defun mips-store-info (insn)
     "for a store of one write of the machine's bus: (:n bits :va VA :value X
      :high H :traps conditions), X the value whose low bits (64 at most) it
      writes, H the high 64 bits of a 128-bit write (else nil); nil for
      another instruction"
     (when isa.mips::*mips-bus*
-      (multiple-value-bind (w traps) (mips-writes insn)
-        (let ((w (drop-place-reads w)))
+      (multiple-value-bind (w traps)
+          (let ((*guarded-effects* (append (loop for n in '(8 16 32 64 128)
+                                                 collect (format nil "~A-WRITE~D" (symbol-name isa.mips::*mips-bus*) n))
+                                           *guarded-effects*)))
+            (mips-writes insn))
+        (let ((w (remove-if (lambda (x)
+                              (and (consp (car x)) (eq (car (car x)) :effect) (consp (cdr x))
+                                   (member (symbol-name (second (car x))) '("MIPS-EXC" "VR4300-TRANSLATE") :test #'string=)))
+                            (drop-place-reads w))))
           (when (and (= (length w) 1) (consp (car (first w))) (eq (car (car (first w))) :effect)
                      (not (member :unknown traps)))
-            (let* ((e (cdr (first w)))
+            (let* ((e (let ((e (cdr (first w))))
+                        (if (and (consp e) (eq (car e) 'if) (eq (fourth e) :none)
+                                 (equal (second e) '(= (isa.mips:mips-exc cpu) 0)))
+                            (third e)
+                            e)))
                    (p (format nil "~A-WRITE" (symbol-name isa.mips::*mips-bus*)))
                    (name (and (consp e) (symbolp (car e)) (= (length e) 3) (symbol-name (car e))))
                    (n (and name (> (length name) (length p)) (string= p (subseq name 0 (length p)))
@@ -257,8 +274,9 @@
                          (h (and hi (second hi))))
                     (setq high (and h (consp h) (eq (car h) :rf) (= (length h) 3) (symbolp (third h)) h)
                           x (and high (find-if-not (lambda (u) (eq u hi)) terms)))))
-                (when x
-                  (list :n n :va (second e) :value x :high high :traps traps))))))))))
+                (let ((va (and x (mips-access-va (second e) 1 n))))
+                  (when va
+                    (list :n n :va va :value x :high high :traps traps)))))))))))
 
 ;; Windows. The RSP's loads and stores reach its DMEM, 4 KiB of guest memory
 ;; at 0400_0000h, each byte's address cut to 12 bits (src/isa/mips/rsp.lisp,

@@ -495,9 +495,15 @@
          :i386 (nil))))
   nil)
 
-(defun rec-emit-ram-write (width v k1 high)
-  "write WIDTH bits of V (and HIGH state slot for 128-bit) to guest RAM offset K1"
-  (declare (type u32 width high) (type u8 v k1) (ignorable high))
+(defun rec-emit-ram-write (width v k1 high bswap)
+  "write WIDTH bits of V (and HIGH state slot for 128-bit) to guest RAM offset K1; BSWAP 1 (64 bits at most): in the
+   other byte order, V reversed in place"
+  (declare (type u32 width high) (type u8 v k1 bswap) (ignorable high))
+  (when (= bswap 1)
+    (case width
+      (16 (rec-x86 (rec-form rol.r/m16.imm8) 0 v 0 8))
+      (32 (rec-x86 (rec-form bswap.r32) 0 v 0 0))
+      (64 (rec-host-case :x86-64 ((rec-x86 (rec-form bswap.r64) 0 v 0 0)) :i386 (nil)))))
   (case width
     (8 (rec-x86-mem (rec-form mov.r/m8.r8) v k1 0 0))
     (16 (rec-x86-mem (rec-form mov.r/m16.r16) v k1 0 0))
@@ -628,12 +634,7 @@
               (let ((ars (aref *rec-alias* rt)))
                 (declare (type u8 ars))
                 (if (/= ars +no-reg+) (rec-mov t3 ars) (rec-load-gpr t3 rt)))
-              (when (= swap 1)
-                (case width
-                  (16 (rec-x86 (rec-form rol.r/m16.imm8) 0 t3 0 8))
-                  (32 (rec-x86 (rec-form bswap.r32) 0 t3 0 0))
-                  (64 (rec-x86 (rec-form bswap.r64) 0 t3 0 0))))
-              (rec-emit-ram-write width t3 pa 0)
+              (rec-emit-ram-write width t3 pa 0 swap)
               (when (= upd 1)
                 (rec-emit-tlb-ea ea t1 ra-zero ra rb has-rb disp)
                 (rec-gpr-out ra ea))))

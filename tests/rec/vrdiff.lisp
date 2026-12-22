@@ -104,9 +104,28 @@
 
 (define-programs)
 
-;; one word of each VR4300 load a block may run natively
+;; The stores a block makes itself: each size through KSEG0 (r29) and KSEG1 (r28), SW at an unaligned address (it
+;; raises), and SW of the word at WORD, in the block's own line (ADDIU r1, r0, round: the interpreter's way, the
+;; line's blocks dropped, the new word run)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *stores*
+    (isa.mips::mips-assemble
+     :vr4300
+     '(start (lui 28 #xA004) (lui 8 #x8000) (lui 4 #x2401) (addu 3 0 0)
+       loop (addiu 3 3 1) (sb 3 1 29) (sh 3 2 29) (sw 3 4 29) (sd 3 8 29) (sb 5 17 28) (sh 5 18 28) (sw 5 20 28)
+       (sd 5 24 28) (sw 3 #x22 29) (addu 5 4 3) (sw 5 #x1044 8) (addu 7 7 5)
+       word (addiu 1 0 0) (addu 6 6 1) (j loop) (sll 0 0 0))
+     #x80001000)))
+(defconstant +store-steps+ 600)
+(defmacro define-stores ()
+  `(progn (declaim (type (simple-array u32 (,(length *stores*))) *store-words*))
+          (defparameter *store-words* (make-array ,(length *stores*) :element-type '(unsigned-byte 32)
+                                                                     :initial-contents ',*stores*))))
+(define-stores)
+
+;; one word of each VR4300 load a block may run natively, then of each such store
 (defmacro define-load-words ()
-  (let ((names '("lb" "lbu" "lh" "lhu" "lw" "ld" "lwu")))
+  (let ((names '("lb" "lbu" "lh" "lhu" "lw" "ld" "lwu" "sb" "sh" "sw" "sd")))
     `(progn
        (declaim (type (simple-array u32 (,(length names))) *load-words*))
        (defparameter *load-words*
@@ -124,10 +143,17 @@
 (defvar *a* (isa.mips::make-mips))
 (defvar *b* (isa.mips::make-mips))
 
+(defun put-code (a v)
+  "the word V of a program at A, if it is not there: a store drops its line's blocks, which a program's second run
+   (RUN-ONE) keeps"
+  (declare (type u32 a v))
+  (unless (= (isa.mips::mips-bus-read32 a) v) (isa.mips::mips-bus-write32 a v))
+  nil)
+
 (defun load-program (k)
   (declare (type u32 k))
   (dotimes (i +rlen+)
-    (isa.mips::mips-bus-write32 (+ +org+ (* 4 i)) (aref *words* (+ (* k +rlen+) i)))))
+    (put-code (+ +org+ (* 4 i)) (aref *words* (+ (* k +rlen+) i)))))
 
 (defun init (cpu k)
   "the state program K starts from, and its data"
@@ -142,10 +168,10 @@
   (dotimes (i 64) (isa.mips::mips-bus-write32 (+ +data+ (* 4 i)) (wrap 32 (* (+ i 1) #x9E3779B9))))
   ;; the exception vector (80000180h): back past the instruction that raised (a trap condition that held, an
   ;; overflow), so the program goes on: MFC0 k1, EPC; ADDIU k1, k1, 4; MTC0 k1, EPC; ERET
-  (isa.mips::mips-bus-write32 #x180 #x401B7000)
-  (isa.mips::mips-bus-write32 #x184 #x277B0004)
-  (isa.mips::mips-bus-write32 #x188 #x409B7000)
-  (isa.mips::mips-bus-write32 #x18C #x42000018))
+  (put-code #x180 #x401B7000)
+  (put-code #x184 #x277B0004)
+  (put-code #x188 #x409B7000)
+  (put-code #x18C #x42000018))
 
 (defun mix (h x)
   (declare (type u64 h x))
@@ -211,6 +237,51 @@
         (progn (host-write-string " DIFFER: rec ") (host-write-dec n) (host-write-string " steps, state ")
                (host-write-hex hb 16)))
     (host-newline)))
+
+(defun stores-arm (cpu on budget)
+  "the program of stores from the start, stepped (ON 0) or in blocks of at most BUDGET instructions"
+  (declare (type isa.mips::mips cpu) (type u32 on budget))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (i (length *store-words*)) (put-code (+ +org+ (* 4 i)) (aref *store-words* i)))
+    (init cpu 0)
+    (setq *rec-enabled* on)
+    (loop
+      (when (>= n +store-steps+) (return))
+      (setq sys.n64::*budget* (min budget (- +store-steps+ n)))
+      (setq n (+ n (sys.n64::cpu-steps cpu 1))))
+    (setq *rec-enabled* 1))
+  nil)
+
+(defun run-stores (budget)
+  "the program of stores, interpreted, then in blocks: the same state; and how often the word in the block's own line
+   had its blocks dropped"
+  (declare (type u32 budget))
+  (rec-reset)
+  (stores-arm *a* 0 1)
+  (let ((ha (state-hash *a*)) (dropped *rec-dropped*))
+    (declare (type u64 ha dropped))
+    (stores-arm *b* 1 budget)
+    (host-write-string "stores budget ") (host-write-udec budget)
+    (host-write-string ": state ") (host-write-hex ha 16)
+    (if (and (= ha (state-hash *b*)) (same-p *a* *b*))
+        (host-write-string " same")
+        (progn (host-write-string " DIFFER: rec ") (host-write-hex (state-hash *b*) 16)))
+    (host-write-string ", lines dropped ") (host-write-udec (- *rec-dropped* dropped))
+    (host-newline)))
+
+(defun run-armed ()
+  "MI's init mode armed: the next store is a repeat write, the bus's, so no block runs (src/rec/n64.lisp, CPU-STEPS)"
+  (rec-reset)
+  (setq sys.n64::*mi-mode* #x80)
+  (let ((entered *rec-entered*))
+    (declare (type u64 entered))
+    (stores-arm *b* 1 1000)
+    (host-write-string "a repeat write armed: blocks entered ") (host-write-udec (- *rec-entered* entered))
+    (host-write-string (if (= *rec-entered* entered) " same" " DIFFER: want 0"))
+    (host-newline))
+  (setq sys.n64::*mi-mode* 0)
+  nil)
 
 ;; A jump to an unaligned address: the fetch there raises an address error
 ;; (AdEL) with BadVAddr the target, before any instruction at it runs. A
@@ -372,6 +443,15 @@
     (unless (= (rec-load-bits (aref *load-words* k)) 0)
       (host-write-string " ") (host-write-string (load-name k))))
   (host-newline)
+  ;; and the stores it makes to RDRAM (REC-NATIVE-STORE-P)
+  (host-write-string "native stores:")
+  (dotimes (k (length *load-words*))
+    (when (rec-native-store-p (aref *load-words* k))
+      (host-write-string " ") (host-write-string (load-name k))))
+  (host-newline)
+  (run-stores 1000)
+  (run-stores 5)
+  (run-armed)
   #+ctil (byte-slots)
   #+ctil (linked-exit))
 

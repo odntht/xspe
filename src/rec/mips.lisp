@@ -1608,7 +1608,7 @@
 ;;;   :sext32         the address is a sign-extended word (on IA-32 the plan supplies the guard)
 ;;;   (:range M B S)  the offset (address AND M) - B is below S
 ;;;   (:wrap-window B S) the plans give an offset in S bytes at B; a crossing access goes to the step
-;;;   :bswap          last: reverse the bytes of a load or a window store
+;;;   :bswap          last: reverse the bytes of the access
 ;;;   :align          the address is a multiple of the access's size
 ;;;   (:mask M)       the offset in guest memory is the address AND M (RAM's mirrors folded)
 ;;;   (:in LO HI)     that offset is in [LO, HI)
@@ -1618,7 +1618,7 @@
 ;;; A store (DEFINE-REC-RAM-WRITE): REC-MEM-WRITE, the same steps for a store's address (REC-STORE-ADDR's), the
 ;;; value's low N bits (REC-STORE-VALUE's, and a 128-bit store's high 64 from the state: REC-STORE-HIGH) written
 ;;; there. A store must not change code a block was made from without the blocks knowing, so a store's steps
-;;; that reach a memory code runs from end with
+;;; that reach a memory code runs from end with (:bswap after it, if any)
 ;;;   (:code M)       the offset is in the code memory of machine package M (its DEFINE-CODE-WATCH): the line it
 ;;;                   is in holds no block's code (*CODE-LINES*), else the interpreter's way, whose store drops
 ;;;                   the blocks (an aligned access of 16 bytes at most is in one line)
@@ -1627,17 +1627,20 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun code-step-forms (who st steps)
     "the code of a store's step ST, (:code M) (above), the last of STEPS: the line of the offset in K1 in M's
-     code memory (core's DEFINE-CODE-WATCH) marked, out; the offset's range (a (:mask M) or (:in LO HI) step
-     before it) must be in that memory"
+     code memory (core's DEFINE-CODE-WATCH) marked, out; the offset's range (a (:mask M), (:in LO HI) or
+     (:range M B S) step before it, S a number or (min FORM number)) must be in that memory"
     (let* ((pkg (or (find-package (second st)) (error "~(~A~): no package ~S" who (second st))))
            (w (or (cdr (assoc (package-name pkg) *code-watches* :test #'string=))
                   (error "~(~A~): ~S declares no code memory (DEFINE-CODE-WATCH)" who (second st))))
            (base (getf w :base)) (end (+ base (getf w :bytes))) (shift (getf w :line-shift))
            (lines (or (find-symbol "*CODE-LINES*" pkg) (error "~(~A~): ~S has no *CODE-LINES*" who (second st))))
-           (range (find-if (lambda (x) (and (consp x) (member (car x) '(:mask :in)))) steps :from-end t)))
-      (unless (and range (if (eq (car range) :mask)
-                             (and (= base 0) (<= (1+ (second range)) end))
-                             (and (<= base (second range)) (<= (third range) end))))
+           (range (find-if (lambda (x) (and (consp x) (member (car x) '(:mask :in :range)))) steps :from-end t))
+           (size (and (eq (car range) :range) (fourth range)))
+           (bound (if (and (consp size) (eq (car size) 'min)) (find-if #'integerp size) size)))
+      (unless (case (car range)
+                (:mask (and (= base 0) (<= (1+ (second range)) end)))
+                (:in (and (<= base (second range)) (<= (third range) end)))
+                (:range (and (= base 0) (integerp bound) (<= bound end))))
         (error "~(~A~): the offset ~S is not in ~S's code memory [~X, ~X)" who range (second st) base end))
       `((let ((k (rec-temp)) (l (rec-temp)))
           (declare (type u8 k l))
@@ -1653,7 +1656,7 @@
         (error "~(~A~): one (:window B S) step at most" who))
       ;; a store's steps past its windows reach a memory that may hold code: they end with the code lines' test
       (when (and store-p (find-if-not (lambda (st) (or (eq st :align) (and (consp st) (eq (car st) :window)))) steps)
-                 (not (and (consp (car (last steps))) (eq (car (car (last steps))) :code))))
+                 (let ((end (car (last (remove :bswap steps))))) (not (and (consp end) (eq (car end) :code)))))
         (error "~(~A~): a store into a memory that may hold code ends with (:code M): ~S" who steps))
       `(,@(loop for st in steps
                 append (cond ((and (consp st) (eq (car st) :window))
@@ -1668,7 +1671,7 @@
                                 (error "~S: a wrapping window needs an offset plan" who))
                               `((when (> n 8)
                                   (rec-record-out (rec-emit-cmp-u32-branch k0 (- ,(third st) (ash n -3)) 2)))))
-                             ((and (eq st :bswap) (not store-p) (eq st (car (last steps)))) nil)
+                             ((and (eq st :bswap) (eq st (car (last steps)))) nil)
                              ((eq st :align)
                               '((when (> n 8)
                                   (rec-record-out (rec-emit-test-u32-nz k0 (- (ash n -3) 1))))))
@@ -1774,7 +1777,7 @@
        (let ((k0 (aref *rec-kept* 0)) (v (aref *rec-kept* 1)) (k1 (rec-temp)) (windows 0) (past 0))
          (declare (type u8 k0 v k1) (type u32 windows past) (ignorable k0 v windows past))
          ,@(ram-step-forms 'define-rec-ram-write steps)
-         ,@(when steps '((rec-emit-ram-write n v k1 high))))
+         ,@(when steps `((rec-emit-ram-write n v k1 high ,(if (member :bswap steps) 1 0)))))
        nil)))
 
 (defun rec-emit-load (at i insn prev)

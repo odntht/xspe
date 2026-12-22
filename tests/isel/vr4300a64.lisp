@@ -5,3 +5,4 @@
 (print-mips-rec :a64 'isa.mips::vr4300)
 (print-mips-rec-branches :a64 'isa.mips::vr4300)
 (print-mips-rec-loads :a64 'isa.mips::vr4300)
+(print-mips-rec-stores :a64 'isa.mips::vr4300)

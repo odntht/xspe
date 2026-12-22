@@ -475,9 +475,15 @@
        (rec-state-out high 64 k1)))
   nil)
 
-(defun rec-emit-ram-write (width v k1 high)
-  "write WIDTH bits of V (and HIGH state slot for 128-bit) to guest RAM offset K1"
-  (declare (type u32 width high) (type u8 v k1))
+(defun rec-emit-ram-write (width v k1 high bswap)
+  "write WIDTH bits of V (and HIGH state slot for 128-bit) to guest RAM offset K1; BSWAP 1 (64 bits at most): in the
+   other byte order, V reversed in place"
+  (declare (type u32 width high) (type u8 v k1 bswap))
+  (when (= bswap 1)
+    (case width
+      (16 (rec-a64-rev16 v v))
+      (32 (rec-a64-rev32 v v))
+      (64 (rec-a64-rev64 v v))))
   (case width
     (8 (rec-a64-mem 0 8 v k1))
     (16 (rec-a64-mem 0 16 v k1))

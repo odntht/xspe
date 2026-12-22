@@ -91,9 +91,11 @@
 ;;; is the host's (little-endian). The read is zero-extended, as the value's
 ;;; plans take it (:reg +LOADED-REG+).
 (define-rec-ram-read (:below #xC0000000) (:clear #x1F800000) :align (:mask #x1FFFFF))
-;; A store through the map: none (mips.lisp, DEFINE-REC-RAM-WRITE: RAM holds code); a store through the stack
-;; pointer is native, the direct stack's (below)
-(define-rec-ram-write)
+;; A store is written natively where a load is read (mips.lisp, DEFINE-REC-RAM-WRITE): the bus writes RAM as guest
+;; memory, no cycles charged, nothing else but the code lines (bus.lisp, MIPS-BUS-WRITE32), unless SR.IsC isolates
+;; the cache: no block runs then (REC-MAY-RUN-P, REC-STEP-BODY). The scratchpad and the devices are the
+;; interpreter's.
+(define-rec-ram-write (:below #xC0000000) (:clear #x1F800000) :align (:mask #x1FFFFF) (:code :sys.ps1))
 
 ;;; ---- the direct stack (mips.lisp, "The direct guest stack") ------------------------------------------
 
@@ -279,6 +281,10 @@
                (let ((p (logand a #x1FFFFFFF)))
                  (not (or (< p #x800000) (and (>= p #x1F800000) (< p #x1F800400))))))))))
 
+(defmacro rec-isolated-p (cpu)
+  "does SR.IsC isolate the cache: a store reaches no memory (bus.lisp)?"
+  `(logbitp 16 (aref (isa.mips::mips-cop0 ,cpu) 12)))
+
 (defmacro rec-step-body (form)
   `(let ((pc (isa.mips::mips-pc cpu)))
      (declare (type u32 pc))
@@ -294,6 +300,8 @@
            (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
                ;; a store into translated code (the next instruction may be new)
                (/= sys.ps1::*code-ndirty* 0) (/= sys.ps1::*code-overflow* 0)
+               ;; an MTC0 that isolated the cache: a block's own stores reach RAM
+               (rec-isolated-p cpu)
                (isa.mips::r3000a-interrupt-pending-p cpu))))))
 
 (define-entry rec-step "rec_step" (cpu insn pos)
@@ -355,7 +363,7 @@
        ;; lfv is the step's copy of ldv: they differ only after a load to r0, which the next step evens
        (rec-load-boundary cpu)
        (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)
-       (not (logbitp 16 (aref (isa.mips::mips-cop0 cpu) 12)))
+       (not (rec-isolated-p cpu))
        (<= sys.ps1::*dma-busy-until* sys.ps1::*now*)
        (not (isa.mips::r3000a-interrupt-pending-p cpu))))
 

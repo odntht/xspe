@@ -107,8 +107,18 @@
         (rec-patch-rel32 done))))
   nil)
 
-;; a store through the map: none (mips.lisp, DEFINE-REC-RAM-WRITE: RDRAM holds code)
-(define-rec-ram-write)
+;; A store is written natively where a load is read (below; mips.lisp, DEFINE-REC-RAM-WRITE), in a build whose bus
+;; writes RDRAM as guest memory and marks its code lines, nothing else (bus.lisp, MIPS-BUS-WRITE32). An LLE build
+;; drives the ninth bits too and the Voodoo2 pair marks its images' copies (rdram.lisp, CODE-WRITE): there each store
+;; is the interpreter's. No block runs while MI's init mode would make the next store a repeat (CPU-STEPS).
+(defmacro define-n64-ram-write ()
+  (if (and (find-package :isa.voodoo) (find-symbol "RV-RDRAM-WRITTEN" :isa.voodoo))
+      '(define-rec-ram-write)
+      '(build-case
+        (:hle (define-rec-ram-write :sext32 :align (:range #xDFFFFFFF #x80000000 (min sys.n64::*rdram-size* #x800000))
+                (:code :sys.n64) :bswap))
+        (t (define-rec-ram-write)))))
+(define-n64-ram-write)
 
 ;;; A load from RDRAM. The machine's host map (src/sys/n64/rdram.lisp): a
 ;;; KSEG0 or KSEG1 address whose physical one is in RDRAM is at guest
@@ -271,7 +281,9 @@
              (setq *rec-step-next* 0)
              (rec-interp-steps cpu cpi))
             ((or (/= (isa.mips::mips-bd cpu) 0) (= (rec-phys pc) #xFFFFFFFF)
-                 (= *rec-step-next* 1))
+                 (= *rec-step-next* 1)
+                 ;; the next store to RDRAM is a repeat write: a block's own is not
+                 (sys.n64::repeat-armed-p))
              (setq *rec-step-next* 0)
              (rec-step-one cpu))
             ((/= (rec-self-loop pc) 0)
