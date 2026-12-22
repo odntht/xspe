@@ -296,8 +296,9 @@ build and in the tests
 `OFF` for none; a `CMAKE_C_COMPILER_LAUNCHER` that is set stays). ccache's
 base directory is the build tree, and a compile names no path outside it (the
 resolutes and btil by the links `<build>/resolute` and `<build>/btil`), so a
-tree takes each object another tree compiled from the same bytes.
-`XSPE_CCACHE_DIR` is ccache's folder for the build: empty for
+tree takes each object another tree compiled from the same bytes. lld keeps
+what the kit's ThinLTO link compiles in `<XSPE_CCACHE_DIR>/thinlto`, at most
+4 GiB, and a second tree takes that too. `XSPE_CCACHE_DIR` is ccache's folder for the build: empty for
 `CCACHE_DIR` of the environment at the first configure, else ccache's own;
 or an absolute path. `build_ccache` tests the launcher on two trees.
 

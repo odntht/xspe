@@ -5,7 +5,10 @@
 # its own source tree's header it compiles again, and gets another object. With the headers by their path
 # in the source tree, as without the link, the second tree compiles too: why the link is there. A source of
 # the source tree itself, a resolute's, is compiled by the link too, and reads its header by the link.
-# cmake -DCCACHE=<ccache> "-DCC=<compiler and flags>" -DMODULE=<cmake/ccache.cmake> -DOUT=<dir> -P ccache.cmake
+# With LLD (a clang that links with it), the kit's ThinLTO link the same way: the second tree's keeps no new
+# object, a changed source does.
+# cmake -DCCACHE=<ccache> "-DCC=<compiler and flags>" -DMODULE=<cmake/ccache.cmake> [-DLLD=<ld.lld>]
+#       -DOUT=<dir> -P ccache.cmake
 cmake_minimum_required(VERSION 3.28)
 include(${MODULE})
 # the build passes the compiler and its flags with each ";" escaped (XSPE_CC_ARG): a list here
@@ -94,3 +97,52 @@ expect("a source of the source tree by the link, the second tree" b YES)
 file(WRITE ${OUT}/src-b/rt/unix/unix.h "#define UNIX 6\n")
 compile(b ${OUT}/tree-b/resolute ${OUT}/tree-b/resolute/unix/unix.c)
 expect("a source of the source tree by the link, its header beside it changed" b NO)
+
+if(NOT LLD)
+    message("no LLD given: the ThinLTO link's cache is not tested")
+    return()
+endif()
+# link(tree): kit.c and unix.c compiled through the launcher and linked as the kit's parts are; <n> is the objects
+# the cache holds after it. (The launcher's compile names its source from the tree: a path there would be in the
+# object, and the link's objects the tree's alone)
+function(link t)
+    set(tree ${OUT}/tree-${t})
+    xspe_ccache_launcher(launcher ${CCACHE} ${tree} ${OUT}/ccache)
+    set(objs)
+    foreach(src ${tree}/kit.c ${tree}/resolute/unix/unix.c)
+        get_filename_component(obj ${src} NAME_WE)
+        execute_process(COMMAND ${launcher} ${cc} -O2 -fPIC -flto=thin -I${tree}/resolute -I${tree}/gen -o ${obj}.lto.o -c ${src}
+            WORKING_DIRECTORY ${tree} COMMAND_ERROR_IS_FATAL ANY)
+        list(APPEND objs ${obj}.lto.o)
+    endforeach()
+    xspe_lto_cache(opts ${OUT}/thinlto)
+    execute_process(COMMAND ${cc} -O2 -flto=thin -shared -fuse-ld=lld --ld-path=${LLD} ${opts} -o kit.so ${objs}
+        WORKING_DIRECTORY ${tree} OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "the ThinLTO link in ${tree}: exit ${rc}, '${out}'")
+    endif()
+    file(GLOB kept ${OUT}/thinlto/llvmcache-*)
+    list(LENGTH kept n)
+    set(n ${n} PARENT_SCOPE)
+endfunction()
+file(WRITE ${OUT}/src-b/rt/unix/unix.h "#define UNIX 5\n")
+link(a)
+if(n LESS 1)
+    message(FATAL_ERROR "the ThinLTO link kept nothing in ${OUT}/thinlto")
+endif()
+set(first ${n})
+link(b)
+if(NOT n EQUAL first)
+    message(FATAL_ERROR "the second tree's ThinLTO link kept ${n} objects, the first's ${first}: it took none")
+endif()
+file(SHA256 ${OUT}/tree-a/kit.so sa)
+file(SHA256 ${OUT}/tree-b/kit.so sb)
+if(NOT sa STREQUAL sb)
+    message(FATAL_ERROR "the two trees' ThinLTO links differ: ${sa}, ${sb}")
+endif()
+file(WRITE ${OUT}/src-b/rt/unix/unix.h "#define UNIX 6\n")
+link(b)
+if(NOT n GREATER first)
+    message(FATAL_ERROR "a changed source's ThinLTO link kept nothing new: it took a stale object")
+endif()
+message("the ThinLTO link: the second tree took the first's objects, a changed source did not")

@@ -1928,7 +1928,7 @@ endif()
 if(xspe_ccache AND CMAKE_HOST_UNIX)
     add_test(NAME build_ccache
         COMMAND ${CMAKE_COMMAND} -DCCACHE=${xspe_ccache} "${XSPE_CC_ARG}" -DMODULE=${PROJECT_SOURCE_DIR}/cmake/ccache.cmake
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ccache -P ${xspe_tests}/ccache.cmake)
+            "-DLLD=$<$<BOOL:${XSPE_KIT_LLD}>:${XSPE_KIT_LLD}>" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ccache -P ${xspe_tests}/ccache.cmake)
 endif()
 # the build's kit.c, made with ctil's run cache (cmake/ctilcache.cmake), against the one ctil gives without
 # (-DRUN_CACHE=OFF)
