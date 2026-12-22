@@ -598,11 +598,11 @@ endif()
 # real device
 set(present_mx_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
     ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_NVSASS_SM53} ${XSPE_NVSASS_SM53_SURF} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
-    ${XSPE_ISEL_GRVXL} ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudraw.lisp
+    ${XSPE_ISEL_GRVXL} ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudraw.lisp
     ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-prog.lisp)
 set(present_mx_dev_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
     ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_NVSASS_SM53} ${XSPE_NVSASS_SM53_SURF} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_VK} ${XSPE_PRESENT}
-    ${XSPE_ISEL_GRVXL} ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudraw.lisp
+    ${XSPE_ISEL_GRVXL} ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpudraw.lisp
     ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-prog.lisp)
 # Shared ctil --eval fixture for the 5 reference-model trace tests (mxtrace, mxdrawt, mxcleart, mxinput, mxreadytrace):
 # evaluates present_mx_lisp (Maxwell/mxgfx/gpuvk) once and splits per-case outputs for golden comparison.
@@ -920,7 +920,7 @@ if(XSPE_DEV_GPU_NVGPU_GM20B AND XSPE_ISEL_MXGFX)
 set(present_mx_dx12_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME}
     ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_NVSASS_SM53} ${XSPE_NVSASS_SM53_SURF} ${XSPE_DX12} ${XSPE_DXIL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_DXIL}
     ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvdxilpl_exact.lisp ${XSPE_ISEL_GRVXL} ${XSPE_PRESENT_DX12}
-    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpupresent.lisp)
+    ${XSPE_ISEL_MXGFX} ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpucomp-sm53.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuwb.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/gpupresent.lisp)
 xspe_eval_test(present_mxdx12_trace ${present_mx_dx12_lisp} ${present_t}/mxdx12.lisp ${present_t}/mxdx12trace.lisp)
 xspe_ctil_opts(TESTS present_mxdx12_trace OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(present_mxdx12_trace PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})

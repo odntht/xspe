@@ -29,13 +29,17 @@ ROOT = Path(__file__).resolve().parents[2]
 # OS/HLE layers, guest CPUs, and both Vulkan (vk) and no-Vulkan (sw) hosts.
 # Machines whose heavy GPU shader SAT translators run at load time exclude only
 # the SAT-searching translator file so the OS/HLE/CPU/service Lisp still lowers
-# in seconds.
+# in seconds. The Switch 2 (ounce) has no sw case: its machine.cmake declares vk and
+# dx12 alone.
 DEFAULT_CASES = (
     ('ps3', 'vk', ()),
     ('ps3', 'sw', ()),
+    ('ps3', 'i915', ()),
     ('ps4', 'vk', ()),
     ('ps5', 'vk', ()),
     ('nx', 'vk', ('gpuvk-sm53.lisp', 'gpudraw.lisp', 'gpuvk-prog.lisp')),
+    ('nx', 'sw', ()),
+    ('nx', 'i915', ()),
     ('ps2', 'vk', ()),
     ('ps2', 'sw', ()),
     ('n64', 'vk', ()),

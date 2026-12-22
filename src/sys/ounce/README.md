@@ -59,8 +59,8 @@ that each build gives UNDEF where its console does (`a64_undef_a78c`,
 with `-DXSPE_DEV_GPU_NVGPU_MODEL=gm20b`), `dev/gpu/nvgpu` (standalone NVIDIA GPU device core),
 and `nvsass` (`sm86`). `machine.cmake` declares
 `XSPE_MACHINE_GPUS` (`vk` `dx12`) and `XSPE_NN_HOOK_AREAS sys/nx/nvn`, and
-`files.cmake` loads `../nx/gpudraw.lisp` and `../nx/gpuvk-prog.lisp` (or `../nx/gpupresent.lisp` when
-`-DXSPE_GPU=dx12`) so GPU channels and NVN calls drive presentation and
+`files.cmake` loads `../nx/gpuwb.lisp` with `../nx/gpudraw.lisp` and `../nx/gpuvk-prog.lisp` (or with
+`../nx/gpupresent.lisp` when `-DXSPE_GPU=dx12`) so GPU channels and NVN calls drive presentation and
 count frames via `*VI-SHOWN*`. The Switch 2 has an Ampere GPU (GA10F)
 with SM86 shaders and Turing's macro unit ([SCARLETNX]). `src/isel/guest-sm86.lisp`
 and `src/sys/ounce/gpuvk-sm86.lisp` lower SM86 shaders onto SPIR-V through `dev/gpu/nvgpu`
