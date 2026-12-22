@@ -115,6 +115,9 @@
          (defun rec-covered-count () ,count)))))
 
 (define-a32-emitters)
+(define-rec-refused rec-refused-a32 isa.a32::a32)
+(define-rec-refused rec-refused-t32 isa.a32::t32)
+(define-rec-refused rec-refused-t16 isa.a32::t16)
 
 ;; the conditions: (rec-cond/<c> emit) for c of 0 to 13 -> the register
 ;; holding 1 when the condition holds (EMIT), or the scratch registers it takes
@@ -603,26 +606,32 @@
            (when (< c 14) (rec-need-temps (rec-cond-value c nil)))
            t)
           (t
-           (setq *rec-cond-patch* 0)
-           ;; the interpreter's way of an instruction with a trap condition:
-           ;; its step reads ITSTATE in the CPSR
-           (when (= *rec-two-ways* 1) (rec-it-sync))
-           (when (< c 14)
-             ;; a skipped branch leaves the next pc the next instruction
-             (when (= *rec-writes-npc* 1)
-               (rec-store-pc (rec-npc-off) (+ at (if (= set 2) 2 4))))
-             (setq *rec-cond-patch* (rec-cond-skip (rec-cond-value c t))))
-           (rec-native-set set idx word t)
-           (when (/= *rec-cond-patch* 0)
-             (rec-patch-rel32 *rec-cond-patch*)
-             ;; the target its plan noted is the next pc only where the condition holds: match
-             ;; guest.lisp by recording both the taken target and the next-instruction fall-through
-             ;; so REC-EMIT-END reads pc from state while keeping 2-way exit classification intact
-             (when (= *rec-writes-npc* 1)
-               (if (= *rec-exit-ntargets* 1)
-                   (rec-note-exit-2 *rec-exit-target0* (wrap 64 (+ at (if (= set 2) 2 4))))
-                   (setq *rec-exit-ntargets* 0 *rec-exit-target0* 0 *rec-exit-target1* 0))))
-           t))))
+           ;; taken back, its write of ITSTATE to the CPSR is too
+           (let ((it *rec-it-cpsr*))
+             (declare (type u32 it))
+             (or (with-rec-undo (case set (0 (rec-refused-a32 idx)) (1 (rec-refused-t32 idx)) (t (rec-refused-t16 idx)))
+                   (progn
+                     (setq *rec-cond-patch* 0)
+                     ;; the interpreter's way of an instruction with a trap condition:
+                     ;; its step reads ITSTATE in the CPSR
+                     (when (= *rec-two-ways* 1) (rec-it-sync))
+                     (when (< c 14)
+                       ;; a skipped branch leaves the next pc the next instruction
+                       (when (= *rec-writes-npc* 1)
+                         (rec-store-pc (rec-npc-off) (+ at (if (= set 2) 2 4))))
+                       (setq *rec-cond-patch* (rec-cond-skip (rec-cond-value c t))))
+                     (rec-native-set set idx word t)
+                     (when (/= *rec-cond-patch* 0)
+                       (rec-patch-rel32 *rec-cond-patch*)
+                       ;; the target its plan noted is the next pc only where the condition holds: match
+                       ;; guest.lisp by recording both the taken target and the next-instruction fall-through
+                       ;; so REC-EMIT-END reads pc from state while keeping 2-way exit classification intact
+                       (when (= *rec-writes-npc* 1)
+                         (if (= *rec-exit-ntargets* 1)
+                             (rec-note-exit-2 *rec-exit-target0* (wrap 64 (+ at (if (= set 2) 2 4))))
+                             (setq *rec-exit-ntargets* 0 *rec-exit-target0* 0 *rec-exit-target1* 0))))
+                     t))
+                 (progn (setq *rec-it-cpsr* it) nil)))))))
 
 (defun rec-count-one (insn)
   "the first pass: INSN at *REC-INSN-PC*, kept for REC-BLOCK-COUNTED; native, for where its block ends

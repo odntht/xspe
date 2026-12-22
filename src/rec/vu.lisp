@@ -665,26 +665,27 @@
    the plan's scratch registers may hold (as rbp, which the block's entry keeps), and which it has back from
    there after"
   (declare (type u8 lower vi) (type u32 word pc rem total) (type u64 entry))
-  (if (and (vu-rec-plan-p lower word)
-           (<= (+ *rec-pos* +vu-rec-insn-max-bytes+ (* 384 rem) (* 128 total)
-                  ;; each pair's two calls may store and load every alias around them
-                  (* 48 rem (+ *rec-nalias* *rec-valias-n*))
-                  (* 16 (+ *rec-npool* +rec-pool-insn+)) 256)
-               *rec-code-limit*)
-           (<= (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
-           (<= (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+))
-      (progn
-        (setq *rec-insn-pc* pc)
-        (rec-mov (rec-reg :context) (rec-sched-state-reg))
-        ;; a lower's plan may read or write data memory: [membase + its address]
-        (when (= lower 1) (rec-sched-membase))
-        (if (= lower 1)
-            (progn (vu-rec-lower-native word t)
-                   (setq *vu-rec-lower-native-made* (wrap 64 (+ *vu-rec-lower-native-made* 1))))
-            (progn (vu-rec-native word t)
-                   (setq *vu-rec-native-made* (wrap 64 (+ *vu-rec-native-made* 1)))))
-        (rec-mov (rec-sched-state-reg) (rec-reg :context)))
-      (unless (= entry 0) (vu-rec-call-around entry word vi)))
+  (let ((native (and (vu-rec-plan-p lower word)
+                     (<= (+ *rec-pos* +vu-rec-insn-max-bytes+ (* 384 rem) (* 128 total)
+                            ;; each pair's two calls may store and load every alias around them
+                            (* 48 rem (+ *rec-nalias* *rec-valias-n*))
+                            (* 16 (+ *rec-npool* +rec-pool-insn+)) 256)
+                         *rec-code-limit*)
+                     (<= (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
+                     (<= (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+))))
+    (when native
+      (setq *rec-insn-pc* pc)
+      (rec-mov (rec-reg :context) (rec-sched-state-reg))
+      ;; a lower's plan may read or write data memory: [membase + its address]
+      (when (= lower 1) (rec-sched-membase))
+      ;; false: its code was taken back (gen.lisp, WITH-REC-UNDO), and the pair calls the entry
+      (setq native (if (= lower 1) (vu-rec-lower-native word t) (vu-rec-native word t))))
+    (cond (native
+           (if (= lower 1)
+               (setq *vu-rec-lower-native-made* (wrap 64 (+ *vu-rec-lower-native-made* 1)))
+               (setq *vu-rec-native-made* (wrap 64 (+ *vu-rec-native-made* 1))))
+           (rec-mov (rec-sched-state-reg) (rec-reg :context)))
+          ((/= entry 0) (vu-rec-call-around entry word vi))))
   nil)
 
 (defun vu-rec-emit-fast-pair (j n w s pc)

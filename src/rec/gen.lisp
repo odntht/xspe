@@ -2646,3 +2646,81 @@
                                          (progn ,@count))
                                      t))))
              (t nil)))))))
+
+;;; ---- an emitter that runs out of scratch registers -----------------------------------------------------------
+;;; An emitter takes at most what the count above says (tests/rec/needs.lisp checks each guest's), so one that asks for a
+;;; register while every one is held means that a count fell short. A register still held must not be given out, and
+;;; the run need not end: (with-rec-undo SAY FORM) runs FORM, an emitter's call (true: its code is written), and where
+;;; REC-SCRATCH-EXHAUSTED noted such a request puts back what an emitter changes of its block's state, says the
+;;; instruction once by name (SAY, DEFINE-REC-REFUSED's), counts it and is false: the glue then interprets it as one
+;;; with no plan. The dispatch of a guest's emitters is so made (guest.lisp's P-NATIVE, mips.lisp's,
+;;; a32.lisp's), and what writes more around it (P-GUARDED-NATIVE, the condition before the instruction) has one of its
+;;; own, which takes the whole back: the inner one only says that it failed. In an ahead-of-time function's frame the
+;;; request stops the run, a build's, as in a glue's own code: a load there may already have taken back the store
+;;; before the instruction (emitx86.lisp, REC-X86-CTX-ACCESS).
+
+(defmacro define-rec-undo (&rest vars)
+  "*REC-UNDO*'s state: (rec-undo-save) keeps VARS ((name type) ...), (rec-undo-load) puts them back; one that a host
+   layer of this build does not have is left out"
+  (let ((vs (loop for (v type) in vars
+                  when (boundp v)
+                    collect (list v type (intern (format nil "*REC-UNDO-~A" (subseq (symbol-name v) 5)) :rec)))))
+    `(progn
+       (declaim ,@(mapcar (lambda (v) `(type ,(second v) ,(third v))) vs))
+       (define-tls ,@(mapcar #'third vs))
+       ,@(mapcar (lambda (v) `(defparameter ,(third v) 0)) vs)
+       (defun rec-undo-save ()
+         (setq *rec-undo* 1 *rec-overrun* 0 ,@(loop for v in vs append (list (third v) (first v))))
+         nil)
+       (defun rec-undo-load ()
+         (setq *rec-undo* 0 ,@(loop for v in vs append (list (first v) (third v))))
+         ;; its temporaries are free, as before the instruction
+         (rec-begin-insn)
+         nil))))
+
+(define-rec-undo
+  ;; the code, its aliases not stored yet, its pool, the space's cold stubs, an object's relocations
+  (*rec-pos* u32) (*rec-dirty* u64) (*rec-vdirty* u32) (*rec-npool* u32) (*rec-nfix* u32) (*rec-scold-n* u32)
+  (*rec-aot-nrel* u32)
+  (*rec-store-pending* u8)
+  ;; what the block's end reads of a branch
+  (*rec-npc-set* u8) (*rec-writes-npc* u8) (*rec-no-sync* u8) (*rec-two-ways* u8)
+  ;; the counts of what was written
+  (*rec-field-commits* u64) (*rec-field-dead* u64) (*rec-contract-natives* u64))
+
+(defmacro define-rec-refused (name isa)
+  "(NAME ix): say, once an instruction, that the emitter of ISA's instruction IX (its decoder's index) was taken
+   back (WITH-REC-UNDO)"
+  (let* ((insns (isa-insn-list isa)) (said (intern (format nil "*~A-SAID*" (symbol-name name)) :rec)))
+    `(progn
+       (declaim (type (simple-array u8 (,(length insns))) ,said))
+       (defparameter ,said (make-array ,(length insns) :element-type '(unsigned-byte 8) :initial-element 0))
+       (defun ,name (ix)
+         (declare (type u32 ix))
+         (when (= (aref ,said ix) 0)
+           (setf (aref ,said ix) 1)
+           (host-write-string ,(format nil "rec: ~(~A~) " isa))
+           (host-write-string
+            (case ix
+              ,@(loop for i in insns collect `(,(insn-index i) ,(string-downcase (symbol-name (insn-name i)))))
+              (t "?")))
+           (host-write-string " at ") (host-write-hex *rec-insn-pc* 16)
+           (rec-say-overrun *rec-overrun*)
+           (host-write-string ": interpreted")
+           (host-newline))
+         nil))))
+
+(defmacro with-rec-undo (say form)
+  "FORM, an emitter's call, taken back where it ran out of scratch registers (the section's header), and then SAY
+   ((REFUSED ix), DEFINE-REC-REFUSED's) -> did it write the instruction?"
+  `(let ((outer *rec-undo*) (written nil))
+     (declare (type u8 outer))
+     (when (and (= outer 0) (= *rec-aot-frame* 0)) (rec-undo-save))
+     (setq written ,form)
+     (cond ((= outer 1) (and written (= *rec-overrun* 0)))
+           ((= *rec-overrun* 0) (setq *rec-undo* 0) written)
+           (t (rec-undo-load)
+              (setq *rec-overruns* (wrap 64 (+ *rec-overruns* 1)))
+              ,say
+              (setq *rec-overrun* 0)
+              nil))))

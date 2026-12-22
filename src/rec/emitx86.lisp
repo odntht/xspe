@@ -2677,7 +2677,8 @@
         "an opmask temporary k1..k7 for the current guest instruction"
         (let ((i 1))
           (declare (type u8 i))
-          (loop (when (or (logbitp i *rec-kfree*) (>= i 7)) (return)) (setq i (+ i 1)))
+          (loop (when (or (logbitp i *rec-kfree*) (>= i 8)) (return)) (setq i (+ i 1)))
+          (when (>= i 8) (rec-scratch-exhausted 2) (setq i 1))
           (setq *rec-kfree* (logand *rec-kfree* (lognot (ash 1 i))))
           i))
 

@@ -218,11 +218,17 @@ an instruction, with what its variant nearest to fitting needs
 (`rec-say-unfit`): `rec spu fms: covered by isel, no variant fits the
 map's 8 scratch XMM (needs 15): interpreted`. A map gives all 16 XMM as
 `:vec-scratch` while no guest register is kept in one (`:vec-alias` empty,
-or the sixteen above them: below). An instruction that asks for a temporary
-while it holds every one, which the counts above keep it from, stops the run
-with its address and the map's count (`rec-scratch-exhausted`;
-`rec_scratchfull`, `rec_scratchfullg`) rather than be given a register it
-still holds.
+or the sixteen above them: below).
+
+**An instruction that runs out.** Each emitter stays within its count
+(`tests/rec/needs.lisp` checks the PPU's, the SPU's, the R5900's and the
+VU's). One that still asks for a temporary while it holds every one
+(`rec-scratch-exhausted`) is never given a register it holds: its code is
+taken back, the block's state is as before it, and the interpreter runs the
+instruction (`gen.lisp`, `with-rec-undo`). The instruction is said once by
+name, and the summary counts them. In a glue's own code, and in an
+ahead-of-time function, there is no way back: the run stops with the address
+and the map's count (`rec_scratchfull`, `rec_scratchfullg`).
 
 **128-bit operands** (`vec.lisp`). An operand of isel's kind `:v128` is in
 an XMM register, the result of a form of that kind too; each class has its

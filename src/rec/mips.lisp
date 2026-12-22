@@ -692,13 +692,21 @@
             (push `(,(insn-index i) t) cases)))))
     `(progn
        ,@(nreverse defs)
-       (defun ,(mips-rec-name prefix "NATIVE") (insn emit)
-         "INSN's native emitter (EMIT: write its code, else count its
-          registers) -> t, or nil: no plan or a guard fails"
+       (defun ,(mips-rec-name prefix "NATIVE-CASE") (insn emit)
+         "P-NATIVE's dispatch: INSN's emitter"
          (declare (type u32 insn))
          (case (,(mips-decoder isa) insn)
            ,@(sort cases #'< :key #'car)
            (t nil)))
+       (define-rec-refused ,(mips-rec-name prefix "REFUSED") ,isa)
+       (defun ,(mips-rec-name prefix "NATIVE") (insn emit)
+         "INSN's native emitter (EMIT: write its code, else count its
+          registers) -> t, or nil: no plan, a guard fails, or its code was taken back (gen.lisp, WITH-REC-UNDO)"
+         (declare (type u32 insn))
+         (if emit
+             (with-rec-undo (,(mips-rec-name prefix "REFUSED") (wrap 32 (,(mips-decoder isa) insn)))
+               (,(mips-rec-name prefix "NATIVE-CASE") insn t))
+             (,(mips-rec-name prefix "NATIVE-CASE") insn nil)))
        (defun ,(mips-rec-name prefix "OUTSIDE-P") (insn)
          (declare (type u32 insn))
          (case (,(mips-decoder isa) insn) (,outside t) (t nil)))

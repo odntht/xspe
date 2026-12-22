@@ -567,18 +567,37 @@
   (declare (type u8 r))
   (and (< r 32) (logbitp r *rec-pinned*)))
 
-(defun rec-scratch-exhausted (kind)
-  "say that the instruction being translated holds more registers of KIND (0 general, 1 XMM) at once than
-   the map's scratch, which gen.lisp's count of its plans keeps it within, and stop the run (an index past
-   *rec-scratch*'s end: lowered code has no other error), rather than reuse a register still held"
+(declaim (type u8 *rec-undo* *rec-overrun*) (type u64 *rec-overruns*))
+(define-tls *rec-undo* *rec-overrun*)
+(defparameter *rec-undo* 0
+  "1: an emitter runs whose code is taken back where it asks for a scratch register too many (gen.lisp,
+   WITH-REC-UNDO)")
+(defparameter *rec-overrun* 0 "what that emitter ran out of: 0 nothing, 1 general, 2 XMM, 3 opmask registers")
+(defparameter *rec-overruns* 0 "instructions so taken back and interpreted, over every guest (block.lisp's summary)")
+
+(defun rec-say-overrun (kind)
+  "\" holds more registers at once than the map's ...\": KIND 1 general, 2 XMM, 3 opmask"
   (declare (type u8 kind))
-  (host-write-string "rec: the instruction at ")
-  (host-write-hex *rec-insn-pc* 16)
   (host-write-string " holds more registers at once than the map's ")
-  (host-write-udec (if (= kind 1) +rec-nvscratch+ +rec-nscratch+))
-  (host-write-string (if (= kind 1) " scratch XMM" " general scratch registers"))
-  (host-newline)
-  (setf (aref *rec-scratch* (+ +rec-nscratch+ kind)) 0)
+  (host-write-udec (case kind (1 +rec-nscratch+) (2 +rec-nvscratch+) (t 7)))
+  (host-write-string (case kind (1 " general scratch registers") (2 " scratch XMM") (t " opmask registers")))
+  nil)
+
+(defun rec-scratch-exhausted (kind)
+  "the instruction being translated asks for a register of KIND (0 general, 1 XMM, 2 opmask) while it holds every
+   one, which gen.lisp's count of its plans keeps it from. In an emitter whose code can be taken back (*REC-UNDO*)
+   that is noted, and what it writes from here on is thrown away; else (a glue's own code) it is said, and the run
+   stops (an index past *rec-scratch*'s end: lowered code has no other error), rather than reuse a register still
+   held"
+  (declare (type u8 kind))
+  (if (= *rec-undo* 1)
+      (when (= *rec-overrun* 0) (setq *rec-overrun* (+ kind 1)))
+      (progn
+        (host-write-string "rec: the instruction at ")
+        (host-write-hex *rec-insn-pc* 16)
+        (rec-say-overrun (+ kind 1))
+        (host-newline)
+        (setf (aref *rec-scratch* (+ +rec-nscratch+ kind)) 0)))
   nil)
 
 (defun rec-temp-avoiding-mask (mask)
@@ -590,7 +609,7 @@
                     (and (logbitp i *rec-tfree*) (not (logbitp (aref *rec-scratch* i) mask))))
             (return))
           (setq i (+ i 1)))
-    (when (>= i +rec-nscratch+) (rec-scratch-exhausted 0))
+    (when (>= i +rec-nscratch+) (rec-scratch-exhausted 0) (setq i 0))
     (setq *rec-tfree* (logand *rec-tfree* (lognot (ash 1 i))))
     (when (>= i *rec-ntemp*) (setq *rec-ntemp* (+ i 1)))
     (aref *rec-scratch* i)))

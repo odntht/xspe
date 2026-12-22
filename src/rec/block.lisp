@@ -1139,10 +1139,14 @@
 ;;; A machine's REC-SUMMARY says the counts this file keeps through these, and adds its own.
 
 (defun rec-say-blocks ()
-  "rec: blocks B (N native, F interpreter calls), resets R"
+  "rec: blocks B (N native, F interpreter calls), resets R; where there are any, the instructions gen.lisp's
+   WITH-REC-UNDO took back"
   (host-write-string "rec: blocks ") (host-write-udec *rec-blocks*)
   (host-write-string " (") (host-write-udec *rec-native*) (host-write-string " native, ")
   (host-write-udec *rec-fallback*) (host-write-string " interpreter calls), resets ") (host-write-udec *rec-resets*)
+  (unless (= *rec-overruns* 0)
+    (host-write-string ", ") (host-write-udec *rec-overruns*)
+    (host-write-string " instructions interpreted for want of scratch registers"))
   nil)
 
 (defun rec-say-chains ()

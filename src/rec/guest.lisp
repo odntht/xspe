@@ -263,6 +263,7 @@
            (pkg (symbol-package isa))
            (decode (find-symbol (format nil "~A-DECODE" (symbol-name isa)) pkg))
            (native (rec-guest-name prefix "NATIVE"))
+           (refused (rec-guest-name prefix "REFUSED"))
            (cond-val (rec-guest-name prefix "COND-VALUE"))
            (cond-uncond (rec-guest-name prefix "COND-UNCOND-P"))
            (pred-pos (rec-guest-name prefix "PRED-POS"))
@@ -443,25 +444,30 @@
                      (unless (,cond-uncond c) (rec-need-temps (,cond-val c nil)))
                      t)
                     (t
-                     (let ((patch 0))
-                       (declare (type u32 patch))
-                       ,@(when carried
-                           `((when (= *rec-two-ways* 1) (,carried-sync))))
-                       (unless (,cond-uncond c)
-                         (when (= *rec-writes-npc* 1)
-                           (rec-store-pc (rec-npc-off) (wrap 64 (+ at ,ib))))
-                         (let ((r (,cond-val c t)))
-                           (declare (type u8 r))
-                           (setq patch (rec-cond-skip r))
-                           (rec-temp-free r 255)))
-                       (,native word t)
-                       (when (/= patch 0)
-                         (rec-patch-rel32 patch)
-                         (when (= *rec-writes-npc* 1)
-                           (if (= *rec-exit-ntargets* 1)
-                               (rec-note-exit-2 *rec-exit-target0* (wrap 64 (+ at ,ib)))
-                               (setq *rec-exit-ntargets* 0 *rec-exit-target0* 0 *rec-exit-target1* 0))))
-                       t)))))))))
+                     (let (,@(when carried `((slot ,pred-slot))))
+                       ,@(when carried '((declare (type u32 slot))))
+                       (or (with-rec-undo (,refused (wrap 32 (,decode insn)))
+                             (let ((patch 0))
+                               (declare (type u32 patch))
+                               ,@(when carried
+                                   `((when (= *rec-two-ways* 1) (,carried-sync))))
+                               (unless (,cond-uncond c)
+                                 (when (= *rec-writes-npc* 1)
+                                   (rec-store-pc (rec-npc-off) (wrap 64 (+ at ,ib))))
+                                 (let ((r (,cond-val c t)))
+                                   (declare (type u8 r))
+                                   (setq patch (rec-cond-skip r))
+                                   (rec-temp-free r 255)))
+                               (,native word t)
+                               (when (/= patch 0)
+                                 (rec-patch-rel32 patch)
+                                 (when (= *rec-writes-npc* 1)
+                                   (if (= *rec-exit-ntargets* 1)
+                                       (rec-note-exit-2 *rec-exit-target0* (wrap 64 (+ at ,ib)))
+                                       (setq *rec-exit-ntargets* 0 *rec-exit-target0* 0 *rec-exit-target1* 0))))
+                               t))
+                           ;; taken back, its write of the carried state is too
+                           (progn ,@(when carried `((setq ,pred-slot slot))) nil)))))))))))
 
   (defmacro define-rec-emitters (guest &key isa prefix decode plans native-p)
     "GUEST's emitter context and emitters alone (P-begin, P-native,
@@ -522,13 +528,21 @@
                        (setq *rec-nalias* ,(+ (length aliases) 1)))))
                nil)
              ,@defs
-             (defun ,(rec-guest-name prefix "NATIVE") (insn emit)
-               "INSN's native emitter (EMIT: write its code, else count its
-                registers) -> t, or nil: no plan or a guard fails"
+             (defun ,(rec-guest-name prefix "NATIVE-CASE") (insn emit)
+               "P-NATIVE's dispatch: INSN's emitter"
                (declare (type ,(rec-word-type guest (getf c :insn-bytes)) insn))
                (case (,decode insn)
                  ,@cases
                  (t nil)))
+             (define-rec-refused ,(rec-guest-name prefix "REFUSED") ,isa)
+             (defun ,(rec-guest-name prefix "NATIVE") (insn emit)
+               "INSN's native emitter (EMIT: write its code, else count its
+                registers) -> t, or nil: no plan, a guard fails, or its code was taken back (gen.lisp, WITH-REC-UNDO)"
+               (declare (type ,(rec-word-type guest (getf c :insn-bytes)) insn))
+               (if emit
+                   (with-rec-undo (,(rec-guest-name prefix "REFUSED") (wrap 32 (,decode insn)))
+                     (,(rec-guest-name prefix "NATIVE-CASE") insn t))
+                   (,(rec-guest-name prefix "NATIVE-CASE") insn nil)))
              ,@(when native-p
                  `((defun ,(rec-guest-name prefix "NATIVE-P") (insn)
                      "true when INSN has a native plan whose guards hold (P-NATIVE's test, nothing emitted)"

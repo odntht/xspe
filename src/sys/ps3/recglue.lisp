@@ -52,6 +52,8 @@
   (when (>= *fmt-verbose* 1) (host-newline))
   (say 1 "run: instructions in blocks " (udec (rec:rec-ran)) ", native " (udec (rec:rec-ran-native)))
   (when (>= *fmt-verbose* 1) (rec::rec-say-cache))
+  (unless (= rec::*rec-overruns* 0)
+    (say 0 "run: instructions interpreted for want of scratch registers " (udec rec::*rec-overruns*)))
   (unless (= rec:*rec-lock-waits* 0)
     (say 1 "run: translations that waited for another thread's " (udec rec:*rec-lock-waits*)))
   (with-spu-rec

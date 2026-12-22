@@ -374,7 +374,7 @@
   (let ((i 0))
     (declare (type u8 i))
     (loop (when (or (logbitp i *rec-vfree*) (>= i +rec-nvscratch+)) (return)) (setq i (+ i 1)))
-    (when (>= i +rec-nvscratch+) (rec-scratch-exhausted 1))
+    (when (>= i +rec-nvscratch+) (rec-scratch-exhausted 1) (setq i 0))
     (setq *rec-vfree* (logand *rec-vfree* (lognot (ash 1 i))))
     (when (>= i *rec-nvtemp*) (setq *rec-nvtemp* (+ i 1)))
     (aref *rec-vscratch* i)))
