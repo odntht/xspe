@@ -45,6 +45,14 @@
   (declare (type gfx gfx) (type shade sh) (type u32 v))
   (ps3sw-vertex-inputs gfx sh v))
 
+(defun present::present-grv-vp-prepare-inputs (gfx mask)
+  (declare (type gfx gfx) (type u32 mask))
+  (ps3sw-prepare-vp-inputs gfx mask))
+
+(defun present::present-grv-vp-inputs-fast (gfx sh v)
+  (declare (type gfx gfx) (type shade sh) (type u32 v))
+  (ps3sw-vertex-inputs-fast gfx sh v))
+
 (defun present::present-grv-vp-param ()
   *ps3sw-branch-bits*)
 

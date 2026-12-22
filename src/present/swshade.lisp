@@ -218,6 +218,7 @@
    where the host has no window position to give whole")
 
 (declaim (notinline present-grv-vp-hash present-grv-vp-graph present-grv-vp-constants present-grv-vp-inputs
+                    present-grv-vp-prepare-inputs present-grv-vp-inputs-fast
                     present-grv-vp-param present-grv-fp-hash present-grv-fp-graph present-grv-fp-constants
                     present-grv-fp-input present-grv-fp-writes-depth present-grv-fp-refusal
                     present-sw-programs-ready present-sw-gpu-draw-vp))
@@ -239,6 +240,17 @@
   "vertex V's inputs into SH, as the pair's interpreter takes them. Here: nothing"
   (declare (type gfx gfx) (type shade sh) (type u32 v) (ignorable gfx sh v))
   nil)
+
+(defun present-grv-vp-prepare-inputs (gfx mask)
+  "hoist draw-level vertex attribute fetch descriptors for active VP input MASK once per draw"
+  (declare (type gfx gfx) (type u32 mask))
+  (sw-prepare-attr-table gfx mask)
+  nil)
+
+(defun present-grv-vp-inputs-fast (gfx sh v)
+  "vertex V's active inputs into SH using descriptors prepared by PRESENT-GRV-VP-PREPARE-INPUTS"
+  (declare (type gfx gfx) (type shade sh) (type u32 v))
+  (present-grv-vp-inputs gfx sh v))
 
 (defun present-grv-vp-param ()
   "the vertex program's parameter word 0. Here: 0"
@@ -275,6 +287,56 @@
 (defun present-sw-programs-ready ()
   "the draw's programs are known (the pair calls it from PRESENT-SW-PROGRAM-BEGIN): the host's code for them where
    it has some (swlanes.lisp). Here: nothing"
+  nil)
+
+(declaim (type u32 *sw-va-n* *sw-va-mask* *sw-va-enabled*)
+         (type (simple-array u8 (16)) *sw-va-attr* *sw-va-mod*)
+         (type (simple-array u32 (16)) *sw-va-fmt* *sw-va-stride* *sw-va-freq*)
+         (type (simple-array u64 (16)) *sw-va-addr*))
+(defparameter *sw-va-n* 0 "number of enabled active vertex attributes hoisted for the current draw")
+(defparameter *sw-va-mask* #xFFFF "active VP attribute bitmask hoisted for the current draw")
+(defparameter *sw-va-enabled* 0 "bitmask of attributes in *SW-VA-MASK* that are enabled in GFX state")
+(defvar *sw-va-attr* (make-array 16 :element-type 'u8 :initial-element 0))
+(defvar *sw-va-mod* (make-array 16 :element-type 'u8 :initial-element 0))
+(defvar *sw-va-fmt* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *sw-va-stride* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *sw-va-freq* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *sw-va-addr* (make-array 16 :element-type 'u64 :initial-element 0))
+
+(defun sw-prepare-attr-table (gfx mask)
+  "hoist draw-level vertex attribute descriptors for enabled attributes in MASK into *SW-VA-* arrays"
+  (declare (type gfx gfx) (type u32 mask))
+  (let ((n 0) (en 0))
+    (declare (type u32 n en))
+    (dotimes (i 16)
+      (when (and (logbitp i mask) (= (gs vertex-attribute i enable) 1))
+        (let ((b (gs vertex-attribute i binding)))
+          (declare (type u8 b))
+          (setf (aref *sw-va-attr* n) i
+                (aref *sw-va-fmt* n) (gs vertex-attribute i format)
+                (aref *sw-va-addr* n) (+ (gs vertex-buffer b address) (gs vertex-attribute i offset))
+                (aref *sw-va-stride* n) (gs vertex-binding b stride)
+                (aref *sw-va-freq* n) (gs vertex-buffer b frequency)
+                (aref *sw-va-mod* n) (gs vertex-buffer b modulo))
+          (setq n (+ n 1) en (logior en (ash 1 i))))))
+    (setq *sw-va-n* n *sw-va-mask* mask *sw-va-enabled* en))
+  nil)
+
+(defun sw-fetch-attrs-table (sh v)
+  "fetch only hoisted enabled active attributes of vertex V into SH (zero per-vertex GFX state lookups)"
+  (declare (type shade sh) (type u32 v))
+  (dotimes (k *sw-va-n*)
+    (let* ((a (aref *sw-va-attr* k))
+           (f (aref *sw-va-freq* k))
+           (e (if (> f 1) (if (= (aref *sw-va-mod* k) 1) (mod v f) (floor v f)) v))
+           (ea (wrap 32 (+ (aref *sw-va-addr* k) (* (aref *sw-va-stride* k) e))))
+           (x (texfmt-texel (aref *sw-va-fmt* k) ea))
+           (ab (* 4 a)))
+      (declare (type u8 a) (type u32 f e ea ab) (type (unsigned-byte 128) x))
+      (setf (aref (sh-in sh) (+ ab 0)) (ldb (byte 32 96) x)
+            (aref (sh-in sh) (+ ab 1)) (ldb (byte 32 64) x)
+            (aref (sh-in sh) (+ ab 2)) (ldb (byte 32 32) x)
+            (aref (sh-in sh) (+ ab 3)) (ldb (byte 32 0) x))))
   nil)
 
 (defun sw-fetch-attrs (gfx sh v)

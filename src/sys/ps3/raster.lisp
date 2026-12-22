@@ -104,6 +104,51 @@
 
 (defconstant +ps3sw-vp-limit+ 4096 "VP-RUN's limit of instructions a vertex (the compiled path's too)")
 
+(declaim (type u32 *ps3sw-va-def-n*)
+         (type (simple-array u8 (16)) *ps3sw-va-def-attr*))
+(defparameter *ps3sw-va-def-n* 0)
+(defvar *ps3sw-va-def-attr* (make-array 16 :element-type 'u8 :initial-element 0))
+
+(defun ps3sw-prepare-vp-inputs (gfx mask)
+  "hoist enabled and default active VP attributes once per draw for MASK"
+  (declare (type gfx gfx) (type u32 mask))
+  (present::sw-prepare-attr-table gfx mask)
+  (let ((nd 0) (en present::*sw-va-enabled*))
+    (declare (type u32 nd en))
+    (when (= *ps3sw-imm-count* 0)
+      (dotimes (i 16)
+        (when (and (logbitp i mask) (not (logbitp i en)))
+          (setf (aref *ps3sw-va-def-attr* nd) i)
+          (setq nd (+ nd 1)))))
+    (setq *ps3sw-va-def-n* nd))
+  nil)
+
+(defun ps3sw-vertex-inputs-fast (gfx sh v)
+  "fetch only active VP inputs of vertex V into SH using descriptors hoisted by PS3SW-PREPARE-VP-INPUTS"
+  (declare (type gfx gfx) (type shade sh) (type u32 v) (ignorable gfx))
+  (if (> *ps3sw-imm-count* 0)
+      (let ((base (* 64 (min v 1023)))
+            (mask present::*sw-va-mask*))
+        (declare (type u32 base mask))
+        (dotimes (i 16)
+          (when (logbitp i mask)
+            (let ((ab (* 4 i)))
+              (declare (type u32 ab))
+              (setf (aref (sh-in sh) (+ ab 0)) (aref *ps3sw-immediate* (+ base ab 0))
+                    (aref (sh-in sh) (+ ab 1)) (aref *ps3sw-immediate* (+ base ab 1))
+                    (aref (sh-in sh) (+ ab 2)) (aref *ps3sw-immediate* (+ base ab 2))
+                    (aref (sh-in sh) (+ ab 3)) (aref *ps3sw-immediate* (+ base ab 3)))))))
+      (progn
+        (dotimes (d *ps3sw-va-def-n*)
+          (let ((ab (* 4 (aref *ps3sw-va-def-attr* d))))
+            (declare (type u32 ab))
+            (setf (aref (sh-in sh) (+ ab 0)) (aref *ps3sw-defaults* (+ ab 0))
+                  (aref (sh-in sh) (+ ab 1)) (aref *ps3sw-defaults* (+ ab 1))
+                  (aref (sh-in sh) (+ ab 2)) (aref *ps3sw-defaults* (+ ab 2))
+                  (aref (sh-in sh) (+ ab 3)) (aref *ps3sw-defaults* (+ ab 3)))))
+        (present::sw-fetch-attrs-table sh v)))
+  nil)
+
 (defun ps3sw-vertex-inputs (gfx sh v)
   "vertex V's inputs 0..15 into SH: an immediate draw's run, else each enabled attribute fetched and each
    other one its register"
