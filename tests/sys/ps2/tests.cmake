@@ -24,6 +24,9 @@ xspe_lower_test(ps2_vu0 ${ps2_files} ${ps2_t}/vu0.lisp)
 # the memory card's file system as MCMAN keeps it: the format, ECC, directories, files across clusters, handles,
 # removals and FILEIO's errors for them
 xspe_lower_test(ps2_mcfs ${ps2_files} ${ps2_t}/mcfs.lisp)
+# save states and the cards: a card is as its file is, whatever the state had (tests/run/cardstate.c)
+xspe_lower_test(ps2_cardstate ${PROJECT_SOURCE_DIR}/tests/run/cardstate.h ${ps2_files} ${ps2_t}/cardstate.lisp
+    ${PROJECT_SOURCE_DIR}/tests/run/cardstate.c)
 # SetGsCrt's mode: PAL's vertical blank at 50 Hz, its line of 64 us; NTSC's 59.94 Hz
 xspe_lower_test(ps2_video ${ps2_files} ${ps2_t}/video.lisp)
 # FILEIO's writes: the TTY's descriptors print, a disc file takes none (#121); rom0:ROMVER's bytes

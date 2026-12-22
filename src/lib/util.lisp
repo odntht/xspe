@@ -125,6 +125,52 @@
       (setq k (wrap 32 (+ k 1))))
     at))
 
+;;; memory cards in two slots, whose files all games of a machine share, and save states: what a card holds is the
+;;; run's. A state that brought its card back would have the game write an old table of files over what was saved since.
+(defmacro define-slot-cards (&key data bytes on has sum wait note loaded step)
+  "Two cards of BYTES bytes each in the u8 array DATA, and ON, the slots (1: a card is in it), an array of the machine's
+   that is in its save states. Defines HAS (1: this run has a card for the slot; the machine sets it with ON), SUM and
+   WAIT, and
+   (NOTE)      a state is about to be saved: what the cards hold, as a hash in SUM
+   (LOADED p)  a state was loaded -> 1 when slot P's card holds something else than the state's did: it stays as it is,
+               and the slot is empty for 60 vertical blanks, so that a write the game was in the middle of fails and
+               the card is a new one to it; the machine then ends what it had open there. 0: the same card
+   (STEP)      a vertical blank: at the last of them this run's cards are in the slots again"
+  (let ((hash (intern (format nil "~A-OF" (symbol-name sum)) *package*)))
+    `(progn
+       (declaim (type (simple-array u8 (2)) ,has) (type (simple-array u64 (2)) ,sum) (type u32 ,wait))
+       (defparameter ,has (make-array 2 :element-type 'u8 :initial-element 0))
+       (defparameter ,sum (make-array 2 :element-type 'u64 :initial-element 0))
+       (defparameter ,wait 0)
+       (define-run-variables ,data ,has)
+       (defun ,hash (p)
+         "a hash of what this run's card for slot P holds (FNV-1a), 0 with none"
+         (declare (type u32 p))
+         (if (= (aref ,has p) 0)
+             0
+             (let ((h #xCBF29CE484222325) (at (* p ,bytes)))
+               (declare (type u64 h) (type u32 at))
+               (dotimes (i ,bytes) (setq h (wrap 64 (* (logxor h (aref ,data (+ at i))) #x100000001B3))))
+               (logior h 1))))
+       (defun ,note () (dotimes (p 2) (setf (aref ,sum p) (,hash p))) nil)
+       (defun ,loaded (p)
+         (declare (type u32 p))
+         (if (= (,hash p) (aref ,sum p))
+             0
+             (progn
+               (setf (aref ,on p) 0)
+               (if (= (aref ,has p) 0)
+                   (say 0 "card: the state was made with a card in slot " (udec (+ p 1)) ", this run has none")
+                   (progn (setq ,wait 60)
+                          (say 0 "card: the card in slot " (udec (+ p 1)) " is not as it was when the state was "
+                               "made: it stays as it is now, and the game finds that it was changed")))
+               1)))
+       (defun ,step ()
+         (when (> ,wait 0)
+           (setq ,wait (- ,wait 1))
+           (when (= ,wait 0) (dotimes (p 2) (setf (aref ,on p) (aref ,has p)))))
+         nil))))
+
 (defmacro define-save-file (load store dir name name-len buf)
   "LOAD and STORE, a machine's save file FS-ROOT/DIR/NAME.sav (NAME the image's file name: NAME-LEN bytes at the
    guest address NAME), through the machine's own HOST-FS- calls (each machine declares them in its package). BUF

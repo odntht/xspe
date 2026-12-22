@@ -30,7 +30,9 @@
 ;;;; mcfs.lisp, as the PS1's --cards makes its cards blank) and written back a
 ;;;; sector at a time;
 ;;;; without, no card answers (a run then never depends on files), and the
-;;;; port's bytes come back FFh.
+;;;; port's bytes come back FFh. A save state has the slots and not what the
+;;;; cards hold (DEFINE-SLOT-CARDS): after a load the game finds the card as
+;;;; its file is, changed when it is another than the state's.
 
 (in-package :sys.ps2)
 
@@ -47,6 +49,9 @@
 (defparameter *mc-sec* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0))   ; the sector 21h-23h gave
 (defparameter *mc-buf* 0)                ; staging: the path, a sector
 (defparameter *mc-said* 0)               ; transfers of a command without a description
+(define-run-variables *mc-buf*)
+(define-slot-cards :data *mc-data* :bytes +mc-bytes+ :on *mc-on* :has *mc-has* :sum *mc-sum* :wait *mc-wait*
+                   :note mc-note :loaded mc-loaded :step mc-step)
 
 ;; the platform's guest file system (unix: below --fs-root; the same host functions as the PS3's,
 ;; src/sys/ps3/lv2/hosts.lisp, and the PS1's cards', declared again)
@@ -65,7 +70,7 @@
     n))
 
 (defun mc-reset ()
-  (dotimes (s 2) (setf (aref *mc-on* s) 0 (aref *mc-term* s) #x55 (aref *mc-place* s) 0 (aref *mc-sec* s) 0))
+  (dotimes (s 2) (setf (aref *mc-has* s) 0 (aref *mc-on* s) 0 (aref *mc-term* s) #x55 (aref *mc-place* s) 0 (aref *mc-sec* s) 0))
   (setq *mc-said* 0)
   nil)
 
@@ -96,7 +101,7 @@
             (dotimes (k 16384) (host-fs-write w s +mc-sector+))
             (host-fs-close w))
           (mcfs-format slot))))
-  (setf (aref *mc-on* slot) 1 (aref *mc-term* slot) #x55)
+  (setf (aref *mc-has* slot) 1 (aref *mc-on* slot) 1 (aref *mc-term* slot) #x55)
   nil)
 
 (defun mc-save (slot first count)

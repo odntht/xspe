@@ -1,0 +1,34 @@
+fileio: open mc0:/HALF flags 0000 (dopen 1) -> handle 1
+A, the first half written: 2500
+state saved: 0
+-- the same card
+state loaded: 0
+cards in slot 1: 1
+A, the second half written: 2500
+the directory's next entry: 1
+-- game B has saved since
+/BSAVE written: 5000
+state loaded: 0
+card: the card in slot 1 is not as it was when the state was made: it stays as it is now, and the game finds that it was changed
+cards in slot 1: 0
+A, the second half written: -5
+the directory's next entry: -13
+sectors erased: 0
+59 vertical blanks later, cards in slot 1: 0
+one more, cards in slot 1: 1
+its terminator: 85
+known to the game: 0
+A, the second half written: -5
+the card's file is as it was
+/ASAVE written: 5000
+-- the next run
+/HALF's bytes: 5000
+/BSAVE's bytes: 5000
+/ASAVE's bytes: 5000
+-- a run without cards
+state loaded: 0
+card: the state was made with a card in slot 1, this run has none
+cards in slot 1: 0
+60 vertical blanks later, cards in slot 1: 0
+A, the second half written: -5
+the card's file is as it was

@@ -83,11 +83,14 @@
   ;; the key the last picture was made for came with the state: a still screen would be shown nothing
   (setq sys.ps2::*pic-key* #xFFFFFFFFFFFFFFFF)
   (sys.ps2::gs-loaded)
+  (dotimes (slot 2)
+    (when (= (sys.ps2::mc-loaded slot) 1) (sys.ps2::mcfs-changed slot)))
   nil)
 
 (defun machine-before-save ()
   "a state is about to be saved: the GS's pages newer on the device come back into the machine's memory, and
-   the CLUT the device loaded into the machine's"
+   the CLUT the device loaded into the machine's; what the cards hold is noted"
+  (sys.ps2::mc-note)
   (when (= sys.ps2::*gs-mode* 1)
     (sys.ps2::gs-want-all)
     (sys.ps2::gs-pull)

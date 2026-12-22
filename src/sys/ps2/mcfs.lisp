@@ -636,6 +636,20 @@
 
 ;;; ---- FILEIO's memory card paths (iop.lisp's FILEIO calls these for mc0: and mc1:) ------------------------
 
+(defun mcfs-changed (slot)
+  "SLOT's card is another since a state was loaded: its terminator is a new card's and GetInfo says -1 once (MCMAN's
+   changed card), MCMAN's handles on it are closed, and FILEIO's descriptors of those have none (3: each call -5)"
+  (declare (type (unsigned-byte 32) slot))
+  (setf (aref *mc-term* slot) #x55)
+  (setq *mc-known* (logandc2 *mc-known* (ash 1 slot)) *mcg-cl* #xFFFFFFFF)
+  (dotimes (h 3)
+    (when (and (/= (aref *mch-state* h) 0) (= (aref *mch-slot* h) slot))
+      (setf (aref *mch-state* h) 0)
+      (loop for fd from 3 below 32
+            do (when (and (or (= (aref *fd-used* fd) 4) (= (aref *fd-used* fd) 5)) (= (aref *fd-lba* fd) h))
+                 (setf (aref *fd-lba* fd) 3)))))
+  nil)
+
 (declaim (type (unsigned-byte 8) *fio-mc-said*))
 (defparameter *fio-mc-said* 0)
 
@@ -652,7 +666,7 @@
    answers -6 (ENXIO): said once"
   (declare (type (unsigned-byte 32) slot name))
   (or (= (aref *mc-on* slot) 1)
-      (progn (when (= *fio-mc-said* 0)
+      (progn (when (and (= *fio-mc-said* 0) (= (aref *mc-has* slot) 0))
                (setq *fio-mc-said* 1)
                (say 0 "fileio: " (text name (cstr-len name 256)) ": no memory card in slot " (udec (+ slot 1))
                     " (--cards puts one in each): -6 (ENXIO) (said once)"))
@@ -701,19 +715,21 @@
 
 (defun fio-mc-dread-ex (fd buf stat-bytes)
   "the next entry of the directory open as FD to guest BUF (0: nowhere): its stat (40 bytes zero-padded to
-   STAT-BYTES: 40 for old io_dirent, 64 for FILEIO 2200+ STATEX), then its name in 256 -> 1, 0 at the end, or
-   -9 (FD no directory)"
+   STAT-BYTES: 40 for old io_dirent, 64 for FILEIO 2200+ STATEX), then its name in 256 -> 1, 0 at the end, -9 (FD no
+   directory) or -13 (its card was changed: MCFS-CHANGED)"
   (declare (type (unsigned-byte 32) fd buf stat-bytes))
   (unless (= (aref *fd-used* fd) 5) (return-from fio-mc-dread-ex -9))
-  (let* ((h (aref *fd-lba* fd)) (slot (aref *mch-slot* h)) (e (mcfs-dread h)))
-    (declare (type (unsigned-byte 32) h slot e))
-    (if (>= e #xFFFFFFFE)
-        0
-        (progn (unless (= buf 0)
+  (let* ((h (aref *fd-lba* fd)) (e (mcfs-dread h)))
+    (declare (type (unsigned-byte 32) h e))
+    (cond ((= e #xFFFFFFFE) (mcfs-ioerr -5))
+          ((= e #xFFFFFFFF) 0)
+          (t (unless (= buf 0)
+               (let ((slot (aref *mch-slot* h)))
+                 (declare (type (unsigned-byte 32) slot))
                  (mcfs-stat slot e buf)
                  (loop for k from 40 below stat-bytes do (ram-write8 (+ buf k) 0))
-                 (dotimes (k 256) (ram-write8 (+ buf stat-bytes k) (if (< k 32) (mcfs-r8 slot (+ e 64 k)) 0))))
-               1))))
+                 (dotimes (k 256) (ram-write8 (+ buf stat-bytes k) (if (< k 32) (mcfs-r8 slot (+ e 64 k)) 0)))))
+             1))))
 
 (defun fio-mc-dread (fd buf)
   "the next entry of the directory open as FD to the EE's io_dirent at flat BUF (its stat, 40 bytes, then its name
@@ -867,7 +883,7 @@
    detection (mcsio2.c's mcman_probePS1Card after five tries), GetInfo's type 0, no free cluster, not formatted;
    said once with the option that puts a card there -> 1"
   (declare (type (unsigned-byte 32) fn args ret ret-size port))
-  (when (= *mcserv-nocard-said* 0)
+  (when (and (= *mcserv-nocard-said* 0) (= (aref *mc-has* port) 0))
     (setq *mcserv-nocard-said* 1)
     (say 0 "mcserv: no memory card in port " (udec (+ port 1)) " (--cards puts one in each): MCMAN's -11 for an "
          "empty slot (said once)"))
