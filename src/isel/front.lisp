@@ -682,8 +682,7 @@
                                    ((and s (assoc s sl)) (list :slot s (cdr (assoc s sl))))
                                    (t :fail))))
                           (t :fail))))
-              (cond ((eq target :drop))
-                    ((eq target :call))
+              (cond ((member target '(:drop :call)))
                     ((or (eq v :unknown) (mentions-p v '(:unknown)))
                      (let ((why (format nil "a value symexec cannot follow: ~S" place)))
                        (if *guest-effects-each* (push (list* :refused place why) out)
@@ -707,7 +706,8 @@
                      (let ((g (static-unchanged (second place) v)))
                        (unless (eq g t) (push g guards))))
                     ((eq target :fail)
-                     (let ((why (format nil "a write it cannot take: ~S" place)))
+                     (let ((why (if (equal place '(:effect unsourced)) (format nil "unsourced: ~A" (second v))
+                                    (format nil "a write it cannot take: ~S" place))))
                        (if *guest-effects-each* (push (list* :refused place why) out)
                            (return-from guest-effects (guest-effects-fail why)))))
                     (t
@@ -1566,14 +1566,14 @@
   (defun guest-search-entry (name why items variants &optional uncovered)
     "GUEST-SEARCH's entry of instruction NAME: (name variant ...), or with WHY and no variant (name :refused
      reason), ITEMS the front's cases. With WHY and UNCOVERED, the targets of the writes the search had no
-     plan for (*SEARCH-UNCOVERED*), an instruction that lost a case that way is (name :uncovered reason
-     variant ...): its variants cover only some of its cases"
-    (cond ((and variants why uncovered)
+     plan for (*SEARCH-UNCOVERED*), an instruction that lost a case that way, or one UNSOURCED, is (name
+     :uncovered reason variant ...): its variants cover only some of its cases"
+    (cond ((and variants why (or uncovered (eql 0 (search "unsourced: " (or *guest-effects-why* "")))))
            (list* name :uncovered
-                  (format nil "no covering of one of its cases: a write to ~S" (car (last uncovered)))
+                  (if uncovered (format nil "no covering of one of its cases: a write to ~S" (car (last uncovered)))
+                      *guest-effects-why*)
                   variants))
-          ((or variants (not why))
-           (cons name variants))
+          ((or variants (not why)) (cons name variants))
           (t
            (list name :refused (cond ((and items (some (lambda (it) (some (lambda (e) (register-count-shift (cdr e)))
                                                                          (second it)))

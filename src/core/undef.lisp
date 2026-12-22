@@ -9,10 +9,17 @@
 ;;;;                          reference gives 0
 ;;;;   (model-choice x "src") implementation-defined (or undefined) and this
 ;;;;                          model gives X, as SRC (a citation) says: a real value
+;;;;   (unsourced "why")      WE do not know what the instruction does here: no source
+;;;;                          says it (WHY: what the source gives, "[KEY]: name and
+;;;;                          encoding only"). A whole body, or the part of one that
+;;;;                          no source covers: (if (= m 1) (unsourced "...") BODY)
 ;;;;
 ;;;; isel: a guest's (undefined w) may be covered by any host value, a host's
 ;;;; never covers a defined guest value, (undefined-behavior) never matches,
 ;;;; and (model-choice x) is x. The prover reads (undefined w) as a free input.
+;;;; (unsourced why) is an effect no plan has: a guest's instruction is refused with
+;;;; WHY in the cases that reach it, and a host's makes no tile there.
+;;;; Its stop is a bound's trap: a compile with CTIL_UNCHECKED (a debugging aid) keeps the message alone.
 
 (in-package :core)
 
@@ -39,6 +46,20 @@
    implementation (SOURCE, a string, cites where that comes from)"
   (declare (ignore source))
   x)
+
+(declaim (type (simple-array (unsigned-byte 8) (1)) *unsourced-end*) (type (unsigned-byte 32) *unsourced-at*))
+(defvar *unsourced-end* (make-array 1 :element-type '(unsigned-byte 8) :initial-element 0))
+(defvar *unsourced-at* 1 "an index past *UNSOURCED-END*: the lowered subset's one stop is a trap, here a bound's")
+
+(defmacro unsourced (why &environment env)
+  "no source says what the instruction does here (the header): run, it names the instruction and WHY (a
+   constant string) and stops; it never gives a value"
+  (unless (and (stringp why) (string/= why "")) (error "(unsourced ~S): a string that says what the source gives" why))
+  `(progn (host-console-error 1)
+          (host-write-string ,(format nil "~@[~(~A~) ~]~@[~(~A~): ~]unsourced: ~A" (second (macroexpand-1 '(%isa) env))
+                                      (second (macroexpand-1 '(%insn) env)) why))
+          (host-newline)
+          (aref *unsourced-end* *unsourced-at*)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(undef-form-p undef-transparent-op-p expr-undef-to-zero

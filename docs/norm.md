@@ -469,7 +469,23 @@ Two different things, never confused:
 |---|---|---|---|
 | `(undefined w)` | the architecture leaves this W-bit value undefined ("the result is undefined", an undefined flag) | 0, and `*undefined*` <- 1 | a guest's may be covered by any host value; a host's never covers a defined guest value |
 | `(undefined-behavior)` | nothing is guaranteed, not even a value (SPIR-V's "behavior is undefined") | 0, and `*undefined*` <- 2 | never matched |
+| `(unsourced "why")` | *we* do not know what the instruction does here: no source says it. WHY says what the source gives (`"[KEY]: name and encoding only"`) | none: the run stops with the instruction's name and WHY | a guest instruction is refused with WHY in the cases that reach it; a host's makes no tile there |
 | `(model-choice x)` / `(model-choice x "source")` | implementation-defined (or architecturally undefined) and *this model* gives X, as observed or as its manual says; cite the source | X | exactly X (it is a real value: `canon` strips the marker) |
+
+`unsourced` is a whole body, or the part of one that no source covers:
+
+```lisp
+(definsn gcn v-foo-b32 "..." (unsourced "[KEY]: name and encoding only"))
+(definsn gcn v-bar-b32 "... clamp:1 ..."
+  (if (= clamp 1) (unsourced "[KEY]: clamp on an integer is not said") (set-reg ...)))
+```
+
+The encoding is registered as any other, so the decoder and the listing know
+the instruction. Never write a nil body, a counter or a guess in its place: a
+nil body says "does nothing" (NOP), and isel plans it as that. A sourced
+instruction whose result the architecture leaves open is `(undefined w)`, not
+`unsourced`. `tools/isa-sweep.py --list` counts the instructions whose whole
+body is the form.
 
 `*undefined*` is for tests: the reference evaluation records that an
 undefined value was produced; tests reset it. SPIR-V's `spv-undef` and

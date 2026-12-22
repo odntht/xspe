@@ -213,7 +213,7 @@
     #:crc-tiles #:crc-plan #:ghash-plan
     #:aes-gcm-plan #:aes-gcm-stitched-kernel
     ;; undefined values and a model's choices (undef.lisp): docs/norm.md, topic 6
-    #:undefined #:undefined-behavior #:model-choice #:*undefined*
+    #:undefined #:undefined-behavior #:model-choice #:unsourced #:*undefined*
     ;; the reason a searched instruction is refused (refusal.lisp)
     #:refusal-reason
     ;; arithmetic helpers moved from the ISAs (bits.lisp): docs/norm.md, topic 7

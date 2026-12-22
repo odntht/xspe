@@ -918,10 +918,10 @@
 
   (defparameter *effectful-vocabulary*
     '("MEM-WRITE" "WMEM-WRITE" "SMEM-WRITE" "SET-MEM" "RAISE" "BRANCH-TO" "NULLIFY" "SET-REG-LOAD" "END-BLOCK"
-      "PUSH-TOKEN" "POP-TOKEN")
+      "PUSH-TOKEN" "POP-TOKEN" "UNSOURCED")
     "core vocabulary forms that have an effect (guest memory writes, an
      exception, a write of the next pc, the end of a block, a control
-     stack's push and pop: docs/norm.md)")
+     stack's push and pop, what no source says: docs/norm.md)")
 
   (defparameter *guarded-effects* '("PUSH-TOKEN" "POP-TOKEN")
     "effects that a test may guard: where one branch of a test does such an

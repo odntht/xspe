@@ -1,0 +1,19 @@
+4650 whole rd=3 ra=1 rb=2
+host plus: (wrap 32 (+ ra rb))
+host minus: (wrap 32 (- ra rb))
+host whole: no tile
+host part: (wrap 32 (- ra rb))
+host part0: no tile
+host value: (wrap 32 (- ra rb))
+host state: no tile
+guest plus: (nil (plus))
+guest minus: (nil (minus))
+guest part: (((= m 0)) (minus))
+guest part0: (((= m 1)) (minus))
+guest value: (((= m 0)) (minus))
+refused whole: no case: unsourced: [KEY]: name and encoding only
+refused part: partial: unsourced: [KEY]: what M 1 does is not said
+refused part0: partial: unsourced: [KEY]: what M 0 does is not said
+refused value: partial: unsourced: [KEY]: M 1's value is not said
+refused state: no case: a value symexec cannot follow: (:EFFECT UNSOURCED)
+[exit 0]

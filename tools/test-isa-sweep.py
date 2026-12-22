@@ -206,6 +206,8 @@ class TestParsingAndClassification(unittest.TestCase):
             "not proved: unsupported (float)": "sat_unsupported",
             "a sample disagrees (3 of 8 hold)": "sample_mismatch",
             "unsatisfiable guard": "unsatisfiable_guard",
+            "no case: unsourced: [KEY]: name and encoding only": "unsourced",
+            "partial: unsourced: [KEY]: clamp on an integer is not said": "partial_unsourced",
             "plan did not read back identically (same-plans-p mismatch)": "memoize_failure",
             "no case: two or more calls of the ISA's functions in one instruction": "multi_call_effect",
             "no case: the front takes none of its effects": "unsupported_effect_or_trap",
@@ -213,6 +215,18 @@ class TestParsingAndClassification(unittest.TestCase):
         }
         for reason, expected in cases.items():
             self.assertEqual(SW.classify_refusal_reason(reason), expected, f"reason={reason!r}")
+
+
+    def test_count_unsourced(self):
+        text = """
+        (definsn x a "0001 rd:3" (unsourced "[KEY]: name (and \\"encoding\\") only"))
+        (definsn x b "0010 rd:3" (:doc "b") ; (unsourced "a comment")
+          (unsourced "[KEY]: name only") )
+        (definsn x c "0011 rd:3 m:1" (if (= m 1) (unsourced "[KEY]: m 1 is not said") (set-reg gpr rd 0)))
+        (definsn x d "0100 rd:3 m:1" (if (= m 0) (set-reg gpr rd 0) (unsourced "[KEY]: m 1 is not said")))
+        (definsn x e "0101 rd:3" (set-reg gpr rd 0))
+        """
+        self.assertEqual(SW.count_unsourced(text), 2)
 
 
 class TestResumeAndAggregation(unittest.TestCase):
@@ -301,6 +315,7 @@ class TestCLISubprocessAndResolver(unittest.TestCase):
         self.assertEqual(r_list.returncode, 0, r_list.stderr)
         self.assertIn("Discovered ", r_list.stdout)
         self.assertIn("unordered (termial)", r_list.stdout)
+        self.assertRegex(r_list.stdout, r"DEFINSN +UNSOURCED +HOST_LYR")
 
         r_dry = subprocess.run(
             [sys.executable, str(SCRIPT), "--guests", "m6502,rv64", "--hosts", "x86,a64", "--dry-run"],

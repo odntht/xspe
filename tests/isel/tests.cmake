@@ -25,6 +25,8 @@ xspe_eval_test(isel_scalarfields ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XS
 xspe_eval_test(isel_bytefn ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${CMAKE_CURRENT_LIST_DIR}/bytefn.lisp)
 # the normalized vocabulary as isel reads it (docs/norm.md), on core's test ISA
 xspe_eval_test(isel_norm ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/tests/core/nisa.lisp ${CMAKE_CURRENT_LIST_DIR}/norm.lisp)
+# what no source describes (UNSOURCED): refused by name as a guest's, no tile as a host's, the sourced cases planned
+xspe_eval_test(isel_unsourced ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/tests/core/unsisa.lisp ${CMAKE_CURRENT_LIST_DIR}/unsourced.lisp)
 # the instruction word read as its fields, a lane map's binding list, a raise beside a store (symexec)
 xspe_eval_test(isel_insnword ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/tests/core/nisa.lisp ${CMAKE_CURRENT_LIST_DIR}/insnword.lisp)
 # a chain of bindings stays a DAG through canon, symexec's guards and the static fold (dagchain.lisp)
