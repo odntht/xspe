@@ -8915,7 +8915,7 @@ code is never translated or copied. Cite the file and the commit.
   `ppu/include/rsx/gcm_sys.h`, `ppu/librsx/buffer_impl.h`, `ppu/include/sysutil/video.h` and
   `sysutil.h`, the structures of the command buffer and the video output, how a command
   buffer is handed to the RSX, the XMB's event numbers (tools/ctil/resolute/window/winlv2.c,
-  lv2gcm.c). MIT.
+  lv2rsx.c). MIT.
 - **[PS3GCMSYS]** The PS3 system software's `libgcm_sys.sprx` (`dev_flash/sys/external`,
   system software 4.93, SHA-256 `4c05433837296eea947414d26634c5a4ad25d3c27420fc88d77370dd7684c5c7`),
   decrypted with RPCS3's `--decrypt` ([RPCS3]) and its machine code read for facts

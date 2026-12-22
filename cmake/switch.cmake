@@ -1125,7 +1125,7 @@ elseif(XSPE_GPU STREQUAL "mtl" OR APPLE)
 elseif(XSPE_PLATFORM STREQUAL "win32")
     set(xspe_window_auto =win_gdi,none)
 elseif(XSPE_PLATFORM STREQUAL "lv2")
-    set(xspe_window_auto =lv2_gcm,none)
+    set(xspe_window_auto =lv2_rsx,none)
 elseif(WIN32)
     if(XSPE_GPU STREQUAL "dx12")
         set(xspe_window_auto =win_raw,sdl3,none)
@@ -1173,8 +1173,7 @@ xspe_host_option(XSPE_WINDOW_HOST auto
     "android_ndk|android+app|the app's ANativeWindow: a picture locked in the window's own buffer, VK_KHR_android_surface (window/winand.c)"
     "android_kms|android>=21+root|the display through atomic KMS, SurfaceFlinger stopped: dumb buffers as pictures and scanout buffers, non-blocking commits, the flip event read in the pump (window/winkms.c)"
     "android_fbdev|android+root|the display's framebuffer, /dev/graphics/fb0, mapped, two pages panned (window/winkms.c)"
-    "lv2_gcm|lv2|the PS3's TV through the firmware's cellGcmSys: pictures in memory, scaled into the display buffers of the RSX (window/winlv2.c, window/lv2gcm.c)"
-    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls and the RSX's own commands, no firmware module for the RSX (window/winlv2.c, window/lv2rsx.c)"
+    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls and the RSX's own commands, no firmware module for the RSX: pictures in memory, scaled by the RSX (window/winlv2.c, window/lv2rsx.c)"
     "none|unix,dos,android,win32,lv2|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
     "sdl|=sdl3|SDL's window: the newest SDL there is"
     "x11|=x11_raw,x11_xcb,x11_xlib|an X11 window: our own wire protocol, else XCB, else Xlib"

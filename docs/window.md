@@ -72,8 +72,7 @@ and no loop in the code.
 | `android_ndk` | an Android app's ANativeWindow (API 21+) | winand.c | VK_KHR_android_surface | the window's buffer, locked |
 | `android_kms` | rooted Android: the display through atomic KMS (API 21+) | winkms.c | — | dumb buffers, also the scanout buffers |
 | `android_fbdev` | rooted Android: the framebuffer (every level) | winkms.c | — | the framebuffer, two pages panned |
-| `lv2_gcm` | a PS3 under GameOS: the video output, 720p, else 480p, else 576p, the RSX brought up by the firmware's `cellGcmSys` ([ps3-host.md](ps3-host.md)) | winlv2.c, lv2gcm.c | — | main memory, scaled by a whole number into two display buffers in the RSX's memory |
-| `lv2_rsx` | the same with LV2's `sys_rsx_*` syscalls and the RSX's commands for a flip, no `cellGcmSys` | winlv2.c, lv2rsx.c | — | as lv2_gcm |
+| `lv2_rsx` | a PS3 under GameOS: the video output, 720p, else 480p, else 576p, the RSX brought up by LV2's `sys_rsx_*` syscalls ([ps3-host.md](ps3-host.md)) | winlv2.c, lv2rsx.c | — | main memory, scaled by the RSX by a whole number into two display buffers in its memory |
 | `wayland_lease` | a connector leased from the Wayland compositor (wp_drm_lease_device_v1), through atomic KMS, else wayland_raw's window (Linux) | winlease.c, wllease.c, winkms.c, kmsat.c, winwlraw.c, wlraw.c | — | dumb buffers on the lease's fd, also the scanout buffers; the toplevel's, as wayland_raw |
 | `none` | no window system | window.c | — | the platform's direct display, or the screen's own buffer |
 | `auto` | default: raw/lightweight first on native builds (`x11_raw` on Unix/BSD, `wayland_raw` on pure Wayland with a raw/sw GPU, `win_raw` on Windows, `win_gdi` on Windows 98, `sdl3` on Apple, `android` on Android, `none` on DOS), widest coverage (`sdl3` first) on non-native/CI builds, always falling back cleanly to `none` | | | |
@@ -218,8 +217,8 @@ The table lists every call that can wait and what it waits on. All other calls o
 | x11_xcb, x11_xlib | `win_pic_begin` | the older show's IdleNotify (Present) or GetInputFocus reply | only when both segments are held |
 | x11_xcb, x11_xlib | `pic_free` | a round trip before `shmdt` | a size change, a close |
 | android_* | see [docs/android.md](android.md#blocking-points) | the transaction's OnComplete (android_sc), a free buffer (android_ndk's lock), a pending flip (android_kms), the vblank (android_fbdev's pan) | per show |
-| lv2_gcm, lv2_rsx | `win_pic_show` (`lw_wait`) | the flip before it, a second at most, said when it is late | each picture: the display's pace |
-| lv2_gcm, lv2_rsx | `win_open` (`lw_configure`) | the video output on again after its mode is set, a second at most | the first `win_open` |
+| lv2_rsx | `win_pic_show` (`lw_wait`) | the flip before it, a second at most, said when it is late | each picture: the display's pace |
+| lv2_rsx | `win_open` (`lw_configure`) | the video output on again after its mode is set, a second at most | the first `win_open` |
 | sdl3 | `SDL_RenderPresent` with vsync | the vblank | each picture shown |
 | sdl3 | SDL's own Win32 move/size loop | the user's drag (DefWindowProc's modal loop) | on Windows only |
 | Vulkan, copied (FIFO) | `vkAcquireNextImageKHR`, `vkQueuePresentKHR` | the present mode | the show thread, not the run's |

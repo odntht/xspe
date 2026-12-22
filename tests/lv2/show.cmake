@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# A PS3's window by one of its two ways, its pad and its sound (show.c over tools/ctil/resolute), run headless in the PS3 kit of
+# A PS3's window, its pad and its sound (show.c over tools/ctil/resolute), run headless in the PS3 kit of
 # this build with the pad of show.pad: each picture it shows is a frame of the kit, all different, and the last is the
 # one kept here, the box where the pad took it.
 # cmake -DCTIL=<ctil> [-DCTIL_OPTS=@<file>] -DCC=<clang> -DLLD=<ld.lld> -DSRC=<source> -DOUT=<dir> -DKIT=<PS3 kit>
-#       -DWAY=gcm|rsx [-DFLASH=<a PS3's dev_flash>] -P show.cmake
+#       [-DFLASH=<a PS3's dev_flash>] -P show.cmake
 cmake_minimum_required(VERSION 3.28)
 include(${SRC}/tools/lv2/lv2prog.cmake)
 set(pictures 24)
@@ -18,7 +18,7 @@ xspe_lv2_program(${OUT}/show.elf ${CTIL} "${CTIL_OPTS}" ${CC} ${LLD} ${SRC}
     -DCTIL_MEM_WINDOW=0x100000u -DSHOW_PICTURES=${pictures} -fno-builtin -I${rt}/common -I${rt}/unix
     -isystem ${rt}/common/inc
     -- ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${rt}/lv2/scrlv2.c ${rt}/lv2/padlv2.c ${rt}/lv2/audlv2.c
-    ${rt}/window/winlv2.c ${rt}/window/lv2${WAY}.c
+    ${rt}/window/winlv2.c ${rt}/window/lv2rsx.c
     ${CMAKE_CURRENT_LIST_DIR}/show.c)
 set(flash)
 if(FLASH)
@@ -46,12 +46,9 @@ endforeach()
 list(LENGTH frames n)
 list(REMOVE_DUPLICATES sums)
 list(LENGTH sums d)
-# one more than asked for comes before the window is closed and opened again. Of the RSX opened by syscalls a console
-# does not show the first flip (src/isa/rsx/README.md, "When a flip is shown"), which is that one
-math(EXPR shown "${pictures} + 1")
-if(WAY STREQUAL "rsx")
-    set(shown ${pictures})
-endif()
+# one more than asked for comes before the window is closed and opened again. A console does not show the first flip
+# (src/isa/rsx/README.md, "When a flip is shown"), which is that one
+set(shown ${pictures})
 if(tty MATCHES "a flip was not done")
     message(FATAL_ERROR "a flip was not done:\n${tty}")
 endif()

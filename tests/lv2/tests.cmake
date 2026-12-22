@@ -47,8 +47,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
             lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_port lv2_sound lv2_blocks
-            lv2_ahead lv2_rename lv2_rename_cut lv2_spus lv2_fault lv2_fault_table lv2_newcode
-            lv2_show_gcm lv2_show_rsx)
+            lv2_ahead lv2_rename lv2_rename_cut lv2_spus lv2_fault lv2_fault_table lv2_newcode lv2_show)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
     if(lv2_flash_given)
@@ -94,7 +93,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                 set(name fault)
                 set(want "fault: DONE")
                 set(defs -DPROBE_WAIT_MS=0u -DCTIL_WINDOW_LV2)
-                set(more -DMORE=lv2/scrlv2.c$<SEMICOLON>window/winlv2.c$<SEMICOLON>window/lv2gcm.c
+                set(more -DMORE=lv2/scrlv2.c$<SEMICOLON>window/winlv2.c$<SEMICOLON>window/lv2rsx.c
                     -DSAID=${CMAKE_CURRENT_LIST_DIR}/fault.console)
                 if(t STREQUAL "fault")
                     set(want "probe: OK  LET IT GO ON, 57\nprobe: OK  IT WENT ON, AND THE WORD IS THERE\nprobe: DONE[^\n]+\nfault: DONE")
@@ -126,16 +125,14 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_spus.rsp
                 "-DSPU=${XSPE_CORE};${XSPE_SPU}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_spus -P ${xspe_tests}/lv2/spus.cmake)
         set_tests_properties(lv2_spus PROPERTIES TIMEOUT 400)
-        # lv2_show_gcm, lv2_show_rsx: the window by each of its two ways, its pictures the frames of the kit (show.cmake)
+        # lv2_show: the window, its pictures the frames of the kit (show.cmake)
         if(XSPE_GPU STREQUAL "vk")
-            foreach(way gcm rsx)
-                add_test(NAME lv2_show_${way}
-                    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_show_${way}.rsp
-                        -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR}
-                        -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH} -DWAY=${way}
-                        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_show_${way} -P ${xspe_tests}/lv2/show.cmake)
-                set_tests_properties(lv2_show_${way} PROPERTIES TIMEOUT 200)
-            endforeach()
+            add_test(NAME lv2_show
+                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_show.rsp
+                    -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR}
+                    -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH}
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_show -P ${xspe_tests}/lv2/show.cmake)
+            set_tests_properties(lv2_show PROPERTIES TIMEOUT 200)
         endif()
     endif()
 endif()

@@ -194,13 +194,10 @@ cmake --build build-lv2-xcc --target kit
 
 Double-buffered 720p/480p scanout surfaces in the RSX's GDDR3 memory, flipped on the vertical blank
 (`tools/ctil/resolute/window/winlv2.c`). The video output's mode and the XMB's requests go through the firmware's
-`cellSysutil`, for which LV2 has no public call. The RSX has two rows, which differ in its opening and its flip:
-
-- `XSPE_WINDOW_HOST=lv2_gcm` (`lv2gcm.c`; what `auto` takes): the firmware's `cellGcmSys`, the way Amberlith's screen
-  takes on a console.
-- `XSPE_WINDOW_HOST=lv2_rsx` (`lv2rsx.c`): LV2's `sys_rsx_*` syscalls and the RSX's own commands for a flip, no library
-  between. A console has shown it (system software 4.92). It becomes `auto`'s once it has also been seen to come back
-  from the XMB's menu.
+`cellSysutil`, for which LV2 has no public call. The RSX is opened by LV2's `sys_rsx_*` syscalls and given its own
+commands, with no library between (`XSPE_WINDOW_HOST=lv2_rsx`, `lv2rsx.c`): it scales the machine's picture from main
+memory into the display buffer and flips. On a console (system software 4.92) the picture comes back after the XMB's
+menu was open over it.
 
 A module's function is declared where it is called (`LV2_PRX`, `tools/ctil/resolute/lv2/lv2prx.h`), and the build
 writes its import and its stub from the PS3's own description (`tools/lv2/lv2imp.lisp`).
