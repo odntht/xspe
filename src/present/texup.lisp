@@ -45,8 +45,7 @@
   "precompiled *TEXDEC-SPV-* slot for decoder KIND and FLAGS (bit 1 selects R32/R32G32 SFLOAT output)"
   (declare (type u32 kind flags))
   (if (and (/= (logand flags 2) 0)
-           (or (texdec-r16-kind-p kind) (= kind +texdec-bc5-unorm+) (= kind +texdec-bc5-snorm+)
-               (= kind +texdec-eacx2-unorm+) (= kind +texdec-eacx2-snorm+)))
+           (texdec-float-kind-p kind))
       (+ kind 20)
       kind))
 

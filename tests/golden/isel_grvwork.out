@@ -1,0 +1,15 @@
+straight line
+  lane: alu 1.00 div32 1.00 shift 1.00 store 1.00
+  wave: alu 1.00 div32 1.00 shift 1.00 store 1.00
+  shared: alu 1.00 div32 1.00 shift 1.00 store 1.00
+a loop of 1 to 4 turns
+  lane: alu 3.50 branch 2.50 mul 2.50 setcc 2.50 store 1.00
+  wave: alu 5.00 branch 4.00 mul 4.00 setcc 4.00 store 1.00
+  shared: alu 3.50 branch 2.50 mul 2.50 setcc 2.50 store 1.00
+a value of the block
+  lane: alu 1.00 mul 1.00 shift 1.00 store 1.00
+  wave: alu 1.00 mul 1.00 shift 1.00 store 1.00
+  shared: alu 1.00 mul 0.25 shift 1.00 store 1.00
+a kind of no known work
+  work NIL: node 1 is a ddx, whose work is not known (*GRV-WORK-KINDS*)
+[exit 0]

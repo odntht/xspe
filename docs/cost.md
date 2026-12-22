@@ -53,7 +53,7 @@ The choice is a build-time constant: nothing tests the model at run time
 | `m5` | Apple M5 GPU (applegpu_g17g, Metal's Apple10) | ucas's fitted block `tests/apple-m5`, measured through MoltenVK |
 | `raphael` | AMD Radeon 610M of a Ryzen 9 9950X3D (Granite Ridge, RAPHAEL_MENDOCINO, gfx1036, RDNA2) | ucas's `tests/raphael`, measured on the device in three parts of less than five minutes (the compute corpus); rdna2's estimates where the fit gives nothing |
 | `navi44` | AMD RX 9060 XT (Navi 44, GFX1200, RDNA4) | ucas's `tests/rx9060xt`: the median of 25 passes of the compute corpus on one machine, the latencies of a pass on a second machine's card (`2026-12-11-xspe`; its classes within 15% of the median but for `diverge`); no RDNA4 estimate, so a class the runs did not measure is not listed |
-| `navi22` | AMD RX 6700 XT (NAVI22, RDNA2) | `vangogh`'s shader rows, latencies included (no ucas run measured the card); its own Vulkan commands (`tools/vkcost/results/amd/rdna2/navi22/73df-c5/radv/v1`) |
+| `navi22` | AMD RX 6700 XT (NAVI22, RDNA2) | `vangogh`'s shader rows, latencies included (no ucas run measured the card); its own Vulkan commands (`tools/vkcost/results/amd/rdna2/navi22/73df-c5/radv/v2`); its fadd time derived from `raphael`'s |
 | `gp107` | NVIDIA GTX 1050 3 GB (GP107, sm_61) | measured: ucas's prelude `gp107`, on the card (`tests/gp107`, PCI 10de:1c91) |
 | `raven` | AMD Radeon Vega 8 of a Ryzen 5 3550H (Picasso, Mesa's RAVEN; GCN5, LLVM's gfx902) | measured: ucas's prelude `gfx902`, on the device (`tests/gfx902`, PCI 1002:15d8) |
 | `renoir` | AMD Radeon Vega 8 of a Ryzen 7 5825U (Barcelo, Mesa's RENOIR; GCN5.1, LLVM's gfx90c) | measured: ucas's prelude `gfx90c`, on the device (`tests/gfx90c`, PCI 1002:15e7) |

@@ -240,6 +240,8 @@ set(XSPE_CORE_GRV
     ${CMAKE_CURRENT_LIST_DIR}/core/grvpass.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvpeep.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/grvcover.lisp)
+# the work of a grv program in the cost models' kinds: build time only, loaded after XSPE_CORE_GRV by what prices one
+set(XSPE_CORE_GRVWORK ${CMAKE_CURRENT_LIST_DIR}/core/grvwork.lisp)
 
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),
 # XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...), of which

@@ -130,8 +130,8 @@ read_file(const char *dir, const char *name)
  * reference test of the run (results.json beside REPORT, "fadd" -> "tp" ->
  * "ref" -> "ns", the time of one fadd at full occupancy over the dispatch's
  * invocations).  0 when the run kept no results.json (the older runs): the
- * model then has no :fadd-fs, and docs/multigpu.md's solver refuses a slot of
- * it by name.
+ * model then has no :fadd-fs (or one derived, derive_fadd_fs), and
+ * docs/multigpu.md's solver refuses a slot of it by name.
  */
 static long
 read_fadd_fs(const char *report)
@@ -1502,6 +1502,81 @@ write_vk_costs(FILE *f, const struct gpu_model *g)
 	free(text);
 }
 
+/* the GPU ns of one more group of 64 invocations of tools/vkcost's heavy.comp on G (its fits.csv) */
+static double
+heavy_group_ns(const struct gpu_model *g)
+{
+	static const char key[] = "gpu,vkCmdDispatch,heavy,groups of 64,";
+	char dir[4096], *text, *p;
+	double ns;
+
+	if (!vkcost_dir || !g->vk)
+		die("%s: its fadd time is derived from its Vulkan commands' fits (--vkcost DIR)", g->name);
+	snprintf(dir, sizeof dir, "%s/%s", vkcost_dir, g->vk);
+	text = read_file(dir, "fits.csv");
+	if (!(p = strstr(text, key)))
+		die("%s/fits.csv: no %s", dir, key);
+	ns = strtod(p + sizeof key - 1, NULL);
+	free(text);
+	if (!(ns > 0))
+		die("%s/fits.csv: %s%g", dir, key, ns);
+	return ns;
+}
+
+/*
+ * A chip whose fadd time no run gave, and the model of its architecture it is
+ * derived from, with that one's measured time: the :fadd-fs of its own file,
+ * carried here because a ucas checkout may lack its run (checked when it has it).
+ */
+static const struct fadd_source {
+	const char *name, *from;
+	long fs;
+} fadd_sources[] = {
+	{"navi22", "raphael", 3526},	/* raphael.lisp, ucas 6f42b6ec tests/raphael/results/2026-12-11 */
+};
+
+static const struct fadd_source *
+fadd_source(const struct gpu_model *g)
+{
+	size_t i;
+
+	for (i = 0; i < sizeof fadd_sources / sizeof fadd_sources[0]; i++)
+		if (!strcmp(fadd_sources[i].name, g->name))
+			return &fadd_sources[i];
+	return NULL;
+}
+
+/*
+ * G's fadd time from S's model: both ran the same kernel (tools/vkcost's
+ * heavy.comp: arithmetic in a loop, one store), and a kernel costs the same
+ * fadds on two chips of one architecture, as G's rows already say, so the
+ * times of a group are as the times of an fadd.
+ */
+static long
+derive_fadd_fs(FILE *f, const struct gpu_model *g, const struct fadd_source *s)
+{
+	const struct gpu_model *o = NULL;
+	size_t i;
+	long read, fs;
+	double ns, ons;
+
+	for (i = 0; i < sizeof gpu_models / sizeof gpu_models[0]; i++)
+		if (!strcmp(gpu_models[i].name, s->from))
+			o = &gpu_models[i];
+	if (!o)
+		die("%s: no model %s to derive its fadd time from", g->name, s->from);
+	if ((read = read_fadd_fs(o->results)) > 0 && read != s->fs)
+		die("%s: %s's fadd time is %ld fs in its run, %ld in fadd_sources", g->name, s->from, read, s->fs);
+	ns = heavy_group_ns(g);
+	ons = heavy_group_ns(o);
+	fs = lround((double)s->fs * ns / ons);
+	fprintf(f, ";;;; :fadd-fs is derived, not measured (:fadd-from): %s's measured %ld fs times the ratio of one\n"
+	    ";;;; kernel's time on the two chips, tools/vkcost's heavy.comp, %g ns a group of 64 here and %g\n"
+	    ";;;; there (each one's fits.csv): %ld fs, at the clocks of this chip's run (its report.md).\n",
+	    s->from, s->fs, ns, ons, fs);
+	return fs;
+}
+
 static void
 write_gpu_model(const char *dir, const struct gpu_model *g)
 {
@@ -1509,6 +1584,7 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 	FILE *f;
 	int k, first;
 	long fadd_fs;
+	const struct fadd_source *from;
 
 	snprintf(file, sizeof file, "%s.lisp", g->name);
 	snprintf(path, sizeof path, "%s/%s", g->dir, file);
@@ -1569,6 +1645,9 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		fprintf(f, ";;;; Vulkan commands: tools/vkcost/results/%s/fits.csv,\n"
 		    ";;;; xspe's own measurements on the card (tools/vkcost/README.md, report.md above it).\n",
 		    g->vk);
+	from = NULL;
+	if ((fadd_fs = read_fadd_fs(g->results)) <= 0 && (from = fadd_source(g)))
+		fadd_fs = derive_fadd_fs(f, g, from);
 	footer_regen(f);
 	fprintf(f, ";;;;\n"
 	    ";;;; The unit is ucas's: issue cost per warp instruction relative to an fadd,\n"
@@ -1591,8 +1670,12 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		fprintf(f, " :parent ");
 		lstr(f, parent);
 	}
-	if ((fadd_fs = read_fadd_fs(g->results)) > 0)
+	if (fadd_fs > 0)
 		fprintf(f, " :fadd-fs %ld", fadd_fs);
+	if (from) {
+		fprintf(f, " :fadd-from ");
+		lstr(f, from->from);
+	}
 	for (k = 0; k < MP_NPAR; k++)
 		if (par[k] != 0) {
 			fputc(' ', f);
