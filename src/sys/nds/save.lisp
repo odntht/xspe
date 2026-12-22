@@ -81,10 +81,8 @@
 
 ;; the guest file system (as src/sys/n64/save.lisp declares it again)
 (defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
-(defhost host-fs-close ((h u32)) s32 0)
 (defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
 (defhost host-fs-size ((h u32)) s64 0)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
 
 (declaim (type u8 *save-dirty* *save-hold* *save-told* *save-sure* *save-wrote* *save-ask* *save-cmd* *save-status*
                *auxspidata*)
@@ -123,7 +121,7 @@
   "--saves: the save memory from the card's file; one that does not fit stops the run"
   (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
   (put-literal *save-path* "/nds")
-  (host-fs-mkdir *save-path* 4)
+  (save-file-mkdir *save-path* 4)
   (when (save-code-p (+ +card-base+ 12) 1)
     (let* ((h (save-file-open *save-path* (save-path))) (got h) (more 0))
       (declare (type s32 h) (type s64 got more))
@@ -131,7 +129,7 @@
         (setq got (save-file-read h *save-path* 13 +save-store+ +save-max+))
         ;; a byte after the most there can be
         (when (= got +save-max+) (setq more (host-fs-read h (+ *save-path* 32) 1)))
-        (host-fs-close h))
+        (save-file-close h))
       (when (>= got 0)
         (setq *save-size* (wrap 32 got))
         (say 1 "save: " (udec *save-size*) " bytes from " (text *save-path* 13))
@@ -172,7 +170,7 @@
   (when (= *opt-saves* 1)
     (when (= *fw-path* 0) (setq *fw-path* (stage-alloc (+ 64 +fw-kept+))))
     (put-literal *fw-path* "/nds")
-    (host-fs-mkdir *fw-path* 4)
+    (save-file-mkdir *fw-path* 4)
     (setq *fw-keep* 1)
     (let ((h (host-fs-open *fw-path* (fw-save-path) 0)))
       (when (>= h 0)
@@ -185,7 +183,7 @@
               (progn (setq *fw-keep* 0)
                      (say 0 "save: " (text *fw-path* 26) " has " (udec (wrap 32 size)) " bytes, and is not read as the "
                           (udec +fw-kept+) " of the firmware's settings: it stays as it is, and this run keeps none"))))
-        (host-fs-close h))))
+        (save-file-close h))))
   nil)
 
 (defun fw-flush ()

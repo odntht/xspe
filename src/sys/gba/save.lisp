@@ -26,10 +26,6 @@
 
 (in-package :sys.gba)
 
-;; the platform's guest file system (unix: below --fs-root), as src/sys/nds/arm7/pxi.lisp declares it
-(defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
-
 (defconstant +save-eeprom8k+ 5)
 
 (defconstant +ee-idle+ 0)
@@ -128,7 +124,7 @@
   "--saves: the save memory from its file, when there is one"
   (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
   (put-literal *save-path* "/gba")
-  (host-fs-mkdir *save-path* 4)
+  (save-file-mkdir *save-path* 4)
   (when (save-code-p (+ +rom-base+ #xAC) 1)
     (let* ((h (save-file-open *save-path* (save-path))) (got h))
       (declare (type s32 h) (type s64 got))
@@ -137,7 +133,7 @@
         (when (>= got 0) (say 1 "save: " (dec got) " bytes from " (text *save-path* 13)))
         ;; an EEPROM's file of 8 KiB is the larger chip's
         (when (and (= *save-kind* +save-eeprom+) (> got #x200)) (setq *save-kind* +save-eeprom8k+))
-        (host-fs-close h))
+        (save-file-close h))
       (when (= got -2) (setq *board-stop* 3))))
   nil)
 

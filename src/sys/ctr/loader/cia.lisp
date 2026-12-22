@@ -231,7 +231,7 @@
                 (guest-move +code-base+ src code)
                 (guest-move ro-at (+ src code) ro)
                 (guest-move data-at (+ src code ro) (- data bss))
-                (host-mem-zero (+ data-at (- data bss)) (- (* data-pages +page+) (- data bss)))
+                (guest-zero (+ data-at (- data bss)) (- (* data-pages +page+) (- data bss)))
                 (let ((tab (+ src code ro (- data bss))))
                   (declare (type u32 tab))
                   (setq tab (tdsx-relocate 0 +code-base+ tab (rd32 rel) (rd32 (+ rel 4))))

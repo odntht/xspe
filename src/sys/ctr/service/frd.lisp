@@ -39,7 +39,7 @@
   (declare (type u32 id n word))
   (let* ((to (receive-buffer id)) (m (if (= to 0) 0 (min n (receive-size id)))))
     (declare (type u32 to m))
-    (unless (= m 0) (host-mem-zero to m))
+    (unless (= m 0) (guest-zero to m))
     (out word (logior (ash m 14) (ash id 10) 2))
     (out (+ word 1) to))
   nil)

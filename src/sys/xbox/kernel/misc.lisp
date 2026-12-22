@@ -111,7 +111,7 @@
 
 (defun c-strlen (a max)
   (declare (type u32 a max))
-  (dotimes (i max max) (when (= (rd8 (+ a i)) 0) (return i))))
+  (cstr-len a max))
 
 ;; RtlInitAnsiString(DestinationString, SourceString)
 (defkernel "RtlInitAnsiString" (dest src)

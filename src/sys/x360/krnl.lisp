@@ -217,13 +217,7 @@
 
 (defun x360-cstr-len (va)
   (declare (type u32 va))
-  (when (= va 0) (return-from x360-cstr-len 0))
-  (let ((n 0))
-    (declare (type u32 n))
-    (loop
-      (when (or (>= n 4096) (= (mem-read 8 (wrap 32 (+ va n))) 0))
-        (return n))
-      (setq n (+ n 1)))))
+  (if (= va 0) 0 (cstr-len va 4096)))
 
 (defun x360-wstr-len (va)
   (declare (type u32 va))

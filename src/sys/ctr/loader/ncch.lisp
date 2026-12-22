@@ -228,7 +228,7 @@
         (declare (type u32 a bytes size))
         (when (> size 0)
           (guest-move a (+ code off) bytes)
-          (when (> size bytes) (host-mem-zero (+ a bytes) (- size bytes)))
+          (when (> size bytes) (guest-zero (+ a bytes) (- size bytes)))
           (fc-alloc a size 1)
           (ctr-map a size (if (= i 2) +ms-private+ +ms-code+)
                    (case i (0 (logior +perm-r+ +perm-x+)) (1 +perm-r+) (t (logior +perm-r+ +perm-w+)))))

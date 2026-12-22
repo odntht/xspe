@@ -78,7 +78,7 @@
            (ipc-error +ir-wrong-permission+))
           (t (let ((va (block-va o)))
                (declare (type u32 va))
-               (host-mem-zero va 32)
+               (guest-zero va 32)
                (wr8 (+ va 14) 1))
              (setq *ir-block* o)
              (ir-reply 1 0))))
