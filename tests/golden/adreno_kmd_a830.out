@@ -20,6 +20,8 @@ IOCTL_KGSL_GPUOBJ_IMPORT: C0200948
 IOCTL_KGSL_GPUMEM_SYNC_CACHE: 40200937
 drm_version: 64 bytes version_major@0 version_minor@4 version_patchlevel@8 name_len@16 name@24 date_len@32 date@40 desc_len@48 desc@56
 drm_gem_close: 8 bytes handle@0 pad@4
+drm_prime_handle: 12 bytes handle@0 flags@4 fd@8
+drm_syncobj_handle: 16 bytes handle@0 flags@4 fd@8 pad@12
 drm_msm_timespec: 16 bytes tv_sec@0 tv_nsec@8
 drm_msm_param: 24 bytes pipe@0 param@4 value@8 len@16 pad@20
 drm_msm_gem_new: 16 bytes size@0 flags@8 handle@12

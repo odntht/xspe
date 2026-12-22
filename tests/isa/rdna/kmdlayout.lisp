@@ -11,7 +11,7 @@
 (format t "#define OFF(T, m, o) do { n++; if (offsetof(T, m) != (size_t)(o)) { bad++; printf(\"%s.%s: offset %zu, Lisp %d\\n\", #T, #m, offsetof(T, m), o); } } while (0)~%")
 (format t "#define NUM(N, v) do { n++; if ((uint64_t)(N) != (uint64_t)(v)) { bad++; printf(\"%s: 0x%llx, Lisp 0x%llx\\n\", #N, (unsigned long long)(N), (unsigned long long)(v)); } } while (0)~%~%")
 (format t "int main(void)~%{~%")
-(dolist (s (reverse *amdgpu-structs*))
+(dolist (s (append (mapcar #'amdgpu-struct *amdgpu-core-structs*) (reverse *amdgpu-structs*)))
   (let ((name (first s)))
     (cond
       ;; sgpu.lisp's layouts are Samsung's header's (sgpu_drm.h), not the system's

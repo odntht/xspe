@@ -32,6 +32,8 @@ DRM_IOCTL_XE_EXEC_QUEUE_DESTROY: Linux 40186447, FreeBSD 80186447
 DRM_IOCTL_XE_EXEC: Linux 40386449, FreeBSD 80386449
 drm_version: 64 bytes version_major@0 version_minor@4 version_patchlevel@8 name_len@16 name@24 date_len@32 date@40 desc_len@48 desc@56
 drm_gem_close: 8 bytes handle@0 pad@4
+drm_prime_handle: 12 bytes handle@0 flags@4 fd@8
+drm_syncobj_handle: 16 bytes handle@0 flags@4 fd@8 pad@12
 drm_i915_getparam: 16 bytes param@0 value@8
 i915_user_extension: 32 bytes next_extension@0 name@8 flags@12 rsvd@16
 drm_i915_gem_create: 16 bytes size@0 handle@8 pad@12

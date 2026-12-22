@@ -104,6 +104,12 @@
   (name :ptr) (date_len :size) (date :ptr) (desc_len :size) (desc :ptr))
 (defkmd-struct drm_gem_close (handle :u32) (pad :u32))
 
+;; a buffer (PRIME's dma-buf) and a fence (a syncobj's sync file) as a file descriptor, which another device's driver
+;; takes. Linux 6.18's own header has a further field after drm_syncobj_handle's pad (point, a timeline's): the kernel
+;; takes the shorter struct as one whose point is 0
+(defkmd-struct drm_prime_handle (handle :u32) (flags :u32) (fd :s32))
+(defkmd-struct drm_syncobj_handle (handle :u32) (flags :u32) (fd :s32) (pad :u32))
+
 ;;; ---- a device node's driver: the unix resolute's primitives -------------------------------------------
 ;;;
 ;;; A GPU host with no library between (src/isa/i915/drm.lisp) reaches the kernel's driver through these and

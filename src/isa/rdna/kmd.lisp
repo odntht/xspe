@@ -59,8 +59,12 @@
             (incf at b))))
       (list (* align (ceiling at align)) align (nreverse out))))
 
+  (defparameter *amdgpu-core-structs* '("drm_version" "drm_gem_close" "drm_prime_handle")
+    "drm.h's structs that core has (src/core/kmd.lisp), of the same layout")
+
   (defun amdgpu-struct (name)
     (or (find name *amdgpu-structs* :key #'first :test #'string-equal)
+        (and (member name *amdgpu-core-structs* :test #'string-equal) (kmd-struct name))
         (error "amdgpu kmd: no struct ~A" name)))
 
   (defun amdgpu-field (struct field)
@@ -80,14 +84,8 @@
                                             :key #'first :test #'string=)))
        ',name)))
 
-;; drm.h
-(defamdgpu-struct drm_version
-  (version_major :int) (version_minor :int) (version_patchlevel :int)
-  (name_len :size) (name :ptr)
-  (date_len :size) (date :ptr)
-  (desc_len :size) (desc :ptr))
-(defamdgpu-struct drm_gem_close (handle :u32) (pad :u32))
-(defamdgpu-struct drm_prime_handle (handle :u32) (flags :u32) (fd :s32))
+;; drm.h, beside *AMDGPU-CORE-STRUCTS*. drm_syncobj_handle is the system header's, with a timeline's point, which
+;; core's pinned header does not have
 (defamdgpu-struct drm_syncobj_create (handle :u32) (flags :u32))
 (defamdgpu-struct drm_syncobj_destroy (handle :u32) (pad :u32))
 (defamdgpu-struct drm_syncobj_handle (handle :u32) (flags :u32) (fd :s32) (pad :u32) (point :u64))
