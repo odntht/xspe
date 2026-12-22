@@ -23,4 +23,7 @@
 #include "lv2sc.h"
 #include "../window/window.h"
 
+/* the kit's machine, which main (lv2.c) runs */
+void CTIL_N(main)(void);
+
 #endif

@@ -6,7 +6,7 @@
 # (tools/ctil/resolute/lv2) and the screen resolute, whose window is XSPE_WINDOW_HOST's.
 # Guest memory is a window of XSPE_HOST_MEM_WINDOW bytes of addresses, of which the console has RAM for a part: the
 # machine says which parts of its memory it uses (XSPE_MACHINE_MEM_PARTS in its machine.cmake, 0xOFFSET+MIB each), and
-# the resolute puts RAM behind those alone (CTIL_LV2_PARTS, their initializer: {offset, MiB}, ...).
+# the resolute puts RAM behind those alone (gen/lv2parts.h: CTIL_LV2_PARTS, {offset, MiB}, ...).
 # lv2_kit_target(<kit.c>): the target ${XSPE_PREFIX}.
 if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
     message(FATAL_ERROR "XSPE_PLATFORM=lv2 needs clang (its powerpc64 output), not ${CMAKE_C_COMPILER_ID}")
@@ -23,10 +23,6 @@ endif()
 if(NOT XSPE_MACHINE_MEM_PARTS)
     message(FATAL_ERROR "XSPE_PLATFORM=lv2: src/sys/${XSPE_MACHINE_PATH}/machine.cmake does not say which parts of "
         "guest memory the machine uses (XSPE_MACHINE_MEM_PARTS)")
-endif()
-if(NOT EXISTS ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/lv2/lv2.c)
-    message(FATAL_ERROR "XSPE_PLATFORM=lv2: the resolute's host functions are not written yet "
-        "(tools/ctil/resolute/lv2/lv2.c; docs/ps3-host.md, \"Phase 1\"): no kit links")
 endif()
 set(xspe_lv2_parts)
 set(xspe_lv2_mib 0)
@@ -46,6 +42,9 @@ foreach(p ${XSPE_MACHINE_MEM_PARTS})
     math(EXPR xspe_lv2_mib "${xspe_lv2_mib} + ${xspe_lv2_n}")
 endforeach()
 list(JOIN xspe_lv2_parts "," xspe_lv2_parts)
+# in a header of the build, not a -D: a compiler launcher's shell takes its braces for brace expansion
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gen/lv2parts.h CONTENT
+    "/* XSPE_MACHINE_MEM_PARTS=${XSPE_MACHINE_MEM_PARTS} (cmake/lv2plat.cmake): each part's offset and MiB */\n#define CTIL_LV2_PARTS ${xspe_lv2_parts}\n")
 message(STATUS "LV2: ${xspe_lv2_mib} MiB of guest memory in a window of ${XSPE_HOST_MEM_WINDOW} bytes")
 
 include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
@@ -63,7 +62,9 @@ function(lv2_kit_target kit_c)
         DEPENDS ctil ${nums_in} ${nums_kernel} ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
         COMMENT "tools/lv2: LV2's syscall numbers and NIDs"
         VERBATIM)
-    set(srcs ${rt}/lv2/start.c ${rt}/lv2/lv2.c ${rt}/screen/screen.c)
+    # (not screen/screen.c, whose pictures and files are a hosted C library's: host_scr_* on LV2 is the next piece)
+    set(srcs ${rt}/lv2/start.c ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c)
+    set_source_files_properties(${rt}/lv2/lv2rt.c PROPERTIES COMPILE_OPTIONS -fno-builtin)
     set(defs)
     # the audio, input and window hosts' files (cmake/switch.cmake refuses one that is not written)
     if(XSPE_AUDIO_HOST_IS STREQUAL "lv2_audio")
@@ -108,7 +109,7 @@ function(lv2_kit_target kit_c)
     string(TOUPPER ${XSPE_FILE_HOST_IS} file_u)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" CTIL_ONE_THREAD CTIL_WINDOW_NO_VULKAN
-        CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u "CTIL_LV2_PARTS=${xspe_lv2_parts}"
+        CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u
         CTIL_AUDIO_HOST="${XSPE_AUDIO_HOST_IS}" CTIL_AUDIO_${audio_u} CTIL_INPUT_${input_u} CTIL_FILE_${file_u} ${defs})
     if(XSPE_AUDIO_FREE)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_AUDIO_PACE_FREE)
@@ -123,7 +124,9 @@ function(lv2_kit_target kit_c)
     # clang passes the link on: ld.lld's own flags behind -Wl
     xspe_lv2_ldflags(ld ${rt}/lv2/lv2.ld)
     list(JOIN ld "," ld)
-    target_link_options(${XSPE_PREFIX} PRIVATE --target=powerpc64-unknown-none-elf -mabi=elfv2 -nostdlib
+    # (for a target with no system clang has the building system's gcc link, so the link is Linux's, of which nothing
+    # else is taken)
+    target_link_options(${XSPE_PREFIX} PRIVATE --target=powerpc64-unknown-linux-gnu -mabi=elfv2 -nostdlib -static
         --ld-path=${XSPE_LLD} "-Wl,${ld}")
     set_property(TARGET ${XSPE_PREFIX} APPEND PROPERTY LINK_DEPENDS ${rt}/lv2/lv2.ld)
 endfunction()

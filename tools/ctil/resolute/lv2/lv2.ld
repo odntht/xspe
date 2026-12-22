@@ -21,7 +21,8 @@ PHDRS
 SECTIONS
 {
 	. = 0x10000 + SIZEOF_HEADERS;
-	.text : { *(.text .text.*) } :text
+	/* .stext: the hot loops, side by side (ctilrt.h, CTIL_HOT_SECTION) */
+	.text : { *(.stext .stext.*) *(.text .text.*) } :text
 	.rodata.sceFNID : { KEEP(*(.rodata.sceFNID .rodata.sceFNID.*)) } :text
 	.lib.ent : { __libentstart = .; KEEP(*(.lib.ent .lib.ent.*)) __libentend = .; } :text
 	.lib.stub : ALIGN(4) { __libstubstart = .; KEEP(*(.lib.stub .lib.stub.*)) __libstubend = .; } :text
@@ -32,6 +33,12 @@ SECTIONS
 	. = 0x10000000;
 	.data.sceFStub : { KEEP(*(.data.sceFStub .data.sceFStub.*)) } :data
 	.data.lv2opd : { KEEP(*(.data.lv2opd)) } :data
+	/* what runs before the kit's main (lv2.c): the generated C's arrays that a constructor fills */
+	.init_array : {
+		__init_array_start = .;
+		KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*) .init_array))
+		__init_array_end = .;
+	} :data
 	.data.rel.ro : { *(.data.rel.ro .data.rel.ro.*) } :data
 	.got : { *(.got .toc) } :data
 	.branch_lt : { *(.branch_lt) } :data
