@@ -1,0 +1,8 @@
+ok    a grid of 32 triangles over 25 vertices: the picture of vertices named once, not empty, the program's runs of 96: (T T 25)
+ok    the same, the vertices 5 further on: the picture of vertices named once, not empty, the program's runs of 84: (T T 20)
+ok    a strip that names two vertices again: the picture of vertices named once, not empty, the program's runs of 6: (T T 4)
+ok    vertex numbers 65536 apart, 4 and 20 named again after them: the picture of vertices named once, not empty, the program's runs of 9: (T T 6)
+ok    a list with a restart inside a triangle: the picture of the whole ones, the runs: (T 5)
+ok    the vertices written again before the next draw: another picture, the runs: (NIL 25)
+0 wrong
+[exit 0]

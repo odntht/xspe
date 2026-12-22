@@ -218,13 +218,13 @@
   *swl-vp-act-mask*)
 
 (defun present-sw-vertex-lanes (gfx w i n)
-  "draw positions I .. I + N - 1 through the draw's vertex code on worker W's eight lanes: only the
+  "the draw's vertices I .. I + N - 1 through the draw's vertex code on worker W's eight lanes: only the
    active VP input attributes are fetched (hoisted per draw) and scattered into worker W's lane frame"
   (declare (type gfx gfx) (type u32 w i n))
   (let ((f (swl-frame (aref *swl-lanes* w))) (sh (sw-shade w)) (m (- (ash 1 n) 1)) (na *swl-vp-act-n*))
     (declare (type (simple-array u32 (8192)) f) (type u32 m na))
     (dotimes (l n)
-      (present-grv-vp-inputs-fast gfx sh (aref *sw-index* (+ i l)))
+      (present-grv-vp-inputs-fast gfx sh (aref *sw-vp-vuniq* (+ i l)))
       (dotimes (s na)
         (let ((ab (* 4 (aref *swl-vp-act-attr* s))))
           (declare (type u32 ab))
