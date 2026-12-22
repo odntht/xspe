@@ -1,0 +1,3 @@
+rsx-fp: 164 tiles, 30 of them of a bool, 128 right in every component; 6128 runs, each as the interpreter's
+rsx-vp: 114 tiles, 30 of them of a bool, 98 right in every component; 4128 runs, each as the interpreter's
+[exit 0]

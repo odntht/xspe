@@ -217,15 +217,11 @@
     (declare (ignore kind))
     (or (getf (nthcdr 5 (assoc op *rdna-grv-tile-specs* :test #'string=)) :cost) 1))
 
-  (defun rdna-grv-leaf-p (expr kind leaves)
-    (or (and (eq kind :u32) (or (member expr leaves) (integerp expr)))
-        (and (eq kind :bool) (or (member expr leaves) (eql expr 0) (eql expr 1)))))
-
   (defun rdna-grv-operand-value (kind x)
     (if (eq kind :u32) `(wrap 32 ,x) x))
 
   (define-isel-host :rdna-grv
-    :tiles rdna-grv-tiles :leaf-p rdna-grv-leaf-p :cost rdna-grv-tile-cost
+    :tiles rdna-grv-tiles :leaf-p lane-leaf-p :cost rdna-grv-tile-cost
     :operand rdna-grv-operand-value :partial t :expand t :floats t
     :own ("popcnt" "clz" "fdiv" "fmin2" "fmax2" "fsin" "fcos" "ffract" "fpow" "fne"
           "f2h" "h2f" "fquant16" "fpack-unorm8" "funpack-unorm8")))
