@@ -43,6 +43,11 @@ if(XSPE_MACHINE STREQUAL "nds")
         ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/savechip.lisp)
     xspe_eval_test(nds_save_chip ${nds_save_chip} ${nds_t}/runboot.lisp)
     xspe_lower_test(nds_save_chip ${nds_save_chip})
+    # sleep: HALTCNT's mode 3 stops the board, the ARM7's interrupts wake it (sleep.lisp)
+    set(nds_sleep ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
+        ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/sleep.lisp)
+    xspe_eval_test(nds_sleep ${nds_sleep} ${nds_t}/runboot.lisp)
+    xspe_lower_test(nds_sleep ${nds_sleep})
     # lle: a card's start from its reset (cardstart.lisp), on a table and a card of our own
     if(NOT XSPE_SERVICES)
         set(nds_card_start ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D}

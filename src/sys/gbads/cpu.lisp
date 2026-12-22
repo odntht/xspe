@@ -239,7 +239,8 @@
   (run-until-frame-end (*board-stop* *frame-done* *insns* *insn-limit* *frames* 0)
     (progn
       (others-due)
-      (cond ((>= *cycles* *next-event*) (run-events))
+      (cond ((= *board-asleep* 1) (board-sleep))
+            ((>= *cycles* *next-event*) (run-events))
             ((= *halted* 1)
              (if (/= (logand *ie* *if* +irq-mask+) 0)
                  (setq *halted* 0)

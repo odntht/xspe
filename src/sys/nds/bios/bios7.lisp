@@ -136,7 +136,7 @@
   (setf (gr 0) (if (< index 724) (aref *bios7-volume-table* index) (bios7-past-table #x1C index 724))) 0)
 
 (defnds7-swi #x1F "BIOS7::CustomHalt" :ret :void :args ((r0 :u32) (r1 :u32) (haltcnt :u32))
-  (when (= (ldb (byte 2 6) haltcnt) 2) (setq *arm7-halted* 1)) 0)
+  (haltcnt-write (ldb (byte 2 6) haltcnt)) 0)
 
 (define-swi-dispatch bios7-swi
   :abi :aapcs32

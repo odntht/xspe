@@ -1,5 +1,6 @@
 ;;;; io7.lisp - the ARM7's registers at 04000000h, for an ARM7 that runs its program.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2016-2026 melonDS team
 ;;;;
 ;;;; The ARM7's own registers where it has them, the board's shared devices
 ;;;; where they are one (GBATEK "DS I/O Map" *(unverified)*, [MELONDS]
@@ -23,7 +24,8 @@
 ;;;;                   running CPU's *IME*, *IE*, *IF*)
 ;;;;   240h VRAMSTAT  which of the VRAM banks C and D it has (vram.lisp)
 ;;;;   241h WRAMSTAT   WRAMCNT, as the ARM9 set it
-;;;;   300h POSTFLG, 301h HALTCNT (2 halts it), 304h POWCNT2, 308h BIOSPROT
+;;;;   300h POSTFLG, 301h HALTCNT (2 halts it, 3 is sleep), 304h POWCNT2,
+;;;;                   308h BIOSPROT
 ;;;;   400h-51Fh       the sound (spu.lisp)
 ;;;;   04FFFA1Ch       no$gba's debug port, the ARM7's own line (io.lisp)
 ;;;;
@@ -31,7 +33,14 @@
 ;;;; (a word's access reaches them). Every other register reads 0 and keeps
 ;;;; nothing: counted, its offset said
 ;;;; the first time (*IO7-UNKNOWN*), and each one at --log 2. So do the
-;;;; Wi-Fi's (04800000h on) and HALTCNT's GBA mode and sleep.
+;;;; Wi-Fi's (04800000h on) and HALTCNT's GBA mode.
+;;;;
+;;;; Sleep stops the whole board (arm7cpu.lisp). What wakes it is an interrupt
+;;;; raised that the ARM7's IE has. Asleep, two are raised: the keypad's, by
+;;;; the ARM7's KEYCNT (KEYPAD7-IRQ-CHECK), and the RTC's. [MELONDS] also
+;;;; raises one when the lid opens (the ARM7's interrupt 22): xspe has no
+;;;; input for the lid, which stays open (EXTKEYIN bit 7 is 0), so that one
+;;;; is never raised.
 
 (in-package :sys.nds)
 
@@ -69,14 +78,16 @@
   nil)
 
 (defun haltcnt-write (mode)
-  "HALTCNT's bits 6-7: 2 halts the ARM7 until IE AND IF; 1 (the GBA mode) and 3 (sleep) are not described"
+  "HALTCNT's bits 6-7: 2 halts the ARM7 until IE AND IF; 3 is sleep (arm7cpu.lisp); 1 (the GBA mode) is not
+   described"
   (declare (type u32 mode))
   (cond ((= mode 2) (setq *arm7-halted* 1))
+        ((= mode 3) (setq *board-asleep* 1 *arm7-cycles* *cycles*))
         ((/= mode 0)
          (setq *io7-unknown* (+ *io7-unknown* 1))
          (when (once 14)
            (say 0 "nds: the ARM7 writes HALTCNT's mode " (udec mode)
-                " (1 the GBA mode, 3 sleep), not described: it runs on"))))
+                " (the GBA mode), not described: it runs on"))))
   nil)
 
 (defun read7-16 (off)
@@ -108,6 +119,18 @@
         ((= off #x304) *powcnt2*)
         ((= off #x308) *biosprot*)
         (t (io7-unknown 0 (+ #x04000000 off)) 0)))
+
+(defun keypad7-irq-check (before)
+  "the ARM7's keypad interrupt, as [MELONDS]'s CheckKeyIRQ: raised as KEYCNT's condition comes to hold, KEYINPUT
+   BEFORE and now"
+  (declare (type u16 before))
+  (when (logbitp 14 *keycnt7*)
+    (let* ((want (logand *keycnt7* #x3FF)) (was (logand before want)) (is (logand *keyinput* want)))
+      (when (if (logbitp 15 *keycnt7*)
+                (and (/= was 0) (= is 0))                ; all of them held (a 0 bit)
+                (and (= was want) (/= is want)))         ; any of them
+        (board-irq-raise-cpu 1 +irq-keypad+))))
+  nil)
 
 ;; OLD with the bits MASK of V written (V and MASK the caller's)
 (defmacro merged (old) `(logior (logand ,old (lognot mask)) (logand v mask)))

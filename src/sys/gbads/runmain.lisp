@@ -22,7 +22,7 @@
 (defun machine-loaded () (apply-options) (rec-reset-if-any) nil)
 (defun machine-frames () *frames*)
 (defun machine-insns () *insns*)
-(defun machine-clock () (floor (* *cycles* 1000000) +board-hz+))
+(defun machine-clock () (floor (* (+ *cycles* *board-slept*) 1000000) +board-hz+))
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
 
 (defun machine-boot ()
@@ -57,7 +57,7 @@
   (board-say-summary)
   (rec-say-summary)
   (cpu-block-say)
-  (say 0 "run: virtual " (udec (floor (* *cycles* 1000) +board-hz+)) " ms, real " (udec (floor real-us 1000)) " ms")
+  (say 0 "run: virtual " (udec (floor (* (+ *cycles* *board-slept*) 1000) +board-hz+)) " ms, real " (udec (floor real-us 1000)) " ms")
   (when (= *opt-state-hash* 1)
     (say 0 "run: state hash " (hex (board-state-hash) 16))))
 

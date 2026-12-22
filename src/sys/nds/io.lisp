@@ -76,14 +76,15 @@
 
 (defun board-keys-update ()
   "the keys from the abstract HID state (slot 0) and the pen from HOST-POINTER, once a frame"
-  (let* ((s (host-hid-sample 0)) (p (host-pointer 0)) (k (hid-pad-buttons nds-pad s 0))
+  (let* ((before *keyinput*) (s (host-hid-sample 0)) (p (host-pointer 0)) (k (hid-pad-buttons nds-pad s 0))
          (py (ldb (byte 16 0) p)) (px (ldb (byte 16 16) p)))
-    (declare (type u64 s p) (type u32 k py px))
+    (declare (type u16 before) (type u64 s p) (type u32 k py px))
     (setq *keyinput* (logand k #x3FF))
     (if (and (logbitp 32 p) (>= py #x8000))
         (setq *touching* 1 *touch-x* (min 255 (ash (* px 256) -16)) *touch-y* (min 191 (ash (* (- py #x8000) 384) -16)))
         (setq *touching* 0))
-    (setq *extkeyin* (logior (ash (logand k #xC00) -10) #x3C (if (= *touching* 1) 0 #x40))))
+    (setq *extkeyin* (logior (ash (logand k #xC00) -10) #x3C (if (= *touching* 1) 0 #x40)))
+    (keypad7-irq-check before))
   (keypad-irq-check)
   nil)
 

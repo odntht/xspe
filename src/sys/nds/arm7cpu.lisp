@@ -1,5 +1,6 @@
 ;;;; arm7cpu.lisp - the ARM7 run from its own program: its state, its clock beside the ARM9's, its steps.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;; Copyright 2016-2026 melonDS team
 ;;;;
 ;;;; A card whose ARM9 program carries no SDK's module parameters (homebrew,
 ;;;; with calico's or libnds' ARM7 program) has its ARM7 program run, as the
@@ -17,6 +18,15 @@
 ;;;; Halted (HALTCNT, the BIOS's waits), it waits for IE AND IF, whatever IME
 ;;;; says. Its vectors are at 0, in the BIOS7, which is no code here: a pc
 ;;;; below 4000h is the HLE BIOS7's (bios/bios7.lisp, BIOS7-CALL).
+;;;;
+;;;; Sleep (HALTCNT's mode 3; [MELONDS] src/NDS.cpp's EnterSleepMode, SetIRQ
+;;;; and RunFrame): the whole board stops, not the ARM7 alone. *CYCLES* stays,
+;;;; so neither CPU runs, no timer counts, no line of the display passes and
+;;;; no sample is mixed; frames still pass, a frame's time each, the screens
+;;;; keeping what they held, and the RTC goes on. An interrupt raised for the
+;;;; ARM7 whose bit its IE has wakes it, whatever IME says; one that was in IF
+;;;; before the sleep does not. The frame then goes on where it stopped, the
+;;;; ARM7 after its write.
 
 (in-package :sys.nds)
 
@@ -66,13 +76,24 @@
     (let ((c *arm7*))
       (board-cpu-switch 1)
       (setq *arm7-bus* 1)
-      (loop while (and (< *arm7-cycles* *cycles*) (= *board-stop* 0))
+      (loop while (and (< *arm7-cycles* *cycles*) (= *board-stop* 0) (= *board-asleep* 0))
             do (cond ((= *arm7-halted* 1)
                       (if (/= (logand *ie* *if*) 0) (setq *arm7-halted* 0) (setq *arm7-cycles* *cycles*)))
                      ((irq-taken-p c) nil)
                      (t (arm7-step) (setq *arm7-cycles* (+ *arm7-cycles* 1)))))
       (setq *arm7-bus* 0)
       (board-cpu-switch 0)))
+  nil)
+
+(defun board-sleep ()
+  "a frame's time asleep: the RTC's, and the frame counted unless it woke the board, which then ends the frame it
+   slept in"
+  (rtc-sleep +frame-cycles+)
+  (when (= *board-asleep* 1)
+    ;; no vertical blank comes: a save written just before
+    (saves-flush)
+    (nds-gpu-show)
+    (setq *frames* (+ *frames* 1) *frame-done* 1))
   nil)
 
 (defun arm7-boot (entry)

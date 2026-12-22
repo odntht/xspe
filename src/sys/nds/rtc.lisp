@@ -56,7 +56,7 @@
 (defun clock-host-seconds ()
   "the seconds since 1970-01-01 00:00:00 UTC: the host's, or with --deterministic 2026-01-01 and the guest's time"
   (if (= *board-deterministic* 1)
-      (+ 1767225600 (floor *cycles* +bus-hz+))
+      (+ 1767225600 (floor (+ *cycles* *board-slept*) +bus-hz+))
       (floor (host-time-usec 1) 1000000)))
 
 (defun clock-seconds ()
@@ -126,13 +126,13 @@
 
 (defun rtc-ticks ()
   "the 32nds of a second since the boot"
-  (floor (* *cycles* 32) +bus-hz+))
+  (floor (* (+ *cycles* *board-slept*) 32) +bus-hz+))
 
 (defun rtc-schedule ()
   "the next look, at the next 32nd of a second, while status 2 asks for an interrupt"
   (board-schedule +ev-rtc+ (if (= (logand *rtc-status2* #x4F) 0)
                                +ev-never+
-                               (floor (+ (* (+ (rtc-ticks) 1) +bus-hz+) 31) 32)))
+                               (- (floor (+ (* (+ (rtc-ticks) 1) +bus-hz+) 31) 32) *board-slept*)))
   nil)
 
 (defun rtc-frequency ()
@@ -169,6 +169,15 @@
     (when (/= minute *rtc-minute*) (setq *rtc-minute* minute) (rtc-minute-begins)))
   (when (= (logand *rtc-status2* #x0B) 1) (rtc-frequency))
   (rtc-schedule)
+  nil)
+
+(defun rtc-sleep (cycles)
+  "CYCLES, less than a 32nd of a second, pass with the board asleep: the RTC alone goes on"
+  (declare (type u64 cycles))
+  (let ((before (rtc-ticks)))
+    (declare (type u64 before))
+    (setq *board-slept* (+ *board-slept* cycles))
+    (when (and (/= (logand *rtc-status2* #x4F) 0) (/= (rtc-ticks) before)) (rtc-event)))
   nil)
 
 (defun rtc-status2-write (v)

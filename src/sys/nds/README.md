@@ -72,8 +72,10 @@ The maintainer chose:
 - In `lle`: the firmware file is never written, and what the firmware writes of its flash below 3FA00h lasts for the
   run only; a page write's wrap at 256 bytes and its time. Both CPUs share one ROMCTRL, AUXSPICNT and card command,
   where the console has each its own; a card's block is there at once.
-- HALTCNT's GBA mode and sleep, and the Wi-Fi's registers: counted with the ARM7's other registers not described, each
-  said once. The console's own code reaches them in `lle`.
+- HALTCNT's GBA mode and the Wi-Fi's registers: counted with the ARM7's other registers not described, each said once.
+  The console's own code reaches them in `lle`.
+- The lid: there is no input for it, so it stays open and its opening never wakes a sleeping console. Sleep
+  (HALTCNT's mode 3) wakes on the ARM7's keypad and RTC interrupts.
 - The save chip's status bits kept over runs (BP0, BP1, SRWD) and its /W pin, a write's time, and the 8 MiB chips and
   more (NAND).
 - The ARM7's DMA at a wireless interrupt or from the GBA slot (such a channel is said once and copies nothing), the RTC's 32 kHz output, the wireless.

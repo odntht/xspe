@@ -2927,7 +2927,9 @@ they belong to.
   its notice kept) and its ARM7 register map (`ARM7IORead`,
   `ARM7IOWrite`: `io7.lisp` and `bus7.lisp` take the facts); `src/DMA.cpp`
   (the ARM7's channels: their counts, start modes and repeat: `dma7.lisp`
-  takes the facts); `src/NDSCart/CartCommon.cpp` and `src/NDSCart.cpp` (a
+  takes the facts); its sleep mode (`src/NDS.cpp`'s `EnterSleepMode`, the
+  wake in `SetIRQ`, the sleeping frames of `RunFrame` and `CheckKeyIRQ`:
+  `arm7cpu.lisp` and `io7.lisp` port them); `src/NDSCart/CartCommon.cpp` and `src/NDSCart.cpp` (a
   card's commands from its reset, the secure area encrypted again:
   `card.lisp` and `key1.lisp`); `src/SPI.cpp`
   (the SPI bus, the power chip, the firmware's flash, the touch screen:

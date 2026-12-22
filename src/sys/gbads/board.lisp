@@ -47,6 +47,14 @@
 
 (defmacro gr (n) "register N of the running CPU" `(aref (arm-r (running-arm)) ,n))
 
+;;; ---- sleep ----------------------------------------------------------------------------------------------
+;;; The DS's (src/sys/nds/arm7cpu.lisp): the board's clock *CYCLES* stops, and with it its events, timers and CPUs;
+;;; the run loop gives each step to BOARD-SLEEP, until an interrupt the second CPU's IE has is raised
+
+(declaim (type u8 *board-asleep*) (type u64 *board-slept*))
+(defparameter *board-asleep* 0)          ; 1 while the board sleeps
+(defparameter *board-slept* 0)           ; the bus cycles slept: the guest's time is *CYCLES* and these
+
 ;;; ---- the clock and the events ----------------------------------------------------------------------------
 
 (defconstant +ev-never+ #xFFFFFFFFFFFFFFFF)
@@ -163,6 +171,10 @@
   (if (= c *running-cpu*)
       (setq *if* (logior *if* (ash 1 bit)))
       (setf (aref *irq-bank* (+ (* 3 c) 2)) (logior (aref *irq-bank* (+ (* 3 c) 2)) (ash 1 bit))))
+  ;; a sleeping board wakes: the second CPU's IE has it, whatever its IME and whether IF had it already
+  (when (and (= *board-asleep* 1) (= c 1)
+             (logbitp bit (if (= c *running-cpu*) *ie* (aref *irq-bank* (+ (* 3 c) 1)))))
+    (setq *board-asleep* 0))
   nil)
 
 (defun board-irq-raise (bit)
@@ -195,7 +207,7 @@
 ;;; ---- the hooks ----------------------------------------------------------------------------------------------
 
 (declaim (notinline io-read io-write cpu-read cpu-write peek board-event bios-call bios-reset bios-say-summary
-                    timer-fifo board-run-others cpu-block-say fetch-cycles fetch-take fetch-costs
+                    timer-fifo board-run-others board-sleep cpu-block-say fetch-cycles fetch-take fetch-costs
                     fetch-costs-gone fetch-follows-p fetch-took code-block-p code-line code-line-address))
 (defun io-read (width a) "a register at 04000000h read (io.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
 (defun io-write (width a v) "a register written" (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
@@ -218,6 +230,9 @@
   nil)
 (defun board-run-others ()
   "a board of more than one CPU: the others run up to the first's time, *CYCLES* (cpu.lisp)"
+  nil)
+(defun board-sleep ()
+  "a step of a sleeping board: time passed, *CYCLES* not (*BOARD-ASLEEP*)"
   nil)
 (defun bios-reset () nil)
 (defun bios-say-summary () nil)
