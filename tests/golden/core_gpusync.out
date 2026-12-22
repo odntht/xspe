@@ -1,0 +1,39 @@
+write, read: races (0 1)
+write, barrier, read: races (0 0), event 1 needed
+write, barrier, barrier, read: races (0 0), event 2 not needed
+write, barrier, no read: races (0), event 1 not needed
+write, barrier for another place, read: races (0 1)
+read, barrier, read: races (0 0), event 1 not needed
+two draws the rasterizer orders: races (0 0)
+a draw that blends, twice: races (0 0 0 0)
+a read, one that blends, a draw: races (0 0 4)
+draw, draw, barrier that flushes no target, sample: races (0 0 1)
+read, order to the first write, write, write elsewhere the API orders after it: races (0 0 2)
+write, write elsewhere that sees it, barrier that flushes the second, sample: races (0 0 1)
+two dispatches: races (0 2)
+read, write: races (0 4)
+read, order, write: races (0 0), event 1 needed
+write, order, read: races (0 1)
+read, order, draw, target's reads to copy, copy: races (0 0 2)
+write, barrier, forgotten, read: races (0 1)
+copy, to vertex, vertex to compute, read: races (0 0), event 2 needed
+write, compute queue reads: races (0 1)
+write, signal, compute queue reads: races (0 1)
+write, wait, signal, compute queue reads: races (0 1)
+write, signal, wait, compute queue reads: races (0 0), event 2 needed
+write, signal, reset, wait, compute queue reads: races (0 1)
+signal, write, wait, compute queue reads: races (0 1)
+write, event set, waited for, read: races (0 0), event 2 needed
+event set, write, waited for, read: races (0 1)
+write, event set, reset, waited for, read: races (0 1)
+read, event set, waited for, write: races (0 0), event 2 needed
+read, event set, reset, waited for, write: races (0 4)
+draw, layout change, read: races (0 0 0)
+  layout 5
+draw, layout change that names no write, read: races (0 2 1)
+read, layout change after it, compute read: races (0 0 1)
+draw, layout change that shows nothing, signal, display waits and reads: races (0 0 0), event 2 needed
+queue 3, carrier 28: 20000000000000000000000 FFFFFF000000000000000000 80000000000000000000000000000000; queue 4, carrier 29: 0 0 0; T NIL T NIL NIL
+write, signal of carrier 29, its wait, compute queue reads: races (0 1)
+random: 18974 safe and 8338 races in both, 759 races only the state sees, 0 the state calls safe that are not
+[exit 0]

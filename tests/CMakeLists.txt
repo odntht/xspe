@@ -646,6 +646,11 @@ xspe_eval_test(core_concplan ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cputopo
 xspe_eval_test(core_streamplan ${XSPE_CORE} ${xspe_tests}/core/streamplan.lisp)
 # zero-allocation Data-Oriented GFX command-stream execution bridge over streamplan.lisp (src/core/gfx/streamexec.lisp)
 xspe_eval_test(core_streamexec ${XSPE_CORE} ${xspe_tests}/core/streamexec.lisp)
+# what a GPU's accesses need of each other (src/core/gfx/gpusync.lisp), by hand and against the whole history; then the
+# barriers passplan gives a plan, read by it
+set(xspe_gpusync ${PROJECT_SOURCE_DIR}/src/core/gfx/gpusync.lisp)
+xspe_eval_test(core_gpusync ${XSPE_CORE} ${xspe_gpusync} ${xspe_tests}/core/gpusync.lisp)
+xspe_eval_test(core_gpusync_plan ${XSPE_CORE} ${xspe_gpusync} ${xspe_tests}/core/gpusync_plan.lisp)
 # declarative raw GPU state-shadow, context-roll elimination, draw-batch grouping & fast-clear metadata
 # state machine across all six backend profiles (:rdna, :adreno, :i915, :d3dkmt-nvidia, :mali, :rsx)
 xspe_eval_test(core_gpustate ${XSPE_CORE} ${xspe_tests}/core/gpustate.lisp)

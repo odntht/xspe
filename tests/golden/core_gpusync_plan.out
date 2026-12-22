@@ -1,0 +1,12 @@
+upload, draw, sample it: 2 barriers (:TEXTURE :COPY) (:COLOR :TEXTURE)
+  races 0; without each: 1 1; ordering its domains alone: 0
+read by two, then written: 1 barriers (:TEXTURE :VERTEX :COPY)
+  races 0; without each: 1; ordering its domains alone: 0
+one write, two readers at different times: 2 barriers (:VERTEX :COPY) (:COLOR :TEXTURE :SHADER)
+  races 0; without each: 1 2; ordering its domains alone: 1
+barrier 3 can go: ((:DISPATCH (0 :READ :SHADER) (1 :WRITE :SHADER)) (:DISPATCH (2 :READ :SHADER) (1 :WRITE :SHADER)) (:DRAW (2 :READ-WRITE :COLOR) (1 :READ :VERTEX)) (:DISPATCH (2 :READ :SHADER) (3 :WRITE :SHADER)) (:DRAW (4 :READ-WRITE :COLOR) (0 :READ :TEXTURE)) (:DRAW (1 :READ-WRITE :COLOR) (0 :READ :VERTEX)) (:DRAW (2 :READ-WRITE :COLOR) (0 :READ :VERTEX)) (:COPY (4 :READ :COPY) (0 :WRITE :COPY)))
+  ((1) (:BARRIER :SHADER) (2) (:BARRIER :COLOR :SHADER :VERTEX) (3) (:BARRIER :COLOR :SHADER) (4) (5) (:BARRIER :COLOR :VERTEX) (6) (:BARRIER :COLOR :SHADER) (7) (:BARRIER :TEXTURE :VERTEX :COPY) (8))
+random: 400 plans, 1671 barriers; 0 plans race
+        75 barriers can go, 75 of them for a write after a read alone
+        182 plans race where a barrier orders its domains alone
+[exit 0]

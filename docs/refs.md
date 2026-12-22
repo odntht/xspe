@@ -556,7 +556,9 @@ they belong to.
   Operations" (Scale Factor Operation, Level-of-Detail Operation, Wrapping
   Operation, Texel Filtering) and
   "Fundamentals" (Conversion from Floating-Point to Normalized Fixed-Point:
-  the tolerance of 1 in tests/present/swgpu.cmake).
+  the tolerance of 1 in tests/present/swgpu.cmake);
+  "Synchronization and Cache Control" (what an access needs of the ones before it: src/core/gfx/gpusync.lisp,
+  tests/core/gpusync.lisp).
 - **[KHDF13]** The Khronos Group. *Khronos Data Format Specification*, version
   1.3.1, 2020 (https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html):
   "Shared Exponent" (`E5B9G9R9`), "S3TC Compressed Texture Image Formats"
