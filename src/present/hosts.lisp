@@ -331,13 +331,13 @@
   (present-ref-trace "put-guest-strided" offset ea count stride bytes step swap)
   nil)
 
-;; blit WIDTH x HEIGHT texels of level 0, layer 0 of colour image SRC onto DST's,
-;; nearest: the device's own reading of SRC's format (a compressed one decoded)
-;; written in DST's; SRC moved to transfer source, DST to transfer destination
-;; first (both formats must blit: HOST-VKP-FORMAT-FEATURES bits 6 and 7) -> 1,
-;; 0 when it was not recorded
-(defhost host-vkp-image-blit ((src u32) (dst u32) (width u32) (height u32)) u32
-  (present-ref-trace "image-blit" src dst width height)
+;; blit WIDTH x HEIGHT texels of level 0, layer 0 of colour image SRC onto LEVEL,
+;; LAYER of DST, nearest: the device's own reading of SRC's format (a compressed
+;; one decoded) written in DST's; SRC moved to transfer source, DST to transfer
+;; destination first (both formats must blit: HOST-VKP-FORMAT-FEATURES bits 6 and
+;; 7; images of one format are copied) -> 1, 0 when it was not recorded
+(defhost host-vkp-image-blit ((src u32) (dst u32) (level u32) (layer u32) (width u32) (height u32)) u32
+  (present-ref-trace "image-blit" src dst level layer width height)
   1)
 
 ;; copy level 0 of IMAGE (WIDTH x HEIGHT texels of TEXEL-BYTES; a depth

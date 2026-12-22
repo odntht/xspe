@@ -147,6 +147,12 @@ device (default: the first discrete GPU).
   frame; when it differs, the texture is uploaded again. A frame so reads the textures it uses once, however many
   draws use them. A texture that is written and used again inside one frame is seen in the next one: the RSX's
   `INVALIDATE_L2` does nothing here. Tests: `present_texatlas`, `present_texatlasgpu`.
+* **A cube map whose faces were drawn.** Each face, and each of its levels, is a target of its own, a 2D image, and a
+  cube's shader may only read a cube's view. When all six faces of a level are targets of one format that are newer
+  than the memory, the PS3's presenter copies them into one image with six layers (`present-vkgfx-cube-image`), again
+  when one of them was drawn since. Not covered: when some of the faces are not such targets, the whole cube is read
+  from memory, where the drawn ones are missing; so are a depth cube and a volume's drawn slices. Tests:
+  `present_cubetarget`, `present_cubetargetgpu`.
 * **Pipelines.** The RSX state is copied to a scratch state and adjusted:
   the placeholder shaders, one viewport and scissor, Vulkan's topology,
   one sample, arrays 0 and 3 only (each its own binding), the formats of

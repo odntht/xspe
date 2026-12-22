@@ -233,6 +233,15 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND present_rsx)
             "-DINPUT=${present_lisp_pinned};${present_t}/targetevict.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_targetevictgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/targetevictgpu -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
     set_tests_properties(present_targetevictgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # a cube map whose faces are render targets: made of them, again when one was drawn (cubetarget.lisp)
+    xspe_eval_test(present_cubetarget ${present_lisp_pinned} ${present_t}/cubetarget.lisp ${present_t}/cpufliptrace.lisp)
+    # its pixels; a validation layer's message fails it (cubetarget.lisp)
+    add_test(NAME present_cubetargetgpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_cubetargetgpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${present_lisp_pinned};${present_t}/cubetarget.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_cubetargetgpu.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cubetargetgpu -DACCEPT=${XSPE_ACCEPT} -DVALIDATE=ON -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_cubetargetgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # the pixels of what the CPU wrote into a texture between its uses (texatlas.lisp)
     add_test(NAME present_texatlasgpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_texatlasgpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}

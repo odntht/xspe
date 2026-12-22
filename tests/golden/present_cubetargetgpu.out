@@ -1,0 +1,11 @@
++x: 102030FF, made 1
+-x: 405060FF, made 0
++y: 708090FF, made 0
+-y: A0B0C0FF, made 0
++z: D0E0F0FF, made 0
+-z: 153759FF, made 0
+-y, the second level: 0A0B0CFF, made 0
++z, cleared again in this frame: ABCDEFFF, made 1
++z, nothing new: ABCDEFFF, made 0
+-x of a cube in memory, its +x cleared: 314253FF, made 0
+skipped 0

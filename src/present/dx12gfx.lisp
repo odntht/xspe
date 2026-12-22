@@ -634,8 +634,8 @@
   0)
 
 (defmacro present-replay-prepare-gfx-unit
-    ((p g u ch-var &key depth-fmt-form rtt-channel-form ensure-tex-form))
-  (declare (ignore p g u ch-var depth-fmt-form rtt-channel-form ensure-tex-form))
+    ((p g u ch-var &key depth-fmt-form rtt-channel-form ensure-tex-form face-bytes-form level-offset-fn))
+  (declare (ignore p g u ch-var depth-fmt-form rtt-channel-form ensure-tex-form face-bytes-form level-offset-fn))
   0)
 
 (defun present-replay-texture-faces (g u)

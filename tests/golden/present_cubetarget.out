@@ -1,0 +1,13 @@
+present: depth attachments: VK_FORMAT_D24_UNORM_S8_UINT, the first the device has of the spec's "one of" (VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT)
++x: 00000000, made 1
+-x: 00000000, made 0
++y: 00000000, made 0
+-y: 00000000, made 0
++z: 00000000, made 0
+-z: 00000000, made 0
+-y, the second level: 00000000, made 0
++z, cleared again in this frame: 00000000, made 1
++z, nothing new: 00000000, made 0
+-x of a cube in memory, its +x cleared: 00000000, made 0
+skipped 0
+[exit 0]

@@ -212,7 +212,7 @@
              (host-vkp-texture-copy img 0 0 4 4 1 at)
              (host-vkp-image-use img 1)
              (when (= (etc2p-check-views p img vkf swz want-srgb) 0) (setq ok 0))
-             (if (= (host-vkp-image-blit img out 4 4) 0)
+             (if (= (host-vkp-image-blit img out 0 0 4 4) 0)
                  (setq ok 0)
                  (progn
                    (host-vkp-read-image out 4 4 0 out-bpp)

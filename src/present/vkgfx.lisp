@@ -64,6 +64,9 @@
   (mark-row (make-array 128 :element-type 'u32 :initial-element 0) :type (simple-array u32 (128)))
   (mark-rows (make-array 128 :element-type 'u32 :initial-element 0) :type (simple-array u32 (128)))
   (marks 0 :type u1)                    ; the machine notes its targets
+  ;; slot + 1 of the target that is face F, level L of the cube a unit reads (PRESENT-VKGFX-CUBE-LEVELS), at 6 L + F
+  (cube-slot (make-array 84 :element-type 'u32 :initial-element 0) :type (simple-array u32 (84)))
+  (cube-copies 0 :type u32)             ; the times one was filled from its targets
   (overwritten 0 :type u32))
 
 (declaim (type vkgfx *vkgfx*))
@@ -84,7 +87,7 @@
   (dotimes (i 8) (setf (aref (vgx-no-format-codes c) i) 0))
   (dotimes (i 32) (setf (aref (vgx-kept-used c) i) 0))
   (dotimes (i 128) (setf (aref (vgx-mark-address c) i) 0))
-  (setf (vgx-marks c) 0 (vgx-overwritten c) 0)
+  (setf (vgx-marks c) 0 (vgx-overwritten c) 0 (vgx-cube-copies c) 0)
   nil)
 
 (defun present-gpu-open (p)
@@ -1655,18 +1658,114 @@
                (present-vkgfx-texture-no-format ,cv ,code ,usv)
                (return-from vkgfx-gtex 0))))))))
 
+;;; ---- a cube whose faces were drawn ----
+;;; Each face of a console's cube, and each of its levels, is a target of its own: a 2D image. The view a cube's
+;;; shader reads must be a cube's (VUID-vkCmdDraw-viewType-07752: with a 2D view it reads past the image's end), so
+;;; the faces are copied into one image with six layers, on the GPU, again when one of them was drawn since.
+
+(defun present-vkgfx-cube-target (ctx p address width height bytes format)
+  "slot + 1 of the colour target at ADDRESS that is WIDTH x HEIGHT, has texels of BYTES bytes and is newer than the
+   memory there, 0 for none; with a FORMAT, only a target of that format"
+  (declare (type vkgfx ctx) (type present p) (type u64 address) (type u32 width height bytes format))
+  (let* ((slot (present-vkgfx-target-at-for p address 0 width height bytes)) (i (- (max slot 1) 1))
+         (code (aref (pr-target-format p) i)))
+    (declare (type u32 slot i code))
+    (if (or (= slot 0) (/= (aref (pr-target-width p) i) width) (/= (aref (pr-target-height p) i) height)
+            (and (/= format 0) (/= code format)) (vk-depth-format-p (present-surface-vk-format code))
+            (= (present-vkgfx-target-current-p ctx address) 0))
+        0
+        slot)))
+
+(defmacro present-vkgfx-cube-levels ((ctx p g u) face-bytes-form level-offset-fn)
+  "how many levels of unit U's cube, from level 0 on, have a target of one format for each of the six faces; CTX's
+   CUBE-SLOT gets them. FACE-BYTES-FORM: the guest bytes from one face to the next"
+  (let ((cv (gensym "CTX")) (pv (gensym "P")) (gv (gensym "G")) (uv (gensym "U")) (fb (gensym "FB")) (code (gensym "CODE"))
+        (w (gensym "W")) (h (gensym "H")) (bytes (gensym "BYTES")) (fmt (gensym "FMT")) (n (gensym "N")) (l (gensym "L"))
+        (f (gensym "F")) (slot (gensym "SLOT")) (at (gensym "AT")))
+    `(let* ((,cv ,ctx) (,pv ,p) (,gv ,g) (,uv ,u) (,fb ,face-bytes-form) (,code (gfx-ref ,gv texture ,uv format))
+            (,w (gfx-ref ,gv texture ,uv width)) (,h (gfx-ref ,gv texture ,uv height))
+            (,bytes (present-vkgfx-texel-bytes ,code)) (,fmt 0) (,n 0))
+       (declare (type u32 ,fb ,code ,w ,h ,bytes ,fmt ,n))
+       (block vkgfx-cube-levels
+         (when (= ,bytes 0) (return-from vkgfx-cube-levels 0))
+         (dotimes (,l (min 14 (gfx-ref ,gv texture ,uv levels)))
+           (let ((,at (+ (gfx-ref ,gv texture ,uv address)
+                         (,level-offset-fn ,code (gfx-ref ,gv texture ,uv layout) ,w ,h (gfx-ref ,gv texture ,uv depth)
+                                           (gfx-ref ,gv texture ,uv pitch) (gfx-ref ,gv texture ,uv border) ,l))))
+             (declare (type u64 ,at))
+             (dotimes (,f 6)
+               (let ((,slot (present-vkgfx-cube-target ,cv ,pv (+ ,at (* ,f ,fb)) (max 1 (ash ,w (- ,l)))
+                                                       (max 1 (ash ,h (- ,l))) ,bytes ,fmt)))
+                 (declare (type u32 ,slot))
+                 (when (= ,slot 0) (return-from vkgfx-cube-levels ,n))
+                 (setq ,fmt (aref (pr-target-format ,pv) (- ,slot 1)))
+                 (setf (aref (vgx-cube-slot ,cv) (+ (* 6 ,l) ,f)) ,slot))))
+           (setq ,n (+ ,l 1)))
+         ,n))))
+
+(defun present-vkgfx-cube-stamp (ctx p n)
+  "changes when one of the first N targets of CTX's CUBE-SLOT was drawn since: a pass gives its targets a new use,
+   and a copy (PRESENT-VKGFX-CUBE-FILL) ends the open pass, so what is drawn after it is in another pass"
+  (declare (type vkgfx ctx) (type present p) (type u32 n))
+  (let ((h #xCBF29CE484222325))
+    (declare (type u64 h))
+    (dotimes (k n h)
+      (let* ((i (- (aref (vgx-cube-slot ctx) k) 1)) (image (aref (pr-target-image p) i)))
+        (declare (type u32 i image))
+        (setq h (present-mix (present-mix h (logior (aref (pr-target-use p) i) (ash image 32))) (host-vkp-image-gen image)))))))
+
+(defun present-vkgfx-cube-fill (ctx p image levels width height)
+  "the targets in CTX's CUBE-SLOT copied into IMAGE's faces and LEVELS -> 1, 0 when one could not be"
+  (declare (type vkgfx ctx) (type present p) (type u32 image levels width height))
+  (let ((ok 1))
+    (declare (type u1 ok))
+    (setf (vgx-cube-copies ctx) (wrap 32 (+ (vgx-cube-copies ctx) 1)))
+    (present-end-pass p)
+    (dotimes (l levels)
+      (dotimes (f 6)
+        (let ((src (aref (pr-target-image p) (- (aref (vgx-cube-slot ctx) (+ (* 6 l) f)) 1))))
+          (declare (type u32 src))
+          (when (= (host-vkp-image-blit src image l f (max 1 (ash width (- l))) (max 1 (ash height (- l)))) 0) (setq ok 0))
+          (setf (aref (pr-sampled p) src) 0))))      ; its layout is a transfer's now
+    (host-vkp-image-use image 1)
+    ok))
+
+(defun present-vkgfx-cube-image (ctx p g u levels)
+  "slot + 1 in the pair cache of the cube of unit U whose LEVELS are the targets in CTX's CUBE-SLOT, 0 when it cannot
+   be made"
+  (declare (type vkgfx ctx) (type present p) (type gfx g) (type u8 u) (type u32 levels))
+  (let* ((pc (vgx-pc ctx)) (w (gfx-ref g texture u width)) (h (gfx-ref g texture u height))
+         (vk (present-surface-vk-format (aref (pr-target-format p) (- (aref (vgx-cube-slot ctx) 0) 1)))))
+    (declare (type u32 w h vk))
+    (macrolet ((fill ()
+                 '(when (= (present-vkgfx-cube-fill ctx p image levels w h) 0)
+                   (setf (aref (pc-tex-hash pc) slot) 0 (pc-tex-full pc) (+ (pc-tex-full pc) 1)))))
+      (pair-texture-ensure
+          (pc p (gfx-ref g texture u address) (present-mix (present-vkgfx-texture-key g u) (logior (ash vk 32) (ash levels 8) 6))
+           (+ (pr-frames p) 1) image slot
+           :check-once nil :return-slot t :vkfmt vk :w w :h h :layers 6 :levels levels
+           :flags (logior 1 (if (= (vk-srgb-format vk) 0) 0 4)) :hash-form (present-vkgfx-cube-stamp ctx p (* 6 levels))
+           :on-upload-hit (fill) :on-upload-new (fill))))))
+
 (defmacro present-vkgfx-prepare-gfx-unit
-    ((ctx p g u ch-var &key depth-fmt-form rtt-channel-form ensure-tex-form))
+    ((ctx p g u ch-var &key depth-fmt-form rtt-channel-form ensure-tex-form face-bytes-form level-offset-fn))
   "Prepare unit U's view, sampler (normalised), and layout into CTX's pair-cache (dummy, RTT with self-read, or cached texture)."
   (let ((cv (gensym "CTX")) (pv (gensym "P")) (gv (gensym "G")) (uv (gensym "U")) (pc (gensym "PC"))
         (kind (gensym "KIND")) (shadow (gensym "SHD")) (tcode (gensym "TC")) (wd (gensym "WD")) (tgt (gensym "TGT"))
         (img (gensym "IMG")) (vk (gensym "VK")) (depth (gensym "DEP")) (byv (gensym "BYV"))
-        (vv0 (gensym "VV0")) (vv (gensym "VV")) (self (gensym "SELF")) (entry (gensym "ENT")))
+        (vv0 (gensym "VV0")) (vv (gensym "VV")) (self (gensym "SELF")) (entry (gensym "ENT")) (cube (gensym "CUBE"))
+        (flat (gensym "FLAT")) (cent (gensym "CENT")))
     `(let* ((,cv ,ctx) (,pv ,p) (,gv ,g) (,uv ,u) (,pc (vgx-pc ,cv))
             (,kind (gfx-ref ,gv texture ,uv kind)) (,shadow (present-vkgfx-texture-shadow-p ,gv ,uv))
             (,tcode (gfx-ref ,gv texture ,uv format))
             (,wd (if (or ,shadow ,depth-fmt-form) 1 0))
-            (,tgt (present-vkgfx-texture-target ,cv ,pv ,gv ,uv ,wd)))
+            ;; a target is one 2D image: what a cube's or a volume's shader reads is never it
+            (,flat (= (present-tex-view-type ,kind) (vk-value VK_IMAGE_VIEW_TYPE_2D)))
+            (,tgt (if ,flat (present-vkgfx-texture-target ,cv ,pv ,gv ,uv ,wd) 0))
+            (,cube (if (and (= (gfx-ref ,gv texture ,uv enable) 1) (= ,wd 0) (gfx-texture-cube-p ,kind))
+                       (present-vkgfx-cube-levels (,cv ,pv ,gv ,uv) ,face-bytes-form ,level-offset-fn)
+                       0))
+            (,cent (if (= ,cube 0) 0 (present-vkgfx-cube-image ,cv ,pv ,gv ,uv ,cube))))
        (cond ((or (= (gfx-ref ,gv texture ,uv enable) 0) (= ,kind (gfx-code texture-kind none)))
               (setf (aref (pc-views ,pc) ,uv) (present-vkgfx-dummy ,cv ,pv ,kind)
                     (aref (pc-layouts ,pc) ,uv) (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)))
@@ -1687,6 +1786,17 @@
                       (aref (pc-layouts ,pc) ,uv) (cond (,self (vk-value VK_IMAGE_LAYOUT_GENERAL))
                                                         (,depth (vk-value VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL))
                                                         (t (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))))))
+             ((/= ,cent 0)
+              (let* ((,vk (aref (pc-tex-vkformat ,pc) (- ,cent 1)))
+                     (,byv (present-vkgfx-srgb-by-view ,tcode (gfx-ref ,gv texture ,uv srgb)))
+                     (,vv0 (present-vkgfx-rtt-view-format ,vk ,tcode))
+                     (,vv (if (and (/= ,byv 0) (/= (vk-srgb-format ,vv0) 0)) (vk-srgb-format ,vv0) ,vv0)))
+                (setf (pc-tex-rtt ,pc) (+ (pc-tex-rtt ,pc) 1)
+                      (aref (pc-views ,pc) ,uv)
+                      (pair-view-of ,pc ,pv (aref (pc-tex-image ,pc) (- ,cent 1)) ,vv (vk-value VK_IMAGE_VIEW_TYPE_CUBE)
+                                    (present-vkgfx-swizzle-word (,tcode ,gv ,uv 1 ,ch-var) ,rtt-channel-form)
+                                    (present-tex-aspect 0 0) ,cube 6)
+                      (aref (pc-layouts ,pc) ,uv) (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))))
              (t
               (let ((,entry ,ensure-tex-form))
                 (if (= ,entry 0)
@@ -2236,12 +2346,14 @@
                                               :picture-hash-form ,picture-hash-form)))
 
 (defmacro present-replay-prepare-gfx-unit
-    ((p g u ch-var &key depth-fmt-form rtt-channel-form ensure-tex-form))
+    ((p g u ch-var &key depth-fmt-form rtt-channel-form ensure-tex-form face-bytes-form level-offset-fn))
   `(present-vkgfx-prepare-gfx-unit
      (*vkgfx* ,p ,g ,u ,ch-var
       :depth-fmt-form ,depth-fmt-form
       :rtt-channel-form ,rtt-channel-form
-      :ensure-tex-form ,ensure-tex-form)))
+      :ensure-tex-form ,ensure-tex-form
+      :face-bytes-form ,face-bytes-form
+      :level-offset-fn ,level-offset-fn)))
 
 (defun present-replay-texture-faces (g u)
   (declare (type gfx g) (type u8 u))

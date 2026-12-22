@@ -4955,7 +4955,8 @@ int32_t CTIL_N(host_vkp_read_image_rect)(uint32_t image, uint32_t x, uint32_t y,
    device's own reading of SRC's format (a compressed one decoded) written in DST's. SRC is moved to transfer
    source and DST to transfer destination first; the caller makes sure both formats can blit (format features
    bits 6 and 7) -> 1, or 0 when it was not recorded */
-uint32_t CTIL_N(host_vkp_image_blit)(uint32_t src, uint32_t dst, uint32_t width, uint32_t height)
+uint32_t CTIL_N(host_vkp_image_blit)(uint32_t src, uint32_t dst, uint32_t level, uint32_t layer, uint32_t width,
+	uint32_t height)
 {
 	struct target *s, *d;
 	VkImageBlit b;
@@ -4964,14 +4965,35 @@ uint32_t CTIL_N(host_vkp_image_blit)(uint32_t src, uint32_t dst, uint32_t width,
 		return 0;
 	s = &P.img[src - 1];
 	d = &P.img[dst - 1];
-	if (s->depth || d->depth || width > s->width || height > s->height || width > d->width || height > d->height)
+	if (s->depth || d->depth || width > s->width || height > s->height || level >= (d->levels ? d->levels : 1u) ||
+	    layer >= (d->layers ? d->layers : 1u) || width > (d->width >> level ? d->width >> level : 1u) ||
+	    height > (d->height >> level ? d->height >> level : 1u))
 		return 0;
 	CTIL_N(host_vkp_image_use)(src, 2);
 	CTIL_N(host_vkp_image_use)(dst, 3);
+	flush_img_barriers(P.cb[P.slot]);
+	/* one format: a copy, which every colour format can (a blit is a feature of the format's) */
+	if (s->format == d->format) {
+		VkImageCopy c;
+		memset(&c, 0, sizeof c);
+		c.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		c.srcSubresource.layerCount = 1;
+		c.dstSubresource = c.srcSubresource;
+		c.dstSubresource.mipLevel = level;
+		c.dstSubresource.baseArrayLayer = layer;
+		c.extent.width = width;
+		c.extent.height = height;
+		c.extent.depth = 1;
+		vkCmdCopyImage(P.cb[P.slot], s->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d->image,
+			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+		return 1;
+	}
 	memset(&b, 0, sizeof b);
 	b.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	b.srcSubresource.layerCount = 1;
 	b.dstSubresource = b.srcSubresource;
+	b.dstSubresource.mipLevel = level;
+	b.dstSubresource.baseArrayLayer = layer;
 	b.srcOffsets[1].x = (int32_t)width;
 	b.srcOffsets[1].y = (int32_t)height;
 	b.srcOffsets[1].z = 1;

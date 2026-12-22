@@ -218,14 +218,18 @@
 
 ;;; ---- textures & vertex input (over present-replay) ----------------------------------------------
 
+(defun rsx-unit-face-bytes (g u)
+  "the guest bytes from one face of unit U's texture to the next"
+  (declare (type gfx g) (type u8 u))
+  (rsx-texture-face-bytes (gfx-ref g texture u format) (gfx-ref g texture u layout) (gfx-ref g texture u width)
+                          (gfx-ref g texture u height) (gfx-ref g texture u depth) (gfx-ref g texture u pitch)
+                          (gfx-ref g texture u border) (gfx-ref g texture u levels)))
+
 (defun rsx-texture-upload (p g u use image)
   (declare (type present p) (type gfx g) (type u8 u use) (type u32 image))
   (present-replay-upload-gfx-texture
     (p g u use image
-     :face-bytes-form (rsx-texture-face-bytes (gfx-ref g texture u format) (gfx-ref g texture u layout)
-                                              (gfx-ref g texture u width) (gfx-ref g texture u height)
-                                              (gfx-ref g texture u depth) (gfx-ref g texture u pitch)
-                                              (gfx-ref g texture u border) (gfx-ref g texture u levels))
+     :face-bytes-form (rsx-unit-face-bytes g u)
      :level-blocks-fn rsx-level-blocks :level-extent-fn rsx-level-extent
      :level-offset-fn rsx-texture-level-offset :texel-offset-fn rsx-texel-offset :format-bytes-fn rsx-format-bytes)))
 
@@ -233,10 +237,7 @@
   (declare (type present p) (type gfx g) (type u8 u use))
   (present-replay-ensure-gfx-texture
     (p g u use
-     (* (present-replay-texture-faces g u)
-        (rsx-texture-face-bytes (gfx-ref g texture u format) (gfx-ref g texture u layout) (gfx-ref g texture u width)
-                                (gfx-ref g texture u height) (gfx-ref g texture u depth) (gfx-ref g texture u pitch)
-                                (gfx-ref g texture u border) (gfx-ref g texture u levels)))
+     (* (present-replay-texture-faces g u) (rsx-unit-face-bytes g u))
      rsx-texture-upload :picture-hash-form (rsh-picture *rsx-shaders*))))
 
 (defun rsx-prepare-textures (p rsx mask)
@@ -248,7 +249,8 @@
           (p g u ch
            :depth-fmt-form (rsx-depth-texture-format-p (gfx-ref g texture u format))
            :rtt-channel-form (rsx-rtt-channel (gfx-ref g texture u format) ch)
-           :ensure-tex-form (present-texture-image p g u (if (present-replay-texture-shadow-p g u) 1 0)))))))
+           :ensure-tex-form (present-texture-image p g u (if (present-replay-texture-shadow-p g u) 1 0))
+           :face-bytes-form (rsx-unit-face-bytes g u) :level-offset-fn rsx-texture-level-offset)))))
   nil)
 
 (defun rsx-vertex-element (g i v)
