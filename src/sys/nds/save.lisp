@@ -29,6 +29,18 @@
 ;;;; write (EEPROMs), 9Fh the ID (FFh). melonDS programs and erases to 0; a
 ;;;; flash's erased byte is FFh, as here *(unverified: no chip read)*.
 ;;;;
+;;;; A write (02h, 0Ah) that runs past its page's end goes on at the page's
+;;;; start; a read goes on into the next page. The pages [NDSSAVE], by the
+;;;; chip's bytes (which chip a card has is GBATEK's, and unknown for 128
+;;;; KiB and most flashes): 512 16, 8 KiB 32, 64 KiB 128, 128 KiB 256,
+;;;; flash 256. When nobody named the chip a write goes on: a page too small
+;;;; would spoil the save.
+;;;;
+;;;; An EEPROM's status bits 2-3 (BP0, BP1) protect from writes: 1 the upper
+;;;; quarter, 2 the upper half, 3 all [NDSSAVE]. Its status write needs the
+;;;; write enable, which ends with it. A write that was not taken at a
+;;;; protected address ends the write enable as any other *(unverified)*.
+;;;;
 ;;;; A card does not say which chip it has, and xspe keeps no list of games.
 ;;;; The chip is, in this order:
 ;;;;
@@ -54,8 +66,9 @@
 ;;;; the user's firmware, written at the vertical blank and at the power off
 ;;;; after a change. The firmware's own file is never written.
 ;;;;
-;;;; Not described: the write protect bits, a write's time and its page's
-;;;; end, the 8 MiB chips and more (NAND).
+;;;; Not described: the status bits kept over runs (a chip keeps BP0, BP1 and
+;;;; SRWD without power) and its /W pin, a write's time, the 8 MiB chips and
+;;;; more (NAND).
 
 (in-package :sys.nds)
 
@@ -241,10 +254,23 @@
 
 (defmacro save-at (a) `(+ +save-store+ (logand ,a (- *save-chip* 1))))
 
+(defun save-page ()
+  "the bytes of the chip's page, which a write does not leave; the whole chip when nobody named it"
+  (let ((n *save-chip*))
+    (declare (type u32 n))
+    (cond ((= *save-sure* 0) n) ((= n #x200) 16) ((= n #x2000) 32) ((= n #x10000) 128) (t 256))))
+
+(defun save-protected (a)
+  "1: an EEPROM's address A is under its block protect bits (none, the upper quarter, the upper half, all)"
+  (declare (type u32 a))
+  (let ((bp (logand (ash *save-status* -2) 3)) (n *save-chip*))
+    (declare (type u8 bp) (type u32 n))
+    (if (and (<= n #x20000) (/= bp 0) (>= (logand a (- n 1)) (- n (ash (ash n -3) bp)))) 1 0)))
+
 (defun save-put (a v)
-  "the chip's byte at A, when writes are enabled"
+  "the chip's byte at A, when writes are enabled and A is not protected"
   (declare (type u32 a) (type u8 v))
-  (when (logbitp 1 *save-status*)
+  (when (and (logbitp 1 *save-status*) (= (save-protected a) 0))
     (mem-write 8 (save-at a) v)
     (setq *save-wrote* 1)
     (when (= *save-hold* 0) (setq *save-dirty* 1 *save-size* (max *save-size* *save-chip*))))
@@ -268,7 +294,8 @@
     (declare (type u8 c abytes) (type u32 pos))
     (cond ((= c #x05) (if tiny (logior *save-status* #xF0) *save-status*))
           ((and (= c #x01) (not flash))
-           (when (= pos 1) (setq *save-status* (logior (logand *save-status* 1) (logand v #x0C))))
+           (when (and (= pos 1) (logbitp 1 *save-status*))
+             (setq *save-status* (logior (logand *save-status* 3) (logand v #x0C))))
            0)
           ((not (or read write erase)) #xFF)
           ((<= pos abytes)
@@ -281,16 +308,23 @@
           (erase 0)
           ;; a flash's fast read: a byte before the first
           ((and flash (= c #x0B) (= pos 4)) 0)
-          (t (let ((a *save-addr*))
-               (declare (type u32 a))
-               (setq *save-addr* (wrap 32 (+ a 1)))
-               (cond (read (mem-read 8 (save-at a)))
-                     (t (save-put a (if (and flash (= c #x02)) (logand v (mem-read 8 (save-at a))) v)) 0)))))))
+          (read (let ((a *save-addr*))
+                  (declare (type u32 a))
+                  (setq *save-addr* (wrap 32 (+ a 1)))
+                  (mem-read 8 (save-at a))))
+          ;; a write: the next address is in the same page
+          (t (let ((a *save-addr*) (in (- (save-page) 1)))
+               (declare (type u32 a in))
+               (setq *save-addr* (logior (logand a (lognot in)) (logand (+ a 1) in)))
+               (save-put a (if (and flash (= c #x02)) (logand v (mem-read 8 (save-at a))) v))
+               0)))))
 
 (defun save-release ()
   "the chip select goes up: a write that was under way ends, and with it the write enable"
-  (when (and (> *save-pos* 0)
-             (or (= *save-cmd* #x02) (= *save-cmd* #x0A) (= *save-cmd* #xDB) (= *save-cmd* #xD8)))
+  (when (or (and (> *save-pos* 0)
+                 (or (= *save-cmd* #x02) (= *save-cmd* #x0A) (= *save-cmd* #xDB) (= *save-cmd* #xD8)))
+            ;; an EEPROM's status write, once its byte is in
+            (and (= *save-cmd* #x01) (> *save-pos* 1) (<= *save-chip* #x20000)))
     (setq *save-status* (logand *save-status* #xFD)))
   (setq *save-pos* 0 *save-cmd* 0)
   nil)

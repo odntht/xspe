@@ -13,7 +13,13 @@
 ;;;; --save-size: the game's request block (its words sent as the SDK sends
 ;;;; them), a block whose two sizes differ (not taken), the file's size, an
 ;;;; address past its end, no file: for each the chip's bytes, whether the
-;;;; file is written (1) and its size after a write. Last an empty slot.
+;;;; file is written (1) and its size after a write. Then, for each page size,
+;;;; two bytes written over a page's end: they read back as the page's last
+;;;; byte, the next page's first (FFh, not written) and the page's first. Then
+;;;; an EEPROM's block protect bits, each value: the status, the bytes below
+;;;; and at the protected part (at 3, its first and last) and whether the save
+;;;; changed; the status after a status write with no write enable, and after
+;;;; one with no byte (the enable stays). Last an empty slot.
 
 (in-package :sys.nds)
 
@@ -71,6 +77,40 @@
   (host-newline)
   nil)
 
+(defun t-page (size page abytes wr)
+  "two bytes written from the last byte of the chip's second page"
+  (declare (type u32 size page) (type u8 abytes wr))
+  (setq *opt-save-size* size)
+  (save-reset)
+  (t-byte #x06 0)
+  (let ((a (- (* 2 page) 1)))
+    (declare (type u32 a))
+    (t-start wr a abytes) (t-byte #x5A 1) (t-byte #xC3 0)
+    (host-write-udec size)
+    (host-write-string " over a page's end:")
+    (t-start #x03 a abytes) (t-show (t-byte 0 1)) (t-show (t-byte 0 0))
+    (t-start #x03 page abytes) (t-show (t-byte 0 0)))
+  (host-newline)
+  nil)
+
+(defun t-protect (v low high)
+  "8 KiB with the status written as V, a byte written at LOW and at HIGH"
+  (declare (type u8 v) (type u32 low high))
+  (setq *opt-save-size* 8192)
+  (save-reset)
+  (t-byte #x06 0) (t-byte #x01 1) (t-byte v 0)
+  (host-write-string "protect")
+  (t-show v)
+  (host-write-string ":")
+  (t-status)
+  (t-byte #x06 0) (t-start #x02 low 2) (t-byte #x5A 0)
+  (t-byte #x06 0) (t-start #x02 high 2) (t-byte #x5A 0)
+  (t-start #x03 low 2) (t-show (t-byte 0 0))
+  (t-start #x03 high 2) (t-show (t-byte 0 0))
+  (host-write-string (if (= *save-dirty* 1) " changed" " unchanged"))
+  (host-newline)
+  nil)
+
 (define-entry main "main" ()
   (setq *fmt-verbose* 0)
   (board-power-on)
@@ -110,6 +150,23 @@
   (t-who 0 0 #x40000 #x40010 3)
   (t-who 0 0 #x1388 #x2010 2)
   (t-who 0 0 0 #x10 2)
+  (t-page 512 16 1 #x02)
+  (t-page 8192 32 2 #x02)
+  (t-page 65536 128 2 #x02)
+  (t-page 131072 256 3 #x02)
+  (t-page 262144 256 3 #x0A)
+  (t-protect #x00 #x17FF #x1FFF)
+  (t-protect #x04 #x17FF #x1800)
+  (t-protect #x08 #x0FFF #x1000)
+  (t-protect #x0C #x0000 #x1FFF)
+  (setq *opt-save-size* 8192)
+  (save-reset)
+  (t-byte #x01 1) (t-byte #x0C 0)
+  (host-write-string "status write with no enable, then with no byte:")
+  (t-status)
+  (t-byte #x06 0) (t-byte #x01 0)
+  (t-status)
+  (host-newline)
   (setq *card-size* 0)
   (save-reset)
   (host-write-string "no card:")

@@ -38,5 +38,25 @@ save: the game asks for address 2010h: the save memory is taken as 65536 bytes
 65536 bytes, not written, the file 5000
 save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
 8192 bytes, not written, the file 0
+save: the card's save memory is taken as 512 bytes of EEPROM, as --save-size says
+512 over a page's end: 5A FF C3
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+8192 over a page's end: 5A FF C3
+save: the card's save memory is taken as 65536 bytes of EEPROM, as --save-size says
+65536 over a page's end: 5A FF C3
+save: the card's save memory is taken as 131072 bytes of EEPROM, as --save-size says
+131072 over a page's end: 5A FF C3
+save: the card's save memory is taken as 262144 bytes of flash, as --save-size says
+262144 over a page's end: 5A FF C3
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+protect 00: 00 5A 5A changed
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+protect 04: 04 5A FF changed
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+protect 08: 08 5A FF changed
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+protect 0C: 0C FF FF unchanged
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+status write with no enable, then with no byte: 00 02
 no card: 00
 [exit 0]

@@ -2933,6 +2933,13 @@ they belong to.
   (the SPI bus, the power chip, the firmware's flash, the touch screen:
   `spi.lisp`) and the DS's part of `src/RTC.cpp` (`rtc.lisp`), ported with
   their notice kept.
+- **[NDSSAVE]** The DS card's save chips (`src/sys/nds/save.lisp`). The
+  chips of each size: GBATEK, "DS Cartridge Backup"
+  (https://problemkaputt.de/gbatek-ds-cartridge-backup.htm). Their pages,
+  block protect bits and write enable latch: STMicroelectronics datasheets
+  DS1639 Rev 14 (M95040, 16-byte page), DS8799 Rev 10 (M95640-A125, 32),
+  DS4192 Rev 24 (M95512, 128), DS14726 Rev 2 (M95M01-DRE, 256), and
+  M45PE20 Rev 5, February 2007 (256).
 
 ### Nintendo Game Boy Advance (src/sys/gba)
 
