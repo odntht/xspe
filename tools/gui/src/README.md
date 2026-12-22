@@ -33,6 +33,12 @@ are 128 directories, 8192 directory queries and 256 matching paths. A limit
 or access failure appears in the status bar. The extension memberships and
 5 by 8 bitmap glyphs come from the existing frontend at configure time.
 
+On the PS3 (`XSPE_PLATFORM=lv2`, `lv2.cmake`) the bar is the menu of a folder with
+kits: `bar.self`, which a small `EBOOT.BIN` starts (`tools/lv2/launch.c`). Cross
+opens a row and circle returns. A game starts its kit (`kit.gba`) in the place of
+the bar, and the kit's end, or L3 and R3 held for a second in it, starts the bar
+again (docs/ps3-host.md).
+
 The presenter scales a 640 by 360 picture. Select `XSPE_GPU=sw` for direct
 window output or `vk` for Vulkan. On Android the app target produces
 `libxspe_xmb_lisp.so` for the native activity. The `adreno` backend uses

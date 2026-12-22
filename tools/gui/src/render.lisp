@@ -55,6 +55,10 @@
     (let ((row (+ (first-row ui) i)))
       (when (<= row (row-count ui))
         (draw-label ui (row-label ui row) 190 (+ 240 (* 80 i)) (if (= row (ui-row ui)) 2 1)))))
+  ;; no game in any folder: the first one is where to put them
+  (when (and (= (ui-panel ui) 0) (= (ui-category ui) 1) (= (ui-games ui) 0) (> (ui-folders ui) 0))
+    (draw-label ui (slot-address ui 28) 190 400 3)
+    (draw-label ui (folder-at ui 1) 190 480 3))
   (when (> (row-count ui) 8)
     (draw-label ui (slot-address ui 22) 20 240 3)
     (draw-label ui (slot-address ui 23) 20 800 3))

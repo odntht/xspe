@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 include(${CMAKE_CURRENT_LIST_DIR}/files.cmake)
+if(XSPE_PLATFORM STREQUAL "lv2")
+    include(${CMAKE_CURRENT_LIST_DIR}/lv2.cmake)
+    return()
+endif()
 if(NOT TARGET ${XSPE_PREFIX} OR NOT XSPE_PLATFORM MATCHES "^(unix|android)$"
    OR XSPE_WINDOW_HOST_IS STREQUAL "sdl3" OR XSPE_INPUT_HOST_IS STREQUAL "sdl3")
     message(FATAL_ERROR "The Lisp frontend needs a native Unix or Android window and input host")
