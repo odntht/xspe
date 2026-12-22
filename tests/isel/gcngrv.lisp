@@ -160,6 +160,8 @@
       (v3 "v_add_f32 1.0, v2 *2" (+ 256 (code 'isa.gcn::v_add_f32)) 242 0 1 #x40000000 #x40C00000)
       (v3 "v_and_b32 3, v2" (+ 256 (code 'isa.gcn::v_and_b32)) 131 0 0 6 2)
       (v3 "v_and_b32 3, v2 clamp" (+ 256 (code 'isa.gcn::v_and_b32)) 131 1 0 6 :refused)
+      (v3 "v_and_b32 3, v2 *2" (+ 256 (code 'isa.gcn::v_and_b32)) 131 0 1 6 2)
+      (v3 "v_cvt_i32_f32 2.0 clamp" 392 244 1 0 0 2)
       ;; a move and a select take a float's modifiers
       (v3 "v_mov_b32 -(2.0)" 385 244 0 0 0 #xC0000000 :neg 1)
       (v3 "v_mov_b32 |-2.0|" 385 245 0 0 0 #x40000000 :abs 1)
@@ -167,6 +169,29 @@
       (v3 "v_cndmask_b32 1.0, -v2, -1" (+ 256 (code 'isa.gcn::v_cndmask_b32)) 242 0 0 #x40000000 #xC0000000 :neg 2 :s2 193)
       (v3 "v_cndmask_b32 1.0, |v2|, -1" (+ 256 (code 'isa.gcn::v_cndmask_b32)) 242 0 0 #xC0000000 #x40000000 :abs 2 :s2 193)
       (v3 "v_cndmask_b32 -(1.0), v2, 0" (+ 256 (code 'isa.gcn::v_cndmask_b32)) 242 0 0 #x40000000 #xBF800000 :neg 1 :s2 128))
+    ;; each opcode that is lowered against a card's table (tests/isa/rdna/floatcard.lisp): another generation's, but this
+    ;; guide agrees where it says anything, except that it truncates in V_CVT_PK_U8_F32
+    (let ((ops 0) (rows 0) (off 0))
+      (loop for (name . wants) in cl-user::*fcard-out*
+            for o = (find name (isa.gcn::gcn-op-list) :key #'isa.gcn:gcno-name :test #'string-equal)
+            for first = (and o (cdr (assoc (symbol-name (isa.gcn:gcno-format o)) '(("VOP3A" . 0) ("VOP2" . 256) ("VOP1" . 384)) :test #'string=)))
+            for lo = (if first (logior #xD0000000 (ash (+ first (isa.gcn:gcno-opcode o)) 17) 6) 0) for hi = (logior 257 (ash 258 9) (ash 259 18))
+            when (and first (not (string= name "v_cvt_pk_u8_f32")) (/= (gcngrv-sem-of (amd-decode +amd-gfx7+ lo hi)) #xFFFF))
+              do (incf ops)
+                 (loop for in in cl-user::*fcard-in* for want in wants
+                       do (lane lo hi)
+                          (loop for v in in for r from 1 do (gt-pair *ag-vgpr* r v))
+                          (let ((x (make-gcn-xl)))
+                            (setf (gx-isa x) +amd-gfx7+ (gx-op x) (amd-decode +amd-gfx7+ lo hi) (gx-lo x) lo (gx-hi x) hi
+                                  (gx-fmt x) (amd-afmt +amd-gfx7+ lo hi))
+                            (gcngrv-lane x (gx-op x)))
+                          (let ((g (gt-value *ag-vgpr* 6)) (halves (search "_f16_f32" name)))
+                            (incf rows)
+                            (unless (or (eql g want)
+                                        (and (integerp g) (not halves) (fnan-p :f32 g) (fnan-p :f32 want))
+                                        (and (integerp g) halves (> (logand g #x7FFF) #x7C00) (> (logand want #x7FFF) #x7C00) (= (ash g -16) (ash want -16))))
+                              (incf off) (format t "~A of ~{~X~^ ~}: ~X, the card ~X~%" name in g want)))))
+      (format t "binary32 opcodes against a card's: ~D opcodes lowered, ~D rows, ~D off~%" ops rows off))
     ;; no value: refused, with the operand
     (dolist (s '(209 235 239 248 249 250 254))
       (let ((x (lane (vop1 'isa.gcn::v_mov_b32 6 s) 0)))

@@ -1,15 +1,6 @@
-100 of the guide's worked examples: 13 differ
-s_flbit_i32: 25 of 28 rows, first (21 0 0 0 0 0 0 0 0) should give (1A NIL NIL NIL) and gives (19 NIL NIL NIL)
-v_ffbh_i32: 25 of 28 rows, first (21 0 0 0 0 0 0 0 0) should give (1A NIL NIL NIL) and gives (19 NIL NIL NIL)
-s_flbit_i32_i64: 25 of 28 rows, first (D7CD635AC1A764A5 0 0 0 0 0 0 0 0) should give (2 NIL NIL NIL) and gives (1 NIL NIL NIL)
-v_cubeid_f32: 2 of 40 rows, first (80000000 7FC00000 7FC00000 0 0 0 0 0 0) should give (0 NIL NIL NIL) and gives (3F800000 NIL NIL NIL)
-v_cubema_f32: 23 of 40 rows, first (80000000 7FC00000 7FC00000 0 0 0 0 0 0) should give (80000000 NIL NIL NIL) and gives (0 NIL NIL NIL)
-v_cubesc_f32: 2 of 40 rows, first (80000000 7FC00000 7FC00000 0 0 0 0 0 0) should give (FFC00000 NIL NIL NIL) and gives (7FC00000 NIL NIL NIL)
-v_div_fixup_f32: 1 of 40 rows, first (3F800000 7F7FFFFF B22DF37B 0 0 0 0 0 0) should give (80000000 NIL NIL NIL) and gives (BF800000 NIL NIL NIL)
-v_div_fixup_f64: 2 of 40 rows, first (3FF0000000000000 7E00000000000000 300000000000000 0 0 0 0 0 0) should give (0 NIL NIL NIL) and gives (3FF0000000000000 NIL NIL NIL)
-v_mad_i64_i32: 18 of 40 rows, first (80000001 F5CC7D44 8277FDA200C5988C 0 0 0 0 0 0) should give (8791BEFFF69215D0 NIL 1 NIL) and gives (8791BEFFF69215D0 NIL 0 NIL)
+100 of the guide's worked examples: 0 differ
 v_div_scale_f32: 16 of 40 rows, first (B6CA87DC B6CA87DC FF7FFFFF 0 0 0 0 0 0) should give (D6CA87DC NIL 1 NIL) and gives (B6CA87DC NIL 0 NIL)
 v_div_scale_f64: 18 of 40 rows, first (8000000000000000 8000000000000000 C09E0375C8406AF6 0 0 0 0 0 0) should give (7FF8000000000000 NIL 0 NIL) and gives (8000000000000000 NIL 0 NIL)
-290 opcodes GCN has too, 8624 rows: 11 opcodes differ
-11 values worked out by hand: 0 differ
+289 opcodes GCN has too, 8584 rows: 2 opcodes differ
+17 values worked out by hand: 0 differ
 [exit 0]

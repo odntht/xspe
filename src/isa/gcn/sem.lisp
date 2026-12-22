@@ -40,8 +40,11 @@
     "the semantics of the opcode NAME (a symbol or string), or nil"
     (gethash (string-downcase (string name)) *gcn-sems*))
   (defun register-gcn-sem (name width body hand)
-    (setf (gethash (string-downcase (string name)) *gcn-sems*)
-          (make-gcn-sem :name name :width width :body body :hand hand))
+    "a hand-written semantics stands against the generated one, which is loaded after it"
+    (let ((had (find-gcn-sem name)))
+      (unless (and had (gcns-hand had) (not hand))
+        (setf (gethash (string-downcase (string name)) *gcn-sems*)
+              (make-gcn-sem :name name :width width :body body :hand hand))))
     name)
   (defun gcn-sem-list ()
     (let ((l nil)) (maphash (lambda (k v) (declare (ignore k)) (push v l)) *gcn-sems*)
@@ -101,8 +104,13 @@
              (fdiv :f32 :rne (fconst :f32 1.0) (fsqrt :f32 :rne (gcn-s 0))))))
 ;; "0.0 * x = 0.0; special INF, NaN, overflow rules" ([AMDCI] 12.10): the zero rule; the special ones are named
 ;; and not given, there or in [RDNA1ISA].
-(defgcnsem-hand v_mullit_f32 32 "0.0*x = 0.0 for the lighting multiply ([AMDCI] 12.10)"
-  (gcn-d (if (/= (logior (feq :f32 (gcn-s 0) 0) (feq :f32 (gcn-s 1) 0)) 0) 0 (fmul :f32 :rne (gcn-s 0) (gcn-s 1)))))
+;; The guides say "alternate rules" and that it reads three inputs. The rules are the LIT instruction's: no light, the
+;; least number, for a power that is no number or -infinity and for a term that is not above 0. A card gave them.
+(defgcnsem-hand v_mullit_f32 32 "[AMDCI] 12.10 V_MULLIT_F32"
+  (gcn-d (let ((b (gcn-s 1)) (c (gcn-s 2)))
+            (cond ((/= (logior (funord :f32 b c) (fle :f32 b #xFF7FFFFF) (fle :f32 c 0)) 0) #xFF7FFFFF)
+                  ((/= (logior (feq :f32 (gcn-s 0) 0) (feq :f32 b 0)) 0) 0)
+                  (t (fmul :f32 :rne (gcn-s 0) b))))))
 ;; The low dword of {S0,S1} shifted down by N = 0..31 ([AMDCI] 12.10 V_ALIGNBIT_B32; V_ALIGNBYTE_B32's N is
 ;; 8 * S2[1:0], its first formula there). In 32 bits: S0 goes up by 32 - N in two steps, so that N = 0 leaves none.
 (defgcnsem-hand v_alignbit_b32 32 "a pair {S0,S1} of whole operands: 64 bits"
@@ -499,12 +507,12 @@
   (gcn-d (let ((sh (* 8 (ldb (byte 2 0) (gcn-s 1))))
                (b (fcvt-to-int :f32 :rtz (gcn-s 0) 0 255)))
            (logior (logand (gcn-d) (wrap 32 (lognot (ash #xFF sh)))) (ash b sh)))))
-(defgcnsem-hand v_cvt_pknorm_i16_f32 32 "[AMDCI] V_CVT_PKNORM_I16_F32: pack two f32->snorm16"
-  (gcn-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (gcn-s 1) (fconst :f32 32767.0)) -32767 32767)) 16)
-                  (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (gcn-s 0) (fconst :f32 32767.0)) -32767 32767)))))
-(defgcnsem-hand v_cvt_pknorm_u16_f32 32 "[AMDCI] V_CVT_PKNORM_U16_F32: pack two f32->unorm16"
-  (gcn-d (logior (ash (fcvt-to-int :f32 :rne (fmul :f32 :rne (gcn-s 1) (fconst :f32 65535.0)) 0 65535) 16)
-                  (fcvt-to-int :f32 :rne (fmul :f32 :rne (gcn-s 0) (fconst :f32 65535.0)) 0 65535))))
+(defgcnsem-hand v_cvt_pknorm_i16_f32 32 "[AMDCI] V_CVT_PKNORM_I16_F32: pack two f32->snorm16, each rounded once"
+  (gcn-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (gcn-s 1) (fconst :f32 32767.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) -32767 32767)) 16)
+                  (wrap 16 (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (gcn-s 0) (fconst :f32 32767.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) -32767 32767)))))
+(defgcnsem-hand v_cvt_pknorm_u16_f32 32 "[AMDCI] V_CVT_PKNORM_U16_F32: pack two f32->unorm16, each rounded once"
+  (gcn-d (logior (ash (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (gcn-s 1) (fconst :f32 65535.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) 0 65535) 16)
+                  (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (gcn-s 0) (fconst :f32 65535.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) 0 65535))))
 (defgcnsem-hand v_cvt_pk_u16_u32 32 "[AMDCI] V_CVT_PK_U16_U32: pack two clamped u16s from u32"
   (gcn-d (logior (ash (satu 16 (gcn-s 1)) 16) (satu 16 (gcn-s 0)))))
 (defgcnsem-hand v_cvt_pk_i16_i32 32 "[AMDCI] V_CVT_PK_I16_I32: pack two clamped i16s from i32"
@@ -841,6 +849,27 @@
   (gcn-d (wrap 32 (+ (absdiff 16 (ldb (byte 16 0) (gcn-s 0)) (ldb (byte 16 0) (gcn-s 1)) :unsigned)
                       (absdiff 16 (ldb (byte 16 16) (gcn-s 0)) (ldb (byte 16 16) (gcn-s 1)) :unsigned)
                       (gcn-s 2)))))
+;; As RDNA's (src/isa/rdna/sem.lisp), where a card gave them. Of the NaN and the ends this guide says it itself, "float
+;; magnitudes too great to be represented by an integer float (unbiased exponent > 30) saturate to max_int or -max_int"
+;; ([AMDCI] 12.8); that a fraction stays below 1 is LLVM's word for every generation but the first.
+(defgcnsem-hand v_cvt_rpi_i32_f32 32 "[AMDCI] 12.8 V_CVT_RPI_I32_F32: floor(S0.f + 0.5)"
+  (gcn-d (let ((x (gcn-s 0)))
+            (if (/= (funord :f32 x x) 0)
+                (wrap 32 (+ #x7FFFFFFF (ash x -31)))
+                (let ((r (fround-int :f32 :rdn x)))
+                  (let ((i (wrap 32 (fcvt-to-int :f32 :rtz r #x-80000000 #x7FFFFFFF))))
+                    (if (/= (fle :f32 (fconst :f32 0.5) (fsub :f32 :rne x r)) 0) (wrap 32 (+ i 1)) i)))))))
+(defgcnsem-hand v_cvt_flr_i32_f32 32 "[AMDCI] 12.8 V_CVT_FLR_I32_F32: floor(S0.f)"
+  (gcn-d (let ((x (gcn-s 0)))
+            (if (/= (funord :f32 x x) 0)
+                (wrap 32 (+ #x7FFFFFFF (ash x -31)))
+                (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rdn x) #x-80000000 #x7FFFFFFF))))))
+(defgcnsem-hand v_fract_f32 32 "[AMDCI] 12.8 V_FRACT_F32, below 1"
+  (gcn-d (let ((x (gcn-s 0)))
+            (let ((r (fsub :f32 :rne x (fround-int :f32 :rdn x))))
+              (if (= r #x3F800000) #x3F7FFFFF r)))))
+;; Truncated: "flt_to_uint(S0.f)" ([AMDCI] 12.10), as this guide calls V_CVT_U32_F32's conversion. NOT MEASURED: RDNA's
+;; guide has flt32_to_uint8, and an RDNA 2 card rounds to the nearest there
 (defgcnsem-hand v_cvt_pk_u8_f32 32 "[AMDCI] V_CVT_PK_U8_F32: insert f32->u8 into byte S1[1:0] of S2"
   (gcn-d (let ((sh (* 8 (ldb (byte 2 0) (gcn-s 1))))
                 (b (fcvt-to-int :f32 :rtz (gcn-s 0) 0 255)))

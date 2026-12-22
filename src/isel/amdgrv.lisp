@@ -372,8 +372,8 @@
     (let ((n (ag-name s)) (f (second s)) (v (gensym "V")) (w (gensym "W")))
       (flet ((ag-write (n v bool half)
                (cond ((string= n "GCN-D")
-                      (destructuring-bind (&optional what keeps clamp) *ag-result*
-                        (declare (ignore clamp))
+                      (destructuring-bind (&optional what keeps refused) *ag-result*
+                        (declare (ignore refused))
                         (let ((r (if (and (= bool 0) (member what '(:f32 :f16))) `(ag-out x ,v ,(if (eq what :f16) 1 0)) v)))
                           (if keeps
                               `(ag-write-d x (ag-keep-high x ,(if (= bool 1) `(ag-u-of-b ,r) r)) 0 ,half)
@@ -416,7 +416,7 @@
                  `(let* ,(mapcar (lambda (s) (list (first s) (second s))) sts)
                     (declare (type u32 ,@(mapcar #'first sts)))
                     ,@(mapcar #'third sts)
-                    ,@(when (eq (first *ag-result*) :int) `((ag-int-mods x ,(if (third *ag-result*) 1 0))))
+                    ,@(when (/= (or (third *ag-result*) 0) 0) `((ag-refuse-mods x ,(third *ag-result*))))
                     1)))))
       (if (and (consp r) (keywordp (car r)))
           (progn (push (list name r) *amdgrv-uncovered*) nil)
@@ -442,8 +442,7 @@
       (flet ((lane (op-name width body clamp-p)
                (let* (;; what AG-BODY's form follows from: opcodes with one key have one form
                       (*ag-kinds* (lib.amdsrc:amd-src-kinds op-name width gfx7))
-                      (*ag-result* (lib.amdsrc:amd-dst-mods op-name gfx7
-                                                             (or clamp-p (and (= gfx7 0) (rdna-grv-clamp-idle-p op-name)))))
+                      (*ag-result* (lib.amdsrc:amd-dst-mods op-name gfx7 clamp-p))
                       (key (list width (and (amd-word-result-p op-name) t) (ag-refusal op-name width body) *ag-kinds* *ag-result*
                                  body)))
                  (or (gethash key codes)
@@ -1043,10 +1042,10 @@
       (when (= clamp 1) (setq r (grv "fmin" (grv "fmax" r (ag-c 0)) (ag-c #x3F800000))))
       (if (= half-p 1) (grv "f2h" r) r))))
 
-(defun ag-int-mods (x clamp-ok)
-  "an integer's or packed result: refused with OMOD, and with CLAMP unless the form written has it (CLAMP-OK 1)"
-  (declare (type gcn-xl x) (type u8 clamp-ok))
-  (when (or (/= (ag-omod x) 0) (and (= clamp-ok 0) (= (ag-clamp-p x) 1)))
+(defun ag-refuse-mods (x mods)
+  "the translation fails where the instruction has one of MODS, 1 CLAMP and 2 OMOD (AMD-DST-MODS)"
+  (declare (type gcn-xl x) (type u8 mods))
+  (when (or (and (logbitp 0 mods) (= (ag-clamp-p x) 1)) (and (logbitp 1 mods) (/= (ag-omod x) 0)))
     (setf (gx-failed x) (wrap 32 (+ (gx-op x) 1))))
   nil)
 

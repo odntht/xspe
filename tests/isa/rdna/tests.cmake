@@ -76,8 +76,9 @@ foreach(m GFX1013 GFX1030 GFX90C)
         ${PROJECT_SOURCE_DIR}/tests/isa/gcn/vectors.lisp ${PROJECT_SOURCE_DIR}/tests/isa/gcn/examples.lisp
         ${rdna_t}/bodies.lisp)
 endforeach()
-# the opcodes with a 16-bit result against what a card gave (halfcard.lisp, our own measurement): both halves
-xspe_eval_test(rdna_halfcard ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/halfcard.lisp ${rdna_t}/halfcheck.lisp)
+# the opcodes with a 16-bit result, both halves, and the binary32 ones against what a card gave (our own measurements)
+xspe_eval_test(rdna_halfcard ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/halfcard.lisp ${rdna_t}/floatcard.lisp
+    ${rdna_t}/halfcheck.lisp)
 # what each opcode's sources and result are, src/lib/amdsrc.lisp's word against AMD's machine-readable files (kinds.lisp, by kinds.py)
 foreach(m GFX1013 GFX1030)
     string(TOLOWER ${m} n)

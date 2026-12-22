@@ -189,8 +189,14 @@
 ;; Where we may differ, by name: the sign of the NaN that an invalid operation makes, which the guide sets too
 ;; (V_SQRT_F16(0xfc00) => 0xfe00), and V_RSQ_F16's last bit for one of these inputs: our body rounds the root and then the
 ;; reciprocal, as the guide's formula reads
+;; Of a binary32, and of two packed binary16s, a NaN for a NaN: its payload is the card's own. V_DIV_FIXUP_F32 of a NaN
+;; quotient is an infinity there and the quotient in the guides, which we follow.
 (defun card-allowed-p (name in got want)
   (let ((g (logand got #xFFFF)) (w (logand want #xFFFF)))
+    (flet ((nan16 (h) (> (logand h #x7FFF) #x7C00)))
+      (when (string= name "V_CVT_PKRTZ_F16_F32")
+        (return-from card-allowed-p (every (lambda (a b) (or (= a b) (and (nan16 a) (nan16 b)))) (list g (ash got -16)) (list w (ash want -16))))))
+    (when (= (lib.amdsrc:amd-dst-fwidth name) 32) (return-from card-allowed-p (and (fnan-p :f32 got) (or (fnan-p :f32 want) (string= name "V_DIV_FIXUP_F32")))))
     (and (= (ash got -16) (ash want -16))
          (or (and (member name '(v_sqrt_f16 v_rsq_f16 v_log_f16)) (= g #x7E00) (= w #xFE00))
              (and (eq name 'v_rsq_f16) (= (logand (first in) #xFFFF) #x7BFF) (= (abs (- g w)) 1))))))

@@ -444,8 +444,8 @@
                   (rdna-ldexp (x e) (if (eq ',ffmt :f16)
                                         `(fcvt :f16 :f32 :rne
                                                (ffma-scale :f32 :rne (fcvt :f32 :f16 :rne (wrap 16 ,x))
-                                                           (fconst :f32 1.0) (fconst :f32 0.0) ,e))
-                                        `(ffma-scale ,',ffmt :rne ,x (fconst ,',ffmt 1.0) (fconst ,',ffmt 0.0) ,e))))
+                                                           (fconst :f32 1.0) (fneg :f32 (fconst :f32 0.0)) ,e))
+                                        `(ffma-scale ,',ffmt :rne ,x (fconst ,',ffmt 1.0) (fneg ,',ffmt (fconst ,',ffmt 0.0)) ,e)))) ; -0 stays -0
          ,@body))))
 
 ;;; ---- generated SALU and VALU executors from *RDNA-SEMS* ------------------------------------------
@@ -514,14 +514,12 @@
 
 (defmacro define-rdna-exec-uses ()
   "*RDNA-EXEC-USES*: of each encoding, a bit for each source its body reads, S2's also where VOP3 names a mask there;
-   8 where CLAMP and 16 where OMOD has no meaning for its result"
+   8 where its result is refused with CLAMP and 16 with OMOD (AMD-DST-MODS)"
   (let ((uses (loop for (name) in (rdna-encodings)
                     for sem = (rdna-exec-find-sem name)
                     collect (logior (if sem (rdna-exec-src-uses (rdnas-body sem)) 0)
                                     (if (rdna-exec-uses-vcc-p name) 4 0)
-                                    (if (or (rdna-exec-cmp-p name) (> (lib.amdsrc:amd-dst-fwidth name) 0))
-                                        0
-                                        (if (or (rdna-clamp-body name) (rdna-clamp-idle-p name)) 16 24))))))
+                                    (ash (or (third (lib.amdsrc:amd-dst-mods name 0 (and (rdna-clamp-body name) t))) 0) 3)))))
     `(progn (declaim (type (simple-array (unsigned-byte 8) (,(length uses))) *rdna-exec-uses*))
             (defvar *rdna-exec-uses*
               (make-array ,(length uses) :element-type '(unsigned-byte 8) :initial-contents ',uses)))))

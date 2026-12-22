@@ -83,13 +83,21 @@
            (notany (lambda (x) (search x s)) '("_pk" "v_pack_" "v_fma_mixhi" "v_sad_" "v_interp_p1")))))
 
   (defun amd-dst-mods (name gfx7 clamped)
-    "(what keeps-high clamp-ok) of vector opcode NAME's result, nil for a scalar's or a compare's: :f32 and :f16, which
-     OMOD and CLAMP act on, or :int; does it keep the upper half of its register; and may CLAMP be set, which for an
-     integer CLAMPED says: its body saturates, or CLAMP does nothing to it (src/isa/rdna/sem.lisp)"
+    "(what keeps-high refused) of vector opcode NAME's result, nil for a scalar's or a compare's: :f16, :f32 and :f64, which
+     OMOD and CLAMP act on, or :int; does it keep the upper half of its register; and the modifiers it is refused with, 1
+     CLAMP and 2 OMOD. \"Output modifiers apply only to floating point results and are ignored for integer or bit results\"
+     ([RDNA1ISA] 6.2.2); two packed binary16s are neither, and refused with it. CLAMP on an integer needs CLAMPED, a body
+     that saturates (src/isa/rdna/sem.lisp), but where it does nothing: on a conversion to one, an exception aside (12.8;
+     gfx7's guide does not say), and on V_MUL_LO_U16, by a card"
     (let ((s (string-downcase (string name))))
       (when (and (eql 0 (search "v_" s)) (not (eql 0 (search "v_cmp" s))))
-        (let ((what (case (amd-dst-fwidth name) (32 :f32) (16 :f16) (t :int))))
-          (list what (and (= gfx7 0) (amd-dst16-p name) t) (and (or (not (eq what :int)) clamped) t))))))
+        (let ((what (case (amd-dst-fwidth name) (32 :f32) (16 :f16) (64 :f64) (t :int)))
+              (idle (member s '("v_mul_lo_u16" "v_cvt_i32_f32" "v_cvt_u32_f32" "v_cvt_rpi_i32_f32" "v_cvt_flr_i32_f32" "v_cvt_i32_f64"
+                                "v_cvt_u32_f64" "v_cvt_i16_f16" "v_cvt_u16_f16")
+                            :test #'string=)))
+          (list what (and (= gfx7 0) (amd-dst16-p name) t)
+                (logior (if (or (not (eq what :int)) clamped idle) 0 1)
+                        (if (and (eq what :int) (or (search "_pk" s) (search "v_pack_" s)) (search "_f16" s) (not (search "norm" s))) 2 0)))))))
 
   (defun amd-src64-p (name i)
     "is source I (0 to 2) of the 64-bit opcode NAME 64 bits wide? A count, a bit's place, a class mask and what a
