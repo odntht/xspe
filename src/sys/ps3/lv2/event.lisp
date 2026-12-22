@@ -67,7 +67,7 @@
     (when (and (= (aref *obj-kind* i) obj-equeue) (/= key 0) (= (aref *obj-key* i) key))
       (return i))))
 
-(deflv2 128 "sys_event_queue_create" ((equeue-id u32) (attr u32) (key u64) (size s32))
+(deflv2 "sys_event_queue_create" ; equeue-id attr key size
   (cond ((or (= equeue-id 0) (= attr 0)) cell_efault)
         ((or (<= size 0) (> size event-queue-max-size)) cell_einval)
         ((not (sync-protocol-p (guest-ref sys-event-queue-attribute protocol attr))) cell_einval)
@@ -84,7 +84,7 @@
                          (aref *obj-key* slot) key
                          (aref *obj-name* slot) (guest-ref sys-event-queue-attribute name attr))))))))
 
-(deflv2 129 "sys_event_queue_destroy" ((equeue-id u32) (mode s32))
+(deflv2 "sys_event_queue_destroy" ; equeue-id mode
   (let ((s (obj-find equeue-id obj-equeue)))
     (cond ((= s obj-max) cell_esrch)
           ((and (/= mode sys_event_queue_destroy_force) (> (sched-waiters wait-equeue s) 0)) cell_ebusy)
@@ -100,7 +100,7 @@
              (obj-delete s)
              cell_ok))))
 
-(deflv2 130 "sys_event_queue_receive" ((equeue-id u32) (event u32) (timeout u64))
+(deflv2 "sys_event_queue_receive" ; equeue-id event timeout
   (let ((s (obj-find equeue-id obj-equeue)))
     (cond ((= s obj-max) cell_esrch)
           ((/= (aref *obj-attr* s) sys_ppu_queue) cell_einval)

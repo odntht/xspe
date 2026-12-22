@@ -8,7 +8,8 @@ LV2 is the PS3's kernel (GameOS). xspe is on both sides of it: the PS3 machine a
 - `svc.lisp`: the calls, one `defsvc-decl` each: number, name, result and arguments. The form is that of
   [`src/os/svcdef.lisp`](../svcdef.lisp), which Horizon's table uses too.
 - The bodies stay with the guest's kernel: `(deflv2 "sys_fs_read" body...)`.
-- The kit's C has a header made from the same declarations. It refuses a call with another number of arguments.
+- The kit's C has a header made from the same declarations. A call that is not
+  declared does not compile, nor one with another number of arguments.
 - No guest ISA is needed: an argument's register follows from its place (r3 to r10).
 
-A call that is not declared yet has its number and arguments in its `deflv2`, and the header has its number alone.
+All the calls that a kit makes are here. One that only a guest makes has its number and arguments in its `deflv2`.

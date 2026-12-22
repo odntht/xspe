@@ -567,7 +567,7 @@
 ;; The SPUs a process may use, and how many of them raw (RPCS3's sys_spu.cpp
 ;; [RPCS3], facts only): at most 5 raw. The HLE makes no raw SPU and does not
 ;; count the SPUs its thread groups use (sputhr.lisp), so the call takes the new one.
-(deflv2 169 "sys_spu_initialize" ((max-usable u32) (max-raw u32))
+(deflv2 "sys_spu_initialize" ; max-usable max-raw
   (cond ((> max-raw 5) cell_einval)
         (t (setq *spu-max-raw* max-raw) cell_ok)))
 

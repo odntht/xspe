@@ -589,7 +589,7 @@
         (mem-write 32 fd (+ fs-fd-base slot))
         cell_ok))))
 
-(deflv2 801 "sys_fs_open" ((path u32) (flags s32) (fd u32) (mode s32) (arg u32) (size u64))
+(deflv2 "sys_fs_open" ; path flags fd mode arg size
   ;; TODO: MODE (permissions of a new file), ARG/SIZE's MSELF option
   (fs-open path flags fd (fs-npd-kind arg size)))
 
@@ -601,7 +601,7 @@
       (when (and (>= (aref *fs-fd-host* i) 0) (= (aref *fs-fd-disc* i) fs-fd-edata)) (setq n (+ n 1))))
     n))
 
-(deflv2 804 "sys_fs_close" ((fd u32))
+(deflv2 "sys_fs_close" ; fd
   (let ((h (fs-host fd)))
     (if (< h 0)
         cell_ebadf
@@ -640,7 +640,7 @@
                (cond ((< n 0) (fs-host-error n))
                      (t (when (/= nread 0) (mem-write 64 nread n)) cell_ok)))))))
 
-(deflv2 803 "sys_fs_write" ((fd u32) (buf u32) (nbytes u64) (nwrite u32))
+(deflv2 "sys_fs_write" ; fd buf nbytes nwrite
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((fs-read-only-fd-p fd) cell_ebadf)         ; opened read-only
@@ -661,7 +661,7 @@
                (cond ((< n 0) (fs-host-error n))
                      (t (when (/= nwrite 0) (mem-write 64 nwrite n)) cell_ok)))))))
 
-(deflv2 818 "sys_fs_lseek" ((fd u32) (offset s64) (whence u32) (pos u32))
+(deflv2 "sys_fs_lseek" ; fd offset whence pos
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((> whence cell_fs_seek_end) cell_einval)
@@ -689,7 +689,7 @@
   (guest-set cell-fs-stat size sb size)
   (guest-set cell-fs-stat blksize sb 4096))
 
-(deflv2 808 "sys_fs_stat" ((path u32) (sb u32))
+(deflv2 "sys_fs_stat" ; path sb
   (when (or (= path 0) (= sb 0)) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (unless (= (codec-flash-path path len) 0)
@@ -718,7 +718,7 @@
             ((< r 0) (fs-host-error r))
             (t (fs-write-stat sb (logior cell_fs_s_ifreg (if ro #o444 #o666)) r mt) cell_ok)))))
 
-(deflv2 809 "sys_fs_fstat" ((fd u32) (sb u32))
+(deflv2 "sys_fs_fstat" ; fd sb
   (let ((h (fs-host fd)))
     (cond ((< h 0) cell_ebadf)
           ((= sb 0) cell_efault)
@@ -733,7 +733,7 @@
                                        r (aref *fs-fd-mtime* (- fd fs-fd-base)))
                         cell_ok)))))))
 
-(deflv2 811 "sys_fs_mkdir" ((path u32) (mode s32))
+(deflv2 "sys_fs_mkdir" ; path mode
   (when (= path 0) (return-from hle cell_efault))
   (fs-with-path (path len err) path 0
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
@@ -923,7 +923,7 @@
 ;;;; answer (CELL_ENOTSUP). Writes reach the host at once (write(2)), so
 ;;;; there is nothing to sync.
 
-(deflv2 820 "sys_fs_fsync" ((fd u32))
+(deflv2 "sys_fs_fsync" ; fd
   (if (or (< (fs-host fd) 0)
           (= (logand (aref *fs-fd-flags* (- fd fs-fd-base)) cell_fs_o_accmode) cell_fs_o_rdonly))
       cell_ebadf

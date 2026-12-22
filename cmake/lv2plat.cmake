@@ -53,13 +53,12 @@ function(lv2_kit_target kit_c)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
     # LV2's numbers and the firmware functions' NIDs, from the PS3's own description
     set(nums ${XSPE_GEN_DIR}/lv2nums.h)
-    xspe_lv2_nums(nums_in nums_kernel ${PROJECT_SOURCE_DIR})
+    xspe_lv2_nums(nums_in ${PROJECT_SOURCE_DIR})
     list(JOIN nums_in "|" nums_arg)
-    list(JOIN nums_kernel "," nums_set)
     add_custom_command(OUTPUT ${nums}
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${nums_arg}" "-DSETS=kernel=${nums_set}"
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${nums_arg}"
             -DOUT=${nums} -P ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
-        DEPENDS ctil ${nums_in} ${nums_kernel} ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
+        DEPENDS ctil ${nums_in} ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
         COMMENT "tools/lv2: LV2's syscall numbers and NIDs"
         VERBATIM)
     set(srcs ${rt}/lv2/start.c ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${rt}/lv2/scrlv2.c)

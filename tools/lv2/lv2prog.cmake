@@ -8,8 +8,7 @@
 # building system's C library is read (-nostdlibinc): they are another machine's.
 #   XSPE_LV2_CFLAGS             the compile flags
 #   xspe_lv2_ldflags(OUT LD)    ld.lld's own flags, LD the linker script
-#   xspe_lv2_nums(OUT_INPUT OUT_KERNEL SRC)   the files tools/isagen/buildgen.cmake reads to write lv2nums.h, and the
-#                               kernel's files, its setting kernel (tools/lv2/lv2nums.lisp)
+#   xspe_lv2_nums(OUT SRC)      the files tools/isagen/buildgen.cmake reads to write lv2nums.h (tools/lv2/lv2nums.lisp)
 #   xspe_lv2_imports(OUT_INPUT SRC)   the files it reads to write lv2imp.S, the firmware functions that the program's C
 #                               files declare (LV2_PRX), those files its setting callers (tools/lv2/lv2imp.lisp)
 #   xspe_lv2_program(OUT CTIL CTIL_OPTS CC LLD SRC CFLAGS... -- SOURCES...)   in a script: OUT from SOURCES and
@@ -22,12 +21,8 @@ function(xspe_lv2_ldflags out ld)
     set(${out} -static -nostdlib -T ${ld} -z max-page-size=0x10000 --orphan-handling=error PARENT_SCOPE)
 endfunction()
 
-function(xspe_lv2_nums out_input out_kernel src)
-    file(GLOB kernel ${src}/src/sys/ps3/lv2/*.lisp)
-    list(SORT kernel)
-    set(${out_kernel} ${kernel} PARENT_SCOPE)
-    set(${out_input}
-        ${src}/tools/isagen/core/package.lisp ${src}/tools/isagen/core/text.lisp
+function(xspe_lv2_nums out src)
+    set(${out}
         ${src}/src/core/package.lisp ${src}/src/core/types.lisp ${src}/src/core/bits.lisp
         ${src}/src/lib/package.lisp ${src}/src/core/crypto/sha1.lisp
         ${src}/src/os/svcdef.lisp ${src}/src/os/lv2/package.lisp ${src}/src/os/lv2/svc.lisp
@@ -40,12 +35,17 @@ function(xspe_lv2_imports out_input src)
         ${src}/tools/lv2/lv2imp.lisp ${src}/src/sys/ps3/gen/funcs.lisp PARENT_SCOPE)
 endfunction()
 
-# one generated file in a script: OUT by buildgen.cmake from the files INPUT with the setting NAME, a list of files
+# one generated file in a script: OUT by buildgen.cmake from the files INPUT, with the setting NAME, a list of files, when
+# NAME is not empty
 function(xspe_lv2_generate out ctil ctil_opts src name files input)
     list(JOIN input "|" input)
     list(JOIN files "," files)
+    set(sets)
+    if(name)
+        set(sets "-DSETS=${name}=${files}")
+    endif()
     execute_process(COMMAND ${CMAKE_COMMAND} -DCTIL=${ctil} -DCTIL_OPTS=${ctil_opts} "-DINPUT=${input}"
-            "-DSETS=${name}=${files}" -DOUT=${out} -P ${src}/tools/isagen/buildgen.cmake
+            ${sets} -DOUT=${out} -P ${src}/tools/isagen/buildgen.cmake
         ERROR_VARIABLE err RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "making ${out} failed (${rc}): ${err}")
@@ -66,8 +66,8 @@ function(xspe_lv2_program out ctil ctil_opts cc lld src)
         endif()
     endforeach()
     get_filename_component(dir ${out} DIRECTORY)
-    xspe_lv2_nums(input kernel ${src})
-    xspe_lv2_generate(${dir}/lv2nums.h "${ctil}" "${ctil_opts}" ${src} kernel "${kernel}" "${input}")
+    xspe_lv2_nums(input ${src})
+    xspe_lv2_generate(${dir}/lv2nums.h "${ctil}" "${ctil_opts}" ${src} "" "" "${input}")
     xspe_lv2_imports(input ${src})
     xspe_lv2_generate(${dir}/lv2imp.S "${ctil}" "${ctil_opts}" ${src} callers "${srcs}" "${input}")
     set(objs)

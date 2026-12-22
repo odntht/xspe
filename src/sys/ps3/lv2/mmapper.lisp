@@ -169,7 +169,7 @@
 
 ;;; ---- address areas ---------------------------------------------------------------
 
-(deflv2 330 "sys_mmapper_allocate_address" ((size u64) (flags u64) (alignment u64) (alloc-addr u32))
+(deflv2 "sys_mmapper_allocate_address" ; size flags alignment alloc-addr
   (let ((align (if (= alignment 0) mm-area-unit alignment))
         (page (logand flags sys_memory_page_size_mask)))
     (cond ((/= (mod size mm-area-unit) 0) cell_ealign)
@@ -200,7 +200,7 @@
                  (setq a (+ a align))))
              cell_enomem)))))
 
-(deflv2 331 "sys_mmapper_free_address" ((addr u32))
+(deflv2 "sys_mmapper_free_address" ; addr
   (let ((a (mm-area-of addr)))
     (cond ((or (= a mm-area-max) (/= (aref *mm-area-base* a) addr)) cell_einval)
           ((not (mm-range-free-p addr (aref *mm-area-size* a))) cell_ebusy)
@@ -287,7 +287,7 @@
                cell_eperm
                cell_ok)))))
 
-(deflv2 332 "sys_mmapper_allocate_shared_memory" ((ipc-key u64) (size u64) (flags u64) (mem-id u32))
+(deflv2 "sys_mmapper_allocate_shared_memory" ; ipc-key size flags mem-id
   (mm-alloc-shm ipc-key size flags 0 0 mem-id))
 
 (deflv2 339 "sys_mmapper_allocate_shared_memory_ext"
@@ -315,7 +315,7 @@
                    ec
                    (mm-alloc-shm ipc-key size flags (+ s 1) 1 mem-id)))))))
 
-(deflv2 329 "sys_mmapper_free_shared_memory" ((mem-id u32))
+(deflv2 "sys_mmapper_free_shared_memory" ; mem-id
   (let ((s (obj-find mem-id obj-mem)))
     (cond ((= s obj-max) cell_esrch)
           ((/= (mem-mapped s) 0) cell_ebusy)
@@ -328,7 +328,7 @@
              (obj-delete s)
              cell_ok))))
 
-(deflv2 334 "sys_mmapper_map_shared_memory" ((addr u32) (mem-id u32) (flags u64))
+(deflv2 "sys_mmapper_map_shared_memory" ; addr mem-id flags
   (let ((a (mm-area-of addr)) (s (obj-find mem-id obj-mem)))
     (cond ((= a mm-area-max) cell_einval)
           ((= s obj-max) cell_esrch)
@@ -343,7 +343,7 @@
            cell_ebusy)
           (t (mm-place s addr) cell_ok))))
 
-(deflv2 337 "sys_mmapper_search_and_map" ((start-addr u32) (mem-id u32) (flags u64) (alloc-addr u32))
+(deflv2 "sys_mmapper_search_and_map" ; start-addr mem-id flags alloc-addr
   (let ((a (mm-area-of start-addr)) (s (obj-find mem-id obj-mem)))
     (cond ((or (= a mm-area-max) (/= (aref *mm-area-base* a) start-addr)) cell_einval)
           ((= s obj-max) cell_esrch)
@@ -365,7 +365,7 @@
                (setq p (+ p (mem-align s))))
              cell_enomem)))))
 
-(deflv2 335 "sys_mmapper_unmap_shared_memory" ((addr u32) (mem-id u32))
+(deflv2 "sys_mmapper_unmap_shared_memory" ; addr mem-id
   (let ((found obj-max))
     (dotimes (i obj-max)
       (when (and (= found obj-max) (= (aref *obj-kind* i) obj-mem) (/= (mem-mapped i) 0)

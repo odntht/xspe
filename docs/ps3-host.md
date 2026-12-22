@@ -239,7 +239,7 @@ The XMB starts a program with no options, and a console shows nobody its TTY. So
 A GBA kit (`XSPE_GPU=sw`, interpreted, no window, audio or input host) asks its host for 62 functions. The core
 answers those that are not the screen's with these syscalls. The last column says what is known of each on a console:
 **C**, Amberlith's source makes it in a run that a console with HEN 4.92 finished; **P**, a program of `tests/lv2`
-(`first.c`, `probe.c`, `fault.c`) made it there on 2026-12-22 and LV2 answered as the core expects; **?**, nothing. All have run in
+(`first.c`, `probe.c`, `fault.c`, `trap.c`) made it there on 2026-12-22 and LV2 answered as the core expects; **?**, nothing. All have run in
 the PS3's kit, in hle and mle, 327 and 58 on host threads only.
 
 | For | Syscalls | Console |
@@ -258,7 +258,7 @@ the PS3's kit, in hle and mle, 327 and 58 on host threads only.
 | threads | liblv2's `sys_ppu_thread_create` and `sys_ppu_thread_exit`, which lay out and free a thread's storage, and 44 `sys_ppu_thread_join` | C |
 | locks | 100 to 102 and 104 (mutex), 105 to 108 (condition) | C |
 | the end | liblv2's `sys_process_exit` | C |
-| the end after a trap | 22 `_sys_process_exit` | ? |
+| the end after a trap | 22 `_sys_process_exit` | P |
 
 **What 327 takes.** A PS3 of 4.92 was asked 96 times (`tests/lv2/fault.c`; its words are `tests/lv2/fault.console`, and the
 PS3's kit is held to them). Pages of 1 MiB or 64 KiB, memory mapped before or after, and three kinds of queue make no

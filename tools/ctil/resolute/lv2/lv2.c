@@ -1424,7 +1424,7 @@ int main(int argc, char **argv, char **envp)
 	fp_init();
 	for (f = __init_array_start; f < __init_array_end; f++)
 		(*f)();
-	lv2_tick_hz = (uint64_t)LV2_SC(sys_time_get_timebase_frequency, 0);
+	lv2_tick_hz = (uint64_t)LV2_SC(sys_time_get_timebase_frequency);
 	usec_start = lv2_usec();
 	self_find(argc, argv);
 	log_open();

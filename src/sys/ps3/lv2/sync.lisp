@@ -439,7 +439,7 @@
 (defmacro mutex-count (s) `(aref *obj-b* ,s))
 (defmacro mutex-conds (s) `(aref *obj-c* ,s))
 
-(deflv2 100 "sys_mutex_create" ((mutex-id u32) (attr u32))
+(deflv2 "sys_mutex_create" ; mutex-id attr
   (if (or (= mutex-id 0) (= attr 0))
       cell_efault
       (let ((protocol (guest-ref sys-mutex-attribute protocol attr))
@@ -450,7 +450,7 @@
                    (setf (aref *obj-attr* slot) recursive
                          (aref *obj-name* slot) (guest-ref sys-mutex-attribute name attr))))))))
 
-(deflv2 101 "sys_mutex_destroy" ((mutex-id u32))
+(deflv2 "sys_mutex_destroy" ; mutex-id
   (let ((s (obj-find mutex-id obj-mutex)))
     (cond ((= s obj-max) cell_esrch)
           ((/= (mutex-owner s) 0) cell_ebusy)
@@ -477,7 +477,7 @@
            (sched-wake w (ldb (byte 32 0) (aref *thr-warg2* w))))
           (t (setf (mutex-owner s) 0 (mutex-count s) 0)))))
 
-(deflv2 102 "sys_mutex_lock" ((mutex-id u32) (timeout u64))
+(deflv2 "sys_mutex_lock" ; mutex-id timeout
   (let ((s (obj-find mutex-id obj-mutex)))
     (if (= s obj-max)
         cell_esrch
@@ -491,7 +491,7 @@
   (let ((s (obj-find mutex-id obj-mutex)))
     (if (= s obj-max) cell_esrch (mutex-take s (ppu-thread-current-id)))))
 
-(deflv2 104 "sys_mutex_unlock" ((mutex-id u32))
+(deflv2 "sys_mutex_unlock" ; mutex-id
   (let ((s (obj-find mutex-id obj-mutex)))
     (cond ((= s obj-max) cell_esrch)
           ((/= (mutex-owner s) (ppu-thread-current-id)) cell_eperm)
@@ -506,7 +506,7 @@
 
 (defmacro cond-mutex (s) `(aref *obj-a* ,s))
 
-(deflv2 105 "sys_cond_create" ((cond-id u32) (mutex-id u32) (attr u32))
+(deflv2 "sys_cond_create" ; cond-id mutex-id attr
   (let ((m (obj-find mutex-id obj-mutex)))
     (cond ((or (= cond-id 0) (= attr 0)) cell_efault)
           ((= m obj-max) cell_esrch)
@@ -516,7 +516,7 @@
                (when (= r cell_ok) (setf (mutex-conds m) (+ (mutex-conds m) 1)))
                r)))))
 
-(deflv2 106 "sys_cond_destroy" ((cond-id u32))
+(deflv2 "sys_cond_destroy" ; cond-id
   (let ((s (obj-find cond-id obj-cond)))
     (cond ((= s obj-max) cell_esrch)
           ((> (sched-waiters wait-cond s) 0) cell_ebusy)
@@ -525,7 +525,7 @@
              (obj-delete s)
              cell_ok))))
 
-(deflv2 107 "sys_cond_wait" ((cond-id u32) (timeout u64))
+(deflv2 "sys_cond_wait" ; cond-id timeout
   (let ((s (obj-find cond-id obj-cond)))
     (if (= s obj-max)
         cell_esrch
@@ -551,7 +551,7 @@
   (setf (aref *thr-warg2* w) cell_etimedout)
   (cond-requeue w))
 
-(deflv2 108 "sys_cond_signal" ((cond-id u32))
+(deflv2 "sys_cond_signal" ; cond-id
   (let ((s (obj-find cond-id obj-cond)))
     (if (= s obj-max)
         cell_esrch

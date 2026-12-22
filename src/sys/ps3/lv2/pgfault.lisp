@@ -96,7 +96,7 @@
          (sched-host-unlock-step)
          (if gone (page-fault-refused ea 2) 1))))))
 
-(deflv2 327 "sys_mmapper_enable_page_fault_notification" ((start-addr u32) (event-queue-id u32))
+(deflv2 "sys_mmapper_enable_page_fault_notification" ; start-addr event-queue-id
   (let* ((a (mm-area-of start-addr)) (flags (if (= a mm-area-max) 0 (aref *mm-area-flags* a))))
     (cond ((or (= a mm-area-max) (/= (aref *mm-area-base* a) start-addr)) cell_einval)
           ((= (obj-find event-queue-id obj-equeue) obj-max) cell_esrch)
@@ -125,13 +125,13 @@
   (declare (type (unsigned-byte 32) slot))
   (and (= (aref *thr-state* slot) thread-waiting) (= (aref *thr-wait* slot) wait-page-fault)))
 
-(deflv2 57 "sys_ppu_thread_recover_page_fault" ((thread-id u32))
+(deflv2 "sys_ppu_thread_recover_page_fault" ; thread-id
   (let ((slot (ppu-thread-slot thread-id)))
     (cond ((= slot ppu-thread-max) cell_esrch)
           ((not (page-faulted-p slot)) cell_einval)
           (t (sched-resume slot) cell_ok))))
 
-(deflv2 58 "sys_ppu_thread_get_page_fault_context" ((thread-id u32) (ctxt u32))
+(deflv2 "sys_ppu_thread_get_page_fault_context" ; thread-id ctxt
   (let ((slot (ppu-thread-slot thread-id)))
     (cond ((= slot ppu-thread-max) cell_esrch)
           ((not (page-faulted-p slot)) cell_einval)

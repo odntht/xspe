@@ -256,9 +256,10 @@
                      (error "DEFLV2 ~S: src/os/lv2/svc.lisp declares no such call" number))))
           (when (hle-split-options more)
             (error "DEFLV2 ~S has options: src/os/lv2/svc.lisp declares its result, and a syscall takes no other" number))
-          (values (first d) number
-                  (mapcar (lambda (a) (list (intern (symbol-name (first a))) (second a))) (getf (fourth d) :args))
-                  (getf (fourth d) :ret) more))
+          (flet ((here (x) (intern (symbol-name x))))   ; the declaration's names, in this package
+            (values (first d) number
+                    (mapcar (lambda (a) (list (here (first a)) (second a))) (getf (fourth d) :args))
+                    (here (getf (fourth d) :ret)) more)))
         (destructuring-bind (name params &rest forms) more
           (when (os.lv2:svc-decl-by-name name)
             (error "DEFLV2 ~D ~A: src/os/lv2/svc.lisp declares this call, so its form is (deflv2 ~S body...)"

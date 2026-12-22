@@ -11,7 +11,7 @@
 
 ;;; ---- current time -----------------------------------------------------------------------
 
-(deflv2 145 "sys_time_get_current_time" ((sec u32) (nsec u32))
+(deflv2 "sys_time_get_current_time" ; sec nsec
   (if (or (= sec 0) (= nsec 0))
       cell_efault
       (let ((us (+ *clock-epoch* (clock-now))))
@@ -47,7 +47,7 @@
 
 ;;; ---- sleeping -------------------------------------------------------------------------------
 
-(deflv2 141 "sys_timer_usleep" ((usec u64))
+(deflv2 "sys_timer_usleep" ; usec
   (if (= usec 0)
       (setq *sched-switch* 1)              ; a yield
       (sched-block *thr-current* wait-sleep 0 usec))

@@ -4,9 +4,9 @@
  * The kit is ELFv2 code (cmake/lv2plat.cmake), and LV2 and the firmware's modules are ELFv1 code of 32-bit
  * addresses, so the two meet only here:
  *   - a syscall: the number in r11, the arguments in r3 to r10, sc, the results from r3 on (LV2_SC, lv2_sc_regs).
- *     The numbers are LV2_NR_<name> of <build>/gen/lv2nums.h, made from src/os/lv2 and src/sys/ps3
- *     (tools/lv2/lv2nums.lisp); a call that src/os/lv2/svc.lisp declares is refused, as it compiles, with another
- *     number of arguments than its declaration's
+ *     The numbers are LV2_NR_<name> of <build>/gen/lv2nums.h, made from src/os/lv2/svc.lisp
+ *     (tools/lv2/lv2nums.lisp): a call that it does not declare does not compile, nor one with another number of
+ *     arguments than its declaration's
  *   - a function LV2 or a module calls (the entry, a thread's, a callback) is given as a descriptor in memory, its
  *     code's address and its TOC, 32 bits each (LV2_OPD)
  *   - an address LV2 writes to memory is 32 bits (lv2_ptr)
@@ -65,13 +65,13 @@ static inline __attribute__((always_inline)) int64_t lv2_sc(uint64_t nr, uint64_
 	return (int64_t)r.r3;
 }
 
-/* LV2_SC(sys_tty_write, 0, lv2_ptr(s), n, lv2_ptr(&done)): the call by its name, 1 to 8 arguments (one of 0 where
- * the call has none), each an integer; a pointer goes through lv2_ptr */
+/* LV2_SC(sys_tty_write, 0, lv2_ptr(s), n, lv2_ptr(&done)): the call by its name and all its arguments, none to
+ * 8, each an integer; a pointer goes through lv2_ptr */
 #define LV2_SC(...) LV2_SC_(LV2_COUNT(__VA_ARGS__, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0), __VA_ARGS__, 0, 0, 0, 0, 0, 0, 0, 0)
 #define LV2_COUNT(name, a, b, c, d, e, f, g, h, n, ...) n
 #define LV2_SC_(n, name, a, b, c, d, e, f, g, h, ...)                                                           \
 	__extension__({                                                                                         \
-		_Static_assert(LV2_ARGS_##name < 0 || LV2_ARGS_##name == (n),                                   \
+		_Static_assert(LV2_ARGS_##name == (n),                                                          \
 			       #name " takes another number of arguments (src/os/lv2/svc.lisp)");               \
 		lv2_sc(LV2_NR_##name, (uint64_t)(a), (uint64_t)(b), (uint64_t)(c), (uint64_t)(d), (uint64_t)(e), \
 		       (uint64_t)(f), (uint64_t)(g), (uint64_t)(h));                                            \
@@ -116,7 +116,7 @@ struct lv2_proc_param {
 static inline __attribute__((noreturn)) void lv2_exit(int32_t status)
 {
 	for (;;)
-		LV2_SC(_sys_process_exit, status);
+		LV2_SC(_sys_process_exit, status, 0, 0);
 }
 
 #endif

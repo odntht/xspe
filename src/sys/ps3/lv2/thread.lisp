@@ -331,9 +331,9 @@
 (defconstant sys_ppu_thread_create_joinable 1)
 (defconstant sys_ppu_thread_create_interrupt 2)
 
-(deflv2 52 "_sys_ppu_thread_create"
-    ((thread-id u32) (param u32) (arg u64) (arg2 u64) (prio s32) (stacksize u64)
-     (flags u64) (threadname u32))
+(deflv2 "_sys_ppu_thread_create" ; thread-id param arg arg2 prio stacksize
+  ;; and flags threadname
+
   (let ((slot (ppu-thread-free-slot))
         (size (max #x4000 (logand (+ (min stacksize #x10000000) #xFFF) (lognot #xFFF)))))
     (cond ((or (= param 0) (= thread-id 0) (= (guest-ref ppu-thread-param entry param) 0)) cell_efault)
@@ -366,7 +366,7 @@
                     (mem-write 64 thread-id (ppu-thread-id slot))
                     cell_ok)))))))
 
-(deflv2 53 "sys_ppu_thread_start" ((thread-id u32))
+(deflv2 "sys_ppu_thread_start" ; thread-id
   (let ((slot (ppu-thread-slot thread-id)))
     (cond ((= slot ppu-thread-max) cell_esrch)
           ((/= (aref *thr-state* slot) thread-created) cell_ebusy)
@@ -379,8 +379,8 @@
              (setq *sched-switch* 1))
            cell_ok))))
 
-(deflv2 41 "_sys_ppu_thread_exit" ((errorcode u64))
-  (:returns void)
+(deflv2 "_sys_ppu_thread_exit" ; errorcode
+  ;; no result
   (thread-exit *thr-current* errorcode))
 
 (deflv2 43 "sys_ppu_thread_yield" ()
@@ -388,7 +388,7 @@
   (setq *sched-switch* 1)
   cell_ok)
 
-(deflv2 44 "sys_ppu_thread_join" ((thread-id u32) (vptr u32))
+(deflv2 "sys_ppu_thread_join" ; thread-id vptr
   (let ((slot (ppu-thread-slot thread-id)))
     (cond ((= slot ppu-thread-max) cell_esrch)
           ((= slot *thr-current*) cell_edeadlk)

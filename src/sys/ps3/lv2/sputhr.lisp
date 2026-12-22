@@ -875,7 +875,7 @@
 ;; Root processes may also create system SPU thread group types (0x02..0xC06) and
 ;; use priorities 0..15.
 ;; attr: nsize, name, type and, when bit 2 is set, a memory container's id.
-(deflv2 170 "sys_spu_thread_group_create" ((id u32) (num u32) (prio s32) (attr u32))
+(deflv2 "sys_spu_thread_group_create" ; id num prio attr
   (let ((type (mem-read 32 (+ attr 8))) (g spug-max)
         (min-prio (if (process-root-p) 0 16)))
     (declare (type (unsigned-byte 32) g) (type (signed-byte 32) min-prio))
@@ -922,7 +922,7 @@
           ((>= mask (ash 1 (aref *spug-num* g))) cell_einval)
           (t (setf (aref *spug-victims* g) mask) cell_ok))))
 
-(deflv2 171 "sys_spu_thread_group_destroy" ((id u32))
+(deflv2 "sys_spu_thread_group_destroy" ; id
   (let ((g (spug-find id)))
     (cond ((= g spug-max) cell_esrch)
           ((= (aref *spug-state* g) spug-running) cell_ebusy)
@@ -934,7 +934,7 @@
              cell_ok))))
 
 ;; attr: name, name_len, option; arg: four u64; img: a user image
-(deflv2 172 "sys_spu_thread_initialize" ((thread u32) (group u32) (spu-num u32) (img u32) (attr u32) (arg u32))
+(deflv2 "sys_spu_thread_initialize" ; thread group spu-num img attr arg
   (let ((g (spug-find group)))
     (cond ((>= spu-num spug-thr-max) cell_einval)
           ((= attr 0) cell_efault)
@@ -979,7 +979,7 @@
                      (mem-write 32 thread (spt-id t1))
                      cell_ok)))))))
 
-(deflv2 173 "sys_spu_thread_group_start" ((id u32))
+(deflv2 "sys_spu_thread_group_start" ; id
   (let ((g (spug-find id)))
     (cond ((= g spug-max) cell_esrch)
           ((/= (aref *spug-state* g) spug-initialized) cell_estat)
@@ -999,7 +999,7 @@
           ((/= (aref *spug-state* g) spug-running) cell_estat)
           (t (spug-stop g sys_spu_thread_group_join_terminated (wrap 32 value)) cell_ok))))
 
-(deflv2 178 "sys_spu_thread_group_join" ((id u32) (cause u32) (status u32))
+(deflv2 "sys_spu_thread_group_join" ; id cause status
   (let ((g (spug-find id)))
     (cond ((= g spug-max) cell_esrch)
           ((= (aref *spug-state* g) spug-not-initialized) cell_estat)
@@ -1013,7 +1013,7 @@
              (setf (aref *thr-warg0* *thr-current*) cause (aref *thr-warg1* *thr-current*) status)
              cell_ok))))
 
-(deflv2 165 "sys_spu_thread_get_exit_status" ((id u32) (status u32))
+(deflv2 "sys_spu_thread_get_exit_status" ; id status
   (let ((t1 (spt-find id)))
     (cond ((= t1 spt-max) cell_esrch)
           ((= (aref *spt-exited* t1) 0) cell_estat)
@@ -1073,7 +1073,7 @@
     (cond ((= t1 spt-max) cell_esrch)
           (t (spt-mb-keep t1 value) (spt-sent-put t1) cell_ok))))
 
-(deflv2 184 "sys_spu_thread_write_snr" ((id u32) (number u32) (value u32))
+(deflv2 "sys_spu_thread_write_snr" ; id number value
   (let ((t1 (spt-find id)))
     (cond ((> number 1) cell_einval)
           ((= t1 spt-max) cell_esrch)

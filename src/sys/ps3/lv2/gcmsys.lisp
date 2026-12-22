@@ -1355,8 +1355,8 @@
 (deflv2 667 "sys_rsx_device_close" ()
   cell_ok)
 
-(deflv2 668 "sys_rsx_memory_allocate"
-    ((mem-handle u32) (mem-addr u32) (size u64) (flags u64) (a5 u64) (a6 u64) (a7 u64))
+(deflv2 "sys_rsx_memory_allocate"
+    ; mem-handle mem-addr size flags a5 a6 a7
   (cond ((or (= mem-handle 0) (= mem-addr 0)) cell_efault)
         ((or (= size 0) (/= (logand size #xFFFFF) 0) (> size #x10000000)) -17)
         (t (setq *rsx-local-alloc-size* (ldb (byte 32 0) size)
@@ -1372,8 +1372,8 @@
         (t (setq *rsx-mem-handle* 0)
            cell_ok)))
 
-(deflv2 670 "sys_rsx_context_allocate"
-    ((context-id u32) (lpar-dma-control u32) (lpar-driver-info u32) (lpar-reports u32) (mem-ctx u64) (system-mode u64))
+(deflv2 "sys_rsx_context_allocate"
+    ; context-id lpar-dma-control lpar-driver-info lpar-reports mem-ctx system-mode
   (cond ((or (= context-id 0) (= lpar-dma-control 0) (= lpar-driver-info 0) (= lpar-reports 0)) cell_efault)
         ((= *rsx-mem-handle* 0) cell_einval)
         (t
@@ -1452,7 +1452,7 @@
            (setq *rsx-ctx-id* 0 *rsx-ctx-eq-slot* obj-max *gcm-control* 0)
            cell_ok)))
 
-(deflv2 672 "sys_rsx_context_iomap" ((context-id u32) (io u64) (ea u64) (size u64) (flags u64))
+(deflv2 "sys_rsx_context_iomap" ; context-id io ea size flags
   (let ((max-io (ash (gcm-io-pages) 20)))
     (declare (type (unsigned-byte 64) max-io))
     (cond ((or (= *rsx-ctx-id* 0) (/= context-id *rsx-ctx-id*)) cell_einval)
@@ -1471,8 +1471,8 @@
           (t (gcm-unmap (ldb (byte 32 0) io) (ldb (byte 32 0) size))
              cell_ok))))
 
-(deflv2 674 "sys_rsx_context_attribute"
-    ((context-id u32) (package-id u32) (a3 u64) (a4 u64) (a5 u64) (a6 u64))
+(deflv2 "sys_rsx_context_attribute"
+    ; context-id package-id a3 a4 a5 a6
   (when (or (= *rsx-ctx-id* 0) (/= context-id *rsx-ctx-id*))
     (return-from hle cell_einval))
   (case package-id
@@ -1542,7 +1542,7 @@
     ((#x10B #x10C #x10D #x300 #x301 #x302 #x600 #x601 #x602 #x603) cell_ok)
     (otherwise cell_einval)))
 
-(deflv2 675 "sys_rsx_device_map" ((dev-addr u32) (a2 u32) (dev-id u32))
+(deflv2 "sys_rsx_device_map" ; dev-addr a2 dev-id
   (cond ((= dev-addr 0) cell_efault)
         (t (setq *rsx-dev-mapped* 1)
            (guest-fill rsx-lv2-dev-addr #x1000 0)
@@ -1555,7 +1555,7 @@
   (setq *rsx-dev-mapped* 0)
   cell_ok)
 
-(deflv2 677 "sys_rsx_attribute" ((pkg-id u32) (a2 u32) (a3 u32) (a4 u32) (a5 u32))
+(deflv2 "sys_rsx_attribute" ; pkg-id a2 a3 a4 a5
   (case pkg-id
     ((#x002 #x202) nil)                 ; cellGcmSetFlipMode's two for a head
     (t (lib:say 1 "sys_rsx_attribute: package " (hex pkg-id 3) " (" (hex a2 8) " " (hex a3 8) " " (hex a4 8) " " (hex a5 8)

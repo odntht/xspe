@@ -45,8 +45,8 @@
   "T when the executable's SELF control flags grant root or debug permission (bits 29..31)"
   (logtest *process-ctrl-flags* #xE0000000))
 
-(deflv2 22 "_sys_process_exit" ((status s32) (arg2 u32) (arg3 u32))
-  (:returns void)
+(deflv2 "_sys_process_exit" ; status arg2 arg3
+  ;; no result
   (hle-process-exit status))
 
 (deflv2-todo
@@ -72,7 +72,7 @@
 
 ;;; ---- tty -----------------------------------------------------------------------
 
-(deflv2 403 "sys_tty_write" ((ch s32) (buf u32) (len u32) (pwritelen u32))
+(deflv2 "sys_tty_write" ; ch buf len pwritelen
   (if (or (< ch 0) (> ch 15))
       cell_einval
       (let ((n (if (and (< len #x80000000) (> len 0)) (host-tty-write ch buf len) 0)))
@@ -155,8 +155,8 @@
 
 (defconstant timebase-frequency 79800000)
 
-(deflv2 147 "sys_time_get_timebase_frequency" ()
-  (:returns u64)
+(deflv2 "sys_time_get_timebase_frequency"
+  ;; a u64
   timebase-frequency)
 
 ;;; ---- memory --------------------------------------------------------------------
@@ -222,7 +222,7 @@
         ((= flags sys_memory_page_size_64k) #x10000)
         (t 0)))
 
-(deflv2 348 "sys_memory_allocate" ((size u64) (flags u64) (alloc-addr u32))
+(deflv2 "sys_memory_allocate" ; size flags alloc-addr
   (let ((align (memory-page-align flags)))
     (cond ((= size 0) cell_ealign)
           ((= align 0) cell_einval)
@@ -235,7 +235,7 @@
 
 ;; the total leaves out the containers' memory, the available bytes the memory nothing holds (RPCS3's
 ;; lv2/sys_memory.cpp, sys_memory_get_user_memory_size [RPCS3], facts only)
-(deflv2 352 "sys_memory_get_user_memory_size" ((mem-info u32))
+(deflv2 "sys_memory_get_user_memory_size" ; mem-info
   (if (= mem-info 0)
       cell_efault
       (progn
