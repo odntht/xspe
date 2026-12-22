@@ -22,6 +22,7 @@ The long-term goal is **zero hand-written glue and zero external SDK/compiler lo
   * [Phase 2: declarative PPC64 host emitter, JIT, and xcc/cbcaot_ppc64](#phase-2-declarative-ppc64-host-emitter-jit-and-xcccbcaot_ppc64)
   * [Phase 3: raw RSX presenter and SPU offload](#phase-3-raw-rsx-presenter-and-spu-offload)
 * [Platform constraints](#platform-constraints)
+  * [The kit's ABI](#the-kits-abi)
   * [Memory budget and arena layout](#memory-budget-and-arena-layout)
   * [Host endianness](#host-endianness)
   * [Code cache and executable pages](#code-cache-and-executable-pages)
@@ -74,9 +75,9 @@ Goal: compile a standalone freestanding C99 kit (`ps1` / `gba`, interpreted with
 
 1. **CMake platform module (`cmake/lv2plat.cmake`):**
    - Mirror `cmake/dosplat.cmake` and `cmake/android.cmake`: `ctil` and all generators run natively on the build
-     host; only the kit target is cross-compiled freestanding for `powerpc64-unknown-none-elf` (ELFv1 big-endian)
-     and linked with `ld.lld` (plus a minimal `.self` packager script under `tools/` if needed, never hard-coding
-     external SDK paths).
+     host; only the kit target is cross-compiled freestanding for `powerpc64-unknown-none-elf` (big-endian, the
+     ELFv2 ABI: [The kit's ABI](#the-kits-abi)) and linked with `ld.lld` (plus a minimal `.self` packager script
+     under `tools/` if needed, never hard-coding external SDK paths).
    - Register `lv2` in `cmake/switch.cmake`, `cmake/hostrow.cmake`, `cmake/kit.cmake`, and `src/files.cmake` (so
      `XSPE_PLATFORM=lv2` automatically sets default `XSPE_HOST=ppc`, caps `XSPE_HOST_MEM_WINDOW` within GameOS XDR
      limits, and picks `lv2` or `none` host rows).
@@ -128,9 +129,23 @@ Goal: move 3D rasterization and parallel workloads off the in-order PPU onto RSX
 
 ## Platform constraints
 
+### The kit's ABI
+
+LV2 and the firmware's modules are ELFv1 code: a function is a descriptor in memory, here with 32-bit halves (the
+code's address and the TOC). The kit inside is ELFv2 code, big-endian (`-mabi=elfv2`), because `ld.lld` links ELFv1
+objects with no error and then branches to a function's descriptor instead of its code (clang 23.1.6 and `ld.lld` 23,
+2026-12-22). ELFv2 has no descriptors, so they are made by hand only where the two sides meet
+([lv2sc.h](../tools/ctil/resolute/lv2/lv2sc.h)): the entry, a thread's entry, a callback (`LV2_OPD`), and the
+functions the kit imports from a module. A call into a module leaves ELFv1's frame below it (48 bytes of links and 64
+for the parameters), which an ELFv2 caller does not. Phase 2's recompiler (`src/rec/emitppc.lisp`) writes ELFv1 code
+today, so its blocks need the same care at their entry.
+
 ### Memory budget and arena layout
 
 PS3 hardware has 256 MiB XDR main RAM (~200–213 MiB usable under GameOS) plus 256 MiB GDDR3 VRAM on the RSX.
+Guest memory is a window of addresses (`XSPE_HOST_MEM_WINDOW`, 1 GiB by default; an access past it stops the
+program), and the host puts RAM only behind the parts the machine names in its `machine.cmake`
+(`XSPE_MACHINE_MEM_PARTS`): 41 MiB for the GBA. A machine that names none is refused.
 Guest memory windows must stay compact (e.g., 2–32 MiB for PS1/GC kits, never assuming multi-GiB sparse virtual
 reservations), and large static tables in `kit.c` must be audited for RAM footprint.
 
@@ -179,7 +194,7 @@ Double-buffered 720p/480p scanout surfaces in the RSX's GDDR3 memory, flipped on
 (`tools/ctil/resolute/window/winlv2.c`). The video output's mode and the XMB's requests go through the firmware's
 `cellSysutil`, for which LV2 has no public call. The RSX has two rows, which differ in its opening and its flip:
 
-- `XSPE_WINDOW_HOST=lv2_gcm`: the firmware's `cellGcmSys`, the way Amberlith's screen takes on a console.
+- `XSPE_WINDOW_HOST=lv2_gcm` (what `auto` takes): the firmware's `cellGcmSys`, the way Amberlith's screen takes on a console.
 - `XSPE_WINDOW_HOST=lv2_rsx` (planned): LV2's `sys_rsx_*` syscalls alone, no library between.
 
 A module's function is declared where it is called (`LV2_PRX`, `tools/ctil/resolute/lv2/lv2prx.h`), and the build

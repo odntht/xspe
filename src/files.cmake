@@ -14,6 +14,8 @@ if(XSPE_PLATFORM STREQUAL "android")
     else()
         set(xspe_default_cpu_host a64)
     endif()
+elseif(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_default_cpu_host ppc) # the PS3's PPU
 endif()
 set(XSPE_HOST ${xspe_default_cpu_host} CACHE STRING "the CPU host ISA: src/isa/<host>")
 # the CPU hosts: the ISAs with a cpuhost.cmake, their facts (cmake/hostdefault.cmake)
@@ -266,6 +268,7 @@ set(XSPE_MACHINE_DEVICE_AREAS)
 set(XSPE_MACHINE_BASE)
 set(XSPE_MACHINE_OS)
 set(XSPE_MACHINE_GPUS)
+set(XSPE_MACHINE_MEM_PARTS)
 # a family's models of the build (cmake/models.cmake): a machine's machine.cmake sets its list's default, and
 # every ISA's files.cmake reads it
 include(${PROJECT_SOURCE_DIR}/cmake/models.cmake)

@@ -191,12 +191,13 @@ include(${CMAKE_CURRENT_LIST_DIR}/hostrow.cmake)
 # the platform the binary runs on: unix (a POSIX system), dos (MS-DOS under the loader XSPE.COM,
 # tools/dosload; cmake/dosplat.cmake), android (Android: the unix resolute and the android back
 # ends, the kit alone compiled by the NDK's clang; cmake/android.cmake, docs/android.md) or win32 (Windows: the
-# win32 resolute, the kit alone compiled by mingw-w64's gcc; cmake/win32plat.cmake). DOS has no threads: a
+# win32 resolute, the kit alone compiled by mingw-w64's gcc; cmake/win32plat.cmake), or lv2 (the PS3's GameOS: the
+# lv2 resolute, the kit alone compiled freestanding for the PPU; cmake/lv2plat.cmake). DOS has no threads: a
 # dos build carries the deterministic scheduler alone, whatever the machine says.
-set(XSPE_PLATFORM unix CACHE STRING "the platform: unix, dos (MS-DOS, XSPE_HOST=i386; cmake/dosplat.cmake), android (cmake/android.cmake) or win32 (Windows by mingw-w64; cmake/win32plat.cmake)")
-set_property(CACHE XSPE_PLATFORM PROPERTY STRINGS unix dos android win32)
-# XSPE_KIT_RUNS: the kit is a binary of the building system, so the tests run it (not on dos, android or win32:
-# the loader under 86Box, a device, or a Windows machine)
+set(XSPE_PLATFORM unix CACHE STRING "the platform: unix, dos (MS-DOS, XSPE_HOST=i386; cmake/dosplat.cmake), android (cmake/android.cmake), win32 (Windows by mingw-w64; cmake/win32plat.cmake) or lv2 (the PS3's GameOS, XSPE_HOST=ppc; cmake/lv2plat.cmake)")
+set_property(CACHE XSPE_PLATFORM PROPERTY STRINGS unix dos android win32 lv2)
+# XSPE_KIT_RUNS: the kit is a binary of the building system, so the tests run it (not on dos, android, win32 or lv2:
+# the loader under 86Box, a device, a Windows machine, or a PS3)
 if(XSPE_PLATFORM STREQUAL "unix")
     set(XSPE_KIT_RUNS ON)
 else()
@@ -230,8 +231,31 @@ elseif(XSPE_PLATFORM STREQUAL "win32")
         set(${xspe_v} OFF)
     endforeach()
     include(${PROJECT_SOURCE_DIR}/cmake/win32plat.cmake)
+elseif(XSPE_PLATFORM STREQUAL "lv2")
+    if(NOT XSPE_HOST STREQUAL "ppc")
+        message(FATAL_ERROR "XSPE_PLATFORM=lv2 needs XSPE_HOST=ppc (the PS3's PPU), not ${XSPE_HOST}")
+    endif()
+    if(NOT XSPE_GPU STREQUAL "sw")
+        message(FATAL_ERROR "XSPE_PLATFORM=lv2 needs XSPE_GPU=sw, not ${XSPE_GPU}: the RSX is no GPU host yet "
+            "(docs/ps3-host.md, \"Phase 3\")")
+    endif()
+    if(DEFINED CACHE{XSPE_THREADS_HOST} AND "$CACHE{XSPE_THREADS_HOST}")
+        message(FATAL_ERROR "XSPE_PLATFORM=lv2 has no host threads yet: -DXSPE_THREADS_HOST=OFF or leave it out")
+    endif()
+    set(XSPE_THREADS_HOST OFF)
 elseif(NOT XSPE_PLATFORM STREQUAL "unix")
-    message(FATAL_ERROR "XSPE_PLATFORM=${XSPE_PLATFORM}: unix, dos, android or win32")
+    message(FATAL_ERROR "XSPE_PLATFORM=${XSPE_PLATFORM}: unix, dos, android, win32 or lv2")
+endif()
+# the lv2 hosts that are declared and not written yet, refused by name: a host's line goes when its file comes
+if(XSPE_PLATFORM STREQUAL "lv2")
+    foreach(xspe_v "WINDOW;lv2_rsx;window/winlv2.c" "INPUT;lv2_pad;lv2/padlv2.c" "AUDIO;lv2_audio;lv2/audlv2.c")
+        list(GET xspe_v 0 xspe_k)
+        list(GET xspe_v 1 xspe_n)
+        list(GET xspe_v 2 xspe_f)
+        set(XSPE_HOST_AVAIL_XSPE_${xspe_k}_HOST_${xspe_n} OFF)
+        set(XSPE_HOST_WHY_XSPE_${xspe_k}_HOST_${xspe_n}
+            "its back end, which is declared and not written yet (tools/ctil/resolute/${xspe_f})")
+    endforeach()
 endif()
 # the kit runs on Windows: a build by a Windows toolchain (WIN32), or the win32 platform's cross build
 if(WIN32 OR XSPE_PLATFORM STREQUAL "win32")
@@ -463,7 +487,7 @@ endif()
 xspe_host_option(XSPE_NET_HOST auto
     "the host's network under --net lan and host (the default: auto)"
     ROWS
-    "none|unix,android,dos,win32|no host network: a run has --net loop and off alone"
+    "none|unix,android,dos,win32,lv2|no host network: a run has --net loop and off alone"
     "sockets|unix|BSD sockets, non-blocking, polled on the machine's tick (unix/net.c)"
     "io_uring_raw|unix:Linux|the sockets' polls on io_uring's rings, by the raw system calls (unix/netpoll.h)"
     "io_uring|=io_uring_raw|io_uring: the raw system calls"
@@ -487,7 +511,7 @@ xspe_switch(net-host VAR XSPE_NET_HOST_ON DEFAULT ${xspe_net_on}
 # poll). iocp: the image opened overlapped on Windows, its pieces issued together
 # and their completions taken from one I/O completion port. int21: DOS's own reads (dos/dos.c). io_uring:
 # alias for io_uring_raw. auto: io_uring when the kernel allows it on native Linux, mmap on CI/non-native
-# Linux, iocp on Windows, mmap elsewhere, DOS's int21.
+# Linux, iocp on Windows, mmap elsewhere, DOS's int21, the PS3's lv2_fs.
 if(NOT xspe_net_uring_kernel)
     set(XSPE_HOST_AVAIL_XSPE_FILE_HOST_io_uring_raw OFF)
     set(XSPE_HOST_WHY_XSPE_FILE_HOST_io_uring_raw "a kernel that allows io_uring (kernel.io_uring_disabled is ${xspe_uring_off})")
@@ -498,6 +522,8 @@ if(NOT xspe_have_uring_hdr)
 endif()
 if(XSPE_PLATFORM STREQUAL "win32")
     set(xspe_file_auto =iocp,pread)
+elseif(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_file_auto =lv2_fs)
 elseif(xspe_host_native)
     set(xspe_file_auto =io_uring_raw,iocp,mmap,pread,int21)
 else()
@@ -513,6 +539,7 @@ xspe_host_option(XSPE_FILE_HOST auto
     "io_uring|=io_uring_raw|io_uring: the raw system calls"
     "iocp|unix:Windows,win32>=600|the image overlapped, its pieces issued together, completions from one I/O completion port (GetQueuedCompletionStatusEx: Windows Vista)"
     "int21|dos|DOS's own reads (dos/dos.c)"
+    "lv2_fs|lv2|LV2's file system calls, sys_fs_lseek and sys_fs_read (lv2/lv2.c)"
     "auto|${xspe_file_auto}|the platform's best that builds")
 # The audio host (docs/audio.md, "Hosts" and "Synth hosts"): one a build, chosen here and never at run time, as
 # the GPU host is; only its code is compiled into the kit (cmake/kit.cmake, cmake/dosplat.cmake), and the
@@ -631,6 +658,9 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 elseif(XSPE_PLATFORM STREQUAL "win32")
     set(xspe_pcm_plats =none)
     set(xspe_audio_auto =none)
+elseif(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_pcm_plats =lv2_audio,none)
+    set(xspe_audio_auto =lv2_audio,none)
 elseif(WIN32)
     set(xspe_pcm_plats =sdl3,asio,none)
     set(xspe_audio_auto =sdl3,asio,none)
@@ -656,7 +686,8 @@ xspe_host_option(XSPE_AUDIO_HOST auto "the audio host (the default: auto)" COLUM
     "aaudio|android>=26+app|ring|an AAudio stream, low latency and exclusive (MMAP NOIRQ where the HAL has it, API 27): its data callback reads the ring's period into AAudio's buffer (tools/ctil/resolute/android/aaudio.c)"
     "opensles|android+app|ring|an OpenSL ES buffer queue (Android 5.0 to 7.1 in an app, where AAudio is not): each period enqueued from the ring in place (android/opensles.c)"
     "tinyalsa|android+root,unix:Linux|ring|an ALSA PCM through the kernel's ioctls alone, no alsa-lib (tinyalsa's way): the hw device's buffer mapped as the ring, its position read from the mapped status page (unix/tinyalsa.c)"
-    "none|unix,dos,android,win32|ring|no audio device: KIT_AUDIO_OUT's file alone")
+    "lv2_audio|lv2|ring|a port of the PS3's cellAudio, 48 kHz, its blocks filled from the ring (tools/ctil/resolute/lv2/audlv2.c)"
+    "none|unix,dos,android,win32,lv2|ring|no audio device: KIT_AUDIO_OUT's file alone")
 foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire asio aaudio opensles tinyalsa none)
     string(TOUPPER ${xspe_ah} xspe_ah_u)
     if(DEFINED CACHE{XSPE_AUDIO_${xspe_ah_u}})
@@ -734,10 +765,10 @@ xspe_host_option(XSPE_MEDIA_HOST auto
     "the media host (the default: auto, i915 on Intel GPU else pure-Lisp lisp, ffmpeg is explicit opt-in)"
     ROWS
     "auto|${xspe_media_auto}|the platform's default media host (i915 when building for an i915 GPU, else pure-Lisp lisp, none on DOS, never ffmpeg)"
-    "lisp|unix,dos,android,win32|pure static Lisp decoders (JPEG/MJPEG, MP3, YUV->RGB), no external library (src/lib/media/, docs/media.md)"
+    "lisp|unix,dos,android,win32,lv2|pure static Lisp decoders (JPEG/MJPEG, MP3, YUV->RGB), no external library (src/lib/media/, docs/media.md)"
     "ffmpeg|unix|FFmpeg's libavcodec decoders and libswscale's conversions, built from cpmfile.json's release (media/medffm.c, cmake/ffmpeg.cmake, explicit opt-in for oracle/benchmarking)"
     "i915|unix|H.264 and JPEG on the Intel GPU's video engine (MFX), command streams of our own, no library, every other codec answering HOST-MEDIA-UNBUILT (media/medmfx.c, docs/media.md)"
-    "none|unix,dos,android,win32|no decoder: every open answers HOST-MEDIA-UNBUILT (media/media.c's own, or the dos resolute's)")
+    "none|unix,dos,android,win32,lv2|no decoder: every open answers HOST-MEDIA-UNBUILT (media/media.c's own, or the dos resolute's)")
 foreach(xspe_mh ${XSPE_MEDIA_HOST_NAMES})
     string(TOUPPER ${xspe_mh} xspe_mh_u)
     if(XSPE_MEDIA_HOST_IS STREQUAL xspe_mh)
@@ -1087,6 +1118,8 @@ elseif(XSPE_GPU STREQUAL "mtl" OR APPLE)
     set(xspe_window_auto =sdl3,none)
 elseif(XSPE_PLATFORM STREQUAL "win32")
     set(xspe_window_auto =win_gdi,none)
+elseif(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_window_auto =lv2_gcm,none)
 elseif(WIN32)
     if(XSPE_GPU STREQUAL "dx12")
         set(xspe_window_auto =win_raw,sdl3,none)
@@ -1134,7 +1167,9 @@ xspe_host_option(XSPE_WINDOW_HOST auto
     "android_ndk|android+app|the app's ANativeWindow: a picture locked in the window's own buffer, VK_KHR_android_surface (window/winand.c)"
     "android_kms|android>=21+root|the display through atomic KMS, SurfaceFlinger stopped: dumb buffers as pictures and scanout buffers, non-blocking commits, the flip event read in the pump (window/winkms.c)"
     "android_fbdev|android+root|the display's framebuffer, /dev/graphics/fb0, mapped, two pages panned (window/winkms.c)"
-    "none|unix,dos,android,win32|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
+    "lv2_gcm|lv2|the PS3's TV through the firmware's cellGcmSys: pictures in memory that the RSX scans out (window/winlv2.c)"
+    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls alone, no firmware module (window/winlv2.c)"
+    "none|unix,dos,android,win32,lv2|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
     "sdl|=sdl3|SDL's window: the newest SDL there is"
     "x11|=x11_raw,x11_xcb,x11_xlib|an X11 window: our own wire protocol, else XCB, else Xlib"
     "wayland|=wayland_raw|a Wayland window: our own wire protocol"
@@ -1307,6 +1342,8 @@ elseif(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_input_auto =dos,none)
 elseif(XSPE_PLATFORM STREQUAL "android")
     set(xspe_input_auto =ainput,evdev,none)
+elseif(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_input_auto =lv2_pad,none)
 else()
     set(xspe_input_auto =none)
 endif()
@@ -1330,7 +1367,8 @@ xspe_host_option(XSPE_INPUT_HOST auto
     "evdev|android+root,unix:Linux,unix:FreeBSD|the kernel's input devices, /dev/input/event*, read raw without a wait (tools/ctil/resolute/unix/evdev.c)"
     "android|=ainput,evdev|Android's input: the app's queue, or evdev when rooted"
     "x11|=x11_raw,x11_xinput,x11_core|the X11 window's own connection: x11_raw with the raw window, else XI2 through XCB, else XCB's core events"
-    "none|unix,dos,android,win32|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
+    "lv2_pad|lv2|the PS3's pads through the firmware's cellPad (tools/ctil/resolute/lv2/padlv2.c)"
+    "none|unix,dos,android,win32,lv2|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
 foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
     string(TOUPPER ${xspe_ih} xspe_ih_u)
     if(DEFINED CACHE{XSPE_INPUT_${xspe_ih_u}})
@@ -1396,7 +1434,7 @@ xspe_switch(window-mux VAR XSPE_WINDOW_MUXED DOC "a window a screen (XSPE_WINDOW
 # never a run-time switch; each row a command table src/hostisa/wait/<host>.lisp the frame's solver prices.
 # Implemented here: kevent, io_uring, epoll, poll, select (tools/ctil/resolute/unix/framewait.h); the others are
 # declared rows (their tables), refused until written. Windows keeps its waits (win32.c), DOS its polling (dos.c).
-if(XSPE_PLATFORM STREQUAL "dos" OR XSPE_ON_WINDOWS)
+if(XSPE_PLATFORM STREQUAL "dos" OR XSPE_PLATFORM STREQUAL "lv2" OR XSPE_ON_WINDOWS)
     set(xspe_wait_auto =native)
 elseif(XSPE_PLATFORM STREQUAL "android")
     # io_uring left out: Android's app seccomp filter refuses it (Android 13 and later), and a run it refuses loses
@@ -1477,7 +1515,7 @@ xspe_host_option(XSPE_WAIT_HOST auto
     "port|unix:SunOS|Solaris and illumos event ports: port_associate, port_getn with a timespec (declared)"
     "devpoll|unix:SunOS|Solaris's /dev/poll: DP_POLL with a millisecond timeout (declared)"
     "pollset|unix:AIX|AIX's pollset_poll (declared)"
-    "native|dos,unix:Windows,win32|the platform's own: DOS polls the clock and the retrace, Windows its waitable timer and WaitForMultipleObjectsEx"
+    "native|dos,unix:Windows,win32,lv2|the platform's own: DOS polls the clock and the retrace, Windows its waitable timer and WaitForMultipleObjectsEx, the PS3 sys_timer_usleep"
     "auto|${xspe_wait_auto}|the platform's best that builds")
 if(XSPE_PLATFORM STREQUAL "android" AND XSPE_WAIT_HOST STREQUAL "auto")
     message(STATUS "XSPE_WAIT_HOST=auto leaves io_uring out on Android: Android's app seccomp filter refuses it "
@@ -1520,7 +1558,7 @@ xspe_host_option(XSPE_SYNC_HOST auto
     "the kernel multi-object syncpoint wait alongside futex (the default: auto, the platform's best)"
     ROWS
     "ntsync|unix:Linux,unix:FreeBSD|/dev/ntsync atomic multi-object wait-any and wait-all alongside futex"
-    "futex|unix,android,win32,dos|futex and condvar alone (no kernel multi-object syncpoint)"
+    "futex|unix,android,win32,dos,lv2|futex and condvar alone (no kernel multi-object syncpoint)"
     "auto|${xspe_sync_auto}|the platform's best that builds")
 if(XSPE_SYNC_HOST_IS STREQUAL "ntsync" AND XSPE_THREADS_HOST)
     set(XSPE_SYNC_NTSYNC ON)
@@ -1563,7 +1601,7 @@ if(XSPE_HOST STREQUAL "i386" AND XSPE_PLATFORM STREQUAL "win32" AND XSPE_MACHINE
     set(xspe_host_mem_regions_default ${XSPE_MACHINE_I386_WIN32_REGIONS})
     set(xspe_host_mem_place_default "${XSPE_MACHINE_I386_WIN32_PLACE}")
 endif()
-set(XSPE_HOST_MEM ${xspe_host_mem_default} CACHE STRING "an i386 host's guest memory: window or regions (cmake/i386host.cmake)")
+set(XSPE_HOST_MEM ${xspe_host_mem_default} CACHE STRING "an i386 host's guest memory: window or regions (cmake/i386host.cmake); a PS3 host's is a window")
 set_property(CACHE XSPE_HOST_MEM PROPERTY STRINGS window regions)
 set(XSPE_HOST_MEM_WINDOW 1073741824 CACHE STRING "XSPE_HOST_MEM=window: its bytes (a power of two)")
 set(XSPE_HOST_MEM_REGIONS ${xspe_host_mem_regions_default} CACHE STRING "XSPE_HOST_MEM=regions: the mask of 256 MiB regions")
@@ -1647,7 +1685,11 @@ if(XSPE_HOST_MEM_PLACE)
     message(STATUS "XSPE_HOST_MEM_PLACE=${XSPE_HOST_MEM_PLACE}: regions ${XSPE_HOST_MEM_REGIONS} placed")
 endif()
 # :mem-regions, the mask of the 256 MiB regions of offsets that are memory (the window's, the regions', all 16)
-if(XSPE_HOST STREQUAL "i386" AND XSPE_HOST_MEM STREQUAL "window")
+# the PS3 as the host has a window too, 1 GiB by default: a 64-bit CPU, but 256 MiB of RAM (cmake/lv2plat.cmake)
+if(XSPE_PLATFORM STREQUAL "lv2" AND NOT XSPE_HOST_MEM STREQUAL "window")
+    message(FATAL_ERROR "XSPE_PLATFORM=lv2: guest memory is a window (XSPE_HOST_MEM=window), not ${XSPE_HOST_MEM}")
+endif()
+if((XSPE_HOST STREQUAL "i386" OR XSPE_PLATFORM STREQUAL "lv2") AND XSPE_HOST_MEM STREQUAL "window")
     set(xspe_mem_size ${XSPE_HOST_MEM_WINDOW})
     math(EXPR xspe_mem_regions "(1 << ((${XSPE_HOST_MEM_WINDOW} + 268435455) / 268435456)) - 1" OUTPUT_FORMAT HEXADECIMAL)
 elseif(XSPE_HOST STREQUAL "i386")
@@ -1869,6 +1911,8 @@ if(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_os_lisp dos)
 elseif(XSPE_ON_WINDOWS)
     set(xspe_os_lisp win32)
+elseif(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_os_lisp lv2)
 else()
     set(xspe_os_lisp unix)
 endif()

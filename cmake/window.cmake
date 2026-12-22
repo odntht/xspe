@@ -118,6 +118,10 @@ function(xspe_window_target target rt rt_inc sdl3)
         if(XSPE_WINDOW_HOST_IS STREQUAL "android_sc")
             target_link_libraries(${target} PRIVATE nativewindow)   # AHardwareBuffer (API 26)
         endif()
+    elseif(XSPE_WINDOW_HOST_IS MATCHES "^lv2_(gcm|rsx)$")
+        # one file for both: CTIL_WINDOW_LV2_RSX (above) tells them apart
+        list(APPEND srcs ${rt}/window/winlv2.c)
+        list(APPEND defs CTIL_WINDOW_LV2)
     elseif(XSPE_WINDOW_HOST_IS MATCHES "^android_(kms|fbdev)$")
         # the path of each (winkms.c): without it, android_kms was built as android_fbdev
         list(APPEND srcs ${rt}/window/winkms.c)

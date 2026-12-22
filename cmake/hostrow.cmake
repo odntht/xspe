@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # hostrow.cmake: does a host row's platform build here? The rows of a host option (XSPE_AUDIO_HOST, XSPE_INPUT_HOST,
 # XSPE_WINDOW_HOST: cmake/switch.cmake) name their platforms as tokens, comma separated:
-#   <platform>                     XSPE_PLATFORM is it (unix, dos, android, win32)
+#   <platform>                     XSPE_PLATFORM is it (unix, dos, android, win32, lv2)
 #   <platform>:<system>            and CMAKE_SYSTEM_NAME is <system> (unix:Linux, unix:FreeBSD, unix:Windows)
 #   android>=<api>                 an Android build at API level <api> or later (XSPE_ANDROID_API)
 #   win32>=<version>               a Windows build for <version> or later (XSPE_WIN32_OS's version, major * 100 +

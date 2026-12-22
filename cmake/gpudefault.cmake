@@ -134,6 +134,9 @@ function(xspe_default_gpu out why platform system gpu_model sysfs_dir kgsl_dev
     if(platform STREQUAL "dos")
         set(pick sw)
         set(reason "MS-DOS direct VBE display")
+    elseif(platform STREQUAL "lv2")
+        set(pick sw)
+        set(reason "the PS3's RSX is no GPU host yet, docs/ps3-host.md")
     elseif(NOT gpu_model STREQUAL "native")
         # CI / portable / baseline build: choose the API with widest device coverage on this platform
         if(system MATCHES "^(Darwin|iOS)$")

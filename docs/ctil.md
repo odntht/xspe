@@ -1001,6 +1001,7 @@ The resolutes, each described in the comment at the top of its header:
 | `unix` | the host interfaces on POSIX (FreeBSD, Linux): the console, guest memory, the trap handler, `main`, the media decoders and the host network |
 | `win32` | the same interfaces on Windows |
 | `dos` | the same interfaces on MS-DOS, under the loader `XSPE.COM` (`tools/dosload`), with guest memory as one window |
+| `lv2` | the same interfaces on the PS3's GameOS, by its syscalls and firmware modules with no SDK (`tools/lv2`, [ps3-host.md](ps3-host.md)), guest memory a window |
 | `vulkan` | Vulkan commands as host interfaces, the presenter's device layer and the driver table |
 | `nogpu` | the vulkan resolute's interfaces with no GPU: a binary that runs only with `--no-gpu` (`XSPE_WITH_VULKAN=OFF`) |
 | `metal` | Metal 4 commands and the presenter's device layer |
