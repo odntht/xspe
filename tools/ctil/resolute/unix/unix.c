@@ -88,6 +88,10 @@
 #if defined(__linux__)
 #include <linux/udmabuf.h>
 #endif
+/* FreeBSD has no MAP_NORESERVE (it removed the flag; its anonymous mappings take memory when touched anyway) */
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
 
 uint8_t *CTIL_N(mem);
 #if CTIL_SOFT_ALIAS
@@ -1103,10 +1107,8 @@ static int64_t cbc_sys_ext(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, ui
 				hf |= MAP_FIXED;
 			if (a3 & 0x20)
 				hf |= MAP_ANON;
-#if defined(MAP_NORESERVE)
 			if (a3 & 0x4000)
 				hf |= MAP_NORESERVE;
-#endif
 #if defined(MAP_FIXED_NOREPLACE)
 			if (a3 & 0x100000)
 				hf |= MAP_FIXED_NOREPLACE;
@@ -5981,11 +5983,6 @@ uint8_t *CTIL_N(wmem);
 static uint64_t wmem_size;
 #endif
 static int wmem_native_used; /* CTIL_WMEM_NATIVE: host_wmem_reserve was called */
-
-/* FreeBSD has no MAP_NORESERVE (it removed the flag; its anonymous mappings take memory when touched anyway) */
-#ifndef MAP_NORESERVE
-#define MAP_NORESERVE 0
-#endif
 
 void CTIL_N(host_wmem_reserve)(uint8_t bits)
 {
