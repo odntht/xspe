@@ -573,6 +573,7 @@
   (defun ppc-default-projections () (insn-projections 'isa.ppc::ppu))
   (defun ppc-default-cost (op kind) (funcall (ppc-tile-cost 'isa.ppc::ppu) op kind))
   (defun ppc-default-bind-target (tile var kind sub) (funcall (width-bind-target 64) tile var kind sub))
+  (defun ppc-default-alternatives (expr kind) (funcall (insn-alternatives 64) expr kind))
   (defun ppc-default-unify-hook (pattern subject vars bindings) (insn-unify-hook-apply 64 pattern subject vars bindings))
 
   ;; register :ppc as a built-in isel host table (isel-host :ppc, glue.lisp)
@@ -584,6 +585,6 @@
     :leaf-p ppc-leaf-p
     :cost ppc-default-cost
     :leaf-cost ppc-leaf-cost
-    :bind-target ppc-default-bind-target :unify-hook ppc-default-unify-hook
+    :bind-target ppc-default-bind-target :alternatives ppc-default-alternatives :unify-hook ppc-default-unify-hook
     :operand insn-operand-value
     :memory (:order :be :read mem-read :write mem-write :address-width 64)))
