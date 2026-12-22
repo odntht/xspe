@@ -518,13 +518,22 @@
 (defrdnasem-hand v_rndne_f64 64 "[RDNA2ISA] 12.8 V_RNDNE_F64: binary64 round to nearest even"
   (rdna-d (fround-int :f64 :rne (rdna-s 0))))
 
+;; The input is in turns, and the guide's examples want whole turns exact (sin of the largest finite value is 0, cos(0.25) is
+;; 0): what is left of the nearest whole turn, which binary32 has exactly, is folded to within a quarter of 0 before PI
+;; comes in. A card gave exactly +0 at each half turn it was asked (tests/isa/rdna/halfcard.lisp)
 (defrdnasem-hand v_sin_f16 16 "[RDNA2ISA] 12.8 V_SIN_F16: sin(S0.f16 * 2 * PI)"
-  (rdna-d (fcvt :f16 :f32 :rne (fsin :f32 (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))
-                                                (fconst :f32 6.2831855))))))
+  (rdna-d (let ((x (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))))
+            (let ((r (if (fzero-p :f32 x) x (fsub :f32 :rne x (fround-int :f32 :rne x)))))
+              (let ((q (if (/= (flt :f32 (fconst :f32 0.25) (fabs :f32 r)) 0)
+                           (fsub :f32 :rne (if (/= (flt :f32 r 0) 0) (fconst :f32 -0.5) (fconst :f32 0.5)) r)
+                           r)))
+                (fcvt :f16 :f32 :rne (fsin :f32 (fmul :f32 :rne q (fconst :f32 6.2831855)))))))))
 
-(defrdnasem-hand v_cos_f16 16 "[RDNA2ISA] 12.8 V_COS_F16: cos(S0.f16 * 2 * PI)"
-  (rdna-d (fcvt :f16 :f32 :rne (fcos :f32 (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))
-                                                (fconst :f32 6.2831855))))))
+(defrdnasem-hand v_cos_f16 16 "[RDNA2ISA] 12.8 V_COS_F16: cos(S0.f16 * 2 * PI), the sine of a quarter turn less"
+  (rdna-d (let ((x (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))))
+            (let ((r (fsub :f32 :rne x (fround-int :f32 :rne x))))
+              (fcvt :f16 :f32 :rne (fsin :f32 (fmul :f32 :rne (fsub :f32 :rne (fconst :f32 0.25) (fabs :f32 r))
+                                                    (fconst :f32 6.2831855))))))))
 
 (defrdnasem-hand v_bfrev_b32 32 "[RDNA2ISA] 12.8 V_BFREV_B32: reverse 32 bits"
   (rdna-d (bitrev 32 (rdna-s 0))))
