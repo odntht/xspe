@@ -21,9 +21,17 @@
 (in-package :sys.ps3.present)
 
 (defun present::present-grv-vp-hash ()
-  (let ((h (isel::rsxgrv-vp-hash *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+)))
-    (declare (type u64 h))
-    (if (= h 0) 1 h)))
+  (when (and (/= *ps3sw-prog-serial* 0)
+             (= *ps3sw-prog-serial* *ps3sw-vp-hash-serial*)
+             (= *ps3sw-vp-start* *ps3sw-vp-hash-start*))
+    (return-from present::present-grv-vp-hash *ps3sw-vp-hash-val*))
+  (let* ((h (isel::rsxgrv-vp-hash *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+))
+         (v (if (= h 0) 1 h)))
+    (declare (type u64 h v))
+    (setq *ps3sw-vp-hash-serial* *ps3sw-prog-serial*
+          *ps3sw-vp-hash-start* *ps3sw-vp-start*
+          *ps3sw-vp-hash-val* v)
+    v))
 
 (defun present::present-grv-vp-graph ()
   (isel::rsxgrv-vp-graph *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+))

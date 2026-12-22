@@ -976,7 +976,8 @@
       (setf (aref (rsx-program rsx) (+ (* load 4) (logand i 3))) value)
       (when (= (logand i 3) 3)
         (setf (mreg NV4097_SET_TRANSFORM_PROGRAM_LOAD) (+ load 1)))
-      (setf (rsx-program-uploads rsx) (wrap 32 (+ (rsx-program-uploads rsx) 1)))
+      (setf (rsx-program-uploads rsx) (wrap 32 (+ (rsx-program-uploads rsx) 1))
+            (rsx-prog-serial rsx) (rsx-next-prog-serial))
       (rsx-derive-vertex-program rsx))))
 
 (defmethod-rsx NV4097_SET_TRANSFORM_CONSTANT (#x1F00 32 4) (value i)
@@ -984,7 +985,8 @@
   (let ((word (+ (* (mreg NV4097_SET_TRANSFORM_CONSTANT_LOAD) 4) i)))
     (when (< word (rsx-constant-words))
       (setf (aref (rsx-constants rsx) word) value
-            (rsx-const-gen rsx) (wrap 32 (+ (rsx-const-gen rsx) 1))))))
+            (rsx-const-gen rsx) (wrap 32 (+ (rsx-const-gen rsx) 1))
+            (rsx-const-serial rsx) (rsx-next-const-serial)))))
 
 ;;; ---- semaphores ------------------------------------------------------------------------------------
 

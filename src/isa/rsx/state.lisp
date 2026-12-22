@@ -224,8 +224,26 @@
   (report-zpass 0 :type u32)            ; cleared by NV4097_CLEAR_REPORT_VALUE
   (report-zcull 0 :type u32)            ; cleared by NV4097_CLEAR_REPORT_VALUE
   (const-gen 0 :type u32)               ; bumped on every NV4097_SET_TRANSFORM_CONSTANT write
+  (prog-serial 0 :type u32)             ; unique monotonic serial on every VP program write (0 = uncached)
+  (const-serial 0 :type u32)            ; unique monotonic serial on every VP constant write (0 = uncached)
   (render-enabled 1 :type u1)           ; conditional rendering gate (NV4097_SET_RENDER_ENABLE)
   (stream (make-rsx-stream-ctx) :type rsx-stream-ctx)) ; live command-stream resolver bridge (stream.lisp)
+
+(declaim (type u32 *rsx-prog-serial-seq* *rsx-const-serial-seq*))
+(defparameter *rsx-prog-serial-seq* 0 "monotonic non-zero serial generator for RSX VP program uploads")
+(defparameter *rsx-const-serial-seq* 0 "monotonic non-zero serial generator for RSX VP constant uploads")
+
+(defun rsx-next-prog-serial ()
+  (let ((n (wrap 32 (+ *rsx-prog-serial-seq* 1))))
+    (declare (type u32 n))
+    (when (= n 0) (setq n 1))
+    (setq *rsx-prog-serial-seq* n)))
+
+(defun rsx-next-const-serial ()
+  (let ((n (wrap 32 (+ *rsx-const-serial-seq* 1))))
+    (declare (type u32 n))
+    (when (= n 0) (setq n 1))
+    (setq *rsx-const-serial-seq* n)))
 
 ;; a machine as MAKE-RSX makes it, in place (the HLE's RSX is a global)
 (defmacro rsx-fill (array n value)
@@ -270,7 +288,8 @@
            (rsx-blits rsx) 0 (rsx-draws rsx) 0 (rsx-clears rsx) 0 (rsx-first-draw rsx) 0 (rsx-first-content rsx) 0
            (rsx-texture-formats rsx) 0
            (rsx-cpu-frames rsx) 0 (rsx-display-shown rsx) 0 (rsx-display-hashed rsx) 0 (rsx-sync-addr rsx) 0
-           (rsx-report-zpass rsx) 0 (rsx-report-zcull rsx) 0 (rsx-const-gen rsx) 0 (rsx-render-enabled rsx) 1)
+           (rsx-report-zpass rsx) 0 (rsx-report-zcull rsx) 0 (rsx-const-gen rsx) 0
+           (rsx-prog-serial rsx) 0 (rsx-const-serial rsx) 0 (rsx-render-enabled rsx) 1)
      (rsx-reset-clip rsx)
      (rsx-stream-ctx-reset (rsx-stream rsx))
      nil))

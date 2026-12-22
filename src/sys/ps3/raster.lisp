@@ -24,7 +24,9 @@
 
 (declaim (type (simple-array u32 (2176)) *ps3sw-program*) (type (simple-array u32 (1872)) *ps3sw-constants*)
          (type (simple-array u32 (64)) *ps3sw-defaults*) (type u32 *ps3sw-branch-bits*)
-         (type u32 *ps3sw-flips* *ps3sw-shown-guest* *ps3sw-gen* *ps3sw-fp* *ps3sw-control* *ps3sw-vp-start*)
+         (type u32 *ps3sw-flips* *ps3sw-shown-guest* *ps3sw-gen* *ps3sw-fp* *ps3sw-control* *ps3sw-vp-start*
+               *ps3sw-prog-serial* *ps3sw-const-serial* *ps3sw-vp-hash-serial* *ps3sw-vp-hash-start*)
+         (type u64 *ps3sw-vp-hash-val*)
          (type u1 *ps3sw-two-side* *ps3sw-srgb-output*)
          (type (simple-array u32 (32)) *ps3sw-worker-gen*))
 ;; what the hooks read of the RSX, copied when a draw begins (the workers read these)
@@ -43,6 +45,11 @@
 (defvar *ps3sw-fp* 0)
 (defvar *ps3sw-control* 0)
 (defvar *ps3sw-vp-start* 0)
+(defvar *ps3sw-prog-serial* 0)
+(defvar *ps3sw-const-serial* 0)
+(defvar *ps3sw-vp-hash-serial* 0)
+(defvar *ps3sw-vp-hash-start* 0)
+(defvar *ps3sw-vp-hash-val* 0)
 (defvar *ps3sw-two-side* 0)
 (defvar *ps3sw-srgb-output* 0)
 
@@ -51,10 +58,17 @@
   (logior *ps3sw-control* (if (= *ps3sw-srgb-output* 1) #x100000 0)))
 
 (defun ps3sw-take-rsx (rsx)
-  "the RSX's programs, constants and attribute registers for the draw's hooks"
+  "the RSX's programs, constants and attribute registers for the draw's hooks (skipping unchanged program/constant copies)"
   (declare (type rsx rsx))
-  (dotimes (k 2176) (setf (aref *ps3sw-program* k) (aref (rsx-program rsx) k)))
-  (dotimes (k 1872) (setf (aref *ps3sw-constants* k) (aref (rsx-constants rsx) k)))
+  (let ((ps (rsx-prog-serial rsx))
+        (cs (rsx-const-serial rsx)))
+    (declare (type u32 ps cs))
+    (unless (and (/= ps 0) (= ps *ps3sw-prog-serial*))
+      (dotimes (k 2176) (setf (aref *ps3sw-program* k) (aref (rsx-program rsx) k)))
+      (setq *ps3sw-prog-serial* ps))
+    (unless (and (/= cs 0) (= cs *ps3sw-const-serial*))
+      (dotimes (k 1872) (setf (aref *ps3sw-constants* k) (aref (rsx-constants rsx) k)))
+      (setq *ps3sw-const-serial* cs)))
   (dotimes (k 64) (setf (aref *ps3sw-defaults* k) (aref (rsx-regs rsx) (+ (ash #x1C00 -2) k))))
   ;; attribute 3 (the colour) all 0 reads as (1 1 1 1), as the Vulkan pair's constant (src/isel/rsxvkvx.lisp)
   (when (= (logior (aref *ps3sw-defaults* 12) (aref *ps3sw-defaults* 13) (aref *ps3sw-defaults* 14)
@@ -272,6 +286,7 @@
 
 (defun ps3-present-forget-uploads ()
   "a state was loaded: the rasterizer keeps no copy of guest memory"
+  (setq *ps3sw-prog-serial* 0 *ps3sw-const-serial* 0 *ps3sw-vp-hash-serial* 0)
   nil)
 
 (declaim (type u32 *ps3sw-trace-until*))
