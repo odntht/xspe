@@ -578,9 +578,9 @@
           ((or (area-macro-p (car form)) (local-macro-p (car form)))
            (canon (macroexpand-1 form *canon-env*)))
           ((sign-bit-primitive-p (car form)) (canon (sign-bit-form form)))
-          ;; a call of a function with an expansion, its state argument left out (*CANON-EXPAND-CALLS*)
-          ((and *canon-expand-calls* (symbolp (car form)) (get (car form) :expansion))
-           (canon (macroexpand-1 (cons (get (car form) :expansion) (cddr form)) *canon-env*)))
+          ;; a call of a function with an expansion: DEFSEMANTICS' without its state, DEFUN-IN-PLACE's with all arguments
+          ((and *canon-expand-calls* (symbolp (car form)) (or (get (car form) :expansion) (get (car form) :in-place)))
+           (let ((x (get (car form) :expansion))) (canon (macroexpand-1 (if x (cons x (cddr form)) (cons (get (car form) :in-place) (cdr form))) *canon-env*))))
           ((eq (car form) 'lambda)
            (list* 'lambda (second form)
                   (mapcar #'canon (remove-if #'declare-form-p (cddr form)))))

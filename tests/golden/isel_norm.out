@@ -119,4 +119,10 @@ sticky split (LET ((S (LANE-LE 8 (:RF VREG N) E))) (PROGN (WHEN (= (SATU-P 4 S) 
   -> (NIL)
 sticky split (LET ((S (LANE-LE 8 (:RF VREG N) E))) (PROGN (WHEN (= (SATU-P 4 S) 1) (LET ((F 1)) (SETF (BIT-AT (:SLOT FPSR) 27) F))) (+ S (:SLOT FPSR))))
   -> (NIL)
+calls kept: (CORE::NRM-LESS CPU P Q) (CORE::PLAIN-LESS P Q)
+calls read in place: (LET ((CORE::A P) (CORE::B Q)) (- CORE::A CORE::B)) (LET ((CORE::A P) (CORE::B Q)) (- CORE::A CORE::B))
+texfmt-gs-addr32 read in place: 0 of 500 places wrong
+texfmt-gs-addr16 read in place: 0 of 500 places wrong
+texfmt-gs-addr8 read in place: 0 of 500 places wrong
+texfmt-gs-addr4 read in place: 0 of 500 places wrong
 [exit 0]

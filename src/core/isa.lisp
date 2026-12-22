@@ -518,6 +518,17 @@
        (setf (get ',name :expansion) ',form)
        ',name)))
 
+;; DEFSEMANTICS' counterpart for a function that takes no machine: the function itself is as DEFUN makes it
+(defmacro defun-in-place (name (&rest params) doc declaration &body body)
+  "the function NAME of PARAMS, and its body for a tool to read where it is called: NAME's :IN-PLACE, the macro NAME-FORM
+   of all its arguments (isel's *CANON-EXPAND-CALLS*). DEFSEMANTICS' :EXPANSION leaves the first one, the machine, out"
+  (let ((form (intern (concatenate 'string (symbol-name name) "-FORM") (symbol-package name))))
+    `(progn
+       (defmacro ,form (&rest args) (list* 'let (mapcar #'list ',params args) ',body))
+       (defun ,name ,params ,doc ,declaration ,@body)
+       (setf (get ',name :in-place) ',form)
+       ',name)))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun word-part (parts width pos who)
     "the one of PARTS ((variable width) ..., a word's pieces from its top bits down) that holds the WIDTH bits from

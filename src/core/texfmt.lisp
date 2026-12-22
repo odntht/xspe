@@ -520,7 +520,7 @@
              (ash (logxor (gs-bit@ ,x 2) (ash r -1) (logand c 1)) 6)
              (ash (gs-bit@ ,x 3) 1) (ash (gs-bit@ ,x 4) 2) (ash (logand r 1) 4) (ash r -1))))
 
-(defun texfmt-gs-addr32 (bp bw x y z)
+(defun-in-place texfmt-gs-addr32 (bp bw x y z)
   "the word of pixel (X, Y) of a 32-bit buffer at block BP, BW * 64 wide (Z 1: a Z format)"
   (declare (type (unsigned-byte 32) bp bw x y) (type (unsigned-byte 1) z))
   (let* ((page (+ (* (ldb (byte 6 5) y) bw) (ldb (byte 6 6) x)))
@@ -528,7 +528,7 @@
                         #x3FFF)))
     (+ (* block 64) (texfmt-gs-col32 (ldb (byte 3 0) x) (ldb (byte 3 0) y)))))
 
-(defun texfmt-gs-addr16 (bp bw x y s z)
+(defun-in-place texfmt-gs-addr16 (bp bw x y s z)
   "the halfword of pixel (X, Y) of a 16-bit buffer (S 1: PSMCT16S, Z 1: a Z format)"
   (declare (type (unsigned-byte 32) bp bw x y) (type (unsigned-byte 1) s z))
   (let* ((page (+ (* (ldb (byte 6 6) y) bw) (ldb (byte 6 6) x)))
@@ -537,14 +537,14 @@
                         #x3FFF)))
     (+ (* block 128) (texfmt-gs-col16 (ldb (byte 4 0) x) (ldb (byte 3 0) y)))))
 
-(defun texfmt-gs-addr8 (bp bw x y)
+(defun-in-place texfmt-gs-addr8 (bp bw x y)
   "the byte of pixel (X, Y) of an 8-bit buffer (pages 128 wide: BW / 2 of them across)"
   (declare (type (unsigned-byte 32) bp bw x y))
   (let* ((page (+ (* (ldb (byte 6 6) y) (ash bw -1)) (ldb (byte 6 7) x)))
          (block (logand (+ bp (* 32 page) (texfmt-gs-blk32 (ldb (byte 3 4) x) (ldb (byte 2 4) y))) #x3FFF)))
     (+ (* block 256) (texfmt-gs-col8 (ldb (byte 4 0) x) (ldb (byte 4 0) y)))))
 
-(defun texfmt-gs-addr4 (bp bw x y)
+(defun-in-place texfmt-gs-addr4 (bp bw x y)
   "the nibble of pixel (X, Y) of a 4-bit buffer (pages 128 x 128)"
   (declare (type (unsigned-byte 32) bp bw x y))
   (let* ((page (+ (* (ldb (byte 6 7) y) (ash bw -1)) (ldb (byte 6 7) x)))
