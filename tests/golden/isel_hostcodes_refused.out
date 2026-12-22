@@ -1,0 +1,14 @@
+add: tile (wrap 16 (+ isa.cch::ra isa.cch::rb)), clobbers (:sr)
+xor: tile (logxor isa.cch::ra isa.cch::rb), clobbers nil
+call: no tile
+subr: no tile
+adc: no tile
+rdc: no tile
+tst: no tile
+add with no :codes declared: no tile
+add as a guest: more than one result
+a sum plus a code, the host's tiles: plan none
+with a tile that reads the code, unchecked: plan (:op isa.cch::add :i64 (:i64 :i64) (:op isa.cch::add :i64 (:i64 :i64) (:leaf (:reg a)) (:leaf (:reg b))) (:op isa.cch::rdc :i64 nil))
+code-reader of the host's tiles: (nil); with that tile: (isa.cch::rdc :sr)
+ctil: <src>/src/isel/host.lisp:<line>: ISA.CCH::CCH: tile ISA.CCH::RDC reads SR, which a tile of the same table clobbers (ISA.CCH::ADD): (ERROR "~S: tile ~S reads ~A, which a tile of the same table clobbers (~S)" ISA (GETF TL :OP) NAME (GETF (FIND-IF (LAMBDA (X) (MEMBER NAME (GETF X :CLOBBERS))) TS) :OP))
+[exit 1]

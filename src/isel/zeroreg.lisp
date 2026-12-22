@@ -134,11 +134,11 @@
     (zero-alias-tiles isa base
                       (lambda (i assume op fixed)
                         (declare (ignore op))
-                        (multiple-value-bind (key e traps) (insn-result-under i assume)
+                        (multiple-value-bind (key e traps clobbers) (insn-result-under i assume t)
                           (when key
                             (let ((tl (build-insn-tile i key e traps
                                                        :op (list :zero (insn-name i) (car (first fixed)) (cdr (first fixed)))
-                                                       :fixed fixed)))
+                                                       :clobbers clobbers :fixed fixed)))
                               (list* :body (simp (getf tl :body)) tl)))))
                       :cost cost :max-size nil))
 

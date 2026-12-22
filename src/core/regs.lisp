@@ -51,6 +51,7 @@
                    ; within one), so a write of it is no instruction's result
     names          ; optional list of individual register symbols (e.g. rax ... r15)
     fields         ; ((name lsb width count stride) ...), topic 2
+    codes          ; the names of those of its fields that are condition codes (:codes)
     uniform        ; t: one file for a group of states that run together (a
                    ; warp's uniform registers): each state reads the same
                    ; values, and a write is the group's
@@ -107,6 +108,10 @@
                                        collect (list sf slsb sw (+ at sat)))
                             (incf at (rf-width pf))))))
           (t (list (list f 0 (rf-width f) 0)))))
+
+  (defun regs-codes-p (key)
+    "does a register of KEY hold condition codes (DEFREGS :codes)?"
+    (and (some #'rf-codes (find-regs key nil)) t))
 
   (defun regs-files (key)
     "the names of KEY's register files, in order"
@@ -277,10 +282,14 @@
       (list name lsb width count (or stride width))))
 
   (defun make-regs-file (state spec)
-    (destructuring-bind (name &key count width storage zero zero-reads slot role scratch names fields uniform
-                              alias join doc)
+    (destructuring-bind (name &key count width storage zero zero-reads slot role scratch names fields codes
+                              uniform alias join doc)
         spec
       (unless width (error "register file ~S of ~S has no :width" name state))
+      (dolist (c codes)
+        (unless (find c fields :key #'first :test #'same-name-p)
+          (error "register file ~S of ~S: :codes names ~S, none of its :fields ~S" name state c
+                 (mapcar #'first fields))))
       (when (or alias join)
         (loop for (key v) on (cdr spec) by #'cddr
               unless (member key '(:count :width :alias :join :doc))
@@ -299,7 +308,7 @@
                     :slot (unless (or alias join)
                             (or slot (intern (concatenate 'string (symbol-name state) "-" (symbol-name name))
                                              (symbol-package state))))
-                    :fields (mapcar #'parse-reg-field fields))))
+                    :fields (mapcar #'parse-reg-field fields) :codes codes)))
 
   (defun check-regs-view (state f files)
     "view F of STATE against FILES, the files declared before it: what it names exists, has its count,

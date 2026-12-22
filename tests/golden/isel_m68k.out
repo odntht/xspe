@@ -14,9 +14,9 @@ subql.i.ea [501] (%1 subql.i.ea (reg er) q) when (= em 0) ccr not covered verifi
 negb.ea [501] (%1 negb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 negw.ea [501] (%1 negw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 negl.ea [501] (%1 negl.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrb.ea [501] (%1 clrb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrw.ea [501] (%1 clrw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrl.ea [501] (%1 clrl.ea) when (= em 0) ccr not covered verified 50/50
+clrb.ea [377] (%1 clrb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
+clrw.ea [377] (%1 clrw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
+clrl.ea [377] (%1 clrl.ea) when (= em 0) ccr not covered verified 50/50
 notb.ea [501] (%1 notb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 notw.ea [501] (%1 notw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 notl.ea [501] (%1 notl.ea (reg er)) when (= em 0) ccr not covered verified 50/50
@@ -38,7 +38,7 @@ mulsw.ea.d [1003] (%1 mulsw.ea.d (reg dx) (reg er)) when (= em 0) ccr not covere
 moveb.ea.ea [501] (%1 moveb.ea.ea (reg dr) (reg er)) when (= dm 0) (= em 0) ccr not covered verified 50/50
 movew.ea.ea [501] (%1 movew.ea.ea (reg dr) (reg er)) when (= dm 0) (= em 0) ccr not covered verified 50/50
 movel.ea.ea [0] when (= dm 0) (= em 0) ccr not covered verified 50/50
-moveq.i.d [501] (%1 moveq.i.d my) ccr not covered verified 50/50
+moveq.i.d [377] (%1 moveq.i.d my) ccr not covered verified 50/50
 aslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
 aslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
 asll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
@@ -78,8 +78,8 @@ rorl.d.d [501] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
 bchg.d.ea [501] (%1 bchg.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
 bclr.d.ea [501] (%1 bclr.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
 bset.d.ea [501] (%1 bset.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
-st.ea [501] (%1 st.ea (reg er)) when (= em 0) verified 50/50
-sf.ea [501] (%1 clrb.ea (reg er)) when (= em 0) verified 50/50
+st.ea [377] (%1 st.ea (reg er)) when (= em 0) verified 50/50
+sf.ea [377] (%1 clrb.ea (reg er)) when (= em 0) verified 50/50
 tas.ea [501] (%1 tas.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 m68020: 82 instructions with one data register result or a store, 82 covered
 not covered:
@@ -100,9 +100,9 @@ subql.i.ea [501] (%1 subql.i.ea (reg er) q) when (= em 0) ccr not covered verifi
 negb.ea [501] (%1 negb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 negw.ea [501] (%1 negw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 negl.ea [501] (%1 negl.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrb.ea [501] (%1 clrb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrw.ea [501] (%1 clrw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrl.ea [501] (%1 clrl.ea) when (= em 0) ccr not covered verified 50/50
+clrb.ea [377] (%1 clrb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
+clrw.ea [377] (%1 clrw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
+clrl.ea [377] (%1 clrl.ea) when (= em 0) ccr not covered verified 50/50
 notb.ea [501] (%1 notb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 notw.ea [501] (%1 notw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 notl.ea [501] (%1 notl.ea (reg er)) when (= em 0) ccr not covered verified 50/50
@@ -123,7 +123,7 @@ mulsw.ea.d [1003] (%1 mulsw.ea.d (reg dx) (reg er)) when (= em 0) ccr not covere
 moveb.ea.ea [501] (%1 moveb.ea.ea (reg dr) (reg er)) when (= dm 0) (= em 0) ccr not covered verified 50/50
 movew.ea.ea [501] (%1 movew.ea.ea (reg dr) (reg er)) when (= dm 0) (= em 0) ccr not covered verified 50/50
 movel.ea.ea [0] when (= dm 0) (= em 0) ccr not covered verified 50/50
-moveq.i.d [501] (%1 moveq.i.d my) ccr not covered verified 50/50
+moveq.i.d [377] (%1 moveq.i.d my) ccr not covered verified 50/50
 aslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
 aslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
 asll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
@@ -163,8 +163,8 @@ rorl.d.d [501] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
 bchg.d.ea [501] (%1 bchg.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
 bclr.d.ea [501] (%1 bclr.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
 bset.d.ea [501] (%1 bset.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
-st.ea [501] (%1 st.ea (reg er)) when (= em 0) verified 50/50
-sf.ea [501] (%1 clrb.ea (reg er)) when (= em 0) verified 50/50
+st.ea [377] (%1 st.ea (reg er)) when (= em 0) verified 50/50
+sf.ea [377] (%1 clrb.ea (reg er)) when (= em 0) verified 50/50
 tas.ea [501] (%1 tas.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 m68000: 81 instructions with one data register result or a store, 81 covered
 not covered:
@@ -185,9 +185,9 @@ subql.i.ea [501] (%1 subql.i.ea (reg er) q) when (= em 0) ccr not covered verifi
 negb.ea [501] (%1 negb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 negw.ea [501] (%1 negw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 negl.ea [501] (%1 negl.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrb.ea [501] (%1 clrb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrw.ea [501] (%1 clrw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
-clrl.ea [501] (%1 clrl.ea) when (= em 0) ccr not covered verified 50/50
+clrb.ea [377] (%1 clrb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
+clrw.ea [377] (%1 clrw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
+clrl.ea [377] (%1 clrl.ea) when (= em 0) ccr not covered verified 50/50
 notb.ea [501] (%1 notb.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 notw.ea [501] (%1 notw.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 notl.ea [501] (%1 notl.ea (reg er)) when (= em 0) ccr not covered verified 50/50
@@ -209,7 +209,7 @@ mulsw.ea.d [1003] (%1 mulsw.ea.d (reg dx) (reg er)) when (= em 0) ccr not covere
 moveb.ea.ea [501] (%1 moveb.ea.ea (reg dr) (reg er)) when (= dm 0) (= em 0) ccr not covered verified 50/50
 movew.ea.ea [501] (%1 movew.ea.ea (reg dr) (reg er)) when (= dm 0) (= em 0) ccr not covered verified 50/50
 movel.ea.ea [0] when (= dm 0) (= em 0) ccr not covered verified 50/50
-moveq.i.d [501] (%1 moveq.i.d my) ccr not covered verified 50/50
+moveq.i.d [377] (%1 moveq.i.d my) ccr not covered verified 50/50
 aslb.i.d [501] (%1 aslb.i.d (reg dy) q) ccr not covered verified 50/50
 aslw.i.d [501] (%1 aslw.i.d (reg dy) q) ccr not covered verified 50/50
 asll.i.d [501] (%1 asll.i.d (reg dy) q) ccr not covered verified 50/50
@@ -249,8 +249,8 @@ rorl.d.d [501] (%1 rorl.d.d (reg dx) (reg dy)) ccr not covered verified 50/50
 bchg.d.ea [501] (%1 bchg.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
 bclr.d.ea [501] (%1 bclr.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
 bset.d.ea [501] (%1 bset.d.ea (reg dx) (reg er)) when (= em 0) ccr not covered verified 50/50
-st.ea [501] (%1 st.ea (reg er)) when (= em 0) verified 50/50
-sf.ea [501] (%1 clrb.ea (reg er)) when (= em 0) verified 50/50
+st.ea [377] (%1 st.ea (reg er)) when (= em 0) verified 50/50
+sf.ea [377] (%1 clrb.ea (reg er)) when (= em 0) verified 50/50
 tas.ea [501] (%1 tas.ea (reg er)) when (= em 0) ccr not covered verified 50/50
 m68060: 82 instructions with one data register result or a store, 82 covered
 not covered:
