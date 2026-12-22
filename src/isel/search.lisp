@@ -440,9 +440,13 @@
                                   (lambda (target e assume guards)
                                     (values-list (nth index (choices target e assume guards)))))))
         (loop for item in items append
-          (let* ((base (run item 0))
-                 (others (remove-duplicates (append (run item 1) (run item 2)) :test #'equal)))
+          (let* ((lost (and *search-uncovered* (list nil)))
+                 (base (let ((*search-uncovered* lost)) (run item 0)))
+                 (others (let ((*search-uncovered* nil))
+                           (remove-duplicates (append (run item 1) (run item 2)) :test #'equal))))
             (if base
                 (loop for old in base collect (best-proved-variant old others prove))
                 (let ((new (best-proved-variant nil others prove)))
-                  (and new (list new))))))))))
+                  (cond (new (list new))
+                        ;; no engine plans the case: the writes the cover has no plan for are named
+                        (lost (setf (car *search-uncovered*) (append (car lost) (car *search-uncovered*))) nil))))))))))

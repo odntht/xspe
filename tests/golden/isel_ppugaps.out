@@ -27,4 +27,6 @@ ppu gaps: 28/28 planned, 0 refusals
   stvebx: 2
   stvehx: 2
   stvewx: 2
+cover, mulhw: no covering of one of its cases: a write to (:SLOT CR 32); 1 variant
+best, mulhw: no covering of one of its cases: a write to (:SLOT CR 32); 1 variant
 [exit 0]

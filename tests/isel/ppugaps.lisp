@@ -1,4 +1,5 @@
 ;;;; ppugaps.lisp - verify SAT-proved x86-64 plans for PPU fcmp, VMX float, rotate, shift, cmp-CR6 and element load/store.
+;;;; Then an instruction with a case that no strategy plans: each strategy names the write.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isel)
@@ -21,3 +22,8 @@
       (format t "  ~(~A~): ~D~%" (symbol-name nm) (length (cdr (assoc nm plans)))))
     (unless (and (= (length plans) (length names)) (= (length refusals) 0))
       (error "isel_ppugaps: refusals ~S" refusals))))
+
+(dolist (strategy '(:cover :best))
+  (let ((e (first (guest-search 'isa.ppc::ppu (isel-host :x86) :names '(isa.ppc::mulhw) :strategy strategy :why t))))
+    (format t "~(~A, ~A~): ~A; ~D variant~:P~%" strategy (first e) (if (eq (second e) :uncovered) (third e) "nothing said")
+            (count-if #'consp (cdr e)))))

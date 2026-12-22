@@ -1710,7 +1710,7 @@
                                           (*uwidth-memo* (make-hash-table :test 'equal))
                                           (*const-range-memo* (make-hash-table :test 'equal))
                                           (*synth-cache* (make-hash-table :test 'equal))
-                                          (uncovered (and why (not (eq strategy :best)) (list nil)))
+                                          (uncovered (and why (list nil)))
                                           (items (let ((*search-uncovered* uncovered)) (funcall front insn)))
                                           (port-memo *port-cover-memo*))
                                      (flet ((search-with (source memo-table port &optional (cases items))
