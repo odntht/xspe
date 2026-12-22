@@ -35,10 +35,10 @@
 (defhost-body host-probe-count () (host-probe-rec-count *host-probe-rec*))
 (defhost-body host-probe-total () (host-probe-rec-total *host-probe-rec*))
 (defhost-body host-probe-flag () (host-probe-rec-flag *host-probe-rec*))
-(defhost-if "CORE" "HOST-PROBE-SIG" () *host-probe-sig*)
-(defhost-if "CORE" "HOST-PROBE-CONST" () -1)
-(defhost-if "NO-SUCH-PKG" "HOST-MISSING" () 0)
-(defhost-if "CORE" "HOST-NOT-A-DEFHOST" () 0)
+(defhost-if "HOST-PROBE-SIG" () *host-probe-sig*)
+(defhost-if "HOST-PROBE-CONST" () -1)
+(defhost-if "HOST-MISSING" () 0)
+(defhost-if "HOST-NOT-A-DEFHOST" () 0)
 
 (defun hostvar-main ()
   (format t "init: count=~D flag=~D sig=~D~%"
