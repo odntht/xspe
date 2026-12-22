@@ -80,7 +80,7 @@
 
 (defun pif-reset ()
   "the PIF's RAM cleared; the pads, their paks and the EEPROM stay"
-  (dotimes (i 8) (mem-write 64 (+ +pif-ram+ (* 8 i)) 0))
+  (guest-zero +pif-ram+ 64)
   (setq *joybus-armed* 0)
   nil)
 
@@ -94,11 +94,11 @@
 (defun mempak-format (port)
   "a blank Controller Pak in PORT: the ID sector (four copies), the page table and its backup"
   (declare (type u8 port))
-  (let ((m (+ +mempak-mem+ (* port +mempak-size+))) (id (stage-alloc 32)) (sum 0) (sum8 0))
-    (declare (type u32 m id sum) (type u8 sum8))
-    (dotimes (i (ash +mempak-size+ -3)) (mem-write 64 (+ m (* 8 i)) 0))
+  (let* ((top *stage-top*) (m (+ +mempak-mem+ (* port +mempak-size+))) (id (stage-alloc 32)) (sum 0) (sum8 0))
+    (declare (type u32 top m id sum) (type u8 sum8))
+    (guest-zero m +mempak-size+)
     ;; the ID sector: a serial number, device ID 1, one bank, two checksums of its first 14 halfwords
-    (dotimes (i 32) (mem-write 8 (+ id i) 0))
+    (guest-zero id 32)
     (put-literal id "XSPE N64 CONTROLLER PAK")
     (mem-write 8 (+ id 25) 1)
     (mem-write 8 (+ id 26) 1)
@@ -107,6 +107,7 @@
     (mem-write 16 (+ id 30) (logand (- #xFFF2 sum) #xFFFF))
     (dotimes (k 4)                      ; at 20h, 60h, 80h, C0h
       (guest-move (+ m (case k (0 #x20) (1 #x60) (2 #x80) (t #xC0))) id 32))
+    (setq *stage-top* top)
     ;; the page table at page 1, its backup at page 2: pages 0-4 reserved, the rest free (0003h);
     ;; the first entry holds the sum of the others
     (loop for p from 5 below 128 do
@@ -169,7 +170,7 @@
   "32 bytes of PORT's accessory at ADDR, and their CRC, to guest OUT"
   (declare (type u8 port) (type u16 addr) (type u32 out))
   (let ((pak (pak-for port addr)) (a (logand addr #xFFE0)))
-    (dotimes (i 32) (mem-write 8 (+ out i) 0))
+    (guest-zero out 32)
     (cond ((and (= pak pak-memory) (< a +mempak-size+))
            (guest-move out (+ +mempak-mem+ (* port +mempak-size+) a) 32))
           ((and (= pak pak-rumble) (>= a #x8000))

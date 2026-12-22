@@ -114,5 +114,5 @@
          (setq *flash-dirty* 1))
         ((/= *flash-mode* fl-write)
          (say 2 "flash: a DMA write outside write mode, ignored"))
-        (t (dotimes (i (min n 128)) (mem-write 8 (+ +flash-page+ i) (mem-read 8 (+ src i))))))
+        (t (guest-move +flash-page+ src (min n 128))))
   nil)

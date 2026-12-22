@@ -104,7 +104,7 @@
 (defun sp-reset ()
   (setq *sp-mem-addr* 0 *sp-dram-addr* 0 *sp-rd-len* 0 *sp-wr-len* 0 *sp-status* sp-halt *sp-semaphore* 0
         *rsp-budget* 0 *rsp-insns* 0 *rsp-hle* 0)
-  (dotimes (i 1024) (mem-write 64 (+ +dmem+ (* 8 i)) 0))
+  (guest-zero +dmem+ #x2000)
   (rsp-imem-written 0 #x1000)
   (rsp-set-pc *rsp* 0)
   nil)

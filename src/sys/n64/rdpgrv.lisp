@@ -269,10 +269,6 @@
 
 ;;; ---- combiner analysis & hash --------------------------------------------------------------------
 
-(defun rg-fnv (h v)
-  (declare (type u64 h v))
-  (wrap 64 (* (logxor h v) #x100000001B3)))
-
 (defun rg-mask-combine (cm two)
   "mask out cycle-0 combiner selectors in 1-cycle mode so equivalent shaders share one hash"
   (declare (type u64 cm) (type u8 two))
@@ -308,14 +304,14 @@
 
 (defun rg-fp-compute-hash (cm flags)
   (declare (type u64 cm) (type u32 flags))
-  (let* ((h #xCBF29CE484222325)
+  (let* ((h +gfx-fnv-offset+)
          (two (if (logtest flags +rg-f-two+) 1 0))
          (mcm (if (or (logtest flags +rg-f-copy+) (logtest flags +rg-f-solid+))
                   0 (rg-mask-combine cm two))))
     (declare (type u64 h mcm))
-    (setq h (rg-fnv h flags)
-          h (rg-fnv h (ldb (byte 32 0) mcm))
-          h (rg-fnv h (ldb (byte 32 32) mcm)))
+    (setq h (gfx-mix h flags)
+          h (gfx-mix h (ldb (byte 32 0) mcm))
+          h (gfx-mix h (ldb (byte 32 32) mcm)))
     (if (= h 0) 1 h)))
 
 ;;; ---- blender analysis ----------------------------------------------------------------------------
@@ -1030,14 +1026,14 @@
   (when (= *rg-tmem-hash-gen* *rg-tmem-gen*)
     (return-from rg-tmem-hash *rg-tmem-cur-hash*))
   (let ((tm (isa.rdp::rdp-tmem r))
-        (h #xCBF29CE484222325))
+        (h +gfx-fnv-offset+))
     (declare (type (simple-array u8 (4096)) tm) (type u64 h))
     (dotimes (i 1024)
       (let* ((b (* 4 i))
              (w (logior (aref tm b) (ash (aref tm (+ b 1)) 8)
                         (ash (aref tm (+ b 2)) 16) (ash (aref tm (+ b 3)) 24))))
         (declare (type u32 b w))
-        (setq h (rg-fnv h w))))
+        (setq h (gfx-mix h w))))
     (when (= h 0) (setq h 1))
     (setq *rg-tmem-cur-hash* h *rg-tmem-hash-gen* *rg-tmem-gen*)
     h))
