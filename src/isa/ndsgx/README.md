@@ -29,6 +29,7 @@ Package `ISA.NDSGX` (uses `CL` and `CORE`). Pair name: `ndsgx`.
 | `raster.lisp` | the reference rasterizer: spans, perspective-correct interpolation, textures, the texture functions, depth, translucency by polygon ID, shadows, the rear plane, edge marking, fog |
 | `render.lisp` | each polygon said in the abstract state and drawn (`gx-render`); the picture's hash |
 | `cmd.lisp` | `defisa gx`, `defgx`, every command, `gx-execute`, `gx-params`; the FIFO and the ports; the registers (`gx-io-read`, `gx-io-write`); the swap and `gx-vblank` |
+| `pixel.lisp` | `defisa px`, `defpx`: the rules of a pixel as instructions, and the program a polygon's registers give |
 
 ## The interface for the machine
 
@@ -73,6 +74,42 @@ plane. The texture-function enumerants `toon` and `toon-highlight`, the
 fog source `depth-table`, the rules `nds-spans`, the immediate field `w`
 and 10 immediate vertices were added to core for it.
 
+## A pixel as instructions (`pixel.lisp`)
+
+What the rendering engine does to one pixel is a chain of rules, and each
+is an instruction of the ISA `px`: 31 of them in 15 stages. They are the
+text from which the processor's code and a GPU's graph are to be generated
+(docs/plan.md, "Every machine's graphics as grv graphs, both ways"); today
+`raster.lisp` draws, and the test `ndsgx_pixel` holds the two equal. The
+word is the stage's number above a register of the machine, as the machine
+holds it:
+
+| Stage | Register | Instructions |
+|---|---|---|
+| `depth` | POLYGON_ATTR 14 | `depth-less`, `depth-equal` |
+| `shadow` | POLYGON_ATTR 4-5, 24-29 | `shadow-mask`, `shadow-draw` |
+| `alpha` | POLYGON_ATTR 16-20 | `solid`, `wireframe` |
+| `colour` | none of its bits | `vertex-colour` |
+| `toon`, `light` | DISP3DCNT 1 | `toon-table`, `toon-grey`; `highlight` |
+| `place-s`, `place-t` | TEXIMAGE_PARAM 16-25 | `clamp`, `repeat` and `mirror` on each axis |
+| `texel` | TEXIMAGE_PARAM 0-15, 20-22, 26-29 | one for each of the seven formats |
+| `function` | POLYGON_ATTR 4-5 | `modulate`, `decal` |
+| `visible`, `alpha-test` | none, ALPHA_TEST_REF | `visible`, `alpha-test` |
+| `layer` | POLYGON_ATTR 16-20, 24-29 | `layer`, `layer-wireframe` |
+| `blend` | DISP3DCNT 3 | `blend` |
+| `put` | POLYGON_ATTR 11, 15, 24-29 | `put` |
+
+A `pixel` is a `gx` with the pixel's registers (`defregs`). Its memories
+are register files too, each under the name of its use: `target`,
+`target-z` and `target-att` (the picture), `texture`, `palette`, `toon`.
+`px-assemble` makes a polygon's program; `px-step` runs one instruction.
+Shadows write `target-att` in the middle of a program, and later
+instructions read it: the order of the instructions counts.
+
+Not instructions yet: which pixels a polygon covers and the interpolation
+of its values (the spans, which are not the console's: below); the rear
+plane, edge marking and fog, which are passes over the picture.
+
 ## Not described: the gaps
 
 | Gap | When | What is done instead |
@@ -93,3 +130,4 @@ blank, not line by line through the next frame.
 |---|---|
 | `ndsgx_cmd` | hand-made cases, each label with the value worked out by hand: matrices, stacks and the error bit, the packed FIFO, the tests, lighting, the viewport, the RAM counts, the swap's queue, the pixels of a triangle, a textured quad and a translucent triangle |
 | `ndsgx_frame`, `lower_ndsgx_frame` | one frame through every part (strips, clipping, the seven formats, toon, translucency, a shadow, edge marking, fog; then the W-buffer), evaluated and lowered: the same counts and picture hash |
+| `ndsgx_pixel`, `lower_ndsgx_pixel` | the instructions of a pixel against `plot` on random states: colour, depth and attributes, with each of the 31 instructions left out in turn, which must be missed |

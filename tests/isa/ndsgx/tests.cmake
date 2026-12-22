@@ -7,3 +7,8 @@ set(ndsgx_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(ndsgx_cmd ${XSPE_CORE} ${XSPE_NDSGX} ${ndsgx_t}/cmd.lisp)
 xspe_eval_test(ndsgx_frame ${XSPE_CORE} ${XSPE_NDSGX} ${ndsgx_t}/frame.lisp ${ndsgx_t}/run.lisp)
 xspe_lower_test(ndsgx_frame ${XSPE_CORE} ${XSPE_NDSGX} ${ndsgx_t}/frame.lisp)
+# a pixel's instructions (pixel.lisp) against the reference on random states: its colour, depth and attributes
+set(ndsgx_judge ${XSPE_CORE} ${XSPE_NDSGX} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${ndsgx_t}/pixel.lisp)
+xspe_eval_test(ndsgx_pixel ${ndsgx_judge} ${ndsgx_t}/run.lisp)
+xspe_lower_test(ndsgx_pixel ${ndsgx_judge})

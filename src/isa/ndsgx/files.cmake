@@ -11,4 +11,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/format.lisp
     ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/render.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/cmd.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/cmd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pixel.lisp)
