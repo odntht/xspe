@@ -3,7 +3,8 @@
 """chains.py LISTING FUNCTION...: of a listing by llvm-objdump -d --no-show-raw-insn of an object by cbcaot, each jump (jmp)
 forward in one of the FUNCTIONs to a place that no other jump or branch of it goes to and nothing runs on into: the block
 there could stand right behind the jump, which then goes (src/rec/aot.lisp, aot-after). And each jump, either way, to a return
-of at most six instructions: that is written again where the jump stood (aot-short-end-p). There must be none of the two."""
+of at most four instructions: that is written again where the jump stood (aot-short-end-p, which counts six words; some of them
+are no instruction). There must be none of the two."""
 import re
 import sys
 
@@ -26,7 +27,7 @@ def functions(text):
         yield name, body
 
 
-SHORT = 6
+SHORT = 4
 
 
 def jumps(body):

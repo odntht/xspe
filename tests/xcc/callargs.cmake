@@ -39,7 +39,7 @@ if(NOT rc EQUAL 0)
 endif()
 
 # FN reads the argument slots LOADS ("0", "1", "2": r0 to r2), each once, in its first bytes and nowhere else, writes none
-# but the result's, and calls CALLEE (if any) past the first byte
+# (a result goes back in a register, too: callresult.cmake), and calls CALLEE (if any) past the first byte
 function(hands_over fn loads callee)
     string(FIND "${all}" "<${fn}.cbc>:\n" at)
     if(at LESS 0)
@@ -59,18 +59,8 @@ function(hands_over fn loads callee)
         if(g IN_LIST loads)
             set(want 1)
         endif()
-        # r0's slot is a result's too: one read after each call, one write before each return
-        if(g EQUAL 0)
-            string(REGEX MATCHALL "\tcallq" calls "${text}")
-            list(LENGTH calls nc)
-            string(REGEX MATCHALL "\tretq" rets "${text}")
-            list(LENGTH rets nret)
-            math(EXPR want "${want} + ${nc}")
-            math(EXPR nw "${nw} - ${nret}")
-        endif()
         if(NOT nr EQUAL want OR NOT nw EQUAL 0)
-            message(FATAL_ERROR "${fn}: r${g}'s slot is read ${nr} times (${want} wanted) and written ${nw} times (0 wanted, "
-                "the results' not counted):\n${text}")
+            message(FATAL_ERROR "${fn}: r${g}'s slot is read ${nr} times (${want} wanted) and written ${nw} times (0 wanted):\n${text}")
         endif()
     endforeach()
     if(callee AND NOT text MATCHES "\tcallq\t[0-9a-fx]+ <${callee}\\.cbc\\+0x[0-9a-f]+>")
