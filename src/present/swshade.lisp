@@ -722,3 +722,62 @@
         (declare (type single-float q))
         (unless (= q 0.0) (setq s (/ s q) tt (/ tt q) r (/ r q)))))
     (present-sw-sample-3d unit s tt r lod-kind lod dx dy)))
+
+;;; ---- shared block-level BC1/BC2/BC3 & RGBA8 texture staging (all raw backends) -------------------
+
+(declaim (type (simple-array u32 (262144)) *sw-tex-stage*))
+(defvar *sw-tex-stage* (make-array 262144 :element-type 'u32 :initial-element 0)
+  "shared 1 MiB (256Ki u32) staging buffer for chunked parallel BC1/BC2/BC3 and RGBA8 texture decode")
+
+(defun sw-swiz-ch (v c)
+  (declare (type u32 v c))
+  (case c
+    (0 (logand v #xFF))
+    (1 (logand (ash v -8) #xFF))
+    (2 (logand (ash v -16) #xFF))
+    (3 (ash v -24))
+    (4 0)
+    (otherwise #xFF)))
+
+(defun sw-swizzle-rgba8 (v swiz)
+  "apply 12-bit texture swizzle SWIZ (0..3 channel, 4 zero, 5 one) to packed RGBA8 u32 V"
+  (declare (type u32 v swiz))
+  (logior (sw-swiz-ch v (ldb (byte 3 0) swiz))
+          (ash (sw-swiz-ch v (ldb (byte 3 3) swiz)) 8)
+          (ash (sw-swiz-ch v (ldb (byte 3 6) swiz)) 16)
+          (ash (sw-swiz-ch v (ldb (byte 3 9) swiz)) 24)))
+
+(defun sw-decode-bc-row (codec fmt layout w h ld pitch levels cube z fc addr swiz want-pitch bw by base-by)
+  "decode one 4-row strip (block row BY, relative to chunk BASE-BY) of a BC1/BC2/BC3 slice into *SW-TEX-STAGE*"
+  (declare (type u8 codec layout levels cube fc)
+           (type u32 fmt w h ld pitch z swiz want-pitch bw by base-by)
+           (type u64 addr))
+  (let ((y0 (* by 4))
+        (ly0 (* (- by base-by) 4)))
+    (declare (type u32 y0 ly0))
+    (dotimes (bx bw)
+      (let* ((off (present-sw-texel-offset-3d fmt layout w h ld pitch 0 0 levels cube bx by z fc))
+             (ea (wrap 32 (+ addr (if (= off +sw-no-offset+) 0 off))))
+             (dst (+ (* ly0 want-pitch) (* bx 4))))
+        (declare (type u64 off) (type u32 ea dst))
+        (cond
+          ((= codec 1)
+           (bc1-decode-block (sw-le32 ea) (sw-le32 (wrap 32 (+ ea 4))) *sw-tex-stage* dst want-pitch))
+          ((= codec 2)
+           (bc2-decode-block (sw-le32 ea) (sw-le32 (wrap 32 (+ ea 4)))
+                             (sw-le32 (wrap 32 (+ ea 8))) (sw-le32 (wrap 32 (+ ea 12)))
+                             *sw-tex-stage* dst want-pitch))
+          (t
+           (bc3-decode-block (sw-le32 ea) (sw-le32 (wrap 32 (+ ea 4)))
+                             (sw-le32 (wrap 32 (+ ea 8))) (sw-le32 (wrap 32 (+ ea 12)))
+                             *sw-tex-stage* dst want-pitch)))))
+    (unless (= swiz #x688)
+      (let ((rows (min 4 (- h y0))))
+        (declare (type u32 rows))
+        (dotimes (ry rows)
+          (let ((row (* (+ ly0 ry) want-pitch)))
+            (declare (type u32 row))
+            (dotimes (x w)
+              (setf (aref *sw-tex-stage* (+ row x))
+                    (sw-swizzle-rgba8 (aref *sw-tex-stage* (+ row x)) swiz))))))))
+  nil)
