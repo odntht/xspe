@@ -2083,5 +2083,7 @@ information does and the slot; the reader finds the class by its name's hash and
   XER.CA), compares into CR fields;
 * rotates and masks, shifts, high multiplies, divisions (isel.md);
 * writing back only the aliases an interpreted instruction reads;
-* invalidation on guest code writes (`icbi`, stores into translated pages);
+* a guest's code written over with no word to the recompiler: the PPU's `icbi` drops the blocks of its line
+  (`rec-code-line-gone`, `src/rec/block.lisp`), a store into a translated page that no `icbi` follows drops
+  nothing;
 * the vector aliases (`xmm8`–`xmm15`) for FPR/VMX plans.

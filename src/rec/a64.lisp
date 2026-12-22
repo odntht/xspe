@@ -137,7 +137,7 @@
        ,@(when gone
            `((defun ,gone (a size)
                (declare (type (unsigned-byte 64) a size) (ignorable a size))
-               (setq *rec-stale* 1)
+               (rec-code-gone)
                nil))))))
 
 (define-os-run)

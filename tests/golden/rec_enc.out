@@ -280,9 +280,6 @@ dcbf hot r3->13 r5->14 r6->15:
 dcbst:
 dcbst hot r4->11 r3->12:
 dcbst hot r3->13 r5->14 r6->15:
-icbi:
-icbi hot r4->11 r3->12:
-icbi hot r3->13 r5->14 r6->15:
 dst:
 dst hot r4->11 r3->12:
 dst hot r3->13 r5->14 r6->15:

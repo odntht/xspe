@@ -279,6 +279,7 @@ dcbtst: proved
 dcbf: proved
 dcbst: proved
 icbi: proved
+icbi/2: proved
 dst: proved
 dstst: proved
 dss: proved

@@ -160,7 +160,8 @@ dcbt [0] verified 8/8
 dcbtst [0] verified 8/8
 dcbf [0] verified 8/8
 dcbst [0] verified 8/8
-icbi [0] verified 8/8
+icbi [6273] (:CALL-ARG ISA.PPC::PPU-ICBI 0 64): (%1 ISA.X86::ADD.R/M64.R64 (:REG ISA.PPC::RA) (:REG ISA.PPC::RB)) (:CALL ISA.PPC::PPU-ICBI): (:CALL ISA.PPC::PPU-ICBI) when (/= ISA.PPC::RA 0) verified 8/8
+icbi [6021] (:CALL-ARG ISA.PPC::PPU-ICBI 0 64): (:LEAF (:REG ISA.PPC::RB)) (:CALL ISA.PPC::PPU-ICBI): (:CALL ISA.PPC::PPU-ICBI) when (= ISA.PPC::RA 0) verified 8/8
 dst [0] verified 8/8
 dstst [0] verified 8/8
 dss [0] verified 8/8

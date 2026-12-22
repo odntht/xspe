@@ -1,3 +1,10 @@
+a word written in a line of its own: sum 6530, lines dropped 4, whole drops 0 same
+a word written in the line of its writer: sum 6545, lines dropped 10, whole drops 0 same
+a line told of: another line's block stays, its own goes
+the OS, then a line: another line's block goes, its own goes
+a line, then the OS: another line's block goes, its own goes
+a translation, done again when a line is told of: its own 1, the last it can reach 1, the one after 0, the one before 0
+with every place taken: a far line 1, of those with a place 0, then with one free 0
 reclaimed slot, os-code-gone 0: r3 5 then 5, r4 15 then 15
 reclaimed slot, os-code-gone 1: r3 5 then 7, r4 15 then 27
 lock-free lwarx/stwcx./mfocrf/bctrl: 55 steps, sum 66, count 3, cr0-fail 10000000, cr0-ok 30000000, head 0 same

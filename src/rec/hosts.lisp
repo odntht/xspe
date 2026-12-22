@@ -160,6 +160,8 @@
 ;;;                                 none), the guest pc (u64 at 8), the instructions (u32 at 16)
 ;;;   (host-code-link cell entry pc len)
 ;;;                                 cell CELL names the block at ENTRY (+code-full+: none)
+;;;   (host-code-unlink lo hi n)    of the first N cells, those that name a block at a guest address in [LO, HI)
+;;;                                 emptied (no other thread runs blocks meanwhile) -> how many
 ;;;   (host-code-run-chain entry cpu left)
 ;;;                                 run the block at ENTRY and those its exits link to, within
 ;;;                                 LEFT instructions -> those run (the guest's glue declares
@@ -237,6 +239,13 @@
   (setf (aref *ref-link-entry* cell) (if (= entry +code-full+) 0 (wrap 32 (+ entry 1)))
         (aref *ref-link-pc* cell) pc (aref *ref-link-len* cell) len)
   nil)
+
+(defhost host-code-unlink ((lo u64) (hi u64) (n u32)) u32
+  (let ((k 0))
+    (dotimes (c n k)
+      (when (and (/= (aref *ref-link-entry* c) 0) (<= lo (aref *ref-link-pc* c)) (< (aref *ref-link-pc* c) hi))
+        (setf (aref *ref-link-entry* c) 0)
+        (setq k (+ k 1))))))
 
 (defhost host-code-last-cell () u32
   *ref-chain-last*)

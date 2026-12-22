@@ -4,9 +4,10 @@
 # cmake -DNAME=<name> -DWANT=<regular expression of the log's end> -DSTATUS=<n> [-DDEFS=<-D...>] [-DTXT=<xspe.txt>]
 #       -DCTIL=<ctil> [-DCTIL_OPTS=@<file>] -DCC=<clang> -DLLD=<ld.lld> -DSRC=<source> -DOUT=<dir> -DKIT=<PS3 kit>
 #       [-DFLASH=<a PS3's dev_flash>] [-DMORE=<more sources, under tools/ctil/resolute>] [-DSOUND=<sha256>]
-#       [-DSAID=<file>] [-DREAL=ON] -P core.cmake
+#       [-DSAID=<file>] [-DREAL=ON] [-DHOST=<n>] -P core.cmake
 # SAID: the log has the lines of this file, one after the other but for the "TRYING" lines (probe.h).
-# REAL: on host threads and in real time, not on the deterministic scheduler.
+# It runs on the deterministic scheduler; with REAL on host threads and in real time instead; with HOST, then N times
+# more on host threads, where the host says who comes first.
 # SOUND: what the console played (the kit's --audio-out, stereo s16le) is of this hash.
 cmake_minimum_required(VERSION 3.28)
 include(${SRC}/tools/lv2/lv2prog.cmake)
@@ -37,32 +38,42 @@ set(sound)
 if(SOUND)
     set(sound --audio-out ${OUT}/sound.raw)
 endif()
-execute_process(COMMAND ${CMAKE_COMMAND} -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY XDG_DATA_HOME=${OUT}/data
-        ${KIT} --no-gpu ${mode} --fs-root ${OUT}/fs ${flash} ${sound} --tty ${OUT}/tty.log ${OUT}/${NAME}.elf
-    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 100)
-file(WRITE ${OUT}/log.txt "${out}${err}")
-if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "the PS3 kit failed (${rc}); see ${OUT}/log.txt\n${err}")
+if(NOT HOST)
+    set(HOST 0)
 endif()
-# what the program said is in its log, which is what a console leaves; the TTY has the same
-set(log "")
-if(EXISTS ${OUT}/fs/app_home/xspe.log)
-    file(READ ${OUT}/fs/app_home/xspe.log log)
-endif()
-if(NOT log MATCHES "${WANT}\nkit: exit status ${STATUS}\n$")
-    message(FATAL_ERROR "the log does not end as it does when all is right:\n${log}")
-endif()
-if(NOT "${out}${err}" MATCHES "process exit ${STATUS}\n")
-    message(FATAL_ERROR "the program did not end with status ${STATUS}; see ${OUT}/log.txt")
-endif()
-if(SAID)
-    file(READ ${SAID} said)
-    string(REGEX REPLACE "probe: TRYING [^\n]*\n" "" plain "${log}")
-    string(FIND "${plain}" "${said}" at)
-    if(at LESS 0)
-        message(FATAL_ERROR "the log does not have the lines of ${SAID}:\n${plain}")
+foreach(i RANGE ${HOST})
+    set(how)
+    if(i EQUAL 0)
+        set(how ${mode})
     endif()
-endif()
+    file(REMOVE ${OUT}/fs/app_home/xspe.log)
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY XDG_DATA_HOME=${OUT}/data
+            ${KIT} --no-gpu ${how} --fs-root ${OUT}/fs ${flash} ${sound} --tty ${OUT}/tty.log ${OUT}/${NAME}.elf
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 100)
+    file(WRITE ${OUT}/log.txt "${out}${err}")
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "the PS3 kit failed (${rc}); see ${OUT}/log.txt\n${err}")
+    endif()
+    # what the program said is in its log, which is what a console leaves; the TTY has the same
+    set(log "")
+    if(EXISTS ${OUT}/fs/app_home/xspe.log)
+        file(READ ${OUT}/fs/app_home/xspe.log log)
+    endif()
+    if(NOT log MATCHES "${WANT}\nkit: exit status ${STATUS}\n$")
+        message(FATAL_ERROR "the log does not end as it does when all is right:\n${log}")
+    endif()
+    if(NOT "${out}${err}" MATCHES "process exit ${STATUS}\n")
+        message(FATAL_ERROR "the program did not end with status ${STATUS}; see ${OUT}/log.txt")
+    endif()
+    if(SAID)
+        file(READ ${SAID} said)
+        string(REGEX REPLACE "probe: TRYING [^\n]*\n" "" plain "${log}")
+        string(FIND "${plain}" "${said}" at)
+        if(at LESS 0)
+            message(FATAL_ERROR "the log does not have the lines of ${SAID}:\n${plain}")
+        endif()
+    endif()
+endforeach()
 if(SOUND)
     file(SHA256 ${OUT}/sound.raw s)
     if(NOT s STREQUAL SOUND)

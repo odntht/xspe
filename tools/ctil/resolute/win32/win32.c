@@ -4643,6 +4643,20 @@ void CTIL_N(host_code_link)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t
 	ReleaseSRWLockExclusive(&code_link_lock);
 }
 
+/* of the first N cells, those that name a block at a guest address in [LO, HI) emptied -> how many (no other
+ * thread runs blocks meanwhile: rec-drop-stale) */
+uint32_t CTIL_N(host_code_unlink)(uint64_t lo, uint64_t hi, uint32_t n)
+{
+	uint32_t c, k = 0;
+	CTIL_CHECK(n <= CODE_LINKS, "link cells out of range", "CTIL_N(host_code_unlink)");
+	for (c = 0; c < n; c++)
+		if (code_links[c].entry && code_links[c].pc >= lo && code_links[c].pc < hi) {
+			CTIL_N(host_code_link)(c, CODE_FULL, 0, 0);
+			k++;
+		}
+	return k;
+}
+
 void CTIL_N(host_rec_pending_set)(uint32_t cell, uint64_t pc, uint32_t gen)
 {
 	code_chain.pending_cell = cell;
