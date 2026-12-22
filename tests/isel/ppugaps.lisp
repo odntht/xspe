@@ -1,5 +1,6 @@
 ;;;; ppugaps.lisp - verify SAT-proved x86-64 plans for PPU fcmp, VMX float, rotate, shift, cmp-CR6 and element load/store.
-;;;; Then an instruction with a case that no strategy plans: each strategy names the write.
+;;;; Then the element loads by the cover alone (a build without the engines), and an instruction with a case that no
+;;;; strategy plans: each strategy names the write.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isel)
@@ -23,6 +24,9 @@
     (unless (and (= (length plans) (length names)) (= (length refusals) 0))
       (error "isel_ppugaps: refusals ~S" refusals))))
 
+(let ((*isel-superopt-enabled* nil))
+  (dolist (e (auto-pair-search 'isa.ppc::ppu :x86 :names '(isa.ppc::lvebx isa.ppc::lvehx isa.ppc::lvewx)))
+    (format t "~(~A~) by the cover alone: ~D~%" (first e) (length (cdr e)))))
 (dolist (strategy '(:cover :best))
   (let ((e (first (guest-search 'isa.ppc::ppu (isel-host :x86) :names '(isa.ppc::mulhw) :strategy strategy :why t))))
     (format t "~(~A, ~A~): ~A; ~D variant~:P~%" strategy (first e) (if (eq (second e) :uncovered) (third e) "nothing said")

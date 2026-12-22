@@ -667,6 +667,10 @@
           ((and (eq (car x) 'popcnt) (integerp (second x))) (integer-length (second x)))
           ((and (eq (car x) 'logcount) (= (length x) 2)) (let ((w (uwidth (second x)))) (and w (integer-length w))))
           ((member (car x) '(vmap vsplat)) 128)
+          ;; a lane put into a value: its own width, or up to the last lane the index can name
+          ((and (eq (car x) 'set-lane-le) (= (length x) 5) (integerp (second x)))
+           (multiple-value-bind (lo hi) (const-range (fourth x))
+             (let ((w (uwidth (third x)))) (and w lo (>= lo 0) (max w (* (second x) (1+ hi)))))))
           ((member (car x) '(aes-shift-rows aes-inv-shift-rows aes-sub-bytes aes-inv-sub-bytes
                              aes-mix-columns aes-inv-mix-columns))
            128)
