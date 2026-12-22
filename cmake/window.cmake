@@ -53,6 +53,12 @@ function(xspe_screen_defs var)
     set(${var} ${out} PARENT_SCOPE)
 endfunction()
 
+# xspe_window_lv2(<out> <resolutes' folder>): the files of a PS3's window: winlv2.c and the RSX's way (winlv2.h)
+function(xspe_window_lv2 out rt)
+    string(REPLACE "lv2_" "lv2" way ${XSPE_WINDOW_HOST_IS})
+    set(${out} ${rt}/window/winlv2.c ${rt}/window/${way}.c PARENT_SCOPE)
+endfunction()
+
 # xspe_window_target(<target> <resolute dir> <its include dir> <sdl3 found>): the window resolute in <target>,
 # with the back end XSPE_WINDOW_HOST_IS (cmake/switch.cmake) and only its file
 function(xspe_window_target target rt rt_inc sdl3)
@@ -119,8 +125,8 @@ function(xspe_window_target target rt rt_inc sdl3)
             target_link_libraries(${target} PRIVATE nativewindow)   # AHardwareBuffer (API 26)
         endif()
     elseif(XSPE_WINDOW_HOST_IS MATCHES "^lv2_(gcm|rsx)$")
-        # one file for both: CTIL_WINDOW_LV2_RSX (above) tells them apart
-        list(APPEND srcs ${rt}/window/winlv2.c)
+        xspe_window_lv2(lv2_srcs ${rt})
+        list(APPEND srcs ${lv2_srcs})
         list(APPEND defs CTIL_WINDOW_LV2)
     elseif(XSPE_WINDOW_HOST_IS MATCHES "^android_(kms|fbdev)$")
         # the path of each (winkms.c): without it, android_kms was built as android_fbdev

@@ -62,5 +62,16 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                     -P ${xspe_tests}/lv2/core.cmake)
             set_tests_properties(lv2_${t} PROPERTIES TIMEOUT 200)
         endforeach()
+        # lv2_show_gcm, lv2_show_rsx: the window by each of its two ways, its pictures the frames of the kit (show.cmake)
+        if(XSPE_GPU STREQUAL "vk")
+            foreach(way gcm rsx)
+                add_test(NAME lv2_show_${way}
+                    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_show_${way}.rsp
+                        -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR}
+                        -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH} -DWAY=${way}
+                        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_show_${way} -P ${xspe_tests}/lv2/show.cmake)
+                set_tests_properties(lv2_show_${way} PROPERTIES TIMEOUT 200)
+            endforeach()
+        endif()
     endif()
 endif()
