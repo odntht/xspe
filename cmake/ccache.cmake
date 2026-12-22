@@ -7,10 +7,10 @@
 #            stays as it is)
 #   OFF      no launcher from here: the build as without ccache
 # The launcher gives ccache the build tree as its base directory, so that a compilation whose paths are
-# all in the tree reads the same in every tree: kit.c's, the costliest of a build, is one (cmake/kit.cmake
-# gives it the resolutes' headers by a link in the tree), and a new tree of sources another tree built takes
-# kit.c.o. With debug information ccache keeps a tree's objects for that tree (its hash_dir): the objects
-# name it.
+# all in the tree reads the same in every tree. The C that comes from the source tree is named by a link in
+# the build tree (xspe_ccache_dir: the resolutes, btil), in the compiles of the kit, ctil and its engines,
+# and the tools: a new tree of sources another tree built takes its objects. With debug information ccache
+# keeps a tree's objects for that tree (its hash_dir): the objects name it.
 # XSPE_CCACHE_DIR: ccache's folder for this build, as XSPE_SEARCH_CACHE and XSPE_CTIL_CACHE name theirs.
 #   (empty)        the environment variable CCACHE_DIR at the first configure when it is set, else ccache's
 #                  own (its configuration's, ~/.cache/ccache)
@@ -24,6 +24,16 @@ function(xspe_ccache_launcher out ccache tree dir)
         list(APPEND env "CCACHE_DIR=${dir}")
     endif()
     set(${out} ${CMAKE_COMMAND} -E env ${env} ${ccache} PARENT_SCOPE)
+endfunction()
+
+# xspe_ccache_dir(<out> <folder> <name>): FOLDER, of the source tree, as the project's compiles name it: through
+# ccache on a unix host the link <build>/NAME, a path every tree has; else FOLDER itself
+function(xspe_ccache_dir out folder name)
+    set(${out} ${folder} PARENT_SCOPE)
+    if(CMAKE_C_COMPILER_LAUNCHER MATCHES "ccache" AND CMAKE_HOST_UNIX)
+        file(CREATE_LINK ${folder} ${CMAKE_BINARY_DIR}/${name} SYMBOLIC)
+        set(${out} ${CMAKE_BINARY_DIR}/${name} PARENT_SCOPE)
+    endif()
 endfunction()
 
 # xspe_ccache_setup(): XSPE_CCACHE, and the launcher when it is ours (xspe_ccache then holds ccache's path)

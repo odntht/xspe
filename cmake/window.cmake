@@ -53,9 +53,9 @@ function(xspe_screen_defs var)
     set(${var} ${out} PARENT_SCOPE)
 endfunction()
 
-# xspe_window_target(<target> <resolute dir> <its include dir> <sdl3 found>): the window resolute in <target>,
+# xspe_window_target(<target> <resolute dir> <sdl3 found>): the window resolute in <target>,
 # with the back end XSPE_WINDOW_HOST_IS (cmake/switch.cmake) and only its file
-function(xspe_window_target target rt rt_inc sdl3)
+function(xspe_window_target target rt sdl3)
     string(TOUPPER ${XSPE_WINDOW_HOST_IS} host_u)
     # window.c is the platform resolute's (unix.c, win32.c and dos.c include it)
     set(srcs)
@@ -137,5 +137,5 @@ function(xspe_window_target target rt rt_inc sdl3)
         target_sources(${target} PRIVATE ${srcs})
     endif()
     target_compile_definitions(${target} PRIVATE ${defs})
-    target_include_directories(${target} PRIVATE ${rt_inc}/window)
+    target_include_directories(${target} PRIVATE ${rt}/window)
 endfunction()

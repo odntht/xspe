@@ -9,7 +9,13 @@ if(CMAKE_CROSSCOMPILING)
     include(${CMAKE_CURRENT_SOURCE_DIR}/host.cmake)
     return()
 endif()
-set(btil_src ${PROJECT_SOURCE_DIR}/tools/btil/src)
+if(NOT DEFINED xspe_btil)
+    # a project that is ctil alone (host/, tests/cmake/host_ctil): the C as the build's own CMakeLists.txt names it
+    include(${PROJECT_SOURCE_DIR}/cmake/ccache.cmake)
+    xspe_ccache_dir(xspe_rt ${CMAKE_CURRENT_SOURCE_DIR}/resolute resolute)
+    xspe_ccache_dir(xspe_btil ${PROJECT_SOURCE_DIR}/tools/btil/src btil)
+endif()
+set(btil_src ${xspe_btil})
 # Every source but the one that says where the tree's Lisp files are (paths.c), compiled once: ctil is
 # these and its paths, and ctil_moved the same ctil with the Lisp files somewhere else, as another tree's
 # ctil is (eval_digest, eval_runcache: a cache serves both)
@@ -33,8 +39,7 @@ add_library(ctil_objs OBJECT
     ${btil_src}/runcache.c)
 target_compile_options(ctil_objs PRIVATE -Wall -Wextra -Wno-unused-parameter)
 # pool.c: the pool of the resolutes' common ctilpool.h, on POSIX threads, and on Windows' own threads
-target_include_directories(ctil_objs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common
-    ${CMAKE_CURRENT_SOURCE_DIR}/resolute/vulkan)
+target_include_directories(ctil_objs PRIVATE ${xspe_rt}/common ${xspe_rt}/vulkan)
 if(NOT XSPE_TOOLS_CC STREQUAL "xcc")
     # ctil runs on the building system and takes its headers. In a build for Android XSPE_VULKAN_INCLUDE is the kit's,
     # the NDK's sysroot (cmake/android.cmake), in the cache from the second configure on: its libc headers refuse the
@@ -234,7 +239,7 @@ function(ctil_stage n lowerer table)
     endforeach()
     add_library(ctil_engines${n} OBJECT ${sources})
     target_include_directories(ctil_engines${n} PRIVATE ${btil_src}
-        ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common)
+        ${xspe_rt}/common)
 endfunction()
 ctil_stage(2 ctil1 engines2.c)
 ctil_program(ctil2 ${CMAKE_CURRENT_SOURCE_DIR}/lisp ctil_engines2)
@@ -584,7 +589,7 @@ if(XSPE_TOOLS_CC STREQUAL "xcc")
             list(APPEND ctil_c ${f})
         endif()
     endforeach()
-    set(ctil_incs ${btil_src} ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common)
+    set(ctil_incs ${btil_src} ${xspe_rt}/common)
     # what the build's C compiler defines on a unix host, xcc does not: ctil's worker processes and run cache,
     # and on Linux the workers' end with ctil
     set(ctil_unix)
@@ -653,7 +658,7 @@ if(XSPE_ENABLE_TESTING)
     find_package(Threads)
     if(Threads_FOUND)
         add_executable(present_handover_test ${PROJECT_SOURCE_DIR}/tests/present/handover_test.c)
-        target_include_directories(present_handover_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/resolute/vulkan)
+        target_include_directories(present_handover_test PRIVATE ${xspe_rt}/vulkan)
         target_link_libraries(present_handover_test PRIVATE Threads::Threads)
         add_test(NAME present_handover COMMAND present_handover_test)
     endif()

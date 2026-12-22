@@ -29,6 +29,9 @@ endif()
 # the compiler through ccache when it is installed (XSPE_CCACHE), before the first target
 include(cmake/ccache.cmake)
 xspe_ccache_setup()
+# the C of the source tree, as every compile of the build names it
+xspe_ccache_dir(xspe_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute resolute)
+xspe_ccache_dir(xspe_btil ${PROJECT_SOURCE_DIR}/tools/btil/src btil)
 
 include(cmake/testing.cmake)
 xspe_testing_setup()

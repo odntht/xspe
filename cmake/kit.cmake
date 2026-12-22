@@ -35,7 +35,6 @@ if(NOT xspe_kit_model)
         "XSPE_MACHINE_CPU and no XSPE_GUESTS")
 endif()
 string(TOLOWER "${XSPE_PREFIX}.${XSPE_MACHINE_ID}.${xspe_kit_model}.${XSPE_MODE}" XSPE_KIT_NAME)
-set(xspe_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
 # the compiler of kit.c: the build's (cc) or tools/xcc with tools/cbcaot (xcc)
 include(${PROJECT_SOURCE_DIR}/cmake/kitcc.cmake)
 
@@ -676,14 +675,6 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     # deadline wait follows
     include(${PROJECT_SOURCE_DIR}/cmake/hostisa.cmake)
     xspe_hostisa_table(${XSPE_PREFIX})
-    # Through ccache (cmake/ccache.cmake), kit.c's compile names no path outside the build tree: the resolutes'
-    # headers by a link in the tree, so that the object is the same compilation in every tree whose kit.c
-    # and headers hold the same bytes, and a tree takes the one another tree compiled
-    set(xspe_rt_inc ${xspe_rt})
-    if(xspe_ccache AND CMAKE_HOST_UNIX)
-        file(CREATE_LINK ${xspe_rt} ${CMAKE_BINARY_DIR}/resolute SYMBOLIC)
-        set(xspe_rt_inc ${CMAKE_BINARY_DIR}/resolute)
-    endif()
     # the files the binary reads at run time from the build folder (the 3DS's shared font: cmake/ctr.cmake)
     if(TARGET ctr_shared_font)
         add_dependencies(${XSPE_PREFIX} ctr_shared_font)
@@ -705,10 +696,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     set_source_files_properties(${kit_c_srcs} PROPERTIES COMPILE_OPTIONS "${_kit_c_opts}")
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
-    target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/android ${xspe_rt_inc}/win32
-        ${xspe_rt_inc}/vulkan ${xspe_rt_inc}/dx12 ${xspe_rt_inc}/metal ${xspe_rt_inc}/voodoo ${xspe_rt_inc}/screen
-        ${xspe_rt_inc}/pica ${xspe_rt_inc}/dx8 ${xspe_rt_inc}/hsa ${xspe_rt_inc}/d3dkmt ${xspe_rt_inc}/amdgpu ${xspe_rt_inc}/d3dkmt_nv ${xspe_rt_inc}/nvrm ${xspe_rt_inc}/adreno
-        ${xspe_rt_inc}/window ${XSPE_GEN_DIR})
+    target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${xspe_rt}/android ${xspe_rt}/win32
+        ${xspe_rt}/vulkan ${xspe_rt}/dx12 ${xspe_rt}/metal ${xspe_rt}/voodoo ${xspe_rt}/screen
+        ${xspe_rt}/pica ${xspe_rt}/dx8 ${xspe_rt}/hsa ${xspe_rt}/d3dkmt ${xspe_rt}/amdgpu ${xspe_rt}/d3dkmt_nv ${xspe_rt}/nvrm ${xspe_rt}/adreno
+        ${xspe_rt}/window ${XSPE_GEN_DIR})
     if(xspe_rocm_rt)
         target_include_directories(${XSPE_PREFIX} PRIVATE ${XSPE_ROCM_DIR}/include)
         target_link_libraries(${XSPE_PREFIX} PRIVATE ${CMAKE_DL_LIBS})
@@ -806,7 +797,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(xspe_sdl3)
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/sdl3/sdl3.c)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_HAVE_SDL3)
-        target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/sdl3 ${XSPE_SDL3_INCLUDE})
+        target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt}/sdl3 ${XSPE_SDL3_INCLUDE})
         target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_SDL3_LIBRARY})
     endif()
     # the input host (XSPE_INPUT_HOST, cmake/switch.cmake; docs/hid.md, "Back ends"): its file alone, and
@@ -866,7 +857,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     # the window host (XSPE_WINDOW_HOST, cmake/switch.cmake; docs/window.md): window.c, and the back end's one file
     # with its CTIL_WINDOW_<HOST> and its family's (CTIL_WINDOW_SDL, _X11, _WIN), its libraries linked; a host that
     # cannot be built here is refused, never swapped
-    xspe_window_target(${XSPE_PREFIX} ${xspe_rt} ${xspe_rt_inc} "${xspe_sdl3}")
+    xspe_window_target(${XSPE_PREFIX} ${xspe_rt} "${xspe_sdl3}")
     # the audio host (XSPE_AUDIO_HOST, cmake/switch.cmake; docs/audio.md, "Hosts"): CTIL_AUDIO_HOST and its own
     # CTIL_AUDIO_<HOST>, its library linked; a host that cannot be built here is refused, never swapped
     string(TOUPPER ${XSPE_AUDIO_HOST_IS} xspe_ah_u)
