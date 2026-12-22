@@ -58,11 +58,11 @@ lost with two starts at once 00000000
 chains of six that lost a value 00000000
 rings of two that lost a value 00000000
 rings of three that lost a value 00000000
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
 writes to one that ends at once that went wrong 00000000
 the events sent back 0000000B
 stop 6 threads 1
@@ -114,11 +114,11 @@ lost with two starts at once 00000000
 chains of six that lost a value 00000000
 rings of two that lost a value 00000000
 rings of three that lost a value 00000000
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
-spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
 writes to one that ends at once that went wrong 00000000
 the events sent back 0000000B
 stop 6 threads 1
