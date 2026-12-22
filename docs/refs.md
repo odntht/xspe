@@ -4549,6 +4549,14 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   configure time, never from git; tools/plfont (ScarletNX's `src/nx/nn/pl_font.c`
   at 6954af42, ported) gives each cmap U+E000 to U+E1FF and writes their bytes
   for the binary: pl:u's shared fonts (src/os/horizon/service/pl.lisp).
+- **[TRUETYPE]** Microsoft. *OpenType Specification 1.9.1*, "glyf - Glyf data
+  table" (https://learn.microsoft.com/en-us/typography/opentype/spec/glyf,
+  updated 2024-05-31), read 2026-12-22: a simple glyph's flags and packed
+  coordinates, a composite's parts, their flags, the order of the 2 by 2
+  matrix, and an offset that is not scaled unless its flag says so. The fields
+  of the other tables that `src/lib/truetype.lisp` reads (cmap 4 and 12, head,
+  hhea, hmtx, loca, maxp) are checked by what they give: the glyph, the width
+  and the picture of 525 characters in five fonts, against FreeType's.
 - **[3DBREW]** 3DBrew, the Nintendo 3DS wiki, https://www.3dbrew.org/, as
   [SCARLETNX]'s 3DS sources cite it (not read directly for xspe; but
   "Certificates" read 2026-12-08, raw wiki text, for tools/emummc's

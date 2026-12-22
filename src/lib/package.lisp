@@ -159,6 +159,9 @@
     #:png-parse #:png-raw-size #:png-decode #:png-crc #:*png-width* #:*png-height* #:*png-depth*
     #:*png-ctype* #:*png-interlace* #:*png-idat-size* #:*png-chunks-head* #:*png-chunks* #:*png-text*
     #:*png-unknown*
+    ;; TrueType fonts (truetype.lisp)
+    #:ttf #:make-ttf #:ttf-named #:ttf-open #:ttf-glyph #:ttf-advance #:ttf-pixels #:ttf-draw #:ttf-upem #:ttf-ascent #:ttf-descent
+    #:ttf-gap #:*ttf-w* #:*ttf-h* #:*ttf-left* #:*ttf-top*
     ;; SHA-1, at compile time and run time (core/crypto/sha1.lisp)
     #:sha1-bytes #:string-octets #:sha1-hex
     #:*sha-hw-caps* #:sha-hw-init-caps #:sha-hw-caps-match-p

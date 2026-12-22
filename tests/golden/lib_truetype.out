@@ -1,0 +1,119 @@
+format 4: 0, lines of 50 -14 6
+characters: 0 1 2 6 0 0 8 0 0 0 0 0 0 0
+glyph 0 at 64: 0, 2x2 at 0,-2, 3 to the next
+  FF FF
+  FF FF
+  in all 1020
+glyph 1 at 64: 0, 2x4 at 1,-4, 5 to the next
+  FF FF
+  FF FF
+  FF FF
+  FF FF
+  in all 2040
+glyph 2 at 64: 0, 4x4 at 0,-4, 9 to the next
+  80 00 00 00
+  FF 80 00 00
+  FF FF 80 00
+  FF FF FF 80
+  in all 2042
+glyph 3 at 64: 0, 8x8 at 0,-8, 9 to the next
+  00 5B CD F7 F7 CD 5B 00
+  5B FF FF FF FF FF FF 5B
+  CD FF FF FF FF FF FF CC
+  F7 FF FF FF FF FF FF F7
+  F7 FF FF FF FF FF FF F7
+  CD FF FF FF FF FF FF CC
+  5B FF FF FF FF FF FF 5B
+  00 5B CC F7 F7 CC 5B 00
+  in all 13520
+glyph 4 at 64: 0, 4x4 at 0,-4, 9 to the next
+  FF FF FF FF
+  FF 00 00 FF
+  FF 00 00 FF
+  FF FF FF FF
+  in all 3060
+glyph 5 at 64: 0, 5x5 at 1,-4, 9 to the next
+  FF FF 00 00 00
+  FF FF 00 00 00
+  FF FF 00 00 00
+  FF FF 00 80 80
+  00 00 00 80 80
+  in all 2552
+glyph 6 at 64: 0, 0x0 at 0,0, 9 to the next
+  in all 0
+font: glyph 7 is 6 parts deep
+glyph 7 at 64: -2, 0x0 at 0,0, 9 to the next
+  in all 0
+glyph 8 at 64: 0, 4x2 at 0,-2, 9 to the next
+  1B D4 D4 1B
+  B8 FF FF B8
+  in all 1356
+glyph 9 at 64: 0, 5x5 at 1,-4, 9 to the next
+  FF FF 00 00 00
+  FF FF 00 00 00
+  FF FF 00 00 00
+  FF FF 00 80 80
+  00 00 00 80 80
+  in all 2552
+glyph 1 at 16: 0, 1x1 at 0,-1, 1 to the next
+  80
+  in all 128
+glyph 4 at 16: 0, 1x1 at 0,-1, 2 to the next
+  C0
+  in all 192
+font: letters of 4097 pixels, not 1 to 4096
+glyph 2 at 4097: -2, 0x0 at 0,0, 576 to the next
+  in all 0
+too little room: font: glyph 3 at 64 pixels is too large for the 319 bytes given
+-2 0
+OTTO: font: an OpenType font with CFF outlines, which are not read
+-2
+a PNG: font: not a TrueType font: its first word is 2303741511
+-2
+format 12: 0
+characters: 0 1 2 6 0 0 0 0 0 0 0 7 8 0
+glyph 5 at 64: 0, 5x5 at 1,-4, 9 to the next
+  FF FF 00 00 00
+  FF FF 00 00 00
+  FF FF 00 00 00
+  FF FF 00 80 80
+  00 00 00 80 80
+  in all 2552
+font: not a TrueType font: its first word is 0
+font: one of head, maxp, hhea, cmap, hmtx, loca and glyf is not there
+font: one of head, maxp, hhea, cmap, hmtx, loca and glyf is not there
+font: one of head, maxp, hhea, cmap, hmtx, loca and glyf is not there
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: 0 units to the em, not 16 to 16384
+font: no glyph has a width
+font: no glyph has a width
+font: no glyph has a width
+cut short: 14 pictures, 0 bytes outside
+a font of 3380 bytes: 0
+glyph 8 at 24: 0, 4x4 at 0,-4, 3 to the next
+  FF FF FF FF
+  FF FF FF FF
+  FF FF FF FF
+  FF FF FF FF
+  in all 4080
+glyph 9 at 24: 0, 4x4 at 0,-4, 3 to the next
+  FF FF FF FF
+  FF FF FF FF
+  FF FF FF FF
+  FF FF FF FF
+  in all 4080
+a font of 132052 bytes: 0
+font wild.ttf: glyph 8 at 24 pixels is too large for the 4096 bytes given
+glyph 8 at 24: -2, 0x0 at 0,0, 3 to the next
+  in all 0
+font wild.ttf: glyph 8 takes more than 1000000 steps
+glyph 9 at 24: -2, 0x0 at 0,0, 3 to the next
+  in all 0
+[exit 0]

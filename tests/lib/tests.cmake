@@ -210,6 +210,11 @@ xspe_lower_run(lower_lib_zstd lib_zstd ${lib_zstd})
 set(lib_keyfile ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/keyfile.lisp)
 xspe_eval_test(lib_keyfile ${lib_keyfile} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_keyfile lib_keyfile ${lib_keyfile})
+# The TrueType reader (src/lib/truetype.lisp) on a font the test makes: characters to glyphs, widths, and pictures whose
+# coverage is told by hand; what it refuses, and a file cut short; evaluated and lowered (both print the same)
+set(lib_truetype ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/truetype.lisp)
+xspe_eval_test(lib_truetype ${lib_truetype} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_run(lower_lib_truetype lib_truetype ${lib_truetype})
 # Decompression edge-case suite (inflate, adler32, zstd flat/wide, gdeflate): overlapping distances 1..7,
 # non-overlapping 8..64, multi-block bit-buffer rewind, deep 14-bit Huffman slow path, canaries and refusals.
 set(lib_decomp_edge ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/decomp_edge.lisp)

@@ -248,8 +248,8 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      registers, RSP, RIP and MXCSR are switched (not the x87 control word); flags other than #x1, #x10 and #x100
      give INVALID (AnyPS5 stops); SceFiber's layout is this HLE's own; the old NIDs hVYD7Ou2pCQ / a0LLrZWac0M are
      taken as sceFiberInitialize / sceFiberRun (KytyPS5's mapping, *unverified*).
-   - libSceFont: no font file is read and nothing is drawn (KytyPS5 reads TrueType with stb_truetype, a
-     rasterizer we do not have): the metrics are KytyPS5's for a font it cannot read (a cell of the pixel height
+   - libSceFont: no font file is read and nothing is drawn (KytyPS5 reads TrueType with stb_truetype; ours,
+     `src/lib/truetype.lisp`, is not joined to it yet): the metrics are KytyPS5's for a font it cannot read (a cell of the pixel height
      clamped to 8..128, half as wide, ascent 3/4), kerning 0; glyph images are refused (0 by 0, the surface not
      written) and outlines are empty, each said once. A text parser (guest code) is not called: the text is
      read as UTF-8. Errors are AnyPS5's codes where KytyPS5 answers -1. At most 255 objects, 8192 characters
