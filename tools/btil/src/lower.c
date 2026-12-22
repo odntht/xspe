@@ -688,6 +688,78 @@ static const char *int_ctype(int sgn, int bits)
 
 static const char *mv_struct(const lt *t);
 
+static char *c_ident_case(const char *s, int upper)
+{
+	sbuf b = {0, 0, 0};
+	for (; *s; s++) {
+		unsigned char c = (unsigned char)*s;
+		if (isalnum(c) || c == '_')
+			sb_printf(&b, "%c", upper ? toupper(c) : tolower(c));
+		else
+			sb_add(&b, "_");
+	}
+	return sb_take(&b);
+}
+
+static int host_var_spec(L sym, const char **cname_out, int *tls_out, int *vol_out)
+{
+	L vs = sym_in("CORE", "*CTIL-HOST-VARS*"), l;
+	if (vs == ABSENT || !(SYM_FLAGS(vs) & SF_BOUND))
+		return 0;
+	for (l = SYM_VALUE(vs); CONSP(l); l = CDR(l)) {
+		L e = CAR(l);
+		if (CONSP(e) && CAR(e) == sym) {
+			L r = CDR(e);
+			if (cname_out)
+				*cname_out = CONSP(r) && STRP(CAR(r)) ? STR_P(CAR(r)) : NULL;
+			if (tls_out)
+				*tls_out = CONSP(r) && CONSP(CDR(r)) && CAR(CDR(r)) != NIL;
+			if (vol_out)
+				*vol_out = CONSP(r) && CONSP(CDR(r)) && CONSP(CDR(CDR(r))) && CAR(CDR(CDR(r))) != NIL;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static const char *host_struct_raw_cname(L sname)
+{
+	L vs = sym_in("CORE", "*CTIL-HOST-VARS*"), l;
+	if (vs == ABSENT || !(SYM_FLAGS(vs) & SF_BOUND))
+		return NULL;
+	for (l = SYM_VALUE(vs); CONSP(l); l = CDR(l)) {
+		L e = CAR(l);
+		L sym, ty;
+		if (!CONSP(e) || !SYMBOLP(CAR(e)) || !CONSP(CDR(e)) || !STRP(CAR(CDR(e))))
+			continue;
+		sym = CAR(e);
+		ty = getprop_sym(sym, S_P_TYPE);
+		if (ty == sname)
+			return STR_P(CAR(CDR(e)));
+		if (CONSP(ty) && CONSP(CDR(ty)) && CAR(CDR(ty)) == sname)
+			return STR_P(CAR(CDR(e)));
+		if ((SYM_FLAGS(sym) & SF_BOUND) && KIND(SYM_VALUE(sym)) == K_STRUCT &&
+		    STRUCT_TYPE(SYM_VALUE(sym)) == sname)
+			return STR_P(CAR(CDR(e)));
+	}
+	return NULL;
+}
+
+static char *struct_cname(L sname)
+{
+	const char *hc = host_struct_raw_cname(sname);
+	if (hc)
+		return fmt(PFX "%s_s", hc);
+	return mangle("s_", sname);
+}
+
+static char *field_cname(L sname, L slot_sym)
+{
+	if (host_struct_raw_cname(sname))
+		return c_ident_case(SYM_NAME(slot_sym), 0);
+	return mangle("f_", slot_sym);
+}
+
 const char *lt_ctype(const lt *t)
 {
 	switch (t->k) {
@@ -709,9 +781,9 @@ const char *lt_ctype(const lt *t)
 	case LT_F64:
 		return "double";
 	case LT_STRUCT:
-		return fmt("struct %s *", mangle("s_", t->sname));
+		return fmt("struct %s *", struct_cname(t->sname));
 	case LT_ARRAY:
-		return fmt("%s *", t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", t->elem->sname))
+		return fmt("%s *", t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(t->elem->sname))
 							  : lt_ctype(t->elem));
 	case LT_STR:
 		return "const char *";
@@ -882,6 +954,9 @@ typedef struct gvar {
 	char *expr;
 	lt *t;
 	int is_tls;
+	int is_host_var;
+	int is_volatile;
+	const char *host_cname;
 	struct gvar *next;
 } gvar;
 
@@ -964,6 +1039,7 @@ static sym_specs *specs_of(L sym, int make)
 static gvar *gvars;
 static sdef *sdefs;
 static sbuf structs_out;
+static sbuf host_structs_out;
 static sbuf part0_defs; /* definitions for split-TU mode (--emit-parts > 1): ctil_ep_*, pgo_*, pgg_*, pgtab */
 static const char *lowering_engine;
 static int spec_counter;
@@ -2813,7 +2889,7 @@ static char *slot_path(L s, int idx)
 	int np = parent != NIL ? list_length(struct_slots(parent)) : 0;
 	if (idx < np)
 		return fmt("base.%s", slot_path(parent, idx));
-	return mangle("f_", car(nth(idx, struct_slots(s))));
+	return field_cname(s, car(nth(idx, struct_slots(s))));
 }
 
 static lt *slot_type(L s, int idx, L form)
@@ -10243,7 +10319,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		if (!CONSP(s))
 			ctil_error(form, "%s has no slot %s", SYM_NAME(ts), SYM_NAME(sl));
 		need_struct(ts);
-		return CV(fmt("((uint32_t)offsetof(struct %s, %s))", mangle("s_", ts), slot_path(ts, idx)), lt_int(0, 32));
+		return CV(fmt("((uint32_t)offsetof(struct %s, %s))", struct_cname(ts), slot_path(ts, idx)), lt_int(0, 32));
 	}
 	if (NV_EQ(nv, NV(pct_ENTRY_ADDRESS))) {
 		/* (%entry-address 'name): the host address of an entry's C function */
@@ -10545,6 +10621,8 @@ static gvar *get_gvar(L sym, L form)
 {
 	gvar *g;
 	L ty;
+	const char *hcname = NULL;
+	int htls = 0, hvol = 0;
 	g = gvar_ht_find(sym);
 	if (g)
 		return g;
@@ -10552,9 +10630,18 @@ static gvar *get_gvar(L sym, L form)
 		ctil_error(form, "global %s has no value", SYM_NAME(sym));
 	g = ctil_alloc(sizeof *g);
 	g->sym = sym;
-	g->cname = mangle("g_", sym);
-	g->is_tls = core_list_has("*CTIL-TLS-GLOBALS*", sym);
-	g->expr = g->is_tls ? fmt("ctil_tls.%s", g->cname) : g->cname;
+	if (host_var_spec(sym, &hcname, &htls, &hvol) && hcname) {
+		g->is_host_var = 1;
+		g->host_cname = hcname;
+		g->cname = fmt(PFX "%s", hcname);
+		g->is_tls = htls;
+		g->is_volatile = hvol;
+		g->expr = g->cname;
+	} else {
+		g->cname = mangle("g_", sym);
+		g->is_tls = core_list_has("*CTIL-TLS-GLOBALS*", sym);
+		g->expr = g->is_tls ? fmt("ctil_tls.%s", g->cname) : g->cname;
+	}
 	ty = getprop_sym(sym, S_P_TYPE);
 	/* a declared SIMPLE-VECTOR (its elements of type T) takes its element type from the value */
 	if (CONSP(ty) && sym_is(CAR(ty), NV(SIMPLE_VECTOR))) {
@@ -10657,26 +10744,40 @@ static void need_struct(L name)
 		if (t && t->k == LT_ARRAY && t->elem->k == LT_STRUCT)
 			need_struct(t->elem->sname);
 	}
-	sb_printf(&structs_out, "struct %s {\n", mangle("s_", name));
-	if (struct_parent(name) != NIL)
-		sb_printf(&structs_out, "\tstruct %s base;\n", mangle("s_", struct_parent(name)));
-	for (i = 0, s = slots; CONSP(s); s = CDR(s), i++) {
-		lt *t = lt_parse(car(CDR(CDR(CAR(s)))), CAR(s));
-		char *f = mangle("f_", car(CAR(s)));
-		if (!t)
-			ctil_error(CAR(s), "slot %s of %s needs a :type for run time", SYM_NAME(car(CAR(s))), SYM_NAME(name));
-		if (t->k == LT_STRUCT)
-			sb_printf(&structs_out, "\tstruct %s %s;\n", mangle("s_", t->sname), f);
-		else if (t->k == LT_ARRAY)
-			sb_printf(&structs_out, "\t%s %s[%ld];\n",
-				  t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", t->elem->sname)) : lt_ctype(t->elem),
-				  f, t->n);
-		else
-			sb_printf(&structs_out, "\t%s %s;\n", lt_ctype(t), f);
+	{
+		sbuf sb = {0, 0, 0};
+		const char *hc = host_struct_raw_cname(name);
+		char *guard = hc ? c_ident_case(hc, 1) : NULL;
+		if (guard)
+			sb_printf(&sb, "#ifndef CTIL_HOST_STRUCT_%s\n#define CTIL_HOST_STRUCT_%s\n", guard, guard);
+		sb_printf(&sb, "struct %s {\n", struct_cname(name));
+		if (struct_parent(name) != NIL)
+			sb_printf(&sb, "\tstruct %s base;\n", struct_cname(struct_parent(name)));
+		for (i = 0, s = slots; CONSP(s); s = CDR(s), i++) {
+			lt *t = lt_parse(car(CDR(CDR(CAR(s)))), CAR(s));
+			char *f = field_cname(name, car(CAR(s)));
+			if (!t)
+				ctil_error(CAR(s), "slot %s of %s needs a :type for run time", SYM_NAME(car(CAR(s))), SYM_NAME(name));
+			if (t->k == LT_STRUCT)
+				sb_printf(&sb, "\tstruct %s %s;\n", struct_cname(t->sname), f);
+			else if (t->k == LT_ARRAY)
+				sb_printf(&sb, "\t%s %s[%ld];\n",
+					  t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(t->elem->sname)) : lt_ctype(t->elem),
+					  f, t->n);
+			else
+				sb_printf(&sb, "\t%s %s;\n", lt_ctype(t), f);
+		}
+		if (i == 0 && struct_parent(name) == NIL)
+			sb_add(&sb, "\tchar empty_;\n");
+		sb_add(&sb, "};\n");
+		if (guard)
+			sb_add(&sb, "#endif\n");
+		sb_add(&sb, "\n");
+		sb_add(&structs_out, sb.p);
+		if (hc)
+			sb_add(&host_structs_out, sb.p);
+		free(sb.p);
 	}
-	if (i == 0 && struct_parent(name) == NIL)
-		sb_add(&structs_out, "\tchar empty_;\n");
-	sb_add(&structs_out, "};\n\n");
 }
 
 static void emit_init(sbuf *b, L v, lt *t, L form);
@@ -10887,7 +10988,7 @@ static slayout *get_slayout(L sname)
 		slayout_slot *arr = ctil_alloc(sizeof *arr * (size_t)(nslots ? nslots : 1));
 		for (i = 0, sl = slots; CONSP(sl); sl = CDR(sl), i++) {
 			arr[i].t = lt_parse(car(CDR(CDR(CAR(sl)))), CAR(sl));
-			arr[i].fname = i >= np ? mangle("f_", car(CAR(sl))) : NULL;
+			arr[i].fname = i >= np ? field_cname(sname, car(CAR(sl))) : NULL;
 		}
 		mask = slayout_cap - 1;
 		s = sym_hash_l(sname) & mask;
@@ -11676,7 +11777,7 @@ static int gvar_has_tls(void)
 {
 	gvar *g;
 	for (g = gvars; g; g = g->next)
-		if (g->is_tls)
+		if (g->is_tls && !g->is_host_var)
 			return 1;
 	return 0;
 }
@@ -11689,7 +11790,7 @@ static void emit_tls_struct_def(FILE *out)
 		uint32_t galign = 0;
 		char abuf[32];
 		const char *apfx = "";
-		if (!g->is_tls)
+		if (!g->is_tls || g->is_host_var)
 			continue;
 		if (core_alist_u32("*CTIL-ALIGNED-GLOBALS*", g->sym, &galign) &&
 		    galign >= 8u && (galign & (galign - 1u)) == 0u) {
@@ -11697,10 +11798,10 @@ static void emit_tls_struct_def(FILE *out)
 			apfx = abuf;
 		}
 		if (g->t->k == LT_STRUCT)
-			fprintf(out, "\t%sstruct %s %s;\n", apfx, mangle("s_", g->t->sname), g->cname);
+			fprintf(out, "\t%sstruct %s %s;\n", apfx, struct_cname(g->t->sname), g->cname);
 		else if (g->t->k == LT_ARRAY)
 			fprintf(out, "\t%s%s %s[%ld];\n", apfx,
-				g->t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", g->t->elem->sname))
+				g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 							   : lt_ctype(g->t->elem),
 				g->cname, g->t->n);
 		else
@@ -11719,7 +11820,7 @@ static void emit_tls_var_def(FILE *out, const char *storage)
 	else
 		snprintf(sbuf_st, sizeof sbuf_st, "CTIL_TLS %s", storage);
 	for (g = gvars; g; g = g->next) {
-		if (g->is_tls && !value_zero(SYM_VALUE(g->sym), g->t)) {
+		if (g->is_tls && !g->is_host_var && !value_zero(SYM_VALUE(g->sym), g->t)) {
 			has_nonzero = 1;
 			break;
 		}
@@ -11732,7 +11833,7 @@ static void emit_tls_var_def(FILE *out, const char *storage)
 	fprintf(out, "%sctil_tls_state_t ctil_tls = {\n", sbuf_st);
 	for (g = gvars; g; g = g->next) {
 		sbuf b = {0, 0, 0};
-		if (!g->is_tls || value_zero(SYM_VALUE(g->sym), g->t))
+		if (!g->is_tls || g->is_host_var || value_zero(SYM_VALUE(g->sym), g->t))
 			continue;
 		emit_init(&b, SYM_VALUE(g->sym), g->t, g->sym);
 		fprintf(out, "\t.%s = %s,\n", g->cname, b.p);
@@ -11741,30 +11842,89 @@ static void emit_tls_var_def(FILE *out, const char *storage)
 	fprintf(out, "};\n");
 }
 
+static void emit_host_var_decl(FILE *out, const gvar *g)
+{
+	const char *tlsp = g->is_tls ? "CTIL_TLS " : "";
+	const char *volp = g->is_volatile ? "volatile " : "";
+	if (g->t->k == LT_STRUCT)
+		fprintf(out, "extern %s%sstruct %s %s;\n", tlsp, volp, struct_cname(g->t->sname), g->cname);
+	else if (g->t->k == LT_ARRAY)
+		fprintf(out, "extern %s%s%s %s[%ld];\n", tlsp, volp,
+			g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
+						   : lt_ctype(g->t->elem),
+			g->cname, g->t->n);
+	else
+		fprintf(out, "extern %s%s%s %s;\n", tlsp, volp, lt_ctype(g->t), g->cname);
+}
+
+static void emit_host_header(const char *path)
+{
+	FILE *tmp = tmpfile(), *hf;
+	gvar *g;
+	if (!tmp)
+		ctil_error(ABSENT, "cannot make a temporary file");
+	fprintf(tmp, "/* Generated by ctil from Lisp DEFINE-HOST-VAR declarations. Do not edit. */\n"
+		     "#ifndef CTIL_HOST_STATE_H\n"
+		     "#define CTIL_HOST_STATE_H\n"
+		     "#include <stdint.h>\n"
+		     "#ifndef CTIL_TLS\n"
+		     "#if defined(CTIL_ONE_THREAD) || defined(__DJGPP__) || defined(__MSDOS__)\n"
+		     "#define CTIL_TLS\n"
+		     "#else\n"
+		     "#define CTIL_TLS __thread\n"
+		     "#endif\n"
+		     "#endif\n\n");
+	if (host_structs_out.p)
+		fputs(host_structs_out.p, tmp);
+	for (g = gvars; g; g = g->next) {
+		char *up;
+		if (!g->is_host_var || !g->host_cname)
+			continue;
+		up = c_ident_case(g->host_cname, 1);
+		fprintf(tmp, "#define CTIL_HAVE_HOST_VAR_%s 1\n", up);
+		emit_host_var_decl(tmp, g);
+	}
+	fprintf(tmp, "\n#endif\n");
+	hf = fopen(path, "wb");
+	if (!hf) {
+		fclose(tmp);
+		ctil_error(ABSENT, "cannot write %s", path);
+	}
+	emit_pfx_copy(tmp, hf);
+	fclose(tmp);
+	if (fclose(hf) != 0)
+		ctil_error(ABSENT, "cannot write %s", path);
+}
+
 static void emit_gvars_block(FILE *out, sbuf *ginit, const char *storage, int emit_tls_typedef)
 {
 	gvar *g;
 	for (g = gvars; g; g = g->next) {
 		sbuf b = {0, 0, 0};
 		uint32_t galign = 0;
-		char abuf[32];
-		const char *apfx = "";
-		if (g->is_tls)
+		char abuf[32], gstbuf[64];
+		const char *apfx = "", *gst = storage;
+		if (g->is_tls && !g->is_host_var)
 			continue;
+		if (g->is_host_var) {
+			snprintf(gstbuf, sizeof gstbuf, "%s%s", g->is_tls ? "CTIL_TLS " : "",
+				 g->is_volatile ? "volatile " : "");
+			gst = gstbuf;
+		}
 		if (core_alist_u32("*CTIL-ALIGNED-GLOBALS*", g->sym, &galign) &&
 		    galign >= 8u && (galign & (galign - 1u)) == 0u) {
 			snprintf(abuf, sizeof abuf, "CTIL_ALIGN(%u) ", galign);
 			apfx = abuf;
 		}
-		if ((g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && leaves_of(g->t, GZERO_MIN) >= GZERO_MIN) {
+		if (!g->is_tls && (g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && leaves_of(g->t, GZERO_MIN) >= GZERO_MIN) {
 			sbuf z = {0, 0, 0};
 			if (gzero_stores(&z, g->t->k == LT_ARRAY ? fmt("(%s)", g->cname) : g->cname, SYM_VALUE(g->sym),
 					 g->t, ABSENT, 0, g->sym) >= 0) {
 				if (g->t->k == LT_STRUCT)
-					fprintf(out, "%s%sstruct %s %s;\n", apfx, storage, mangle("s_", g->t->sname), g->cname);
+					fprintf(out, "%s%sstruct %s %s;\n", apfx, gst, struct_cname(g->t->sname), g->cname);
 				else
-					fprintf(out, "%s%s%s %s[%ld];\n", apfx, storage,
-						g->t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", g->t->elem->sname))
+					fprintf(out, "%s%s%s %s[%ld];\n", apfx, gst,
+						g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 									   : lt_ctype(g->t->elem),
 						g->cname, g->t->n);
 				sb_add(ginit, z.p ? z.p : "");
@@ -11776,24 +11936,24 @@ static void emit_gvars_block(FILE *out, sbuf *ginit, const char *storage, int em
 		if ((g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && value_zero(SYM_VALUE(g->sym), g->t)) {
 			/* one {0}: no compiler asks for more braces around an all-zero aggregate */
 			if (g->t->k == LT_STRUCT)
-				fprintf(out, "%s%sstruct %s %s = {0};\n", apfx, storage, mangle("s_", g->t->sname), g->cname);
+				fprintf(out, "%s%sstruct %s %s = {0};\n", apfx, gst, struct_cname(g->t->sname), g->cname);
 			else
-				fprintf(out, "%s%s%s %s[%ld] = {0};\n", apfx, storage,
-					g->t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", g->t->elem->sname))
+				fprintf(out, "%s%s%s %s[%ld] = {0};\n", apfx, gst,
+					g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 								   : lt_ctype(g->t->elem),
 					g->cname, g->t->n);
 			continue;
 		}
 		emit_init(&b, SYM_VALUE(g->sym), g->t, g->sym);
 		if (g->t->k == LT_STRUCT)
-			fprintf(out, "%s%sstruct %s %s = %s;\n", apfx, storage, mangle("s_", g->t->sname), g->cname, b.p);
+			fprintf(out, "%s%sstruct %s %s = %s;\n", apfx, gst, struct_cname(g->t->sname), g->cname, b.p);
 		else if (g->t->k == LT_ARRAY)
-			fprintf(out, "%s%s%s %s[%ld] = %s;\n", apfx, storage,
-				g->t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", g->t->elem->sname))
+			fprintf(out, "%s%s%s %s[%ld] = %s;\n", apfx, gst,
+				g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 							   : lt_ctype(g->t->elem),
 				g->cname, g->t->n, b.p);
 		else
-			fprintf(out, "%s%s%s %s = %s;\n", apfx, storage, lt_ctype(g->t), g->cname, b.p);
+			fprintf(out, "%s%s%s %s = %s;\n", apfx, gst, lt_ctype(g->t), g->cname, b.p);
 		free(b.p);
 	}
 	if (gvar_has_tls()) {
@@ -11869,10 +12029,23 @@ void lower_program(FILE *out, const char *resolutes, const char *engine)
 		if (q->state == 0)
 			ctil_error(q->fn, "types of %s do not settle", SYM_NAME(q->sym));
 	}
+	/* Ensure every DEFINE-HOST-VAR global is typed and emitted so C resolutes can link against it. */
+	if (!engine) {
+		L hv = sym_in("CORE", "*CTIL-HOST-VARS*"), l;
+		if (hv != ABSENT && (SYM_FLAGS(hv) & SF_BOUND)) {
+			for (l = SYM_VALUE(hv); CONSP(l); l = CDR(l)) {
+				L item = CAR(l);
+				if (CONSP(item) && SYMBOLP(CAR(item)))
+					get_gvar(CAR(item), item);
+			}
+		}
+	}
 	if (!out) {
 		addr_entries = NIL;
 		return;
 	}
+	if (ctil_opt.emit_host_h && !engine)
+		emit_host_header(ctil_opt.emit_host_h);
 	assign_spec_sections(esps, ecnames, nent);
 	for (k = 0; k < nent; k++) {
 		spec *sp = esps[k];
@@ -11929,6 +12102,10 @@ void lower_program(FILE *out, const char *resolutes, const char *engine)
 			uint32_t galign = 0;
 			char abuf[32];
 			const char *apfx = "";
+			if (g->is_host_var) {
+				emit_host_var_decl(tmp, g);
+				continue;
+			}
 			if (g->is_tls)
 				continue;
 			if (core_alist_u32("*CTIL-ALIGNED-GLOBALS*", g->sym, &galign) &&
@@ -11937,10 +12114,10 @@ void lower_program(FILE *out, const char *resolutes, const char *engine)
 				apfx = abuf;
 			}
 			if (g->t->k == LT_STRUCT)
-				fprintf(tmp, "%sextern CTIL_PART_VIS struct %s %s;\n", apfx, mangle("s_", g->t->sname), g->cname);
+				fprintf(tmp, "%sextern CTIL_PART_VIS struct %s %s;\n", apfx, struct_cname(g->t->sname), g->cname);
 			else if (g->t->k == LT_ARRAY)
 				fprintf(tmp, "%sextern CTIL_PART_VIS %s %s[%ld];\n", apfx,
-					g->t->elem->k == LT_STRUCT ? fmt("struct %s", mangle("s_", g->t->elem->sname))
+					g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 								   : lt_ctype(g->t->elem),
 					g->cname, g->t->n);
 			else

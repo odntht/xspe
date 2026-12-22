@@ -73,8 +73,8 @@
     #:port-regplace-eval #:co-solve-port-regplace #:select-optimal-loop-plan
     #:cacheline-overread-safe-p #:tail-strategy-cost #:hot-section-placement
     #:hot-section-classify-body #:hot-section-loop-align
-    #:*ctil-hot-fns* #:*ctil-cold-fns* #:*ctil-aligned-globals* #:*ctil-tls-globals*
-    #:define-hot #:define-cold #:define-aligned #:define-tls
+    #:*ctil-hot-fns* #:*ctil-cold-fns* #:*ctil-aligned-globals* #:*ctil-tls-globals* #:*ctil-host-vars*
+    #:define-hot #:define-cold #:define-aligned #:define-tls #:define-host-var
     #:uarch-wide-effective-cycles #:uarch-prefetch-recognized-p #:uarch-prefetch-cost
     #:uarch-dram-params #:uarch-ns-to-cycles #:uarch-dram-refresh-prob
     #:uarch-dram-tail-cycles #:uarch-dram-channel-aliasing

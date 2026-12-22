@@ -1,0 +1,4 @@
+init: count=3 flag=0 sig=0
+after-c: count=10 flag=1 total=70 sig=15
+c-sees-lisp: 42
+const: folded
