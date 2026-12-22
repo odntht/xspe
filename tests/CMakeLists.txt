@@ -816,6 +816,14 @@ else()
     set(xspe_strict_fp -frounding-math -fsignaling-nans -ffp-contract=off)
 endif()
 
+# The same programs on a big-endian computer (off by default): with XSPE_BE_CC, a C compiler for one and its options,
+# each lowered test runs as <name>_be too, compiled by it, run under XSPE_BE_RUN and held to the same golden file.
+# tools/besys.sh makes the C library that Clang needs for big-endian PowerPC64:
+#   -DXSPE_BE_CC="clang;--target=powerpc64-linux-musl;--sysroot=<besys.sh's OUT>;-mcpu=970;-static;-fuse-ld=lld"
+#   -DXSPE_BE_RUN="qemu-ppc64;-cpu;970"
+set(XSPE_BE_CC "" CACHE STRING "a C compiler for a big-endian computer, with its options: the lowered tests run there too (*_be)")
+set(XSPE_BE_RUN "" CACHE STRING "what runs XSPE_BE_CC's programs here (qemu-ppc64;-cpu;970); empty: this computer does")
+
 # Lowering: ctil --emit, compiled and run with the unix resolute, against
 # tests/golden/lower_<name>.out, and against ECL under XSPE_ECL_ORACLE
 # (lower_<name>_ecl). xspe_lower_run(test golden-name [NO_ECL] files...) is the
@@ -858,6 +866,15 @@ function(xspe_lower_run test name)
             COMMAND ${CMAKE_COMMAND} ${args} -DCTIL_OPTS=@${xspe_ctil_optdir}/${test}_ecl.rsp "-DINPUT=${run_UNPARSED_ARGUMENTS}" -DNAME=${name}_ecl -DECL=${XSPE_ECL}
                 "-DARGS=${run_ECL_ARGS}" ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
         set_tests_properties(${test}_ecl PROPERTIES LABELS oracle)
+    endif()
+    if(XSPE_BE_CC)
+        string(REPLACE ";" "\\;" be_cc "-DCC=${XSPE_BE_CC};-I${PROJECT_BINARY_DIR}/gen")
+        string(REPLACE ";" "\\;" be_run "-DRUN=${XSPE_BE_RUN}")
+        add_test(NAME ${test}_be
+            COMMAND ${CMAKE_COMMAND} ${args} ${be_cc} ${be_run} -DCTIL_OPTS=@${xspe_ctil_optdir}/${test}_be.rsp "-DINPUT=${run_UNPARSED_ARGUMENTS}" -DNAME=${name}_be
+                "-DARGS=${run_ARGS}" -DEXPECTED=${run_GOLDEN} -DGOT=${test}_be -DSRC=${PROJECT_SOURCE_DIR}
+                -DBIN=${PROJECT_BINARY_DIR} ${keep} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
+        set_tests_properties(${test}_be PROPERTIES LABELS bigendian)
     endif()
 endfunction()
 function(xspe_lower_test name)
@@ -1780,6 +1797,9 @@ xspe_lower_test(localarr ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/localarr
 xspe_lower_test(text ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp)
 xspe_lower_run(lower_ashovf ashovf ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashovf.lisp)
 set_tests_properties(lower_ashovf PROPERTIES PASS_REGULAR_EXPRESSION "integer overflow")
+if(TEST lower_ashovf_be)
+    set_tests_properties(lower_ashovf_be PROPERTIES PASS_REGULAR_EXPRESSION "integer overflow")
+endif()
 # a signed 64-bit quotient that needs 65 bits (-2^63 / -1, the JVM's ldiv) wraps, it does not trap
 xspe_lower_test(divovf ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/divovf.lisp)
 # rotates by run-time counts lowered as one rotate (lw_rot), against the evaluator and an unmatched form
