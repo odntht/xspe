@@ -181,6 +181,17 @@ foreach(m a610 a830)
         DEPENDS ctil ${adreno_grvfsdev_in_${m}}
         COMMENT "the fragment stage's device run's C for the ${m} model")
     add_custom_target(adreno_grvfsdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvfsdev_${m}.c)
+    # the vertex stage's (vsgraphs.lisp): drawn with their vertices ready made and by the chip, the pictures compared
+    set(adreno_grvvsdev_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}} ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp
+        ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/vsgraphs.lisp ${adreno_t}/grvvsdev.lisp)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvvsdev_${m}.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvvsdev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
+            ${adreno_grvvsdev_in_${m}}
+        DEPENDS ctil ${adreno_grvvsdev_in_${m}}
+        COMMENT "the vertex stage's device run's C for the ${m} model")
+    add_custom_target(adreno_grvvsdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvvsdev_${m}.c)
     # the whole present in an app's window (bringup/presentapk.sh builds its APK)
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_presentwin_${m}.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_presentwin_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
