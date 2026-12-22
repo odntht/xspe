@@ -30,11 +30,12 @@ list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
 set(XSPE_MACHINE_AREAS sys/gba/bios)
 set(XSPE_MACHINE_HLE_AREAS sys/gba/bios)
 set(XSPE_MACHINE_ABI aapcs32)
-# the parts of guest memory the machine uses, 0xOFFSET+MIB each, for a host that puts RAM behind those alone
-# (cmake/lv2plat.cmake): params.lisp's areas, the cartridge's 32 MiB, and the start of the staging area of a 1 GiB
-# window (src/lib/util.lisp)
+# for a host that gives guest memory a window of addresses and puts RAM behind the parts the machine uses alone
+# (cmake/lv2plat.cmake): the window, which holds the machine's addresses and, in its top sixteenth, staging
+# (src/lib/util.lisp); and the parts, 0xOFFSET+MIB each: params.lisp's areas, the cartridge's 32 MiB, staging's start
+set(XSPE_MACHINE_MEM_WINDOW 268435456)
 set(XSPE_MACHINE_MEM_PARTS 0x00000000+1 0x02000000+1 0x03000000+1 0x05000000+1 0x06000000+1 0x07000000+1
-    0x08000000+32 0x0E000000+1 0x20000000+2)
+    0x08000000+32 0x0E000000+1 0x0F000000+2)
 # the binary only: the screen through the presenter, the entry
 # the area the GBA shares with the DS (src/sys/gbads), before the machine's own files, with the GBA's
 # parameters of it; its run interface's functions after the machine's entry. The Game Boy's four sound
