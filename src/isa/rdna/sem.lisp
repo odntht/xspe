@@ -691,6 +691,22 @@
             (let ((r (fsub :f32 :rne x (fround-int :f32 :rdn x))))
               (if (= r #x3F800000) #x3F7FFFFF r)))))
 
+;; The guide's functions in binary32 and one rounding: the generated bodies name them without a width.
+(defrdnasem-hand v_exp_f16 16 "[RDNA2ISA] 12.8 V_EXP_F16: 2 ^ S0.f16"
+  (rdna-d (fcvt :f16 :f32 :rne (fexp2 :f32 (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))))))
+(defrdnasem-hand v_log_f16 16 "[RDNA2ISA] 12.8 V_LOG_F16: log2(S0.f16)"
+  (rdna-d (fcvt :f16 :f32 :rne (flog2 :f32 (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))))))
+;; 2 ^ -42 takes the largest number to 0 and 2 ^ 42 the smallest to infinity, so S1 is held between them, as S1 + 8000h,
+;; which is not negative; less 7F81h that is the exponent's field. The product is exact, the rounding one.
+(defrdnasem-hand v_ldexp_f16 16 "[RDNA2ISA] 12.7 V_LDEXP_F16: S0.f16 * 2 ^ S1.i16"
+  (rdna-d (fcvt :f16 :f32 :rne (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0)))
+                                     (wrap 32 (ash (- (max #x7FD6 (min #x802A (logxor #x8000 (ldb (byte 16 0) (rdna-s 1))))) #x7F81)
+                                                   23))))))
+
+;; One rounding to binary16, as V_RCP_F16 has: the root's own would come before the quotient's.
+(defrdnasem-hand v_rsq_f16 16 "[RDNA2ISA] 12.8 V_RSQ_F16: 1 / sqrt(S0.f16)"
+  (rdna-d (fcvt :f16 :f32 :rne (fdiv :f32 :rne (fconst :f32 1.0) (fsqrt :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0))))))))
+
 ;; The guide has D = S0 - floor(S0) alone, which rounds to 1 for a small negative number; a card gives the largest number
 ;; below 1 (rdna_half_gpu), as LLVM's own pattern for it does.
 (defrdnasem-hand v_fract_f16 16 "[RDNA2ISA] 12.8 V_FRACT_F16, below 1"

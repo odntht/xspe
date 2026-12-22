@@ -369,7 +369,7 @@
 
   (defun ag-statement (s name width)
     "the statement S of NAME's body -> ((variable node-form write-form) ...)"
-    (let ((n (ag-name s)) (f (second s)) (v (gensym "V")) (w (gensym "W")))
+    (let ((n (ag-name s)) (f (f16-in-f32 (second s))) (v (gensym "V")) (w (gensym "W")))
       (flet ((ag-write (n v bool half)
                (cond ((string= n "GCN-D")
                       (destructuring-bind (&optional what keeps refused) *ag-result*

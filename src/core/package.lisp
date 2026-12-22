@@ -123,7 +123,7 @@
     #:dtree-flatten-and #:dtree-compile #:dtree-static-expr-p #:dtree-reg-flow-form
     #:bit-field #:bits-f32 #:bits-f64 #:bswap #:carry-out #:clz #:copy-insn-info #:copy-isa-info
     #:cpu #:ctz #:decode-tree #:build-setting #:defhost #:define-decoder #:define-engine-entry #:defstore #:define-entry #:define-executor #:define-index-executor #:define-state #:define-state-mirror #:definsn #:defsemantics #:fields-encoding #:insn-field-byte
-    #:defisa #:f32-round-half-up #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
+    #:defisa #:f16-in-f32 #:f32-round-half-up #:f32-bits #:f64-bits #:find-insn #:find-isa #:guest-page #:host-mem-read128
     #:host-mem-read16 #:host-mem-read32 #:host-mem-read64 #:host-mem-read8 #:host-mem-write128
     #:host-mem-hash #:host-mem-zero #:host-mem-move #:host-mem-write16 #:host-mem-write32 #:host-mem-write64 #:host-mem-write8 #:host-newline
     #:*guest-wide-memory* #:*wmem-layout* #:guest-wide-page #:wmem-read #:wmem-write #:smem-read #:smem-write #:host-wmem-reserve

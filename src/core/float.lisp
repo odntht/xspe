@@ -1275,4 +1275,36 @@
     "(fcvt-to-int FMT RM A LO HI), RM :rne, :rdn or :rup, as the truncation of A rounded in RM: a list of it"
     (when (and (consp x) (eq (car x) 'fcvt-to-int) (= (length x) 6) (member (second x) '(:f32 :f64))
                (member (third x) '(:rne :rdn :rup)) (integerp (fifth x)) (integerp (sixth x)))
-      (list `(fcvt-to-int ,(second x) :rtz (fround-int ,@(subseq x 1 4)) ,@(cddddr x))))))
+      (list `(fcvt-to-int ,(second x) :rtz (fround-int ,@(subseq x 1 4)) ,@(cddddr x)))))
+
+  (defun f16-in-f32 (form)
+    "FORM with its binary16 operations done in binary32, for a host that has none. Binary32 has every binary16, so a
+     compare, a minimum or maximum, a rounding to a whole number and a conversion to an integer give the same there. A
+     sum, a product, a quotient and a root are rounded in binary32 and again to binary16, which never differs from one
+     rounding: 24 bits are twice 11 and two more. FFMA IS NOT EXACT: the sum of three can come so near the middle of two
+     binary16s that the first rounding lands on it, one last bit in about 44 000 random samples. That sum rounded to odd
+     would be exact; a lighting function took 202 instructions with it on RDNA 2, 76 without (#3781). An integer of more than 16 bits stays as it is"
+    (labels ((wide (f)                  ; the binary32 of F, a binary16
+               (if (and (consp f) (eq (second f) :f16))
+                   (case (car f)
+                     (fconst `(fconst :f32 ,(third f)))
+                     ((fneg fabs fminnum fmaxnum) `(,(car f) :f32 ,@(mapcar #'wide (cddr f))))
+                     (fround-int `(fround-int :f32 ,(third f) ,(wide (fourth f))))
+                     (t `(fcvt :f32 :f16 :rne ,(narrow f))))
+                   `(fcvt :f32 :f16 :rne ,(narrow f))))
+             (small (i) (or (and (eq (car i) 'sext) (<= (second i) 16))
+                            (and (eq (car i) 'ldb) (<= (second (second i)) 16))))
+             (narrow (f)
+               (cond ((atom f) f)
+                     ((not (eq (second f) :f16)) (mapcar #'narrow f))
+                     (t (case (car f)
+                          ((flt fle feq funord) `(,(car f) :f32 ,@(mapcar #'wide (cddr f))))
+                          (fcvt-to-int `(fcvt-to-int :f32 ,(third f) ,(wide (fourth f)) ,@(cddddr f)))
+                          ((fconst fminnum fmaxnum fround-int) `(fcvt :f16 :f32 :rne ,(wide f)))
+                          ((fadd fsub fmul fdiv fsqrt ffma)
+                           `(fcvt :f16 :f32 :rne (,(car f) :f32 ,(third f) ,@(mapcar #'wide (cdddr f)))))
+                          (int-to-f (if (and (consp (fourth f)) (small (fourth f)))
+                                        `(fcvt :f16 :f32 :rne (int-to-f :f32 ,(third f) ,(narrow (fourth f))))
+                                        f))
+                          (t (mapcar #'narrow f)))))))
+      (narrow form))))
