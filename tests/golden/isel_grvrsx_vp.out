@@ -1,0 +1,8 @@
+each operation alone: 240 programs of 256 came back the same; 3120 instructions as 17610
+random: 418 programs of 600 came back the same; 7010 instructions as 39548
+93 refused: no form of fdiv
+105 refused: no form of fpow
+a branch with a negated result: same 0, wrong 0, branches written 0, undefined 0, not run 0; refused by reason 1..6: 0 20 0 0 0 0
+a branch with a negated result, optimized: same 20, wrong 0, branches written 20, undefined 0, not run 0; refused by reason 1..6: 0 0 0 0 0 0
+random graphs with branches: same 2993, wrong 0, branches written 7304, undefined 0, not run 0; refused by reason 1..6: 0 7 0 0 0 0
+random graphs with branches, optimized: same 3000, wrong 0, branches written 6637, undefined 0, not run 0; refused by reason 1..6: 0 0 0 0 0 0

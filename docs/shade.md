@@ -432,6 +432,8 @@ The translator is generated from SM53's description (`define-spv-translator`,
 | `present_gpu`, `present_texgpu` | frames drawn with translated programs on the device |
 | `isel_rsxgrv` | fragment programs as graphs against FP-RUN, and vertex programs against VP-RUN: each operation, ARL's edges, random dual-issue programs, loops, calls, recursion past the stack, an entry inside a loop, the limit, random flow; on grvrun's eight lanes, bit for bit |
 | `isel_rsxgrv_vp` | the same kinds of vertex program compiled by `grvx64.lisp` at the build's x86-64 level and run eight lanes a call, against VP-RUN word for word |
+| `isel_rsxfp_tiles` | the RSX as a host: every tile of both programs (`src/isel/rsxfp.lisp`) as an instruction, run by FP-RUN and VP-RUN on edge and random values |
+| `isel_grvrsx_vp` | vertex programs through `grv` and back (`rsxgrv.lisp`, `grvrsx.lisp`), both run by VP-RUN: the outputs bit for bit; the refused ones counted by the kind with no form |
 | `present_swgpu_grv`, `present_swgpu_grv_reset` | the software rasterizer's frame with both programs compiled, byte for byte the interpreters'; the reset compiles them again |
 | `lower_recurse`, `lower_condmod` | the ctil fixes the translator needed |
 | `lower_sm53spv`, `isel_sm53spv_val` | SM53's translator: stage programs with their interfaces (`SM53IO`: ALD, AST, IPA, the colour from registers, a dual vertex program, an unmapped word; TEXS, TEX with two units, TLDS and TLD4S), through `spirv-val` |

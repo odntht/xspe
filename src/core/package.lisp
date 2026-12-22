@@ -150,7 +150,7 @@
     #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:insn-operands #:insn-props #:isa-doc
     #:isa-definer #:isa-encode #:isa-encode-units #:isa-encoder
     #:isa-endian #:isa-fields-of #:isa-listing #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name
-    #:isa-state #:isa-width #:isa-word #:isa-word-bits #:isa-word-units #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
+    #:isa-state #:isa-width #:isa-word #:isa-word-bits #:isa-word-put #:isa-word-set #:isa-word-units #:isa-field-parts #:lane #:lowest-run #:make-insn-info #:make-isa-info #:mem-read
     #:mem-write #:define-code-watch #:*code-watches* #:ones #:parse-encoding #:popcnt #:register-insn #:rotl
     #:rotr #:saturate #:set-lane #:sext #:vlanes #:vmap #:vsplat #:wrap
     #:*host-tsc-value* #:host-tsc #:host-tsc-scale #:host-tsc-offset
