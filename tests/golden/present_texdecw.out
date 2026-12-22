@@ -1,0 +1,22 @@
+bc1: 8 blocks of 8 tried, operations a texel
+  lane 147.0: alu 63.0 branch 1.0 div32 2.0 load 2.0 mul 25.0 setcc 15.0 shift 38.0 store 1.0
+  wave 147.0: alu 63.0 branch 1.0 div32 2.0 load 2.0 mul 25.0 setcc 15.0 shift 38.0 store 1.0
+  shared 33.6: alu 13.3 branch 0.1 div32 2.0 load 0.1 mul 3.4 setcc 6.6 shift 7.1 store 1.0
+bc4-snorm: 8 blocks of 8 tried, operations a texel
+  lane 78.9: alu 27.1 branch 3.9 div32 2.0 load 2.0 mul 5.6 setcc 21.8 shift 15.9 store 0.5
+  wave 116.0: alu 42.0 branch 5.0 div32 2.0 load 2.0 mul 11.5 setcc 34.0 shift 19.0 store 0.5
+  shared 53.5: alu 20.1 branch 2.7 div32 2.0 load 0.2 mul 4.3 setcc 14.7 shift 8.9 store 0.5
+bc7: 8 blocks of 8 tried, operations a texel
+  lane 591.8: alu 228.2 bitcnt 0.9 branch 15.5 div32 2.0 load 9.0 mul 16.9 setcc 206.0 shift 112.2 store 1.0
+  wave 701.0: alu 269.0 bitcnt 1.0 branch 18.0 div32 2.0 load 12.0 mul 19.0 setcc 242.0 shift 137.0 store 1.0
+  shared 314.5: alu 136.0 bitcnt 0.1 branch 1.0 div32 2.0 load 2.0 mul 11.7 setcc 88.2 shift 72.5 store 1.0
+e5b9g9r9: 32 blocks of 32 tried, operations a texel
+  lane 114.0: alu 48.0 bitcnt 3.0 branch 1.0 load 5.0 mul 1.0 setcc 25.0 shift 25.0 store 6.0
+  wave 114.0: alu 48.0 bitcnt 3.0 branch 1.0 load 5.0 mul 1.0 setcc 25.0 shift 25.0 store 6.0
+  shared 114.0: alu 48.0 bitcnt 3.0 branch 1.0 load 5.0 mul 1.0 setcc 25.0 shift 25.0 store 6.0
+astc: 24 blocks of 848 tried, operations a texel
+  samples: void extent 1, dual plane 10, weights in trits 9, in quints 4, partitions 1: 5 2: 8 3: 9 4: 1
+  lane 4382.5: alu 1811.2 branch 451.5 div32 28.2 load 276.1 mul 107.2 setcc 710.1 shift 803.9 store 194.4
+  wave 11112.0: alu 4641.7 branch 1148.2 div32 47.3 load 706.1 mul 191.2 setcc 1808.4 shift 2061.7 store 507.3
+  shared 934.5: alu 402.1 branch 78.0 div32 7.4 load 66.9 mul 39.3 setcc 125.8 shift 169.0 store 46.1
+[exit 0]
