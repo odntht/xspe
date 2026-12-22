@@ -177,26 +177,41 @@
           (aref *adr-ext* (+ +adr-ex-mrt-base+ (* 6 (- i 1)) 4))
           0)))
 
+;; The draw's index buffer (*ADR-INDEX*). Off (+ADR-IX-ON+ 0): its COUNT corners are its vertices in their order. On: they are
+;; the vertices that COUNT words of 32 bits at +ADR-IX-HI+ and +ADR-IX-LO+ number, of the +ADR-IX-VERTICES+ in its buffer
+(defconstant +adr-ix-on+ 0)
+(defconstant +adr-ix-lo+ 1)
+(defconstant +adr-ix-hi+ 2)
+(defconstant +adr-ix-vertices+ 3)
+(declaim (type (simple-array (unsigned-byte 32) (4)) *adr-index*))
+(defvar *adr-index* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
+
+(defun adr-vertex-bytes (count stride)
+  "the bytes of the vertex buffer of a draw of COUNT corners"
+  (declare (type (unsigned-byte 32) count stride))
+  (* stride (if (= (aref *adr-index* +adr-ix-on+) 1) (aref *adr-index* +adr-ix-vertices+) count)))
+
 (defun adr-emit-prim-draw (m count)
-  "emit CP_DRAW_INDX_OFFSET for COUNT auto-indexed vertices with *adr-ext* primitive type"
+  "emit CP_DRAW_INDX_OFFSET for COUNT corners, auto-indexed or by *ADR-INDEX*, with *adr-ext* primitive type"
   (declare (type (unsigned-byte 32) m count))
-  (let ((pt (if (= (aref *adr-ext* +adr-ex-on+) 1) (aref *adr-ext* +adr-ex-prim+) 0)))
-    (declare (type (unsigned-byte 32) pt))
-    (apr-put m (adreno-pkt7 (adreno-op "CP_DRAW_INDX_OFFSET") 3))
-    (apr-put m (cond ((= pt 1)
-                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_LINELIST"
-                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY"
-                                        :index_size 3))
-                     ((= pt 2)
-                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_POINTLIST"
-                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY"
-                                        :index_size 3))
-                     (t
-                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type "DI_PT_TRILIST"
-                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY"
-                                        :index_size 3))))
+  (let ((pt (if (= (aref *adr-ext* +adr-ex-on+) 1) (aref *adr-ext* +adr-ex-prim+) 0)) (ix (aref *adr-index* +adr-ix-on+)))
+    (declare (type (unsigned-byte 32) pt ix))
+    (macrolet ((initiator (prim)
+                 `(if (= ix 1)
+                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type ,prim :source_select "DI_SRC_SEL_DMA"
+                                        :vis_cull "USE_VISIBILITY" :index_size "INDEX4_SIZE_32_BIT")
+                      (adreno-reg-value (:packet "CP_DRAW_INDX_OFFSET" "0") :prim_type ,prim
+                                        :source_select "DI_SRC_SEL_AUTO_INDEX" :vis_cull "USE_VISIBILITY" :index_size 3))))
+      (apr-put m (adreno-pkt7 (adreno-op "CP_DRAW_INDX_OFFSET") (if (= ix 1) 7 3)))
+      (apr-put m (cond ((= pt 1) (initiator "DI_PT_LINELIST")) ((= pt 2) (initiator "DI_PT_POINTLIST")) (t (initiator "DI_PT_TRILIST")))))
     (apr-put m 1)
-    (apr-put m count))
+    (apr-put m count)
+    (when (= ix 1)
+      ;; the first index, the buffer's address, the indices it holds
+      (apr-put m 0)
+      (apr-put m (aref *adr-index* +adr-ix-lo+))
+      (apr-put m (aref *adr-index* +adr-ix-hi+))
+      (apr-put m count)))
   nil)
 
 (defun adr-emit-ext-mrt-blend-alpha-stencil (m height st rt fs-out)
@@ -1175,7 +1190,7 @@
          (apr-reg m (adreno-reg "RB_MRT" 0 "BLEND_CONTROL") (aref st +adr-st-blend+)))
        ;; the vertices: NATTR vec4 floats each, attribute I at 16 I into rI
        (adr-put64 m (adreno-reg "VFD_VERTEX_BUFFER" 0 "BASE") vbuf)
-       (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (* count stride))
+       (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (adr-vertex-bytes count stride))
        (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "STRIDE") stride)
        (adr-vs-fetch m nattr)
        (setq *adr-su-cntl* +adr-su-base+)
@@ -1422,7 +1437,7 @@
       (adr-vs-constants m))
     ;; Always update VFD vertex buffer slice and fire draw (with hazard-driven pre/post sync)
     (adr-put64 m (adreno-reg "VFD_VERTEX_BUFFER" 0 "BASE") vbuf)
-    (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (* count stride))
+    (apr-reg m (adreno-reg "VFD_VERTEX_BUFFER" 0 "SIZE") (adr-vertex-bytes count stride))
     (apr-barrier m scratch *adr-pre-sync*)
     (adr-emit-prim-draw m count)
     (apr-barrier m scratch *adr-post-sync*)

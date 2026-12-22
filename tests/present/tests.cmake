@@ -1224,6 +1224,8 @@ foreach(m a610 a830)
     xspe_eval_test(present_a8_clipz_${m} ${present_a8_inplace} ${present_t}/a8_clipz.lisp)
     # each fragment program where the chip begins one, and none written over while a draw may read it
     xspe_eval_test(present_a8_programs_${m} ${present_a8_inplace} ${present_t}/a8_programs.lisp)
+    # a draw's corners as indices, each of its vertices in the buffer once
+    xspe_eval_test(present_a8_index_${m} ${present_a8_inplace} ${present_t}/a8_index.lisp)
     # none of its targets read back for want of a window, however many there are
     xspe_eval_test(present_a8_windows_${m} ${present_a8_inplace} ${present_t}/a8_windows.lisp)
     # a vertex carries the varyings the draw's fragment program reads, and the program finds them there

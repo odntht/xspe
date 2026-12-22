@@ -29,6 +29,12 @@
   "the guest's number of the draw's vertex RECORD"
   (let ((gfx *g*)) (if (= *sw-vp-indexed* 1) (aref *sw-vp-vuniq* record) (+ (gs draw first) record))))
 
+(defun corner-vertex (corner)
+  "the vertex the draw's index buffer names for CORNER"
+  (let ((ix isa.adreno::*adr-index*) (bo2 (aref (isa.adreno::kmd-iova *a8r-k*) 2)))
+    (assert (= (aref ix isa.adreno::+adr-ix-on+) 1))
+    (rd 2 (+ (- (logior (aref ix isa.adreno::+adr-ix-lo+) (ash (aref ix isa.adreno::+adr-ix-hi+) 32)) bo2) (* 4 corner)))))
+
 (defun chip-draw (vbuf count nvary vs instructions)
   "the vertices of a draw as the chip makes them, against the interpreter's"
   (setq *last* (list nvary vs instructions))
@@ -45,7 +51,7 @@
                                   (lambda (gpr l)
                                     (dotimes (k (* 4 nin))
                                       (setf (aref gpr (+ first k))
-                                            (rd 2 (+ (- vbuf (aref iova 2)) (* stride (+ (* 8 block) l)) (* 4 k)))))))
+                                            (rd 2 (+ (- vbuf (aref iova 2)) (* stride (corner-vertex (+ (* 8 block) l))) (* 4 k)))))))
             (dotimes (l n)
               (let* ((corner (+ (* 8 block) l)) (tri (floor corner 3)) (gpr (aref isa.adreno::*ix-regs* l))
                      (record (case (mod corner 3) (0 (aref *sw-ta* tri)) (1 (aref *sw-tb* tri)) (t (aref *sw-tc* tri)))))

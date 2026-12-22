@@ -117,6 +117,17 @@
   (host-newline)
   nil)
 
+(defun gvd-unlike ()
+  "the target's pixels that are not *GVD-PICTURE*'s"
+  (let ((tm (aref (isa.adreno::kmd-map *gvd*) 3)) (bad 0))
+    (declare (type u32 tm bad))
+    (dotimes (i 4096 bad)
+      (let ((d 0))
+        (declare (type u32 d))
+        (dotimes (c 4)
+          (unless (= (isa.adreno::host-adreno-map-read32 tm (+ (* 16 i) (* 4 c))) (aref *gvd-picture* (+ (* 4 i) c))) (setq d 1)))
+        (setq bad (+ bad d))))))
+
 (defun gvd-graph (g)
   "graph G drawn both ways -> the pixels its picture has; its program and state are left on"
   (declare (type u32 g))
@@ -145,12 +156,7 @@
           (aref vs isa.adreno::+adr-vs-nconsts+) (+ isel::+ad-cb-base+ isel::*ad-cb-n*) (aref vs isa.adreno::+adr-vs-w+) 3)
     (setq drawn (gvd-draw 8192 +gvd-count+ +gvd-vs+ 1024))
     (gvd-say "the chip's vertices, pixels drawn:" drawn (if (= drawn n) 1 0))
-    (dotimes (i 4096)
-      (let ((d 0))
-        (declare (type u32 d))
-        (dotimes (c 4)
-          (unless (= (isa.adreno::host-adreno-map-read32 tm (+ (* 16 i) (* 4 c))) (aref *gvd-picture* (+ (* 4 i) c))) (setq d 1)))
-        (setq bad (+ bad d))))
+    (setq bad (gvd-unlike))
     (gvd-say "pixels unlike the picture of those ready made:" bad (if (= bad 0) 1 0))
     n))
 
@@ -192,6 +198,23 @@
           (declare (type u32 w) (type single-float d))
           (unless (< (abs d) 0.001) (setq bad (+ bad 1))))))))
 
+(defun gvd-indexed ()
+  "the last graph's mesh by an index buffer: each of its 16 vertices once, the last first, at 12288 of bo 2, its corners'
+   indices at 13312 -> the pixels drawn"
+  (let ((ix isa.adreno::*adr-index*) (a (+ (aref (isa.adreno::kmd-iova *gvd*) 2) 13312)) (n 0))
+    (declare (type (simple-array u32 (4)) ix) (type u64 a) (type u32 n))
+    (setf (aref isa.adreno::*adr-vs* isa.adreno::+adr-vs-cull+) 0)
+    (dotimes (v 16)
+      (dotimes (c 4)
+        (gvd-put (+ 12288 (* 32 (- 15 v)) (* 4 c)) (gvd-input v c))
+        (gvd-put (+ 12288 (* 32 (- 15 v)) 16 (* 4 c)) (gvd-input v (+ 12 c)))))
+    (dotimes (i +gvd-count+) (gvd-put (+ 13312 (* 4 i)) (- 15 (gvd-corner i))))
+    (setf (aref ix isa.adreno::+adr-ix-on+) 1 (aref ix isa.adreno::+adr-ix-lo+) (ldb (byte 32 0) a)
+          (aref ix isa.adreno::+adr-ix-hi+) (ldb (byte 32 32) a) (aref ix isa.adreno::+adr-ix-vertices+) 16)
+    (setq n (gvd-draw 12288 +gvd-count+ +gvd-vs+ 1024))
+    (setf (aref ix isa.adreno::+adr-ix-on+) 0)
+    n))
+
 (define-entry main "main" ()
   (let ((k *gvd*) (n 0))
     (declare (type u32 n))
@@ -222,6 +245,10 @@
             (gvd-say "back faces culled, a counterclockwise front:" back (if (= (+ back front) n) 1 0))
             (gvd-say "front faces culled, a clockwise front:" front-cw (if (= front-cw back) 1 0))
             (gvd-say "back faces culled, a clockwise front:" back-cw (if (= back-cw front) 1 0)))
+          (let ((drawn (gvd-indexed)) (bad (gvd-unlike)))
+            (declare (type u32 drawn bad))
+            (gvd-say "its vertices once each and an index buffer, pixels drawn:" drawn (if (= drawn n) 1 0))
+            (gvd-say "pixels unlike the same picture:" bad (if (= bad 0) 1 0)))
           (let ((bad (gvd-far k)))
             (declare (type u32 bad))
             (gvd-say "a triangle that reaches far past a wide target, pixels wrong of 65536:" bad (if (= bad 0) 1 0)))
