@@ -37,5 +37,6 @@ RDNA: the graph is refused, reason 1, kind image-load
 refused-graph: 4 states, 128 pixels; differ: the graph 0, the optimized graph 0, RDNA 0; no instructions were run
 refused-graph: a graph was not run, GRVRUN's reason 1
 refused-graph: graphs that a back end refused or did not finish: 4
+no-fault-memory: 4 states, 128 pixels; differ: the graph 0, the optimized graph 0, RDNA 0; no instructions were run
 every fault found
 [exit 0]

@@ -5,7 +5,8 @@
 # (and CC, VKINC, VKLIB), gpurun.c runs each module on the Vulkan device against grvrun.lisp's reference, bit for
 # bit. Prints "SKIP: ..." without a device.
 # cmake -DCTIL=... -DVAL=<spirv-val> -DPLANS=file "-DINPUT=files" -DOUT=dir [-DEXPECTED=... [-DACCEPT=ON]]
-#       [-DRUNNER=gpurun.c -DCC=... -DVKINC=... -DVKLIB=...] -P grvspv.cmake
+#       [-DRUNNER=gpurun.c -DCC=... -DVKINC=... -DVKLIB=... [-DICD=<Vulkan driver's json>]
+#        [-DDIFFER=<regex of the cases that must differ> [-DANY=<of those that may>]]] -P grvspv.cmake
 cmake_minimum_required(VERSION 3.28)
 # ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
 if(CTIL_OPTS)
@@ -57,11 +58,37 @@ execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werr
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "compiling gpurun failed: ${err}")
 endif()
+if(ICD)
+    set(ENV{VK_ICD_FILENAMES} "${ICD}")
+    set(ENV{VK_DRIVER_FILES} "${ICD}")
+endif()
 execute_process(COMMAND ${OUT}/gpurun ${OUT} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 message("${out}${err}")
 if(out MATCHES "SKIP: ")
     return()
 endif()
-if(NOT rc EQUAL 0)
+if(DIFFER)
+    # planted faults: gpurun says "NAME: N invocations agree" of a case, or its words that differ
+    file(STRINGS ${OUT}/cases cases)
+    set(wrong "")
+    foreach(c ${cases})
+        string(REGEX REPLACE " .*" "" c "${c}")
+        string(FIND "${out}" "${c}: could not run" unrun)
+        string(REGEX MATCH "(^|\n)${c}: [0-9]+ invocations agree" agrees "${out}")
+        string(FIND "${out}" "${c}: invocation " differs)
+        if(NOT unrun EQUAL -1 OR (NOT agrees AND differs EQUAL -1))
+            string(APPEND wrong "${c}: did not run\n")
+        elseif(c MATCHES "${DIFFER}" AND agrees)
+            string(APPEND wrong "${c}: agrees, a fault is planted in it\n")
+        elseif(NOT c MATCHES "${DIFFER}" AND NOT agrees AND NOT (ANY AND c MATCHES "${ANY}"))
+            string(APPEND wrong "${c}: differs\n")
+        endif()
+    endforeach()
+    if(wrong OR NOT cases)
+        message(FATAL_ERROR "the cases on the device:\n${wrong}")
+    endif()
+    list(LENGTH cases n)
+    message("${n} cases, the planted faults found and no other")
+elseif(NOT rc EQUAL 0)
     message(FATAL_ERROR "the GPU and grvrun.lisp differ")
 endif()

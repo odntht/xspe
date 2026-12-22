@@ -44,6 +44,17 @@
 (toy-judge no-fault :made ((x y) (toy-program x y)) :graph ((toy-graph)) :without 3)
 (toy-judge no-graph :made ((x y) (toy-program x y)) :without 3)
 (toy-judge no-program :graph ((toy-graph)))
+;; a pixel out of the machine's memory and its tables: a byte at any place, a table's dword
+(defconstant +toy-memory+ 4096)
+(define-judge no-fault-memory :size (16 8) :states 4 :lines 2
+  :state ((setq *judge-memory-at* +toy-memory+ *judge-memory-bytes* 256)
+          (dotimes (i 64) (mem-write 32 (+ +toy-memory+ (* 4 i)) (wrap 32 (judge-random)) :le))
+          (dotimes (i 16) (setf (aref *judge-banks* (+ +gf-bank+ i)) (wrap 32 (judge-random)))))
+  :line ((y) (toy-inputs))
+  :today ((x y) (wrap 32 (+ (mem-read 8 (+ +toy-memory+ (logand (judge-in 0 x) 255)))
+                            (aref *judge-banks* (+ +gf-bank+ (ash (judge-in 0 x) -6))))))
+  :graph ((grv "add" (judge-byte (grv "add" (grv "const" :imm +toy-memory+) (grv "and" (judge-input 0) (grv "const" :imm 255))))
+               (judge-table (grv "shr" (judge-input 0) (grv "const" :imm 6))))))
 ;; three pixels of each line
 (toy-judge wrong-graph :graph ((toy-later (toy-graph))))
 ;; the second word alone
@@ -69,9 +80,12 @@
 (define-entry main "main" ()
   (let ((faults 0))
     (declare (type u32 faults))
-    ;; (gives JUDGE N M): N, and M more for each back end; :more, at least N
-    (macrolet ((gives (judge n &optional (m 0))
-                 (let ((want (if (eq m :more) n (+ n (* m (length *judge-hosts*))))))
+    ;; (gives JUDGE N M R): N, M more for each back end that compares (one that runs later does not), R more for each;
+    ;; :more, at least N
+    (macrolet ((gives (judge n &optional (m 0) (r 0))
+                 (let ((want (if (eq m :more)
+                                 n
+                                 (+ n (* m (count-if-not (lambda (h) (getf (rest h) :later)) *judge-hosts*)) (* r (length *judge-hosts*))))))
                    `(let ((got (,judge)))
                       (declare (type u32 got))
                       (unless (,(if (eq m :more) '>= '=) got ,want)
@@ -90,7 +104,8 @@
       (gives undefined-idle 0)
       ;; 2 lines need one, in both graphs; what a back end draws there is its own affair
       (gives undefined-decides 4 :more)
-      (gives refused-graph 1 4))
+      (gives refused-graph 1 0 4)
+      (gives no-fault-memory 0))
     (when (= faults 0) (host-write-string "every fault found") (host-newline))
     (if (= faults 0) 0 1)))
 
