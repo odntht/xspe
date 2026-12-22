@@ -1,4 +1,4 @@
-a64: a hook of its own, 68 tiles with an immediate; not matched: 10 under either hook, 0 without the DEFINSN hosts'
+a64: a hook of its own, 79 tiles with an immediate; not matched: 10 under either hook, 0 without the DEFINSN hosts'
 ppc: a hook of its own, 61 tiles with an immediate; not matched: 16 under either hook, 0 without the DEFINSN hosts'
 spu-vec: a hook of its own, 52 tiles with an immediate; not matched: 5 under either hook, 0 without the DEFINSN hosts'
 vmx: no hook, 9 tiles with an immediate; not matched: 6 under either hook, 0 without the DEFINSN hosts'

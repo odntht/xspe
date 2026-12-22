@@ -34,22 +34,8 @@
 
   ;; ---- secondary-space memory (SPU local store, wide host memory) ----------------------------------------
 
-  (defun a64-smem (w a space)
-    "the W-bit little-endian value at address A in secondary SPACE (verification)"
-    (cond ((eq space :wide)
-           (let ((v 0))
-             (dotimes (i (floor w 8) v)
-               (setq v (logior v (ash (wmem-read 8 (ldb (byte 64 0) (+ a i)) :le) (* 8 i)))))))
-          (*verify-space-read* (funcall *verify-space-read* w a space))
-          (t (error "a64vec: no reader for secondary memory space ~S" space))))
-
-  (defun a64-sstore (w a v space)
-    "write V's low W bits little-endian at address A in secondary SPACE (verification)"
-    (cond ((eq space :wide)
-           (dotimes (i (floor w 8) nil)
-             (wmem-write 8 (ldb (byte 64 0) (+ a i)) (ldb (byte 8 (* 8 i)) v) :le)))
-          (*verify-space-write* (funcall *verify-space-write* w a v space))
-          (t (error "a64vec: no writer for secondary memory space ~S" space))))
+  (defun a64-smem (w a space) (verify-space-load w a space))
+  (defun a64-sstore (w a v space) (verify-space-store w a v space))
 
   (defun a64-derive-v128-memory-forms (&optional (isa 'isa.a64::a64))
     "Derive (values load128-insn store128-insn) for 128-bit register-offset SIMD load/store from ISA."
@@ -73,20 +59,22 @@
                           (eql (a64-find-mem-op rhs '(mem-write wmem-write smem-write)) 128))
                      (setq store128 (insn-name i))))))))))))
 
-  (defun a64-smem-tiles ()
-    "secondary-space and 128-bit flat load/store tiles backed by DEFINSN-derived A64 register-offset forms"
-    (multiple-value-bind (ldr128 str128) (a64-derive-v128-memory-forms)
-      (append
-       (loop for (w load store) in *a64-memory-forms*
-             collect (list :op (list :smem :load w) :rkind :i64 :params '(addr space) :okinds '(:i64 :space)
-                           :body `(a64-smem ,w addr space) :insn load :mem-width w)
-             collect (list :op (list :smem :store w) :rkind :effect :params '(v addr space) :okinds '(:i64 :i64 :space)
-                           :body (let ((*uwidth-leaf* (lambda (x) (and (member x '(v addr)) 64))))
-                                   (simp (strip-operand-wraps `(a64-sstore ,w addr (wrap ,w v) space) '(v addr))))
-                           :insn store :mem-width w)
-             when (> w 8)
-               collect (list :op (list :smem :store-whole w) :rkind :effect :params '(v addr space)
-                             :okinds '(:i64 :i64 :space) :body `(a64-sstore ,w addr v space) :insn store :mem-width w))
+  (defun a64-smem-tiles (vector)
+    "a declared space's GPR loads and stores, at an address and (:disp, a space of 64 bits) a constant past it; VECTOR: of 128 bits"
+    (if (not vector)
+        (loop for (w load store) in *a64-memory-forms*
+              append (loop for (at address space . more) in '((nil addr space (space :space)) ((:disp) (wrap 64 (+ addr disp)) :wide (disp (:imm 32 :sext))))
+                           for ((p k)) = more for ps = (list 'addr p) for ks = (list :i64 k)
+                           collect (list :op (list* :smem :load w at) :rkind :i64 :params ps :okinds ks
+                                         :body `(a64-smem ,w ,address ,space) :insn load :mem-width w)
+                           collect (list :op (list* :smem :store w at) :rkind :effect :params (cons 'v ps) :okinds (cons :i64 ks)
+                                         :body (let ((*uwidth-leaf* (lambda (x) (and (member x '(v addr)) 64))))
+                                                 (simp (strip-operand-wraps `(a64-sstore ,w ,address (wrap ,w v) ,space) '(v addr))))
+                                         :insn store :mem-width w)
+                           when (> w 8)
+                             collect (list :op (list* :smem :store-whole w at) :rkind :effect :params (cons 'v ps)
+                                           :okinds (cons :i64 ks) :body `(a64-sstore ,w ,address v ,space) :insn store :mem-width w)))
+      (multiple-value-bind (ldr128 str128) (a64-derive-v128-memory-forms)
        (when (and ldr128 str128)
          (list (list :op '(:smem :load 128) :rkind :v128 :params '(addr space) :okinds '(:i64 :space)
                      :body '(a64-smem 128 addr space) :insn ldr128 :mem-width 128)

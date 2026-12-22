@@ -738,12 +738,12 @@
   (defvar *a64-tile-index* nil "the tiles by their :op (EQUAL)")
 
   (defun a64-scalar-tiles ()
-    "scalar integer and GPR-hosted scalar FP A64 tiles: DEFINSN-derived integer forms, comparisons, flat
-     loads/stores, 7-bit shifts, and (:xmm OP) scalar FP tiles (a64vec.lisp)"
+    "scalar integer and GPR-hosted scalar FP A64 tiles: DEFINSN-derived integer forms, comparisons, flat and declared
+     space's loads/stores, 7-bit shifts, and (:xmm OP) scalar FP tiles (a64vec.lisp)"
     (or *a64-scalar-tiles*
         (setq *a64-scalar-tiles*
               (append (a64-insn-tiles) (a64-cc-tiles) (a64-memory-tiles) (a64-shift7-tiles)
-                      (when (fboundp 'a64-scalar-gpr-fp-tiles) (a64-scalar-gpr-fp-tiles))))))
+                      (when (fboundp 'a64-smem-tiles) (append (a64-smem-tiles nil) (a64-scalar-gpr-fp-tiles)))))))
 
   (defun a64-tiles ()
     "every A64 tile: scalar integer, derived scalar FP and 128-bit NEON (a64vec.lisp), comparisons, memory and shift7"
@@ -751,7 +751,7 @@
         (let ((ts (append (a64-scalar-tiles)
                           (when (fboundp 'a64-fp-tiles) (a64-fp-tiles))
                           (when (fboundp 'a64-neon-tiles) (a64-neon-tiles))
-                          (when (fboundp 'a64-smem-tiles) (a64-smem-tiles))))
+                          (when (fboundp 'a64-smem-tiles) (a64-smem-tiles t))))
               (h (make-hash-table :test #'equal)))
           (dolist (tl ts) (setf (gethash (getf tl :op) h) tl))
           (setq *a64-tile-index* h *a64-tiles* ts))))

@@ -450,6 +450,23 @@
   (defvar *verify-space-read* nil "bound by VERIFY-PLANS for a per-state secondary space")
   (defvar *verify-space-write* nil "bound by VERIFY-PLANS for a per-state secondary space")
 
+  (defun verify-space-load (w a space)
+    "the W-bit little-endian value at address A of SPACE, a guest's declared one or :wide: a host's :space-read"
+    (cond ((eq space :wide)
+           (let ((v 0))
+             (dotimes (i (floor w 8) v)
+               (setq v (logior v (ash (wmem-read 8 (ldb (byte 64 0) (+ a i)) :le) (* 8 i)))))))
+          (*verify-space-read* (funcall *verify-space-read* w a space))
+          (t (error "no reader for secondary memory space ~S" space))))
+
+  (defun verify-space-store (w a v space)
+    "V's low W bits written there: a host's :space-write"
+    (cond ((eq space :wide)
+           (dotimes (i (floor w 8) nil)
+             (wmem-write 8 (ldb (byte 64 0) (+ a i)) (ldb (byte 8 (* 8 i)) v) :le)))
+          (*verify-space-write* (funcall *verify-space-write* w a v space))
+          (t (error "no writer for secondary memory space ~S" space))))
+
   (defparameter *verify-base* #x100000
     "where a register an access's address reads points, in VERIFY-PLANS's samples")
 

@@ -253,22 +253,8 @@
 
   ;; *VERIFY-SPACE-READ* and *VERIFY-SPACE-WRITE*: verify.lisp's
 
-  (defun x86-smem (w a space)
-    "the W-bit little-endian value at address A in secondary SPACE (verification)"
-    (cond ((eq space :wide)
-           (let ((v 0))
-             (dotimes (i (floor w 8) v)
-               (setq v (logior v (ash (wmem-read 8 (ldb (byte 64 0) (+ a i)) :le) (* 8 i)))))))
-          (*verify-space-read* (funcall *verify-space-read* w a space))
-          (t (error "no reader for secondary memory space ~S" space))))
-
-  (defun x86-sstore (w a v space)
-    "write V's low W bits little-endian at address A in secondary SPACE (verification)"
-    (cond ((eq space :wide)
-           (dotimes (i (floor w 8) nil)
-             (wmem-write 8 (ldb (byte 64 0) (+ a i)) (ldb (byte 8 (* 8 i)) v) :le)))
-          (*verify-space-write* (funcall *verify-space-write* w a v space))
-          (t (error "no writer for secondary memory space ~S" space))))
+  (defun x86-smem (w a space) (verify-space-load w a space))
+  (defun x86-sstore (w a v space) (verify-space-store w a v space))
 
   (defun x86-smem-body (e)
     "E with (le-mem w addr) -> (x86-smem w addr space) and (le-store w addr v) -> (x86-sstore w addr v space)"
