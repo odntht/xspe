@@ -58,6 +58,31 @@
                              (mapc #'walk f))))
           (walk emit))
         (format t "~A: pins ~D, under ~S~%" (car c) (length (form-heads emit 'rec-pin)) under))))
+  ;; 1d. ten values that two writes read: six each the one before or'ed with its rotate, four rotates. The map's
+  ;;     registers do not hold ten, and as trees they fit, each of the six computed twice for the next: the variant is
+  ;;     written with the spill, each value once, not as the trees that fit (the PPU's fcmpu was 2543 host instructions)
+  (let* ((six (let ((v '(:leaf (:reg isa.ppc::rs))))
+                (loop for i from 1 to 6
+                      collect (setq v (op-node 'isa.x86::or.r/m64.r64 v (op-node 'isa.x86::rol.r/m64.imm8 v (list :leaf i)))))))
+         (ten (append six (loop for i from 1 to 4 collect (op-node 'isa.x86::rol.r/m64.imm8 '(:leaf (:reg isa.ppc::rb)) (list :leaf i)))))
+         (writes (list (cons '(:gpr isa.ppc::ra) (reduce (lambda (a b) (op-node 'isa.x86::add.r/m64.r64 a b)) ten))
+                       (cons '(:gpr isa.ppc::rt) (reduce (lambda (a b) (op-node 'isa.x86::xor.r/m64.r64 a b)) ten))))
+         (*rec-gen-spill-slots* 16))
+    (multiple-value-bind (order ordered fits plan) (writes-order writes)
+      (declare (ignore order))
+      (let ((emit (gen-variant writes)))
+        (format t "ten values that two writes read: as trees they fit ~A, ~D operations, each once ~D; written ~A, ~D forms~%"
+                (if (some (lambda (o) (with-operand-order (o) (writes-trees-fit-p ordered))) *operand-orders*) "yes" "no")
+                (writes-op-count writes) (writes-op-count writes t)
+                (cond ((not fits) "in no way") ((null plan) "as trees") ((getf (cdr plan) :spill) "with the spill") (t "shared"))
+                (length (append (form-heads emit 'rec-form-exact) (form-heads emit 'x86-form-index)))))))
+  ;; 1e. forty static choices, both branches of each reading the next: the count walks each choice once (a walk for
+  ;;     each path to it would be 2^40)
+  (let ((p '(:leaf (:reg isa.ppc::rs))))
+    (dotimes (i 40)
+      (setq p (list :static (list '= 'isa.ppc::rb i) (op-node 'isa.x86::rol.r/m64.imm8 p '(:leaf 1)) (op-node 'isa.x86::rol.r/m64.imm8 p '(:leaf 2)))))
+    (let ((writes (list (cons '(:gpr isa.ppc::rt) p))))
+      (format t "forty nested choices: ~D operations on a path as trees, each once ~D~%" (writes-op-count writes) (writes-op-count writes t))))
   ;; 2. c1 + (c2 + (... + (c9 + c10))), each constant in a register: with each form's operands in the tile's
   ;;    order every left operand is held while the rest is computed, 10 registers; the heaviest first, 2
   (let* ((chain (let ((p '(:leaf 10)))

@@ -3,6 +3,8 @@ the rotate before the choice and in a branch: shared yes, pins 1
 the rotate twice in each branch of a static choice: shared yes, rotates 2, pins 2
 the rotate before the choice and in a branch: pins 1, under ((OR (= ISA.PPC::MB 0)))
 the rotate twice in one branch, once in the other: pins 1, under NIL
+ten values that two writes read: as trees they fit yes, 506 operations, each once 34; written with the spill, 34 forms
+forty nested choices: 40 operations on a path as trees, each once 40
 the map's general scratch registers: 8
 a chain of 9 additions of constants, in the tiles' order: 10 registers; the heaviest first: 2
 it fits: yes, in the order :I64

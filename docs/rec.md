@@ -182,18 +182,20 @@ unpins it and may take it, unless a form that has not run yet holds it from
 an earlier operand, or the last reader is decided when the instruction is
 translated (one under a static choice), or the value is a write's result,
 which the commits read: it then stays pinned to the instruction's end.
-`shared-temps` counts the registers held that way; a variant that does not
-fit them is emitted as trees, as before, if those fit (`variant-share`,
-`variant-fits-p`) and read no guest memory twice (`trees-reread-p`: as trees
-a repeated subplan is computed again, and another thread may store between
-two reads of one load), and one that fits only shared (the SPU's shufb: 23
-forms and 7 constants instead of a tree too wide for the XMM temporaries)
-is native through it. Not shared: a variant with a result in an implicit
+`shared-temps` counts the registers held that way, in each order of the
+operands and of the writes. A variant that fits them in none
+(`variant-share`, `variant-fits-p`) is emitted as trees or with the spill
+area below, whichever is fewer host operations of those that fit
+(`trees-or-spill`). As trees a repeated subplan is computed again at each
+reader, and where the readers repeat too it multiplies: the PPU's fcmpu,
+38 operations with each computed once, is 897 as trees. Trees never read
+guest memory twice (`trees-reread-p`: another thread may store between two
+reads of one load). Not shared: a variant with a result in an implicit
 register (`gen-steps` takes its operands' registers) or with a write
 left out under a static test.
 
-**The spill area.** A variant whose plans fit neither as trees nor shared
-keeps what they hold past the map's scratch registers in the guest state's
+**The spill area.** A variant whose shared plans do not fit, and are more
+code as trees, keeps what they hold past the map's scratch registers in the guest state's
 spill area (`vec.lisp`; `variant-spill`, `spill-temps`): `rec-spill`, 128
 slots of 16 bytes in the SPU's and the PPU's state, at the context register
 plus `*rec-spill-base*`, dead at the instruction's end (the lockstep
@@ -209,8 +211,7 @@ register of its own for each other (`rec-spill-in`), the store only where a
 static choice taken leads to one of them (`share-settle`; a pin and a
 copied static value too); level 2 stores all of
 them, and each form's operands but the last one computed as soon as each
-is computed, loaded back for the form (outside the static choices). What fits as trees or shared is emitted as
-before.
+is computed, loaded back for the form (outside the static choices). What fits shared never spills.
 
 **An instruction that does not fit.** isel may cover an instruction with
 plans that neither the map's scratch registers and an instruction's share
