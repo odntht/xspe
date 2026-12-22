@@ -117,13 +117,13 @@
   "--saves: the save memory from its file; what a longer one has past it stays there (GBA-SAVE-FLUSH)"
   (when (= *gbasave-path* 0) (setq *gbasave-path* (stage-alloc 64)))
   (put-literal *gbasave-path* "/nds")
-  (host-fs-mkdir *gbasave-path* 4)
+  (save-file-mkdir *gbasave-path* 4)
   (when (save-code-p (+ +gbacard-base+ #xAC) 1)
     (let* ((h (save-file-open *gbasave-path* (gbasave-path))) (got h) (size 0) (n (gbasave-bytes)))
       (declare (type s32 h) (type s64 got size) (type u32 n))
       (when (>= h 0)
         (setq size (host-fs-size h) got (save-file-read h *gbasave-path* 17 +gbasave-store+ n))
-        (host-fs-close h))
+        (save-file-close h))
       (cond ((= got -2) (setq *board-stop* 3))
             ((> size +gbasave-max+)
              (say 0 "save: " (text *gbasave-path* 17) " has " (udec (wrap 32 size)) " bytes, more than the "
