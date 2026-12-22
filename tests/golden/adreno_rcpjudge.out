@@ -1,0 +1,22 @@
+ok    1 / 3, -4: 3EAAAAA7 for 3F800000 / 40400000 is refused
+ok    1 / 3, -3: 3EAAAAA8 for 3F800000 / 40400000 is refused
+ok    1 / 3, -2: 3EAAAAA9 for 3F800000 / 40400000 is taken
+ok    1 / 3, -1: 3EAAAAAA for 3F800000 / 40400000 is taken
+ok    1 / 3, +0: 3EAAAAAB for 3F800000 / 40400000 is taken
+ok    1 / 3, +1: 3EAAAAAC for 3F800000 / 40400000 is taken
+ok    1 / 3, +2: 3EAAAAAD for 3F800000 / 40400000 is taken
+ok    1 / 3, +3: 3EAAAAAE for 3F800000 / 40400000 is refused
+ok    1 / 3, +4: 3EAAAAAF for 3F800000 / 40400000 is refused
+ok    6 / 3, exact: 40000000 for 40C00000 / 40400000 is taken
+ok    6 / 3, the reciprocal 2 below: 3FFFFFFE for 40C00000 / 40400000 is taken
+ok    6 / 3, below every reciprocal's: 3FFFFFFC for 40C00000 / 40400000 is refused
+ok    6 / 3, its negative: C0000000 for 40C00000 / 40400000 is refused
+ok    a device's quotient: C0F8D0FA for 40BE8000 / BF440000 is taken
+ok    a device's quotient: C2E35556 for 40AA8000 / BD400000 is taken
+ok    1 / 0: 7F800000 for 3F800000 / 00000000 is taken
+ok    1 / 0, the largest number: 7F7FFFFF for 3F800000 / 00000000 is refused
+ok    1 / a subnormal, read as 0: 7F800000 for 3F800000 / 00000001 is taken
+ok    1 / infinity: 00000000 for 3F800000 / 7F800000 is taken
+ok    1 / infinity, the least number: 00800000 for 3F800000 / 7F800000 is refused
+0 wrong
+[exit 0]

@@ -512,8 +512,8 @@ SX's shaders) to an ir3 compute program, as `grvi915.lisp` lowers one to gen 9's
 ir3 flushes f32 denormals (alu.lisp's `ir3-fin` and `ir3-fout`), so the host table carries `:flush-meaning`
 (Liz's (a), 09/12): a float kind is proved against its meaning with each float primitive's operands read through
 FDAZ and its result written through FFTZ, which is what an ir3 form computes. fadd, fmul, ffloor, ftrunc, fround and
-the compares plan to forms; fmad, fsub, fmin2, fmax2, fne and ffract are grvexp.lisp's expansions over them, fdiv and
-frcp its integer division (exact). A float form takes no immediate (ir3 reads one as no f32). Not yet: images
+the compares plan to forms; fmad, fsub, fmin2, fmax2, fne and ffract are grvexp.lisp's expansions over them; frcp is
+the chip's `rcp` and fdiv `mul.f` by it (within 2.5 ULP, not exact). A float form takes no immediate (ir3 reads one as no f32). Not yet: images
 (kernel 3 is refused, said), fsqrt and the transcendentals (cat4), and the conversions.
 
 A cat6 word has no (ss): its bit 44 is part of the UAV (Mesa's ir3-disasm read a float kernel's ldib, (ss) set, as
@@ -538,7 +538,10 @@ adb -s $PHONE push grvkdev /data/local/tmp/ && adb -s $PHONE shell /data/local/t
 
 On the POCO F8 Pro (09/12): "grvkdev: PASS", every word of kernels 1, 2, 4 and 5 Lisp's, over 37 to 200 lanes, and
 the 15 float kernels' lines the guest's (`tests/golden/adreno_grvfk_a830.out`) to the checksum: every lane the
-flushed meaning; the lanes unlike the exact meaning are the subnormal ones the flush moves.
+flushed meaning; the lanes unlike the exact meaning are the subnormal ones the flush moves. Since fdiv and frcp are
+made with `rcp`, a device may give another word than the guest there: every one must be a quotient within `rcp`'s bound
+(`rcpbound.lisp`, tested by `adreno_rcpjudge`). On the F8 (22/12): "grvkdev: PASS", 53 lanes of fdiv and 83 of frcp
+unlike the guest's, all within it, and the other 13 lines the guest's.
 
 ## The raw draw
 
@@ -617,7 +620,7 @@ adb -s $PHONE push grvfsdev /data/local/tmp/ && adb -s $PHONE shell /data/local/
 On the M3 (09/12): "grvfsdev: PASS", every pixel of the eight draws grvrun's (1536 and 1280 of them killed in two),
 the constants loaded inline (`CP_LOAD_STATE6`, `ST6_CONSTANTS`) read as written, a 16x16 texture sampled nearest by
 the hardware as Lisp reads it (471 components whose coordinate lies within 1/64 texel of an edge, the hardware's
-fixed point's to round, not compared).
+fixed point's to round, not compared). On the F8 (22/12) too, 1077 pixels of graph 2's quotient within `rcp`'s bound.
 
 ## The Adreno screen
 

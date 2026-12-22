@@ -51,6 +51,9 @@ xspe_eval_test(adreno_refuse_plan ${XSPE_CORE} ${XSPE_ADRENO_A610} ${XSPE_ISEL_C
 # a place whose element the registers' values choose (a binding's rate): every register that could write it named
 xspe_eval_test(adreno_refuse_rate ${XSPE_CORE} ${XSPE_ADRENO_A610} ${XSPE_ISEL_CORE} ${XSPE_ISEL_ADRENO}
     ${adreno_t}/refuse-rate.lisp)
+# the judge of the device runs' quotients (rcpbound.lisp): a reciprocal within its bound taken, no other
+xspe_eval_test(adreno_rcpjudge ${XSPE_CORE} ${XSPE_ADRENO_A610} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/rcpbound.lisp ${adreno_t}/rcpjudge.lisp)
 # the decoder and the headers lowered to C
 xspe_lower_test(adreno ${XSPE_CORE} ${XSPE_ADRENO_A610} ${adreno_t}/lower.lisp)
 # the kernel's steps lowered with the adreno resolute, on this host (no Adreno): the refusals (Linux only: elsewhere
@@ -142,7 +145,7 @@ foreach(m a610 a830)
     xspe_eval_test(adreno_grvfk_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_src}/ir3exec.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}} ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp
-        ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp ${adreno_t}/fkref.lisp
+        ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp ${adreno_t}/rcpbound.lisp ${adreno_t}/fkref.lisp
         ${adreno_t}/grvfk.lisp)
     # the fragment stage (grvadreno-compile-fs): graphics graphs on the guest's quads against grvrun.lisp
     xspe_eval_test(adreno_grvfs_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_src}/ir3exec.lisp
@@ -157,15 +160,16 @@ foreach(m a610 a830)
         ${adreno_grvplans_${m}} ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/grvops.lisp)
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvkdev_${m}.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvkdev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
-            ${adreno_grv_${m}} ${adreno_t}/fkref.lisp ${adreno_t}/grvkdev.lisp
-        DEPENDS ctil ${adreno_grv_${m}} ${adreno_t}/fkref.lisp ${adreno_t}/grvkdev.lisp
+            ${adreno_grv_${m}} ${adreno_t}/rcpbound.lisp ${adreno_t}/fkref.lisp ${adreno_t}/grvkdev.lisp
+        DEPENDS ctil ${adreno_grv_${m}} ${adreno_t}/rcpbound.lisp ${adreno_t}/fkref.lisp ${adreno_t}/grvkdev.lisp
         COMMENT "the grv kernels' device run's C for the ${m} model")
     add_custom_target(adreno_grvkdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvkdev_${m}.c)
     # the fragment stage's graphs (fsgraphs.lisp) drawn on a device, every pixel against grvrun.lisp (README.md)
     set(adreno_grvfsdev_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}} ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp
-        ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/fsgraphs.lisp ${adreno_t}/grvfsdev.lisp)
+        ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/fsgraphs.lisp ${adreno_t}/rcpbound.lisp
+        ${adreno_t}/grvfsdev.lisp)
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvfsdev_${m}.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvfsdev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
             ${adreno_grvfsdev_in_${m}}

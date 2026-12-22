@@ -4,10 +4,10 @@
 ;;;; ir3 flushes f32 denormals (Liz's (a), 09/12): a float primitive reads a subnormal operand as a zero of its sign
 ;;;; and writes a subnormal result as one. The flushed meaning of a kernel is its kind built the way grvadreno.lisp
 ;;;; builds it (a planned primitive, or grvexp.lisp's expansion over them), each primitive GRV-FOLD's with its
-;;;; operands and result flushed; fdiv and frcp expand to integers and keep the exact meaning. Every lane must be
-;;;; the flushed meaning; the lanes unlike the exact meaning are counted to show what the flush moves. grvfk.lisp
-;;;; prints the lines on the guest Adreno, grvkdev.lisp on a device: the same lines are the hardware doing what
-;;;; alu.lisp's semantics say.
+;;;; operands and result flushed. Every lane must be the flushed meaning, or for fdiv and frcp, which the chip makes
+;;;; with its rcp, within that instruction's bound of it (rcpbound.lisp; such lanes are counted); the lanes unlike the
+;;;; exact meaning are counted to show what the flush moves. grvfk.lisp prints the lines on the guest Adreno,
+;;;; grvkdev.lisp on a device: the same lines are the hardware doing what alu.lisp's semantics say.
 
 (in-package :present)
 
@@ -48,20 +48,31 @@
           (t (afk-daz (afk-fold (grvk-fkind 0) da (afk-daz (logxor (afk-daz (afk-fold (grvk-fkind 2) da 0 0)) #x80000000))
                                 0))))))
 
+(defun afk-near-p (k w v)
+  "1 when V, lane W's word of float kernel K, is a quotient within the reciprocal's bound"
+  (declare (type u32 k w v))
+  (let ((a (aref *grvk-fops* (* 3 w))) (b (aref *grvk-fops* (+ (* 3 w) 1))))
+    (declare (type u32 a b))
+    (cond ((= k 9) (rcpb-quotient-p v a b))
+          ((= k 12) (rcpb-quotient-p v #x3F800000 a))
+          (t 0))))
+
 (defun afk-line (k)
   "float kernel K's line from *AFK-GOT*: the checksum of its words (each the last rotated left 5, xor the word), the
-   lanes unlike the flushed meaning (and the first of them), the lanes unlike the exact meaning -> 1 when every
-   lane is the flushed meaning"
+   lanes unlike the flushed meaning (and the first of them), the quotients within the reciprocal's bound of it, the
+   lanes unlike the exact meaning -> 1 when every lane is the flushed meaning or such a quotient"
   (declare (type u32 k))
-  (let ((sum 0) (unf 0) (une 0) (first +grvk-flanes+))
-    (declare (type u32 sum unf une first))
+  (let ((sum 0) (unf 0) (near 0) (une 0) (first +grvk-flanes+))
+    (declare (type u32 sum unf near une first))
     (dotimes (w +grvk-flanes+)
       (let ((v (aref *afk-got* w)) (f (afk-flushed k w)) (e (grvk-fexact k w)))
         (declare (type u32 v f e))
         (setq sum (logxor (wrap 32 (logior (ash sum 5) (ash sum -27))) v))
         (unless (= v f)
-          (setq unf (+ unf 1))
-          (when (= first +grvk-flanes+) (setq first w)))
+          (if (= (afk-near-p k w v) 1)
+              (setq near (+ near 1))
+              (progn (setq unf (+ unf 1))
+                     (when (= first +grvk-flanes+) (setq first w)))))
         (unless (or (= e #xFFFFFFFF) (= v e)) (setq une (+ une 1)))))
     (grvk-fsay k)
     (host-write-string ": checksum ") (host-write-hex sum 8)
@@ -69,5 +80,7 @@
     (when (< first +grvk-flanes+)
       (host-write-string " (lane ") (host-write-udec first) (host-write-string ": ") (host-write-hex (aref *afk-got* first) 8)
       (host-write-string " against ") (host-write-hex (afk-flushed k first) 8) (host-write-string ")"))
+    (when (> near 0)
+      (host-write-string ", within the reciprocal's bound of it ") (host-write-udec near))
     (host-write-string ", unlike the exact meaning ") (host-write-udec une) (host-newline)
     (if (= unf 0) 1 0)))
