@@ -2,7 +2,9 @@
 # A save state in the control mode, by the scheduler the run's guest threads have (src/run/machine.lisp, state-refused-p;
 # this machine's machine-deterministic-p): on host threads (-DHOST=ON, XSPE_THREADS_HOST) a save and a load are refused by
 # name and no file is written; with --deterministic, or in a build without host threads, the state is saved and loaded.
-# The run's first line says the same scheduler. The program is load.cmake's (mkxsx.c, built with CC).
+# The run's first line says the same scheduler. On Windows a state does not hold the wide space yet, and this machine has
+# one: there the save is refused by that name too, and no file is written. The program is load.cmake's (mkxsx.c, built
+# with CC).
 # cmake -DCC=... -DKIT=... -DSRC=<tests/sys/xsx> -DOUT=... -DNAME=... -DHOST=ON|OFF -P state.cmake
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE ${OUT})
@@ -25,12 +27,17 @@ foreach(det "" "--deterministic")
             "error: save needs the deterministic scheduler, and this run's guest threads are host threads: run it with --deterministic"
             "error: load needs the deterministic scheduler, and this run's guest threads are host threads: run it with --deterministic")
         set(file FALSE)
+    elseif(CMAKE_HOST_WIN32)
+        set(wants "guest threads on the deterministic scheduler"
+            "state: this run has a wide space, which a state on Windows does not hold yet: not saved"
+            "error: the state was not saved (-4)" "error: the state was not loaded (-2)")
+        set(file FALSE)
     else()
         set(wants "guest threads on the deterministic scheduler" "ok saved frame " "ok loaded frame ")
         set(file TRUE)
     endif()
     foreach(want ${wants})
-        string(FIND "${out}" "${want}" at)
+        string(FIND "${out}${err}" "${want}" at)
         if(at LESS 0)
             message(FATAL_ERROR "${NAME} ${det} (host threads ${HOST}): no \"${want}\", exit ${rc}:\n${out}${err}")
         endif()
@@ -39,4 +46,4 @@ foreach(det "" "--deterministic")
         message(FATAL_ERROR "${NAME} ${det} (host threads ${HOST}): a state's file is there or not, wanted ${file}")
     endif()
 endforeach()
-message("a state on host threads is refused, on the deterministic scheduler saved and loaded")
+message("a state is refused by name, or saved and loaded, by the scheduler and the host")

@@ -86,6 +86,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#define mkxsx_mkdir(p) _mkdir(p)
+#else
+#define mkxsx_mkdir(p) mkdir((p), 0755)
+#endif
+
 #define IMAGE_SIZE 0x5000
 static uint8_t img[IMAGE_SIZE];
 static uint32_t pc;                 /* the next code byte's rva */
@@ -2051,7 +2058,7 @@ static int xfile(const char *dir)
     snprintf(path, sizeof path, "%s/hello.txt", dir);
     if (!(f = fopen(path, "wb")) || fwrite("0123456789ABCDEF", 1, 16, f) != 16 || fclose(f) != 0) return 1;
     snprintf(path, sizeof path, "%s/Sub", dir);
-    mkdir(path, 0755);
+    mkxsx_mkdir(path);
     snprintf(path, sizeof path, "%s/Sub/Data.BIN", dir);
     {
         uint8_t data[300];
