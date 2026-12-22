@@ -82,7 +82,7 @@
 
 (define-rec-context)
 
-(declaim (type (simple-array (unsigned-byte 8) (65536)) *rec-code*)
+(declaim (type (simple-array (unsigned-byte 8) (131072)) *rec-code*)
          (type u32 *rec-pos* *rec-exit*)
          (type u64 *rec-dirty*)
          (type u8 *rec-ntemp* *rec-nvtemp*))
@@ -112,11 +112,11 @@
             *rec-comp-native* *rec-comp-fallback* *rec-blk-need-cell* *rec-blk-devirt* *rec-blk-idiom*
             *rec-blk-known* *rec-blk-exit-n* *rec-blk-exit-t0* *rec-blk-exit-t1*)
 
-(defparameter *rec-code* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)
-  "the block being written")
+(defparameter *rec-code* (make-array 131072 :element-type '(unsigned-byte 8) :initial-element 0)
+  "the block being written (+CODE-BLOCK-MAX+ bytes)")
 (declaim (type u32 *rec-code-limit*))
 (defparameter *rec-code-limit* 65536
-  "the bytes of *rec-code* a block may take (its size; a test sets less): a translator ends a block before
+  "the bytes of *rec-code* a block may take (half of it; the VU's takes all, +VU-REC-CODE-LIMIT+; a test sets less): a translator ends a block before
    an instruction that might not fit with the block's end and pool (guest.lisp, rec-room-p)")
 (defconstant +rec-insn-max-bytes+ 16384
   "the most code one guest instruction may take, its plan's or its interpreter call's (rec_enc and

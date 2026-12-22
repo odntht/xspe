@@ -396,7 +396,7 @@
   (host-write-hex target 8)
   (host-write-string " is out of range")
   (host-newline)
-  (setf (aref *rec-code* (+ 65536 opc)) 0)
+  (setf (aref *rec-code* (+ (length *rec-code*) opc)) 0)
   nil)
 
 (defun rec-ppc-branch-ok-p (opc p target)

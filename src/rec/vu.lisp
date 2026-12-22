@@ -700,6 +700,12 @@
    arithmetic, isel's) writes up to some 18 KiB, more than +REC-INSN-MAX-BYTES+ (rec_vu1_x86 overran
    *REC-CODE* with that bound)")
 
+(defconstant +vu-rec-code-limit+ 131072
+  "the bytes of *REC-CODE* a VU1 block may take, all of it: what a block of +VU-REC-MAX-PAIRS+ pairs keeps free
+   for its later pairs' calls and the slow way is 32 KiB, and 3 KiB more for each register it holds; with a plan's
+   +VU-REC-INSN-MAX-BYTES+ that passes *REC-CODE-LIMIT* from the third register on, and its first pairs were
+   never their plans")
+
 (defun vu-rec-emit-insn (lower word pc rem total entry vi)
   "the upper (LOWER 0) or lower (LOWER 1) instruction WORD at PC: its plan (isel's, VU-REC-NATIVE or
    VU-REC-LOWER-NATIVE) where one's guards hold and the block's code buffer and pool have room for what it and
@@ -713,7 +719,7 @@
                            ;; each pair's two calls may store and load every alias around them
                            (* 48 rem (+ *rec-nalias* *rec-valias-n*))
                            (* 16 (+ *rec-npool* +rec-pool-insn+)) 256)
-                        *rec-code-limit*)
+                        +vu-rec-code-limit+)
                      2)
                     ((or (> (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
                          (> (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+))

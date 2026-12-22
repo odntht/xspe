@@ -418,7 +418,7 @@
     (setq n1 (ppu-run *a* end 100000))
     (init *b* 0)
     (setq n2 (rec-run *b* end 100000))
-    (setq *rec-code-limit* (length *rec-code*))
+    (setq *rec-code-limit* 65536)
     (host-write-string "64 addic. under a code limit of ") (host-write-udec limit)
     (host-write-string ": the first block ") (host-write-udec len)
     (host-write-string " instructions, ") (host-write-udec size)
