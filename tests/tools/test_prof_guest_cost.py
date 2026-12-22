@@ -52,8 +52,9 @@ class GuestCost(unittest.TestCase):
         ev = [m(8, 10, 1, 0), m(8, 12, 1, 1), m(8, 20, 1, 0), m(4, 30, 0x80, 0), m(16, 50, 0x80, 0), m(4, 51, 0x80, 0), m(16, 60, 0x80, 0),
               m(8, 70, 0x80, 1), m(16, 75, 0x80, 1), m(16, 80, 0x80, 1), (1, 1, 0, 45, 0x4000, 0, 0x200, 0), (1, 1, 0, 60, 0x4000, 0, 0x200, 0)]
         vu, ee = gc.translations(ev)
-        self.assertEqual([(x[0], x[3], x[4]) for x in vu[1]], [(12, 0, "timing"), (30, 0, "upper"), (50, 0, "lower"), (60, 0, "timing"),
+        self.assertEqual([(x[0], x[3], x[4]) for x in vu[1]], [(12, 0, "timing"), (30, 0, "upper"), (50, 0, "lower"), (51, 0, "lower"), (60, 0, "timing"),
                                                                 (70, 1, "timing"), (75, 1, "lower"), (80, 1, "timing")])
+        self.assertEqual({(x[3], x[4]) for x in vu[1] if x[2]}, {(0, "upper"), (0, "lower")})      # pair 1's lower is a call
         self.assertEqual((vu[0], vu[2:]), (0x80, (None, 0x30, 0, 2)))
         self.assertEqual((ee[0], ee[2], ee[5]), (0x4000, 60, 1))
 

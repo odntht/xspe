@@ -363,7 +363,7 @@ class Decoder:
 def translations(events, wanted=None):
     """the marks the watchpoints left -> [(guest pc of the first instruction, [(pos, pc, word, which, part)], end pos, where in the
     region it goes if its thread commits next, an A32 guest's T bit, its instructions)] in order. WHICH counts the instructions;
-    PART is '' for one, and for a VU's pair each of 'timing', 'upper' and 'lower' as they come. WANTED: the first pcs kept (None: all)"""
+    PART is '' for one, and for a VU's pair each of 'timing', 'upper' and 'lower' as they come, WORD 1 where its own code begins. WANTED: the first pcs kept (None: all)"""
     N, I, P, B, X = 1, 2, 4, 8, 16; per, out = {}, []
 
     class Block:
@@ -383,8 +383,8 @@ def translations(events, wanted=None):
                 if extra: b.marks.append((pos, None, 0, b.n, 'timing')); b.x = 0; b.n += 1
                 b.last = pos
             elif b and b.vu and b.marks:
-                if hit & P and b.x == 0:
-                    b.marks.append((pos, pc, 0, b.n - 1, 'upper')); b.pc = pc - 8 * (b.n - 1) if b.pc is None else b.pc
+                if hit & P and b.x < 2:                 # a plan's code begins: one the block only calls has no such mark
+                    b.marks.append((pos, pc, 1, b.n - 1, 'lower' if b.x else 'upper')); b.pc = pc - 8 * (b.n - 1) if b.pc is None else b.pc
                 elif hit & X: b.x += 1; b.marks.append((pos, pc, 0, b.n - 1, 'lower' if b.x == 1 else 'timing'))
                 b.last = pos
             continue
@@ -526,6 +526,7 @@ def report(a):
             first = {}                                  # each instruction's first host instruction, where it has one
             for j, x in enumerate(t[1] if t else ()):
                 if j + 1 == len(marks) or marks[j + 1] > marks[j]: first.setdefault(x[3], marks[j])
+            own_code = {(x[3], x[4]) for x in t[1] if x[2]} if t and ib == 8 else ()
             for i in range(n):
                 cur = ex.get(first.get(i), cur); R['guest'] += cur
                 for part in ('upper', 'lower') if ib == 8 else ('',):
@@ -533,7 +534,7 @@ def report(a):
                     if part: nm = nm[part == 'lower'] if isinstance(nm, tuple) else nm
                     if nm is None: continue
                     x = R['op'][nm]; y = seg.get((i, part), (0, 0.0)); x[0] += cur; x[1] += y[1]; x[2] += y[0]
-                    if ib != 8: x[3] += fell[i]
+                    x[3] += fell[i] if ib != 8 else cur if t and (i, part) not in own_code and nm not in ('u.nop', 'l.nop') else 0
         R['insns'] = sum(R['parti'].values()); res[which] = R
     show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, fat)
 
@@ -606,8 +607,9 @@ def show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, f
         print('  its last instruction: ' + ', '.join(f'{x} {pc(n, tot)}' for x, n in R['last'].most_common(14)))
         allc = sum(R['partc'].values())
         print(f"  {'opcode':28} {'runs M':>9} {'of runs':>8} {'host each':>9} {'of host':>8} {'of cycles':>9} {'fell back':>9}")
+        vu = R['name'] == 'VU1'                         # host each: of those with their own code, where the others are a call in the pair's timing
         for n, x in sorted(R['op'].items(), key=lambda i: -i[1][1])[:a.top]:
-            print(f"  {n:28} {x[0] * P * f / 1e6:9.1f} {pc(x[0], R['guest']):>8} {x[1] / max(x[0], 1e-9):9.1f} {pc(x[1], R['insns']):>8} {pc(x[2], allc):>9} {pc(x[3], x[0]):>9}")
+            print(f"  {n:28} {x[0] * P * f / 1e6:9.1f} {pc(x[0], R['guest']):>8} {x[1] / max(x[0] - vu * x[3], 1e-9):9.1f} {pc(x[1], R['insns']):>8} {pc(x[2], allc):>9} {pc(x[3], x[0]):>9}")
         fb = sorted(((x[3], n) for n, x in R['op'].items() if x[3]), reverse=True)[:a.top]; t = sum(x[3] for x in R['op'].values())
         said = f' (the kit counts {(ran - nat) / 1e6:.2f} M)' if ran and nat else ''
         print(f"  interpreter calls (whole or an instruction's slow way): {t * P * f / 1e6:.2f} M, {pc(t, R['guest'])} of its instructions{said}: "
