@@ -163,11 +163,15 @@
 (defvar *sw-vls* (make-array 17408 :element-type 'single-float :initial-element 0.0))
 (defmacro sw-vl-out (w l slot c) `(aref *sw-vls* (+ (* 544 ,w) (* 68 ,l) (* 4 ,slot) ,c)))
 
-(declaim (notinline present-sw-vertex-lanes-p present-sw-vertex-lanes))
+(declaim (notinline present-sw-vertex-lanes-p present-sw-vertex-lanes-mask present-sw-vertex-lanes))
 
 (defun present-sw-vertex-lanes-p ()
   "1 when the draw's vertices are shaded eight at a time (PRESENT-SW-VERTEX-LANES). Here: no"
   0)
+
+(defun present-sw-vertex-lanes-mask ()
+  "16-bit active vertex input attribute mask of the current lane VP (default #xFFFF = all 16 attributes)"
+  #xFFFF)
 
 (defun present-sw-vertex-lanes (gfx w i n)
   "draw positions I .. I + N - 1 (N at most 8: lane l position I + l, its vertex *SW-INDEX*'s) through the

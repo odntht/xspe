@@ -174,7 +174,7 @@
       (dotimes (k 1872) (setf (aref (sh-const sh) k) (aref *ps3sw-constants* k)))
       (dotimes (k 176) (setf (aref (sh-const sh) (+ 1872 k)) 0)))
     (shade-reset sh)
-    (ps3sw-vertex-inputs gfx sh v)
+    (ps3sw-vertex-inputs-fast gfx sh v)
     (setf (sh-branch-bits sh) *ps3sw-branch-bits*)
     (vp-run sh *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+)
     (dotimes (slot 16)
