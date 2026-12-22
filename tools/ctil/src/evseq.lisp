@@ -226,7 +226,7 @@
            (let ((p (pkg-find (ev-sd-name 1))))
              (declare (type u32 p))
              (when (= p +nil+)
-               (ev-error-start form) (pr-lit "no package named ")
+               (ev-error-start form) (pr-lit "there is no package named ")
                (dotimes (i (evs sd-len 1)) (pr-byte (ev-sd-byte 1 i)))
                (ev-error-form form))
              p))))
