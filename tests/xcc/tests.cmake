@@ -490,6 +490,9 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         add_test(NAME xcc_tail
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/tail.c
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_tail -P ${cc_t}/tail.cmake)
+        add_test(NAME xcc_constant_saves
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/constant_saves.c
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_constant_saves -P ${cc_t}/constant_saves.cmake)
         add_test(NAME xcc_noreturn
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc
                 -DSRC=${cc_t}/noreturn.c -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_noreturn -P ${cc_t}/noreturn.cmake)

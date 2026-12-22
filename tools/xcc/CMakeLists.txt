@@ -25,7 +25,7 @@ foreach(f src/core/package.lisp src/core/types.lisp src/core/bits.lisp src/core/
         gen_cpumodel tools/xcc/src/cpu.lisp tools/xcc/src/ppdata.lisp tools/xcc/src/pp.lisp tools/xcc/src/ppexpr.lisp
         tools/xcc/src/ppdir.lisp tools/xcc/src/ar.lisp tools/xcc/src/ctype.lisp tools/xcc/src/ast.lisp
         tools/xcc/src/parse.lisp tools/xcc/src/pdecl.lisp tools/xcc/src/pwarn.lisp tools/xcc/src/lower.lisp
-        tools/xcc/src/opt.lisp tools/xcc/src/optframe.lisp tools/xcc/src/opttail.lisp
+        tools/xcc/src/opt.lisp tools/xcc/src/optsaves.lisp tools/xcc/src/optframe.lisp tools/xcc/src/opttail.lisp
         tools/xcc/src/lobj.lisp tools/xcc/src/lreg.lisp
         tools/xcc/src/lexpr.lisp tools/xcc/src/linl.lisp tools/xcc/src/lstmt.lisp tools/xcc/src/lout.lisp tools/xcc/src/main.lisp)
     if(f STREQUAL "gen_targets")
