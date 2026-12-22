@@ -115,6 +115,8 @@ those that go to the interpreter, and how much of a body only moves guest state.
 # 30 s of a run, from the first line of the kit's output that matches; --build: the tree the kit was built in
 python3 tools/prof/guest_cost.py run --out DIR --build BUILD --when '^frame ' --seconds 30 -- BUILD/kit.gba.arm7tdmi.hle --headless game.gba
 python3 tools/prof/guest_cost.py report DIR --top 10
+# how often the instructions of a name ran (a frame too), and the host code of the hottest one
+python3 tools/prof/guest_cost.py report DIR --count '^(stlr|dmb)' --code 'subs-addsub-imm-64'
 ```
 
 Host instructions a guest instruction are ratios inside a block and do not depend on the machine's load; shares of cycles do
