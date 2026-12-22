@@ -4,7 +4,7 @@ amdgpu RX 9060 XT + amdgpu Radeon 610M, a kernel of 64 fadd and 8 mul an item
   64 items: slot 0 64; ends at 0.0 us
   4096 items: slot 0 4096; ends at 0.1 us
   1048576 items: slot 0 1048576; ends at 18.0 us
-  67108864 items: slot 0 63931200, slot 1 3177664; ends at 1097.3 us
+  67108864 items: slot 0 63931136, slot 1 3177728; ends at 1097.3 us
 znver5, units of one item of each kind (the cheapest width over its lanes): :alu 0.0312 :mul 0.0625 :fadd 0.0625 :fma 0.0625 :fdiv32 0.3125 :fdiv64 1.0000 :div32 6.0000 :load 0.0625 :libm 12.0000
 auto on a native build: sw (znver5, 16 cores at 5000 MHz) + vk RX 9060 XT + vk Radeon 610M
   64 items: slot 1 64; ends at 0.0 us
@@ -69,11 +69,12 @@ auto on the 9950X3D: CCD0 (its 8 cores the guest's) and CCD1 (7 workers) beside 
     slot 2: navi44 has no measured launch, priced 0
   67108864 items: slot 1 49175296, slot 2 6396928, slot 3 11536640; ends at 6712.4 us
 the same kernel with its bytes in the dGPU's own memory (no move)
-  1048576 items: slot 1 205248, slot 2 832320, slot 3 11008; ends at 28.0 us
+  1048576 items: slot 1 205248, slot 2 832256, slot 3 11072; ends at 28.0 us
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
 navi22's submit and wait round trip, the CPU's: 62.4 us
+navi22: a dispatch, its submit and its wait 62.44 us whatever its groups
 navi22: a fadd 152 fs, from raphael; heavy.comp's 65536 invocations priced 16.5 us, measured 15.2
 a dGPU whose link is not known
   4096 items: slot 0 4096; ends at 0.1 us

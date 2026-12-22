@@ -17,7 +17,7 @@
 ;;;; no share of it, and the plan names why (GPU-SLOT-PRICE's second value). A :dynamic slot (the dynamic build
 ;;;; model) is priced at run time.
 ;;;;
-;;;; The launch: the item list :launch, plus the model's measured fit of vkCmdDispatch and the CPU's round trip
+;;;; The launch: the item list :launch, plus the fixed part of the model's measured vkCmdDispatch and the CPU's round trip
 ;;;; of a submit and its wait (tools/vkcost) when it has them: the latency of the slot's link, an integrated GPU's
 ;;;; shorter than a discrete one's. The bytes of an item that the CPU's memory holds (:bytes) cross the link of a
 ;;;; GPU with its own memory (:link-mbps, its narrowest PCIe link); the CPU and an integrated GPU read them in
@@ -191,7 +191,7 @@
         (values (= code 0) code (gpu-loop-refusal-reason code)))))
 
   (defun gpu-slot-price (index work)
-    "slot INDEX's price of WORK, a plist (:item ((kind . count) ...) :launch ((kind . count) ...) :groups N
+    "slot INDEX's price of WORK, a plist (:item ((kind . count) ...) :launch ((kind . count) ...)
      :bytes B): (launch-fs per-item-fs) as two integers, and a third value: the notes (why a part is priced 0).
      B is the bytes of one item in the CPU's memory (read and written): a slot of the CPU's memory (sw, an
      integrated GPU, :memory :shared) reads them in place, its model's :load prices that; a slot of its own memory
@@ -217,9 +217,9 @@
           (multiple-value-bind (lu why)
               (if m (gpu-items-units m (getf work :launch)) (values (gpu-raw-items-units (getf work :launch)) nil))
             (unless lu (return-from gpu-slot-price (values nil (format nil "slot ~D: ~A" index why))))
-            (let* ((groups (or (getf work :groups) 1))
-                   (vk (and m (costm-commands m)
-                            (cost-command-price m "vkCmdDispatch" :counts (list :groups-of-64 (ceiling groups 64)))))
+            (let* (;; the dispatch command's fixed part: the fits' price a group is the time their own kernels ran,
+                   ;; which :item prices for this one
+                   (vk (and m (costm-commands m) (cost-command-price m "vkCmdDispatch")))
                    ;; the CPU's round trip of a submit and its wait (tools/vkcost): the latency of the slot's
                    ;; link as the CPU sees it, an iGPU's shorter than a dGPU's behind PCIe
                    (rt (and m (costm-commands m)
@@ -351,11 +351,10 @@
   (defparameter *gpu-cover-default-work-item* '((:alu . 24) (:load . 10))
     "default integer ALU + memory-load item cost estimate for one flat-array UNIFY candidate")
 
-  (defun gpu-cover-batch-work (n-cand bytes-per-cand &optional work-item)
-    "build a WORK plist for GPU-SLOT-PRICE / GPU-PLAN covering N-CAND UNIFY candidates (multi-subject batch)"
+  (defun gpu-cover-batch-work (bytes-per-cand &optional work-item)
+    "build a WORK plist for GPU-SLOT-PRICE / GPU-PLAN of a batch of UNIFY candidates (multi-subject), an item each"
     (list :item (or work-item *gpu-cover-default-work-item*)
           :launch nil
-          :groups (max 1 (ceiling (max 1 n-cand) 64))
           :bytes (max 0 bytes-per-cand)))
 
   (defun gpu-cover-pick-slot (n-cand bytes-per-cand &key work-item cpu-per-fs measured-rt-fs)
@@ -364,7 +363,7 @@
      Optional CPU-PER-FS overrides the CPU (:sw) per-candidate femtosecond estimate when profiled directly;
      MEASURED-RT-FS ((slot . round-trip-fs) ...) supplies runtime round-trip latencies when a GPU cost model lacks one.
      Non-CPU slots with unmeasured (zero) launch latency are skipped so cover batches fail safe to CPU."
-    (let* ((work (gpu-cover-batch-work n-cand bytes-per-cand work-item))
+    (let* ((work (gpu-cover-batch-work bytes-per-cand work-item))
            (nslots (if *gpu-slots*
                        (min +gpu-slots-max+ (1+ (loop for s in *gpu-slots* maximize (car s))))
                        0))
@@ -664,7 +663,7 @@
     (let* ((nslots (if *gpu-slots*
                        (min +gpu-slots-max+ (1+ (loop for s in *gpu-slots* maximize (car s))))
                        0))
-           (work (gpu-cover-batch-work n bytes-per-item work-item))
+           (work (gpu-cover-batch-work bytes-per-item work-item))
            (launch (make-array 8 :element-type 'u64 :initial-element 0))
            (per (make-array 8 :element-type 'u64 :initial-element 0))
            (out (make-array 8 :element-type 'u64 :initial-element 0))

@@ -27,7 +27,7 @@
     (dolist (s specs) (register-gpu-slot i s) (incf i))))
 
 ;; a compute item in core's kinds: 64 fadds and 8 integer multiplies (DEFCOSTKINDS puts them in each ISA's classes)
-(defparameter *kernel* '(:item ((:fadd . 64) (:mul . 8)) :launch () :groups 1))
+(defparameter *kernel* '(:item ((:fadd . 64) (:mul . 8)) :launch ()))
 
 (slots '(:host :amdgpu :model gfx1200 :cost navi44 :device "0000:03:00.0")
        '(:host :amdgpu :model gfx1036 :cost raphael :device "0000:11:00.0"))
@@ -122,7 +122,7 @@
 ;; figure on this machine); the CPU's clusters and the Radeon 610M read them in place. The launch's other part is
 ;; the CPU's round trip of a submit and its wait, measured by tools/vkcost: navi22's (an RX 6700 XT) below; the
 ;; 610M's and the 9060 XT's are not measured yet (priced 0, named).
-(defparameter *reader* '(:item ((:fadd . 64) (:mul . 8) (:load . 16)) :launch () :groups 1 :bytes 64))
+(defparameter *reader* '(:item ((:fadd . 64) (:mul . 8) (:load . 16)) :launch () :bytes 64))
 (slots '(:host :sw :cost :cpu :cluster 0) '(:host :sw :cost :cpu :cluster 1)
        '(:host :vk :cost navi44 :device "0000:03:00.0" :memory :local :link-mbps 63015)
        '(:host :vk :cost raphael :device "0000:11:00.0" :memory :shared))
@@ -140,7 +140,7 @@
 (slots '(:host :vk :cost navi22 :memory :local))
 (multiple-value-bind (launch per)
     (gpu-slot-price 0 '(:item ((:libm . 256) (:fround . 128) (:fmul . 384) (:fadd . 128)) :launch ()))
-  (declare (ignore launch))
+  (format t "navi22: a dispatch, its submit and its wait ~,2F us whatever its groups~%" (/ launch 1d9))
   (format t "navi22: a fadd ~D fs, from ~A; heavy.comp's 65536 invocations priced ~,1F us, measured 15.2~%"
           (gpu-unit-fs (find-cost-model 'isa.spirv::navi22) (gpu-slot 0))
           (getf (costm-props (find-cost-model 'isa.spirv::navi22)) :fadd-from)
