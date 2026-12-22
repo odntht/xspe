@@ -427,11 +427,19 @@
     (setf (aref *spu-run-us* slot) (- (time-mark) t0))
     n))
 
+;; the threads of SPU thread groups (sputhr.lisp defines both again): the SPU of thread T1 (its tag) ended a turn; and,
+;; before a tick of the deterministic scheduler, the first instructions of the SPUs that ran none yet -> the most any ran
+(declaim (notinline spt-turn-done spt-first-steps))
+(defun spt-turn-done (slot t1)
+  (declare (type (unsigned-byte 32) slot t1) (ignore slot t1))
+  nil)
+(defun spt-first-steps () 0)
+
 (defun spu-slot-after (slot n)
   "after a turn of N instructions of SLOT's SPU: what it wrote for its owner,
    the count, and a halt, the codec's entry or a stop for its owner -> N"
   (declare (type (unsigned-byte 32) slot) (type (unsigned-byte 64) n))
-  (let* ((cpu (spu-cpu slot)) (status (isa.spu:spu-status cpu)))
+  (let* ((cpu (spu-cpu slot)) (status (isa.spu:spu-status cpu)) (owner (aref *spu-owner* slot)) (tag (aref *spu-tag* slot)))
     (spu-owner-events slot)
     (setq *spu-ran* (wrap 64 (+ *spu-ran* n)))
     (cond ((logtest status isa.spu:+spu-halted+)
@@ -445,6 +453,7 @@
           ((logtest status isa.spu:+spu-stopped+)
            (setf (aref *spu-state* slot) spu-parked)
            (spu-owner-stop slot 0)))
+    (when (= owner spu-owner-thread) (spt-turn-done slot tag))
     n))
 
 (defun spu-run-slot (slot budget)
@@ -531,7 +540,7 @@
   (declare (type (unsigned-byte 64) budget))
   (spurs-dispatch)
   (sputhr-dispatch)
-  (let ((most 0))
+  (let ((most (spt-first-steps)))
     (declare (type (unsigned-byte 64) most))
     (dotimes (i spu-max)
       (when (= (aref *spu-state* i) spu-running)

@@ -179,9 +179,12 @@
         ((= ch +mfc-size+) (setf (spu-mfc-size cpu) (bit-field v 0 16)))
         ((= ch +mfc-tagid+) (setf (spu-mfc-tag cpu) (bit-field v 0 5)))
         ((= ch +mfc-cmd+)
-         (when-writable cpu +mfc-cmd+
-           (mfc-enqueue cpu v) (mfc-drain cpu)
-           (when (/= (spu-ie cpu) 0) (setf (spu-chain-leave cpu) 1))))
+         ;; a command the system wants made again later stalls before it is queued: nothing of it happened
+         (if (mfc-later-p cpu v)
+             (spu-stall cpu ch)
+             (when-writable cpu +mfc-cmd+
+               (mfc-enqueue cpu v) (mfc-drain cpu)
+               (when (/= (spu-ie cpu) 0) (setf (spu-chain-leave cpu) 1)))))
         ((= ch +mfc-wrtagmask+) (setf (spu-mfc-tag-mask cpu) v))
         ((= ch +mfc-wrtagupdate+) (setf (spu-mfc-tag-update cpu) (bit-field v 0 2) (spu-mfc-tag-req cpu) 1))
         ((= ch +mfc-wrliststallack+)

@@ -107,6 +107,13 @@
                (ash (aref ,a (+ ,o 2)) 8)
                (aref ,a (+ ,o 3))))))
 
+(declaim (notinline mfc-later-p))
+(defun mfc-later-p (cpu cmd)
+  "is CMD, about to be queued with the channels' parameters, one that the system wants made again later (another SPU it
+   reaches is not ready for it)? With no system, never"
+  (declare (type spu cpu) (type (unsigned-byte 32) cmd) (ignorable cpu cmd))
+  nil)
+
 (defun mfc-transfer (cpu get lsa ea size)
   "copy SIZE bytes between LS address LSA and main memory at EA, or another SPU -> why it is refused, 0 when done"
   (declare (type spu cpu) (type (unsigned-byte 32) lsa ea size))

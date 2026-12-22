@@ -39,6 +39,7 @@ the waiting SPU's count 00000032
 stop 6 threads 1
 shared-line reservation rounds 000007D0
 stop 6 threads 1
+programs of SPU threads, their runs cut into 00000000
 the group's events 00000FA0
 stop 6 threads 1
 import 00000000
@@ -51,6 +52,74 @@ join cause 00000002
 join status 00000000
 exit status of thread 0 00000011
 exit status of thread 1 00000022
+values handed on and lost 00000000
+lost with the signal sent before the start 00000000
+lost with two starts at once 00000000
+chains of six that lost a value 00000000
+rings of two that lost a value 00000000
+rings of three that lost a value 00000000
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+writes to one that ends at once that went wrong 00000000
+the events sent back 0000000B
+stop 6 threads 1
+import 00000000
+start 00000000
+join 00000000
+a receive that failed 00000000
+write_spu_mb to no thread 80010005
+write_snr to no thread 80010005
+write_snr to register 3 80010002
+set_spu_cfg 4 80010002
+set_spu_cfg 2 00000000
+get_spu_cfg 00000000
+its value 00000002
+a word before the start 00000000
+a word before the start 00000000
+a word before the start 00000000
+a word before the start 00000000
+a word before the start 00000000
+sent back 00000222
+sent back 00000030
+sent back 00000001
+sent back 00000002
+sent back 00000003
+sent back 00000005
+sent back 00000006
+sent back 00000007
+sent back 00000008
+sent back 00000009
+sent back 00000333
+join cause 00000002
+exit status, the words' sum 00000029
+programs of SPU threads, their runs cut into 00000032
+the group's events 00000190
+stop 6 threads 1
+import 00000000
+start 00000000
+join 00000000
+a receive that failed 00000000
+RUN events 00000001
+the threads' sum 0009C338
+join cause 00000002
+join status 00000000
+exit status of thread 0 00000011
+exit status of thread 1 00000022
+values handed on and lost 00000000
+lost with the signal sent before the start 00000000
+lost with two starts at once 00000000
+chains of six that lost a value 00000000
+rings of two that lost a value 00000000
+rings of three that lost a value 00000000
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+spu: a transfer to EA F0101010 from pc 0005C: that thread of the group is on no SPU, so it goes nowhere (said once)
+writes to one that ends at once that went wrong 00000000
 the events sent back 0000000B
 stop 6 threads 1
 import 00000000

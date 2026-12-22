@@ -17,6 +17,25 @@
 ;;      store, says so through register 2, waits for the other to say the
 ;;      same, and exits with the signal and both words added; it sends the
 ;;      sum as its one event.
+;;   V  S's PPU program, which signals thread 0 at once after the start, with
+;;      SPUs that each clear a place of their local store, wait for the
+;;      signal and go on: thread 0 puts its BASE at that place of thread
+;;      1's, signals it and sends its BASE as its one event; thread 1 sends
+;;      its own BASE and what it finds there. The PPU thread goes on for more
+;;      than a slice after the signal: a thread 1 that had not begun when
+;;      thread 0 was through would clear the place after.
+;;   C  a chain through a group of six, the first signalled before the start:
+;;      it hands its value to the last at once, that one to the one before
+;;      it, and so on; each clears the place first, and adds a bit of its
+;;      own. Their exit statuses are 1, 3F, 3D, 39, 31 and 21. Or a group of
+;;      two whose second ends with its first instructions: the first writes
+;;      to it all the same and ends (1 and 0).
+;;   R  a ring: each thread clears its place, writes its bit into the
+;;      next one's at once and signals it, waits for its own signal and
+;;      exits with what the one before it wrote.
+;; Each program's run is one, or cut into runs of *SPUS-CUT* instructions
+;; (SPUS-RUN): a kit's loop stops the run each frame, and an SPU's wait
+;; that is right in one run may not be when the run stops in its middle.
 ;;   M  what a PPU thread sends one SPU thread: before the start, two values
 ;;      for signal notification register 1 (overwrite: the second stays),
 ;;      two for register 2 in OR mode (sys_spu_thread_set_spu_cfg 2: their
@@ -86,6 +105,56 @@
         p-send
         (wrch 28 24) (ilhu 12 #x0100) (wrch 30 12) (rdch 13 29) (brnz 13 p-send)
         (wrch 28 24) (stop #x102))))
+
+  ;; V: r4 BASE (500 thread 0's), r5 the status, r6 thread 1's space, r10 the place handed on
+  (defparameter *spuv-asm*
+    (flet ((put (cmd lsa off size)
+             `((wrch 16 ,lsa) (il 14 0) (wrch 17 14) (a 12 6 ,off) (wrch 18 12) (il 13 ,size) (wrch 19 13) (wrch 20 14)
+               (il 14 ,cmd) (wrch 21 14))))
+      `((ila 10 #x1010) (il 2 0) (stqd 2 0 10)         ; the place, cleared
+        (rotqbyi 4 4 4) (rotqbyi 5 5 4)
+        (rdch 20 3)                                    ; SPU_RdSigNotify1
+        (ilhu 6 #xF010) (ori 24 4 0)
+        (ceqi 7 4 500) (brz 7 v-last)
+        (ila 9 #x1000) (stqd 4 0 9) ,@(put #x20 9 10 16) ; BASE to thread 1's place
+        (ila 17 #x100C) (stqd 4 0 9)
+        (ilhu 18 5) (iohl 18 #x400C) ,@(put #xA0 17 18 4) ; sndsig: to its register 1
+        (br v-send)
+        v-last
+        (lqd 21 0 10) (a 24 24 21)                     ; what thread 0 put there
+        v-send
+        (wrch 28 24) (ilhu 12 #x0100) (wrch 30 12) (rdch 13 29) (brnz 13 v-send)
+        (wrch 28 24) (stop #x102))))
+
+  ;; C: r4 the next thread's space (0: none), r5 the bit it adds, r6 not 0: it ends at once; r10 the place
+  (defparameter *spuc-asm*
+    (flet ((put (cmd lsa off size)
+             `((wrch 16 ,lsa) (il 14 0) (wrch 17 14) (a 12 4 ,off) (wrch 18 12) (il 13 ,size) (wrch 19 13) (wrch 20 14)
+               (il 14 ,cmd) (wrch 21 14))))
+      `((rotqbyi 6 6 4) (il 21 0) (brnz 6 c-end)
+        (il 2 60) c-start (ai 2 2 -1) (brnz 2 c-start) ; as long as a C program's start-up code
+        (ila 10 #x1010) (il 2 0) (stqd 2 0 10)         ; the place, cleared
+        (rotqbyi 4 4 4) (rotqbyi 5 5 4)
+        (rdch 20 3)                                    ; SPU_RdSigNotify1
+        (lqd 21 0 10) (a 21 21 5)
+        (brz 4 c-end)
+        (ila 9 #x1000) (stqd 21 0 9) ,@(put #x20 9 10 16)
+        (ila 17 #x100C) (ilhu 18 5) (iohl 18 #x400C) ,@(put #xA0 17 18 4) ; sndsig: to its register 1
+        c-end
+        (wrch 28 21) (stop #x102))))
+
+  ;; R: r4 the next thread's space, r5 its bit; r10 the place
+  (defparameter *spuring-asm*
+    (flet ((put (cmd lsa off size)
+             `((wrch 16 ,lsa) (il 14 0) (wrch 17 14) (a 12 4 ,off) (wrch 18 12) (il 13 ,size) (wrch 19 13) (wrch 20 14)
+               (il 14 ,cmd) (wrch 21 14))))
+      `((il 2 60) r-start (ai 2 2 -1) (brnz 2 r-start) ; as long as a C program's start-up code
+        (ila 10 #x1010) (il 2 0) (stqd 2 0 10)         ; the place, cleared
+        (rotqbyi 4 4 4) (rotqbyi 5 5 4)
+        (ila 9 #x1000) (stqd 5 0 9) ,@(put #x20 9 10 16)
+        (ila 17 #x100C) (ilhu 18 5) (iohl 18 #x400C) ,@(put #xA0 17 18 4) ; sndsig: to its register 1
+        (rdch 20 3)                                    ; SPU_RdSigNotify1
+        (lqd 21 0 10) (wrch 28 21) (stop #x102))))
 
   ;; M: r3 K, the words to read; r12 a throw on SPU port 1; r20 the sum
   (defparameter *spum-asm*
@@ -199,6 +268,7 @@
   (defparameter *ppus-asm*
     `(main-s
       (lis 30 4) (addi 30 30 #x800)
+      s-begin
       (addi 3 30 0) (addi 4 30 #x200) (li 5 1) ,@(hcall-in "sysPrxForUser" "sys_spu_image_import")
       (stw 3 #x1F0 30)
       (addi 3 30 #x10) (addi 4 30 #x18) (li 5 0) (li 6 64) ,@(syscall 128)
@@ -208,8 +278,17 @@
       (lwz 3 #x50 30) (lwz 4 #x10 30) (li 5 1) (li 6 1) ,@(syscall 191)
       (lwz 3 #x54 30) (lwz 4 #x10 30) (li 5 1) (li 6 1) ,@(syscall 191)
       (lwz 3 #x30 30) (lwz 4 #x10 30) (li 5 1) ,@(syscall 185)
+      (lwz 5 #xF0 30) (cmpwi 5 2) (bne s-start)        ; V: the signal before the start
+      (lwz 3 #x50 30) (li 4 0) (li 5 1) ,@(syscall 184)
+      s-start
       (lwz 3 #x30 30) ,@(syscall 173)
       (stw 3 #x1F4 30)
+      (lwz 5 #xF0 30) (cmpwi 5 1) (bne s-started)      ; V: thread 0's signal register 1
+      (lwz 3 #x50 30) (li 4 0) ,@(syscall 184)
+      (li 5 20000)                                     ; and on without a call, for more than a slice
+      s-busy
+      (addi 5 5 -1) (cmpwi 5 0) (bne s-busy)
+      s-started
       (lwz 29 #xC0 30) (li 27 0) (li 26 0) (li 25 0)
       (lis 24 #x5350) (ori 24 24 #x5501)              ; the low word of the USER key
       s-recv
@@ -228,11 +307,42 @@
       (std 27 #xE0 30) (stw 26 #xE8 30) (stw 25 #xEC 30)
       (li 3 0) ,@(syscall 41)
       s-fail
-      (stw 3 #x1FC 30) (li 3 0) ,@(syscall 41))))
+      (stw 3 #x1FC 30) (li 3 0) ,@(syscall 41)
+      ;; two PPU threads, each with a group of its own started at once: the second's data at SPUS-DATA-2
+      main-w
+      (lis 29 4)
+      (addi 3 29 #x60) (addi 4 29 #x70) (li 5 0) (li 6 1000) (lis 7 1) (li 8 0) (addi 9 29 #x90)
+      ,@(hcall "sys_ppu_thread_create")
+      (b main-s)
+      main-s2
+      (lis 30 4) (ori 30 30 #x8000) (b s-begin)
+      ;; C: a group of the threads at 0xF4, their arguments at 0x600, their ids to 0x6C0 and exit statuses to 0x6E0
+      main-chain
+      (lis 30 4) (addi 30 30 #x800)
+      (addi 3 30 0) (addi 4 30 #x200) (li 5 1) ,@(hcall-in "sysPrxForUser" "sys_spu_image_import")
+      (addi 3 30 #x30) (lwz 4 #xF4 30) (li 5 100) (addi 6 30 #x38) ,@(syscall 170)
+      (li 26 0) (addi 27 30 #x600) (addi 28 30 #x6C0)
+      c-init
+      (addi 3 28 0) (lwz 4 #x30 30) (addi 5 26 0) (addi 6 30 0) (addi 7 30 #x60) (addi 8 27 0) ,@(syscall 172)
+      (addi 26 26 1) (addi 27 27 32) (addi 28 28 4)
+      (lwz 5 #xF4 30) (cmpw 26 5) (bne c-init)
+      (lwz 5 #xF8 30) (cmpwi 5 0) (bne c-quiet)        ; R: no signal of the PPU's
+      (lwz 3 #x6C0 30) (li 4 0) (li 5 1) ,@(syscall 184)
+      c-quiet
+      (lwz 3 #x30 30) ,@(syscall 173) (stw 3 #x1F4 30)
+      (lwz 3 #x30 30) (addi 4 30 #xD0) (addi 5 30 #xD4) ,@(syscall 178) (stw 3 #x1F8 30)
+      (addi 28 30 #x6C0)
+      c-status
+      (lwz 3 0 28) (addi 4 28 #x20) ,@(syscall 165)
+      (addi 28 28 4) (addi 26 26 -1) (cmpwi 26 0) (bne c-status)
+      (li 3 0) ,@(syscall 41))))
 
 (define-spu-words *spus-prog* *spus-asm*)
 (define-spu-words *spup-prog* *spup-asm*)
 (define-spu-words *spum-prog* *spum-asm*)
+(define-spu-words *spuv-prog* *spuv-asm*)
+(define-spu-words *spuc-prog* *spuc-asm*)
+(define-spu-words *spuring-prog* *spuring-asm*)
 
 (defconstant ppus-org #x2A000)
 (defmacro define-ppus-program (name)
@@ -306,6 +416,7 @@
 (defmacro ppux-label (label) (asm-label *ppux-asm* label ppux-org))
 
 (defconstant spus-data (+ prog-data #x800))
+(defconstant spus-data-2 (+ prog-data #x8000))   ; the second PPU thread's (main-s2)
 
 (defmacro define-spu-elf (name prog)
   `(defun ,name (elf)
@@ -336,26 +447,71 @@
 (define-spu-elf put-spus-elf *spus-prog*)
 (define-spu-elf put-spup-elf *spup-prog*)
 (define-spu-elf put-spum-elf *spum-prog*)
+(define-spu-elf put-spuv-elf *spuv-prog*)
+(define-spu-elf put-spuc-elf *spuc-prog*)
+(define-spu-elf put-spuring-elf *spuring-prog*)
 (define-spu-elf put-spux-elf *spux-prog*)
 
-(defun run-program-s (cpu k max &optional (peers 0))
+(declaim (type (unsigned-byte 64) *spus-cut*))
+(defparameter *spus-cut* 0 "the instructions of each run of a program of SPU threads, 0: all in one run")
+(defun spus-run (cpu max)
+  "the program at CPU run for at most MAX instructions, or in runs of *SPUS-CUT* until it ends"
+  (declare (type ppu cpu) (type (unsigned-byte 64) max))
+  (if (= *spus-cut* 0)
+      (sched-run cpu max)
+      (dotimes (i 1000000)
+        (sched-run cpu *spus-cut*)
+        (unless (= *sched-stop* sched-stop-max-steps) (return))))
+  nil)
+
+(defun run-program-s (cpu k max &optional (peers 0) (twice 0))
   "program S, each thread sending K events, run for at most MAX instructions -> the events received; with PEERS 1
-   program P, which sends one a thread (K is 1), from 500 and 700"
-  (declare (type ppu cpu) (type (unsigned-byte 32) k peers) (type (unsigned-byte 64) max))
-  (sched-program cpu (ppus-label main-s))
+   program P, and with 2 V, which send one a thread (K is 1), from 500 and 700; with 3 V, signalled before the
+   start; with TWICE 1 on two PPU threads at once, a group each"
+  (declare (type ppu cpu) (type (unsigned-byte 32) k peers twice) (type (unsigned-byte 64) max))
+  (sched-program cpu (if (= twice 1) (ppus-label main-w) (ppus-label main-s)))
   (dotimes (i (length *ppus-prog*))
     (mem-write 32 (+ ppus-org (* 4 i)) (aref *ppus-prog* i)))
-  (if (= peers 1) (put-spup-elf (+ spus-data #x200)) (put-spus-elf (+ spus-data #x200)))
+  (cond ((= peers 1) (put-spup-elf (+ spus-data #x200)))
+        ((or (= peers 2) (= peers 3)) (put-spuv-elf (+ spus-data #x200)))
+        (t (put-spus-elf (+ spus-data #x200))))
+  (mem-write 32 (+ spus-data #xF0) (case peers (2 1) (3 2) (otherwise 0)))
   (mem-write 32 (+ spus-data #x18) sys_sync_fifo)
   (mem-write 32 (+ spus-data #x1C) sys_ppu_queue)
   ;; thread 0: K events from 1000, status 0x11; thread 1: K from 2000, 0x22
   (mem-write 64 (+ spus-data #x80) k) (mem-write 64 (+ spus-data #x88) 1000) (mem-write 64 (+ spus-data #x90) #x11)
   (mem-write 64 (+ spus-data #xA0) k) (mem-write 64 (+ spus-data #xA8) 2000) (mem-write 64 (+ spus-data #xB0) #x22)
-  (when (= peers 1) (mem-write 64 (+ spus-data #x88) 500) (mem-write 64 (+ spus-data #xA8) 700))
+  (when (/= peers 0) (mem-write 64 (+ spus-data #x88) 500) (mem-write 64 (+ spus-data #xA8) 700))
   (mem-write 32 (+ spus-data #xC0) (+ (* 2 k) 1))
   (mem-write 32 (+ spus-data #x1FC) 0)
-  (sched-run cpu max)
+  (when (= twice 1)
+    (dotimes (i #x200) (mem-write 32 (+ spus-data-2 (* 4 i)) (mem-read 32 (+ spus-data (* 4 i)))))
+    (mem-write 32 (+ prog-data #x70) (ppus-label main-s2)))
+  (spus-run cpu max)
   (mem-read 32 (+ spus-data #xEC)))
+
+(defun run-program-chain (cpu n max &optional (ring 0))
+  "program C with N threads (6 the chain, 2 the one that ends at once), with RING 1 program R, run for at most MAX
+   instructions -> the exit statuses of its threads, the first's in the low byte"
+  (declare (type ppu cpu) (type (unsigned-byte 32) n ring) (type (unsigned-byte 64) max))
+  (sched-program cpu (ppus-label main-chain))
+  (dotimes (i (length *ppus-prog*))
+    (mem-write 32 (+ ppus-org (* 4 i)) (aref *ppus-prog* i)))
+  (if (= ring 1) (put-spuring-elf (+ spus-data #x200)) (put-spuc-elf (+ spus-data #x200)))
+  (mem-write 32 (+ spus-data #xF4) n)
+  (mem-write 32 (+ spus-data #xF8) ring)
+  (dotimes (i n)
+    (let ((at (+ spus-data #x600 (* 32 i))) (next (cond ((= ring 1) (mod (+ i 1) n)) ((= i 0) (- n 1)) ((= i 1) 0) (t (- i 1)))))
+      (declare (type (unsigned-byte 32) at next))
+      (mem-write 64 (+ at 8) (if (and (= next 0) (= ring 0)) 0 (+ #xF0000000 (* next #x100000))))
+      (mem-write 64 (+ at 16) (ash 1 i))
+      (mem-write 64 (+ at 24) (if (and (= n 2) (= i 1) (= ring 0)) 1 0))
+      (mem-write 32 (+ spus-data #x6E0 (* 4 i)) #xEE)))
+  (spus-run cpu max)
+  (let ((all 0))
+    (declare (type (unsigned-byte 64) all))
+    (dotimes (i n) (setq all (logior all (ash (logand (mem-read 32 (+ spus-data #x6E0 (* 4 i))) #xFF) (* 8 i)))))
+    all))
 
 (defun show-program-s ()
   (show-word "import" (mem-read 32 (+ spus-data #x1F0)))
@@ -380,7 +536,7 @@
   (mem-write 32 (+ spus-data #x1C) sys_ppu_queue)
   ;; the thread reads 8 words: the four left of the five sent before the start, then four more
   (mem-write 64 (+ spus-data #x80) 8)
-  (sched-run cpu max)
+  (spus-run cpu max)
   (mem-read 32 (+ spus-data #x1EC)))
 
 (defun show-program-m ()
@@ -414,7 +570,7 @@
   ;; the thread: 3 events from 500, status 0x33
   (mem-write 64 (+ spus-data #x80) 3) (mem-write 64 (+ spus-data #x88) 500) (mem-write 64 (+ spus-data #x90) #x33)
   (mem-write 32 (+ spus-data #xC0) 3)
-  (sched-run cpu max)
+  (spus-run cpu max)
   (mem-read 64 (+ spus-data #xE0)))
 
 (defun show-program-k ()
@@ -458,7 +614,7 @@
   (dotimes (i 4) (mem-write 64 (+ spus-data #x80 (* 8 i)) 0))
   (mem-write 32 (+ spus-data #xD8) #xFFFFFFFF)       ; what the exit status call leaves when it writes nothing
   (dotimes (i 8) (mem-write 64 (+ spus-data #x1A0 (* 8 i)) #xEEEEEEEEEEEEEEEE))   ; what a refused read leaves
-  (sched-run cpu max)
+  (spus-run cpu max)
   (mem-read 32 (+ spus-data #x10C)))
 
 (defun show-program-x-ls ()

@@ -62,6 +62,36 @@
 (let ((n (run-program-s *cpu* 50 10000000)))
   (format t "the group's events ~D, stop ~D~%" n *sched-stop*)
   (show-program-s))
+;; a value handed from one SPU thread to the next, whose own first store clears the place (sputhrprg.lisp, V): the
+;; PPU signals the first at once after the start; the events' sum is 500 + 700 + 500 = 0x6A4
+(let ((n (run-program-s *cpu* 1 10000000 2)))
+  (format t "the events of a value handed on ~D, stop ~D~%" n *sched-stop*)
+  (show-program-s))
+;; the next program (P) with every SPU of the pool taken: the start returns at once, as LV2's does for a group that cannot run yet,
+;; and the PPU thread gets as far as its wait for the events (stop 7, all wait); with the SPUs given back the group runs
+(run-program-s *cpu* 1 0 1)
+(dotimes (i spu-max) (spu-alloc spu-owner-wkl 0))
+(sched-run *cpu* 10000000)
+(format t "no SPU free: start ~8,'0X, stop ~D, SPU threads running ~D~%"
+        (mem-read 32 (+ spus-data #x1F4)) *sched-stop* (count spt-running *spt-state*))
+(dotimes (i spu-max) (spu-release i))
+(sputhr-dispatch)                            ; as after the turn of an SPU whose thread ended
+(sched-run *cpu* 10000000)
+(format t "given back: the threads' sum ~8,'0X, stop ~D~%" (mem-read 64 (+ spus-data #xE0)) *sched-stop*)
+;; the first SPU signalled before the start: it hands its value on within its first instructions
+(run-program-s *cpu* 1 10000000 3)
+(format t "a value handed on, the signal sent before the start: the sum ~8,'0X, stop ~D~%"
+        (mem-read 64 (+ spus-data #xE0)) *sched-stop*)
+;; six SPUs in a chain, the first to the last at once; and a second SPU that ends with its first instructions
+(let ((r (run-program-chain *cpu* 6 10000000))) (format t "a chain of six: the statuses ~12,'0X, stop ~D~%" r *sched-stop*))
+(let ((r (run-program-chain *cpu* 2 10000000))) (format t "to one that ended at once: ~4,'0X, stop ~D~%" r *sched-stop*))
+;; rings of two and three, each writing to the next in its first turn
+(format t "a ring of two ~4,'0X, of three ~6,'0X, stop ~D~%"
+        (run-program-chain *cpu* 2 10000000 1) (run-program-chain *cpu* 3 10000000 1) *sched-stop*)
+;; two PPU threads that start a group each at once
+(run-program-s *cpu* 1 10000000 2 1)
+(format t "two starts at once: the sums ~8,'0X ~8,'0X, stop ~D~%"
+        (mem-read 64 (+ spus-data #xE0)) (mem-read 64 (+ spus-data-2 #xE0)) *sched-stop*)
 ;; two SPU threads through each other's local store and signal registers (sputhrprg.lisp, P): thread 0 exits with
 ;; 0x22 + 700 + 700 = 0x59A, thread 1 with 0x11 + 500 + 500 = 0x3F9, their sum 0x993
 (let ((n (run-program-s *cpu* 1 10000000 1)))

@@ -47,7 +47,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
             lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_port lv2_sound lv2_blocks
-            lv2_ahead lv2_rename lv2_rename_refused lv2_show_gcm lv2_show_rsx)
+            lv2_ahead lv2_rename lv2_rename_refused lv2_spus lv2_show_gcm lv2_show_rsx)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
     if(lv2_flash_given)
@@ -102,6 +102,11 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                     -P ${xspe_tests}/lv2/core.cmake)
             set_tests_properties(lv2_${t} PROPERTIES TIMEOUT 200)
         endforeach()
+        # lv2_spus: chains and rings of SPUs that write into each other's local store as they start (spus.cmake)
+        add_test(NAME lv2_spus
+            COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_spus.rsp
+                "-DSPU=${XSPE_CORE};${XSPE_SPU}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_spus -P ${xspe_tests}/lv2/spus.cmake)
+        set_tests_properties(lv2_spus PROPERTIES TIMEOUT 400)
         # lv2_show_gcm, lv2_show_rsx: the window by each of its two ways, its pictures the frames of the kit (show.cmake)
         if(XSPE_GPU STREQUAL "vk")
             foreach(way gcm rsx)

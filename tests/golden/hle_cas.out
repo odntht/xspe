@@ -31,6 +31,26 @@ join cause 00000002
 join status 00000000
 exit status of thread 0 00000011
 exit status of thread 1 00000022
+the events of a value handed on 2, stop 6
+import 00000000
+start 00000000
+join 00000000
+a receive that failed 00000000
+RUN events 00000001
+the threads' sum 000006A4
+join cause 00000002
+join status 00000000
+exit status of thread 0 000001F4
+exit status of thread 1 000004B0
+spu: group 04000100 of 2 threads waits for that many SPUs of the pool
+no SPU free: start 00000000, stop 7, SPU threads running 0
+given back: the threads' sum 00000993, stop 6
+a value handed on, the signal sent before the start: the sum 000006A4, stop 6
+a chain of six: the statuses 2131393D3F01, stop 6
+spu: a transfer to EA F0101010 from pc 00068: that thread of the group is on no SPU, so it goes nowhere (said once)
+to one that ended at once: 0001, stop 6
+a ring of two 0102, of three 020104, stop 6
+two starts at once: the sums 000006A4 000006A4, stop 6
 the peers' events 2, stop 6
 import 00000000
 start 00000000

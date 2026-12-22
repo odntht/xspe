@@ -163,6 +163,20 @@
 (declaim (type (unsigned-byte 8) *spt-late-said*))
 (defparameter *spt-late-said* 0)     ; a put or a signal from an SPU to a thread that ended was said
 
+;; what each SPU thread's first turn is waited for ("The SPUs of a group start together", below)
+(declaim (type (simple-array (unsigned-byte 8) (96)) *spt-begun*)
+         (type (simple-array (unsigned-byte 64) (96)) *spt-from*)
+         (type (simple-array (unsigned-byte 8) (16)) *spug-awaited*)
+         (type (unsigned-byte 32) *spt-unbegun*))
+(defparameter *spt-begun* (make-array 96 :element-type '(unsigned-byte 8) :initial-element 0)
+  "1 once a thread's SPU has begun since its group's start")
+(defparameter *spt-from* (make-array 96 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the count of its SPU's instructions as a thread started: an SPU's count goes on from one thread to the next")
+(defparameter *spug-awaited* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+  "how many SPUs of a group wait for another of it to begin")
+(defparameter *spt-unbegun* 0
+  "how many started threads have not begun: while it is 0, an SPU's command asks nothing more (MFC-LATER-P)")
+
 (defun sputhr-reset ()
   (dotimes (g spug-max)
     (setf (aref *spug-state* g) spug-free (aref *spug-num* g) 0 (aref *spug-init* g) 0
@@ -177,7 +191,9 @@
   (dotimes (i 384) (setf (aref *spt-args* i) 0))
   (dotimes (i 6144) (setf (aref *spt-port* i) 0))
   (dotimes (i 768) (setf (aref *spt-spuq-num* i) 0 (aref *spt-spuq-eq* i) 0))
-  (setq *spt-late-said* 0))
+  (dotimes (i spt-max) (setf (aref *spt-begun* i) 1))
+  (dotimes (g spug-max) (setf (aref *spug-awaited* g) 0))
+  (setq *spt-late-said* 0 *spt-unbegun* 0))
 
 (defun spug-id (g)
   (declare (type (unsigned-byte 32) g))
@@ -309,6 +325,118 @@
           (setf (aref (isa.spu:spu-ls cpu) a) (aref (isa.spu:spu-ls peer) b))
           (setf (aref (isa.spu:spu-ls peer) b) (aref (isa.spu:spu-ls cpu) a)))))
   nil)
+
+;;;; The SPUs of a group start together, and run in step: when one of them reaches another's local store or signals, that
+;;;; one is at least as far as it is. A program may count on it. In PSL1GHT's sample spuchain each SPU clears a vector
+;;;; and waits for a signal, and the first one, signalled at once, puts the vector into the next one's local store and
+;;;; signals it. Here an SPU's first turn could come after all that, and its own store then cleared what it had been
+;;;; given. So no SPU is reached by another of its group before it has begun (*SPT-BEGUN*):
+;;;;
+;;;;   host threads    it has begun when its first turn is over: it came to a wait, a stop or its end, or it ran a whole
+;;;;                   turn, which is as far as one that is in its own first turn can be. An SPU's command that reaches
+;;;;                   one that has not waits for that (MFC-LATER-P), so nobody else pays. When the run stops for a
+;;;;                   moment, as it does each frame, or a thread waits for all others to stand still, both wait for
+;;;;                   this SPU's turn to end, and the other cannot begin meanwhile: the command stalls then, nothing
+;;;;                   of it done, and is made again in the SPU's next turn
+;;;;   deterministic   the SPUs run one after the other, so those that have not begun take their first SPT-STEP-INSNS
+;;;;                   instructions in turn, SPT-STEP at a time, before any runs its part of a tick (SPT-FIRST-STEPS). An
+;;;;                   SPU of that sample clears the vector with its 152nd instruction (137 are the start-up code of any
+;;;;                   SPU program in C) and waits with its 170th
+;;;;
+;;;; sys_spu_thread_group_start waits for nothing, as LV2's: a game may start a group for each job, several a frame. The
+;;;; PPU's own writes to an SPU that has not begun wait for nothing either: a signal or a mailbox word is kept until the
+;;;; SPU reads it, and nothing on the console orders sys_spu_thread_write_ls after the SPU's first instructions.
+
+(defconstant spt-step-insns 256)
+(defconstant spt-step 16)
+(defconstant spt-begun-usec 1000000)       ; the longest wait for an SPU to begin
+
+(defun spt-begin (t1)
+  "thread T1's SPU, which had not, has begun: the SPUs that wait for that go on"
+  (declare (type (unsigned-byte 32) t1))
+  (let ((g (floor t1 spug-thr-max)))
+    (setf (aref *spt-begun* t1) 1)
+    (setq *spt-unbegun* (- *spt-unbegun* 1))
+    (when (/= (aref *spug-awaited* g) 0)
+      (dotimes (i (aref *spug-num* g))
+        (let ((s (aref *spt-slot* (+ (* g spug-thr-max) i))))
+          (when (< s spu-max) (sched-unit-wake s))))))
+  nil)
+
+(defun spt-turn-done (slot t1)
+  "the SPU in SLOT of thread T1 ended a turn, and maybe the thread"
+  (declare (type (unsigned-byte 32) slot t1))
+  (when (= (aref *spt-begun* t1) 0)
+    (let ((cpu (spu-cpu slot)))
+      (when (or (sched-host-mode-p) (/= (aref *spt-state* t1) spt-running) (/= (aref *spu-state* slot) spu-running)
+                (logtest (isa.spu:spu-status cpu) isa.spu:+spu-waiting+)
+                (>= (wrap 64 (- (isa.spu:spu-insn-count cpu) (aref *spt-from* t1))) spt-step-insns))
+        (spt-begin t1))))
+  nil)
+
+(defun spt-first-steps ()
+  "the deterministic scheduler: the SPUs of started groups that have not begun do, in step -> the most any ran"
+  (let ((most 0) (left 1))
+    (declare (type (unsigned-byte 64) most) (type (unsigned-byte 8) left))
+    (loop
+      (setq left 0)
+      (dotimes (s spu-max)
+        (when (and (= (aref *spu-state* s) spu-running) (= (aref *spu-owner* s) spu-owner-thread)
+                   (= (aref *spt-begun* (aref *spu-tag* s)) 0))
+          (setq left 1)
+          (spu-run-slot s spt-step)))
+      (when (= left 0) (return most))
+      (setq most (+ most spt-step)))))
+
+(defun spt-await-begun (t1 from)
+  "the SPU in slot FROM, whose host thread runs this with no lock, is about to reach thread T1 of its group: it sleeps
+   until that one has begun -> T when it may, NIL when it is to end its turn and try again (MFC-LATER-P). It may too
+   when that thread ended or was stopped, and after SPT-BEGUN-USEC, which it says"
+  (declare (type (unsigned-byte 32) t1 from))
+  (let ((g (floor t1 spug-thr-max)) (end 0) (may t))
+    (declare (type (unsigned-byte 64) end))
+    (sched-lock-enter +sched-lc-unit-wake+)
+    ;; it came to a wait itself, so it has begun: two that reach each other in their first turns both go on
+    (when (= (aref *spt-begun* (aref *spu-tag* from)) 0) (spt-begin (aref *spu-tag* from)))
+    (setq end (+ (clock-now) spt-begun-usec))
+    (setf (aref *spug-awaited* g) (+ (aref *spug-awaited* g) 1))
+    (loop
+      (when (or (/= (aref *spt-begun* t1) 0) (/= (aref *spt-state* t1) spt-running)) (return))
+      (when (or (/= *sched-stop* sched-stop-running) (= *sched-world-stop* 1)) (setq may nil) (return))
+      (when (> (clock-now) end)
+        (lib:say 1 "spu: thread " (hex (spt-id t1) 8) " has not begun after " (udec spt-begun-usec)
+                 " us, and another of its group reaches it now")
+        (return))
+      (sched-lock-wait (unit-who from) 1000 +sched-lc-unit-wake+))
+    (setf (aref *spug-awaited* g) (- (aref *spug-awaited* g) 1))
+    (sched-lock-leave)
+    may))
+
+(defun spt-later-p (slot ea)
+  "is a transfer of SLOT's SPU at EA one to another SPU of its group that has not begun, to be tried again?"
+  (declare (type (unsigned-byte 32) slot ea))
+  (if (< ea isa.spu::+mfc-spu-space+)
+      nil
+      (let ((t1 (spt-peer slot (floor (- ea isa.spu::+mfc-spu-space+) spt-space-stride))))
+        (declare (type (unsigned-byte 32) t1))
+        (and (/= t1 spt-max) (= (aref *spt-begun* t1) 0) (= (aref *spt-state* t1) spt-running)
+             (not (spt-await-begun t1 slot))))))
+
+(defun isa.spu::mfc-later-p (cpu cmd)
+  "on host threads, a command that reaches an SPU of the group that has not begun: itself, or an element of its list"
+  (declare (type isa.spu:spu cpu) (type (unsigned-byte 32) cmd))
+  (when (and (/= *spt-unbegun* 0) (sched-host-mode-p) (= (host-sched-held) 0))
+    (let ((slot (spu-slot-of cpu)))
+      (declare (type (unsigned-byte 32) slot))
+      (when (and (< slot spu-max) (= (aref *spu-owner* slot) spu-owner-thread))
+        (if (and (logtest cmd 4) (< (logand cmd #xFF) #x80))
+            ;; a list command (putl, putrl, getl): 8 bytes an element, its EA's low word the second (mfc-list)
+            (let ((at (isa.spu:spu-mfc-eal cpu)))
+              (declare (type (unsigned-byte 32) at))
+              (dotimes (i (ash (isa.spu:spu-mfc-size cpu) -3) nil)
+                (when (spt-later-p slot (isa.spu::mfc-arr-u32 (isa.spu:spu-ls cpu) (logand (+ at (* 8 i) 4) #x3FFFC)))
+                  (return t))))
+            (spt-later-p slot (isa.spu:spu-mfc-eal cpu)))))))
 
 (defun isa.spu::mfc-spu-space (cpu get lsa ea size)
   (declare (type isa.spu:spu cpu) (type (unsigned-byte 32) lsa ea size))
@@ -535,7 +663,9 @@
             (spt-deploy t1 slot)
             (dotimes (r 4)
               (spu-set-reg slot (+ r 3) (ash (aref *spt-args* (+ (* t1 4) r)) 64)))
-            (setf (aref *spt-state* t1) spt-running (aref *spt-slot* t1) slot)
+            (setf (aref *spt-state* t1) spt-running (aref *spt-slot* t1) slot (aref *spt-begun* t1) 0
+                  (aref *spt-from* t1) (isa.spu:spu-insn-count (spu-cpu slot)))
+            (setq *spt-unbegun* (+ *spt-unbegun* 1))
             (spt-sent-put t1)
             (lib:say 2 "spu: thread " (hex (spt-id t1) 8) " of group " (hex (spug-id g) 8) " starts on SPU "
                      (udec slot) " at " (hex (aref *spt-entry* t1) 5))
@@ -606,6 +736,7 @@
 (defun spt-release (t1)
   "thread T1 has ended and its SPU runs no turn: the SPU given back, the group's count down"
   (declare (type (unsigned-byte 32) t1))
+  (when (= (aref *spt-begun* t1) 0) (spt-begin t1))    ; stopped before its first turn
   (let ((g (floor t1 spug-thr-max)) (slot (aref *spt-slot* t1)))
     (when (< slot spu-max) (spu-release slot))
     (setf (aref *spt-state* t1) spt-ended (aref *spt-slot* t1) spu-max (aref *spt-wait-eq* t1) 0
