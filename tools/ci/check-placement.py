@@ -53,10 +53,12 @@ THIN_ONLY_CEILINGS = {
 }
 
 # New files of src/isel/ that may add lines, each with one sentence that says what they are derived from (never tables
-# typed in). A file goes on this list only when the maintainer has said yes to it. Its lines, added or removed, count for
-# no other file of src/isel/; it needs no file yet.
+# typed in). A file goes on this list only when the maintainer has said yes to it; the day of that yes stands in the
+# entry. Its lines, added or removed, count for no other file of src/isel/; it needs no file yet. Code moved into a listed
+# file pays for as many new lines in the file it left: no count of lines tells that from a derived file, so the reader of
+# such a PR has to look for it.
 DERIVED_FILES = {
-    'src/isel/rsxfp.lisp': 'Its tiles are read from the DEFINSNs of src/isa/rsx.',
+    'src/isel/rsxfp.lisp': 'Its tiles are read from the DEFINSNs of src/isa/rsx (agreed 2026-12-22).',
 }
 
 # Declarative ABI / GPU profile / slot / domain catalogs in src/core/ that legitimately name
