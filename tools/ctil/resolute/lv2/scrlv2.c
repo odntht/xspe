@@ -58,18 +58,22 @@ uint64_t CTIL_N(host_scr_pix)(uint32_t n)
 uint32_t CTIL_N(host_scr_bgrx)(void) { return CTIL_WIN_PIC_BGRX; }
 
 /* no display buffer of guest memory is shown in place: the caller shows it as a picture */
+#ifndef CTIL_HOST_BODY_HOST_SCR_GUEST
 int32_t CTIL_N(host_scr_guest)(uint32_t ea, uint32_t width, uint32_t height, uint32_t pitch, uint32_t fourcc,
 			       uint32_t buf)
 {
 	(void)ea, (void)width, (void)height, (void)pitch, (void)fourcc, (void)buf;
 	return 0;
 }
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_SCR_GUEST_HELD
 int32_t CTIL_N(host_scr_guest_held)(uint32_t buf)
 {
 	(void)buf;
 	return 0;
 }
+#endif
 
 uint32_t CTIL_N(host_scr_has_window)(void) { return (uint32_t)window; }
 
