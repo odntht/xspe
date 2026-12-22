@@ -192,6 +192,26 @@ foreach(m a610 a830)
         DEPENDS ctil ${adreno_grvvsdev_in_${m}}
         COMMENT "the vertex stage's device run's C for the ${m} model")
     add_custom_target(adreno_grvvsdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_grvvsdev_${m}.c)
+    # the slow function unit's instructions, each drawn alone, against core's functions (sfudev.lisp)
+    set(adreno_sfudev_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}}
+        ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/sfudev.lisp)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_sfudev_${m}.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_sfudev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
+            ${adreno_sfudev_in_${m}}
+        DEPENDS ctil ${adreno_sfudev_in_${m}}
+        COMMENT "the slow function unit's device run's C for the ${m} model")
+    add_custom_target(adreno_sfudev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_sfudev_${m}.c)
+    # the presenter's texture formats and colour targets, each drawn alone and read back (texdev.lisp)
+    set(adreno_texdev_in_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${adreno_grvplans_${m}}
+        ${PROJECT_SOURCE_DIR}/src/present/a8pkg.lisp ${adreno_t}/csprog.lisp ${adreno_t}/drawprog.lisp ${adreno_t}/texdev.lisp)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_texdev_${m}.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_texdev_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
+            ${adreno_texdev_in_${m}}
+        DEPENDS ctil ${adreno_texdev_in_${m}}
+        COMMENT "the texture formats' device run's C for the ${m} model")
+    add_custom_target(adreno_texdev_${m} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/adreno_texdev_${m}.c)
     # the whole present in an app's window (bringup/presentapk.sh builds its APK)
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adreno_presentwin_${m}.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/adreno_presentwin_${m}.c --prefix ${XSPE_PREFIX} -R unix,adreno
