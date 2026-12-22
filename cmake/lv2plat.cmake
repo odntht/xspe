@@ -18,10 +18,6 @@ find_program(XSPE_LLD NAMES ld.lld ld.lld-23 HINTS "${xspe_lv2_ccdir}")
 if(NOT XSPE_LLD)
     message(FATAL_ERROR "XSPE_PLATFORM=lv2 needs ld.lld (XSPE_LLD)")
 endif()
-if(NOT XSPE_MACHINE_INTERP)
-    message(FATAL_ERROR "XSPE_PLATFORM=lv2 has no code cache for the recompiler yet (docs/ps3-host.md, \"Phase 2\"): "
-        "-DXSPE_MACHINE_INTERP=ON")
-endif()
 if(NOT XSPE_MACHINE_MEM_PARTS)
     message(FATAL_ERROR "XSPE_PLATFORM=lv2: src/sys/${XSPE_MACHINE_PATH}/machine.cmake does not say which parts of "
         "guest memory the machine uses (XSPE_MACHINE_MEM_PARTS)")
@@ -96,6 +92,10 @@ function(lv2_kit_target kit_c)
         VERBATIM)
     set_property(GLOBAL PROPERTY XSPE_LV2_HOST_SRCS ${nums} ${srcs} ${imp})
     lv2_program_target(${XSPE_PREFIX} ${XSPE_PREFIX} ${XSPE_KIT_NAME} ${kit_c} ${XSPE_LV2_LISP_HOST})
+    # the recompiler's code region is the kit's alone: 16 MiB of addresses that no other program of the build needs
+    if(NOT XSPE_MACHINE_INTERP)
+        target_sources(${XSPE_PREFIX} PRIVATE ${rt}/lv2/codelv2.c)
+    endif()
 endfunction()
 
 function(lv2_program_target t prefix name kit_c lisp_host)

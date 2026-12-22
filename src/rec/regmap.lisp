@@ -537,9 +537,9 @@
 
 (defmacro rec-slot-bits ()
   "the block table has 2^this slots (a constant): a fact of the host's
-   memory (the map's :slot-bits; 20 when it gives none). Each slot takes 21
-   bytes (block.lisp)"
-  (regmap-value :slot-bits 20))
+   memory (the map's :slot-bits; 20 when it gives none; 16 with REC-SMALL).
+   Each slot takes 21 bytes (block.lisp)"
+  (if (build-has :rec-small) 16 (regmap-value :slot-bits 20)))
 
 (defmacro rec-pc-bits ()
   "the width of the guest's pc and npc in its state (a constant)"

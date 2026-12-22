@@ -44,8 +44,9 @@
 (in-package :rec)
 
 ;; address space: a page costs memory only once code is written to it, and a
-;; game's blocks (PPU + SPU jobs) pass 256 MiB
-(defconstant +code-size+ (* 512 1024 1024))
+;; game's blocks (PPU + SPU jobs) pass 256 MiB. A host that gives its memory
+;; whole (REC-SMALL: a PS3's LV2) has 16 MiB, and tables for 32768 blocks
+(defconstant +code-size+ (if (build-has :rec-small) (* 16 1024 1024) (* 512 1024 1024)))
 (defconstant +code-full+ #xFFFFFFFF)
 (defconstant +code-block-max+ 65536)
 
@@ -182,8 +183,9 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun rec-code-links ()
-    "number of link cells in the table: 2^20 on IA-32, 2^22 on 64-bit hosts (2-way cells and local instances)"
-    (if (rec-i386-p) (ash 1 20) (ash 1 22))))
+    "number of link cells in the table: 2^20 on IA-32, 2^22 on 64-bit hosts (2-way cells and local instances), 2^16
+     with REC-SMALL"
+    (cond ((build-has :rec-small) (ash 1 16)) ((rec-i386-p) (ash 1 20)) (t (ash 1 22)))))
 
 (defconstant +code-links+ (rec-code-links))
 

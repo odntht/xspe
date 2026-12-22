@@ -157,9 +157,21 @@ xspe_switch(interp VAR XSPE_MACHINE_INTERP DEFAULT ${xspe_interp_default}
 if(DEFINED CACHE{XSPE_PPC_ELFV2})
     message(FATAL_ERROR "XSPE_PPC_ELFV2 is not given: the compiler's -mabi= says it (now: ${xspe_ppc_elfv2})")
 endif()
+if(XSPE_PLATFORM STREQUAL "lv2")
+    # the kit's own files alone are compiled for the PS3 (cmake/lv2plat.cmake, -mabi=elfv2): cpuhost.cmake asked the
+    # compiler without these flags
+    set(xspe_ppc_elfv2 ON)
+endif()
 set(XSPE_PPC_ELFV2 ${xspe_ppc_elfv2})
 xspe_switch(ppc-elfv2 VAR XSPE_PPC_ELFV2
     DOC "the PowerPC64 host's code follows version 2 of the ELF ABI: no function descriptors (src/core/abi.lisp, ppc64-elfv2)")
+if(XSPE_PLATFORM STREQUAL "lv2")
+    set(xspe_rec_small_default ON)
+else()
+    set(xspe_rec_small_default OFF)
+endif()
+xspe_switch(rec-small VAR XSPE_REC_SMALL DEFAULT ${xspe_rec_small_default}
+    DOC "the recompiler's tables and code region for a host that gives its memory whole (LV2): 21 MiB together (src/rec/hosts.lisp)")
 if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
     if(XSPE_MACHINE_REC)
         string(REPLACE ";" " " xspe_rec_names "${XSPE_MACHINE_REC}")

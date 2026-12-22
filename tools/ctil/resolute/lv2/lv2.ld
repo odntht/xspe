@@ -40,6 +40,12 @@ SECTIONS
 	.sys_proc_prx_param : { KEEP(*(.sys_proc_prx_param)) } :text :prx
 	/* the room at the end of each loaded segment: 0x1000 bytes in the file is what the least of those programs has */
 	.text.room : { BYTE(0) . += 0xFFF; } :text
+	/* a recompiler's code (codelv2.c, which says how many bytes): nothing of it is in the file */
+	.codecache (NOLOAD) : ALIGN(DEFINED(lv2_code_bytes) ? 0x10000 : 1) {
+		lv2_codecache = .;
+		. += DEFINED(lv2_code_bytes) ? lv2_code_bytes : 0;
+		lv2_codecache_end = .;
+	} :text
 
 	. = ALIGN(0x10000);
 	.data.sceFStub : { KEEP(*(.data.sceFStub .data.sceFStub.*)) } :data

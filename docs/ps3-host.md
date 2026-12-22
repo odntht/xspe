@@ -159,9 +159,12 @@ or exchanges little-endian guest words must guard with `#if __BYTE_ORDER__ == __
 
 ### Code cache and executable pages
 
-Phase 1 runs interpreted (`XSPE_MACHINE_INTERP=ON`) and requires no writable-executable pages. Phase 2's runtime JIT needs
-executable code cache allocation plus explicit `dcbst`/`sync`/`icbi`/`isync` cache maintenance (via LV2 RWX memory
-helper on HEN/CFW), while `cbcaot_ppc64` ahead-of-time compilation requires no runtime RWX pages at all.
+LV2 gives a program no memory that may run. The recompiler writes its code into the kit's own code segment, whose last
+16 MiB are free for it (`tools/ctil/resolute/lv2/codelv2.c`, `.codecache` in `lv2.ld`): PS3HEN maps every program's code
+segment writable too, and a console runs what is written there and what is written over it (system software 4.92). Each
+write is followed by `dcbst`, `sync`, `icbi`, `sync` and `isync`. The block tables are smaller than on a PC (the switch
+`rec-small`, on for LV2), since LV2 gives memory whole: 21 MiB with the region. A build recompiles when it says
+`-DXSPE_MACHINE_INTERP=OFF`; the default interprets. `cbcaot_ppc64` ahead-of-time compilation needs none of this.
 
 ## Build configuration
 
