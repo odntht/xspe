@@ -3,17 +3,18 @@
 ;;;;
 ;;;; The reference the raw back end (src/isel/grvadreno.lisp) is checked against without a device, as
 ;;;; src/isa/i915/euexec.lisp is gen 9's. Evaluated only (tests load it after the model's files): each word is
-;;;; decoded by ir3-decode, its fields read by name from the leaf (gen/ir3.lisp), and an ALU instruction's value
-;;;; is its DEFIR3SEM's (alu.lisp) at 32 bits, made once a form into a function.
+;;;; decoded by ir3-decode; an ALU instruction or a mov is its DEFINSN (alu.lisp) run on the fiber, another one's
+;;;; fields are read by name from the leaf (gen/ir3.lisp).
 ;;;;
 ;;;; The fibers of a work group run in lockstep: each step takes the lowest program counter among the fibers that
 ;;;; run, and every fiber there executes that instruction (lane order, for memory and atomics): a branch sends
 ;;;; each its own way, and they meet again where their counters do (Mesa's (jp) points), as the hardware's
 ;;;; branch stack has them. A fiber at bar waits until every fiber that has not ended is at one. Timing is not
-;;;; modelled: nops, (rpt), (sy), (ss) and (jp) do nothing here, so a program this passes may still need the
+;;;; modelled: nops, (sy), (ss) and (jp) do nothing here, so a program this passes may still need the
 ;;;; device for its latencies (tests/isa/adreno/grvkdev.lisp).
 ;;;;
-;;;; A fiber's registers: 256 components (r0.x .. r63.w; r48..r55 are shared; a0.x is 244, a1.x is 245, p0.x is 248).
+;;;; A fiber's registers: 256 components (r0.x .. r63.w; r48..r55 are shared, the group's one file, which an ALU
+;;;; instruction or a mov writes for the first fiber alone; a0.x is 244, a1.x is 245, p0.x is 248).
 ;;;; At the start r0.x is its id in the group, r48.x the group's id; everything else 0. The constants c[] are given;
 ;;;; UAV U of bindless base 0 is the words of MEM from BASES[U], element I its word I. atomic.b.*'s first source is a
 ;;;; tuple (Mesa's emit_intrinsic_atomic_ssbo, and the F8: .x gets old, .y is data or cmp, .z is data for cmpxchg).
@@ -35,47 +36,15 @@
 
 (in-package :isa.adreno)
 
-(defvar *ix-fns* (make-hash-table :test 'equal) "\"name/cond\" -> the function of the ALU value")
-(defvar *ix-cov-fns* (make-hash-table :test 'equal) "\"st/dt/round\" -> the function of a cat1 cov")
+(defvar *ix-fns*
+  (let ((h (make-hash-table :test 'equal)))
+    (dolist (i (isa-insn-list 'adreno) h) (setf (gethash (insn-doc i) h) (insn-fn i))))
+  "an instruction's name -> its DEFINSN's function (fiber word): the ALU's and mov's")
 
 (defun ix-field (leaf name word)
   "field NAME of WORD (LEAF's), or nil when the leaf has none"
   (let ((f (find name (ir3-leaf-fields leaf) :key #'first :test #'string=)))
     (and f (ldb (byte (1+ (- (third f) (second f))) (second f)) word))))
-
-(defun ix-mod-for (allowed code)
-  "decode a 2-bit #absneg / 1-bit neg modifier CODE against ALLOWED modifiers from alu.lisp"
-  (cond ((or (= code 0) (null allowed)) nil)
-        ((= code 1)
-         (cond ((member :fneg allowed) '(:fneg))
-               ((member :sneg allowed) '(:sneg))
-               ((member :bnot allowed) '(:bnot))
-               (t nil)))
-        ((= code 2)
-         (cond ((member :fabs allowed) '(:fabs))
-               ((member :sabs allowed) '(:sabs))
-               (t nil)))
-        (t
-         (cond ((and (member :fabs allowed) (member :fneg allowed)) '(:fabs :fneg))
-               ((and (member :sabs allowed) (member :sneg allowed)) '(:sabs :sneg))
-               ((member :bnot allowed) '(:bnot))
-               (t nil)))))
-
-(defun ix-alu-fn (name cond &optional (w 32) (sat 0) (m0 0) (m1 0) (m2 0))
-  (let ((key (format nil "~A/~D/~D/~D/~D/~D/~D" name cond w sat m0 m1 m2)))
-    (or (gethash key *ix-fns*)
-        (let ((sem (find-ir3-sem name w)))
-          (unless sem (error "ir3exec: ~A has no semantics at ~D bits" name w))
-          (let* ((al (ir3s-mods sem))
-                 (mods (list (ix-mod-for (nth 0 al) m0)
-                             (ix-mod-for (nth 1 al) m1)
-                             (ix-mod-for (nth 2 al) m2))))
-            (setf (gethash key *ix-fns*)
-                  (eval `(lambda (s0 s1 s2) (declare (ignorable s0 s1 s2))
-                           ,(ir3-sem-form sem :srcs '(s0 s1 s2) :mods mods :sat sat :cond cond)))))))))
-
-(defun ix-type-name (code)
-  (case code (0 "f16") (1 "f32") (2 "u16") (3 "u32") (4 "s16") (5 "s32") (t nil)))
 
 (defun ix-type-half-p (code) (member code '(0 2 4 6 7)))
 
@@ -89,42 +58,23 @@
         ((ix-type-half-p code) 1)
         (t 2)))
 
-(defun ix-cov-fn (st dt round)
-  (let ((key (format nil "~D/~D/~D" st dt round)))
-    (or (gethash key *ix-cov-fns*)
-        (let* ((sn (ix-type-name st)) (dn (ix-type-name dt))
-               (cov (and sn dn (find-ir3-cov sn dn))))
-          (when cov
-            (setf (gethash key *ix-cov-fns*)
-                  (eval `(lambda (s0) ,(ir3-cov-form cov :src 's0 :round round)))))))))
+(defun ix-convert (st dt round v)
+  (ir3-convert st dt round v))
 
-(defun ix-read-reg-typed (r reg type)
-  (let ((idx (logand reg #xFF)))
-    (cond ((not (ix-type-half-p type)) (aref r idx))
-          ((>= idx 244) (logand (aref r idx) #xFFFF))
-          (t (ldb (byte 16 (* 16 (logand idx 1))) (aref r (ash idx -1)))))))
+(defmacro ix-r (fiber n)
+  "FIBER's full register component N, a place: r48.x to r55.w are the shared file's"
+  `(aref (if (= (ash ,n -5) 6) (fiber-shared ,fiber) (fiber-gpr ,fiber)) (if (= (ash ,n -5) 6) (logand ,n 31) ,n)))
 
-(defun ix-write-reg-typed (r reg type val)
-  (let ((idx (logand reg #xFF)))
-    (cond ((not (ix-type-half-p type)) (setf (aref r idx) (wrap 32 val)))
-          ((>= idx 244) (setf (aref r idx) (logand val #xFFFF)))
-          (t (let ((full (ash idx -1)))
-               (setf (aref r full) (dpb (logand val #xFFFF) (byte 16 (* 16 (logand idx 1))) (aref r full))))))))
+(defun ix-read-reg-typed (cpu reg type)
+  (with-isa (adreno) (if (ix-type-half-p type) (ir3-reg 16 (logand reg 255)) (ir3-reg 32 (logand reg 255)))))
 
-(defun ix-shared-reg-p (reg type)
-  "true when register REG (at TYPE) is in the shared register file r48..r55 (full 192..223, half 384..447)"
-  (let ((full (if (ix-type-half-p type) (ash reg -1) reg)))
-    (and (>= full 192) (< full 224))))
+(defun ix-write-reg-typed (cpu reg type val)
+  (with-isa (adreno)
+    (if (ix-type-half-p type) (ir3-set-reg 16 (logand reg 255) (wrap 16 val)) (ir3-set-reg 32 (logand reg 255) (wrap 32 val)))))
 
-(defun ix-multisrc (v regs consts)
-  "a cat2 #multisrc's value: an 11-bit immediate, a constant, or a register"
-  (cond ((= (logand v #x3800) #x2000) (wrap 32 (sext 11 (logand v #x7FF))))
-        ((= (logand v #x1800) #x1000) (aref consts (logand v #x7FF)))
-        (t (aref regs (logand v #xFF)))))
-
-(defun ix-cat3src (v regs consts)
-  "a cat3 #cat3-src's value: a register, or a constant"
-  (if (= (logand v #x1000) #x1000) (aref consts (logand v #x7FF)) (aref regs (logand v #xFF))))
+(defun ix-multisrc (cpu v)
+  "a #multisrc's value at 32 bits (bary.f's and flat.b's component)"
+  (with-isa (adreno) (ir3-multisrc 32 nil v 0)))
 
 (defvar *ix-killed* 0 "the lanes a fragment program killed (a bit a lane)")
 (defvar *ix-sampler* nil "a fragment program's texture unit: (name tex samp sources second p lane) -> 4 words")
@@ -230,25 +180,19 @@
     (:true (logbitp l pred-mask))
     (:false (not (logbitp l pred-mask)))))
 
-(defun ix-do-cov (st dt round v pc)
-  (cond ((= st dt) v)
-        (t (let ((fn (ix-cov-fn st dt round)))
-             (if fn
-                 (funcall fn v)
-                 (progn (format t "ir3exec: word ~D: a cov from type ~D to ~D is not taken here~%" pc st dt)
-                        nil))))))
-
 (defun ir3-exec (code n groups local consts mem bases &optional inputs)
   (setq *ix-killed* 0 *ix-aliases* nil)
-  (let ((regs (make-array local)) (pcs (make-array local)) (state (make-array local))
+  (let ((regs (make-array local)) (gprs (make-array local)) (pcs (make-array local)) (state (make-array local))
         (privs (make-array local)) (steps 0))
-    (setq *ix-regs* regs)
+    (setq *ix-regs* gprs)
     (dotimes (g groups 1)
       (let ((lmem (or *ix-local-mem* (make-array 1024 :initial-element 0)))
+            (shared (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
             (pred-mode :none) (pred-mask 0) (preamble-done nil))
+        (setf (aref shared 0) g)
         (dotimes (l local)
-          (let ((r (make-array 256 :initial-element 0)))
-            (setf (aref r 0) l (aref r #xc0) g (aref regs l) r (aref pcs l) 0 (aref state l) 0
+          (let ((r (make-ir3 :shared shared :konst consts)))
+            (setf (ix-r r 0) l (aref regs l) r (aref gprs l) (fiber-gpr r) (aref pcs l) 0 (aref state l) 0
                   (aref privs l) (make-array 256 :initial-element 0))))
         ;; state: 0 runs, 1 at bar, 2 ended
         (loop
@@ -258,7 +202,7 @@
               ;; none runs: all ended, or the rest at bar (released together)
               (if (some (lambda (s) (= s 1)) state)
                   (dotimes (l local) (when (= (aref state l) 1) (setf (aref state l) 0) (incf (aref pcs l))))
-                  (return)))
+                  (return (dotimes (l local) (dotimes (k 32) (setf (aref (aref gprs l) (+ 192 k)) (aref shared k)))))))
             (when pc
               (when (or (>= pc n) (> (incf steps) 50000000))
                 (format t "ir3exec: group ~D: ~A~%" g (if (>= pc n) (format nil "counter ~D past the program's ~D" pc n)
@@ -279,7 +223,7 @@
                 (when (ir3-no-source name)
                   (format t "ir3exec: word ~D: ~A is refused: ~A~%" pc name (ir3-no-source name))
                   (return-from ir3-exec 0))
-                (let ((fields nil) (fn nil))
+                (let ((fields nil) (fn (gethash name *ix-fns*)))
                   (flet ((f (fname) (let ((c (assoc fname fields :test #'string=)))
                                       (if c (cdr c)
                                           (let ((v (ix-field leaf fname word))) (push (cons fname v) fields) v)))))
@@ -308,12 +252,12 @@
                                     (let ((c (f "COMP1")) (inv (f "INV1")))
                                       (if (string= name "bany")
                                           (some (lambda (l)
-                                                  (let ((p (/= (aref (aref regs l) (+ #xf8 c)) 0)))
+                                                  (let ((p (/= (ix-r (aref regs l) (+ #xf8 c)) 0)))
                                                     (if (= inv 1) (not p) p)))
                                                 active)
                                           (and active
                                                (every (lambda (l)
-                                                        (let ((p (/= (aref (aref regs l) (+ #xf8 c)) 0)))
+                                                        (let ((p (/= (ix-r (aref regs l) (+ #xf8 c)) 0)))
                                                           (if (= inv 1) (not p) p)))
                                                       active)))))
                                    ((string= name "getlast")
@@ -322,16 +266,13 @@
                                       (let* ((c0 (* 8 (floor first-active 8)))
                                              (c-lanes (remove-if-not (lambda (l) (and (>= l c0) (< l (+ c0 8)))) active)))
                                         (cons c0 (car (last c-lanes))))))))
-                           ;; snapshot shared-reg write value from first active lane for cat1 movs to r48..r55
-                           (sh-src-val
-                             (and first-active (string= name "mov-gpr")
-                                  (ix-shared-reg-p (f "DST") (f "DST_TYPE"))
-                                  (ix-read-reg-typed (aref regs first-active) (f "SRC") (f "SRC_TYPE")))))
+                           ;; an ALU instruction or a mov that writes the shared file runs for the first lane alone
+                           (once (and fn (= (ash (f "DST") -5) 6) (not (eql (f "DST_REL") 1)))))
                       ;; wave-level predication mode updates
                       (cond ((member name '("predt" "predf") :test #'string=)
                              (let ((m 0))
                                (dotimes (l local)
-                                 (when (/= (aref (aref regs l) #xf8) 0) (setq m (logior m (ash 1 l)))))
+                                 (when (/= (ix-r (aref regs l) #xf8) 0) (setq m (logior m (ash 1 l)))))
                                (setq pred-mask m pred-mode (if (string= name "predt") :true :false)))
                              (dolist (l at-pc) (setf (aref pcs l) (+ pc 1))))
                             ((string= name "prede")
@@ -342,6 +283,8 @@
                                (let ((r (aref regs l)) (next (+ pc 1)))
                                  (when (ix-pred-active-p l pred-mode pred-mask)
                                    (cond
+                                     ;; ---- the ALU's, cat2 to cat4, and mov ----
+                                     (fn (when (or (not once) (= l first-active)) (funcall fn r word)))
                                      ;; ---- cat0 & cat7 ----
                                      ((member name '("nop" "fence" "sleep" "icinv" "dccln" "dcinv" "dcflu"
                                                      "ccinv" "lock" "unlock" "chmask" "chsh")
@@ -350,11 +293,11 @@
                                      ((string= name "bar") (setf (aref state l) 1 next pc))
                                      ((string= name "jump") (setq next (+ pc (sext 32 (f "IMMED")))))
                                      ((string= name "br")
-                                      (let ((p (/= (aref r (+ #xf8 (f "COMP1"))) 0)))
+                                      (let ((p (/= (ix-r r (+ #xf8 (f "COMP1"))) 0)))
                                         (when (if (= (f "INV1") 1) (not p) p) (setq next (+ pc (sext 32 (f "IMMED")))))))
                                      ((member name '("braa" "brao") :test #'string=)
-                                      (let* ((p1 (/= (aref r (+ #xf8 (f "COMP1"))) 0))
-                                             (p2 (/= (aref r (+ #xf8 (f "COMP2"))) 0))
+                                      (let* ((p1 (/= (ix-r r (+ #xf8 (f "COMP1"))) 0))
+                                             (p2 (/= (ix-r r (+ #xf8 (f "COMP2"))) 0))
                                              (c1 (if (= (f "INV1") 1) (not p1) p1))
                                              (c2 (if (= (f "INV2") 1) (not p2) p2)))
                                         (when (if (string= name "braa") (and c1 c2) (or c1 c2))
@@ -376,7 +319,7 @@
                                      ((string= name "shpe")
                                       (setq preamble-done t))
                                      ((string= name "kill")
-                                      (let ((p (/= (aref r (+ #xf8 (f "COMP1"))) 0)))
+                                      (let ((p (/= (ix-r r (+ #xf8 (f "COMP1"))) 0)))
                                         (when (if (= (f "INV1") 1) (not p) p)
                                           (setq *ix-killed* (logior *ix-killed* (ash 1 l))))))
                                      ((string= name "alias")
@@ -389,8 +332,8 @@
                                       (unless inputs
                                         (format t "ir3exec: word ~D: ~A in a program given no inputs~%" pc name)
                                         (return-from ir3-exec 0))
-                                      (setf (aref r (f "DST"))
-                                            (aref inputs (+ (* 8 (ix-multisrc (f "SRC1") r consts)) l))))
+                                      (setf (ix-r r (f "DST"))
+                                            (aref inputs (+ (* 8 (ix-multisrc r (f "SRC1"))) l))))
                                      ;; ---- cat3 wmm / wmm.accu ----
                                      ((member name '("wmm" "wmm.accu") :test #'string=)
                                       (let* ((accu (string= name "wmm.accu"))
@@ -432,7 +375,7 @@
                                                   (ix-write-reg-typed r idx dtype out))))))))
                                      ;; ---- cat5 derivatives, shuffles, textures ----
                                      ((member name '("dsx" "dsy" "dsxpp.1" "dsypp.1") :test #'string=)
-                                      (setf (aref r (f "DST")) (ix-derivative name vals l)))
+                                      (setf (ix-r r (f "DST")) (ix-derivative name vals l)))
                                      ((string= name "brcst.active")
                                       (let* ((cs (ash 2 (f "W"))) (half (ash cs -1))
                                              (c0 (* cs (floor l cs))) (pos (- l c0))
@@ -450,7 +393,7 @@
                                              (src-lane (cond ((string= name "quad_shuffle.horiz") (logxor l 1))
                                                              ((string= name "quad_shuffle.vert") (logxor l 2))
                                                              ((string= name "quad_shuffle.diag") (logxor l 3))
-                                                             (t (+ q (logand (aref r (f "SRC2")) 3))))))
+                                                             (t (+ q (logand (ix-r r (f "SRC2")) 3))))))
                                         (when (< src-lane local)
                                           (ix-write-reg-typed r (f "DST") tp (aref vals src-lane)))))
                                      ((member name '("sam" "samb" "saml" "samgq" "samgp0" "samgp1" "samgp2" "samgp3"
@@ -475,16 +418,15 @@
                                              (samp (or (f "SAMP") (f "MATCH_MODE") 0))
                                              (second (if (member name '("samb" "saml" "isaml" "img_bindless" "img_bindless.pcmn")
                                                                  :test #'string=)
-                                                         (aref r (f "SRC2")) 0))
+                                                         (ix-r r (f "SRC2")) 0))
                                              (res (funcall *ix-sampler* name tex samp
-                                                           (loop for k below m collect (aref r (+ src k)))
+                                                           (loop for k below m collect (ix-r r (+ src k)))
                                                            second p l)))
                                         (dotimes (k 4)
                                           (when (logbitp k (f "WRMASK"))
                                             (ix-write-reg-typed r (+ (f "DST") k) (or (f "TYPE") 1) (nth k res))))))
                                      ;; ---- cat1 moves, conversions, broadcasts, swz/gat/sct, movmsk ----
-                                     ((member name '("mov-immed" "mov-const" "mov-gpr" "mov-relgpr" "mov-relconst"
-                                                     "movs-immed" "movs-a0") :test #'string=)
+                                     ((member name '("movs-immed" "movs-a0") :test #'string=)
                                       (let* ((st (f "SRC_TYPE")) (dt (f "DST_TYPE")) (rnd (f "ROUND"))
                                              (dst-base (if (= (f "DST_REL") 1)
                                                            (+ (sext 16 (ix-read-reg-typed r #xf4 4)) (f "DST"))
@@ -493,14 +435,7 @@
                                              (src-r (= (or (f "SRC_R") 0) 1))
                                              (a0 (sext 16 (ix-read-reg-typed r #xf4 4))))
                                         (dotimes (k (1+ rpt))
-                                          (let* ((sv (cond ((string= name "mov-immed") (f "SRC"))
-                                                           ((string= name "mov-const")
-                                                            (aref consts (+ (f "SRC") (if src-r k 0))))
-                                                           ((string= name "mov-relconst")
-                                                            (aref consts (+ a0 (sext 10 (f "SRC")) (if src-r k 0))))
-                                                           ((string= name "mov-relgpr")
-                                                            (ix-read-reg-typed r (+ a0 (sext 10 (f "SRC")) (if src-r k 0)) st))
-                                                           ((string= name "movs-immed")
+                                          (let* ((sv (cond ((string= name "movs-immed")
                                                             (let ((fl (f "INVOCATION")))
                                                               (if (< fl local)
                                                                   (ix-read-reg-typed (aref regs fl) (+ (f "SRC") (if src-r k 0)) st)
@@ -509,12 +444,8 @@
                                                             (let ((fl (logand a0 #x7F)))
                                                               (if (< fl local)
                                                                   (ix-read-reg-typed (aref regs fl) (+ (f "SRC") (if src-r k 0)) st)
-                                                                  0)))
-                                                           ;; mov-gpr: shared destination reads first active lane when rpt=0
-                                                           ((and (= k 0) sh-src-val) sh-src-val)
-                                                           (t (ix-read-reg-typed r (+ (f "SRC") (if src-r k 0)) st))))
-                                                 (w (ix-do-cov st dt rnd sv pc)))
-                                            (unless w (return-from ir3-exec 0))
+                                                                  0)))))
+                                                 (w (ix-convert st dt rnd sv)))
                                             (ix-write-reg-typed r (+ dst-base k) dt w)))))
                                      ((member name '("swz" "gat" "sct") :test #'string=)
                                       (let* ((st (f "SRC_TYPE")) (dt (f "DST_TYPE")) (rnd (f "ROUND"))
@@ -529,20 +460,19 @@
                                              ;; read all sources before writing any destination
                                              (svals (mapcar (lambda (s) (ix-read-reg-typed r s st)) srcs)))
                                         (loop for d in dsts for sv in svals
-                                              do (let ((w (ix-do-cov st dt rnd sv pc)))
-                                                   (unless w (return-from ir3-exec 0))
+                                              do (let ((w (ix-convert st dt rnd sv)))
                                                    (ix-write-reg-typed r d dt w)))))
                                      ((string= name "movmsk")
                                       (let ((dst (if (= (f "DST_REL") 1)
                                                      (+ (sext 16 (ix-read-reg-typed r #xf4 4)) (f "DST"))
                                                      (f "DST"))))
                                         (dotimes (k (1+ (f "REPEAT")))
-                                          (setf (aref r (+ dst k)) (ldb (byte 32 (* 32 k)) active-mask)))))
+                                          (setf (ix-r r (+ dst k)) (ldb (byte 32 (* 32 k)) active-mask)))))
                                      ;; ---- cat6 memory, constants, shfl, IDs, atomics ----
                                      ((member name '("ldib.b" "stib.b") :test #'string=)
                                       (let* ((off (if (= (f "HAS_OFFSET") 1)
                                                       (logior (ash (f "OFFSET_HI") 5) (f "OFFSET_LO")) 0))
-                                             (at (+ (aref bases (f "UAV")) (aref r (f "SRC2")) off))
+                                             (at (+ (aref bases (f "UAV")) (ix-r r (f "SRC2")) off))
                                              (d (f "SRC1"))
                                              (cnt (1+ (f "TYPE_SIZE_MINUS_ONE")))
                                              (tp (f "TYPE")))
@@ -555,8 +485,8 @@
                                                 ((logbitp l *ix-killed*))
                                                 (t (setf (aref mem (+ at k)) (ix-read-reg-typed r (+ d k) tp)))))))
                                      ((member name '("ldib" "ldgb" "stib" "stgb") :test #'string=)
-                                      (let* ((uav (if (= (f "UAV_IM") 1) (f "UAV") (aref r (f "UAV"))))
-                                             (idx (if (= (f "SRC2_IM") 1) (f "SRC2") (aref r (f "SRC2"))))
+                                      (let* ((uav (if (= (f "UAV_IM") 1) (f "UAV") (ix-r r (f "UAV"))))
+                                             (idx (if (= (f "SRC2_IM") 1) (f "SRC2") (ix-r r (f "SRC2"))))
                                              (at (+ (aref bases uav) idx))
                                              (cnt (1+ (f "TYPE_SIZE_MINUS_ONE")))
                                              (tp (f "TYPE")))
@@ -573,16 +503,16 @@
                                              (s1 (f "SRC1"))
                                              (base-addr (if (= (or (f "SRC1_CONST") 0) 1)
                                                             (aref consts s1)
-                                                            (aref r s1)))
+                                                            (ix-r r s1)))
                                              (byte-off
                                                (cond ((string= name "ldg") (sext 13 (f "OFF")))
                                                      ((string= name "stg")
                                                       (sext 13 (logior (ash (f "OFF_HI") 8) (f "OFF_LO"))))
                                                      ((f "SRC2_SHIFT") ; a6xx ldg.a / stg.a
-                                                      (ash (+ (ash (aref r (f "SRC2")) (f "SRC2_SHIFT")) (f "OFF"))
+                                                      (ash (+ (ash (ix-r r (f "SRC2")) (f "SRC2_SHIFT")) (f "OFF"))
                                                            (ix-type-shift tp)))
                                                      (t ; a7xx+ ldg.a / stg.a
-                                                      (+ (aref r (f "SRC2")) (f "OFF")))))
+                                                      (+ (ix-r r (f "SRC2")) (f "OFF")))))
                                              (word-idx (ash (+ base-addr byte-off) -2))
                                              (cnt (f "SIZE")))
                                         (when (or (< word-idx 0) (> (+ word-idx cnt) (length mem)))
@@ -594,7 +524,7 @@
                                                 ((logbitp l *ix-killed*))
                                                 (t (setf (aref mem (+ word-idx k)) (ix-read-reg-typed r (+ (f "SRC3") k) tp)))))))
                                      ((string= name "ldg.k")
-                                      (let* ((base-addr (aref r (f "SRC1")))
+                                      (let* ((base-addr (ix-r r (f "SRC1")))
                                              (word-idx (ash (+ base-addr (sext 13 (f "OFF"))) -2))
                                              (cnt (* 4 (1+ (logand (f "LOAD_SIZE") #xFF))))
                                              (dst-f (f "DST"))
@@ -609,7 +539,7 @@
                                              (addr-reg (if loadp (f "SRC") (f "DST")))
                                              (off (if loadp (sext 13 (f "OFF"))
                                                       (sext 13 (logior (ash (f "OFF_HI") 8) (f "OFF_LO")))))
-                                             (word-idx (ash (+ (aref r addr-reg) off) -2))
+                                             (word-idx (ash (+ (ix-r r addr-reg) off) -2))
                                              (cnt (f "SIZE")))
                                         (dotimes (k cnt)
                                           (cond (loadp (ix-write-reg-typed r (+ (f "DST") k) tp (aref lmem (+ word-idx k))))
@@ -628,7 +558,7 @@
                                              (addr-reg (if loadp (f "SRC") (f "DST")))
                                              (off (if loadp (sext 13 (f "OFF"))
                                                       (sext 13 (logior (ash (f "OFF_HI") 8) (f "OFF_LO")))))
-                                             (word-idx (ash (+ (aref r addr-reg) off) -2))
+                                             (word-idx (ash (+ (ix-r r addr-reg) off) -2))
                                              (cnt (f "SIZE")))
                                         (dotimes (k cnt)
                                           (if loadp
@@ -650,15 +580,15 @@
                                             (setf (aref consts (+ cdst k)) (aref *ix-shared-consts* (+ src k)))))))
                                      ((string= name "ldc")
                                       (let* ((ubo-idx (f "UBO"))
-                                             (vec-off (if (= (f "SRC1_IM") 1) (f "SRC1") (aref r (f "SRC1"))))
+                                             (vec-off (if (= (f "SRC1_IM") 1) (f "SRC1") (ix-r r (f "SRC1"))))
                                              (base-dw (+ (* 4 vec-off) (f "OFFSET")))
                                              (cnt (1+ (f "TYPE_SIZE_MINUS_ONE")))
                                              (ubo (and *ix-ubos* (aref *ix-ubos* ubo-idx))))
                                         (dotimes (k cnt)
-                                          (setf (aref r (+ (f "DST") k)) (if ubo (aref ubo (+ base-dw k)) 0)))))
+                                          (setf (ix-r r (+ (f "DST") k)) (if ubo (aref ubo (+ base-dw k)) 0)))))
                                      ((string= name "ldc.k")
                                       (let* ((ubo-idx (f "UBO"))
-                                             (vec-off (if (= (f "SRC1_IM") 1) (f "SRC1") (aref r (f "SRC1"))))
+                                             (vec-off (if (= (f "SRC1_IM") 1) (f "SRC1") (ix-r r (f "SRC1"))))
                                              (cnt (* 4 (1+ (f "LOAD_SIZE_MINUS_ONE"))))
                                              (cdst (ix-read-reg-typed r #xf5 2))
                                              (ubo (and *ix-ubos* (aref *ix-ubos* ubo-idx))))
@@ -667,13 +597,13 @@
                                      ((member name '("resinfo" "resinfo.b") :test #'string=)
                                       (let* ((uav (f "UAV")) (d (1+ (f "D_MINUS_ONE")))
                                              (res (if *ix-resinfo* (funcall *ix-resinfo* uav d) '(0 0 0))))
-                                        (dotimes (k 3) (setf (aref r (+ (f "DST") k)) (nth k res)))))
+                                        (dotimes (k 3) (setf (ix-r r (+ (f "DST") k)) (nth k res)))))
                                      ((string= name "resbase")
                                       (let ((res (if *ix-resbase* (funcall *ix-resbase* (f "UAV")) '(0 0))))
-                                        (setf (aref r (f "DST")) (first res) (aref r (+ (f "DST") 1)) (second res))))
+                                        (setf (ix-r r (f "DST")) (first res) (ix-r r (+ (f "DST") 1)) (second res))))
                                      ((string= name "shfl")
                                       (let* ((tp (f "TYPE"))
-                                             (delta (if (= (f "SRC2_IM") 1) (f "SRC2") (aref r (f "SRC2"))))
+                                             (delta (if (= (f "SRC2_IM") 1) (f "SRC2") (ix-r r (f "SRC2"))))
                                              (mode (f "MODE"))
                                              (src-lane
                                                (case mode
@@ -691,100 +621,65 @@
                                      ((string= name "getspid") (ix-write-reg-typed r (f "DST") (f "TYPE") *ix-sp-id*))
                                      ((string= name "ray_intersection")
                                       (let* ((s1 (f "SRC1"))
-                                             (bvh-lo (if (= (f "SRC1_CONST") 1) (aref consts s1) (aref r s1)))
-                                             (bvh-hi (if (= (f "SRC1_CONST") 1) (aref consts (+ s1 1)) (aref r (+ s1 1))))
-                                             (ray (loop for k below 8 collect (aref r (+ (f "SRC3") k))))
+                                             (bvh-lo (if (= (f "SRC1_CONST") 1) (aref consts s1) (ix-r r s1)))
+                                             (bvh-hi (if (= (f "SRC1_CONST") 1) (aref consts (+ s1 1)) (ix-r r (+ s1 1))))
+                                             (ray (loop for k below 8 collect (ix-r r (+ (f "SRC3") k))))
                                              (res (if *ix-ray*
-                                                      (funcall *ix-ray* bvh-lo bvh-hi (aref r (f "SRC2")) ray (aref r (f "SRC4")) l)
+                                                      (funcall *ix-ray* bvh-lo bvh-hi (ix-r r (f "SRC2")) ray (ix-r r (f "SRC4")) l)
                                                       '(0 0 0 0 0))))
-                                        (dotimes (k 5) (setf (aref r (+ (f "DST") k)) (nth k res)))))
+                                        (dotimes (k 5) (setf (ix-r r (+ (f "DST") k)) (nth k res)))))
                                      ;; ---- cat6 atomics (all 4 families: local, global, bindless, legacy ssbo) ----
                                      ((ix-atomic-kind name)
                                       (let* ((kind (ix-atomic-kind name)) (fam (car kind)) (op (cdr kind)) (tp (f "TYPE")))
                                         (case fam
                                           (:bindless
-                                           (let* ((at (+ (aref bases (f "UAV")) (aref r (f "SRC2")))) (d (f "SRC1")))
+                                           (let* ((at (+ (aref bases (f "UAV")) (ix-r r (f "SRC2")))) (d (f "SRC1")))
                                              (when (>= at (length mem))
                                                (format t "ir3exec: ~A at word ~D past the memory's ~D~%" name at (length mem))
                                                (return-from ir3-exec 0))
                                              (unless (logbitp l *ix-killed*)
                                                (let* ((old (aref mem at))
-                                                      (cmp (if (eq op :cmpxchg) (aref r (+ d 1)) 0))
-                                                      (val (aref r (+ d (if (eq op :cmpxchg) 2 1)))))
+                                                      (cmp (if (eq op :cmpxchg) (ix-r r (+ d 1)) 0))
+                                                      (val (ix-r r (+ d (if (eq op :cmpxchg) 2 1)))))
                                                  (setf (aref mem at) (ix-atomic-op op old val cmp tp)
-                                                       (aref r d) old)))))
+                                                       (ix-r r d) old)))))
                                           (:local
-                                           (let* ((addr (if (= (f "SRC1_IM") 1) (f "SRC1") (aref r (f "SRC1"))))
+                                           (let* ((addr (if (= (f "SRC1_IM") 1) (f "SRC1") (ix-r r (f "SRC1"))))
                                                   (at (ash addr -2))
                                                   (s2 (f "SRC2"))
-                                                  (cmp (if (eq op :cmpxchg) (aref r s2) 0))
-                                                  (val (if (= (f "SRC2_IM") 1) s2 (aref r (if (eq op :cmpxchg) (+ s2 1) s2)))))
+                                                  (cmp (if (eq op :cmpxchg) (ix-r r s2) 0))
+                                                  (val (if (= (f "SRC2_IM") 1) s2 (ix-r r (if (eq op :cmpxchg) (+ s2 1) s2)))))
                                              (unless (logbitp l *ix-killed*)
                                                (let ((old (aref lmem at)))
                                                  (setf (aref lmem at) (ix-atomic-op op old val cmp tp)
-                                                       (aref r (f "DST")) old)))))
+                                                       (ix-r r (f "DST")) old)))))
                                           (:global
-                                           (let* ((addr (if (= (f "SRC1_IM") 1) (f "SRC1") (aref r (f "SRC1"))))
+                                           (let* ((addr (if (= (f "SRC1_IM") 1) (f "SRC1") (ix-r r (f "SRC1"))))
                                                   (at (ash addr -2))
                                                   (s2 (f "SRC2"))
-                                                  (cmp (if (eq op :cmpxchg) (aref r s2) 0))
-                                                  (val (if (= (f "SRC2_IM") 1) s2 (aref r (if (eq op :cmpxchg) (+ s2 1) s2)))))
+                                                  (cmp (if (eq op :cmpxchg) (ix-r r s2) 0))
+                                                  (val (if (= (f "SRC2_IM") 1) s2 (ix-r r (if (eq op :cmpxchg) (+ s2 1) s2)))))
                                              (when (>= at (length mem))
                                                (format t "ir3exec: ~A at word ~D past the memory's ~D~%" name at (length mem))
                                                (return-from ir3-exec 0))
                                              (unless (logbitp l *ix-killed*)
                                                (let ((old (aref mem at)))
                                                  (setf (aref mem at) (ix-atomic-op op old val cmp tp)
-                                                       (aref r (f "DST")) old)))))
+                                                       (ix-r r (f "DST")) old)))))
                                           (:ssbo-legacy
-                                           (let* ((uav (if (= (f "UAV_IM") 1) (f "UAV") (aref r (f "UAV"))))
-                                                  (idx (if (= (f "SRC2_IM") 1) (f "SRC2") (aref r (f "SRC2"))))
+                                           (let* ((uav (if (= (f "UAV_IM") 1) (f "UAV") (ix-r r (f "UAV"))))
+                                                  (idx (if (= (f "SRC2_IM") 1) (f "SRC2") (ix-r r (f "SRC2"))))
                                                   (at (+ (aref bases uav) idx))
                                                   (s1 (f "SRC1"))
-                                                  (val (if (= (f "SRC1_IM") 1) s1 (aref r s1)))
-                                                  (cmp (if (eq op :cmpxchg) (aref r (+ s1 1)) 0)))
+                                                  (val (if (= (f "SRC1_IM") 1) s1 (ix-r r s1)))
+                                                  (cmp (if (eq op :cmpxchg) (ix-r r (+ s1 1)) 0)))
                                              (when (>= at (length mem))
                                                (format t "ir3exec: ~A at word ~D past the memory's ~D~%" name at (length mem))
                                                (return-from ir3-exec 0))
                                              (unless (logbitp l *ix-killed*)
                                                (let ((old (aref mem at)))
                                                  (setf (aref mem at) (ix-atomic-op op old val cmp tp)
-                                                       (aref r (f "DST")) old))))))))
-                                     ;; ---- cat2 / cat3 / cat4 ALU ----
-                                     ((member "#instruction-cat3" (ir3-leaf-prop leaf :chain) :test #'string=)
-                                      (let* ((w (if (find-ir3-sem name 32) 32 16))
-                                             (sat (or (f "SAT") 0))
-                                             (m0 (or (f "SRC1_NEG") 0))
-                                             (m1 (or (f "SRC2_NEG") 0))
-                                             (m2 (or (f "SRC3_NEG") 0))
-                                             (rd (lambda (v)
-                                                   (if (= (logand v #x1000) #x1000)
-                                                       (logand (aref consts (logand v #x7FF)) (1- (ash 1 w)))
-                                                       (if (= w 32) (aref r (logand v #xFF))
-                                                           (ix-read-reg-typed r (logand v #xFF) 2)))))
-                                             (s0 (funcall rd (f "SRC1")))
-                                             (s1 (if (= w 32) (aref r (f "SRC2")) (ix-read-reg-typed r (f "SRC2") 2)))
-                                             (s2 (funcall rd (f "SRC3")))
-                                             (res (wrap w (funcall (or fn (setq fn (ix-alu-fn name 0 w sat m0 m1 m2))) s0 s1 s2))))
-                                        (if (= w 32)
-                                            (setf (aref r (f "DST")) res)
-                                            (ix-write-reg-typed r (f "DST") 2 res))))
-                                     ((member "#instruction-cat4" (ir3-leaf-prop leaf :chain) :test #'string=)
-                                      (let* ((ms (f "SRC")) (m0 (ldb (byte 2 14) ms)))
-                                        (setf (aref r (f "DST"))
-                                              (wrap 32 (funcall (or fn (setq fn (ix-alu-fn name 0 32 0 m0 0 0)))
-                                                                (ix-multisrc ms r consts) 0 0)))))
-                                     ((member "#instruction-cat2" (ir3-leaf-prop leaf :chain) :test #'string=)
-                                      (unless (= (or (f "FULL") 1) 1)
-                                        (format t "ir3exec: word ~D: a half-register ~A~%" pc name)
-                                        (return-from ir3-exec 0))
-                                      (let* ((ms1 (f "SRC1")) (ms2 (f "SRC2"))
-                                             (m0 (ldb (byte 2 14) ms1))
-                                             (m1 (if ms2 (ldb (byte 2 14) ms2) 0)))
-                                        (setf (aref r (f "DST"))
-                                              (wrap 32 (funcall (or fn (setq fn (ix-alu-fn name (or (f "COND") 0) 32 (or (f "SAT") 0) m0 m1 0)))
-                                                                (ix-multisrc ms1 r consts)
-                                                                (if ms2 (ix-multisrc ms2 r consts) 0) 0)))))
+                                                       (ix-r r (f "DST")) old))))))))
                                      (t (format t "ir3exec: word ~D: ~A is not taken here~%" pc name)
                                         (return-from ir3-exec 0))))
                                  (when (= (aref state l) 0) (setf (aref pcs l) next)))))))))))))))))
