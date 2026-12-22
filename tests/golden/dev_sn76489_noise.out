@@ -1,0 +1,4 @@
+sn76489: the discrete SN76489: a 15-bit noise register, white noise from bits 0 and 1
+white: ok
+periodic: ok
+[exit 0]

@@ -9,7 +9,7 @@
 |---|---|
 | CPU | Zilog Z80 at 3.579545 MHz (`src/isa/z80`), 228 T-states/line, 262 NTSC lines/frame |
 | Video | Sega 315-5124 VDP Mode 4 (`vdp.lisp`): 16 KiB VRAM, 32-byte RGB222 CRAM (64 colours), 256×192 4-bpp scrolling tilemap (H/V flip, palette bank, priority), 64 sprites (8×8 / 8×16), VBlank & Line IRQs |
-| Audio | Shared TI SN76489 PSG (`src/dev/audio/sn76489`, ports `40h–7Fh`), resampled to 48 kHz stereo `f32` |
+| Audio | The VDP's PSG: shared `src/dev/audio/sn76489`, model `segapsg` (16-bit noise register), ports `40h–7Fh`, resampled to 48 kHz stereo `f32` |
 | Memory & Mapper | 8 KiB mirrored Work RAM (`C000h–FFFFh`), Sega mapper (`FFFCh–FFFFh`: 3×16 KiB ROM slots + optional 16 KiB cartridge SRAM at `8000h–BFFFh`) |
 | Input | Active-low dual-pad ports `DCh` / `DDh` |
 | Loader | `.sms` / `.rom` up to 1 MiB (automatically strips 512-byte copier headers) |

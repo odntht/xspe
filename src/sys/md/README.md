@@ -26,7 +26,7 @@ vectors at 0 and 4.
 | `vdp.lisp` | the 315-5313 VDP's registers, data and control ports, DMA (68000 transfer, fill, copy), status register, HV counter, H and V interrupts |
 | `render.lisp` | the line-by-line reference renderer: planes A and B, scroll modes, window, sprites (H40/H32 limits, collision, overflow, X=0 masking), priority, shadow/highlight |
 | `io.lisp` | the I/O chip: version register, ports 1 and 2, 3-button and 6-button TH protocol |
-| `psg.lisp` | the SN76489 PSG: 3 tone channels and 1 LFSR noise channel |
+| `psg.lisp` | the PSG in the VDP: the shared device `src/dev/audio/sn76489`, model `segapsg`, on the machine's clock |
 | `ym.lisp` | the YM2612: status register, timers A and B, 6-channel 4-op FM synthesis (with DT1, KSR, SSG-EG, Channel 3 special mode and LFO AM/PM), DAC, and the 48 kHz stereo mixer |
 | `mem.lisp` | the 68000's memory map, mirrors, Z80 window and control registers, TMSS, SRAM, the bus functions and interrupt acknowledge |
 | `z80bus.lisp` | the Z80's memory map (`defbusmap`), 9-bit serial bank register, VBlank IRQ, and catch-up loop |

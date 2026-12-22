@@ -10,7 +10,7 @@
 ;;;; (src/run/machine.lisp); this file is the machine's part.
 
 (defpackage :sys.md.main
-  (:use :cl :core :lib :isa.m68k :sys.md :run))
+  (:use :cl :core :lib :isa.m68k :dev.audio.sn76489 :sys.md :run))
 
 (in-package :sys.md.main)
 
@@ -26,7 +26,7 @@
          ("auto" "us" "eu" "jp")))
 
 ;; the machine's state, for save states: the 68000, the VDP, the I/O chip, the YM2612's registers, the cartridge
-(define-state :packages (:sys.md))
+(define-state :packages (:dev.audio.sn76489 :sys.md))
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -92,7 +92,7 @@
   (declare (type u64 real-us))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", Z80 instructions " (udec *z80-insns*) ", frames " (udec *frames*)
-         ", pc " (hex (m68k-pc *cpu*) 6) ", unmapped accesses " (udec *unmapped*) ", PSG writes " (udec *psg-writes*))
+         ", pc " (hex (m68k-pc *cpu*) 6) ", unmapped accesses " (udec *unmapped*) ", PSG writes " (udec *sn-writes*))
     (say-run-times virtual real-us *frames* *insns*)
     (md-rec-summary))
   nil)

@@ -22,7 +22,7 @@
   (dotimes (k #x2000) (mem-write 8 (+ +zram+ k) 0))
   (vdp-power-on)
   (io-power-on)
-  (psg-power-on)
+  (sn-reset)
   (ym-power-on)
   (z80-power-on)
   (setf (m68k-irq *cpu*) 0 (m68k-ivec *cpu*) +ivec-autovector+)

@@ -574,10 +574,10 @@
                 (ym-step-sample))
               (loop while (>= *psg-clk-acc* +psg-clocks+) do
                 (setq *psg-clk-acc* (- *psg-clk-acc* +psg-clocks+))
-                (psg-step-one))
+                (sn-step))
               (when (>= *aud-acc* hz)
                 (setq *aud-acc* (- *aud-acc* hz))
-                (let* ((psg (ash (psg-sample) -1))
+                (let* ((psg (ash (sn-sample) -1))
                        (l (/ (float (max -32767 (min 32767 (+ *ym-out-l* psg))) 1.0) 32768.0))
                        (r (/ (float (max -32767 (min 32767 (+ *ym-out-r* psg))) 1.0) 32768.0)))
                   (declare (type s32 psg))

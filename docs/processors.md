@@ -79,7 +79,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | `nes` | 2C02 PPU, 2A03 APU | video, sound | device: `src/sys/nes/ppu.lisp`, `apu.lisp` | |
 | `md` | 68000 | CPU | yes: `m68k`, model `m68000` | |
 | `md` | Z80 | sound CPU | yes: `z80` | |
-| `md` | 315-5313 VDP, YM2612, SN76489 PSG | video, sound | device: `src/sys/md/vdp.lisp`, `ym.lisp`, `psg.lisp` | |
+| `md` | 315-5313 VDP, YM2612, SN76489 PSG | video, sound | device: `src/sys/md/vdp.lisp`, `ym.lisp`; `src/dev/audio/sn76489` | |
 | `q35` | x86-64 (`qemu64`) | CPU | yes: `i386` (with 64-bit mode) / `x86` | |
 | `cbc` | C bitcode | bytecode | yes: `cbc` | |
 | `jvm` | the JVM | bytecode | yes: `jvm` | |

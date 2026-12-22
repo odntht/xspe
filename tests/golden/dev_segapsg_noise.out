@@ -1,0 +1,4 @@
+segapsg: the PSG of Sega's VDPs: a 16-bit noise register, white noise from bits 0 and 3
+white: ok
+periodic: ok
+[exit 0]

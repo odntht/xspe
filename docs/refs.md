@@ -63,6 +63,7 @@
   * [Xbox 360 (src/sys/x360, src/isa/ppc/model/xenon.lisp)](#xbox-360-srcsysx360-srcisappcmodelxenonlisp)
   * [Microsoft Xbox Series X|S (src/os/xbox, src/sys/xsx, tools/xgdkgen)](#microsoft-xbox-series-xs-srcosxbox-srcsysxsx-toolsxgdkgen)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
+  * [The SN76489 PSG and Sega's (src/dev/audio/sn76489)](#the-sn76489-psg-and-segas-srcdevaudiosn76489)
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
   * [Vintage PC sound (src/core/audio/audfm.lisp, src/dev/bus/isa, src/dev/audio/opl, src/dev/audio/sb16, src/dev/audio/gus)](#vintage-pc-sound-srccoreaudioaudfmlisp-srcdevbusisa-srcdevaudioopl-srcdevaudiosb16-srcdevaudiogus)
   * [SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)](#subleq-srcisasubleq-srcsyssubleq-srciselsqlisp)
@@ -5079,6 +5080,22 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   unprefixed, CB, DD/FD, DD CB/FD CB and ED instructions, T-state
   counts, NMI and interrupt modes 0, 1 and 2 (`src/isa/z80`).
   *(unverified: read from memory.)*
+
+### The SN76489 PSG and Sega's (src/dev/audio/sn76489)
+
+- **[PSGNOTES]** Maxim. *SN76489 notes*, SMS Power!,
+  https://www.smspower.org/Development/SN76489 (read 2026-12-22). The
+  registers, the counters and "The Linear Feedback Shift Register": a write
+  of the noise register leaves only its top bit set, one shift for two
+  underflows of the counter, the bit shifted off the end is the output;
+  white noise taps "bits 0 and 3 ($0009), fed back into bit 15" on the SMS (1
+  and 2), the Genesis and the Game Gear, whose PSG is a part of the VDP, and
+  "bits 0 and 1 ($0003), fed back into bit 14" on the SG-1000, OMV, SC-3000H,
+  BBC Micro and ColecoVision; periodic noise repeats after 16 or 15 bits.
+- **[MAME-PSG]** MAME (the commit of [MAME]), BSD-3-Clause,
+  `src/devices/sound/sn76496.cpp`: the same facts as its devices' constants
+  (SN76489 feedback 0x4000, taps 0x01 and 0x02; SEGAPSG 0x8000, 0x01 and
+  0x08), and that the TMS9919 is the SN76489. Facts only.
 
 ### The flattened devicetree (src/lib/fdt, tools/fdt)
 
