@@ -43,7 +43,8 @@
 (defconstant +rsx-spin+ 2)           ; a jump to itself: waiting for the PPU to patch it
 (defconstant +rsx-blocked+ 3)        ; a semaphore acquire that does not hold yet
 (defconstant +rsx-limit+ 4)          ; the command budget of RSX-RUN ran out
-(defconstant +rsx-error+ 5)          ; an invalid command, a call within a call, a return without one
+(defconstant +rsx-error+ 5)          ; an invalid command, a call within a call, a return without one, a GET that
+                                     ; is not mapped, a semaphore in no memory (its context was never named)
 
 (defmacro rsx-program-words () 2176)    ; 544 transform instructions of 4 words
 (defmacro rsx-constant-words () 1872)   ; 468 transform constants of 4 words
@@ -379,6 +380,12 @@
     ;; the reports in main memory: IO offset 0x0E000000 (RPCS3's CELL_GCM_CONTEXT_DMA_REPORT_LOCATION_MAIN, facts only)
     (#xBAD68000 (rsx-io rsx (wrap 32 (+ #x0E000000 offset))))
     (otherwise 0)))
+
+(defun rsx-label-lost-p (location addr)
+  "is ADDR, a label's in the DMA object LOCATION, in no memory (RSX-ADDRESS)? The display's own label page (56616660h,
+   56616661h), which libgcm's flip names between two of the labels', is a memory where no device is mapped too"
+  (declare (type u32 location addr))
+  (and (= addr 0) (/= (logand location #xFFFFFFFE) #x56616660)))
 
 (defun rsx-ea-to-io (rsx ea)
   "reverse of RSX-IO: IO offset of effective address EA, or #xFFFFFFFF when EA is not IO-mapped"

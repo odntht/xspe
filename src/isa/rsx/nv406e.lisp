@@ -5,6 +5,11 @@
 ;;;; memory). ACQUIRE stalls the FIFO until the word equals the value;
 ;;;; RELEASE writes it. RSX-RUN returns with status +RSX-BLOCKED+ on an
 ;;;; acquire that does not hold, and retries the whole command next time.
+;;;;
+;;;; The memory is the one that SET_CONTEXT_DMA_SEMAPHORE names. A channel
+;;;; that was never told has none, and libgcm's set-up names it before any
+;;;; label is used. The command processor stops there (RSX-FAIL) and
+;;;; writes nowhere.
 
 (in-package :isa.rsx)
 
@@ -22,16 +27,19 @@
 
 (defmethod-rsx NV406E_SEMAPHORE_ACQUIRE #x0068 (value)
   (let ((addr (rsx-semaphore-406e rsx)))
-    (if (= (mem-read 32 addr) value)
-        ;; what the PPU wrote before it is there to see
-        (progn (order-accesses :ll :ls)
-               (rsx-stream-note-wait rsx +rsx-q-sync+ addr value))
-        (setf (rsx-status rsx) +rsx-blocked+))))
+    (cond ((rsx-label-lost-p (mreg NV406E_SET_CONTEXT_DMA_SEMAPHORE) addr) (rsx-fail rsx))
+          ((= (mem-read 32 addr) value)
+           (order-accesses :ll :ls)     ; what the PPU wrote before it is there to see
+           (rsx-stream-note-wait rsx +rsx-q-sync+ addr value))
+          (t (setf (rsx-status rsx) +rsx-blocked+)))))
 
 (defmethod-rsx NV406E_SEMAPHORE_RELEASE #x006C (value)
   (let ((addr (rsx-semaphore-406e rsx)))
-    (rsx-tell addr value)
-    (rsx-stream-note-signal rsx +rsx-q-sync+ addr value)))
+    (if (rsx-label-lost-p (mreg NV406E_SET_CONTEXT_DMA_SEMAPHORE) addr)
+        (rsx-fail rsx)
+        (progn
+          (rsx-tell addr value)
+          (rsx-stream-note-signal rsx +rsx-q-sync+ addr value)))))
 
 ;;; ---- the GCM driver's methods (the hypervisor's, in the real system) --------------------------------
 

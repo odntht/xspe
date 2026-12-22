@@ -106,6 +106,14 @@ the state's flip 1: buffer 1 at C0000000, 0x0 pitch 0 format 12008
 ran 0 commands: spin, get 1258 put 125C
 ran 0 commands: error, get 2000 put 2004
 commands 49
+ran 1 commands: error, get 3008 put 3010
+a label in no memory: label 30 1337, address 30 0
+ran 0 commands: error, get 3000 put 3008
+ran 2 commands: idle, get 3014 put 3014
+named: label 30 7
+ran 4 commands: idle, get 3028 put 3028
+after the display's page: label 30 8
+ran 0 commands: error, get 200000 put 200008
 linear: io 123456 at 10123456
 mapped: io 123456 at 30023456, io 2FFFFC at 301FFFFC, io 3 at 0 (unmapped)
 after unmapping 200000: io 2FFFFC at 0, page 1 300

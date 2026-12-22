@@ -150,6 +150,37 @@
 (run *rsx*)
 (format t "commands ~D~%" (rsx-commands *rsx*))
 
+;; a label released while no memory for labels is named: nothing is written, not at address 0 either
+(let ((r (new-rsx)))
+  (load-commands #x3000 (rsx-assemble #x3000 '((NV406E_SEMAPHORE_OFFSET #x30) (NV406E_SEMAPHORE_RELEASE 7))))
+  (mem-write 32 (+ +labels+ #x30) #x1337)
+  (set-put #x3010)
+  (run r)
+  (format t "a label in no memory: label 30 ~X, address 30 ~X~%" (mem-read 32 (+ +labels+ #x30)) (mem-read 32 #x30)))
+;; and acquired; then named, and released
+(let ((r (new-rsx)))
+  (load-commands #x3000 (rsx-assemble #x3000 '((NV406E_SEMAPHORE_ACQUIRE 0))))
+  (set-put #x3008)
+  (run r)
+  (load-commands #x3000 (rsx-assemble #x3000 '((NV406E_SET_CONTEXT_DMA_SEMAPHORE #x66616661 #x30)
+                                               (NV406E_SEMAPHORE_RELEASE 7))))
+  (set-put #x3014)
+  (run r)
+  (format t "named: label 30 ~X~%" (mem-read 32 (+ +labels+ #x30))))
+;; the display's label page in the middle of a flip, as libgcm's commands name it: no error, with no device mapped
+(let ((r (new-rsx)))
+  (load-commands #x3000 (rsx-assemble #x3000 '((NV406E_SET_CONTEXT_DMA_SEMAPHORE #x56616661 #x30) (NV406E_SEMAPHORE_RELEASE 0)
+                                               (NV406E_SET_CONTEXT_DMA_SEMAPHORE #x66616661 #x30) (NV406E_SEMAPHORE_RELEASE 8))))
+  (set-put #x3028)
+  (run r)
+  (format t "after the display's page: label 30 ~X~%" (mem-read 32 (+ +labels+ #x30))))
+;; a GET that no memory is mapped for
+(let ((r (new-rsx)))
+  (rsx-map-io r #x30000000 #x00100000 #x00100000)
+  (load-commands #x00200000 nil)
+  (set-put #x00200008)
+  (run r))
+
 ;; the IO map: once a page is mapped, IO offsets go through the table
 (let ((r (new-rsx)))
   (format t "linear: io 123456 at ~X~%" (rsx-io r #x123456))

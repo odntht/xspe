@@ -377,8 +377,12 @@
    the GCM functions that wait for the RSX call it themselves."
   (if (= *gcm-control* 0)
       +rsx-idle+
-      (let ((flips (rsx-flips *gcm-rsx*)))
+      (let ((flips (rsx-flips *gcm-rsx*)) (before (rsx-status *gcm-rsx*)))
         (rsx-run *gcm-rsx* gcm-service-budget)
+        (when (and (= (rsx-status *gcm-rsx*) +rsx-error+) (/= before +rsx-error+))
+          (lib:say 0 "rsx: the command at GET cannot run, and nothing after it does: no such command, a GET that is not "
+                   "mapped, or a label in no memory (method 0060h or 01A4h names it first). A console may hang here")
+          (gcm-report))
         ;; a flip of the FIFO after an immediate one that still waits takes its place, as after another of the FIFO's
         (unless (= flips (rsx-flips *gcm-rsx*)) (setq *gcm-imm-flip-pending* 0))
         ;; a flip done at once; one that waits for the vblank is done there (gcm-vblank)

@@ -23,7 +23,9 @@
 ;;;; all before PUT yet waits. A semaphore acquire that does not hold stops
 ;;;; the run (+RSX-BLOCKED+) with GET at its command, which runs again next
 ;;;; time. A jump to itself (the idle loop libgcm leaves at the end of the
-;;;; buffer) stops the run (+RSX-SPIN+).
+;;;; buffer) stops the run (+RSX-SPIN+). A command that cannot run, and a
+;;;; GET where no memory is mapped, stop it for good (+RSX-ERROR+), GET at
+;;;; the command.
 ;;;;
 ;;;; The PPU may write commands while they are run (core's order.lisp). It has
 ;;;; its barrier between the commands and PUT, so a PUT not seen before is
@@ -44,8 +46,10 @@
 (defun rsx-command (rsx get put)
   "run the command at GET (a FIFO offset, PUT the end of the commands) -> the next GET"
   (declare (type rsx rsx) (type u32 get put))
-  (let ((cmd (mem-read 32 (rsx-fifo-address rsx get))))
+  (let* ((at (rsx-fifo-address rsx get)) (cmd (if (= at 0) 0 (mem-read 32 at))))
+    (declare (type u32 at cmd))
     (cond
+      ((= at 0) (rsx-fail rsx) get)
       ((or (= (logand cmd #xE0000003) #x20000000) (= (logand cmd #xE0000003) 1))
        (let ((target (if (= (logand cmd 3) 1) (logand cmd #xFFFFFFFC) (logand cmd #x1FFFFFFC))))
          (when (= target get)
