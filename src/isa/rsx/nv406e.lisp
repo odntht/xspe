@@ -19,7 +19,7 @@
 ;;;; A PS3 shows no flip of a context before the second one whose commands
 ;;;; wait so, the driver's own flips (sys_rsx_context_attribute, package
 ;;;; 102h) among them: they are done and counted, and the screen is black
-;;;; (README.md, "Flips on a console"). RSX-DISPLAY-WAITS counts them; it is
+;;;; (README.md, "When a flip is shown"). RSX-DISPLAY-WAITS counts them; it is
 ;;;; 2 for a context that libgcm made.
 
 (in-package :isa.rsx)
@@ -44,22 +44,21 @@
 
 (defmethod-rsx NV406E_SEMAPHORE_ACQUIRE #x0068 (value)
   (let ((addr (rsx-semaphore-406e rsx)))
-    (cond ((rsx-label-lost-p (mreg NV406E_SET_CONTEXT_DMA_SEMAPHORE) addr) (rsx-fail rsx))
-          ((= (mem-read 32 addr) value)
-           (order-accesses :ll :ls)     ; what the PPU wrote before it is there to see
-           (rsx-stream-note-wait rsx +rsx-q-sync+ addr value))
-          (t (setf (rsx-status rsx) +rsx-blocked+)))))
+    (rsx-with-label (rsx (mreg NV406E_SET_CONTEXT_DMA_SEMAPHORE) (mreg NV406E_SEMAPHORE_OFFSET) addr)
+      (cond ((= (mem-read 32 addr) value)
+             (order-accesses :ll :ls)   ; what the PPU wrote before it is there to see
+             (rsx-stream-note-wait rsx +rsx-q-sync+ addr value))
+            (t (setf (rsx-status rsx) +rsx-blocked+))))))
 
 (defmethod-rsx NV406E_SEMAPHORE_RELEASE #x006C (value)
   (let ((addr (rsx-semaphore-406e rsx)))
-    (if (rsx-label-lost-p (mreg NV406E_SET_CONTEXT_DMA_SEMAPHORE) addr)
-        (rsx-fail rsx)
-        (let* ((display (and (= value 0) (rsx-display-label-p rsx addr)))
-               (word (if display 1 value)))
-          (when (and display (< (rsx-display-waits rsx) 2))
-            (setf (rsx-display-waits rsx) (+ (rsx-display-waits rsx) 1)))
-          (rsx-tell addr word)
-          (rsx-stream-note-signal rsx +rsx-q-sync+ addr word)))))
+    (rsx-with-label (rsx (mreg NV406E_SET_CONTEXT_DMA_SEMAPHORE) (mreg NV406E_SEMAPHORE_OFFSET) addr)
+      (let* ((display (and (= value 0) (rsx-display-label-p rsx addr)))
+             (word (if display 1 value)))
+        (when (and display (< (rsx-display-waits rsx) 2))
+          (setf (rsx-display-waits rsx) (+ (rsx-display-waits rsx) 1)))
+        (rsx-tell addr word)
+        (rsx-stream-note-signal rsx +rsx-q-sync+ addr word)))))
 
 ;;; ---- the GCM driver's methods (the hypervisor's, in the real system) --------------------------------
 
@@ -226,7 +225,7 @@
 ;; A flip method while one waits takes its place: the later picture is shown, and the two have one end at the vblank,
 ;; with one call of the flip handler.
 ;;
-;; A PS3 does the same (README.md, "Flips on a console"): the FIFO passes the flip 14 ms before its end, and two flips
+;; A PS3 does the same (README.md, "When a flip is shown"): the FIFO passes the flip 14 ms before its end, and two flips
 ;; in a row have one end and one call. Which of the two pictures it shows was not looked at; RPCS3 shows the later one
 ;; (RSXDisplayEngine.cpp [RPCS3], facts only).
 (defun rsx-flip-synced (rsx buffer)

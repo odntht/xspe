@@ -997,11 +997,9 @@
 (defmethod-rsx NV4097_TEXTURE_READ_SEMAPHORE_RELEASE #x1D74 (value)
   "once the textures read so far are fetched: the value at the semaphore"
   (let ((addr (rsx-semaphore-4097 rsx)))
-    (if (rsx-label-lost-p (mreg NV4097_SET_CONTEXT_DMA_SEMAPHORE) addr)
-        (rsx-fail rsx)
-        (progn
-          (rsx-tell addr value)
-          (rsx-stream-note-signal rsx +rsx-q-3d+ addr value)))))
+    (rsx-with-label (rsx (mreg NV4097_SET_CONTEXT_DMA_SEMAPHORE) (mreg NV4097_SET_SEMAPHORE_OFFSET) addr)
+      (rsx-tell addr value)
+      (rsx-stream-note-signal rsx +rsx-q-3d+ addr value))))
 
 (defmethod-rsx NV4097_BACK_END_WRITE_SEMAPHORE_RELEASE #x1D70 (value)
   "once everything before is written: the value, bytes 0 and 2 swapped, at the semaphore"
@@ -1009,11 +1007,9 @@
         (swapped (logior (logand value #xFF00FF00) (ash (ldb (byte 8 0) value) 16) (ldb (byte 8 16) value))))
     (setf (rsx-sync-addr rsx) 0)
     (rsx-event rsx +rsx-event-sync+)
-    (if (rsx-label-lost-p (mreg NV4097_SET_CONTEXT_DMA_SEMAPHORE) addr)
-        (rsx-fail rsx)
-        (progn
-          (rsx-tell addr swapped)
-          (rsx-stream-note-signal rsx +rsx-q-3d+ addr swapped)))))
+    (rsx-with-label (rsx (mreg NV4097_SET_CONTEXT_DMA_SEMAPHORE) (mreg NV4097_SET_SEMAPHORE_OFFSET) addr)
+      (rsx-tell addr swapped)
+      (rsx-stream-note-signal rsx +rsx-q-3d+ addr swapped))))
 
 ;;; ---- reports ------------------------------------------------------------------------------------
 ;;;; GET_REPORT writes a 16-byte report: the time (u64), the value (u32), 0

@@ -167,6 +167,15 @@
   (set-put #x3014)
   (run r)
   (format t "named: label 30 ~X~%" (mem-read 32 (+ +labels+ #x30))))
+;; labels in an object that is not described: kept to be said, and the commands after them run
+(let ((r (new-rsx)))
+  (load-commands #x3000 (rsx-assemble #x3000 '((NV406E_SET_CONTEXT_DMA_SEMAPHORE #x12345678 #x30) (NV406E_SEMAPHORE_RELEASE 7)
+                                               (NV406E_SEMAPHORE_ACQUIRE 5)
+                                               (NV406E_SET_CONTEXT_DMA_SEMAPHORE #x66616661 #x30) (NV406E_SEMAPHORE_RELEASE 9))))
+  (set-put #x3030)
+  (run r)
+  (format t "a label not described: object ~X offset ~X, label 30 ~X, address 30 ~X~%" *rsx-lost-object* *rsx-lost-offset*
+          (mem-read 32 (+ +labels+ #x30)) (mem-read 32 #x30)))
 ;; the display's label page in the middle of a flip, as libgcm's commands name it: no error, with no device mapped
 (let ((r (new-rsx)))
   (load-commands #x3000 (rsx-assemble #x3000 '((NV406E_SET_CONTEXT_DMA_SEMAPHORE #x56616661 #x30) (NV406E_SEMAPHORE_RELEASE 0)

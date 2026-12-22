@@ -382,13 +382,30 @@
     (#xBAD68000 (rsx-io rsx (wrap 32 (+ #x0E000000 offset))))
     (otherwise 0)))
 
-(defun rsx-label-lost-p (location addr)
-  "is ADDR, a label's in the DMA object LOCATION, in no memory (RSX-ADDRESS)? An object that was never named is 0, which
-   is none for a label. The display's own label page (56616660h, 56616661h), which libgcm's flip names between two of
-   the labels', is a memory where no device is mapped too"
-  (declare (type u32 location addr))
-  (or (= location 0)
-      (and (= addr 0) (/= (logand location #xFFFFFFFE) #x56616660))))
+;; the first label in memory that RSX-ADDRESS has none of: its DMA object (0: none yet) and its offset. LV2 says it
+;; (GCM-SERVICE), and leaves FFFFFFFFh in the object
+(declaim (type u32 *rsx-lost-object* *rsx-lost-offset*))
+(defparameter *rsx-lost-object* 0)
+(defparameter *rsx-lost-offset* 0)
+
+(defun rsx-label-state (location offset addr)
+  "may a label at OFFSET in the DMA object LOCATION, ADDR by RSX-ADDRESS, be used? 0: yes. 2: its object was never named
+   (0, which is none for a label), and the RSX stops, as a console hung there. 1: RSX-ADDRESS does not know the object, or
+   nothing is mapped at the offset: that is kept for LV2 to say, nothing is written, and nothing waits for it. The
+   display's own label page (56616660h, 56616661h), which libgcm's flip names between two of the labels', is a memory
+   where no device is mapped too"
+  (declare (type u32 location offset addr))
+  (cond ((= location 0) 2)
+        ((or (/= addr 0) (= (logand location #xFFFFFFFE) #x56616660)) 0)
+        (t (when (= *rsx-lost-object* 0) (setq *rsx-lost-object* location *rsx-lost-offset* offset))
+           1)))
+
+(defmacro rsx-with-label ((rsx location offset addr) &body body)
+  "BODY uses the label at ADDR (RSX-LABEL-STATE), or the RSX goes on without it, or stops"
+  `(case (rsx-label-state ,location ,offset ,addr)
+     (0 ,@body)
+     (1 nil)
+     (t (rsx-fail ,rsx))))
 
 (defun rsx-ea-to-io (rsx ea)
   "reverse of RSX-IO: IO offset of effective address EA, or #xFFFFFFFF when EA is not IO-mapped"

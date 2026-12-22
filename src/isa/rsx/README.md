@@ -212,7 +212,7 @@ GET back after each, and leaves the reason it stopped in `rsx-status`:
 | `+rsx-spin+` | a jump to itself (libgcm's idle loop) |
 | `+rsx-blocked+` | `NV406E_SEMAPHORE_ACQUIRE` does not hold; the command runs again next time |
 | `+rsx-limit+` | LIMIT commands ran |
-| `+rsx-error+` | an invalid header, a call within a call, a return without a call |
+| `+rsx-error+` | an invalid header, a call within a call, a return without a call, a GET that is not mapped, a label whose memory was never named |
 
 Headers: increment and non-increment (bit 30) method writes with an
 11-bit count (count 0 is a NOP), the old (`001` + 29 bits) and new (`..01`)

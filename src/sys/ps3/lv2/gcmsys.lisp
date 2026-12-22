@@ -384,8 +384,12 @@
         (rsx-run *gcm-rsx* gcm-service-budget)
         (when (and (= (rsx-status *gcm-rsx*) +rsx-error+) (/= before +rsx-error+))
           (lib:say 0 "rsx: the command at GET cannot run, and nothing after it does: no such command, a GET that is not "
-                   "mapped, or a label in no memory (method 0060h or 01A4h names it first). A console may hang here")
+                   "mapped, or a label whose memory was never named (method 0060h or 01A4h names it). A console may hang here")
           (gcm-report))
+        (unless (or (= *rsx-lost-object* 0) (= *rsx-lost-object* #xFFFFFFFF))
+          (lib:say 0 "rsx: a label in memory that is not described: DMA object " (hex *rsx-lost-object* 8) ", offset "
+                   (hex *rsx-lost-offset* 8) " (said once). Nothing is written there, and no wait for one waits")
+          (setq *rsx-lost-object* #xFFFFFFFF))
         ;; a flip of the FIFO after an immediate one that still waits takes its place, as after another of the FIFO's
         (unless (= flips (rsx-flips *gcm-rsx*)) (setq *gcm-imm-flip-pending* 0))
         ;; a flip done at once; one that waits for the vblank is done there (gcm-vblank)

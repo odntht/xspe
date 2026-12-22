@@ -111,6 +111,8 @@ a label in no memory: label 30 1337, address 30 0
 ran 0 commands: error, get 3000 put 3008
 ran 2 commands: idle, get 3014 put 3014
 named: label 30 7
+ran 5 commands: idle, get 3030 put 3030
+a label not described: object 12345678 offset 30, label 30 9, address 30 0
 ran 4 commands: idle, get 3028 put 3028
 after the display's page: label 30 8
 ran 5 commands: idle, get 302C put 302C
