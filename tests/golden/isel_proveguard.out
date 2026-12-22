@@ -12,4 +12,8 @@ a signed 32-bit division by a divisor guarded against 0 and -1: proved
 an 8-bit division by a divisor guarded by another test (false): refuted
 a signed 32-bit remainder by a divisor guarded against 0: proved
 an unsigned 32-bit remainder by a divisor guarded against 0: proved
+5 bits with a sign of a minimum with 16 (false): refuted
+a minimum with 16 no more than 15 (false): refuted
+5 bits with a sign of it as SATURATE writes it (false): refuted
+6 bits with a sign of a minimum with 16: proved
 [exit 0]

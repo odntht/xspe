@@ -87,3 +87,10 @@
                     '(wrap 64 (sext 32 (if (= (wrap 32 (:reg d)) 0) (wrap 32 (:reg n))
                                            (rem (wrap 32 (:reg n))
                                                 (wrap 32 (if (= (wrap 32 (:reg d)) 0) 1 (:reg d))))))))))
+;; 4. a minimum by a choice whose test leaves the bound to the other arm: SIMP, which the prover reads both sides
+;;    through before SAT, takes nothing away that the bound itself needs; the same written as SATURATE writes it
+(let* ((q '(wrap 32 (:reg p))) (m `(if (< ,q 16) ,q 16)) (s `(if (> ,q 16) 16 ,q)))
+  (show "5 bits with a sign of a minimum with 16 (false)" (list (car (prove-same `(sext 5 ,m) m))))
+  (show "a minimum with 16 no more than 15 (false)" (list (car (prove-same `(min ,m 15) m))))
+  (show "5 bits with a sign of it as SATURATE writes it (false)" (list (car (prove-same `(sext 5 ,s) s))))
+  (show "6 bits with a sign of a minimum with 16" (prove-same `(sext 6 ,m) m)))
