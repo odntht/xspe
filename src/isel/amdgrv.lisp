@@ -176,7 +176,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *amdgrv-uncovered* nil)
   (defvar *ag-kinds* nil "AMD-SRC-KINDS of the opcode whose body is lowered")
-  (defvar *ag-result* nil "AG-RESULT of the opcode whose body is lowered")
+  (defvar *ag-result* nil "AMD-DST-MODS of the opcode whose body is lowered")
 
   (defun gw-bound-shifts (f)
     (cond ((atom f) f)
@@ -210,28 +210,19 @@
 
   (defparameter *ag-functions* '(("GCN-EXP2" . fexp2) ("GCN-LOG2" . flog2) ("GCN-SIN" . fsin) ("GCN-COS" . fcos)))
 
-  (defun ag-value (f whole rkind part)
+  (defun ag-value (f rkind part)
     "the form making the nodes of F's value, of RKIND: F read over parameters, one for each part of the lane's state
      (LEAVES: name, kind, the form of its node), in the terms GRV-OP-PLAN covers, then planned (AG-NODES). PART is the
-     dword the state is read from, or :both: 64 bits. WHOLE is the statement F is from"
+     dword the state is read from, or :both: 64 bits"
     (let ((leaves nil))
       (labels ((leaf (p kind form) (pushnew (list p kind form) leaves :key #'first) p)
                (source (i h)             ; the form of dword H of source I
-                 (destructuring-bind (&optional kind half-p) (nth i *ag-kinds*)
-                   (if half-p `(ag-srch x ,i ,kind) `(ag-src x ,i ,h ,kind))))
+                 (destructuring-bind (kind float) (nth i *ag-kinds*)
+                   (case float (16 `(ag-srch x ,i ,kind)) (32 `(ag-srcf x ,i)) (t `(ag-src x ,i ,h ,kind)))))
                (word (p form) (if (eq part :both) (leaf p :u64 `(grv "pack64" ,(funcall form 0) ,(funcall form 1)))
                                   (leaf p :u32 (funcall form part))))
-               (floats (f i)             ; does F read source I as a binary32 (abs and neg then apply to it)?
-                 (and (consp f)
-                      (or (and (ag-one-of f '("FADD" "FSUB" "FMUL" "FDIV" "FFMA" "FSQRT" "FMINNUM" "FMAXNUM" "FNEG" "FABS" "FROUND-INT"
-                                              "FCVT" "FCVT-TO-INT" "FLT" "FLE" "FEQ" "FUNORD" "FSIGN" "FNAN-P" "FZERO-P" "FINF-P"
-                                              "GCN-EXP2" "GCN-LOG2" "GCN-SIN" "GCN-COS" "GCN-LDEXP"))
-                               (not (and (ag-one-of f '("FCVT")) (eq (third f) :f16)))
-                               (some (lambda (a) (and (ag-one-of a '("GCN-S")) (eql (second a) i)))
-                                     (if (ag-one-of f '("GCN-LDEXP")) (list (second f)) (cdr f))))
-                          (some (lambda (a) (floats a i)) f))))
                (made (fn args)           ; a node no kind's meaning gives, of values made apart
-                 (let ((form (cons fn (mapcar (lambda (a) (ag-value `(wrap 32 ,a) whole :u32 part)) args))))
+                 (let ((form (cons fn (mapcar (lambda (a) (ag-value `(wrap 32 ,a) :u32 part)) args))))
                    (or (first (find form leaves :key #'third :test #'equal))
                        (leaf (intern (format nil "MADE~D" (length leaves)) :isel) :u32 form))))
                (shift (a n wrapped)
@@ -252,10 +243,7 @@
                  (let ((n (ag-name f)))
                    (cond ((null n) f)
                          ((string= n "GCN-S")
-                          (let ((i (second f)))
-                            (word (nth i '(s0 s1 s2))
-                                  (if (floats whole i) (lambda (h) (declare (ignore h)) `(ag-srcf x ,i))
-                                      (lambda (h) (source i h))))))
+                          (let ((i (second f))) (word (nth i '(s0 s1 s2)) (lambda (h) (source i h)))))
                          ((string= n "GCN-D") (word 'd (lambda (h) `(ag-dold x ,h))))
                          ((string= n "GCN-EXEC") (word 'exec (lambda (h) `(aref *ag-sgpr* ,(+ 126 h)))))
                          ((string= n "GCN-SCC") `(if (= ,(leaf 'scc :bool '*ag-scc*) 1) 1 0))
@@ -398,14 +386,14 @@
               ;; bit by bit: each dword of the result is the same function of its operands' dwords, SCC of both
               ((and (= width 64) (amdgrv-wide-ok s) (or (string= n "GCN-SET-SCC") (not (ag-below 1 f))))
                (if (string= n "GCN-SET-SCC")
-                   (list (list v `(grv "bor" ,(ag-value f s :bool 0) ,(ag-value f s :bool 1)) (ag-write n v 1 0)))
-                   (list (list v (ag-value f s :u32 0) (ag-write n v 0 0))
-                         (list w (ag-value f s :u32 1) (ag-write n w 0 1)))))
+                   (list (list v `(grv "bor" ,(ag-value f :bool 0) ,(ag-value f :bool 1)) (ag-write n v 1 0)))
+                   (list (list v (ag-value f :u32 0) (ag-write n v 0 0))
+                         (list w (ag-value f :u32 1) (ag-write n w 0 1)))))
               ((or (ag-below 1 f) (ag-one-of s '("GCN-SET-SCC" "GCN-SET-VCC")))
-               (list (list v (ag-value f s :bool (if (= width 64) :both 0)) (ag-write n v 1 0))))
-              ((/= width 64) (list (list v (ag-value `(wrap 32 ,f) s :u32 0) (ag-write n v 0 0))))
-              ((amd-word-result-p name) (list (list v (ag-value `(wrap 32 ,f) s :u32 :both) (ag-write n v 0 0))))
-              (t (list (list v (ag-value f s :u64 :both) (ag-write n `(grv "trunc64" ,v) 0 0))
+               (list (list v (ag-value f :bool (if (= width 64) :both 0)) (ag-write n v 1 0))))
+              ((/= width 64) (list (list v (ag-value `(wrap 32 ,f) :u32 0) (ag-write n v 0 0))))
+              ((amd-word-result-p name) (list (list v (ag-value `(wrap 32 ,f) :u32 :both) (ag-write n v 0 0))))
+              (t (list (list v (ag-value f :u64 :both) (ag-write n `(grv "trunc64" ,v) 0 0))
                        (list w v (ag-write n `(grv "hi64" ,w) 0 1))))))))
 
   (defun ag-refusal (name width body)
@@ -418,16 +406,6 @@
             ((and (or (= width 64) (search "_F16" (string-upcase (string name))))
                   (uses body '("GCN-EXP2" "GCN-LOG2" "GCN-SIN" "GCN-COS" "GCN-LDEXP")))
              (list :fwidth (if (= width 64) :f64 :f16))))))
-
-  (defun ag-result (name gfx7 clamped)
-    "(what keeps-high clamp-ok) of vector opcode NAME's result, nil for a scalar's or a compare's: :f32 and :f16, which
-     OMOD and CLAMP act on, or :int; does it keep the upper half of its register; and may CLAMP be set, which CLAMPED, the
-     saturating body, sees to (src/isa/rdna/sem.lisp)"
-    (let ((s (string-downcase (string name))))
-      (when (and (eql 0 (search "v_" s)) (not (eql 0 (search "v_cmp" s))))
-        (let ((what (case (lib.amdsrc:amd-dst-fwidth name) (32 :f32) (16 :f16) (t :int))))
-          (list what (and (= gfx7 0) (lib.amdsrc:amd-dst16-p name) t)
-                (or (not (eq what :int)) clamped (and (= gfx7 0) (rdna-grv-clamp-idle-p name)) nil))))))
 
   (defun ag-body (name width body)
     "the form emitting NAME's semantics BODY for the instruction in X, every value made before a write; nil, and NAME
@@ -464,7 +442,8 @@
       (flet ((lane (op-name width body clamp-p)
                (let* (;; what AG-BODY's form follows from: opcodes with one key have one form
                       (*ag-kinds* (lib.amdsrc:amd-src-kinds op-name width gfx7))
-                      (*ag-result* (ag-result op-name gfx7 clamp-p))
+                      (*ag-result* (lib.amdsrc:amd-dst-mods op-name gfx7
+                                                             (or clamp-p (and (= gfx7 0) (rdna-grv-clamp-idle-p op-name)))))
                       (key (list width (and (amd-word-result-p op-name) t) (ag-refusal op-name width body) *ag-kinds* *ag-result*
                                  body)))
                  (or (gethash key codes)

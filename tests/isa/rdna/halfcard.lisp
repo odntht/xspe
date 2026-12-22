@@ -4,8 +4,8 @@
 ;;;; Our own measurement: an RX 6700 XT (gfx1031, RDNA 2), 2026-12-22, one kernel assembled by LLVM 23.1.6 and dispatched
 ;;;; through ROCr 7.2.4, the code object's default modes (binary16 subnormals kept, nearest even). Each opcode ran once in
 ;;;; its shortest encoding, S0 to S2 from *CARD-IN*, into a register that held ABCD1234h. 16 of the 64 lanes that ran are
-;;;; here, every value of S0's lower half among them. The guides name a 16-bit result by its half (D.f16, D.u16) and say
-;;;; nothing of the other: the card keeps it, but for V_SAT_PK_U8_I16, whose result is a whole word.
+;;;; here, every value of S0's lower half among them. The card keeps the upper half, which the guides say of five of these
+;;;; opcodes ("hi 16 bits are preserved") and leave open for the rest; V_SAT_PK_U8_I16's result is a whole word.
 ;;;; Read by halfcheck.lisp (the executor) and tests/isel/rdnagrv.lisp (the PS5's shader translator); halfgpu.lisp asks a
 ;;;; card again.
 
