@@ -106,18 +106,41 @@
   (dotimes (i *sha1-fill*) (mem-write 8 (+ ea 32 i) (aref *sha1-buf* i)))
   nil)
 
-(defun hmac-sha1 (key klen ea n out)
-  "HMAC-SHA1 of N bytes of guest memory at EA under the first KLEN (at most 20) octets of KEY -> OUT"
-  (declare (type (simple-array (unsigned-byte 8) (20)) key out) (type u32 klen ea n))
+(defun hmac-sha1-start-pad ()
+  "begin streaming HMAC-SHA1 using the 64-byte zero-padded key in *HMAC-PAD*"
   (sha1-start)
-  (dotimes (i 64) (sha1-byte (logxor #x36 (if (< i klen) (aref key i) 0))))
-  (sha1-guest ea n)
+  (dotimes (i 64) (sha1-byte (logxor (aref *hmac-pad* i) #x36)))
+  nil)
+
+(defmacro hmac-sha1-start (key klen)
+  "begin streaming HMAC-SHA1 under the first KLEN (at most 64) octets of KEY"
+  (let ((k (gensym "KEY")) (n (gensym "KLEN")) (i (gensym "I")))
+    `(let ((,k ,key) (,n ,klen))
+       (declare (type u32 ,n))
+       (dotimes (,i 64) (setf (aref *hmac-pad* ,i) (if (< ,i ,n) (aref ,k ,i) 0)))
+       (hmac-sha1-start-pad))))
+
+(defun hmac-sha1-guest (ea n)
+  "feed N bytes of guest memory at EA into the streaming HMAC-SHA1"
+  (declare (type u32 ea n))
+  (sha1-guest ea n))
+
+(defun hmac-sha1-finish (out)
+  "finish the streaming HMAC-SHA1 into the 20 octets of OUT"
+  (declare (type (simple-array (unsigned-byte 8) (20)) out))
   (sha1-finish *hmac-inner*)
   (sha1-start)
-  (dotimes (i 64) (sha1-byte (logxor #x5C (if (< i klen) (aref key i) 0))))
+  (dotimes (i 64) (sha1-byte (logxor (aref *hmac-pad* i) #x5C)))
   (dotimes (i 20) (sha1-byte (aref *hmac-inner* i)))
   (sha1-finish out)
   nil)
+
+(defun hmac-sha1 (key klen ea n out)
+  "HMAC-SHA1 of N bytes of guest memory at EA under the first KLEN (at most 20) octets of KEY -> OUT"
+  (declare (type (simple-array (unsigned-byte 8) (20)) key out) (type u32 klen ea n))
+  (hmac-sha1-start key klen)
+  (hmac-sha1-guest ea n)
+  (hmac-sha1-finish out))
 
 ;;; ---- AES-CMAC ---------------------------------------------------------------------------------------
 

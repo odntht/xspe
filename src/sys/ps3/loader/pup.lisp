@@ -51,10 +51,9 @@
 
 ;;; ---- state for one unpack -------------------------------------------------------------------
 
-(declaim (type (simple-array (unsigned-byte 8) (20)) *pup-hmac-inner* *pup-hmac-out*)
+(declaim (type (simple-array (unsigned-byte 8) (20)) *pup-hmac-out*)
          (type u64 *pup-uf-off* *pup-uf-len* *pup-ver-off* *pup-ver-len*)
          (type u32 *pup-tar-ea* *pup-tar-size* *pup-files-extracted* *pup-archives-found*))
-(defparameter *pup-hmac-inner* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *pup-hmac-out* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *pup-uf-off* 0)
 (defparameter *pup-uf-len* 0)
@@ -141,8 +140,7 @@
   "verify HMAC-SHA1(*PUP-HMAC-KEY*, file[OFF..OFF+LEN)) against 20 bytes at EXPECTED-EA
    -> 0 on match, LDR-E-IO on short read, LDR-E-DECRYPT on hash mismatch"
   (declare (type s32 h) (type u64 off len) (type u32 expected-ea chunk-ea chunk-sz))
-  (sha1-start)
-  (dotimes (i 64) (sha1-byte (logxor (aref *pup-hmac-key* i) #x36)))
+  (hmac-sha1-start *pup-hmac-key* 64)
   (let ((done 0))
     (declare (type u64 done))
     (loop while (< done len) do
@@ -151,13 +149,9 @@
              (got (host-file-read h (+ off done) chunk-ea want)))
         (declare (type u64 rem) (type u32 want) (type s64 got))
         (when (< got want) (return-from pup-hmac-verify ldr-e-io))
-        (sha1-guest chunk-ea want)
+        (hmac-sha1-guest chunk-ea want)
         (setq done (+ done want)))))
-  (sha1-finish *pup-hmac-inner*)
-  (sha1-start)
-  (dotimes (i 64) (sha1-byte (logxor (aref *pup-hmac-key* i) #x5C)))
-  (dotimes (i 20) (sha1-byte (aref *pup-hmac-inner* i)))
-  (sha1-finish *pup-hmac-out*)
+  (hmac-sha1-finish *pup-hmac-out*)
   (dotimes (i 20 0)
     (when (/= (aref *pup-hmac-out* i) (mem-read 8 (+ expected-ea i)))
       (return ldr-e-decrypt))))

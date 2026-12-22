@@ -163,7 +163,8 @@
     #:*sha1-hw-kind* #:*sha1-hw-req* #:*sha1-hw-len* #:*sha1-hw-pad*
     #:sha1-init #:sha1-block #:sha1-block-sw #:sha1-blocks #:sha1-blocks-sw #:sha1-message #:sha1-message-sw
     ;; SHA-1 at run time, HMAC-SHA1, AES-CMAC (core/crypto/mac.lisp)
-    #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:sha1-finish-guest #:sha1-set-state #:sha1-save-state #:hmac-sha1 #:aes-cmac
+    #:sha1-start #:sha1-byte #:sha1-guest #:sha1-finish #:sha1-finish-guest #:sha1-set-state #:sha1-save-state
+    #:*hmac-pad* #:hmac-sha1-start-pad #:hmac-sha1-start #:hmac-sha1-guest #:hmac-sha1-finish #:hmac-sha1 #:aes-cmac
     ;; SHA-256, at run time (core/crypto/sha256.lisp)
     #:*sha256-hw-kind* #:*sha256-hw-req* #:*sha256-hw-len* #:*sha256-hw-pad*
     #:sha256-init #:sha256-block #:sha256-block-sw #:sha256-blocks #:sha256-blocks-sw #:sha256-message #:sha256-message-sw
