@@ -723,7 +723,17 @@ static inline void CTIL_N(host_mem_put)(const uint8_t *src, uint32_t ea, uint32_
 
 /* Big-endian guest words: one host load or store and a byte swap, except
  * for an access that wraps past the top of the memory (a byte at a time,
- * as the reference does; past a window's top a byte stops the program) */
+ * as the reference does; past a window's top a byte stops the program).
+ * CTIL_MEM_BE<n>(v) is that swap: the word itself on a big-endian host */
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define CTIL_MEM_BE16(v) (v)
+#define CTIL_MEM_BE32(v) (v)
+#define CTIL_MEM_BE64(v) (v)
+#else
+#define CTIL_MEM_BE16(v) __builtin_bswap16(v)
+#define CTIL_MEM_BE32(v) __builtin_bswap32(v)
+#define CTIL_MEM_BE64(v) __builtin_bswap64(v)
+#endif
 #define CTIL_MEM_FITS(ea, n) ((ea) <= CTIL_MEM_TOP - ((n) - 1))
 
 /* a range that runs past the top (unix.c): out of line, so that a range known at compile time is not
@@ -772,12 +782,12 @@ CTIL_INLINE uint16_t CTIL_N(host_mem_read16)(uint32_t ea)
 		uint8_t *p;
 		if (CTIL_MEM_PLAIN()) {
 			memcpy(&v, CTIL_MEM_PTR(ea), 2);
-			return __builtin_bswap16(v);
+			return CTIL_MEM_BE16(v);
 		}
 		p = CTIL_N(mem_span)(ea, 2);
 		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
 			memcpy(&v, p, 2);
-			return __builtin_bswap16(v);
+			return CTIL_MEM_BE16(v);
 		}
 	}
 	return CTIL_N(host_mem_read16_split)(ea);
@@ -795,12 +805,12 @@ CTIL_INLINE uint32_t CTIL_N(host_mem_read32)(uint32_t ea)
 		uint8_t *p;
 		if (CTIL_MEM_PLAIN()) {
 			memcpy(&v, CTIL_MEM_PTR(ea), 4);
-			return __builtin_bswap32(v);
+			return CTIL_MEM_BE32(v);
 		}
 		p = CTIL_N(mem_span)(ea, 4);
 		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
 			memcpy(&v, p, 4);
-			return __builtin_bswap32(v);
+			return CTIL_MEM_BE32(v);
 		}
 	}
 	return CTIL_N(host_mem_read32_split)(ea);
@@ -818,12 +828,12 @@ CTIL_INLINE uint64_t CTIL_N(host_mem_read64)(uint32_t ea)
 		uint8_t *p;
 		if (CTIL_MEM_PLAIN()) {
 			memcpy(&v, CTIL_MEM_PTR(ea), 8);
-			return __builtin_bswap64(v);
+			return CTIL_MEM_BE64(v);
 		}
 		p = CTIL_N(mem_span)(ea, 8);
 		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
 			memcpy(&v, p, 8);
-			return __builtin_bswap64(v);
+			return CTIL_MEM_BE64(v);
 		}
 	}
 	return CTIL_N(host_mem_read64_split)(ea);
@@ -840,13 +850,13 @@ CTIL_INLINE void CTIL_N(host_mem_write16)(uint32_t ea, uint16_t v)
 	if (CTIL_MEM_FITS(ea, 2)) {
 		uint8_t *p;
 		if (CTIL_MEM_PLAIN()) {
-			v = __builtin_bswap16(v);
+			v = CTIL_MEM_BE16(v);
 			memcpy(CTIL_MEM_PTR(ea), &v, 2);
 			return;
 		}
 		p = CTIL_N(mem_span)(ea, 2);
 		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
-			v = __builtin_bswap16(v);
+			v = CTIL_MEM_BE16(v);
 			memcpy(p, &v, 2);
 			return;
 		}
@@ -865,13 +875,13 @@ CTIL_INLINE void CTIL_N(host_mem_write32)(uint32_t ea, uint32_t v)
 	if (CTIL_MEM_FITS(ea, 4)) {
 		uint8_t *p;
 		if (CTIL_MEM_PLAIN()) {
-			v = __builtin_bswap32(v);
+			v = CTIL_MEM_BE32(v);
 			memcpy(CTIL_MEM_PTR(ea), &v, 4);
 			return;
 		}
 		p = CTIL_N(mem_span)(ea, 4);
 		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
-			v = __builtin_bswap32(v);
+			v = CTIL_MEM_BE32(v);
 			memcpy(p, &v, 4);
 			return;
 		}
@@ -890,13 +900,13 @@ CTIL_INLINE void CTIL_N(host_mem_write64)(uint32_t ea, uint64_t v)
 	if (CTIL_MEM_FITS(ea, 8)) {
 		uint8_t *p;
 		if (CTIL_MEM_PLAIN()) {
-			v = __builtin_bswap64(v);
+			v = CTIL_MEM_BE64(v);
 			memcpy(CTIL_MEM_PTR(ea), &v, 8);
 			return;
 		}
 		p = CTIL_N(mem_span)(ea, 8);
 		if (__builtin_expect(CTIL_MEM_SPAN_OK(p), 1)) {
-			v = __builtin_bswap64(v);
+			v = CTIL_MEM_BE64(v);
 			memcpy(p, &v, 8);
 			return;
 		}
@@ -1211,8 +1221,8 @@ static inline uint8_t CTIL_N(host_mem_cas32)(uint32_t ea, uint32_t old, uint32_t
 {
 	uint8_t r;
 	if (CTIL_MEM_FITS(ea, 4) && !(ea & 3)) {
-		uint32_t o = __builtin_bswap32(old);
-		return CTIL_CAS((uint32_t *)(void *)CTIL_N(mem_at)(ea), o, __builtin_bswap32(new_));
+		uint32_t o = CTIL_MEM_BE32(old);
+		return CTIL_CAS((uint32_t *)(void *)CTIL_N(mem_at)(ea), o, CTIL_MEM_BE32(new_));
 	}
 	CTIL_N(host_cas_lock)();
 	r = CTIL_N(host_mem_read32)(ea) == old;
@@ -1225,8 +1235,8 @@ static inline uint8_t CTIL_N(host_mem_cas64)(uint32_t ea, uint64_t old, uint64_t
 {
 	uint8_t r;
 	if (CTIL_MEM_FITS(ea, 8) && !(ea & 7)) {
-		uint64_t o = __builtin_bswap64(old);
-		return CTIL_CAS((uint64_t *)(void *)CTIL_N(mem_at)(ea), o, __builtin_bswap64(new_));
+		uint64_t o = CTIL_MEM_BE64(old);
+		return CTIL_CAS((uint64_t *)(void *)CTIL_N(mem_at)(ea), o, CTIL_MEM_BE64(new_));
 	}
 	CTIL_N(host_cas_lock)();
 	r = CTIL_N(host_mem_read64)(ea) == old;
