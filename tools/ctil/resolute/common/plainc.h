@@ -4,7 +4,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * From the includer: memcpy, which copies upward (memmove calls it for a move down over an overlap), memset,
- * sqrt, scalbn, log2 and exp2.
+ * sqrt, scalbn, log2 and exp2; one that has no scalbn, log2 and exp2 says so (PLAINC_NO_LOG), and there is no ldexp
+ * and no powf. The includer is compiled with -fno-builtin, or the compiler makes calls of these functions out of
+ * their own loops.
  */
 #ifndef CTIL_PLAINC_H
 #define CTIL_PLAINC_H
@@ -157,7 +159,9 @@ float truncf(float x)
 	return bitsf(b & ~((1u << (23 - e)) - 1));
 }
 
+#ifndef PLAINC_NO_LOG
 double ldexp(double x, int n) { return scalbn(x, n); }
+#endif
 
 /* 7.12.6.12: the integral part to *ip (truncated, with x's sign), the fraction returned, x's sign on it too: a zero
  * of that sign for an integral or infinite x (F.9.3.12) */
@@ -181,6 +185,7 @@ double floor(double x)
 	return t > x ? t - 1.0 : t;
 }
 
+#ifndef PLAINC_NO_LOG
 /* 7.12.7.4: x^y as 2^(y log2 |x|), the special cases of F.9.4.4 first: y 0 or x 1 -> 1, and -1 to an infinity;
  * a finite x below 0 -> NaN unless y is an integer; x 0 -> 0 or an infinity by y's sign. The sign is x's for an
  * odd integer y, else plus */
@@ -198,10 +203,37 @@ float powf(float x, float y)
 		r = exp2((double)y * log2(fabs((double)x)));
 	return (float)(odd ? copysign(r, (double)x) : r);
 }
+#endif
 
 /* bcmp: memcmp's equality, which compiler-generated comparisons may call; DJGPP's libc provides it */
 #ifndef __DJGPP__
 int bcmp(const void *x, const void *y, size_t n) { return memcmp(x, y, n); }
+#endif
+
+/* the compiler's unsigned 128-bit division, for a host that links no compiler-rt (CTIL_UDIVTI3): a bit of the
+ * quotient a step, from the first that can be 1 */
+#ifdef CTIL_UDIVTI3
+__extension__ typedef unsigned __int128 plainc_u128;
+plainc_u128 __udivti3(plainc_u128 a, plainc_u128 b);
+plainc_u128 __udivti3(plainc_u128 a, plainc_u128 b)
+{
+	uint64_t ah = (uint64_t)(a >> 64), bh = (uint64_t)(b >> 64);
+	plainc_u128 q = 0;
+	int k;
+	if (!ah && !bh)
+		return (uint64_t)a / (uint64_t)b;
+	if (a < b)
+		return 0;
+	k = (bh ? __builtin_clzll(bh) : 64 + __builtin_clzll((uint64_t)b)) - (ah ? __builtin_clzll(ah) : 64);
+	for (b <<= k; k >= 0; k--, b >>= 1) {
+		q <<= 1;
+		if (a >= b) {
+			a -= b;
+			q |= 1;
+		}
+	}
+	return q;
+}
 #endif
 
 #endif

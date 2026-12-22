@@ -40,6 +40,10 @@ static void *up_memcpy(void *restrict d, const void *restrict s, size_t n)
 #define ldexp pc_ldexp
 #define modf pc_modf
 #define powf pc_powf
+#define __udivti3 pc_udivti3
+#ifdef __SIZEOF_INT128__
+#define CTIL_UDIVTI3
+#endif
 #include "plainc.h"
 #undef memcpy
 #undef memmove
@@ -63,6 +67,7 @@ static void *up_memcpy(void *restrict d, const void *restrict s, size_t n)
 #undef ldexp
 #undef modf
 #undef powf
+#undef __udivti3
 
 static int fails;
 static void check(int ok, const char *what, uint64_t a, uint64_t b)
@@ -175,11 +180,28 @@ static void numbers(void)
 	}
 }
 
+/* the 128-bit division against the compiler's own */
+static void wide(void)
+{
+#ifdef __SIZEOF_INT128__
+	unsigned k;
+	for (k = 0; k < 200000; k++) {
+		unsigned i = rnd() % 128, j = rnd() % 128;
+		plainc_u128 a = ((plainc_u128)rnd() << 64 | rnd()) >> i, b = ((plainc_u128)rnd() << 64 | rnd()) >> j;
+		if (k % 16 == 0)
+			b = a;
+		if (b)
+			check(pc_udivti3(a, b) == a / b, "the 128-bit division", (uint64_t)(a >> 64), (uint64_t)(b >> 64));
+	}
+#endif
+}
+
 int main(void)
 {
 	memory();
 	strings();
 	numbers();
+	wide();
 	printf("dos_plainc: %s\n", fails ? "FAIL" : "PASS");
 	return fails != 0;
 }

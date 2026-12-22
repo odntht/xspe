@@ -4,12 +4,13 @@
  *
  * Compiled in every build, the back end's file beside it (winsdl.c, winx11.c, winwin.c), or alone for none. Its
  * transitions are src/lib/window.lisp's reference, kept equal by tests/window (the same script evaluated and
- * lowered against one golden). It includes nothing beyond window.h: the dos resolute compiles it freestanding.
+ * lowered against one golden). It includes nothing beyond window.h: the dos and lv2 resolutes compile it
+ * freestanding.
  */
-#include "window.h"
-#if !defined(_WIN32) && !CTIL_WIN_SYSTEM
-#include <unistd.h> /* the none back end's close */
+#if __STDC_HOSTED__ && !defined(_WIN32)
+#include <unistd.h>
 #endif
+#include "window.h"
 
 /* every window at scale 1 and 96 DPI until its back end says otherwise */
 #if CTIL_WIN_N == 1
@@ -146,7 +147,7 @@ const struct ctil_win_layout *CTIL_N(win_layout_now)(void)
 	return &layout_now;
 }
 
-#if CTIL_WIN_SYSTEM
+#if CTIL_WIN_SYSTEM && __STDC_HOSTED__
 #include <stdio.h>
 void CTIL_N(win_layout_say)(void)
 {
@@ -382,7 +383,7 @@ void CTIL_N(host_win_close)(uint32_t w)
 	CTIL_N(win_close)(w);
 }
 
-#if CTIL_WIN_SYSTEM
+#if CTIL_WIN_SYSTEM && __STDC_HOSTED__
 #include <stdio.h>
 #endif
 
@@ -396,8 +397,8 @@ int32_t CTIL_N(host_win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uin
 	uint32_t stride = 0, offset = 0;
 	uint64_t size = 0;
 	if (w >= CTIL_WIN_N || i > 2) {
-		/* (the none back end alone, freestanding on DOS, has no stdio and no scanout buffers to name) */
-#if CTIL_WIN_SYSTEM
+		/* (a freestanding build, dos and lv2, has no stdio and no scanout buffers to name) */
+#if CTIL_WIN_SYSTEM && __STDC_HOSTED__
 		fprintf(stderr, "window: scanout buffer %u of window %u: the windows are 0 .. %u, the buffers 0 .. 2\n",
 			i, w, CTIL_WIN_N - 1);
 #endif
@@ -620,11 +621,11 @@ int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 {
 	(void)w;
 	(void)i;
-#if !defined(_WIN32) && !defined(CTIL_DOS_H)
+#if __STDC_HOSTED__ && !defined(_WIN32)
 	if (acquire_fence_fd >= 0)
 		close(acquire_fence_fd);  /* the back end's to close, refused or not (window.h) */
 #else
-	(void)acquire_fence_fd;  /* no sync files there (win32, dos: dos.c includes this file after dos.h) */
+	(void)acquire_fence_fd;  /* no sync files there (win32, dos, lv2) */
 #endif
 	return -1;
 }
