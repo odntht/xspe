@@ -447,7 +447,7 @@
          (type (simple-array u64 (2048)) *am3d-tc-addr* *am3d-tc-sig*)
          (type (simple-array u32 (2048)) *am3d-tc-fmt* *am3d-tc-w* *am3d-tc-h* *am3d-tc-d* *am3d-tc-pitch*
                *am3d-tc-layout* *am3d-tc-swiz* *am3d-tc-remap* *am3d-tc-off* *am3d-tc-pitch-px*)
-         (type (simple-array u8 (2048)) *am3d-tc-f32* *am3d-tc-kind*)
+         (type (simple-array u8 (2048)) *am3d-tc-mode* *am3d-tc-kind*)
          (type (simple-array u32 (16)) *am3d-draw-tex-off* *am3d-draw-tex-pitch* *am3d-draw-tex-swiz*)
          (type (simple-array u64 (16)) *am3d-draw-tex-va*)
          (type (simple-array u8 (16)) *am3d-draw-tex-f32* *am3d-draw-tex-tmu-fmt*)
@@ -690,7 +690,8 @@
 (defvar *am3d-tc-remap*  (make-array +am3d-tex-cache-max+ :element-type 'u32 :initial-element 0))
 (defvar *am3d-tc-off*    (make-array +am3d-tex-cache-max+ :element-type 'u32 :initial-element 0))
 (defvar *am3d-tc-pitch-px* (make-array +am3d-tex-cache-max+ :element-type 'u32 :initial-element 64))
-(defvar *am3d-tc-f32*    (make-array +am3d-tex-cache-max+ :element-type 'u8  :initial-element 0))
+(defvar *am3d-tc-mode*   (make-array +am3d-tex-cache-max+ :element-type 'u8  :initial-element 0)
+  "bit 0: texels of four singles, bit 1: for the TMU, 256-byte aligned and a render target's bytes as they are")
 (defvar *am3d-tc-kind*   (make-array +am3d-tex-cache-max+ :element-type 'u8  :initial-element 0))
 (defvar *am3d-draw-tex-off* (make-array 16 :element-type 'u32 :initial-element 0))
 (defvar *am3d-draw-tex-pitch* (make-array 16 :element-type 'u32 :initial-element 64))
@@ -1160,6 +1161,16 @@
 
 ;;; ---- BO lifecycle & open/close -------------------------------------------------------------------
 
+(defun am3d-programs-clear ()
+  "forget the compiled programs and the depth surfaces in use: the buffers they lie in are new or gone"
+  (setq *am3d-gp-n* 0 *am3d-vp-n* 0 *am3d-zf-sampled* 0)
+  (dotimes (b +am3d-gp-ht-size+)
+    (setf (aref *am3d-gp-ht* b) #xFFFFFFFF
+          (aref *am3d-gp-base-ht* b) #xFFFFFFFF))
+  (dotimes (b +am3d-vp-ht-size+)
+    (setf (aref *am3d-vp-ht* b) #xFFFFFFFF))
+  nil)
+
 (defun am3d-bo-free-all ()
   (when (>= *am3d-bo-ib*    0) (amdgpu-bo-free *am* *am3d-bo-ib*)    (setq *am3d-bo-ib*    -1))
   (when (>= *am3d-bo-sh*    0) (amdgpu-bo-free *am* *am3d-bo-sh*)    (setq *am3d-bo-sh*    -1))
@@ -1178,12 +1189,13 @@
           (aref *am3d-zf-sgpu* i) 0 (aref *am3d-zf-s-off* i) 0
           (aref *am3d-zf-sclear* i) 0))
   (am3d-tc-clear)
+  (am3d-programs-clear)
   (setq *am3d-sh-next* 0 *am3d-ka-pos* 0 *am3d-up-pos* 0 *am3d-pending* 0
         *am3d-color-next* 0 *am3d-depth-next* 0 *am3d-tex-next* 0
         *am3d-nprogs* 0 *am3d-act-n* 0
         *am3d-rb-valid* 0 *am3d-rb-slot* +sw-surfaces+
         *am3d-last-tex-at* #xFFFFFFFF *am3d-last-cb-at* #xFFFFFFFF *am3d-last-cb-len* 0
-        *am3d-vp-last-cb-at* #xFFFFFFFF *am3d-vp-last-cb-len* 0 *am3d-vp-n* 0
+        *am3d-vp-last-cb-at* #xFFFFFFFF *am3d-vp-last-cb-len* 0
         *am3d-vp-cs-init* 0 *am3d-vp-last-va* 0 *am3d-vp-last-rsrc1* #xFFFFFFFF)
   nil)
 
@@ -1235,16 +1247,12 @@
           (aref *am3d-sf-pitch-px* i) 0 (aref *am3d-sf-kind* i) 1 (aref *am3d-sf-bpp* i) 4
           (aref *am3d-zf-zfloat* i) #x3F800000 (aref *am3d-zf-s-off* i) 0 (aref *am3d-zf-sgpu* i) 0))
   (dotimes (i +am3d-ring-n+) (setf (aref *am3d-ring-seq* i) 0))
-  (dotimes (b +am3d-gp-ht-size+)
-    (setf (aref *am3d-gp-ht* b) #xFFFFFFFF
-          (aref *am3d-gp-base-ht* b) #xFFFFFFFF))
-  (dotimes (b +am3d-vp-ht-size+)
-    (setf (aref *am3d-vp-ht* b) #xFFFFFFFF))
+  (am3d-programs-clear)
   (setq *am3d-gfx-on* 0 *am3d-gfx-preamble-done* 0 *am3d-gfx-draws* 0 *am3d-gfx-clears* 0
         *am3d-gfx-submits* 0 *am3d-gfx-progs-compiled* 0 *am3d-gfx-fence-val* 1
-        *am3d-ring-cur* 0 *am3d-gp-n* 0 *am3d-vp-n* 0
+        *am3d-ring-cur* 0
         *am3d-vp-draws* 0 *am3d-vp-compiled* 0 *am3d-vp-refused* 0
-        *am3d-vp-dedup-saved* 0 *am3d-depth-rtt-tmu-hits* 0 *am3d-zf-sampled* 0
+        *am3d-vp-dedup-saved* 0 *am3d-depth-rtt-tmu-hits* 0
         *am3d-pp-vp-gpu-routed* 0 *am3d-pp-vp-cpu-routed* 0)
   (when (or (= (am3d-build-clear-kernel) 0) (= (am3d-build-clear-wide-kernel) 0)
             (= (am3d-build-copy-kernel) 0) (= (am3d-build-rtt2tex-kernel) 0))
@@ -4004,14 +4012,14 @@
     (setf (aref *am3d-sf-cpu-tc* i) 0 (aref *am3d-zf-cpu-tc* i) 0))
   nil)
 
-(defun am3d-tc-hash (addr fmt w h swiz is-f32)
+(defun am3d-tc-hash (addr fmt w h swiz mode)
   "hash texture descriptor fields to a bucket in [0, +AM3D-TC-HT-SIZE+)"
-  (declare (type u64 addr) (type u32 fmt w h swiz) (type u8 is-f32))
+  (declare (type u64 addr) (type u32 fmt w h swiz) (type u8 mode))
   (let ((x (wrap 32 (logxor (wrap 32 addr) (wrap 32 (ash addr -32))))))
     (declare (type u32 x))
     (setq x (wrap 32 (* (logxor x fmt) 2654435761)))
     (setq x (wrap 32 (* (logxor x (logior w (ash h 16))) 2246822519)))
-    (setq x (wrap 32 (* (logxor x (logior swiz (ash is-f32 24))) 3266489917)))
+    (setq x (wrap 32 (* (logxor x (logior swiz (ash mode 24))) 3266489917)))
     (logand (logxor x (ash x -16)) (- +am3d-tc-ht-size+ 1))))
 
 (defun am3d-tex-invalidate-range (sa sz)
@@ -4274,17 +4282,19 @@
                                (return))))))))
                  (when (= rtt-slot +sw-surfaces+)
                    (am3d-tex-check-rtt addr))
-                 ;; Check O(1) decoded texture hash cache (keyed by descriptors + GPU RTT gen or 64-bit guest fingerprint)
-                 (let ((sig (if (< rtt-slot +sw-surfaces+)
-                                (logior #x8000000000000000
-                                        (ash (logior (ash rtt-depth 8) rtt-slot) 32)
-                                        (if (= rtt-depth 0) (aref *am3d-sf-gen* rtt-slot) (aref *am3d-zf-gen* rtt-slot)))
-                                (am3d-tex-fingerprint u addr pitch w h nslices)))
-                       (found #xFFFFFFFF) (found-pitch want-pitch)
-                       (stale-c #xFFFFFFFF)
-                       (b (am3d-tc-hash addr fmt w h swiz (logior is-f32 (ash tkind 1))))
-                       (ht-mask (- +am3d-tc-ht-size+ 1)))
-                   (declare (type u64 sig) (type u32 found found-pitch stale-c b ht-mask))
+                 ;; Check O(1) decoded texture hash cache (keyed by descriptors, who samples it + GPU RTT gen or 64-bit
+                 ;; guest fingerprint): a render target's copy for the TMU is not swizzled, one for the shader is
+                 (let* ((sig (if (< rtt-slot +sw-surfaces+)
+                                 (logior #x8000000000000000
+                                         (ash (logior (ash rtt-depth 8) rtt-slot) 32)
+                                         (if (= rtt-depth 0) (aref *am3d-sf-gen* rtt-slot) (aref *am3d-zf-gen* rtt-slot)))
+                                 (am3d-tex-fingerprint u addr pitch w h nslices)))
+                        (found #xFFFFFFFF) (found-pitch want-pitch)
+                        (stale-c #xFFFFFFFF)
+                        (tmode (logior is-f32 (ash use-tmu 1)))
+                        (b (am3d-tc-hash addr fmt w h swiz (logior tmode (ash tkind 2))))
+                        (ht-mask (- +am3d-tc-ht-size+ 1)))
+                   (declare (type u64 sig) (type u32 found found-pitch stale-c b ht-mask) (type u8 tmode))
                    (loop
                      (let ((c (aref *am3d-tc-ht* b)))
                        (declare (type u32 c))
@@ -4294,7 +4304,7 @@
                                   (= (aref *am3d-tc-d* c) nslices) (= (aref *am3d-tc-kind* c) tkind)
                                   (= (aref *am3d-tc-pitch* c) pitch) (= (aref *am3d-tc-layout* c) layout)
                                   (= (aref *am3d-tc-swiz* c) swiz) (= (aref *am3d-tc-remap* c) remap)
-                                  (= (aref *am3d-tc-pitch-px* c) want-pitch) (= (aref *am3d-tc-f32* c) is-f32))
+                                  (= (aref *am3d-tc-pitch-px* c) want-pitch) (= (aref *am3d-tc-mode* c) tmode))
                          (if (= (aref *am3d-tc-sig* c) sig)
                              (setq found (aref *am3d-tc-off* c)
                                    found-pitch (aref *am3d-tc-pitch-px* c))
@@ -4541,7 +4551,7 @@
                                      (aref *am3d-tc-sig* stale-c) sig)
                                (when (< *am3d-ntex-cache* +am3d-tex-cache-max+)
                                  (let ((c *am3d-ntex-cache*)
-                                       (ins (am3d-tc-hash addr fmt w h swiz (logior is-f32 (ash tkind 1)))))
+                                       (ins (am3d-tc-hash addr fmt w h swiz (logior tmode (ash tkind 2)))))
                                    (declare (type u32 c ins))
                                    (loop while (/= (aref *am3d-tc-ht* ins) #xFFFFFFFF)
                                          do (setq ins (logand (+ ins 1) ht-mask)))
@@ -4553,7 +4563,7 @@
                                          (aref *am3d-tc-pitch* c) pitch (aref *am3d-tc-layout* c) layout
                                          (aref *am3d-tc-swiz* c) swiz (aref *am3d-tc-remap* c) remap
                                          (aref *am3d-tc-off* c) at (aref *am3d-tc-pitch-px* c) want-pitch
-                                         (aref *am3d-tc-f32* c) is-f32
+                                         (aref *am3d-tc-mode* c) tmode
                                          *am3d-ntex-cache* (+ c 1))))))))))))))))
     (when (= need-depth-flush 1)
       (when (= (am3d-gfx-ensure-room 64 0 0) 0) (return-from am3d-prepare-textures 0))

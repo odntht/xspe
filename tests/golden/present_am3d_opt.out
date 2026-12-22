@@ -7,8 +7,10 @@ ps-neg-cache: found=1
 am3d-opt: draws=8 vp_draws=8 dedup_saved=17 depth_tmu=1 saw_depth_t#=1 rtt2tex_2d=1 submits=1 cpu_tris=0 cpu_frags=0 icnts=(12 6 6 6 6 6 6 6)
 restart in lists: icnts=(6 6 4 6 6 6 6); depth sampled, then written: (ps-wait draw draw draw draw draw ps-wait draw draw)
 a loaded state: program 12345678, constant 9ABCDEF0
+a target as a texture, TMU first: TMU swizzle F2E, shader's FAC, shared 0, found again 1, 256-byte aligned 1
+a target as a texture, shader first: TMU swizzle A44, shader's FAC, shared 0, found again 1, 256-byte aligned 1
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 2 (in place 0)
 present: sw: draws 15, skipped 0, clears 5, triangles 0, fragments 0, flips 2, written back 2
 present: RSX on the CPU: flips 2, shown from guest memory 0
-present: amdgpu 3D: 15 draws, 5 clears, 16 dispatches, 2 submissions [hw-gfx: 15 draws, 3 clears, 2 submits] [vp-gpu: 15 draws, 2 compiled]; programs 4 compiled, 0 refused; CPU: none
+present: amdgpu 3D: 15 draws, 5 clears, 18 dispatches, 3 submissions [hw-gfx: 15 draws, 3 clears, 3 submits] [vp-gpu: 15 draws, 2 compiled]; programs 4 compiled, 0 refused; CPU: none
 [exit 0]

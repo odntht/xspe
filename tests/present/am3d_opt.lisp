@@ -489,4 +489,36 @@
       (format t "a loaded state: program ~X, constant ~X~%" p c)
       (unless (and (= p #x12345678) (= c #x9ABCDEF0)) (error "present_am3d_opt: a loaded state's program or constants")))))
 
+;; a colour target as a texture, whose width is a multiple of 64: the TMU's copy has the target's bytes and the swizzle
+;; in its descriptor, the shader's own fetch a swizzled copy. Each finds its own again, whoever came first
+(let ((slot (loop for i below present::+sw-surfaces+
+                  when (and (= (aref present::*sw-sf-used* i) 1) (= (aref present::*sw-sf-depth* i) 0)
+                            (= (aref present::*am3d-sf-gpu* i) 1) (= (aref present::*am3d-sf-bpp* i) 4)
+                            (= (aref present::*am3d-sf-pitch-px* i) +w+))
+                    return i)))
+  (unless slot (error "present_am3d_opt: no colour target of four bytes on the GPU"))
+  (flet ((ask (swiz force-sw)
+           (setf (aref present::*sw-tx-on* 3) 1
+                 (aref present::*sw-tx-address* 3) (aref present::*sw-sf-address* slot)
+                 (aref present::*sw-tx-format* 3) #x10085
+                 (aref present::*sw-tx-width* 3) +w+ (aref present::*sw-tx-height* 3) +h+ (aref present::*sw-tx-depth* 3) 1
+                 (aref present::*sw-tx-pitch* 3) (* 4 +w+)
+                 (aref present::*sw-tx-layout* 3) (gfx-code texture-layout linear)
+                 (aref present::*sw-tx-kind* 3) (gfx-code texture-kind d2)
+                 (aref present::*sw-tx-swizzle* 3) swiz)
+           (unless (= (present::am3d-prepare-textures (ash 1 3) force-sw) 1) (error "present_am3d_opt: a colour target as a texture"))
+           (list (aref present::*am3d-draw-tex-off* 3) (aref present::*am3d-draw-tex-swiz* 3))))
+    (let ((ok 1))
+      (dolist (order '((#x60A 0 1) (#x360 1 0)))
+        (let* ((a (ask (first order) (second order))) (b (ask (first order) (third order)))
+               (a2 (ask (first order) (second order))) (b2 (ask (first order) (third order)))
+               (tmu (if (= (second order) 0) a b)) (sw (if (= (second order) 0) b a)))
+          (format t "a target as a texture, ~A first: TMU swizzle ~X, shader's ~X, shared ~D, found again ~D, 256-byte aligned ~D~%"
+                  (if (= (second order) 0) "TMU" "shader") (second tmu) (second sw) (if (= (first a) (first b)) 1 0)
+                  (if (and (equal a a2) (equal b b2)) 1 0) (if (= (logand (first tmu) 255) 0) 1 0))
+          (when (or (= (first a) (first b)) (not (equal a a2)) (not (equal b b2)) (/= (logand (first tmu) 255) 0)
+                    (= (second tmu) (second sw)))
+            (setq ok 0))))
+      (unless (= ok 1) (error "present_am3d_opt: a colour target's two copies")))))
+
 (present-close)
