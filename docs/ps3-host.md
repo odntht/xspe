@@ -142,7 +142,7 @@ or exchanges little-endian guest words must guard with `#if __BYTE_ORDER__ == __
 
 ### Code cache and executable pages
 
-Phase 1 runs interpreted (`XSPE_INTERP=ON`) and requires no writable-executable pages. Phase 2's runtime JIT needs
+Phase 1 runs interpreted (`XSPE_MACHINE_INTERP=ON`) and requires no writable-executable pages. Phase 2's runtime JIT needs
 executable code cache allocation plus explicit `dcbst`/`sync`/`icbi`/`isync` cache maintenance (via LV2 RWX memory
 helper on HEN/CFW), while `cbcaot_ppc64` ahead-of-time compilation requires no runtime RWX pages at all.
 
@@ -153,7 +153,7 @@ Planned CMake invocation (`XSPE_HOST` resolves automatically to `ppc` from `XSPE
 ```sh
 # Phase 1 bootstrap (freestanding Clang + ld.lld, interpreted SW bring-up)
 cmake -S . -B build-lv2 -G Ninja \
-  -DXSPE_PLATFORM=lv2 -DXSPE_GPU=sw -DXSPE_INTERP=ON \
+  -DXSPE_PLATFORM=lv2 -DXSPE_GPU=sw -DXSPE_MACHINE_INTERP=ON \
   -DXSPE_MACHINE=ps1 -DXSPE_MODE=hle
 cmake --build build-lv2 --target kit
 

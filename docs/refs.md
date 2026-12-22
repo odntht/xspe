@@ -8859,7 +8859,10 @@ code is never translated or copied. Cite the file and the commit.
   (`SPU_THREAD_BASE` `0xF0000000`, `SPU_THREAD_OFFSET` `0x100000`, by the number given at the
   thread's initialize), the local store at 0 and the problem state at `0x40000`, with signal
   notification registers 1 and 2 at `0x1400C` and `0x1C00C` in it
-  (src/sys/ps3/lv2/sputhr.lisp).
+  (src/sys/ps3/lv2/sputhr.lisp);
+  `ppu/include/ppu-lv2.h`, the registers a syscall does not keep, `ppu/include/sys/process.h`,
+  the process parameters' version words and priority, and `ppu/crt/lv2.ld`, the names of the
+  sections of a module's imports (tools/ctil/resolute/lv2). MIT.
 - **[PS3GCMSYS]** The PS3 system software's `libgcm_sys.sprx` (`dev_flash/sys/external`,
   system software 4.93, SHA-256 `4c05433837296eea947414d26634c5a4ad25d3c27420fc88d77370dd7684c5c7`),
   decrypted with RPCS3's `--decrypt` ([RPCS3]) and its machine code read for facts
