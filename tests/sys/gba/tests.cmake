@@ -62,6 +62,9 @@ if(XSPE_MACHINE STREQUAL "gba")
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(gba_hidpad ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDS2D}
         ${XSPE_PSG} ${XSPE_GBADS} ${XSPE_GBA} ${XSPE_HID_PROVE} ${CMAKE_CURRENT_LIST_DIR}/hidpad.lisp)
+    # the save memory's file: none, whole, longer, half, a full disk, one that cannot be read (tests/lib/onefile.lisp)
+    xspe_eval_test(gba_save_file ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDS2D} ${XSPE_PSG}
+        ${XSPE_GBADS} ${XSPE_GBA} ${PROJECT_SOURCE_DIR}/tests/lib/onefile.lisp ${CMAKE_CURRENT_LIST_DIR}/saves.lisp)
 endif()
 if(NOT XSPE_MACHINE STREQUAL "gba" OR NOT TARGET ${XSPE_PREFIX})
     return()

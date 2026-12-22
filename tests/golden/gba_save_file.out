@@ -1,0 +1,20 @@
+no file: 0; in memory FF FF; the file has 0 bytes, 0 of them as made
+the game's first save: 0; in memory A0 FF; the file has 32768 bytes, 0 of them as made
+a file: 0; in memory 00 01; the file has 32768 bytes, 32768 of them as made
+the game saves: 0; in memory A1 01; the file has 32768 bytes, 32767 of them as made
+a file with 44 bytes more: 0; in memory 00 01; the file has 32812 bytes, 32812 of them as made
+the game saves: 0; in memory A2 01; the file has 32812 bytes, 32811 of them as made
+half a file: 0; in memory 00 01; the file has 16384 bytes, 16384 of them as made
+save: cannot write /gba/TEST.sav: the file stays as it was; tried again later
+the disk is full: 0; in memory A3 01; the file has 32768 bytes, 32768 of them as made
+there is room again, 60 vertical blanks later: 0; in memory A3 01; the file has 32768 bytes, 32768 of them as made
+save: /gba/TEST.sav is written again
+one more: 0; in memory A3 01; the file has 32768 bytes, 32767 of them as made
+save: cannot write /gba/TEST.sav: the file stays as it was; tried again later
+save: cannot write /gba/TEST.sav at the end of the run: what changed since it was last written is lost
+the disk is full to the end: 0; in memory A4 01; the file has 32768 bytes, 32768 of them as made
+save: /gba/TEST.sav has more than 1048576 bytes or cannot be read: nothing is run, the file stays as it is
+a file of 1 MiB and a byte: -3; in memory 00 01; the file has 1048577 bytes, 1048577 of them as made
+save: /gba/TEST.sav is there and cannot be read: nothing is run, the file stays as it is
+a file that cannot be read: -3; in memory FF FF; the file has 32768 bytes, 32768 of them as made
+[exit 0]

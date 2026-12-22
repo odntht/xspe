@@ -46,7 +46,7 @@
 (defconstant +oam-size+ #x400)
 (defconstant +rom-base+ #x08000000)
 (defconstant +rom-max+ #x2000000)           ; 32 MiB, the cartridge's address space
-(defconstant +save-base+ #x0E000000)
+(defconstant +save-base+ #x0E000000)        ; the chip's bytes, then what its file has past them (SAVE-FILE-MAX)
 (defconstant +save-max+ #x20000)            ; 128 KiB, the largest flash
 
 ;;; ---- an access of a width known at run time (8, 16 or 32 bits), little-endian ---------------------

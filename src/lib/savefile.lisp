@@ -178,6 +178,16 @@
 
 (defconstant save-file-max #x100000)    ; the longest save file of a cartridge, with what other programs put after it
 
+(defun save-file-rest (path len ea n got)
+  "GOT, SAVE-FILE-READ's answer for the N bytes of save memory at EA; -2 for a file that has more behind them than could
+   be written back (said)"
+  (declare (type u32 path len ea) (type u64 n) (type s64 got))
+  (if (or (< got (the s64 n)) (/= (save-file-tail path len ea n save-file-max) 0))
+      got
+      (progn (say 0 "save: " (text path len) " has more than " (udec save-file-max)
+                  " bytes or cannot be read: nothing is run, the file stays as it is")
+             -2)))
+
 (defmacro define-cartridge-save (load store dir name name-len buf ea)
   "LOAD and STORE, a cartridge's save file FS-ROOT/DIR/NAME.sav (NAME the image's file name: NAME-LEN bytes at the guest
    address NAME). BUF holds a staging buffer of 4096 bytes for its path. The save memory is at EA, with SAVE-FILE-MAX
@@ -202,10 +212,7 @@
            (when (>= h 0)
              (setq got (save-file-read h ,buf len ,ea n))
              (save-file-close h)
-             (when (and (>= got (the s64 n)) (= (save-file-tail ,buf len ,ea n save-file-max) 0))
-               (say 0 "save: " (text ,buf len) " has more than " (udec save-file-max)
-                    " bytes or cannot be read: nothing is run, the file stays as it is")
-               (setq got -2)))
+             (setq got (save-file-rest ,buf len ,ea n got)))
            got))
        (defun ,store (n)
          (declare (type u32 n))

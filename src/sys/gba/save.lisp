@@ -133,15 +133,18 @@
         (when (>= got 0) (say 1 "save: " (dec got) " bytes from " (text *save-path* 13)))
         ;; an EEPROM's file of 8 KiB is the larger chip's
         (when (and (= *save-kind* +save-eeprom+) (> got #x200)) (setq *save-kind* +save-eeprom8k+))
-        (save-file-close h))
+        (save-file-close h)
+        (when (> (save-size) 0) (setq got (save-file-rest *save-path* 13 +save-base+ (save-size) got))))
       (when (= got -2) (setq *board-stop* 3))))
   nil)
 
 (defun saves-flush ()
-  "--saves: the save memory to its file, at the vertical blank after a change"
+  "--saves: the save memory to its file, at the vertical blank after a change; what the file has past the chip's bytes
+   stays in it"
   (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> (save-size) 0) (save-code-p (+ +rom-base+ #xAC) 0))
     (let ((len (save-path)))
-      (setq *save-dirty* (save-file-flush 0 *save-path* len +save-base+ (save-size)))))
+      (setq *save-dirty* (save-file-flush 0 *save-path* len +save-base+
+                                          (save-file-tail *save-path* len +save-base+ (save-size) save-file-max)))))
   nil)
 
 (defun save-reset ()
