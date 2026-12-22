@@ -3,19 +3,22 @@
 ;;;;
 ;;;; For a target with one file of 32-bit registers (a 64-bit value takes an even pair) and predicates P1..P6
 ;;;; that hold booleans, P0 being the target's scratch. A value lives in one place for its whole life: there is
-;;;; no spill, and a graph that needs more registers than the target has is refused.
+;;;; no spill, and a graph that needs more registers than the target has is refused. A target with fewer predicates
+;;;; says so (*GRV-RA-NPRED*, 0: a boolean is in a register), and one that reads some values where they are used (an
+;;;; input, a constant bank's word, an operand's negation) marks them (*GRV-RA-DIRECT*): they take no register, and
+;;;; what they are made of lives to their last use.
 
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(*grv-ra-reg* *grv-ra-pred* *grv-ra-bind-reg* *grv-ra-used-bind* *grv-ra-pm-full* grv-ra-node-of
+  (export '(*grv-ra-npred* *grv-ra-direct* grv-ra-direct-p *grv-ra-reg* *grv-ra-pred* *grv-ra-bind-reg* *grv-ra-used-bind* *grv-ra-pm-full* grv-ra-node-of
             grv-ra-wide-p grv-ra-bool-p grv-ra-alloc grv-ra-pm-reset grv-ra-pm-add define-grv-ra-moves)
           :core))
 
 (defconstant +grv-ra-pm-cap+ 512)
 
 (declaim (type (simple-array (unsigned-byte 16) (65536)) *grv-ra-reg*)
-         (type (simple-array (unsigned-byte 8) (65536)) *grv-ra-pred*)
+         (type (simple-array (unsigned-byte 8) (65536)) *grv-ra-pred* *grv-ra-direct*)
          (type (simple-array (unsigned-byte 16) (8)) *grv-ra-bind-reg*)
          (type (simple-array (unsigned-byte 32) (65536)) *grv-ra-cands*)
          (type (simple-array (unsigned-byte 8) (256)) *grv-ra-gpr-busy*)
@@ -24,10 +27,13 @@
          (type (simple-array (unsigned-byte 32) (8)) *grv-ra-act-p*)
          (type (simple-array (unsigned-byte 8) (512)) *grv-ra-pm-kind* *grv-ra-pm-wide* *grv-ra-pm-done*)
          (type (simple-array (unsigned-byte 32) (512)) *grv-ra-pm-dst* *grv-ra-pm-src*)
-         (type u32 *grv-ra-used-bind* *grv-ra-pos* *grv-ra-ncands* *grv-ra-nact-g* *grv-ra-nact-p* *grv-ra-pm-n*
+         (type u32 *grv-ra-npred* *grv-ra-used-bind* *grv-ra-pos* *grv-ra-ncands* *grv-ra-nact-g* *grv-ra-nact-p* *grv-ra-pm-n*
                *grv-ra-pm-full* *grv-ra-max-regs*))
 (defvar *grv-ra-reg* (make-array 65536 :element-type 'u16 :initial-element #xFFFF) "a node's register, #xFFFF none")
 (defvar *grv-ra-pred* (make-array 65536 :element-type 'u8 :initial-element #xFF) "a node's predicate, #xFF none")
+(defvar *grv-ra-npred* 6 "the target's predicates, P1 up; 0: a boolean is in a register")
+(defvar *grv-ra-direct* (make-array 65536 :element-type 'u8 :initial-element 0)
+  "1: the target reads the node where it is used; it has no register (the target clears its marks again)")
 (defvar *grv-ra-bind-reg* (make-array 8 :element-type 'u16 :initial-element #xFFFF) "the pair of a binding's address")
 (defvar *grv-ra-used-bind* 0 "bit B: binding B is used")
 (defvar *grv-ra-max-regs* 0)
@@ -62,7 +68,24 @@ register, 4 a constant")
   (declare (type u32 x))
   (the u32 (if (= (aref *grv-type* (grv-ra-node-of x)) +grv-bool+) 1 0)))
 
+(defun grv-ra-direct-p (x)
+  (declare (type u32 x))
+  (= (aref *grv-ra-direct* (grv-ra-node-of x)) 1))
+
 ;;; ---- Liveness and linear-scan allocation ------------------------------------
+
+(defun grv-ra-use (x pos)
+  "X read at POS: its register, or those of the values a direct X is made of"
+  (declare (type u32 x pos))
+  (let ((n (grv-ra-node-of x)))
+    (declare (type u32 n))
+    (grv-p-use-pos n pos)
+    (when (= (aref *grv-ra-direct* n) 1)
+      (dotimes (i (aref *grv-nargs* n))
+        (let ((a (grv-arg-of n i)))
+          (declare (type u32 a))
+          (when (and (< a *grv-n*) (/= (aref *grv-type* a) +grv-state+)) (grv-ra-use a pos))))))
+  0)
 
 (defun grv-ra-scan-pos (r)
   (declare (type u32 r))
@@ -80,7 +103,7 @@ register, 4 a constant")
             (let ((arg (grv-arg-of x i)))
               (declare (type u32 arg))
               (when (and (< arg *grv-n*) (/= (aref *grv-type* arg) +grv-state+))
-                (grv-p-use-pos (grv-ra-node-of arg) pos))))
+                (grv-ra-use arg pos))))
           (cond
             ((= k (grv-kind "theta"))
              (let ((body (grv-imm-of x))
@@ -97,7 +120,7 @@ register, 4 a constant")
                  (let ((res (grv-result body m)))
                    (declare (type u32 res))
                    (when (/= (aref *grv-type* res) +grv-state+)
-                     (grv-p-use-pos (grv-ra-node-of res) *grv-ra-pos*))))
+                     (grv-ra-use res *grv-ra-pos*))))
                (grv-p-theta-extend x start (- *grv-ra-pos* 1))))
             ((= k (grv-kind "gamma"))
              (let* ((imm (grv-imm-of x))
@@ -111,15 +134,15 @@ register, 4 a constant")
                      (let ((jpos *grv-ra-pos*))
                        (declare (type u32 jpos))
                        (incf *grv-ra-pos*)
-                       (grv-p-use-pos (grv-ra-node-of (grv-arg-of x 0)) jpos)
+                       (grv-ra-use (grv-arg-of x 0) jpos)
                        (dotimes (m (aref *grv-rg-nres* rt))
                          (let ((o (grv-p-out x m)))
                            (declare (type u32 o))
                            (when (and (= (grv-p-own-out-p x o) 1) (grv-live-p o) (/= (aref *grv-type* o) +grv-state+))
                              (let ((rest (grv-result rt m)) (rese (grv-result re m)))
                                (declare (type u32 rest rese))
-                               (when (/= (aref *grv-type* rest) +grv-state+) (grv-p-use-pos (grv-ra-node-of rest) jpos))
-                               (when (/= (aref *grv-type* rese) +grv-state+) (grv-p-use-pos (grv-ra-node-of rese) jpos))
+                               (when (/= (aref *grv-type* rest) +grv-state+) (grv-ra-use rest jpos))
+                               (when (/= (aref *grv-type* rese) +grv-state+) (grv-ra-use rese jpos))
                                (grv-p-def-pos o jpos)
                                (grv-p-use-pos o *grv-ra-pos*)))))))
                    (progn
@@ -133,13 +156,13 @@ register, 4 a constant")
                        (let ((res (grv-result rt m)))
                          (declare (type u32 res))
                          (when (/= (aref *grv-type* res) +grv-state+)
-                           (grv-p-use-pos (grv-ra-node-of res) *grv-ra-pos*))))
+                           (grv-ra-use res *grv-ra-pos*))))
                      (grv-ra-scan-pos re)
                      (dotimes (m (aref *grv-rg-nres* re))
                        (let ((res (grv-result re m)))
                          (declare (type u32 res))
                          (when (/= (aref *grv-type* res) +grv-state+)
-                           (grv-p-use-pos (grv-ra-node-of res) *grv-ra-pos*))))
+                           (grv-ra-use res *grv-ra-pos*))))
                      (dotimes (m (aref *grv-rg-nres* rt))
                        (let ((o (grv-p-out x m)))
                          (declare (type u32 o))
@@ -247,6 +270,7 @@ register, 4 a constant")
                 (ty (aref *grv-type* x)))
             (declare (type u32 k ty))
             (when (and (/= ty +grv-state+) (/= k (grv-kind "const")) (/= k (grv-kind "arg"))
+                       (= (aref *grv-ra-direct* x) 0)
                        (or (= ty +grv-u32+) (= ty +grv-u64+) (= ty +grv-bool+)
                            (and (= ty +grv-tuple+)
                                 (>= k (grv-kind "atomic-add")) (<= k (grv-kind "atomic-or"))
@@ -270,7 +294,7 @@ register, 4 a constant")
                 (unless (or (= k (grv-kind "out")) (= k (grv-kind "gamma")) (= k (grv-kind "theta")))
                   (let ((p 1))
                     (declare (type u32 p))
-                    (loop while (<= p 6) do
+                    (loop while (<= p *grv-ra-npred*) do
                       (when (= (aref *grv-ra-pred-busy* p) 0)
                         (setf (aref *grv-ra-pred-busy* p) 1 (aref *grv-ra-pred* x) p)
                         (setf (aref *grv-ra-act-p* *grv-ra-nact-p*) x)

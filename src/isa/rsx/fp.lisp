@@ -44,6 +44,8 @@
 
 (in-package :isa.rsx)
 
+(defconstant +fp-registers+ 48 "R0..R47")
+
 (defisa rsx-fp :width 128 :endian :big :state shade :doc "The RSX fragment program")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
