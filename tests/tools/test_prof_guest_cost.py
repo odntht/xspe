@@ -64,6 +64,19 @@ class GuestCost(unittest.TestCase):
         for n in ("lw", "lqc2", "ldr-i-a1", "t.str-r-t1", "sq", "swc1", "sdl", "stw", "lwarx", "t.push-t1", "ldm-a1", "stqd"): self.assertTrue(gc.LOADS.match(n), n)
         for n in ("sll", "sub", "slt", "lui", "lsl-i-t1", "sra", "xor", "sltu", "shufb"): self.assertFalse(gc.LOADS.match(n), n)
 
+    def test_events_of_a_file_still_written(self):
+        # records of thread, hit, index, pos, pc, word, region used, extra; the file grows by half a record while it is read
+        import struct
+        meta = {"marks": "N", "reads": [4, 4, 8, 8, 4, 1], "absent": []}
+        rec = lambda i: struct.pack("<IBIIQQIB", 7, 1, i, 10 * i, 0x100 + 4 * i, i, 0, 0)
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "marks.bin"; whole = b"".join(rec(i) for i in range(5)); path.write_bytes(whole[:3 * len(rec(0)) + 11])
+            got, it = [], gc.events(d, meta)
+            got.append(next(it))
+            with open(path, "ab") as f: f.write(whole[3 * len(rec(0)) + 11:])
+            got += it
+        self.assertEqual([(e[2], e[4]) for e in got], [(i, 0x100 + 4 * i) for i in range(5)])
+
     def test_barriers_by_what_they_order(self):
         dec = gc.Decoder({"A64": ([(0xFFFFF0FF, 0xD50330BF, "dmb", [])], [])}, ["A64"])
         self.assertEqual([gc.name_of(dec, 4, w, 0) for w in (0xD5033BBF, 0xD5033FBF, 0xD50339BF, 0xD5033ABF)], ["dmb.full", "dmb.full", "dmb.ld", "dmb.st"])

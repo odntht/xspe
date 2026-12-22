@@ -247,8 +247,10 @@ def events(out, meta):
     word, extra = ('word' not in meta['absent']) * 1, ('extra' not in meta['absent']) * 1
     hits = [sum(1 << 'NIPBX'.index(k) for i, k in enumerate(marks) if h >> i & 1) for h in range(16)]
     with open(pathlib.Path(out) / 'marks.bin', 'rb') as f:
+        rest = b''                                      # the tracer may still write: a record cut at the file's end is read with what follows
         while b := f.read(st.size * 65536):
-            for r in st.iter_unpack(b[:len(b) // st.size * st.size]): yield r[0], hits[r[1]], r[2], r[3], r[4], r[5] * word, r[6], r[7] * extra
+            b = rest + b; whole = len(b) // st.size * st.size; rest = b[whole:]
+            for r in st.iter_unpack(b[:whole]): yield r[0], hits[r[1]], r[2], r[3], r[4], r[5] * word, r[6], r[7] * extra
 
 
 # ---- the report ----------------------------------------------------------------------------------------------------
