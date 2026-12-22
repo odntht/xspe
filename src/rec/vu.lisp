@@ -555,6 +555,10 @@
          (type (simple-array u32 (8)) *vu-rec-vlast*))
 (defparameter *vu-rec-native-made* 0 "uppers translated to their plans")
 (defparameter *vu-rec-lower-native-made* 0 "lowers translated to their plans")
+(declaim (type (simple-array u64 (6)) *vu-rec-called*))
+(defparameter *vu-rec-called* (make-array 6 :element-type '(unsigned-byte 64) :initial-element 0)
+  "uppers (even) and lowers (odd) translated to a call of their entry: no plan or its guards fail, no room in the
+   block's buffer, none in its pool")
 (defparameter *vu-rec-held-vi* 0 "VI held in host registers, over the blocks made")
 (defparameter *vu-rec-held-vec* 0 "VF and ACC held in host vector registers, over the blocks made")
 (defparameter *vu-rec-syncs* 0 "calls of a bare entry with aliases stored or loaded around them")
@@ -704,14 +708,21 @@
    the plan's scratch registers may hold (as rbp, which the block's entry keeps), and which it has back from
    there after"
   (declare (type u8 lower vi) (type u32 word pc rem total) (type u64 entry))
-  (let ((native (and (vu-rec-plan-p lower word)
-                     (<= (+ *rec-pos* +vu-rec-insn-max-bytes+ (* 384 rem) (* 128 total)
-                            ;; each pair's two calls may store and load every alias around them
-                            (* 48 rem (+ *rec-nalias* *rec-valias-n*))
-                            (* 16 (+ *rec-npool* +rec-pool-insn+)) 256)
-                         *rec-code-limit*)
-                     (<= (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
-                     (<= (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+))))
+  (let* ((why (cond ((not (vu-rec-plan-p lower word)) 0)
+                    ((> (+ *rec-pos* +vu-rec-insn-max-bytes+ (* 384 rem) (* 128 total)
+                           ;; each pair's two calls may store and load every alias around them
+                           (* 48 rem (+ *rec-nalias* *rec-valias-n*))
+                           (* 16 (+ *rec-npool* +rec-pool-insn+)) 256)
+                        *rec-code-limit*)
+                     2)
+                    ((or (> (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
+                         (> (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+))
+                     4)
+                    (t 6)))
+         (native (= why 6)))
+    (declare (type u32 why))
+    (when (and (not native) (/= entry 0))
+      (setf (aref *vu-rec-called* (+ why lower)) (wrap 64 (+ (aref *vu-rec-called* (+ why lower)) 1))))
     (when native
       (setq *rec-insn-pc* pc)
       (rec-mov (rec-reg :context) (rec-sched-state-reg))
@@ -1057,6 +1068,19 @@
               (setq ran (+ ran 1)))))))
   (isa.vu::vu-program-end))
 
+(defun vu-rec-say-ways ()
+  "how the uppers and the lowers were translated: as their plans, or called and why (*VU-REC-CALLED*)"
+  (host-write-string "uppers as their plans ") (host-write-udec *vu-rec-native-made*)
+  (host-write-string ", lowers as theirs ") (host-write-udec *vu-rec-lower-native-made*)
+  (dotimes (k 3)
+    (cond ((= k 0) (host-write-string "; called: no plan "))
+          ((= k 1) (host-write-string ", no room in the buffer "))
+          (t (host-write-string ", none in the pool ")))
+    (host-write-udec (aref *vu-rec-called* (* 2 k))) (host-write-string " and ")
+    (host-write-udec (aref *vu-rec-called* (+ (* 2 k) 1))))
+  (host-newline)
+  nil)
+
 (defun vu-rec-summary ()
   "VU1's recompiler counts, after the run's summary"
   (unless (= *vu-rec-enabled* 0)
@@ -1068,6 +1092,7 @@
     (host-write-string " blocks the slow way; stepped ") (host-write-udec *vu-rec-stepped*)
     (host-write-string " (no room ") (host-write-udec *vu-rec-no-room*) (host-write-string ")")
     (host-newline)
+    (host-write-string "rec: vu1 ") (vu-rec-say-ways)
     (unless (= *vu-rec-lockstep* 0)
       (host-write-string "run: vu1 lockstep: blocks checked ") (host-write-udec *vu-rec-checked*)
       (host-write-string ", mismatches ") (host-write-udec *vu-rec-mismatches*) (host-newline)))

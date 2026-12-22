@@ -279,9 +279,8 @@
   (host-write-string ", pairs ") (host-write-udec *vu-rec-pairs-made*)
   (host-write-string ", run ") (host-write-udec (lcode-entered)) (host-write-string ", the slow way ")
   (host-write-udec *vu-rec-slow*) (host-write-string ", stepped ")
-  (host-write-udec *vu-rec-stepped*) (host-write-string "; uppers as their plans ")
-  (host-write-udec *vu-rec-native-made*) (host-write-string ", lowers as theirs ")
-  (host-write-udec *vu-rec-lower-native-made*) (host-newline)
+  (host-write-udec *vu-rec-stepped*) (host-write-string "; ")
+  (vu-rec-say-ways)
   ;; the blocks' registers held in host registers (vu.lisp), and the calls left with aliases around them
   (host-write-string "held: VI ") (host-write-udec *vu-rec-held-vi*)
   (host-write-string ", VF and ACC ") (host-write-udec *vu-rec-held-vec*)
