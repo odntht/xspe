@@ -318,12 +318,29 @@
   (spurs-init spurs 0 0 (wrap 32 nspus) spu-priority ppu-priority
               (if (= exit-if-no-work 0) 0 spurs-flag-exit-if-no-work) 0 0))
 
+(defun spurs-orphans (s spurs)
+  "name the tasks that instance S, being finalized, leaves behind: with no SPU to claim they never run again"
+  (declare (type (unsigned-byte 32) s spurs))
+  (let ((n 0))
+    (declare (type (unsigned-byte 32) n))
+    (dotimes (i spurs-tk-max)
+      (when (and (/= (aref *tk-state* i) tk-free) (/= (aref *tk-state* i) tk-exited)
+                 (= (aref *ts-sp* (aref *tk-ts* i)) s))
+        (setq n (+ n 1))))
+    (when (> n 0)
+      (lib:say 1 "spurs: instance " (hex spurs 8) " is finalized with tasks that have not exited (" (udec n)
+               "); they never run again")))
+  nil)
+
 (defhle "cellSpurs" "cellSpursFinalize" ((spurs u32))
   (let ((s (spurs-find spurs)))
     (cond ((= spurs 0) cell_spurs_core_error_null_pointer)
           ((/= (logand spurs 127) 0) cell_spurs_core_error_align)
           ((= s spurs-max) cell_spurs_core_error_stat)
-          (t (wkl-instance-end s) (setf (aref *sp-ea* s) 0) cell_ok))))
+          (t (spurs-orphans s spurs)
+             (wkl-instance-end s)
+             (setf (aref *sp-ea* s) 0 (aref *sp-nspu* s) 0)
+             cell_ok))))
 
 (defun spurs-port-alloc (s queue dynamic port)
   "connect queue id QUEUE to an SPU port of instance S: the lowest free one

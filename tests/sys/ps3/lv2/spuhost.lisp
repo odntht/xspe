@@ -310,6 +310,7 @@
     (show-word "mark" (mem-read 32 (+ prog-data #x200 (* 16 k))))))
 
 (defconstant spuh-taskset #x48000)
+(defconstant spuh-spurs #x4C000)          ; its SPURS instance, clear of the taskset's 6400 bytes
 
 (defun run-program-h (cpu k max)
   "program H with K signals, run for at most MAX instructions -> the count"
@@ -319,10 +320,12 @@
     (mem-write 32 (+ ppuh-org (* 4 i)) (aref *ppuh-prog* i)))
   (mem-write 32 (+ prog-data #x300) k)
   (mem-write 32 (+ prog-data #x304) spuh-taskset)
-  (guest-fill spuh-taskset #x100 0)
-  ;; a taskset of the HLE with task 0 running on a slot of the pool
+  ;; an instance of one SPU and its taskset, made as the calls of a game make them, then task 0 running on a slot
+  ;; of the pool with an SPU ID of the instance, as a launch leaves it
+  (spurs-init spuh-spurs 0 0 1 0 1000 0 0 0)
+  (spurs-taskset-create spuh-spurs spuh-taskset 0 0 1 0 cell-spurs-taskset-size 0)
   (let ((slot (spu-alloc spu-owner-spurs 0)))
-    (setf (aref *ts-ea* 0) spuh-taskset
+    (setf (aref *tk-spu-id* 0) (spurs-spu-claim 0 (mem-read 32 (+ spuh-taskset ts-wid)) 8)
           (aref *tk-state* 0) tk-running (aref *tk-ts* 0) 0 (aref *tk-id* 0) 0 (aref *tk-signal* 0) 0
           (aref *tk-spu* 0) slot)
     (dotimes (i (length *spuh-prog*))
