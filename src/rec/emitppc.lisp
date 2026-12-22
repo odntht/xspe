@@ -719,6 +719,26 @@
   (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-arg-frame-size+))
   nil)
 
+(defun rec-emit-link-guard-call (fn-addr)
+  "link guard that calls C predicate FN-ADDR(context, cell-index), keeping r6 (the chain record) and r7 (the cell) in
+   a frame of its own, and branches out when the returned C bool is nonzero -> where that branch ends"
+  (declare (type u64 fn-addr))
+  (rec-ppc (ppcw stdu :rs +ppc-sp+ :ra +ppc-sp+ :ds +ppc-arg-frame-neg-ds+))
+  (rec-ppc (ppcw std :rs +ppc-t2+ :ra +ppc-sp+ :ds 28))                    ; 112(r1)
+  (rec-ppc (ppcw std :rs +ppc-t3+ :ra +ppc-sp+ :ds 30))                    ; 120(r1)
+  (rec-mov-imm +ppc-ip0+ (host-code-link-at 0))
+  (rec-ppc (ppcw subf :rt +ppc-a1+ :ra +ppc-ip0+ :rb +ppc-t3+))
+  (rec-ppc-srdi +ppc-a1+ +ppc-a1+ 5)                                       ; (cell - link0) / 32
+  (rec-mov +ppc-a0+ (rec-reg :context))
+  (rec-emit-entry-call fn-addr 0)
+  (rec-ppc (ppcw ld :rt +ppc-t2+ :ra +ppc-sp+ :ds 28))
+  (rec-ppc (ppcw ld :rt +ppc-t3+ :ra +ppc-sp+ :ds 30))
+  (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-arg-frame-size+))
+  (rec-ppc (ppcw rlwinm :rs +ppc-a0+ :ra +ppc-a0+ :sh 0 :mb 24 :me 31))    ; the bool, a byte
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-a0+ :si 0))
+  (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
+  *rec-pos*)
+
 (defun rec-ppc-step-continues ()
   "branch past early exit if C bool return in r3 (low byte) is 0 -> patch pos"
   (rec-ppc (ppcw andi. :rs +ppc-a0+ :ra +ppc-ip0+ :ui #xFF))
