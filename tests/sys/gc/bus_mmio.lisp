@@ -27,7 +27,8 @@
         (gc-read16 #x0C000002) (gc-read8 #x0C000002) (gc-read8 #x0C000003))
 
 ;; CP_CLEAR (0C000004h): bit 0 clears overflow (bit 0), bit 1 clears underflow (bit 1) in CP_SR
-(gc-write16 #x0C000000 #x0013)
+;; CP_SR is read-only to the guest (cp_fifo.lisp): the status is raised as the command processor would
+(cp-set-status #x0013)
 (format t "cp-sr-set: ~4,'0X" (gc-read16 #x0C000000))
 (gc-write16 #x0C000004 #x0001)
 (format t " clr0 ~4,'0X" (gc-read16 #x0C000000))
