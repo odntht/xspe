@@ -297,6 +297,12 @@ int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 #endif
 }
 
+/* MS-DOS runs one program at a time (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len) { return (void)slot, (void)ea, (void)len, -3; }
+int32_t CTIL_N(host_child_read)(uint32_t slot, uint32_t ea, uint32_t max) { return (void)slot, (void)ea, (void)max, -1; }
+int32_t CTIL_N(host_child_end)(uint32_t slot) { return (void)slot, -1; }
+void CTIL_N(host_child_stop)(uint32_t slot) { (void)slot; }
+
 void CTIL_N(main)(void);
 
 int main(int argc, char **argv)

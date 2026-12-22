@@ -65,6 +65,10 @@ int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max);
 int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max);
 uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len);
+int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len);
+int32_t CTIL_N(host_child_read)(uint32_t slot, uint32_t ea, uint32_t max);
+int32_t CTIL_N(host_child_end)(uint32_t slot);
+void CTIL_N(host_child_stop)(uint32_t slot);
 int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len);
 uint64_t CTIL_N(host_strtod)(uint32_t ea, uint32_t len, uint32_t single);
 /* the host's CPU (src/lib/hosts.lisp, common/cpuidrt.h, common/cputoport.h): CPUID/XGETBV on x86,

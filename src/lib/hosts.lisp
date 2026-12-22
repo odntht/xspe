@@ -337,6 +337,22 @@
 (defhost host-exec-run ((ea u32) (len u32)) s32
   (progn ea len -1))
 
+;; children that run beside this program, CHILD-SLOTS at a time, each in a SLOT of its own. HOST-CHILD-START takes the
+;; command as HOST-EXEC-RUN does -> 0; -1 when it does not start, -2 when the slot has a child, -3 where a system has
+;; no children (MS-DOS, a console). What it prints, its errors too, comes in its order from HOST-CHILD-READ: at most
+;; MAX bytes at EA -> their number, 0 when there is nothing now, -1 when it will print no more. HOST-CHILD-END waits for
+;; its end and frees the slot -> its status as HOST-EXEC-RUN's, or -1 for a slot with none. HOST-CHILD-STOP asks it,
+;; and what it started, to end. The reference has none
+(defconstant child-slots 4)
+(defhost host-child-start ((slot u32) (ea u32) (len u32)) s32
+  (progn slot ea len -3))
+(defhost host-child-read ((slot u32) (ea u32) (max u32)) s32
+  (progn slot ea max -1))
+(defhost host-child-end ((slot u32)) s32
+  (progn slot -1))
+(defhost host-child-stop ((slot u32)) nil
+  (progn slot nil))
+
 ;; make the host file of LEN bytes at PATH executable (POSIX: 0777 & ~umask) -> 0, or -1 on error
 (defhost host-file-chmod-exec ((path u32) (len u32)) s32
   (progn path len 0))

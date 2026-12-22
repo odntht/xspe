@@ -5501,53 +5501,155 @@ static int win32_append_arg(char *out, size_t cap, size_t *pos, const char *arg,
 	return 1;
 }
 
+/* the command packed in the LEN bytes at EA, NUL-terminated strings: its program into NAME, all of it as a command line
+ * into LINE -> 1, or 0 when it is none */
+enum { EXEC_BYTES = 16384, EXEC_LINE = 32768, EXEC_ARGS = 31 };
+static int exec_args(uint32_t ea, uint32_t len, char name[EXEC_BYTES], char line[EXEC_LINE])
+{
+	uint32_t pos = 0;
+	size_t n = 0;
+	int argc = 0;
+	if (len == 0 || len > EXEC_BYTES || len > CTIL_N(mem_room)(ea))
+		return 0;
+	CTIL_N(mem_copy_from)((uint8_t *)name, ea, len);
+	if (name[len - 1] != 0 || name[0] == 0)
+		return 0;
+	for (; pos < len; pos += (uint32_t)strlen(name + pos) + 1)
+		if (argc++ >= EXEC_ARGS || !win32_append_arg(line, EXEC_LINE, &n, name + pos, pos > 0))
+			return 0;
+	line[n] = 0;
+	return 1;
+}
+
 /* run the child program whose NUL-separated argv sits in LEN bytes at EA -> exit status (>= 0), or -1 on failure */
 int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 {
-	char buf[16384];
-	char cmdline[32768];
-	char *args[32];
-	uint32_t pos = 0;
-	size_t clen = 0;
-	int argc = 0, i;
+	char name[EXEC_BYTES], line[EXEC_LINE];
 	STARTUPINFOA si;
 	PROCESS_INFORMATION pi;
 	DWORD code = 1;
-	if (len == 0 || len > sizeof buf || len > CTIL_N(mem_room)(ea))
+	int ended;
+	if (!exec_args(ea, len, name, line))
 		return -1;
-	CTIL_N(mem_copy_from)((uint8_t *)buf, ea, len);
-	if (buf[len - 1] != 0)
-		return -1;
-	while (pos < len) {
-		if (argc >= 31)
-			return -1;
-		args[argc++] = buf + pos;
-		while (pos < len && buf[pos] != 0)
-			pos++;
-		pos++;
-	}
-	if (argc == 0 || args[0][0] == 0)
-		return -1;
-	for (i = 0; i < argc; i++) {
-		if (!win32_append_arg(cmdline, sizeof cmdline, &clen, args[i], i > 0))
-			return -1;
-	}
-	cmdline[clen] = 0;
 	fflush(stdout);
 	fflush(stderr);
 	memset(&si, 0, sizeof si);
 	si.cb = (DWORD)sizeof si;
 	memset(&pi, 0, sizeof pi);
-	if (!CreateProcessA(args[0], cmdline, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
+	if (!CreateProcessA(name, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
 		return -1;
-	if (WaitForSingleObject(pi.hProcess, INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess(pi.hProcess, &code)) {
-		CloseHandle(pi.hThread);
-		CloseHandle(pi.hProcess);
-		return -1;
-	}
+	ended = WaitForSingleObject(pi.hProcess, INFINITE) == WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess, &code);
 	CloseHandle(pi.hThread);
 	CloseHandle(pi.hProcess);
-	return (int32_t)(code & 0x7FFFFFFFu);
+	return ended ? (int32_t)(code & 0x7FFFFFFFu) : -1;
+}
+
+/* children beside this program (src/lib/hosts.lisp): a slot's process, NULL for none, the end of its pipe, and the job
+ * that holds what it starts too (Windows 2000 and on: without jobs the child alone is stopped) */
+enum { CHILD_SLOTS = 4 }; /* hosts.lisp's child-slots */
+static struct {
+	HANDLE process, pipe, job;
+} children[CHILD_SLOTS];
+
+static FARPROC job_call(const char *name) { return GetProcAddress(GetModuleHandleA("kernel32.dll"), name); }
+
+int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len)
+{
+	char name[EXEC_BYTES], line[EXEC_LINE];
+	SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+	STARTUPINFOA si;
+	PROCESS_INFORMATION pi;
+	HANDLE out, in, none;
+	BOOL ok;
+	HANDLE(WINAPI * make)(LPSECURITY_ATTRIBUTES, LPCSTR);
+	BOOL(WINAPI * assign)(HANDLE, HANDLE);
+	FARPROC f;
+	if (slot >= CHILD_SLOTS || !exec_args(ea, len, name, line))
+		return -1;
+	if (children[slot].process)
+		return -2;
+	if (!CreatePipe(&in, &out, &sa, 0))
+		return -1;
+	SetHandleInformation(in, HANDLE_FLAG_INHERIT, 0);
+	none = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
+	memset(&si, 0, sizeof si);
+	si.cb = (DWORD)sizeof si;
+	si.dwFlags = STARTF_USESTDHANDLES;
+	si.hStdInput = none;
+	si.hStdOutput = si.hStdError = out;
+	memset(&pi, 0, sizeof pi);
+	fflush(stdout);
+	fflush(stderr);
+	ok = CreateProcessA(name, line, NULL, NULL, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+	CloseHandle(out);
+	if (none != INVALID_HANDLE_VALUE)
+		CloseHandle(none);
+	if (!ok) {
+		CloseHandle(in);
+		return -1;
+	}
+	children[slot].job = NULL;
+	f = job_call("CreateJobObjectA");
+	memcpy(&make, &f, sizeof make);
+	f = job_call("AssignProcessToJobObject");
+	memcpy(&assign, &f, sizeof assign);
+	if (make && assign && (children[slot].job = make(NULL, NULL)) != NULL && !assign(children[slot].job, pi.hProcess)) {
+		CloseHandle(children[slot].job);
+		children[slot].job = NULL;
+	}
+	ResumeThread(pi.hThread);
+	CloseHandle(pi.hThread);
+	children[slot].process = pi.hProcess;
+	children[slot].pipe = in;
+	return 0;
+}
+
+int32_t CTIL_N(host_child_read)(uint32_t slot, uint32_t ea, uint32_t max)
+{
+	uint8_t buf[4096];
+	DWORD there = 0, n = 0;
+	if (slot >= CHILD_SLOTS || !children[slot].process || max == 0 || max > CTIL_N(mem_room)(ea))
+		return -1;
+	if (!PeekNamedPipe(children[slot].pipe, NULL, 0, NULL, &there, NULL))
+		return -1; /* every writer has closed it */
+	if (there == 0)
+		return 0;
+	there = there < max ? there : max;
+	if (!ReadFile(children[slot].pipe, buf, there < sizeof buf ? there : (DWORD)sizeof buf, &n, NULL) || n == 0)
+		return -1;
+	CTIL_N(mem_copy_to)(ea, buf, n);
+	return (int32_t)n;
+}
+
+int32_t CTIL_N(host_child_end)(uint32_t slot)
+{
+	DWORD code = 0;
+	int ended;
+	if (slot >= CHILD_SLOTS || !children[slot].process)
+		return -1;
+	CloseHandle(children[slot].pipe);
+	ended = WaitForSingleObject(children[slot].process, INFINITE) == WAIT_OBJECT_0 &&
+		GetExitCodeProcess(children[slot].process, &code);
+	CloseHandle(children[slot].process);
+	if (children[slot].job)
+		CloseHandle(children[slot].job);
+	children[slot].process = NULL;
+	return ended ? (int32_t)(code & 0x7FFFFFFFu) : -1;
+}
+
+void CTIL_N(host_child_stop)(uint32_t slot)
+{
+	BOOL(WINAPI * end)(HANDLE, UINT);
+	FARPROC f;
+	if (slot >= CHILD_SLOTS || !children[slot].process)
+		return;
+	f = job_call("TerminateJobObject");
+	memcpy(&end, &f, sizeof end);
+	/* 128 + SIGTERM, as a shell says it */
+	if (children[slot].job && end)
+		end(children[slot].job, 143);
+	else
+		TerminateProcess(children[slot].process, 143);
 }
 
 /* chmod is a no-op on Windows (src/lib/hosts.lisp) */

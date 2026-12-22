@@ -205,6 +205,15 @@ xspe_lower_run(lower_lib_fxup lib_fxup ${lib_fxup})
 set(lib_zstd ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/zstd.lisp)
 xspe_eval_test(lib_zstd ${lib_zstd} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_zstd lib_zstd ${lib_zstd})
+# Children beside the program (src/lib/hosts.lisp, host-child-start and on): what two print at once, their ends, one that
+# is stopped with what it started, and one that does not start. Lowered alone: the reference has no children. On Windows
+# the shell is the one of a Git or an MSYS2 that is there
+find_program(XSPE_TEST_SH sh PATHS "C:/Program Files/Git/usr/bin")
+if(XSPE_TEST_SH)
+    xspe_lower_run(lower_lib_child lib_child ${XSPE_CORE} ${XSPE_LIB}
+        ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/child.lisp NO_ECL ARGS ${XSPE_TEST_SH})
+endif()
 # The keys-file reader every machine's keys files go through (src/lib/keyfile.lisp): a key found by its name in a
 # made-up text, the names' and the values' forms it takes and refuses; evaluated and lowered (both print the same)
 set(lib_keyfile ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/keyfile.lisp)

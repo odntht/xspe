@@ -2818,64 +2818,155 @@ uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
 	return stat(name, &st) == 0 && S_ISREG(st.st_mode) && (st.st_mode & 0111) != 0 ? 1u : 0u;
 }
 
-/* run a child program whose NUL-terminated argv strings are packed consecutively in the LEN bytes at EA ->
- * exit status (>= 0, or 128 + signal), or -1 when starting or waiting fails (src/lib/hosts.lisp) */
-int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
+/* the command packed in the LEN bytes at EA, NUL-terminated strings, into BUF and ARGS (their list, a NULL behind it)
+ * -> 1, or 0 when it is none */
+enum { EXEC_BYTES = 16384, EXEC_ARGS = 32 };
+static int exec_args(uint32_t ea, uint32_t len, char buf[EXEC_BYTES], char *args[EXEC_ARGS])
 {
-	char buf[16384];
-	char *args[32];
 	uint32_t pos = 0;
-	int argc = 0, pfd[2], st = 0;
-	pid_t pid;
-	char errb = 0;
-	ssize_t nr;
-	if (len == 0 || len > sizeof buf || len > CTIL_N(mem_room)(ea))
-		return -1;
+	int argc = 0;
+	if (len == 0 || len > EXEC_BYTES || len > CTIL_N(mem_room)(ea))
+		return 0;
 	CTIL_N(mem_copy_from)((uint8_t *)buf, ea, len);
 	if (buf[len - 1] != 0)
-		return -1;
+		return 0;
 	while (pos < len) {
-		if (argc >= 31)
-			return -1;
+		if (argc >= EXEC_ARGS - 1)
+			return 0;
 		args[argc++] = buf + pos;
 		while (pos < len && buf[pos] != 0)
 			pos++;
 		pos++;
 	}
-	if (argc == 0 || args[0][0] == 0)
-		return -1;
 	args[argc] = NULL;
+	return args[0][0] != 0;
+}
+
+/* ARGS started -> its pid, or -1 when it did not start. OUT not -1: a child of its own, in a process group of its own,
+ * that prints into OUT and reads nothing */
+static pid_t exec_start(char *args[EXEC_ARGS], int out)
+{
+	int pfd[2], none;
+	pid_t pid;
+	char errb = 0;
+	ssize_t nr;
 	if (pipe(pfd) != 0)
 		return -1;
+	(void)fcntl(pfd[0], F_SETFD, FD_CLOEXEC);
 	(void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
 	fflush(stdout);
 	fflush(stderr);
 	pid = fork();
 	if (pid == 0) {
-		close(pfd[0]);
-		execv(args[0], args);
-		{
-			char one = 1;
-			(void)write(pfd[1], &one, 1);
+		if (out >= 0) {
+			(void)setpgid(0, 0);
+			none = open("/dev/null", O_RDONLY);
+			if (none >= 0)
+				(void)dup2(none, 0);
+			(void)dup2(out, 1);
+			(void)dup2(out, 2);
 		}
+		execv(args[0], args);
+		errb = 1;
+		(void)!write(pfd[1], &errb, 1);
 		_exit(127);
 	}
+	close(pfd[1]);
+	/* the pipe ends when the program has started, and has a byte when it did not */
+	do {
+		nr = pid < 0 ? 1 : read(pfd[0], &errb, 1);
+	} while (nr < 0 && errno == EINTR);
+	close(pfd[0]);
+	if (nr > 0 && pid > 0)
+		while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+			;
+	return nr > 0 ? -1 : pid;
+}
+
+/* the end of the child PID -> its exit status, 128 + the signal that ended it, or -1 */
+static int32_t exec_end(pid_t pid)
+{
+	int st = 0;
+	while (waitpid(pid, &st, 0) < 0)
+		if (errno != EINTR)
+			return -1;
+	return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+}
+
+/* run a child program whose NUL-terminated argv strings are packed consecutively in the LEN bytes at EA ->
+ * exit status (>= 0, or 128 + signal), or -1 when starting or waiting fails (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
+{
+	char buf[EXEC_BYTES], *args[EXEC_ARGS];
+	pid_t pid = exec_args(ea, len, buf, args) ? exec_start(args, -1) : -1;
+	return pid < 0 ? -1 : exec_end(pid);
+}
+
+/* children beside this program (src/lib/hosts.lisp): a slot's pid, 0 for none, and the end of its pipe */
+enum { CHILD_SLOTS = 4 }; /* hosts.lisp's child-slots */
+static struct {
+	pid_t pid;
+	int fd;
+} children[CHILD_SLOTS];
+
+int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len)
+{
+	char buf[EXEC_BYTES], *args[EXEC_ARGS];
+	int pfd[2];
+	pid_t pid;
+	if (slot >= CHILD_SLOTS || !exec_args(ea, len, buf, args))
+		return -1;
+	if (children[slot].pid)
+		return -2;
+	if (pipe(pfd) != 0)
+		return -1;
+	/* no other child holds this pipe open */
+	(void)fcntl(pfd[0], F_SETFD, FD_CLOEXEC);
+	(void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
+	(void)fcntl(pfd[0], F_SETFL, O_NONBLOCK);
+	pid = exec_start(args, pfd[1]);
 	close(pfd[1]);
 	if (pid < 0) {
 		close(pfd[0]);
 		return -1;
 	}
-	do {
-		nr = read(pfd[0], &errb, 1);
-	} while (nr < 0 && errno == EINTR);
-	close(pfd[0]);
-	while (waitpid(pid, &st, 0) < 0) {
-		if (errno != EINTR)
-			return -1;
-	}
-	if (nr > 0)
+	children[slot].pid = pid;
+	children[slot].fd = pfd[0];
+	return 0;
+}
+
+int32_t CTIL_N(host_child_read)(uint32_t slot, uint32_t ea, uint32_t max)
+{
+	uint8_t buf[4096];
+	ssize_t n;
+	if (slot >= CHILD_SLOTS || !children[slot].pid || max == 0 || max > CTIL_N(mem_room)(ea))
 		return -1;
-	return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+	do {
+		n = read(children[slot].fd, buf, max < sizeof buf ? max : sizeof buf);
+	} while (n < 0 && errno == EINTR);
+	if (n < 0)
+		return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
+	if (n == 0)
+		return -1;
+	CTIL_N(mem_copy_to)(ea, buf, (uint32_t)n);
+	return (int32_t)n;
+}
+
+int32_t CTIL_N(host_child_end)(uint32_t slot)
+{
+	int32_t st;
+	if (slot >= CHILD_SLOTS || !children[slot].pid)
+		return -1;
+	close(children[slot].fd);
+	st = exec_end(children[slot].pid);
+	children[slot].pid = 0;
+	return st;
+}
+
+void CTIL_N(host_child_stop)(uint32_t slot)
+{
+	if (slot < CHILD_SLOTS && children[slot].pid)
+		(void)kill(-children[slot].pid, SIGTERM);
 }
 
 /* make the host file of LEN bytes at PATH executable (0777 & ~umask) -> 0, or -1 (src/lib/hosts.lisp) */

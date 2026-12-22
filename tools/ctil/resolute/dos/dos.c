@@ -612,6 +612,12 @@ int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 	return -3;
 }
 
+/* MS-DOS runs one program at a time (src/lib/hosts.lisp) */
+int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len) { return (void)slot, (void)ea, (void)len, -3; }
+int32_t CTIL_N(host_child_read)(uint32_t slot, uint32_t ea, uint32_t max) { return (void)slot, (void)ea, (void)max, -1; }
+int32_t CTIL_N(host_child_end)(uint32_t slot) { return (void)slot, -1; }
+void CTIL_N(host_child_stop)(uint32_t slot) { (void)slot; }
+
 /* chmod is a no-op on MS-DOS (src/lib/hosts.lisp) */
 int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len)
 {
