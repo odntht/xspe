@@ -25,4 +25,12 @@ the vertex program beside: 0 0
 adreno: a fragment program at 0000000500035DC0 is refused: its address is a multiple of 128 bytes
 adreno: a fragment program at 0000000500035DC0 is refused: its address is a multiple of 128 bytes
 the fragment program beside: 0 0
+guard band at 255.0, scale 255.0: 447, 127.0 times
+guard band at 255.5, scale 255.5: 447, 127.0 times
+guard band at 256.0, scale 256.0: 446, 126.0 times
+guard band at 640.0, scale 640.0: 356, 50.0 times
+guard band at 360.0, scale -360.0: 410, 90.0 times
+guard band at 2048.0, scale 2048.0: 247, 14.875 times
+guard band at 32.0, scale 32.0: 511, 254.0 times
+its register: 0007FDFF 00066964; the next draw with that viewport: not written again; with another: 0007FDFF
 [exit 0]

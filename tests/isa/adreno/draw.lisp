@@ -124,3 +124,22 @@
     (format t "programs in their places: ~:[refused~;taken~] ~:[refused~;taken~]~%" (> (full #x35680 #x35d80) 0) (> (delta #x35680 #x35d80) 0))
     (format t "the vertex program beside: ~D ~D~%" (full #x356C0 #x35d80) (delta #x356C0 #x35d80))
     (format t "the fragment program beside: ~D ~D~%" (full #x35680 #x35dC0) (delta #x35680 #x35dC0))))
+
+;; the guard band of a viewport: the first three Mesa's own examples (freedreno_guardband.h: 127, 127, 126 times), then a target of
+;; 1280 x 720 seen with y down, one 4096 wide, one 64 wide; and the register as the two writers leave it
+(dolist (v '((255.0 255.0) (255.5 255.5) (256.0 256.0) (640.0 640.0) (360.0 -360.0) (2048.0 2048.0) (32.0 32.0)))
+  (let ((g (adr-guard-of (f32-bits (first v)) (f32-bits (second v)))))
+    (format t "guard band at ~A, scale ~A: ~D, ~A times~%" (first v) (second v) g (* (ash 1 (ash g -6)) (+ 1.0 (/ (logand g 63) 64.0))))))
+(let ((st (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)) (hi (ash (if (= (adreno-chip) 6) 5 #x40) 32)))
+  (flet ((viewport (x y)
+           (setf (aref st +adr-st-view+) 1 (aref st +adr-st-xoff+) (f32-bits x) (aref st +adr-st-xscale+) (f32-bits x)
+                 (aref st +adr-st-yoff+) (f32-bits y) (aref st +adr-st-yscale+) (f32-bits (- y)) (aref st +adr-st-sc-br+) (logior 63 (ash 63 16))))
+         (guard (from end)
+           (let ((w nil)) (dolist (x (stream-writes from end)) (when (= (car x) (reg-offset "GRAS_CL_GUARDBAND_CLIP_ADJ")) (push (cdr x) w))) (reverse w))))
+    (viewport 640.0 360.0)
+    (let* ((a (adreno-draw *k* 0 0 (+ hi #x5d000) 256 64 64 (+ hi #x56000) 6 1 (+ hi #x35680) 16 (+ hi #x35d80) 16 2 0 0 4 *adr-no-consts* 0 0 0 st))
+           (b (adreno-draw-delta *k* a 0 16 (+ hi #x5d000) 256 64 64 (+ hi #x56000) 6 1 (+ hi #x35680) 16 (+ hi #x35d80) 16 2 0 0 4 *adr-no-consts* 0 0 0 st)))
+      (viewport 32.0 32.0)
+      (let ((c (adreno-draw-delta *k* b 0 16 (+ hi #x5d000) 256 64 64 (+ hi #x56000) 6 1 (+ hi #x35680) 16 (+ hi #x35d80) 16 2 0 0 4 *adr-no-consts* 0 0 0 st)))
+        (format t "its register: ~{~8,'0X~^ ~}; the next draw with that viewport: ~:[~{~8,'0X~^ ~}~;not written again~*~]; with another: ~{~8,'0X~^ ~}~%"
+                (guard 0 a) (null (guard a b)) (guard a b) (guard b c))))))

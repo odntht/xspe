@@ -310,6 +310,36 @@
        (adreno-reg-value ,reg :color_format "FMT6_32_32_32_32_UINT" ,@fields)
        (adreno-reg-value ,reg :color_format "FMT6_8_8_8_8_UNORM" ,@fields)))
 
+;; The chip clips x and y at its guard band, not at the viewport's edges; the scissor cuts the rest. The band is a multiple of
+;; the viewport, GRAS_CL_GUARDBAND_CLIP_ADJ, 3 bits of exponent and 6 of fraction: 254 at most. Its rasterizer's coordinates end
+;; 32768 pixels from the target's corner (Mesa's fd_calc_guardband), so a wide viewport has a smaller one
+(defconstant +adr-gb-most+ 511)
+(declaim (type (unsigned-byte 32) *adr-guard*))
+(defparameter *adr-guard* (logior +adr-gb-most+ (ash +adr-gb-most+ 16)) "what the open command buffer has in it: x's, y's in 16")
+
+(defun adr-guard-of (offset scale)
+  "the field of a viewport axis of OFFSET and SCALE (float words): the largest multiple whose coordinates the rasterizer has"
+  (declare (type (unsigned-byte 32) offset scale))
+  (let* ((o (bits-f32 offset)) (r (abs (bits-f32 scale))) (gb (if (= r 0.0) 0.0 (/ (min (+ 32768.0 o) (- 32767.0 o)) r)))
+         (w (f32-bits gb)))
+    (declare (type single-float o r gb) (type (unsigned-byte 32) w))
+    ;; 256 and more: the most; under 1 (a viewport the rasterizer does not hold): the most too, as Mesa has it
+    (if (or (not (>= gb 1.0)) (>= gb 256.0))
+        +adr-gb-most+
+        (logior (ash (- (ash w -23) 127) 6) (logand (ash w -17) 63)))))
+
+(defun adr-guard (m st)
+  "the guard band of ST's viewport, where the command buffer has another"
+  (declare (type (unsigned-byte 32) m) (type (simple-array (unsigned-byte 32) (16)) st))
+  (let ((x +adr-gb-most+) (y +adr-gb-most+))
+    (declare (type (unsigned-byte 32) x y))
+    (when (logbitp 0 (aref st +adr-st-view+))
+      (setq x (adr-guard-of (aref st +adr-st-xoff+) (aref st +adr-st-xscale+)) y (adr-guard-of (aref st +adr-st-yoff+) (aref st +adr-st-yscale+))))
+    (unless (= (logior x (ash y 16)) *adr-guard*)
+      (setq *adr-guard* (logior x (ash y 16)))
+      (apr-reg m (adreno-reg "GRAS_CL_GUARDBAND_CLIP_ADJ") (adreno-reg-value "GRAS_CL_GUARDBAND_CLIP_ADJ" :horz x :vert y))))
+  nil)
+
 (defun adr-clip-z (m st)
   "the clip volume's z that ST asks, where the command buffer has another"
   (declare (type (unsigned-byte 32) m) (type (simple-array (unsigned-byte 32) (16)) st))
@@ -1084,8 +1114,9 @@
        (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "YOFFSET") vy)
        (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "YSCALE") vy)
        (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "ZSCALE") #x3f800000)  ; 1.0
-       (setq *adr-cl-cntl* +adr-cl-base+)
+       (setq *adr-cl-cntl* +adr-cl-base+ *adr-guard* (logior +adr-gb-most+ (ash +adr-gb-most+ 16)))
        (adr-clip-z m st)
+       (adr-guard m st)
        ;; the state's viewport and scissor, over the whole target's
        (when (logbitp 0 (aref st +adr-st-view+))
          (let ((tl (aref st +adr-st-sc-tl+)) (br (aref st +adr-st-sc-br+)))
@@ -1304,6 +1335,7 @@
     ;; bit 4: viewport
     (when (logbitp 4 dirty)
       (adr-clip-z m st)
+      (adr-guard m st)
       (if (logbitp 0 (aref st +adr-st-view+))
           (progn
             (apr-reg m (adreno-reg "GRAS_CL_VIEWPORT" 0 "XOFFSET") (aref st +adr-st-xoff+))
