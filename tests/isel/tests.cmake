@@ -1144,6 +1144,7 @@ list(APPEND isel_a32cond_rec
     ${PROJECT_SOURCE_DIR}/src/rec/vec.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/space.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/gen.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/lutcover.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/genx86.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/block.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/lcode.lisp

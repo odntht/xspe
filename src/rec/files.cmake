@@ -57,6 +57,10 @@ if(xspe_rec_pairs)
     if(xspe_rec_family STREQUAL "x86" OR xspe_rec_family STREQUAL "a64")
         list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/vec.lisp ${CMAKE_CURRENT_LIST_DIR}/space.lisp)
     endif()
+    if(xspe_rec_family STREQUAL "x86")
+        # a plan's bitwise forms as tables of three inputs, for a host with such a form (genx86.lisp's TABLE-FORM)
+        list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/lutcover.lisp)
+    endif()
     list(APPEND XSPE_LISP
         ${CMAKE_CURRENT_LIST_DIR}/gen.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen${xspe_rec_family}.lisp

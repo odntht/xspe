@@ -1,0 +1,4 @@
+four values by three masks: 6 operations, 2 tables: ((7 ((0 1 4) . 184)) (11 ((2 3 7) . 50)))
+300 random graphs: 0 roots wrong, 0 dearer than the plain operations; 3385 operations, 954 tables
+tables read from functions: and 8, a choice 202, a sum NIL
+[exit 0]
