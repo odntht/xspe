@@ -263,6 +263,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     xcc_program(aotopt aotopt.c)
     # calls lowered in place (lower.c, "inlining"), each answer a call's; the listing without the call
     xcc_program(inline inline.c)
+    if(TARGET cbcaot)
+        add_test(NAME xcc_inline_few
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/inline_few.c
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_inline_few -P ${cc_t}/inline_few.cmake)
+    endif()
     add_test(NAME xcc_inline_listing
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t} -P ${cc_t}/inline.cmake)
     # offsets taken by the loads and stores, constants folded, masks as zero-extensions (lower.c, addr_off and

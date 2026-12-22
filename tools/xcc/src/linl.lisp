@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; lower.c's "inlining". A call of a function of this unit with always_inline, declared static inline with a
-;;;; body of at most INL_SMALL nodes, or static with one of at most INL_STATIC, is lowered in place: each
+;;;; body of at most INL_SMALL nodes, or static with one of at most INL_STATIC (more where few calls name it:
+;;;; INL_ONCE, INL_FEW), is lowered in place: each
 ;;;; argument is worked out to the value register its parameter then is (to a frame slot, for a parameter
 ;;;; whose address is taken or a struct's address), the body's statements work above them (LW DB), each of
 ;;;; its scalar objects takes the next register, and a return gives the result to the call's register (an
@@ -175,7 +176,8 @@
 (defconstant +inl-loop-nodes+ 380)
 (defconstant +inl-loop-decls+ 96)
 (defvar *inl-loop-depth* 0)
-(declaim (type (unsigned-byte 32) *inl-loop-depth*))
+(defvar *inl-grown* 0 "the nodes of the bodies that INL_FEW let into the function at work")
+(declaim (type (unsigned-byte 32) *inl-loop-depth* *inl-grown*))
 
 (defun inl-scoped-stmt (n)
   "Follow the same blocks and branches as INL-SCAN-ONCE. A declaration
@@ -208,8 +210,9 @@
   (declare (type (unsigned-byte 32) n d))
   (let ((callee (ca a n)) (s 0) (fn 0) (ft 0) (np 0) (rt 0) (mark (lw nisym)) (regs 0) (self 0)
         (ngoto (lw ngoto)) (gfirst (lw gfirst)) (db (lw db)) (xunit 0) (saved-cur (lw cur)) (dk 0)
-        (scoped 0) (outer *inl-loop-depth*) (depth (lw nodeaux n)))
-    (declare (type (unsigned-byte 32) callee s fn ft np rt mark regs self ngoto gfirst db xunit saved-cur dk scoped outer depth))
+        (scoped 0) (outer *inl-loop-depth*) (depth (lw nodeaux n)) (grown 0))
+    (declare (type (unsigned-byte 32) callee s fn ft np rt mark regs self ngoto gfirst db xunit saved-cur dk scoped)
+             (type (unsigned-byte 32) outer depth grown))
     (when (or (/= (ca kind callee) +ca-id+) (/= (sy kind (ca iv callee)) +cs-func+)) (return-from inl-call 0))
     (setq s (ca iv callee) fn (sy decl s))
     (when (and (= (lw no-opt) 0) (= (logand (sy attr s) +cs-attr-weak+) 0)
@@ -238,11 +241,17 @@
                (= (sy stclass s) +st-static+) (> *sc-nodes* +inl-once+)
                (<= *sc-nodes* +inl-loop-nodes+) (<= *sc-decls* +inl-loop-decls+))
       (setq scoped 1))
-    (let ((lim (cond ((= scoped 1) +inl-loop-nodes+)
+    (let ((few (if (and (= xunit 0) (= (lw no-opt) 0) (= *sc-cycle* 0) (= (sy stclass s) +st-static+)
+                        (<= (lw callcnt s) +inl-places+) (<= (+ *inl-grown* *sc-nodes*) +inl-grow+))
+                   +inl-few+
+                   0))
+          (lim (cond ((= scoped 1) +inl-loop-nodes+)
                      ((and (= (lw no-opt) 0) (= (lw callcnt s) 1)) +inl-once+)
                      ((/= (logand (sy inl s) +cs-inl-keyword+) 0) +inl-small+)
                      (t +inl-static+))))
-      (declare (type (unsigned-byte 32) lim))
+      (declare (type (unsigned-byte 32) few lim))
+      (when (and (> *sc-nodes* lim) (<= *sc-nodes* few))
+        (setq grown *sc-nodes* lim few))
       (when (and (= xunit 0) (= (logand (sy inl s) +cs-inl-always+) 0)
                  (or (/= (sy stclass s) +st-static+)
                      (> *sc-nodes* lim)))
@@ -282,6 +291,7 @@
         (lerr-lit ", past ")
         (lerr-udec (- +maxd+ 5)))
       (return-from inl-call 0))
+    (setq *inl-grown* (+ *inl-grown* grown))
     (deep (+ d np 1))
     (unless (lw-ok) (return-from inl-call 1))
     (dotimes (i np)

@@ -62,6 +62,9 @@
 (defconstant +inl-small+ 80 "the nodes of a static inline body lowered in place")
 (defconstant +inl-static+ 60 "of a static function's not declared inline")
 (defconstant +inl-once+ 250 "of a single-caller static function")
+(defconstant +inl-few+ 200 "of a static function without a loop that at most INL_PLACES calls name")
+(defconstant +inl-places+ 2)
+(defconstant +inl-grow+ 8000 "the nodes that such bodies may add to one function")
 (defconstant +inl-nest+ 8 "bodies in place within one another")
 (defconstant +inl-self+ 2 "of one function, its own recursion")
 

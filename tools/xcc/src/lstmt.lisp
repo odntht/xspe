@@ -530,6 +530,7 @@
       (setf (lw ninl) 0 (lw db) 0)
       (inl-unbind 0)
       (setf (lw fty) (ct-unqual (ca ty fn)) (lw floc) 0 (lw fhigh) 0 (lw fsave) 0 (lw nbrk) 0 (lw ncnt) 0)
+      (setq *inl-grown* 0)
       (setq rt (ct base (lw fty)))
       (when (and (/= (ct kind (ct-unqual rt)) +ct-void+) (not (isagg rt)))
         (need rt "a function's result")
