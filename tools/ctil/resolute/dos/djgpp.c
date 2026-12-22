@@ -82,7 +82,9 @@ void CTIL_N(host_mem_put_wrapped)(const uint8_t *src, uint32_t ea, uint32_t n)
 	}
 }
 
+#ifndef CTIL_HOST_BODY_HOST_CONSOLE_ERROR
 void CTIL_N(host_console_error)(uint8_t on) { console_err = on ? 1 : 0; }
+#endif
 
 void CTIL_N(host_exit_status)(int32_t status) { exit_code = (int)status; }
 
@@ -261,13 +263,16 @@ uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
 	return stat(name, &st) == 0 && !S_ISDIR(st.st_mode) ? 1u : 0u;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_FILE_CHMOD_EXEC
 int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len)
 {
 	(void)path;
 	(void)len;
 	return 0;
 }
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_EXEC_RUN
 int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 {
 #ifdef __DJGPP__
@@ -296,6 +301,7 @@ int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 	return -1;
 #endif
 }
+#endif
 
 /* MS-DOS runs one program at a time (src/lib/hosts.lisp) */
 int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len) { return (void)slot, (void)ea, (void)len, -3; }

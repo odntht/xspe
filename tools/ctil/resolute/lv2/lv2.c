@@ -34,7 +34,11 @@
 #include "lv2parts.h" /* CTIL_LV2_PARTS, the build's (cmake/lv2plat.cmake) */
 
 uint8_t *CTIL_N(mem);
+#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
+#define lv2_stop CTIL_N(stop_signal)
+#else
 volatile int32_t lv2_stop;
+#endif
 
 #define SELF_BYTES 512u  /* the program's folder */
 #define PATH_BYTES 1024u /* a path LV2 takes, its 0 included (CELL_FS_MAX_FS_PATH_LENGTH) */
@@ -346,7 +350,9 @@ void CTIL_N(host_sleep_usec)(uint64_t us)
 static int32_t exit_status;
 
 void CTIL_N(host_exit_status)(int32_t status) { exit_status = status; }
+#ifndef CTIL_HOST_BODY_HOST_STOP_REQUESTED
 int32_t CTIL_N(host_stop_requested)(void) { return lv2_stop; }
+#endif
 
 /* ---- another program in the place of this one ---- */
 
@@ -973,11 +979,13 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 }
 
 /* LV2 runs one program of the user's at a time: the root is always this run's */
+#ifndef CTIL_HOST_BODY_HOST_FS_ROOT_HOLD
 int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)
 {
 	(void)alone;
 	return 0;
 }
+#endif
 
 /* the N bytes of guest memory at EA as a string in BUF of PATH_BYTES bytes -> 0, or -1 when they do not fit */
 static int guest_string(uint32_t ea, uint32_t n, char *buf)
@@ -1615,10 +1623,18 @@ uint64_t CTIL_N(hid_clock_ns)(void) { return lv2_tick_hz ? lv2_usec() * 1000u : 
 /* ---- what a run on this host has none of ---- */
 
 /* the control mode (a front end's hand on the run) */
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_READ
 uint32_t CTIL_N(host_control_read)(uint64_t frame) { (void)frame; return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_ARG
 uint64_t CTIL_N(host_control_arg)(void) { return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_WAIT
 uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec) { (void)frame; (void)usec; return 1; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_HAND_CLOSE
 uint8_t CTIL_N(host_hand_close)(void) { return 0; }
+#endif
 
 #ifdef CTIL_AUDIO_NONE
 /* a build with no audio host drops the sound that a machine gives in blocks (audlv2.c plays it) */
@@ -1630,16 +1646,22 @@ void CTIL_N(host_audio_period)(uint64_t counter) { (void)counter; }
 #endif
 
 /* the host network (src/lib/nethost.lisp): no sockets are opened yet, so none is left to close */
+#ifndef CTIL_HOST_BODY_HOST_NET_RESET
 void CTIL_N(host_net_reset)(void) {}
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_STATE_GIVEN
 uint8_t CTIL_N(host_state_given)(void) { return 0; }
+#endif
 int32_t CTIL_N(host_state_save)(void)
 {
 	REFUSE("save states");
 	return -1;
 }
 /* 1: no state was given, as unix.c answers then */
+#ifndef CTIL_HOST_BODY_HOST_STATE_LOAD
 int32_t CTIL_N(host_state_load)(void) { return 1; }
+#endif
 
 /* ---- the start ---- */
 

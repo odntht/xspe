@@ -1840,11 +1840,13 @@ void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
 }
 
 /* display memory (src/core/mem.lisp, HOST-FMEM-DISPLAY): no window here shows a display buffer in place */
+#ifndef CTIL_HOST_BODY_HOST_FMEM_DISPLAY
 void CTIL_N(host_fmem_display)(uint32_t from, uint32_t size)
 {
 	(void)from;
 	(void)size;
 }
+#endif
 
 void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size)
 {
@@ -1881,11 +1883,13 @@ void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size)
 }
 
 /* guest memory with nothing behind it (src/core/mem.lisp, HOST-MEM-GUARD): not written for Win32 (VirtualProtect and the vectored handler could do it) */
+#ifndef CTIL_HOST_BODY_HOST_MEM_GUARD
 int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on)
 {
 	(void)ea, (void)size, (void)on;
 	return -1;
 }
+#endif
 
 /* ---- atomics ---- */
 
@@ -3108,10 +3112,12 @@ int64_t CTIL_N(host_fs_mtime)(uint32_t path, uint32_t len)
 	return win32_stat(p, &st) == 0 ? (int64_t)st.st_mtime : fs_error(errno);
 }
 
+#ifndef CTIL_HOST_BODY_HOST_FS_NAME_MAX
 uint32_t CTIL_N(host_fs_name_max)(void)
 {
 	return 255u;
 }
+#endif
 
 int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size)
 {
@@ -3461,7 +3467,11 @@ uint64_t CTIL_N(hid_clock_ns)(void)
 
 /* ---- pad, control, audio, save state ---- */
 
+#ifdef CTIL_HAVE_HOST_VAR_CONTROL_ARG
+#define control_arg CTIL_N(control_arg)
+#else
 static uint64_t control_arg;
+#endif
 static char control_path[4096];
 
 uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec)
@@ -3474,10 +3484,12 @@ uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec)
 	return WaitForSingleObject(h, (DWORD)(usec / 1000u)) == WAIT_OBJECT_0 ? 1u : 0u;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_HAND_CLOSE
 uint8_t CTIL_N(host_hand_close)(void)
 {
 	return 0;
 }
+#endif
 
 uint32_t CTIL_N(host_control_read)(uint64_t frame)
 {
@@ -3514,10 +3526,12 @@ uint32_t CTIL_N(host_control_read)(uint64_t frame)
 	return 5;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_ARG
 uint64_t CTIL_N(host_control_arg)(void)
 {
 	return control_arg;
 }
+#endif
 
 
 #define AUDIO_MAX_QUEUED_MS 240u
@@ -3799,9 +3813,15 @@ uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
 #endif /* CTIL_AUDIO_ASIO */
 
 /* a real FM chip (src/lib/audout.lisp host-synth-*): none here, the OPL is the reference's */
+#ifndef CTIL_HOST_BODY_HOST_SYNTH_OPEN
 uint32_t CTIL_N(host_synth_open)(uint32_t model) { (void)model; return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_SYNTH_WRITE
 void CTIL_N(host_synth_write)(uint32_t reg, uint32_t val, uint64_t frame) { (void)reg, (void)val, (void)frame; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_SYNTH_PENDING
 uint32_t CTIL_N(host_synth_pending)(void) { return 0; }
+#endif
 
 #define STATE_PAGE 4096u
 
@@ -4575,6 +4595,9 @@ static struct code_link *code_links_get(void)
 static SRWLOCK code_link_lock = SRWLOCK_INIT;
 static uint32_t code_runners;
 static __thread int code_runner;
+#ifdef CTIL_HAVE_HOST_VAR_CODE_CHAIN
+#define code_chain CTIL_N(code_chain)
+#else
 static __thread struct {
 	uint32_t total, left;
 	uint64_t last;
@@ -4587,6 +4610,7 @@ static __thread struct {
 	uint32_t unused2;
 	uint64_t stamps;
 } code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0, 0, 0, 0, 0};
+#endif
 
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
 {
@@ -4657,16 +4681,24 @@ uint32_t CTIL_N(host_code_unlink)(uint64_t lo, uint64_t hi, uint32_t n)
 	return k;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_SET
 void CTIL_N(host_rec_pending_set)(uint32_t cell, uint64_t pc, uint32_t gen)
 {
 	code_chain.pending_cell = cell;
 	code_chain.pending_pc = pc;
 	code_chain.pending_gen = gen;
 }
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_CELL
 uint32_t CTIL_N(host_rec_pending_cell)(void) { return code_chain.pending_cell; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_PC
 uint64_t CTIL_N(host_rec_pending_pc)(void) { return code_chain.pending_pc; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_GEN
 uint32_t CTIL_N(host_rec_pending_gen)(void) { return code_chain.pending_gen; }
+#endif
 
 static uint32_t code_run_chain(uint32_t entry, void *cpu, uint32_t left, uint8_t *mem)
 {
@@ -4727,18 +4759,24 @@ uint32_t CTIL_N(host_code_run_chain_spu)(uint32_t entry, void *cpu, uint32_t lef
 }
 
 /* of the exits the last run went through, those the table probe took (src/rec/hosts.lisp) */
+#ifndef CTIL_HOST_BODY_HOST_CODE_CHAIN_PROBED
 uint32_t CTIL_N(host_code_chain_probed)(void) { return code_chain.probed; }
+#endif
 /* the reference's mark of a cell whose exit probes: nothing to keep here */
+#ifndef CTIL_HOST_BODY_HOST_CODE_LINK_PROBE_SET
 void CTIL_N(host_code_link_probe_set)(uint32_t cell, uint8_t v)
 {
 	(void)cell;
 	(void)v;
 }
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_CODE_CHAIN_NATIVE
 uint32_t CTIL_N(host_code_chain_native)(void)
 {
 	return code_chain.native;
 }
+#endif
 
 uint32_t CTIL_N(host_code_last_cell)(void)
 {
@@ -4769,7 +4807,11 @@ static int sched_nt_raw_ok;
 #endif
 static INIT_ONCE sched_once = INIT_ONCE_STATIC_INIT;
 static __thread uint32_t sched_self_1;
+#ifdef CTIL_HAVE_HOST_VAR_SCHED_HELD
+#define sched_held CTIL_N(sched_held)
+#else
 static __thread uint8_t sched_held;
+#endif
 
 static BOOL CALLBACK sched_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx)
 {
@@ -4907,10 +4949,12 @@ void CTIL_N(host_sched_unlock)(void)
 	LeaveCriticalSection(&sched_cs);
 }
 
+#ifndef CTIL_HOST_BODY_HOST_SCHED_HELD
 uint8_t CTIL_N(host_sched_held)(void)
 {
 	return sched_held;
 }
+#endif
 
 void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 {
@@ -5653,12 +5697,14 @@ void CTIL_N(host_child_stop)(uint32_t slot)
 }
 
 /* chmod is a no-op on Windows (src/lib/hosts.lisp) */
+#ifndef CTIL_HOST_BODY_HOST_FILE_CHMOD_EXEC
 int32_t CTIL_N(host_file_chmod_exec)(uint32_t path, uint32_t len)
 {
 	(void)path;
 	(void)len;
 	return 0;
 }
+#endif
 
 /* C's strtod of the LEN bytes at EA, strtof widened for SINGLE -> the double's bits (src/lib/hosts.lisp) */
 uint64_t CTIL_N(host_strtod)(uint32_t ea, uint32_t len, uint32_t single)
@@ -5803,10 +5849,12 @@ void CTIL_N(host_exit_status)(int32_t status)
 	exit_status = (int)status;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_STOP_REQUESTED
 int32_t CTIL_N(host_stop_requested)(void)
 {
 	return 0;
 }
+#endif
 
 #ifndef CTIL_NO_MAIN
 /* the entry the description defines with (define-entry ... "main" ...) */
