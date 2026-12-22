@@ -25,7 +25,7 @@ is `src/sys/ps3/present.lisp` (the RSX's events to the presenter).
 | `event.lisp` | event queues and ports |
 | `timer.lisp` | current time, `sys_timer_usleep`/`sleep`, timers |
 | `mmapper.lisp` | the mmapper: address areas, memory objects mapped into them (syscalls and sysPrxForUser's wrappers) |
-| `pgfault.lisp` | page faults (`sys_mmapper_enable_page_fault_notification`, 327): on host threads, a PPU thread at an address of a watched area where nothing is mapped waits in the host's fault handler, its event in the queue, until `sys_ppu_thread_recover_page_fault` (57); `sys_ppu_thread_get_page_fault_context` (58) gives its registers. No access pays for it: the pages lose their rights (core's `host-mem-guard`). The deterministic scheduler answers 327 `CELL_ENOSYS`, said |
+| `pgfault.lisp` | page faults (`sys_mmapper_enable_page_fault_notification`, 327): a PPU thread at an address of a watched area where nothing is mapped waits in the host's fault handler, its event in the queue, until `sys_ppu_thread_recover_page_fault` (57); `sys_ppu_thread_get_page_fault_context` (58) gives its registers. No access pays for it: the pages lose their rights (core's `host-mem-guard`). On the deterministic scheduler the other threads take their turns inside the access, one waiting thread at a time |
 | `prx4user.lisp` | sysPrxForUser: TLS, lwmutex, lwcond, spinlocks, threads, atexit, once, exit(spawn), libc bits |
 | `timeline.lisp` | the kit's `--flip-log`: a line per flip, its times and the RSX's counts |
 | `linelog.lisp` | the kit's `--line-log`: the last 64 stores into each reservation line and signals to each SPU thread, and each SPU's last getllar, printed by the watchdog's dump |

@@ -23,6 +23,9 @@
 ;;;;   * What runs without a thread (os-busy-p: the PS3's SPUs) runs alone
 ;;;;     when no thread is ready, counted against MAX, the clock moving with
 ;;;;     it.
+;;;;   * A thread that has to wait in the middle of an instruction (a page
+;;;;     fault) cannot give the host thread back: the loop's turns go on
+;;;;     inside its slice until it is ready (SCHED-WAIT-INSIDE).
 ;;;;
 ;;;; host: each thread is a host thread (host.lisp); this loop keeps the
 ;;;; platform, the deadlines and the limits.
@@ -62,6 +65,14 @@
 ;; sched-loop at this virtual time: the run returns (SCHED-STOP-MAX-STEPS)
 ;; once the clock reaches it, and an idle clock jumps no further than it
 (defparameter *sched-until* #xFFFFFFFFFFFFFFFF)
+;; what the deterministic scheduler's host thread is in the middle of
+(defconstant sched-in-none 0)             ; no slice: the loop, or what runs without a thread
+(defconstant sched-in-code 1)             ; a thread's own instructions
+(defconstant sched-in-call 2)             ; a call of the system for a thread
+(defconstant sched-in-wait 3)             ; the turns inside a slice whose thread waits (SCHED-WAIT-INSIDE)
+(declaim (type (unsigned-byte 8) *sched-in* *sched-inside*))
+(defparameter *sched-in* 0)
+(defparameter *sched-inside* 0)           ; 1 during SCHED-WAIT-INSIDE
 
 (defun sched-stop-thread ()
   "the slot of the thread whose own stop ended the run, else of the thread that ran last"
@@ -69,7 +80,8 @@
 
 (defun sched-reset ()
   (setq *sched-stop* 0 *sched-stop-slot* 0 *sched-ran* 0 *sched-stamp* 0 *sched-last* thread-max *sched-idle* 0
-        *sched-world-stop* 0 *sched-unlocked* 0 *sched-spawn-pending* 1 *thr-ready-dirty* 1)
+        *sched-world-stop* 0 *sched-unlocked* 0 *sched-spawn-pending* 1 *thr-ready-dirty* 1
+        *sched-in* sched-in-none *sched-inside* 0)
   (sched-conc-reset))
 
 ;;; ---- deadlines ------------------------------------------------------------------------------
@@ -135,51 +147,75 @@
       (when (or (>= n budget) (/= *sched-switch* 0) (/= *sched-stop* sched-stop-running)) (return))
       (setq ran 1)
       (if (os-call-p slot)
-          (let ((r (os-call slot)))
+          (let ((r 0))
+            (setq *sched-in* sched-in-call r (os-call slot))
             (unless (= r 0) (setq *sched-stop* r *sched-stop-slot* (+ slot 1))))
           (progn
-            (setq ran (os-step slot (- budget n)))
+            (setq *sched-in* sched-in-code ran (os-step slot (- budget n)))
             (when (os-fault-p slot) (setq *sched-stop* sched-stop-exception *sched-stop-slot* (+ slot 1)))))
       (setq n (+ n ran) *sched-steps* (wrap 64 (+ *sched-steps* ran))))
+    (setq *sched-in* sched-in-none)
     n))
 
 ;;; ---- the loop -------------------------------------------------------------------------------
+
+(defun sched-turn (max)
+  "one turn of the deterministic loop: a thread's slice, what runs without one, or the clock's jump to the next
+   deadline; or the reason to stop, in *SCHED-STOP*"
+  (declare (type (unsigned-byte 64) max))
+  (when (os-exit-p)
+    (sched-kill-all)
+    (setq *sched-stop* sched-stop-exit))
+  (when (/= *sched-stop* sched-stop-running) (return-from sched-turn nil))
+  (when (or (>= *sched-ran* max) (>= (clock-now) *sched-until*))
+    (setq *sched-stop* sched-stop-max-steps)
+    (return-from sched-turn nil))
+  (os-tick)
+  (sched-expire (clock-now))
+  (let ((slot (os-pick)))
+    (declare (type (unsigned-byte 32) slot))
+    (cond
+      ((< slot thread-max)
+       (setq *sched-idle* 0)
+       (let* ((m (os-slice-begin)) (n (sched-slice slot (sched-budget (- max *sched-ran*)))))
+         (setq *sched-ran* (+ *sched-ran* n))
+         (os-slice-done slot n m)))
+      ((os-busy-p)
+       ;; only what runs without a thread: it counts against MAX, and time passes with it
+       (setq *sched-idle* 0)
+       (let ((n (os-idle-run)))
+         (setq *sched-ran* (+ *sched-ran* n))
+         (clock-skip (max 1 (floor n *clock-ipus*)))))
+      (t
+       (let ((next (sched-next-deadline)))
+         (setq *sched-idle* (+ *sched-idle* 1))
+         (cond ((and (/= next no-deadline) (< *sched-idle* sched-idle-max))
+                (clock-advance-to (min next *sched-until*)))
+               ((sched-waiting-p) (setq *sched-stop* sched-stop-deadlock))
+               (t (setq *sched-stop* sched-stop-exit)))))))
+  nil)
 
 (defun sched-loop-sched (max)
   "the deterministic loop"
   (declare (type (unsigned-byte 64) max))
   (setq *sched-stop* sched-stop-running *sched-stop-slot* 0 *sched-ran* 0 *sched-idle* 0)
   (loop
-    (when (os-exit-p)
-      (sched-kill-all)
-      (setq *sched-stop* sched-stop-exit))
-    (when (/= *sched-stop* sched-stop-running) (return))
-    (when (or (>= *sched-ran* max) (>= (clock-now) *sched-until*))
-      (setq *sched-stop* sched-stop-max-steps)
-      (return))
-    (os-tick)
-    (sched-expire (clock-now))
-    (let ((slot (os-pick)))
-      (declare (type (unsigned-byte 32) slot))
-      (cond
-        ((< slot thread-max)
-         (setq *sched-idle* 0)
-         (let* ((m (os-slice-begin)) (n (sched-slice slot (sched-budget (- max *sched-ran*)))))
-           (setq *sched-ran* (+ *sched-ran* n))
-           (os-slice-done slot n m)))
-        ((os-busy-p)
-         ;; only what runs without a thread: it counts against MAX, and time passes with it
-         (setq *sched-idle* 0)
-         (let ((n (os-idle-run)))
-           (setq *sched-ran* (+ *sched-ran* n))
-           (clock-skip (max 1 (floor n *clock-ipus*)))))
-        (t
-         (let ((next (sched-next-deadline)))
-           (setq *sched-idle* (+ *sched-idle* 1))
-           (cond ((and (/= next no-deadline) (< *sched-idle* sched-idle-max))
-                  (clock-advance-to (min next *sched-until*)))
-                 ((sched-waiting-p) (setq *sched-stop* sched-stop-deadlock))
-                 (t (setq *sched-stop* sched-stop-exit)))))))))
+    (sched-turn max)
+    (when (/= *sched-stop* sched-stop-running) (return))))
+
+(defun sched-wait-inside (slot)
+  "thread SLOT waits (SCHED-BLOCK) in the middle of an instruction of its own slice, on the deterministic scheduler:
+   the loop's turns go on here, past the run's limits, until it is ready -> T; or until the run stops (a process
+   that ended, a deadlock) -> NIL, and the slice ends after the instruction. One thread at a time: *SCHED-INSIDE*"
+  (declare (type (unsigned-byte 32) slot))
+  (let ((until *sched-until*) (switch *sched-switch*))
+    (setq *sched-inside* 1 *sched-until* #xFFFFFFFFFFFFFFFF)
+    (loop while (and (= *sched-stop* sched-stop-running) (= (aref *thr-state* slot) thread-waiting)) do
+      (setq *sched-in* sched-in-wait)
+      (sched-turn #xFFFFFFFFFFFFFFFF))
+    (setq *sched-inside* 0 *sched-until* until *sched-switch* switch *thr-current* slot *sched-last* slot
+          *sched-in* sched-in-code)
+    (= *sched-stop* sched-stop-running)))
 
 (defun sched-loop (max)
   "run the process's threads for at most MAX instructions -> the number

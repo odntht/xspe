@@ -20,9 +20,11 @@
 ;;;; mmapper.lisp's calls keep in step), and an access there is a host fault
 ;;;; whose handler runs PAGE-FAULT-ENTRY on the thread's own host thread.
 ;;;; The thread waits there, inside a host instruction, its guest registers
-;;;; in the host's: a run on the deterministic scheduler has one host thread
-;;;; for all, which cannot wait. There the call answers as ever, and no
-;;;; access stops: the run says so.
+;;;; in the host's. On the deterministic scheduler that is the one host
+;;;; thread there is: the other threads take their turns inside the access
+;;;; (core/sched's SCHED-WAIT-INSIDE) until the thread may go on. One thread
+;;;; at a time waits so; a second one ends the run, named, as the first
+;;;; could not go on before it.
 ;;;;
 ;;;; What a PS3 of 4.92 answered (tests/lv2/fault.c, 2026-12-22): the checks
 ;;;; of 327 and their order, and that the context's pc is the access itself.
@@ -60,10 +62,40 @@
   (host-write-hex ea 8)
   (host-write-string (cond ((= who 0) ", which a call was given")
                            ((= who 1) ", which an SPU or the platform accessed")
+                           ((= who 3) ", and another thread waits in the middle of an access already (--deterministic)")
                            (t ", and the event queue of its page faults is gone")))
   (host-write-string ": only an access of a PPU thread's own code waits for its page fault event")
   (host-newline)
   0)
+
+(defun page-fault-send (slot ea q)
+  "queue Q hears of thread SLOT's access to EA -> CELL_OK, or CELL_EBUSY when it is full"
+  (declare (type (unsigned-byte 32) slot ea q))
+  (eq-send q sys_memory_page_fault_event_key ea
+           (logior (ash sys_memory_page_fault_type_ppu_thread 32) (ppu-thread-id slot))
+           sys_memory_page_fault_cause_non_mapped))
+
+(defun page-fault-inside (ea)
+  "the access to EA on the deterministic scheduler: the others run until the memory is there, or the run stops -> 1:
+   the access is made again; 0: it ends the run"
+  (declare (type (unsigned-byte 32) ea))
+  (cond
+    ((= *sched-in* sched-in-call) (page-fault-refused ea 0))
+    ((= *sched-inside* 1) (page-fault-refused ea 3))
+    ((/= *sched-in* sched-in-code) (page-fault-refused ea 1))
+    (t
+     (let ((slot *thr-current*) (q (page-fault-queue ea)))
+       (declare (type (unsigned-byte 32) slot q))
+       (if (= q obj-max)
+           (page-fault-refused ea 2)
+           (progn
+             ;; a full queue: the access again in a millisecond, its registers untouched
+             (if (= (page-fault-send slot ea q) cell_ok)
+                 (sched-block slot wait-page-fault ea 0)
+                 (sched-block slot wait-retry 0 1000))
+             ;; the run stops: the instruction has to end first, on memory that nobody sees any more
+             (unless (sched-wait-inside slot) (host-mem-guard (logandc2 ea #xFFFF) #x10000 0))
+             1))))))
 
 ;; the resolute's fault handler runs it (HOST-MEM-GUARD, src/core/mem.lisp), on the host thread of the access
 (define-entry page-fault-entry "mem_fault" (ea)
@@ -71,6 +103,7 @@
   (let ((slot (host-sched-self)) (sent 0))
     (declare (type (unsigned-byte 32) slot) (type (unsigned-byte 1) sent))
     (cond
+      ((not (sched-host-mode-p)) (page-fault-inside ea))
       ((= (host-sched-held) 1) (page-fault-refused ea 0))
       ((>= slot ppu-thread-max) (page-fault-refused ea 1))
       (t
@@ -83,10 +116,7 @@
            (declare (type (unsigned-byte 32) q))
            (cond ((< q obj-max)
                   (setq sent 1)
-                  (if (= (eq-send q sys_memory_page_fault_event_key ea
-                                  (logior (ash sys_memory_page_fault_type_ppu_thread 32) (ppu-thread-id slot))
-                                  sys_memory_page_fault_cause_non_mapped)
-                         cell_ok)
+                  (if (= (page-fault-send slot ea q) cell_ok)
                       (sched-block slot wait-page-fault ea 0)
                       ;; the queue is full: again in a millisecond
                       (host-sched-wait slot 1000)))
@@ -95,6 +125,36 @@
                         (mm-range-free-p ea 1))))
          (sched-host-unlock-step)
          (if gone (page-fault-refused ea 2) 1))))))
+
+(defun page-fault-watch (a)
+  "take the guest's rights to what area A has no memory for -> 0, or -1: this host cannot"
+  (declare (type (unsigned-byte 32) a))
+  (let ((r (host-mem-guard (aref *mm-area-base* a) (aref *mm-area-size* a) 1)))
+    (declare (type (signed-byte 32) r))
+    (when (= r 0)
+      (dotimes (i obj-max)
+        (when (and (= (aref *obj-kind* i) obj-mem) (/= (mem-mapped i) 0) (= (mm-area-of (mem-mapped i)) a))
+          (host-mem-guard (mem-mapped i) (mem-size i) 0))))
+    r))
+
+;; A save state reads every page that may hold data, and a loaded one maps guest memory anew, with all its rights: the
+;; watched areas are open while one is saved, and closed again at the next turn of the run loop (OS-TICK)
+(declaim (type (unsigned-byte 8) *page-fault-open*))
+(defparameter *page-fault-open* 0)
+(defun page-fault-open-all ()
+  "a state is about to be saved, or was loaded"
+  (dotimes (a mm-area-max)
+    (when (and (/= (aref *mm-area-base* a) 0) (/= (aref *mm-area-watch* a) 0))
+      (host-mem-guard (aref *mm-area-base* a) (aref *mm-area-size* a) 0)
+      (setq *page-fault-open* 1)))
+  nil)
+(defun page-fault-close-all ()
+  "the watched areas closed again after PAGE-FAULT-OPEN-ALL"
+  (setq *page-fault-open* 0)
+  (dotimes (a mm-area-max)
+    (when (and (/= (aref *mm-area-base* a) 0) (/= (aref *mm-area-watch* a) 0))
+      (page-fault-watch a)))
+  nil)
 
 (deflv2 "sys_mmapper_enable_page_fault_notification" ; start-addr event-queue-id
   (let* ((a (mm-area-of start-addr)) (flags (if (= a mm-area-max) 0 (aref *mm-area-flags* a))))
@@ -105,19 +165,11 @@
                 (= (logand flags sys_memory_page_fault_notification_spu_allow) 0))
            cell_einval)
           ((/= (aref *mm-area-watch* a) 0) cell_ebusy)
-          ((not (sched-host-mode-p))
-           (lib:say 1 "mmapper: the page faults of the area at " (hex start-addr 8)
-                    " send no event: the deterministic scheduler has one host thread, which cannot wait in an access")
-           (setf (aref *mm-area-watch* a) event-queue-id)
-           cell_ok)
-          ((/= (host-mem-guard start-addr (aref *mm-area-size* a) 1) 0)
+          ((/= (page-fault-watch a) 0)
            (lib:say 1 "mmapper: the page faults of the area at " (hex start-addr 8)
                     " are not watched (CELL_ENOSYS): this host cannot take the rights from guest memory")
            cell_enosys)
           (t (setf (aref *mm-area-watch* a) event-queue-id)
-             (dotimes (i obj-max)
-               (when (and (= (aref *obj-kind* i) obj-mem) (/= (mem-mapped i) 0) (= (mm-area-of (mem-mapped i)) a))
-                 (mm-guard (mem-mapped i) (mem-size i) 0)))
              cell_ok))))
 
 (defun page-faulted-p (slot)

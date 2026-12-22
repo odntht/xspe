@@ -213,6 +213,7 @@
     (plat-tick)
     (net-tick-woken)
     (setq *time-plat* (+ *time-plat* (- (time-mark) t0))))
+  (unless (= *page-fault-open* 0) (page-fault-close-all))
   (unless (= *time-log* 0) (time-flip-check))
   (unless (= *watch-len* 0) (watch-check watch-platform 0 0)))
 

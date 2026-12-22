@@ -144,11 +144,10 @@
     (= free 1)))
 
 (defun mm-guard (addr size on)
-  "take (ON 1) or give back (ON 0) the guest's rights to the SIZE bytes at ADDR, when their area is watched: on host
-   threads alone, as nobody could wait in an access else (pgfault.lisp)"
+  "take (ON 1) or give back (ON 0) the guest's rights to the SIZE bytes at ADDR, when their area is watched"
   (declare (type (unsigned-byte 32) addr size) (type (unsigned-byte 8) on))
   (let ((a (mm-area-of addr)))
-    (when (and (< a mm-area-max) (/= (aref *mm-area-watch* a) 0) (sched-host-mode-p))
+    (when (and (< a mm-area-max) (/= (aref *mm-area-watch* a) 0))
       (host-mem-guard addr size on)))
   nil)
 

@@ -374,7 +374,7 @@
                " again once the program has closed them"))
     (> n 0)))
 
-(defun machine-before-save () (setq *state-version* ps3-state-version) nil)
+(defun machine-before-save () (setq *state-version* ps3-state-version) (sys.ps3.lv2::page-fault-open-all))
 (defun machine-before-load () (setq *state-version* 0) (hle-state-before-load))
 (defun machine-state-check (r)
   (declare (type (signed-byte 32) r))
@@ -385,6 +385,7 @@
    the presenter keeps in the upload space for a draw to take again are forgotten, the memory they came from being
    the state's now"
   (ps3-rec-reset)
+  (sys.ps3.lv2::page-fault-open-all)
   (lib:media-close-all)
   (sys.ps3.lv2::codec-reset)
   (sys.ps3.lv2::jpgdec-loaded)

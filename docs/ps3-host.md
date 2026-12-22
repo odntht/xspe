@@ -253,7 +253,7 @@ the PS3's kit, in hle and mle, 327 and 58 on host threads only.
 | | 335, 329, 331 (all given back before a second try with 64 KiB pages), 352 `sys_memory_get_user_memory_size` | P |
 | memory of the resolute's own | 348 `sys_memory_allocate` | P |
 | an access where guest memory has no part: its last words | 128 `sys_event_queue_create`, 130 `sys_event_queue_receive` | C |
-| | 327 `sys_mmapper_enable_page_fault_notification`, 58 `sys_ppu_thread_get_page_fault_context` (below). If LV2 refuses 327, the run goes on without the watch. In the PS3's kit with `--deterministic` it is taken and no access stops | P |
+| | 327 `sys_mmapper_enable_page_fault_notification`, 58 `sys_ppu_thread_get_page_fault_context` (below). If LV2 refuses 327, the run goes on without the watch. In the PS3's kit an access stops with `--deterministic` too, so a program that touches memory the console has not given fails there as on the console | P |
 | the clock | `mftb`, 147 `sys_time_get_timebase_frequency`, 145 `sys_time_get_current_time`, 141 `sys_timer_usleep` | C |
 | the TTY | 403 `sys_tty_write` | C |
 | files | 801 open, 802 read, 803 write, 804 close, 808 stat, 809 fstat, 811 mkdir, 814 unlink, 818 lseek, 834 chmod | C |

@@ -1,6 +1,6 @@
 /* fault.c - a program for a console: what sys_mmapper_enable_page_fault_notification (327) takes. A PS3 of 4.92 answered
  * EINVAL to the request that the lv2 resolute made, and no source said why. What it answered to these on 2026-12-22 is
- * fault.console, and this kernel's answers are held to it (lv2_fault, lv2_fault_table).
+ * fault.console, and this kernel's answers are held to it (lv2_fault, lv2_fault_turns).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Every request of a table is made, each with an area and a queue of its own: the pages' size, the area's access rights,
@@ -95,7 +95,6 @@ static const char *request_name(const struct request *q)
 /* ---- the access ---- */
 
 static struct request chosen;
-#ifndef FAULT_TABLE /* the table alone: a run in which no access stops (--deterministic) */
 static volatile uint32_t handled;
 
 static void answer(const char *what, int64_t r)
@@ -175,7 +174,6 @@ static void access_(void)
 	lv2_thread_join(id);
 	answer("IT WENT ON, AND THE WORD IS THERE", r);
 }
-#endif
 
 void CTIL_N(main)(void)
 {
@@ -226,9 +224,7 @@ void CTIL_N(main)(void)
 		for (i = 2; i < rows_n; i++)
 			row_set(i, "", WHITE);
 		rows_n = 2;
-#ifndef FAULT_TABLE
 		access_();
-#endif
 	}
 	probe_end();
 	lv2_puts("fault: DONE\n");
