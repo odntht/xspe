@@ -31,7 +31,8 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
     if(XSPE_MODE STREQUAL "mle")
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
-            lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_show_gcm lv2_show_rsx)
+            lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_show_gcm
+            lv2_show_rsx)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
     if(lv2_flash_given)
@@ -42,23 +43,28 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_first -P ${xspe_tests}/lv2/first.cmake)
         set_tests_properties(lv2_first PROPERTIES TIMEOUT 200)
         # the core's groups (core.cmake), each a program that checks itself: guest memory, the clock, threads and
-        # their locks, files, the options; and a trap, whose last words are in the log
+        # their locks, files, the options; and a trap, whose last words are in the log. pads: the input back end
+        # against a console's side of its own
         set(lv2_core_args -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
             -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH})
-        foreach(t memory clock threads files args trap)
+        foreach(t memory clock threads files args trap pads)
             set(want "${t}: PASS")
             set(status 0)
             set(txt)
+            set(defs)
             if(t STREQUAL "args")
                 set(txt "# a comment\n--fs-root  /dev_hdd0/my saves  \r\n\n  a game.gba\n--saves\n")
                 set(want "\\[--fs-root\\]\n\\[/dev_hdd0/my saves\\]\n\\[a game.gba\\]\n\\[--saves\\]\n-1234567890123\n0000BEEF\nan error's line\nkit: not on the LV2 host: save states\nargs: PASS")
             elseif(t STREQUAL "trap")
                 set(want "kit: trap:\nkit: the index is out of range at a test\nkit: called from( [0-9A-F]+)+\nkit: after [0-9]+ ms")
                 set(status 70)
+            elseif(t STREQUAL "pads")
+                set(defs -UCTIL_INPUT_NONE)
             endif()
             add_test(NAME lv2_${t}
                 COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_${t}.rsp -DNAME=${t}
-                    "-DTXT=${txt}" "-DWANT=${want}" -DSTATUS=${status} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_${t}
+                    "-DTXT=${txt}" "-DWANT=${want}" -DSTATUS=${status} "-DDEFS=${defs}"
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_${t}
                     -P ${xspe_tests}/lv2/core.cmake)
             set_tests_properties(lv2_${t} PROPERTIES TIMEOUT 200)
         endforeach()

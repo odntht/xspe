@@ -211,8 +211,9 @@ big-endian sample conversion where required).
 
 ### Input
 
-`XSPE_INPUT_HOST=lv2_pad`: polls controller state directly into the abstract `host-hid-sample` state
-([hid.md](hid.md)).
+`XSPE_INPUT_HOST=lv2_pad` (`tools/ctil/resolute/lv2/padlv2.c`): the firmware's `cellPad`, asked at each
+`host-hid-sample` and read into the abstract state ([hid.md](hid.md)). LV2's own calls under it (`sys_hid_manager_*`)
+are not documented.
 
 ### Files and threads
 
