@@ -59,6 +59,8 @@ DEFAULT_CASES = (
     ('ps3', 'vk', ()),
     ('ps3', 'sw', ()),
     ('ps3', 'i915', ()),
+    ('ps3', 'amdgpu', ()),
+    ('ps3', 'adreno', ()),
     ('ps4', 'vk', ()),
     ('ps5', 'vk', ()),
     ('nx', 'vk', ('gpuvk-sm53.lisp', 'gpudraw.lisp', 'gpuvk-prog.lisp')),
