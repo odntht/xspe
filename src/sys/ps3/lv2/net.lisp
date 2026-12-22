@@ -514,7 +514,8 @@
 ;;;; hexadecimal after 0x, the last filling the bytes left, then the string's end or a space) and answers
 ;;;; the address in the network's order, the machine's own, or INADDR_NONE (0xFFFFFFFF). inet_pton reads
 ;;;; AF_INET's form alone (four decimal parts of 0 to 255): 1 and the four bytes at DST, 0 when SRC is not
-;;;; one, -1 with EAFNOSUPPORT for another family. gethostbyname asks the network state's resolver
+;;;; one, -1 with EAFNOSUPPORT for another family. inet_ntoa writes an address (a struct in_addr, by
+;;;; value) as four decimal parts in one string of the process, the next call's too. gethostbyname asks the network state's resolver
 ;;;; (src/lib/netdns.lisp: a dotted address, localhost, the host's resolver on --net host, none on the other
 ;;;; modes) and answers its hostent, kept for the process as BSD keeps it, or NULL with h_errno: TRY_AGAIN
 ;;;; (2) for EAI_AGAIN, HOST_NOT_FOUND (1) for EAI_NONAME, NO_DATA (4) for EAI_NODATA, NO_RECOVERY (3) for
@@ -592,6 +593,28 @@
              (if (> a #xFFFFFFFF)
                  0
                  (progn (dotimes (k 4) (mem-write 8 (+ dst k) (ldb (byte 8 (- 24 (* 8 k))) a))) 1))))))
+
+;; inet_ntoa's string, kept for the process as BSD keeps it (0: no call yet)
+(declaim (type (unsigned-byte 32) *net-ntoa*))
+(defparameter *net-ntoa* 0)
+
+(defhle "sys_net" "inet_ntoa" ((in u32))
+  (:returns u32)
+  (when (= *net-ntoa* 0) (setq *net-ntoa* (hle-alloc 16 16)))
+  (if (= *net-ntoa* 0)
+      (progn (lib:say 0 "ps3: sys_net: no room in HLE memory for inet_ntoa's string: NULL") 0)
+      (let ((at *net-ntoa*))
+        (declare (type (unsigned-byte 32) at))
+        (dotimes (k 4)
+          (let ((v (ldb (byte 8 (- 24 (* 8 k))) in)))
+            (declare (type (unsigned-byte 32) v))
+            (when (> k 0) (mem-write 8 at 46) (setq at (+ at 1)))
+            (when (>= v 100) (mem-write 8 at (+ 48 (floor v 100))) (setq at (+ at 1)))
+            (when (>= v 10) (mem-write 8 at (+ 48 (mod (floor v 10) 10))) (setq at (+ at 1)))
+            (mem-write 8 at (+ 48 (mod v 10)))
+            (setq at (+ at 1))))
+        (mem-write 8 at 0)
+        *net-ntoa*)))
 
 ;; the hostent kept for the process: hostent {h_name, h_aliases, h_addrtype, h_length, h_addr_list} at 0,
 ;; the empty alias list at 32, the address list at 40 (16 and its end), the addresses at 112, the name at 176

@@ -286,6 +286,11 @@
     (check "inet_addr: what may follow" (list (addr "1.2.3.4x") (addr "1.2.3.4 tail")) (list "FFFFFFFF" "01020304"))
     (check "inet_addr: nothing" (addr "") "FFFFFFFF"))
   (poke-string s "10.0.0.1")
+  (flet ((text (a) (call cpu net (nid "inet_ntoa") a)
+                   (loop with p = (r3 cpu) for k from 0 for c = (mem-read 8 (+ p k)) until (= c 0) collect (code-char c) into l
+                         finally (return (coerce l 'string)))))
+    (check "inet_ntoa" (list (text #xC0A80164) (text 0) (text #xFFFFFFFF) (text #x0A09630A))
+           (list "192.168.1.100" "0.0.0.0" "255.255.255.255" "10.9.99.10")))
   (call cpu net (nid "inet_pton") 2 s dst)
   (check "inet_pton: AF_INET" (list (r3 cpu) (hexs (mem-read 32 dst))) (list 1 "0A000001"))
   (poke-string s "10.0.0.01")

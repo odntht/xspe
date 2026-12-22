@@ -83,6 +83,7 @@ ok inet_addr: hexadecimal and octal parts
 ok inet_addr: a part past 255
 ok inet_addr: what may follow
 ok inet_addr: nothing
+ok inet_ntoa
 ok inet_pton: AF_INET
 ok inet_pton: a leading zero is no address
 ps3: sys_net: inet_pton of family 24, not AF_INET (2), the one the console reads: EAFNOSUPPORT
