@@ -22,6 +22,8 @@ set(XSPE_GUESTS m6502)
 xspe_machine_models(m6502 mos6507 REQUIRE mos6507)
 set(XSPE_MACHINE_MODES hle mle lle)
 set(XSPE_M6502_BUS ON)
+# the TIA's two sound channels
+set(XSPE_MACHINE_BASE dev/audio/tiasound)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
 # its programs follow no calling convention (hand-written assembly): src/core/abi.lisp's none, no facts
 set(XSPE_MACHINE_ABI none)

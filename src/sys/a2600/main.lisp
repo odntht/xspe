@@ -47,7 +47,7 @@
 ;; a margin above and below them; its size comes from tia.lisp (+win-w+, win-height)
 
 ;; the machine's state, for save states: the processors, the devices, the cartridge
-(define-state :packages (:sys.a2600))
+(define-state :packages (:dev.audio.tiasound :sys.a2600))
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"

@@ -1,13 +1,31 @@
-;;;; sn76489.lisp - Texas Instruments SN76489 / SN76496 Programmable Sound Generator.
+;;;; sn76489.lisp - Texas Instruments SN76489 / SN76496 Programmable Sound Generator, and Sega's of the same registers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Shared DCSG used by ColecoVision, SG-1000/SC-3000, Sega Master System /
-;;;; Game Gear, Mega Drive, BBC Micro, TI-99/4A, Tandy 1000 and classic arcade
-;;;; boards. Three 10-bit square-wave tone channels + one noise channel (15-bit
-;;;; or 16-bit LFSR with white or periodic feedback), 4-bit logarithmic
-;;;; attenuation (0 loudest, 15 silent, 2 dB per step).
+;;;; Shared DCSG used by ColecoVision, SG-1000/SC-3000, Sega Master System,
+;;;; Mega Drive, BBC Micro and TI-99/4A. Three 10-bit square-wave tone
+;;;; channels + one noise channel (an LFSR with white or periodic feedback),
+;;;; 4-bit logarithmic attenuation (0 loudest, 15 silent, 2 dB per step).
+;;;;
+;;;; The noise register [PSGNOTES]: a write of the noise control leaves only
+;;;; its top bit set; it shifts right once for two underflows of its counter,
+;;;; the bit shifted off the end is the output, and the bit that comes in at
+;;;; the top is that same bit (periodic noise) or the parity of the tapped
+;;;; bits (white noise). Its length and its taps are the model's
+;;;; (model/<model>.lisp): TI's chip and the one in Sega's VDPs differ there.
 
 (in-package :dev.audio.sn76489)
+
+(defmacro sn-model-value (key)
+  "the property KEY of the build's PSG model, a constant"
+  `',(model-prop (first (family-models 'sn-psg)) key))
+
+(defconstant +sn-noise-top+ (ash 1 (- (sn-model-value :noise-bits) 1)))
+
+(defmacro sn-white-parity (lfsr)
+  "the parity of LFSR's tapped bits, in bit 0"
+  `(logand (logxor ,@(mapcar (lambda (bit) `(ash ,lfsr ,(- bit)))
+                             (model-prop (first (family-models 'sn-psg)) :white-taps)))
+           1))
 
 (declaim (type (simple-array u16 (4)) *sn-tone* *sn-cnt*)
          (type (simple-array u8 (4)) *sn-vol* *sn-out*)
@@ -27,7 +45,7 @@
                                   325 258 205 163 129 103 82 0)))
 (defparameter *sn-latch* 0)
 (defparameter *sn-noise-ctrl* 0)
-(defparameter *sn-lfsr* #x4000)
+(defparameter *sn-lfsr* +sn-noise-top+)
 (defparameter *sn-writes* 0)
 
 (defun sn-reset ()
@@ -35,7 +53,7 @@
   (dotimes (ch 4)
     (setf (aref *sn-tone* ch) 0 (aref *sn-cnt* ch) 0
           (aref *sn-vol* ch) 15 (aref *sn-out* ch) 1))
-  (setq *sn-latch* 0 *sn-noise-ctrl* 0 *sn-lfsr* #x4000 *sn-writes* 0)
+  (setq *sn-latch* 0 *sn-noise-ctrl* 0 *sn-lfsr* +sn-noise-top+ *sn-writes* 0)
   nil)
 
 (defun sn-write (v)
@@ -51,7 +69,7 @@
         (if (= typ 1)
             (setf (aref *sn-vol* ch) d)
             (if (= ch 3)
-                (setq *sn-noise-ctrl* (logand d 7) *sn-lfsr* #x4000)
+                (setq *sn-noise-ctrl* (logand d 7) *sn-lfsr* +sn-noise-top+)
                 (setf (aref *sn-tone* ch) (logior (logand (aref *sn-tone* ch) #x3F0) d)))))
       (let ((ch (ash *sn-latch* -1))
             (typ (logand *sn-latch* 1)))
@@ -59,7 +77,7 @@
         (if (= typ 1)
             (setf (aref *sn-vol* ch) (logand v #x0F))
             (if (= ch 3)
-                (setq *sn-noise-ctrl* (logand v 7) *sn-lfsr* #x4000)
+                (setq *sn-noise-ctrl* (logand v 7) *sn-lfsr* +sn-noise-top+)
                 (setf (aref *sn-tone* ch) (logior (logand (aref *sn-tone* ch) #x00F)
                                                   (ash (logand v #x3F) 4)))))))
   nil)
@@ -93,10 +111,10 @@
             (setf (aref *sn-out* 3) flip)
             (when (= flip 1)
               (let ((fb (if (logbitp 2 *sn-noise-ctrl*)
-                            (logand (logxor *sn-lfsr* (ash *sn-lfsr* -1)) 1)
+                            (sn-white-parity *sn-lfsr*)
                             (logand *sn-lfsr* 1))))
                 (declare (type u16 fb))
-                (setq *sn-lfsr* (logior (ash *sn-lfsr* -1) (ash fb 14)))))))
+                (setq *sn-lfsr* (logior (ash *sn-lfsr* -1) (if (= fb 1) +sn-noise-top+ 0)))))))
         (setf (aref *sn-cnt* 3) (- c 1))))
   nil)
 

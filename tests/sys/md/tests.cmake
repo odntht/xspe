@@ -9,7 +9,7 @@
 # (USA, Europe), 1800 frames, frame hashes every 200 frames).
 if(XSPE_MACHINE STREQUAL "md")
     set(md_t ${CMAKE_CURRENT_LIST_DIR})
-    set(md_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M68K} ${XSPE_Z80} ${XSPE_MD})
+    set(md_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M68K} ${XSPE_Z80} ${XSPE_SN76489} ${XSPE_MD})
     xspe_eval_test(md_dev ${md_lisp} ${md_t}/dev.lisp)
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(md_hidpad ${md_lisp} ${XSPE_HID_PROVE} ${md_t}/hidpad.lisp)
