@@ -6,10 +6,10 @@
  * transitions are src/lib/window.lisp's reference, kept equal by tests/window (the same script evaluated and
  * lowered against one golden). It includes nothing beyond window.h: the dos resolute compiles it freestanding.
  */
-#ifndef _WIN32
-#include <unistd.h>
-#endif
 #include "window.h"
+#if !defined(_WIN32) && !CTIL_WIN_SYSTEM
+#include <unistd.h> /* the none back end's close */
+#endif
 
 /* every window at scale 1 and 96 DPI until its back end says otherwise */
 #if CTIL_WIN_N == 1
@@ -428,8 +428,7 @@ int32_t CTIL_N(host_win_scanout_release)(uint32_t w, uint32_t i)
 }
 
 /* ---- the none back end ---- */
-#if !defined(CTIL_WINDOW_SDL) && !defined(CTIL_WINDOW_X11) && !defined(CTIL_WINDOW_WIN) && !defined(CTIL_WINDOW_ANDROID) && \
-    !defined(CTIL_WINDOW_WAYLAND)
+#if !CTIL_WIN_SYSTEM
 
 /* No window system: a window is never opened, the state is the "window" of a run with none, and the wants are
  * applied by the state alone, as a window system that does at once what it is asked would (the reference of

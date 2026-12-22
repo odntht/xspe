@@ -64,7 +64,7 @@ enum {
 
 	/* the back ends, host-win-get 10 */
 	CTIL_WIN_HOST_NONE = 0, CTIL_WIN_HOST_SDL = 1, CTIL_WIN_HOST_X11 = 2, CTIL_WIN_HOST_WIN = 3,
-	CTIL_WIN_HOST_ANDROID = 4, CTIL_WIN_HOST_WAYLAND = 5
+	CTIL_WIN_HOST_ANDROID = 4, CTIL_WIN_HOST_WAYLAND = 5, CTIL_WIN_HOST_LV2 = 6
 };
 
 /* the X11 family (CTIL_WINDOW_X11): x11_xcb (winx11.c, CTIL_WINDOW_X11_XCB), x11_xlib (winxlib.c, which is winx11.c on
@@ -80,12 +80,14 @@ enum {
 #define CTIL_WIN_HOST CTIL_WIN_HOST_ANDROID
 #elif defined(CTIL_WINDOW_WAYLAND)
 #define CTIL_WIN_HOST CTIL_WIN_HOST_WAYLAND
+#elif defined(CTIL_WINDOW_LV2)
+#define CTIL_WIN_HOST CTIL_WIN_HOST_LV2
 #else
 #define CTIL_WIN_HOST CTIL_WIN_HOST_NONE
 #endif
 /* 1 in a build with a window system, for the preprocessor (CTIL_WIN_HOST names an enumerator, which #if reads as 0) */
 #if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_ANDROID) || \
-    defined(CTIL_WINDOW_WAYLAND)
+    defined(CTIL_WINDOW_WAYLAND) || defined(CTIL_WINDOW_LV2)
 #define CTIL_WIN_SYSTEM 1
 #else
 #define CTIL_WIN_SYSTEM 0
@@ -96,7 +98,7 @@ enum {
  * TrueColor, a Win32 DIB and Wayland's wl_shm XRGB8888 on a little-endian host) or R G B A (SDL's RGBA32 texture, the none back end's, read
  * back for a shot). CTIL_WIN_PIC_BGRX says which; CTIL_WIN_PIC(c) turns the description's R-low pixel into it,
  * one shuffle at the store, no pass of its own. */
-#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_WAYLAND)
+#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_WAYLAND) || defined(CTIL_WINDOW_LV2)
 #define CTIL_WIN_PIC_BGRX 1
 #define CTIL_WIN_PIC(c) (((c) & 0xFF00FF00u) | ((c) & 0xFFu) << 16 | ((c) >> 16 & 0xFFu))
 #else

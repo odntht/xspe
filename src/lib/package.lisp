@@ -268,7 +268,7 @@
     #:win-mailbox #:win-immediate #:win-ev-resize #:win-ev-close #:win-ev-focus #:win-ev-minimise #:win-ev-mode
     #:win-ev-scale #:win-ev-refresh #:win-want-mode #:win-want-present #:win-want-cursor #:win-want-fit
     #:win-stamp-close #:win-stamp-resize #:win-stamp-focus #:win-host-none #:win-host-sdl #:win-host-x11
-    #:win-host-win #:win-host-android #:win-host-wayland
+    #:win-host-win #:win-host-android #:win-host-wayland #:win-host-lv2
     #:host-win-open #:host-win-close #:win-open-fullscreen #:win-open-scanout
     #:host-win-scanout-get #:host-win-scanout-info #:host-win-scanout-show #:host-win-scanout-release
     #:win-scanout-stride #:win-scanout-offset
