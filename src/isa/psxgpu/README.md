@@ -18,6 +18,7 @@ Package `ISA.PSXGPU` (uses `CL` and `CORE`). Pair name: `psxgpu`.
 | `raster.lisp` | the reference rasterizer: triangles, lines, rectangles, fills, copies, pixel by pixel into VRAM |
 | `gp0.lisp` | the GP0 commands, `gp0-execute`, the GP0 port (`gp0-write`, polylines, CPU-to-VRAM data), GPUREAD (`gpu-read`) |
 | `gp1.lisp` | `defisa gp1`, the GP1 commands, `gpu-reset`, `gp1-write` |
+| `pixel.lisp` | `defisa px`, `defpx`: the rules of a pixel as instructions, and the program a primitive's registers give |
 
 ## The command form
 
@@ -85,6 +86,38 @@ transfers honour the mask bits and wrap at VRAM's edges ("Wrapping",
 edges and does not apply the mask bits to them: the differential test
 avoids those cases.
 
+## A pixel as instructions (`pixel.lisp`)
+
+What the GPU does to one pixel is a chain of rules, and each is an
+instruction of the ISA `px`: 21 of them in 11 stages. They are the text
+from which the processor's code and a GPU's graph are to be generated
+(docs/plan.md, "Every machine's graphics as grv graphs, both ways");
+today `raster.lisp` draws, and the test `psxgpu_pixel` holds the two
+equal. The word is the stage's number above a register of the machine, as
+the machine holds it:
+
+| Stage | Register | Instructions |
+|---|---|---|
+| `colour` | the command's first word | `colour-flat`, `colour-gouraud`, `colour-line` |
+| `place` | the command's first word | `place-plane`, `place-rectangle` |
+| `window` | GP0(E2h) | `window` |
+| `texel` | GPUSTAT 0-4, 7-8 | `texel-4`, `texel-8`, `texel-15` |
+| `function` | the command's first word | `untextured`, `modulate`, `raw` |
+| `dither` | GPUSTAT 9 | `dither` |
+| `narrow` | none of its bits | `narrow` |
+| `blend` | GPUSTAT 5-6 | `blend-average`, `-add`, `-subtract`, `-add-quarter` (made from `*psx-semi-modes*`) |
+| `mask-test`, `mask-set` | GPUSTAT 12, 11 | `mask-test`, `mask-set` |
+| `put` | none of its bits | `put` |
+
+A `pixel` is a `gpu` with the pixel's registers (`defregs`). Its memories
+are register files too, each under the name of its use: `vram` (texture
+pages), `clut`, `target`. `px-assemble` makes a primitive's program from
+the command, GPUSTAT and the window; `px-step` runs one instruction.
+
+Not instructions yet: which pixels a primitive covers and the steps of its
+attributes, which take the whole primitive; fills, copies and transfers;
+the display's reading of VRAM.
+
 ## GPUSTAT and GP1
 
 `gpu-stat` keeps GPUSTAT's stored bits; `gpu-status` adds the computed
@@ -101,6 +134,7 @@ window, drawing area, offset) and 7 (version 2).
 | Test | What |
 |---|---|
 | `psxgpu_cmd` | hand-made cases: transfers (wrapping, the download's packing), fills (masking, rounding), copies with the mask bits, GPUSTAT's bits, GP1(10h), display modes, IRQ1, the words of every command |
+| `psxgpu_pixel`, `lower_psxgpu_pixel` | the instructions of a pixel against the reference on random states: pixels alone against `plot`, with each of the 21 instructions left out in turn (which must be missed), then polygons, rectangles and lines. Not in it: a primitive that draws over its own texels or CLUT |
 | `psxgpu_rastdiff`, `lower_psxgpu_rastdiff` | random command streams (every polygon, line and rectangle flag; environment commands; fills; copies) from `rastdiff.c`, run on xps1emu's GPU built on the host from `XSPE_XPS1EMU_DIR` and through `gp0-write`; all of VRAM compared at checkpoints. Larger runs: `rastdiff N SEED EVERY` (2000 commands over five seeds, a checkpoint after each, match) |
 
 ## Not described yet

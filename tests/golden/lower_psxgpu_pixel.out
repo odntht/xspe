@@ -1,0 +1,5 @@
+psx-pixel: 160 states, 81920 pixels, 60276 of them drawn; differ: the instructions 0; no graph was compared
+psx-pixel: 21 instructions left out one by one, not missed: 0
+psx-polygon: 60 states, 245760 pixels, 18375 of them drawn; differ: the instructions 0; no graph was compared
+psx-rectangle: 100 states, 409600 pixels, 5495 of them drawn; differ: the instructions 0; no graph was compared
+psx-line: 150 states, 614400 pixels, 2415 of them drawn; differ: the instructions 0; no graph was compared

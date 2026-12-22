@@ -100,11 +100,13 @@
 
 ;;; ---- pixels ------------------------------------------------------------------------------
 
-(defun gpu-dither (x y)
+(defmacro dither-offset (x y)
   "the dither matrix at pixel (X, Y): -4..3 ([PSXSPX] \"Dithering\")"
+  `(- (logand (ash (if (logbitp 1 ,y) #x26374051 #x37265140) (- (logior (ash (logand ,y 1) 4) (ash (logand ,x 3) 2)))) 15) 4))
+
+(defun gpu-dither (x y)
   (declare (type s32 x y))
-  (let ((k (if (logbitp 1 y) #x26374051 #x37265140)))
-    (- (logand (ash k (- (logior (ash (logand y 1) 4) (ash (logand x 3) 2)))) 15) 4)))
+  (dither-offset x y))
 
 (defmacro sat5 (v)
   "an 8-bit channel value (maybe out of range) as 5 bits, saturated"
