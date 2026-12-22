@@ -7,7 +7,7 @@
 # Guest memory is a window of XSPE_HOST_MEM_WINDOW bytes of addresses, of which the console has RAM for a part: the
 # machine says which parts of its memory it uses (XSPE_MACHINE_MEM_PARTS in its machine.cmake, 0xOFFSET+MIB each), and
 # the resolute puts RAM behind those alone (gen/lv2parts.h: CTIL_LV2_PARTS, {offset, MiB}, ...).
-# lv2_kit_target(<kit.c>): the target ${XSPE_PREFIX}.
+# lv2_kit_target(<kit.c> <kit_host.h>): the target ${XSPE_PREFIX}.
 # lv2_program_target(<target> <prefix> <name> <C> <Lisp host> [<dir>]): another program of the same build on the same host
 # files (the menu, tools/gui/src), after lv2_kit_target; <dir> has an lv2parts.h of its own.
 if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
@@ -53,7 +53,7 @@ if(XSPE_LV2_LISP_HOST)
     xspe_lv2_lisp_host(xspe_host_layers ${PROJECT_SOURCE_DIR})
 endif()
 
-function(lv2_kit_target kit_c)
+function(lv2_kit_target kit_c kit_host_h)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
     # LV2's numbers and the firmware functions' NIDs, from the PS3's own description
     set(nums ${XSPE_GEN_DIR}/lv2nums.h)
@@ -96,6 +96,10 @@ function(lv2_kit_target kit_c)
     if(NOT XSPE_MACHINE_INTERP)
         target_sources(${XSPE_PREFIX} PRIVATE ${rt}/lv2/codelv2.c)
     endif()
+    # what the kit's Lisp and its C share (ctil --emit-host-h): the kit's, and no other program's of the same host files
+    target_sources(${XSPE_PREFIX} PRIVATE ${kit_host_h})
+    target_compile_definitions(${XSPE_PREFIX} PRIVATE "CTIL_HOST_H=\"${XSPE_PREFIX}_host.h\"")
+    target_include_directories(${XSPE_PREFIX} PRIVATE ${CMAKE_BINARY_DIR})
 endfunction()
 
 function(lv2_program_target t prefix name kit_c lisp_host)
