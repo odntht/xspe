@@ -109,7 +109,7 @@
   (declare (type u16 a))
   (m6502-bus-read8 a))
 
-(defun run-frames (n)
+(defun step-frames (n)
   "run the machine until N frames have ended (the frame count from here)"
   (declare (type u32 n))
   (let ((to (+ *frames* n)) (cpu *cpu*))
@@ -494,12 +494,12 @@
 (defun test-frame ()
   ;; VSYNC: the frame ends where the program ends vertical sync
   (boot-image +cart-4k+ *img-vsync*)
-  (run-frames 1)
+  (step-frames 1)
   (check "VSYNC's end is a frame's end" *frames* 1)
   (check "VSYNC's frame is the program's own cycles" *cycles* 19)
   ;; the guard: a program that never strobes VSYNC still ends a frame at 400 lines
   (boot-image +cart-4k+ *img-spin*)
-  (run-frames 1)
+  (step-frames 1)
   (check "the 400-line guard ends a frame" *frames* 1)
   (check "a guard frame is 400 lines of 76 cycles" *cycles* 30400)
   ;; RSYNC restarts the line, and a frame is still the program's
