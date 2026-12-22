@@ -53,6 +53,10 @@ static int32_t cellPadSetPortSetting(uint32_t k, uint32_t setting)
 
 #include "../../tools/ctil/resolute/lv2/padlv2.c"
 
+#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
+int32_t CTIL_N(stop_in_lisp)(void); /* padshost.lisp */
+#endif
+
 static void say_pad(int32_t n, uint32_t digital, uint32_t rx, uint32_t ry, uint32_t lx, uint32_t ly)
 {
 	len = n;
@@ -166,6 +170,9 @@ void CTIL_N(main)(void)
 	(void)CTIL_N(host_hid_sample)(2);
 	CHECK(lv2_stop == LV2_STOP_PADS, lv2_stop);
 	CHECK(CTIL_N(host_stop_requested)() == LV2_STOP_PADS, lv2_stop);
+#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
+	CHECK(CTIL_N(stop_in_lisp)() == LV2_STOP_PADS, CTIL_N(stop_in_lisp)());
+#endif
 	/* closed for another program, and that one did not start: nothing is held, and the next look asks for them again */
 	close_pads();
 	CHECK(ends == 1, ends);

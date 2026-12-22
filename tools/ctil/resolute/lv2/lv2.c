@@ -34,9 +34,7 @@
 #include "lv2parts.h" /* CTIL_LV2_PARTS, the build's (cmake/lv2plat.cmake) */
 
 uint8_t *CTIL_N(mem);
-#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
-#define lv2_stop CTIL_N(stop_signal)
-#else
+#ifndef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
 volatile int32_t lv2_stop;
 #endif
 
