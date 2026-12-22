@@ -31,7 +31,7 @@ static int last_errno;
 static unsigned char *arg_at(uint32_t off, uint32_t bytes)
 {
     if (off > NVRM_ARG_BYTES || bytes > NVRM_ARG_BYTES - off) {
-        CTIL_N(trap)("an argument block access past its 16384 bytes", "nvrm");
+        CTIL_TRAP_HOST("an argument block access past its 16384 bytes", "nvrm");
         return arg;
     }
     return arg + off;
@@ -40,7 +40,7 @@ static unsigned char *arg_at(uint32_t off, uint32_t bytes)
 static unsigned char *arg_range(uint32_t off, uint32_t bytes)
 {
     if (off > NVRM_ARG_BYTES || bytes > NVRM_ARG_BYTES - off) {
-        CTIL_N(trap)("an argument block access past its 16384 bytes", "nvrm");
+        CTIL_TRAP_HOST("an argument block access past its 16384 bytes", "nvrm");
         return NULL;
     }
     return arg + off;
@@ -83,12 +83,14 @@ uint64_t CTIL_N(host_nvrm_arg_addr)(uint32_t off) { return (uint64_t)(uintptr_t)
 
 uint32_t CTIL_N(host_nvrm_arg_is)(uint32_t off, const char *text)
 {
-    size_t n = strlen(text);
+    char tbuf[256];
+    const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+    size_t n = strlen(ht);
     unsigned char *p;
     if (n >= NVRM_ARG_BYTES)
         return 0;
     p = arg_at(off, (uint32_t)n + 1);
-    return memcmp(p, text, n) == 0 && p[n] == 0;
+    return memcmp(p, ht, n) == 0 && p[n] == 0;
 }
 
 void CTIL_N(host_nvrm_say_arg)(uint32_t off, uint32_t max_bytes)
@@ -100,12 +102,12 @@ void CTIL_N(host_nvrm_say_arg)(uint32_t off, uint32_t max_bytes)
         len++;
     memcpy(text, p, len);
     text[len] = 0;
-    CTIL_N(host_write_string)(text);
+    CTIL_N(host_write_host_string)(text);
 }
 
 int32_t CTIL_N(host_nvrm_errno)(void) { return last_errno; }
 
-void CTIL_N(host_nvrm_say_errno)(int32_t e) { CTIL_N(host_write_string)(strerror(e)); }
+void CTIL_N(host_nvrm_say_errno)(int32_t e) { CTIL_N(host_write_host_string)(strerror(e)); }
 
 void CTIL_N(host_nvrm_fence)(void)
 {
@@ -130,12 +132,13 @@ static struct {
 
 int32_t CTIL_N(host_nvrm_open)(const char *path, int32_t n)
 {
-    char name[256];
+    char pbuf[256], name[272];
+    const char *hp = ctil_kit_str(path, pbuf, sizeof pbuf);
     int fd;
     if (n >= 0)
-        snprintf(name, sizeof name, "%s%d", path, (int)n);
+        snprintf(name, sizeof name, "%s%d", hp, (int)n);
     else
-        snprintf(name, sizeof name, "%s", path);
+        snprintf(name, sizeof name, "%s", hp);
     fd = open(name, O_RDWR);
     if (fd < 0) {
         last_errno = errno;
@@ -184,7 +187,7 @@ static unsigned char *map_at(uint32_t map, uint64_t off, uint64_t bytes)
     static uint64_t none;
     if (map < 1 || map > NVRM_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < bytes || off % bytes) {
-        CTIL_N(trap)("a map access outside its mapping", "nvrm");
+        CTIL_TRAP_HOST("a map access outside its mapping", "nvrm");
         return (unsigned char *)&none;
     }
     return (unsigned char *)maps[map - 1].p + off;
@@ -223,7 +226,7 @@ static unsigned char *map_range(uint32_t map, uint64_t off, uint32_t bytes)
 {
     if (map < 1 || map > NVRM_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < (uint64_t)bytes) {
-        CTIL_N(trap)("a map range outside its mapping", "nvrm");
+        CTIL_TRAP_HOST("a map range outside its mapping", "nvrm");
         return NULL;
     }
     return (unsigned char *)maps[map - 1].p + off;
@@ -303,7 +306,7 @@ void CTIL_N(host_nvrm_map_write32)(uint32_t map, uint64_t off, uint32_t v)
     (void)map;
     (void)off;
     (void)v;
-    CTIL_N(trap)("no mapping here", "nvrm");
+    CTIL_TRAP_HOST("no mapping here", "nvrm");
 }
 
 void CTIL_N(host_nvrm_map_write64)(uint32_t map, uint64_t off, uint64_t v)
@@ -311,14 +314,14 @@ void CTIL_N(host_nvrm_map_write64)(uint32_t map, uint64_t off, uint64_t v)
     (void)map;
     (void)off;
     (void)v;
-    CTIL_N(trap)("no mapping here", "nvrm");
+    CTIL_TRAP_HOST("no mapping here", "nvrm");
 }
 
 uint32_t CTIL_N(host_nvrm_map_read32)(uint32_t map, uint64_t off)
 {
     (void)map;
     (void)off;
-    CTIL_N(trap)("no mapping here", "nvrm");
+    CTIL_TRAP_HOST("no mapping here", "nvrm");
     return 0;
 }
 
@@ -326,7 +329,7 @@ uint64_t CTIL_N(host_nvrm_map_read64)(uint32_t map, uint64_t off)
 {
     (void)map;
     (void)off;
-    CTIL_N(trap)("no mapping here", "nvrm");
+    CTIL_TRAP_HOST("no mapping here", "nvrm");
     return 0;
 }
 
@@ -336,7 +339,7 @@ void CTIL_N(host_nvrm_map_write_arg)(uint32_t map, uint64_t dst_off, uint32_t ar
     (void)dst_off;
     (void)arg_off;
     (void)bytes;
-    CTIL_N(trap)("no mapping here", "nvrm");
+    CTIL_TRAP_HOST("no mapping here", "nvrm");
 }
 
 void CTIL_N(host_nvrm_map_read_arg)(uint32_t map, uint64_t src_off, uint32_t arg_off, uint32_t bytes)
@@ -345,7 +348,7 @@ void CTIL_N(host_nvrm_map_read_arg)(uint32_t map, uint64_t src_off, uint32_t arg
     (void)src_off;
     (void)arg_off;
     (void)bytes;
-    CTIL_N(trap)("no mapping here", "nvrm");
+    CTIL_TRAP_HOST("no mapping here", "nvrm");
 }
 
 void CTIL_N(host_nvrm_map_zero)(uint32_t map, uint64_t dst_off, uint32_t bytes)
@@ -353,7 +356,7 @@ void CTIL_N(host_nvrm_map_zero)(uint32_t map, uint64_t dst_off, uint32_t bytes)
     (void)map;
     (void)dst_off;
     (void)bytes;
-    CTIL_N(trap)("no mapping here", "nvrm");
+    CTIL_TRAP_HOST("no mapping here", "nvrm");
 }
 
 uint64_t CTIL_N(host_nvrm_now_ns)(void) { return 0; }

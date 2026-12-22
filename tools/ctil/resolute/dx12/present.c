@@ -2948,6 +2948,8 @@ void CTIL_N(host_dx12p_pass_barrier)(void)
 	CTIL_N(dx12_cmd_unlock)();
 }
 
+static int32_t dx12p_dump_host(const char *path);
+
 static void dump_frame(void)
 {
 	const char *dir = CTIL_N(setting)("PRESENT_DUMP");
@@ -2955,7 +2957,7 @@ static void dump_frame(void)
 	if (!dir || !dir[0])
 		return;
 	snprintf(path, sizeof path, "%s/frame-%05u.ppm", dir, P.frames);
-	CTIL_N(host_dx12p_dump)(path);
+	dx12p_dump_host(path);
 }
 
 int32_t CTIL_N(host_dx12p_frame_prepare)(uint32_t image)
@@ -3543,7 +3545,7 @@ uint32_t CTIL_N(host_dx12p_pixel)(uint32_t x, uint32_t y)
 	return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
 
-int32_t CTIL_N(host_dx12p_dump)(const char *path)
+static int32_t dx12p_dump_host(const char *path)
 {
 	FILE *f;
 	uint8_t *row;
@@ -3579,6 +3581,12 @@ int32_t CTIL_N(host_dx12p_dump)(const char *path)
 	free(row);
 	fclose(f);
 	return 0;
+}
+
+int32_t CTIL_N(host_dx12p_dump)(const char *path)
+{
+	char pbuf[1024];
+	return dx12p_dump_host(ctil_kit_str(path, pbuf, sizeof pbuf));
 }
 
 uint32_t CTIL_N(host_dx12p_format_features)(uint32_t format)

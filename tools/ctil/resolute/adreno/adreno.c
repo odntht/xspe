@@ -31,7 +31,7 @@ static int last_errno;
 static unsigned char *arg_at(uint32_t off, uint32_t bytes)
 {
     if (off > ADRENO_ARG_BYTES || bytes > ADRENO_ARG_BYTES - off) {
-        CTIL_N(trap)("an argument block access past its 4096 bytes", "adreno");
+        CTIL_TRAP_HOST("an argument block access past its 4096 bytes", "adreno");
         return arg;
     }
     return arg + off;
@@ -63,9 +63,11 @@ uint64_t CTIL_N(host_adreno_guest_addr)(uint32_t ea) { return (uint64_t)(uintptr
 
 uint32_t CTIL_N(host_adreno_arg_is)(uint32_t off, const char *text)
 {
-    size_t n = strlen(text);
+    char tbuf[256];
+    const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+    size_t n = strlen(ht);
     unsigned char *p = arg_at(off, (uint32_t)n + 1);
-    return memcmp(p, text, n) == 0 && p[n] == 0;
+    return memcmp(p, ht, n) == 0 && p[n] == 0;
 }
 
 void CTIL_N(host_adreno_say_arg)(uint32_t off, uint32_t n)
@@ -77,12 +79,12 @@ void CTIL_N(host_adreno_say_arg)(uint32_t off, uint32_t n)
         len++;
     memcpy(text, p, len);
     text[len] = 0;
-    CTIL_N(host_write_string)(text);
+    CTIL_N(host_write_host_string)(text);
 }
 
 int32_t CTIL_N(host_adreno_errno)(void) { return last_errno; }
 
-void CTIL_N(host_adreno_say_errno)(int32_t e) { CTIL_N(host_write_string)(strerror(e)); }
+void CTIL_N(host_adreno_say_errno)(int32_t e) { CTIL_N(host_write_host_string)(strerror(e)); }
 
 #if defined(__linux__)
 #include <fcntl.h>
@@ -98,12 +100,13 @@ static struct {
 
 int32_t CTIL_N(host_adreno_open)(const char *path, int32_t n)
 {
-    char name[256];
+    char pbuf[256], name[272];
+    const char *hp = ctil_kit_str(path, pbuf, sizeof pbuf);
     int fd;
     if (n >= 0)
-        snprintf(name, sizeof name, "%s%d", path, (int)n);
+        snprintf(name, sizeof name, "%s%d", hp, (int)n);
     else
-        snprintf(name, sizeof name, "%s", path);
+        snprintf(name, sizeof name, "%s", hp);
     fd = open(name, O_RDWR);
     if (fd < 0) {
         last_errno = errno;
@@ -151,7 +154,7 @@ static volatile uint32_t *map_at(uint32_t map, uint64_t off)
     static uint32_t none;
     if (map < 1 || map > ADRENO_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < 4 || off % 4) {
-        CTIL_N(trap)("a map access outside its mapping", "adreno");
+        CTIL_TRAP_HOST("a map access outside its mapping", "adreno");
         return &none;
     }
     return (volatile uint32_t *)((unsigned char *)maps[map - 1].p + off);
@@ -176,15 +179,15 @@ void CTIL_N(host_adreno_map_from_guest)(uint32_t map, uint64_t off, uint32_t ea,
     if (n == 0)
         return;
     if (map < 1 || map > ADRENO_MAPS || !maps[map - 1].p || off > maps[map - 1].size || maps[map - 1].size - off < n) {
-        CTIL_N(trap)("a copy outside its mapping", "adreno");
+        CTIL_TRAP_HOST("a copy outside its mapping", "adreno");
         return;
     }
     if ((uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
-        CTIL_N(trap)("a copy from guest memory past its top", "adreno");
+        CTIL_TRAP_HOST("a copy from guest memory past its top", "adreno");
         return;
     }
     if ((swap != 1 && swap != 2 && swap != 4 && swap != 8 && swap != 16) || n % swap) {
-        CTIL_N(trap)("a copy whose groups are not of 1, 2, 4, 8 or 16 bytes", "adreno");
+        CTIL_TRAP_HOST("a copy whose groups are not of 1, 2, 4, 8 or 16 bytes", "adreno");
         return;
     }
     s = CTIL_MEM_PTR(ea);
@@ -251,7 +254,7 @@ void CTIL_N(host_adreno_map_write32)(uint32_t map, uint64_t off, uint32_t v)
     (void)map;
     (void)off;
     (void)v;
-    CTIL_N(trap)("no mapping here", "adreno");
+    CTIL_TRAP_HOST("no mapping here", "adreno");
 }
 void CTIL_N(host_adreno_map_from_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n, uint32_t swap)
 {
@@ -260,13 +263,13 @@ void CTIL_N(host_adreno_map_from_guest)(uint32_t map, uint64_t off, uint32_t ea,
     (void)ea;
     (void)n;
     (void)swap;
-    CTIL_N(trap)("no mapping here", "adreno");
+    CTIL_TRAP_HOST("no mapping here", "adreno");
 }
 uint32_t CTIL_N(host_adreno_map_read32)(uint32_t map, uint64_t off)
 {
     (void)map;
     (void)off;
-    CTIL_N(trap)("no mapping here", "adreno");
+    CTIL_TRAP_HOST("no mapping here", "adreno");
     return 0;
 }
 uint64_t CTIL_N(host_adreno_now_ns)(void) { return 0; }
