@@ -100,8 +100,9 @@
 (define-lv2-state :variables (*cpu* *run-total* *run-todo* *run-unknown* *state-version*))
 
 ;; what the states hold is of this version, and a state of another one is refused. Version 1: a flip that waits for the
-;; vblank has the FIFO past it (rsx-flip-wait), where the FIFO stood at it in the states before
-(defconstant ps3-state-version 1)
+;; vblank has the FIFO past it (rsx-flip-wait), where the FIFO stood at it in the states before. Version 2: the RSX holds
+;; how often a flip waited for the display (rsx-display-waits), a byte that was padding: 0 there is a dark display
+(defconstant ps3-state-version 2)
 
 ;;; ---- --watch ADDR[,LEN] (src/sys/ps3/lv2/watch.lisp) -------------------------------------------
 

@@ -73,7 +73,7 @@ and no loop in the code.
 | `android_kms` | rooted Android: the display through atomic KMS (API 21+) | winkms.c | — | dumb buffers, also the scanout buffers |
 | `android_fbdev` | rooted Android: the framebuffer (every level) | winkms.c | — | the framebuffer, two pages panned |
 | `lv2_gcm` | a PS3 under GameOS: the video output, 720p, else 480p, else 576p, the RSX brought up by the firmware's `cellGcmSys` ([ps3-host.md](ps3-host.md)) | winlv2.c, lv2gcm.c | — | main memory, scaled by a whole number into two display buffers in the RSX's memory |
-| `lv2_rsx` | the same with LV2's `sys_rsx_*` syscalls alone, no `cellGcmSys` | winlv2.c, lv2rsx.c | — | as lv2_gcm |
+| `lv2_rsx` | the same with LV2's `sys_rsx_*` syscalls and the RSX's commands for a flip, no `cellGcmSys` | winlv2.c, lv2rsx.c | — | as lv2_gcm |
 | `wayland_lease` | a connector leased from the Wayland compositor (wp_drm_lease_device_v1), through atomic KMS, else wayland_raw's window (Linux) | winlease.c, wllease.c, winkms.c, kmsat.c, winwlraw.c, wlraw.c | — | dumb buffers on the lease's fd, also the scanout buffers; the toplevel's, as wayland_raw |
 | `none` | no window system | window.c | — | the platform's direct display, or the screen's own buffer |
 | `auto` | default: raw/lightweight first on native builds (`x11_raw` on Unix/BSD, `wayland_raw` on pure Wayland with a raw/sw GPU, `win_raw` on Windows, `win_gdi` on Windows 98, `sdl3` on Apple, `android` on Android, `none` on DOS), widest coverage (`sdl3` first) on non-native/CI builds, always falling back cleanly to `none` | | | |

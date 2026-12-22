@@ -113,6 +113,13 @@ ran 2 commands: idle, get 3014 put 3014
 named: label 30 7
 ran 4 commands: idle, get 3028 put 3028
 after the display's page: label 30 8
+ran 5 commands: idle, get 302C put 302C
+the display's label 1, the word after it 0
+no wait, buffer 1: flips 1, shown 0, buffer 0, status 0
+a wait, buffer 1: flips 2, shown 0, buffer 0, status 0
+no wait, buffer 2: flips 3, shown 0, buffer 0, status 0
+a wait, buffer 3: flips 4, shown 1, buffer 3, status 0
+no wait, buffer 4: flips 5, shown 2, buffer 4, status 0
 ran 0 commands: error, get 200000 put 200008
 linear: io 123456 at 10123456
 mapped: io 123456 at 30023456, io 2FFFFC at 301FFFFC, io 3 at 0 (unmapped)

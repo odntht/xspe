@@ -1174,7 +1174,7 @@ xspe_host_option(XSPE_WINDOW_HOST auto
     "android_kms|android>=21+root|the display through atomic KMS, SurfaceFlinger stopped: dumb buffers as pictures and scanout buffers, non-blocking commits, the flip event read in the pump (window/winkms.c)"
     "android_fbdev|android+root|the display's framebuffer, /dev/graphics/fb0, mapped, two pages panned (window/winkms.c)"
     "lv2_gcm|lv2|the PS3's TV through the firmware's cellGcmSys: pictures in memory, scaled into the display buffers of the RSX (window/winlv2.c, window/lv2gcm.c)"
-    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls alone, no firmware module for the RSX (window/winlv2.c, window/lv2rsx.c)"
+    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls and the RSX's own commands, no firmware module for the RSX (window/winlv2.c, window/lv2rsx.c)"
     "none|unix,dos,android,win32,lv2|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
     "sdl|=sdl3|SDL's window: the newest SDL there is"
     "x11|=x11_raw,x11_xcb,x11_xlib|an X11 window: our own wire protocol, else XCB, else Xlib"

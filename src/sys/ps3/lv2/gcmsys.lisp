@@ -318,6 +318,9 @@
 (defun rsx-lv2-on-flip (at buffer-id)
   "record a completed flip in RsxDriverInfo and notify the LV2 RSX event queue"
   (declare (type (unsigned-byte 64) at) (type (unsigned-byte 32) buffer-id))
+  (when (and (= (rsx-flips *gcm-rsx*) 3) (< (rsx-display-waits *gcm-rsx*) 2))
+    (lib:say 0 "rsx: three flips, and the display is dark: a PS3 shows none before the second flip whose commands wait for"
+             " the display (label 30h of the device area, 56616661h, given 0 and waited for as 1)"))
   (when (< *rsx-ctx-eq-slot* obj-max)
     (let ((head (+ lv2-rsx-driver-info #x10B8 #x40)))
       (mem-write 64 head at)
@@ -1419,11 +1422,13 @@
                    (rsx-driver-info r) lv2-rsx-driver-info
                    (rsx-element-base r) lv2-rsx-elements
                    (rsx-device-base r) rsx-lv2-dev-addr
-                   (rsx-flip-status r) cell_gcm_display_flip_status_done)
+                   (rsx-flip-status r) cell_gcm_display_flip_status_done
+                   (rsx-display-waits r) 0)
              (when (logtest system-mode #x10)
                (setq *gcm-fifo-local* 1)
-               (setf (rsx-fifo-local r) 1 (rsx-io-mapped r) 1))
-             (gcm-initial-registers))
+               (setf (rsx-fifo-local r) 1 (rsx-io-mapped r) 1)))
+           ;; the registers are bare: what a program finds after cellGcmInit is the work of libgcm's own first commands
+           ;; (GCM-INITIAL-REGISTERS); one that opens the RSX without it names the labels' memory itself
            (mem-write 32 context-id rsx-lv2-ctx-id)
            (mem-write 64 lpar-dma-control rsx-lv2-dma-control)
            (mem-write 64 lpar-driver-info lv2-rsx-driver-info)
@@ -1538,6 +1543,7 @@
         (t (setq *rsx-dev-mapped* 1)
            (guest-fill rsx-lv2-dev-addr #x1000 0)
            (setf (rsx-device-base *gcm-rsx*) rsx-lv2-dev-addr)
+           (mem-write 32 (+ rsx-lv2-dev-addr rsx-display-label) 1)
            (mem-write 64 dev-addr rsx-lv2-dev-addr)
            cell_ok)))
 
@@ -1546,4 +1552,8 @@
   cell_ok)
 
 (deflv2 677 "sys_rsx_attribute" ((pkg-id u32) (a2 u32) (a3 u32) (a4 u32) (a5 u32))
+  (case pkg-id
+    ((#x002 #x202) nil)                 ; cellGcmSetFlipMode's two for a head
+    (t (lib:say 1 "sys_rsx_attribute: package " (hex pkg-id 3) " (" (hex a2 8) " " (hex a3 8) " " (hex a4 8) " " (hex a5 8)
+            ") is answered and not done")))
   cell_ok)

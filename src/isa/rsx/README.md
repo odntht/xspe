@@ -176,10 +176,29 @@ offset 0; label 1's -1 (offset `#x10`); and the flip method (`#xE924`
 stands before label 1 takes about 285 us, label 1 to label 101 about 33 us,
 and the second pair about 820 us. The queue method alone takes 35 us
 (middle), so most of the 285 us lies in what follows it; how it divides was
-not measured. What sets the 1 is outside the library. Here the library writes
-one flip method and none of this takes time. That is not modelled: the order
-of what a program sees is the same, and no program is known to count on the
-delay.
+not measured. The display sets the 1 (below). Here the library writes one flip
+method and none of this takes time. That is not modelled: the order of what a
+program sees is the same, and no program is known to count on the delay.
+
+#### When a flip is shown
+
+The wait between the queue method and label 1 is for the display: the memory
+`#x56616661` is the device area (`sys_rsx_device_map`), and the display
+answers the 0 at `#x30` with 1.
+Programs that open the RSX by LV2's syscalls, filmed on a PS3 with system
+software 4.92, 1280x720, 300 flips or more each, all of them done and counted:
+
+| Set-up | Flips by command | The other flips | The screen |
+|---|---|---|---|
+| syscalls | none | `sys_rsx_context_attribute` `#x102` | black |
+| libgcm's | 300, without the wait | `#x102` | black |
+| syscalls | 1, with the wait | `#x102` | black |
+| syscalls | 2, with the wait, of one buffer | `#x102`, both buffers | shows |
+| syscalls | 60 or 300, with the wait | `#x102` | shows |
+
+So nothing is shown before the second flip that waits, and everything after
+it. Why the first does not do is not known. `rsx-display-waits` models that:
+the flips of a dark display are done, and the presenter is not told of them.
 
 ## The command processor (`fifo.lisp`)
 

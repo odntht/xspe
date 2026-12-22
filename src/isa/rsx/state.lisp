@@ -137,6 +137,7 @@
   (label-base 0 :type u32)
   (driver-info 0 :type u32)             ; the driver's info area (per-head flip flags), 0 none
   (device-base 0 :type u32)             ; LV2 device area (sys_rsx_device_map), 0 none
+  (display-waits 2 :type u8)            ; flips whose commands waited for the display, up to 2: below 2 it is dark
   ;; the command processor
   (status 0 :type u8)
   (call-return 3 :type u32)             ; 3: no call in progress
@@ -286,7 +287,7 @@
      (rsx-fill (rsx-immediate rsx) 65536 0)
      (rsx-fill (rsx-inline-bytes rsx) 260 0)
      (setf (rsx-io-base rsx) 0 (rsx-io-size rsx) 0 (rsx-local-base rsx) #xC0000000
-           (rsx-control rsx) 0 (rsx-label-base rsx) 0 (rsx-driver-info rsx) 0 (rsx-device-base rsx) 0 (rsx-status rsx) 0 (rsx-call-return rsx) 3
+           (rsx-control rsx) 0 (rsx-label-base rsx) 0 (rsx-driver-info rsx) 0 (rsx-device-base rsx) 0 (rsx-display-waits rsx) 2 (rsx-status rsx) 0 (rsx-call-return rsx) 3
            (rsx-commands rsx) 0 (rsx-runs rsx) 0 (rsx-draw-open rsx) 0 (rsx-draw-kind rsx) 0 (rsx-draw-first rsx) 0
            (rsx-draw-count rsx) 0 (rsx-immediate-count rsx) 0 (rsx-immediate-lost rsx) 0
            (rsx-immediate-gaps rsx) 0 (rsx-element-base rsx) 0 (rsx-element-count rsx) 0 (rsx-element-lost rsx) 0
@@ -382,10 +383,12 @@
     (otherwise 0)))
 
 (defun rsx-label-lost-p (location addr)
-  "is ADDR, a label's in the DMA object LOCATION, in no memory (RSX-ADDRESS)? The display's own label page (56616660h,
-   56616661h), which libgcm's flip names between two of the labels', is a memory where no device is mapped too"
+  "is ADDR, a label's in the DMA object LOCATION, in no memory (RSX-ADDRESS)? An object that was never named is 0, which
+   is none for a label. The display's own label page (56616660h, 56616661h), which libgcm's flip names between two of
+   the labels', is a memory where no device is mapped too"
   (declare (type u32 location addr))
-  (and (= addr 0) (/= (logand location #xFFFFFFFE) #x56616660)))
+  (or (= location 0)
+      (and (= addr 0) (/= (logand location #xFFFFFFFE) #x56616660))))
 
 (defun rsx-ea-to-io (rsx ea)
   "reverse of RSX-IO: IO offset of effective address EA, or #xFFFFFFFF when EA is not IO-mapped"

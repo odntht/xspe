@@ -8926,11 +8926,14 @@ code is never translated or copied. Cite the file and the commit.
   `cellGcmSetQueueHandler` for bits 5 and 6); `cellGcmSetPrepareFlip` queues the buffer in a ring of 8
   flip indices (the one after the last given, full when that is the last taken),
   writes the queue method `0xE940 + 4 x head` of head 1 with the buffer and no flip,
-  and returns the index; `cellGcmSetFlip` writes the queue method, then label 1's
-  release (-1, by the channel's method `0x6C`) and the flip method `0xE920 + 4 x head`, and
+  and returns the index; `cellGcmSetFlip` writes the queue method, the display's wait
+  below, then label 1's release (-1, by the channel's method `0x6C`) and the flip method
+  `0xE920 + 4 x head`, and
   `cellGcmSetWaitFlip` is the channel's wait for label 1 to be 0; `_cellGcmSetFlipCommand`
-  writes the queue method, 0 to label 3, the wait for label 3 to be 1 (the library writes
-  that 1 nowhere), then label 1's release and head 1's flip method; `cellGcmSetFlipImmediate` takes a
+  writes the queue method, 0 to the word at `0x30` of the device area (`sys_rsx_device_map`,
+  context DMA `0x56616661`), the wait for it to be 1 (the display writes that 1; what a
+  console shows without this wait: src/isa/rsx/README.md, "When a flip is shown"),
+  then label 1's release and head 1's flip method; `cellGcmSetFlipImmediate` takes a
   flip index, looks it up from the last taken to the last given, takes the queue up to
   it and flips that buffer (`sys_rsx_context_attribute` package `0x102`, head 1, bit 31
   and the buffer), and an index not queued is `CELL_GCM_ERROR_FAILURE`;
