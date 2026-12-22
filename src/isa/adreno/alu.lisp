@@ -269,6 +269,11 @@
                 (why (push (list name why) out))
                 (t (error "the ir3 instruction ~A has neither a semantics nor a reason for none" name)))))))
 
+  (defun ir3-no-source (name)
+    "why instruction NAME has neither an ALU nor a non-ALU semantics (DEFIR3NONE, DEFIR3OPNONE), or nil when it has one"
+    (let ((why (or (assoc name *ir3-op-none* :test #'string=) (assoc name *ir3-alu-none* :test #'string=))))
+      (and why (not (find-ir3-op-sem name)) (second why))))
+
   (defun ir3-alu-not-described ()
     "((name why) ...): the model's cat2, cat3 and cat4 instructions this file gives no semantics, and those
      it gives one at one width only, in gen/ir3.lisp's order"
@@ -335,13 +340,6 @@
              ((= (fle ,fmt ,one ,v) 1) ,one)
              (t ,v)))))
 
-(defmacro ir3-fscale2 (fmt mulp x)
-  "scale float X by 2.0 (MULP true) or 0.5 (MULP nil) for a7xx+ .mul2 / .div2 forms"
-  (let ((k (if mulp
-               (ecase fmt (:f32 #x40000000) (:f16 #x4000))
-               (ecase fmt (:f32 #x3F000000) (:f16 #x3800)))))
-    `(fmul ,fmt :rne ,x ,k)))
-
 (defmacro ir3-fres (fmt sat x)
   "the float result X written: flushed, and clamped to [0, 1] when SAT is 1"
   (let ((r (gensym "R")))
@@ -403,23 +401,8 @@
   (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rup (ir3-fin ir3-fmt (ir3-s 0)))))
 (defir3sem "rndne.f" (32 16) :float "fround_even"
   (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)))))
-(defir3sem "rndaz.f" (32 16) :float "round to nearest integral value, ties away from zero (ir3-cat2.xml, ir3.c)"
-  (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rna (ir3-fin ir3-fmt (ir3-s 0)))))
 (defir3sem "trunc.f" (32 16) :float "ftrunc"
   (ir3-fres ir3-fmt (ir3-sat) (fround-int ir3-fmt :rtz (ir3-fin ir3-fmt (ir3-s 0)))))
-(defir3sem "cmpv.f" (32 16) :float "vector float compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0"
-  (let ((x (ir3-fin ir3-fmt (ir3-s 0))) (y (ir3-fin ir3-fmt (ir3-s 1))))
-    (if (= (ir3-cond-value (ir3-cond) (flt ir3-fmt x y) (feq ir3-fmt x y) (logxor 1 (funord ir3-fmt x y))) 1)
-        (wrap ir3-w -1)
-        0)))
-(defir3sem "mul.f.mul2" (32 16) :float "a7xx+ float multiply scaled by 2 (ir3-cat2.xml)"
-  (ir3-fres ir3-fmt (ir3-sat) (ir3-fscale2 ir3-fmt t (fmul ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1))))))
-(defir3sem "add.f.mul2" (32 16) :float "a7xx+ float add scaled by 2 (ir3-cat2.xml)"
-  (ir3-fres ir3-fmt (ir3-sat) (ir3-fscale2 ir3-fmt t (fadd ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1))))))
-(defir3sem "mul.f.div2" (32 16) :float "a7xx+ float multiply scaled by 0.5 (ir3-cat2.xml)"
-  (ir3-fres ir3-fmt (ir3-sat) (ir3-fscale2 ir3-fmt nil (fmul ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1))))))
-(defir3sem "add.f.div2" (32 16) :float "a7xx+ float add scaled by 0.5 (ir3-cat2.xml)"
-  (ir3-fres ir3-fmt (ir3-sat) (ir3-fscale2 ir3-fmt nil (fadd ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0)) (ir3-fin ir3-fmt (ir3-s 1))))))
 
 ;;; ---- cat2: integers --------------------------------------------------------------------------------------
 ;;; add.u and add.s, sub.u and sub.s differ under (sat) alone: the unsigned or the signed range.
@@ -487,32 +470,6 @@
   (logand 1 (ash (ir3-s 0) (- (logand (ir3-s 1) (- ir3-w 1))))))
 ;; emit_alu counts a 32-bit value's bits 16 at a time from the a5xx on: only the 16-bit form is a fact
 (defir3sem "cbits.b" (16) :bit "bit_count, 16 bits at a time" (logcount (ir3-s 0)))
-(defir3sem "cmpv.u" (32 16) :none "vector unsigned compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0"
-  (if (= (ir3-cond-value (ir3-cond) (b2i (< (ir3-s 0) (ir3-s 1))) (b2i (= (ir3-s 0) (ir3-s 1))) 1) 1)
-      (wrap ir3-w -1)
-      0))
-(defir3sem "cmpv.s" (32 16) :none "vector signed compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0"
-  (if (= (ir3-cond-value (ir3-cond) (b2i (< (sext ir3-w (ir3-s 0)) (sext ir3-w (ir3-s 1))))
-                         (b2i (= (ir3-s 0) (ir3-s 1))) 1) 1)
-      (wrap ir3-w -1)
-      0))
-(defir3sem "setrm" (32 16) :none "set dynamic floating-point rounding mode from SRC1[1:0] (ir3-cat2.xml)"
-  (logand (ir3-s 0) 3))
-(defir3sem "shb" (32 16) :none "shift bytes by signed byte count SRC1[7:0] (ir3-cat2.xml)"
-  (let* ((n (sext 8 (ir3-s 1))) (bytes (ash ir3-w -3)))
-    (cond ((or (>= n bytes) (<= n (- bytes))) 0)
-          ((< n 0) (ash (ir3-s 0) (* 8 n)))
-          (t (wrap ir3-w (ash (ir3-s 0) (* 8 n)))))))
-(defmacro ir3-msad-bytes (w a b)
-  "masked sum of absolute differences over the W/8 unsigned bytes of A (reference; 0 masks byte) and B"
-  (let ((x (gensym "X")) (y (gensym "Y")))
-    `(let ((,x ,a) (,y ,b))
-       (wrap ,w (+ ,@(loop for k below (ash w -3)
-                           collect `(let ((r (wrap 8 (ash ,x ,(* -8 k))))
-                                          (s (wrap 8 (ash ,y ,(* -8 k)))))
-                                      (if (= r 0) 0 (abs (- r s))))))))))
-(defir3sem "msad" (32 16) :none "masked sum of absolute byte differences of SRC1 (ref) and SRC2 (ir3-cat2.xml)"
-  (ir3-msad-bytes ir3-w (ir3-s 0) (ir3-s 1)))
 
 ;;; ---- cat3 ------------------------------------------------------------------------------------------------
 ;;; The 16-bit forms are instructions of their own (cat3_half_opc): mad.f16, sel.b16, sad.s16.
@@ -526,38 +483,6 @@
   (ir3-fres :f16 (ir3-sat)
             (fadd :f16 :rne (ir3-fout :f16 (fmul :f16 :rne (ir3-fin :f16 (ir3-s 0)) (ir3-fin :f16 (ir3-s 1))))
                   (ir3-fin :f16 (ir3-s 2)))))
-(defir3sem "mad.f32.mul2" (32) :fneg "a7xx+ unfused fmad scaled by 2 (ir3-cat3.xml)"
-  (ir3-fres :f32 (ir3-sat)
-            (ir3-fscale2 :f32 t
-                         (fadd :f32 :rne (ir3-fout :f32 (fmul :f32 :rne (ir3-fin :f32 (ir3-s 0)) (ir3-fin :f32 (ir3-s 1))))
-                               (ir3-fin :f32 (ir3-s 2))))))
-(defir3sem "mad.f16.mul2" (16) :fneg "a7xx+ unfused 16-bit fmad scaled by 2 (ir3-cat3.xml)"
-  (ir3-fres :f16 (ir3-sat)
-            (ir3-fscale2 :f16 t
-                         (fadd :f16 :rne (ir3-fout :f16 (fmul :f16 :rne (ir3-fin :f16 (ir3-s 0)) (ir3-fin :f16 (ir3-s 1))))
-                               (ir3-fin :f16 (ir3-s 2))))))
-(defir3sem "mad.f32.div2" (32) :fneg "a7xx+ unfused fmad scaled by 0.5 (ir3-cat3.xml)"
-  (ir3-fres :f32 (ir3-sat)
-            (ir3-fscale2 :f32 nil
-                         (fadd :f32 :rne (ir3-fout :f32 (fmul :f32 :rne (ir3-fin :f32 (ir3-s 0)) (ir3-fin :f32 (ir3-s 1))))
-                               (ir3-fin :f32 (ir3-s 2))))))
-(defir3sem "mad.f16.div2" (16) :fneg "a7xx+ unfused 16-bit fmad scaled by 0.5 (ir3-cat3.xml)"
-  (ir3-fres :f16 (ir3-sat)
-            (ir3-fscale2 :f16 nil
-                         (fadd :f16 :rne (ir3-fout :f16 (fmul :f16 :rne (ir3-fin :f16 (ir3-s 0)) (ir3-fin :f16 (ir3-s 1))))
-                               (ir3-fin :f16 (ir3-s 2))))))
-(defir3sem "mad.u16" (16) :none "unsigned 16-bit multiply-add (ir3-cat3.xml): s0 * s1 + s2, saturating on (sat)"
-  (if (= (ir3-sat) 1)
-      (satu 16 (+ (* (ir3-s 0) (ir3-s 1)) (ir3-s 2)))
-      (wrap 16 (+ (* (ir3-s 0) (ir3-s 1)) (ir3-s 2)))))
-(defir3sem "mad.s16" (16) :none "signed 16-bit multiply-add (ir3-cat3.xml): s0 * s1 + s2, saturating on (sat)"
-  (if (= (ir3-sat) 1)
-      (wrap 16 (sats 16 (+ (* (sext 16 (ir3-s 0)) (sext 16 (ir3-s 1))) (sext 16 (ir3-s 2)))))
-      (wrap 16 (+ (* (sext 16 (ir3-s 0)) (sext 16 (ir3-s 1))) (sext 16 (ir3-s 2))))))
-(defir3sem "madsh.u16" (32) :none "unsigned 16-bit multiply-add shifted high (ir3-cat3.xml): (lo16(s0) * lo16(s1) << 16) + s2"
-  (wrap 32 (+ (ash (* (wrap 16 (ir3-s 0)) (wrap 16 (ir3-s 1))) 16) (ir3-s 2))))
-(defir3sem "mad.u24" (32) :none "unsigned 24-bit multiply-add (ir3-cat3.xml, ir3_cf.c): u24(s0) * u24(s1) + s2"
-  (wrap 32 (+ (* (wrap 24 (ir3-s 0)) (wrap 24 (ir3-s 1))) (ir3-s 2))))
 (defir3sem "mad.s24" (32) :none "imad24_ir3"
   (wrap 32 (+ (* (sext 24 (ir3-s 0)) (sext 24 (ir3-s 1))) (ir3-s 2))))
 ;; the low half of source 0 times the high half of source 1, shifted up 16, plus source 2: emit_alu's own
@@ -571,16 +496,6 @@
   (if (/= (ir3-s 1) 0) (ir3-s 0) (ir3-s 2)))
 (defir3sem "sel.b16" (16) :none "bcsel at 16 bits"
   (if (/= (ir3-s 1) 0) (ir3-s 0) (ir3-s 2)))
-(defir3sem "sel.s32" (32) :none "signed 32-bit select (ir3-cat3.xml, ir3.c): s1 >= 0 ? s0 : s2"
-  (if (>= (sext 32 (ir3-s 1)) 0) (ir3-s 0) (ir3-s 2)))
-(defir3sem "sel.s16" (16) :none "signed 16-bit select (ir3-cat3.xml, ir3.c): s1 >= 0 ? s0 : s2"
-  (if (>= (sext 16 (ir3-s 1)) 0) (ir3-s 0) (ir3-s 2)))
-(defir3sem "sel.f32" (32) :fneg "float 32-bit select (ir3-cat3.xml, ir3.c): s1 >= 0.0 ? s0 : s2"
-  (ir3-fres :f32 (ir3-sat)
-            (if (= (fle :f32 0 (ir3-fin :f32 (ir3-s 1))) 1) (ir3-fin :f32 (ir3-s 0)) (ir3-fin :f32 (ir3-s 2)))))
-(defir3sem "sel.f16" (16) :fneg "float 16-bit select (ir3-cat3.xml, ir3.c): s1 >= 0.0 ? s0 : s2"
-  (ir3-fres :f16 (ir3-sat)
-            (if (= (fle :f16 0 (ir3-fin :f16 (ir3-s 1))) 1) (ir3-fin :f16 (ir3-s 0)) (ir3-fin :f16 (ir3-s 2)))))
 ;; the sum of three; (neg) on the second alone. Mesa emits it where the chip has_sad (the a6xx gen 4 on).
 (defir3sem "sad.s32" (32) (nil (:sneg) nil) "iadd3"
   (wrap 32 (+ (ir3-s 0) (ir3-s 1) (ir3-s 2))))
@@ -673,6 +588,22 @@
 
 (defir3none "interpolation, not arithmetic: the varyings' part of the programs (ir3sem.lisp)" "bary.f" "flat.b")
 (defir3none "multi-register vector matrix multiply, described in ir3sem.lisp" "wmm" "wmm.accu")
+
+;; What no source says. [MESAFD] gives each one's name, encoding and operands' types, and its compiler builds none.
+;; The values that stood here (bd1586c09) were read off the names: write one again only from a source of the result.
+(defir3none "[MESAFD]: name and encoding only; what it writes where the compare holds is not said"
+  "cmpv.f" "cmpv.u" "cmpv.s")
+(defir3none "[MESAFD]: name and encoding only; to the nearest with ties away from zero, or always away, is not said"
+  "rndaz.f")
+(defir3none "[MESAFD]: name and encoding only; the modes' codes and what reads the mode are not said" "setrm")
+(defir3none "[MESAFD]: name and encoding only; the shift's unit, direction and range are not said" "shb")
+(defir3none "[MESAFD]: name and encoding only; which source masks a byte, and by what value, is not said" "msad")
+(defir3none "[MESAFD]: name and encoding only; whether it scales before or after the rounding is not said"
+  "mul.f.mul2" "add.f.mul2" "mul.f.div2" "add.f.div2" "mad.f16.mul2" "mad.f32.mul2" "mad.f16.div2" "mad.f32.div2")
+(defir3none "[MESAFD]: name and encoding only; the result's width and what (sat) clamps are not said" "mad.u16" "mad.s16")
+(defir3none "[MESAFD]: name and encoding only; which halves it multiplies is not said" "madsh.u16")
+(defir3none "[MESAFD]: name and encoding only; what it takes of a source's high 8 bits is not said" "mad.u24")
+(defir3none "[MESAFD]: name and encoding only; the test it makes of SRC2 is not said" "sel.s16" "sel.s32" "sel.f16" "sel.f32")
 
 ;;; ---- cat1: the conversions -------------------------------------------------------------------------------
 ;;; A mov whose SRC_TYPE and DST_TYPE differ (Mesa prints cov). ROUND: 0 is Mesa's ROUND_ZERO, what

@@ -19,20 +19,8 @@ model a830, 16-bit denormals kept
   ceil.f at 16 bits, sources' modifiers fabs fneg: fceil
   rndne.f at 32 bits, sources' modifiers fabs fneg: fround_even
   rndne.f at 16 bits, sources' modifiers fabs fneg: fround_even
-  rndaz.f at 32 bits, sources' modifiers fabs fneg: round to nearest integral value, ties away from zero (ir3-cat2.xml, ir3.c)
-  rndaz.f at 16 bits, sources' modifiers fabs fneg: round to nearest integral value, ties away from zero (ir3-cat2.xml, ir3.c)
   trunc.f at 32 bits, sources' modifiers fabs fneg: ftrunc
   trunc.f at 16 bits, sources' modifiers fabs fneg: ftrunc
-  cmpv.f at 32 bits, sources' modifiers fabs fneg, fabs fneg: vector float compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0
-  cmpv.f at 16 bits, sources' modifiers fabs fneg, fabs fneg: vector float compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0
-  mul.f.mul2 at 32 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float multiply scaled by 2 (ir3-cat2.xml)
-  mul.f.mul2 at 16 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float multiply scaled by 2 (ir3-cat2.xml)
-  add.f.mul2 at 32 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float add scaled by 2 (ir3-cat2.xml)
-  add.f.mul2 at 16 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float add scaled by 2 (ir3-cat2.xml)
-  mul.f.div2 at 32 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float multiply scaled by 0.5 (ir3-cat2.xml)
-  mul.f.div2 at 16 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float multiply scaled by 0.5 (ir3-cat2.xml)
-  add.f.div2 at 32 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float add scaled by 0.5 (ir3-cat2.xml)
-  add.f.div2 at 16 bits, sources' modifiers fabs fneg, fabs fneg: a7xx+ float add scaled by 0.5 (ir3-cat2.xml)
   add.u at 32 bits, sources' modifiers -, -: iadd; uadd_sat with (sat)
   add.u at 16 bits, sources' modifiers -, -: iadd; uadd_sat with (sat)
   add.s at 32 bits, sources' modifiers -, -: iadd_sat with (sat); without, the wrapped sum (add.u's, ir3_try_swap_signedness)
@@ -81,34 +69,12 @@ model a830, 16-bit denormals kept
   getbit.b at 32 bits, sources' modifiers bnot, bnot: bitnz; bitz with (not) on the first source
   getbit.b at 16 bits, sources' modifiers bnot, bnot: bitnz; bitz with (not) on the first source
   cbits.b at 16 bits, sources' modifiers bnot: bit_count, 16 bits at a time
-  cmpv.u at 32 bits, sources' modifiers -, -: vector unsigned compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0
-  cmpv.u at 16 bits, sources' modifiers -, -: vector unsigned compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0
-  cmpv.s at 32 bits, sources' modifiers -, -: vector signed compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0
-  cmpv.s at 16 bits, sources' modifiers -, -: vector signed compare (ir3-cat2.xml, ir3.c): ~0 when COND holds, else 0
-  setrm at 32 bits, sources' modifiers -: set dynamic floating-point rounding mode from SRC1[1:0] (ir3-cat2.xml)
-  setrm at 16 bits, sources' modifiers -: set dynamic floating-point rounding mode from SRC1[1:0] (ir3-cat2.xml)
-  shb at 32 bits, sources' modifiers -, -: shift bytes by signed byte count SRC1[7:0] (ir3-cat2.xml)
-  shb at 16 bits, sources' modifiers -, -: shift bytes by signed byte count SRC1[7:0] (ir3-cat2.xml)
-  msad at 32 bits, sources' modifiers -, -: masked sum of absolute byte differences of SRC1 (ref) and SRC2 (ir3-cat2.xml)
-  msad at 16 bits, sources' modifiers -, -: masked sum of absolute byte differences of SRC1 (ref) and SRC2 (ir3-cat2.xml)
   mad.f32 at 32 bits, sources' modifiers fneg, fneg, fneg: fmad
   mad.f16 at 16 bits, sources' modifiers fneg, fneg, fneg: fmad at 16 bits
-  mad.f32.mul2 at 32 bits, sources' modifiers fneg, fneg, fneg: a7xx+ unfused fmad scaled by 2 (ir3-cat3.xml)
-  mad.f16.mul2 at 16 bits, sources' modifiers fneg, fneg, fneg: a7xx+ unfused 16-bit fmad scaled by 2 (ir3-cat3.xml)
-  mad.f32.div2 at 32 bits, sources' modifiers fneg, fneg, fneg: a7xx+ unfused fmad scaled by 0.5 (ir3-cat3.xml)
-  mad.f16.div2 at 16 bits, sources' modifiers fneg, fneg, fneg: a7xx+ unfused 16-bit fmad scaled by 0.5 (ir3-cat3.xml)
-  mad.u16 at 16 bits, sources' modifiers -, -, -: unsigned 16-bit multiply-add (ir3-cat3.xml): s0 * s1 + s2, saturating on (sat)
-  mad.s16 at 16 bits, sources' modifiers -, -, -: signed 16-bit multiply-add (ir3-cat3.xml): s0 * s1 + s2, saturating on (sat)
-  madsh.u16 at 32 bits, sources' modifiers -, -, -: unsigned 16-bit multiply-add shifted high (ir3-cat3.xml): (lo16(s0) * lo16(s1) << 16) + s2
-  mad.u24 at 32 bits, sources' modifiers -, -, -: unsigned 24-bit multiply-add (ir3-cat3.xml, ir3_cf.c): u24(s0) * u24(s1) + s2
   mad.s24 at 32 bits, sources' modifiers -, -, -: imad24_ir3
   madsh.m16 at 32 bits, sources' modifiers -, -, -: imadsh_mix16, as emit_alu expands it for the scalar ALU
   sel.b32 at 32 bits, sources' modifiers -, -, -: bcsel; icsel_eqz with the first and third sources exchanged
   sel.b16 at 16 bits, sources' modifiers -, -, -: bcsel at 16 bits
-  sel.s32 at 32 bits, sources' modifiers -, -, -: signed 32-bit select (ir3-cat3.xml, ir3.c): s1 >= 0 ? s0 : s2
-  sel.s16 at 16 bits, sources' modifiers -, -, -: signed 16-bit select (ir3-cat3.xml, ir3.c): s1 >= 0 ? s0 : s2
-  sel.f32 at 32 bits, sources' modifiers fneg, fneg, fneg: float 32-bit select (ir3-cat3.xml, ir3.c): s1 >= 0.0 ? s0 : s2
-  sel.f16 at 16 bits, sources' modifiers fneg, fneg, fneg: float 16-bit select (ir3-cat3.xml, ir3.c): s1 >= 0.0 ? s0 : s2
   sad.s32 at 32 bits, sources' modifiers -, sneg, -: iadd3
   sad.s16 at 16 bits, sources' modifiers -, sneg, -: iadd3 at 16 bits
   shrm at 32 bits, sources' modifiers -, -, -: shrm_ir3 (value, amount, mask as sources 1, 0, 2)
@@ -137,7 +103,7 @@ model a830, 16-bit denormals kept
   sin at 16 bits, sources' modifiers -: fsin at 16 bits
   cos at 32 bits, sources' modifiers -: fcos
   cos at 16 bits, sources' modifiers -: fcos at 16 bits
-138 semantics of 86 instructions; not on this model's generation: dp2acc
+104 semantics of 63 instructions; not on this model's generation: dp2acc
   cov f32 to f16: f2f16_rtne, f2f16_rtz
   cov f16 to f32: f2f32
   cov f16 to u16: f2u16
@@ -171,9 +137,32 @@ model a830, 16-bit denormals kept
 30 conversions
   no semantics, bary.f: interpolation, not arithmetic: the varyings' part of the programs (ir3sem.lisp)
   no semantics, flat.b: interpolation, not arithmetic: the varyings' part of the programs (ir3sem.lisp)
+  no semantics, cmpv.f: [MESAFD]: name and encoding only; what it writes where the compare holds is not said
+  no semantics, rndaz.f: [MESAFD]: name and encoding only; to the nearest with ties away from zero, or always away, is not said
+  no semantics, cmpv.u: [MESAFD]: name and encoding only; what it writes where the compare holds is not said
+  no semantics, cmpv.s: [MESAFD]: name and encoding only; what it writes where the compare holds is not said
+  no semantics, mul.f.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  no semantics, add.f.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  no semantics, mul.f.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  no semantics, add.f.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  no semantics, setrm: [MESAFD]: name and encoding only; the modes' codes and what reads the mode are not said
+  no semantics, shb: [MESAFD]: name and encoding only; the shift's unit, direction and range are not said
+  no semantics, msad: [MESAFD]: name and encoding only; which source masks a byte, and by what value, is not said
+  no semantics, mad.u16: [MESAFD]: name and encoding only; the result's width and what (sat) clamps are not said
+  no semantics, madsh.u16: [MESAFD]: name and encoding only; which halves it multiplies is not said
+  no semantics, mad.s16: [MESAFD]: name and encoding only; the result's width and what (sat) clamps are not said
+  no semantics, mad.u24: [MESAFD]: name and encoding only; what it takes of a source's high 8 bits is not said
+  no semantics, sel.s16: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  no semantics, sel.s32: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  no semantics, sel.f16: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  no semantics, sel.f32: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  no semantics, mad.f16.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  no semantics, mad.f32.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  no semantics, mad.f16.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  no semantics, mad.f32.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
   no semantics, wmm: multi-register vector matrix multiply, described in ir3sem.lisp
   no semantics, wmm.accu: multi-register vector matrix multiply, described in ir3sem.lisp
-4 cat2, cat3 and cat4 instructions of the model without one
+27 cat2, cat3 and cat4 instructions of the model without one
 floats
   fsub at 32 bits of 3F800000 40000000: BF800000
   fsub at 16 bits of 3C00 4000: BC00

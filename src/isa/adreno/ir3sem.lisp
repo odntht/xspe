@@ -92,22 +92,6 @@
 (defir3sem "chsh" nil :flow "ir3-cat0.xml, ir3_compiler_nir.c: switch wave to next merged shader stage following chmask"
   (ir3-stage-handoff :chsh))
 
-(defir3sem "emit" nil :flow "ir3-cat0.xml: geometry shader emit current output vertex to primitive stream"
-  (ir3-gs-emit))
-
-(defir3sem "cut" nil :flow "ir3-cat0.xml: geometry shader end current output primitive strip"
-  (ir3-gs-cut))
-
-(defir3sem "bkt" nil :flow "ir3-cat0.xml: breakpoint/trap branch to pc + sext(32, IMMED)"
-  (ir3-breakpoint (+ (ir3-pc) (sext 32 (ir3-fld "IMMED")))))
-
-(defir3sem "brax" nil :flow "ir3-cat0.xml: conditional branch on wave exception/auxiliary flag to pc + sext(32, IMMED)"
-  (when (ir3-aux-cond-p)
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
-
-(defir3sem "flow_rev" nil :flow "ir3-cat0.xml: control-flow stack reversal hint; preserves register and memory values"
-  (ir3-flow-rev))
-
 ;;; ============================================================================================================
 ;;; Cat1: register/immediate/constant moves, conversions (alu.lisp defir3cov), broadcasts, swz/gat/sct, movmsk
 ;;; ============================================================================================================
@@ -164,15 +148,6 @@
 
 (defir3sem "movmsk" (32) :mov "ir3-cat1.xml, ir3_lower_subgroups.c: write 32*(REPEAT+1)-bit active fiber execution mask into DST..DST+REPEAT"
   (ir3-write-active-mask (ir3-fld "DST") (ir3-fld "DST_REL") (1+ (ir3-fld "REPEAT"))))
-
-(defir3sem "mova-r-immed" (16) :mov "ir3-cat1.xml (a8xx+): mova.r a0.x, SRC, R0, R1 — load immediate into a0.x with range bounds R0..R1"
-  (ir3-mova-range (ir3-fld "SRC") (ir3-fld "SRC_TYPE") (ir3-fld "DST_TYPE")
-                  (ir3-fld "ROUND") (ir3-fld "R0") (ir3-fld "R1")))
-
-(defir3sem "mova-r-gpr" (16) :mov "ir3-cat1.xml (a8xx+): mova.r a0.x, SRC, R0, R1 — load GPR SRC into a0.x with range bounds R0..R1"
-  (ir3-mova-range (ir3-read-gpr-typed (ir3-fld "SRC") (ir3-fld "SRC_TYPE") (ir3-fld "SRC_R"))
-                  (ir3-fld "SRC_TYPE") (ir3-fld "DST_TYPE")
-                  (ir3-fld "ROUND") (ir3-fld "R0") (ir3-fld "R1")))
 
 ;;; ============================================================================================================
 ;;; Cat2 non-ALU: fragment varying interpolation / flat load (ir3-cat2.xml, ir3_compiler_nir.c)
@@ -343,28 +318,6 @@
               (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TEX") (ir3-fld "MATCH_MODE")
               (ir3-fld "S2EN_BINDLESS") (ir3-fld "3D") (ir3-fld "A") 0 0))
 
-(defir3sem "conv" (32 16) :tex "ir3-cat5.xml: 2D texture convolution filter using texture TEX, kernel SAMP, coords SRC1, params SRC2"
-  (ir3-tex-op :conv (ir3-fld "DST") (ir3-fld "WRMASK") (ir3-fld "TYPE")
-              (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TEX") (ir3-fld "SAMP")
-              (ir3-fld "S2EN_BINDLESS") (ir3-fld "3D") (ir3-fld "A") (ir3-fld "P") (ir3-fld "O")))
-
-(defir3sem "convm" (32 16) :tex "ir3-cat5.xml: multi-tap/masked texture convolution filter using TEX, SAMP, coords SRC1, params SRC2"
-  (ir3-tex-op :convm (ir3-fld "DST") (ir3-fld "WRMASK") (ir3-fld "TYPE")
-              (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TEX") (ir3-fld "SAMP")
-              (ir3-fld "S2EN_BINDLESS") (ir3-fld "3D") (ir3-fld "A") (ir3-fld "P") (ir3-fld "O")))
-
-(defir3sem "getpos" (32 16) :tex "ir3-cat5.xml: query MSAA sample position (dx, dy) of texture TEX for sample index SRC1"
-  (ir3-tex-op :getpos (ir3-fld "DST") (ir3-fld "WRMASK") (ir3-fld "TYPE")
-              (ir3-fld "SRC1") 0 (ir3-fld "TEX") 0
-              (ir3-fld "S2EN_BINDLESS") (ir3-fld "3D") (ir3-fld "A") 0 0))
-
-(defir3sem "rgetinfo" (32 16) :tex "ir3-cat5.xml: query render-target info (samples/format) without texture descriptor (companion to getinfo)"
-  (ir3-tex-op :rgetinfo (ir3-fld "DST") (ir3-fld "WRMASK") (ir3-fld "TYPE")
-              0 0 0 0 0 0 0 0 0))
-
-(defir3sem "tcinv" nil :tex "ir3-cat5.xml: texture cache invalidate; no architectural register/memory value change"
-  (ir3-cache-op :tcinv 0))
-
 ;;; ============================================================================================================
 ;;; Cat6: global, local, private, constant, UAV/image load/store, atomics, shfl, system IDs, ray (ir3-cat6.xml)
 ;;; ============================================================================================================
@@ -478,12 +431,6 @@
 (defir3sem "atomic.xchg" (32) :mem "ir3-cat6.xml: atomic local memory exchange l[SRC1] <-> SRC2, returning old value in DST"
   (ir3-atomic-rmw :local :xchg (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
-(defir3sem "atomic.inc" (32) :mem "ir3-cat6.xml: atomic local memory increment l[SRC1] += 1 (wrapping/saturating per SRC2 bound), returning old value"
-  (ir3-atomic-rmw :local :inc (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
-
-(defir3sem "atomic.dec" (32) :mem "ir3-cat6.xml: atomic local memory decrement l[SRC1] -= 1, returning old value in DST"
-  (ir3-atomic-rmw :local :dec (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
-
 (defir3sem "atomic.cmpxchg" (32) :mem "ir3-cat6.xml: atomic local memory compare-and-swap at l[SRC1] with (cmp, val) in SRC2, returning old value"
   (ir3-atomic-rmw :local :cmpxchg (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
@@ -513,12 +460,6 @@
 (defir3sem "atomic.s.xchg" (32) :mem "ir3-cat6.xml, ir3_a4xx.c: pre-a6xx SSBO/image atomic xchg on g[UAV] at SRC2/SRC3 with data SRC1"
   (ir3-atomic-rmw :ssbo-legacy :xchg (ir3-fld "DST") (ir3-fld "UAV") (ir3-fld "SRC1") (ir3-fld "TYPE")))
 
-(defir3sem "atomic.s.inc" (32) :mem "ir3-cat6.xml, ir3_a4xx.c: pre-a6xx SSBO/image atomic inc on g[UAV]"
-  (ir3-atomic-rmw :ssbo-legacy :inc (ir3-fld "DST") (ir3-fld "UAV") (ir3-fld "SRC1") (ir3-fld "TYPE")))
-
-(defir3sem "atomic.s.dec" (32) :mem "ir3-cat6.xml, ir3_a4xx.c: pre-a6xx SSBO/image atomic dec on g[UAV]"
-  (ir3-atomic-rmw :ssbo-legacy :dec (ir3-fld "DST") (ir3-fld "UAV") (ir3-fld "SRC1") (ir3-fld "TYPE")))
-
 (defir3sem "atomic.s.cmpxchg" (32) :mem "ir3-cat6.xml, ir3_a4xx.c: pre-a6xx SSBO/image atomic cmpxchg on g[UAV] with (data, cmp) in SRC1"
   (ir3-atomic-rmw :ssbo-legacy :cmpxchg (ir3-fld "DST") (ir3-fld "UAV") (ir3-fld "SRC1") (ir3-fld "TYPE")))
 
@@ -547,12 +488,6 @@
 
 (defir3sem "atomic.g.xchg" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: global IOVA atomic xchg at 64-bit address SRC1 with data SRC2, old in DST"
   (ir3-atomic-rmw :global :xchg (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
-
-(defir3sem "atomic.g.inc" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: global IOVA atomic increment at 64-bit address SRC1, old in DST"
-  (ir3-atomic-rmw :global :inc (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
-
-(defir3sem "atomic.g.dec" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: global IOVA atomic decrement at 64-bit address SRC1, old in DST"
-  (ir3-atomic-rmw :global :dec (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
 (defir3sem "atomic.g.cmpxchg" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: global IOVA atomic cmpxchg at 64-bit address SRC1 with (cmp, val) in SRC2"
   (ir3-atomic-rmw :global :cmpxchg (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
@@ -656,3 +591,20 @@
 (defir3sem "alias" (32 16) :sync "ir3-cat7.xml, ir3_alias.c: bind DST (GPR or RT component) to SRC (GPR/const/immed) in SCOPE (tex/rt/mem) alias table"
   (ir3-alias-set (logior (ash (ir3-fld "SCOPE_HI") 1) (ir3-fld "SCOPE_LO"))
                  (ir3-fld "DST") (ir3-fld "SRC") (ir3-fld "SRC_REG_TYPE") (ir3-fld "TYPE_SIZE")))
+
+;;; ============================================================================================================
+;;; What no source says: [MESAFD] names and encodes these, and its compiler builds none (ir3-cat0, 1, 5, 6.xml).
+;;; The bodies that stood for most of them (bd1586c09) were read off the names: write one again only from a source.
+;;; ============================================================================================================
+
+(defir3opnone "[MESAFD]: name and encoding only; what it does to the outputs is not said" "emit" "cut")
+(defir3opnone "[MESAFD]: name and encoding only; what it reverses is not said" "flow_rev")
+(defir3opnone "[MESAFD]: name and encoding only; what it does with IMMED is not said" "bkt")
+(defir3opnone "[MESAFD]: name and encoding only; the condition it branches on is not said" "brax")
+(defir3opnone "[MESAFD]: name and encoding only; what R0 and R1 bound is not said" "mova-r-immed" "mova-r-gpr")
+(defir3opnone "[MESAFD]: name, encoding and operand count only; the filter is not said" "conv" "convm")
+(defir3opnone "[MESAFD]: name, encoding and operand count only; the position's origin and format are not said" "getpos")
+(defir3opnone "[MESAFD]: name, encoding and operand count only; what each component gives is not said" "rgetinfo")
+(defir3opnone "[MESAFD]: name and encoding only; its doc is a question, \"Texture Cache Invalidate ?\"" "tcinv")
+(defir3opnone "[MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said"
+  "atomic.inc" "atomic.dec" "atomic.s.inc" "atomic.s.dec" "atomic.g.inc" "atomic.g.dec")

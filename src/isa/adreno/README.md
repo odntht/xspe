@@ -26,8 +26,8 @@ the cross-check for registers and packets; it has no shader ISA.
 | `kmd.lisp` | the kernel's devices: msm DRM and KGSL's argument structs, ioctl numbers and steps, over the adreno resolute (below) |
 | `ubwc.lisp` | UBWC's layout of a one-level colour buffer: the flag plane, then the colour plane (Mesa's fd6 rules, checked against gralloc on the POCO F8 Pro) |
 | `present.lisp` | the raw present writer: the 2D engine's copy of a frame into a scanout buffer, linear or UBWC ("The raw present") |
-| `alu.lisp` | ir3's ALU semantics: `defir3sem` (the value of every single-register cat2, cat3 and cat4 instruction at each width, in the core vocabulary), `defir3cov` (the conversions, cat1), the source modifiers, `ir3-sem-form`, `ir3-alu-not-described` |
-| `ir3sem.lisp` | ir3's non-ALU instruction semantics: `defir3sem` for cat0 flow/predication/election/preamble/GS (`emit`/`cut`/`bkt`/`brax`/`flow_rev`), cat1 moves/`mova.r`/swz/gat/sct/movmsk, cat2 interpolation (`bary.f`, `flat.b`), cat3 `wmm`/`wmm.accu`, cat5 texture/convolution/queries/derivatives/quad shuffles/`tcinv`, cat6 global/local/private/constant/UAV memory, atomics, `shfl`, system IDs and ray intersection, cat7 barriers/caches/locks/alias; `ir3-op-not-described` verifies 100% coverage (249/249 across all generations, 0 refused) |
+| `alu.lisp` | ir3's ALU semantics: `defir3sem` (the value of each single-register cat2, cat3 and cat4 instruction a source describes, at each width, in the core vocabulary), `defir3cov` (the conversions, cat1), the source modifiers, `ir3-sem-form`, `ir3-alu-not-described` |
+| `ir3sem.lisp` | ir3's non-ALU instruction semantics: `defir3sem` for cat0 flow/predication/election/preamble, cat1 moves/swz/gat/sct/movmsk, cat2 interpolation (`bary.f`, `flat.b`), cat3 `wmm`/`wmm.accu`, cat5 texture/queries/derivatives/quad shuffles, cat6 global/local/private/constant/UAV memory, atomics, `shfl`, system IDs and ray intersection, cat7 barriers/caches/locks/alias; the instructions no source describes, refused by name with why (`defir3opnone`); `ir3-op-not-described` lists them, and stops where one has neither a body nor a reason |
 | `ir3.lisp` | ir3's decoder for the model's generation (`ir3-decode`: core's decision tree over the leaves' fixed bits; `ir3-decode-type` for a field's sub-encoding), `ir3-say-op`, the encoder macro `ir3-encode` and `ir3-field` |
 
 ## Generating the tables
@@ -220,13 +220,15 @@ value on those operands is the operation's; the string of each `defir3sem` names
 | the booleans | `ir3_compiler.c` (`bool_type` u16 from the a5xx on) | a compare gives 1 or 0; b2f and b2i are conversions from u16 |
 | the 8-bit dot products | `emit_alu_dot_4x8_as_dp4acc`, `_as_dp2acc` | `dp4acc`: four products of the first two sources' bytes added to the third; SRC_SIGN reads the first source's bytes unsigned or signed ("the LHS signedness attribute"). On a chip Mesa calls compliant (`has_compliant_dp4acc`, the model's `:dp4acc-compliant`: the a7xx gen 3 on) SRC_PACK reads the second's signed ("the RHS signedness attribute") and `(sat)` clamps the sum, unsigned bytes to the unsigned range; on the others "(sat) doesn't work in unsigned case" and Mesa writes no signed second source: `(undefined 32)` there. `dp2acc` (a6xx and a7xx): two of the four products, SRC_PACK the low or the high pair |
 
-86 ALU instructions have a `defir3sem` in `alu.lisp` (138 semantics across their widths) and 30 conversions
-between f16, f32, u16, u32, s16 and s32; the remaining 4 cat2/cat3 instructions (`bary.f`, `flat.b`, `wmm`,
-`wmm.accu`) are multi-register or varying operations described in `ir3sem.lisp`, alongside all cat0, cat1,
-cat5, cat6 and cat7 instructions (163 non-ALU, 249/249 total across all generations). The 8-bit types'
+63 ALU instructions have a `defir3sem` in `alu.lisp` (104 semantics across their widths) and 30 conversions
+between f16, f32, u16, u32, s16 and s32; `bary.f`, `flat.b`, `wmm` and `wmm.accu` are multi-register or
+varying operations described in `ir3sem.lisp`, with the cat0, cat1, cat5, cat6 and cat7 ones (145 non-ALU:
+208 of 249 across all generations). The other 41 are refused by name (`defir3none`, `defir3opnone`), in the
+executor too: Mesa gives their name and encoding, its compiler builds none, and each reason says what no
+source gives. A value read off the name is no semantics. The 8-bit types'
 conversions (`create_cov`'s masks and double conversions) are not described (`adreno_refuse_cov`). A semantics
 is the instruction's, whatever chip has it: Mesa's table gives the a610 (a6xx gen 1, low tier) no `sad`,
-`dp2acc` or `dp4acc`, and the `.mul2`/`.div2` scaled forms exist from the a7xx on.
+`dp2acc` or `dp4acc`.
 
 **The judge is NIR's constant folding** (`adreno_alujudge_*`, REGEN mode with `-DXSPE_MESA_NIR_BUILD=`).
 `tests/isa/nirfold.c` (the judge mali shares: `tests/isa/nirjudge.cmake`, `tests/isa/alujudge.lisp`) links Mesa's own libnir and folds each of the 98 NIR operations (`nirops.txt`) `emit_alu` and

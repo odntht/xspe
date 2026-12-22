@@ -1,5 +1,44 @@
-model a830 (gen 800): 233 leaves on model, 233 described, 0 refused
-all generations: 249 / 249 instructions described (86 ALU + 163 non-ALU), 0 refused
+model a830 (gen 800): 233 leaves on model, 194 described, 39 refused
+all generations: 208 / 249 instructions described (63 ALU + 145 non-ALU), 41 refused
+  refused emit: [MESAFD]: name and encoding only; what it does to the outputs is not said
+  refused cut: [MESAFD]: name and encoding only; what it does to the outputs is not said
+  refused flow_rev: [MESAFD]: name and encoding only; what it reverses is not said
+  refused bkt: [MESAFD]: name and encoding only; what it does with IMMED is not said
+  refused brax: [MESAFD]: name and encoding only; the condition it branches on is not said
+  refused mova-r-immed: [MESAFD]: name and encoding only; what R0 and R1 bound is not said
+  refused mova-r-gpr: [MESAFD]: name and encoding only; what R0 and R1 bound is not said
+  refused cmpv.f: [MESAFD]: name and encoding only; what it writes where the compare holds is not said
+  refused rndaz.f: [MESAFD]: name and encoding only; to the nearest with ties away from zero, or always away, is not said
+  refused cmpv.u: [MESAFD]: name and encoding only; what it writes where the compare holds is not said
+  refused cmpv.s: [MESAFD]: name and encoding only; what it writes where the compare holds is not said
+  refused mul.f.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused add.f.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused mul.f.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused add.f.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused setrm: [MESAFD]: name and encoding only; the modes' codes and what reads the mode are not said
+  refused shb: [MESAFD]: name and encoding only; the shift's unit, direction and range are not said
+  refused msad: [MESAFD]: name and encoding only; which source masks a byte, and by what value, is not said
+  refused mad.u16: [MESAFD]: name and encoding only; the result's width and what (sat) clamps are not said
+  refused madsh.u16: [MESAFD]: name and encoding only; which halves it multiplies is not said
+  refused mad.s16: [MESAFD]: name and encoding only; the result's width and what (sat) clamps are not said
+  refused mad.u24: [MESAFD]: name and encoding only; what it takes of a source's high 8 bits is not said
+  refused sel.s16: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  refused sel.s32: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  refused sel.f16: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  refused sel.f32: [MESAFD]: name and encoding only; the test it makes of SRC2 is not said
+  refused mad.f16.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused mad.f32.mul2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused mad.f16.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused mad.f32.div2: [MESAFD]: name and encoding only; whether it scales before or after the rounding is not said
+  refused conv: [MESAFD]: name, encoding and operand count only; the filter is not said
+  refused convm: [MESAFD]: name, encoding and operand count only; the filter is not said
+  refused getpos: [MESAFD]: name, encoding and operand count only; the position's origin and format are not said
+  refused rgetinfo: [MESAFD]: name, encoding and operand count only; what each component gives is not said
+  refused tcinv: [MESAFD]: name and encoding only; its doc is a question, "Texture Cache Invalidate ?"
+  refused atomic.inc: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
+  refused atomic.dec: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
+  refused atomic.g.inc: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
+  refused atomic.g.dec: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
 cat0 braa/brao: r2.x=10,0,10,10 r2.y=0,0,20,0
 cat0 bany/ball: r1.x=0,0,0,0 r1.y=2,2,2,2 r1.z=0,0,0,0
 cat0 brac: r1.x=0 r1.y=22
@@ -20,11 +59,6 @@ cat6 shfl: xor=11,10,13,12 up=0,10,11,12 dn=11,12,13,0 rup=13,10,11,12 rdn=11,12
 cat6 atomics: local=(42,0) old=(10,15,10) mem=(99,33) b.old=20 g.old=0
 cat7 sync/cache: r1.x=123 aliases=1
 gen700+ stsc/ray: c2..3=(200,300) ray=(CAFE,1,2,3,4)
-cat0 emit/cut/bkt/brax: gs=4 bkt=2 r1=(0,0,33)
-cat2/3 extra: rndaz=(40400000,C0400000) cmpv=(FFFFFFFF,FFFFFFFF,FFFFFFFF) rm=2 shb=(34567800,00123456) msad=9
-cat3 mad/sel: madsh.u16=000C0005 mad.u24=17 sel.s32=5 sel.f32=40200000 h16=(17,FFFD,5,BC00)
-cat5 extra: conv=(102,1) convm=(203,2) getpos=(3E800000,3E800000) rgetinfo=(4,1)
-gen700+ mul2/div2: add=(41000000,40000000) mul=(41400000,40400000) mad32=(41600000,40600000) mad16=(4B00,4300)
-gen800+ mova.r: a0=(7,9) ranges=2
+refused by name, no source: 39 of 39
 ir3sem: PASS
 [exit 0]

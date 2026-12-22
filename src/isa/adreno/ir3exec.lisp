@@ -138,11 +138,6 @@
 (defvar *ix-ray* nil "optional callback (bvh-lo bvh-hi idx ray flags lane) -> 5 words for ray_intersection")
 (defvar *ix-sp-id* 0 "hardware SP ID returned by getspid")
 (defvar *ix-aliases* nil "alias table entries recorded by alias instructions: ((scope dst src src-type size) ...)")
-(defvar *ix-aux-cond* nil "auxiliary/exception branch condition for brax")
-(defvar *ix-gs-events* nil "geometry shader emit/cut events recorded during ir3-exec: ((:emit|:cut . lane) ...)")
-(defvar *ix-breakpoints* nil "breakpoint events recorded by bkt: ((pc . lane) ...)")
-(defvar *ix-mova-ranges* nil "a8xx mova.r range metadata recorded during ir3-exec: ((r0 r1) ...)")
-(defvar *ix-rm* 0 "dynamic floating-point rounding mode set by setrm (0..3)")
 
 (defun ix-derivative (name vals l)
   "dsx, dsy (coarse), dsxpp.1 or dsypp.1 (fine: NAME) at lane L from the quad's values VALS (one a lane)"
@@ -159,8 +154,6 @@
       (:add (wrap 32 (+ old val)))
       (:sub (wrap 32 (- old val)))
       (:xchg (wrap 32 val))
-      (:inc (if (>= old val) 0 (wrap 32 (+ old 1))))
-      (:dec (if (or (= old 0) (> old val)) (wrap 32 val) (wrap 32 (- old 1))))
       (:cmpxchg (if (= old cmp) (wrap 32 val) old))
       (:min (if signed (wrap 32 (min (sext 32 old) (sext 32 val))) (min old val)))
       (:max (if signed (wrap 32 (max (sext 32 old) (sext 32 val))) (max old val)))
@@ -179,8 +172,7 @@
           (let ((tail (subseq name (length pre))))
             (return (cons (cdr fam)
                           (cond ((string= tail "add") :add) ((string= tail "sub") :sub)
-                                ((string= tail "xchg") :xchg) ((string= tail "inc") :inc)
-                                ((string= tail "dec") :dec) ((string= tail "cmpxchg") :cmpxchg)
+                                ((string= tail "xchg") :xchg) ((string= tail "cmpxchg") :cmpxchg)
                                 ((string= tail "min") :min) ((string= tail "max") :max)
                                 ((string= tail "and") :and) ((string= tail "or") :or)
                                 ((string= tail "xor") :xor) (t nil))))))))))
@@ -201,7 +193,7 @@
           ((string= name "ldib.b") (list (funcall f "SRC2")))
           ((string= name "stib.b") (list (funcall f "SRC1") (funcall f "SRC2")))
           ((member name '("atomic.b.add" "atomic.b.and" "atomic.b.or" "atomic.b.sub" "atomic.b.xor"
-                          "atomic.b.min" "atomic.b.max" "atomic.b.xchg" "atomic.b.inc" "atomic.b.dec")
+                          "atomic.b.min" "atomic.b.max" "atomic.b.xchg")
                    :test #'string=)
            (list (1+ (funcall f "SRC1")) (funcall f "SRC2"))))))
 
@@ -248,7 +240,7 @@
                         nil))))))
 
 (defun ir3-exec (code n groups local consts mem bases &optional inputs)
-  (setq *ix-killed* 0 *ix-aliases* nil *ix-gs-events* nil *ix-breakpoints* nil *ix-mova-ranges* nil *ix-rm* 0)
+  (setq *ix-killed* 0 *ix-aliases* nil)
   (let ((regs (make-array local)) (pcs (make-array local)) (state (make-array local))
         (stacks (make-array local)) (privs (make-array local)) (steps 0))
     (setq *ix-regs* regs)
@@ -284,6 +276,9 @@
                      (name (and leaf (ir3-leaf-name leaf))))
                 (unless leaf
                   (format t "ir3exec: word ~D ~16,'0X decodes to no instruction (~D)~%" pc word i)
+                  (return-from ir3-exec 0))
+                (when (ir3-no-source name)
+                  (format t "ir3exec: word ~D: ~A is refused: ~A~%" pc name (ir3-no-source name))
                   (return-from ir3-exec 0))
                 (let ((fields nil) (fn nil))
                   (flet ((f (fname) (let ((c (assoc fname fields :test #'string=)))
@@ -350,16 +345,8 @@
                                    (cond
                                      ;; ---- cat0 & cat7 ----
                                      ((member name '("nop" "fence" "sleep" "icinv" "dccln" "dcinv" "dcflu"
-                                                     "ccinv" "tcinv" "lock" "unlock" "chmask" "chsh" "flow_rev")
+                                                     "ccinv" "lock" "unlock" "chmask" "chsh")
                                               :test #'string=))
-                                     ((string= name "emit") (push (cons :emit l) *ix-gs-events*))
-                                     ((string= name "cut") (push (cons :cut l) *ix-gs-events*))
-                                     ((string= name "bkt")
-                                      (push (cons pc l) *ix-breakpoints*)
-                                      (let ((imm (sext 32 (f "IMMED"))))
-                                        (when (/= imm 0) (setq next (+ pc imm)))))
-                                     ((string= name "brax")
-                                      (when *ix-aux-cond* (setq next (+ pc (sext 32 (f "IMMED"))))))
                                      ((string= name "end") (setf (aref state l) 2))
                                      ((string= name "bar") (setf (aref state l) 1 next pc))
                                      ((string= name "jump") (setq next (+ pc (sext 32 (f "IMMED")))))
@@ -477,8 +464,8 @@
                                           (ix-write-reg-typed r (f "DST") tp (aref vals src-lane)))))
                                      ((member name '("sam" "samb" "saml" "samgq" "samgp0" "samgp1" "samgp2" "samgp3"
                                                      "isam" "isaml" "isamm" "gather4r" "gather4g" "gather4b" "gather4a"
-                                                     "getlod" "getsize" "getbuf" "getinfo" "getpos" "rgetpos" "rgetinfo"
-                                                     "conv" "convm" "img_bindless" "img_bindless.hof" "img_bindless.pcmn")
+                                                     "getlod" "getsize" "getbuf" "getinfo" "rgetpos"
+                                                     "img_bindless" "img_bindless.hof" "img_bindless.pcmn")
                                               :test #'string=)
                                       (unless *ix-sampler*
                                         (format t "ir3exec: word ~D: ~A with no *ix-sampler* given~%" pc name)
@@ -490,14 +477,12 @@
                                         (return-from ir3-exec 0))
                                       (let* ((p (or (f "P") 0)) (src (f "SRC1"))
                                              (m (cond ((member name '("samgq" "samgp0" "samgp1" "samgp2" "samgp3") :test #'string=) 8)
-                                                      ((member name '("getbuf" "getinfo" "rgetinfo") :test #'string=) 0)
-                                                      ((member name '("getsize" "getpos" "rgetpos") :test #'string=) 1)
-                                                      ((member name '("conv" "convm") :test #'string=) 2)
+                                                      ((member name '("getbuf" "getinfo") :test #'string=) 0)
+                                                      ((member name '("getsize" "rgetpos") :test #'string=) 1)
                                                       (t (+ 2 p))))
                                              (tex (if (= (or (f "S2EN_BINDLESS") 0) 1) (logand (f "TEX") 15) (f "TEX")))
                                              (samp (or (f "SAMP") (f "MATCH_MODE") 0))
-                                             (second (if (member name '("samb" "saml" "isaml" "conv" "convm"
-                                                                        "img_bindless" "img_bindless.pcmn")
+                                             (second (if (member name '("samb" "saml" "isaml" "img_bindless" "img_bindless.pcmn")
                                                                  :test #'string=)
                                                          (aref r (f "SRC2")) 0))
                                              (res (funcall *ix-sampler* name tex samp
@@ -556,16 +541,6 @@
                                               do (let ((w (ix-do-cov st dt rnd sv pc)))
                                                    (unless w (return-from ir3-exec 0))
                                                    (ix-write-reg-typed r d dt w)))))
-                                     ((member name '("mova-r-immed" "mova-r-gpr") :test #'string=)
-                                      (let* ((st (f "SRC_TYPE")) (dt (f "DST_TYPE")) (rnd (f "ROUND"))
-                                             (sv (if (string= name "mova-r-immed")
-                                                     (f "SRC")
-                                                     (ix-read-reg-typed r (f "SRC") st)))
-                                             (w (ix-do-cov st dt rnd sv pc)))
-                                        (unless w (return-from ir3-exec 0))
-                                        (ix-write-reg-typed r #xf4 dt w)
-                                        (when (= l first-active)
-                                          (push (list (f "R0") (f "R1")) *ix-mova-ranges*))))
                                      ((string= name "movmsk")
                                       (let ((dst (if (= (f "DST_REL") 1)
                                                      (+ (sext 16 (ix-read-reg-typed r #xf4 4)) (f "DST"))
@@ -785,10 +760,6 @@
                                                  (setf (aref mem at) (ix-atomic-op op old val cmp tp)
                                                        (aref r (f "DST")) old))))))))
                                      ;; ---- cat2 / cat3 / cat4 ALU ----
-                                     ((string= name "setrm")
-                                      (let ((rm (logand (ix-multisrc (f "SRC1") r consts) 3)))
-                                        (setq *ix-rm* rm)
-                                        (setf (aref r (f "DST")) rm)))
                                      ((member "#instruction-cat3" (ir3-leaf-prop leaf :chain) :test #'string=)
                                       (let* ((w (if (find-ir3-sem name 32) 32 16))
                                              (sat (or (f "SAT") 0))

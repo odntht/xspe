@@ -439,142 +439,57 @@
     (format t "cat7 sync/cache: r1.x=~D aliases=~D~%" (aref (aref regs 0) 4) (length *ix-aliases*)))
   (gen700-extra))
 
-;;; ---- 8. Complete ISA coverage: remaining cat0/1/2/3/5 instructions ---------------------------------------
+;;; ---- 8. What no source says is refused by name -----------------------------------------------------------
+;;; [MESAFD] gives these a name and an encoding, and no source gives what they do. Each is encoded, decodes to its
+;;; name (or, mova.r, to the overlap the executor settles by the leaf) and stops the run with that name and the
+;;; reason (DEFIR3NONE, DEFIR3OPNONE), before it writes a register, a place in memory or the counter. The values
+;;; this section once checked were the guesses of bd1586c09. An instruction refused with no case here fails it.
 
-;; cat0 emit, cut, flow_rev, bkt, brax
-(let ((*ix-aux-cond* t))
-  (multiple-value-bind (regs)
-      (run-prog
-       (list
-        (ir3-encode "emit")
-        (ir3-encode "cut")
-        (ir3-encode "flow_rev")
-        (ir3-encode "bkt" :immed 2)                                                      ; skip mov 11
-        (movi 4 11)
-        (ir3-encode "brax" :immed 2)                                                     ; aux-cond true -> skip mov 22
-        (movi 5 22)
-        (movi 6 33)
-        (ir3-encode "end"))
-       :local 2)
-    (format t "cat0 emit/cut/bkt/brax: gs=~D bkt=~D r1=(~D,~D,~D)~%"
-            (length *ix-gs-events*) (length *ix-breakpoints*)
-            (aref (aref regs 0) 4) (aref (aref regs 0) 5) (aref (aref regs 0) 6))))
+(defun cat3-refused (name)
+  (list name :dst 8 :src1 (ir3-encode "#cat3-src-gpr" :src 4) :src2 5 :src3 (ir3-encode "#cat3-src-gpr" :src 6)))
 
-;; cat2 cmpv.f/u/s, rndaz.f, setrm, shb, msad + cat3 mad.u16/s16/sh.u16/u24 + sel.s16/s32/f16/f32
-(multiple-value-bind (regs)
-    (run-prog
-     (list
-      (movi 4 #x40200000 1)                                                               ; r1.x = 2.5f
-      (movi 5 #xC0200000 1)                                                               ; r1.y = -2.5f
-      (ir3-encode "rndaz.f" :dst 6 :src1 (gpr 4) :full 1)                                ; 2.5 -> 3.0 (40400000)
-      (ir3-encode "rndaz.f" :dst 7 :src1 (gpr 5) :full 1)                                ; -2.5 -> -3.0 (C0400000)
-      (ir3-encode "cmpv.f" :dst 8 :src1 (gpr 5) :src2 (gpr 4) :cond 0 :full 1)           ; -2.5 < 2.5 -> FFFFFFFF
-      (ir3-encode "cmpv.u" :dst 9 :src1 (imm 5) :src2 (imm 3) :cond 2 :full 1)           ; 5 > 3 -> FFFFFFFF
-      (ir3-encode "cmpv.s" :dst 10 :src1 (imm #x7FF) :src2 (imm 0) :cond 0 :full 1)      ; -1 < 0 -> FFFFFFFF
-      (ir3-encode "setrm" :dst 11 :src1 (imm 2) :full 1)                                 ; rm = 2
-      (movi 12 #x12345678)
-      (ir3-encode "shb" :dst 13 :src1 (gpr 12) :src2 (imm 1) :full 1)                    ; << 8 = 34567800
-      (ir3-encode "shb" :dst 14 :src1 (gpr 12) :src2 (imm #x7FF) :full 1)                ; >> 8 = 00123456
-      (movi 15 #x000A0503)                                                               ; ref: byte3=0(masked),10,5,3
-      (movi 16 #xFF070901)                                                               ; src: 255,7,9,1 -> |10-7|+|5-9|+|3-1|=9
-      (ir3-encode "msad" :dst 17 :src1 (gpr 15) :src2 (gpr 16) :full 1)                  ; 9
-      ;; cat3 32-bit: madsh.u16, mad.u24, sel.s32, sel.f32
-      (movi 18 #x0003) (movi 19 #x0004) (movi 20 #x0005)
-      (ir3-encode "madsh.u16" :dst 21 :src1 (ir3-encode "#cat3-src-gpr" :src 18) :src2 19
-                              :src3 (ir3-encode "#cat3-src-gpr" :src 20))                 ; (3*4<<16)+5 = 000C0005
-      (ir3-encode "mad.u24" :dst 22 :src1 (ir3-encode "#cat3-src-gpr" :src 18) :src2 19
-                            :src3 (ir3-encode "#cat3-src-gpr" :src 20))                   ; 3*4+5 = 17
-      (movi 23 #xFFFFFFFF)                                                               ; -1 (s32)
-      (ir3-encode "sel.s32" :dst 24 :src1 (ir3-encode "#cat3-src-gpr" :src 18) :src2 23
-                            :src3 (ir3-encode "#cat3-src-gpr" :src 20))                   ; -1 < 0 -> s2 = 5
-      (ir3-encode "sel.f32" :dst 25 :src1 (ir3-encode "#cat3-src-gpr" :src 4) :src2 4
-                            :src3 (ir3-encode "#cat3-src-gpr" :src 5))                    ; 2.5 >= 0 -> 2.5 (40200000)
-      ;; cat3 16-bit: mad.u16, mad.s16, sel.s16, sel.f16 (half regs hr13.x=52, hr13.y=53, hr13.z=54)
-      (movi 52 3 2) (movi 53 4 2) (movi 54 5 2)
-      (ir3-encode "mad.u16" :dst 55 :src1 (ir3-encode "#cat3-src-gpr" :src 52) :src2 53
-                            :src3 (ir3-encode "#cat3-src-gpr" :src 54))                   ; 3*4+5 = 17
-      (movi 56 #xFFFE 4)                                                                 ; -2 (s16)
-      (ir3-encode "mad.s16" :dst 57 :src1 (ir3-encode "#cat3-src-gpr" :src 56) :src2 53
-                            :src3 (ir3-encode "#cat3-src-gpr" :src 54))                   ; -2*4+5 = -3 (FFFD)
-      (ir3-encode "sel.s16" :dst 58 :src1 (ir3-encode "#cat3-src-gpr" :src 52) :src2 56
-                            :src3 (ir3-encode "#cat3-src-gpr" :src 54))                   ; -2 < 0 -> 5
-      (movi 59 #x3C00 0) (movi 60 #xBC00 0)                                              ; +1.0h, -1.0h
-      (ir3-encode "sel.f16" :dst 61 :src1 (ir3-encode "#cat3-src-gpr" :src 59) :src2 60
-                            :src3 (ir3-encode "#cat3-src-gpr" :src 60))                   ; -1.0 < 0 -> BC00
-      (ir3-encode "end"))
-     :local 1)
-  (let ((r (aref regs 0)))
-    (format t "cat2/3 extra: rndaz=(~8,'0X,~8,'0X) cmpv=(~8,'0X,~8,'0X,~8,'0X) rm=~D shb=(~8,'0X,~8,'0X) msad=~D~%"
-            (aref r 6) (aref r 7) (aref r 8) (aref r 9) (aref r 10) *ix-rm* (aref r 13) (aref r 14) (aref r 17))
-    (format t "cat3 mad/sel: madsh.u16=~8,'0X mad.u24=~D sel.s32=~D sel.f32=~8,'0X h16=(~D,~4,'0X,~D,~4,'0X)~%"
-            (aref r 21) (aref r 22) (aref r 24) (aref r 25)
-            (ix-read-reg-typed r 55 2) (ix-read-reg-typed r 57 2)
-            (ix-read-reg-typed r 58 2) (ix-read-reg-typed r 61 2))))
+(defun refused-cases ()
+  "((name word) ...): each instruction of the model with no source, encoded with fields it takes"
+  (mapcar (lambda (c) (list (first c) (apply #'ir3-encode-ct c)))
+          (remove-if-not
+           (lambda (c) (find (first c) (ir3-leaves) :key #'ir3-leaf-name :test #'string=))
+           (append '(("emit") ("cut") ("flow_rev") ("bkt" :immed 2) ("brax" :immed 2) ("tcinv")
+                     ("mova-r-immed" :src 7 :src_type 4 :dst_type 4 :r0 0 :r1 16)
+                     ("mova-r-gpr" :src 10 :src_type 4 :dst_type 4 :r0 2 :r1 12)
+                     ("conv" :dst 8 :src1 4 :src2 5 :tex 2 :samp 0 :type 3 :wrmask 3 :full 1)
+                     ("convm" :dst 8 :src1 4 :src2 5 :tex 3 :samp 0 :type 3 :wrmask 3 :full 1)
+                     ("getpos" :dst 8 :src1 4 :tex 1 :type 1 :wrmask 3 :full 1)
+                     ("rgetinfo" :dst 8 :type 3 :wrmask 3 :full 1)
+                     ("atomic.inc" :dst 8 :src1 4 :src2 5 :type 3) ("atomic.dec" :dst 8 :src1 4 :src2 5 :type 3)
+                     ("atomic.g.inc" :dst 8 :src1 4 :src2 5 :type 3) ("atomic.g.dec" :dst 8 :src1 4 :src2 5 :type 3))
+                   (mapcar (lambda (n) (list n :dst 8 :src1 (gpr 4) :full 1)) '("rndaz.f" "setrm"))
+                   (mapcar (lambda (n) (list n :dst 8 :src1 (gpr 4) :src2 (gpr 5) :full 1))
+                           '("shb" "msad" "mul.f.mul2" "add.f.mul2" "mul.f.div2" "add.f.div2"))
+                   (mapcar (lambda (n) (list n :dst 8 :src1 (gpr 4) :src2 (gpr 5) :cond 0 :full 1))
+                           '("cmpv.f" "cmpv.u" "cmpv.s"))
+                   (mapcar #'cat3-refused
+                           '("mad.u16" "mad.s16" "madsh.u16" "mad.u24" "sel.s16" "sel.s32" "sel.f16" "sel.f32"
+                             "mad.f16.mul2" "mad.f32.mul2" "mad.f16.div2" "mad.f32.div2"))))))
 
-;; cat5 conv, convm, getpos, rgetinfo, tcinv
-(let ((*ix-sampler* (lambda (name tex samp srcs second p lane)
-                      (declare (ignore samp srcs second p lane))
-                      (cond ((string= name "conv") (list (+ 100 tex) 1 0 0))
-                            ((string= name "convm") (list (+ 200 tex) 2 0 0))
-                            ((string= name "getpos") '(#x3E800000 #x3E800000 0 0))
-                            ((string= name "rgetinfo") '(4 1 0 0))
-                            (t '(0 0 0 0))))))
-  (multiple-value-bind (regs)
-      (run-prog
-       (list
-        (ir3-encode "conv" :dst 4 :src1 0 :src2 0 :tex 2 :samp 0 :type 3 :wrmask 3 :full 1)
-        (ir3-encode "convm" :dst 6 :src1 0 :src2 0 :tex 3 :samp 0 :type 3 :wrmask 3 :full 1)
-        (ir3-encode "getpos" :dst 8 :src1 0 :tex 1 :type 1 :wrmask 3 :full 1)
-        (ir3-encode "rgetinfo" :dst 10 :type 3 :wrmask 3 :full 1)
-        (ir3-encode "tcinv")
-        (ir3-encode "end"))
-       :local 1)
-    (let ((r (aref regs 0)))
-      (format t "cat5 extra: conv=(~D,~D) convm=(~D,~D) getpos=(~8,'0X,~8,'0X) rgetinfo=(~D,~D)~%"
-              (aref r 4) (aref r 5) (aref r 6) (aref r 7) (aref r 8) (aref r 9) (aref r 10) (aref r 11)))))
-
-;; gen>=700 mul2/div2 + gen>=800 mova.r
-(macrolet ((gen700-scale ()
-             (when (>= (ir3-gen) 700)
-               `(multiple-value-bind (regs)
-                    (run-prog
-                     (list
-                      (movi 4 #x3F800000 1) (movi 5 #x40400000 1) (movi 6 #x40000000 1)  ; 1.0, 3.0, 2.0
-                      (ir3-encode "add.f.mul2" :dst 8 :src1 (gpr 4) :src2 (gpr 5) :full 1) ; (1+3)*2 = 8.0 (41000000)
-                      (ir3-encode "add.f.div2" :dst 9 :src1 (gpr 4) :src2 (gpr 5) :full 1) ; (1+3)/2 = 2.0 (40000000)
-                      (ir3-encode "mul.f.mul2" :dst 10 :src1 (gpr 5) :src2 (gpr 6) :full 1) ; (3*2)*2 = 12.0 (41400000)
-                      (ir3-encode "mul.f.div2" :dst 11 :src1 (gpr 5) :src2 (gpr 6) :full 1) ; (3*2)/2 = 3.0 (40400000)
-                      (ir3-encode "mad.f32.mul2" :dst 12 :src1 (ir3-encode "#cat3-src-gpr" :src 5) :src2 6
-                                                 :src3 (ir3-encode "#cat3-src-gpr" :src 4)) ; (3*2+1)*2 = 14.0 (41600000)
-                      (ir3-encode "mad.f32.div2" :dst 13 :src1 (ir3-encode "#cat3-src-gpr" :src 5) :src2 6
-                                                 :src3 (ir3-encode "#cat3-src-gpr" :src 4)) ; (3*2+1)/2 = 3.5 (40600000)
-                      (movi 32 #x3C00 0) (movi 33 #x4000 0) (movi 34 #x4200 0)            ; 1.0h, 2.0h, 3.0h
-                      (ir3-encode "mad.f16.mul2" :dst 35 :src1 (ir3-encode "#cat3-src-gpr" :src 33) :src2 34
-                                                 :src3 (ir3-encode "#cat3-src-gpr" :src 32)) ; (2*3+1)*2 = 14.0h (4B00)
-                      (ir3-encode "mad.f16.div2" :dst 36 :src1 (ir3-encode "#cat3-src-gpr" :src 33) :src2 34
-                                                 :src3 (ir3-encode "#cat3-src-gpr" :src 32)) ; (2*3+1)/2 = 3.5h (4300)
-                      (ir3-encode "end"))
-                     :local 1)
-                  (let ((r (aref regs 0)))
-                    (format t "gen700+ mul2/div2: add=(~8,'0X,~8,'0X) mul=(~8,'0X,~8,'0X) mad32=(~8,'0X,~8,'0X) mad16=(~4,'0X,~4,'0X)~%"
-                            (aref r 8) (aref r 9) (aref r 10) (aref r 11) (aref r 12) (aref r 13)
-                            (ix-read-reg-typed r 35 2) (ix-read-reg-typed r 36 2))))))
-           (gen800-movar ()
-             (when (>= (ir3-gen) 800)
-               `(multiple-value-bind (regs)
-                    (run-prog
-                     (list
-                      (ir3-encode "mova-r-immed" :src 7 :src_type 4 :dst_type 4 :r0 0 :r1 16)
-                      (movg 4 #xf4 4 3)                                                   ; r1.x = a0.x (7)
-                      (movi 10 9 4)                                                       ; hr2.z = 9
-                      (ir3-encode "mova-r-gpr" :src 10 :src_type 4 :dst_type 4 :r0 2 :r1 12)
-                      (movg 5 #xf4 4 3)                                                   ; r1.y = a0.x (9)
-                      (ir3-encode "end"))
-                     :local 1)
-                  (let ((r (aref regs 0)))
-                    (format t "gen800+ mova.r: a0=(~D,~D) ranges=~D~%"
-                            (aref r 4) (aref r 5) (length *ix-mova-ranges*)))))))
-  (gen700-scale)
-  (gen800-movar))
+(let ((cases (refused-cases)) (none (ir3-op-not-described)) (bad 0))
+  (flet ((fail (fmt &rest args) (incf bad) (format t "FAIL ~?~%" fmt args)))
+    (dolist (r none)
+      (unless (assoc (first r) cases :test #'string=) (fail "~A is refused and has no case here" (first r))))
+    (dolist (c cases)
+      (let* ((name (first c)) (why (second (assoc name none :test #'string=)))
+             (mem (make-array 64 :initial-element 7)) (ok nil)
+             (text (with-output-to-string (*standard-output*)
+                     (setq ok (ir3-exec (make-array 5 :initial-contents
+                                                    (list (movi 4 12) (movi 5 3) (movi 6 1) (second c) (ir3-encode "end")))
+                                        5 1 1 (make-array 64 :initial-element 0) mem (make-array 8 :initial-element 0)))))
+             (r (aref *ix-regs* 0)))
+        (cond ((null why) (fail "~A has a semantics" name))
+              ((/= ok 0) (fail "~A ran" name))
+              ((string/= text (format nil "ir3exec: word 3: ~A is refused: ~A~%" name why)) (fail "~A: ~A" name text))
+              ((not (and (= (aref r 4) 12) (= (aref r 5) 3) (= (aref r 6) 1) (= (aref r 8) 0) (= (aref r #xf4) 0)
+                         (every (lambda (x) (= x 7)) mem)))
+               (fail "~A wrote before it was refused" name))))))
+  (format t "refused by name, no source: ~D of ~D~%" (- (length cases) bad) (length none))
+  (unless (= bad 0) (error "ir3sem: ~D refusals wrong" bad)))
 
 (format t "ir3sem: PASS~%")
