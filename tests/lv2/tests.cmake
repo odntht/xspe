@@ -51,7 +51,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
     if(XSPE_MODE STREQUAL "mle")
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
-            lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_port lv2_sound lv2_blocks
+            lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_pads_lisp lv2_port lv2_sound lv2_blocks
             lv2_ahead lv2_rename lv2_rename_cut lv2_spus lv2_fault lv2_fault_turns lv2_newcode lv2_code lv2_show lv2_draw lv2_whole)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
@@ -159,6 +159,13 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                 -DHOSTDEF=-DCTIL_LV2_LISP_HOST -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_files_lisp
                 -P ${xspe_tests}/lv2/core.cmake)
         set_tests_properties(lv2_files_lisp PROPERTIES TIMEOUT 200)
+        # lv2_pads_lisp: the pads' program with the stop signal in Lisp, as a kit has it: the C sets it, the Lisp reads it
+        add_test(NAME lv2_pads_lisp
+            COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_pads_lisp.rsp -DNAME=pads
+                "-DWANT=pads: PASS" -DSTATUS=0 -DDEFS=-UCTIL_INPUT_NONE -DHOST_H=ON
+                "-DLISP=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp;${PROJECT_SOURCE_DIR}/src/hostisa/platform/lv2body.lisp;${CMAKE_CURRENT_LIST_DIR}/padshost.lisp"
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_pads_lisp -P ${xspe_tests}/lv2/core.cmake)
+        set_tests_properties(lv2_pads_lisp PROPERTIES TIMEOUT 200)
         # lv2_show: the window, its pictures the frames of the kit (show.cmake)
         if(XSPE_GPU STREQUAL "vk")
             add_test(NAME lv2_show

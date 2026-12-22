@@ -39,7 +39,14 @@ __attribute__((noreturn)) void lv2_fatal(const char *what, const char *where);
 /* not 0 once somebody asked the program to end, host_stop_requested's answer: the system (the XMB's "Quit Game"), or in a
  * program that the folder's menu started (LV2_SECOND, lv2.c) the pads: L3 and R3 held for a second */
 enum { LV2_STOP_SYSTEM = 1, LV2_STOP_PADS = 2 };
+#ifdef CTIL_HOST_H
+#include CTIL_HOST_H
+#endif
+#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL /* the kit's own variable, which its Lisp reads (src/hostisa/platform/lv2body.lisp) */
+#define lv2_stop CTIL_N(stop_signal)
+#else
 extern volatile int32_t lv2_stop;
+#endif
 extern int32_t lv2_second;
 
 /* CLOSE is called before another program starts in the place of this one: what the firmware's modules have open for the

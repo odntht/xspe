@@ -4,7 +4,7 @@
 # cmake -DNAME=<name> -DWANT=<regular expression of the log's end> -DSTATUS=<n> [-DDEFS=<-D...>] [-DTXT=<xspe.txt>]
 #       -DCTIL=<ctil> [-DCTIL_OPTS=@<file>] -DCC=<clang> -DLLD=<ld.lld> -DSRC=<source> -DOUT=<dir> -DKIT=<PS3 kit>
 #       [-DFLASH=<a PS3's dev_flash>] [-DMORE=<more sources, under tools/ctil/resolute>] [-DSOUND=<sha256>]
-#       [-DSAID=<file>] [-DREAL=ON] [-DHOST=<n>] [-DLISP=<Lisp files> -DHOSTDEF=<-D...>]
+#       [-DSAID=<file>] [-DREAL=ON] [-DHOST=<n>] [-DLISP=<Lisp files> [-DHOSTDEF=<-D...>] [-DHOST_H=ON]]
 #       ["-DSPU=<the files of the core and of the SPU's description>"] -P core.cmake
 # SAID: the log has the lines of this file, one after the other but for the "TRYING" lines (probe.h).
 # It runs on the deterministic scheduler; with REAL on host threads and in real time instead; with HOST, then N times
@@ -23,11 +23,16 @@ list(TRANSFORM MORE PREPEND ${rt}/ OUTPUT_VARIABLE more)
 file(WRITE ${OUT}/lv2parts.h "#define CTIL_LV2_PARTS \\
 	{0x0u,1u},{0x02000000u,1u},{0x03000000u,1u},{0x08000000u,4u},{0x0E000000u,1u},{0x20000000u,2u}\n")
 # LISP: a host layer's files after the description's, lowered and linked with the program, whose C leaves out what the
-# layer has (HOSTDEF)
+# layer has (HOSTDEF). HOST_H: the C has what the two share from ctil --emit-host-h, as a kit's
 set(lisp_c)
+set(host_h)
 if(LISP)
     set(lisp_c ${OUT}/lisp.c)
-    execute_process(COMMAND ${CTIL} ${CTIL_OPTS} --emit ${lisp_c} -R lv2 ${LISP} RESULT_VARIABLE rc ERROR_VARIABLE err)
+    if(HOST_H)
+        set(host_h --emit-host-h ${OUT}/lisp_host.h)
+        list(APPEND DEFS "-DCTIL_HOST_H=\"lisp_host.h\"")
+    endif()
+    execute_process(COMMAND ${CTIL} ${CTIL_OPTS} --emit ${lisp_c} ${host_h} -R lv2 ${LISP} RESULT_VARIABLE rc ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "ctil --emit of the host layer failed (${rc}): ${err}")
     endif()
