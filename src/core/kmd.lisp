@@ -104,6 +104,12 @@
   (name :ptr) (date_len :size) (date :ptr) (desc_len :size) (desc :ptr))
 (defkmd-struct drm_gem_close (handle :u32) (pad :u32))
 
+;; a buffer (PRIME's dma-buf) and a fence (a syncobj's sync file) as a file descriptor, which another device's driver
+;; takes. Linux 6.18's own header has a further field after drm_syncobj_handle's pad (point, a timeline's): the kernel
+;; takes the shorter struct as one whose point is 0
+(defkmd-struct drm_prime_handle (handle :u32) (flags :u32) (fd :s32))
+(defkmd-struct drm_syncobj_handle (handle :u32) (flags :u32) (fd :s32) (pad :u32))
+
 ;;; ---- a device node's driver: the unix resolute's primitives -------------------------------------------
 ;;;
 ;;; A GPU host with no library between (src/isa/i915/drm.lisp) reaches the kernel's driver through these and
@@ -124,7 +130,14 @@
 ;;;   (host-dev-unmap map) (host-dev-map-write32 map off v) (host-dev-map-read32 map off)
 ;;;   (host-dev-map-addr map off n)   the address of N bytes of the map at OFF
 ;;;   (host-dev-map-to-guest map off ea n)  N bytes of the map at OFF copied to guest memory at EA
+;;;   (host-dev-guest-addr ea n)      the CPU's address of N bytes of guest memory at EA (a driver that takes user
+;;;                                   pages reads and writes them there)
 ;;;   (host-dev-now-ns)               CLOCK_MONOTONIC in ns (a syncobj wait's absolute timeout)
+;;;   (host-dev-fence-wait fd deadline)  the CPU waits until the sync file FD, any driver's, is signalled, to DEADLINE
+;;;                                   of HOST-DEV-NOW-NS at most: 1, 0 when it is not by then, or -errno
+;;;   (host-dev-fence-merge a b)      a sync file signalled once A and B are, any driver's: its fd (all three are the
+;;;                                   caller's to close), or -errno
+;;;   (host-dev-fd-size fd)           the bytes a dma-buf's FD has, or -errno where the system cannot say
 ;;;   (host-dev-errno) (host-dev-say-errno e)   the last error, its text (strerror) printed
 ;;;
 ;;; Evaluated (ctil --eval), the bodies below answer as a kernel would: DEV-REF-IOCTL, which a driver's host
@@ -192,7 +205,26 @@
   (+ (ash map 32) off))
 (defhost host-dev-map-to-guest ((map u32) (off u64) (ea u32) (n u32)) nil
   (let ((b (dev-ref-map-bytes map))) (dotimes (i n) (mem-write 8 (wrap 32 (+ ea i)) (aref b (+ off i))))) nil)
+(defparameter +dev-guest-base+ #x700000000000 "the reference address of guest memory's byte 0")
+(defhost host-dev-guest-addr ((ea u32) (n u32)) u64
+  (declare (ignore n))
+  (+ +dev-guest-base+ ea))
 (defhost host-dev-now-ns () u64 (incf *dev-now-ns* 1000000))
+;; the reference's batches are over when they are given
+(defhost host-dev-fence-wait ((fd s32) (deadline u64)) s32
+  (declare (ignore deadline))
+  (if (< fd 0) -9 1))
+(declaim (notinline dev-ref-fence-merge dev-ref-fd-size))
+(defun dev-ref-fence-merge (a b)
+  "the reference kernel's merge of two sync files (no driver's kernel: ENOSYS)"
+  (declare (ignore a b))
+  -38)
+(defun dev-ref-fd-size (fd)
+  "the reference kernel's size of a dma-buf (no driver's kernel: EBADF)"
+  (declare (ignore fd))
+  -9)
+(defhost host-dev-fence-merge ((a s32) (b s32)) s32 (dev-ref-fence-merge a b))
+(defhost host-dev-fd-size ((fd s32)) s64 (dev-ref-fd-size fd))
 (defhost host-dev-errno () s32 *dev-errno*)
 (defhost host-dev-say-errno ((e s32)) nil
   (format t "~A" (case e (2 "No such file or directory") (13 "Permission denied") (t "error"))) nil)

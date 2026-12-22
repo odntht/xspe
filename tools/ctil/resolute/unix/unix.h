@@ -1406,6 +1406,14 @@ uint32_t CTIL_N(host_dev_map_read32)(uint32_t map, uint64_t off);
 uint64_t CTIL_N(host_dev_map_addr)(uint32_t map, uint64_t off, uint64_t n);
 /* N bytes of the map at OFF copied to guest memory at EA (a GPU's result written back), else a trap */
 void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n);
+/* the address of N bytes of guest memory at EA (a driver takes the CPU's own pages by it), else a trap */
+uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n);
+/* a sync file signalled by DEADLINE (CLOCK_MONOTONIC, ns): 1, 0 not by then, -errno */
+int32_t CTIL_N(host_dev_fence_wait)(int32_t fd, uint64_t deadline);
+/* a sync file signalled once A and B are: its fd, or -errno (-ENOSYS off Linux) */
+int32_t CTIL_N(host_dev_fence_merge)(int32_t a, int32_t b);
+/* a dma-buf's bytes, or -errno where the system gives none */
+int64_t CTIL_N(host_dev_fd_size)(int32_t fd);
 /* the last failure's errno, and an errno's text printed (strerror) */
 /* CLOCK_MONOTONIC in nanoseconds (the clock of a DRM syncobj wait's absolute timeout) */
 uint64_t CTIL_N(host_dev_now_ns)(void);

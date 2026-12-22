@@ -87,6 +87,7 @@
 #include CTIL_HOSTISA_TABLE
 #endif
 #if defined(__linux__)
+#include <linux/sync_file.h>
 #include <linux/udmabuf.h>
 #endif
 
@@ -7947,6 +7948,74 @@ void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint
         return;
     }
     memcpy(CTIL_MEM_PTR(ea), dev_map_at(map, off, n), n);
+}
+
+int32_t CTIL_N(host_dev_fence_wait)(int32_t fd, uint64_t deadline)
+{
+    for (;;) {
+        struct pollfd p = {fd, POLLIN, 0};
+        uint64_t now = CTIL_N(host_dev_now_ns)();
+        /* poll takes milliseconds: rounded up, so that it is not called again and again in the last one */
+        uint64_t ms = deadline > now ? (deadline - now + 999999u) / 1000000u : 0;
+        int n = poll(&p, 1, ms > INT32_MAX ? INT32_MAX : (int)ms);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN))
+            continue;
+        if (n < 0) {
+            dev_last_errno = errno;
+            return -errno;
+        }
+        if (n > 0 && (p.revents & POLLNVAL)) {
+            dev_last_errno = EBADF;
+            return -EBADF;
+        }
+        /* a fence of a batch that failed is signalled too (POLLERR with POLLIN): its end is what is waited for */
+        return n > 0 ? 1 : 0;
+    }
+}
+
+int32_t CTIL_N(host_dev_fence_merge)(int32_t a, int32_t b)
+{
+#if defined(__linux__)
+    struct sync_merge_data m;
+    int rc;
+    memset(&m, 0, sizeof m);
+    memcpy(m.name, "ctil", 5);
+    m.fd2 = b;
+    do
+        rc = ioctl(a, SYNC_IOC_MERGE, &m);
+    while (rc == -1 && (errno == EINTR || errno == EAGAIN));
+    if (rc == -1) {
+        dev_last_errno = errno;
+        return -errno;
+    }
+    return m.fence;
+#else
+    (void)a;
+    (void)b;
+    dev_last_errno = ENOSYS;
+    return -ENOSYS;
+#endif
+}
+
+int64_t CTIL_N(host_dev_fd_size)(int32_t fd)
+{
+    /* a dma-buf takes a seek to its end and back to its start, no other */
+    off_t n = lseek(fd, 0, SEEK_END);
+    if (n < 0) {
+        dev_last_errno = errno;
+        return -errno;
+    }
+    lseek(fd, 0, SEEK_SET);
+    return (int64_t)n;
+}
+
+uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n)
+{
+    if (n == 0 || (uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
+        CTIL_N(trap)("guest memory for a device past its top", "dev");
+        return 0;
+    }
+    return (uint64_t)(uintptr_t)CTIL_MEM_PTR(ea);
 }
 
 /* ---- independent loops' workers (unix.h) ---------------------------------------------------------
