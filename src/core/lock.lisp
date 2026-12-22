@@ -105,6 +105,7 @@
 ;; code reads and writes it from every thread
 (lock-free-hosts host-mem-read8 host-mem-read16 host-mem-read32 host-mem-read64 host-mem-read128
                  host-mem-write8 host-mem-write16 host-mem-write32 host-mem-write64 host-mem-write128
+                 host-mem-zero host-mem-move
                  host-mem-cas32 host-mem-cas64
                  host-wmem-read8 host-wmem-read16 host-wmem-read32 host-wmem-read64 host-wmem-read128
                  host-wmem-write8 host-wmem-write16 host-wmem-write32 host-wmem-write64 host-wmem-write128
