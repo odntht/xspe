@@ -194,6 +194,10 @@
     #:jclass-f-desc #:jclass-f-const #:jclass-method-size #:jclass-m-access #:jclass-m-name #:jclass-m-desc
     #:jclass-m-hascode #:jclass-m-maxstack #:jclass-m-maxlocals #:jclass-m-codelen #:jclass-m-code #:jclass-m-nxtab
     #:jclass-m-xtab #:jclass-m-smt #:jclass-m-smtlen
+    ;; ISO 9660 (iso.lisp) and PARAM.SFO / PSF (psf.lisp)
+    #:psf-magic #:psf-fmt-utf8-special #:psf-fmt-utf8 #:psf-fmt-int
+    #:psf-check #:psf-count #:psf-entry-at #:psf-key #:psf-format #:psf-value #:psf-length #:psf-int
+    #:psf-find #:psf-find-bounded #:psf-entry #:psf-entry-bounded #:psf-copy-string #:psf-say #:psf-build
     ;; the network state (net.lisp)
     #:+net-sockets+ #:+net-fail+ #:+net-mode-off+ #:+net-mode-loop+ #:+net-mode-lan+ #:+net-mode-host+ #:+net-off+ #:+net-loop+ #:+net-inet+
     #:+net-inet6+ #:+net-stream+ #:+net-dgram+ #:+net-raw+ #:+net-sol-socket+ #:+net-sol-ip+ #:+net-sol-tcp+

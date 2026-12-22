@@ -228,9 +228,10 @@
 (defconstant process-paramsfo-size #x40)
 
 (deflv2 30 "_sys_process_get_paramsfo" ((buf u32))
-  (let ((i (if (= *game-sfo-size* 0) -1 (sfo-find *game-sfo* *game-sfo-size* "TITLE_ID"))))
-    (cond ((< i 0) cell_enoent)
+  (let ((e (if (= *game-sfo-size* 0) 0 (lib:psf-entry-bounded *game-sfo* *game-sfo-size* "TITLE_ID"))))
+    (declare (type u32 e))
+    (cond ((= e 0) cell_enoent)
           ((= buf 0) cell_efault)
           (t (guest-fill buf process-paramsfo-size 0)
-             (sfo-copy-string *game-sfo* i (+ buf 1) 10)
+             (lib:psf-copy-string *game-sfo* e (+ buf 1) 10)
              cell_ok))))

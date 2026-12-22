@@ -19,9 +19,8 @@ and key values only; no code is translated from it.
 | `pkg.lisp` | PS3 `.pkg` archives (PS3HEN debug SHA-1 stream cipher and retail AES-128-CTR with `gpkg_key`, [PSDEVWIKI-PKG]): metadata TLVs, item table, streaming extraction to `/dev_hdd0/game/<TITLE_ID>/` and PS3HEN custom `dev_hdd0/` paths, direct `USRDIR/EBOOT.BIN` boot |
 | `rtti.lisp` | the PS3's RTTI reader (`define-rtti` of ppc64-elf, `src/core/rtti.lisp`) fed from the executable: its segments, its code, the vtable symbols of its static symbol table, each range checked (`define-rtti-symbols`, `src/lib/rttisym.lisp`), else its vtables by shape in its segments that are not executable |
 | `elf.lisp` | ELF64 PPU executables (headers and PT_LOAD by `src/lib/elf.lisp`): PT_TLS, `sys_process_param`, the libstub import table bound to HLE thunks, then the RTTI reader fed (`rtti.lisp`) |
-| `psf.lisp` | PARAM.SFO |
-| `disc.lisp` | the PS3 disc over `src/lib/iso.lisp`: the region table, disc sector decryption (`iso-read` defined again), `iso-open`, `/dev_bdvd` |
 | `prx.lisp` | `prx-load-image`, which `_sys_prx_load_module` calls: a PRX's SELF to its ELF (type 0xFFA4), its segments in the PRX arena, its relocations (`R_PPC64_` ADDR32, ADDR16_LO/HI/HA, REL24, REL14, ADDR64, REL64, ADDR16_LO_DS), its module information, its imports bound |
+| `disc.lisp` | the PS3 disc over `src/lib/iso.lisp`: the region table, disc sector decryption (`iso-read` defined again), `iso-open`, `/dev_bdvd` |
 | `boot.lisp` | `ldr-boot`: the main thread's stack, argv, TLS and registers; `ldr-run` |
 
 ## Boot

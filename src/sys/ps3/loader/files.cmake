@@ -11,7 +11,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/rtti.lisp
     ${CMAKE_CURRENT_LIST_DIR}/elf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/prx.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/psf.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/disc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/boot.lisp)

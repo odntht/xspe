@@ -40,174 +40,34 @@
 (define-guest-struct cell-game-content-size
   (hdd-free-size-kb s32) (size-kb s32) (sys-size-kb s32))
 
-;;; ---- PARAM.SFO ---------------------------------------------------------------------
-;;;; Little-endian: a 20-byte header ("\0PSF", version, key table offset,
-;;;; data table offset, entry count) and 16-byte entries (key offset u16,
-;;;; format u16, length u32, maximum length u32, data offset u32).
+;;; ---- PARAM.SFO (reader/writer in src/lib/psf.lisp) ----------------------------------
 
 (defconstant sfo-max-size #x10000)
-(defconstant sfo-fmt-int #x0404)
 
 (declaim (type (unsigned-byte 32) *game-sfo* *game-sfo-size*))
 (defparameter *game-sfo* 0)        ; guest copy of the game's PARAM.SFO
 (defparameter *game-sfo-size* 0)   ; 0: not read yet
 
-(defun sfo-le16 (ea)
-  (declare (type (unsigned-byte 32) ea))
-  (logior (mem-read 8 ea) (ash (mem-read 8 (+ ea 1)) 8)))
-
-(defun sfo-le32 (ea)
-  (declare (type (unsigned-byte 32) ea))
-  (logior (sfo-le16 ea) (ash (sfo-le16 (+ ea 2)) 16)))
-
-(defun sfo-valid (sfo size)
-  "T when the SIZE bytes at SFO hold a PSF whose tables fit"
-  (declare (type (unsigned-byte 32) sfo size))
-  (and (>= size 20)
-       (= (sfo-le32 sfo) #x46535000)
-       (<= (+ 20 (* 16 (sfo-le32 (+ sfo 16)))) size)
-       (<= (sfo-le32 (+ sfo 8)) size)
-       (<= (sfo-le32 (+ sfo 12)) size)))
-
-(defun sfo-find-key (sfo size key klen)
-  "the index of the entry of SFO whose key is the KLEN guest bytes at KEY, or -1"
-  (declare (type (unsigned-byte 32) sfo size key klen))
-  (if (not (sfo-valid sfo size))
-      -1
-      (let ((keys (+ sfo (sfo-le32 (+ sfo 8)))) (found -1))
-        (declare (type (signed-byte 32) found))
-        (dotimes (i (sfo-le32 (+ sfo 16)))
-          (let ((k (+ keys (sfo-le16 (+ sfo 20 (* 16 i))))) (same 1))
-            (declare (type (unsigned-byte 1) same))
-            (when (< found 0)
-              (when (> (+ k klen) (+ sfo size)) (setq same 0))
-              (dotimes (j klen)
-                (when (and (= same 1) (/= (mem-read 8 (+ k j)) (mem-read 8 (+ key j)))) (setq same 0)))
-              (when (and (= same 1) (= (mem-read 8 (+ k klen)) 0)) (setq found i)))))
-        found)))
-
-;; (sfo-find sfo size "TITLE_ID") -> the entry's index or -1
-(defmacro sfo-find (sfo size key)
-  (let ((s (gensym "S")))
-    `(let ((,s (fs-scratch)))
-       (guest-write-literal ,s ,key)
-       (sfo-find-key ,sfo ,size ,s ,(length key)))))
-
-(defun sfo-entry (sfo i)
-  (declare (type (unsigned-byte 32) sfo i))
-  (+ sfo 20 (* 16 i)))
-
-(defun sfo-int (sfo i)
-  "the integer of entry I"
-  (declare (type (unsigned-byte 32) sfo i))
-  (sfo-le32 (+ sfo (sfo-le32 (+ sfo 12)) (sfo-le32 (+ (sfo-entry sfo i) 12)))))
-
-(defun sfo-copy-string (sfo i dst max)
-  "copy the string of entry I (or nothing when I < 0) to DST, NUL-terminated,
-   truncated to MAX bytes in all"
-  (declare (type (unsigned-byte 32) sfo dst max) (type (signed-byte 32) i))
-  (when (> max 0)
-    (let ((n 0))
-      (declare (type (unsigned-byte 32) n))
-      (when (>= i 0)
-        (let ((src (+ sfo (sfo-le32 (+ sfo 12)) (sfo-le32 (+ (sfo-entry sfo i) 12))))
-              (len (sfo-le32 (+ (sfo-entry sfo i) 4))))
-          (loop while (and (< n len) (< (+ n 1) max) (/= (mem-read 8 (+ src n)) 0)) do
-            (mem-write 8 (+ dst n) (mem-read 8 (+ src n)))
-            (setq n (+ n 1)))))
-      (mem-write 8 (+ dst n) 0))))
-
-;;; ---- PARAM.SFO writer ------------------------------------------------------------------
-
-(defun sfo-put16 (ea v)
-  (declare (type (unsigned-byte 32) ea) (type (unsigned-byte 16) v))
-  (mem-write 8 ea (ldb (byte 8 0) v))
-  (mem-write 8 (+ ea 1) (ldb (byte 8 8) v)))
-
-(defun sfo-put32 (ea v)
-  (declare (type (unsigned-byte 32) ea v))
-  (sfo-put16 ea (ldb (byte 16 0) v))
-  (sfo-put16 (+ ea 2) (ldb (byte 16 16) v)))
-
-;; (sfo-build dst ("KEY" :int form) ("KEY" :str ea-form max) ...) with the
-;; keys in ascending order: write the PSF at DST -> its size (a constant)
 (defmacro sfo-build (dst &rest entries)
-  (let* ((n (length entries))
-         (key-start (+ 20 (* 16 n)))
-         (key-bytes (reduce #'+ (mapcar (lambda (e) (1+ (length (first e)))) entries)))
-         (data-start (* 4 (ceiling (+ key-start key-bytes) 4)))
-         (d (gensym "DST")) (forms nil) (koff 0) (doff 0))
-    (loop for e in entries for i from 0 do
-      (destructuring-bind (key kind form &optional (max 4)) e
-        (let ((ent (+ 20 (* 16 i))) (s (gensym "SRC")) (len (gensym "LEN")))
-          (push `(guest-write-literal (+ ,d ,(+ key-start koff)) ,key) forms)
-          (push `(sfo-put16 (+ ,d ,ent) ,koff) forms)
-          (push `(sfo-put16 (+ ,d ,(+ ent 2)) ,(if (eq kind :int) #x0404 #x0204)) forms)
-          (push `(sfo-put32 (+ ,d ,(+ ent 8)) ,max) forms)
-          (push `(sfo-put32 (+ ,d ,(+ ent 12)) ,doff) forms)
-          (if (eq kind :int)
-              (push `(progn (sfo-put32 (+ ,d ,(+ ent 4)) 4)
-                            (sfo-put32 (+ ,d ,(+ data-start doff)) ,form))
-                    forms)
-              (push `(let* ((,s ,form) (,len (guest-strnlen ,s ,(- max 1))))
-                       (sfo-put32 (+ ,d ,(+ ent 4)) (+ ,len 1))
-                       (guest-fill (+ ,d ,(+ data-start doff)) ,max 0)
-                       (guest-copy (+ ,d ,(+ data-start doff)) ,s ,len))
-                    forms))
-          (incf koff (1+ (length key)))
-          (incf doff max))))
-    `(let ((,d ,dst))
-       (guest-fill ,d ,data-start 0)
-       (sfo-put32 ,d #x46535000)
-       (sfo-put32 (+ ,d 4) #x101)
-       (sfo-put32 (+ ,d 8) ,key-start)
-       (sfo-put32 (+ ,d 12) ,data-start)
-       (sfo-put32 (+ ,d 16) ,n)
-       ,@(reverse forms)
-       ,(+ data-start doff))))
-
-(defmacro sfo-key= (ea literal)
-  "T when the guest bytes at EA equal LITERAL followed by NUL"
-  (let ((p (gensym "P")))
-    `(let ((,p ,ea))
-       (and ,@(loop for c across literal for k from 0
-                    collect `(= (mem-read 8 (+ ,p ,k)) ,(char-code c)))
-            (= (mem-read 8 (+ ,p ,(length literal))) 0)))))
-
-(defmacro sfo-find-literal (sfo size literal)
-  "the index of the entry of SFO whose key is LITERAL, or -1 (uses no scratch buffer)"
-  (let ((s (gensym "S")) (sz (gensym "SZ")) (keys (gensym "K"))
-        (found (gensym "F")) (i (gensym "I")) (k (gensym "P"))
-        (klen (length literal)))
-    `(let ((,s ,sfo) (,sz ,size))
-       (if (not (sfo-valid ,s ,sz))
-           -1
-           (let ((,keys (+ ,s (sfo-le32 (+ ,s 8)))) (,found -1))
-             (declare (type (signed-byte 32) ,found))
-             (dotimes (,i (sfo-le32 (+ ,s 16)))
-               (when (< ,found 0)
-                 (let ((,k (+ ,keys (sfo-le16 (+ ,s 20 (* 16 ,i))))))
-                   (when (and (<= (+ ,k ,klen 1) (+ ,s ,sz)) (sfo-key= ,k ,literal))
-                     (setq ,found ,i)))))
-             ,found)))))
+  `(lib:psf-build ,dst ,@entries))
 
 (defun game-apply-sfo-video ()
   "apply the game's PARAM.SFO RESOLUTION bitmask to the initial video output mode, when present"
   (when (/= *game-sfo-size* 0)
-    (let ((i (sfo-find-literal *game-sfo* *game-sfo-size* "RESOLUTION")))
-      (declare (type (signed-byte 32) i))
-      (when (and (>= i 0)
-                 (= (sfo-le16 (+ (sfo-entry *game-sfo* i) 2)) sfo-fmt-int)
-                 (<= (+ (sfo-le32 (+ *game-sfo* 12)) (sfo-le32 (+ (sfo-entry *game-sfo* i) 12)) 4)
+    (let ((e (lib:psf-entry-bounded *game-sfo* *game-sfo-size* "RESOLUTION")))
+      (declare (type u32 e))
+      (when (and (/= e 0)
+                 (= (lib:psf-format e) lib:psf-fmt-int)
+                 (<= (+ (lib:le32 (+ *game-sfo* 12)) (lib:le32 (+ e 12)) 4)
                      *game-sfo-size*))
-        (video-select-sfo-resolution (sfo-int *game-sfo* i)))))
+        (video-select-sfo-resolution (lib:psf-int *game-sfo* e)))))
   nil)
 
 ;; the platform's or the loader's way in: the game's PARAM.SFO, SIZE bytes
 ;; at guest EA (copied) -> 1, or 0 when it is not a PSF
 (defun hle-set-game-sfo (ea size)
   (declare (type (unsigned-byte 32) ea size))
-  (cond ((or (> size sfo-max-size) (not (sfo-valid ea size))) 0)
+  (cond ((or (> size sfo-max-size) (/= (lib:psf-check ea size) lib:fmt-ok)) 0)
         (t (when (= *game-sfo* 0) (setq *game-sfo* (hle-alloc sfo-max-size 16)))
            (guest-copy *game-sfo* ea size)
            (setq *game-sfo-size* size)
@@ -224,7 +84,7 @@
         (let* ((size (host-fs-size h))
                (n (if (and (> size 0) (<= size max)) (host-fs-read h dst size) 0)))
           (host-fs-close h)
-          (if (and (> n 0) (sfo-valid dst n)) n 0)))))
+          (if (and (> n 0) (= (lib:psf-check dst n) lib:fmt-ok)) n 0)))))
 
 ;; A game installed on the HDD (a PSN title, CATEGORY HG) runs from
 ;; /dev_hdd0/game/<dir>/USRDIR/EBOOT.BIN, and its PARAM.SFO is
@@ -478,37 +338,38 @@
 (defhle "cellGame" "cellGameGetParamInt" ((id s32) (value u32))
   (when (= value 0) (return-from hle cell_game_error_param))
   (when (= *game-mode* game-mode-none) (return-from hle cell_game_error_failure))
-  (let ((i (case id
-             (102 (sfo-find *cur-sfo* *cur-sfo-size* "PARENTAL_LEVEL"))
-             (103 (sfo-find *cur-sfo* *cur-sfo-size* "RESOLUTION"))
-             (104 (sfo-find *cur-sfo* *cur-sfo-size* "SOUND_FORMAT"))
-             (t -2))))
-    (declare (type (signed-byte 32) i))
-    (cond ((= i -2) cell_game_error_invalid_id)
-          ((< i 0) (mem-write 32 value 0) cell_ok)
-          (t (mem-write 32 value (sfo-int *cur-sfo* i)) cell_ok))))
+  (unless (or (= id 102) (= id 103) (= id 104))
+    (return-from hle cell_game_error_invalid_id))
+  (let ((e (case id
+             (102 (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "PARENTAL_LEVEL"))
+             (103 (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "RESOLUTION"))
+             (t (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "SOUND_FORMAT")))))
+    (declare (type u32 e))
+    (mem-write 32 value (if (= e 0) 0 (lib:psf-int *cur-sfo* e)))
+    cell_ok))
 
 (defun game-title-lang (n)
-  "the index of the entry TITLE_<n> (two digits), or -1"
+  "the entry address of TITLE_<n> (two digits), or 0"
   (declare (type (unsigned-byte 32) n))
   (let* ((s (fs-scratch)) (k (fs-put-literal s 0 "TITLE_")))
     (mem-write 8 (+ s k) (+ 48 (floor n 10)))
     (mem-write 8 (+ s k 1) (+ 48 (mod n 10)))
-    (sfo-find-key *cur-sfo* *cur-sfo-size* s (+ k 2))))
+    (lib:psf-find-bounded *cur-sfo* *cur-sfo-size* s (+ k 2))))
 
 (defhle "cellGame" "cellGameGetParamString" ((id s32) (buf u32) (bufsize u32))
   (when (or (= buf 0) (= bufsize 0)) (return-from hle cell_game_error_param))
   (when (= *game-mode* game-mode-none) (return-from hle cell_game_error_failure))
-  (let ((i (cond ((or (= id 0) (= id 1)) (sfo-find *cur-sfo* *cur-sfo-size* "TITLE"))
+  (unless (or (and (>= id 0) (<= id 21)) (= id 100) (= id 101) (= id 105) (= id 106))
+    (return-from hle cell_game_error_invalid_id))
+  (let ((e (cond ((or (= id 0) (= id 1)) (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "TITLE"))
                  ((and (>= id 2) (<= id 21)) (game-title-lang (- id 2)))
-                 ((= id 100) (sfo-find *cur-sfo* *cur-sfo-size* "TITLE_ID"))
-                 ((= id 101) (sfo-find *cur-sfo* *cur-sfo-size* "VERSION"))
-                 ((= id 105) (sfo-find *cur-sfo* *cur-sfo-size* "PS3_SYSTEM_VER"))
-                 ((= id 106) (sfo-find *cur-sfo* *cur-sfo-size* "APP_VER"))
-                 (t -2))))
-    (declare (type (signed-byte 32) i))
-    (cond ((= i -2) cell_game_error_invalid_id)
-          (t (sfo-copy-string *cur-sfo* i buf bufsize) cell_ok))))
+                 ((= id 100) (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "TITLE_ID"))
+                 ((= id 101) (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "VERSION"))
+                 ((= id 105) (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "PS3_SYSTEM_VER"))
+                 (t (lib:psf-entry-bounded *cur-sfo* *cur-sfo-size* "APP_VER")))))
+    (declare (type u32 e))
+    (lib:psf-copy-string *cur-sfo* e buf bufsize)
+    cell_ok))
 
 (defhle "cellGame" "cellGameGetSizeKB" ((size u32))
   (when (= size 0) (return-from hle cell_game_error_param))
@@ -719,16 +580,16 @@
              (guest-set cell-gamedata-stat-get mtime sg t0)
              (guest-set cell-gamedata-stat-get ctime sg t0)))
          (when (= is-new cell_gamedata_isnewdata_no)
-           (sfo-copy-string *data-sfo* (sfo-find *data-sfo* sfo-sz "TITLE")
-                            (+ sg (guest-offset cell-gamedata-stat-get title)) 128)
-           (sfo-copy-string *data-sfo* (sfo-find *data-sfo* sfo-sz "TITLE_ID")
-                            (+ sg (guest-offset cell-gamedata-stat-get title-id)) 10)
-           (sfo-copy-string *data-sfo* (sfo-find *data-sfo* sfo-sz "VERSION")
-                            (+ sg (guest-offset cell-gamedata-stat-get data-version)) 6)
-           (let ((a (sfo-find *data-sfo* sfo-sz "ATTRIBUTE"))
-                 (p (sfo-find *data-sfo* sfo-sz "PARENTAL_LEVEL")))
-             (when (>= a 0) (guest-set cell-gamedata-stat-get attribute sg (sfo-int *data-sfo* a)))
-             (when (>= p 0) (guest-set cell-gamedata-stat-get parental-level sg (sfo-int *data-sfo* p)))))
+           (lib:psf-copy-string *data-sfo* (lib:psf-entry-bounded *data-sfo* sfo-sz "TITLE")
+                                (+ sg (guest-offset cell-gamedata-stat-get title)) 128)
+           (lib:psf-copy-string *data-sfo* (lib:psf-entry-bounded *data-sfo* sfo-sz "TITLE_ID")
+                                (+ sg (guest-offset cell-gamedata-stat-get title-id)) 10)
+           (lib:psf-copy-string *data-sfo* (lib:psf-entry-bounded *data-sfo* sfo-sz "VERSION")
+                                (+ sg (guest-offset cell-gamedata-stat-get data-version)) 6)
+           (let ((a (lib:psf-entry-bounded *data-sfo* sfo-sz "ATTRIBUTE"))
+                 (p (lib:psf-entry-bounded *data-sfo* sfo-sz "PARENTAL_LEVEL")))
+             (when (/= a 0) (guest-set cell-gamedata-stat-get attribute sg (lib:psf-int *data-sfo* a)))
+             (when (/= p 0) (guest-set cell-gamedata-stat-get parental-level sg (lib:psf-int *data-sfo* p)))))
          (setq *gd-stage* 1)
          (hle-tail-call cpu func-stat thunk res sg ss))))))
 
