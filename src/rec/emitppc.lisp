@@ -684,6 +684,165 @@
   (rec-ppc (ppcw cmpi :bf 0 :l 0 :ra r :si 0))
   (rec-ppc-bc-long +ppc-bo-true+ +ppc-bi-eq+))
 
+;;; ---- addresses, branches and memory of a guest with delay slots (mips.lisp) ---------------------------
+
+(defun rec-mov-u32 (dst src)
+  "DST = SRC's low 32 bits, zero-extended"
+  (declare (type u8 dst src))
+  (rec-ppc-clrldi dst src 32))
+
+(defun rec-emit-mask-u32 (dst src mask)
+  "DST = SRC & MASK, a 32-bit mask (clobbers ip0 unless MASK is a run of low ones)"
+  (declare (type u8 dst src) (type u32 mask))
+  (if (= (logand mask (+ mask 1)) 0)
+      (rec-ppc-clrldi dst src (- 64 (integer-length mask)))
+      (progn (rec-mov-imm +ppc-ip0+ mask)
+             (rec-ppc (ppcw and :rs src :ra dst :rb +ppc-ip0+))))
+  nil)
+
+(defun rec-emit-cmp-u32-branch (r imm cond)
+  "branch out when R's low 32 bits, unsigned, stand to IMM as COND says (0: <, 1: >=, 2: >) -> patch pos"
+  (declare (type u8 r cond) (type u32 imm))
+  (if (< imm #x10000)
+      (rec-ppc (ppcw cmpli :bf 0 :l 0 :ra r :ui imm))
+      (progn (rec-mov-imm +ppc-ip0+ imm)
+             (rec-ppc (ppcw cmpl :bf 0 :l 0 :ra r :rb +ppc-ip0+))))
+  (case cond
+    (0 (rec-ppc-bc-long +ppc-bo-true+ +ppc-bi-lt+))
+    (1 (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-lt+))
+    (t (rec-ppc-bc-long +ppc-bo-true+ +ppc-bi-gt+))))
+
+(defun rec-emit-range-guard (dst src mask base limit inclusive)
+  "DST = (SRC & MASK) - BASE in 32 bits; branch out unless DST < LIMIT (INCLUSIVE 1: <= LIMIT) -> patch pos"
+  (declare (type u8 dst src inclusive) (type u32 mask base limit))
+  (rec-emit-mask-u32 dst src mask)
+  (unless (= base 0)
+    (rec-mov-imm +ppc-ip0+ (wrap 32 (- base)))
+    (rec-ppc (ppcw add :rt dst :ra dst :rb +ppc-ip0+))
+    (rec-mov-u32 dst dst))
+  (rec-emit-cmp-u32-branch dst limit (if (= inclusive 1) 2 1)))
+
+(defun rec-emit-test-u32-nz (r mask)
+  "branch out when R & MASK is not 0 -> patch pos"
+  (declare (type u8 r) (type u32 mask))
+  (rec-mov-imm +ppc-ip1+ mask)
+  (rec-ppc (ppcw and :rs r :ra +ppc-ip1+ :rb +ppc-ip1+ :rc 1))
+  (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-eq+))
+
+(defun rec-emit-state-branch-zero (off width nz)
+  "branch when the WIDTH-bit state slot at OFF is 0 (NZ 1: is not) -> patch pos"
+  (declare (type u32 off) (type u8 width nz))
+  (rec-ppc-ctx (rec-slot-bytes width) 1 +ppc-ip1+ off)
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ip1+ :si 0))
+  (rec-ppc-bc-long (if (= nz 1) +ppc-bo-false+ +ppc-bo-true+) +ppc-bi-eq+))
+
+(defun rec-emit-end-pc-step (r bytes mask)
+  "R = R + BYTES in 32 bits, and with MASK when it is not 0"
+  (declare (type u8 r bytes) (type u32 mask))
+  (rec-ppc (ppcw addi :rt r :ra r :si bytes))
+  (rec-mov-u32 r r)
+  (unless (= mask 0) (rec-emit-mask-u32 r r mask))
+  nil)
+
+(defun rec-emit-branch-taken (r off indirect)
+  "R = whether the branch is taken: the condition in the 32-bit state slot at OFF, 1 for a register jump (INDIRECT 1)"
+  (declare (type u8 r indirect) (type u32 off))
+  (if (= indirect 1)
+      (rec-mov-imm r 1)
+      (rec-ppc-ctx 4 1 r off)))
+
+(defun rec-emit-branch-select (r off target past indirect)
+  "R = the pc after the slot: a register jump's (INDIRECT 1) in the slot at OFF, else TARGET when the condition there
+   (0 or 1) holds and PAST when not, with no branch: PAST ^ ((TARGET ^ PAST) & -condition)"
+  (declare (type u8 r indirect) (type u32 off target past))
+  (rec-ppc-ctx 4 1 r off)
+  (when (= indirect 0)
+    (rec-ppc (ppcw neg :rt +ppc-ip1+ :ra r))
+    (rec-mov-imm +ppc-ip0+ (logxor target past))
+    (rec-ppc (ppcw and :rs +ppc-ip0+ :ra +ppc-ip1+ :rb +ppc-ip1+))
+    (rec-mov-imm r past)
+    (rec-ppc (ppcw xor :rs r :ra r :rb +ppc-ip1+)))
+  nil)
+
+(defun rec-emit-ram-read (width k0 k1 high bswap)
+  "K0 = the WIDTH bits of guest memory at the offset K1, zero-extended (WIDTH 128: the high half to the state slot at
+   HIGH): a little-endian guest's, which this host reads byte-reversed, or (BSWAP 1) a big-endian one's"
+  (declare (type u32 width high) (type u8 k0 k1 bswap))
+  (flet ((mem (w r)
+           (declare (type u8 w r))
+           (if (= bswap 1) (rec-ppc-mem 1 w r k1) (rec-ppc-mem-le 1 w r k1))))
+    (if (= width 128)
+        (progn (mem 64 k0)
+               (rec-ppc (ppcw addi :rt k1 :ra k1 :si 8))
+               (mem 64 k1)
+               (rec-state-out high 64 k1))
+        (mem width k0)))
+  nil)
+
+(defun rec-emit-ram-write (width v k1 high &optional (bswap 0))
+  "store the low WIDTH bits of V in guest memory at the offset K1 (WIDTH 128: V's 64, then the state slot's at HIGH):
+   as a little-endian guest has them, byte-reversed here, or (BSWAP 1) as a big-endian one"
+  (declare (type u32 width high) (type u8 v k1 bswap))
+  (flet ((mem (w r)
+           (declare (type u8 w r))
+           (if (= bswap 1) (rec-ppc-mem 0 w r k1) (rec-ppc-mem-le 0 w r k1))))
+    (if (= width 128)
+        (progn (mem 64 v)
+               (rec-ppc-ctx 8 1 v high)
+               (rec-ppc (ppcw addi :rt k1 :ra k1 :si 8))
+               (mem 64 v))
+        (mem width v)))
+  nil)
+
+(defun rec-emit-code-line-check (addr base shift lines-addr k l)
+  "branch out when the code-watch byte at LINES-ADDR + ((ADDR - BASE) >> SHIFT) is not 0 (K, L clobbered) -> patch pos"
+  (declare (type u8 addr shift k l) (type u32 base) (type u64 lines-addr))
+  (if (= base 0)
+      (rec-mov-u32 k addr)
+      (progn (rec-mov-imm l (wrap 32 (- base)))
+             (rec-ppc (ppcw add :rt k :ra addr :rb l))
+             (rec-mov-u32 k k)))
+  (rec-ppc-srdi k k shift)
+  (rec-mov-imm l lines-addr)
+  (rec-ppc (ppcw lbzx :rt +ppc-ip0+ :ra l :rb k))
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ip0+ :si 0))
+  (rec-ppc-bc-long +ppc-bo-false+ +ppc-bi-eq+))
+
+;; an exit's link guard (mips.lisp, REC-LOAD-BOUNDARY; the machines' REC-EMIT-LINK-GUARD) in r9, with r10: the chain
+;; record and the cell are in r6 and r7 there (REC-EMIT-LINK), and both are volatile
+(defun rec-guard-begin-diff64 (off-a off-b)
+  "start a link guard: not 0 unless the 64-bit state slots at OFF-A and OFF-B are equal"
+  (declare (type u32 off-a off-b))
+  (rec-ppc-ctx 8 1 +ppc-t5+ off-a)
+  (rec-ppc-ctx 8 1 +ppc-t6+ off-b)
+  (rec-ppc (ppcw xor :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
+  nil)
+
+(defun rec-guard-or-slot32-mask (off mask)
+  "OR the 32-bit state slot at OFF, and with MASK, into the link guard"
+  (declare (type u32 off mask))
+  (rec-ppc-ctx 4 1 +ppc-t6+ off)
+  (rec-emit-mask-u32 +ppc-t6+ +ppc-t6+ mask)
+  (rec-ppc (ppcw or :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
+  nil)
+
+(defun rec-guard-or-slot8 (off)
+  "OR the byte of state at OFF into the link guard"
+  (declare (type u32 off))
+  (rec-ppc-ctx 1 1 +ppc-t6+ off)
+  (rec-ppc (ppcw or :rs +ppc-t5+ :ra +ppc-t5+ :rb +ppc-t6+))
+  nil)
+
+(defun rec-guard-finish ()
+  "branch out when the link guard is not 0 -> where that branch ends"
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-t5+ :si 0))
+  (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
+  *rec-pos*)
+
+(defun rec-guard-scratch-mask () "the callee-saved registers a link guard writes: none" 0)
+
+;;; ---- state fields and calls ----------------------------------------------------------------------------
+
 (defun rec-slot-mask-update (off clear-mask or-val)
   "update 32-bit state slot at OFF: clear CLEAR-MASK and OR in OR-VAL"
   (declare (type u32 off clear-mask or-val))
