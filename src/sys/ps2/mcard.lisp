@@ -28,7 +28,8 @@
 ;;;; platform's file system root (--fs-root), each 16384 sectors of 528
 ;;;; bytes, made blank when absent (MCMAN's format of an empty card,
 ;;;; mcfs.lisp, as the PS1's --cards makes its cards blank) and written back a
-;;;; sector at a time;
+;;;; sector at a time (what cannot be written is said and tried again; a file
+;;;; that is not a card's or cannot be read stops the run and stays as it is);
 ;;;; without, no card answers (a run then never depends on files), and the
 ;;;; port's bytes come back FFh. A save state has the slots and not what the
 ;;;; cards hold (DEFINE-SLOT-CARDS): after a load the game finds the card as
@@ -53,14 +54,15 @@
 (define-slot-cards :data *mc-data* :bytes +mc-bytes+ :on *mc-on* :has *mc-has* :sum *mc-sum* :wait *mc-wait*
                    :note mc-note :loaded mc-loaded :step mc-step)
 
-;; the platform's guest file system (unix: below --fs-root; the same host functions as the PS3's,
-;; src/sys/ps3/lv2/hosts.lisp, and the PS1's cards', declared again)
+;; the platform's guest file system (unix: below --fs-root), for a card's sectors, which are written in their place
 (defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
 (defhost host-fs-close ((h u32)) s32 0)
+(defhost host-fs-size ((h u32)) s64 0)
 (defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
 (defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
 (defhost host-fs-seek ((h u32) (off s64) (whence u32)) s64 off)
 (defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
+(defhost host-fs-unlink ((path u32) (len u32)) s32 0)
 
 (defun mc-path (slot)
   "\"/ps2/mcardN.bin\" in staging -> its length"
@@ -74,50 +76,82 @@
   (setq *mc-said* 0)
   nil)
 
+(declaim (type (simple-array (unsigned-byte 32) (2)) *mc-lo* *mc-hi*))
+(defparameter *mc-lo* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *mc-hi* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0))
+(define-run-variables *mc-lo* *mc-hi*)   ; the sectors from LO below HI are not in the card's file yet (HI 0: all are)
+
+(defun mc-write (slot first count)
+  "COUNT sectors of the card in SLOT from FIRST to their place in its file; the whole card, when the file is new -> 1,
+   or 0 when not every byte could be written (a new file is taken away again)"
+  (declare (type (unsigned-byte 32) slot first count))
+  (let* ((len (mc-path slot)) (h (host-fs-open *mc-buf* len #o101)) (s (+ *mc-buf* 64)) (ok 1) (new 0))   ; write, make
+    (declare (type (signed-byte 32) h) (type (unsigned-byte 32) s) (type (unsigned-byte 8) ok new))
+    (when (< h 0) (return-from mc-write 0))
+    (when (< (host-fs-size h) +mc-bytes+) (setq new 1 first 0 count 16384))
+    (unless (= (host-fs-seek h (* first +mc-sector+) 0) (* first +mc-sector+)) (setq ok 0))
+    (dotimes (k count)
+      (when (= ok 0) (return))
+      (dotimes (i +mc-sector+)
+        (mem-write 8 (+ s i) (aref *mc-data* (+ (* slot +mc-bytes+) (* (+ first k) +mc-sector+) i))))
+      (unless (= (host-fs-write h s +mc-sector+) +mc-sector+) (setq ok 0)))
+    (unless (= (host-fs-close h) 0) (setq ok 0))
+    (when (and (= ok 0) (= new 1)) (host-fs-unlink *mc-buf* len))
+    ok))
+
+(defun mc-flush (slot)
+  "the sectors of the card in SLOT that are not in its file yet, written; said when they cannot be, and tried again"
+  (declare (type (unsigned-byte 32) slot))
+  (let ((ok (mc-write slot (aref *mc-lo* slot) (- (aref *mc-hi* slot) (aref *mc-lo* slot)))))
+    (declare (type (unsigned-byte 8) ok))
+    (when (= (save-file-tried (wrap 8 slot) *mc-buf* (mc-path slot) ok) 0) (setf (aref *mc-hi* slot) 0)))
+  nil)
+
+(defun mc-save (slot first count)
+  "COUNT sectors of the card in SLOT from FIRST back to its file (none for a card MC-OPEN did not open). After a write
+   that failed MC-FLUSH-LATE writes them, with those that failed"
+  (declare (type (unsigned-byte 32) slot first count))
+  (when (= *mc-buf* 0) (return-from mc-save nil))
+  (let ((late (if (= (aref *mc-hi* slot) 0) 0 1)) (end (+ first count)))
+    (declare (type (unsigned-byte 32) late end))
+    (setf (aref *mc-lo* slot) (if (= late 1) (min first (aref *mc-lo* slot)) first)
+          (aref *mc-hi* slot) (max end (aref *mc-hi* slot)))
+    (when (= late 0) (mc-flush slot)))
+  nil)
+
+(defun mc-flush-late ()
+  "a vertical blank, or the run's end: what a card's file still lacks after a write that failed, once a second"
+  (dotimes (slot 2)
+    (when (and (/= (aref *mc-hi* slot) 0) (= (save-file-waits (wrap 8 slot)) 0)) (mc-flush slot)))
+  nil)
+
 (defun mc-open (slot)
-  "the card in SLOT from its file, made blank when there is none (erased, then formatted: MCFS-FORMAT)"
+  "the card in SLOT from its file, made blank when there is none (erased, then formatted: MCFS-FORMAT) -> 0, or FMT-E-IO
+   for a file that is there and is not a card's, or cannot be read (said): its bytes are the user's, and a game would
+   format what it finds"
   (declare (type (unsigned-byte 32) slot))
   (when (= *mc-buf* 0) (setq *mc-buf* (stage-alloc 1024)))
   (put-literal *mc-buf* "/ps2")
   (host-fs-mkdir *mc-buf* 4)
-  (let* ((base (* slot +mc-bytes+)) (len (mc-path slot)) (h (host-fs-open *mc-buf* len 0)) (s (+ *mc-buf* 64))
-         (whole 1))
-    (declare (type (unsigned-byte 32) base len whole) (type (signed-byte 32) h))
+  (setf (aref *mc-hi* slot) 0)
+  (let* ((base (* slot +mc-bytes+)) (len (mc-path slot)) (h (save-file-open *mc-buf* len)) (s (+ *mc-buf* 64)) (got 0))
+    (declare (type (unsigned-byte 32) base len s) (type (signed-byte 32) h) (type (signed-byte 64) got))
+    (when (= h -2) (return-from mc-open fmt-e-io))
     (dotimes (i +mc-bytes+) (setf (aref *mc-data* (+ base i)) #xFF))
-    (if (>= h 0)
-        (progn
-          (dotimes (k 16384)
-            (if (= (host-fs-read h s +mc-sector+) +mc-sector+)
-                (dotimes (i +mc-sector+) (setf (aref *mc-data* (+ base (* k +mc-sector+) i)) (mem-read 8 (+ s i))))
-                (setq whole 0)))
-          (host-fs-close h)
-          (when (= whole 0)
-            (say 0 "mcard: " (text *mc-buf* len) " is shorter than a card's " (udec +mc-bytes+)
-                 " bytes: the rest is erased")))
-        (let ((w (host-fs-open *mc-buf* len #o101)))                  ; write, create
-          (declare (type (signed-byte 32) w))
-          (when (>= w 0)
-            (dotimes (i +mc-sector+) (mem-write 8 (+ s i) #xFF))
-            (dotimes (k 16384) (host-fs-write w s +mc-sector+))
-            (host-fs-close w))
-          (mcfs-format slot))))
-  (setf (aref *mc-has* slot) 1 (aref *mc-on* slot) 1 (aref *mc-term* slot) #x55)
-  nil)
-
-(defun mc-save (slot first count)
-  "COUNT sectors of the card in SLOT from FIRST back to its file (none for a card MC-OPEN did not open)"
-  (declare (type (unsigned-byte 32) slot first count))
-  (when (= *mc-buf* 0) (return-from mc-save nil))
-  (let* ((len (mc-path slot)) (h (host-fs-open *mc-buf* len 1)) (s (+ *mc-buf* 64)))
-    (declare (type (signed-byte 32) h))
     (when (>= h 0)
-      (host-fs-seek h (* first +mc-sector+) 0)
-      (dotimes (k count)
-        (dotimes (i +mc-sector+)
-          (mem-write 8 (+ s i) (aref *mc-data* (+ (* slot +mc-bytes+) (* (+ first k) +mc-sector+) i))))
-        (host-fs-write h s +mc-sector+))
-      (host-fs-close h)))
-  nil)
+      (setq got (host-fs-size h))
+      (when (= got +mc-bytes+)
+        (dotimes (k 16384)
+          (unless (= (host-fs-read h s +mc-sector+) +mc-sector+) (setq got -1) (return))
+          (dotimes (i +mc-sector+) (setf (aref *mc-data* (+ base (* k +mc-sector+) i)) (mem-read 8 (+ s i))))))
+      (host-fs-close h)
+      (unless (= got +mc-bytes+)
+        (say 0 "mcard: " (text *mc-buf* len) " cannot be read or has not a card's " (udec +mc-bytes+)
+             " bytes: nothing is run, the file stays as it is")
+        (return-from mc-open fmt-e-io)))
+    (setf (aref *mc-has* slot) 1 (aref *mc-on* slot) 1 (aref *mc-term* slot) #x55)
+    (when (= h -1) (mcfs-format slot)))
+  0)
 
 (defun mc-end (slot n)
   "2Bh and the terminator as the last two of the N bytes"

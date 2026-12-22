@@ -1,0 +1,29 @@
+-- no card yet, and the disk is full
+save: cannot write /ps2/mcard0.bin: the file stays as it was; tried again later
+the card opened: 0
+the card has no file
+-- room again
+save: /ps2/mcard0.bin is written again
+the card's file has 8650752 bytes
+/ONE written: 5000
+-- full again
+save: cannot write /ps2/mcard0.bin: the file stays as it was; tried again later
+/TWO written: 5000
+-- room again
+save: /ps2/mcard0.bin is written again
+-- full to the end of the run
+save: cannot write /ps2/mcard0.bin: the file stays as it was; tried again later
+/THREE written: 5000
+save: cannot write /ps2/mcard0.bin at the end of the run: what changed since it was last written is lost
+-- the next run
+the card opened: 0
+/ONE/data: 5000
+/TWO/data: 5000
+/THREE/data: -4
+-- a file of ten bytes
+mcard: /ps2/mcard0.bin cannot be read or has not a card's 8650752 bytes: nothing is run, the file stays as it is
+the card opened: -1
+the card's file has 10 bytes
+-- a folder of its name
+save: /ps2/mcard0.bin is there and cannot be opened: nothing is run, the file stays as it is
+the card opened: -1

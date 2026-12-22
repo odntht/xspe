@@ -1,5 +1,6 @@
 ok before any open, both cards' bytes are FFh, erased
 ok no card: FF, RECV1 #x1D100
+save: cannot write /ps2/mcard0.bin: the file stays as it was; tried again later
 ok 11h probe: 00 00 2B 55, RECV1 #x1100
 ok 28h: 2B, the terminator twice
 ok 27h 5A: 00 2B 5A

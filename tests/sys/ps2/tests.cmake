@@ -27,6 +27,11 @@ xspe_lower_test(ps2_mcfs ${ps2_files} ${ps2_t}/mcfs.lisp)
 # save states and the cards: a card is as its file is, whatever the state had (tests/run/cardstate.c)
 xspe_lower_test(ps2_cardstate ${PROJECT_SOURCE_DIR}/tests/run/cardstate.h ${ps2_files} ${ps2_t}/cardstate.lisp
     ${PROJECT_SOURCE_DIR}/tests/run/cardstate.c)
+# a card's file on a full disk, and one that is no card's; the limit on a file's bytes is POSIX's (setrlimit)
+if(UNIX)
+    xspe_lower_test(ps2_cardfile ${PROJECT_SOURCE_DIR}/tests/run/cardstate.h ${ps2_files} ${ps2_t}/cardfile.lisp
+        ${PROJECT_SOURCE_DIR}/tests/run/cardstate.c)
+endif()
 # SetGsCrt's mode: PAL's vertical blank at 50 Hz, its line of 64 us; NTSC's 59.94 Hz
 xspe_lower_test(ps2_video ${ps2_files} ${ps2_t}/video.lisp)
 # FILEIO's writes: the TTY's descriptors print, a disc file takes none (#121); rom0:ROMVER's bytes

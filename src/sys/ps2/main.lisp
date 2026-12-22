@@ -154,8 +154,8 @@
                  (setq r (sys.ps2::ps2-start-irx))))
       (sys.ps2::mc-reset)
       (when (= *opt-cards* 1)
-        (sys.ps2::mc-open 0)
-        (sys.ps2::mc-open 1)))
+        (when (= r 0) (setq r (sys.ps2::mc-open 0)))
+        (when (= r 0) (setq r (sys.ps2::mc-open 1)))))
     r))
 
 (defun machine-run (until)
@@ -187,6 +187,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (save-files-last (sys.ps2::mc-flush-late))
   (let ((g sys.ps2::*gsm*))
     ;; --frame-hashes: the pictures whose hashes the device makes after their frames, said before the summary
     (sys.ps2::ps2-frame-hash)

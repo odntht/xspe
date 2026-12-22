@@ -83,6 +83,7 @@
       (unless (= a 0) (ram-write64 a (gsm-csr *gsm*)))))
   (pad-update (wrap 32 (* 2 *vblanks*)))
   (mc-step)
+  (mc-flush-late)
   (setq *vblanks* (+ *vblanks* 1)
         *next-vblank-end* (+ *next-vblank* *vblank-len*)
         *next-vblank* (+ *next-vblank* *vblank-cycles*))

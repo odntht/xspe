@@ -122,14 +122,18 @@
           ((< h -1) (setq all 0)))
     all))
 
-(defun save-file-flush (k path len ea n)
-  "the machine's save file K changed, at a vertical blank -> its new dirty flag: 0 written; 1 not, said the first time
-   and tried again 60 calls later. N 0, SAVE-FILE-TAIL's failure, is a write that failed"
-  (declare (type u8 k) (type u32 path len ea) (type u64 n))
-  (cond ((and (> (aref *save-file-wait* k) 0) (= *save-file-last* 0))
-         (setf (aref *save-file-wait* k) (- (aref *save-file-wait* k) 1))
-         1)
-        ((and (/= n 0) (= (file-write-whole path len ea n) 1))
+(defun save-file-waits (k)
+  "1: this vertical blank's try to write the machine's save file K is left out, as the last one failed (60 of them)"
+  (declare (type u8 k))
+  (if (and (> (aref *save-file-wait* k) 0) (= *save-file-last* 0))
+      (progn (setf (aref *save-file-wait* k) (- (aref *save-file-wait* k) 1)) 1)
+      0))
+
+(defun save-file-tried (k path len done)
+  "the machine's save file K was written (DONE 1) or could not be -> its new dirty flag: 0 written; 1 not, said the
+   first time, and SAVE-FILE-WAITS leaves out 60 vertical blanks"
+  (declare (type u8 k done) (type u32 path len))
+  (cond ((= done 1)
          (when (= (aref *save-file-failed* k) 1) (say 0 "save: " (text path len) " is written again"))
          (setf (aref *save-file-failed* k) 0 (aref *save-file-wait* k) 0)
          0)
@@ -140,6 +144,14 @@
                   (say 0 "save: cannot write " (text path len) ": the file stays as it was; tried again later")))
            (setf (aref *save-file-failed* k) 1 (aref *save-file-wait* k) 60)
            1)))
+
+(defun save-file-flush (k path len ea n)
+  "the machine's save file K changed, at a vertical blank -> its new dirty flag, SAVE-FILE-TRIED's. N 0,
+   SAVE-FILE-TAIL's failure, is a write that failed"
+  (declare (type u8 k) (type u32 path len ea) (type u64 n))
+  (if (= (save-file-waits k) 1)
+      1
+      (save-file-tried k path len (if (and (/= n 0) (= (file-write-whole path len ea n) 1)) 1 0))))
 
 (defmacro save-files-last (&body flush)
   "FLUSH, a machine's own, as the run ends: a save not yet written is tried once more, and its loss said"
