@@ -32,6 +32,8 @@ The long-term goal is **zero hand-written glue and zero external SDK/compiler lo
   * [Audio](#audio)
   * [Input](#input)
   * [Files and threads](#files-and-threads)
+  * [The program's folder](#the-programs-folder)
+  * [What the core asks of LV2](#what-the-core-asks-of-lv2)
 * [Verification and bring-up gate](#verification-and-bring-up-gate)
 * [Non-overlapping ownership](#non-overlapping-ownership)
 
@@ -215,6 +217,47 @@ big-endian sample conversion where required).
 `XSPE_FILE_HOST=lv2_fs` reads images and saves from `/dev_hdd0/` and `/dev_usb000/` via direct `sys_fs_*` syscalls.
 Threading uses `sys_ppu_thread_*` and LV2 mutex/cond syscalls (single-threaded deterministic scheduler first in
 Phase 1).
+
+### The program's folder
+
+The XMB starts a program with no options, and a console shows nobody its TTY. So the core
+([lv2.c](../tools/ctil/resolute/lv2/lv2.c)) keeps what a user gives and reads in the program's folder
+(`/dev_hdd0/game/<id>/USRDIR` for an installed one):
+
+| File | What it is |
+|---|---|
+| `xspe.txt` | the options, one a line, an option's value after the first blank (`--scale 2`), or a file's name alone; `#` starts a comment. Options that LV2 itself gives come after them |
+| `xspe.log` | all the run said. A failed call is one line with its name, its number and LV2's answer. The last line of every run that ended by itself is `exit status N`; without it, LV2 ended the program. The first 256 lines are written to the disk one by one. If the folder takes no file, the log is in `/dev_hdd0/tmp` |
+| `xspe.old.log` | the log of the run before |
+| `fs/` | the guest's files (saves), unless `--fs-root` names another folder. A save is written as `<name>.part` and then takes the old one's place |
+
+### What the core asks of LV2
+
+A GBA kit (`XSPE_GPU=sw`, interpreted, no window, audio or input host) asks its host for 62 functions. The core
+answers those that are not the screen's with these syscalls. The last column says what is known of each on a console:
+**C**, Amberlith's source makes it in a run that a console with HEN 4.92 finished; **?**, nothing. All but 58 have run
+in the PS3's kit, in hle and mle.
+
+| For | Syscalls | Console |
+|---|---|---|
+| guest memory: one area of 256 MiB of addresses for a GBA, memory behind the parts the build names | 330 `sys_mmapper_allocate_address`, 332 `sys_mmapper_allocate_shared_memory` | C |
+| | 334 `sys_mmapper_map_shared_memory` (337, which PSL1GHT uses, takes no address) | ? |
+| | 335, 329, 331 (all given back before a second try with 64 KiB pages), 352 `sys_memory_get_user_memory_size` | ? |
+| memory of the resolute's own | 348 `sys_memory_allocate` | ? |
+| an access where guest memory has no part: its last words | 128 `sys_event_queue_create`, 130 `sys_event_queue_receive` | C |
+| | 327 `sys_mmapper_enable_page_fault_notification`, 58 `sys_ppu_thread_get_page_fault_context`. If LV2 refuses 327, the run goes on without the watch. The PS3's kit answers 327 and sends no event yet, so this path has not run | ? |
+| the clock | `mftb`, 147 `sys_time_get_timebase_frequency`, 145 `sys_time_get_current_time`, 141 `sys_timer_usleep` | C |
+| the TTY | 403 `sys_tty_write` | C |
+| files | 801 open, 802 read, 803 write, 804 close, 808 stat, 809 fstat, 811 mkdir, 814 unlink, 818 lseek, 834 chmod | C |
+| | 812 rename, 820 fsync | ? |
+| a folder's names | 805 opendir, 806 readdir, 807 closedir | ? |
+| threads | liblv2's `sys_ppu_thread_create` and `sys_ppu_thread_exit`, which lay out and free a thread's storage, and 44 `sys_ppu_thread_join` | C |
+| locks | 100 to 102 and 104 (mutex), 105 to 108 (condition) | C |
+| the end | liblv2's `sys_process_exit` | C |
+| the end after a trap | 22 `_sys_process_exit` | ? |
+
+Refused by name: save states, a fresh directory for one run (`--deterministic` needs `--fs-root`). There is no
+control mode and no network.
 
 ## Verification and bring-up gate
 
