@@ -342,32 +342,28 @@
 
 ;; T when the bytes at EA are those of the string literal S
 (defmacro guest-bytes= (ea s)
-  (let ((e (gensym "EA")))
-    `(let ((,e ,ea))
-       (and ,@(loop for c across s for k from 0
-                    collect `(= (mem-read 8 (+ ,e ,k)) ,(char-code c)))))))
+  `(lib:bytes= ,ea ,s))
 
 ;; store the string literal S and a NUL at EA
 (defmacro guest-write-literal (ea s)
   (let ((e (gensym "EA")))
     `(let ((,e ,ea))
-       ,@(loop for c across s for k from 0
-               collect `(mem-write 8 (+ ,e ,k) ,(char-code c)))
+       (lib:put-literal ,e ,s)
        (mem-write 8 (+ ,e ,(length s)) 0)
        nil)))
 
 (defun guest-fill (ea n byte)
   (declare (type u32 ea n) (type u8 byte))
-  (dotimes (i n) (mem-write 8 (+ ea i) byte)))
+  (if (= byte 0)
+      (lib:guest-zero ea n)
+      (dotimes (i n) (mem-write 8 (+ ea i) byte)))
+  nil)
 
 (defun guest-copy (dst src n)
   (declare (type u32 dst src n))
-  (dotimes (i n) (mem-write 8 (+ dst i) (mem-read 8 (+ src i)))))
+  (lib:guest-move dst src n))
 
 (defun guest-strnlen (ea max)
   "the length of the NUL-terminated string at EA, at most MAX"
   (declare (type u32 ea max))
-  (let ((n 0))
-    (declare (type u32 n))
-    (loop while (and (< n max) (/= (mem-read 8 (+ ea n)) 0)) do (setq n (+ n 1)))
-    n))
+  (lib:cstr-len ea max))

@@ -218,19 +218,11 @@
                 ssum (+ ssum (if (>= b 128) (- b 256) b)))))
       (or (= usum want) (and (>= ssum 0) (= ssum want))))))
 
-(defun tar-field-len (ea max)
-  "length of NUL-terminated string in MAX bytes at EA"
-  (declare (type u32 ea max))
-  (let ((n 0))
-    (declare (type u32 n))
-    (loop while (and (< n max) (/= (mem-read 8 (+ ea n)) 0)) do (setq n (+ n 1)))
-    n))
-
 (defun tar-read-name (hdr out max)
   "write the USTAR entry path (prefix/name or name) from 512-byte HDR into OUT (cap MAX) -> length"
   (declare (type u32 hdr out max))
-  (let ((nlen (tar-field-len hdr 100))
-        (plen (if (bytes= (+ hdr 257) "ustar") (tar-field-len (+ hdr 345) 155) 0))
+  (let ((nlen (cstr-len hdr 100))
+        (plen (if (bytes= (+ hdr 257) "ustar") (cstr-len (+ hdr 345) 155) 0))
         (pos 0))
     (declare (type u32 nlen plen pos))
     (when (> plen 0)

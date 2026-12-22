@@ -134,9 +134,7 @@
 (defmacro fs-put-literal (ea pos s)
   (let ((e (gensym "EA")) (p (gensym "POS")))
     `(let ((,e ,ea) (,p ,pos))
-       ,@(loop for c across s for k from 0
-               collect `(mem-write 8 (+ ,e ,p ,k) ,(char-code c)))
-       (+ ,p ,(length s)))))
+       (+ ,p (lib:put-literal (+ ,e ,p) ,s)))))
 
 (defun fs-put-string (ea pos src max)
   "append the NUL-terminated guest string at SRC (at most MAX bytes) at EA + POS
