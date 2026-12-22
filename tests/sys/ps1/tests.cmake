@@ -32,6 +32,8 @@ if(XSPE_MACHINE STREQUAL "ps1")
     xspe_eval_test(ps1_fetch ${ps1_lisp} ${ps1_t}/fetch.lisp)
     # the HLE BIOS's functions on hand-made calls: the memory card sector functions with and without a card
     xspe_eval_test(ps1_bios ${ps1_lisp} ${XSPE_BIOS} ${ps1_t}/bios.lisp)
+    # the memory cards' files: none, a card, one of another size, and when a change is written
+    xspe_eval_test(ps1_cards ${ps1_lisp} ${ps1_t}/cards.lisp)
     # the BIOS's Kanji font: the glyphs the boot puts in the ROM, B(51h) Krom2RawAdd's addresses for them (fails
     # without the font's files, cmake/ps1.cmake)
     xspe_eval_test(ps1_kanji ${ps1_lisp} ${XSPE_BIOS} ${ps1_t}/kanji.lisp)

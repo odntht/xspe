@@ -86,6 +86,11 @@
                     " is there and cannot be read: nothing is run, the file stays as it is")
                -2))))
 
+(defun save-file-size (h)
+  "how many bytes the save file open as H has: SAVE-FILE-READ stops at the bytes asked for, and says nothing of more"
+  (declare (type u32 h))
+  (host-fs-size h))
+
 (defun save-file-close (h)
   "close a save file handle opened by SAVE-FILE-OPEN"
   (declare (type u32 h))

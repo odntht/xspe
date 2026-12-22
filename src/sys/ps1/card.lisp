@@ -80,15 +80,22 @@
   0)
 
 (defun card-open (port)
-  "insert card PORT from its file (made blank when there is none) -> 0; -2 when it is there and cannot be opened or read (said)"
+  "insert card PORT from its file (made blank when there is none) -> 0; -2 (said) when it is there and cannot be
+   opened or read, or has not a card's size: it is written back whole, and would lose what it has"
   (declare (type u8 port))
   (setq *cards-on* 1)
   (when (= *card-buf* 0) (setq *card-buf* (stage-alloc 64)))
   (put-literal *card-buf* "/ps1")
   (save-file-mkdir *card-buf* 4)
-  (let* ((len (card-path port)) (h (save-file-open *card-buf* len)) (got h))
-    (declare (type u32 len) (type s32 h) (type s64 got))
+  (let* ((len (card-path port)) (h (save-file-open *card-buf* len)) (got h) (size card-bytes))
+    (declare (type u32 len) (type s32 h) (type s64 got size))
     (when (= h -2) (return-from card-open -2))
+    (when (>= h 0) (setq size (save-file-size h)))
+    (unless (= size card-bytes)
+      (say 0 "card: " (text *card-buf* len) " has " (dec size) " bytes, a memory card " (udec card-bytes)
+           ": nothing is run, the file stays as it is")
+      (save-file-close h)
+      (return-from card-open -2))
     (let* ((top *stage-top*) (data (stage-alloc card-bytes)))
       (declare (type u32 top data))
       (cond ((>= h 0)
@@ -97,14 +104,8 @@
              (when (= got -2)
                (setq *stage-top* top)
                (return-from card-open -2))
-             (if (= got card-bytes)
-                 (dotimes (i card-bytes)
-                   (setf (aref *card-data* (+ (* port card-bytes) i)) (mem-read 8 (+ data i))))
-                 (progn
-                   (card-format port)
-                   (dotimes (i card-bytes)
-                     (mem-write 8 (+ data i) (aref *card-data* (+ (* port card-bytes) i))))
-                   (file-write-whole *card-buf* len data card-bytes))))
+             (dotimes (i card-bytes)
+               (setf (aref *card-data* (+ (* port card-bytes) i)) (mem-read 8 (+ data i)))))
             (t
              (card-format port)
              (dotimes (i card-bytes)
