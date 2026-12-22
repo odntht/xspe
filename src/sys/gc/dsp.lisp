@@ -36,7 +36,7 @@
 
 (in-package :sys.gc)
 
-(defconstant +aram-base+ #x20000000)    ; ARAM in guest memory, apart from the CPU's map
+(defconstant +aram-base+ #x02000000)    ; ARAM in guest memory, behind MEM1, apart from the CPU's map
 (defconstant +aram-size+ #x01000000)
 
 (declaim (type (simple-array u32 (16)) *dsp-mail-fifo*)

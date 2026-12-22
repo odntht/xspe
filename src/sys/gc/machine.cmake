@@ -22,6 +22,12 @@ set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
 set(XSPE_MACHINE_CPU ${XSPE_PPC_MODEL})
 set(XSPE_PPC_BUS ON)
+# for a host that gives guest memory a window of addresses and puts RAM behind the parts the machine uses alone
+# (cmake/lv2plat.cmake): the window, with room for the Wii's MEM2 at 10000000h and, in its top sixteenth, staging
+# (src/lib/util.lisp); and the parts, 0xOFFSET+MIB each: MEM1, ARAM (dsp.lisp), the locked cache (bus.lisp),
+# staging's start (a disc's groups and its indexes, rvz.lisp)
+set(XSPE_MACHINE_MEM_WINDOW 536870912)
+set(XSPE_MACHINE_MEM_PARTS 0x00000000+24 0x02000000+16 0x03000000+1 0x1E000000+8)
 # the GPU host it is described for: Vulkan, through the presenter (the VI's picture)
 set(XSPE_MACHINE_GPUS vk)
 # the binary only: GX drawn through the presenter (gpupresent.lisp over src/present/vkgfx.lisp on Vulkan hosts,
