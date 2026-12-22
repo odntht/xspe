@@ -976,6 +976,35 @@
            (<= (getf (cdr share) :values) +rec-pool-insn+) (<= (getf (cdr share) :loads) +rec-pool-insn-loads+)
            share)))
 
+  (defun writes-op-count (writes &optional once)
+    "the host operations of WRITES' plans on the longest path through their static choices: as trees, or with
+     ONCE each repeated subplan counted where it is first computed alone. A choice met again on another path
+     counts there what it did on the first: walked anew for each path to it, nested choices double the work"
+    (let ((ids (isel::plan-id-table (mapcar #'cdr writes))) (memo (make-hash-table :test 'eql))
+          (seen (make-hash-table :test 'eql)) (trail nil))
+      (labels ((undo (mark) (loop until (eq trail mark) do (remhash (pop trail) seen)))
+               (size (p)
+                 (cond ((or (null p) (member (car p) '(:leaf :call))) 0)
+                       (once (let ((id (gethash p ids)))
+                               (cond ((gethash id seen) 0)
+                                     ((eq (car p) :static)
+                                      (let ((n (or (gethash id memo)
+                                                   (let* ((mark trail) (a (size (third p))) (b (progn (undo mark) (size (fourth p)))))
+                                                     (undo mark)
+                                                     (setf (gethash id memo) (max a b))))))
+                                        (setf (gethash id seen) t)
+                                        (push id trail)
+                                        n))
+                                     (t (setf (gethash id seen) t)
+                                        (push id trail)
+                                        (1+ (loop for c in (cddddr p) sum (size c)))))))
+                       ((gethash (gethash p ids) memo))
+                       (t (setf (gethash (gethash p ids) memo)
+                                (if (eq (car p) :static)
+                                    (max (size (third p)) (size (fourth p)))
+                                    (1+ (loop for c in (cddddr p) sum (size c)))))))))
+        (loop for w in writes sum (size (cdr w))))))
+
   ;; ---- the spill (vec.lisp's spill area) ----------------------------------------------------------
 
   (defun rec-spill-slot (state)
@@ -1805,6 +1834,30 @@
         (dolist (level '(0 1 2) nil)
           (let ((sp (variant-spill-need-1 level pwrites kinds uses roots reads consts loads shared opbase ktemps)))
             (when (spill-fits-p sp) (return sp)))))))
+
+  (defun spill-op-count (once spill)
+    "about how many host operations SPILL (VARIANT-SPILL's of writes that are ONCE operations with each value
+     computed once) writes: those, a store for each value kept in the spill area and a load for each time it is
+     read again; at level 2 a store and a load for an operand of each form"
+    (+ once
+       (case (getf (cdr spill) :spill)
+         (1 (loop for k in (getf (cdr spill) :spill-keys)
+                  sum (or (cdr (assoc k (getf (cdr spill) :uses) :test #'equal)) 2)))
+         (2 (* 2 once))
+         (t 0))))
+
+  (defun trees-or-spill (writes &optional (tree-count (writes-op-count writes)) (once (writes-op-count writes t)))
+    "-> how WRITES' plans are emitted, in the operand order bound, where their repeated subplans computed once do
+     not fit the registers, and its host operations: nil, as trees (WRITES-OP-COUNT), or VARIANT-SPILL's
+     (SPILL-OP-COUNT), the fewer of those that fit; :none when neither does. A tree computes a repeated subplan
+     again at each reader, and where the readers repeat too it multiplies: the PPU's fcmpu is 38 operations
+     shared, 897 as trees. The two counts are TREE-COUNT and ONCE, the same in every order"
+    (let* ((trees (and (writes-trees-fit-p writes) tree-count))
+           (spill (and (or (null trees) (> trees once)) (variant-spill writes)))
+           (spilled (and spill (spill-op-count once spill))))
+      (cond ((and trees (or (null spilled) (<= trees spilled))) (values nil trees))
+            (spill (values spill spilled))
+            (t :none))))
 
   (defun needs-bounds ()
     "what the map, the pool and the state give a variant, in the order of a need list (VARIANT-NEEDS)"
@@ -2654,26 +2707,31 @@
     (let ((orders (write-orders writes))
           (omemos (mapcar (lambda (o) (cons o (cons (make-plan-temps-memo) (make-hash-table :test 'eq))))
                           *operand-orders*)))
-      (dolist (spill '(nil t) (values nil writes nil :none))
-        (dolist (ws orders)
-          (dolist (om omemos)
-            (with-operand-order ((car om))
-              (let ((*plan-temps-memo* (cadr om))
-                    (*operand-order-memo* (cddr om)))
-                (if spill
-                    (let ((sp (variant-spill ws)))
-                      (when sp (return-from writes-order-1 (values (car om) ws t sp))))
-                    (let ((sh (variant-share ws)))
-                      (cond (sh (return-from writes-order-1 (values (car om) ws t sh)))
-                            ((writes-trees-fit-p ws) (return-from writes-order-1 (values (car om) ws t nil)))))))))))))
+      (let ((best nil) (counts nil))
+        (dolist (share '(t nil))
+          (unless share (setq counts (list (writes-op-count writes) (writes-op-count writes t))))
+          (dolist (ws orders)
+            (dolist (om omemos)
+              (with-operand-order ((car om))
+                (let ((*plan-temps-memo* (cadr om))
+                      (*operand-order-memo* (cddr om)))
+                  (if share
+                      (let ((sh (variant-share ws)))
+                        (when sh (return-from writes-order-1 (values (car om) ws t sh))))
+                      (multiple-value-bind (plan n)
+                          ;; no order writes fewer than each value once
+                          (and (or (null best) (> (first best) (second counts))) (apply #'trees-or-spill ws counts))
+                        (when (and n (or (null best) (< n (first best))))
+                          (setq best (list n (car om) ws plan))))))))))
+        (if best
+            (values (second best) (third best) t (fourth best))
+            (values nil writes nil :none)))))
 
   (defun writes-order (writes)
-    "-> the first operand order of *OPERAND-ORDERS* and write order of
-     WRITE-ORDERS in which WRITES' plans fit the registers and the pool
-     shared or as trees, else the first in which they fit with the spill
-     area (WRITES-PLAN), the writes in that order, and t; nil, WRITES and
-     nil when none does. An order that needs no spill is taken over an
-     earlier one that does: what fits so is emitted as before the spill"
+    "-> an operand order of *OPERAND-ORDERS*, WRITES in an order of WRITE-ORDERS, t, and how their plans are
+     emitted so (WRITES-PLAN); nil, WRITES, nil and :none when they fit in no order. The first orders in which
+     their repeated subplans fit the registers, else those of the fewest host operations, as trees or with the
+     spill area (TREES-OR-SPILL)"
     (when *writes-order-memo*
       (multiple-value-bind (hit found) (gethash writes *writes-order-memo*)
         (when found (return-from writes-order (values (first hit) (second hit) (third hit) (fourth hit))))))
@@ -2859,12 +2917,9 @@
 
   (defun writes-plan (writes)
     "how the emitter writes WRITES' plans in the operand order bound: VARIANT-SHARE's when their repeated
-     subplans computed once fit, else nil (as trees) when the trees fit, else VARIANT-SPILL's (vec.lisp's
-     spill area) when it fits; :none when nothing does"
-    (cond ((variant-share writes))
-          ((writes-trees-fit-p writes) nil)
-          ((variant-spill writes))
-          (t :none)))
+     subplans computed once fit the registers, else TREES-OR-SPILL's: nil (as trees), the spill (vec.lisp's
+     spill area) or :none when nothing fits"
+    (or (variant-share writes) (values (trees-or-spill writes))))
 
   (defun writes-fit-p (writes)
     "do WRITES' plans, in the operand order bound, fit the scratch registers
