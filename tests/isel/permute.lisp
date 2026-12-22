@@ -66,6 +66,7 @@
         (cons "low bytes zero-extended" (loop for k below 16 collect (and (evenp k) (cons 0 (floor k 2)))))
         (cons "low bytes of two interleaved" (loop for k below 16 collect (cons (mod k 2) (floor k 2))))
         (cons "even bytes of two" (loop for k below 16 collect (cons (floor k 8) (* 2 (mod k 8)))))
+        (cons "a dword put into another" (loop for k below 16 collect (if (<= 4 k 7) (cons 1 (+ k 4)) (cons 0 k))))
         (cons "a byte swap" (loop for k below 16 collect (cons 0 (- 15 k))))))
 
 (perm-test-moves "x86-64" (x86-tiles)

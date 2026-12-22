@@ -99,13 +99,13 @@
             (when (and e (not (eq e :unknown)) (tree-unfolds-past-p e *x86-tile-max-conses*))
               (setq e nil))
             ;; a narrower operand reads the low bits of its register; a
-            ;; 32-bit result is zero-extended into the 64-bit register
+            ;; 32-bit result is zero-extended into the 64-bit register. RM-REG-P: is the r/m operand a register?
             (when (and e (not (eq e :unknown)))
-              (setq e (sublis (loop for o in regs
+              (setq e (sublis (loop with r = `((isa.x86::rm-reg-p . ,(if mem 0 1))) for o in regs
                                     when (and (member (third o) '(isa.x86::gpr isa.x86::kreg))
                                               (member (fourth o) '(8 16 32))
                                               (not (eq o dest)))
-                                      collect (cons (first o) `(wrap ,(fourth o) ,(first o))))
+                                      do (push (cons (first o) `(wrap ,(fourth o) ,(first o))) r) finally (return r))
                               e))
               (when (and (not store) (member dkind '(:i64 :k64)) (< (fourth dest) 64))
                 (setq e (sublis (list (cons (first dest) `(wrap ,(fourth dest) ,(first dest)))) e))

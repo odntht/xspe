@@ -20,6 +20,7 @@ x86-64: 41 move forms
   low bytes zero-extended: pmovzxbw.xmm.xmm/m64(0)#0 punpcklbw.xmm.xmm/m128(0 :zero)#0
   low bytes of two interleaved: punpcklbw.xmm.xmm/m128(0 1)#0
   even bytes of two: none
+  a dword put into another: insertps.xmm.xmm/m32.imm8(0 1)#144
   a byte swap: none
 A64: 20 move forms
   dword 0 splatted: none
@@ -29,5 +30,6 @@ A64: 20 move forms
   low bytes zero-extended: zip1-advsimd/q1-s0(0 :zero)#0
   low bytes of two interleaved: zip1-advsimd/q1-s0(0 1)#0
   even bytes of two: uzp1-advsimd/q1-s0(0 1)#0
+  a dword put into another: none
   a byte swap: none
 [exit 0]
