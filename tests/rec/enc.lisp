@@ -59,6 +59,9 @@
                   ((and (consp op) (eq (car op) :ofout))
                    (list (second op) (third op) 'isa.x86::seto.r/m8 'isa.x86::movzx.r32.r/m8))
                   ;; a result in an implicit register: its form (RAX and RDX moved around it)
+                  ;; in two (RDTSC's EDX:EAX): its form, then SHL and OR, which join them
+                  ((and (consp op) (eq (car op) :out) (consp (third op)))
+                   (list (second op) 'isa.x86::sal.r/m64.imm8 'isa.x86::or.r/m64.r64))
                   ((and (consp op) (eq (car op) :out)) (list (second op)))
                   ;; a host division (isel's :traps tiles: DIV, IDIV): its form, its dividend's high half set
                   ;; up and the fixed registers kept around it (*DIV-FORMS*)
@@ -130,7 +133,8 @@
                                            always (imm0-identity-i64-width (car x))))))
                     (setq want (cdr (member g want))))
                    ((and static (member g want)) (setq want (cdr (member g want))))
-                   ((and seeded (null want) (member g *seed-forms*)))
+                   ;; the interpreter's way; with a static choice what is left is the branch not taken
+                   ((and seeded (or (null want) static) (member g *seed-forms*)))
                    ((and trap (member g *trap-forms*)))
                    ;; the interpreter's way of a trap follows its test, the plan's other writes after it
                    ((and trap (member g *seed-forms*)))
@@ -144,8 +148,9 @@
 
 (defun sample (name &rest overrides)
   (apply #'isa-encode 'ppu name
-         ;; bo 20: branch always (bc, bclr: plans need BO's bit 2, no CTR decrement)
-         (append overrides '(:rt 3 :ra 4 :rb 5 :rs 6 :si #xFFFB :ui #x1234 :spr #x100 :bo 20 :bi 6 :bf 2))))
+         ;; bo 20: branch always (bc, bclr: plans need BO's bit 2, no CTR decrement); tbr 392: TB, 268 with its
+         ;; halves swapped (mftb reads no other but TBU)
+         (append overrides '(:rt 3 :ra 4 :rb 5 :rs 6 :si #xFFFB :ui #x1234 :spr #x100 :tbr 392 :bo 20 :bi 6 :bf 2))))
 
 (defun hot (&rest pairs)
   "guest GPR, host register, ...: the block's aliases"
