@@ -1,4 +1,4 @@
-;;;; psf.lisp - PARAM.SFO (PSF): the little-endian key/value table of Sony game metadata.
+;;;; psf.lisp - PARAM.SFO (PSF): the little-endian key/value table of a game's metadata.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A PSF is little-endian: a 20-byte header ("\0PSF", version, key table

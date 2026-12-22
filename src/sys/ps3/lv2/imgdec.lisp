@@ -123,11 +123,14 @@
                   (type (simple-array (unsigned-byte 32) (16)) ,src-arr ,size-arr ,copy-arr ,cmd-arr))
          (defparameter ,base 0)    ; the handle table, then 32 bytes for sys_fs's results
          (defparameter ,dec (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
+         ;; a stream: its decoder's slot + 1 (0: free); 1 once SetParameter took its parameters
          (defparameter ,owner (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
          (defparameter ,stage (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+         ;; the picture's bytes: the game's buffer, or a file's copy in HLE memory (COPY, else 0)
          (defparameter ,src-arr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
          (defparameter ,size-arr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
          (defparameter ,copy-arr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+         ;; SetParameter's: bottom to top, the alpha, commandPtr
          (defparameter ,mode-arr (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
          (defparameter ,alpha-arr (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
          (defparameter ,cmd-arr (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))

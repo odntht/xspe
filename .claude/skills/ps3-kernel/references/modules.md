@@ -129,8 +129,8 @@ The loader reads it into `*proc-sdk-version*`, `*proc-prio*`, `*proc-stack-size*
 - The keys: `TITLE`, `TITLE_ID`, `CATEGORY`, `APP_VER`, `VERSION`, `PS3_SYSTEM_VER`, `ATTRIBUTE`, `BOOTABLE`,
   `PARENTAL_LEVEL`, `RESOLUTION`, `SOUND_FORMAT`.
 - The categories: `DG` disc game, `HG` HDD game, `GD` game data, `SD` save data.
-- `src/sys/ps3/loader/psf.lisp` reads PARAM.SFO. `src/sys/ps3/lv2/game.lisp` has a reader and a writer
-  (`sfo-find`, `sfo-build`).
+- `src/lib/psf.lisp` reads PARAM.SFO (`psf-entry`; `psf-entry-bounded` for a file that is not trusted) and writes it
+  (`psf-build`; `sfo-build` in `src/sys/ps3/lv2/game.lisp` is the same macro).
 - The mount points that games use:
   - `/dev_bdvd` (the disc, `/dev_bdvd/PS3_GAME/USRDIR/...`)
   - `/dev_hdd0/game/<TITLE_ID>/USRDIR` (installed data and patches)

@@ -353,7 +353,8 @@
                                     (if wide 16 4) (if wide 9 3)))))
   nil)
 
-;; the game's TITLE_ID from its PARAM.SFO (the disc's, or the HDD's once the game asked for it)
+;; the game's TITLE_ID from its PARAM.SFO (the disc's, or the HDD's once the game asked for it): TITLE-SFO-ID takes no
+;; scratch memory, as the run loop's thread reads it beside the guest's
 (defun machine-title-id ()
   (title-sfo-id sys.ps3.lv2::*game-sfo* sys.ps3.lv2::*game-sfo-size* 0))
 

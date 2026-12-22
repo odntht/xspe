@@ -20,6 +20,15 @@ ok every code declared data
 ok sha1 abc
 ok hmac-sha1 rfc2202 1
 ok hmac-sha1 rfc2202 2
+ok hmac-sha1 rfc2202 4
+ok hmac-sha1 in pieces of 1
+ok hmac-sha1 in pieces of 55
+ok hmac-sha1 in pieces of 56
+ok hmac-sha1 in pieces of 63
+ok hmac-sha1 in pieces of 64
+ok hmac-sha1 in pieces of 65
+ok hmac-sha1 in pieces of 128
+ok hmac-sha1 in pieces of 199
 ok aes-cmac rfc4493 0 bytes
 ok aes-cmac rfc4493 16 bytes
 ok aes-cmac rfc4493 40 bytes
