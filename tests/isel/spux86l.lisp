@@ -102,27 +102,39 @@
   (format t "alternatives of a clamped arithmetic shift that clamp again: ~D~%"
           (count-if (lambda (e) (search "(IF (> (IF" (format nil "~S" e)))
                     (x86-lane-alternatives '(wrap 16 (ash (sext 16 x) (- (if (> n 15) 16 n)))) :lane16))))
-;; 5. mutants: a covering proved with one tile's SDM body changed must be refuted
-(defun mutant-proof (name op from to)
+;; 5. mutants: a covering proved with the body of one tile its plan uses changed must be refuted. The tile is
+;; found in the plan, so the check follows the plans when they take other forms
+(defun plan-names-p (op form)
+  "whether the plan FORM applies the host form OP"
+  (cond ((consp form) (or (plan-names-p op (car form)) (plan-names-p op (cdr form))))
+        (t (eq op form))))
+(defun mutant-proof (name from to)
+  "NAME's plan proved again with FROM as TO in the body of the first tile it uses that has FROM"
   (let* ((n (intern (symbol-name name) :isa.spu))
          (v (second (assoc n *lane-tilings*)))
+         (used (find-if (lambda (tl)
+                          (and (getf tl :op) (symbolp (getf tl :op)) (plan-names-p (getf tl :op) (third v))
+                               (not (equal (subst to from (getf tl :body)) (getf tl :body)))))
+                        (x86-tiles)))
          (*x86-tiles* (mapcar (lambda (tl)
-                                (if (and (symbolp (getf tl :op)) (string= (symbol-name (getf tl :op)) op))
+                                (if (and used (eq (getf tl :op) (getf used :op)))
                                     (list* :op (getf tl :op) :body (subst to from (getf tl :body))
                                            (loop for (k val) on tl by #'cddr
                                                  unless (member k '(:op :body)) append (list k val)))
                                     tl))
                               (x86-tiles))))
-    (format t "~(~A~) with ~(~A~)'s ~(~S~) as ~(~S~): ~(~A~)~%" name op from to
-            (if v (car (prove-guest-variant 'isa.spu::spu (isel-host :x86) n v)) :not-covered))))
-(mutant-proof 'ai "PADDD.XMM.XMM/M128" '+ '-)
-(mutant-proof 'clgt "PCMPGTD.XMM.XMM/M128" '> '>=)
-(mutant-proof 'rotmai "PSRAD.XMM.IMM8" 'sext 'wrap)
-;; each on a tile its plan uses: andc's PANDN, selb's VPTERNLOGD (logand -> logior: its minterms are
-;; disjoint, so a logior -> logxor mutant would still be the same function)
-(mutant-proof 'andc "PANDN.XMM.XMM/M128" 'logand 'logior)
-(mutant-proof 'selb "VPTERNLOGD.XMM.XMM.XMM/M128.IMM8" 'logand 'logior)
-(mutant-proof 'mpyhhu "PSRLD.XMM.IMM8" '- '+)
+    (format t "~(~A~) with ~(~A~)'s ~(~S~) as ~(~S~): ~(~A~)~%" name (if used (getf used :op) "no tile of its plan") from to
+            (cond ((null v) :not-covered)
+                  ((null used) :nothing-changed)
+                  (t (car (prove-guest-variant 'isa.spu::spu (isel-host :x86) n v)))))))
+(mutant-proof 'ai '+ '-)
+(mutant-proof 'clgt '> '>=)
+(mutant-proof 'rotmai 'sext 'wrap)
+;; (logand -> logior: selb's VPTERNLOGD has disjoint minterms, so a logior -> logxor mutant would still be the
+;; same function)
+(mutant-proof 'andc 'logand 'logior)
+(mutant-proof 'selb 'logand 'logior)
+(mutant-proof 'mpyhhu '- '+)
 
 ;; 6. a 128-bit byte gather by a constant control (permute.lisp's PERM-COVER): the local store's
 ;;    big-endian quadwords through PSHUFB, its control found from the SDM body; a byte rotate
