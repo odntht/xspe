@@ -8880,7 +8880,11 @@ code is never translated or copied. Cite the file and the commit.
   `ppu/include/ppu-lv2.h`, the registers a syscall does not keep, `ppu/include/sys/process.h`,
   the process parameters' version words and priority, and `ppu/crt/lv2.ld`, the names of the
   sections of a module's imports (tools/ctil/resolute/lv2); `tools/fself`, `tools/sfo_pkg`
-  and `tools/ps3py`, the fields of a debug SELF and of a debug package (tools/lv2/lv2pack.py). MIT.
+  and `tools/ps3py`, the fields of a debug SELF and of a debug package (tools/lv2/lv2pack.py);
+  `ppu/include/rsx/gcm_sys.h`, `ppu/librsx/buffer_impl.h`, `ppu/include/sysutil/video.h` and
+  `sysutil.h`, the structures of the command buffer and the video output, how a command
+  buffer is handed to the RSX, the XMB's event numbers (tools/ctil/resolute/window/winlv2.c,
+  lv2gcm.c). MIT.
 - **[PS3GCMSYS]** The PS3 system software's `libgcm_sys.sprx` (`dev_flash/sys/external`,
   system software 4.93, SHA-256 `4c05433837296eea947414d26634c5a4ad25d3c27420fc88d77370dd7684c5c7`),
   decrypted with RPCS3's `--decrypt` ([RPCS3]) and its machine code read for facts
@@ -8897,7 +8901,17 @@ code is never translated or copied. Cite the file and the commit.
   it and flips that buffer (`sys_rsx_context_attribute` package `0x102`, head 1, bit 31
   and the buffer), and an index not queued is `CELL_GCM_ERROR_FAILURE`;
   `cellGcmGetDisplayBufferByFlipIndex` is the same lookup, nothing taken, -1 when the
-  index is not queued.
+  index is not queued. What it asks of LV2, for a kit that has the RSX without it
+  (tools/ctil/resolute/window/lv2rsx.c): at the start `sys_rsx_device_map` (device 8), then
+  `sys_rsx_memory_allocate` (size, `0x80000`, `0x300000`, 15, 8; the size by the program's SDK
+  version, `0xEA00000` for 1.9 and `0xF900000` from 2.2 on), then `sys_rsx_context_allocate`
+  (mode `0x200` up to SDK 2.4), whose driver must say version `0x211`; both heads' flip
+  status set to done (package `0x10A`: and-mask, or-mask). The flip mode of the vertical
+  blank is `sys_rsx_attribute` 2 (head 1, 0), then package `0x101` (head 1, 2); a display
+  buffer is package `0x104` (id, width above height, pitch above offset). A flip is over when
+  bit 31 of its head's flags is set (driver information `0x10C0 + 0x40 x head`), and
+  `cellGcmSetFlipImmediate2` is label `head` set to -1, then package `0x102` (head, bit 31,
+  the driver's channel from bit 8, the buffer).
 - **[PS3NETCTL]** The PS3 system software's `libnetctl.sprx` (`dev_flash/sys/external`,
   system software 4.93, SHA-256 `d5102f0b2700602fddb9ea3c519c2a8de30a8d66e92ae3a2a71e8e202f4ace18`)
   and `vsh.self` (`dev_flash/vsh/module`, the same, SHA-256

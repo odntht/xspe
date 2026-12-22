@@ -3,7 +3,7 @@
 # included by cmake/kit.cmake in place of the unix binary. As cmake/dosplat.cmake does for MS-DOS, the build stays the
 # building system's own: ctil and the generators are its programs, and only the kit is compiled for the PPU, with no
 # SDK: clang and ld.lld (tools/lv2/lv2prog.cmake). The machine is lowered with the lv2 resolute
-# (tools/ctil/resolute/lv2) and the screen resolute, whose window is XSPE_WINDOW_HOST's.
+# (tools/ctil/resolute/lv2) and the screen resolute (lv2/scrlv2.c), whose window is XSPE_WINDOW_HOST's.
 # Guest memory is a window of XSPE_HOST_MEM_WINDOW bytes of addresses, of which the console has RAM for a part: the
 # machine says which parts of its memory it uses (XSPE_MACHINE_MEM_PARTS in its machine.cmake, 0xOFFSET+MIB each), and
 # the resolute puts RAM behind those alone (gen/lv2parts.h: CTIL_LV2_PARTS, {offset, MiB}, ...).
@@ -62,8 +62,7 @@ function(lv2_kit_target kit_c)
         DEPENDS ctil ${nums_in} ${nums_kernel} ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
         COMMENT "tools/lv2: LV2's syscall numbers and NIDs"
         VERBATIM)
-    # (not screen/screen.c, whose pictures and files are a hosted C library's: host_scr_* on LV2 is the next piece)
-    set(srcs ${rt}/lv2/start.c ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c)
+    set(srcs ${rt}/lv2/start.c ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${rt}/lv2/scrlv2.c)
     set_source_files_properties(${rt}/lv2/lv2rt.c PROPERTIES COMPILE_OPTIONS -fno-builtin)
     set(defs)
     # the audio, input and window hosts' files (cmake/switch.cmake refuses one that is not written)
@@ -78,7 +77,8 @@ function(lv2_kit_target kit_c)
     # table names is loaded with the program
     set(callers ${srcs})
     if(XSPE_WINDOW_HOST_IS MATCHES "^lv2_")
-        list(APPEND callers ${rt}/window/winlv2.c)
+        xspe_window_lv2(window_srcs ${rt})
+        list(APPEND callers ${window_srcs})
     endif()
     set(imp ${XSPE_GEN_DIR}/lv2imp.S)
     xspe_lv2_imports(imp_in ${PROJECT_SOURCE_DIR})
