@@ -176,13 +176,20 @@
 (defparameter *rec-aot-extra-gpr* (make-array 8 :element-type '(unsigned-byte 16) :initial-element 65535)
   "extra AOT alias slot -> guest GPR number, 65535 none")
 (declaim (notinline rec-aot-fp-load-frame rec-aot-fp-load-frame-live rec-aot-fp-flush-frame rec-aot-fp-flush-local
-                    rec-aot-fp-flush-live rec-aot-fp-flush-all rec-aot-fp-reset-local rec-aot-pre-insn rec-aot-post-insn
-                    rec-aot-load-hot-entry rec-aot-callr-flush-csave rec-aot-callr-reload-post rec-aot-split-p))
+                    rec-aot-fp-flush-live rec-aot-fp-store-live rec-aot-fp-flush-all rec-aot-fp-reset-local rec-aot-pre-insn rec-aot-post-insn
+                    rec-aot-load-hot-entry rec-aot-callr-flush-csave rec-aot-callr-reload-post rec-aot-split-p
+                    rec-aot-switch-p rec-aot-emit-switch rec-aot-switch-entry))
+;; a jump by a table (tools/cbcaot/switch.lisp), on a host that writes one
+(defun rec-aot-switch-p () nil)
+(defun rec-aot-emit-switch (x wide low n out)
+  (declare (type u8 x wide) (type u64 low out) (type u32 n) (ignore x wide low n out)) nil)
+(defun rec-aot-switch-entry (v) (declare (type u32 v) (ignore v)) nil)
 (defun rec-aot-fp-load-frame () nil)
 (defun rec-aot-fp-load-frame-live (pc) (declare (type u64 pc) (ignore pc)) (rec-aot-fp-load-frame))
 (defun rec-aot-fp-flush-frame (mask) (declare (type u32 mask) (ignore mask)) nil)
 (defun rec-aot-fp-flush-local () nil)
 (defun rec-aot-fp-flush-live (pc1 pc2) (declare (type u64 pc1 pc2) (ignore pc1 pc2)) (rec-aot-fp-flush-local))
+(defun rec-aot-fp-store-live (pc) (declare (type u64 pc) (ignore pc)) nil)
 (defun rec-aot-fp-flush-all () nil)
 (defun rec-aot-fp-reset-local () nil)
 (defun rec-aot-pre-insn (insn) (declare (type u64 insn) (ignore insn)) nil)

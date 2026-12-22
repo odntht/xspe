@@ -1165,6 +1165,38 @@
   (rec-aot-note pc kind)
   nil)
 
+(defun rec-aot-switch-p () t)
+
+(defun rec-aot-switch-entry (v)
+  "a table's entry, V for now (tools/cbcaot/switch.lisp)"
+  (declare (type u32 v))
+  (rec-a64 v)
+  nil)
+
+(defun rec-aot-emit-switch (x wide low n out)
+  "a jump by the table that is written right after it: N entries of 32 bits, each a place from the table's start, the first
+   for LOW, by host register X (all 64 bits of it where WIDE is 1, else 32); any other value goes to the block at OUT, 0
+   where there is none"
+  (declare (type u8 x wide) (type u64 low out) (type u32 n))
+  (cond ((= low 0) (rec-mov +a64-ip0+ x))
+        ((= wide 1)
+         (rec-mov-imm +a64-ip1+ low)
+         (rec-a64 (a64w sub-addsub-shift-64 :rd +a64-ip0+ :rn x :rm +a64-ip1+ :shift 0 :imm6 0)))
+        (t
+         (rec-mov-imm +a64-ip1+ low)
+         (rec-a64 (a64w sub-addsub-shift-32 :rd +a64-ip0+ :rn x :rm +a64-ip1+ :shift 0 :imm6 0))))
+  (when (/= out 0)
+    (if (= wide 1)
+        (rec-a64 (a64w subs-addsub-imm-64 :rd +a64-zr+ :rn +a64-ip0+ :sh 0 :imm12 (- n 1)))
+        (rec-a64 (a64w subs-addsub-imm-32 :rd +a64-zr+ :rn +a64-ip0+ :sh 0 :imm12 (- n 1))))
+    (rec-a64 (a64w b-cond :cond 8 :imm19 0))                ; HI
+    (rec-aot-note out 5))
+  (rec-a64 (a64w adr :rd +a64-ip1+ :immhi 4 :immlo 0))      ; the table, past this and the next three
+  (rec-a64 (a64w ldrsw-reg :rt +a64-ip0+ :rn +a64-ip1+ :rm +a64-ip0+ :option 2 :s 1))   ; UXTW 2
+  (rec-a64 (a64w add-addsub-shift-64 :rd +a64-ip0+ :rn +a64-ip1+ :rm +a64-ip0+ :shift 0 :imm6 0))
+  (rec-a64 (a64w br :rn +a64-ip0+))
+  nil)
+
 (defun rec-aot-cmp-npc-jne (pc)
   "compare stored next pc (X17) with PC and emit a skip branch if not equal -> patch pos"
   (declare (type u64 pc))

@@ -2094,6 +2094,42 @@
     (rec-x86 (rec-glue :return) 0 0 0 0))
   nil)
 
+(defun rec-aot-switch-p () (rec-host-case :x86-64 (t) :i386 (nil)))
+
+(defun rec-aot-switch-entry (v)
+  "a table's entry, V for now (tools/cbcaot/switch.lisp)"
+  (declare (type u32 v))
+  (dotimes (j 4) (setf (aref *rec-code* *rec-pos*) (ldb (byte 8 (* 8 j)) v)) (setq *rec-pos* (+ *rec-pos* 1)))
+  nil)
+
+(defun rec-aot-emit-switch (x wide low n out)
+  "a jump by the table that is written right after it: N entries of 32 bits, each a place from the table's start, the first
+   for LOW, by host register X (all 64 bits of it where WIDE is 1, else 32); any other value goes to the block at OUT, 0
+   where there is none"
+  (declare (type u8 x wide) (type u64 low out) (type u32 n) (ignorable x wide low n out))
+  (x86-64-only
+    (let ((e (rec-temp)) (at (rec-temp)) (from 0))
+      (declare (type u8 e at) (type u32 from))
+      (if (= wide 1)
+          (progn (rec-mov-imm e (wrap 64 (- low)))
+                 (rec-x86 (rec-form add.r/m64.r64) x e 0 0)
+                 (when (/= out 0) (rec-x86 (rec-form cmp.r/m64.imm32) 0 e 0 (- n 1))))
+          (progn (rec-x86 (rec-form mov.r32.r/m32) e x 0 0)
+                 (unless (= low 0) (rec-x86 (rec-form sub.r/m32.imm32) 0 e 0 low))
+                 (when (/= out 0) (rec-x86 (rec-form cmp.r/m32.imm32) 0 e 0 (- n 1)))))
+      (when (/= out 0)
+        (rec-x86 (rec-form ja.rel32) 0 0 0 0)
+        (rec-aot-note out 5))
+      (rec-emit-m (rec-form lea.r64.m) at 16 (rec-no-index) 1 0 0 0)
+      (setq from *rec-pos*)
+      (rec-emit-m (rec-form movsxd.r64.r/m32) e at e 4 0 0 0)
+      (rec-x86 (rec-form add.r/m64.r64) at e 0 0)
+      (rec-x86 (rec-form jmp.r/m64) 0 e 0 0)
+      (rec-patch-rel32 from)
+      (rec-temp-free e +no-reg+)
+      (rec-temp-free at +no-reg+)))
+  nil)
+
 (defun rec-aot-emit-jr-check (fn-lo fn-size far)
   "a jr whose pc is in rax: a block of the function past its first word by the shared table lookup, the frame as
    it is (kind 10); any other pc (a longjmp) by the stub of kind FAR, which drops the native frames"

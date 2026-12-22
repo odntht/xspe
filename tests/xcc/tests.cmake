@@ -436,6 +436,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                         -DOBJDUMP=${XSPE_LLVM_OBJDUMP} -DPYTHON=${Python3_EXECUTABLE} -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc
                         -DSRC=${cc_t}/chains.c -DCHECK=${cc_t}/chains.py -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_chains
                         -P ${cc_t}/chains.cmake)
+                if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+                    add_test(NAME xcc_switches
+                        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> -DCC=${CMAKE_C_COMPILER}
+                            -DOBJDUMP=${XSPE_LLVM_OBJDUMP} -DPYTHON=${Python3_EXECUTABLE}
+                            -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/switches.c -DCHECK=${cc_t}/switches.py
+                            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_switches -P ${cc_t}/switches.cmake)
+                endif()
             endif()
             set(cc_callframe_cross)
             if(TARGET cbcaot_a64)

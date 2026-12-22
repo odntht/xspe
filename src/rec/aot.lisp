@@ -111,7 +111,7 @@
 (declaim (notinline syslin-reset rec-aot-sys-native idiom-reset rec-aot-try-idiom
                     rec-aot-fp-max rec-aot-fp-reset-fn rec-aot-fp-plan-set rec-aot-fp-widths
                     rec-aot-fp-own-p rec-aot-fp-own rec-aot-fp-live-mask rec-aot-fp-int-in rec-aot-fp-int-out
-                    rec-aot-recolour
+                    rec-aot-recolour rec-aot-switches rec-aot-switch
                     rec-aot-windows rec-aot-window-weight))
 (defun syslin-reset () nil)
 (defun rec-aot-sys-native (k) (declare (type u32 k) (ignore k)) nil)
@@ -127,6 +127,9 @@
 (defun rec-aot-fp-int-in (g) "guest register G is read as an integer" (declare (type u16 g) (ignore g)) nil)
 (defun rec-aot-fp-int-out (g) "guest register G was written in the context" (declare (type u16 g) (ignore g)) nil)
 (defun rec-aot-recolour (i j) (declare (type u64 i j) (ignore i j)) 0)
+;; tools/cbcaot/switch.lisp: its trees of compares as jumps by a table, and the one at PC
+(defun rec-aot-switches (i j) (declare (type u64 i j) (ignore i j)) nil)
+(defun rec-aot-switch (pc) (declare (type u64 pc) (ignore pc)) 0)
 ;; tools/cbcaot/winpass.lisp: the function's known constants and windows, and a window's weight in the frame's plan
 (defun rec-aot-windows (lo hi) (declare (type u64 lo hi) (ignore lo hi)) nil)
 (defun rec-aot-window-weight (w wt) (declare (type u64 w) (type u32 wt) (ignore w wt)) nil)
@@ -1062,7 +1065,7 @@
       ;;   3 = inter-fn fast jump/call (ext + *aot-save-k*; with native calls a function's entry for direct
       ;;   calls), 5 = intra-fn jump (inner_off), 6 = shared cold epilogue, 7 = shared cold indmiss,
       ;;   8 = external entry (ext + 0, taken/dispatch), 9 = shared cold slow_ret, 10 = shared cold ind_jump,
-      ;;   11 = shared cold far_jump, 12 = shared cold limit.
+      ;;   11 = shared cold far_jump, 12 = shared cold limit, 13 = an entry of a table (inner_off, from the table's start).
       (dotimes (k *rec-aot-nrel*)
         (let ((kind (aref *rec-aot-rel-kind* k)) (place (+ at (aref *rec-aot-rel-pos* k))))
           (declare (type u32 place))
@@ -1075,6 +1078,7 @@
                  (aot-fix place (aref *rec-aot-rel-addr* k) kind))
                 ((or (= kind 6) (= kind 7) (and (>= kind 9) (<= kind 12)))
                  (aot-fix place 0 kind))
+                ((= kind 13) (aot-fix place (aref *rec-aot-rel-addr* k) kind))
                 ((= kind 4) (aot-reloc place 4 (wrap 32 (aref *rec-aot-rel-addr* k))))
                 (t (aot-reloc place 0 (if (= kind 0) *aot-step-sym* (wrap 32 (aref *rec-aot-rel-addr* k))))))))
       ;; Track if this block ended directly with an unconditional intra-function kind-5 jump
@@ -1600,10 +1604,14 @@
 
 (defun rec-aot-jr (pc i insn)
   "indirect jump / return jr (#x35) in a function's frame: flush live-at-return aliases; jr r254 of a KEPT
-   function is the host's return, another's compares first; non-r254 checks intra-function switch vs longjmp"
-  (declare (type u64 pc insn) (type u32 i) (ignore pc i))
+   function is the host's return, another's compares first; non-r254 checks intra-function switch vs longjmp; one that
+   stands for a tree of compares goes by its table"
+  (declare (type u64 pc insn) (type u32 i) (ignore i))
   (let ((ra (ldb (byte 8 16) insn)))
     (declare (type u8 ra))
+    (when (and (/= ra 254) (= (rec-aot-switch pc) 1))
+      (setq *rec-aot-ended* 1)
+      (return-from rec-aot-jr nil))
     (aot-frame-store)
     (cond ((not (rec-aot-native-call-p))
            (rec-aot-load-ind-target ra)
@@ -1788,6 +1796,16 @@
                             (aot-write-block end (mem-read 8 (+ +aot-mark+ end)))))))))
   nil)
 
+(defun aot-entry-write (at target)
+  "the table's entry at AT of .text, which holds its own place in the table: TARGET (an offset in .text) from the table's start"
+  (declare (type u32 at target))
+  (let ((v 0))
+    (declare (type u32 v))
+    (dotimes (i 4) (setq v (logior v (ash (mem-read 8 (+ +aot-text+ at i)) (* 8 i)))))
+    (setq v (wrap 32 (- (wrap 32 (+ target v)) at)))
+    (dotimes (i 4) (mem-write 8 (+ +aot-text+ at i) (ldb (byte 8 (* 8 i)) v))))
+  nil)
+
 (defun aot-link-all ()
   "patch every recorded jump/call between blocks and into shared cold stubs, once all blocks are placed in .text"
   (dotimes (k (min *aot-nfix* +aot-max-fixes+))
@@ -1799,14 +1817,16 @@
             ((= kind 10) (aot-jump-write at *aot-indjump-off*))
             ((= kind 11) (aot-jump-write at *aot-farjump-off*))
             ((= kind 12) (aot-jump-write at *aot-limit-off*))
-            ((= kind 5)
+            ((or (= kind 5) (= kind 13))
              (let ((e (aot-inner-at pc)))
                (declare (type u32 e))
                (if (= e 0)
                    (progn (aot-refuse-start) (host-write-string "an inner jump at .text+") (host-write-hex at 8)
                           (host-write-string " to pc ") (host-write-hex pc 8)
                           (host-write-string ", where no block starts") (host-newline))
-                   (aot-jump-write at (- e 1)))))
+                   (if (= kind 5)
+                       (aot-jump-write at (- e 1))
+                       (aot-entry-write at (- e 1))))))
             (t
              (let ((e (wrap 32 (aot-block-at pc))))
                (declare (type u32 e))
@@ -3269,6 +3289,7 @@
     ;; its registers numbered again by live range (tools/cbcaot/recolour.lisp): the words and their liveness are new
     (when (= (rec-aot-recolour i j) 1)
       (aot-live-fn i j))
+    (rec-aot-switches i j)
     (dotimes (r 256)
       (setf (aref *aot-fp-wts* r) 0 (aref *aot-int-wts* r) 0
             (aref *aot-mem-wts* r) 0 (aref *aot-hdr-wts* r) 0

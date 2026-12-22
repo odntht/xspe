@@ -569,6 +569,17 @@
   (declare (type u64 pc1 pc2))
   (fp-loc-flush-live pc1 pc2))
 
+(defun rec-aot-fp-store-live (pc)
+  "the block-local FP cache's entries that are live at PC to their places, and all of them kept: for a jump with more
+   ways than two, once for each, before REC-AOT-FP-FLUSH-LIVE clears the cache"
+  (declare (type u64 pc))
+  (dotimes (s +fp-lmax+)
+    (let ((g (aref *fp-loc-gpr* s)))
+      (declare (type u16 g))
+      (when (and (< g 256) (= (aref *fp-loc-dirty* s) 1) (aot-live-at-p pc g))
+        (fp-loc-flush-slot (wrap 8 s)))))
+  nil)
+
 (defun rec-aot-fp-flush-all ()
   "flush both block-local FP cache and all function-frame FP aliases"
   (rec-aot-fp-flush-local)
