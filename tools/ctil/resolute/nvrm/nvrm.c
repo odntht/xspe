@@ -84,7 +84,7 @@ uint64_t CTIL_N(host_nvrm_arg_addr)(uint32_t off) { return (uint64_t)(uintptr_t)
 uint32_t CTIL_N(host_nvrm_arg_is)(uint32_t off, const char *text)
 {
     char tbuf[256];
-    const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+    const char *ht = ctil_kit_name(text, tbuf, sizeof tbuf);
     size_t n = strlen(ht);
     unsigned char *p;
     if (n >= NVRM_ARG_BYTES)
@@ -133,7 +133,7 @@ static struct {
 int32_t CTIL_N(host_nvrm_open)(const char *path, int32_t n)
 {
     char pbuf[256], name[272];
-    const char *hp = ctil_kit_str(path, pbuf, sizeof pbuf);
+    const char *hp = ctil_kit_name(path, pbuf, sizeof pbuf);
     int fd;
     if (n >= 0)
         snprintf(name, sizeof name, "%s%d", hp, (int)n);

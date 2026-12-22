@@ -5815,7 +5815,7 @@ int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 	char kname[SETTING_NAME_MAX];
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -1;
-	return setting_keep(ctil_kit_str(name, kname, sizeof kname), CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
+	return setting_keep(ctil_kit_name(name, kname, sizeof kname), CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
 }
 
 static char fresh_dir[1024];
@@ -5881,7 +5881,7 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 			 (unsigned long)GetCurrentProcessId(), (unsigned long)GetTickCount(), k);
 		if (win32_create_directory(fresh_dir, NULL)) {
 			atexit(fresh_remove);
-			return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, fresh_dir);
+			return setting_keep(ctil_kit_name(name, kname, sizeof kname), NULL, fresh_dir);
 		}
 	}
 	fresh_dir[0] = 0;
@@ -5893,7 +5893,7 @@ int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
 	char kname[SETTING_NAME_MAX], val[4096];
 	if (!guest_string(ea, len, val, sizeof val))
 		return -1;
-	return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, val);
+	return setting_keep(ctil_kit_name(name, kname, sizeof kname), NULL, val);
 }
 
 void CTIL_N(host_exit_status)(int32_t status)

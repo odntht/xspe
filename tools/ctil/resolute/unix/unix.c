@@ -5185,7 +5185,7 @@ int32_t CTIL_N(host_state_save)(void)
 	err |= state_put(f, &n, 4);
 	for (v = CTIL_N(state); v->name; v++) {
 		char vnbuf[256];
-		const char *vn = ctil_kit_str(v->name, vnbuf, sizeof vnbuf);
+		const char *vn = ctil_kit_name(v->name, vnbuf, sizeof vnbuf);
 		uint32_t len = (uint32_t)strlen(vn);
 		uint64_t size = v->size;
 		err |= state_put(f, &len, 4);
@@ -5340,7 +5340,7 @@ int32_t CTIL_N(host_state_load)(void)
 			goto bad_saved;
 		for (v = CTIL_N(state); v->name; v++) {
 			char vnbuf[256];
-			if (!strcmp(ctil_kit_str(v->name, vnbuf, sizeof vnbuf), name))
+			if (!strcmp(ctil_kit_name(v->name, vnbuf, sizeof vnbuf), name))
 				break;
 		}
 		if (v->name && v->size != size) {
@@ -5357,7 +5357,7 @@ int32_t CTIL_N(host_state_load)(void)
 	pad_axes = axes;
 	for (v = CTIL_N(state); v->name; v++) {
 		char vnbuf[256];
-		const char *vn = ctil_kit_str(v->name, vnbuf, sizeof vnbuf);
+		const char *vn = ctil_kit_name(v->name, vnbuf, sizeof vnbuf);
 		for (k = 0; k < at; ) {
 			size_t len = strlen((char *)saved + k);
 			uint64_t size;
@@ -5377,7 +5377,7 @@ int32_t CTIL_N(host_state_load)(void)
 		memcpy(&size, saved + k + len + 1, 8);
 		for (v = CTIL_N(state); v->name; v++) {
 			char vnbuf[256];
-			if (!strcmp(ctil_kit_str(v->name, vnbuf, sizeof vnbuf), (char *)saved + k))
+			if (!strcmp(ctil_kit_name(v->name, vnbuf, sizeof vnbuf), (char *)saved + k))
 				break;
 		}
 		if (!v->name)
@@ -6243,7 +6243,7 @@ int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 	char kname[SETTING_NAME_MAX];
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -1;
-	return setting_keep(ctil_kit_str(name, kname, sizeof kname), CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
+	return setting_keep(ctil_kit_name(name, kname, sizeof kname), CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
 }
 
 void CTIL_N(host_write_char)(uint32_t c)
@@ -6288,7 +6288,7 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 		return -1;
 	}
 	atexit(fresh_remove);
-	return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, fresh_dir);
+	return setting_keep(ctil_kit_name(name, kname, sizeof kname), NULL, fresh_dir);
 }
 
 int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
@@ -6296,7 +6296,7 @@ int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
 	char kname[SETTING_NAME_MAX], val[4096];
 	if (!guest_string(ea, len, val, sizeof val))
 		return -1;
-	return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, val);
+	return setting_keep(ctil_kit_name(name, kname, sizeof kname), NULL, val);
 }
 
 uint64_t CTIL_N(host_real_usec)(void)
@@ -8242,7 +8242,7 @@ uint64_t CTIL_N(host_dev_arg_addr)(uint32_t off) { return (uint64_t)(uintptr_t)d
 uint32_t CTIL_N(host_dev_arg_is)(uint32_t off, const char *text)
 {
     char tbuf[256];
-    const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+    const char *ht = ctil_kit_name(text, tbuf, sizeof tbuf);
     size_t n = strlen(ht);
     unsigned char *p = dev_arg_at(off, (uint32_t)n + 1);
     return memcmp(p, ht, n) == 0 && p[n] == 0;
@@ -8383,7 +8383,7 @@ static void fbsd_dri_release(int fd)
 int32_t CTIL_N(host_dev_open)(const char *path, int32_t n)
 {
     char pbuf[256], name[272];
-    const char *hp = ctil_kit_str(path, pbuf, sizeof pbuf);
+    const char *hp = ctil_kit_name(path, pbuf, sizeof pbuf);
     int fd;
 #if defined(__FreeBSD__)
     int lfd = -1;

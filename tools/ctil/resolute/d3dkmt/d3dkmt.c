@@ -103,7 +103,7 @@ uint64_t CTIL_N(host_d3dkmt_arg_addr)(uint32_t off)
 uint32_t CTIL_N(host_d3dkmt_arg_is)(uint32_t off, const char *text)
 {
 	char tbuf[256];
-	const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+	const char *ht = ctil_kit_name(text, tbuf, sizeof tbuf);
 	size_t n = strlen(ht);
 	unsigned char *p = CTIL_N(d3dkmt_arg_at)(off, (uint32_t)n + 1u);
 	return memcmp(p, ht, n) == 0 && p[n] == 0;
