@@ -1,5 +1,5 @@
-model a610 (gen 600): 218 leaves on model, 189 described, 29 refused
-all generations: 208 / 249 instructions described (63 ALU + 145 non-ALU), 41 refused
+model a610 (gen 600): 218 leaves on model, 186 described, 32 refused
+all generations: 204 / 249 instructions described (63 ALU + 141 non-ALU), 45 refused
   refused emit: [MESAFD]: name and encoding only; what it does to the outputs is not said
   refused cut: [MESAFD]: name and encoding only; what it does to the outputs is not said
   refused flow_rev: [MESAFD]: name and encoding only; what it reverses is not said
@@ -25,10 +25,13 @@ all generations: 208 / 249 instructions described (63 ALU + 145 non-ALU), 41 ref
   refused getpos: [MESAFD]: name, encoding and operand count only; the position's origin and format are not said
   refused rgetinfo: [MESAFD]: name, encoding and operand count only; what each component gives is not said
   refused tcinv: [MESAFD]: name and encoding only; its doc is a question, "Texture Cache Invalidate ?"
+  refused atomic.sub: [MESAFD]: name and encoding only; which operand is taken from which is not said
   refused atomic.inc: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
   refused atomic.dec: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
+  refused atomic.g.sub: [MESAFD]: name and encoding only; which operand is taken from which is not said
   refused atomic.g.inc: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
   refused atomic.g.dec: [MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said
+  refused atomic.b.sub: [MESAFD]: name and encoding only; which operand is taken from which is not said
 cat0 braa/brao: r2.x=10,0,10,10 r2.y=0,0,20,0
 cat0 bany/ball: r1.x=0,0,0,0 r1.y=2,2,2,2 r1.z=0,0,0,0
 cat0 brac: r1.x=0 r1.y=22
@@ -46,8 +49,8 @@ cat5 tex: isam=(13,23) gather4r=(1,2,3,4) getinfo=(14,8,5,4) rgetpos=(3E800000,B
 cat6 ldl/stl+ldp/stp: ldl=51,52,53,50 ldp=50,51,52,53
 cat6 ldg/stg/ldc/res: ldg=1234 ldg.a=1234 mem7=1234 ldc=(66,77) ldc.k=(11,22,33,44) resinfo=(640,480,1) resbase=(DEAD0000,0000BEEF)
 cat6 shfl: xor=11,10,13,12 up=0,10,11,12 dn=11,12,13,0 rup=13,10,11,12 rdn=11,12,13,10; ids=(0,1,2,3;w=0;sp=3)
-cat6 atomics: local=(42,0) old=(10,15,10) mem=(99,33) b.old=20 g.old=0
+cat6 atomics: local=(42,0) old=(10,15) mem=(99,33) b.old=20 g.old=0
 cat7 sync/cache: r1.x=123 aliases=0
-refused by name, no source: 29 of 29
+refused by name, no source: 32 of 32
 ir3sem: PASS
 [exit 0]

@@ -425,9 +425,6 @@
 (defir3sem "atomic.add" (32) :mem "ir3-cat6.xml: atomic local memory add l[SRC1] += SRC2, returning old value in DST"
   (ir3-atomic-rmw :local :add (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
-(defir3sem "atomic.sub" (32) :mem "ir3-cat6.xml: atomic local memory subtract l[SRC1] -= SRC2, returning old value in DST"
-  (ir3-atomic-rmw :local :sub (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
-
 (defir3sem "atomic.xchg" (32) :mem "ir3-cat6.xml: atomic local memory exchange l[SRC1] <-> SRC2, returning old value in DST"
   (ir3-atomic-rmw :local :xchg (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
@@ -453,9 +450,6 @@
 
 (defir3sem "atomic.s.add" (32) :mem "ir3-cat6.xml, ir3_a4xx.c: pre-a6xx SSBO/image atomic add on g[UAV] at SRC2/SRC3 with data SRC1"
   (ir3-atomic-rmw :ssbo-legacy :add (ir3-fld "DST") (ir3-fld "UAV") (ir3-fld "SRC1") (ir3-fld "TYPE")))
-
-(defir3sem "atomic.s.sub" (32) :mem "ir3-cat6.xml, ir3_a4xx.c: pre-a6xx SSBO/image atomic sub on g[UAV] at SRC2/SRC3 with data SRC1"
-  (ir3-atomic-rmw :ssbo-legacy :sub (ir3-fld "DST") (ir3-fld "UAV") (ir3-fld "SRC1") (ir3-fld "TYPE")))
 
 (defir3sem "atomic.s.xchg" (32) :mem "ir3-cat6.xml, ir3_a4xx.c: pre-a6xx SSBO/image atomic xchg on g[UAV] at SRC2/SRC3 with data SRC1"
   (ir3-atomic-rmw :ssbo-legacy :xchg (ir3-fld "DST") (ir3-fld "UAV") (ir3-fld "SRC1") (ir3-fld "TYPE")))
@@ -483,9 +477,6 @@
 (defir3sem "atomic.g.add" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: global IOVA atomic add at 64-bit address SRC1 with data SRC2, old in DST"
   (ir3-atomic-rmw :global :add (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
-(defir3sem "atomic.g.sub" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: global IOVA atomic sub at 64-bit address SRC1 with data SRC2, old in DST"
-  (ir3-atomic-rmw :global :sub (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
-
 (defir3sem "atomic.g.xchg" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: global IOVA atomic xchg at 64-bit address SRC1 with data SRC2, old in DST"
   (ir3-atomic-rmw :global :xchg (ir3-fld "DST") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
@@ -512,9 +503,6 @@
 
 (defir3sem "atomic.b.add" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: bindless IBO/SSBO atomic add on UAV at SRC2; SRC1.x=old, SRC1.y=data"
   (ir3-atomic-rmw :bindless :add (ir3-fld "SRC1") (ir3-fld "UAV") (ir3-fld "SRC2") (ir3-fld "TYPE")))
-
-(defir3sem "atomic.b.sub" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: bindless IBO/SSBO atomic sub on UAV at SRC2; SRC1.x=old, SRC1.y=data"
-  (ir3-atomic-rmw :bindless :sub (ir3-fld "SRC1") (ir3-fld "UAV") (ir3-fld "SRC2") (ir3-fld "TYPE")))
 
 (defir3sem "atomic.b.xchg" (32 64) :mem "ir3-cat6.xml, ir3_a6xx.c: bindless IBO/SSBO atomic xchg on UAV at SRC2; SRC1.x=old, SRC1.y=data"
   (ir3-atomic-rmw :bindless :xchg (ir3-fld "SRC1") (ir3-fld "UAV") (ir3-fld "SRC2") (ir3-fld "TYPE")))
@@ -608,3 +596,5 @@
 (defir3opnone "[MESAFD]: name and encoding only; its doc is a question, \"Texture Cache Invalidate ?\"" "tcinv")
 (defir3opnone "[MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said"
   "atomic.inc" "atomic.dec" "atomic.s.inc" "atomic.s.dec" "atomic.g.inc" "atomic.g.dec")
+(defir3opnone "[MESAFD]: name and encoding only; which operand is taken from which is not said"
+  "atomic.sub" "atomic.s.sub" "atomic.g.sub" "atomic.b.sub")

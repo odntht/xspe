@@ -371,9 +371,8 @@
           (movi 4 0)                                                                     ; byte addr 0 -> lmem[0]
           (movi 5 5)                                                                     ; data = 5
           (ir3-encode "atomic.add" :dst 8 :src1 4 :src2 5 :type 3)                       ; 10 -> 15, old=10
-          (ir3-encode "atomic.sub" :dst 9 :src1 4 :src2 5 :type 3)                       ; 15 -> 10, old=15
-          (movi 6 10) (movi 7 42)                                                        ; cmp=10, val=42
-          (ir3-encode "atomic.cmpxchg" :dst 10 :src1 4 :src2 6 :type 3)                  ; 10->42, old=10
+          (movi 6 15) (movi 7 42)                                                        ; cmp=15, val=42
+          (ir3-encode "atomic.cmpxchg" :dst 10 :src1 4 :src2 6 :type 3)                  ; 15->42, old=15
           (movi 11 4) (movi 12 #x0F)                                                     ; lmem[1] = #xFF
           (ir3-encode "atomic.and" :dst 13 :src1 11 :src2 12 :type 3)                    ; #xFF -> #x0F
           (ir3-encode "atomic.or" :dst 14 :src1 11 :src2 5 :type 3)                      ; #x0F -> #x0F
@@ -391,8 +390,8 @@
           (ir3-encode "end"))
          :local 1)
       (let ((r (aref regs 0)))
-        (format t "cat6 atomics: local=(~D,~D) old=(~D,~D,~D) mem=(~D,~D) b.old=~D g.old=~D~%"
-                (aref lmem 0) (aref lmem 1) (aref r 8) (aref r 9) (aref r 10)
+        (format t "cat6 atomics: local=(~D,~D) old=(~D,~D) mem=(~D,~D) b.old=~D g.old=~D~%"
+                (aref lmem 0) (aref lmem 1) (aref r 8) (aref r 10)
                 (aref mem 0) (aref mem 1) (aref r 16) (aref r 23))))))
 
 ;;; ---- 7. Cat7 sync/cache/sleep/lock/alias + gen>=700 stsc & ray_intersection ------------------------------
@@ -461,7 +460,9 @@
                      ("getpos" :dst 8 :src1 4 :tex 1 :type 1 :wrmask 3 :full 1)
                      ("rgetinfo" :dst 8 :type 3 :wrmask 3 :full 1)
                      ("atomic.inc" :dst 8 :src1 4 :src2 5 :type 3) ("atomic.dec" :dst 8 :src1 4 :src2 5 :type 3)
-                     ("atomic.g.inc" :dst 8 :src1 4 :src2 5 :type 3) ("atomic.g.dec" :dst 8 :src1 4 :src2 5 :type 3))
+                     ("atomic.g.inc" :dst 8 :src1 4 :src2 5 :type 3) ("atomic.g.dec" :dst 8 :src1 4 :src2 5 :type 3)
+                     ("atomic.sub" :dst 8 :src1 4 :src2 5 :type 3) ("atomic.g.sub" :dst 8 :src1 4 :src2 5 :type 3)
+                     ("atomic.b.sub" :src1 4 :src2 5 :uav 0 :type 3))
                    (mapcar (lambda (n) (list n :dst 8 :src1 (gpr 4) :full 1)) '("rndaz.f" "setrm"))
                    (mapcar (lambda (n) (list n :dst 8 :src1 (gpr 4) :src2 (gpr 5) :full 1))
                            '("shb" "msad" "mul.f.mul2" "add.f.mul2" "mul.f.div2" "add.f.div2"))

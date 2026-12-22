@@ -152,7 +152,6 @@
   (let ((signed (= type 5)))
     (ecase op
       (:add (wrap 32 (+ old val)))
-      (:sub (wrap 32 (- old val)))
       (:xchg (wrap 32 val))
       (:cmpxchg (if (= old cmp) (wrap 32 val) old))
       (:min (if signed (wrap 32 (min (sext 32 old) (sext 32 val))) (min old val)))
@@ -171,7 +170,7 @@
                    (string= name pre :end1 (length pre)))
           (let ((tail (subseq name (length pre))))
             (return (cons (cdr fam)
-                          (cond ((string= tail "add") :add) ((string= tail "sub") :sub)
+                          (cond ((string= tail "add") :add)
                                 ((string= tail "xchg") :xchg) ((string= tail "cmpxchg") :cmpxchg)
                                 ((string= tail "min") :min) ((string= tail "max") :max)
                                 ((string= tail "and") :and) ((string= tail "or") :or)
@@ -192,7 +191,7 @@
                    (when (member name '("samb" "saml") :test #'string=) (list (funcall f "SRC2")))))
           ((string= name "ldib.b") (list (funcall f "SRC2")))
           ((string= name "stib.b") (list (funcall f "SRC1") (funcall f "SRC2")))
-          ((member name '("atomic.b.add" "atomic.b.and" "atomic.b.or" "atomic.b.sub" "atomic.b.xor"
+          ((member name '("atomic.b.add" "atomic.b.and" "atomic.b.or" "atomic.b.xor"
                           "atomic.b.min" "atomic.b.max" "atomic.b.xchg")
                    :test #'string=)
            (list (1+ (funcall f "SRC1")) (funcall f "SRC2"))))))
