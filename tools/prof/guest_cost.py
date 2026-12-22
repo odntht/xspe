@@ -399,8 +399,11 @@ def translations(events, wanted=None):
 
 
 PACKAGES = [                                            # a function's C name -> what it is; the first that matches
+    ('machine (HLE, devices)', r'f_spu__spuv_'),         # the sound chip's voices (src/dev/audio/spu), not the CPU of the same name
+    ('run loop and links', r'f_rec__(rec|\w+_rec)_(run|account)'),
+    ('interpreter', r'f_mips__\w+_decode'),            # its own step's; a translator decodes too, a small part
     ('translator', r'f_x86__(?!x86_step)|f_rec_emit|f_rec__.*(emit|translat|compile|_native|count_one|choose|vbegin|insn_|block_|commit|insert|idiom|plan|ends|'
-                   r'prologue|pool|_fields|field_|form|link_guard|temp|x86|alias|flush|patch|mov|state_|need_|flag|note|vreg|xmm|probe_stub|jid)|f_\w+__(peek|code_mark)|f_\w+_decode\w*'),
+                   r'prologue|pool|_fields|field_|form|link_guard|temp|x86|alias|flush|patch|mov|state_|need_|flag|note|vreg|xmm|probe_stub|jid)|f_\w+__(peek|code_mark)|f_(a32|a64|ppc|spu|vu)__\w*decode'),
     ('run loop and links', r'f_rec__|f_lcode_|kit_rec_(board|link|counts|space)|kit_host_(code|rec|lcode)|f_\w+__(cpu_(steps|block|run)|lcode_|code_drop|r\w+_run\b)'),
     ('interpreter', r'kit_\w*rec_\w*step|kit_vu_rec|f_(mips|ppu|spu|arm|a32|a64|vu|ppc|sh4?|z80|m68k)__'),
     ('presenter and GPU', r'f_(gfx|present|gsvk|grv\w*|isel|vk|spirv|win|sdl|gxvk|rsxvk|\w*vk)__|kit_\w*(vk|gfx|present|win)_'),

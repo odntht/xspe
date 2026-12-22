@@ -64,6 +64,13 @@ class GuestCost(unittest.TestCase):
         for n in ("lw", "lqc2", "ldr-i-a1", "t.str-r-t1", "sq", "swc1", "sdl", "stw", "lwarx", "t.push-t1", "ldm-a1", "stqd"): self.assertTrue(gc.LOADS.match(n), n)
         for n in ("sll", "sub", "slt", "lui", "lsl-i-t1", "sra", "xor", "sltu", "shufb"): self.assertFalse(gc.LOADS.match(n), n)
 
+    def test_kinds(self):
+        for n, k in (("f_rec__rec_run_block_12", "run loop and links"), ("f_rec__rec_account_3", "run loop and links"), ("f_rec__spu_rec_run_9", "run loop and links"),
+                     ("f_rec__rec_emit_one_4", "translator"), ("f_x86__x86_emit_1", "translator"), ("f_mips__r3000a_decode_7", "interpreter"),
+                     ("kit_rec_step_12", "interpreter"), ("f_spu__spuv_decode_1", "machine (HLE, devices)"), ("f_spu__spu_wrch_1", "interpreter"), ("f_gsvk__gsvk_draw_2", "presenter and GPU"),
+                     ("f_ps1__run_events_5", "machine (HLE, devices)")):
+            self.assertEqual(gc.kind_of(n), k, n)
+
     def test_decoder_takes_the_most_specific(self):
         isas = {"X": (sorted([(0xF0, 0x10, "add", []), (0xFF, 0x1F, "nop", []), (0xF0, 0x20, "sub", [(0x0F, 0x03)])],
                              key=lambda e: -bin(e[0]).count("1")), [])}
