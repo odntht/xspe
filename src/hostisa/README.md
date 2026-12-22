@@ -13,7 +13,8 @@
 
 - **`cpu.lisp`:** Host CPU callee-saved register footprints and save costs for fiber switches (`defhostcpu` in `:isel`).
 - **`conc.lisp`:** Declarative bridge wiring `platform/*.lisp`, `wait/*.lisp`, `cpu.lisp`, and `src/core/cputopo.lisp` into `core:concplan` (`src/core/concplan.lisp`).
-- **`body.lisp`:** `DEFHOST-BODY` and `DEFHOST-BODIES`: a host function's Lisp body in a kit, in the place of a resolute's C ([docs/ctil.md](../../docs/ctil.md#resolutes)).
-- **`gpu/none.lisp`:** A host layer made of such bodies: the presenter's API with no driver behind it.
+- **`body.lisp`:** `DEFHOST-BODY`, `DEFHOST-IF`, `DEFHOST-BODIES` and shared `HOST-CODE-CHAIN` layout: a host function's Lisp body in a kit, in the place of a resolute's C ([docs/ctil.md](../../docs/ctil.md#resolutes)).
+- **`gpu/none.lisp`, `gpu/vkbody.lisp`, `gpu/dx12body.lisp`:** GPU host body layers (no-driver rule, Vulkan and Direct3D 12 shared telemetry/constants).
+- **`platform/unixbody.lisp`, `winbody.lisp`, `dosbody.lisp`, `lv2body.lisp`:** Platform host body layers declaring shared C/Lisp state via `core:define-host-var` (`stop_signal`, `sched_held`, `code_chain`, `dev_last_errno`, `control_arg`) and folding platform constants and no-ops.
 - **`<option>/<host>.lisp`:** Per-back-end command ISA schedules (`defhostisa`, `defhostcmd` in `:isel`, loaded by `cmake/hostisa.cmake` for `platform`, `gpu`, `window`, `input`, `audio`, `wait`, `media`).
 - **`<binding>/` (`d3d8/`, `d3dkmt/`, `nvrm/`, [`sample/`](sample/README.md)):** Multi-file host-only wire-struct/thunk/planner packages (`package.lisp`, `files.cmake`, `*.lisp`) using `core` (`defkmd-struct`, `defhost`, `defcallapi`) without guest ISA state. `nvrm/linux.lisp` also allocates buffers in video and system memory with GPU addresses (`nvrm-linux-mem-alloc`, `-free`) and puts programs in one (`nvrm-linux-prog-put`).

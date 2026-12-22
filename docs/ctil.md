@@ -1049,11 +1049,18 @@ kit alone loads, after the description and before its main.
 `(defhost-bodies (starts of names) :signed -1 :unsigned 0)` one answer for a
 whole interface. ctil compiles such a function as any other of the description,
 so the C compiler sees through it, and so does each walk of ctil's that stops
-at a host function. `src/hostisa/gpu/none.lisp` answers the presenter's API in
-a kit with no driver behind it (`XSPE_WITH_VULKAN=OFF`, `XSPE_WITH_METAL=OFF`).
-What loads the description without a layer (the tests, a plan search) keeps the
-`DEFHOST`'s own body. A body and a C function in one kit are refused by
-`tools/ci/check-hosts.py`; neither, by the C compiler, at the function's name.
+at a host function. `src/hostisa/gpu/none.lisp` answers the presenter's API in a kit with no
+driver behind it (`XSPE_WITH_VULKAN=OFF`, `XSPE_WITH_METAL=OFF`), and the
+platform/GPU body layers (`src/hostisa/platform/{unix,win,dos,lv2}body.lisp`,
+`src/hostisa/gpu/{vk,dx12}body.lisp`) fold trivial constants and no-ops and
+declare state shared with C resolutes once in Lisp via `(define-host-var sym
+"c_name" :tls ... :volatile ...)`. With `--emit-host-h FILE`, ctil emits the
+matching C struct layouts, `extern` declarations (`CTIL_HAVE_HOST_VAR_*`),
+and `CTIL_HOST_BODY_*` guards so both sides read the same storage directly
+without crossing a C getter boundary. What loads the description without a
+layer (the tests, a plan search) keeps the `DEFHOST`'s own body. A body and
+an unguarded C function in one kit are refused by `tools/ci/check-hosts.py`;
+neither, by the C compiler, at the function's name.
 
 The resolutes, each described in the comment at the top of its header:
 

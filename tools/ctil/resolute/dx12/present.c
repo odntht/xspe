@@ -73,6 +73,18 @@
 #endif
 
 #define DX12P_IN_FLIGHT 2u
+#ifdef CTIL_HAVE_HOST_VAR_DX12_STATE
+#define DX12P_STATE_SYNC() do { \
+	CTIL_N(dx12_state).tex_stage_used = P.tex_stage_used; \
+	CTIL_N(dx12_state).upload_size = P.upload_size; \
+} while (0)
+#define DX12P_IS_UMA() (CTIL_N(dx12_state).is_uma)
+#define DX12P_IS_CC_UMA() (CTIL_N(dx12_state).is_cc_uma)
+#else
+#define DX12P_STATE_SYNC() ((void)0)
+#define DX12P_IS_UMA() CTIL_N(host_dx12_is_uma)()
+#define DX12P_IS_CC_UMA() CTIL_N(host_dx12_is_cc_uma)()
+#endif
 #define DX12P_SWAPCHAIN_BUFFERS 3u
 #define DX12P_MAX_IMAGES 2048u
 #define DX12P_MAX_SRV_VIEWS 2048u
@@ -615,6 +627,7 @@ static int try_make_upload_ring(const D3D12_HEAP_PROPERTIES *hp, int is_local)
 				P.upload_size = sz;
 				P.upload_chunk = sz;
 				P.up_local = is_local;
+				DX12P_STATE_SYNC();
 				return 0;
 			}
 			ID3D12Resource_Release(buf);
@@ -1077,6 +1090,7 @@ int32_t CTIL_N(host_dx12p_open)(uint32_t width, uint32_t height, uint32_t mode)
 #endif
 	}
 	memset(&P, 0, sizeof P);
+	DX12P_STATE_SYNC();
 	CTIL_N(dx12_guard_drops_reset)();
 	P.width = width;
 	P.height = height;
@@ -1124,8 +1138,8 @@ int32_t CTIL_N(host_dx12p_open)(uint32_t width, uint32_t height, uint32_t mode)
 	pso_lib_open();
 	fprintf(stderr, CTIL_NAME ": D3D12 adapter \"%s\" (debug layer: %s, UMA: %u, CC-UMA: %u)\n", P.adapter_name,
 		CTIL_N(host_dx12_debug_active)() ? "active" : "off",
-		(unsigned)CTIL_N(host_dx12_is_uma)(),
-		(unsigned)CTIL_N(host_dx12_is_cc_uma)());
+		(unsigned)DX12P_IS_UMA(),
+		(unsigned)DX12P_IS_CC_UMA());
 
 	memset(&qd, 0, sizeof qd);
 	qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
@@ -1790,10 +1804,10 @@ uint32_t CTIL_N(host_dx12p_texture)(uint32_t width, uint32_t height, uint32_t de
 
 	/* On UMA adapters, try a direct CPU-accessible CUSTOM L0 heap so eligible
 	   2D sampled textures can use WriteToSubresource without a staging copy. */
-	if (CTIL_N(host_dx12_is_uma)() && !is_depth && !(flags & 1u) && !is_3d && !is_cube) {
+	if (DX12P_IS_UMA() && !is_depth && !(flags & 1u) && !is_3d && !is_cube) {
 		memset(&hp, 0, sizeof hp);
 		hp.Type = D3D12_HEAP_TYPE_CUSTOM;
-		hp.CPUPageProperty = CTIL_N(host_dx12_is_cc_uma)()
+		hp.CPUPageProperty = DX12P_IS_CC_UMA()
 			? D3D12_CPU_PAGE_PROPERTY_WRITE_BACK
 			: D3D12_CPU_PAGE_PROPERTY_WRITE_COMBINE;
 		hp.MemoryPoolPreference = D3D12_MEMORY_POOL_L0;
@@ -2157,10 +2171,12 @@ void CTIL_N(host_dx12p_image_use)(uint32_t image, uint32_t use)
 	CTIL_N(dx12_cmd_unlock)();
 }
 
+#ifndef CTIL_HOST_BODY_HOST_DX12P_TEX_STAGE_USED
 uint32_t CTIL_N(host_dx12p_tex_stage_used)(void)
 {
 	return P.tex_stage_used;
 }
+#endif
 
 void CTIL_N(host_dx12p_tex_cpu_begin)(uint32_t offset, uint32_t bytes)
 {
@@ -2321,6 +2337,7 @@ void CTIL_N(host_dx12p_texture_copy_box)(uint32_t image, uint32_t level, uint32_
 			}
 		}
 		P.tex_stage_used = staged_off + total_bytes;
+		DX12P_STATE_SYNC();
 		src.pResource = P.tex_stage_buf;
 		src.PlacedFootprint.Offset = staged_off;
 	}
@@ -2747,9 +2764,13 @@ uint64_t CTIL_N(host_dx12p_upload_gpu_va)(uint32_t offset)
 	return P.upload_gpu_va + offset;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_DX12P_UPLOAD_SIZE
 uint32_t CTIL_N(host_dx12p_upload_size)(void) { return P.upload_size; }
+#endif
 uint32_t CTIL_N(host_dx12p_upload_chunk)(void) { return P.upload_chunk; }
+#ifndef CTIL_HOST_BODY_HOST_DX12P_IN_FLIGHT
 uint32_t CTIL_N(host_dx12p_in_flight)(void) { return DX12P_IN_FLIGHT; }
+#endif
 uint32_t CTIL_N(host_dx12p_recording)(void) { return (uint32_t)P.recording; }
 
 static inline uint8_t *upload_write_ptr(uint32_t offset, uint32_t bytes)
@@ -2876,6 +2897,7 @@ uint64_t CTIL_N(host_dx12p_frame_begin)(void)
 	}
 	finish_pending_wb();
 	P.tex_stage_used = 0;
+	DX12P_STATE_SYNC();
 	P.heaps_bound = 0;
 	P.srv_tbl_used[P.slot] = 0;
 	P.srv_last_valid[P.slot] = 0;

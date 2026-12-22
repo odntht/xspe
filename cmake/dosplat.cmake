@@ -33,11 +33,11 @@ set(XSPE_DOS_LIBDIR /usr/lib32 CACHE PATH "the 32-bit libcompiler_rt.a a DOS bin
 
 include(${PROJECT_SOURCE_DIR}/tools/dosload/dosprog.cmake)
 
-function(dos_kit_target kit_c)
+function(dos_kit_target kit_c kit_host_h)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
     # the audio host's files (XSPE_AUDIO_HOST: tools/dosload/dosprog.cmake dos_audio)
     dos_audio("${XSPE_AUDIO_HOST_IS}" ${rt} audio_srcs audio_def)
-    add_executable(${XSPE_PREFIX} ${kit_c} ${rt}/dos/dos.c ${rt}/dos/dosrt.c ${rt}/dos/vdpci.c ${rt}/dos/isa.c
+    add_executable(${XSPE_PREFIX} ${kit_c} ${kit_host_h} ${rt}/dos/dos.c ${rt}/dos/dosrt.c ${rt}/dos/vdpci.c ${rt}/dos/isa.c
         ${rt}/dos/dosaud.c ${audio_srcs})
     # the same name as on unix, kit.n64.vr4300.hle (cmake/kit.cmake), with no .elf: DOS sees its 8.3 part
     set_target_properties(${XSPE_PREFIX} PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME})
@@ -47,7 +47,7 @@ function(dos_kit_target kit_c)
     target_compile_options(${XSPE_PREFIX} PRIVATE -m32 -march=${XSPE_I386_HOST_MARCH_IS} -ffreestanding -fno-pic
         -fno-stack-protector -O2 -Wall -Wextra)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
-        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" ${xspe_dos_mem} CTIL_ONE_THREAD ${audio_def})
+        "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" "CTIL_HOST_H=\"${XSPE_PREFIX}_host.h\"" ${xspe_dos_mem} CTIL_ONE_THREAD ${audio_def})
     # the input host (XSPE_INPUT_HOST: dos, the default, or none; docs/hid.md): dos.c includes hiddos.c unless
     # CTIL_INPUT_NONE
     string(TOUPPER ${XSPE_INPUT_HOST_IS} xspe_ih_u)
@@ -62,7 +62,7 @@ function(dos_kit_target kit_c)
         xspe_screen_defs(xspe_dos_sdefs)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_DOS_VBE ${xspe_dos_sdefs})
     endif()
-    target_include_directories(${XSPE_PREFIX} PRIVATE ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
+    target_include_directories(${XSPE_PREFIX} PRIVATE ${CMAKE_BINARY_DIR} ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
     target_link_options(${XSPE_PREFIX} PRIVATE -m32 -nostdlib -static -fuse-ld=lld --ld-path=${XSPE_LLD}
         -Wl,-e,_start -Wl,--image-base=0x80400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)
     target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_DOS_LIBDIR}/libcompiler_rt.a)
