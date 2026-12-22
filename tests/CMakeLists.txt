@@ -489,7 +489,7 @@ set_tests_properties(core_unsourced PROPERTIES
 xspe_eval_test(core_rview ${XSPE_CORE} ${xspe_tests}/core/rview.lisp ${xspe_tests}/core/rviewt.lisp)
 # algebraic polynomial normal forms, Diophantine interpolation synthesis, and IEEE 754 float bit-hacks (src/core/dioph.lisp)
 xspe_eval_test(core_dioph ${XSPE_CORE} ${xspe_tests}/core/dioph.lisp)
-# live core:rules integration of dioph (float bit-hacks, poly/Diophantine) and lperm (shuffle-chain fusion)
+# live core:rules integration of dioph (float bit-hacks, poly/Diophantine)
 xspe_eval_test(core_rules_cas ${XSPE_CORE} ${xspe_tests}/core/rules_cas.lisp)
 xspe_eval_test(core_float ${XSPE_CORE} ${xspe_tests}/core/float.lisp)
 # SEXT with a run-time width (src/core/bits.lisp), evaluated and lowered (lower_sextw)
@@ -605,14 +605,11 @@ set(xspe_cache_models ${XSPE_CORE}
     ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/a57.lisp
     ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/a78c.lisp ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/model/g4.lisp)
 xspe_eval_test(core_cache ${xspe_cache_models} ${xspe_tests}/core/cache.lisp)
-xspe_eval_test(core_consttab ${xspe_cache_models} ${xspe_tests}/core/consttab.lisp)
 xspe_eval_test(core_idiom ${xspe_cache_models} ${xspe_tests}/core/idiom.lisp)
 xspe_eval_test(core_loop_cost ${xspe_cache_models} ${xspe_tests}/core/loopcost.lisp)
 xspe_eval_test(core_loopres ${XSPE_CORE} ${xspe_tests}/core/loopres.lisp)
-xspe_eval_test(core_lperm ${xspe_cache_models} ${xspe_tests}/core/lperm.lisp)
 xspe_eval_test(core_portcost ${xspe_cache_models} ${xspe_tests}/core/portcost.lisp)
 xspe_eval_test(core_uarch ${xspe_cache_models} ${xspe_tests}/core/uarch.lisp)
-xspe_eval_test(core_ucasopt ${xspe_cache_models} ${xspe_tests}/core/ucasopt.lisp)
 # the generic CPU cost model (src/core/cost/generic.lisp) and pricing by semantics
 xspe_eval_test(core_cost ${XSPE_CORE} ${xspe_tests}/core/cost.lisp)
 # the GPU slots of a build of more than one device (src/core/gpuslot.lisp, docs/multigpu.md): the split of a

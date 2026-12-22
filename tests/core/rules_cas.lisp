@@ -1,8 +1,6 @@
-;;;; rules_cas.lisp - live integration tests for core:dioph + core:lperm wired into core:rules:
-;;;;   1. Live identity-rewrite hooks (:dioph exact float/XOR/add/vanishing-poly, :lperm shuffle chains)
+;;;; rules_cas.lisp - live integration tests for core:dioph wired into core:rules:
+;;;;   1. Live identity-rewrite hook (:dioph exact float/XOR/add/vanishing-poly)
 ;;;;   2. Bounded dioph-try-rewrite & dioph-float-bithack-alternatives (domain gating, poly, BCn/ASTC/255 IR)
-;;;;   3. Vector-shuffle IR canonicalization & 2..4-step chain fusion (lperm-try-fuse, simplify-shuffle-ir)
-;;;;   4. End-to-end core-cas-simplify over mixed boolean/float/poly/shuffle IR trees
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :core)
@@ -144,106 +142,6 @@
       (check "dioph-ir-div255-round"
              (equal d255r-opt '(ash (+ (+ x 128) (ash (+ x 128) -8)) -8)) d255r-opt))
     (format t "dioph-try-rewrite: ok~%")
-
-    ;; ========================================================================
-    ;; 3. Live LPERM vector-shuffle IR cancellation & 2..4-step chain fusion
-    ;; ========================================================================
-    ;; Identity cancellations via both identity-rewrite and lperm-try-fuse
-    (check "lperm-bswap-bswap"
-           (equal (identity-rewrite '(bswap 32 (bswap 32 x))) '(wrap 32 x)))
-    (check "lperm-vbswap-vbswap"
-           (equal (identity-rewrite '(vbswap 128 32 (vbswap 128 32 x))) 'x))
-    (check "lperm-vrev-vrev"
-           (equal (identity-rewrite '(vrev 32 4 (vrev 32 4 x))) 'x))
-    (check "lperm-vtranspose-vtranspose"
-           (equal (identity-rewrite '(vtranspose 4 4 32 (vtranspose 4 4 32 x))) 'x))
-    (check "lperm-vrot-inverse"
-           (equal (identity-rewrite '(vrot 32 4 3 (vrot 32 4 1 x))) 'x))
-    (check "lperm-vrot-zero"
-           (equal (lperm-try-fuse '(vrot 32 4 0 x)) 'x))
-    (check "lperm-vblend-zero-mask"
-           (equal (lperm-try-fuse '(vblend 32 4 0 x y)) 'x))
-    (check "lperm-vblend-all-mask"
-           (equal (lperm-try-fuse '(vblend 32 4 #b1111 x y)) 'y))
-    (check "lperm-vblend-same-src"
-           (equal (lperm-try-fuse '(vblend 32 4 #b1010 x x)) 'x))
-    (check "lperm-vzero-mask-all-zero"
-           (eql (lperm-try-fuse '(vzero-mask 32 4 0 x)) 0))
-
-    ;; 2-step, 3-step, and 4-step consecutive shuffle fusion verified by lperm-equal-p
-    (check "lperm-fuse-2step-rot"
-           (equal (lperm-try-fuse '(vrot 32 4 1 (vrot 32 4 2 x))) '(vrot 32 4 3 x)))
-    (let* ((chain3 '(vrev 32 4 (vrot 32 4 1 (vrev 32 4 x))))
-           (fused3 (lperm-try-fuse chain3))
-           (ref3 (lperm-compose (lperm-reverse 32 4)
-                                (lperm-compose (lperm-rotate 32 4 1)
-                                               (lperm-reverse 32 4)))))
-      (multiple-value-bind (p3 ins3) (lperm-from-ir-node fused3)
-        (check "lperm-fuse-3step-conj"
-               (and (equal fused3 '(vrot 32 4 3 x))
-                    p3 (equal ins3 '(x)) (lperm-equal-p p3 ref3))
-               fused3)))
-    (let* ((chain4 '(vrev 8 16 (vbswap 128 32 (vrot 32 4 1 (vbswap 128 32 x)))))
-           (fused4 (lperm-try-fuse chain4))
-           (ref4 (lperm-compose (lperm-reverse 8 16)
-                                (lperm-compose (lperm-bswap 128 :group-bits 32)
-                                               (lperm-compose (lperm-rotate 32 4 1)
-                                                              (lperm-bswap 128 :group-bits 32))))))
-      (multiple-value-bind (p4 ins4) (lperm-from-ir-node fused4)
-        (check "lperm-fuse-4step-mixed-granularity"
-               (and p4 (equal ins4 '(x)) (lperm-equal-p p4 ref4))
-               fused4)))
-
-    ;; Binary 2-source shuffle chain fusion & deduplicated leaf collapse
-    (let* ((bin-chain '(vrev 32 4 (vunpack-lo 32 4 (vrot 32 4 1 a) (vrev 32 4 b))))
-           (bin-fused (lperm-try-fuse bin-chain))
-           (bin-ref (lperm-compose (lperm-reverse 32 4)
-                                   (lperm-compose (lperm-unpack-lo 32 4)
-                                                  (list (cons 0 (lperm-rotate 32 4 1 0))
-                                                        (cons 1 (lperm-reverse 32 4 1)))))))
-      (multiple-value-bind (pb insb) (lperm-from-ir-node bin-fused)
-        (check "lperm-fuse-binary-chain"
-               (and pb (equal insb '(a b)) (lperm-equal-p pb bin-ref))
-               bin-fused)))
-    (let* ((dedup-chain '(vblend 32 4 #b1010 (vrev 32 4 x) (vrot 32 4 2 x)))
-           (dedup-fused (lperm-try-fuse dedup-chain))
-           (dedup-ref (lperm-compose (lperm-blend 32 4 #b1010)
-                                     (list (cons 0 (lperm-reverse 32 4 0))
-                                           (cons 1 (lperm-rotate 32 4 2 0))))))
-      (multiple-value-bind (pd insd) (lperm-from-ir-node dedup-fused)
-        (check "lperm-fuse-dedup-single-src"
-               (and pd (equal insd '(x)) (lperm-equal-p pd dedup-ref))
-               dedup-fused)))
-
-    ;; Width-mismatch safety: 128-bit shuffle over 32-bit scalar bswap does not crash
-    (check "lperm-width-mismatch-safe"
-           (null (lperm-try-fuse '(vrev 32 4 (bswap 32 x)))))
-
-    ;; Bottom-up SIMPLIFY-SHUFFLE-IR over nested IR tree
-    (check "lperm-simplify-shuffle-ir-nested"
-           (equal (simplify-shuffle-ir
-                   '(+ (vrev 32 4 (vrev 32 4 a))
-                       (vtranspose 2 2 64 (vtranspose 2 2 64 b))))
-                  '(+ a b)))
-    (format t "lperm-shuffle-ir: ok~%")
-
-    ;; ========================================================================
-    ;; 4. End-to-end CORE-CAS-SIMPLIFY combining rules + dioph + lperm
-    ;; ========================================================================
-    (check "cas-simplify-combined"
-           (equal (core-cas-simplify
-                   '(+ (vrev 32 4 (vrev 32 4 a))
-                       (logxor (fneg :f32 (fneg :f32 b)) c c)))
-                  '(+ a b)))
-    (check "cas-simplify-with-dioph-domain"
-           (equal (core-cas-simplify
-                   '(+ (floor (+ (* c 255) 32768) 65535)
-                       (wrap 64 (* (ash 1 63) (* k (- k 1)))))
-                   :dioph-domain '((c 0 65535)))
-                  '(+ (ash (+ (* c 255) 32895) -16) 0)))
-    (check "cas-simplify-de-morgan-preserved"
-           (equal (core-cas-simplify '(not (< a b))) '(>= a b)))
-    (format t "core-cas-simplify: ok~%")
 
     (format t "core_rules_cas failures: ~D~%" failures)
     (unless (= failures 0)

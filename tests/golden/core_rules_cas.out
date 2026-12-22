@@ -1,6 +1,4 @@
 rules-dioph-hook: ok
 dioph-try-rewrite: ok
-lperm-shuffle-ir: ok
-core-cas-simplify: ok
 core_rules_cas failures: 0
 [exit 0]

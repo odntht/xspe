@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# End-to-end test of xcc constant-table-to-bit-hack lowering (lexpr.lisp + core/consttab.lisp):
+# End-to-end test of xcc constant-table-to-bit-hack lowering (lexpr.lisp):
 # 1. Verify bitcode of synthesized static const LUT functions contains ZERO memory loads (ld8/ld16/ld32).
 # 2. Compile & run under xcc -O2 and xcc -O0 and check exact output.
 # 3. Verify cross-target lowering on AArch64 and RV64 via cbcaot_a64 / cbcaot_rv64.

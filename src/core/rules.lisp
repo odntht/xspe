@@ -68,16 +68,13 @@
              (sublis b replacement)))))
 
   (defvar *identity-rewrite-hooks* nil
-    "((name heads fn) ...) of solver rewrite hooks registered by later core modules (dioph, lperm)")
+    "((name heads fn) ...) of solver rewrite hooks registered by later core modules (dioph)")
 
   (defvar *identity-rewrite-hooks-by-head* (make-hash-table :test 'eq)
     "head-symbol -> list of hook fns for O(1) dispatch inside IDENTITY-REWRITE")
 
   (defvar *dioph-rewrite-fn* nil
     "late-bound solver callback populated by src/core/dioph.lisp for DIOPH-TRY-REWRITE")
-
-  (defvar *lperm-fuse-fn* nil
-    "late-bound solver callback populated by src/core/lperm.lisp for LPERM-TRY-FUSE")
 
   (defun register-identity-rewrite-hook (name heads fn)
     "register (or replace) rewrite hook NAME dispatched only when (car x) is in HEADS.
@@ -112,30 +109,6 @@
          (funcall *dioph-rewrite-fn* expr
                   :domain domain :bit-lower bit-lower
                   :dioph-domain dioph-domain :ring ring :width width)))
-
-  (defun lperm-try-fuse (expr)
-    "O(1)/bounded-cost vector shuffle-chain cancellation and fusion entry point backed by
-     src/core/lperm.lisp; returns simplified/fused IR or nil."
-    (and *lperm-fuse-fn*
-         (funcall *lperm-fuse-fn* expr)))
-
-  (defun core-cas-simplify (expr &key (domain :exact) (bit-lower nil) (dioph-domain nil) (ring nil) width)
-    "bottom-up fixed-point arch-neutral simplifier combining IDENTITY-REWRITE, DIOPH-TRY-REWRITE,
-     and LPERM-TRY-FUSE over core's normalized IR."
-    (labels ((step-node (x depth)
-               (if (or (not (consp x)) (eq (car x) 'quote) (> depth 16))
-                   x
-                   (let* ((args (mapcar (lambda (a) (step-node a 0)) (cdr x)))
-                          (cur (cons (car x) args))
-                          (next (or (identity-rewrite cur)
-                                    (dioph-try-rewrite cur :domain domain :bit-lower bit-lower
-                                                           :dioph-domain dioph-domain
-                                                           :ring ring :width width)
-                                    (lperm-try-fuse cur))))
-                     (if (and next (not (equal next cur)))
-                         (step-node next (1+ depth))
-                         cur)))))
-      (step-node expr 0)))
 
   (defun identity-cover-rewrites ()
     "the :cover identities as isel's rewrites ((name vars pattern replacement [widths]) ...)"

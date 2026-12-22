@@ -206,12 +206,9 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/cost.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/cost/generic.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/portcost.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/lperm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/uarch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/idiom.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/loopres.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/consttab.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/ucasopt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/passplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/concplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/decompplan.lisp

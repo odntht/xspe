@@ -1,8 +1,0 @@
-ucas-gf2: ok
-ucas-worm: ok
-ucas-mul: ok
-ucas-perm-select: ok
-ucas-f32int: ok
-ucas-opt-simplify: ok
-core_ucasopt failures: 0
-[exit 0]

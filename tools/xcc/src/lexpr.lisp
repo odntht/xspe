@@ -1432,7 +1432,7 @@
   (declare (type (unsigned-byte 32) d) (type (signed-byte 32) w) (type (unsigned-byte 64) v))
   (konst (rr d) (if (= w 3) v (logand v (- (ash 1 (ash 8 w)) 1)))))
 
-;;; ---- constant-table-to-bit-hack lowering (core/consttab.lisp algorithm in xcc) --------------------------
+;;; ---- constant-table-to-bit-hack lowering (try-consttab-index) --------------------------
 
 (defun ctab-gcd (a b)
   (declare (type (unsigned-byte 64) a b))
