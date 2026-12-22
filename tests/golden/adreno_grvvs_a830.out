@@ -1,0 +1,8 @@
+graph 0: 52 instructions, 19 constants, 6 registers: grvrun's
+graph 1: 68 instructions, 19 constants, 6 registers: grvrun's
+graph 2: refused, why 7
+graph 0: 78 instructions, 19 constants, 7 registers: grvrun's
+graph 0: refused, why 9
+a fragment program after them: 3 instructions, 2 registers
+0 wrong
+[exit 0]

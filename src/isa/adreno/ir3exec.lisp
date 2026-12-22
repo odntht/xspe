@@ -19,9 +19,11 @@
 ;;;; UAV U of bindless base 0 is the words of MEM from BASES[U], element I its word I. atomic.b.*'s first source is a
 ;;;; tuple (Mesa's emit_intrinsic_atomic_ssbo, and the F8: .x gets old, .y is data or cmp, .z is data for cmpxchg).
 ;;;;
-;;;;   (ir3-exec code n groups local consts mem bases &optional inputs) -> 1, or 0 after saying why (an instruction
+;;;;   (ir3-exec code n groups local consts mem bases &optional inputs fetch) -> 1, or 0 after saying why (an instruction
 ;;;;                                                     it does not take, a counter out of the program, a step limit)
 ;;;;
+;;;; A vertex program (FETCH given: called with a lane's registers and its number before the program, as the vertex fetch
+;;;; fills them) leaves its outputs in registers.
 ;;;; A fragment program (INPUTS given: grvrun.lisp's frame layout, input component k of lane l at k * 8 + l, at most
 ;;;; 8 lanes): bary.f and flat.b of component k read the lane's input k (the interpolation is the caller's); the lanes
 ;;;; are 2x2 quads (lane 4q + i: i 0 at (x, y), 1 at (x + 1, y), 2 at (x, y + 1), 3 at (x + 1, y + 1)); dsxpp.1 (and
@@ -180,7 +182,7 @@
     (:true (logbitp l pred-mask))
     (:false (not (logbitp l pred-mask)))))
 
-(defun ir3-exec (code n groups local consts mem bases &optional inputs)
+(defun ir3-exec (code n groups local consts mem bases &optional inputs fetch)
   (setq *ix-killed* 0 *ix-aliases* nil)
   (let ((regs (make-array local)) (gprs (make-array local)) (pcs (make-array local)) (state (make-array local))
         (privs (make-array local)) (steps 0))
@@ -192,7 +194,9 @@
         (setf (aref shared 0) g)
         (dotimes (l local)
           (let ((r (make-ir3 :shared shared :konst consts)))
-            (setf (ix-r r 0) l (aref regs l) r (aref gprs l) (fiber-gpr r) (aref pcs l) 0 (aref state l) 0
+            (setf (ix-r r 0) l)
+            (when fetch (funcall fetch (fiber-gpr r) l))
+            (setf (aref regs l) r (aref gprs l) (fiber-gpr r) (aref pcs l) 0 (aref state l) 0
                   (aref privs l) (make-array 256 :initial-element 0))))
         ;; state: 0 runs, 1 at bar, 2 ended
         (loop

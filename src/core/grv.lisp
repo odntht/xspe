@@ -1150,6 +1150,17 @@
       (when (= (aref *grv-rg-owner* q) +grv-dropped+) (return 1))
       (setq q (aref *grv-rg-parent* q)))))
 
+(defun grv-output-drop (k)
+  "output K, which nobody reads, given the graph's first constant: its value is dead (GRV-DEAD), where nothing else uses it"
+  (declare (type u32 k))
+  (let ((c +grv-none+))
+    (declare (type u32 c))
+    (dotimes (x *grv-n*)
+      (cond ((= (aref *grv-kind* x) (grv-kind "const")) (when (= c +grv-none+) (setq c x)))
+            ((and (= (aref *grv-kind* x) (grv-kind "output")) (= (grv-imm-of x) k) (/= c +grv-none+))
+             (setf (aref *grv-args* (+ (aref *grv-arg0* x) 1)) c)))))
+  nil)
+
 (defun grv-dead ()
   "the live flag of each node: a root's, an effect's (and the γ or θ nodes around it), and their operands'
    and regions' results -> the live nodes"
@@ -1673,7 +1684,7 @@
                 grv-arm grv-node grv grv-root grv-stage grv-make-n grv-region-open grv-region-close grv-result
                 +grv-dropped+ grv-region-into grv-gamma grv-theta-open grv-arg grv-theta grv-out grv-image-store
                 grv-join grv-sample grv-barrier grv-atomic-add grv-atomic-and grv-atomic-or grv-live-mark
-                grv-live-results grv-dropped-p grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
+                grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node
                 grvxl-aligned-word64 grvxl-ubfe32 grvxl-ibfe32 grvxl-bfi grvxl-umulhi grvxl-smulhi grvxl-flush-f32
                 grvxl-storage-at grvxl-storage-word grvxl-guarded-store grvxl-window-load64 grvxl-window-store64

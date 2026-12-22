@@ -476,6 +476,25 @@
   (declare (type u32 x))
   (aref *ad-reg* (aref *grv-p-alias* x)))
 
+(defun ad-sfu (word d c)
+  "component D := the SFU's (cat4) WORD of component C: C read as by a non-ALU instruction (6 slots after an ALU result), D
+   read under (ss), and C not written again before an (ss) either (the SFU may read it late)"
+  (declare (type u64 word) (type u32 d c))
+  (ad-read-far c)
+  (ad-write-async d)
+  (ad-put (logior word (ash d 32) (isa.adreno:ir3-encode "#multisrc-gpr" :src c)))
+  (when (< d 256) (setf (aref *ad-ss* d) 1))
+  (when (< c 256) (setf (aref *ad-war-ss* c) 1))
+  nil)
+
+(defun ad-mulf (d c src)
+  "component D := component C times the cat2 source SRC, whose read was waited for"
+  (declare (type u32 d c) (type u64 src))
+  (ad-read c)
+  (ad-write d 4)
+  (ad-put (isa.adreno:ir3-encode "mul.f" :full 1 :dst d :src1 (isa.adreno:ir3-encode "#multisrc-gpr" :src c) :src2 src))
+  nil)
+
 (defun ad-form (word kind comm x r0 r1 r2)
   "node X by an ir3 form: its fixed WORD; KIND its category (bits 0-1: 2 a cat2 of two sources, 1 of one, 3 a
    cat3, 0 a cat4), bit 2 a float form (no immediate: ir3 reads one as no f32), bits 3-5 its sources' (neg); COMM 1 when its
@@ -485,15 +504,9 @@
     (declare (type u32 d cat fl negs))
     (cond
       ((= cat 0)
-       ;; the SFU's: its source read as by a non-ALU instruction (6 slots after an ALU result), its result read under
-       ;; (ss), its source not written again before an (ss) either (the SFU may read it late)
-       (let* ((a (ad-in-reg r0)) (ca (ad-comp-of a)))
-         (declare (type u64 a) (type u32 ca))
-         (ad-read-far ca)
-         (ad-write-async d)
-         (ad-put (logior word (ash d 32) (isa.adreno:ir3-encode "#multisrc-gpr" :src ca)))
-         (when (< d 256) (setf (aref *ad-ss* d) 1))
-         (when (< ca 256) (setf (aref *ad-war-ss* ca) 1))
+       (let ((a (ad-in-reg r0)))
+         (declare (type u64 a))
+         (ad-sfu word d (ad-comp-of a))
          (ad-free-tmp a r0)))
       ((= cat 3)
        ;; cat3: SRC2 must be a GPR; at most one of SRC1 and SRC3 may read c[K] directly
@@ -588,38 +601,20 @@
     (ad-read d)
     (ad-write d 4)
     (ad-put (isa.adreno:ir3-encode "mov-gpr" :src_type 3 :dst_type 1 :round 1 :dst d :src d))
-    (ad-read d) (ad-read t0)
-    (ad-write d 4)
-    (ad-put (isa.adreno:ir3-encode "mul.f" :full 1 :dst d
-                                   :src1 (isa.adreno:ir3-encode "#multisrc-gpr" :src d)
-                                   :src2 (isa.adreno:ir3-encode "#multisrc-gpr" :src t0)))
+    (ad-read t0)
+    (ad-mulf d d (isa.adreno:ir3-encode "#multisrc-gpr" :src t0))
     (ad-temp-free t0))
   nil)
 
 (defun ad-fpow (x a b)
   "node X := A^B as exp2(B * log2(A)) on the hardware SFU (3 instructions, :approx-ok)"
   (declare (type u32 x) (type u64 a b))
-  (let* ((ra (ad-in-reg a)) (ca (ad-comp-of ra))
-         (tb (if (= (ad-imm-ref-p b) 1) (ad-in-reg b) b))
+  (let* ((ra (ad-in-reg a)) (ca (ad-comp-of ra)) (tb (if (= (ad-imm-ref-p b) 1) (ad-in-reg b) b))
          (d (ad-dst x)) (t0 (ad-temp)) (t1 (ad-temp)))
     (declare (type u64 ra tb) (type u32 ca d t0 t1))
-    (ad-read-far ca)
-    (ad-write-async t0)
-    (ad-put (isa.adreno:ir3-encode "log2" :full 1 :dst t0 :src (isa.adreno:ir3-encode "#multisrc-gpr" :src ca)))
-    (when (< t0 256) (setf (aref *ad-ss* t0) 1))
-    (when (< ca 256) (setf (aref *ad-war-ss* ca) 1))
-    (let ((sb (ad-src16 tb 0)))
-      (declare (type u64 sb))
-      (ad-read t0)
-      (ad-write t1 4)
-      (ad-put (isa.adreno:ir3-encode "mul.f" :full 1 :dst t1
-                                     :src1 (isa.adreno:ir3-encode "#multisrc-gpr" :src t0)
-                                     :src2 sb)))
-    (ad-read-far t1)
-    (ad-write-async d)
-    (ad-put (isa.adreno:ir3-encode "exp2" :full 1 :dst d :src (isa.adreno:ir3-encode "#multisrc-gpr" :src t1)))
-    (when (< d 256) (setf (aref *ad-ss* d) 1))
-    (when (< t1 256) (setf (aref *ad-war-ss* t1) 1))
+    (ad-sfu (isa.adreno:ir3-encode "log2" :full 1) t0 ca)
+    (ad-mulf t1 t0 (ad-src16 tb 0))
+    (ad-sfu (isa.adreno:ir3-encode "exp2" :full 1) d t1)
     (ad-temp-free t1) (ad-temp-free t0)
     (ad-free-tmp tb b) (ad-free-tmp ra a))
   nil)
@@ -650,26 +645,14 @@
   nil)
 
 (defun ad-fdiv (x a b)
-  "node X := A / B as the GPU computes it: the SFU's rcp of B (read under (ss)), times A (approximate: fdiv's
-   :approx-ok, the Adreno's draws native)"
+  "node X := A / B as the GPU computes it: the SFU's rcp of B, times A (fdiv's :approx-ok, the Adreno's draws native)"
   (declare (type u32 x) (type u64 a b))
   (let* ((ta (if (= (ad-imm-ref-p a) 1) (ad-in-reg a) a))
-         (rb (ad-in-reg b)) (cb (ad-comp-of rb)) (d (ad-dst x)) (t0 (ad-temp)))
-    (declare (type u64 ta rb) (type u32 cb d t0))
-    (ad-read-far cb)
-    (ad-write-async t0)
-    (ad-put (isa.adreno:ir3-encode "rcp" :full 1 :dst t0 :src (isa.adreno:ir3-encode "#multisrc-gpr" :src cb)))
-    (when (< t0 256) (setf (aref *ad-ss* t0) 1))
-    (when (< cb 256) (setf (aref *ad-war-ss* cb) 1))
-    (let ((sa (ad-src16 ta 0)))
-      (declare (type u64 sa))
-      (ad-read t0)
-      (ad-write d 4)
-      (ad-put (isa.adreno:ir3-encode "mul.f" :full 1 :dst d
-                                     :src1 (isa.adreno:ir3-encode "#multisrc-gpr" :src t0)
-                                     :src2 sa)))
-    (ad-temp-free t0)
-    (ad-free-tmp rb b) (ad-free-tmp ta a))
+         (rb (ad-in-reg b)) (d (ad-dst x)) (t0 (ad-temp)))
+    (declare (type u64 ta rb) (type u32 d t0))
+    (ad-sfu (isa.adreno:ir3-encode "rcp" :full 1) t0 (ad-comp-of rb))
+    (ad-mulf d t0 (ad-src16 ta 0))
+    (ad-temp-free t0) (ad-free-tmp rb b) (ad-free-tmp ta a))
   nil)
 
 (defun ad-mul (x a b)
@@ -1159,19 +1142,26 @@
 ;;; it was), the texel the hardware's fixed point picks; unit u's texture the bindless set 0's slot u and its sampler slot
 ;;; 8 + u (tex.lisp writes them), by immediate indices; its four results in consecutive registers, OUT k the k-th.
 ;;; A 2D texture of units 0 to 7 alone, with no shadow compare and no layers (why 8 otherwise, its kind named).
+;;; The vertex stage: src/isa/adreno/README.md, "The vertex stage".
 
-(declaim (type u32 *ad-stage* *ad-ninputs* *ad-input-at* *ad-fs-slots*))
-(defparameter *ad-stage* 0 "0 a compute program, 1 a fragment program")
+(declaim (type u32 *ad-stage* *ad-ninputs* *ad-input-at* *ad-out-end*))
+(defparameter *ad-stage* 0 "0 a compute program, 1 a fragment program, 2 a vertex program")
 (defparameter *ad-ninputs* 0 "the fragment stage's inputs, counted by walk 0")
 (defparameter *ad-input-at* 0 "the inputs walk 1 wrote")
-(defparameter *ad-fs-slots* 0 "the output slots the fragment program writes")
+(defparameter *ad-out-end* 4 "the component after a graphics program's output slots")
 (declaim (type u32 *ad-full-quad*))
 (defparameter *ad-full-quad* 0 "1: the fragment program takes a fine derivative, its quads run whole")
 (defconstant +ad-fs-out+ 4 "r1.x: output slot 0's first component")
 (defconstant +ad-no-inloc+ 255 "an input the draw does not give")
 (defvar *ad-inloc* (let ((a (make-array 64 :element-type 'u8 :initial-element 0))) (dotimes (k 64 a) (setf (aref a k) k)))
   "input component k's VPC location (bary.f's): k unless a presenter places its varyings otherwise; +AD-NO-INLOC+ for
-   one the draw does not give")
+   one the draw does not give. A vertex program's: the register component it comes in")
+(defvar *ad-outloc* (make-array 64 :element-type 'u8 :initial-element 255)
+  "a vertex program's output component k's register component; +AD-NO-INLOC+ for one nobody reads")
+(defun ad-out-comp (k)
+  "output component K's register component, or +AD-NO-INLOC+"
+  (declare (type u32 k))
+  (if (= *ad-stage* 1) (+ +ad-fs-out+ k) (aref *ad-outloc* k)))
 (defconstant +ad-cb-base+ 16 "c4.x: a fragment program's first bank word (c0 .. c3 the parameters)")
 (defconstant +ad-cb-max+ 1008 "the bank words a fragment program takes: c4 .. c255")
 (declaim (type u32 *ad-cb-n*))
@@ -1213,22 +1203,24 @@
   nil)
 
 (defun ad-plan-out-coalesce ()
-  "mark single-use same-region fragment values to write directly into their output slot r(1+slot).c"
+  "mark single-use same-region values to write directly into their output's component, a vertex program's inputs in theirs"
   (dotimes (x *grv-n*) (setf (aref *ad-out-reg* x) +grv-none+))
-  (when (= *ad-stage* 1)
+  (when (/= *ad-stage* 0)
     (dotimes (s 64) (setf (aref *ad-out-cnt* s) 0))
     (dotimes (x *grv-n*)
       (when (and (grv-live-p x) (= (aref *grv-kind* x) (ad-k "output")))
         (let ((s (logand (grv-imm-of x) 63)))
           (declare (type u32 s))
-          (setf (aref *ad-out-cnt* s) (+ (aref *ad-out-cnt* s) 1)))))
+          (setf (aref *ad-out-cnt* s) (+ (aref *ad-out-cnt* s) 1))))
+      (when (and (= *ad-stage* 2) (grv-live-p x) (= (aref *grv-kind* x) (ad-k "input")))
+        (setf (aref *ad-out-reg* x) (aref *ad-inloc* (logand (grv-imm-of x) 63)))))
     (dotimes (x *grv-n*)
       (when (and (grv-live-p x) (= (aref *grv-kind* x) (ad-k "output")))
         (let* ((s (logand (grv-imm-of x) 63))
                (v (aref *grv-p-alias* (grv-arg-of x 1)))
                (vk (aref *grv-kind* v)))
           (declare (type u32 s v vk))
-          (when (and (< (ash s -2) *ad-fs-slots*)
+          (when (and (/= (ad-out-comp s) +ad-no-inloc+)
                      (= (aref *ad-out-cnt* s) 1)
                      (= (aref *grv-p-uses* v) 1)
                      (= (aref *grv-p-absorbed* v) 0)
@@ -1237,17 +1229,17 @@
                      (/= vk (ad-k "out"))
                      (/= vk (ad-k "atomic-add")) (/= vk (ad-k "atomic-and")) (/= vk (ad-k "atomic-or"))
                      (= (aref *ad-out-reg* v) +grv-none+))
-            (setf (aref *ad-out-reg* v) (+ +ad-fs-out+ s)))))))
+            (setf (aref *ad-out-reg* v) (ad-out-comp s)))))))
   nil)
 
 (defun ad-output (x)
   "output X's value into its slot's component (elided when coalesced directly into the output register)"
   (declare (type u32 x))
-  (let* ((dst (+ +ad-fs-out+ (logand (grv-imm-of x) 63)))
+  (let* ((dst (ad-out-comp (logand (grv-imm-of x) 63)))
          (v (grv-arg-of x 1))
          (sc (ad-comp-of v)))
     (declare (type u32 dst sc) (type u64 v))
-    (unless (= sc dst)
+    (unless (or (= sc dst) (= dst +ad-no-inloc+))
       (ad-mov-to dst v)))
   nil)
 
@@ -1314,18 +1306,10 @@
       (let ((qt (ad-temp)) (rq (ad-temp)))
         (declare (type u32 qt rq))
         (ad-mov-to qt (grv-arg-of x 3))
-        (ad-read-far qt)
-        (ad-write-async rq)
-        (ad-put (isa.adreno:ir3-encode "rcp" :full 1 :dst rq :src (isa.adreno:ir3-encode "#multisrc-gpr" :src qt)))
-        (when (< rq 256) (setf (aref *ad-ss* rq) 1))
-        (when (< qt 256) (setf (aref *ad-war-ss* qt) 1))
+        (ad-sfu (isa.adreno:ir3-encode "rcp" :full 1) rq qt)
         (dotimes (i 2)
-          (ad-read (+ src i))
           (ad-read rq)
-          (ad-write (+ src i) 4)
-          (ad-put (isa.adreno:ir3-encode "mul.f" :full 1 :dst (+ src i)
-                                         :src1 (isa.adreno:ir3-encode "#multisrc-gpr" :src (+ src i))
-                                         :src2 (isa.adreno:ir3-encode "#multisrc-gpr" :src rq))))
+          (ad-mulf (+ src i) (+ src i) (isa.adreno:ir3-encode "#multisrc-gpr" :src rq)))
         (ad-temp-free qt) (ad-temp-free rq)))
     (when (= gq 1)
       (ad-mov-to (+ src 2) #x100000000)
@@ -1385,7 +1369,7 @@
            (cond ((= *ad-stage* 0) (ad-refuse-kind x 6))
                  ((= (aref *ad-inloc* (logand (grv-imm-of x) 63)) +ad-no-inloc+) (ad-refuse-kind x 9))))
           ((= k (ad-k "output"))
-           (if (and (= *ad-stage* 1) (< (ash (logand (grv-imm-of x) 63) -2) *ad-fs-slots*))
+           (if (/= *ad-stage* 0)
                (progn (ad-use (grv-arg-of x 1)) (when (= *ad-mode* 1) (ad-output x)))
                (ad-refuse-kind x 6)))
           ((= k (ad-k "kill"))
@@ -1398,7 +1382,7 @@
                       (when (= *ad-mode* 1) (ad-derivative x (if (= k (ad-k "ddx")) 0 1))))
                (ad-refuse-kind x 6)))
           ((= k (ad-k "cbank"))
-           (if (and (= *ad-stage* 1) (= (ad-imm-ref-p (grv-arg-of x 0)) 1))
+           (if (and (/= *ad-stage* 0) (= (ad-imm-ref-p (grv-arg-of x 0)) 1))
                (ad-cbank-bind x)
                (ad-refuse-kind x 7)))
           ((= k (ad-k "sample"))
@@ -1474,37 +1458,53 @@
 (defun ad-walk (mode)
   (setq *ad-mode* mode *ad-p* 0 *ad-pc* 0 *ad-cycle* 0 *ad-nact* 0 *ad-flags* 0 *ad-depth* 0 *ad-stack* 0
         *ad-maxcomp* 2)
-  ;; r0.x .. r0.z the ids (compute) or the barycentrics (fragment); a fragment program's output slots after them
+  ;; r0.x .. r0.z the ids (compute) or the barycentrics (fragment); a fragment program's output slots after them,
+  ;; a vertex program's from r0.x
   (dotimes (c 256)
-    (setf (aref *ad-slot* c) (if (or (< c 3) (and (>= c +ad-fs-out+) (< c (+ +ad-fs-out+ (* 4 *ad-fs-slots*))))) 1 0)
+    (setf (aref *ad-slot* c) (if (or (< c 3) (and (= *ad-stage* 2) (= c 3)) (and (>= c 4) (< c *ad-out-end*))) 1 0)
           (aref *ad-ready* c) 0 (aref *ad-ready-far* c) 0
           (aref *ad-sy* c) 0 (aref *ad-war-sy* c) 0 (aref *ad-war-ss* c) 0 (aref *ad-ss* c) 0))
   (setq *ad-input-at* 0 *ad-cb-n* 0)
   (when (= mode 0) (setq *ad-ninputs* 0))
-  ;; a fragment program's inputs first
-  (when (= *ad-stage* 1)
+  ;; a graphics program's inputs first: a vertex program's are in their registers
+  (when (/= *ad-stage* 0)
     (dotimes (x *grv-n*)
       (when (and (grv-live-p x) (= (aref *grv-kind* x) (ad-k "input")))
         (ad-def x)
-        (if (= mode 0) (setq *ad-ninputs* (+ *ad-ninputs* 1)) (ad-input x)))))
+        (cond ((= *ad-stage* 2) (setf (aref *ad-slot* (aref *ad-inloc* (logand (grv-imm-of x) 63))) 1))
+              ((= mode 0) (setq *ad-ninputs* (+ *ad-ninputs* 1)))
+              (t (ad-input x))))))
   (ad-region 0 0 *grv-n*)
   nil)
+
+(defun ad-compile-stage (stage end)
+  "GRVADRENO-COMPILE of a graphics program of STAGE whose output slots end before component END"
+  (declare (type u32 stage end))
+  (setq *ad-stage* stage *ad-out-end* end *ad-full-quad* 0)
+  (let ((n (grvadreno-compile)))
+    (declare (type u32 n))
+    (setq *ad-stage* 0 *ad-out-end* 4)
+    n))
 
 (defun grvadreno-compile-fs ()
   "the graph, a fragment stage's (inputs, outputs, kill, derivatives), as an ir3 fragment program in *AD-CODE*:
    its colour in r1 (+AD-FS-OUT+), the barycentrics in r0.x -> its instructions, or 0 (*GRVADRENO-WHY*)"
   ;; the live outputs, counted before grvadreno-compile's own pass marks them
   (grv-dead)
-  (let ((slots 0))
+  (let ((slots 1))
     (declare (type u32 slots))
     (dotimes (x *grv-n*)
       (when (and (grv-live-p x) (= (aref *grv-kind* x) (ad-k "output")))
         (setq slots (max slots (+ (ash (logand (grv-imm-of x) 63) -2) 1)))))
-    (setq *ad-stage* 1 *ad-fs-slots* (max 1 slots) *ad-full-quad* 0))
-  (let ((n (grvadreno-compile)))
-    (declare (type u32 n))
-    (setq *ad-stage* 0 *ad-fs-slots* 0)
-    n))
+    (ad-compile-stage 1 (+ +ad-fs-out+ (* 4 slots)))))
+
+(defun grvadreno-compile-vs (slots)
+  "the graph, a vertex stage's (inputs, outputs), as an ir3 vertex program in *AD-CODE*, its
+   SLOTS output slots from r0 -> its instructions, or 0 (*GRVADRENO-WHY*)"
+  (declare (type u32 slots))
+  ;; an output the draw does not read is not computed
+  (dotimes (k 64) (when (= (aref *ad-outloc* k) +ad-no-inloc+) (grv-output-drop k)))
+  (ad-compile-stage 2 (* 4 slots)))
 
 (defun grvadreno-compile ()
   "the graph (its roots given) as an ir3 compute program in *AD-CODE* -> its instructions, or 0 (*GRVADRENO-WHY*)"
@@ -1523,6 +1523,6 @@
   ;; drain only genuinely pending syncs before end (no spurious (jp)/(sy)/(ss))
   (ad-end-sync)
   (ad-put (isa.adreno:ir3-encode "end"))
-  (setq *ad-footprint* (+ (ash (max *ad-maxcomp* (+ +ad-fs-out+ (* 4 *ad-fs-slots*) -1)) -2) 1))
+  (setq *ad-footprint* (+ (ash (max *ad-maxcomp* (- *ad-out-end* 1)) -2) 1))
   (setq *grvadreno-why* *ad-why*)
   (if (= *ad-why* 0) *ad-pc* 0))

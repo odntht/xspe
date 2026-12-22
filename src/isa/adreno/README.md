@@ -622,6 +622,20 @@ the constants loaded inline (`CP_LOAD_STATE6`, `ST6_CONSTANTS`) read as written,
 the hardware as Lisp reads it (471 components whose coordinate lies within 1/64 texel of an edge, the hardware's
 fixed point's to round, not compared). On the F8 (22/12) too, 1077 pixels of graph 2's quotient within `rcp`'s bound.
 
+### The vertex stage
+
+`grvadreno-compile-vs` lowers a grv graph's inputs and outputs to a vertex program, for any guest: input component k comes
+in the register component that `*ad-inloc*` names, where the draw's vertex fetch puts it, and output component k is left in
+the one `*ad-outloc*` names, where the VPC takes it. An output it names none for is not computed (`grv-output-drop`). A
+constant bank's word at a constant index is a constant of the program's, as a fragment program's; one at an index the
+program computes is refused (why 7). `draw.lisp` draws with it when `*adr-vs*` is on: the fetch into those registers, the
+registers and branch levels, the constants (`CP_LOAD_STATE6_GEOM`), the culling the chip then has to do, and the clip w as a
+varying (r0.w named a second time). Off, the vertices come ready made and the program is its `end` alone.
+
+`adreno_grvvs_a610` and `_a830` run it on the guest; `tests/isa/adreno/grvvsdev.lisp` on a device, built as `grvfsdev` is
+(target `adreno_grvvsdev_<model>`): a mesh drawn with its vertices ready made and by the chip, the two pictures compared.
+On the M3 (22/12): "grvvsdev: PASS", both programs' pictures the same bit by bit, one of them with an arm and a loop.
+
 ## The Adreno screen
 
 `-DXSPE_GPU=adreno` is a kit's GPU host: the presenter's screen (`host-scr-*`) is src/present/a8hosts.lisp, the raw
