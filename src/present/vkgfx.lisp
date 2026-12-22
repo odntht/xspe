@@ -1609,7 +1609,7 @@
 (defmacro present-vkgfx-ensure-gfx-texture
     ((ctx p g u use bytes-form upload-fn &key picture-hash-form))
   "Ensure core:gfx texture unit U in CTX's pair-cache (supporting BC/ASTC GPU decode fallback) -> slot+1 or 0.
-   PICTURE-HASH-FORM: the hash of a display buffer (USE 2), where the sampled one does not do."
+   PICTURE-HASH-FORM: the hash of a display buffer (USE 2), which its flip has made already."
   (let ((cv (gensym "CTX")) (pv (gensym "P")) (gv (gensym "G")) (uv (gensym "U")) (usv (gensym "USE"))
         (pc (gensym "PC")) (addr (gensym "ADDR")) (bytes (gensym "BYTES")) (code (gensym "CODE"))
         (vk (gensym "VK")) (faces (gensym "FACES")) (flags (gensym "FLAGS"))
@@ -1624,8 +1624,8 @@
            (,pc ,pv ,addr (present-vkgfx-texture-key ,gv ,uv) (+ (pr-frames ,pv) 1) ,img ,sl
             :return-slot t :vkfmt ,vk :w (gfx-ref ,gv texture ,uv width) :h (gfx-ref ,gv texture ,uv height)
             :d (gfx-ref ,gv texture ,uv depth) :layers ,faces :levels (gfx-ref ,gv texture ,uv levels) :flags ,flags
-            :hash-form ,(let ((sampled `(present-texture-hash (wrap 32 ,addr) ,bytes)))
-                          (if picture-hash-form `(if (= ,usv 2) ,picture-hash-form ,sampled) sampled))
+            :hash-form ,(let ((content `(present-texture-hash (wrap 32 ,addr) ,bytes)))
+                          (if picture-hash-form `(if (= ,usv 2) ,picture-hash-form ,content) content))
             :on-hit (setf (pc-tex-hits ,pc) (+ (pc-tex-hits ,pc) 1))
             :on-upload-hit (progn (present-end-pass ,pv)
                                   (unless (= (,upload-fn ,pv ,gv ,uv ,usv (aref (pc-tex-image ,pc) ,sl)) 0)

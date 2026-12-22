@@ -1,0 +1,10 @@
+1 MiB, its first use: 102030FF, uploads 1
+nothing written: 102030FF, uploads 0
+a glyph, the next frame: AABBCCFF, uploads 1
+a draw, the frame goes on, uploads 0
+a glyph and an invalidate in that frame, not seen yet: 102030FF, uploads 0
+the frame after it: 445566FF, uploads 1
+80 KiB, its first use: 102030FF, uploads 1
+nothing written: 102030FF, uploads 0
+a glyph, the next frame: 778899FF, uploads 1
+skipped 0

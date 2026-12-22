@@ -16,17 +16,43 @@
   (declare (type (unsigned-byte 64) h v))
   (gfx-mix h v))
 
-(defun present-texture-hash (address bytes)
-  "a change-detection hash of BYTES of guest memory: all of it up to 64 KiB, else 256 bytes per 4 KiB
-   (not a content identity above 64 KiB)"
+;; A texture is read whole: a program goes on writing one after its first use (a font's atlas gets a glyph at a
+;; time), and each word must be seen. The pair cache asks once a frame (PAIR-TEXTURE-CHECK), so a frame pays for the
+;; textures it uses, however many draws use them. Where the build has a kernel for it (src/core/crypto/
+;; crc-modes.lisp: carry-less multiplies or the CPU's own CRC) this is the CRC-32C: a change within 32 bits in a row
+;; always gives another value, any other change but one in 2^32, and where a word lies counts. Elsewhere it is four
+;; lanes of HOST-MEM-HASH's step, as RSX-PICTURE-HASH's: each step and the fold are one-to-one in each lane, and the
+;; fold goes lane by lane in order, so no change of one lane is lost, and the same change in two lanes, or two words
+;; that change places, do not cancel. A texture read one way and then the other is uploaded once more, no worse.
+(defun present-texture-lanes (address bytes)
+  "a hash of all BYTES of guest memory at ADDRESS, in four lanes"
   (declare (type u32 address bytes))
-  (if (<= bytes #x10000)
-      (host-mem-hash address bytes)
-      (let ((h #xCBF29CE484222325))
-        (declare (type (unsigned-byte 64) h))
-        (loop for o of-type u32 from 0 below bytes by #x1000
-              do (setq h (present-mix h (host-mem-hash (wrap 32 (+ address o)) (min 256 (- bytes o))))))
-        (present-mix h bytes))))
+  (let ((a #xCBF29CE484222325) (b #x9E3779B97F4A7C15) (c #xC2B2AE3D27D4EB4F) (d #x165667B19E3779F9)
+        (rows (ash bytes -5)) (rest (logand bytes 31)))
+    (declare (type u64 a b c d) (type u32 rows rest))
+    (macrolet ((lane (h offset)
+                 `(let ((x (wrap 64 (* (logxor ,h (mem-read 64 (wrap 32 (+ at ,offset)) :le)) #x9E3779B97F4A7C15))))
+                    (declare (type u64 x))
+                    (setq ,h (logxor x (ash x -32))))))
+      (dotimes (i rows)
+        (let ((at (wrap 32 (+ address (* 32 i)))))
+          (declare (type u32 at))
+          (lane a 0) (lane b 8) (lane c 16) (lane d 24))))
+    (let ((h (present-mix (present-mix (present-mix (present-mix bytes a) b) c) d)))
+      (declare (type u64 h))
+      (if (= rest 0) h (present-mix h (host-mem-hash (wrap 32 (+ address (* 32 rows))) rest))))))
+
+(defmacro texture-crc (address bytes)
+  "LIB:CRC32C-KERNEL of these bytes; 0 and 0, as where it did not run, in a program without lib"
+  (let ((kernel (and (find-package :lib) (find-symbol "CRC32C-KERNEL" :lib))))
+    (if kernel `(,kernel ,address ,bytes) '(values 0 0))))
+
+(defun present-texture-hash (address bytes)
+  "a checksum of all BYTES of guest memory at ADDRESS, to see that a texture changed"
+  (declare (type u32 address bytes))
+  (multiple-value-bind (crc ran) (texture-crc address bytes)
+    (declare (type u32 crc ran))
+    (if (= ran 1) (logior (ash (wrap 64 bytes) 32) crc) (present-texture-lanes address bytes))))
 
 (defmacro define-present-sampler-key (name)
   "Define (NAME gfx u) hashing the fields of sampler element U"

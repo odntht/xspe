@@ -155,7 +155,7 @@
     (present:present-vkgfx-texture-image
       (present:*vkgfx* p g u w h 1 w h gbytes (/= mode 0)
        (present:present-mix (logior code (ash w 16) (ash h 32)) (logior mode (ash srgb-flag 8)))
-       (* w h gbytes) x y z :check-once nil :max-texels (* 4096 4096))
+       (* w h gbytes) x y z :max-texels (* 4096 4096))
       (wrap 32 (+ base (* gbytes y w)))
       (wrap 32 (+ base (if (= mode isa.rdna:+tile-mode-render-target+)
                            (isa.rdna:rt-tile-offset gbytes x y w)

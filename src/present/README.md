@@ -142,6 +142,11 @@ device (default: the first discrete GPU).
   between two draws to the same surfaces in one run of the FIFO; and, as the hash is taken when a clear or a draw is
   carried out and not when the program queued it, a write the program makes before that without waiting for the GPU.
   Tests: `present_rttreuse`, `present_rttreusegpu`.
+* **A texture the CPU goes on writing.** The pair cache (`paircache.lisp`: PS3, PS4, PS5, Vita) keeps a texture's image
+  with a hash of its guest bytes, all of them (`present-texture-hash`), taken again at the texture's first use in each
+  frame; when it differs, the texture is uploaded again. A frame so reads the textures it uses once, however many
+  draws use them. A texture that is written and used again inside one frame is seen in the next one: the RSX's
+  `INVALIDATE_L2` does nothing here. Tests: `present_texatlas`, `present_texatlasgpu`.
 * **Pipelines.** The RSX state is copied to a scratch state and adjusted:
   the placeholder shaders, one viewport and scissor, Vulkan's topology,
   one sample, arrays 0 and 3 only (each its own binding), the formats of

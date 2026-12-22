@@ -56,8 +56,7 @@
     cause))
 
 ;; What a display shows is hashed whole: a program that draws a little at a time with the CPU changes a few words
-;; of a buffer, and each must be seen. PRESENT-TEXTURE-HASH samples above 64 KiB, a choice for textures: there are
-;; many in a frame, and one that changes changes in most places; a machine shows one buffer a flip. Four lanes of
+;; of a buffer, and each must be seen. The presenter takes the hash over, as it is made here once a flip. Four lanes of
 ;; HOST-MEM-HASH's step, so that a core runs them side by side; each step and the fold are one-to-one in each lane,
 ;; so a change in one lane always gives another hash, and the fold goes lane by lane in order, so the same change in
 ;; two lanes, or two words that change places, do not cancel.

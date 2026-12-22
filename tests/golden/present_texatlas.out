@@ -1,0 +1,12 @@
+present: depth attachments: VK_FORMAT_D24_UNORM_S8_UINT, the first the device has of the spec's "one of" (VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT)
+1 MiB, its first use: 00000000, uploads 1
+nothing written: 00000000, uploads 0
+a glyph, the next frame: 00000000, uploads 1
+a draw, the frame goes on, uploads 0
+a glyph and an invalidate in that frame, not seen yet: 00000000, uploads 0
+the frame after it: 00000000, uploads 1
+80 KiB, its first use: 00000000, uploads 1
+nothing written: 00000000, uploads 0
+a glyph, the next frame: 00000000, uploads 1
+skipped 0
+[exit 0]

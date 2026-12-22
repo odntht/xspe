@@ -1,10 +1,8 @@
 ;; A display buffer that the CPU writes, shown by a flip: a change of one word
-;; must be seen, wherever it lies. The buffer is 160 x 120 (76800 bytes): above
-;; 64 KiB a texture's change is looked for in 256 bytes of each 4 KiB
-;; (present-texture-hash, src/core/gfx/common.lisp), which a program that draws
-;; a little at a time slips through, its picture staying the first one. A
-;; display buffer is hashed whole (rsx-picture-hash, src/isa/rsx/nv406e.lisp).
-;; Each line: the pixel of the changed word, the uploads the flip took, and
+;; must be seen, wherever it lies. The buffer is 160 x 120 (76800 bytes): a
+;; program that draws a little at a time slips through a hash of samples, its
+;; picture staying the first one, so a display buffer is hashed whole
+;; (rsx-picture-hash, src/isa/rsx/nv406e.lisp). Each line: the pixel of the changed word, the uploads the flip took, and
 ;; the flips counted as the CPU's frames
 ;; (rsx-display-check, src/isa/rsx/nv406e.lisp). Lowered with the vulkan
 ;; resolute (tests/present/gpu.cmake) the pixel is the device's; in ctil --eval
