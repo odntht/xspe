@@ -104,6 +104,22 @@ python3 tools/prof/compare_runs.py base.log cand.log --format json \
     --max-frame-regression-pct 3.0 --max-slow-delta 1 --max-skip-regression-pct 5.0
 ```
 
+### 6. `guest_cost.py` (with `marks.c` and `isadump.lisp`)
+
+Where a recompiled guest's time goes, for every guest of a kit that exists: no build of its own, no root, no counter in a
+block. Linux on x86-64, an AMD core with IBS. It says each guest's share of the cycles, its blocks' length and what ends
+them, host instructions a guest instruction (body, prologue, exit and links apart), the guest instructions that cost most,
+those that go to the interpreter, and how much of a body only moves guest state.
+
+```sh
+# 30 s of a run, from the first line of the kit's output that matches; --build: the tree the kit was built in
+python3 tools/prof/guest_cost.py run --out DIR --build BUILD --when '^frame ' --seconds 30 -- BUILD/kit.gba.arm7tdmi.hle --headless game.gba
+python3 tools/prof/guest_cost.py report DIR --top 10
+```
+
+Host instructions a guest instruction are ratios inside a block and do not depend on the machine's load; shares of cycles do
+a little. How often an instruction ran is the kit's own count, shared out by the samples; the report says both.
+
 ## Running the Unit Tests
 
 ```sh
