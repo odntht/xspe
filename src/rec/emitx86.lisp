@@ -2239,6 +2239,7 @@
       (rec-emit-m (rec-form lea.r64.m) 0 4 (rec-no-index) 1 (- +aot-native-free+ +aot-native-room+) 0 0)
       (rec-x86-ctx (rec-glue :store 64) 0 #x830)
       (rec-load-gpr (rec-aot-sp-reg) 255)
+      (dotimes (k *rec-aot-nkept*) (rec-load-gpr (aref *rec-alias-regs* (+ k 1)) (+ 244 k)))
       (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
       (setq enter *rec-pos*)
       ;; FRAME: the code at rax run in a frame made again, the pc it goes to pushed before. A call, not a push of
@@ -2319,6 +2320,7 @@
       (rec-patch-rel32 far-refuse)
       (setq *rec-aot-stub-indmiss* *rec-pos*)
       (rec-store-gpr 255 (rec-aot-sp-reg))
+      (dotimes (k *rec-aot-nkept*) (rec-store-gpr (+ 244 k) (aref *rec-alias-regs* (+ k 1))))
       (rec-x86-ctx (rec-glue :store 64) 0 (rec-pc-off))
       (rec-x86-ctx (rec-glue :store 64) 0 (rec-npc-off))
       (rec-x86 (rec-form mov.r32.imm32) 0 0 0 1)

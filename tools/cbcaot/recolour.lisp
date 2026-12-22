@@ -404,6 +404,9 @@
         (loop for c from +rcl-hi+ downto +rcl-temps+
               do (when (rcl-web-free-p root c) (return-from rcl-colour c)))
         (progn
+          ;; those that have a host register of their own (aot-kept-p) are free here in a function that saves them
+          (loop for c from 244 below (+ 244 *rec-aot-nkept*)
+                do (when (rcl-web-free-p root c) (return-from rcl-colour c)))
           (loop for c from +rcl-lo+ to +rcl-hi+
                 do (when (rcl-web-free-p root c) (return-from rcl-colour c)))
           (loop for c from +rcl-temps+ below +rcl-lo+

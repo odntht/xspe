@@ -1051,7 +1051,8 @@
       (when (and (/= (logand (mem-read 8 (+ +aot-mark+ i)) 4) 0) (logbitp 0 (aot-word (+ +aot-fn+ (* 8 i))))
                  (not (aot-dispatched-p (+ *aot-base* (* 8 i)))))
         (aot-put-word (+ +aot-fn+ (* 8 i)) (logior (aot-word (+ +aot-fn+ (* 8 i))) (ash 1 42)))))
-    (setq *aot-args-on* 1 *rec-aot-result-reg* (aot-arg-reg 0)))
+    (setq *aot-args-on* 1 *rec-aot-result-reg* (aot-arg-reg 0)
+          *rec-aot-nkept* (if (> *rec-nalias* +aot-kept+) +aot-kept+ 0)))
   (aot-calls-order)
   (when (aot-args-p) (aot-args-all))
   nil)
@@ -1261,6 +1262,28 @@
   (declare (type u64 pc))
   (and (= *rec-aot-frame* 1) (>= pc *aot-fn-lo*) (< pc *aot-fn-hi*)))
 
+(defconstant +aot-kept+ 2 "the most registers the convention's callee keeps that have a host register of their own")
+
+(defun aot-kept-p (g)
+  "true when guest register G has one host register in every function, one that C keeps too: r244 and the next, as many as
+   *rec-aot-nkept*. A call, a return and a host call leave it where it is, and so does a way in by the table; C's way in
+   loads it from the state (the enter stub), and what leaves to C stores it (AOT-KEPT-STORE, the miss stub)"
+  (declare (type u32 g))
+  (and (>= g 244) (< g (+ 244 *rec-aot-nkept*))))
+
+(defun aot-kept-store ()
+  "those registers to the state, before a way out to C"
+  (dotimes (k *rec-aot-nkept*) (rec-store-gpr (+ 244 k) (aref *rec-alias-regs* (+ k 1))))
+  nil)
+
+(defun rec-aot-kept-exit ()
+  "before a step's way out to C: the step had the block's aliases in the state, and may have written them there; a frame that
+   has none for these registers (a pure leaf) stores them"
+  (dotimes (k *rec-aot-nkept*)
+    (when (= (aref *rec-alias* (+ 244 k)) +no-reg+)
+      (rec-store-gpr (+ 244 k) (aref *rec-alias-regs* (+ k 1)))))
+  nil)
+
 (defun aot-sp-kept-p (g)
   "true when guest register G is r255 on a host with native calls: its host register holds it across a call and a
    return (emitx86.lisp, REC-AOT-SP-REG)"
@@ -1320,6 +1343,9 @@
                             (not (and (< g +aot-nargs+) (= g e) (logbitp g args))))
                    (setq m (logior m (ash 1 (+ *rec-nalias* e)))))))
              (setq fm (if (= skip-csave 1) 0 (rec-aot-fp-live-mask x)))))
+      ;; what has a host register of its own stays there
+      (dotimes (j *rec-nalias*)
+        (when (aot-kept-p (aref *rec-aot-plan* j)) (setq m (logandc2 m (ash 1 j)))))
       (setq *rec-dirty* m *rec-aot-in-frame-store* 1)
       (rec-flush-dirty)
       (setq *rec-aot-in-frame-store* 0)
@@ -1335,7 +1361,7 @@
       (dotimes (j *rec-nalias*)
         (let ((g (aref *rec-aot-plan* j)))
           (declare (type u32 g))
-          (when (and (>= g 244) (< g 252))
+          (when (and (>= g 244) (< g 252) (not (aot-kept-p g)))
             (setq m (logior m (ash 1 j))))))
       (when (/= m 0)
         (setq *rec-dirty* m *rec-aot-in-frame-store* 1)
@@ -1438,7 +1464,7 @@
   (if (= *rec-npc-set* 0)
       (if (aot-code-p pc)
           (aot-link pc)
-          (progn (aot-frame-store) (rec-mov-imm (aot-ret-reg) n) (rec-aot-emit-jump 0 6)))
+          (progn (aot-frame-store) (aot-kept-store) (rec-mov-imm (aot-ret-reg) n) (rec-aot-emit-jump 0 6)))
       (let* ((w *rec-insn-word*) (at *rec-insn-pc*) (op (ldb (byte 8 56) w))
              (target (wrap 64 (+ at (sext 32 (ldb (byte 32 0) w))))))
         (declare (type u64 w at target) (type u8 op))
@@ -1452,6 +1478,7 @@
           (aot-sp-held)
           (rec-aot-emit-jump 0 (if (rec-aot-native-call-p) 9 10)))
         (aot-frame-store)
+        (aot-kept-store)
         (rec-mov-imm (aot-ret-reg) n)
         (rec-aot-emit-jump 0 6)))
   nil)
@@ -1580,6 +1607,7 @@
       (progn (rec-store-pc (rec-pc-off) pc)
              (rec-store-pc (rec-npc-off) pc)
              (aot-frame-store)
+             (aot-kept-store)
              (rec-mov-imm (aot-ret-reg) n)
              (rec-aot-emit-jump 0 6)))
   nil)
@@ -1692,6 +1720,7 @@
            (rec-store-u64 (rec-gpr-off 254) ret-pc)
            (rec-store-pc (rec-pc-off) target)
            (rec-store-pc (rec-npc-off) target)
+           (aot-kept-store)
            (rec-mov-imm (aot-ret-reg) n)
            (rec-aot-emit-jump 0 6)))
     (setq *rec-aot-ended* 1))
@@ -2039,6 +2068,7 @@
     (rec-state-out (slot-offset isa.cbc::cbc isa.cbc::exc) 8 r))
   (rec-store-pc (rec-pc-off) pc)
   (rec-store-pc (rec-npc-off) pc)
+  (aot-kept-store)
   (rec-mov-imm (aot-ret-reg) (+ i 1))
   (rec-aot-emit-jump 0 6)
   (setq *rec-aot-ended* 1)
@@ -3256,7 +3286,7 @@
   "after a call into C: the aliases live at PC from the state, and r255's register, which the stubs read"
   (declare (type u64 pc))
   (dotimes (g *rec-gprs-held*)
-    (when (and (/= (aref *rec-alias* g) +no-reg+)
+    (when (and (/= (aref *rec-alias* g) +no-reg+) (not (aot-kept-p g))
                (or (aot-sp-kept-p g) (aot-live-at-p pc g)))
       (rec-load-gpr (aref *rec-alias* g) g)))
   (rec-aot-fp-load-frame-live pc)
@@ -3289,7 +3319,7 @@
       (setq back 1))
     (dotimes (g *rec-gprs-held*)
       (when (and (/= (aref *rec-alias* g) +no-reg+)
-                 (not (aot-sp-kept-p g))
+                 (not (aot-sp-kept-p g)) (not (aot-kept-p g))
                  (not (and (= g 0) (= back 1)))
                  (not (and (< g +aot-nargs+) (logbitp g args) (= (aref *rec-alias* g) (aot-arg-reg g))))
                  (aot-live-at-p *aot-blk-pc* g))
@@ -3574,11 +3604,13 @@
                 (when (and (>= r 16) (< r 80) (= hb 0))
                   (setq tot (max 1 (- tot (ash tot -2)))))
                 (setf (aref *aot-int-wts* r) tot))))))
+    ;; no candidate: those that have a host register of their own (aot-kept-p), the alias registers after r255's
+    (dotimes (k *rec-aot-nkept*) (setf (aref *aot-int-wts* (+ 244 k)) 0 (aref *aot-fp-wts* (+ 244 k)) 0))
     (let* ((max-fp (rec-aot-fp-max))
            (ecap (min (aot-extra-alias-cap) (if (> +rec-nscratch+ 4) (- +rec-nscratch+ 4) 0)))
            ;; r255 is no candidate with native calls: the first alias register is its own in every function
            (sp-slot (if (rec-aot-native-call-p) (progn (setf (aref *aot-int-wts* 255) 0) 1) 0))
-           (max-gpr (min 16 (- (+ *rec-nalias* ecap) sp-slot)))
+           (max-gpr (min 16 (- (+ *rec-nalias* ecap) sp-slot *rec-aot-nkept*)))
            (packed-fp (core:loopres-select-regs 256 *aot-fp-wts* *aot-int-wts* max-fp 0 2
                                                 *aot-fp-plan* *aot-gpr-plan*))
            (nfp (logand packed-fp #xFFFF))
@@ -3598,6 +3630,8 @@
                            (aref *rec-aot-extra-idx* e) 255))
       (when (= sp-slot 1) (setf (aref *rec-aot-plan* 0) 255))
       (when (/= nfp 0) (setq *aot-fn-pure-leaf* 0))
+      (when (= *aot-fn-pure-leaf* 0)
+        (dotimes (k *rec-aot-nkept*) (setf (aref *rec-aot-plan* (+ k 1)) (wrap 16 (+ 244 k)))))
       (if (and (= *aot-fn-pure-leaf* 1) (> ecap 0))
           ;; Tiny pure-leaf x86-64 function: assign ONLY host caller-saved extra aliases ({r11,r8,rdi,rsi})!
           ;; Guarantees ZERO writes to host callee-saved {rbx,rbp,r12..r15} and ZERO writes to XMM!
@@ -3610,7 +3644,7 @@
               ;; Host native-call partitioning: place callee-saved guest regs r244..r251 FIRST into host
               ;; callee-saved *rec-aot-plan* ({rbx,rbp,r12..r15}), and caller-saved guest regs into
               ;; host caller-saved *rec-aot-extra-gpr* ({r11,r8,rdi,rsi}) first (overflowing into plan)!
-              (let ((np sp-slot))
+              (let ((np (+ sp-slot *rec-aot-nkept*)))
                 (declare (type u32 np))
                 (aot-plan-args ngpr ecap)
                 (dotimes (k ngpr)
@@ -3688,7 +3722,7 @@
   (aot-mark-all)
   (aot-opt-all)
   (setq *rec-aot* 1 *rec-chain* 0 *rec-aot-frame* 0 *rec-aot-internal* 0
-        *aot-ret-next* 0 *aot-ret-pc* 0 *aot-args-on* 0 *rec-aot-result-reg* 255)
+        *aot-ret-next* 0 *aot-ret-pc* 0 *aot-args-on* 0 *rec-aot-result-reg* 255 *rec-aot-nkept* 0)
   (when (rec-aot-native-call-p)
     (setq *rec-mem-flat* (wrap 8 (logand *aot-flags* 1)))
     (rec-begin)                         ; the state's places, which the stubs store to

@@ -146,6 +146,8 @@
 (defparameter *rec-aot-stub-slowret* 0 "offset in cold stub buffer of shared slow-return unwind+lookup stub")
 (declaim (type u32 *rec-aot-stub-slowres*) (type u8 *rec-aot-result-reg*))
 (defparameter *rec-aot-stub-slowres* 0 "offset in cold stub buffer of the same for a return with r0 in its register")
+(declaim (type u8 *rec-aot-nkept*))
+(defparameter *rec-aot-nkept* 0 "how many guest registers have a host register of their own in every function (aot.lisp, AOT-KEPT-P)")
 (defparameter *rec-aot-result-reg* 255 "the host register a native return leaves r0 in (aot.lisp), 255 where it is the state")
 (defparameter *rec-aot-stub-farjump* 0 "offset in cold stub buffer of the same for a jump that is no return")
 (defparameter *rec-aot-stub-indjump* 0 "offset in cold stub buffer of shared indirect-jump lookup stub")
@@ -181,7 +183,8 @@
 (declaim (notinline rec-aot-fp-load-frame rec-aot-fp-load-frame-live rec-aot-fp-flush-frame rec-aot-fp-flush-local
                     rec-aot-fp-flush-live rec-aot-fp-store-live rec-aot-fp-flush-all rec-aot-fp-reset-local rec-aot-pre-insn rec-aot-post-insn
                     rec-aot-load-hot-entry rec-aot-callr-flush-csave rec-aot-callr-reload-post rec-aot-split-p
-                    rec-aot-switch-p rec-aot-emit-switch rec-aot-switch-entry))
+                    rec-aot-switch-p rec-aot-emit-switch rec-aot-switch-entry rec-aot-kept-exit))
+(defun rec-aot-kept-exit () "before a step's way out to C: aot.lisp's" nil)
 ;; a jump by a table (tools/cbcaot/switch.lisp), on a host that writes one
 (defun rec-aot-switch-p () nil)
 (defun rec-aot-emit-switch (x wide low n out)
@@ -1295,7 +1298,7 @@
         (declare (type u32 n))
         ,set-ret
         (if (= *rec-aot* 1)
-            (rec-aot-emit-jump 0 6)
+            (progn (rec-aot-kept-exit) (rec-aot-emit-jump 0 6))
             (rec-emit-jmp *rec-exit*)))
 
       (defun rec-emit-fallback (pc i insn &optional (step (rec-step-address (ldb (byte 32 0) insn))))
