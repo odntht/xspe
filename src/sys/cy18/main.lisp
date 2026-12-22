@@ -125,14 +125,6 @@
         -1
         (host-file-open +stage+ (wrap 32 n)))))
 
-(defun image-digit (c)
-  "the value of the character C as a hex digit, or 16"
-  (declare (type u32 c))
-  (cond ((and (>= c 48) (<= c 57)) (- c 48))
-        ((and (>= c 65) (<= c 70)) (- c 55))
-        ((and (>= c 97) (<= c 102)) (- c 87))
-        (t 16)))
-
 (defun load-image (i)
   "IMAGE's words to storage from --org -> a fmt- status"
   (declare (type u32 i))
@@ -147,7 +139,7 @@
                 (host-file-close h)
                 ;; one byte past the end closes the last word
                 (dotimes (k (+ size 1))
-                  (let* ((c (if (< k size) (mem-read 8 (+ +text+ k)) 32)) (x (image-digit c)))
+                  (let* ((c (if (< k size) (mem-read 8 (+ +text+ k)) 32)) (x (keyfile-hex c)))
                     (cond ((= c 10) (setq skip 0)))
                     (cond ((= skip 1) nil)
                           ((< x 16) (setq v (wrap 32 (+ (* v 16) x)) in 1))

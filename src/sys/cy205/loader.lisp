@@ -7,13 +7,6 @@
 
 (in-package :sys.cy205)
 
-(defun hex-digit (c)
-  (declare (type u8 c))
-  (cond ((and (>= c 48) (<= c 57)) (- c 48))
-        ((and (>= c 65) (<= c 70)) (- c 55))
-        ((and (>= c 97) (<= c 102)) (- c 87))
-        (t 16)))
-
 (defun cy205-load-hex-bytes (buf size init-byte-addr)
   "Parse Cyber 205 hex image from staging memory BUF (SIZE bytes) into mapped memory -> fmt- status."
   (declare (type u32 buf size init-byte-addr))
@@ -27,7 +20,7 @@
       (setq *loaded* 0)
       (dotimes (k (+ size 1))
         (let* ((c (if (< k size) (mem-read 8 (+ buf k)) 32))
-               (d (hex-digit c)))
+               (d (keyfile-hex c)))
           (declare (type u8 c d))
           (when (= c 10) (setq skip 0))
           (cond
