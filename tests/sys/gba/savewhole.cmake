@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # gba_save_whole: eeprom.s with --saves on a save that is there (src/lib/savefile.lisp): when the new one cannot be
 # written the old one stays, and the run says so; a full disk is noticed and the next try works; a file that a stop left
-# beside it is written over; a save that is a symbolic link stays one; a save that is read-only stays as it is.
+# beside it is written over; a save that is a symbolic link stays one; a save that is read-only stays as it is; one that
+# is there and cannot be opened or read stops the run; a game code that can be in no file's name runs and keeps none.
 # -DKIT= -DROM= -DFS=
 cmake_minimum_required(VERSION 3.28)
 set(sav ${FS}/gba/XSPE.sav)
@@ -128,4 +129,30 @@ execute_process(COMMAND ${KIT} --headless --no-gpu --deterministic --frames 10 -
     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(rc EQUAL 0 OR NOT IS_SYMLINK ${sav} OR NOT "${out}${err}" MATCHES "is there and cannot be opened")
     message(FATAL_ERROR "a save that cannot be opened: exit ${rc}\n${out}${err}")
+endif()
+
+# one that is opened and then cannot be read (the kit's own memory, whose address 0 is no memory): the same
+if(EXISTS /proc/self/mem)
+    file(REMOVE ${sav})
+    file(CREATE_LINK /proc/self/mem ${sav} SYMBOLIC)
+    execute_process(COMMAND ${KIT} --headless --no-gpu --deterministic --frames 10 --saves --fs-root ${FS} ${ROM}
+        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(rc EQUAL 0 OR NOT IS_SYMLINK ${sav} OR NOT "${out}${err}" MATCHES "is there and cannot be read")
+        message(FATAL_ERROR "a save that cannot be read: exit ${rc}\n${out}${err}")
+    endif()
+endif()
+
+# a game code of four zeros, as homebrew has it, can be in no file's name: the game runs, that is said once, no file
+file(REMOVE_RECURSE ${FS})
+file(MAKE_DIRECTORY ${FS})
+file(COPY_FILE ${ROM} ${FS}/nocode.gba)
+execute_process(COMMAND dd if=/dev/zero of=${FS}/nocode.gba bs=1 seek=172 count=4 conv=notrunc
+    RESULT_VARIABLE rc ERROR_QUIET)
+set(ROM ${FS}/nocode.gba)
+play()
+string(REGEX MATCHALL "the game's code \\(00000000h\\) can be in no file's name" told "${out}${err}")
+list(LENGTH told n)
+file(GLOB made ${FS}/gba/*)
+if(NOT n EQUAL 1 OR made)
+    message(FATAL_ERROR "a game code of zeros: said ${n} times, files ${made}\n${out}${err}")
 endif()

@@ -21,9 +21,8 @@
 
 ;; the platform's guest file system (unix: below --fs-root; the same
 ;; host functions as the PS3's, src/sys/ps3/lv2/hosts.lisp, declared again)
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
+(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)   ; present.lisp's too
 (defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
 (defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
 (defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
 
@@ -47,19 +46,15 @@
   17)
 
 (defun save-load (ext ea n)
-  "file EXT into guest EA (N bytes), if it is there -> 0, or the error of one that is there and cannot be opened (said)"
+  "file EXT into guest EA (N bytes), if it is there -> 0; -2 when it is there and cannot be opened or read (said)"
   (declare (type u8 ext) (type u32 ea n))
-  (let ((h (host-fs-open *save-path* (save-path ext) 0)))
+  (let* ((h (save-file-open *save-path* (save-path ext))) (got h))
+    (declare (type s32 h) (type s64 got))
     (when (>= h 0)
-      (let ((got (host-fs-read h ea n)))
-        (say 1 "save: " (udec got) " bytes from " (text *save-path* 17)))
+      (setq got (save-file-read h *save-path* 17 ea n))
+      (when (>= got 0) (say 1 "save: " (dec got) " bytes from " (text *save-path* 17)))
       (host-fs-close h))
-    ;; -1, no such file, is a new save
-    (if (< h -1)
-        (progn (say 0 "save: " (text *save-path* 17)
-                    " is there and cannot be opened: nothing is run, the file stays as it is")
-               h)
-        0)))
+    (if (= got -2) -2 0)))
 
 (defun save-store (ext ea n)
   "guest EA (N bytes) to file EXT -> its new dirty flag"

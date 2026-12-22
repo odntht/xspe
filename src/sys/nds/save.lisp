@@ -60,6 +60,10 @@
 ;;;; the run at the boot; one longer than the game's chip (a flash card's, of
 ;;;; 512 KiB whatever the game) is written with its bytes past the chip kept.
 ;;;;
+;;;; A save file that is there and cannot be read stops the run at the boot; a
+;;;; game code that can be in no file's name runs, its save not kept
+;;;; (src/lib/savefile.lisp).
+;;;;
 ;;;; In lle with --saves what the firmware writes of its flash from 3FA00h to
 ;;;; its end (600h bytes: the Wi-Fi access points and the two copies of the
 ;;;; user settings) is kept in FS-ROOT/nds/firmware.sav: read at the boot over
@@ -112,13 +116,16 @@
   (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
   (put-literal *save-path* "/nds")
   (host-fs-mkdir *save-path* 4)
-  (let ((h (host-fs-open *save-path* (save-path) 0)))
-    (when (>= h 0)
-      (let* ((got (host-fs-read h +save-store+ +save-max+))
-             ;; a byte after the most there can be
-             (more (if (= got +save-max+) (host-fs-read h (+ *save-path* 32) 1) 0)))
-        (declare (type s64 got more))
-        (setq *save-size* (if (> got 0) (wrap 32 got) 0))
+  (when (save-code-p (+ +card-base+ 12) 1)
+    (let* ((h (save-file-open *save-path* (save-path))) (got h) (more 0))
+      (declare (type s32 h) (type s64 got more))
+      (when (>= h 0)
+        (setq got (save-file-read h *save-path* 13 +save-store+ +save-max+))
+        ;; a byte after the most there can be
+        (when (= got +save-max+) (setq more (host-fs-read h (+ *save-path* 32) 1)))
+        (host-fs-close h))
+      (when (>= got 0)
+        (setq *save-size* (wrap 32 got))
         (say 1 "save: " (udec *save-size*) " bytes from " (text *save-path* 13))
         (when (or (> more 0) (and (/= *opt-save-size* 0) (> *save-size* *opt-save-size*)))
           (say-on 0 "save: " (text *save-path* 13) " has ")
@@ -127,11 +134,7 @@
                " bytes, the save memory " (udec (if (> more 0) +save-max+ (wrap 32 *opt-save-size*)))
                ": nothing is run, the file stays as it is")
           (setq *board-stop* 3)))
-      (host-fs-close h))
-    ;; -1, no such file, is a new save; one that is there and cannot be opened is the user's
-    (when (< h -1)
-      (say 0 "save: " (text *save-path* 13) " is there and cannot be opened: nothing is run, the file stays as it is")
-      (setq *board-stop* 3)))
+      (when (= got -2) (setq *board-stop* 3))))
   nil)
 
 ;;; ---- lle: the firmware's settings ----------------------------------------------------------------------------
@@ -181,7 +184,7 @@
 (defun saves-flush ()
   "the files that changed, written: the card's save memory, the firmware's settings"
   (fw-flush)
-  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> *save-size* 0))
+  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> *save-size* 0) (save-code-p (+ +card-base+ 12) 0))
     (let ((len (save-path)))
       (setq *save-dirty* (save-file-flush 0 *save-path* len +save-store+ *save-size*))))
   nil)

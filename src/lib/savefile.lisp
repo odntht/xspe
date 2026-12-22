@@ -16,12 +16,21 @@
 ;;;; replaced. Two kits with one save share its PATH.new, and the last to write
 ;;;; wins, as before.
 ;;;;
+;;;; A save that is there and cannot be opened, or read to its end, is the
+;;;; user's and no new one: a machine that ran on without it would write the
+;;;; game's next save over it. SAVE-FILE-OPEN and SAVE-FILE-READ say so, and
+;;;; the machine runs nothing. A game code that can be in no file's name
+;;;; (SAVE-CODE-P: homebrew's is often four zeros) has no save to lose: the
+;;;; run goes on and keeps none.
+;;;;
 ;;;; Loaded after XSPE_LIB by the machines that use it (their files.cmake).
 
 (in-package :lib)
 
 (defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
 (defhost host-fs-close ((h u32)) s32 0)
+(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
+(defhost host-fs-size ((h u32)) s64 0)
 (defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
 (defhost host-fs-unlink ((path u32) (len u32)) s32 0)
 (defhost host-fs-replace ((from u32) (flen u32) (to u32) (tlen u32)) s32 -1)
@@ -32,6 +41,44 @@
 (defparameter *save-file-wait* (make-array 4 :element-type 'u8 :initial-element 0))
 (defparameter *save-file-failed* (make-array 4 :element-type 'u8 :initial-element 0))
 (defparameter *save-file-last* 0)        ; 1: the run ends, no later try comes (SAVE-FILES-LAST)
+
+(defun save-code-p (at tell)
+  "can the game code, the 4 guest bytes at AT, be in a file's name on every host? A 0 ends a name, a / divides it.
+   TELL 1: said when it cannot"
+  (declare (type u32 at) (type u8 tell))
+  (dotimes (i 4)
+    (let ((c (mem-read 8 (+ at i))))
+      ;; " * / : < > ? \ |
+      (when (or (< c 32) (= c 34) (= c 42) (= c 47) (= c 58) (= c 60) (= c 62) (= c 63) (= c 92) (= c 124))
+        (when (= tell 1)
+          (say 0 "save: the game's code (" (hex (mem-read 32 at :be) 8)
+               "h) can be in no file's name: the game runs, its save is not kept"))
+        (return-from save-code-p nil))))
+  t)
+
+(defun save-file-open (path len)
+  "the save file named by the LEN bytes at PATH, to read -> its handle; -1 when there is none, a new save; -2 when it is
+   there and cannot be opened (said)"
+  (declare (type u32 path len))
+  (let ((h (host-fs-open path len 0)))
+    (declare (type s32 h))
+    (if (>= h -1)
+        h
+        (progn (say 0 "save: " (text path len)
+                    " is there and cannot be opened: nothing is run, the file stays as it is")
+               -2))))
+
+(defun save-file-read (h path len ea n)
+  "the save file open as H, named by the LEN bytes at PATH, to guest EA, N bytes at most -> how many; -2 when it has
+   more than could be read (said)"
+  (declare (type u32 h path len ea) (type u64 n))
+  (let ((size (host-fs-size h)) (got (host-fs-read h ea n)))
+    (declare (type s64 size got))
+    (if (>= got (max 0 (min size (the s64 n))))
+        got
+        (progn (say 0 "save: " (text path len)
+                    " is there and cannot be read: nothing is run, the file stays as it is")
+               -2))))
 
 (defun file-write-whole (path len ea n)
   "the N guest bytes at EA as the guest file named by the LEN bytes at PATH -> 1; 0 when not every byte could be

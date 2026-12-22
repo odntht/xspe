@@ -1,0 +1,19 @@
+no file: 0, FFFFFFFF
+a file of 32768 bytes: 0, 5AFE5AFE
+an empty file: 0, FFFFFFFF
+save: /n64/00000000.sra is there and cannot be opened: nothing is run, the file stays as it is
+not to be opened: -2, FFFFFFFF
+save: /n64/00000000.sra is there and cannot be opened: nothing is run, the file stays as it is
+a folder of its name: -2, FFFFFFFF
+save: /n64/00000000.sra is there and cannot be read: nothing is run, the file stays as it is
+opened, the read fails: -2, FFFFFFFF
+save: /n64/00000000.sra is there and cannot be read: nothing is run, the file stays as it is
+opened, half of it read: -2, 5AFE5AFE
+"ABCD" in a file's name: yes
+"####" in a file's name: yes
+"    " in a file's name: yes
+"AB/D" in a file's name: no
+"A.:D" in a file's name: no
+save: the game's code (00000000h) can be in no file's name: the game runs, its save is not kept
+zeros: no
+[exit 0]

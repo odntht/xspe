@@ -19,6 +19,8 @@ if(XSPE_MACHINE STREQUAL "n64")
     # the AI's buffers as a stream of the audio state to the reference host's ring (n64_audio): the frames
     # against the AI's interpolation before it
     xspe_eval_test(n64_audio ${n64_lisp} ${n64_t}/audio.lisp)
+    # the save files at the boot, on a host that has none, has them, or cannot give them (saves.lisp)
+    xspe_eval_test(n64_saves ${n64_lisp} ${n64_t}/saves.lisp)
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(n64_hidpad ${n64_lisp} ${XSPE_HID_PROVE} ${n64_t}/hidpad.lisp)
     # the same path in a synth build (the OPL2's solver: tests/sys/n64/audsyn.lisp adds its switches): the AI's

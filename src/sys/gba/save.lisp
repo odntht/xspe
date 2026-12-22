@@ -35,9 +35,7 @@
 (in-package :sys.gba)
 
 ;; the platform's guest file system (unix: below --fs-root), as src/sys/nds/arm7/pxi.lisp declares it
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
 (defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
 (defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
 
 (defconstant +save-none+ 0)
@@ -223,22 +221,21 @@
   (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
   (put-literal *save-path* "/gba")
   (host-fs-mkdir *save-path* 4)
-  (let ((h (host-fs-open *save-path* (save-path) 0)))
-    (when (>= h 0)
-      (let ((got (host-fs-read h +save-base+ +save-max+)))
-        (say 1 "save: " (dec got) " bytes from " (text *save-path* 13))
+  (when (save-code-p (+ +rom-base+ #xAC) 1)
+    (let* ((h (save-file-open *save-path* (save-path))) (got h))
+      (declare (type s32 h) (type s64 got))
+      (when (>= h 0)
+        (setq got (save-file-read h *save-path* 13 +save-base+ +save-max+))
+        (when (>= got 0) (say 1 "save: " (dec got) " bytes from " (text *save-path* 13)))
         ;; an EEPROM's file of 8 KiB is the larger chip's
-        (when (and (= *save-kind* +save-eeprom+) (> got #x200)) (setq *save-kind* +save-eeprom8k+)))
-      (host-fs-close h))
-    ;; -1, no such file, is a new save; one that is there and cannot be opened is the user's
-    (when (< h -1)
-      (say 0 "save: " (text *save-path* 13) " is there and cannot be opened: nothing is run, the file stays as it is")
-      (setq *board-stop* 3)))
+        (when (and (= *save-kind* +save-eeprom+) (> got #x200)) (setq *save-kind* +save-eeprom8k+))
+        (host-fs-close h))
+      (when (= got -2) (setq *board-stop* 3))))
   nil)
 
 (defun saves-flush ()
   "--saves: the save memory to its file, at the vertical blank after a change"
-  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> (save-size) 0))
+  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> (save-size) 0) (save-code-p (+ +rom-base+ #xAC) 0))
     (let ((len (save-path)))
       (setq *save-dirty* (save-file-flush 0 *save-path* len +save-base+ (save-size)))))
   nil)

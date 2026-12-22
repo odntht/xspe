@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # nds_save_file: save.nds and its variants (save7.s) run with --saves: a new file; a file of each chip's size, which
-# keeps its size and every byte but the one the program counts in; and the files a chip does not fit, which stay as
-# they are. -DKIT= -DCARDS= -DFS=
+# keeps its size and every byte but the one the program counts in; the files a chip does not fit, which stay as they
+# are; a file that cannot be opened or read, which stops the run; and a game code that can be in no file's name, which
+# runs and keeps none. -DKIT= -DCARDS= -DFS=
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE ${FS})
 file(MAKE_DIRECTORY ${FS}/nds)
@@ -103,4 +104,31 @@ file(CREATE_LINK XSPE.sav ${sav} SYMBOLIC)
 play(save --save-size 8192)
 if(rc EQUAL 0 OR NOT IS_SYMLINK ${sav} OR NOT said MATCHES "is there and cannot be opened")
     message(FATAL_ERROR "a save that cannot be opened: exit ${rc}\n${said}")
+endif()
+
+# one that is opened and then cannot be read (the kit's own memory, whose address 0 is no memory): the same
+if(EXISTS /proc/self/mem)
+    file(REMOVE ${sav})
+    file(CREATE_LINK /proc/self/mem ${sav} SYMBOLIC)
+    play(save --save-size 8192)
+    if(rc EQUAL 0 OR NOT IS_SYMLINK ${sav} OR NOT said MATCHES "is there and cannot be read")
+        message(FATAL_ERROR "a save that cannot be read: exit ${rc}\n${said}")
+    endif()
+endif()
+
+# a game code of four zeros, as homebrew may have it, can be in no file's name: the card runs, that is said once, and
+# no file is made
+file(REMOVE_RECURSE ${FS})
+file(MAKE_DIRECTORY ${FS})
+file(COPY_FILE ${CARDS}/save.nds ${FS}/nocode.nds)
+execute_process(COMMAND dd if=/dev/zero of=${FS}/nocode.nds bs=1 seek=12 count=4 conv=notrunc
+    RESULT_VARIABLE rc ERROR_QUIET)
+set(CARDS ${FS})
+play(nocode --save-size 8192)
+expect_count("a game code of zeros" 01)
+string(REGEX MATCHALL "the game's code \\(00000000h\\) can be in no file's name" told "${said}")
+list(LENGTH told n)
+file(GLOB made ${FS}/nds/*)
+if(NOT n EQUAL 1 OR made)
+    message(FATAL_ERROR "a game code of zeros: said ${n} times, files ${made}\n${said}")
 endif()
