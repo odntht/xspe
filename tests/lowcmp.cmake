@@ -86,10 +86,13 @@ function(lowcmp_compile_run stem c_file out_var err_var)
             list(APPEND sources ${src})
         endif()
     endforeach()
-    execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
-            -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix} ${hflag}
-            ${host_inc} ${extra_h_dirs} ${sources} ${host_src} ${MEDIA} ${host_libs}
-            -o ${OUT}/${stem}${host_exe}
+    set(base_cflags -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label
+        -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix} ${hflag}
+        ${host_inc} ${extra_h_dirs})
+    if(HOST_H)
+        list(APPEND base_cflags -I${OUT} "-DCTIL_HOST_H=\"${stem}_host.h\"")
+    endif()
+    execute_process(COMMAND ${CC} ${base_cflags} ${sources} ${host_src} ${MEDIA} ${host_libs} -o ${OUT}/${stem}${host_exe}
         OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
     if(hflag)
         string(REGEX MATCHALL "(^|\n)\\.+ [^\n]+" lines "${err}")
@@ -293,6 +296,9 @@ if(PARTS)
     if(RUN)
         string(APPEND env_sig ";RUN=${RUN}")
     endif()
+    if(HOST_H)
+        string(APPEND env_sig ";HOST_H=${HOST_H}")
+    endif()
     string(REPLACE "\\" "/" rt_norm "${RT}")
     string(REGEX REPLACE "/+$" "" rt_norm "${rt_norm}")
     file(GLOB rt_headers
@@ -474,8 +480,12 @@ if(PARTS)
     endforeach()
     file(REMOVE ${OUT}/${NAME}.rsp)
 else()
+    set(host_h_arg)
+    if(HOST_H)
+        set(host_h_arg --emit-host-h ${OUT}/${NAME}_host.h)
+    endif()
     xspe_write_rsp(${OUT}/${NAME}.rsp ${lisp})
-    execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${ctil_cache_args} ${ctil_prefix} @${OUT}/${NAME}.rsp
+    execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${host_h_arg} ${ctil_cache_args} ${ctil_prefix} @${OUT}/${NAME}.rsp
         ERROR_VARIABLE err RESULT_VARIABLE rc)
     file(REMOVE ${OUT}/${NAME}.rsp)
     if(NOT rc EQUAL 0)

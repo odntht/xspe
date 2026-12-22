@@ -38,6 +38,14 @@
          (declare ,@(mapcar (lambda (v p) `(type ,(second p) ,v)) params (second host)) (ignorable ,@params))
          ,@(if (third host) `((the ,(third host) (progn ,@body))) `(,@body nil))))))
 
+(defmacro defhost-if (pkg name params &body body)
+  "Like DEFHOST-BODY, but only when package PKG is loaded and PKG::NAME is a DEFHOST of this build.
+   For host layers that cover optional subsystems (sched, rec, run, kmd, present) without forcing them loaded."
+  (let* ((p (find-package pkg))
+         (sym (and p (find-symbol name p))))
+    (when (and sym (assoc sym *ctil-hosts*))
+      `(defhost-body ,sym ,params ,@body))))
+
 (defmacro defhost-bodies (prefixes &key signed unsigned)
   "one answer for a whole interface: each DEFHOST of the build whose name starts with one of PREFIXES gives SIGNED or
    UNSIGNED, by its result's type, and does nothing"
