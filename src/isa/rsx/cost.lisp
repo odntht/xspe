@@ -220,7 +220,7 @@
                   ((and name (member name '("TEX" "TXP" "TXD" "TXB" "TXL" "TEXBEM" "TXPBEM" "BEMLUM" "TIMESWTEX")
                                      :test #'string=))
                    :fp-tex)
-                  ((and name (member name '("RCP" "RSQ" "EX2" "LG2" "SIN" "COS" "POW" "DIV" "DIVSQ")
+                  ((and name (member name '("RCP" "RSQ" "EX2" "LG2" "FSIN" "FCOS" "POW" "DIV" "DIVSQ")
                                      :test #'string=))
                    :fp-trans)
                   ((= prec 1) :fp-half)
