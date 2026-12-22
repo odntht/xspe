@@ -130,6 +130,8 @@
 ;;;   (host-dev-unmap map) (host-dev-map-write32 map off v) (host-dev-map-read32 map off)
 ;;;   (host-dev-map-addr map off n)   the address of N bytes of the map at OFF
 ;;;   (host-dev-map-to-guest map off ea n)  N bytes of the map at OFF copied to guest memory at EA
+;;;   (host-dev-guest-addr ea n)      the CPU's address of N bytes of guest memory at EA (a driver that takes user
+;;;                                   pages reads and writes them there)
 ;;;   (host-dev-now-ns)               CLOCK_MONOTONIC in ns (a syncobj wait's absolute timeout)
 ;;;   (host-dev-errno) (host-dev-say-errno e)   the last error, its text (strerror) printed
 ;;;
@@ -198,6 +200,10 @@
   (+ (ash map 32) off))
 (defhost host-dev-map-to-guest ((map u32) (off u64) (ea u32) (n u32)) nil
   (let ((b (dev-ref-map-bytes map))) (dotimes (i n) (mem-write 8 (wrap 32 (+ ea i)) (aref b (+ off i))))) nil)
+(defparameter +dev-guest-base+ #x700000000000 "the reference address of guest memory's byte 0")
+(defhost host-dev-guest-addr ((ea u32) (n u32)) u64
+  (declare (ignore n))
+  (+ +dev-guest-base+ ea))
 (defhost host-dev-now-ns () u64 (incf *dev-now-ns* 1000000))
 (defhost host-dev-errno () s32 *dev-errno*)
 (defhost host-dev-say-errno ((e s32)) nil

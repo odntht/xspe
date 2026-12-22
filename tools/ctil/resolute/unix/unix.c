@@ -7728,6 +7728,15 @@ void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint
     memcpy(CTIL_MEM_PTR(ea), dev_map_at(map, off, n), n);
 }
 
+uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n)
+{
+    if (n == 0 || (uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
+        CTIL_N(trap)("guest memory for a device past its top", "dev");
+        return 0;
+    }
+    return (uint64_t)(uintptr_t)CTIL_MEM_PTR(ea);
+}
+
 /* ---- independent loops' workers (unix.h) ---------------------------------------------------------
  * The pool of ctilpool.h (shared with ctil's own, tools/btil/src/pool.c), of <PREFIX>_PAR_WORKERS
  * threads with the caller (default: the online CPUs, at most CTIL_PAR_WORKERS_MAX). */

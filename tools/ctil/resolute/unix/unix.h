@@ -1390,6 +1390,7 @@ uint32_t CTIL_N(host_dev_map_read32)(uint32_t map, uint64_t off);
 uint64_t CTIL_N(host_dev_map_addr)(uint32_t map, uint64_t off, uint64_t n);
 /* N bytes of the map at OFF copied to guest memory at EA (a GPU's result written back), else a trap */
 void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n);
+uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n);
 /* the last failure's errno, and an errno's text printed (strerror) */
 /* CLOCK_MONOTONIC in nanoseconds (the clock of a DRM syncobj wait's absolute timeout) */
 uint64_t CTIL_N(host_dev_now_ns)(void);
