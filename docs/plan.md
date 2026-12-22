@@ -154,6 +154,12 @@ New host codegen targets, raw-GPU 3D bring-up, solver-derived codecs/media, and 
   - [ ] Vulkan Video in the `vulkan` resolute (M, [#3423](https://github.com/scarletnx/xspe/issues/3423)).
   - [ ] Register spilling in i915's `grv`, for ASTC (M, [#1301](https://github.com/scarletnx/xspe/issues/1301)).
   - [ ] The Cyber keyboard, touch and mouse off the `host-pointer` shims (S, [#1330](https://github.com/scarletnx/xspe/issues/1330)).
+- [ ] **`[Track E]` One package for each system, with the menu and the compiler in it** (L): asked by the user (2026-12-22), by Liz's words "menu and users build on demand". Each package that the releases publish (`tools/dist/dist.sh`, `.github/workflows/dist.yml`) opens the menu, and the menu builds the kit of a machine on that same system with `xcc` and `cbcaot`, so nobody needs a compiler and nobody builds ten platforms ahead. Today every archive holds the menu and `xcc`; `cbcaot`, its runtime and the C library, which make the program, are only in those of Linux, macOS and Windows on x86-64 and arm64. *Done when*, on each system of the list, a person with the package alone builds one kit from the menu and runs it.
+  - [ ] Android (M): `cbcaot_a64` in the APK, and a kit that the app may run.
+  - [ ] MS-DOS (M): `cbcaot` for the i486 host beside `XCC.EXE`.
+  - [ ] The PS3 (L): a `ps3` target of `dist.sh` that makes the `.pkg` by our own packer (`tools/lv2`); a first one with finished kits, then with `xcc` and `cbcaot_ppc64` ([#3419](https://github.com/scarletnx/xspe/issues/3419)), so that the console builds its own.
+  - [ ] The other targets of `dist.sh` (S each), as their `cbcaot` host exists.
+  - [ ] One menu for all of them, in Lisp (L, `tools/gui/src`): today's cross bar as it is, its window, input and letters by our own layers in place of SDL and FreeType. Its plain background with the two waves is an option, and the default where the device cannot carry the other.
 - [ ] **`[Track D]` More platforms** (L each):
   - [ ] `XSPE_PLATFORM=web`, WASM + WebGPU ([#522](https://github.com/scarletnx/xspe/issues/522), [#530](https://github.com/scarletnx/xspe/issues/530), [#2034](https://github.com/scarletnx/xspe/issues/2034)–[#2036](https://github.com/scarletnx/xspe/issues/2036)).
   - [ ] Native macOS ([#467](https://github.com/scarletnx/xspe/issues/467), [#176](https://github.com/scarletnx/xspe/issues/176)).
