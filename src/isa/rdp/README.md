@@ -86,7 +86,7 @@ the machine sends their reads and writes to `rdp-span-read` and
 
 RDRAM's bytes have nine bits; the RDP uses the ninth bits of each 16-bit
 word (a 16-bit pixel's low coverage bits, a Z entry's low depth-range
-bits). They are stored in guest memory at `+rdp-hidden-base+` (2000_0000h) +
+bits). They are stored in guest memory at `+rdp-hidden-base+` (0500_0000h) +
 `addr >> 1`, one byte for each 16-bit word of RDRAM (bit 1 the word's
 first byte, bit 0 its second), 4 MiB for 8 MiB of RDRAM; the machine
 keeps them at the same place (`SYS.N64`'s `+hidden-base+`). The guest

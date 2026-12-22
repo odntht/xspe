@@ -48,8 +48,8 @@
 (defconstant +pif-rom+ #x1FC00000)
 (defconstant +pif-ram+ #x1FC007C0)
 (defconstant +pif-rom-size+ #x7C0)
-(defconstant +eeprom-mem+ #x20421000)   ; 2 KiB (machine-private guest memory)
-(defconstant +mempak-mem+ #x20430000)   ; 4 x 32 KiB
+(defconstant +eeprom-mem+ #x05421000)   ; 2 KiB (machine-private guest memory)
+(defconstant +mempak-mem+ #x05430000)   ; 4 x 32 KiB
 (defconstant +mempak-size+ #x8000)
 
 (defconstant pak-none 0)

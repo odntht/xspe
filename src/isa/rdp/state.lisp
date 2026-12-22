@@ -30,7 +30,7 @@
 ;;;; see the ninth, the RDP uses the two of each 16-bit word: the low
 ;;;; coverage bits of a 16-bit pixel and the low bits of a Z entry's depth
 ;;;; range ([AETHER64] rdp_raster.c "Memory access"). They live in guest
-;;;; memory at +RDP-HIDDEN-BASE+ (2000_0000h) + address / 2, one byte for
+;;;; memory at +RDP-HIDDEN-BASE+ (0500_0000h) + address / 2, one byte for
 ;;;; each 16-bit word of RDRAM (bit 1 the first byte's, bit 0 the
 ;;;; second's), where the machine (src/sys/n64, its +hidden-base+) keeps
 ;;;; them too: the guest memory of core holds eight bits a byte, and the
@@ -415,7 +415,7 @@
     (if (< a (rdp-rdram-size rdp)) (mem-read 8 a) (progn (rdp-gap rdp +gap-beyond+) 0))))
 
 ;; the hidden byte of 16-bit word I (= address >> 1), in guest memory at +RDP-HIDDEN-BASE+ + I
-(defconstant +rdp-hidden-base+ #x20000000)
+(defconstant +rdp-hidden-base+ #x05000000)
 (defmacro hid (i) `(mem-read 8 (+ +rdp-hidden-base+ ,i)))
 (defmacro set-hid (i v) `(mem-write 8 (+ +rdp-hidden-base+ ,i) ,v))
 

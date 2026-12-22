@@ -32,9 +32,9 @@
 
 (in-package :sys.n64)
 
-(defconstant +save-base+ #x20400000)
+(defconstant +save-base+ #x05400000)
 (defconstant +flash-size+ #x20000)
-(defconstant +flash-page+ #x20420000)   ; the page buffer, 128 bytes
+(defconstant +flash-page+ #x05420000)   ; the page buffer, 128 bytes
 (defconstant +flash-id+ #x1111800100C2001E)
 
 (defconstant fl-read 0)

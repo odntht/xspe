@@ -68,6 +68,7 @@ address; the registers are the machine's (Lisp variables).
 | `0404_0000h`, `0408_0000h` | | SP registers, SP PC | no |
 | `0410_0000h`, `0420_0000h` | | DP command and span registers | no |
 | `0430_0000h` ... `0480_0000h` | | MI, VI, AI, PI, RI, SI | no |
+| `0500_0000h` | | the 64DD's registers and IPL (cartridge domains) | no; the machine's own memory is at these addresses, which no access of the guest reaches there: the RDP's hidden bits (4 MiB), then the saves, the Controller Paks and the IS-Viewer |
 | `0800_0000h` | | SRAM / FlashRAM (cartridge domain 2) | no (the save's buffer) |
 | `1000_0000h` | up to 64 MiB | cartridge ROM | yes |
 | `1FC0_0000h` | 1984 B | PIF ROM (only with `--pif`) | yes |

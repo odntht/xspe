@@ -50,7 +50,7 @@
 (in-package :sys.n64)
 
 (defconstant +isv-base+ #x13FF0000)     ; the IS-Viewer's window
-(defconstant +isv-mem+ #x20450000)      ; its 4 KiB (machine-private guest memory)
+(defconstant +isv-mem+ #x05450000)      ; its 4 KiB (machine-private guest memory)
 (defconstant +pi-io-cycles+ 200)
 (defconstant +pi-dma-setup+ 34)
 (defconstant +pi-dma-block+ 42)
