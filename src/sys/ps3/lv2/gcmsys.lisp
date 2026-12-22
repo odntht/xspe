@@ -389,6 +389,16 @@
         (rsx-lv2-drain-events)
         (rsx-status *gcm-rsx*))))
 
+(defun gcm-flip-immediate-vsync (id)
+  "an immediate flip to display buffer ID in the VSYNC mode: at the next vblank, in the place of an immediate one that
+   waits. A flip of the FIFO that waits for it stands: this one is then lost, without an error, as on a console
+   (src/isa/rsx/README.md, \"Flips on a console\")"
+  (declare (type (unsigned-byte 8) id))
+  (gcm-service)                          ; what the game flushed before this call runs before it, a flip too
+  (unless (= (rsx-flip-wait *gcm-rsx*) 1)
+    (setq *gcm-imm-flip-pending* 1 *gcm-imm-flip-id* id))
+  nil)
+
 (defun gcm-vblank (at)
   "A vertical blank at virtual time AT (60 times a second, from the
    platform's timer): count it, owe the vblank handler a call, and end the
@@ -1094,8 +1104,7 @@
                         (udec *gcm-flip-queue-write*) "): CELL_GCM_ERROR_FAILURE"))
            cell_gcm_error_failure)
           ((= *gcm-flip-mode* cell_gcm_display_vsync)
-           (gcm-service)                 ; what the game flushed before this call runs before it, a flip too
-           (setq *gcm-imm-flip-pending* 1 *gcm-imm-flip-id* id)
+           (gcm-flip-immediate-vsync id)
            cell_ok)
           (t (rsx-flip *gcm-rsx* id)
              (setq *gcm-last-flip-time* (clock-now))
@@ -1473,9 +1482,7 @@
                  (return)))))
        (when (> flip-idx 7) (setq flip-idx 0))
        (if (= *gcm-flip-mode* cell_gcm_display_vsync)
-           (progn
-             (gcm-service)               ; what the game flushed before this call runs before it, a flip too
-             (setq *gcm-imm-flip-pending* 1 *gcm-imm-flip-id* flip-idx))
+           (gcm-flip-immediate-vsync (ldb (byte 8 0) flip-idx))
            (progn
              (rsx-flip r flip-idx)
              (let ((now (clock-now)))

@@ -162,7 +162,9 @@ ok three flips done, the FIFO at its end
 ok a second flip does not hold the FIFO
 ok the second is shown at the vblank, with one handler call
 ok lists that wait for no flip: 6 frames sent, 6 run
-ok an immediate flip, then the FIFO's: the FIFO's is shown
-ok the FIFO's flip, then an immediate one: both, the immediate one stays
+ok an immediate flip alone
+ok the FIFO's flip to 1, then an immediate one to 2: the FIFO's stands, the other is lost with no error
+ok an immediate flip to 2, then the FIFO's to 1: the FIFO's stands
+ok two immediate flips, to 2 and to 1: the later one stands
 ok a VSYNC flip, then an HSYNC immediate one: buffer 0, one handler call
 [exit 0]

@@ -579,20 +579,27 @@
         (vblank))
       (check "lists that wait for no flip: 6 frames sent, 6 run" (list sent (done) (control 1))
              (list 6 6 (+ (segment 6) 4))))
-    ;; cellGcmSetFlipImmediate in VSYNC mode, then a flip of the FIFO before the vblank: the later one stays
-    (setq *gcm-imm-flip-pending* 1 *gcm-imm-flip-id* 0)
-    (run-words '((GCM_FLIP_COMMAND 1)))
-    (vblank)
-    (check "an immediate flip, then the FIFO's: the FIFO's is shown" (list (rsx-flip-buffer *gcm-rsx*) (shown-buffer))
-           (list 1 1))
-    ;; the other way round, the FIFO's flip flushed and not run yet: both are shown, the immediate one last
-    (let ((handlers (rsx-flip-handlers *gcm-rsx*)) (index (logand (+ *gcm-flip-queue-write* 1) 7)))
-      (setf (aref *gcm-flip-queue* index) 0 *gcm-flip-queue-write* index)
-      (flush-words '((GCM_FLIP_COMMAND 1)))
-      (gcm "cellGcmSetFlipImmediate" index)
-      (check "the FIFO's flip, then an immediate one: both, the immediate one stays"
-             (list (rsx-flip-buffer *gcm-rsx*) (progn (vblank) (shown-buffer)) (- (rsx-flip-handlers *gcm-rsx*) handlers))
-             (list 1 0 2)))
+    ;; immediate flips beside the FIFO's before one vblank, from buffer 0: what the call returns, the buffer shown and
+    ;; the handler calls are a console's (src/isa/rsx/README.md, "Flips on a console"). The FIFO's flip is flushed and
+    ;; not run yet where an immediate one follows it
+    (labels ((fifo (id) (flush-words `((GCM_FLIP_COMMAND ,id))))
+             (immediate (id)
+               (let ((index (logand (+ *gcm-flip-queue-write* 1) 7)))
+                 (setf (aref *gcm-flip-queue* index) id *gcm-flip-queue-write* index)
+                 (gcm "cellGcmSetFlipImmediate" index)))
+             (outcome (first second)     ; the answers, the buffer before and after the vblank, the handler calls
+               (fifo 0) (gcm-service) (vblank)
+               (let* ((handlers (rsx-flip-handlers *gcm-rsx*)) (a (funcall first)) (b (funcall second)))
+                 (gcm-service)
+                 (list a b (shown-buffer) (progn (vblank) (shown-buffer)) (- (rsx-flip-handlers *gcm-rsx*) handlers)
+                       (progn (vblank) (shown-buffer))))))
+      (check "an immediate flip alone" (outcome (lambda () (immediate 2)) (lambda () nil)) (list 0 nil 0 2 1 2))
+      (check "the FIFO's flip to 1, then an immediate one to 2: the FIFO's stands, the other is lost with no error"
+             (outcome (lambda () (fifo 1) nil) (lambda () (immediate 2))) (list nil 0 0 1 1 1))
+      (check "an immediate flip to 2, then the FIFO's to 1: the FIFO's stands"
+             (outcome (lambda () (immediate 2)) (lambda () (fifo 1) nil)) (list 0 nil 0 1 1 1))
+      (check "two immediate flips, to 2 and to 1: the later one stands"
+             (outcome (lambda () (immediate 2)) (lambda () (immediate 1))) (list 0 0 0 1 1 1)))
     ;; a VSYNC flip waits and the mode changes: an immediate flip takes its place, one handler call for the two
     (let ((handlers (rsx-flip-handlers *gcm-rsx*)))
       (run-words '((GCM_FLIP_COMMAND 1)))

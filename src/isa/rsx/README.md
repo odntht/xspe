@@ -148,16 +148,38 @@ on a PC.
 | flip handler calls | 1 in each round | 1 | 1 in each round | 1 |
 
 So the FIFO goes on past a flip that waits for the vblank, and past a second
-one too, and two flips have one end and one handler call. Which of the two
-pictures is shown was not looked at, nor more than two flips.
+one too, and two flips have one end and one handler call.
 
-The library writes the queue method (`#xE940`), label 1 and the flip method
-(`#xE920`), in that order ([PS3GCMSYS]). By the differences of the middles
-the queue method then takes the FIFO about 285 us and the flip method about
-33 us. The second pair takes about 820 us, more than the first; which of its
-two methods, is not known. Here they take no time. That is not modelled: the
-order of what a program sees is the same, and no program is known to count
-on the delay.
+Two more programs, on the same console and in the same mode, read the display
+buffer's id (`cellGcmGetCurrentDisplayBufferId`) from 2 ms after a vertical
+blank on, 40 rounds each, from buffer 0. All 40 rounds of a row are alike,
+and none shows a buffer between:
+
+| Within one vertical blank | Buffer after it | Handler calls |
+|---|---|---|
+| one, two, three flips of the FIFO, to 1, 2, 3 | the last one's | 1 |
+| an immediate flip to 2 (`cellGcmSetFlipImmediate`) | 2 | 1 |
+| the FIFO's flip to 1, 1 ms later an immediate one to 2 | 1 | 1 |
+| an immediate flip to 2, 1 ms later the FIFO's to 1 | 1 | 1 |
+| an immediate flip to 2, 1 ms later one to 3 | 3 | 1 |
+
+A flip of the FIFO that waits stands whatever comes beside it, and the
+immediate one is lost: its call gives 0 all the same. Between two of one kind
+the later one stands. `gcm-flip-immediate-vsync` and `gcm-service`
+(`gcmsys.lisp`) do this, and `hle_gcm` has the rows.
+
+The commands that the console's library writes for a flip, as the last
+program printed them: the queue method (`#xE944` 1); through the semaphore
+memory `#x56616661`, 0 to offset `#x30` and the wait for 1 there; a call to
+offset 0; label 1's -1 (offset `#x10`); and the flip method (`#xE924`
+`#x80000101`). By the differences of the middles in the first table, what
+stands before label 1 takes about 285 us, label 1 to label 101 about 33 us,
+and the second pair about 820 us. The queue method alone takes 35 us
+(middle), so most of the 285 us lies in what follows it; how it divides was
+not measured. What sets the 1 is outside the library. Here the library writes
+one flip method and none of this takes time. That is not modelled: the order
+of what a program sees is the same, and no program is known to count on the
+delay.
 
 ## The command processor (`fifo.lisp`)
 
