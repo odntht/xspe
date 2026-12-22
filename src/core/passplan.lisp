@@ -2462,6 +2462,12 @@
                            (format nil "the pass spent ~D steps at ~D a step: ~D is past even one item's price, one"
                                    spent (getf prices :step) budget))))))))
 
+(defun passplan-count-name (what fn setting)
+  "WHAT, the name of a search whose result follows from the count of ctil's loop FN (PASSPLAN-LOOP-COUNT), for a cache:
+   with the loop's prices when no --set SETTING pins the count, for they differ with the machine"
+  (declare (ignorable fn))
+  (if #+ctil (%setting setting) #-ctil setting what (format nil "~A ~S" what #+ctil (%loop-prices fn) #-ctil nil)))
+
 (defun passplan-loop-count (fn &key default hi setting what label)
   "the count of ctil's loop of function FN (PASSPLAN-LOOP-ITEMS): --set SETTING's pin, ctil's table of the loop
    (%LOOP-PRICES) and the effort spent; --plan-debug says LABEL, the count and why -> (values count why)"

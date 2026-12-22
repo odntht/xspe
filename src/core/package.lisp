@@ -366,7 +366,7 @@
     #:+pp-rt-max-segs+ #:pp-rt-env #:make-pp-rt-env #:ppe-nseg #:ppe-from #:ppe-dom
     #:pp-rt-sat-add #:pp-rt-sat-mul #:pp-rt-exec-cost #:pp-rt-xfer-item-cost #:pp-rt-items-legal-p
     #:pp-rt-items-cost #:pp-rt-pick-items #:pp-rt-envelope #:pp-rt-least-cost #:pp-rt-items-within
-    #:passplan-items-check #:passplan-prices-within #:passplan-loop-items #:passplan-loop-count
+    #:passplan-items-check #:passplan-prices-within #:passplan-loop-items #:passplan-loop-count #:passplan-count-name
     #:pp-rt-dag #:make-pp-rt-dag #:ppd-nops #:ppd-nedges
     #:ppd-op-kind #:ppd-op-items #:ppd-op-bytes #:ppd-op-res-in #:ppd-op-res-out
     #:ppd-op-in-mem #:ppd-op-out-mem #:ppd-op-flags #:ppd-op-pin

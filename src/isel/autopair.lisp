@@ -257,7 +257,7 @@
           ;; edit of one searches that one again (KEYED-PLANS, INSN-FORM-TAG)
           (let ((r (keyed-plans (insn-part-names isa part parts names)
                                 (lambda (n) (and file dir (string/= dir "")
-                                                 (format nil "~A/~A.lisp" dir (%form-digest one (insn-form-tag isa n)))))
+                                                 (format nil "~A/~A.lisp" dir (%form-digest (stoke-count-name one) (insn-form-tag isa n)))))
                                 (lambda (todo)
                                   (multiple-value-call #'cons
                                     (guest-plans isa host :names todo :seeds seeds :strategy strategy :limit limit

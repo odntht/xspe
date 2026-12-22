@@ -1451,11 +1451,17 @@
   ;; digest.c): a test or a build that read the same takes them from there; a change to any input is
   ;; another digest, and the search runs whole.
 
+  (defmacro stoke-count-name (what)
+    "WHAT, and where STOKE may run what the count of its chains follows from"
+    `(if (and (fboundp 'isel-superopt-enabled-p) (funcall 'isel-superopt-enabled-p))
+         (passplan-count-name ,what "STKC-SEARCH" "isel-stoke-chains")
+         ,what))
+
   (defun search-cache-file (what)
     "the file of WHAT's search in the build's search cache, after what ctil read so far; nil when the
      build keeps none (XSPE_SEARCH_CACHE=OFF)"
     (let ((dir (%setting "search-cache")))
-      (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what)))))
+      (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest (stoke-count-name what))))))
 
   (defun pair-search (what search &key (cache-file nil cache-file-p))
     "SEARCH called for WHAT's plans, stopped past *PAIR-SEARCH-LIMIT* seconds (GUEST-SEARCH checks it);
