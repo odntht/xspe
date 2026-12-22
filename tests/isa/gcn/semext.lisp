@@ -72,7 +72,7 @@
 (gext-check "s_ff1_i32_b64" (first (gext-run 's_ff1_i32_b64 #x0000010000000000 0 0)) 40)
 (gext-check "s_flbit_i32_b32" (first (gext-run 's_flbit_i32_b32 #x00800000 0 0)) 8)
 (gext-check "s_flbit_i32_b64" (first (gext-run 's_flbit_i32_b64 #x0001000000000000 0 0)) 15)
-(gext-check "s_flbit_i32" (first (gext-run 's_flbit_i32 #xFF000000 0 0)) 7)
+(gext-check "s_flbit_i32" (first (gext-run 's_flbit_i32 #xFF000000 0 0)) 8)
 (gext-check "s_flbit_i32_i64" (first (gext-run 's_flbit_i32_i64 #x0000000000000000 0 0)) #xFFFFFFFF)
 (gext-check "s_bitset0_b32" (first (gext-run 's_bitset0_b32 3 0 0 :d #xFF)) #xF7)
 (gext-check "s_bitset1_b64" (first (gext-run 's_bitset1_b64 40 0 0 :d 1)) #x0000010000000001)

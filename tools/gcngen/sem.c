@@ -41,6 +41,23 @@ static const SemErratum k_sem_errata[] = {
     {"v_floor_f32", "D.f = floor(S0.f).", "G-12: printed as an implementation (trunc, then a statement); floor"},
     {"v_ceil_f32", "D.f = ceil(S0.f).", "G-12: printed as an implementation; ceil"},
     {"v_trunc_f32", "D.f = trunc(S0.f).", "G-12: printed with prose after; trunc"},
+    {"s_absdiff_i32", "D.i = abs(S0.i - S1.i). SCC = 1 if result is non-zero.",
+     "G-16: chapter 13 prints '>>' for the minus of chapter 12 and of table 5.2"},
+    {"s_cmpk_gt_i32", "SCC = (D.i > signext(SIMM16)).", "G-17: chapter 13 prints '!='; chapter 12 '>'"},
+    {"s_cmpk_le_u32", "SCC = (D.u <= SIMM16).", "G-15: printed 'D.u = SCC = ...'; a compare writes no D"},
+    {"v_mul_legacy_f32", "D.f = (S0.f == 0.0 || S1.f == 0.0) ? 0.0 : S0.f * S1.f.", "G-18: 'DX9 rules, 0.0*x = 0.0'"},
+    {"v_mac_legacy_f32", "D.f = ((S0.f == 0.0 || S1.f == 0.0) ? 0.0 : S0.f * S1.f) + D.f.", "G-18"},
+    {"v_mad_legacy_f32", "D.f = ((S0.f == 0.0 || S1.f == 0.0) ? 0.0 : S0.f * S1.f) + S2.f.", "G-18"},
+    {"v_min_legacy_f32", "D.f = (S0.f < S1.f) ? S0.f : S1.f.",
+     "G-19: 'DX9 rules for NaN' are chapter 12's If: a NaN on either side gives S1"},
+    {"v_max_legacy_f32", "D.f = (S0.f >= S1.f) ? S0.f : S1.f.", "G-19"},
+    {"v_med3_f32",
+     "D.f = (isNaN(S0.f) || isNaN(S1.f) || isNaN(S2.f)) ? min(S0.f, S1.f, S2.f) : (max(S0.f, S1.f, S2.f) == S0.f) ? "
+     "max(S1.f, S2.f) : (max(S0.f, S1.f, S2.f) == S1.f) ? max(S0.f, S2.f) : max(S0.f, S1.f).",
+     "G-20: chapter 12 says what 'median' does with a NaN"},
+    {"v_mad_i32_i24", "D.i = S0.i[23:0] * S1.i[23:0] + S2.i.", "G-21: chapter 13 leaves the [23:0] of chapter 12 out"},
+    {"v_mad_u32_u24", "D.u = S0.u[23:0] * S1.u[23:0] + S2.u.", "G-21"},
+    {"v_fma_f32", "D.f = fma(S0.f, S1.f, S2.f).", "G-22: printed as V_MAD_F32's sum; chapter 12: fused, one rounding"},
     {NULL, NULL, NULL}};
 
 /* the RDNA 2 guide's errata (src/isa/rdna/README.md, "Errata"), each found by tests/isa/rdna/semgpu.lisp on the
@@ -81,8 +98,10 @@ typedef struct Node {
 static int rdna;    /* sem_family("rdna"): the RDNA guide's spelling, the rdna- forms */
 /* an RDNA scalar opcode of 64-bit operands (_b64, _u64, _i64): its .u64 .b64 .i64 operands are read as one
    64-bit value each and its integer results wrap at 64 bits (the scalar unit's values: what the translator's walk
-   evaluates, src/isel/rdnaspv.lisp) */
+   evaluates, src/isel/rdnaspv.lisp). GCN's 64-bit opcodes are read the same way */
 static int wide;
+/* the description says "with round-toward-zero" */
+static int rtz;
 /* a sentence after the result that reads D: D is the result's form (SCC = (D.u != 0)) */
 static int dsubst;
 void sem_family(const char* f) { rdna = !strcmp(f, "rdna"); }
@@ -275,7 +294,8 @@ static Node* primary(void) {
             /* RDNA's SIMM16[15:0] next to a .u32 operand is the field's bits, as the opcode's type reads them
                (S_CMPK_GT_U32: SCC = (S0.u32 > SIMM16[15:0]), unsigned); a signed one is written signext(...) */
             if (n->type < 0 && rdna && n->hi >= 0) n->type = nametype >= 0 ? nametype : T_U;
-            if (n->type < 0) n->type = (!strcmp(name, "SIMM16")) ? T_I : (nametype >= 0 ? nametype : dtype);
+            /* a bare SIMM16 is the field's 16 bits as the opcode's name reads them: S_CMPK_GT_U32 compares unsigned */
+            if (n->type < 0) n->type = (!strcmp(name, "SIMM16") && nametype != T_U) ? T_I : (nametype >= 0 ? nametype : dtype);
             if (!rdna && n->type == T_D) fail("a double (.d) operand: f64 is not modelled");
             return n;
         }
@@ -526,7 +546,9 @@ static void lisp(Node* n, int want) {
         if (rdna) { /* RDNA's {S0, S1}: 64-bit concat, or {S1[15:0], S0[15:0]} 32-bit pack */
             int sh = (n->b->kind == 'o' && n->b->hi >= 0) ? (n->b->hi - n->b->lo + 1) : 32;
             put("(logior (ash "), lisp(n->a, T_U), put(" %d) ", sh), lisp(n->b, T_U), put(")");
-        } else
+        } else if (n->a->kind == 'o' && n->a->hi < 0)
+            fail("a pair {S0,S1} of whole operands: 64 bits (hand-written)");
+        else
             put("(logior (ash (ldb (byte 16 0) "), lisp(n->a, T_U), put(") 16) (ldb (byte 16 0) "), lisp(n->b, T_U),
                 put("))");
         return;
@@ -567,9 +589,9 @@ static void lisp(Node* n, int want) {
         else if (!strcmp(f, "trunc"))
             put("(fround-int %s :rtz ", flt_fmt(ft)), lisp(n->a, ft), put(")");
         else if (!strcmp(f, "floor"))
-            put("(fround-int %s %s ", flt_fmt(ft), rdna ? ":rdn" : ":rtn"), lisp(n->a, ft), put(")");
+            put("(fround-int %s :rdn ", flt_fmt(ft)), lisp(n->a, ft), put(")");
         else if (!strcmp(f, "ceil"))
-            put("(fround-int %s %s ", flt_fmt(ft), rdna ? ":rup" : ":rtp"), lisp(n->a, ft), put(")");
+            put("(fround-int %s :rup ", flt_fmt(ft)), lisp(n->a, ft), put(")");
         else if (!strcmp(f, "round_nearest_even"))
             put("(fround-int %s :rne ", flt_fmt(ft)), lisp(n->a, ft), put(")");
         else if (!strcmp(f, "log2"))
@@ -610,8 +632,11 @@ static void lisp(Node* n, int want) {
             put(")");
         } else if (!strcmp(f, "UINT2FLT"))
             put("(int-to-f :f32 :rne "), lisp(n->a, T_U), put(")");
+        else if (!strcmp(f, "fma") && n->b && n->c)
+            put("(ffma %s :rne ", flt_fmt(ft)), lisp(n->a, ft), put(" "), lisp(n->b, ft), put(" "), lisp(n->c, ft), put(")");
         else if (!strcmp(f, "flt32_to_flt16"))
-            put("(fcvt :f16 :f32 :rtz "), lisp(n->a, T_F), put(")");
+            /* toward zero where the description says so (v_cvt_pkrtz_f16_f32), else by the mode: to nearest */
+            put("(fcvt :f16 :f32 %s ", rdna || rtz ? ":rtz" : ":rne"), lisp(n->a, T_F), put(")");
         else if (!strcmp(f, "flt16_to_flt32")) {
             if (rdna && n->a->type == T_H)
                 put("(fcvt :f32 :f16 :rne "), lisp(n->a, T_H), put(")");
@@ -626,7 +651,7 @@ static void lisp(Node* n, int want) {
         else if (rdna && !strcmp(f, "uint16_to_flt16"))
             put("(int-to-f :f16 :rne (ldb (byte 16 0) "), lisp(n->a, T_U), put("))");
         else if (!strcmp(f, "CountOneBits"))
-            put("(popcnt 32 "), lisp(n->a, T_U), put(")");
+            put("(popcnt %d ", !rdna && wide ? 64 : 32), lisp(n->a, T_U), put(")");
         else {
             char w[64];
             snprintf(w, sizeof w, "the function %s", f);
@@ -754,7 +779,8 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
         if (!strcmp(k_sem_errata_rdna[k].name, name)) d = k_sem_errata_rdna[k].desc;
     while (*d == ' ' || *d == '=') ++d;
     snprintf(desc, sizeof desc, "%s", d);
-    wide = rdna && (ends_with(name, "_b64") || ends_with(name, "_u64") || ends_with(name, "_i64"));
+    wide = ends_with(name, "_b64") || (rdna && (ends_with(name, "_u64") || ends_with(name, "_i64")));
+    rtz = strstr(desc, "round-toward-zero") != NULL;
     dsubst = 0;
     /* what the guide adds after a description: a page footer, prose */
     if ((p = strstr(desc, "Vector ALU instructions"))) *p = 0;
@@ -778,6 +804,10 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
     /* the hand-written (src/isa/gcn/sem.lisp): where the guide's formula is not the hardware's */
     if (!strcmp(name, "v_bfe_i32") || !strcmp(name, "s_bfe_i32") || !strcmp(name, "s_bfe_i64")) {
         snprintf(why_out, sizeof why_out, "G-14: the guide's formula does not sign-extend the field (hand-written)");
+        return 0;
+    }
+    if (!strcmp(name, "v_rsq_legacy_f32")) {
+        snprintf(why_out, sizeof why_out, "G-23: chapter 12: 'rsq_legacy(+/-0)=+0', which the formula does not say (hand-written)");
         return 0;
     }
     /* a description whose formula follows a sentence of prose: 'Bit field extract. ... D.u = ...' */
@@ -999,7 +1029,12 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
                     rest = src;
                 }
             } else if (!strncmp(rest, "SCC = 1 if S0 is min", 20) || !strncmp(rest, "SCC = 1 if S0 is max", 20)) {
-                put(" (gcn-set-scc (b2i (= %s (gcn-s 0))))", dexpr);
+                /* S0 is the one the result's own comparison picks: not in a tie ([RDNA1ISA] 12.1: SCC = (S0.i < S1.i)) */
+                if (top->kind != '?') {
+                    fail("a minimum that is not a ?:");
+                    break;
+                }
+                put(" (gcn-set-scc "), lisp(top->a, T_U), put(")");
                 rest += 20;
             } else if (!strncmp(rest, "EXEC = ", 7) || (rdna && !strncmp(rest, "EXEC_LO = ", 10))) {
                 /* the saveexec rows: D.u = EXEC, EXEC = expr. SCC = 1 if the new value of EXEC is non-zero */
@@ -1034,8 +1069,20 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
                 char w[sizeof whybuf];
                 snprintf(w, sizeof w, "a statement after the result: %.60s", rest);
                 fail(w);
-            } else
-                break;    /* prose: K is a 32-bit inline constant; (i = threadID); bitfield insert */
+            } else {
+                /* prose that says no more than the formula does; any other changes the result, and is not dropped */
+                static const char* plain[] = {"(i = threadID", "K is a 32-bit", "S0=bitfield_width", "bitfield", "Bit count",
+                                              "return integer part", "only integer div_by_zero", "Base 2 logarithm",
+                                              "with round-toward-zero", "Same as", "Also write EXEC", "All other values",
+                                              "On 32-bit", "On unsigned", "Signal on", NULL};
+                for (k = 0; plain[k] && strncmp(rest, plain[k], strlen(plain[k])); ++k) {}
+                if (!plain[k]) {
+                    char w[sizeof whybuf];
+                    snprintf(w, sizeof w, "a sentence the reader does not know: %.60s", rest);
+                    fail(w);
+                }
+                break;
+            }
         }
     }
     /* the compare families' CMPX rows: the result is EXEC's too */

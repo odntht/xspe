@@ -7,10 +7,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/unread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/sem.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/errata.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fpmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/decode.lisp)
-# errata.lisp loads after gen/sem.lisp: a generated description the guide misled the generator on
-# is replaced there, by name, with its source.
 # its pairs' family (src/isel/files.cmake): GCN's and RDNA's onto SPIR-V share src/isel/amdspv.lisp and amdspvt.lisp
 set(XSPE_ISEL_GUEST_FAMILY_gcn amd)
