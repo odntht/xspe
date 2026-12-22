@@ -34,8 +34,9 @@ def count(waitcnt, a, pc):
         for size, at in [(4, pc)] + loads:
             t += cost(waitcnt, size, at, after)
             after = at + size
+        t += 1  # a load's internal cycle [ARM7TDMITRM], after its last access
         pc += 4
-    return t
+    return t - 1  # the last load reads the timer before its own
 
 
 def peeks(pc):

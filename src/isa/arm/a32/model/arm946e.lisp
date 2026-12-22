@@ -13,6 +13,8 @@
 ;;;; to the memory map is the machine's hook, ARM-CP15-WRITTEN. It runs
 ;;;; every processor mode (:privileged, mode.lisp). The
 ;;;; differences are tabled in docs/a32-from-sail.md ("The models").
+;;;; Its internal cycles are not the ARM7TDMI's and have no counts in
+;;;; cycles.lisp: the DS's board takes two instructions a bus cycle.
 
 (in-package :isa.a32)
 

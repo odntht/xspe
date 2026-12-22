@@ -138,7 +138,10 @@
            "the cycles of an access of WIDTH bits at A, in REGION, that follows the access before it when SEQ is 1"
            (declare (type u32 region width a) (type u8 seq))
            (aref *access-costs* (+ (* 4 region) (if (= width 32) 2 0)
-                                   (if (and (= seq 1) (/= (logand a ,(- (or window 1) 1)) 0)) 1 0))))))))
+                                   (if (and (= seq 1) (/= (logand a ,(- (or window 1) 1)) 0)) 1 0))))
+         (defmacro access-cycles-in-window (region width)
+           "the cycles of an access that follows the one before it, at no window's first address"
+           `(aref *access-costs* (+ (* 4 ,region) (if (= ,width 32) 3 1))))))))
 
 ;;; ---- the CPU's interrupts --------------------------------------------------------------------------------
 
@@ -208,7 +211,8 @@
 
 (declaim (notinline io-read io-write cpu-read cpu-write peek board-event bios-call bios-reset bios-say-summary
                     timer-fifo board-run-others board-sleep cpu-block-say fetch-cycles fetch-take fetch-costs
-                    fetch-costs-gone fetch-follows-p fetch-took code-block-p code-line code-line-address))
+                    fetch-costs-gone fetches-idle fetch-follows-p fetch-took fetch-refill code-block-p code-line
+                    code-line-address))
 (defun io-read (width a) "a register at 04000000h read (io.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
 (defun io-write (width a v) "a register written" (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
 (defun cpu-read (width a) "the CPU's read through the bus (bus.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
@@ -256,19 +260,30 @@
   nil)
 ;; A machine whose bus counts the fetches (+INSNS-PER-CYCLE+ 0) has a block's cost worked out once (FETCH-COSTS),
 ;; and says when it changed (it calls FETCH-COSTS-GONE, which the recompiler defines again)
-(defun fetch-costs (pc m bytes)
-  "FETCH-CYCLES of M fetches from PC (bits 0-15; 16-31 when the first follows the access before it) and of M + 1
-   (bits 32-47, 48-63); never 0"
-  (declare (type u32 pc m bytes) (ignore pc m bytes))
+(defun fetch-costs (pc m bytes i0 i1 im)
+  "FETCHES-IDLE of M instructions from PC, each multiply (bit I of IM: instruction I) at its longest (bits 0-15;
+   16-31 when the first fetch follows the access before it), and of M + 1 at their least (bits 32-46, 48-62), bit 47
+   and 63 set where the last of them ends in an internal cycle; never 0"
+  (declare (type u32 pc m bytes) (type u64 i0 i1 im) (ignore pc m bytes i0 i1 im))
   1)
+(defun fetches-idle (pc n bytes seq i0 i1)
+  "the cycles of N instructions of BYTES from PC, the first fetch in sequence when SEQ is 1: their fetches and their
+   internal cycles, 0 to 3 an instruction (its bit in I0, and in I1 the high one), after which none is in sequence"
+  (declare (type u32 pc n bytes) (type u8 seq) (type u64 i0 i1) (ignore pc n bytes seq i0 i1))
+  0)
 (defun fetch-costs-gone () "what FETCH-COSTS says changed" nil)
 (defun fetch-follows-p (pc)
   "is a fetch at PC sequential after the access before it?"
   (declare (type u32 pc) (ignore pc))
   nil)
 (defun fetch-took (cycles next)
-  "fetches of CYCLES cycles counted, the next sequential one at NEXT"
+  "fetches of CYCLES cycles counted, the next sequential one at NEXT (1: none is)"
   (declare (type u32 cycles next) (ignore cycles next))
+  nil)
+(defun fetch-refill (pc bytes)
+  "a branch taken to PC, its instructions BYTES each: the two fetches after its target's that fill the CPU's
+   pipeline again are counted, in sequence; the target's own comes with its instruction, not in sequence"
+  (declare (type u32 pc bytes) (ignore pc bytes))
   nil)
 (defun code-block-p (a)
   "may a block of the recompiler hold the instruction at A? Code whose words may change with no store the bus

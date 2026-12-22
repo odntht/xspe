@@ -14,7 +14,7 @@
 #   interrupt at line 100 (VCOUNT 64h in the handler), waited for by IntrWait; a DMA1 at each horizontal blank
 #   between two vertical blanks: 160 units.
 # - gba_eeprom: eeprom.s, the EEPROM save (its tag in the ROM) through DMA3 a bit a halfword: block 1 written,
-#   reads of 0 while the write is busy, then 1 (D87h of them: 115000 cycles at its loop's pace), the block asked for
+#   reads of 0 while the write is busy, then 1 (9B4h of them: 115000 cycles at its loop's pace), the block asked for
 #   and read back (its four first bits 0); gba_eeprom_file: the same with --saves, its file (savefile.cmake).
 # - gba_bioscalls: bioscalls.s, the HLE BIOS's calls on inputs worked out by hand (the file's header lists them):
 #   Div, Sqrt, ArcTan2, GetBiosChecksum, BitUnPack, LZ77, run length, the 8-bit difference unfilter, ObjAffineSet,
@@ -30,6 +30,8 @@
 #   the bit
 # - gba_irqline: irqline.s, the vertical blank's interrupt masked, acknowledged and let in through IE, IF, IME and the
 #   CPSR: taken when the line is up, and not after it went down
+# - gba_idle: idle.s, the internal cycles of a shift by a register, SWP, a long multiply and a multiply whose condition
+#   fails, counted by a timer
 # - gba_waits: waits.s, the cycles of accesses in each region under eight values of WAITCNT, as waits.py works them out
 #   (it prints the lines wanted here)
 # - gba_rec: rec.s, code the recompiler runs a block at a time (the file's header lists it): MOVS's flags from a
@@ -76,6 +78,13 @@ if(XSPE_GBA_TESTS_DIR_GIVEN AND Python3_Interpreter_FOUND)
         set_tests_properties(gba_jsmolka_${rom} PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
     endforeach()
 endif()
+# - gba_suite: the timing tests of mGBA's test suite ([MGBASUITE], its ROM from XSPE_GBA_SUITE, never in git), whose
+#   expected cycles a console gave: how many placements are right, by group, recompiled and interpreted (suite.py)
+xspe_test_input(XSPE_GBA_SUITE FILEPATH "the ROM of mGBA's test suite ([MGBASUITE], docs/refs.md)" gba_suite)
+if(XSPE_GBA_SUITE_GIVEN AND Python3_Interpreter_FOUND)
+    add_test(NAME gba_suite COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/suite.py
+        $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_GBA_SUITE} ${CMAKE_CURRENT_BINARY_DIR}/gba-suite)
+endif()
 set(gba_t ${CMAKE_CURRENT_LIST_DIR})
 find_program(XSPE_LLVM_MC llvm-mc)
 find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
@@ -87,7 +96,7 @@ endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot;devices;eeprom;bioscalls;sound;state;rtc;rec;recdata;mirror;waits;links;irqline;bxpc;refill" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices;eeprom;bioscalls;sound;state;rtc;rec;recdata;mirror;waits;links;irqline;bxpc;refill;idle" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
@@ -100,7 +109,7 @@ set_tests_properties(gba_devices PROPERTIES FIXTURES_REQUIRED gba_rom
 add_test(NAME gba_eeprom COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/eeprom.gba)
 set_tests_properties(gba_eeprom PROPERTIES FIXTURES_REQUIRED gba_rom
-    PASS_REGULAR_EXPRESSION "peek 03000000 01234567\npeek 03000004 89ABCDEF\npeek 03000008 00000D87\npeek 0300000C 00000000\n.*peek 03000020 600D600D")
+    PASS_REGULAR_EXPRESSION "peek 03000000 01234567\npeek 03000004 89ABCDEF\npeek 03000008 000009B4\npeek 0300000C 00000000\n.*peek 03000020 600D600D")
 add_test(NAME gba_eeprom_file COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DROM=${gba_out}/eeprom.gba
     -DFS=${gba_out}/eeprom-fs -P ${gba_t}/savefile.cmake)
 set_tests_properties(gba_eeprom_file PROPERTIES FIXTURES_REQUIRED gba_rom)
@@ -142,17 +151,21 @@ add_test(NAME gba_irqline COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-
     --peek 0x03000000 ${gba_out}/irqline.gba)
 set_tests_properties(gba_irqline PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "peek 03000000 00000001\npeek 03000004 00000000\npeek 03000008 00000000\npeek 0300000C 00000001\npeek 03000010 00000001\npeek 03000014 00000002\npeek 03000018 00000002\npeek 0300001C 00000003\npeek 03000020 600D600D")
+add_test(NAME gba_idle COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --audio none --frames 10
+    --peek 0x03000000 ${gba_out}/idle.gba)
+set_tests_properties(gba_idle PROPERTIES FIXTURES_REQUIRED gba_rom
+    PASS_REGULAR_EXPRESSION "peek 03000000 0000000A\npeek 03000004 0000000A\npeek 03000008 0000000C\npeek 0300000C 0000000F\npeek 03000010 0000000B\npeek 03000014 00000009\npeek 03000018 [0-9A-F]+\npeek 0300001C 600D600D")
 add_test(NAME gba_waits COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 3
     --peek 0x03000000 ${gba_out}/waits.gba)
 set_tests_properties(gba_waits PROPERTIES FIXTURES_REQUIRED gba_rom
-    PASS_REGULAR_EXPRESSION "peek 03000000 E9409B18\npeek 03000004 F44F405C\npeek 03000008 6EEB1238\npeek 0300000C 79F98A58\npeek 03000010 E93B269E\npeek 03000014 E93FF5E0\npeek 03000018 57F57848\npeek 0300001C 57F4A610\npeek 03000020 00000040\npeek 03000024 00000025\npeek 03000028 0000002A\npeek 0300002C 00000046\npeek 03000030 00000056\npeek 03000034 00000076\npeek 03000038 00000046\npeek 0300003C 0000003D\npeek 03000040 600D600D")
+    PASS_REGULAR_EXPRESSION "peek 03000000 C4E10C98\npeek 03000004 CFEFB1DC\npeek 03000008 4A8B83B8\npeek 0300000C 5599FBD8\npeek 03000010 C4DB981E\npeek 03000014 C4E06760\npeek 03000018 3395E9C8\npeek 0300001C 33951790\npeek 03000020 00000043\npeek 03000024 00000028\npeek 03000028 0000002D\npeek 0300002C 00000049\npeek 03000030 00000059\npeek 03000034 00000079\npeek 03000038 00000049\npeek 0300003C 00000040\npeek 03000040 600D600D")
 add_test(NAME gba_rec COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/rec.gba)
 set_tests_properties(gba_rec PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "run: flag commits made [0-9]+, left out \\(overwritten later in their block\\) [1-9][0-9]*\nrun: instructions emitted without their dead flags [1-9].*peek 03000000 A000001F\npeek 03000004 0000001F\npeek 03000008 00000000\npeek 0300000C 00000001\npeek 03000010 00000002\npeek 03000014 00000003\npeek 03000018 00000064\npeek 0300001C 00001356\npeek 03000020 600D600D\npeek 03000024 [0-9A-F]+\npeek 03000028 00000001\npeek 0300002C FFFFFFFC\npeek 03000030 00000001\npeek 03000034 00000078\npeek 03000038 00000001\npeek 0300003C 00000001")
 if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
     set(gba_same_roms)
-    foreach(rom boot devices eeprom bioscalls sound rtc rec recdata mirror waits links refill)
+    foreach(rom boot devices eeprom bioscalls sound rtc rec recdata mirror waits links refill idle)
         list(APPEND gba_same_roms ${gba_out}/${rom}.gba)
     endforeach()
     add_test(NAME gba_rec_same COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROMS=${gba_same_roms}"

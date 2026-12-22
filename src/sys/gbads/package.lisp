@@ -32,7 +32,7 @@
     #:timer-fifo
     ;; the recompiler's hooks (board.lisp): CPU-BLOCK its own, the others the machine's bus's
     #:cpu-block #:cpu-block-say #:fetch-cycles #:fetch-take #:fetch-costs #:fetch-costs-gone #:fetch-follows-p
-    #:fetch-took #:define-access-costs #:access-cycles #:*access-costs* #:code-block-p #:code-line #:code-line-address
+    #:fetches-idle #:fetch-took #:fetch-refill #:define-access-costs #:access-cycles #:access-cycles-in-window #:*access-costs* #:code-block-p #:code-line #:code-line-address
     ;; the recompiler's lines of code (board.lisp)
     #:+code-lines+ #:+code-line-shift+ #:code-mark #:code-store #:code-all-changed #:code-dirty-next #:+code-none+ #:+code-all+
     #:*code-stored*

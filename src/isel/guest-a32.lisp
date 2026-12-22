@@ -26,17 +26,17 @@
     (isa-insn-bytes (insn-isa insn)))
 
   (defparameter *a32-slots*
-    '((cpsr . 32) (npc . 32) (fpscr . 32) (tpidrurw . 32) (tpidruro . 32))
+    '((cpsr . 32) (npc . 32) (fpscr . 32) (tpidrurw . 32) (tpidruro . 32) (idle . 32))
     "the AArch32 state's registers plans read ((:slot name) leaves) and write
      ((:slot name width) targets), with their widths (src/isa/a32/state.lisp)")
 
   (defparameter *a32-readers*
     '("ARM-R" "ARM-CPSR" "ARM-PC" "ARM-NPC" "ARM-EXC" "ARM-D" "ARM-FPSCR" "ARM-TPIDRURW" "ARM-TPIDRURO"
-      "ARM-EXCL-ON" "ARM-EXCL-ADDR" "ARM-EXCL-SIZE" "ARM-EXCL-VALUE")
-    "the state struct's readers: calls to them are values (symexec)")
+      "ARM-EXCL-ON" "ARM-EXCL-ADDR" "ARM-EXCL-SIZE" "ARM-EXCL-VALUE" "ARM-IDLE")
+    "the state struct's readers (those the build has): calls to them are values (symexec)")
 
   (defun a32-readers ()
-    (mapcar (lambda (n) (find-symbol n :isa.a32)) *a32-readers*))
+    (remove nil (mapcar (lambda (n) (find-symbol n :isa.a32)) *a32-readers*)))
 
   (defun a32-sym (name) (find-symbol name :isa.a32))
 

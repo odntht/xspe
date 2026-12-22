@@ -30,20 +30,35 @@
 (defmacro set-q-overflow (x)
   `(when (/= ,x (sext 32 (wrap 32 ,x))) (set-reg-field cpsr q 1)))
 
+;; (multiplier-cycles-form M signed) -> a list of no form or one: a multiply by register M takes one cycle for the multiplier's low byte and one for
+;; each byte above it that says anything: not all zeros, or for a SIGNED one not all copies of its sign
+;; ([ARM7TDMITRM] 6.7, "Multiply"). Those past the first are added to ARM-IDLE where the build counts them
+;; (cycles.lisp, :multiplier)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun multiplier-cycles-form (m signed)
+    (when (build-has :a32-cycles)
+      (let ((v (gensym "V")) (g (gensym "G")))
+        `((let* ((,v (r ,m)) (,g ,(if signed `(logxor ,v (wrap 32 (- (bit-at ,v 31)))) v)))
+            (set-reg idle (wrap 32 (+ (reg idle) (b2i (/= (ash ,g -8) 0)) (b2i (/= (ash ,g -16) 0))
+                                      (b2i (/= (ash ,g -24) 0)))))))))))
+
 ;;; ---- the execute functions ---------------------------------------------------------
 
 ;; MUL, MLA, MLS ([instrs32] MUL_Op_A, MLA_Op_A, MLS_Op_A)
 (defmacro mul-op (d n m a setflags &key sub)
   (let ((g (gensym "R")))
     `(let ((,g (wrap 32 (,(if sub '- '+) ,(if a `(r ,a) 0) (* (r ,n) (r ,m))))))
+       ,@(multiplier-cycles-form m t)
        (set-r ,d ,g)
        (when ,setflags (set-nz ,g)))))
 
 ;; UMULL, UMLAL, SMULL, SMLAL ([instrs32] UMULL_Op_A ... SMLAL_Op_A)
 (defmacro mull-op (lo hi n m setflags &key signed accumulate)
-  `(set-dword ,lo ,hi (+ ,(if signed `(* (sext 32 (r ,n)) (sext 32 (r ,m))) `(* (r ,n) (r ,m)))
-                         ,(if accumulate `(dword ,lo ,hi) 0))
-              ,setflags))
+  `(progn
+     ,@(multiplier-cycles-form m signed)
+     (set-dword ,lo ,hi (+ ,(if signed `(* (sext 32 (r ,n)) (sext 32 (r ,m))) `(* (r ,n) (r ,m)))
+                           ,(if accumulate `(dword ,lo ,hi) 0))
+                ,setflags)))
 
 ;; UMAAL ([instrs32] UMAAL_Op_A): Rn * Rm + RdHi + RdLo, unsigned
 (defmacro umaal-op (lo hi n m)

@@ -16,9 +16,17 @@
         (intern (format nil "~A-~A" (symbol-name base) (symbol-name model)) :isa.a32))))
 (with-family-models (m a32)
   `(progn
-     (define-executor ,(a32-model-name 'a32-execute m) ,(a32-isa 'a32 m) :illegal arm-illegal)
-     (define-executor ,(a32-model-name 't32-execute m) ,(a32-isa 't32 m) :illegal arm-illegal)
-     (define-executor ,(a32-model-name 't16-execute m) ,(a32-isa 't16 m) :illegal arm-illegal)
+     ,@(loop for (name set) in '((a32-execute a32) (t32-execute t32) (t16-execute t16))
+             for isa = (a32-isa set m) for bits = (isa-word-bits (find-isa isa))
+             collect (if (a32-counts-p m)
+                         ;; the executor with each instruction's internal cycles after it (cycles.lisp)
+                         `(defun ,(a32-model-name name m) (cpu insn)
+                            (declare (type arm cpu) (type (unsigned-byte ,bits) insn))
+                            (with-isa (,isa)
+                              ,(decode-tree (isa-insn-list isa) 0
+                                            (lambda (i) (a32-counted i m `(,(insn-fn i) cpu insn)))
+                                            '(arm-illegal cpu insn))))
+                         `(define-executor ,(a32-model-name name m) ,isa :illegal arm-illegal)))
      (define-decoder ,(a32-model-name 'a32-decode m) ,(a32-isa 'a32 m))
      (define-decoder ,(a32-model-name 't32-decode m) ,(a32-isa 't32 m))
      (define-decoder ,(a32-model-name 't16-decode m) ,(a32-isa 't16 m))))
@@ -80,7 +88,7 @@
                 (if (= (ash insn -28) 15)
                     (,(a32-model-name 'a32-uncond-execute model) cpu insn)
                     (,(a32-model-name 'a32-execute model) cpu insn))
-                (when (= (arm-exc cpu) 0) (step-end))))
+                (when (= (arm-exc cpu) 0) (step-end) ,@(a32-count-refill-form model 4))))
           ;; no IT block on a model with no Thumb-2: those CPSR bits are no ITSTATE there
           (let* ((hw (mem 16 pc)) (it (feature-case (:thumb2 (itstate)) (t 0))) (in-block (/= (logand it 15) 0)))
             (if (thumb32-first-p hw)
@@ -93,7 +101,9 @@
             (when (= (arm-exc cpu) 0)
               (when in-block
                 (set-itstate (it-advance it)))
-              (step-end))))))
+              (step-end)
+              ;; the models with counts have no 32-bit Thumb instruction
+              ,@(a32-count-refill-form model 2))))))
 
 ;; a privileged model (mode.lisp) takes a pending FIQ or IRQ instead of the
 ;; instruction: the interrupt is the step. Halted (a wait for interrupt,

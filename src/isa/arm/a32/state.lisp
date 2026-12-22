@@ -89,6 +89,8 @@
            (halted 0 :type (unsigned-byte 1))))  ; waiting for an interrupt (mode.lisp)
      ,@(when (a32-any-has :privileged :vfp)
          '((fpexc 0 :type (unsigned-byte 32))))  ; FPEXC: EX, EN (vfpldst.lisp)
+     ,@(when (build-has :a32-cycles)
+         '((idle 0 :type (unsigned-byte 32))))  ; cycles its multiplies took beyond their least (cycles.lisp)
      ,@(when (a32-any-has :cp15)
          '((cp15 (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
             :type (simple-array (unsigned-byte 32) (32)))))))  ; CP15's registers (cp15.lisp)
@@ -118,7 +120,13 @@
 (defconstant +exc-breakpoint+ 4)
 (defconstant +exc-alignment+ 5)
 
-(defregs arm
+;; with the a32-cycles switch, what the multiplies took beyond their least too (cycles.lisp)
+(defmacro define-arm-regs (&rest regs)
+  `(defregs arm
+     ,@regs
+     ,@(when (build-has :a32-cycles) '((idle :width 32 :slot arm-idle)))))
+
+(define-arm-regs
   (gpr :count 16 :width 32 :role :gpr :slot arm-r)
   (cpsr :width 32 :role :flags :codes (n z c v q ge) :slot arm-cpsr
         :fields ((n 31) (z 30) (c 29) (v 28) (q 27) (it-lo 25 2) (ge 16 4) (it-hi 10 6)

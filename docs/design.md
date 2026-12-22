@@ -197,6 +197,7 @@ changes it runs those instructions in the interpreter.
 | `mips-bus` | `XSPE_MIPS_BUS` | the machine (PS1, PS2) | the MIPS models' loads, stores and fetches go through the machine's memory map (`src/isa/mips/bus.lisp`, core's `defbus`, `src/core/bus.lisp`) |
 | `hexagon-bus` | `XSPE_HEXAGON_BUS` | the machine (the aDSP, the cDSP) | Hexagon's loads, stores and fetches go through the machine's memory map (`src/isa/hexagon/bus.lisp`; the map declared once with core's `defbusmap`, `src/core/bus.lisp`) |
 | `a32-bus` | `XSPE_A32_BUS` | the machine (Nintendo DS) | AArch32's loads, stores and fetches go through the machine's memory map (`src/isa/arm/a32/bus.lisp`) |
+| `a32-cycles` | `XSPE_A32_CYCLES` | the machine (Game Boy Advance) | AArch32's internal cycles and its branches' two more fetches are counted (`src/isa/arm/a32/cycles.lisp`) |
 | `m68k-bus` | `XSPE_M68K_BUS` | the machine (Mega Drive) | the 680x0's reads, writes, fetches and interrupt acknowledges go through the machine's memory map (`src/isa/m68k/bus.lisp`) |
 | `ppc-bus` | `XSPE_PPC_BUS` | the machine (GameCube) | the PowerPC's loads, stores and fetches go through the machine's memory map, its address translation included (`src/isa/ppc/bus.lisp`) |
 | `i386-bus` | `XSPE_I386_BUS` | the machine (Xbox, Q35) | IA-32's loads, stores and fetches go through the machine's memory map (`src/isa/x86/ia32/bus.lisp`) |

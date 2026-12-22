@@ -71,6 +71,7 @@ list(APPEND XSPE_A32
     ${CMAKE_CURRENT_LIST_DIR}/a32/neon-mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/neon-perm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/crypto.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/a32/cycles.lisp
     ${CMAKE_CURRENT_LIST_DIR}/a32/exec.lisp
 )
 

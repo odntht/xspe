@@ -59,7 +59,7 @@ without the hle mode they say what is missing, once.
   HardReset.
 - MultiBoot images; a rumble cartridge's motor (its pin kept, no host rumble); the clock's alarm
   and a write of its date.
-- The cartridge's prefetch unit, the CPU's internal cycles, the PPU's hold on VRAM; the three
+- The cartridge's prefetch unit, the PPU's hold on VRAM; the three
   cycles an interrupt's line takes to rise.
 - An LLE mode (the BIOS image run).
 

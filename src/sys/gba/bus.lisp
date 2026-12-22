@@ -43,8 +43,11 @@
 ;;;; WS2 8 or 1), a word two halfwords, the second sequential; the save memory
 ;;;; 1 + its wait states. An access is sequential when it is at the address
 ;;;; after the access before it, not at a 128 KiB boundary of the cartridge.
-;;;; Not described: the cartridge's prefetch unit (WAITCNT bit 14), the CPU's
-;;;; internal cycles (a multiply's, a register shift's, a load's last), and
+;;;; The CPU's internal cycles (src/isa/arm/a32/cycles.lisp) pass with the bus
+;;;; free, and the fetch after them is not sequential; a branch taken fetches
+;;;; two instructions more at its target. The console agrees, with WAITCNT's
+;;;; bit 14 clear ([MGBASUITE]: tests/sys/gba, gba_suite).
+;;;; Not described: the cartridge's prefetch unit (WAITCNT bit 14), and
 ;;;; the PPU's hold on VRAM, the palette and the OAM while it draws.
 ;;;;
 ;;;; The recompiler (src/rec/a32x86.lisp) holds in its blocks code from the
@@ -110,16 +113,50 @@
                  (setq c (+ c (access-cycles (page-of a) width a seq)) a (wrap 32 (+ a bytes)) seq 1))
                c)))))
 
+;; the CPU's internal cycles (src/isa/arm/a32/cycles.lisp), and the fetch after them not in sequence: *BUS-NEXT* odd,
+;; which no fetch's address is
+(defun isa.a32::arm-idle-cycles (cpu n)
+  (declare (type arm cpu) (type u32 n) (ignore cpu))
+  (setq *cycles* (+ *cycles* n) *bus-next* 1)
+  nil)
+(defun fetch-refill (pc bytes)
+  (declare (type u32 pc bytes))
+  (setq *cycles* (+ *cycles* (if (< (logand pc #x1FFFF) (- #x20000 12))
+                                 ;; both in the target's window, where one costs what the other does
+                                 (* 2 (access-cycles-in-window (page-of pc) (* 8 bytes)))
+                                 (let* ((width (* 8 bytes)) (a (wrap 32 (+ pc bytes))) (b (wrap 32 (+ a bytes))))
+                                   (declare (type u32 width a b))
+                                   (+ (access-cycles (page-of a) width a 1) (access-cycles (page-of b) width b 1)))))
+        *bus-next* 1)
+  nil)
+(defun isa.a32::arm-refill (cpu)
+  (declare (type arm cpu))
+  (fetch-refill (arm-pc cpu) (if (logbitp 5 (arm-cpsr cpu)) 2 4)))
 (defun fetch-follows-p (pc) (declare (type u32 pc)) (= pc *bus-next*))
 (defun fetch-cycles (pc n bytes)
   "FETCHES-CYCLES now, the first after the access before it; nothing counted"
   (declare (type u32 pc n bytes))
   (fetches-cycles pc n bytes (if (= pc *bus-next*) 1 0)))
-(defun fetch-costs (pc m bytes)
-  ;; a block's 64 fetches of a word at the slowest waits take 1152 cycles
-  (declare (type u32 pc m bytes))
-  (logior (fetches-cycles pc m bytes 0) (ash (fetches-cycles pc m bytes 1) 16)
-          (ash (fetches-cycles pc (+ m 1) bytes 0) 32) (ash (fetches-cycles pc (+ m 1) bytes 1) 48)))
+(defun fetches-idle (pc n bytes seq i0 i1)
+  (declare (type u32 pc n bytes) (type u8 seq) (type u64 i0 i1))
+  (if (= (logior i0 i1) 0)
+      (fetches-cycles pc n bytes seq)
+      (let ((c 0) (a pc) (s seq))
+        (declare (type u64 c) (type u32 a) (type u8 s))
+        (dotimes (i n)
+          (let ((idle (+ (ldb (byte 1 0) (ash i0 (- i))) (* 2 (ldb (byte 1 0) (ash i1 (- i)))))))
+            (declare (type u32 idle))
+            (setq c (+ c (access-cycles (page-of a) (* 8 bytes) a s) idle) a (wrap 32 (+ a bytes)) s (if (= idle 0) 1 0))))
+        c)))
+(defun fetch-costs (pc m bytes i0 i1 im)
+  ;; 64 instructions' fetches of a word at the slowest waits and 6 internal cycles each take 2048 cycles, of 32767
+  (declare (type u32 pc m bytes) (type u64 i0 i1 im))
+  (let ((longest (* 3 (logcount (logand im (- (ash 1 m) 1)))))
+        (ends-idle (ash (ldb (byte 1 0) (ash (logior i0 i1) (- m))) 15)))
+    (declare (type u32 longest ends-idle))
+    (logior (+ (fetches-idle pc m bytes 0 i0 i1) longest) (ash (+ (fetches-idle pc m bytes 1 i0 i1) longest) 16)
+            (ash (logior (fetches-idle pc (+ m 1) bytes 0 i0 i1) ends-idle) 32)
+            (ash (logior (fetches-idle pc (+ m 1) bytes 1 i0 i1) ends-idle) 48))))
 (defun fetch-took (cycles next)
   (declare (type u32 cycles next))
   (setq *cycles* (+ *cycles* cycles) *bus-next* next)

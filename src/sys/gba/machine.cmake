@@ -16,6 +16,8 @@ set(XSPE_ARM_MODES a32)
 # the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
 set(XSPE_MACHINE_REC a32)
 set(XSPE_A32_BUS ON)
+# and the CPU's internal cycles and its branches' refill, in every mode: a program races the picture's lines
+set(XSPE_A32_CYCLES ON)
 # the GBA's CPU: ARMv4T, the ARM7TDMI (src/isa/a32/model/arm7tdmi.lisp), unless the user's -DXSPE_A32_MODELS says
 # otherwise
 if(NOT DEFINED CACHE{XSPE_A32_MODELS})

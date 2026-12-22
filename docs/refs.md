@@ -2983,6 +2983,11 @@ they belong to.
   memory, which tests/sys/gba runs from a local checkout
   (`XSPE_GBA_TESTS_DIR`); each keeps the number of its first failed test in
   a register (R12, R7 for the Thumb one), 0 when every test passed.
+- **[MGBASUITE]** J. Pfau, mGBA Test Suite, https://github.com/mgba-emu/suite,
+  commit `e6942030d25ffe3ba76c72b73a86da073ec857cc` (2026-07-08), MIT: a test
+  ROM whose expected values a console gave. tests/sys/gba runs its timing
+  tests (`src/timing.c`) from a local ROM (`XSPE_GBA_SUITE`; the one used:
+  SHA-256 `8cf68cd31c5468a70aca8a1c5b63dc372fe755c40b446cf6aa6d0fc6e3a1f035`).
 
 ### PlayStation 5 (src/sys/ps5, src/isa/rdna)
 

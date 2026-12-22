@@ -1163,6 +1163,16 @@ A run that returns counts its last block when it left early. A block
 dropped for a store to its code empties the cells that name it
 (`rec-unlink-dropped`).
 
+Where the machine counts the CPU's internal cycles (the `a32-cycles` switch,
+`src/isa/arm/a32/cycles.lisp`: the GBA), a native instruction's least are part
+of its block's sum, bits kept beside the block by slot, and the fetch after them
+is not in sequence. A multiply's body leaves in `arm-idle` what its multiplier
+adds, 0 to 3, and the board counts it with the next fetches; whether a block
+fits before the next event is asked with each multiply at its longest. An
+interpreted instruction's step counts its own, and one under a condition that
+has internal cycles is always interpreted. A block that ends elsewhere than at
+its next instruction counts the two fetches that fill the pipeline again.
+
 The DS's board is the same loop with its own map and clock: its ARM9 runs
 two instructions a cycle (the board's `fetch-cycles` and `fetch-take` count
 instructions there, not fetches), a block holds code from the first mirror
