@@ -13,6 +13,24 @@ foreach(t nohost twice count norule result)
     ctil_golden(hostisa_body_${t} --eval ${CMAKE_CURRENT_LIST_DIR}/bodyerr/${t}.out
         ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp ${CMAKE_CURRENT_LIST_DIR}/bodyerr/${t}.lisp)
 endforeach()
+# DEFINE-HOST-VAR shared C/Lisp state, struct layout header (--emit-host-h), TLS, volatile and DEFHOST-IF
+set(hostisa_hostvar_in ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hostvar_c.h ${CMAKE_CURRENT_LIST_DIR}/hostvar_c.c ${CMAKE_CURRENT_LIST_DIR}/hostvar.lisp)
+add_test(NAME hostisa_hostvar
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/hostisa_hostvar.rsp
+        -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG} -DHOST_H=ON
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        "-DINPUT=${hostisa_hostvar_in}" -DNAME=hostvar
+        -DEXPECTED=${XSPE_GOLDEN_DIR}/hostisa_hostvar.out
+        ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
+set_tests_properties(hostisa_hostvar PROPERTIES LABELS golden)
+add_test(NAME hostisa_hostvar_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/hostisa_hostvar_c.rsp
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=hostisa_hostvar_c
+        "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp;${CMAKE_CURRENT_LIST_DIR}/hostvar.lisp"
+        "-DMATCH=kit_probe_rec;kit_probe_sig;const: folded"
+        "-DNOMATCH=dead: unfolded;kit_host_probe_count;kit_host_probe_total;kit_host_probe_flag;kit_host_probe_sig;kit_host_probe_const"
+        -P ${xspe_tests}/cmatch.cmake)
 # The kit's frame wait (tools/ctil/resolute/unix/framewait.h, docs/hostisa.md "Wait hosts") in each wait host this
 # host builds (XSPE_WAIT_HOST's rows, each available or not as configure found it), with a table of its own
 # (tests/hostisa/framekit.h): deadline waits never early, a watched fd's wake, and on io_uring an fd not open left out

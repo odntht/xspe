@@ -140,6 +140,18 @@
 (defvar *ctil-tls-globals* nil
   "Globals declared thread-local (each host thread gets its own copy in lowered C).")
 
+(defvar *ctil-host-vars* nil
+  "Globals shared between Lisp and the C resolutes: ((sym c-name tls-p volatile-p) ...).")
+
+(defmacro define-host-var (name c-name &key tls volatile)
+  "Export global NAME to C as <prefix>_C-NAME (with its struct layout if NAME is a DEFSTRUCT).
+   TLS places it in thread-local storage (CTIL_TLS); VOLATILE qualifies it volatile."
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *ctil-host-vars*
+           (cons (list ',name ,c-name ,(and tls t) ,(and volatile t))
+                 (remove ',name *ctil-host-vars* :key #'car)))
+     ',name))
+
 (defmacro define-hot (name &key (align 64))
   "Mark NAME hot for L1i .stext placement with ALIGN-byte entry alignment (checked against L1i budget)."
   `(eval-when (:compile-toplevel :load-toplevel :execute)

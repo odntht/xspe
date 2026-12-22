@@ -609,24 +609,40 @@ static uint64_t get_le64(const unsigned char *s)
 static unsigned char *pack_emitted(const char *out, size_t *out_len)
 {
 	int nparts = (int)ctil_opt.emit_parts;
-	int nfiles, i;
+	int has_host_h = ctil_opt.emit_host_h != NULL;
+	int nfiles, i, base;
 	unsigned char **bufs, *res, *w;
 	size_t *lens, total = 8;
 	char pbuf[4096];
-	if (nparts <= 1)
+	if (nparts <= 1 && !has_host_h)
 		return ctil_read_whole(out, out_len);
-	nfiles = nparts + 1; /* shared header (-1), part 0 (out), parts 1..nparts-1 */
+	nfiles = (nparts > 1 ? nparts + 1 : 1) + (has_host_h ? 1 : 0);
 	bufs = calloc((size_t)nfiles, sizeof *bufs);
 	lens = calloc((size_t)nfiles, sizeof *lens);
 	if (!bufs || !lens)
 		die("--cache %s: no memory to pack %s", rc.dir, out);
-	for (i = 0; i < nfiles; i++) {
-		int part = i - 1;
-		ctil_part_path(out, part, pbuf, sizeof pbuf);
-		bufs[i] = ctil_read_whole(pbuf, &lens[i]);
-		if (!bufs[i])
-			die("--cache %s: cannot read %s back to keep it", rc.dir, pbuf);
-		total += 8 + lens[i];
+	base = 0;
+	if (has_host_h) {
+		bufs[0] = ctil_read_whole(ctil_opt.emit_host_h, &lens[0]);
+		if (!bufs[0])
+			die("--cache %s: cannot read %s back to keep it", rc.dir, ctil_opt.emit_host_h);
+		total += 8 + lens[0];
+		base = 1;
+	}
+	if (nparts <= 1) {
+		bufs[base] = ctil_read_whole(out, &lens[base]);
+		if (!bufs[base])
+			die("--cache %s: cannot read %s back to keep it", rc.dir, out);
+		total += 8 + lens[base];
+	} else {
+		for (i = 0; i < nparts + 1; i++) {
+			int part = i - 1;
+			ctil_part_path(out, part, pbuf, sizeof pbuf);
+			bufs[base + i] = ctil_read_whole(pbuf, &lens[base + i]);
+			if (!bufs[base + i])
+				die("--cache %s: cannot read %s back to keep it", rc.dir, pbuf);
+			total += 8 + lens[base + i];
+		}
 	}
 	res = malloc(total);
 	if (!res)
@@ -650,20 +666,22 @@ static unsigned char *pack_emitted(const char *out, size_t *out_len)
 static void unpack_emitted(const char *out, const unsigned char *p, size_t n, const char *run_path)
 {
 	int nparts = (int)ctil_opt.emit_parts;
-	if (nparts <= 1) {
+	int has_host_h = ctil_opt.emit_host_h != NULL;
+	if (nparts <= 1 && !has_host_h) {
 		FILE *f = fopen(out, "wb");
 		if (!f || fwrite(p, 1, n, f) != n || fclose(f) != 0)
 			die("cannot write %s as the run cache's %s has it", out, run_path);
 		return;
 	}
 	{
-		int nfiles = nparts + 1, i;
+		int nfiles = (nparts > 1 ? nparts + 1 : 1) + (has_host_h ? 1 : 0), i;
 		size_t off = 8;
 		char pbuf[4096];
 		if (n < 8 || get_le64(p) != (uint64_t)nfiles)
-			die("the run cache's %s does not match --emit-parts: remove it%s", run_path, "");
+			die("the run cache's %s does not match --emit-parts/--emit-host-h: remove it%s", run_path, "");
 		for (i = 0; i < nfiles; i++) {
 			uint64_t flen;
+			const char *dst;
 			FILE *f;
 			if (off + 8 > n)
 				die("the run cache's %s is truncated: remove it%s", run_path, "");
@@ -671,10 +689,17 @@ static void unpack_emitted(const char *out, const unsigned char *p, size_t n, co
 			off += 8;
 			if (flen > (uint64_t)(n - off))
 				die("the run cache's %s is truncated: remove it%s", run_path, "");
-			ctil_part_path(out, i - 1, pbuf, sizeof pbuf);
-			f = fopen(pbuf, "wb");
+			if (has_host_h && i == 0) {
+				dst = ctil_opt.emit_host_h;
+			} else if (nparts <= 1) {
+				dst = out;
+			} else {
+				ctil_part_path(out, i - (has_host_h ? 1 : 0) - 1, pbuf, sizeof pbuf);
+				dst = pbuf;
+			}
+			f = fopen(dst, "wb");
 			if (!f || (flen && fwrite(p + off, 1, (size_t)flen, f) != (size_t)flen) || fclose(f) != 0)
-				die("cannot write %s as the run cache's %s has it", pbuf, run_path);
+				die("cannot write %s as the run cache's %s has it", dst, run_path);
 			off += (size_t)flen;
 		}
 		if (off != n)

@@ -785,6 +785,9 @@ static int run(int argc, char **argv)
 			} else if (i + 1 < argc && !strcmp(argv[i], "--engine")) {
 				engine = argv[i + 1];
 				i += 2;
+			} else if (i + 1 < argc && !strcmp(argv[i], "--emit-host-h")) {
+				ctil_opt.emit_host_h = argv[i + 1];
+				i += 2;
 			} else
 				break;
 		}
@@ -797,9 +800,10 @@ static int run(int argc, char **argv)
 		plan = parse_load_plan(argc - i, argv + i);
 		append_keyed(plan.alias_key);
 		{
-			/* the engine lowered is part of the run's key: the same files give another C for another */
-			char mode[96];
-			snprintf(mode, sizeof mode, "emit%s%.80s", engine ? " --engine " : "", engine ? engine : "");
+			/* the engine lowered and --emit-host-h are part of the run's key */
+			char mode[128];
+			snprintf(mode, sizeof mode, "emit%s%.80s%s", engine ? " --engine " : "", engine ? engine : "",
+				 ctil_opt.emit_host_h ? " --emit-host-h" : "");
 			verify_needs(cache);
 			/* --gpu-plan's plans are the probes' of this run (lower.c's plan_calibrate_gpu): no key has them, so
 			 * such a run takes nothing from the cache and keeps nothing there. --gpu-cal's are its file's, one
