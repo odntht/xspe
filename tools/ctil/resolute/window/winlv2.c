@@ -188,7 +188,9 @@ LV2_OPD(lw_xmb_opd, lw_xmb);
 
 int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
 {
-	uint32_t local, local_bytes = 0, k, bytes;
+	/* the RSX stays with the process when the window closes: one opened again goes on with it */
+	static uint32_t local, local_bytes;
+	uint32_t k, bytes;
 	uint64_t ns;
 	(void)width, (void)height, (void)flags;
 	if (w != 0) {
@@ -197,7 +199,7 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 	}
 	if (lw.opened)
 		return 0;
-	if (lw_mode() != 0 || !(local = lv2win_open(&local_bytes)) || lw_configure() != 0 || lv2win_vsync() != 0)
+	if (lw_mode() != 0 || (!local && !(local = lv2win_open(&local_bytes))) || lw_configure() != 0 || lv2win_vsync() != 0)
 		return -1;
 	bytes = (lw.pitch * lw.height + LW_LOCAL_ALIGN - 1) & ~(uint32_t)(LW_LOCAL_ALIGN - 1);
 	if (local_bytes < bytes * LW_BUFFERS) {
@@ -210,7 +212,7 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 		if (lv2win_buffer(k, k * bytes, lw.pitch, lw.width, lw.height) != 0)
 			return -1;
 	}
-	if (!(lw.line = lw_memory(lw.pitch)))
+	if (!lw.line && !(lw.line = lw_memory(lw.pitch)))
 		return -1;
 	if (LV2_PRX_CALL("the XMB's end of the program", cellSysutilRegisterCallback, 0, lv2_ptr(&lw_xmb_opd), 0) != 0)
 		return -1;

@@ -126,6 +126,14 @@ void CTIL_N(main)(void)
 	uint32_t picture = 0;
 	int32_t r = CTIL_N(host_scr_open)(W, H, 1);
 	CHECK(r == 0, r);
+	if (r == 0 && SHOW_PICTURES > 0) { /* a picture, then the window closed and opened again */
+		CTIL_N(host_scr_begin)(W, H);
+		draw(0);
+		r = CTIL_N(host_scr_show)(W, H);
+		CTIL_N(host_scr_close)();
+		r |= CTIL_N(host_scr_open)(W, H, 1);
+		CHECK(r == 0, r);
+	}
 	while (r == 0 && (SHOW_PICTURES == 0 || picture < SHOW_PICTURES)) {
 		if (CTIL_N(host_scr_poll)()) {
 			lv2_puts("show: the XMB ends the program\n");
