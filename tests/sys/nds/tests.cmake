@@ -48,7 +48,7 @@ if(XSPE_MACHINE STREQUAL "nds")
     xspe_lower_test(nds_save_chip ${nds_save_chip})
     # what of the save files is the run's and in no save state (staterun.lisp)
     xspe_eval_test(nds_state_run ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D}
-        ${XSPE_GBADS} ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/staterun.lisp)
+        ${XSPE_GBADS} ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/savechip.lisp ${nds_t}/staterun.lisp)
     # sleep: HALTCNT's mode 3 stops the board, the ARM7's interrupts wake it (sleep.lisp)
     set(nds_sleep ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
         ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/sleep.lisp)

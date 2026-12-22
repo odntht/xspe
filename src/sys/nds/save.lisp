@@ -86,18 +86,22 @@
 (defhost host-fs-size ((h u32)) s64 0)
 (defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
 
-(declaim (type u8 *save-dirty* *save-hold* *save-sure* *save-wrote* *save-ask* *save-cmd* *save-status* *auxspidata*)
-         (type u32 *save-size* *save-path* *save-pos* *save-addr* *save-chip* *save-block*)
+(declaim (type u8 *save-dirty* *save-hold* *save-told* *save-sure* *save-wrote* *save-ask* *save-cmd* *save-status*
+               *auxspidata*)
+         (type u32 *save-size* *save-path* *save-pos* *save-addr* *save-chip* *save-block* *save-judged*)
          (type u64 *opt-save-size* *auxspi-until*))
 (defparameter *save-size* 0)             ; the bytes the file has or gets
 (defparameter *save-dirty* 0)
 (defparameter *save-hold* 0)             ; 1: the chip is a guess that must not write the file
+(defparameter *save-told* 0)             ; 1: --save-size, the game or a file of its size said the chip, no guess
+(defparameter *save-judged* 0)           ; the chip that *SAVE-HOLD* was judged for, and its *SAVE-TOLD* in bit 0: a
+                                         ; loaded state may bring another
 (defparameter *save-sure* 0)             ; 1: --save-size or the game named the chip
 (defparameter *save-wrote* 0)            ; 1: the chip was written to
 (defparameter *save-ask* 0)              ; 1: the save service's next word is its block's address
 (defparameter *save-block* 0)            ; that address, 0 none yet
 (defparameter *save-path* 0)
-(define-run-variables *save-path*)       ; an address this run gave out
+(define-run-variables *save-path* *save-size* *save-hold* *save-judged*)   ; this run's file, and an address
 (defparameter *opt-save-size* 0)         ; --save-size: the chip's bytes, 0 not given
 (defparameter *auxspidata* #xFF)
 (defparameter *auxspi-until* 0)          ; the cycle a byte's transfer ends at
@@ -196,14 +200,18 @@
   "the files that changed, written: the card's save memory, the GBA slot's cartridge's, the firmware's settings"
   (fw-flush)
   (gba-save-flush)
-  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> *save-size* 0) (save-code-p (+ +card-base+ 12) 0))
-    (let ((len (save-path)))
-      (setq *save-dirty* (save-file-flush 0 *save-path* len +save-store+ *save-size*))))
+  (when (and (= *opt-saves* 1) (= *save-dirty* 1) (/= *save-chip* 0) (save-code-p (+ +card-base+ 12) 0))
+    (save-judge)
+    (when (= *save-hold* 0)
+      (setq *save-size* (max *save-size* *save-chip*))
+      (let ((len (save-path)))
+        (setq *save-dirty* (save-file-flush 0 *save-path* len +save-store+ *save-size*)))))
   nil)
 
 (defun save-reset ()
   "the save memory at the boot, from its file with --saves"
-  (setq *save-size* 0 *save-dirty* 0 *save-hold* 0 *save-sure* 0 *save-wrote* 0 *save-ask* 0 *save-block* 0
+  (setq *save-size* 0 *save-dirty* 0 *save-hold* 0 *save-told* 0 *save-judged* 0 *save-sure* 0 *save-wrote* 0
+        *save-ask* 0 *save-block* 0
         *auxspicnt* 0 *auxspidata* #xFF *auxspi-until* 0 *save-chip* 0
         *save-pos* 0 *save-cmd* 0 *save-addr* 0 *save-status* 0)
   (dotimes (i (ash +save-max+ -3)) (mem-write 64 (+ +save-store+ (* 8 i)) #xFFFFFFFFFFFFFFFF :le))
@@ -244,7 +252,9 @@
     (setq *save-chip* (cond ((= n 0) #x2000) ((<= n #x200) #x200) ((<= n #x2000) #x2000) ((<= n #x10000) #x10000)
                             ((<= n #x20000) #x20000) ((<= n #x40000) #x40000) ((<= n #x80000) #x80000) (t #x100000)))
     (setq *save-sure* (if (or (/= opt 0) (/= named 0)) 1 0)
-          *save-hold* (if (= n *save-chip*) 0 1))
+          *save-told* (if (= n *save-chip*) 1 0)
+          *save-hold* (- 1 *save-told*)
+          *save-judged* (logior *save-chip* *save-told*))
     (say-on 0 "save: the card's save memory is taken as " (udec *save-chip*) " bytes of ")
     (if (> *save-chip* #x20000) (say-on 0 "flash, ") (say-on 0 "EEPROM, "))
     (cond ((/= opt 0) (say 0 "as --save-size says"))
@@ -258,17 +268,47 @@
                   " bytes: the file is not written in this run; --save-size with the game's own keeps its save"))))
   nil)
 
+(defun save-judge ()
+  "the chip is a loaded state's and not the one this run judged: whether this run's file is written is asked again, by
+   its own --save-size, the game's word and its own file. A file that this run said it leaves alone stays so. With no
+   file there is none to spoil: it is made with the state's chip, unless that was a guess too"
+  (let ((said (logior *save-chip* *save-told*)))
+    (declare (type u32 said))
+    (when (/= *save-judged* said)
+      (setq *save-judged* said)
+      (let* ((opt (wrap 32 *opt-save-size*)) (named (save-named))
+             (n (cond ((/= opt 0) opt) ((/= named 0) named) (t *save-size*))))
+        (declare (type u32 opt named n))
+        (cond ((= n 0)
+               (setq *save-hold* (- 1 *save-told*))
+               (say-on 0 "save: the state's save memory has " (udec *save-chip*) " bytes and there is no file: ")
+               (if (= *save-told* 1)
+                   (say 0 "the game's next save makes one of that size")
+                   (say 0 "a guess, none is written; --save-size with the game's own keeps its save")))
+              ((and (= *save-hold* 0) (/= n *save-chip*))
+               (setq *save-hold* 1)
+               (say-on 0 "save: the state's save memory has " (udec *save-chip*) " bytes, ")
+               (cond ((/= opt 0) (say-on 0 "--save-size says " (udec opt)))
+                     ((/= named 0) (say-on 0 "the game says " (udec named)))
+                     (t (say-on 0 "this run's file " (udec n))))
+               (say 0 ": the file is not written in this run; --save-size with the game's own keeps its save"))))))
+  nil)
+
 (defun save-past-end (a)
   "an address past the end of a chip that nobody named: its size was wrong"
   (declare (type u32 a))
   (when (and (= *save-sure* 0) (>= a *save-chip*))
+    (save-judge)
     (if (and (= *save-chip* #x2000) (< a #x10000))
         (progn (setq *save-chip* #x10000)
                (say 0 "save: the game asks for address " (hex a 1) "h: the save memory is taken as 65536 bytes"))
-        (when (= *save-hold* 0)
-          (setq *save-hold* 1)
-          (say 0 "save: the game asks for address " (hex a 1) "h, past the end of " (udec *save-chip*)
-               " bytes: the file is not written any more; --save-size with the game's own keeps its save"))))
+        (progn
+          (setq *save-told* 0)
+          (when (= *save-hold* 0)
+            (setq *save-hold* 1)
+            (say 0 "save: the game asks for address " (hex a 1) "h, past the end of " (udec *save-chip*)
+                 " bytes: the file is not written any more; --save-size with the game's own keeps its save"))))
+    (setq *save-judged* (logior *save-chip* *save-told*)))
   nil)
 
 (defmacro save-at (a) `(+ +save-store+ (logand ,a (- *save-chip* 1))))
@@ -295,6 +335,7 @@
   (when (and (logbitp 1 *save-status*) (= (save-protected a) 0))
     (mem-write 8 (save-at a) v)
     (setq *save-wrote* 1)
+    (save-judge)
     (when (= *save-hold* 0) (setq *save-dirty* 1 *save-size* (max *save-size* *save-chip*))))
   nil)
 

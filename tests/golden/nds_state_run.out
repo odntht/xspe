@@ -1,2 +1,58 @@
-in no save state: *FW-KEEP* *FW-PATH* *GBASAVE-PATH* *SAVE-PATH*
+in no save state: *FW-KEEP* *FW-PATH* *GBASAVE-PATH* *SAVE-HOLD* *SAVE-JUDGED* *SAVE-PATH* *SAVE-SIZE*
+a state with --save-size=8192
+save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
+a file of 5000 bytes, the state loaded before the game's first command:
+save: the state's save memory has 8192 bytes, this run's file 5000: the file is not written in this run; --save-size with the game's own keeps its save
+  the write the state had: 0
+  the game's next write: 0
+a file of 5000 bytes, the state loaded after the game's first command:
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess from its file's 5000 bytes: the file is not written in this run; --save-size with the game's own keeps its save
+  the write the state had: 0
+  the game's next write: 0
+a file of 8192 bytes, the state loaded before the game's first command:
+  the write the state had: 8192
+  the game's next write: 8192
+a file of 8192 bytes, the state loaded after the game's first command:
+save: the card's save memory is taken as 8192 bytes of EEPROM, its file's size
+  the write the state had: 8192
+  the game's next write: 8192
+a file of 65536 bytes, the state loaded before the game's first command:
+save: the state's save memory has 8192 bytes, this run's file 65536: the file is not written in this run; --save-size with the game's own keeps its save
+  the write the state had: 0
+  the game's next write: 0
+a file of 65536 bytes, the state loaded after the game's first command:
+save: the card's save memory is taken as 65536 bytes of EEPROM, its file's size
+save: the state's save memory has 8192 bytes, this run's file 65536: the file is not written in this run; --save-size with the game's own keeps its save
+  the write the state had: 0
+  the game's next write: 0
+a file of 0 bytes, the state loaded before the game's first command:
+save: the state's save memory has 8192 bytes and there is no file: the game's next save makes one of that size
+  the write the state had: 8192
+  the game's next write: 8192
+a file of 0 bytes, the state loaded after the game's first command:
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
+save: the state's save memory has 8192 bytes and there is no file: the game's next save makes one of that size
+  the write the state had: 8192
+  the game's next write: 8192
+a state with --save-size=65536
+save: the card's save memory is taken as 65536 bytes of EEPROM, as --save-size says
+a file of 0 bytes, the state loaded before the game's first command:
+save: the state's save memory has 65536 bytes and there is no file: the game's next save makes one of that size
+  the write the state had: 65536
+  the game's next write: 65536
+a file of 0 bytes, the state loaded after the game's first command:
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
+save: the state's save memory has 65536 bytes and there is no file: the game's next save makes one of that size
+  the write the state had: 65536
+  the game's next write: 65536
+a state whose chip is a guess
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
+a file of 0 bytes, the state loaded before the game's first command:
+  the write the state had: 0
+save: the state's save memory has 8192 bytes and there is no file: a guess, none is written; --save-size with the game's own keeps its save
+  the game's next write: 0
+a file of 0 bytes, the state loaded after the game's first command:
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
+  the write the state had: 0
+  the game's next write: 0
 [exit 0]
