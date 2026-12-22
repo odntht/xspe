@@ -8,3 +8,12 @@ xspe_eval_test(grv_judge_faults ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/pack
     ${grv_t}/faults.lisp ${grv_t}/run.lisp)
 xspe_lower_test(grv_judge_faults ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${grv_judge}
     ${grv_t}/faults.lisp)
+# the same on RDNA (onrdna.lisp): each graph lowered by src/isel/grvrdna.lisp with the build's plans of it and run by the
+# executor of src/isa/rdna; what it refuses is said, and the undefined shift that GRVRUN reads as 0 is seen to differ
+if(rdna_grvplans)
+    set(grv_rdna ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${grv_judge}
+        ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
+        ${grv_t}/onrdna.lisp)
+    xspe_eval_test(grv_judge_rdna ${grv_rdna} ${grv_t}/faults.lisp ${grv_t}/run.lisp)
+    xspe_lower_test(grv_judge_rdna ${grv_rdna} ${grv_t}/faults.lisp)
+endif()

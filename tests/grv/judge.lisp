@@ -27,14 +27,15 @@
 ;;;; where it draws nothing, it gives the old ones, and (JUDGE-DRAWN) called in :TODAY for a pixel that is drawn has
 ;;;; their number said: a judge of a triangle compares mostly pixels that nothing covers.
 ;;;;
-;;;; In the graph, (JUDGE-X) and (JUDGE-Y) are the place, (JUDGE-INPUT K) an input, (JUDGE-BYTE AT) a byte of the
-;;;; machine's memory, which is binding 0 (GRVRUN-LOAD below: the flat memory; a machine that keeps its memory
-;;;; elsewhere defines it again), and constant bank 1 the machine's tables (*JUDGE-BANKS* from +GF-BANK+).
+;;;; In the graph, (JUDGE-X) and (JUDGE-Y) are the place, (JUDGE-INPUT K) an input, (JUDGE-TABLE I) a dword of the
+;;;; machine's tables (*JUDGE-BANKS* from +GF-BANK+), and (JUDGE-LOAD AT) and (JUDGE-BYTE AT) a dword and a byte of its
+;;;; memory: the flat one, or what the machine's own JUDGE-MEMORY gives. Each is the node that the back end takes there.
 ;;;;
 ;;;; Each state's graph runs on GRVRUN's eight lanes as it was made, and again as grv's optimizer leaves it, which is
 ;;;; what a back end gets. Where a line read an undefined value (a shift by 32 or more, a division by 0) it runs once
 ;;;; more with other bits in its place: a pixel that changes needs such a value, and a GPU may draw anything there.
-;;;; Two runs are a sample, not a proof. A graph that GRVRUN refuses is said and not compared.
+;;;; Two runs are a sample, not a proof. Then each back end that was loaded before the machine's file compiles the graph
+;;;; and draws the same lines (DEFINE-JUDGE-HOST; onrdna.lisp). A graph that one of them refuses is said, not compared.
 ;;;;
 ;;;; The seed said with a pixel makes its state again: *JUDGE-SEED* set to it, and :STATES 1.
 
@@ -46,7 +47,7 @@
 (declaim (type (simple-array u32 (8192)) *judge-frame*) (type (simple-array u32 (4096)) *judge-banks* *judge-line* *judge-again*)
          (type (simple-array u32 (16384)) *judge-inputs*) (type (simple-array u32 (8)) *judge-words*)
          (type (simple-array u32 (4)) *judge-nodes*) (type u64 *judge-seed* *judge-pixels*)
-         (type u32 *judge-into* *judge-drawn* *judge-left-out* *judge-undefined* *judge-undefined-kind* *judge-refused*))
+         (type u32 *judge-stage* *judge-into* *judge-drawn* *judge-left-out* *judge-undefined* *judge-undefined-kind* *judge-refused*))
 (defvar *judge-frame* (make-array 8192 :element-type 'u32 :initial-element 0))
 (defvar *judge-banks* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defvar *judge-line* (make-array 4096 :element-type 'u32 :initial-element 0) "the line by the graph: word K of pixel X at K * 1024 + X")
@@ -54,6 +55,7 @@
 (defvar *judge-inputs* (make-array 16384 :element-type 'u32 :initial-element 0) "input K of pixel X at K * 1024 + X")
 (defvar *judge-words* (make-array 8 :element-type 'u32 :initial-element 0) "a pixel's words: today's, then the instructions'")
 (defvar *judge-nodes* (make-array 4 :element-type 'u32 :initial-element 0) "the nodes of a pixel's words")
+(defparameter *judge-stage* 0 "what the graph is made for: 0 a fragment program (inputs, constant banks), 1 a compute kernel")
 (defparameter *judge-into* 0 "where in *JUDGE-WORDS* JUDGE-GIVE writes: 0, or 4 for the instructions")
 (defparameter *judge-left-out* +judge-none+ "the instruction that the program leaves out")
 (defparameter *judge-seed* #x9E3779B97F4A7C15)
@@ -82,26 +84,52 @@
 
 ;;; ---- the graph, and a line of it on GRVRUN ---------------------------------------------------------------------
 
-(defun grvrun-load (binding addr)
-  "the dword of the machine's memory that holds the byte ADDR"
-  (declare (type u32 binding addr) (ignorable binding))
+(declaim (notinline judge-memory))
+(defun judge-memory (addr)
+  "the dword of the machine's memory that holds the byte ADDR; a machine that keeps its memory elsewhere defines it again"
+  (declare (type u32 addr))
   (mem-read 32 (logand addr #xFFFFFFFC) :le))
-(defun grvrun-store (binding addr val)
-  "a word of the line, at ADDR / 4"
-  (declare (type u32 binding addr val) (ignorable binding))
-  (setf (aref *judge-line* (logand (ash addr -2) 4095)) val)
+
+(defun judge-fetch (binding addr)
+  "the dword at the byte ADDR of a kernel's BINDING: 0 the machine's memory, 2 the inputs, 3 the tables"
+  (declare (type u32 binding addr))
+  (case binding
+    (0 (judge-memory addr))
+    (2 (aref *judge-inputs* (logand (ash addr -2) 16383)))
+    (3 (aref *judge-banks* (+ +gf-bank+ (logand (ash addr -2) (- +gf-bank+ 1)))))
+    (t 0)))
+(defun judge-put (binding addr val)
+  "binding 1, the line: the word at ADDR / 4"
+  (declare (type u32 binding addr val))
+  (when (= binding 1) (setf (aref *judge-line* (logand (ash addr -2) 4095)) val))
   nil)
+(defun grvrun-load (binding addr) (declare (type u32 binding addr)) (judge-fetch binding addr))
+(defun grvrun-store (binding addr val) (declare (type u32 binding addr val)) (judge-put binding addr val) nil)
 
-(defmacro judge-x ()
-  '(grv "add" (grv "shl" (grv "group-id" :imm 0) (grv "const" :imm 3)) (grv "local-id" :imm 0)))
-(defmacro judge-y () '(grv "group-id" :imm 1))
-(defmacro judge-input (k) `(grv "input" :imm ,k))
-
+(defun judge-x ()
+  (grv "add" (grv "shl" (grv "group-id" :imm 0) (grv "const" :imm *grv-group-log2*)) (grv "local-id" :imm 0)))
+(defun judge-y () (grv "param" :imm 0))
+(defun judge-dword (binding i)
+  "the node of the dword I (a node) of BINDING"
+  (declare (type u32 binding i))
+  (grv "load" (grv "state0" :imm binding) (grv "shl" i (grv "const" :imm 2)) :imm binding))
+(defun judge-input (k)
+  (declare (type u32 k))
+  (if (= *judge-stage* 0)
+      (grv "input" :imm k)
+      (judge-dword 2 (grv "add" (judge-x) (grv "const" :imm (* +judge-width+ k))))))
+(defun judge-table (i)
+  "the node of the dword I (a node) of the machine's tables"
+  (declare (type u32 i))
+  (if (= *judge-stage* 0) (grv "cbank" i :imm 1) (judge-dword 3 i)))
+(defun judge-load (at)
+  "the node of the dword of the machine's memory that holds the byte at the node AT"
+  (declare (type u32 at))
+  (grv "load" (grv "state0" :imm 0) (grv "and" at (grv "const" :imm #xFFFFFFFC)) :imm 0))
 (defun judge-byte (at)
   "the node of the byte at the node AT of the machine's memory: a load is a dword"
   (declare (type u32 at))
-  (grv "and" (grv "shr" (grv "load" (grv "state0" :imm 0) (grv "and" at (grv "const" :imm #xFFFFFFFC)) :imm 0)
-              (grv "shl" (grv "and" at (grv "const" :imm 3)) (grv "const" :imm 3)))
+  (grv "and" (grv "shr" (judge-load at) (grv "shl" (grv "and" at (grv "const" :imm 3)) (grv "const" :imm 3)))
        (grv "const" :imm 255)))
 
 (defun judge-root (words)
@@ -118,11 +146,11 @@
 (defun judge-run-line (y w)
   "line Y by the graph, its W pixels into *JUDGE-LINE*"
   (declare (type u32 y w))
-  (setf (aref *judge-frame* +gf-ctl+) 255)
+  (setf (aref *judge-frame* +gf-ctl+) 255 (aref *judge-frame* +gf-param+) y)
   (dotimes (gx (ash w -3))
     (dotimes (k 16)
       (dotimes (l 8) (setf (aref *judge-frame* (+ +gf-in+ (* 8 k) l)) (judge-in k (+ (* 8 gx) l)))))
-    (let ((why (grvrun-wave *judge-frame* *judge-banks* gx y 0 0)))
+    (let ((why (grvrun-wave *judge-frame* *judge-banks* gx 0 0 0)))
       (declare (type u32 why))
       (unless (= why 0) (setq *judge-refused* why))))
   nil)
@@ -143,6 +171,21 @@
           (when (and (< x first) (/= (aref *judge-again* i) (aref *judge-line* i))) (setq first x)))))
     (dotimes (i 4096) (setf (aref *judge-line* i) (aref *judge-again* i)))
     first))
+
+;;; ---- the back ends --------------------------------------------------------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *judge-hosts* nil "((name :stage S :group G :prepare FUNCTION :line FUNCTION) ...), the last first"))
+
+(defmacro define-judge-host (name &rest facts &key stage group prepare line)
+  "a back end that every judge loaded after it asks: NAME as it is said, STAGE what it takes (*JUDGE-STAGE*), GROUP the
+   log2 of its work group, (PREPARE) compiles the graph -> 1, or 0 when it is refused, the reason said by it, and
+   (LINE y w) draws a line into *JUDGE-LINE* -> 1, or 0 when the program did not run to its end"
+  (unless (and (member stage '(0 1)) (integerp group) prepare line)
+    (error "define-judge-host ~S: :STAGE 0 or 1, :GROUP, :PREPARE and :LINE are needed, given ~S" name facts))
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *judge-hosts* (cons '(,name ,@facts) (remove ,name *judge-hosts* :key #'first :test #'string=)))
+     ',name))
 
 ;;; ---- what is said ----------------------------------------------------------------------------------------------
 
@@ -175,7 +218,8 @@
     (unless (<= 1 words 4) (error "define-judge ~S: ~D words a pixel are given; 1 to 4 are taken" name words))
     (unless (and today (or made graph)) (error "define-judge ~S: :TODAY is needed, and :MADE or :GRAPH" name))
     (when (and without (not made)) (error "define-judge ~S: :WITHOUT needs :MADE" name))
-    (let ((text (string-downcase (symbol-name name))))
+    (let* ((text (string-downcase (symbol-name name))) (hosts (and graph (reverse *judge-hosts*)))
+           (bad-hosts (loop for h in hosts for i from 2 collect (intern (format nil "BAD-HOST-~D" i) :isel))))
       (labels ((at (entry &rest places)
                  `(let ,(mapcar #'list (first entry) places)
                     (declare (type u32 ,@(first entry)) (ignorable ,@(first entry)))
@@ -204,6 +248,10 @@
                       (declare (type u32 y))
                       ,@(when line (list (at line 'y)))
                       ,@body)))
+               (made-for (stage group)
+                 ;; the state's graph, for a program of STAGE in groups of 2^GROUP
+                 `(progn (setq *judge-stage* ,stage *grv-group-log2* ,group)
+                         (grv-reset) (judge-give-node 0 (progn ,@graph)) (judge-root ,words) (grv-dead)))
                (graph-line ()
                  `((setq *grvrun-undefined* 0)
                    (judge-run-line y ,w)
@@ -220,31 +268,48 @@
                            ,@say)))))))
         `(defun ,name ()
            ,(format nil "~D x ~D pixels on ~D random states -> how many differ" w h states)
-           (let ((bad-graph 0) (bad-optimized 0) (bad-made 0) (bad-undefined 0) (idle 0) (drawn 0) (first-seed *judge-seed*))
-             (declare (type u32 bad-graph bad-optimized bad-made bad-undefined idle) (type u64 drawn first-seed) (ignorable first-seed))
+           (let ((bad-graph 0) (bad-optimized 0) (bad-made 0) (bad-undefined 0) (idle 0) (unrun 0) (drawn 0)
+                 ,@(loop for b in bad-hosts collect (list b 0)) (first-seed *judge-seed*))
+             (declare (type u32 bad-graph bad-optimized bad-made bad-undefined idle unrun ,@bad-hosts) (type u64 drawn first-seed)
+                      (ignorable first-seed))
              (setq *judge-pixels* 0 *judge-undefined* 0 *judge-undefined-kind* 0 *judge-refused* 0 *judge-left-out* +judge-none+)
              (dotimes (n ,states)
                (let ((seed *judge-seed*) (places 0))
                  (declare (type u64 seed places) (ignorable seed))
                  ,@state
                  (setq places *judge-seed*)
-                 (dotimes (optimized ,(if graph 2 1))
-                   ,@(when graph
-                       `((if (= optimized 0)
-                             (progn (grv-reset) (judge-give-node 0 (progn ,@graph)) (judge-root ,words) (grv-dead))
-                             (grv-p-optimize))
-                         (grvrun-prepare)))
-                   (setq *judge-seed* places)       ; the same lines both times
-                   ,(apply #'each-line
-                           (append (when graph (graph-line))
-                                   `((dotimes (x ,w)
-                                       (setq *judge-drawn* 0)
-                                       ,(pixel today 0)
-                                       (if (= optimized 0)
-                                           (progn (setq *judge-pixels* (+ *judge-pixels* 1) drawn (+ drawn *judge-drawn*))
-                                                  ,@(when graph (list `(when (= *judge-refused* 0) ,(differs 'bad-graph "the graph" #'graph-word))))
-                                                  ,@(when made (list (pixel made 4) (differs 'bad-made "the instructions" #'made-word))))
-                                           ,(if graph `(when (= *judge-refused* 0) ,(differs 'bad-optimized "the optimized graph" #'graph-word)) nil)))))))))
+                 ;; pass 0 today's code, the instructions and the graph; 1 the optimized graph; from 2 on the back ends
+                 (dotimes (pass ,(if graph (+ 2 (length hosts)) 1))
+                   (let ((ready 1))
+                     (declare (type u32 ready))
+                     ,@(when graph
+                         `((case pass
+                             (0 ,(made-for 0 3) (grvrun-prepare))
+                             (1 (grv-p-optimize) (grvrun-prepare))
+                             ,@(loop for (nil . facts) in hosts for i from 2
+                                     collect `(,i ,(made-for (getf facts :stage) (getf facts :group)) (grv-p-optimize)
+                                                  (setq ready (,(getf facts :prepare))))))))
+                     (setq *judge-seed* places)       ; the same lines each time
+                     ,(apply #'each-line
+                             (append (when graph
+                                       `((if (< pass 2)
+                                             (progn ,@(graph-line))
+                                             (when (= ready 1)
+                                               (setq ready (case pass
+                                                             ,@(loop for (nil . facts) in hosts for i from 2 collect `(,i (,(getf facts :line) y ,w)))
+                                                             (t 0)))))))
+                                     `((dotimes (x ,w)
+                                         (setq *judge-drawn* 0)
+                                         ,(pixel today 0)
+                                         (case pass
+                                           (0 (setq *judge-pixels* (+ *judge-pixels* 1) drawn (+ drawn *judge-drawn*))
+                                              ,@(when graph (list `(when (= *judge-refused* 0) ,(differs 'bad-graph "the graph" #'graph-word))))
+                                              ,@(when made (list (pixel made 4) (differs 'bad-made "the instructions" #'made-word))))
+                                           ,@(when graph
+                                               `((1 (when (= *judge-refused* 0) ,(differs 'bad-optimized "the optimized graph" #'graph-word)))))
+                                           ,@(loop for (host) in hosts for bad in bad-hosts for i from 2
+                                                   collect `(,i (when (= ready 1) ,(differs bad host #'graph-word)))))))))
+                     (when (= ready 0) (setq unrun (+ unrun 1)))))))
              ,@(when without
                  `((dotimes (left-out ,without)
                      (setq *judge-seed* first-seed *judge-left-out* left-out)
@@ -271,7 +336,9 @@
              (host-write-string "; differ: ")
              ,@(when made '((host-write-string "the instructions ") (host-write-udec bad-made)))
              ,@(when graph `((host-write-string ,(if made ", the graph " "the graph ")) (host-write-udec bad-graph)
-                             (host-write-string ", the optimized graph ") (host-write-udec bad-optimized)))
+                             (host-write-string ", the optimized graph ") (host-write-udec bad-optimized)
+                             ,@(loop for (host) in hosts for bad in bad-hosts
+                                     append `((host-write-string ,(format nil ", ~A " host)) (host-write-udec ,bad)))))
              ,@(unless graph '((host-write-string "; no graph was compared")))
              ,@(unless made '((host-write-string "; no instructions were run")))
              (host-newline)
@@ -285,4 +352,7 @@
              (unless (= *judge-refused* 0)
                (host-write-string ,(format nil "~A: a graph was not run, GRVRUN's reason " text))
                (host-write-udec *judge-refused*) (host-newline))
-             (+ bad-graph bad-optimized bad-made bad-undefined idle *judge-refused*)))))))
+             (unless (= unrun 0)
+               (host-write-string ,(format nil "~A: graphs that a back end refused or did not finish: " text))
+               (host-write-udec unrun) (host-newline))
+             (+ bad-graph bad-optimized bad-made bad-undefined idle unrun ,@bad-hosts *judge-refused*)))))))

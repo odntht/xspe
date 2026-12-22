@@ -108,6 +108,8 @@
             (aref *rdna-mem* (+ off 1)) (bit-field v 8 8))))
   nil)
 
+;; a test whose kernel reads memory that is not here defines the two dword accesses again (tests/grv/onrdna.lisp)
+(declaim (notinline rdna-exec-mem-read32 rdna-exec-mem-write32))
 (defun rdna-exec-mem-read32 (va)
   (declare (type u64 va))
   (let ((off (rdna-exec-va-resolve va 4)))

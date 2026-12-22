@@ -69,22 +69,28 @@
 (define-entry main "main" ()
   (let ((faults 0))
     (declare (type u32 faults))
-    (macrolet ((gives (judge n) `(unless (= (,judge) ,n)
-                                   (setq faults (+ faults 1))
-                                   (host-write-string ,(format nil "FAULT: ~(~A~) must give ~D" judge n)) (host-newline))))
+    ;; (gives JUDGE N M): N, and M more for each back end; :more, at least N
+    (macrolet ((gives (judge n &optional (m 0))
+                 (let ((want (if (eq m :more) n (+ n (* m (length *judge-hosts*))))))
+                   `(let ((got (,judge)))
+                      (declare (type u32 got))
+                      (unless (,(if (eq m :more) '>= '=) got ,want)
+                        (setq faults (+ faults 1))
+                        (host-write-string ,(format nil "FAULT: ~(~A~) must give ~D, gives " judge want))
+                        (host-write-udec got) (host-newline))))))
       (gives no-fault 0)
       (gives no-graph 0)
       (gives no-program 0)
-      ;; 4 states of 2 lines, 3 pixels a line, the graph and the optimized graph
-      (gives wrong-graph 48)
-      (gives wrong-word 48)
+      ;; 4 states of 2 lines, 3 pixels a line: the graph, the optimized graph
+      (gives wrong-graph 48 24)
+      (gives wrong-word 48 24)
       (gives wrong-program 8)
       (gives idle-instruction 1)
       (gives some-drawn 0)
       (gives undefined-idle 0)
-      ;; 2 lines need one, in both graphs
-      (gives undefined-decides 4)
-      (gives refused-graph 1))
+      ;; 2 lines need one, in both graphs; what a back end draws there is its own affair
+      (gives undefined-decides 4 :more)
+      (gives refused-graph 1 4))
     (when (= faults 0) (host-write-string "every fault found") (host-newline))
     (if (= faults 0) 0 1)))
 
