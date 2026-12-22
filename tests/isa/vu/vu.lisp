@@ -7,7 +7,7 @@
 ;;;; a micro program (FMAC with broadcast, flags, integer ops, load/store,
 ;;;; a branch and its delay slot, the E bit's delay slot, the I bit, the
 ;;;; pair's read-before-write, the lane field fsf) on values worked by hand from [VUUM]; the
-;;;; latencies: flags 4 cycles late, Q 7 and WAITQ, a branch's old VI, and
+;;;; latencies: flags 4 cycles late, Q 7 and WAITQ, P 11 to 54 and WAITP, a branch's old VI, and
 ;;;; the stalls (a read of an FMAC's lanes, FDIV after FDIV); VIF
 ;;;; codes: STCYCL, STMASK, STROW, STCOL, MPG, UNPACK in several formats
 ;;;; (signed, unsigned, V4-5, masked, skipping and filling writes, MODE
@@ -244,6 +244,24 @@
 (vu-run *u* 0)
 (check "Q 7 pairs late: MULQ 1, 6 and 7 pairs after a DIV, and after WAITQ"
        (list (fv *u* 13 0) (fv *u* 14 0) (fv *u* 15 0) (fv *u* 16 0)) '(2.0 2.0 8.0 0.5))
+;; P: ESQRT's result lands 12 cycles after its issue, and the EFU takes the next op a cycle before that. ESQRT 4
+;; at cycle 0 and ESQRT 9 at 11, no WAITP: MFP at cycles 5 and 10 reads the P from before (7), at 12 and 22 the
+;; first's 2, at 23, the cycle the second's lands, its 3
+(defun lw-mfp (ft) (logior (lo40 #x3C 25) (ash 8 21) (ash ft 16)))
+(defconstant +lwaitp+ (lo40 #x3F 30))
+(defun lw-esqrt (fs fsf) (lw-fsf #x3C 30 fs fsf))
+(defun at-cycles (&rest ops)
+  "a program of the lowers OPS ((cycle word) ...) at their cycles, NOPs between, and its end"
+  (append (loop for c from 0 to (reduce #'max (mapcar #'first ops))
+                collect (list (or (second (assoc c ops)) +lnop+) (uw)))
+          (list (list +lnop+ (uw :e 1)) (list +lnop+ (uw)))))
+(set-v *u* 31 4 9 16 1)
+(setf (vu-preg *u*) (f 7))
+(put-program (at-cycles (list 0 (lw-esqrt 31 0)) (list 5 (lw-mfp 20)) (list 10 (lw-mfp 21)) (list 11 (lw-esqrt 31 1))
+                        (list 12 (lw-mfp 22)) (list 22 (lw-mfp 23)) (list 23 (lw-mfp 24))))
+(vu-run *u* 0)
+(check "P 12 cycles late, two ESQRTs under way: MFP reads the one before"
+       (loop for r from 20 to 24 collect (fv *u* r 0)) '(7.0 7.0 2.0 2.0 3.0))
 ;; a branch after IADDIU vi1 = 5 reads vi1 as before (0): taken, the pair after its slot not run
 (setf (aref (vu-vi *u*) 1) 0 (aref (vu-vi *u*) 2) 0)
 (put-program (list (list (lw-iaddiu 1 0 5) (uw)) (list (lw-ibeq 1 0 2) (uw)) (list +lnop+ (uw))
@@ -320,6 +338,22 @@
 (defun lw-rsqrt (fs fsf ft ftf) (logior (lo40 #x3E 14) (ash ftf 23) (ash fsf 21) (ash ft 16) (ash fs 11)))
 (check "RSQRT then WAITQ: the cycles waited"
        (run-stalls (list (list (lw-rsqrt 1 3 2 3) (uw)) (list +lwaitq+ (uw :e 1)) (list +lnop+ (uw)))) 12)
+;; the EFU: an op or WAITP the pair after an ESQRT waits 10 cycles, to the cycle before its result lands, and the
+;; pairs from there on read it; the program's end waits for the last one's
+(setf (vu-preg *u*) (f 7))
+(check "ESQRT then ESQRT, then WAITP: the cycles waited, MFP after each, P at the end"
+       (list (run-stalls (list (list (lw-esqrt 31 0) (uw)) (list (lw-esqrt 31 1) (uw)) (list (lw-mfp 20) (uw :e 1))
+                               (list +lnop+ (uw))))
+             (fv *u* 20 0) (bits-f32 (vu-preg *u*))
+             (run-stalls (list (list (lw-esqrt 31 2) (uw)) (list +lwaitp+ (uw)) (list (lw-mfp 21) (uw :e 1)) (list +lnop+ (uw))))
+             (fv *u* 21 0))
+       '(10 2.0 3.0 10 4.0))
+;; each EFU op's cycles to P: WAITP after it waits one less, and one less for the pair itself
+(check "WAITP the pair after each EFU op: the cycles waited"
+       (loop for (fn sub) in '((#x3C 28) (#x3D 28) (#x3E 28) (#x3F 28) (#x3C 29) (#x3D 29) (#x3E 29) (#x3C 30) (#x3D 30)
+                               (#x3E 30) (#x3C 31) (#x3D 31) (#x3E 31))
+             collect (run-stalls (list (list (lw-fsf fn sub 31 0) (uw)) (list +lwaitp+ (uw :e 1)) (list +lnop+ (uw)))))
+       (mapcar (lambda (c) (- c 2)) '(11 18 18 24 54 54 12 12 18 12 29 54 44)))
 ;; MTIR's read of fs.fsf waits for that lane only: vf12.z (the SUB writes xy) at once, vf12.y 3 cycles
 (check "MTIR of an FMAC result's lane z, then y: the cycles waited"
        (loop for fsf in '(2 1)

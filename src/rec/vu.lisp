@@ -6,7 +6,7 @@
 ;;;; :vu1 register map. A micro instruction is a pair, an upper (FMAC)
 ;;;; word and a lower one, 8 bytes, that issue together; their timing is
 ;;;; micro.lisp's (the pipeline's header), around each pair: VU-PAIR-ISSUE
-;;;; before it (the stalls, the flags it reads, Q, the branch rule's window),
+;;;; before it (the stalls, the flags it reads, Q, P, the branch rule's window),
 ;;;; VU-PAIR-RETIRE after it (the flags ring, the FMAC results' cycles, E,
 ;;;; tpc and npc).
 ;;;;
@@ -121,12 +121,13 @@
   (defun vu-rec-lower-timing (insn)
     "the timing state the lower INSN reads or writes (micro.lisp): bit 3 the branch rule's window (an integer
      op's write, SET-VIB; a branch's read, VIB), bit 4 the flags of 4 cycles before (*-SEEN), bit 5 Q's way
-     and the cycle (VU-Q-ISSUE, VU-Q-LAND, VU-CYCLE)"
+     and the cycle (VU-Q-ISSUE, VU-Q-LAND, VU-CYCLE), bit 7 P, its way and the cycle (MFP, EFU, VU-P-LAND)"
     (logior (if (vu-rec-lower-names-p insn (lambda (n) (or (member n '("SET-VIB" "VIB" "BRANCH-TO") :test #'string=)
                                                            (search "VI-BK" n))))
                 8 0)
             (if (vu-rec-lower-names-p insn (lambda (n) (search "-SEEN" n))) 16 0)
-            (if (or (vu-rec-q-p insn) (vu-rec-lower-names-p insn (lambda (n) (search "VU-CYCLE" n)))) 32 0)))
+            (if (or (vu-rec-q-p insn) (vu-rec-lower-names-p insn (lambda (n) (search "VU-CYCLE" n)))) 32 0)
+            (if (vu-rec-lower-names-p insn (lambda (n) (member n '("P" "EFU" "VU-P-LAND") :test #'string=))) 128 0)))
 
   (defun vu-rec-q-p (insn)
     "does INSN (an upper or a lower) read or write Q, or Q's way (a symbol Q, VU-Q-ISSUE, VU-Q-LAND)?"
@@ -175,7 +176,7 @@
                                                                      (vu-rec-lower-timing i)))
                                                  insns))
          "each lower instruction's facts by its decoder's index: bit 0 a VF field fs, bit 1 a VF field ft,
-          bit 2 a branch, bits 5-3 the timing state it reads or writes (VU-REC-LOWER-TIMING), bit 6 a call of a
+          bit 2 a branch, bits 5-3 and 7 the timing state it reads or writes (VU-REC-LOWER-TIMING), bit 6 a call of a
           DEFCALL (the pair's pc and npc are then the state's: *REC-PC-EXACT*)"))))
 
 
@@ -306,6 +307,24 @@
            ((= i ,(vu-rec-index-of 'isa.vu::vu-lower 'isa.vu::rsqrt)) 13)
            (t 0))))
 
+(defmacro define-vu-rec-efu-cycles ()
+  (let ((insns (isa-insn-list 'isa.vu::vu-lower)))
+    `(progn
+       (declaim (type (simple-array u8 (,(length insns))) *vu-rec-efu-cycles*))
+       (defparameter *vu-rec-efu-cycles*
+         (make-array ,(length insns) :element-type '(unsigned-byte 8)
+                     :initial-contents ',(mapcar (lambda (i) (isa.vu::vu-efu-cycles (insn-name i))) insns))
+         "the cycles to P of each lower instruction, by its decoder's index: micro.lisp's *VU-EFU-CYCLES*, else 0"))))
+
+(define-vu-rec-efu-cycles)
+
+(defun vu-rec-efu-latency (w)
+  "the cycles to P of pair W's lower when it issues an EFU result, else 0"
+  (declare (type u64 w))
+  (let ((li (vu-rec-lower-index w)))
+    (declare (type (signed-byte 32) li))
+    (if (< li 0) 0 (aref *vu-rec-efu-cycles* li))))
+
 ;; the entry that counts a block's run that took its slow way
 (declaim (type u64 *vu-rec-slow*))
 (defparameter *vu-rec-slow* 0 "block runs that took the slow way (their timing a pair's own)")
@@ -318,12 +337,12 @@
 ;;; A block has two ways through its pairs. The fast way holds the pairs' timing as it is when nothing the
 ;;; block did not write itself makes a pair wait: each pair's issue cycle is then the block's first cycle
 ;;; (C0, in r12) plus a number worked out here from the stalls words (the pipeline's model, micro.lisp's
-;;; VU-PAIR-READY: a lane an earlier pair of the block wrote, an FDIV result an earlier pair issued). Its
+;;; VU-PAIR-READY: a lane an earlier pair of the block wrote, an FDIV or EFU result an earlier pair issued). Its
 ;;; entry tests that: a lane written before the block is readable by the cycle each of the first pairs that
 ;;; reads it issues at (one written before the block is readable at C0 + 3 at the latest, which VF-READY-MAX
-;;; tells), and so is an FDIV result on its way, for the first pair that waits for one. Else the slow way:
+;;; tells), and so is an FDIV result on its way, and an EFU one, for the first pair that waits for it. Else the slow way:
 ;;; each pair the two entries that run its whole timing (VU-REC-UP/, VU-REC-LO/). Either way the state after
-;;; each pair is VU-STEP's, its flags ring, VF-READY, Q's landing and the branch rule's window included.
+;;; each pair is VU-STEP's, its flags ring, VF-READY, Q's and P's landing and the branch rule's window included.
 ;;;
 ;;; The block: rbx the state, r12 C0, 32 bytes of the frame the upper's destination kept for the lower (the
 ;;; header), and guest memory (the block's second argument) for a lower's plan. It returns the pairs run in eax.
@@ -355,8 +374,8 @@
   "the fast way's issue cycles of the block's N pairs (*vu-rec-t*), from their S words"
   (declare (type u32 n))
   (dotimes (l 128) (setf (aref *vu-rec-ready* l) -1))
-  (let ((at 0) (q -1))
-    (declare (type (signed-byte 32) at q))
+  (let ((at 0) (q -1) (p -1))
+    (declare (type (signed-byte 32) at q p))
     (dotimes (j n)
       (let ((s (aref *vu-rec-s* j)) (now at))
         (declare (type u64 s) (type (signed-byte 32) now))
@@ -369,6 +388,7 @@
                   (let ((r (aref *vu-rec-ready* (+ (* 4 (ash x -4)) l))))
                     (when (> r now) (setq now r))))))))
         (when (and (logbitp 54 s) (> q now)) (setq now q))
+        (when (and (logbitp 55 s) (> (- p 1) now)) (setq now (- p 1)))
         (setf (aref *vu-rec-t* j) now)
         (dotimes (k 2)
           (let ((x (ldb (byte 9 (+ 36 (* 9 k))) s)))
@@ -378,6 +398,8 @@
                 (when (logbitp (- 3 l) x) (setf (aref *vu-rec-ready* (+ (* 4 (ash x -4)) l)) (+ now 4)))))))
         (let ((lat (vu-rec-fdiv-latency-form (vu-rec-lower-index (aref *vu-rec-w* j)))))
           (unless (= lat 0) (setq q (+ now lat))))
+        (let ((lat (vu-rec-efu-latency (aref *vu-rec-w* j))))
+          (unless (= lat 0) (setq p (+ now lat))))
         (setq at (+ now 1)))))
   nil)
 
@@ -400,8 +422,8 @@
   (setq *vu-rec-nchecks* 0)
   ;; every lane written before the block readable from C0 + 3
   (vu-rec-note-check (rec-sched-cmp-base-gt (vu-off vf-ready-max) 3))
-  (let ((fdiv 0))
-    (declare (type u8 fdiv))
+  (let ((fdiv 0) (efu 0))
+    (declare (type u8 fdiv efu))
     (dotimes (j n)
       (let ((s (aref *vu-rec-s* j)) (now (aref *vu-rec-t* j)))
         (declare (type u64 s) (type u32 now))
@@ -422,6 +444,12 @@
             (vu-rec-note-check (rec-sched-cmp-base-gt (vu-off q-ready) now))
             (rec-patch-rel32 skip)))
         (unless (= (vu-rec-fdiv-latency-form (vu-rec-lower-index (aref *vu-rec-w* j))) 0) (setq fdiv 1))
+        ;; the EFU's the same; its pair waits for the cycle before the result lands (every EFU op's pair waits)
+        (when (and (= efu 0) (logbitp 55 s))
+          (setq efu 1)
+          (let ((skip (rec-sched-cmp-u8-ne (vu-off p-pending) 1)))
+            (vu-rec-note-check (rec-sched-cmp-base-gt (vu-off p-ready) (+ now 1)))
+            (rec-patch-rel32 skip)))
         (dotimes (k 2)
           (let ((x (ldb (byte 9 (+ 36 (* 9 k))) s)))
             (declare (type u32 x))
@@ -446,6 +474,17 @@
     (let ((later (rec-sched-cmp-base-gt (vu-off q-ready) now)))
       (rec-sched-copy-u32 (vu-off q-next) (vu-off q))
       (rec-sched-store-u8 (vu-off q-pending) 0)
+      (rec-patch-rel32 later)
+      (rec-patch-rel32 skip)))
+  nil)
+
+(defun vu-rec-emit-p-land (by)
+  "P lands if its cycle is C0 + BY or before"
+  (declare (type u32 by))
+  (let ((skip (rec-sched-cmp-u8-ne (vu-off p-pending) 1)))
+    (let ((later (rec-sched-cmp-base-gt (vu-off p-ready) by)))
+      (rec-sched-copy-u32 (vu-off p-next) (vu-off preg))
+      (rec-sched-store-u8 (vu-off p-pending) 0)
       (rec-patch-rel32 later)
       (rec-patch-rel32 skip)))
   nil)
@@ -714,13 +753,16 @@
     ;; Q lands if its cycle has come: before a pair of the FDIV unit (S's bit 54) or one that reads Q
     (when (or first last (logbitp 54 s) (logbitp 5 facts) (and (>= ui 0) (= (aref *vu-rec-upper-q* ui) 1)))
       (vu-rec-emit-q-land now))
+    ;; P the same: before a pair of the EFU (S's bit 55), which waited for the cycle before it, or one that reads P
+    (when (or first last (logbitp 55 s) (logbitp 7 facts))
+      (vu-rec-emit-p-land (if (logbitp 55 s) (+ now 1) now)))
     ;; the branch rule's window less the cycles gone
     (setq *vu-rec-bk-owed* (+ *vu-rec-bk-owed* waited 1))
     (when (or first last (logbitp 3 facts))
       (rec-sched-sat-sub-u8 (vu-off vi-bk-left) *vu-rec-bk-owed*)
       (setq *vu-rec-bk-owed* 0))
     (unless (= waited 0) (rec-sched-add-u64 (vu-off stalls) waited))
-    (when (logbitp 5 facts)
+    (when (or (logbitp 5 facts) (logbitp 7 facts))
       (rec-sched-store-base (vu-off cycle) now))
     ;; pc and npc the pairs owed; step-begin: nnpc <- npc + 8
     (when (or first last (logbitp 2 facts) (logbitp 6 facts))

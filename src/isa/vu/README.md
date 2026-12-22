@@ -46,9 +46,11 @@ D T flags (31-27), dest (24-21), ft, fs, fd, op (bc in bits 1-0).
   (PCSX2's order). A branch's target is taken after the next pair (its
   delay slot: core's `branch-to` on DEFCONTROL's pc/npc/nnpc chain, as
   MIPS's); the E bit ends the program after the next pair.
-* **Not modelled yet**: latencies (FMAC results and flags are seen 4
-  cycles later on the hardware, Q 7, P up to 54: here at once), the
-  EFU's exact approximations (host floats here), VU0's M bit and the
+* **Latencies**: FMAC results and flags are seen 4 cycles later, Q 7 or
+  13, P 11 to 54, and a pair waits where the hardware's does
+  (`micro.lisp`'s header, as PCSX2's interpreter has them).
+* **Not modelled yet**: the EFU's exact approximations (host floats
+  here), VU0's M bit and the
   interlocks with the EE (VCALLMS runs the program at once, src/sys/ps2).
 
 ## The VIF

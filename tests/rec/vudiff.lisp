@@ -104,7 +104,7 @@
                   (list +lnop+ +unop+)))))
 
 
-(defconstant +nprogs+ 43 "40 random programs, the link's, the delay slot's and the full block's below")
+(defconstant +nprogs+ 44 "40 random programs, the link's, the delay slot's, the full block's and the EFU's below")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun vu-delay-call-program ()
@@ -130,9 +130,26 @@
                                           (logior (ash 15 21) (ash (r (+ k 2)) 16) (ash (r (+ k 1)) 11) (ash (r k) 6) #x2A))))
                     (list (list +lnop+ (logior +unop+ (ash 1 30))) (list +lnop+ +unop+))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vu-efu-program ()
+    "two ERSQRTs under way and no WAITP, in a loop: each MFP reads the P of the ERSQRT before the last one, as a
+     game's reflection coordinates do; one's result is still on its way when the loop's block is entered again"
+    (flet ((ersqrt (fs fsf) (list (logior (ash #x40 25) (ash fsf 21) (ash fs 11) (ash 30 6) #x3D) +unop+))
+           (mfp (ft) (list (logior (ash #x40 25) (ash 8 21) (ash ft 16) (ash 25 6) #x3C) +unop+))
+           (nops (n) (loop repeat n collect (list +lnop+ +unop+))))
+      (mapcar (lambda (p) (logior (first p) (ash (second p) 32)))
+              (append (list (list (logior (ash 8 25) (ash 1 16) 3) +unop+))                  ; iaddiu vi1, vi0, 3
+                      (list (ersqrt 2 0)) (nops 16) (list (ersqrt 3 1)) (nops 6) (list (mfp 4)) (nops 9)
+                      (list (ersqrt 4 0)) (list (mfp 5)) (nops 3)
+                      (list (list (logior (ash 9 25) (ash 1 16) (ash 1 11) 1) +unop+)         ; isubiu vi1, vi1, 1
+                            (list +lnop+ +unop+)
+                            (list (logior (ash #x29 25) (ash 1 11) (ldb (byte 11 0) -42)) +unop+) ; ibne vi1, vi0, the loop
+                            (mfp 6)                                                         ; its slot
+                            (list +lnop+ (logior +unop+ (ash 1 30))) (mfp 7)))))))
+
 (defmacro define-vu-programs ()
-  (let* ((progs (append (loop repeat (- +nprogs+ 3) collect (vu-program))
-                        (list (vu-link-call-program) (vu-delay-call-program) (vu-full-block-program))))
+  (let* ((progs (append (loop repeat (- +nprogs+ 4) collect (vu-program))
+                        (list (vu-link-call-program) (vu-delay-call-program) (vu-full-block-program) (vu-efu-program))))
          (all (apply #'append progs)))
     `(progn
        (declaim (type (simple-array u64 (,(length all))) *prog-words*)
@@ -193,7 +210,7 @@
     (setf (isa.vu:vu-q u) (rnd-float) (isa.vu:vu-i u) (rnd-float) (isa.vu:vu-r u) (logior #x3F800000 (logand (rnd) #x7FFFFF))
           (isa.vu:vu-mac u) (logand (rnd) #xFFFF) (isa.vu:vu-status u) (logand (rnd) #xFFF)
           (isa.vu:vu-clip u) (logand (rnd) #xFFFFFF))
-    ;; half the programs start with the pipeline busy: lanes and Q on their way, so a block's first pairs
+    ;; half the programs start with the pipeline busy: lanes, Q and P on their way, so a block's first pairs
     ;; may wait (its slow way)
     (when (logbitp 0 (rnd))
       (setf (isa.vu::vu-cycle u) 16)
@@ -206,7 +223,9 @@
             (setf (aref (isa.vu::vu-vf-ready u) i) at)
             (when (> at (isa.vu::vu-vf-ready-max u)) (setf (isa.vu::vu-vf-ready-max u) at)))))
       (when (logbitp 0 (rnd))
-        (setf (isa.vu::vu-q-pending u) 1 (isa.vu::vu-q-ready u) (+ 12 (logand (rnd) 15)) (isa.vu::vu-q-next u) (rnd-float)))))
+        (setf (isa.vu::vu-q-pending u) 1 (isa.vu::vu-q-ready u) (+ 12 (logand (rnd) 15)) (isa.vu::vu-q-next u) (rnd-float)))
+      (when (logbitp 0 (rnd))
+        (setf (isa.vu::vu-p-pending u) 1 (isa.vu::vu-p-ready u) (+ 12 (logand (rnd) 63)) (isa.vu::vu-p-next u) (rnd-float)))))
   (dotimes (i 2048) (setf (aref *d0* i) (logior (rnd-float) (ash (rnd-float) 32))))
   (vu-rec-data-load *a* *d0*)
   nil)
@@ -246,7 +265,7 @@
   ;; the counters start again for the next program
   (setf (isa.vu:vu-steps *a*) 0 (isa.vu::vu-cycle *a*) 0 (isa.vu::vu-stalls *a*) 0)
   (dotimes (i 128) (setf (aref (isa.vu::vu-vf-ready *a*) i) 0))
-  (setf (isa.vu::vu-vf-ready-max *a*) 0 (isa.vu::vu-q-pending *a*) 0)
+  (setf (isa.vu::vu-vf-ready-max *a*) 0 (isa.vu::vu-q-pending *a*) 0 (isa.vu::vu-p-pending *a*) 0)
   nil)
 
 ;; every upper's and lower's emitter within the registers its count says (needs.lisp)

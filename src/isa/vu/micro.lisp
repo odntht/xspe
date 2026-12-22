@@ -40,10 +40,17 @@
 ;;;; ISUBIU MTIR, LQI LQD SQI SQD's step) reads that VI as it was before
 ;;;; it, before a chain of them to it (a flag read or ILW written VI is
 ;;;; read new). A game's VU1 culling reads its cross product's sign so, and
-;;;; projects with a Q a DIV left before. Not modelled yet: the EFU's
-;;;; latencies (P, WAITP), status D and I reaching the flags with Q (they
-;;;; are set at the FDIV's issue), and the EFU's own approximations (host
-;;;; floats, then the EE's rules).
+;;;; projects with a Q a DIV left before. An EFU op's result reaches P
+;;;; *VU-EFU-CYCLES* after its issue, and the program's end waits for it: a
+;;;; game has two or more vertices' ERSQRT under way and reads each P with MFP
+;;;; while the next is computed. MFP does not wait; in the very cycle the
+;;;; result lands it reads the new P. An EFU op or WAITP issued while one is on
+;;;; its way waits for the cycle before that one lands, and the pairs from
+;;;; there on read it. All of this is [PCSX2]'s (_vuTestEFUStalls,
+;;;; _vuEFUflush, the VUREGS_PFS cycles), not checked on a console. Not
+;;;; modelled yet: status D and I reaching the flags with Q (they are set at
+;;;; the FDIV's issue), and the EFU's own approximations (host floats, then
+;;;; the EE's rules).
 
 (in-package :isa.vu)
 
@@ -515,32 +522,47 @@
       (let ((r (f/ (fconst :f32 1.0) x)))
         (fsub :f32 :rne (if (= (flt :f32 0 x) 1) (fconst :f32 1.5707964) (fconst :f32 -1.5707964))
               (f/ r (f+ (fconst :f32 1.0) (f* (f* (fconst :f32 0.28) r) r)))))))
+;; the cycles from each EFU op's issue to its result in P ([PCSX2] VUops.cpp's VUREGS_PFS lines)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *vu-efu-cycles*
+    '((esadd 11) (ersadd 18) (eleng 18) (erleng 24) (eatanxy 54) (eatanxz 54) (esum 12)
+      (esqrt 12) (ersqrt 18) (ercpr 12) (esin 29) (eatan 54) (eexp 44)))
+  (defun vu-efu-cycles (name)
+    "the cycles to P of the instruction NAME, or 0 when it is no EFU op with a result"
+    (or (second (assoc (symbol-name name) *vu-efu-cycles* :key #'symbol-name :test #'string=)) 0)))
+(defmacro vu-p-land ()
+  `(when (= (vu-p-pending cpu) 1) (setf (vu-preg cpu) (vu-p-next cpu) (vu-p-pending cpu) 0)))
+;; the EFU op OP's result FORM on its way to P (its pair waited for the one before: the pipeline's header).
 ;; x y z w: fs's lanes, e: its lane fsf
-(defmacro efu (form)
-  `(set-reg p (let ((x (vf fs 0)) (y (vf fs 1)) (z (vf fs 2)) (w (vf fs 3)) (e (vf fs fsf)))
-                         (declare (ignorable x y z w e))
-                         ,form)))
+(defmacro efu (op form)
+  (when (= (vu-efu-cycles op) 0) (error "efu: ~S has no cycles in *VU-EFU-CYCLES*" op))
+  `(progn
+     (set-reg p-next (let ((x (vf fs 0)) (y (vf fs 1)) (z (vf fs 2)) (w (vf fs 3)) (e (vf fs fsf)))
+                       (declare (ignorable x y z w e))
+                       ,form))
+     (set-reg p-ready (+ (reg cycle) ,(vu-efu-cycles op)))
+     (set-reg p-pending 1)))
 ;; x*x + y*y + z*z, in that order
 (defmacro efu-sq3 () '(f+ (f+ (f* x x) (f* y y)) (f* z z)))
-(deflower esadd "1000000 .. fsf:2 ..... fs:5 11100 111100" (:asm "esadd" fs) (efu (efu-sq3)))
+(deflower esadd "1000000 .. fsf:2 ..... fs:5 11100 111100" (:asm "esadd" fs) (efu esadd (efu-sq3)))
 (deflower ersadd "1000000 .. fsf:2 ..... fs:5 11100 111101" (:asm "ersadd" fs)
-  (efu (let ((s (efu-sq3))) (if (fzero-p :f32 s) 0 (f/ (fconst :f32 1.0) s)))))
+  (efu ersadd (let ((s (efu-sq3))) (if (fzero-p :f32 s) 0 (f/ (fconst :f32 1.0) s)))))
 (deflower eleng "1000000 .. fsf:2 ..... fs:5 11100 111110" (:asm "eleng" fs)
-  (efu (fsqrt :f32 :rne (fabs :f32 (efu-sq3)))))
+  (efu eleng (fsqrt :f32 :rne (fabs :f32 (efu-sq3)))))
 (deflower erleng "1000000 .. fsf:2 ..... fs:5 11100 111111" (:asm "erleng" fs)
-  (efu (let ((s (fsqrt :f32 :rne (fabs :f32 (efu-sq3))))) (if (fzero-p :f32 s) 0 (f/ (fconst :f32 1.0) s)))))
+  (efu erleng (let ((s (fsqrt :f32 :rne (fabs :f32 (efu-sq3))))) (if (fzero-p :f32 s) 0 (f/ (fconst :f32 1.0) s)))))
 (deflower eatanxy "1000000 .. fsf:2 ..... fs:5 11101 111100" (:asm "eatanxy" fs)
-  (efu (if (fzero-p :f32 x) 0 (vu-atan (f/ y x)))))
+  (efu eatanxy (if (fzero-p :f32 x) 0 (vu-atan (f/ y x)))))
 (deflower eatanxz "1000000 .. fsf:2 ..... fs:5 11101 111101" (:asm "eatanxz" fs)
-  (efu (if (fzero-p :f32 x) 0 (vu-atan (f/ z x)))))
-(deflower esum "1000000 .. fsf:2 ..... fs:5 11101 111110" (:asm "esum" fs) (efu (f+ (f+ (f+ x y) z) w)))
-(deflower esqrt "1000000 .. fsf:2 ..... fs:5 11110 111100" (:asm "esqrt" fs fsf) (efu (esq e)))
-(deflower ersqrt "1000000 .. fsf:2 ..... fs:5 11110 111101" (:asm "ersqrt" fs fsf) (efu (e/ +vu-one+ (esq e))))
-(deflower ercpr "1000000 .. fsf:2 ..... fs:5 11110 111110" (:asm "ercpr" fs fsf) (efu (e/ +vu-one+ e)))
-(deflower waitp "1000000 .... ..... ..... 11110 111111" (:asm "waitp"))
-(deflower esin "1000000 .. fsf:2 ..... fs:5 11111 111100" (:asm "esin" fs fsf) (efu (fsin :f32 e)))
-(deflower eatan "1000000 .. fsf:2 ..... fs:5 11111 111101" (:asm "eatan" fs fsf) (efu (vu-atan e)))
-(deflower eexp "1000000 .. fsf:2 ..... fs:5 11111 111110" (:asm "eexp" fs fsf) (efu (fexp :f32 (fneg :f32 e))))
+  (efu eatanxz (if (fzero-p :f32 x) 0 (vu-atan (f/ z x)))))
+(deflower esum "1000000 .. fsf:2 ..... fs:5 11101 111110" (:asm "esum" fs) (efu esum (f+ (f+ (f+ x y) z) w)))
+(deflower esqrt "1000000 .. fsf:2 ..... fs:5 11110 111100" (:asm "esqrt" fs fsf) (efu esqrt (esq e)))
+(deflower ersqrt "1000000 .. fsf:2 ..... fs:5 11110 111101" (:asm "ersqrt" fs fsf) (efu ersqrt (e/ +vu-one+ (esq e))))
+(deflower ercpr "1000000 .. fsf:2 ..... fs:5 11110 111110" (:asm "ercpr" fs fsf) (efu ercpr (e/ +vu-one+ e)))
+(deflower waitp "1000000 .... ..... ..... 11110 111111" (:asm "waitp") (vu-p-land))
+(deflower esin "1000000 .. fsf:2 ..... fs:5 11111 111100" (:asm "esin" fs fsf) (efu esin (fsin :f32 e)))
+(deflower eatan "1000000 .. fsf:2 ..... fs:5 11111 111101" (:asm "eatan" fs fsf) (efu eatan (vu-atan e)))
+(deflower eexp "1000000 .. fsf:2 ..... fs:5 11111 111110" (:asm "eexp" fs fsf) (efu eexp (fexp :f32 (fneg :f32 e))))
 
 (defun vu-lower-illegal (cpu insn)
   (declare (type vu cpu) (type (unsigned-byte 32) insn) (ignore cpu insn))
@@ -551,14 +573,15 @@
 ;;; ---- the pipeline: what each instruction reads and writes, its unit (build-time tables) ------------
 ;;; An FMAC result (an upper op's, and LQ LQI LQD MOVE MR32 MFIR MFP RGET RNEXT's) is readable 4 cycles
 ;;; after its issue; a pair that reads one of its VF lanes earlier waits for it. An FDIV op (DIV SQRT RSQRT
-;;; WAITQ) issued while an FDIV result is on its way waits for it to land in Q. [VUUM] (the micro mode's
+;;; WAITQ) issued while an FDIV result is on its way waits for it to land in Q; an EFU op or WAITP for the
+;;; cycle before the EFU's lands in P. [VUUM] (the micro mode's
 ;;; pipeline and its stalls; *unverified*, no copy at hand) as [PCSX2] VUops.cpp's _vuRegs* (VFread0,
 ;;; VFread1, VFwrite and their lanes, the pipe) and _vuTestFMACStalls, _vuTestFDIVStalls, _vuAddFMACStalls
 ;;; have it. VF0 is never waited on, nor ACC, I, Q, P or R.
 ;;;
 ;;; (names . facts): :fs and :ft the lanes read of that VF field (:dest the dest lanes, (:lane f) the one
 ;;; lane field f selects, (:lanes l ...) those lanes, 0 x .. 3 w, :mr32 the dest lanes rotated, each
-;;; lane's next); :to (f lanes) the VF field written through the FMAC pipe; :unit :fdiv. An instruction
+;;; lane's next); :to (f lanes) the VF field written through the FMAC pipe; :unit :fdiv or :efu. An instruction
 ;;; not named reads and writes no VF through the pipe.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -582,11 +605,13 @@
        ((div rsqrt) :fs (:lane fsf) :ft (:lane ftf) :unit :fdiv)
        ((sqrt) :ft (:lane ftf) :unit :fdiv)
        ((waitq) :unit :fdiv)
-       ((mtir rinit rxor esqrt ersqrt ercpr esin eatan eexp) :fs (:lane fsf))
-       ((esadd ersadd eleng erleng) :fs (:lanes 0 1 2))
-       ((eatanxy) :fs (:lanes 0 1))
-       ((eatanxz) :fs (:lanes 0 2))
-       ((esum) :fs (:lanes 0 1 2 3)))))
+       ((mtir rinit rxor) :fs (:lane fsf))
+       ((esqrt ersqrt ercpr esin eatan eexp) :fs (:lane fsf) :unit :efu)
+       ((esadd ersadd eleng erleng) :fs (:lanes 0 1 2) :unit :efu)
+       ((eatanxy) :fs (:lanes 0 1) :unit :efu)
+       ((eatanxz) :fs (:lanes 0 2) :unit :efu)
+       ((esum) :fs (:lanes 0 1 2 3) :unit :efu)
+       ((waitp) :unit :efu))))
 
   (defun vu-pipe-field (insn name width)
     "the position of INSN's field NAME, which must be WIDTH bits"
@@ -608,7 +633,7 @@
 
   (defun vu-pipe-entry (insn facts)
     "INSN's word of FACTS: bits 7-0 the read of fs, 15-8 of ft, 23-16 the write, 25-24 the written field
-     (1 fd, 2 ft), 26 the FDIV unit"
+     (1 fd, 2 ft), 26 the FDIV unit, 27 the EFU"
     (flet ((reg (name pos) (unless (= (vu-pipe-field insn name 5) pos) (error "vu pipe: ~S's ~S" (insn-name insn) name))))
       (when (getf facts :fs) (reg 'fs 11))
       (when (getf facts :ft) (reg 'ft 16))
@@ -618,7 +643,7 @@
                 (ash (vu-pipe-lanes insn (getf facts :ft)) 8)
                 (if to (ash (vu-pipe-lanes insn (second to)) 16) 0)
                 (if to (ash (if (string= (symbol-name (first to)) "FD") 1 2) 24) 0)
-                (if (eq (getf facts :unit) :fdiv) (ash 1 26) 0))))))
+                (ecase (getf facts :unit) ((nil) 0) (:fdiv (ash 1 26)) (:efu (ash 1 27))))))))
 
 (defmacro define-vu-pipe (var isa)
   "VAR: ISA's pipeline facts (*VU-PIPE-FACTS*), one word for each instruction by its decoder's index"
@@ -654,7 +679,8 @@
 ;; a pair's stalls word, worked out when the decode cache takes the pair (VU-DECODE-PAIR) so that a run of it
 ;; needs no pipe word nor field: its VF reads and writes through the FMAC pipe, each 9 bits (the lanes, x at
 ;; bit 3, in bits 3-0, the VF in 8-4; 0 for none, VF0's or no lanes): bits 8-0 the upper's fs, 17-9 its
-;; ft, 26-18 the lower's fs, 35-27 its ft; 44-36 the upper's write, 53-45 the lower's; bit 54 FDIV
+;; ft, 26-18 the lower's fs, 35-27 its ft; 44-36 the upper's write, 53-45 the lower's; bit 54 FDIV, 55 the
+;; EFU (60-56 and 63 are the recompiler's, src/rec/vu.lisp)
 (defun vu-access (r mask)
   "a read or write of VF R's lanes MASK, 9 bits of a stalls word"
   (declare (type (unsigned-byte 32) r mask))
@@ -675,7 +701,8 @@
           (ash (vu-access (ldb (byte 5 16) lower) (vu-lane-mask (ldb (byte 8 8) le) lower)) 27)
           (ash (vu-word-written-access ue upper) 36)
           (ash (vu-word-written-access le lower) 45)
-          (ash (b2i (or (logbitp 26 ue) (logbitp 26 le))) 54)))
+          (ash (b2i (or (logbitp 26 ue) (logbitp 26 le))) 54)
+          (ash (b2i (logbitp 27 le)) 55)))
 
 ;; N <- the cycle the lanes of the access at bit POS of stalls word S are readable at, when later
 (defmacro vu-read-ready (s pos n)
@@ -705,7 +732,10 @@
     ;; no lane written later than CYC: none to wait for
     (when (and (> (vu-vf-ready-max cpu) cyc) (/= (ldb (byte 36 0) s) 0))
       (vu-read-ready s 0 n) (vu-read-ready s 9 n) (vu-read-ready s 18 n) (vu-read-ready s 27 n))
-    (if (and (logbitp 54 s) (= (vu-q-pending cpu) 1)) (max n (vu-q-ready cpu)) n)))
+    (when (and (logbitp 54 s) (= (vu-q-pending cpu) 1)) (setq n (max n (vu-q-ready cpu))))
+    ;; the EFU takes the next op a cycle before the last one's result lands
+    (when (and (logbitp 55 s) (= (vu-p-pending cpu) 1)) (setq n (max n (- (vu-p-ready cpu) 1))))
+    n))
 
 (defun vu-pair-written (cpu s at)
   "the pair of stalls word S's VF writes through the FMAC pipe, readable from cycle AT"
@@ -739,7 +769,7 @@
 ;; and the recompiler's blocks (src/rec/ps2x86.lisp) both run them, the stalls word S of the pair known.
 (defmacro vu-pair-issue (s)
   "the pair of stalls word S issues: at the cycle after the last pair's, or later when it waits; the flags it
-   reads, Q landed, the branch rule's window, the cycle and stalls counted; npc's step begun"
+   reads, Q and P landed, the branch rule's window, the cycle and stalls counted; npc's step begun"
   `(let* ((cyc (vu-cycle cpu))
           ;; the pair issues at NOW, the cycle after the last pair's unless it waits (the pipeline's header)
           (now (vu-pair-ready cpu ,s cyc))
@@ -759,6 +789,9 @@
      ;; FDIV's result if its cycles have gone by; the branch rule's window less the cycles since the last pair
      (when (and (= (vu-q-pending cpu) 1) (>= now (vu-q-ready cpu)))
        (setf (vu-q cpu) (vu-q-next cpu) (vu-q-pending cpu) 0))
+     ;; the EFU's the same, and before a pair of the EFU's own, which waited for it
+     (when (and (= (vu-p-pending cpu) 1) (or (logbitp 55 ,s) (>= now (vu-p-ready cpu))))
+       (setf (vu-preg cpu) (vu-p-next cpu) (vu-p-pending cpu) 0))
      (setf (vu-vi-bk-left cpu) (if (> gone (vu-vi-bk-left cpu)) 0 (- (vu-vi-bk-left cpu) gone))
            (vu-stalls cpu) (wrap 64 (+ (vu-stalls cpu) (- now cyc))) (vu-cycle cpu) now)
      (with-isa (vu) (step-begin))
@@ -828,13 +861,16 @@
 
 (defmacro vu-program-end ()
   "the program has run: its end waits for the pipes ([PCSX2] _vuFlushAll): the last FMAC results (the last
-   pair's 4 cycles), an FDIV still on its way"
+   pair's 4 cycles), an FDIV's and an EFU op's still on their way"
   `(progn
      (setf (vu-running cpu) 0)
      (setf (vu-cycle cpu) (+ (vu-cycle cpu) 3))
      (when (and (= (vu-q-pending cpu) 1) (> (vu-q-ready cpu) (vu-cycle cpu)))
        (setf (vu-cycle cpu) (vu-q-ready cpu)))
+     (when (and (= (vu-p-pending cpu) 1) (> (vu-p-ready cpu) (vu-cycle cpu)))
+       (setf (vu-cycle cpu) (vu-p-ready cpu)))
      (vu-q-land)
+     (vu-p-land)
      nil))
 
 ;; the most pairs a program runs: VU-RUN stops after this many

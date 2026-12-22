@@ -60,6 +60,8 @@
   (mac-seen 0 :type (unsigned-byte 32)) (status-seen 0 :type (unsigned-byte 32)) (clip-seen 0 :type (unsigned-byte 32))
   ;; FDIV's result on its way to Q, and the cycle it lands at
   (q-next 0 :type (unsigned-byte 32)) (q-ready 0 :type (unsigned-byte 64)) (q-pending 0 :type (unsigned-byte 8))
+  ;; the EFU's result on its way to P, and the cycle it lands at
+  (p-next 0 :type (unsigned-byte 32)) (p-ready 0 :type (unsigned-byte 64)) (p-pending 0 :type (unsigned-byte 8))
   ;; the VI an integer op wrote, its value before, and the cycles a branch still reads that value
   (vi-bk-reg 0 :type (unsigned-byte 8)) (vi-bk-old 0 :type (unsigned-byte 32)) (vi-bk-left 0 :type (unsigned-byte 8))
   (stalls 0 :type (unsigned-byte 64))   ; the cycles pairs waited, all programs
@@ -95,6 +97,8 @@
   (vi-bk-reg :width 8) (vi-bk-old :width 32) (vi-bk-left :width 8)
   ;; FDIV's result on its way to Q, the cycle it lands at, and whether one is on its way
   (q-next :width 32) (q-ready :width 64) (q-pending :width 8)
+  ;; the EFU's on its way to P, the same
+  (p-next :width 32) (p-ready :width 64) (p-pending :width 8)
   ;; the cycle the next pair issues at; where data memory is in the guest's memory, and its size less 1
   (cycle :width 64) (data-base :width 32) (data-mask :width 32)
   ;; the MAC, status and clip flags a pair's lower reads (those of 4 cycles before: micro.lisp's VU-PAIR-ISSUE)
@@ -112,7 +116,7 @@
   (declare (type vu u))
   (let ((a (vu-vf u))) (dotimes (i (length a)) (setf (aref a i) 0))) (let ((a (vu-vi u))) (dotimes (i (length a)) (setf (aref a i) 0))) (setf (vu-acc u) 0)
   (setf (vu-q u) 0 (vu-i u) 0 (vu-r u) #x3F800000 (vu-mac u) 0 (vu-status u) 0 (vu-clip u) 0
-        (vu-tpc u) 0 (vu-running u) 0 (vu-q-pending u) 0 (vu-vi-bk-left u) 0)
+        (vu-tpc u) 0 (vu-running u) 0 (vu-q-pending u) 0 (vu-p-pending u) 0 (vu-vi-bk-left u) 0)
   nil)
 
 (defstruct (vif (:conc-name vif-))

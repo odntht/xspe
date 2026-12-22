@@ -153,6 +153,7 @@ ok MAC 4 pairs late: FMAND in the SUB's pair, 1 and 3 after it, 4 after
 ok status 4 pairs late: FSAND 3, then 4 pairs after
 ok clip 4 pairs late: FCGET 3, then 4 pairs after
 ok Q 7 pairs late: MULQ 1, 6 and 7 pairs after a DIV, and after WAITQ
+ok P 12 cycles late, two ESQRTs under way: MFP reads the one before
 ok branch the pair after IADDIU: the old VI
 ok branch two pairs after: the new VI
 ok branch after a chain of IADDIU: the VI from before the chain
@@ -164,6 +165,8 @@ ok status after a stall, 4 cycles late
 ok DIV then DIV: the cycles waited, the MAC then, MULQ, Q at the end
 ok FMAND in the pair after the second DIV
 ok RSQRT then WAITQ: the cycles waited
+ok ESQRT then ESQRT, then WAITP: the cycles waited, MFP after each, P at the end
+ok WAITP the pair after each EFU op: the cycles waited
 ok MTIR of an FMAC result's lane z, then y: the cycles waited
 ok Q 7 cycles late after a stall: MULQ 2, then 4 pairs after the DIV
 ok a branch whose pair waits: the new VI
