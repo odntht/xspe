@@ -1,14 +1,20 @@
 no file: 0, file of 131072 bytes 4D 43 00, written 1 times
 a card: 0, file of 131072 bytes 5A 5A 5A, written 0 times
-card: /ps1/card1.mcd has 131200 bytes, a memory card 131072: nothing is run, the file stays as it is
-a card with a note of 128 bytes: -2, file of 131200 bytes 5A 5A 5A, written 0 times
+card: /ps1/card1.mcd has 128 bytes after the card's 131072: they stay in it
+a card with a note of 128 bytes: 0, file of 131200 bytes 5A 5A 5A, written 0 times
 card: /ps1/card1.mcd has 8192 bytes, a memory card 131072: nothing is run, the file stays as it is
 a card cut short: -2, file of 8192 bytes 5A 5A 5A, written 0 times
 card: /ps1/card1.mcd has 0 bytes, a memory card 131072: nothing is run, the file stays as it is
 an empty file: -2, file of 0 bytes , written 0 times
+card: /ps1/card1.mcd has 1048577 bytes, a memory card 131072: nothing is run, the file stays as it is
+1 MiB and a byte: -2, file of 1048577 bytes 5A 5A 5A, written 0 times
 a card again: 0, file of 131072 bytes 5A 5A 5A, written 0 times
 in the card: 5A
 two frames changed: 0, file of 131072 bytes 5A 5A 5A, written 0 times
 the vertical blank: 0, file of 131072 bytes 5A 5A C3, written 1 times
 the next: 0, file of 131072 bytes 5A 5A C3, written 1 times
+card: /ps1/card1.mcd has 128 bytes after the card's 131072: they stay in it
+a card with a note again: 0, file of 131200 bytes 5A 5A 5A, written 0 times
+changed: 0, file of 131200 bytes 5A 5A C3, written 1 times
+its note: 128 of 128 bytes as they were
 [exit 0]

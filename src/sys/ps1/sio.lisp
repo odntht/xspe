@@ -158,6 +158,14 @@
                (logand r #xFF)))
           (t #xFF)))))
 
+(defun card-changed (port)
+  "slot PORT's card is another since a state was loaded: its FLAG byte says so, and a transfer that was under way ends
+   with no answer"
+  (declare (type u32 port))
+  (setf (aref *card-flag* port) 8)
+  (when (and (= *sio-dev* 3) (= *mc-port* port)) (setq *sio-dev* 2))
+  nil)
+
 (defun sio-event ()
   (when (<= *sio-done-at* *now*)
     (setq *sio-done-at* ev-never

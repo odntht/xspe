@@ -12,23 +12,28 @@
 ;;;; 7Fh). With --cards the two cards are the files ps1/card1.mcd and
 ;;;; ps1/card2.mcd of the platform's file system root (--fs-root; made
 ;;;; blank when absent), written back whole at vertical blank after a change
-;;;; (src/lib/savefile.lisp); without, no card answers (the default: a run
-;;;; then never depends on files).
+;;;; (src/lib/savefile.lisp), with what a longer file has past the card;
+;;;; without, no card answers (the default: a run then never depends on
+;;;; files). A save state has the slots and not what the cards hold
+;;;; (DEFINE-SLOT-CARDS): after a load the game finds the card as its file
+;;;; is, changed when it is another than the state's.
 
 (in-package :sys.ps1)
 
 (defconstant card-bytes #x20000)
+(defconstant card-file-max #x100000)    ; the longest file, with what other programs put after the card
 
 (declaim (type (simple-array (unsigned-byte 8) (262144)) *card-data*)
          (type (simple-array (unsigned-byte 8) (2)) *card-on* *card-flag* *card-dirty*)
-         (type u8 *cards-on*)
          (type u32 *card-buf*))
 (defparameter *card-data* (make-array 262144 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *card-on* (make-array 2 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *card-flag* (make-array 2 :element-type '(unsigned-byte 8) :initial-element 8))
 (defparameter *card-dirty* (make-array 2 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *cards-on* 0)
-(defparameter *card-buf* 0)             ; staging: a path
+(defparameter *card-buf* 0)             ; staging, taken once: a path, then a card's file at 64
+(define-run-variables *card-buf* *card-dirty*)
+(define-slot-cards :data *card-data* :bytes card-bytes :on *card-on* :has *card-has* :sum *card-sum* :wait *card-wait*
+                   :note cards-note :loaded card-loaded :step cards-step)
 
 (defun card-path (port)
   "\"/ps1/cardN.mcd\" in staging -> its length"
@@ -79,40 +84,44 @@
   (setf (aref *card-on* port) 1 (aref *card-flag* port) 8 (aref *card-dirty* port) 0)
   0)
 
+(defun card-to-buffer (port)
+  "card PORT's bytes to the staging buffer -> their address"
+  (declare (type u8 port))
+  (let ((data (+ *card-buf* 64)))
+    (declare (type u32 data))
+    (dotimes (i card-bytes) (mem-write 8 (+ data i) (aref *card-data* (+ (* port card-bytes) i))))
+    data))
+
 (defun card-open (port)
   "insert card PORT from its file (made blank when there is none) -> 0; -2 (said) when it is there and cannot be
-   opened or read, or has not a card's size: it is written back whole, and would lose what it has"
+   opened or read, or is shorter than a card or longer than CARD-FILE-MAX: the file stays as it is"
   (declare (type u8 port))
-  (setq *cards-on* 1)
-  (when (= *card-buf* 0) (setq *card-buf* (stage-alloc 64)))
+  (when (= *card-buf* 0) (setq *card-buf* (stage-alloc (+ 64 card-file-max))))
   (put-literal *card-buf* "/ps1")
   (save-file-mkdir *card-buf* 4)
-  (let* ((len (card-path port)) (h (save-file-open *card-buf* len)) (got h) (size card-bytes))
-    (declare (type u32 len) (type s32 h) (type s64 got size))
-    (when (= h -2) (return-from card-open -2))
-    (when (>= h 0) (setq size (save-file-size h)))
-    (unless (= size card-bytes)
-      (say 0 "card: " (text *card-buf* len) " has " (dec size) " bytes, a memory card " (udec card-bytes)
-           ": nothing is run, the file stays as it is")
-      (save-file-close h)
-      (return-from card-open -2))
-    (let* ((top *stage-top*) (data (stage-alloc card-bytes)))
-      (declare (type u32 top data))
-      (cond ((>= h 0)
+  (let* ((len (card-path port)) (h (save-file-open *card-buf* len)) (data (+ *card-buf* 64)))
+    (declare (type u32 len data) (type s32 h))
+    (cond ((= h -2) (return-from card-open -2))
+          ((>= h 0)
+           (let ((size (save-file-size h)) (got 0))
+             (declare (type s64 size got))
+             (when (or (< size card-bytes) (> size card-file-max))
+               (say 0 "card: " (text *card-buf* len) " has " (dec size) " bytes, a memory card " (udec card-bytes)
+                    ": nothing is run, the file stays as it is")
+               (save-file-close h)
+               (return-from card-open -2))
              (setq got (save-file-read h *card-buf* len data card-bytes))
              (save-file-close h)
-             (when (= got -2)
-               (setq *stage-top* top)
-               (return-from card-open -2))
+             (when (= got -2) (return-from card-open -2))
+             (when (> size card-bytes)
+               (say 0 "card: " (text *card-buf* len) " has " (dec (- size card-bytes)) " bytes after the card's "
+                    (udec card-bytes) ": they stay in it"))
              (dotimes (i card-bytes)
-               (setf (aref *card-data* (+ (* port card-bytes) i)) (mem-read 8 (+ data i)))))
-            (t
-             (card-format port)
-             (dotimes (i card-bytes)
-               (mem-write 8 (+ data i) (aref *card-data* (+ (* port card-bytes) i))))
-             (file-write-whole *card-buf* len data card-bytes)))
-      (setq *stage-top* top)))
-  (setf (aref *card-on* port) 1 (aref *card-flag* port) 8 (aref *card-dirty* port) 0)
+               (setf (aref *card-data* (+ (* port card-bytes) i)) (mem-read 8 (+ data i))))))
+          (t
+           (card-format port)
+           (file-write-whole *card-buf* len (card-to-buffer port) card-bytes))))
+  (setf (aref *card-has* port) 1 (aref *card-on* port) 1 (aref *card-flag* port) 8 (aref *card-dirty* port) 0)
   0)
 
 (defun card-save-frame (port frame)
@@ -122,17 +131,13 @@
   nil)
 
 (defun card-flush ()
-  "the cards that changed back to their files, whole (src/lib/savefile.lisp)"
-  (when (= *cards-on* 1)
-    (dotimes (port 2)
-      (when (and (= (aref *card-on* port) 1) (= (aref *card-dirty* port) 1))
-        (let* ((top *stage-top*) (data (stage-alloc card-bytes)) (len (card-path port)))
-          (declare (type u32 top data len))
-          (unless (= data 0)
-            (dotimes (i card-bytes)
-              (mem-write 8 (+ data i) (aref *card-data* (+ (* port card-bytes) i))))
-            (setf (aref *card-dirty* port) (save-file-flush port *card-buf* len data card-bytes)))
-          (setq *stage-top* top)))))
+  "the cards that changed back to their files, whole (src/lib/savefile.lisp), and what a file has past the card"
+  (dotimes (port 2)
+    (when (and (= (aref *card-has* port) 1) (= (aref *card-dirty* port) 1))
+      (let* ((len (card-path port)) (data (card-to-buffer port))
+             (n (save-file-tail *card-buf* len data card-bytes card-file-max)))
+        (declare (type u32 len data) (type u64 n))
+        (setf (aref *card-dirty* port) (save-file-flush port *card-buf* len data n)))))
   nil)
 
 ;;; ---- the SIO sequences --------------------------------------------------------------------

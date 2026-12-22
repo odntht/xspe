@@ -164,6 +164,15 @@
                                (aref *fd-pos* fd) 0 (aref *fd-err* fd) 0)
                          fd)))))))))
 
+(defun bu-changed (p)
+  "slot P's card is another since a state was loaded: its open files have no byte left to read or write (their entries
+   were the other card's), and a search on it is over"
+  (declare (type u32 p))
+  (dotimes (fd max-fds)
+    (when (and (/= (aref *fd-used* fd) 0) (= (aref *fd-dev* fd) (+ p 1))) (setf (aref *fd-size* fd) 0)))
+  (when (= *bu-find-slot* p) (setq *bu-find-slot* 2))
+  nil)
+
 (defun bu-frame (p e sector)
   "the card frame of a file's SECTOR (80h bytes from its start), its first block at entry E of slot P"
   (declare (type u32 p e sector))

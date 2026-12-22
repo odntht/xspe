@@ -197,6 +197,7 @@
           (setq *odd-line* (if (and (< *line* 240) (logbitp 0 *line*)) 1 0))
           (when (= *line* 240)
             (setq *vblanks* (+ *vblanks* 1))
+            (cards-step)
             (irq-raise +irq-vblank+)
             (rcnt-vblank)
             (ps1-vblank))

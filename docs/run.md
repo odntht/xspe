@@ -1089,8 +1089,8 @@ are not all zero; about 150 MB for BLES02219 in play). Not in it: the presenter
 (host objects: surfaces and textures are made again from the RSX state and
 guest memory, so a texture rendered before the save and sampled after it
 is black until drawn again), the recompiler (it starts empty) and the
-options (they apply again after a load). Nor what the PS2's memory cards
-hold (`--cards`), for all games share a card's file: after a load the game
+options (they apply again after a load). Nor what the PS1's and the PS2's
+memory cards hold (`--cards`), for all games share a card's file: after a load the game
 finds the card as it is now. When that is not as it was at the save, the slot
 is empty for a second and the card is a changed one to the game; a save that
 it was in the middle of at that moment fails, and what is on the card stays.
