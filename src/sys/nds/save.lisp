@@ -66,9 +66,12 @@
 ;;;;
 ;;;; In lle with --saves what the firmware writes of its flash from 3FA00h to
 ;;;; its end (600h bytes: the Wi-Fi access points and the two copies of the
-;;;; user settings) is kept in FS-ROOT/nds/firmware.sav: read at the boot over
-;;;; the user's firmware, written at the vertical blank and at the power off
-;;;; after a change. The firmware's own file is never written.
+;;;; user settings) is kept in FS-ROOT/nds/firmware-<ID>.sav, where ID is the
+;;;; CRC-32 of the user's firmware below that place: another console's has its
+;;;; own Wi-Fi calibration and MAC address there, and so a file of its own. It
+;;;; is read at the boot over the user's firmware, written at the vertical
+;;;; blank and at the power off after a change. The firmware's own file is
+;;;; never written.
 ;;;;
 ;;;; Not described: the status bits kept over runs (a chip keeps BP0, BP1 and
 ;;;; SRWD without power) and its /W pin, a write's time, the 8 MiB chips and
@@ -142,14 +145,20 @@
 (defconstant +fw-kept-at+ #x3FA00)       ; the flash's place the file starts at
 (defconstant +fw-kept+ #x600)            ; its bytes, to the flash's end
 
-(declaim (type u8 *fw-keep* *fw-dirty*) (type u32 *fw-path*))
+(declaim (type u8 *fw-keep* *fw-dirty*) (type u32 *fw-path* *fw-id*))
+(defparameter *fw-id* 0)                 ; the CRC-32 of --firmware's image below 3FA00h, where each console's differs
 (defparameter *fw-keep* 0)               ; 1: the file is written after a change
 (defparameter *fw-dirty* 0)
 (defparameter *fw-path* 0)               ; in staging, the file's bytes read 64 after it
 
 (defun fw-save-path ()
-  "\"/nds/firmware.sav\" in staging -> its length"
-  (put-literal *fw-path* "/nds/firmware.sav"))
+  "\"/nds/firmware-<*FW-ID*>.sav\" in staging -> its length"
+  (put-literal *fw-path* "/nds/firmware-")
+  (dotimes (i 8)
+    (let ((d (logand (ash *fw-id* (- (* 4 (- 7 i)))) #xF)))
+      (mem-write 8 (+ *fw-path* 14 i) (if (< d 10) (+ 48 d) (+ 55 d)))))
+  (put-literal (+ *fw-path* 22) ".sav")
+  26)
 
 (defun fw-saves-open ()
   "lle's boot: with --saves the flash's kept bytes from their file; a file of another size stays as it is"
@@ -166,9 +175,9 @@
           (declare (type s64 size got))
           (if (= got +fw-kept+)
               (progn (guest-move (+ +flash-store+ +fw-kept-at+) (+ *fw-path* 64) +fw-kept+)
-                     (say 1 "save: the firmware's settings from " (text *fw-path* 17)))
+                     (say 1 "save: the firmware's settings from " (text *fw-path* 26)))
               (progn (setq *fw-keep* 0)
-                     (say 0 "save: " (text *fw-path* 17) " has " (udec (wrap 32 size)) " bytes, and is not read as the "
+                     (say 0 "save: " (text *fw-path* 26) " has " (udec (wrap 32 size)) " bytes, and is not read as the "
                           (udec +fw-kept+) " of the firmware's settings: it stays as it is, and this run keeps none"))))
         (host-fs-close h))))
   nil)

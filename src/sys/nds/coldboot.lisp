@@ -94,6 +94,7 @@
     (when (= r 0) (setq r (load-bios7 bios7)))
     (when (= r 0) (setq r (load-firmware firmware)))
     (when (= r 0)
+      (setq *fw-id* (crc32 +flash-store+ +fw-kept-at+))
       (let ((crc9 (crc32 +bios9-store+ #x1000)) (crc7 (crc32 +bios7-store+ +bios7-size+)))
         (unless (= crc9 #x2AB23573)
           (say 0 "nds: the ARM9 BIOS's CRC-32 is " (hex crc9 8) ", the DS's is 2AB23573 (taken as it is)"))
