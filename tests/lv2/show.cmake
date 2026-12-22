@@ -11,9 +11,10 @@ set(last 7cf3241b0ff88d6b8b742a3ef1b4b1a1875efad0854e489554f0875deec2b686)
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT}/fs ${OUT}/frames)
 set(rt ${SRC}/tools/ctil/resolute)
+file(WRITE ${OUT}/lv2parts.h "#define CTIL_LV2_PARTS {0u,1u}\n")
 xspe_lv2_program(${OUT}/show.elf ${CTIL} "${CTIL_OPTS}" ${CC} ${LLD} ${SRC}
     -DCTIL_PREFIX=kit -DCTIL_ONE_THREAD -DCTIL_WINDOW_LV2 -DCTIL_WINDOW_NO_VULKAN
-    -DCTIL_MEM_WINDOW=0x100000u "-DCTIL_LV2_PARTS={0u,1u}" -DSHOW_PICTURES=${pictures} -fno-builtin -I${rt}/common -I${rt}/unix
+    -DCTIL_MEM_WINDOW=0x100000u -DSHOW_PICTURES=${pictures} -fno-builtin -I${rt}/common -I${rt}/unix
     -isystem ${rt}/common/inc
     -- ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${rt}/lv2/scrlv2.c ${rt}/lv2/padlv2.c ${rt}/window/winlv2.c ${rt}/window/lv2${WAY}.c
     ${CMAKE_CURRENT_LIST_DIR}/show.c)
