@@ -91,9 +91,13 @@ if(NOT nframes EQUAL 1 OR NOT npcs EQUAL 0)
     message(FATAL_ERROR "the object holds the host's frame ${nframes} times (1 expected) and reads a return's pc from "
         "the native stack at ${npcs} places (0 expected)")
 endif()
-# guest memory's base is 0 in an image of the native memory mode: C's way in does not take it (mov r9, rsi), its register
-# holds a value of the bitcode. Any other image has another base, and is refused
-string(FIND "${hex}" "4989f1" base)
+# guest memory's base is 0 in an image of the native memory mode: C's way in does not take it (mov r9, rsi right after the
+# state's mov r10, rdi), its register holds a value of the bitcode. Any other image has another base, and is refused
+string(FIND "${hex}" "4989fa4989f1" base)
+string(FIND "${hex}" "4989fa" state)
+if(state EQUAL -1)
+    message(FATAL_ERROR "the object's way in from C does not take the state by mov r10, rdi")
+endif()
 if(NOT base EQUAL -1)
     message(FATAL_ERROR "the object takes guest memory's base from C")
 endif()
