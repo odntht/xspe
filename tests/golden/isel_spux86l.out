@@ -187,12 +187,12 @@ a bit tested at a variable index is the lane masked against 0: proved
 a two-table big-endian byte gather flips bits 0..3 of the index: proved
   lower bits flipped by 14 (wrong): refuted
 alternatives of a clamped arithmetic shift that clamp again: 0
-ai with paddd.xmm.xmm/m128's + as -: proved
-clgt with pcmpgtd.xmm.xmm/m128's > as >=: proved
-rotmai with psrad.xmm.imm8's sext as wrap: proved
-andc with pandn.xmm.xmm/m128's logand as logior: proved
+ai with vpaddd.xmm.xmm.xmm/m128~2's + as -: refuted
+clgt with vpcmpgtd.xmm.xmm.xmm/m128's > as >=: refuted
+rotmai with vpsrad.xmm.xmm/m128.imm8's sext as wrap: refuted
+andc with vpandnd.xmm.xmm.xmm/m128's logand as logior: refuted
 selb with vpternlogd.xmm.xmm.xmm/m128.imm8's logand as logior: refuted
-mpyhhu with psrld.xmm.imm8's - as +: proved
+mpyhhu with vpsrld.xmm.xmm/m128.imm8's - as +: refuted
 gather tiles: pshufb.xmm.xmm/m128 vpshufb.xmm.xmm.xmm/m128 vpshufb.xmm.xmm.xmm/m128~2
 weakly ordered: vmovntdq T, movntdq T, movdqa NIL
 x86 tiles: 3216 (cost model x86v4)
