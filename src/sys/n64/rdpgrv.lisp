@@ -1791,6 +1791,16 @@
   (setq *rg-lazy-writeback* 1)
   nil)
 
+(defun rg-loaded (r)
+  "a state was loaded: RDRAM and TMEM are the state's. What was drawn before the load is forgotten, a surface is loaded
+   from RDRAM again, and each tile is decoded again"
+  (declare (type rdp r))
+  (setq *rg-tmem-gen* (wrap 32 (+ *rg-tmem-gen* 1)) *rg-batch-open* 0 *rg-nverts* 0 *rg-own* 0)
+  (setf (aref *rg-tu-hash* 0) 0 (aref *rg-tu-hash* 1) 0 (isa.rdp::rdp-pair r) 1)
+  (dotimes (i +rg-surf-max+)
+    (setf (aref *rg-sf-used* i) 0 (aref *rg-sf-dirty* i) 0 (aref *rg-sf-loaded* i) 0))
+  nil)
+
 (defun rg-install (r)
   "attach R's WITH-PAIR hooks to the host-neutral core:grv presenter"
   (declare (type rdp r))

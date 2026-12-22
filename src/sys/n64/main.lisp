@@ -96,7 +96,8 @@
 
 (defun machine-size () (+ 640 (* 65536 480)))
 (defun machine-title-id () (and (>= *rom-size* #x40) (title-bytes (+ +rom-base+ #x3B) 4)))
-(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec)
+                         :loaded ((apply-options) (picture-loaded)))
 (defun machine-peek (address) (declare (type u32 address)) (bus-read32 (logand address #x1FFFFFFC)))
 
 ;; the Voodoo2 adapter (src/sys/n64/rdppair.lisp) or host-neutral core:grv adapter (src/sys/n64/rdpgrv.lisp):
@@ -130,6 +131,18 @@
       ((and rg-sum (fboundp rg-sum))
        `(when (= *opt-rdp-software* 0)
           (,rg-sum))))))
+
+(defun machine-before-save ()
+  "a state is about to be saved: what the RDP drew on the presenter's device goes back to RDRAM"
+  (when (= *opt-rdp-software* 0) (n64-rdpgrv "RG-FLUSH-ALL" *rdp*))
+  nil)
+
+(defun picture-loaded ()
+  "a state was loaded: the RDP draws where this run's options say, not where the run that saved it did"
+  (if (= *opt-rdp-software* 0)
+      (n64-rdpgrv "RG-LOADED" *rdp*)
+      (setf (isa.rdp::rdp-pair *rdp*) 0))
+  nil)
 
 (defun machine-boot ()
   (apply-options)

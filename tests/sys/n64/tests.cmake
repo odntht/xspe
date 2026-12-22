@@ -23,6 +23,20 @@ if(XSPE_MACHINE STREQUAL "n64")
     xspe_eval_test(n64_saves ${n64_lisp} ${n64_t}/saves.lisp)
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(n64_hidpad ${n64_lisp} ${XSPE_HID_PROVE} ${n64_t}/hidpad.lisp)
+    # a save state with a picture the presenter's device holds alone (tests/run/gpustate.cmake, gpustate.s)
+    if(TARGET ${XSPE_PREFIX} AND XSPE_GPU_HAS_VK)
+        find_program(XSPE_LLVM_MC llvm-mc)
+        find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
+        if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
+            message(STATUS "n64_gpu_state: not registered, it needs llvm-mc and llvm-objcopy")
+        else()
+            add_test(NAME n64_gpu_state COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DASM=${n64_t}/gpustate.s
+                -DTRIPLE=mips-unknown-unknown -DMCPU=mips3 "-DDREW=rdpgrv: draws [^\n]*direct [1-9]"
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/n64_gpustate -P ${PROJECT_SOURCE_DIR}/tests/run/gpustate.cmake)
+            set_tests_properties(n64_gpu_state PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 600)
+        endif()
+    endif()
     # the same path in a synth build (the OPL2's solver: tests/sys/n64/audsyn.lisp adds its switches): the AI's
     # PCM through the analysis to the chip's writes (n64_synth)
     xspe_eval_test(n64_synth ${XSPE_CORE} ${XSPE_BUILD_LISP} ${n64_t}/audsyn.lisp ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_RDP}
