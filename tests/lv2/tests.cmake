@@ -124,6 +124,13 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                     -P ${xspe_tests}/lv2/core.cmake)
             set_tests_properties(lv2_${t} PROPERTIES TIMEOUT 200)
         endforeach()
+        # lv2_spawn: two programs that start each other (spawn.cmake); hle's sysPrxForUser says which is to start
+        if(XSPE_MODE STREQUAL "hle")
+            add_test(NAME lv2_spawn
+                COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_spawn.rsp
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_spawn -P ${xspe_tests}/lv2/spawn.cmake)
+            set_tests_properties(lv2_spawn PROPERTIES TIMEOUT 400)
+        endif()
         # lv2_spus: chains and rings of SPUs that write into each other's local store as they start (spus.cmake)
         add_test(NAME lv2_spus
             COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_spus.rsp

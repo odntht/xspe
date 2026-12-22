@@ -111,21 +111,30 @@
   (:returns void)
   nil)
 
-;; exitspawn ends this process; the executable it names is not started
-(defun hle-exitspawn ()
-  (host-write-string "hle: exitspawn: another executable is not supported, the process exits")
+;; exitspawn ends this process; the executable it names is not started, and said with its arguments (the array at ARGV
+;; of 32-bit addresses, 0 at its end; the new program has PATH before them)
+(defun hle-exitspawn (path argv)
+  (declare (type u32 path argv))
+  (host-write-string "hle: exitspawn of ")
+  (unless (= path 0) (lib:say-on 0 (text path (guest-strnlen path 1024))))
+  (unless (= argv 0)
+    (dotimes (i 64)
+      (let ((a (mem-read 32 (+ argv (* 4 i)))))
+        (when (= a 0) (return))
+        (lib:say-on 0 " [" (text a (guest-strnlen a 1024)) "]"))))
+  (host-write-string ": another executable is not supported, the process exits")
   (host-newline)
   (hle-process-exit 0))
 
 (defhle "sysPrxForUser" "sys_game_process_exitspawn"
     ((path u32) (argv u32) (envp u32) (data u32) (size u32) (prio u32) (flags u64))
   (:returns void)
-  (hle-exitspawn))
+  (hle-exitspawn path argv))
 
 (defhle "sysPrxForUser" "sys_game_process_exitspawn2"
     ((path u32) (argv u32) (envp u32) (data u32) (size u32) (prio u32) (flags u64))
   (:returns void)
-  (hle-exitspawn))
+  (hle-exitspawn path argv))
 
 (defhle-todo "sysPrxForUser" "sys_process_spawn")
 

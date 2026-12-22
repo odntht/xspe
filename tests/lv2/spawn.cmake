@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# spawn.c: two programs that start each other, five starts in all. Our PS3 kit ends a program that starts another and
+# says which one with which arguments (src/sys/ps3/lv2/prx4user.lisp), so this script starts that one, with the same
+# files.
+# cmake -DCTIL=<ctil> [-DCTIL_OPTS=@<file>] -DCC=<clang> -DLLD=<ld.lld> -DSRC=<source> -DOUT=<dir> -DKIT=<PS3 kit>
+#       [-DFLASH=<a PS3's dev_flash>] -P spawn.cmake
+cmake_minimum_required(VERSION 3.28)
+include(${SRC}/tools/lv2/lv2prog.cmake)
+file(REMOVE_RECURSE ${OUT})
+file(MAKE_DIRECTORY ${OUT}/fs)
+set(rt ${SRC}/tools/ctil/resolute)
+file(WRITE ${OUT}/lv2parts.h "#define CTIL_LV2_PARTS {0x0u,1u},{0x02000000u,1u}\n")
+foreach(which EBOOT.BIN second.self)
+    set(defs)
+    if(which STREQUAL "second.self")
+        set(defs -DSECOND)
+    endif()
+    xspe_lv2_program(${OUT}/${which}.elf ${CTIL} "${CTIL_OPTS}" ${CC} ${LLD} ${SRC}
+        -isystem ${rt}/common/inc -I${rt}/unix -I${rt}/common -I${CMAKE_CURRENT_LIST_DIR} -fno-builtin
+        -DCTIL_PREFIX=kit "-DCTIL_ENV_PREFIX=\"KIT_\"" -DCTIL_ONE_THREAD -DCTIL_WINDOW_LV2 -DCTIL_WINDOW_NO_VULKAN
+        -DCTIL_AUDIO_NONE -DCTIL_INPUT_NONE -DCTIL_MEM_WINDOW=0x10000000u -DSPAWN_SHOW_MS=100u ${defs}
+        -- ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${rt}/lv2/scrlv2.c ${rt}/window/winlv2.c ${rt}/window/lv2rsx.c
+        ${CMAKE_CURRENT_LIST_DIR}/spawn.c)
+endforeach()
+set(flash)
+if(FLASH)
+    set(flash --flash ${FLASH})
+endif()
+# one start of WHICH -> SAID, what the kit printed
+function(start which)
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY XDG_DATA_HOME=${OUT}/data
+            ${KIT} --no-gpu --deterministic --fs-root ${OUT}/fs ${flash} --tty ${OUT}/tty.log ${OUT}/${which}.elf
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+    file(APPEND ${OUT}/log.txt "${out}${err}")
+    if(NOT rc EQUAL 0 OR NOT "${out}${err}" MATCHES "process exit 0\n")
+        message(FATAL_ERROR "a start of ${which} failed (${rc}); see ${OUT}/log.txt")
+    endif()
+    set(said "${out}${err}" PARENT_SCOPE)
+endfunction()
+set(next EBOOT.BIN)
+foreach(n RANGE 1 5)
+    start(${next})
+    if(n EQUAL 5)
+        break()
+    endif()
+    if(next STREQUAL "EBOOT.BIN")
+        set(next second.self)
+        set(want "exitspawn of /app_home/second.self \\[from the first program\\] \\[two words\\]:")
+    else()
+        set(next EBOOT.BIN)
+        set(want "exitspawn of /app_home/first.self:")
+        if(n EQUAL 4)
+            set(want "exitspawn of /app_home/EBOOT.BIN:")
+        endif()
+    endif()
+    if(NOT said MATCHES "${want}")
+        message(FATAL_ERROR "start ${n} did not ask for ${next} as it should (${want}); see ${OUT}/log.txt")
+    endif()
+endforeach()
+if(said MATCHES "exitspawn")
+    message(FATAL_ERROR "the fifth start starts another program; see ${OUT}/log.txt")
+endif()
+# the console's side of it: a line a start, in turns, and a sixth start adds none
+start(EBOOT.BIN)
+if(said MATCHES "exitspawn")
+    message(FATAL_ERROR "a sixth start starts another program; see ${OUT}/log.txt")
+endif()
+file(READ ${OUT}/fs/app_home/spawn.txt starts)
+string(REGEX REPLACE "(^|\n)[0-9]+ " "\\1" starts "${starts}")
+string(REGEX REPLACE ", [0-9]+ ms after the start before" "" starts "${starts}")
+set(first ": the first program, arguments: none\n")
+set(second ": the second program, arguments: none\n")
+if(NOT starts STREQUAL "start 1${first}start 2${second}start 3${first}start 4${second}start 5${first}")
+    message(FATAL_ERROR "the lines of the starts are not the five:\n${starts}")
+endif()
+file(READ ${OUT}/fs/app_home/xspe.log log)
+if(NOT log MATCHES "the five starts were made before")
+    message(FATAL_ERROR "the sixth start did not see the five:\n${log}")
+endif()
+message(STATUS "PASS")

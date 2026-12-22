@@ -129,7 +129,7 @@ static void say(uint32_t colour)
 	show();
 }
 
-static void step(const char *name)
+static __attribute__((unused)) void step(const char *name)
 {
 	step_name = name;
 	step_row = rows_n;
@@ -141,7 +141,7 @@ static void step(const char *name)
 
 /* the step's end: R 0 went; else the answer. What was added since STEP is said with it */
 static char more[64];
-static void done(int64_t r)
+static __attribute__((unused)) void done(int64_t r)
 {
 	line_n = 0;
 	add(r ? "NO  " : "OK  ");
@@ -179,7 +179,7 @@ static void probe_begin(const char *title)
 }
 
 /* the last picture, PROBE_WAIT_MS long */
-static void probe_end(void)
+static __attribute__((unused)) void probe_end(void)
 {
 	uint64_t end;
 	step_row = 0;
