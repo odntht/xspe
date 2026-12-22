@@ -53,7 +53,11 @@
     (format t "setting: given=~D match=~D b0=~2,'0X~%"
             (host-setting-given "TEST_KEY")
             (if (run::setting-is "TEST_KEY" "Value99") 1 0)
-            (wrap 32 (host-setting-byte "TEST_KEY" 0))))
+            (wrap 32 (host-setting-byte "TEST_KEY" 0)))
+    ;; A name longer than the host layer has room for is none (said on stderr), and not the one it begins with.
+    (host-setting-set "TEST_NAME_AS_LONG_AS_THERE_IS_ROOM_FOR0" ea 7)
+    (format t "long name: given=~D, the one it begins with ~D~%"
+            (host-setting-given "TEST_NAME_AS_LONG_AS_THERE_IS_ROOM_FOR0_AND_MORE") (host-setting-given "TEST_NAME_AS_LONG_AS_THERE_IS_ROOM_FOR0")))
   ;; 6. Verify mixed format runs: base-36 (crosses EBCDIC letter gaps), negative, pad, code-char, tab, fresh-line.
   (format t "fmt: ~D ~36R [~6,'0D] ~C~C" -42 123456789 7 (code-char 65) (code-char 9))
   (write-string "tab-ok")

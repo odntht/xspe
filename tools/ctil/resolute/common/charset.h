@@ -150,6 +150,36 @@ CTIL_INLINE const char *ctil_kit_str(const char *s, char *buf, size_t cap)
 #endif
 }
 
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+CTIL_COLD void CTIL_N(host_write_host_string)(const char *s);
+CTIL_COLD void CTIL_N(host_write_udec)(uint64_t x);
+CTIL_COLD void CTIL_N(host_newline)(void);
+void CTIL_N(host_console_error)(uint8_t on);
+#endif
+
+/* As ctil_kit_str, for a path or a name, which cut short would be another one: "" when S does not fit in CAP bytes,
+ * said on stderr. A message may be cut. */
+CTIL_INLINE const char *ctil_kit_name(const char *s, char *buf, size_t cap)
+{
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+	size_t n = 0;
+	while (s && s[n])
+		n++;
+	if (n >= cap) {
+		CTIL_N(host_console_error)(1);
+		CTIL_N(host_write_host_string)("a path or a name of the kit's has ");
+		CTIL_N(host_write_udec)(n);
+		CTIL_N(host_write_host_string)(" bytes, ");
+		CTIL_N(host_write_udec)(cap - 1u);
+		CTIL_N(host_write_host_string)(" at most here: it is taken for none");
+		CTIL_N(host_newline)();
+		CTIL_N(host_console_error)(0);
+		return "";
+	}
+#endif
+	return ctil_kit_str(s, buf, cap);
+}
+
 /* Convert a guest ASCII byte to/from this resolute's host charset. */
 CTIL_INLINE uint8_t ctil_guest_to_host_byte(uint8_t b)
 {

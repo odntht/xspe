@@ -3225,7 +3225,7 @@ uint32_t CTIL_N(host_vkp_format_features)(uint32_t format)
 uint32_t CTIL_N(host_vkp_key_off)(const char *key)
 {
 	char kbuf[256];
-	return key_off(ctil_kit_str(key, kbuf, sizeof kbuf)) ? 1u : 0u;
+	return key_off(ctil_kit_name(key, kbuf, sizeof kbuf)) ? 1u : 0u;
 }
 
 /* a line on stderr: what depends on the device (the GPU tests compare stdout) */
@@ -4527,7 +4527,7 @@ static int32_t vkp_dump_host(const char *path)
 int32_t CTIL_N(host_vkp_dump)(const char *path)
 {
 	char pbuf[1024];
-	return vkp_dump_host(ctil_kit_str(path, pbuf, sizeof pbuf));
+	return vkp_dump_host(ctil_kit_name(path, pbuf, sizeof pbuf));
 }
 
 /* ---- textures (src/present/texture.lisp) ------------------------------------------------------ */

@@ -800,7 +800,7 @@ uint64_t CTIL_N(host_mtlp_library_function)(uint64_t lib, const char *name)
 	if (!l || !name)
 		return 0;
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	NSString *fn_name = [NSString stringWithUTF8String:ctil_kit_str(name, nbuf, sizeof nbuf)];
+	NSString *fn_name = [NSString stringWithUTF8String:ctil_kit_name(name, nbuf, sizeof nbuf)];
 	id<MTLFunction> fn = fn_name ? [l newFunctionWithName:fn_name] : nil;
 	[pool drain];
 	return (uint64_t)(uintptr_t)fn;
@@ -1006,7 +1006,7 @@ int32_t CTIL_N(host_mtlp_dump)(const char *path)
 	uint32_t x, y;
 	if (!P.read_ptr || P.read_w == 0 || P.read_h == 0)
 		return -1;
-	f = fopen(ctil_kit_str(path, pbuf, sizeof pbuf), "wb");
+	f = fopen(ctil_kit_name(path, pbuf, sizeof pbuf), "wb");
 	if (!f)
 		return -1;
 	row = (uint8_t *)malloc((size_t)P.read_w * 3u);
@@ -1067,7 +1067,7 @@ uint64_t CTIL_N(host_mtlp_compute_pipeline)(uint64_t library, const char *name)
 	id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
 	if (!P.open || !P.dev || !lib || !name)
 		return 0;
-	name = ctil_kit_str(name, nbuf, sizeof nbuf);
+	name = ctil_kit_name(name, nbuf, sizeof nbuf);
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 	NSError *err = nil;
 	/* the encoder is Metal 4's, so the pipeline must be too: a Metal 3 pipeline state passed to

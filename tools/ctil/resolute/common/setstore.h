@@ -68,6 +68,8 @@ int32_t CTIL_N(setting_put)(const char *name, const char *option, const char *va
 {
 	size_t n = strlen(name), v = strlen(value);
 	uint32_t i = setting_index(name);
+	if (!n)
+		return -1; /* a name too long: ctil_kit_name has said so */
 	if (n >= SETTING_NAME_MAX)
 		return setting_refused(name, ": a name of ", n, " bytes, and the store takes ", SETTING_NAME_MAX - 1u, "");
 	if (!i && setting_count == SETTINGS_MAX)
@@ -89,13 +91,13 @@ int32_t CTIL_N(setting_put)(const char *name, const char *option, const char *va
 uint8_t CTIL_N(host_setting_given)(const char *name)
 {
 	char kname[SETTING_NAME_MAX];
-	return CTIL_N(setting)(ctil_kit_str(name, kname, sizeof kname)) != NULL;
+	return CTIL_N(setting)(ctil_kit_name(name, kname, sizeof kname)) != NULL;
 }
 
 int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
 {
 	char kname[SETTING_NAME_MAX];
-	const char *v = CTIL_N(setting)(ctil_kit_str(name, kname, sizeof kname));
+	const char *v = CTIL_N(setting)(ctil_kit_name(name, kname, sizeof kname));
 	if (v == NULL)
 		return -2;
 	return k < strlen(v) ? (int32_t)ctil_host_to_guest_byte((uint8_t)v[k]) : -1;
