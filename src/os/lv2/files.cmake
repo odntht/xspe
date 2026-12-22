@@ -4,4 +4,5 @@
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/../svcdef.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/svc.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/svc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/struct.lisp)

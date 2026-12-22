@@ -9,6 +9,8 @@
 #   XSPE_LV2_CFLAGS             the compile flags
 #   xspe_lv2_ldflags(OUT LD)    ld.lld's own flags, LD the linker script
 #   xspe_lv2_nums(OUT SRC)      the files tools/isagen/buildgen.cmake reads to write lv2nums.h (tools/lv2/lv2nums.lisp)
+#   xspe_lv2_lisp_host(OUT SRC)   the host functions in Lisp over LV2's calls, a host layer (src/os/lv2/host.lisp), and
+#                               what it loads: for the C with -DCTIL_LV2_LISP_HOST
 #   xspe_lv2_imports(OUT_INPUT SRC)   the files it reads to write lv2imp.S, the firmware functions that the program's C
 #                               files declare (LV2_PRX), those files its setting callers (tools/lv2/lv2imp.lisp)
 #   xspe_lv2_program(OUT CTIL CTIL_OPTS CC LLD SRC CFLAGS... -- SOURCES...)   in a script: OUT from SOURCES and
@@ -27,6 +29,11 @@ function(xspe_lv2_nums out src)
         ${src}/src/lib/package.lisp ${src}/src/core/crypto/sha1.lisp
         ${src}/src/os/svcdef.lisp ${src}/src/os/lv2/package.lisp ${src}/src/os/lv2/svc.lisp
         ${src}/tools/lv2/lv2nums.lisp ${src}/src/sys/ps3/lv2/nid.lisp ${src}/src/sys/ps3/gen/funcs.lisp PARENT_SCOPE)
+endfunction()
+
+function(xspe_lv2_lisp_host out src)
+    set(${out} ${src}/src/os/svcdef.lisp ${src}/src/os/lv2/package.lisp ${src}/src/os/lv2/svc.lisp
+        ${src}/src/os/lv2/struct.lisp ${src}/src/hostisa/body.lisp ${src}/src/os/lv2/host.lisp PARENT_SCOPE)
 endfunction()
 
 function(xspe_lv2_imports out_input src)

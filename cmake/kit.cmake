@@ -169,6 +169,7 @@ if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_WITH_EXPLORE)
 endif()
 # No driver behind the presenter's API: a layer in Lisp answers its host functions (src/hostisa/gpu/none.lisp, the last
 # of the kit's description), in the place of the API's resolute
+set(xspe_host_layers)
 set(xspe_gpu_none OFF)
 if((XSPE_GPU STREQUAL "mtl" AND NOT XSPE_WITH_METAL)
         OR (xspe_gpu_resolutes MATCHES "^vulkan" AND NOT XSPE_WITH_VULKAN))
@@ -449,7 +450,12 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         set(xspe_gpu_limits_target vk_limits)
     endif()
     if(xspe_gpu_none)
-        list(APPEND kit_lisp ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/none.lisp)
+        list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp
+            ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/none.lisp)
+    endif()
+    if(xspe_host_layers)   # the host layers in Lisp, last of the description (docs/ctil.md)
+        list(APPEND kit_lisp ${xspe_host_layers})
+        list(REMOVE_DUPLICATES kit_lisp)
     endif()
     set(kit_rsp ${XSPE_GEN_DIR}/kit.rsp)
     include(${PROJECT_SOURCE_DIR}/cmake/rsp.cmake)

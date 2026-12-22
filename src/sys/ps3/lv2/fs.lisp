@@ -35,8 +35,8 @@
 (defconstant ascii-slash 47)
 (defconstant ascii-dot 46)
 
-(define-guest-struct cell-fs-stat (:pack 4)
-  (mode s32) (uid s32) (gid s32) (atime s64) (mtime s64) (ctime s64) (size u64) (blksize u64))
+;; CELL-FS-STAT, which a kit that runs on LV2 reads too: src/os/lv2/struct.lisp
+
 
 ;;; ---- descriptors -----------------------------------------------------------------
 

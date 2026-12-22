@@ -258,7 +258,7 @@
             (error "DEFLV2 ~S has options: src/os/lv2/svc.lisp declares its result, and a syscall takes no other" number))
           (flet ((here (x) (intern (symbol-name x))))   ; the declaration's names, in this package
             (values (first d) number
-                    (mapcar (lambda (a) (list (here (first a)) (second a))) (getf (fourth d) :args))
+                    (mapcar (lambda (a) (list (here (first a)) (if (consp (second a)) 'u32 (second a)))) (getf (fourth d) :args))
                     (here (getf (fourth d) :ret)) more)))
         (destructuring-bind (name params &rest forms) more
           (when (os.lv2:svc-decl-by-name name)

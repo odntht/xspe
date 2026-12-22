@@ -1,5 +1,6 @@
 /* files.c - the guest's files on LV2: made, read back, listed in order; a save made anew takes the old one's place
- * only when it is whole, and one that the power cut before its rename is found again.
+ * only when it is whole, and one that the power cut before its rename is found again. Then the host files (the ones a
+ * disc's image is read from), which lv2_files_lisp takes from src/os/lv2/host.lisp in the place of lv2.c's.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "check.h"
 
@@ -129,7 +130,37 @@ void CTIL_N(main)(void)
 	CHECK(n == 10, n);
 	n = CTIL_N(host_file_read)((uint32_t)h, 8, BUF, 100);
 	CHECK(n == 2 && CTIL_N(host_mem_read8)(BUF) == '8', n);
+	n = CTIL_N(host_file_read)((uint32_t)h, 10, BUF, 100);
+	CHECK(n == 0, n); /* from its end on */
+	n = CTIL_N(host_file_read)((uint32_t)h, 1000, BUF, 100);
+	CHECK(n == 0, n);
+	n = CTIL_N(host_file_read)((uint32_t)h, 0, BUF, 0);
+	CHECK(n == 0, n);
 	CHECK(CTIL_N(host_file_close)((uint32_t)h) == 0, h);
 	CHECK(CTIL_N(host_file_close)((uint32_t)h) == -4, h);
+	n = CTIL_N(host_file_size)((uint32_t)h);
+	CHECK(n == -4, n); /* closed */
+	n = CTIL_N(host_file_read)((uint32_t)h, 0, BUF, 4);
+	CHECK(n == -4, n);
+	n = CTIL_N(host_file_size)(1000);
+	CHECK(n == -4, n); /* never one */
+	h = CTIL_N(host_file_open)(NAME, guest_put(NAME, "fs/t/none"));
+	CHECK(h == -1, h);
+	h = CTIL_N(host_file_open)(NAME, 5000); /* longer than a path can be */
+	CHECK(h == -1, h);
+	/* sixteen at once and no more; one closed makes room for one */
+	guest_put(NAME, "fs/t/gamma");
+	for (i = 0; i < 16; i++)
+		CHECK(CTIL_N(host_file_open)(NAME, 10) == (int32_t)i, i);
+	h = CTIL_N(host_file_open)(NAME, 10);
+	CHECK(h == -6, h);
+	CHECK(CTIL_N(host_file_close)(7) == 0, 7);
+	h = CTIL_N(host_file_open)(NAME, 10);
+	CHECK(h == 7, h);
+	for (i = 0; i < 16; i++)
+		CHECK(CTIL_N(host_file_close)(i) == 0, i);
+	/* an error that is not expected is said, with the path: a folder is no file */
+	h = CTIL_N(host_file_open)(NAME, guest_put(NAME, "fs/t"));
+	CHECK(h == -1, h);
 	check_end("files");
 }

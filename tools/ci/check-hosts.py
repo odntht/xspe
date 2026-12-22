@@ -5,8 +5,11 @@
 A host layer answers a DEFHOST in Lisp (DEFHOST-BODY and DEFHOST-BODIES, src/hostisa/body.lisp). ctil then makes no call
 of the C function of that name, so a C one that is left in the same kit is dead, and the two can differ with nobody told.
 This check reads every such form under src/ and every definition CTIL_N(host_...) under tools/ctil/resolute/, and
-refuses a C function that a layer answers, unless its resolute is one that the layer takes the place of: REPLACES has a
-row for each layer, and cmake/kit.cmake never gives a kit both.
+refuses a C function that a layer answers in a kit that has both. LAYERS has a row for each layer, which says what else
+its kit has (cmake/kit.cmake, cmake/lv2plat.cmake):
+  not     the resolutes that it takes the place of: any other can be beside it
+  beside  or the resolutes that are beside it: no other is
+  off     the macro that its kit defines, which leaves functions out of those resolutes (#ifdef, #ifndef)
 
 A layer with no row fails, and so does a row with no layer or with a resolute that is not there.
 
@@ -21,9 +24,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RESOLUTES = 'tools/ctil/resolute'
 
-# layer: the resolutes that a kit has in its place
-REPLACES = {
-    'src/hostisa/gpu/none.lisp': ('vulkan', 'metal'),
+LAYERS = {
+    'src/hostisa/gpu/none.lisp': {'not': ('vulkan', 'metal')},
+    'src/os/lv2/host.lisp': {'beside': ('lv2', 'common', 'hid', 'screen', 'window'), 'off': 'CTIL_LV2_LISP_HOST'},
 }
 
 FORMS_FILE = 'src/hostisa/body.lisp'  # defines the two forms: no layer
@@ -64,12 +67,29 @@ def layers(root):
     return out
 
 
-def definitions(root):
-    """[(resolute, file:line, name)] of the host functions defined in C"""
+def without(code, macro):
+    """CODE as a compiler that has MACRO defined sees it, its lines kept: of an #ifdef or #ifndef of MACRO alone, one side"""
+    out, stack = [], []  # of each #if that is open: None for another one, else whether the side is left out
+    for line in code.split('\n'):
+        m = re.match(r'\s*#\s*(ifdef|ifndef|if|else|elif|endif)\b\s*(\w*)', line)
+        if m and m[1] in ('ifdef', 'ifndef', 'if'):
+            stack.append((m[1] == 'ifndef') if m[1] != 'if' and m[2] == macro else None)
+        elif m and m[1] == 'else' and stack and stack[-1] is not None:
+            stack[-1] = not stack[-1]
+        elif m and m[1] == 'endif' and stack:
+            stack.pop()
+        out.append('' if any(stack) else line)
+    return '\n'.join(out)
+
+
+def definitions(root, macro=None):
+    """[(resolute, file:line, name)] of the host functions defined in C, in a kit that defines MACRO"""
     out = []
     base = root / RESOLUTES
     for path in sorted(p for p in base.rglob('*') if p.suffix in C_FILES):
         code = c_code(path.read_text(encoding='utf-8', errors='replace'))
+        if macro:
+            code = without(code, macro)
         for m in C_FUNCTION.finditer(code):
             i, depth = m.end(), 1
             while depth and i < len(code):
@@ -82,22 +102,22 @@ def definitions(root):
     return out
 
 
-def check(root, replaces):
+def check(root, rows):
     """what is wrong, a line each"""
     found, bad = layers(root), []
-    defined = definitions(root)
-    for rel in sorted(set(replaces) - set(found)):
-        bad.append(f'check-hosts.py: REPLACES names {rel}, which has no DEFHOST-BODY or DEFHOST-BODIES')
+    for rel in sorted(set(rows) - set(found)):
+        bad.append(f'check-hosts.py: LAYERS names {rel}, which has no DEFHOST-BODY or DEFHOST-BODIES')
     for rel, (names, starts) in found.items():
-        if rel not in replaces:
-            bad.append(f'{rel}: a host layer with no row in REPLACES (tools/ci/check-hosts.py): which resolutes does a '
-                       'kit have in its place? () is none')
+        if rel not in rows:
+            bad.append(f'{rel}: a host layer with no row in LAYERS (tools/ci/check-hosts.py): what else does its kit have?')
             continue
-        for r in replaces[rel]:
+        row = rows[rel]
+        for r in (*row.get('not', ()), *row.get('beside', ())):
             if not (root / RESOLUTES / r).is_dir():
-                bad.append(f'check-hosts.py: {rel} replaces {r}, and there is no {RESOLUTES}/{r}')
-        for resolute, where, name in defined:
-            if resolute not in replaces[rel] and (name in names or name.startswith(tuple(starts))):
+                bad.append(f'check-hosts.py: the row of {rel} names {r}, and there is no {RESOLUTES}/{r}')
+        for resolute, where, name in definitions(root, row.get('off')):
+            both = resolute in row['beside'] if 'beside' in row else resolute not in row['not']
+            if both and (name in names or name.startswith(tuple(starts))):
                 bad.append(f'{where}: {name} is answered by {rel} too: remove the C function or the body')
     return bad
 
@@ -106,11 +126,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--root', type=Path, default=ROOT, help='the source tree (default: this one)')
     root = ap.parse_args().root.resolve()
-    bad = check(root, REPLACES)
+    bad = check(root, LAYERS)
     for line in bad:
         print(line, file=sys.stderr)
     if not bad:
-        print(f'check-hosts: {len(REPLACES)} layer(s), no host function with a body and a C function in one kit')
+        print(f'check-hosts: {len(LAYERS)} layer(s), no host function with a body and a C function in one kit')
     return 1 if bad else 0
 
 

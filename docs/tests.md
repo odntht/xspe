@@ -560,8 +560,9 @@ character literals left out) for the packages it names:
 
 `tools/ci/check-hosts.py` keeps one implementation of a host function in a kit: the body that a host layer
 gives it in Lisp ([ctil.md](ctil.md#resolutes)) or a resolute's C function, not both. It reads each
-`DEFHOST-BODY` and `DEFHOST-BODIES` under `src/` and each definition under `tools/ctil/resolute/`. `REPLACES`
-names, for each layer, the resolutes that a kit has in its place; a layer with no row fails.
+`DEFHOST-BODY` and `DEFHOST-BODIES` under `src/` and each definition under `tools/ctil/resolute/`. `LAYERS`
+says, for each layer, which resolutes are in its kit and which macro leaves C functions out of them; a layer with
+no row fails.
 
 | Test | |
 |---|---|

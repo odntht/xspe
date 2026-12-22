@@ -842,6 +842,68 @@ static int guest_string(uint32_t ea, uint32_t n, char *buf)
 /* ---- host files (src/lib/hosts.lisp): the cartridge, a disc's image. A name that does not start with / is one of
  * the program's folder ---- */
 
+#ifdef CTIL_LV2_LISP_HOST
+/* what src/os/lv2/host.lisp, which has these functions in Lisp, calls */
+
+/* the argument block (src/core/kmd.lisp): an argument that LV2 writes through points into it */
+static _Alignas(16) uint8_t arg_block[4096];
+
+static uint8_t *arg_at(uint32_t off, uint32_t bytes)
+{
+	if (off > sizeof arg_block || bytes > sizeof arg_block - off)
+		lv2_fatal("an argument block access past its end", "arg_at");
+	return arg_block + off;
+}
+
+void CTIL_N(host_dev_arg_set64)(uint32_t off, uint64_t v) { memcpy(arg_at(off, 8), &v, 8); }
+
+uint32_t CTIL_N(host_dev_arg_get32)(uint32_t off)
+{
+	uint32_t v;
+	memcpy(&v, arg_at(off, 4), 4);
+	return v;
+}
+
+uint64_t CTIL_N(host_dev_arg_get64)(uint32_t off)
+{
+	uint64_t v;
+	memcpy(&v, arg_at(off, 8), 8);
+	return v;
+}
+
+uint64_t CTIL_N(host_dev_arg_addr)(uint32_t off) { return lv2_ptr(arg_at(off, 0)); }
+
+uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n)
+{
+	if (n > CTIL_N(mem_room)(ea))
+		CTIL_N(host_mem_outside)(ea);
+	return lv2_ptr(CTIL_MEM_PTR(ea));
+}
+
+int64_t CTIL_N(host_lv2_answer)(const char *call, uint32_t nr, const char *what, uint32_t expected, int64_t r)
+{
+	return lv2_answer(call, nr, what, expected, r);
+}
+
+static char file_path[PATH_BYTES];
+
+uint32_t CTIL_N(host_lv2_file_path)(uint32_t name, uint32_t len)
+{
+	char given[PATH_BYTES];
+	if (guest_string(name, len, given))
+		return 0;
+	if (given[0] == '/')
+		memcpy(file_path, given, sizeof file_path);
+	else if (path_join(file_path, self_dir, given))
+		return 0;
+	return lv2_ptr(file_path);
+}
+
+int64_t CTIL_N(host_lv2_file_answer)(const char *call, uint32_t nr, uint32_t expected, int64_t r)
+{
+	return lv2_answer(call, nr, file_path, expected, r);
+}
+#else
 #define HOST_FILE_MAX 16u
 static int32_t host_fd[HOST_FILE_MAX]; /* LV2's descriptor + 1, 0: none */
 
@@ -905,6 +967,7 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	host_fd[h] = 0;
 	return 0;
 }
+#endif
 
 /* ---- the guest's files, below --fs-root or fs/ in the program's folder ----
  *

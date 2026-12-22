@@ -3,4 +3,5 @@
 
 (defpackage :os.lv2
   (:use :cl :core)
-  (:export #:defsvc-decl #:*svc-decls* #:svc-decl #:svc-decl-by-name #:svc-arg))
+  (:import-from :lib #:define-guest-struct #:guest-offset)
+  (:export #:defsvc-decl #:*svc-decls* #:svc-decl #:svc-decl-by-name #:svc-arg #:cell-fs-stat))

@@ -49,6 +49,12 @@ message(STATUS "LV2: ${xspe_lv2_mib} MiB of guest memory in a window of ${XSPE_H
 
 include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
 
+# the host functions that src/os/lv2/host.lisp has are its, in the place of the same ones in C
+option(XSPE_LV2_LISP_HOST "LV2: the host functions written in Lisp (src/os/lv2/host.lisp) in the place of the C ones" OFF)
+if(XSPE_LV2_LISP_HOST)
+    xspe_lv2_lisp_host(xspe_host_layers ${PROJECT_SOURCE_DIR})
+endif()
+
 function(lv2_kit_target kit_c)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
     # LV2's numbers and the firmware functions' NIDs, from the PS3's own description
@@ -115,6 +121,9 @@ function(lv2_kit_target kit_c)
     endif()
     if(XSPE_AUDIO_FREE)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_AUDIO_PACE_FREE)
+    endif()
+    if(XSPE_LV2_LISP_HOST)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_LV2_LISP_HOST)
     endif()
     if(XSPE_MEDIA_HOST_IS STREQUAL "lisp")
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEDIA_LISP)

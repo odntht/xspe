@@ -4,7 +4,7 @@
 # cmake -DNAME=<name> -DWANT=<regular expression of the log's end> -DSTATUS=<n> [-DDEFS=<-D...>] [-DTXT=<xspe.txt>]
 #       -DCTIL=<ctil> [-DCTIL_OPTS=@<file>] -DCC=<clang> -DLLD=<ld.lld> -DSRC=<source> -DOUT=<dir> -DKIT=<PS3 kit>
 #       [-DFLASH=<a PS3's dev_flash>] [-DMORE=<more sources, under tools/ctil/resolute>] [-DSOUND=<sha256>]
-#       [-DSAID=<file>] [-DREAL=ON] [-DHOST=<n>] -P core.cmake
+#       [-DSAID=<file>] [-DREAL=ON] [-DHOST=<n>] [-DLISP=<Lisp files> -DHOSTDEF=<-D...>] -P core.cmake
 # SAID: the log has the lines of this file, one after the other but for the "TRYING" lines (probe.h).
 # It runs on the deterministic scheduler; with REAL on host threads and in real time instead; with HOST, then N times
 # more on host threads, where the host says who comes first.
@@ -21,11 +21,23 @@ list(TRANSFORM MORE PREPEND ${rt}/ OUTPUT_VARIABLE more)
 # guest memory as the GBA's, less of it
 file(WRITE ${OUT}/lv2parts.h "#define CTIL_LV2_PARTS \\
 	{0x0u,1u},{0x02000000u,1u},{0x03000000u,1u},{0x08000000u,4u},{0x0E000000u,1u},{0x20000000u,2u}\n")
+# LISP: a host layer's files after the description's, lowered and linked with the program, whose C leaves out what the
+# layer has (HOSTDEF)
+set(lisp_c)
+if(LISP)
+    set(lisp_c ${OUT}/lisp.c)
+    execute_process(COMMAND ${CTIL} ${CTIL_OPTS} --emit ${lisp_c} -R lv2 ${LISP} RESULT_VARIABLE rc ERROR_VARIABLE err)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "ctil --emit of the host layer failed (${rc}): ${err}")
+    endif()
+    list(APPEND DEFS ${HOSTDEF} -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter -Wno-unused-function
+        -Wno-unused-but-set-variable)
+endif()
 xspe_lv2_program(${OUT}/${NAME}.elf ${CTIL} "${CTIL_OPTS}" ${CC} ${LLD} ${SRC}
     -isystem ${rt}/common/inc -I${rt}/unix -I${rt}/common -I${CMAKE_CURRENT_LIST_DIR} -fno-builtin
     -DCTIL_PREFIX=kit "-DCTIL_ENV_PREFIX=\"KIT_\"" -DCTIL_ONE_THREAD -DCTIL_WINDOW_NO_VULKAN -DCTIL_AUDIO_NONE
     -DCTIL_INPUT_NONE -DCTIL_MEM_WINDOW=0x40000000u ${DEFS}
-    -- ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${more} ${CMAKE_CURRENT_LIST_DIR}/${NAME}.c)
+    -- ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${more} ${lisp_c} ${CMAKE_CURRENT_LIST_DIR}/${NAME}.c)
 set(flash)
 if(FLASH)
     set(flash --flash ${FLASH})

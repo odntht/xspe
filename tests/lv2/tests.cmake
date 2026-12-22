@@ -39,6 +39,8 @@ endif()
 # lv2_first: the smallest program, made as the kit for LV2 is and run in this build's PS3 kit (first.cmake):
 # registered in a build of the PS3 whose kit runs here, with clang and ld.lld.
 include(${xspe_tests}/input.cmake)
+include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
+xspe_lv2_lisp_host(xspe_lv2_lisp_host ${PROJECT_SOURCE_DIR})
 find_program(XSPE_LLD NAMES ld.lld ld.lld-23)
 if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSPE_PREFIX} AND XSPE_KIT_RUNS
         AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND XSPE_LLD)
@@ -82,6 +84,8 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             if(t STREQUAL "args")
                 set(txt "# a comment\n--fs-root  /dev_hdd0/my saves  \r\n\n  a game.gba\n--saves\n")
                 set(want "\\[--fs-root\\]\n\\[/dev_hdd0/my saves\\]\n\\[a game.gba\\]\n\\[--saves\\]\n-1234567890123\n0000BEEF\nan error's line\nkit: not on the LV2 host: save states\nargs: PASS")
+            elseif(t STREQUAL "files")
+                set(want "kit: sys_fs_open \\(801\\) answered 80010012: [^\n]+/fs/t\nfiles: PASS")
             elseif(t STREQUAL "trap")
                 set(want "kit: trap:\nkit: the index is out of range at a test\nkit: called from( [0-9A-F]+)+\nkit: after [0-9]+ ms")
                 set(status 70)
@@ -125,6 +129,14 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_spus.rsp
                 "-DSPU=${XSPE_CORE};${XSPE_SPU}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_spus -P ${xspe_tests}/lv2/spus.cmake)
         set_tests_properties(lv2_spus PROPERTIES TIMEOUT 400)
+        # lv2_files_lisp: the same program with the host files in Lisp over LV2's calls (XSPE_LV2_LISP_HOST's)
+        add_test(NAME lv2_files_lisp
+            COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_files_lisp.rsp -DNAME=files
+                "-DWANT=kit: sys_fs_open \\(801\\) answered 80010012: [^\n]+/fs/t\nfiles: PASS" -DSTATUS=0
+                "-DLISP=${XSPE_CORE};${XSPE_LIB};${xspe_lv2_lisp_host};${CMAKE_CURRENT_LIST_DIR}/fileshost.lisp"
+                -DHOSTDEF=-DCTIL_LV2_LISP_HOST -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_files_lisp
+                -P ${xspe_tests}/lv2/core.cmake)
+        set_tests_properties(lv2_files_lisp PROPERTIES TIMEOUT 200)
         # lv2_show: the window, its pictures the frames of the kit (show.cmake)
         if(XSPE_GPU STREQUAL "vk")
             add_test(NAME lv2_show

@@ -16,6 +16,10 @@
 
 (in-package :core)
 
+;; exported here, not in core's package.lisp: only a kit with a layer has them
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(defhost-body defhost-bodies)))
+
 (defmacro defhost-body (name params &body body)
   "the function of the DEFHOST NAME in this kit: PARAMS names its parameters, whose types and result are the DEFHOST's"
   (let ((host (assoc name *ctil-hosts*)))

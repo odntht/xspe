@@ -13,7 +13,8 @@ runtime types (e.g. `(type i64 ...)`), and lowering/type-inference failures
 across machines and GPU configurations (both Vulkan `vk` and no-Vulkan `sw`)
 from any build tree. A GPU `sw+lv2` is the software rasterizer in a kit for
 another platform (XSPE_PLATFORM=lv2, the PS3's GameOS: a PowerPC host, a window
-of guest memory). vk+none is a kit with Vulkan's presenter and no Vulkan
+of guest memory), and sw+lv2+lisp the same with its host functions in Lisp over
+LV2's calls (XSPE_LV2_LISP_HOST=ON). vk+none is a kit with Vulkan's presenter and no Vulkan
 (XSPE_WITH_VULKAN=OFF): the layer src/hostisa/gpu/none.lisp answers the
 presenter's host functions, and the case also writes the C and refuses a call of
 a host function that the unix resolute's headers do not declare.
@@ -93,6 +94,7 @@ DEFAULT_CASES = (
     ('android/arm64', 'sw', ()),
     ('adsp', 'vk', ()),
     ('gba', 'sw+lv2', ()),
+    ('gba', 'sw+lv2+lisp', ()),
     ('ps2', 'vk+none', ()),
     # with the recompiler, a case a pair: a32, mips (and VU1), ppc and spu, a64, m68k and z80 on x86-64, the machines
     # whose run loop is a file of src/rec, then the A64 and the PowerPC host
@@ -127,15 +129,18 @@ set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig TRUE)
 set(XSPE_GEN_DIR "${BIN}/gen")
 file(MAKE_DIRECTORY "${XSPE_GEN_DIR}")
 set(XSPE_MACHINE "${MACHINE}")
-# GPU[+OPTION...]: none, a platform, or rec[-HOST], the recompiler onto HOST (x86)
-set(no_driver)
+# GPU[+OPTION...]: none, a platform, lisp (the LV2 host's functions in Lisp), or rec[-HOST], the recompiler onto HOST (x86)
+set(host_layers)
 set(XSPE_HOST "x86")
 set(XSPE_MACHINE_INTERP ON)
 string(REPLACE "+" ";" options "${GPU}")
 list(POP_FRONT options GPU)
 foreach(option ${options})
     if(option STREQUAL "none")
-        set(no_driver ${NO_DRIVER})
+        set(host_layers ${NO_DRIVER})
+    elseif(option STREQUAL "lisp")
+        include("${SRC}/tools/lv2/lv2prog.cmake")
+        xspe_lv2_lisp_host(host_layers "${SRC}")
     elseif(option MATCHES "^rec(-(.+))?$")
         set(XSPE_MACHINE_INTERP OFF)
         if(CMAKE_MATCH_2)
@@ -205,7 +210,7 @@ elseif(MACHINE STREQUAL "ctr")
 endif()
 
 include("${SRC}/src/files.cmake")
-set(all ${XSPE_LISP} ${no_driver} ${XSPE_MAIN})
+set(all ${XSPE_LISP} ${host_layers} ${XSPE_MAIN})
 list(REMOVE_DUPLICATES all)
 
 # The recompiler's plans come from a search of minutes: a few of each pair's in their place (sample-plans.lisp), right
