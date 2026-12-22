@@ -73,6 +73,20 @@
   (show "write, barrier for another place, read"
         (list draw (list :join 0 (at 0 color-write) (at 0 vertex-read) (at 0 color-write) (at 0 vertex-read)) sample))
   (show "read, barrier, read" (list sample barrier sample) 1)
+  ;; an access that may be at two places is safe when it is at both
+  (let ((either (list :read 0 (at 0 fragment-sample fragment-read)))
+        (both (list :join 0 (at 0 color-write) (at 0 fragment-sample fragment-read) (at 0 color-write)
+                    (at 0 fragment-sample fragment-read))))
+    (show "write, barrier for one place, read at that or another" (list draw barrier either))
+    (show "write, barrier for both, read at one or the other" (list draw both either) 1)
+    (show "write at two places, barrier from one, read"
+          (list (list :write 0 (at 0 color-write copy-write) 0)
+                (list :join 0 (at 0 color-write) (at 0 fragment-sample) (at 0 color-write copy-write)
+                      (at 0 fragment-sample))
+                sample))
+    (show "read, order to one place, write at that or another"
+          (list sample (list :join 0 (at 0 fragment-sample) (at 0 color-write) 0 0)
+                (list :write 0 (at 0 color-write copy-write) 0))))
   ;; "Implicit Synchronization Guarantees": primitives keep their order; two dispatches have none
   (show "two draws the rasterizer orders" (list draw draw))
   (show "a draw that blends, twice"
@@ -165,6 +179,13 @@
               (list :join 0 (sync-queue 0) (sync-carrier k) (sync-queue 0) (sync-carrier k))
               (list :join 0 (sync-carrier k) (sync-queue 1) (sync-carrier k) (sync-queue 1))
               (list :read 0 (at 1 compute-read)))))
+(let ((q 4))
+  (show "queue 4 reads and writes what nothing has touched"
+        (list (list :read 0 (sync-place q compute-read)) (list :write 1 (sync-place q compute-write) 0)))
+  (show "queue 4 changes a layout, all is joined, read"
+        (list (list :transition 0 q 5 (sync-queue 0) (sync-queue 0) (sync-queue 0) (sync-queue 0))
+              (list :join 0 (sync-queue 0) (sync-queue 0) (sync-queue 0) (sync-queue 0))
+              (list :read 0 (at 0 compute-read)))))
 
 ;;; ---- the whole history -----------------------------------------------------------------------------
 ;;;
@@ -180,29 +201,33 @@
     (let ((own (if (eq (first e) :transition) (h-origin e) 0)))
       (values from (logior to own) written (logior (logand shown to) own)))))
 
-(defun h-covers-p (h i n r how)
-  "does the synchronisation at event N start after access I of R (HOW :ordered), or after that with I's write
-   available (:reached)? It starts after I where it names I's place, where an earlier one has carried I, or, for
-   a read, at a write of R that comes after it"
+(defun h-places (e)
+  "the places of access or layout change E, one by one: an access at several is one at each"
+  (let ((x (h-origin e))) (loop for b below 128 when (logbitp b x) collect (ash 1 b))))
+
+(defun h-covers-p (h i o n r how)
+  "does the synchronisation at event N start after access I of R at its place O (HOW :ordered), or after that with
+   I's write available (:reached)? It starts after I where it names O, where an earlier one has carried I, or, for
+   a read, at a place of a write of R that comes after it there"
   (multiple-value-bind (from to written) (h-sync (aref h n))
     (declare (ignore to))
-    (let ((i-place (h-origin (aref h i))))
-      (if (eq how :ordered)
-          (or (logtest i-place from)
-              (h-before-p h i n r from :ordered nil)
-              (and (eq (first (aref h i)) :read)
-                   (loop for k from (1+ i) below n
-                         for e = (aref h k)
-                         thereis (and (member (first e) '(:write :transition)) (event-on-p e r)
-                                      (logtest (h-origin e) from)
-                                      (if (eq (first e) :transition) (h-covers-p h i k r :ordered)
-                                          (h-before-p h i k r (third e) :ordered t))))))
-          (or (and (logtest i-place written) (h-covers-p h i n r :ordered))
-              (h-before-p h i n r from :reached nil))))))
+    (if (eq how :ordered)
+        (or (logtest o from)
+            (h-before-p h i o n r from :ordered nil)
+            (and (eq (first (aref h i)) :read)
+                 (loop for k from (1+ i) below n
+                       for e = (aref h k)
+                       thereis (and (member (first e) '(:write :transition)) (event-on-p e r)
+                                    (loop for p in (h-places e)
+                                          thereis (and (logtest p from)
+                                                       (if (eq (first e) :transition) (h-covers-p h i o k r :ordered)
+                                                           (h-before-p h i o k r p :ordered t))))))))
+        (or (and (logtest o written) (h-covers-p h i o n r :ordered))
+            (h-before-p h i o n r from :reached nil)))))
 
-(defun h-before-p (h i n r places how own)
-  "is access I of R before one of PLACES at event N, by the synchronisations between them or, where OWN, by the
-   order the API gives it? HOW: :ordered, no more; :reached, its write available there; :seen, and visible"
+(defun h-before-p (h i o n r places how own)
+  "is access I of R, at its place O, before one of PLACES at event N, by the synchronisations between them or, where
+   OWN, by the order the API gives it? HOW: :ordered, no more; :reached, its write available there; :seen, and visible"
   (loop for k from (1- n) above i
         for e = (aref h k)
         do (when (event-on-p e r)
@@ -212,7 +237,7 @@
                 (multiple-value-bind (from to written shown) (h-sync e)
                   (declare (ignore from written))
                   (when (and (logtest places (if (eq how :seen) shown to))
-                             (h-covers-p h i k r (if (eq how :ordered) :ordered :reached)))
+                             (h-covers-p h i o k r (if (eq how :ordered) :ordered :reached)))
                     (return-from h-before-p t)))))))
   (let ((e (aref h i)))
     (ecase (first e)
@@ -222,18 +247,21 @@
                      (logtest places (if (eq how :seen) shown to)))))))
 
 (defun h-races (h n r)
-  "what event N of H, an access of R or its layout change, lacks of every access before it: RACED's bits"
-  (let* ((e (aref h n)) (kind (first e)) (bits 0))
+  "what event N of H, an access of R or its layout change, lacks of every access before it: RACED's bits. Each of
+   its places must come after each place of theirs"
+  (let* ((e (aref h n)) (kind (first e)) (places (h-places e))
+         (unseen (if (eq kind :read) (sync-raced :read-unseen) (sync-raced :write-unseen)))
+         (bits (if places 0 unseen)))
     (dotimes (i n bits)
       (let ((a (aref h i)))
         (when (and (member (first a) '(:read :write :transition)) (event-on-p a r))
-          (let* ((read-p (eq (first a) :read))
-                 (ok (if (eq kind :transition) (h-covers-p h i n r (if read-p :ordered :reached))
-                         (h-before-p h i n r (third e) (if read-p :ordered :seen) t))))
-            (cond (ok)
-                  ((not read-p) (setq bits (logior bits (if (eq kind :read) (sync-raced :read-unseen)
-                                                            (sync-raced :write-unseen)))))
-                  ((not (eq kind :read)) (setq bits (logior bits (sync-raced :write-unordered)))))))))))
+          (let ((read-p (eq (first a) :read)))
+            (unless (and read-p (eq kind :read))
+              (unless (loop for o in (h-places a)
+                            always (if (eq kind :transition) (h-covers-p h i o n r (if read-p :ordered :reached))
+                                       (loop for p in places
+                                             always (h-before-p h i o n r p (if read-p :ordered :seen) t))))
+                (setq bits (logior bits (if read-p (sync-raced :write-unordered) unseen)))))))))))
 
 ;;; ---- random streams --------------------------------------------------------------------------------
 
@@ -255,6 +283,10 @@
     (0 (sync-queue 0)) (1 (sync-queue 1)) ((2 3 4) (pick *carriers*)) (5 0)
     (t (let ((m 0)) (dotimes (i (1+ (rnd 3)) m) (setq m (logior m (pick (append *reads* *writes*)))))))))
 
+(defun rnd-places (list)
+  "one place of LIST, or in three of eight, two or three (the same one may come twice)"
+  (let ((m (pick list))) (dotimes (i (max 0 (- (rnd 8) 5)) m) (setq m (logior m (pick list))))))
+
 (defun rnd-event (nres)
   "an access, a layout change or, twice as often, a synchronisation"
   (let ((r (rnd nres)) (some (if (= (rnd 3) 0) :all (rnd nres))))
@@ -262,9 +294,9 @@
                       (flet ((near (set) (case (rnd 6) (0 0) (1 (rnd-set)) (t set))))
                         (list from to (near from) (near to))))))
       (case (rnd 16)
-        ((0 1) (let ((p (pick *reads*)))
+        ((0 1) (let ((p (rnd-places *reads*)))
                  (list :read r p (cond ((= p (at 0 color-read)) +color+) ((= (rnd 4) 0) (pick *writes*)) (t 0)))))
-        ((2 3) (let ((w (pick *writes*)))
+        ((2 3) (let ((w (rnd-places *writes*)))
                  (list :write r w (cond ((= w (at 0 color-write)) +color+) ((= (rnd 4) 0) (pick *writes*)) (t 0)))))
         (4 (list* :transition r (rnd 2) (rnd 9) (sync)))
         (5 (list :forget some (pick *carriers*)))

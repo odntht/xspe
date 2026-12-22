@@ -4,6 +4,10 @@ write, barrier, barrier, read: races (0 0), event 2 not needed
 write, barrier, no read: races (0), event 1 not needed
 write, barrier for another place, read: races (0 1)
 read, barrier, read: races (0 0), event 1 not needed
+write, barrier for one place, read at that or another: races (0 1)
+write, barrier for both, read at one or the other: races (0 0), event 1 needed
+write at two places, barrier from one, read: races (0 1)
+read, order to one place, write at that or another: races (0 4)
 two draws the rasterizer orders: races (0 0)
 a draw that blends, twice: races (0 0 0 0)
 a read, one that blends, a draw: races (0 0 4)
@@ -35,5 +39,7 @@ read, layout change after it, compute read: races (0 0 1)
 draw, layout change that shows nothing, signal, display waits and reads: races (0 0 0), event 2 needed
 queue 3, carrier 28: 20000000000000000000000 FFFFFF000000000000000000 80000000000000000000000000000000; queue 4, carrier 29: 0 0 0; T NIL T NIL NIL
 write, signal of carrier 29, its wait, compute queue reads: races (0 1)
-random: 18974 safe and 8338 races in both, 759 races only the state sees, 0 the state calls safe that are not
+queue 4 reads and writes what nothing has touched: races (1 6)
+queue 4 changes a layout, all is joined, read: races (2 0)
+random: 17858 safe and 8768 races in both, 904 races only the state sees, 0 the state calls safe that are not
 [exit 0]

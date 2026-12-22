@@ -15,8 +15,9 @@
 ;;;;   (sync-carrier k)           a semaphore, a fence or an event (0 to 28): a signal joins places to it, a
 ;;;;                              wait joins it to places
 ;;;;
-;;;; Where an API's name is wider than a place, an access is at each place it may be at; where it is narrower, a
-;;;; synchronisation names the place only if it names everything the place stands for.
+;;;; Where an API's name is wider than a place, an access is at each place it may be at, and is safe when it is at
+;;;; every one of them (SYNC-WITHIN); where it is narrower, a synchronisation names the place only if it names
+;;;; everything the place stands for. A synchronisation carries on from an earlier one where any place is of both.
 ;;;;
 ;;;; A queue, a carrier or a resource known only at run time is the body's to check (SYNC-QUEUE-P, SYNC-CARRIER-P,
 ;;;; SYNC-RESOURCE-P): one the state has no room for is refused there, by the command's name. Unchecked, such a
@@ -152,12 +153,17 @@
   "the bit of RACED: a read or a write that does not see the last write, a write not ordered after the reads"
   (ecase kind (:read-unseen 1) (:write-unseen 2) (:write-unordered 4)))
 
+(defmacro sync-within (at places)
+  "1 when every place of AT, an access's, is of PLACES. An access of no place (a queue the state has no room for)
+   is within none: 0"
+  `(if (or (= ,at 0) (/= (logandc2 ,at ,places) 0)) 0 1))
+
 (defmacro sync-read (r place &optional (own 0))
-  "a read of resource R at PLACE. OWN: the places the API itself orders after it (the write of the same command, a
-   colour target's next draws, where the rasterizer keeps their order)"
+  "a read of resource R at PLACE, one or several. OWN: the places the API itself orders after it (the write of the
+   same command, a colour target's next draws, where the rasterizer keeps their order)"
   `(let ((r ,r) (at ,place) (own ,own))
      (declare (type u32 r) (type u128 at own))
-     (set-reg raced r (if (= (logand (reg seen r) at) 0)
+     (set-reg raced r (if (= (sync-within at (reg seen r)) 0)
                           (logior (reg raced r) (sync-raced :read-unseen))
                           (reg raced r)))
      (set-reg readers r (logior (reg readers r) at))
@@ -165,7 +171,7 @@
      (set-reg passed r 0)))
 
 (defmacro sync-written (r origin saw after carried reached seen)
-  "R after a write whose origin is the place ORIGIN: SAW, it sees the write before it; AFTER, it comes after the
+  "R after a write whose origin is ORIGIN, its places: SAW, it sees the write before it; AFTER, it comes after the
    reads since; CARRIED, a synchronisation has carried the older writes to it (if not, they are still to be made
    available); REACHED, what is ordered after it and has it available, and SEEN, the places it starts with. What
    sees it must see the older writes too, for it may leave some of their bytes"
@@ -182,13 +188,14 @@
      (set-reg follow r (if (= ,after 1) 0 (reg follow r)))))
 
 (defmacro sync-write (r place &optional (own 0))
-  "a write of resource R at PLACE. OWN: the places the API itself orders after it, which see it (SYNC-READ's)"
+  "a write of resource R at PLACE, one or several. OWN: the places the API itself orders after it, which see it
+   (SYNC-READ's)"
   `(let ((r ,r) (at ,place) (own ,own))
      (declare (type u32 r) (type u128 at own))
      (let* ((order (logior (reg passed r) (reg follow r)))      ; what comes after the reads since
-            (saw (if (= (logand (reg seen r) at) 0) 0 1))
-            (carried (if (= (logand (logand (reg seen r) (reg reached r)) at) 0) 0 1))
-            (after (if (= (logand order at) 0) 0 1))
+            (saw (sync-within at (reg seen r)))
+            (carried (sync-within at (logand (reg seen r) (reg reached r))))
+            (after (sync-within at order))
             (keep (if (= after 1) (logand own order) own)))
        (declare (type u128 order keep) (type u1 saw carried after))
        (sync-written r at saw after carried 0 (logand (reg seen r) keep)))))
@@ -217,12 +224,13 @@
        (set-reg passed r (if (= after 1) (logior (reg passed r) to) (reg passed r))))))
 
 (defmacro sync-transition (r queue new from to written shown)
-  "R's layout becomes NEW, a write of QUEUE's own: after FROM and WRITTEN, before TO, seen at SHOWN (SYNC-JOIN's).
-   A set FROM or WRITTEN that names the place QUEUE of a queue names all of that queue (SYNC-QUEUE)"
+  "R's layout becomes NEW, a write of QUEUE's own (a race where the state has no such queue): after FROM and
+   WRITTEN, before TO, seen at SHOWN (SYNC-JOIN's). A set FROM or WRITTEN that names the place QUEUE of a queue
+   names all of that queue (SYNC-QUEUE)"
   `(let ((r ,r) (own (sync-place ,queue queue)) (new ,new) (from ,from) (to ,to) (written ,written) (shown ,shown))
      (declare (type u32 r new) (type u128 own from to written shown))
      (let* ((before (sync-covered (reg writers r) (reg ordered r) from))
-            (saw (sync-available r from written before))
+            (saw (if (= own 0) 0 (sync-available r from written before)))
             (after (sync-covered (reg readers r) (reg passed r) from))
             (see (logand shown to)))
        (declare (type u128 see) (type u1 before saw after))
