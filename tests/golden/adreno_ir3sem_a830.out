@@ -1,8 +1,10 @@
-model a830 (gen 800): 233 leaves on model, 191 described, 42 refused
-all generations: 204 / 249 instructions described (63 ALU + 141 non-ALU), 45 refused
+model a830 (gen 800): 233 leaves on model, 189 described, 44 refused
+all generations: 202 / 249 instructions described (63 ALU + 139 non-ALU), 47 refused
+  refused ret: [MESAFD]: name and encoding only; what it keeps to come back by, and how deep, is not said
   refused emit: [MESAFD]: name and encoding only; what it does to the outputs is not said
   refused cut: [MESAFD]: name and encoding only; what it does to the outputs is not said
   refused flow_rev: [MESAFD]: name and encoding only; what it reverses is not said
+  refused call: [MESAFD]: name and encoding only; what it keeps to come back by, and how deep, is not said
   refused bkt: [MESAFD]: name and encoding only; what it does with IMMED is not said
   refused brax: [MESAFD]: name and encoding only; the condition it branches on is not said
   refused mova-r-immed: [MESAFD]: name and encoding only; what R0 and R1 bound is not said
@@ -45,7 +47,6 @@ all generations: 204 / 249 instructions described (63 ALU + 141 non-ALU), 45 ref
 cat0 braa/brao: r2.x=10,0,10,10 r2.y=0,0,20,0
 cat0 bany/ball: r1.x=0,0,0,0 r1.y=2,2,2,2 r1.z=0,0,0,0
 cat0 brac: r1.x=0 r1.y=22
-cat0 call/ret: r1.x=105,106,107,108
 cat0 predt/predf/prede: r2.x=100,201,102,203
 cat0 getone/getlast: r1.x=1,0,0,0,0,0,0,0 r1.y=0,0,0,0,0,0,0,7
 cat0 shps/shpe + stc: c0=(42,99) r2.x=42,42,42,42 r2.y=99,99,99,99
@@ -62,6 +63,6 @@ cat6 shfl: xor=11,10,13,12 up=0,10,11,12 dn=11,12,13,0 rup=13,10,11,12 rdn=11,12
 cat6 atomics: local=(42,0) old=(10,15) mem=(99,33) b.old=20 g.old=0
 cat7 sync/cache: r1.x=123 aliases=1
 gen700+ stsc/ray: c2..3=(200,300) ray=(CAFE,1,2,3,4)
-refused by name, no source: 42 of 42
+refused by name, no source: 44 of 44
 ir3sem: PASS
 [exit 0]

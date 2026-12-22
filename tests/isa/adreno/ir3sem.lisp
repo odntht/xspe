@@ -88,18 +88,6 @@
        :local 2)
     (format t "cat0 brac: r1.x=~D r1.y=~D~%" (aref (aref regs 0) 4) (aref (aref regs 0) 5))))
 
-;; call / ret
-(multiple-value-bind (regs)
-    (run-prog
-     (list
-      (movi 4 5)                                                                         ; pc 0: r1.x = 5
-      (ir3-encode "call" :immed 3)                                                       ; pc 1: call pc 4
-      (ir3-encode "add.u" :dst 4 :src1 (gpr 4) :src2 (imm 100) :full 1)                  ; pc 2: r1.x += 100
-      (ir3-encode "end")                                                                 ; pc 3: end
-      (ir3-encode "add.u" :dst 4 :src1 (gpr 4) :src2 (gpr 0) :full 1)                    ; pc 4: r1.x += lane
-      (ir3-encode "ret")))                                                               ; pc 5: ret -> pc 2
-  (format t "cat0 call/ret: r1.x=~{~D~^,~}~%" (lane-vals regs 4)))
-
 ;; predt / predf / prede
 (multiple-value-bind (regs)
     (run-prog
@@ -452,7 +440,7 @@
   (mapcar (lambda (c) (list (first c) (apply #'ir3-encode-ct c)))
           (remove-if-not
            (lambda (c) (find (first c) (ir3-leaves) :key #'ir3-leaf-name :test #'string=))
-           (append '(("emit") ("cut") ("flow_rev") ("bkt" :immed 2) ("brax" :immed 2) ("tcinv")
+           (append '(("call" :immed 3) ("ret") ("emit") ("cut") ("flow_rev") ("bkt" :immed 2) ("brax" :immed 2) ("tcinv")
                      ("mova-r-immed" :src 7 :src_type 4 :dst_type 4 :r0 0 :r1 16)
                      ("mova-r-gpr" :src 10 :src_type 4 :dst_type 4 :r0 2 :r1 12)
                      ("conv" :dst 8 :src1 4 :src2 5 :tex 2 :samp 0 :type 3 :wrmask 3 :full 1)

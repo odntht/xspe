@@ -434,7 +434,7 @@ src/isa/nv2a      the Xbox's GPU (the NVIDIA NV2A): MMIO, the PFIFO pusher, the 
 src/isa/vu        the PS2's vector units in micro mode (upper and lower ISAs) and the VIF
 src/isa/rdna      AMD RDNA (gfx10, gfx11, gfx12 / RDNA 4 gfx1201): the PS5 GPU's shaders, the ROCm host, and the raw
                   AMD host (XSPE_GPU=amdgpu: Linux's amdgpu driver, PM4 and RDNA of our own, no Mesa, libdrm or ROCm)
-src/isa/adreno    Qualcomm Adreno (a6xx-a8xx): the register database, PM4 packets and ir3 semantics (204/249), from Mesa's XML
+src/isa/adreno    Qualcomm Adreno (a6xx-a8xx): the register database, PM4 packets and ir3 semantics (202/249), from Mesa's XML
 src/isa/i915      Intel GPUs (gen 4 to Xe3P): genxml's commands and MMIO registers, the EU encodings, from Mesa
 src/isa/nvsass    unified NVIDIA SASS shaders (SM53/SM86/SM89): host<->guest ISAs, scheduling control-code bits,
                   and shared DocumentSASS scheduling cost models (src/isa/nvsass/cost)

@@ -24,14 +24,6 @@
 (defir3sem "jump" nil :flow "ir3-cat0.xml, ir3_legalize.c: unconditional relative PC branch"
   (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED")))))
 
-(defir3sem "call" nil :flow "ir3-cat0.xml: push return PC (pc + 1) onto call stack and branch to pc + sext(32, IMMED)"
-  (progn
-    (ir3-call-push (+ (ir3-pc) 1))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
-
-(defir3sem "ret" nil :flow "ir3-cat0.xml: pop return PC from call stack and resume there"
-  (ir3-branch-to (ir3-call-pop)))
-
 (defir3sem "br" nil :flow "ir3-cat0.xml, ir3_legalize.c: per-fiber conditional branch on (p0.COMP1 ^ INV1)"
   (when (/= (logxor (ir3-pred (ir3-fld "COMP1")) (ir3-fld "INV1")) 0)
     (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
@@ -54,7 +46,7 @@
   (when (ir3-wave-all (ir3-fld "COMP1") (ir3-fld "INV1"))
     (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
 
-(defir3sem "brac" nil :flow "ir3-cat0.xml, a6xx.xml SP_VS_BOOLEAN_CF_MASK: uniform branch if bit INDEX of boolean CF mask is set"
+(defir3sem "brac" nil :flow "ir3-cat0.xml; a6xx.xml at SP_VS_BOOLEAN_CF_MASK: \"bitmask of true/false conditions for VS brac.N instructions, bit N corresponds to brac.N\""
   (when (logbitp (ir3-fld "INDEX") (ir3-bool-cf-mask))
     (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
 
@@ -586,6 +578,7 @@
 ;;; ============================================================================================================
 
 (defir3opnone "[MESAFD]: name and encoding only; what it does to the outputs is not said" "emit" "cut")
+(defir3opnone "[MESAFD]: name and encoding only; what it keeps to come back by, and how deep, is not said" "call" "ret")
 (defir3opnone "[MESAFD]: name and encoding only; what it reverses is not said" "flow_rev")
 (defir3opnone "[MESAFD]: name and encoding only; what it does with IMMED is not said" "bkt")
 (defir3opnone "[MESAFD]: name and encoding only; the condition it branches on is not said" "brax")

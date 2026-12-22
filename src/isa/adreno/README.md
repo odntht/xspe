@@ -222,8 +222,8 @@ value on those operands is the operation's; the string of each `defir3sem` names
 
 63 ALU instructions have a `defir3sem` in `alu.lisp` (104 semantics across their widths) and 30 conversions
 between f16, f32, u16, u32, s16 and s32; `bary.f`, `flat.b`, `wmm` and `wmm.accu` are multi-register or
-varying operations described in `ir3sem.lisp`, with the cat0, cat1, cat5, cat6 and cat7 ones (141 non-ALU:
-204 of 249 across all generations). The other 45 are refused by name (`defir3none`, `defir3opnone`), in the
+varying operations described in `ir3sem.lisp`, with the cat0, cat1, cat5, cat6 and cat7 ones (139 non-ALU:
+202 of 249 across all generations). The other 47 are refused by name (`defir3none`, `defir3opnone`), in the
 executor too: Mesa gives their name and encoding, its compiler builds none, and each reason says what no
 source gives. A value read off the name is no semantics. The 8-bit types'
 conversions (`create_cov`'s masks and double conversions) are not described (`adreno_refuse_cov`). A semantics

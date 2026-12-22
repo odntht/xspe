@@ -163,7 +163,7 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 | Machine | Processor | Kind | In xspe | Source if missing |
 |---|---|---|---|---|
 | `android` | ARMv8 cores (e.g. Kryo 585) | CPU | yes: `a64` | |
-| `android` | Adreno 650 | shaders (ir3) | model: `adreno` (`a610`, `a830` modelled; 204/249 ir3 semantics described), `a650` is not | Mesa's freedreno isaspec, `src/freedreno/isa/ir3-cat*.xml` (MIT): gen |
+| `android` | Adreno 650 | shaders (ir3) | model: `adreno` (`a610`, `a830` modelled; 202/249 ir3 semantics described), `a650` is not | Mesa's freedreno isaspec, `src/freedreno/isa/ir3-cat*.xml` (MIT): gen |
 | `android` | Hexagon 698 with HVX | DSP | yes: `hexagon` (V5-V85 and HVX described, 2446/2446) | QEMU's `target/hexagon/imported/*.def` and `*.idef` (GPL-2.0-or-later): gen |
 | `android` | Hexagon Tensor Accelerator | NPU | no (`hexagon` is the DSP beside it: this NPU has no public ISA) | no public ISA |
 | `ios` | Apple A-series | CPU, GPU | yes: `a64`, `a32`, `agx`, `mtl`, `air` | |

@@ -241,7 +241,7 @@
 (defun ir3-exec (code n groups local consts mem bases &optional inputs)
   (setq *ix-killed* 0 *ix-aliases* nil)
   (let ((regs (make-array local)) (pcs (make-array local)) (state (make-array local))
-        (stacks (make-array local)) (privs (make-array local)) (steps 0))
+        (privs (make-array local)) (steps 0))
     (setq *ix-regs* regs)
     (dotimes (g groups 1)
       (let ((lmem (or *ix-local-mem* (make-array 1024 :initial-element 0)))
@@ -249,7 +249,7 @@
         (dotimes (l local)
           (let ((r (make-array 256 :initial-element 0)))
             (setf (aref r 0) l (aref r #xc0) g (aref regs l) r (aref pcs l) 0 (aref state l) 0
-                  (aref stacks l) nil (aref privs l) (make-array 256 :initial-element 0))))
+                  (aref privs l) (make-array 256 :initial-element 0))))
         ;; state: 0 runs, 1 at bar, 2 ended
         (loop
           (let ((pc nil))
@@ -349,14 +349,6 @@
                                      ((string= name "end") (setf (aref state l) 2))
                                      ((string= name "bar") (setf (aref state l) 1 next pc))
                                      ((string= name "jump") (setq next (+ pc (sext 32 (f "IMMED")))))
-                                     ((string= name "call")
-                                      (push (+ pc 1) (aref stacks l))
-                                      (setq next (+ pc (sext 32 (f "IMMED")))))
-                                     ((string= name "ret")
-                                      (unless (aref stacks l)
-                                        (format t "ir3exec: word ~D: ret with empty call stack~%" pc)
-                                        (return-from ir3-exec 0))
-                                      (setq next (pop (aref stacks l))))
                                      ((string= name "br")
                                       (let ((p (/= (aref r (+ #xf8 (f "COMP1"))) 0)))
                                         (when (if (= (f "INV1") 1) (not p) p) (setq next (+ pc (sext 32 (f "IMMED")))))))
