@@ -135,6 +135,9 @@
 ;;;   (host-dev-now-ns)               CLOCK_MONOTONIC in ns (a syncobj wait's absolute timeout)
 ;;;   (host-dev-fence-wait fd deadline)  the CPU waits until the sync file FD, any driver's, is signalled, to DEADLINE
 ;;;                                   of HOST-DEV-NOW-NS at most: 1, 0 when it is not by then, or -errno
+;;;   (host-dev-fence-merge a b)      a sync file signalled once A and B are, any driver's: its fd (all three are the
+;;;                                   caller's to close), or -errno
+;;;   (host-dev-fd-size fd)           the bytes a dma-buf's FD has, or -errno where the system cannot say
 ;;;   (host-dev-errno) (host-dev-say-errno e)   the last error, its text (strerror) printed
 ;;;
 ;;; Evaluated (ctil --eval), the bodies below answer as a kernel would: DEV-REF-IOCTL, which a driver's host
@@ -211,6 +214,17 @@
 (defhost host-dev-fence-wait ((fd s32) (deadline u64)) s32
   (declare (ignore deadline))
   (if (< fd 0) -9 1))
+(declaim (notinline dev-ref-fence-merge dev-ref-fd-size))
+(defun dev-ref-fence-merge (a b)
+  "the reference kernel's merge of two sync files (no driver's kernel: ENOSYS)"
+  (declare (ignore a b))
+  -38)
+(defun dev-ref-fd-size (fd)
+  "the reference kernel's size of a dma-buf (no driver's kernel: EBADF)"
+  (declare (ignore fd))
+  -9)
+(defhost host-dev-fence-merge ((a s32) (b s32)) s32 (dev-ref-fence-merge a b))
+(defhost host-dev-fd-size ((fd s32)) s64 (dev-ref-fd-size fd))
 (defhost host-dev-errno () s32 *dev-errno*)
 (defhost host-dev-say-errno ((e s32)) nil
   (format t "~A" (case e (2 "No such file or directory") (13 "Permission denied") (t "error"))) nil)

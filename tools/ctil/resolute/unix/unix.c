@@ -86,6 +86,7 @@
 #include CTIL_HOSTISA_TABLE
 #endif
 #if defined(__linux__)
+#include <linux/sync_file.h>
 #include <linux/udmabuf.h>
 #endif
 
@@ -7749,6 +7750,42 @@ int32_t CTIL_N(host_dev_fence_wait)(int32_t fd, uint64_t deadline)
         /* a fence of a batch that failed is signalled too (POLLERR with POLLIN): its end is what is waited for */
         return n > 0 ? 1 : 0;
     }
+}
+
+int32_t CTIL_N(host_dev_fence_merge)(int32_t a, int32_t b)
+{
+#if defined(__linux__)
+    struct sync_merge_data m;
+    int rc;
+    memset(&m, 0, sizeof m);
+    memcpy(m.name, "ctil", 5);
+    m.fd2 = b;
+    do
+        rc = ioctl(a, SYNC_IOC_MERGE, &m);
+    while (rc == -1 && (errno == EINTR || errno == EAGAIN));
+    if (rc == -1) {
+        dev_last_errno = errno;
+        return -errno;
+    }
+    return m.fence;
+#else
+    (void)a;
+    (void)b;
+    dev_last_errno = ENOSYS;
+    return -ENOSYS;
+#endif
+}
+
+int64_t CTIL_N(host_dev_fd_size)(int32_t fd)
+{
+    /* a dma-buf takes a seek to its end and back to its start, no other */
+    off_t n = lseek(fd, 0, SEEK_END);
+    if (n < 0) {
+        dev_last_errno = errno;
+        return -errno;
+    }
+    lseek(fd, 0, SEEK_SET);
+    return (int64_t)n;
 }
 
 uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n)
