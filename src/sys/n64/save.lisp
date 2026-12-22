@@ -19,13 +19,6 @@
 
 (in-package :sys.n64)
 
-;; the platform's guest file system (unix: below --fs-root; the same
-;; host functions as the PS3's, src/sys/ps3/lv2/hosts.lisp, declared again)
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)   ; present.lisp's too
-(defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
-
 (declaim (type u8 *saves-on*) (type u32 *save-path*))
 (defparameter *saves-on* 0)
 (defparameter *save-path* 0)           ; staging: "/n64/XXXXXXXX.ext"
@@ -54,7 +47,7 @@
     (when (>= h 0)
       (setq got (save-file-read h *save-path* 17 ea n))
       (when (>= got 0) (say 1 "save: " (dec got) " bytes from " (text *save-path* 17)))
-      (host-fs-close h))
+      (save-file-close h))
     (if (= got -2) -2 0)))
 
 (defun save-store (ext ea n)
@@ -67,7 +60,7 @@
   (setq *saves-on* 1)
   (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
   (put-literal *save-path* "/n64")
-  (host-fs-mkdir *save-path* 4)
+  (save-file-mkdir *save-path* 4)
   (let ((r (save-load 0 +save-base+ +flash-size+)))
     (declare (type s32 r))
     (when (and (= r 0) (> *eeprom-size* 0)) (setq r (save-load 1 +eeprom-mem+ *eeprom-size*)))

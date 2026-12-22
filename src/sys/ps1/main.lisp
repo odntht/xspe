@@ -121,8 +121,8 @@
                                b))
                             (t (ps1-reset) (bios-boot))))))))
     (when (and (= r 0) (= *opt-cards* 1))
-      (card-open 0)
-      (card-open 1))
+      (setq r (card-open 0))
+      (when (= r 0) (setq r (card-open 1))))
     r))
 
 (defun machine-open ()
@@ -161,6 +161,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (save-files-last (card-flush))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", draws " (udec (gpu-draws *gpu*))
          ", pixels " (udec (gpu-pixels *gpu*)) ", flips " (udec (gpu-flips *gpu*)))

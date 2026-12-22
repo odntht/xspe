@@ -529,7 +529,7 @@
     (say-hex "42h in analog mode: 73h 5Ah switches, sticks" (transfer '(1 #x42 0 0 0 0 0 0 0))))
   (say-hex "SIO IRQ7 raised by the acknowledgements, SR.9" (list (bit-at *i-stat* 7) (bit-at (mips-bus-read16 #x1F801044) 9)))
 ;; ---- a memory card in slot 1 (blank): read frame 0 ("MC"), write frame 5, read it back
-  (card-open 0)
+  (card-insert 0)
   (flet ((xfer (bytes)
            (let ((out nil))
              (bus-store16 #x1F80104A 0)            ; deselected: a new sequence

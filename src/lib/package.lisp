@@ -296,6 +296,5 @@
     #:kit-touch-step #:kit-touch-poll #:kit-touch-pad-bits #:kit-pad-state
     #:touch-draw-rgba #:touch-draw-rgba-sized #:touch-overlay-put
     ;; a save file opened, read, and written whole (savefile.lisp)
-    #:save-code-p #:save-file-open #:save-file-read
-    #:file-write-whole #:save-file-tail #:save-file-waits #:save-file-tried #:save-file-flush #:save-files-last
-    #:*save-file-last*))
+    #:save-code-p #:save-file-open #:save-file-read #:file-write-whole #:save-file-tail #:save-file-waits
+    #:save-file-tried #:save-file-flush #:save-files-last #:*save-file-last* #:save-file-close #:save-file-mkdir))
