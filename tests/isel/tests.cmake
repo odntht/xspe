@@ -172,6 +172,9 @@ xspe_eval_test(isel_grvfm_unsafe ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/pac
 # a graphics graph on eight lanes by its kinds' meanings (src/isel/grvrun.lisp), the CPU back end's reference
 xspe_eval_test(isel_grvrun ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp)
+# the work of a program counted while grvrun.lisp runs it (src/core/grvwork.lisp): loops, waves, what a block shares
+xspe_eval_test(isel_grvwork ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_CORE_GRVWORK} ${CMAKE_CURRENT_LIST_DIR}/grvwork.lisp)
 # grv's SPIR-V back end (src/isel/grvspv.lisp): its plans proved as a kit's build makes them (cmake/grvspv.lisp, the
 # target grvspv_plans), tests/isel/grvspvk.lisp's graphs of integers, regions, memory and floats compiled, each
 # module checked by spirv-val; isel_grvspv_gpu runs them on the Vulkan device (lavapipe's, by VK_ICD_FILENAMES)
