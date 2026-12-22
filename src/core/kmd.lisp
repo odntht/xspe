@@ -133,6 +133,8 @@
 ;;;   (host-dev-guest-addr ea n)      the CPU's address of N bytes of guest memory at EA (a driver that takes user
 ;;;                                   pages reads and writes them there)
 ;;;   (host-dev-now-ns)               CLOCK_MONOTONIC in ns (a syncobj wait's absolute timeout)
+;;;   (host-dev-fence-wait fd deadline)  the CPU waits until the sync file FD, any driver's, is signalled, to DEADLINE
+;;;                                   of HOST-DEV-NOW-NS at most: 1, 0 when it is not by then, or -errno
 ;;;   (host-dev-errno) (host-dev-say-errno e)   the last error, its text (strerror) printed
 ;;;
 ;;; Evaluated (ctil --eval), the bodies below answer as a kernel would: DEV-REF-IOCTL, which a driver's host
@@ -205,6 +207,10 @@
   (declare (ignore n))
   (+ +dev-guest-base+ ea))
 (defhost host-dev-now-ns () u64 (incf *dev-now-ns* 1000000))
+;; the reference's batches are over when they are given
+(defhost host-dev-fence-wait ((fd s32) (deadline u64)) s32
+  (declare (ignore deadline))
+  (if (< fd 0) -9 1))
 (defhost host-dev-errno () s32 *dev-errno*)
 (defhost host-dev-say-errno ((e s32)) nil
   (format t "~A" (case e (2 "No such file or directory") (13 "Permission denied") (t "error"))) nil)

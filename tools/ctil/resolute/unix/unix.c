@@ -7728,6 +7728,29 @@ void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint
     memcpy(CTIL_MEM_PTR(ea), dev_map_at(map, off, n), n);
 }
 
+int32_t CTIL_N(host_dev_fence_wait)(int32_t fd, uint64_t deadline)
+{
+    for (;;) {
+        struct pollfd p = {fd, POLLIN, 0};
+        uint64_t now = CTIL_N(host_dev_now_ns)();
+        /* poll takes milliseconds: rounded up, so that it is not called again and again in the last one */
+        uint64_t ms = deadline > now ? (deadline - now + 999999u) / 1000000u : 0;
+        int n = poll(&p, 1, ms > INT32_MAX ? INT32_MAX : (int)ms);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN))
+            continue;
+        if (n < 0) {
+            dev_last_errno = errno;
+            return -errno;
+        }
+        if (n > 0 && (p.revents & POLLNVAL)) {
+            dev_last_errno = EBADF;
+            return -EBADF;
+        }
+        /* a fence of a batch that failed is signalled too (POLLERR with POLLIN): its end is what is waited for */
+        return n > 0 ? 1 : 0;
+    }
+}
+
 uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n)
 {
     if (n == 0 || (uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
