@@ -205,7 +205,9 @@ registers (what kept them out was the pool's reads); level 1 also stores
 the fewest subplans read again that let the rest fit (`spill-select`: the
 ones computed first first; not a leaf, nor a write's result, held for the
 commits) at their first reader (`rec-spill-out`) and loads each into a
-register of its own for each other (`rec-spill-in`); level 2 stores all of
+register of its own for each other (`rec-spill-in`), the store only where a
+static choice taken leads to one of them (`share-settle`; a pin and a
+copied static value too); level 2 stores all of
 them, and each form's operands but the last one computed as soon as each
 is computed, loaded back for the form (outside the static choices). What fits as trees or shared is emitted as
 before.

@@ -1940,8 +1940,64 @@
               (getf (cdr share) :uses-ht) uses-ht
               (getf (cdr share) :spill-ht) spill-ht
               (getf (cdr share) :roots-ht) roots-ht
-              (getf (cdr share) :defs-ht) defs-ht)))
+              (getf (cdr share) :defs-ht) defs-ht)
+        ;; the pool values' copies are the first definitions, made before any plan (no path), numbered as their slots
+        (when (getf (cdr share) :spill)
+          (dolist (x (getf (cdr share) :consts)) (declare (ignorable x)) (share-hold share nil)))))
     share)
+
+  ;; What holds a value for its later readers (a pin, a store to its spill slot, a pool value's copy) is written where
+  ;; the value is defined, before the readers are known, and only the static choices taken when the instruction is
+  ;; translated say which of them come. So each such form ends in its definition's number (:held n), each read notes
+  ;; the choices that lead from the definition to it (SHARE-READ), and SHARE-SETTLE puts the form under them.
+
+  (defun share-reader-tests (path from)
+    "the tests of the static choices that lead from the definition's place FROM to PATH, a tail of which it is (a
+     run-time condition and a write left out under a test add none: the reader may come), :never where one is
+     decided the other way on FROM already"
+    (let ((tests nil))
+      (loop for x on path
+            until (eq x from)
+            do (destructuring-bind (p branch) (car x)
+                 (when (and (eq (car p) :static) (member branch '(1 2)))
+                   (let ((known (find-if (lambda (e) (and (eq (car (first e)) :static) (equal (second (first e)) (second p))))
+                                         from)))
+                     (cond ((null known) (pushnew (if (= branch 1) (second p) `(not ,(second p))) tests :test #'equal))
+                           ((/= (second known) branch) (return-from share-reader-tests :never)))))))
+      tests))
+
+  (defun share-hold (share path)
+    "the number of a new definition at PATH, for the form that holds its value and for SHARE-READ"
+    (let ((n (getf (cdr share) :held 0)))
+      (setf (getf (cdr share) :held) (1+ n))
+      (push (list n path) (getf (cdr share) :readers))
+      n))
+
+  (defun share-read (share n path)
+    "definition N is read again at PATH"
+    (let* ((e (assoc n (getf (cdr share) :readers))) (tests (share-reader-tests path (second e))) (readers (cdr e)))
+      (unless (or (eq tests :never) (member tests (cdr readers) :test #'equal))
+        (push tests (cdr readers)))))
+
+  (defun share-settle (share forms)
+    "FORMS, a variant's, each form that holds a value (:held n) under the tests of the readers it has: left out where
+     it has none, as it is where one always comes"
+    (labels ((settle (fs)
+               (loop for f in fs
+                     for held = (and (consp f) (member (car f) '(rec-pin rec-vpin rec-kpin rec-spill-out progn))
+                                     (member :held f))
+                     append (cond (held
+                                   (let ((readers (cddr (assoc (second held) (getf (cdr share) :readers))))
+                                         (form (subseq f 0 (- (length f) 2))))
+                                     (cond ((null readers) nil)
+                                           ((member nil readers) (list form))
+                                           (t `((when (or ,@(mapcar (lambda (ts) (if (cdr ts) `(and ,@ts) (car ts))) readers))
+                                                  ,form))))))
+                                  ((and (consp f) (member (car f) '(if unless)))
+                                   (list (list* (first f) (second f) (settle (cddr f)))))
+                                  ((and (consp f) (eq (car f) 'progn)) (list (cons 'progn (settle (cdr f)))))
+                                  (t (list f))))))
+      (settle forms)))
 
   (defun gen-plan-core (plan kind want share path emit-op
                         &key share-want-p (share-kinds '(:i64 :v128 :k64)) post-root)
@@ -1962,7 +2018,10 @@
            (last-repeat nil))
       (labels ((emit (form) (push form forms))
                (const-slot (x)
-                 (and spill (position x (getf (cdr share) :consts) :test #'equal)))
+                 (let ((slot (and spill (position x (getf (cdr share) :consts) :test #'equal))))
+                   ;; its copy is the definition of its slot's number (GEN-VARIANT-1)
+                   (when slot (share-read share slot path))
+                   slot))
                (new-var (type)
                  (let ((v (intern (format nil "V~D" (incf n)) :rec)))
                    (push (cons v type) vars)
@@ -2067,6 +2126,7 @@
                                   (find-if (lambda (d)
                                              (or (null (second d)) (loop for x on path thereis (eq x (second d)))))
                                            kdefs))))
+                   (when def (share-read share (fifth def) path))
                    (cond ((and spilled def)
                           (let ((v (new-var 'u8)))
                             (push `(setq ,v (rec-spill-in ,(third def) ,(if (eq kind :v128) 1 0))) forms)
@@ -2080,9 +2140,9 @@
                             ;; it, as WALK-SHARED counts them, in the slot the value has already
                             (let* ((old (first (gethash kk s-defs)))
                                    (slot (if old (third old) (getf (cdr share) :next)))
-                                   (entry (list (cons kind p) path slot :spill)))
+                                   (entry (list (cons kind p) path slot :spill (share-hold share path))))
                               (unless old (setf (getf (cdr share) :next) (1+ slot)))
-                              (push `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r) forms)
+                              (push `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r :held ,(fifth entry)) forms)
                               (push entry (gethash kk s-defs))
                               (push entry (getf (cdr share) :defs)))
                             (setq last-repeat nil)
@@ -2107,8 +2167,10 @@
                             (when (and shared frames) (push kk (car (first frames))))
                             ;; a definition of its own here too, where none reaches (above)
                             (when shared
-                              (let ((entry (list (cons kind p) path r (and (null path) (1- uses)))))
-                                (push `(,(ecase kind (:v128 'rec-vpin) (:k64 'rec-kpin) (:i64 'rec-pin)) ,r) forms)
+                              (let ((entry (list (cons kind p) path r (and (null path) (1- uses)) (share-hold share path))))
+                                (push `(,(ecase kind (:v128 'rec-vpin) (:k64 'rec-kpin) (:i64 'rec-pin)) ,r
+                                        :held ,(fifth entry))
+                                      forms)
                                 (push entry (gethash kk s-defs))
                                 (push entry (getf (cdr share) :defs))))
                             (setq last-repeat nil)
@@ -2144,6 +2206,7 @@
             (dolist (d (getf (cdr share) :defs))
               (when (eq (third d) root)
                 (setf (fourth d) nil)
+                (share-read share (fifth d) (second d))
                 (when (and forms (member (car (first forms)) '(rec-unpin rec-vunpin rec-kunpin)) (eq (second (first forms)) root))
                   (pop forms)))))
           (when post-root
@@ -2327,7 +2390,8 @@
                 do (let ((c (gensym "C")))
                      (push (cons c '(unsigned-byte 128)) vars)
                      (push `(progn (setq ,c (wrap 128 ,x))
-                                   (rec-spill-const ,slot (ldb (byte 64 64) ,c) (ldb (byte 64 0) ,c)))
+                                   (rec-spill-const ,slot (ldb (byte 64 64) ,c) (ldb (byte 64 0) ,c))
+                                   :held ,slot)
                            emit))))
         (dolist (w (if early (cons (find :trap order :key #'caar) (remove :trap order :key #'caar)) order))
           ;; the trap conditions are tested once every value is computed, before the first store; first,
@@ -2436,7 +2500,8 @@
                              `((setq ,use-cold (if (and (= *rec-tcold-on* 1) (= *rec-aot* 0) (< *rec-tcold-n* 64)) 1 0))
                                (when (= ,use-cold 0) (rec-trap-begin))
                                (setq ,pre-dirty *rec-dirty* ,pre-vdirty *rec-vdirty* ,pre-fp *rec-fp-cur-word*)))
-                        (nreverse emit) (nreverse commit)
+                        (if share (share-settle share (nreverse emit)) (nreverse emit))
+                        (if share (share-settle share (nreverse commit)) (nreverse commit))
                         (and calls '((rec-call-result-free)))
                         ;; the space's write hook, once the instruction's writes are in the state
                         (and (> stores 0) '((rec-space-store-check)))

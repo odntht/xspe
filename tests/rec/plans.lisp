@@ -42,6 +42,22 @@
             (if (variant-share-need writes) "yes" "no")
             (count 'isa.x86::rol.r/m64.imm8 (append (form-heads emit 'rec-form-exact) (form-heads emit 'x86-form-index)))
             (length (form-heads emit 'rec-pin))))
+  ;; 1c. a value is held only where a reader comes: the rotate read again in one branch of a choice alone is pinned
+  ;;     under that choice, and the rotate twice in one branch and once in the other has one pin, in the first
+  (let* ((rol (op-node 'isa.x86::rol.r/m64.imm8 '(:leaf (:reg isa.ppc::rs)) '(:leaf 3)))
+         (and-with (lambda (c) (op-node 'isa.x86::and.r/m64.r64 rol (list :leaf c))))
+         (choice '(= isa.ppc::mb 0)))
+    (dolist (c (list (cons "the rotate before the choice and in a branch"
+                           (op-node 'isa.x86::or.r/m64.r64 rol (list :static choice (funcall and-with 255) '(:leaf 0))))
+                     (cons "the rotate twice in one branch, once in the other"
+                           (list :static choice (op-node 'isa.x86::or.r/m64.r64 (funcall and-with 255) (funcall and-with 3840))
+                                 (funcall and-with 15)))))
+      (let ((emit (gen-variant (list (cons '(:gpr isa.ppc::ra) (cdr c))))) (under nil))
+        (labels ((walk (f) (when (consp f)
+                             (when (and (eq (car f) 'when) (form-heads (cddr f) 'rec-pin)) (push (second f) under))
+                             (mapc #'walk f))))
+          (walk emit))
+        (format t "~A: pins ~D, under ~S~%" (car c) (length (form-heads emit 'rec-pin)) under))))
   ;; 2. c1 + (c2 + (... + (c9 + c10))), each constant in a register: with each form's operands in the tile's
   ;;    order every left operand is held while the rest is computed, 10 registers; the heaviest first, 2
   (let* ((chain (let ((p '(:leaf 10)))

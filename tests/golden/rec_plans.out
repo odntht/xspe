@@ -1,6 +1,8 @@
 the rotate in each branch of a static choice: shared no, pins 0
 the rotate before the choice and in a branch: shared yes, pins 1
 the rotate twice in each branch of a static choice: shared yes, rotates 2, pins 2
+the rotate before the choice and in a branch: pins 1, under ((OR (= ISA.PPC::MB 0)))
+the rotate twice in one branch, once in the other: pins 1, under NIL
 the map's general scratch registers: 8
 a chain of 9 additions of constants, in the tiles' order: 10 registers; the heaviest first: 2
 it fits: yes, in the order :I64
