@@ -267,17 +267,52 @@
            ,@body)))))
 
 (defmacro vk-write-image (write k field)
-  `(vk-read vk-mem VkDescriptorImageInfo
-            (vk-elt VkDescriptorImageInfo (vk-read vk-mem VkWriteDescriptorSet ,write :p-image-info) ,k) ,field))
+  "member FIELD of the K-th image of WRITE, 0 when it writes no image"
+  `(let ((p (vk-read vk-mem VkWriteDescriptorSet ,write :p-image-info)))
+     (if (= p 0) 0 (vk-read vk-mem VkDescriptorImageInfo (vk-elt VkDescriptorImageInfo p ,k) ,field))))
+
+(defmacro vk-buffer-type-p (type)
+  "does a descriptor of the canonical TYPE hold a buffer (VkDescriptorBufferInfo)?"
+  `(or ,@(mapcar (lambda (n) `(= ,type (gfx-code descriptor-type ,n)))
+                 '(uniform-buffer storage-buffer uniform-buffer-dynamic storage-buffer-dynamic))))
+
+(defmacro vk-write-object (write k type)
+  "what the K-th descriptor of WRITE, of TYPE, is of: a buffer, or an image view"
+  `(let ((p (vk-read vk-mem VkWriteDescriptorSet ,write :p-buffer-info)))
+     (cond ((not (vk-buffer-type-p ,type)) (vk-write-image ,write ,k :image-view))
+           ((= p 0) 0)
+           (t (vk-read vk-mem VkDescriptorBufferInfo (vk-elt VkDescriptorBufferInfo p ,k) :buffer)))))
+
+(defun vk-set-bound (vk bind-point slot set layout)
+  "SET (+ 1, or VK-BOUND-UNKNOWN) of LAYOUT (+ 1, 0: not known) is bound at SLOT of BIND-POINT, 0 or 1"
+  (declare (type vk-model vk) (type (unsigned-byte 32) bind-point slot set layout))
+  (when (and (< bind-point 2) (< slot 8))
+    (setf (aref (vkm-bound-set vk) (+ (* 8 bind-point) slot)) set
+          (aref (vkm-bound-layout vk) (+ (* 8 bind-point) slot)) layout))
+  nil)
+
+(defun vk-set-pushed (vk bind-point layout set)
+  "the descriptors of SET are pushed for the pipeline LAYOUT: the graphics' set 0 is in the graphics state, the
+   others the model does not hold"
+  (declare (type vk-model vk) (type (unsigned-byte 32) bind-point set) (type (unsigned-byte 64) layout))
+  (vk-set-bound vk bind-point set (if (and (= bind-point 0) (= set 0)) 1 (vk-bound-unknown))
+                (if (and (= (ash layout -32) #x9A) (< (vk-handle-index layout) 16) (< set 8))
+                    (aref (vkm-pl-sets vk) (+ (* 8 (vk-handle-index layout)) set)) 0)))
 
 (defvk vkCmdPushDescriptorSet (bind-point layout set count writes)
   "the descriptors of WRITES into set SET as the next draws read them"
+  (vk-set-pushed vk bind-point layout set)
   (when (and (= bind-point (vk-value VK_PIPELINE_BIND_POINT_GRAPHICS)) (= set 0))
     (vk-write-each (w b k) writes count
       (when (< b 21)
-        (gfx-descriptor gfx b (vk->gfx descriptor-type (vk-read vk-mem VkWriteDescriptorSet w :descriptor-type))
-                        (vk-write-image w k :image-view) (vk-write-image w k :sampler)
-                        (vk-write-image w k :image-layout))))))
+        (let ((type (vk->gfx descriptor-type (vk-read vk-mem VkWriteDescriptorSet w :descriptor-type))))
+          (gfx-descriptor gfx b type (vk-write-object w k type) (vk-write-image w k :sampler)
+                          (vk-write-image w k :image-layout)))))))
+
+(defun vk-set-layout-number (layout)
+  "a VkDescriptorSetLayout of the model's + 1, 0 for another handle"
+  (declare (type (unsigned-byte 64) layout))
+  (if (and (= (ash layout -32) #xD5) (< (vk-handle-index layout) 16)) (+ 1 (vk-handle-index layout)) 0))
 
 (defvk vkAllocateDescriptorSets (device info sets)
   "in the model a set is its index, tagged (VK-SET-HANDLE), empty"
@@ -286,6 +321,11 @@
     (let ((s (vkm-set-count vk)))
       (when (< s (vk-set-capacity))
         (dotimes (b 21) (setf (aref (vkm-set-type vk) (+ (* s 21) b)) 0))
+        (let ((p (vk-in info :p-set-layouts)))
+          (declare (type (unsigned-byte 64) p))
+          (setf (aref (vkm-set-layout-of vk) s)
+                (if (= p 0) 0 (vk-set-layout-number (vk-read vk-mem VkDescriptorSetLayout
+                                                             (vk-elt VkDescriptorSetLayout p i))))))
         (setf (vkm-set-count vk) (+ s 1))
         (vk-out sets i (vk-set-handle s)))))
   (vk-value VK_SUCCESS))
@@ -296,17 +336,21 @@
   (vk-write-each (w b k) writes write-count
     (let ((s (vk-set-index (vk-read vk-mem VkWriteDescriptorSet w :dst-set))))
       (when (and (< b 21) (< s (vk-set-capacity)))
-        (let ((e (+ (* s 21) b)))
-          (setf (aref (vkm-set-type vk) e)
-                (+ 1 (vk->gfx descriptor-type (vk-read vk-mem VkWriteDescriptorSet w :descriptor-type)))
-                (aref (vkm-set-view vk) e) (vk-write-image w k :image-view)
+        (let ((e (+ (* s 21) b))
+              (type (vk->gfx descriptor-type (vk-read vk-mem VkWriteDescriptorSet w :descriptor-type))))
+          (setf (aref (vkm-set-type vk) e) (+ 1 type)
+                (aref (vkm-set-view vk) e) (vk-write-object w k type)
                 (aref (vkm-set-sampler vk) e) (vk-write-image w k :sampler)
                 (aref (vkm-set-layout vk) e) (vk-write-image w k :image-layout)))))))
 
 (defvk vkCmdBindDescriptorSets (bind-point layout first count sets dynamic-count dynamic-offsets)
-  "graphics bind point only; dynamic offsets are not modelled yet. Set 0's descriptors are what the
-   bound set holds"
+  "dynamic offsets are not modelled. The graphics' set 0 is also in the graphics state (gfx DESCRIPTOR)"
   (:inputs "vkAllocateDescriptorSets" "vkUpdateDescriptorSets")
+  (dotimes (i count)
+    (let* ((h (vk-in sets i)) (s (vk-set-index h)) (known (and (= (ash h -32) #x5E70) (< s (vk-set-capacity)))))
+      (declare (type (unsigned-byte 64) h s))
+      (vk-set-bound vk bind-point (+ first i) (if known (+ s 1) (vk-bound-unknown))
+                    (if known (aref (vkm-set-layout-of vk) s) 0))))
   (when (= bind-point (vk-value VK_PIPELINE_BIND_POINT_GRAPHICS))
     (dotimes (i count)
       (setf (gs descriptor-set (+ first i) handle) (vk-in sets i))
@@ -351,6 +395,13 @@
           (if (= depth 0) 0 (vk-read vk-mem VkRenderingAttachmentInfo depth :image-view)))
     (setf (gs depth-attachment stencil-view)
           (if (= stencil 0) 0 (vk-read vk-mem VkRenderingAttachmentInfo stencil :image-view)))
+    (vk-at-execution
+      (setf (vkm-pass-flags vk) (vk-in info :flags))
+      (dotimes (i 8)
+        (vk-attachment-begins vk i (if (< i (vk-in info :color-attachment-count))
+                                       (vk-elt VkRenderingAttachmentInfo colors i) 0)))
+      (vk-attachment-begins vk 8 depth)
+      (vk-attachment-begins vk 9 stencil))
     (let ((aspects (logior (if (and (/= depth 0)
                                     (= (vk-read vk-mem VkRenderingAttachmentInfo depth :load-op)
                                        (vk-value VK_ATTACHMENT_LOAD_OP_CLEAR)))
@@ -368,11 +419,13 @@
                    x y w h)))))
 
 (defvk vkCmdEndRendering ()
+  (vk-at-execution (vk-pass-ends vk))
   (setf (gs pass active) 0))
 
 (defvk vkCmdBeginRenderPass (info contents)
   "the pass and its area; attachments and clears live in the VkRenderPass and
    VkFramebuffer objects, which the model does not track yet"
+  (vk-at-execution (vk-pass-object vk))
   (setf (gs pass active) 1
         (gs pass x) (vk-in info :render-area.offset.x)
         (gs pass y) (vk-in info :render-area.offset.y)
@@ -380,25 +433,38 @@
         (gs pass height) (vk-in info :render-area.extent.height)))
 
 (defvk vkCmdEndRenderPass ()
+  (vk-at-execution (vk-pass-object vk))
   (setf (gs pass active) 0))
 
 ;;; ---- events ----------------------------------------------------------------------------------------
 
-(defvk vkCmdDraw (vertex-count instance-count first-vertex first-instance)
-  (gfx-draw gfx (gfx-code draw-kind direct) vertex-count instance-count first-vertex 0 first-instance))
+(definsn vk vkCmdDraw (vertex-count instance-count first-vertex first-instance)
+  (vk-at-execution
+    (vk-draws vk 0 0 0)
+    (gfx-draw gfx (gfx-code draw-kind direct) vertex-count instance-count first-vertex 0 first-instance)))
 
-(defvk vkCmdDrawIndexed (index-count instance-count first-index vertex-offset first-instance)
-  (gfx-draw gfx (gfx-code draw-kind indexed) index-count instance-count first-index vertex-offset
-            first-instance))
+(definsn vk vkCmdDrawIndexed (index-count instance-count first-index vertex-offset first-instance)
+  (vk-at-execution
+    (vk-draws vk 1 0 0)
+    (gfx-draw gfx (gfx-code draw-kind indexed) index-count instance-count first-index vertex-offset
+              first-instance)))
 
-(defvk vkCmdDrawIndirect (buffer offset count stride)
-  (gfx-draw-indirect gfx (gfx-code draw-kind indirect) buffer offset count stride))
+(definsn vk vkCmdDrawIndirect (buffer offset count stride)
+  (vk-at-execution
+    (vk-draws vk 0 buffer 0)
+    (gfx-draw-indirect gfx (gfx-code draw-kind indirect) buffer offset count stride)))
 
-(defvk vkCmdDrawIndexedIndirect (buffer offset count stride)
-  (gfx-draw-indirect gfx (gfx-code draw-kind indexed-indirect) buffer offset count stride))
+(definsn vk vkCmdDrawIndexedIndirect (buffer offset count stride)
+  (vk-at-execution
+    (vk-draws vk 1 buffer 0)
+    (gfx-draw-indirect gfx (gfx-code draw-kind indexed-indirect) buffer offset count stride)))
 
 (defvk vkCmdClearAttachments (count attachments rect-count rects)
   "one clear event per attachment and rectangle"
+  (vk-at-execution
+    (when (> rect-count 0)
+      (dotimes (i count)
+        (vk-clears-attachment vk (vk-in attachments i :color-attachment) (vk-in attachments i :aspect-mask)))))
   (dotimes (r rect-count)
     (let ((x (vk-in rects r :rect.offset.x)) (y (vk-in rects r :rect.offset.y))
           (w (vk-in rects r :rect.extent.width)) (h (vk-in rects r :rect.extent.height))
@@ -423,9 +489,11 @@
   (vk-value VK_SUCCESS))
 
 (defvk vkCreateImageView (device info allocator view)
-  "in the model a view is its format and view type, tagged"
+  "in the model a view is its format and view type, tagged, above them its image's resource + 1"
   (:cost :create)
-  (vk-out view 0 (logior #x1E00000000 (ash (vk-in info :view-type) 16) (vk-in info :format)))
+  (let ((image (vk-in info :image)))
+    (vk-out view 0 (logior #x1E00000000 (ash (vk-in info :view-type) 16) (vk-in info :format)
+                           (ash (if (vk-image-known-p image) (+ 1 (vk-image image)) 0) 48))))
   (vk-value VK_SUCCESS))
 
 (defvk vkCreateSampler (device info allocator sampler)

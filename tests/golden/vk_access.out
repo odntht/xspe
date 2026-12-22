@@ -1,0 +1,50 @@
+a pass, two draws: no race
+two passes on one target: race 3
+    vkCmdBeginRendering: image 0 at queue 0's color-read, attachment 0, does not see the last write
+a barrier between: no race, barrier needed
+a barrier that shows the writes to no load: race 1
+    vkCmdBeginRendering: image 0 at queue 0's color-read, attachment 0, does not see the last write
+the same, and the next pass clears: no race, barrier needed
+a target in a layout it is not in: race 8
+    vkCmdBeginRendering: image 0, attachment 0, is in another layout
+two passes that test a depth, stores NONE: no race
+two passes that test a depth and store it: race 3
+    vkCmdBeginRendering: image 0 at queue 0's depth-read, attachment 8, does not see the last write
+one tests it, the next writes it: race 4
+    vkCmdDraw: image 0 at queue 0's depth-write, attachment 8, is not ordered after a read
+an order between: no race, barrier needed
+drawn, then sampled by a fragment shader: no race, change needed
+sampled by a vertex shader too, behind a barrier for fragments: race 1
+    vkCmdDraw: image 0 at queue 0's geometry-sample, set 0 binding 2, does not see the last write
+drawn, then sampled with no barrier: race 9
+    vkCmdDraw: image 0, set 0 binding 2, is in another layout
+bound, and nothing drawn: no race
+resolved, then sampled: no race, change needed
+sampled by a dispatch: no race, change needed
+copy, drawn from: race 1
+    vkCmdDraw: buffer 1 at queue 0's vertex-read does not see the last write
+a barrier between: no race, barrier needed
+a vertex buffer that no attribute reads: no race
+copy into the indices, a barrier for the vertices: race 1
+    vkCmdDrawIndexed: buffer 1 at queue 0's index-read does not see the last write
+copy into the arguments of an indirect draw: no race, barrier needed
+copy into a uniform buffer: no race, barrier needed
+two passes recorded: no race
+and submitted: race 3
+    vkCmdBeginRendering: image 0 at queue 0's color-read, attachment 0, does not see the last write
+two dispatches with one storage buffer: not known
+    vkCmdDispatch: buffer 1 at queue 0's compute-read, set 0 binding 2, does not see the last write
+a barrier between: no race, barrier needed
+copy, a draw with a bindless set: not known
+    vkCmdDraw: buffer 0 at queue 0's fragment-write, any binding of set 0, is not ordered after a read
+a barrier of everything between: no race, barrier needed
+copy into a buffer whose address was asked for: not known
+    vkCmdDraw: buffer 1 at queue 0's fragment-read does not see the last write
+copy into another buffer: no race
+a descriptor buffer: not known
+    vkCmdDraw: buffer 0 at queue 0's fragment-write, any binding of set 1, is not ordered after a read
+a render pass object, after an upload: not known
+    vkCmdBeginRenderPass: image 0 at queue 0's color-read, attachment 0, does not see the last write
+a view of an image the model does not have: not known
+    vkCmdDraw: buffer 0 at queue 0's fragment-write, set 0 binding 2, is not ordered after a read
+[exit 0]

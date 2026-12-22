@@ -3314,6 +3314,7 @@ void CTIL_N(host_vkp_pass_barrier)(void)
 	vkCmdPipelineBarrier(P.cb[P.slot], src_stage, dst_stage, 0, 1, &mb, 0, NULL, 0, NULL);
 }
 
+/* colour and depth alone: a draw's storage writes are not covered (no draw reads another's: src/isa/vk/README.md) */
 void CTIL_N(host_vkp_pass_barrier_domains)(uint32_t domains)
 {
 	VkMemoryBarrier mb;

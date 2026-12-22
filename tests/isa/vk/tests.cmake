@@ -40,7 +40,9 @@ xspe_eval_test(vk_gpus ${XSPE_CORE} ${XSPE_SPIRV} ${vk_gpu_models} ${XSPE_VK} ${
 xspe_eval_test(vk_sem ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/sem.lisp)
 xspe_eval_test(vk_sem_all ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/sem_all.lisp)
 # ... and what a stream of calls leaves unordered: barriers, layouts, events, semaphores, fences, a frame
-xspe_eval_test(vk_sync ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/sync.lisp)
+xspe_eval_test(vk_sync ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/streams.lisp ${vk_dir}/sync.lisp)
+# ... and what draws, dispatches and passes touch in it, with what is not known
+xspe_eval_test(vk_access ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/streams.lisp ${vk_dir}/access.lisp)
 # what a command refuses when it runs, by its name, with the values it takes
 add_test(NAME vk_refuse_queue
     COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/vk_refuse_queue.rsp --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/refuse_queue.lisp)

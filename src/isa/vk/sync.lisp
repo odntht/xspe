@@ -20,7 +20,7 @@
 ;;;; What the state does not hold: the bytes themselves; ranges of a buffer, levels, layers and aspects of an
 ;;;; image; two resources bound to the same memory; the owning queue family (the model's device has one family);
 ;;;; whether memory is host coherent. A submit runs when it is called, so a wait for a value nothing has signalled
-;;;; yet is refused, though a device would wait for it.
+;;;; yet is refused, though a device would wait for it. What draws, dispatches and passes touch: access.lisp.
 
 (in-package :isa.vk)
 
@@ -246,6 +246,28 @@
      (let ((cpu vk)) (declare (ignorable cpu)) (with-isa (vk) ,@body))
      nil))
 
+(defmacro vk-noting ((r place &optional (set 255) (binding 255)) &body body)
+  "BODY, which may raise a bit of R's RACED: the first alarm of the model is kept, with the command that runs"
+  `(let* ((noted ,r) (before (reg raced noted)) (place ,place) (blind (logandc2 place (reg seen noted))))
+     (declare (type (unsigned-byte 32) noted before) (type u128 place blind))
+     ,@body
+     (let ((bits (logandc2 (reg raced noted) before)))
+       ;; of an access at several places, one that does not see the write
+       (vk-note vk noted (if (and (/= (logand bits 3) 0) (/= blind 0)) blind place) ,set ,binding bits))))
+
+(defun vk-note (vk r place set binding bits)
+  (declare (type vk-model vk) (type (unsigned-byte 32) r set binding bits) (type u128 place))
+  (when (and (/= bits 0) (= (vkm-alarm-bits vk) 0))
+    (setf (vkm-alarm-bits vk) bits
+          (vkm-alarm-op vk) (vkm-op vk)
+          (vkm-alarm-resource vk) r
+          (vkm-alarm-place vk) (if (= place 0) 255 (- (integer-length place) 1))
+          (vkm-alarm-set vk) set
+          (vkm-alarm-binding vk) binding))
+  nil)
+
+(defmacro vk-unknown-layout () #xFFFFFFFF)     ; an image's, after a render pass object
+
 (define-vk-order vk-depend (half k r src dst src-access dst-access old new)
   "One memory dependency of the executing queue. It orders every resource by its stages; its accesses are resource
    R's (VK-EVERY-RESOURCE: all), whose layout becomes NEW when it is not OLD. HALF: 0 a barrier; 1 its first half,
@@ -259,8 +281,10 @@
     (vk-each-resource (i)
       (cond ((and (= i r) own)
              ;; "Image Layout Transitions": the old layout is the current one, or UNDEFINED
-             (unless (= old (vk-value VK_IMAGE_LAYOUT_UNDEFINED)) (sync-expect-layout i old))
-             (sync-transition i (vkm-queue vk) new from to written shown))
+             (vk-noting (i (sync-place (vkm-queue vk) queue))
+               (unless (or (= old (vk-value VK_IMAGE_LAYOUT_UNDEFINED)) (= (sync-layout i) (vk-unknown-layout)))
+                 (sync-expect-layout i old))
+               (sync-transition i (vkm-queue vk) new from to written shown)))
             ((or (= i r) (= r (vk-every-resource))) (sync-join i from to written shown))
             (t (sync-join i from to 0 0))))))
 
@@ -314,10 +338,6 @@
   (vk-at-execution (vk-depend-info vk 0 0 dependency-info "vkCmdPipelineBarrier2")))
 
 ;;; ---- events ----------------------------------------------------------------------------------------
-
-(defmacro vk-set-bit (place i on)
-  "bit I of PLACE, a u32, is ON"
-  `(setf ,place (if ,on (logior ,place (ash 1 ,i)) (logand ,place (logxor #xFFFFFFFF (ash 1 ,i))))))
 
 (define-vk-order vk-event-state (e on queue)
   "event E is set (by QUEUE, 255 the host) or reset, and then orders nothing any more"
@@ -677,8 +697,9 @@
              (ids (if (= pid 0) 0 (vk-read vk-mem VkPresentIdKHR pid :p-present-ids)))
              (last (aref (vkm-sc-present-id vk) idx)))
         (declare (type (unsigned-byte 64) ids last))
-        (sync-expect-layout r (vk-value VK_IMAGE_LAYOUT_PRESENT_SRC_KHR))
-        (sync-read r (sync-display))
+        (vk-noting (r (sync-display))
+          (sync-expect-layout r (vk-value VK_IMAGE_LAYOUT_PRESENT_SRC_KHR))
+          (sync-read r (sync-display)))
         (setf (aref (vkm-sc-present-id vk) idx) (if (= ids 0) (+ last 1) (max last (vk-in-array "uint64_t" ids i))))
         (unless (= res 0) (vk-set vk-mem VkResult (vk-elt VkResult res i) (vk-value VK_SUCCESS))))))
   (vk-value VK_SUCCESS))
@@ -693,11 +714,13 @@
   `(vk-at-execution
      (let ((q (vkm-queue vk)) ,@(and from `((from ,from))) (to ,to))
        (declare (type (unsigned-byte 32) q ,@(and from '(from)) to))
-       ,@(and from-layout `((sync-expect-layout from ,from-layout)))
-       ,@(and to-layout `((sync-expect-layout to ,to-layout)))
        ;; the command orders its own read before its write
-       ,@(and from `((sync-read from (sync-place q copy-read) (if (= from to) (sync-place q copy-write) 0))))
-       (sync-write to (sync-place q copy-write)))))
+       ,@(and from `((vk-noting (from (sync-place q copy-read))
+                       ,@(and from-layout `((sync-expect-layout from ,from-layout)))
+                       (sync-read from (sync-place q copy-read) (if (= from to) (sync-place q copy-write) 0)))))
+       (vk-noting (to (sync-place q copy-write))
+         ,@(and to-layout `((sync-expect-layout to ,to-layout)))
+         (sync-write to (sync-place q copy-write))))))
 
 (defmacro define-vk-transfers (&rest rows)
   "((command params) from from-layout to to-layout), and the same command with its VkCopy...Info2, where the four

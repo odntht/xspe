@@ -16,8 +16,16 @@
            (type (unsigned-byte 32) max-count stride))
   (setf (vkm-draw-count-buf vk) count-buffer
         (vkm-draw-count-off vk) count-offset)
-  (gfx-draw-indirect (vkm-gfx vk) kind buffer offset max-count stride)
+  (vk-at-execution
+    (vk-draws vk (if (= kind (gfx-code draw-kind indexed-indirect)) 1 0) buffer count-buffer)
+    (gfx-draw-indirect (vkm-gfx vk) kind buffer offset max-count stride))
   nil)
+
+(defmacro vk-template-object (m p type)
+  "what the descriptor of the VkDescriptorType TYPE at P is of: a buffer, or an image view"
+  `(let ((type (vk->gfx descriptor-type ,type)))
+     (if (vk-buffer-type-p type) (vk-read ,m VkDescriptorBufferInfo ,p :buffer)
+         (vk-read ,m VkDescriptorImageInfo ,p :image-view))))
 
 (defun vk-apply-descriptor-template-to-set (vk set-idx template data)
   "apply descriptor update TEMPLATE from DATA into descriptor set SET-IDX"
@@ -42,7 +50,7 @@
                           (e (+ (* set-idx 21) b)))
                       (setf (aref (vkm-set-type vk) e) (+ 1 (vk->gfx descriptor-type dtype))
                             (aref (vkm-set-sampler vk) e) (vk-read m VkDescriptorImageInfo p :sampler)
-                            (aref (vkm-set-view vk) e) (vk-read m VkDescriptorImageInfo p :image-view)
+                            (aref (vkm-set-view vk) e) (vk-template-object m p dtype)
                             (aref (vkm-set-layout vk) e) (vk-read m VkDescriptorImageInfo p :image-layout))))))))))))
   nil)
 
@@ -67,7 +75,7 @@
                   (when (< b 21)
                     (let ((p (+ data off (* k stride))))
                       (gfx-descriptor gfx b (vk->gfx descriptor-type dtype)
-                                      (vk-read m VkDescriptorImageInfo p :image-view)
+                                      (vk-template-object m p dtype)
                                       (vk-read m VkDescriptorImageInfo p :sampler)
                                       (vk-read m VkDescriptorImageInfo p :image-layout))))))))))))
   nil)
@@ -92,6 +100,7 @@
 (defvk vkCmdPushDescriptorSetWithTemplate (template layout set data)
   "push descriptors described by descriptor update TEMPLATE from DATA into SET"
   (:inputs "vkCreateDescriptorUpdateTemplate")
+  (vk-set-pushed vk 0 layout set)          ; a template of the graphics' (the bind point is the template's)
   (when (= set 0)
     (vk-apply-descriptor-template-push vk template data)))
 
@@ -108,6 +117,7 @@
 (defvk vkCmdSetDescriptorBufferOffsetsEXT (bind-point layout first-set set-count buffer-indices offsets)
   "select descriptor buffer indices and byte offsets for sets [FIRST-SET, FIRST-SET+SET-COUNT)"
   (:cost :bind)
+  (dotimes (i set-count) (vk-set-bound vk bind-point (+ first-set i) (vk-bound-unknown) 0))
   (when (and (/= buffer-indices 0) (/= offsets 0))
     (dotimes (i set-count)
       (let ((s (+ first-set i)))
@@ -126,6 +136,7 @@
 (defvk vkCmdDispatch (group-count-x group-count-y group-count-z)
   "dispatch a compute workgroup grid (GROUP-COUNT-X, GROUP-COUNT-Y, GROUP-COUNT-Z)"
   (:cost :draw)
+  (vk-at-execution (vk-dispatches vk 0))
   (setf (vkm-dispatch-serial vk) (+ (vkm-dispatch-serial vk) 1)
         (vkm-dispatch-base-x vk) 0
         (vkm-dispatch-base-y vk) 0
@@ -137,6 +148,7 @@
 (defvk vkCmdDispatchBase (base-x base-y base-z group-count-x group-count-y group-count-z)
   "dispatch a compute workgroup grid with non-zero base group coordinates"
   (:cost :draw)
+  (vk-at-execution (vk-dispatches vk 0))
   (setf (vkm-dispatch-serial vk) (+ (vkm-dispatch-serial vk) 1)
         (vkm-dispatch-base-x vk) base-x
         (vkm-dispatch-base-y vk) base-y
@@ -148,6 +160,7 @@
 (defvk vkCmdDispatchIndirect (buffer offset)
   "dispatch compute workgroups whose dimensions reside in BUFFER at OFFSET"
   (:cost :draw)
+  (vk-at-execution (vk-dispatches vk buffer))
   (setf (vkm-dispatch-serial vk) (+ (vkm-dispatch-serial vk) 1)
         (vkm-dispatch-indirect-buf vk) buffer
         (vkm-dispatch-indirect-off vk) offset))
@@ -169,6 +182,7 @@
 (defvk vkCmdBeginRenderPass2 (begin-info subpass-begin-info)
   "begin a legacy render pass instance (Vulkan 1.2) and reset the subpass index"
   (:cost :pass)
+  (vk-at-execution (vk-pass-object vk))
   (setf (vkm-cmd-renderpass vk) (vk-in begin-info :render-pass)
         (vkm-cmd-framebuffer vk) (vk-in begin-info :framebuffer)
         (vkm-cmd-subpass vk) 0
@@ -181,17 +195,20 @@
 (defvk vkCmdEndRenderPass2 (subpass-end-info)
   "end the active legacy render pass instance (Vulkan 1.2)"
   (:cost :pass)
+  (vk-at-execution (vk-pass-object vk))
   (setf (gs pass active) 0
         (vkm-cmd-subpass vk) 0))
 
 (defvk vkCmdNextSubpass (contents)
   "advance to the next subpass of the active render pass"
   (:cost :pass)
+  (vk-at-execution (vk-pass-object vk))
   (setf (vkm-cmd-subpass vk) (+ (vkm-cmd-subpass vk) 1)))
 
 (defvk vkCmdNextSubpass2 (subpass-begin-info subpass-end-info)
   "advance to the next subpass of the active render pass (Vulkan 1.2)"
   (:cost :pass)
+  (vk-at-execution (vk-pass-object vk))
   (setf (vkm-cmd-subpass vk) (+ (vkm-cmd-subpass vk) 1)))
 
 ;;; ---- query pool commands --------------------------------------------------------------------------

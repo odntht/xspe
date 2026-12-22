@@ -6,61 +6,6 @@
 
 (setq *print-pretty* nil)
 
-(defvar *m* nil)
-(defvar *a* nil)
-(defvar *q* 0)
-
-(defun fresh ()
-  (setq *m* (make-vk-model) *a* (vkm-arena *m*) *q* 0)
-  (vka-init *a*))
-
-(defun buf (i) (vk-tag-handle #xB0 i))
-(defun img (i) (vk-tag-handle #x1A i))
-(defun queue (i) (vk-tag-handle #x9E i))
-(defmacro stage (&rest names) `(vk-value ,@(mapcar (lambda (n) (format nil "VK_PIPELINE_STAGE_2_~A_BIT" n)) names)))
-(defmacro access (&rest names) `(vk-value ,@(mapcar (lambda (n) (format nil "VK_ACCESS_2_~A_BIT" n)) names)))
-(defmacro layout (name) `(vk-value ,(format nil "VK_IMAGE_LAYOUT_~A" name)))
-(defmacro at (type &rest members)
-  `(let ((p (vk-alloc *a* ,type))) ,@(when members `((vk-set *a* ,type p ,@members))) p))
-(defun handles (&rest h)
-  (let ((p (vk-alloc *a* "uint64_t" 4)))
-    (loop for x in h for i from 0 do (vk-set *a* "uint64_t" (vk-elt "uint64_t" p i) x))
-    p))
-(defmacro made (form type) `(let ((out (vk-alloc *a* ,type))) ,form (vk-read *a* ,type out)))
-
-(defun copy (src dst) (vk/cmd-copy-buffer *m* (buf src) (buf dst) 1 (at VkBufferCopy :size 64)))
-(defun barrier (src src-access dst dst-access)
-  "vkCmdPipelineBarrier with one memory barrier"
-  (vk/cmd-pipeline-barrier *m* src dst 0 1 (at VkMemoryBarrier :src-access-mask src-access :dst-access-mask dst-access)
-                           0 0 0 0))
-(defun image-barrier (i old new src src-access dst dst-access)
-  (vk/cmd-pipeline-barrier *m* src dst 0 0 0 0 0 1
-                           (at VkImageMemoryBarrier :src-access-mask src-access :dst-access-mask dst-access
-                               :old-layout old :new-layout new :image i)))
-(defun races (&optional (n (vk-resource-count)))
-  (let ((x 0)) (dotimes (r n x) (setq x (logior x (aref (vkm-raced *m*) r))))))
-
-;;; ---- streams ---------------------------------------------------------------------------------------------
-
-(defun run-stream (steps skip)
-  (fresh)
-  (loop for (nil . f) in steps for i from 0 unless (eql i skip) do (funcall f))
-  (races))
-
-(defun show (what steps)
-  (format t "~A: ~[no race~:;~:*race ~D~]" what (run-stream steps nil))
-  (loop for (name) in steps for i from 0
-        when name do (format t ", ~A ~:[spare~;needed~]" name (/= (run-stream steps i) 0)))
-  (terpri))
-
-(defmacro stream (what &rest steps)
-  "each step a form, or (:order name form...): one whose need is told"
-  `(show ,what (list ,@(mapcar (lambda (s)
-                                 (if (eq (car s) :order)
-                                     `(cons ,(second s) (lambda () ,@(cddr s)))
-                                     `(cons nil (lambda () ,s))))
-                               steps))))
-
 (defmacro to-read ()
   `(barrier (stage "ALL_TRANSFER") (access "TRANSFER_WRITE") (stage "ALL_TRANSFER") (access "TRANSFER_READ")))
 
@@ -104,8 +49,6 @@
 
 ;;; ---- layouts: "Image Layout Transitions" -----------------------------------------------------------------
 
-(defun upload (i &optional (layout (layout "TRANSFER_DST_OPTIMAL")))
-  (vk/cmd-copy-buffer-to-image *m* (buf 0) i layout 1 (at VkBufferImageCopy)))
 (defun download (i)
   (vk/cmd-copy-image-to-buffer *m* i (layout "TRANSFER_SRC_OPTIMAL") (buf 1) 1 (at VkBufferImageCopy)))
 (defmacro to-dst (&optional (old "UNDEFINED"))
@@ -146,20 +89,6 @@
                                                                 (vk-value VK_SEMAPHORE_TYPE_TIMELINE)) 0)) 0 out)
         VkSemaphore))
 (defun fence () (made (vk/create-fence *m* 0 (at VkFenceCreateInfo) 0 out) VkFence))
-(defun record (cb f)
-  "F's commands into command buffer CB, which nothing executes yet"
-  (setf (vkm-cb *m*) cb)
-  (vk/begin-command-buffer *m* 0) (funcall f) (vk/end-command-buffer *m*))
-(defun submit (q cb &key wait (stages (stage "ALL_COMMANDS")) signal (fence 0) wait-value signal-value)
-  (vk/queue-submit *m* (queue q) 1
-    (at VkSubmitInfo :command-buffer-count (if cb 1 0) :p-command-buffers (handles (vk-tag-handle #xCB (or cb 0)))
-        :wait-semaphore-count (if wait 1 0) :p-wait-semaphores (handles (or wait 0))
-        :p-wait-dst-stage-mask (at VkPipelineStageFlags stages)
-        :signal-semaphore-count (if signal 1 0) :p-signal-semaphores (handles (or signal 0))
-        :p-next (at VkTimelineSemaphoreSubmitInfo :p-wait-semaphore-values (handles (or wait-value 1))
-                    :p-signal-semaphore-values (handles (or signal-value 1))))
-    fence))
-
 (let ((s 0))
   (flet ((both () (setq s (semaphore)) (record 0 (lambda () (copy 0 1))) (record 1 (lambda () (copy 1 2)))))
     (stream "copy on queue 0, copy of it on queue 1" (both) (submit 0 0) (submit 1 1))

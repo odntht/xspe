@@ -27,6 +27,7 @@ effect on the same state.
 | `pipe.lisp` | The state a pipeline bakes in (`vkCreateGraphicsPipelines`), and binding it |
 | `sem-cmd.lisp` | Command-buffer semantics: compute dispatch, indirect-count draws, queries, render pass 2, descriptor buffers, debug labels |
 | `sem-obj.lisp` | Object lifecycle, memory allocation and binding, command buffers, swapchains and physical-device/device queries |
+| `access.lisp` | What draws, dispatches and passes read and write, and what is not known of it |
 | `../../core/gfx/gpusync.lisp`, `sync.lisp` | What accesses need of each other, and the commands that change it: transfers, barriers, events, semaphores, fences, submits, acquire and present (see "Memory's order") |
 | `cost.lisp` | Cost classes, the cost hook, `vk-state-change-plan`, and `vk-op-plan` (an operation to its command) |
 | `host.lisp` | Commands as `defhost`s for the `vulkan` resolute, and the reference trace |
@@ -219,7 +220,21 @@ whether a barrier is needed, run the stream with it and without it, as
   signalled yet is refused.
 * The bytes, the ranges of a buffer, the levels and layers of an image, two
   resources in one memory, and queue family ownership are not held.
-* Draws, dispatches and render passes do not state their accesses yet.
+* Draws, dispatches and `vkCmdBeginRendering` passes touch what the state
+  names (`access.lisp`): vertex, index and indirect buffers, the descriptors
+  of the bound sets, the attachments. A pipeline's shaders are only an
+  identity, so a draw is taken to use every binding its layouts declare for a
+  stage.
+* What a command touches is not always known: a bindless set, a descriptor
+  buffer, a buffer whose address was asked for, a render pass object, a
+  storage descriptor that may be written. `vkm-unknowns` says how such an
+  access counts: 1, the default, for every resource it may be, 0 for none. So
+  a stream has three answers. It races when it does with 0. It is not known
+  when it races with 1 alone. There is no race when it races with neither.
+* `vk-alarm` gives the first alarm as text: the command, the resource, the
+  place, and the set and binding or the attachment that named it.
+* `present.c`'s barrier at the end of a pass does not cover a draw's storage
+  writes. No draw reads what another one wrote so today.
 
 ## Costs (`cost.lisp`)
 
@@ -368,6 +383,7 @@ sampled depth format, as Vulkan 1.0 allows depth comparison there.
 | `vk_cost` | classes, costs, plans, the hook |
 | `vk_emit_sem` | state to pipeline to bound state is the identity on baked fields; dynamic states survive a bind |
 | `vk_sync` | streams of calls on the queues' state: which race, and which of their barriers, events, waits and layout changes are needed; each transfer's accesses |
+| `vk_access` | the same for draws, dispatches and passes, with the first alarm of each stream |
 | `vk_refuse_queue`, `vk_refuse_wait` | a command refuses, by its name, what the model cannot hold |
 | `vk_trace` | the emitter through `ctil --emit` and `cc`, against a trace resolute that `tracec.lisp` writes from the registry and the real `vulkan.h`, compared with `tests/golden/vk_trace.out` (ECL's reference trace under `XSPE_ECL_ORACLE`) |
 | `vk_resolute` | `vulkan.c` compiles against `vulkan.h` |

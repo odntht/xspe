@@ -279,7 +279,25 @@
           (setf (vkm-dsl-count vk) (+ idx 1)
                 (vkm-live-count vk) (+ (vkm-live-count vk) 1)
                 (aref (vkm-dsl-binding-count vk) idx) bc
-                (aref (vkm-dsl-size vk) idx) (* (max 1 bc) 32))
+                (aref (vkm-dsl-size vk) idx) (* (max 1 bc) 32)
+                (aref (vkm-dsl-bindless vk) idx) 0)
+          ;; "Descriptor Set Layout": a layout is bindless here when shaders may pick a descriptor of it that the
+          ;; model does not hold: an array, one past the model's, or flags that let it be unbound
+          (dotimes (i bc)
+            (let* ((e (vk-elt VkDescriptorSetLayoutBinding (vk-in info :p-bindings) i))
+                   (b (vk-read vk-mem VkDescriptorSetLayoutBinding e :binding)))
+              (if (or (>= b 21) (> (vk-read vk-mem VkDescriptorSetLayoutBinding e :descriptor-count) 1))
+                  (setf (aref (vkm-dsl-bindless vk) idx) 1)
+                  (setf (aref (vkm-dsl-stages vk) (+ (* idx 21) b))
+                        (vk-read vk-mem VkDescriptorSetLayoutBinding e :stage-flags)))))
+          (let ((f (vk-chain vk-mem info VkDescriptorSetLayoutBindingFlagsCreateInfo)))
+            (unless (= f 0)
+              (dotimes (i (vk-read vk-mem VkDescriptorSetLayoutBindingFlagsCreateInfo f :binding-count))
+                (unless (= 0 (vk-read vk-mem VkDescriptorBindingFlags
+                                      (vk-elt VkDescriptorBindingFlags
+                                              (vk-read vk-mem VkDescriptorSetLayoutBindingFlagsCreateInfo f
+                                                       :p-binding-flags) i)))
+                  (setf (aref (vkm-dsl-bindless vk) idx) 1)))))
           (when (/= layout 0)
             (vk-out layout 0 (vk-tag-handle #xD5 idx)))
           (vk-value VK_SUCCESS))
@@ -314,12 +332,21 @@
           (vk-value VK_SUCCESS))
         (vk-value VK_ERROR_OUT_OF_HOST_MEMORY))))
 
-(defvk vkCreatePipelineLayout (device info allocator layout)
-  "create a VkPipelineLayout handle"
+(definsn vk vkCreatePipelineLayout (device info allocator layout)
+  (:doc "[VKSPEC], \"Pipeline Layouts\": the layout of each set")
   (:cost :other)
-  (when (/= layout 0)
-    (vk-out layout 0 (vk-alloc-handle vk #x9A)))
-  (vk-value VK_SUCCESS))
+  (let ((idx (vkm-pl-count vk)))
+    (if (< idx 16)
+        (progn
+          (setf (vkm-pl-count vk) (+ idx 1)
+                (vkm-live-count vk) (+ (vkm-live-count vk) 1))
+          (dotimes (i (min 8 (vk-in info :set-layout-count)))
+            (setf (aref (vkm-pl-sets vk) (+ (* 8 idx) i))
+                  (vk-set-layout-number (vk-read vk-mem VkDescriptorSetLayout
+                                                 (vk-elt VkDescriptorSetLayout (vk-in info :p-set-layouts) i)))))
+          (when (/= layout 0) (vk-out layout 0 (vk-tag-handle #x9A idx)))
+          (vk-value VK_SUCCESS))
+        (vk-value VK_ERROR_OUT_OF_HOST_MEMORY))))
 
 (defvk vkCreatePipelineCache (device info allocator cache)
   "create a VkPipelineCache, recording its initial data size"
@@ -1349,6 +1376,7 @@
   (let ((buf (vk-in info :buffer)))
     (if (= (ash buf -32) #xB0)
         (let ((idx (vk-handle-index buf)))
+          (when (< idx 32) (vk-set-bit (vkm-buf-address vk) idx t))
           (if (< idx 32) (aref (vkm-buf-bda vk) idx) 0))
         0)))
 

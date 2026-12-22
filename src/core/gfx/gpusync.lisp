@@ -78,7 +78,7 @@
             sync-place sync-queue sync-host-read sync-host-write sync-display sync-carrier
             sync-reg-specs sync-slot-specs define-sync-state
             sync-read sync-write sync-join sync-transition sync-forget sync-raced
-            sync-layout sync-expect-layout sync-seen-p)))
+            sync-layout sync-expect-layout sync-seen-p sync-order-ends)))
 
 ;; geometry: every shader stage before the rasterizer. constant: a constant buffer; sample: a texture through a
 ;; sampler; read, write: storage; input: a target read by the fragment that covers it. At most 24
@@ -252,6 +252,11 @@
        (set-reg layout r new)
        (sync-written r own saw after saw (if (= saw 1) to (logand (reg reached r) to))
                      (if (= saw 1) see (logand (reg seen r) see))))))
+
+(defmacro sync-order-ends (r)
+  "the API's own order of R's accesses ends here (a target's, with its pass): what comes next is ordered after its
+   reads by a synchronisation alone. A write ends it with an OWN of 0"
+  `(set-reg follow ,r 0))
 
 (defmacro sync-forget (r places)
   "R's accesses are no longer known to be before PLACES (an event reset, a semaphore used again)"

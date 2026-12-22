@@ -65,6 +65,7 @@
 (defmacro vk-cb-capacity () 8)
 (defmacro vk-log-capacity () 256)       ; the commands of a command buffer
 (defmacro vk-log-args () 10)            ; the most parameters a vkCmd* has, less the command buffer
+(defmacro vk-bound-unknown () 255)      ; of BOUND-SET
 (defmacro vk-word-bits () 512)          ; of an encoding: the opcode and the widest parameters
 
 (defmacro define-vk-model (&rest slots)
@@ -94,6 +95,14 @@
   (set-layout (make-array (* 16 21) :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (336)))
   (set-count 0 :type (unsigned-byte 8))
+  (set-layout-of (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)      ; its layout + 1
+   :type (simple-array (unsigned-byte 8) (16)))
+  ;; the set + 1 and its layout + 1 at slot s of bind point p (0 graphics, 1 compute), element 8 p + s; 255: a set
+  ;; whose descriptors the model does not hold
+  (bound-set (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (16)))
+  (bound-layout (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (16)))
   ;; monotonic handle counter and live object count for general lifecycle tracking
   (next-handle 1 :type (unsigned-byte 32))
   (live-count 0 :type (unsigned-byte 32))
@@ -155,6 +164,23 @@
   (mem-count 0 :type (unsigned-byte 8))
   (mem-flush-count 0 :type (unsigned-byte 32))
   (mem-inval-count 0 :type (unsigned-byte 32))
+  ;; the pass's attachments (0 to 7 colour, 8 depth, 9 stencil): their store operations and resolve views
+  (pass-flags 0 :type (unsigned-byte 32))
+  (att-written 0 :type (unsigned-byte 32))
+  (att-store (make-array 10 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (10)))
+  (att-resolve (make-array 10 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (10)))
+  ;; how an access that a command makes perhaps counts, and the first alarm (access.lisp); OP: the command that runs
+  (unknowns 1 :type (unsigned-byte 8))
+  (buf-address 0 :type (unsigned-byte 32))
+  (op 0 :type (unsigned-byte 16))
+  (alarm-bits 0 :type (unsigned-byte 8))
+  (alarm-op 0 :type (unsigned-byte 16))
+  (alarm-resource 0 :type (unsigned-byte 32))
+  (alarm-place 0 :type (unsigned-byte 8))
+  (alarm-set 0 :type (unsigned-byte 8))
+  (alarm-binding 0 :type (unsigned-byte 8))
   ;; the queues: the one that executes, and for each command buffer the commands its log holds (their places in
   ;; the registry, their arguments as bits)
   (queue 0 :type (unsigned-byte 8))
@@ -199,6 +225,16 @@
   (dsl-size (make-array 16 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (16)))
   (dsl-count 0 :type (unsigned-byte 8))
+  ;; the shader stages of binding b of layout l (VkShaderStageFlags), element 21 l + b; BINDLESS: shaders may use
+  ;; descriptors of it that this does not name
+  (dsl-stages (make-array 336 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (336)))
+  (dsl-bindless (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (16)))
+  ;; pipeline layouts: the set layout + 1 of slot s of layout l, element 8 l + s
+  (pl-sets (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (128)))
+  (pl-count 0 :type (unsigned-byte 8))
   ;; descriptor update templates (16 templates x 8 entries = 128)
   (dut-entry-count (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (16)))
@@ -325,6 +361,15 @@
 (defmacro vk-tag-handle (tag idx) `(logior (ash ,tag 32) ,idx))
 (defmacro vk-handle-index (handle) `(logand ,handle #xFFFFFFFF))
 
+(defmacro vk-image-known-p (image)
+  "is IMAGE a handle of the model's (VK-IMAGE-RESOURCE takes it)?"
+  `(or (and (= (ash ,image -32) #x1A) (< (vk-handle-index ,image) 32))
+       (and (= (ash ,image -32) #x51) (< (vk-handle-index ,image) 64))))
+
+(defmacro vk-set-bit (place i on)
+  "bit I of PLACE, a u32, is ON"
+  `(setf ,place (if ,on (logior ,place (ash 1 ,i)) (logand ,place (logxor #xFFFFFFFF (ash 1 ,i))))))
+
 (defun vk-alloc-handle (vk tag)
   "allocate a fresh tagged handle and count it as live"
   (declare (type vk-model vk) (type (unsigned-byte 32) tag))
@@ -439,6 +484,7 @@
            (declare (type vk-model vk)
                     ,@(mapcar (lambda (p) `(type ,(vk-param-type (cdr p)) ,(car p))) pairs)
                     (ignorable ,@params))
+           (setf (vkm-op vk) ,(vk-opcode cmd))
            ,@(when (vk-recorded-p cmd)
                `((when (vk-recording-p vk)
                    (vk-log vk ,(vk-opcode cmd) ,@(mapcar (lambda (p) (vk-arg-bits (cdr p) (car p))) pairs)))))
