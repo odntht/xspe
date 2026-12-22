@@ -261,6 +261,11 @@
             (progn (lerr-lit "bodies in place are ") (lerr-udec +inl-nest+)))
         (lerr-lit " deep"))
       (return-from inl-call 0))
+    ;; more registers than are left: count them by block, where each block's objects give theirs back at its end. A
+    ;; body with a loop or a goto is counted as a whole
+    (when (and (= scoped 0) (> (+ d np regs 5) +maxd+) (= *sc-cycle* 0) (= xunit 0) (= (lw no-opt) 0)
+               (= (sy stclass s) +st-static+))
+      (setq scoped 1))
     (when (= scoped 1)
       (setq *sc-decls* 0 *sc-nodes* 0)
       (setq regs (inl-scan-once (ca a fn) 1)))
