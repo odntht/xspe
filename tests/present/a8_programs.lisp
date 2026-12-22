@@ -50,5 +50,11 @@
   (want "one batch with the GPU, one open" (list (in-flight) present::*a8r-pending*) '(1 1))
   (setf present::*a8r-nprog* present::+a8r-programs+ *program* 7)
   (want "a program more than the store holds: taken" (draw gfx 0) 1)
-  (want "at the store's start, no draw before it still in the ring" (list (program-address) (in-flight) present::*a8r-pending*) '(4096 0 1)))
+  (want "at the store's start, no draw before it still in the ring" (list (program-address) (in-flight) present::*a8r-pending*) '(4096 0 1))
+  ;; no room for the next program's bytes, and a ring that cannot be drained: no program at all, not one at the store's address 0
+  (let ((flush (symbol-function 'present::a8r-flush-batch)) (next present::*a8r-prog-next*) (n present::*a8r-nprog*))
+    (setf (symbol-function 'present::a8r-flush-batch) (lambda () 0) present::*a8r-prog-next* (- present::+a8r-prog-bytes+ 128) *program* 8)
+    (want "no room and the ring not drained: the program, the programs held" (list (present::a8r-program gfx) (- present::*a8r-nprog* n))
+          '(#xFFFFFFFF 0))
+    (setf (symbol-function 'present::a8r-flush-batch) flush present::*a8r-prog-next* next)))
 (done "present_a8_programs")

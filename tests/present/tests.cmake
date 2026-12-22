@@ -1231,6 +1231,13 @@ foreach(m a610 a830)
         ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvadrenopl_${m}.lisp ${XSPE_PRESENT_A8}
         ${present_t}/a8_reads.lisp)
+    # an RSX draw's vertices by the chip's vertex stage: the program, inputs and constants it is given, run on the
+    # reference Adreno, against the RSX's interpreter
+    xspe_eval_test(present_a8_vp_${m} ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_ADRENO_${M}}
+        ${PROJECT_SOURCE_DIR}/src/isa/adreno/ir3exec.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp
+        ${CMAKE_CURRENT_BINARY_DIR}/grvadrenopl_${m}.lisp ${XSPE_PRESENT_A8} ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp ${present_t}/a8_vp.lisp)
     # the PS3's texture formats as the chip samples them, against the software path's texels
     xspe_eval_test(present_a8_texplan_${m} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ADRENO_${M}}
         ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}

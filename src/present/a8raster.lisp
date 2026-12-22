@@ -1945,6 +1945,30 @@ round, as the table may have been given back between two targets of one draw"
 
 ;;; ---- the fragment program
 
+(defun a8r-programs-forget ()
+  "the programs' store from its start again, once no draw of the ring can still read what lies there -> 1, or 0"
+  (when (or (= (a8r-flush-batch) 0) (= (a8r-wait-all) 0)) (return-from a8r-programs-forget 0))
+  (a8r-p-clear)
+  (setq *a8r-nvp* 0 *a8r-prog-epoch* (wrap 32 (+ *a8r-prog-epoch* 1)))
+  1)
+
+(defun a8r-program-store (n)
+  "the N instructions of *AD-CODE* and 64 empty ones (none of N 0) in the programs' store -> where, or 0"
+  (declare (type u32 n))
+  (when (= n 0) (return-from a8r-program-store *a8r-prog-next*))
+  (when (> (+ *a8r-prog-next* (* 8 (+ n 64))) +a8r-prog-bytes+)
+    (when (= (a8r-programs-forget) 0) (return-from a8r-program-store 0)))
+  (let ((pm (aref (isa.adreno::kmd-map *a8r-k*) 1)) (at *a8r-prog-next*))
+    (declare (type u32 pm at))
+    (dotimes (j (+ n 64))
+      (let ((wd (if (< j n) (aref isel::*ad-code* j) 0)))
+        (declare (type u64 wd))
+        (isa.adreno::host-adreno-map-write32 pm (+ at (* 8 j)) (ldb (byte 32 0) wd))
+        (isa.adreno::host-adreno-map-write32 pm (+ at (* 8 j) 4) (ldb (byte 32 32) wd))))
+    (setq *a8r-prog-next* (+ at (logand (+ (* 8 (+ n 64)) (- isa.adreno::+adr-program-align+ 1))
+                                      (lognot (- isa.adreno::+adr-program-align+ 1)))))
+    at))
+
 (defun a8r-program (gfx)
   "the draw's fragment program uploaded (O(1) hash lookup or compiled, 1024 entries) -> its index, or #xFFFFFFFF"
   (declare (type gfx gfx) (ignorable gfx))
@@ -1965,32 +1989,25 @@ round, as the table may have been given back between two targets of one draw"
         (setq b (logand (+ b 1) ht-mask))))
     (setq *a8r-reads* +a8r-reads-all+)
     (a8r-varyings-ready)
-    (let ((n (a8r-fp-compile)))
-      (declare (type u32 n))
+    (let ((n (a8r-fp-compile)) (epoch *a8r-prog-epoch*))
+      (declare (type u32 n epoch))
       (when (= n 0)
         ;; a refusal is kept too: the same program is not compiled again
         (setq n 0))
-      (when (or (>= *a8r-nprog* +a8r-programs+) (> (+ *a8r-prog-next* (* 8 (+ n 64))) +a8r-prog-bytes+))
-        ;; the store starts over: the draws of the ring may still read what lies there
-        (when (or (= (a8r-flush-batch) 0) (= (a8r-wait-all) 0)) (return-from a8r-program #xFFFFFFFF))
-        (a8r-p-clear)
-        (setq b (a8r-p-bucket h)))
-      (let ((i *a8r-nprog*) (pm (aref (isa.adreno::kmd-map *a8r-k*) 1)) (at *a8r-prog-next*))
-        (declare (type u32 i pm at))
+      (when (and (>= *a8r-nprog* +a8r-programs+) (= (a8r-programs-forget) 0)) (return-from a8r-program #xFFFFFFFF))
+      (let* ((at (a8r-program-store n)) (i *a8r-nprog*))
+        (declare (type u32 i at))
+        ;; no room, and the ring could not be drained: the CPU draws
+        (when (= at 0) (return-from a8r-program #xFFFFFFFF))
+        ;; a store that began again took the table with it
+        (when (/= epoch *a8r-prog-epoch*) (setq b (a8r-p-bucket h)))
         (setf (aref *a8r-p-ht* b) i
               (aref *a8r-p-hash* i) h (aref *a8r-p-at* i) at (aref *a8r-p-n* i) n
               (aref *a8r-p-regs* i) isel::*ad-footprint* (aref *a8r-p-stack* i) (max 2 (+ isel::*ad-stack* 1))
               (aref *a8r-p-quad* i) isel::*ad-full-quad* (aref *a8r-p-cbn* i) (if (= n 0) 0 isel::*ad-cb-n*)
               (aref *a8r-p-reads* i) *a8r-reads*)
         (dotimes (j (aref *a8r-p-cbn* i)) (setf (aref *a8r-p-cb* (+ (* 1008 i) j)) (aref isel::*ad-cb-src* j)))
-        (dotimes (j (if (= n 0) 0 (+ n 64)))
-          (let ((wd (if (< j n) (aref isel::*ad-code* j) 0)))
-            (declare (type u64 wd))
-            (isa.adreno::host-adreno-map-write32 pm (+ at (* 8 j)) (ldb (byte 32 0) wd))
-            (isa.adreno::host-adreno-map-write32 pm (+ at (* 8 j) 4) (ldb (byte 32 32) wd))))
-        (setq *a8r-nprog* (+ i 1)
-              *a8r-prog-next* (+ at (logand (+ (* 8 (+ n 64)) (- isa.adreno::+adr-program-align+ 1))
-                                            (lognot (- isa.adreno::+adr-program-align+ 1)))))
+        (setq *a8r-nprog* (+ i 1))
         (if (= n 0) #xFFFFFFFF i)))))
 
 ;;; ---- the vertices: three a triangle, the position and the draw's varyings
@@ -2031,6 +2048,187 @@ round, as the table may have been given back between two targets of one draw"
   (let ((n 0))
     (declare (type u32 n))
     (loop (when (or (>= n +a8r-nvary-max+) (= (aref *a8r-vary* n) 255)) (return n)) (setq n (+ n 1)))))
+
+;;; ---- the vertices by the chip: the draw's vertex program in its vertex stage (PRESENT-SW-GPU-DRAW-VP). The pair's graph
+;;; (PRESENT-GRV-VP-GRAPH) through grvadreno.lisp, its inputs as the pair's interpreter takes them (PRESENT-GRV-VP-INPUTS),
+;;; a vec4 float each of those it reads, three vertices a triangle. What it does not take is counted by its name
+;;; (*A8R-VP-WHY*), and the CPU runs the program as before.
+
+(defconstant +a8r-vps+ 128)
+(defconstant +a8r-vp-in-max+ 1048576 "the words of one draw's inputs at most, each vertex once")
+(declaim (type u8 *a8r-vp*)
+         (type u32 *a8r-nvp* *a8r-prog-epoch* *a8r-vp-now* *a8r-vp-draws* *a8r-vp-vertices* *a8r-vp-compiled*)
+         (type (simple-array u64 (128)) *a8r-vp-hash* *a8r-vp-sig*)
+         (type (simple-array u32 (128)) *a8r-vp-at* *a8r-vp-n* *a8r-vp-regs* *a8r-vp-stack* *a8r-vp-cbn* *a8r-vp-inputs* *a8r-vp-nin*
+               *a8r-vp-first* *a8r-vp-w*)
+         (type (simple-array u32 (129024)) *a8r-vp-cb*) (type (simple-array u32 (1048576)) *a8r-vp-in*)
+         (type (simple-array u32 (4096)) *a8r-vp-banks*) (type (simple-array u32 (16)) *a8r-vp-why*))
+(defparameter *a8r-vp* 0 "1 while a draw's vertices are the chip's")
+(defparameter *a8r-vp-now* 0 "its vertex program's index")
+(defparameter *a8r-nvp* 0)
+(defparameter *a8r-prog-epoch* 0 "the times the programs' store began again")
+(defparameter *a8r-vp-draws* 0)
+(defparameter *a8r-vp-vertices* 0 "the vertices the chip was given, each once a draw")
+(defparameter *a8r-vp-compiled* 0)
+(defvar *a8r-vp-hash* (make-array 128 :element-type 'u64 :initial-element 0))
+(defvar *a8r-vp-sig* (make-array 128 :element-type 'u64 :initial-element 0) "the varyings it was compiled for")
+(defvar *a8r-vp-at* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *a8r-vp-n* (make-array 128 :element-type 'u32 :initial-element 0) "its instructions, 0 for one refused")
+(defvar *a8r-vp-regs* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *a8r-vp-stack* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *a8r-vp-cbn* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *a8r-vp-inputs* (make-array 128 :element-type 'u32 :initial-element 0) "bit A: it reads input A")
+(defvar *a8r-vp-nin* (make-array 128 :element-type 'u32 :initial-element 0) "how many")
+(defvar *a8r-vp-first* (make-array 128 :element-type 'u32 :initial-element 0) "the first input's register")
+(defvar *a8r-vp-w* (make-array 128 :element-type 'u32 :initial-element 0) "the varying that is the clip w, from 1, or 0")
+(defvar *a8r-vp-cb* (make-array 129024 :element-type 'u32 :initial-element 0) "1008 a program: its constants' bank words")
+(defvar *a8r-vp-in* (make-array 1048576 :element-type 'u32 :initial-element 0) "the draw's inputs, a record of NIN vec4s a vertex")
+(defvar *a8r-vp-banks* (make-array 4096 :element-type 'u32 :initial-element 0))
+(defvar *a8r-vp-why* (make-array 16 :element-type 'u32 :initial-element 0))
+(defconstant +a8r-v-topology+ 0)
+(defconstant +a8r-v-mode+ 1)
+(defconstant +a8r-v-graph+ 2)
+(defconstant +a8r-v-compile+ 3)
+(defconstant +a8r-v-varying+ 4)
+(defconstant +a8r-v-room+ 5)
+
+(defun a8r-vp-why (r) (declare (type u32 r)) (setf (aref *a8r-vp-why* r) (+ (aref *a8r-vp-why* r) 1)) 0)
+
+(defun a8r-vp-place (nvary)
+  "where the graph's outputs and inputs go: the position r0, varying S r(1 + S), then a register for each input read ->
+   0, or the reason it cannot be. *A8R-VP-INPUTS*, -NIN, -FIRST and -W of the next program"
+  (declare (type u32 nvary))
+  (let ((slots 1) (w 0) (mask 0) (nin 0) (i *a8r-nvp*))
+    (declare (type u32 slots w mask nin i))
+    (dotimes (k 64) (setf (aref isel::*ad-outloc* k) (if (< k 4) k isel::+ad-no-inloc+) (aref isel::*ad-inloc* k) isel::+ad-no-inloc+))
+    (dotimes (v nvary)
+      (let ((o (+ (aref *a8r-vary* v) 1)))
+        (declare (type u32 o))
+        (cond ((= o 17) (setq w (+ v 1)))
+              ;; the clip w is the last; the machine has 16 outputs
+              ((or (> o 15) (/= w 0)) (return-from a8r-vp-place 0))
+              (t (dotimes (c 4) (setf (aref isel::*ad-outloc* (+ (* 4 o) c)) (+ (* 4 (+ v 1)) c)))
+                 (setq slots (+ slots 1))))))
+    (dotimes (k 64) (when (= (aref isel::*ad-outloc* k) isel::+ad-no-inloc+) (isel::grv-output-drop k)))
+    (isel::grv-dead)
+    (dotimes (x isel::*grv-n*)
+      (when (and (isel::grv-live-p x) (= (aref isel::*grv-kind* x) (isel::grv-kind "input")))
+        (setq mask (logior mask (ash 1 (logand (ash (isel::grv-imm-of x) -2) 15))))))
+    (dotimes (a 16)
+      (when (logbitp a mask)
+        (dotimes (c 4) (setf (aref isel::*ad-inloc* (+ (* 4 a) c)) (+ (* 4 (+ slots nin)) c)))
+        (setq nin (+ nin 1))))
+    (setf (aref *a8r-vp-inputs* i) mask (aref *a8r-vp-nin* i) nin (aref *a8r-vp-first* i) slots (aref *a8r-vp-w* i) w)
+    ;; a program that reads no input at all has no vertex to fetch
+    (if (= nin 0) 0 slots)))
+
+(defun a8r-vp-program (nvary)
+  "the draw's vertex program for its NVARY varyings, found or compiled -> its index, or #xFFFFFFFF (said why)"
+  (declare (type u32 nvary))
+  (let ((h (present-grv-vp-hash)) (sig nvary))
+    (declare (type u64 h sig))
+    (when (= h 0) (a8r-vp-why +a8r-v-graph+) (return-from a8r-vp-program #xFFFFFFFF))
+    (dotimes (v nvary) (setq sig (logxor (wrap 64 (* sig #x100000001B3)) (+ 1 (aref *a8r-vary* v)))))
+    (dotimes (i *a8r-nvp*)
+      (when (and (= (aref *a8r-vp-hash* i) h) (= (aref *a8r-vp-sig* i) sig))
+        (when (= (aref *a8r-vp-n* i) 0) (a8r-vp-why +a8r-v-compile+))
+        (return-from a8r-vp-program (if (= (aref *a8r-vp-n* i) 0) #xFFFFFFFF i))))
+    (when (and (>= *a8r-nvp* +a8r-vps+) (= (a8r-programs-forget) 0)) (return-from a8r-vp-program #xFFFFFFFF))
+    (let ((n 0) (slots 0))
+      (declare (type u32 n slots))
+      (when (= (present-grv-vp-graph) 1)
+        (setq slots (a8r-vp-place nvary))
+        (when (> slots 0) (setq n (isel::grvadreno-compile-vs slots))))
+      (dotimes (k 64) (setf (aref isel::*ad-inloc* k) k))
+      (let* ((at (a8r-program-store n)) (i *a8r-nvp*))
+        (declare (type u32 at i))
+        (when (= at 0) (return-from a8r-vp-program #xFFFFFFFF))
+        (setf (aref *a8r-vp-hash* i) h (aref *a8r-vp-sig* i) sig (aref *a8r-vp-at* i) at (aref *a8r-vp-n* i) n
+              (aref *a8r-vp-regs* i) isel::*ad-footprint* (aref *a8r-vp-stack* i) (if (= isel::*ad-stack* 0) 0 (+ isel::*ad-stack* 1))
+              (aref *a8r-vp-cbn* i) (if (= n 0) 0 isel::*ad-cb-n*))
+        (dotimes (j (aref *a8r-vp-cbn* i)) (setf (aref *a8r-vp-cb* (+ (* 1008 i) j)) (aref isel::*ad-cb-src* j)))
+        (setq *a8r-nvp* (+ i 1))
+        (when (> n 0) (setq *a8r-vp-compiled* (+ *a8r-vp-compiled* 1)) (return-from a8r-vp-program i))
+        (a8r-vp-why +a8r-v-compile+)
+        (host-write-string "present: a vertex program stays the CPU's: ")
+        (host-write-string (if (= slots 0) "its graph, its varyings or no input" "grvadreno why "))
+        (when (/= slots 0) (host-write-udec isel::*grvadreno-why*))
+        (host-newline)
+        #xFFFFFFFF))))
+
+(defun a8r-vp-assemble (top)
+  "the triangles of the draw SW-VP-PREPARE-DRAW prepared, by its vertices' places into *SW-TA*, -TB* and -TC* -> how many,
+   or #xFFFFFFFF: a topology that is none of triangles, or more than the lists hold"
+  (declare (type u8 top))
+  (when (or (= top (gfx-code topology point-list)) (= top (gfx-code topology line-list)) (= top (gfx-code topology line-strip))
+            (= top (gfx-code topology line-loop)))
+    (return-from a8r-vp-assemble #xFFFFFFFF))
+  (let* ((listed (if (= *sw-vp-nidx* 0) 0 1)) (n (floor (if (= listed 1) *sw-vp-nidx* *sw-vp-nverts*) 3)))
+    (declare (type u32 listed n))
+    (when (> n (length *sw-ta*)) (return-from a8r-vp-assemble #xFFFFFFFF))
+    (dotimes (i n n)
+      (let ((k (* 3 i)))
+        (declare (type u32 k))
+        (setf (aref *sw-ta* i) (if (= listed 1) (aref *sw-vp-idx-buf* k) k)
+              (aref *sw-tb* i) (if (= listed 1) (aref *sw-vp-idx-buf* (+ k 1)) (+ k 1))
+              (aref *sw-tc* i) (if (= listed 1) (aref *sw-vp-idx-buf* (+ k 2)) (+ k 2))
+              (aref *sw-tkind* i) 0)))))
+
+(defun a8r-vp-take-inputs (gfx vp records)
+  "the inputs program VP reads of the draw's RECORDS vertices into *A8R-VP-IN* -> 1, or 0 with no room"
+  (declare (type gfx gfx) (type u32 vp records))
+  (let ((sh (sw-shade 0)) (mask (aref *a8r-vp-inputs* vp)) (at 0)
+        (first (wrap 32 (+ (gs draw first) (gs draw vertex-offset)))))
+    (declare (type shade sh) (type u32 mask at first))
+    (when (> (* 4 records (aref *a8r-vp-nin* vp)) +a8r-vp-in-max+) (return-from a8r-vp-take-inputs 0))
+    (present-grv-vp-prepare-inputs gfx mask)
+    (dotimes (r records 1)
+      (present-grv-vp-inputs-fast gfx sh (if (= *sw-vp-indexed* 1) (aref *sw-vp-vuniq* r) (wrap 32 (+ first r))))
+      (dotimes (a 16)
+        (when (logbitp a mask)
+          (dotimes (c 4) (setf (aref *a8r-vp-in* (+ at c)) (aref (sh-in sh) (+ (* 4 a) c))))
+          (setq at (+ at 4)))))))
+
+(defun a8r-vp-vertices-at (voff)
+  "the inputs of the draw's triangles' corners into bo 2 at VOFF -> the vertices, or 0 with no room"
+  (declare (type u32 voff))
+  (let* ((m (aref (isa.adreno::kmd-map *a8r-k*) 2)) (words (* 4 (aref *a8r-vp-nin* *a8r-vp-now*))) (at voff))
+    (declare (type u32 m words at))
+    (when (> (+ voff (* 12 *sw-ntri* words)) (* (+ *a8r-ring-cur* 1) +a8r-vtx-slot-bytes+)) (return-from a8r-vp-vertices-at 0))
+    (dotimes (i *sw-ntri*)
+      (dotimes (c 3)
+        (let ((from (* words (case c (0 (aref *sw-ta* i)) (1 (aref *sw-tb* i)) (t (aref *sw-tc* i))))))
+          (declare (type u32 from))
+          (dotimes (k words) (isa.adreno::host-adreno-map-write32 m (+ at (* 4 k)) (aref *a8r-vp-in* (+ from k))))
+          (setq at (+ at (* 4 words))))))
+    (* 3 *sw-ntri*)))
+
+(defun a8r-vp-state ()
+  "the draw writer's vertex program (*ADR-VS*): the draw's own and its constants -> a word that differs where they do; 0
+   and none when the vertices are the CPU's"
+  (let ((vs isa.adreno::*adr-vs*) (h 0) (i *a8r-vp-now*))
+    (declare (type (simple-array u32 (16)) vs) (type u32 h i))
+    (dotimes (k 16) (setf (aref vs k) 0))
+    (when (= *a8r-vp* 1)
+      (let* ((n (aref *a8r-vp-cbn* i)) (cs isa.adreno::*adr-vs-consts*))
+        (declare (type u32 n) (type (simple-array u32 (1024)) cs))
+        (present-grv-vp-constants *a8r-vp-banks*)
+        (dotimes (k isel::+ad-cb-base+) (setf (aref cs k) 0))
+        (setf (aref cs 0) (present-grv-vp-param))
+        (dotimes (j n) (setf (aref cs (+ isel::+ad-cb-base+ j)) (aref *a8r-vp-banks* (logand (aref *a8r-vp-cb* (+ (* 1008 i) j)) 2047))))
+        (setf (aref vs isa.adreno::+adr-vs-on+) 1
+              (aref vs isa.adreno::+adr-vs-nin+) (aref *a8r-vp-nin* i)
+              (aref vs isa.adreno::+adr-vs-first+) (aref *a8r-vp-first* i)
+              (aref vs isa.adreno::+adr-vs-regs+) (aref *a8r-vp-regs* i)
+              (aref vs isa.adreno::+adr-vs-stack+) (aref *a8r-vp-stack* i)
+              (aref vs isa.adreno::+adr-vs-nconsts+) (+ isel::+ad-cb-base+ n)
+              (aref vs isa.adreno::+adr-vs-cull+) (logior (logand *sw-cull* 3) (if (= *sw-front-ccw* 1) 0 4))
+              (aref vs isa.adreno::+adr-vs-w+) (aref *a8r-vp-w* i))
+        (dotimes (k (+ isel::+ad-cb-base+ n)) (setq h (wrap 32 (logxor (* h 16777619) (aref cs k)))))
+        (dotimes (k 8) (setq h (wrap 32 (logxor (* h 16777619) (aref vs k)))))
+        ;; never the CPU's vertices' word
+        (setq h (logior h 1))))
+    h))
 
 ;;; ---- the draw
 
@@ -2193,7 +2391,11 @@ round, as the table may have been given back between two targets of one draw"
       (declare (type u8 any-tx) (type u32 doff))
       (when (= r #xFF)
         (a8r-targets-mapped)
-        (setq prog (a8r-program gfx))
+        (let ((epoch *a8r-prog-epoch*))
+          (declare (type u32 epoch))
+          (setq prog (a8r-program gfx))
+          ;; the store began again for the fragment program: the vertex program found before is gone
+          (when (and (= *a8r-vp* 1) (/= epoch *a8r-prog-epoch*)) (a8r-vp-why +a8r-v-room+) (setq prog #xFFFFFFFF)))
         (dotimes (u 8) (when (= (aref *sw-tx-on* u) 1) (setq any-tx 1)))
         (let ((dslot-base (* *a8r-ring-cur* +a8r-desc-slot-bytes+))
               (dslot-end (* (+ *a8r-ring-cur* 1) +a8r-desc-slot-bytes+)))
@@ -2223,7 +2425,9 @@ round, as the table may have been given back between two targets of one draw"
       (let* ((iova (isa.adreno::kmd-iova *a8r-k*))
              (scratch (+ (aref iova 0) (- +a8r-cmd-bytes+ 64)))
              (nvary (a8r-nvary))
-             (stride (* 16 (+ nvary 1)))
+             (vat (if (= *a8r-vp* 1) (aref *a8r-vp-at* *a8r-vp-now*) 0))
+             (vsn (if (= *a8r-vp* 1) (+ (aref *a8r-vp-n* *a8r-vp-now*) 64) *a8r-vs-n*))
+             (stride (* 16 (if (= *a8r-vp* 1) (aref *a8r-vp-nin* *a8r-vp-now*) (+ nvary 1))))
              (vpp (cond ((= pkind 1) 2) ((= pkind 2) 1) (t 3)))
              (vbytes (logand (+ (* vpp *sw-ntri* stride) 63) (lognot 63)))
              (st *a8r-st*) (blend (a8r-blend))
@@ -2234,7 +2438,7 @@ round, as the table may have been given back between two targets of one draw"
              (slot-vtx-base (* *a8r-ring-cur* +a8r-vtx-slot-bytes+))
              (slot-vtx-end (* (+ *a8r-ring-cur* 1) +a8r-vtx-slot-bytes+))
              (at 0) (voff 0) (count 0) (desc-iova (+ (aref iova 3) doff)))
-        (declare (type u32 nvary stride vpp vbytes blend zon need-clear need-upload
+        (declare (type u32 nvary vat vsn stride vpp vbytes blend zon need-clear need-upload
                        slot-cmd-end slot-vtx-base slot-vtx-end at voff count)
                  (type (unsigned-byte 64) scratch desc-iova))
         ;; Flush open KGSL ring slot if upload/clear-quad/cmd/vtx/batch-limit requires a fresh slot
@@ -2258,7 +2462,7 @@ round, as the table may have been given back between two targets of one draw"
             (setq doff *a8r-cur-doff*
                   desc-iova (+ (aref iova 3) doff))))
       (setq voff (if (= *a8r-pending* 0) slot-vtx-base *a8r-vtx-pos*)
-            count (a8r-vertices-at nvary voff pkind))
+            count (if (= *a8r-vp* 1) (a8r-vp-vertices-at voff) (a8r-vertices-at nvary voff pkind)))
       (when (= count 0) (a8r-why +a8r-r-room+) (present-sw-gpu-sync) (return-from present-sw-gpu-draw 0))
       (if (= *a8r-pending* 0)
           (let ((cbase (* *a8r-ring-cur* +a8r-cmd-slot-dw+)))
@@ -2340,8 +2544,8 @@ round, as the table may have been given back between two targets of one draw"
              (rt-kind (if (= (aref *a8r-sf-inplace* slot) 1) 2 0))
              (ext-fp (a8r-fill-ext pkind zslot iova))
              (cbn (aref *a8r-p-cbn* p))
-             (cb-hash 0))
-        (declare (type u32 p rt-pitch rt-kind ext-fp cbn cb-hash) (type (unsigned-byte 64) rt-iova))
+             (cb-hash 0) (vs-word (a8r-vp-state)))
+        (declare (type u32 p rt-pitch rt-kind ext-fp cbn cb-hash vs-word) (type (unsigned-byte 64) rt-iova))
         (a8r-constant #xFFFFFFFF)
         (dotimes (j cbn)
           (let ((cw (a8r-constant (aref *a8r-p-cb* (+ (* 1008 p) j)))))
@@ -2360,7 +2564,9 @@ round, as the table may have been given back between two targets of one draw"
                            (logxor (aref st isa.adreno::+adr-st-rows+)
                                    (if (= *sw-stencil-test* 1) ext-fp 0)))
         (gpustate-set-group1 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-blend+ (logxor blend ext-fp))
-        (gpustate-set-group1 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-raster+ (logior nvary (ash pkind 8)))
+        (gpustate-set-group1 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-raster+
+                             (logior nvary (ash pkind 8) (ash (aref isa.adreno::*adr-vs* isa.adreno::+adr-vs-nin+) 16)
+                                     (ash (aref isa.adreno::*adr-vs* isa.adreno::+adr-vs-first+) 24)))
         (gpustate-set-group4 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-viewport+
                              (aref st isa.adreno::+adr-st-xoff+) (aref st isa.adreno::+adr-st-xscale+)
                              (aref st isa.adreno::+adr-st-yoff+) (aref st isa.adreno::+adr-st-yscale+))
@@ -2369,7 +2575,7 @@ round, as the table may have been given back between two targets of one draw"
                            (logxor (aref st isa.adreno::+adr-st-zscale+) (- (aref st isa.adreno::+adr-st-view+) 1)))
         (gpustate-set-group2 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-scissor+
                              (aref st isa.adreno::+adr-st-sc-tl+) (aref st isa.adreno::+adr-st-sc-br+))
-        (gpustate-set-group2 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-vs+ *a8r-vs-n* nvary)
+        (gpustate-set-group2 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-vs+ (logxor vsn (wrap 32 (ash vat 8))) (logxor nvary vs-word))
         (gpustate-set-group4 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-ps+
                              (aref *a8r-p-at* p) (aref *a8r-p-n* p) (aref *a8r-p-regs* p) (aref *a8r-p-quad* p))
         (gpustate-set-group2 *a8r-gs-sh* *a8r-gs-prof* +a8r-gs-consts+ cbn cb-hash)
@@ -2402,7 +2608,7 @@ round, as the table may have been given back between two targets of one draw"
                                                             rt-iova rt-pitch
                                                             (aref *sw-sf-width* slot) (aref *sw-sf-height* slot)
                                                             (+ (aref iova 2) voff) count nvary
-                                                            (aref iova 1) *a8r-vs-n* (+ (aref iova 1) (aref *a8r-p-at* p))
+                                                            (+ (aref iova 1) vat) vsn (+ (aref iova 1) (aref *a8r-p-at* p))
                                                             (+ (aref *a8r-p-n* p) 64) (aref *a8r-p-regs* p) (aref *a8r-p-stack* p)
                                                             (aref *a8r-p-quad* p) isel::+ad-fs-out+ *a8r-consts*
                                                             (if (= cbn 0) 0 (+ isel::+ad-cb-base+ cbn))
@@ -2431,7 +2637,7 @@ round, as the table may have been given back between two targets of one draw"
                                                      rt-iova rt-pitch
                                                      (aref *sw-sf-width* slot) (aref *sw-sf-height* slot)
                                                      (+ (aref iova 2) voff) count nvary
-                                                     (aref iova 1) *a8r-vs-n* (+ (aref iova 1) (aref *a8r-p-at* p))
+                                                     (+ (aref iova 1) vat) vsn (+ (aref iova 1) (aref *a8r-p-at* p))
                                                      (+ (aref *a8r-p-n* p) 64) (aref *a8r-p-regs* p) (aref *a8r-p-stack* p)
                                                      (aref *a8r-p-quad* p) isel::+ad-fs-out+ *a8r-consts*
                                                      (if (= cbn 0) 0 (+ isel::+ad-cb-base+ cbn))
@@ -2442,6 +2648,7 @@ round, as the table may have been given back between two targets of one draw"
                      *a8r-ib-inited* 1)
                (when (> at before-at)
                  (setq *a8r-last-full-dw* (- at before-at))))))))
+      (setf (aref isa.adreno::*adr-vs* isa.adreno::+adr-vs-on+) 0)
       (when (= at 0)
         (setq *a8r-cmd-at* 0 *a8r-cmd-base* 0 *a8r-vtx-pos* 0 *a8r-desc-pos* 0 *a8r-pending* 0 *a8r-clear-used* 0
               *a8r-need-cache-flush* 0 *a8r-ib-inited* 0)
@@ -2457,6 +2664,33 @@ round, as the table may have been given back between two targets of one draw"
       (when (and (= zon 1) (= *sw-depth-write* 1)) (setf (aref *a8r-sf-zgpu* zslot) 1))
       (setq *a8r-draws* (+ *a8r-draws* 1))
       1))))
+
+(defun present-sw-gpu-draw-vp (gfx count)
+  "the draw's COUNT positions through its vertex program on the Adreno, its triangles culled, clipped and drawn there
+   -> 1, or 0: the CPU runs the program (said why in the summary)"
+  (declare (type gfx gfx) (type u32 count))
+  (when (= *a8r-dispatch-mode* 0) (return-from present-sw-gpu-draw-vp 0))
+  (when (= *a8r-state* 0) (a8r-open))
+  (when (/= *a8r-state* 1) (return-from present-sw-gpu-draw-vp 0))
+  (when (or (/= *sw-mode-front* (gfx-code polygon-mode fill)) (/= *sw-mode-back* (gfx-code polygon-mode fill)))
+    (return-from present-sw-gpu-draw-vp (a8r-vp-why +a8r-v-mode+)))
+  ;; the fragment program first: the varyings are those it reads
+  (when (= (a8r-program gfx) #xFFFFFFFF) (return-from present-sw-gpu-draw-vp 0))
+  (let ((vp (a8r-vp-program (a8r-nvary))) (records 0) (n 0) (r 0))
+    (declare (type u32 vp records n r))
+    (when (= vp #xFFFFFFFF) (return-from present-sw-gpu-draw-vp 0))
+    (when (= (sw-vp-prepare-draw gfx (gs primitive topology) count) 0)
+      (return-from present-sw-gpu-draw-vp (a8r-vp-why +a8r-v-room+)))
+    (setq records *sw-vp-nverts* n (a8r-vp-assemble (gs primitive topology)))
+    (when (= n #xFFFFFFFF) (return-from present-sw-gpu-draw-vp (a8r-vp-why +a8r-v-topology+)))
+    (when (= n 0) (return-from present-sw-gpu-draw-vp 1))
+    (when (= (a8r-vp-take-inputs gfx vp records) 0) (return-from present-sw-gpu-draw-vp (a8r-vp-why +a8r-v-room+)))
+    (setq *sw-ntri* n *a8r-vp* 1 *a8r-vp-now* vp
+          r (present-sw-gpu-draw gfx)
+          *a8r-vp* 0)
+    (when (= r 1)
+      (setq *a8r-vp-draws* (+ *a8r-vp-draws* 1) *a8r-vp-vertices* (wrap 32 (+ *a8r-vp-vertices* records))))
+    r))
 
 (defun present-a8-summary ()
   "the GPU path's draws and the reasons the CPU drew the rest, one line"
@@ -2478,6 +2712,15 @@ round, as the table may have been given back between two targets of one draw"
   (host-write-string (if (= *a8r-inplace* 1) "; in place, " "; into copies, "))
   (host-write-udec *a8r-wins-made*) (host-write-string " windows of guest memory mapped, ")
   (host-write-udec *a8r-readbacks*) (host-write-string " targets read back")
+  (host-newline)
+  (host-write-string "present: vertex programs on the Adreno: ") (host-write-udec *a8r-vp-draws*)
+  (host-write-string " draws, ") (host-write-udec *a8r-vp-vertices*) (host-write-string " vertices, ")
+  (host-write-udec *a8r-vp-compiled*) (host-write-string " programs; the CPU's:")
+  (dotimes (r 6)
+    (unless (= (aref *a8r-vp-why* r) 0)
+      (host-write-string " ")
+      (host-write-string (case r (0 "no triangles") (1 "polygon mode") (2 "no graph") (3 "not compiled") (4 "varyings") (t "room")))
+      (host-write-string " ") (host-write-udec (aref *a8r-vp-why* r))))
   (host-newline)
   nil)
 
