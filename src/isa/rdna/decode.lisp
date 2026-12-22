@@ -188,3 +188,43 @@
         ((and (/= f (rdna-gfmt vop1)) (or (/= (ldb (byte 3 24) sd) 6) (logbitp 27 sd))) 0)
         ((and (/= f (rdna-gfmt vopc)) (or (/= (ldb (byte 3 8) sd) 6) (/= (ldb (byte 3 13) sd) 0))) 0)
         (t 1)))
+
+;;; ---- the fields it reads of the other families and of a descriptor -----------------------------------
+
+;; SMEM [RDNA1ISA] 13.2.1
+(defmacro rdna-smem-op (lo) `(ldb (byte 8 18) ,lo))
+(defmacro rdna-smem-base (lo) `(* 2 (ldb (byte 6 0) ,lo)))
+(defmacro rdna-smem-dst (lo) `(ldb (byte 7 6) ,lo))
+(defun rdna-smem-offset (hi sgpr)
+  "the byte offset of the SMEM whose second dword is HI: OFFSET plus the SGPR SOFFSET (SGPR_NULL none)"
+  (declare (type u32 hi) (type (simple-array (unsigned-byte 32) (128)) sgpr))
+  (let ((so (ldb (byte 7 25) hi)))
+    (wrap 32 (+ (sext 21 (ldb (byte 21 0) hi)) (if (= so 125) 0 (aref sgpr so))))))
+
+;; VOP3 [RDNA1ISA] 13.3.4
+(defmacro rdna-vop3-op (lo) `(ldb (byte 10 16) ,lo))
+(defmacro rdna-vop3-clamp (lo) `(ldb (byte 1 15) ,lo))
+
+;; MTBUF [RDNA1ISA] 13.6.1: OP [18:16] and HI OP_HI [21], FORMAT [25:19]
+(defmacro rdna-mtbuf-op (lo hi) `(logior (ldb (byte 3 16) ,lo) (ash (ldb (byte 1 21) ,hi) 3)))
+(defmacro rdna-mtbuf-fmt (lo) `(rdna-buf-fmt (ldb (byte 7 19) ,lo)))
+(defmacro rdna-vsharp-fmt (v3) `(rdna-buf-fmt (ldb (byte 7 12) ,v3)))
+
+;; GCN's buffer pair (DATA_FORMAT [3:0], NUM_FORMAT [6:4]) of a FORMAT (src/isa/rdna/desc.lisp)
+(defmacro rdna-buf-fmt (f)
+  `(let ((d (rdna-desc-format ,f)))
+     (logior (ldb (byte 4 0) d) (ash (ldb (byte 3 8) d) 4))))
+
+(defun rdna-tsharp-size (sgpr r i)
+  "the T# in SGPRs R..R+7's level 0 size I (0 width, 1 height, 2 depth or slices, 3 levels)"
+  (declare (type (simple-array (unsigned-byte 32) (128)) sgpr) (type u32 r i))
+  (let ((t1 (aref sgpr (+ r 1))) (t2 (aref sgpr (+ r 2))) (t3 (aref sgpr (+ r 3))) (t4 (aref sgpr (+ r 4))))
+    (declare (type u32 t1 t2 t3 t4))
+    (let ((ty (ldb (byte 4 28) t3)))
+      (case i
+        (0 (+ 1 (logior (ldb (byte 2 30) t1) (ash (ldb (byte 12 0) t2) 2))))
+        (1 (if (or (= ty 8) (= ty 12)) 1 (+ 1 (ldb (byte 14 14) t2))))
+        (2 (if (or (= ty 10) (= ty 12) (= ty 13))
+               (+ 1 (- (ldb (byte 13 0) t4) (if (= ty 10) 0 (min (ldb (byte 13 0) t4) (ldb (byte 13 16) t4)))))
+               1))
+        (otherwise (+ 1 (- (ldb (byte 4 16) t3) (min (ldb (byte 4 16) t3) (ldb (byte 4 12) t3)))))))))
