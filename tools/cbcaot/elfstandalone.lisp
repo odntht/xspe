@@ -681,6 +681,10 @@
         (sa-put-u32 p (logior (logand w #xFF00001F) (ash (ldb (byte 19 2) d) 5))))))
 (defun a-patch (p) (declare (type u32 p)) (a-patch-to p *sa-pos*))
 (defun a-svc () (a-w #xD4000001))
+(defun a-by-reg (word rd rn rm)
+  "WORD, an instruction of three registers, of RD, RN and RM"
+  (declare (type u32 word) (type u8 rd rn rm))
+  (a-w (logior word (ash rm 16) (ash rn 5) rd)))
 (defun a-ret () (a-w #xD65F03C0))
 
 (defun sa-emit-a64-stubs (entry tls-init tls-init-size)
@@ -961,32 +965,32 @@
     (setq lill1 (a-bcond 3))                           ; b.lo
     (a-cmp-imm 2 7)
     (setq lill2 (a-bcond 8))                           ; b.hi
-    (a-w (logior #xD374DC00 (ash 1 5) 3))              ; ubfx x3, x1, #52, #4
-    (a-w (logior #x92400400 (ash 3 5) 3))              ; and x3, x3, #3 (w)
+    ;; a division: here a block has no native one, so its step divides; x86-64's comes only where its own would trap
+    (a-w (logior #xD374D400 (ash 1 5) 3))              ; ubfx x3, x1, #52, #2 (w)
+    (a-movz 7 8 0) (a-by-reg #x9AC02000 7 7 3)         ; x7 = 8 << w, lsl
+    (a-movz 9 64 0) (a-sub-reg 7 9 7)                  ; x7 = 64 less the width
     (a-w (logior #x92401C00 (ash 1 5) 4))              ; and x4, x1, #0xFF (rb)
-    (a-ldr64-lsl3 5 0 4)                               ; x5 = cpu->r[rb]
-    (a-cmp-imm 3 0)
-    (let ((m0 (a-bcond 1))) (declare (type u32 m0)) (a-w (logior #x92401C00 (ash 5 5) 5)) (a-patch m0))
-    (a-cmp-imm 3 1)
-    (let ((m1 (a-bcond 1))) (declare (type u32 m1)) (a-w (logior #x92403C00 (ash 5 5) 5)) (a-patch m1))
-    (a-cmp-imm 3 2)
-    (let ((m2 (a-bcond 1))) (declare (type u32 m2)) (a-w (logior #x2A0003E0 (ash 5 16) 5)) (a-patch m2))
+    (a-w (logior #xD3505C00 (ash 1 5) 6))              ; ubfx x6, x1, #16, #8 (ra)
+    (a-ldr64-lsl3 5 0 4) (a-ldr64-lsl3 6 0 6)          ; x5 = the divisor, x6 = the dividend
+    (a-by-reg #x9AC02000 5 5 7) (a-by-reg #x9AC02000 6 6 7)       ; their low bits at the top
     (setq ldiv0 (a-cbz 5))
-    ;; INT_MIN / -1 wrap
+    (a-w (logior #x92400000 (ash 2 5) 8))              ; and x8, x2, #1: divs, rems
+    (let ((unsigned (a-cbz 8)) (divided 0))
+      (declare (type u32 unsigned divided))
+      (a-by-reg #x9AC02800 5 5 7) (a-by-reg #x9AC02800 6 6 7)     ; asr, and the smallest by -1 is itself
+      (a-by-reg #x9AC00C00 9 6 5)                      ; sdiv x9, x6, x5
+      (setq divided (a-b))
+      (a-patch unsigned)
+      (a-by-reg #x9AC02400 5 5 7) (a-by-reg #x9AC02400 6 6 7)     ; lsr
+      (a-by-reg #x9AC00800 9 6 5)                      ; udiv x9, x6, x5
+      (a-patch divided))
+    (a-cmp-imm 2 6)
+    (let ((quotient (a-bcond 3)))                      ; b.lo
+      (declare (type u32 quotient))
+      (a-w (logior #x9B008000 (ash 5 16) (ash 6 10) (ash 9 5) 9)) ; msub x9, x9, x5, x6: the dividend less it
+      (a-patch quotient))
+    (a-by-reg #x9AC02000 9 9 7) (a-by-reg #x9AC02400 5 9 7)       ; x5 = its low bits, zeros above
     (a-w (logior #xD3609C00 (ash 1 5) 4))              ; ubfx x4, x1, #32, #8 (rd)
-    (a-movz 5 0 0)
-    (a-cmp-imm 2 5)
-    (let ((notdiv (a-bcond 1)))
-      (declare (type u32 notdiv))
-      (a-w (logior #xD3505C00 (ash 1 5) 6))            ; ubfx x6, x1, #16, #8 (ra)
-      (a-ldr64-lsl3 5 0 6)
-      (a-cmp-imm 3 0)
-      (let ((k0 (a-bcond 1))) (declare (type u32 k0)) (a-w (logior #x92401C00 (ash 5 5) 5)) (a-patch k0))
-      (a-cmp-imm 3 1)
-      (let ((k1 (a-bcond 1))) (declare (type u32 k1)) (a-w (logior #x92403C00 (ash 5 5) 5)) (a-patch k1))
-      (a-cmp-imm 3 2)
-      (let ((k2 (a-bcond 1))) (declare (type u32 k2)) (a-w (logior #x2A0003E0 (ash 5 16) 5)) (a-patch k2))
-      (a-patch notdiv))
     (a-str64-lsl3 5 0 4)                               ; cpu->r[rd] = x5
     (a-ldr64 5 0 #x800)
     (a-add-imm 5 5 8)

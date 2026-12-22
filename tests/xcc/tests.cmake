@@ -552,6 +552,14 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                         -DSRC=${cc_t}/p1_r3_standalone.c -DPYTHON=${Python3_EXECUTABLE}
                         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_p1_r3_standalone -P ${cc_t}/p1_r3_standalone.cmake)
             endif()
+            set(cc_divwidths_a64)
+            if(TARGET cbcaot_a64 AND XSPE_XCC_A64_RUN)
+                list(APPEND cc_divwidths_a64 "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>" "-DRUN=${XSPE_XCC_A64_RUN}"
+                    -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc)
+            endif()
+            add_test(NAME xcc_divwidths
+                COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/divwidths.c
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_divwidths ${cc_divwidths_a64} -P ${cc_t}/divwidths.cmake)
             add_test(NAME xcc_qsort_malloc
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/qsort_malloc.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_qsort_malloc -P ${cc_t}/qsort_malloc.cmake)
