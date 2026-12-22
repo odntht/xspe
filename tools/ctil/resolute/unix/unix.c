@@ -3003,7 +3003,11 @@ uint64_t CTIL_N(hid_clock_ns)(void)
    -> 0 quit (or the end of input), 1 run ARG frames, 2 a pad command done,
    3 shot, 4 status, 5 not a command, 6 save, 7 load (a state: the file in
    control_path), 8 trace ARG frames' draws */
+#ifdef CTIL_HAVE_HOST_VAR_CONTROL_ARG
+#define control_arg CTIL_N(control_arg)
+#else
 static uint64_t control_arg;
+#endif
 static char control_path[4096]; /* the last save or load command's file */
 
 /* 1 once the next command can be read without waiting (a line, or the input's end or an error, which the read
@@ -3067,10 +3071,12 @@ uint32_t CTIL_N(host_control_read)(uint64_t frame)
 	return 5;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_CONTROL_ARG
 uint64_t CTIL_N(host_control_arg)(void)
 {
 	return control_arg;
 }
+#endif
 
 /* -- the guest file system -- */
 
@@ -4716,9 +4722,15 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 }
 
 /* a real FM chip (src/lib/audout.lisp host-synth-*): none here, the OPL is the reference's */
+#ifndef CTIL_HOST_BODY_HOST_SYNTH_OPEN
 uint32_t CTIL_N(host_synth_open)(uint32_t model) { (void)model; return 0; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_SYNTH_WRITE
 void CTIL_N(host_synth_write)(uint32_t reg, uint32_t val, uint64_t frame) { (void)reg, (void)val, (void)frame; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_SYNTH_PENDING
 uint32_t CTIL_N(host_synth_pending)(void) { return 0; }
+#endif
 
 /* ---- save states (src/run/hosts.lisp; docs/run.md, "Save states") ----
  *
@@ -5674,6 +5686,20 @@ static pthread_mutex_t code_link_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t code_runners;
 static __thread int code_runner;
 /* each host thread's: its blocks get its address as their third argument */
+#ifdef CTIL_HAVE_HOST_VAR_CODE_CHAIN
+#define code_chain CTIL_N(code_chain)
+_Static_assert(offsetof(struct CTIL_N(code_chain_s), total) == 0 &&
+	       offsetof(struct CTIL_N(code_chain_s), left) == 4 &&
+	       offsetof(struct CTIL_N(code_chain_s), last) == 8 &&
+	       offsetof(struct CTIL_N(code_chain_s), native) == 16 &&
+	       offsetof(struct CTIL_N(code_chain_s), pending_cell) == 20 &&
+	       offsetof(struct CTIL_N(code_chain_s), pending_pc) == 24 &&
+	       offsetof(struct CTIL_N(code_chain_s), pending_gen) == 32 &&
+	       offsetof(struct CTIL_N(code_chain_s), probed) == 36 &&
+	       offsetof(struct CTIL_N(code_chain_s), inst) == 40 &&
+	       offsetof(struct CTIL_N(code_chain_s), stamps) == 48,
+	       "host-code-chain Lisp struct layout must match recompiler ABI offsets");
+#else
 static __thread struct {
 	uint32_t total, left;
 	uint64_t last;   /* the address of the cell the run returned from, 0 for an early exit */
@@ -5686,6 +5712,7 @@ static __thread struct {
 	uint32_t unused2;
 	uint64_t stamps; /* &stamps[inst * 64]: this instance's 64 page-write epochs (at 48) */
 } code_chain = {0, 0, 0, 0, CODE_FULL, 0, 0, 0, 0, 0, 0};
+#endif
 
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
 {
@@ -5766,15 +5793,23 @@ uint32_t CTIL_N(host_code_unlink)(uint64_t lo, uint64_t hi, uint32_t n)
 	return k;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_SET
 void CTIL_N(host_rec_pending_set)(uint32_t cell, uint64_t pc, uint32_t gen)
 {
 	code_chain.pending_cell = cell;
 	code_chain.pending_pc = pc;
 	code_chain.pending_gen = gen;
 }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_CELL
 uint32_t CTIL_N(host_rec_pending_cell)(void) { return code_chain.pending_cell; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_PC
 uint64_t CTIL_N(host_rec_pending_pc)(void) { return code_chain.pending_pc; }
+#endif
+#ifndef CTIL_HOST_BODY_HOST_REC_PENDING_GEN
 uint32_t CTIL_N(host_rec_pending_gen)(void) { return code_chain.pending_gen; }
+#endif
 
 /* the block at ENTRY and the blocks its exits link to, within LEFT instructions, MEM their membase -> those run */
 static uint32_t code_run_chain(uint32_t entry, void *cpu, uint32_t left, uint8_t *mem)
@@ -5838,15 +5873,21 @@ uint32_t CTIL_N(host_code_run_chain_spu)(uint32_t entry, void *cpu, uint32_t lef
 
 /* of the instructions the last run ran, those its blocks ran natively */
 /* of the exits the last run went through, those the table probe took (src/rec/hosts.lisp) */
+#ifndef CTIL_HOST_BODY_HOST_CODE_CHAIN_PROBED
 uint32_t CTIL_N(host_code_chain_probed)(void) { return code_chain.probed; }
+#endif
 /* the reference's mark of a cell whose exit probes: nothing to keep here */
+#ifndef CTIL_HOST_BODY_HOST_CODE_LINK_PROBE_SET
 void CTIL_N(host_code_link_probe_set)(uint32_t cell, uint8_t v)
 {
 	(void)cell;
 	(void)v;
 }
+#endif
 
+#ifndef CTIL_HOST_BODY_HOST_CODE_CHAIN_NATIVE
 uint32_t CTIL_N(host_code_chain_native)(void) { return code_chain.native; }
+#endif
 
 /* the cell of the exit the last run returned from, or CODE_FULL when it left early */
 uint32_t CTIL_N(host_code_last_cell)(void)
@@ -6112,7 +6153,11 @@ void CTIL_N(host_mem_alias)(uint64_t ea)
 #define STOP_SAME_MS 200
 #define STOP_STR(x) #x
 #define STOP_XSTR(x) STOP_STR(x)
+#ifdef CTIL_HAVE_HOST_VAR_STOP_SIGNAL
+#define stop_signal CTIL_N(stop_signal)
+#else
 static volatile sig_atomic_t stop_signal;
+#endif
 
 /* CTIL_NO_MAIN: a resolute linked into a program that has its own main (the ahead-of-time runtime's library,
  * tools/cbcaot) leaves out main and the stop signals' handlers it sets. CTIL_NO_STOP_GRACE: a main whose entry
@@ -6183,7 +6228,9 @@ static void stop_handlers(void)
 }
 #endif
 
+#ifndef CTIL_HOST_BODY_HOST_STOP_REQUESTED
 int32_t CTIL_N(host_stop_requested)(void) { return stop_signal; }
+#endif
 
 /* the entry the description defines with (define-entry ... "main" ...) */
 void CTIL_N(main)(void);
@@ -7498,7 +7545,11 @@ int32_t CTIL_N(host_sched_affinity)(uint64_t lo, uint64_t hi)
 
 /* 1 while this host thread holds the machine lock; a wait gives the lock up and
    has it again when it returns, so it leaves this alone */
+#ifdef CTIL_HAVE_HOST_VAR_SCHED_HELD
+#define sched_held CTIL_N(sched_held)
+#else
 static __thread uint8_t sched_held;
+#endif
 
 void CTIL_N(host_sched_lock)(void)
 {
@@ -7513,7 +7564,9 @@ void CTIL_N(host_sched_unlock)(void)
 	pthread_mutex_unlock(&sched_lock);
 }
 
+#ifndef CTIL_HOST_BODY_HOST_SCHED_HELD
 uint8_t CTIL_N(host_sched_held)(void) { return sched_held; }
+#endif
 
 void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 {
@@ -7944,7 +7997,11 @@ static union {
     unsigned char b[DEV_ARG_BYTES];
     uint64_t align;
 } dev_block;
+#ifdef CTIL_HAVE_HOST_VAR_DEV_LAST_ERRNO
+#define dev_last_errno CTIL_N(dev_last_errno)
+#else
 static int dev_last_errno;
+#endif
 static struct {
     void *p;
     uint64_t size;
@@ -7986,7 +8043,9 @@ uint32_t CTIL_N(host_dev_arg_is)(uint32_t off, const char *text)
     return memcmp(p, text, n) == 0 && p[n] == 0;
 }
 
+#ifndef CTIL_HOST_BODY_HOST_DEV_ERRNO
 int32_t CTIL_N(host_dev_errno)(void) { return dev_last_errno; }
+#endif
 
 uint64_t CTIL_N(host_dev_now_ns)(void)
 {
