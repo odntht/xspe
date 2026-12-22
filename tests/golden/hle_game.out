@@ -49,6 +49,10 @@ ok getdirents entries
 ok game is a directory
 ok opendir on a file
 ok rename
+ok rename onto a file
+ok rename a file onto a directory
+ok rename a directory onto a file
+ok rename nothing
 ok rmdir: not empty
 ok rename a directory
 ok truncate longer

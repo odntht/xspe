@@ -37,6 +37,13 @@ sub
 closedir 00000000
 rename 00000000
 stat old 80010006
+rename nothing 80010006
+rename onto a file 80010014
+stat it 00000000
+its size 00000005
+rename onto a folder 80010014
+rename a folder onto a file 80010014
+unlink the other 00000000
 rmdir full 80010036
 unlink 00000000
 unlink dir 80010012

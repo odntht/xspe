@@ -166,6 +166,13 @@
             ((< r 0) (fs-host-error r))
             (t cell_ok)))))
 
+(defun fs-there-p (st)
+  "whether ST, HOST-FS-STAT's answer for a path, says that something is there"
+  (declare (type s64 st))
+  (or (>= st 0) (= st host-fs-eisdir)))
+
+;; a name that is taken is refused: a PS3 of 4.92 answers EEXIST for a file onto a file (tests/lv2/probe.c, 2026-12-22),
+;; and [RPCS3] for whatever is there (sys_fs.cpp, facts only)
 (deflv2 812 "sys_fs_rename" ((from u32) (to u32))
   (when (or (= from 0) (= to 0)) (return-from hle cell_efault))
   (fs-with-path (from flen e1) from 0
@@ -173,6 +180,7 @@
       (cond ((/= e1 cell_ok) (fs-refusal e1 from flen))
             ((/= e2 cell_ok) (fs-refusal e2 to tlen))
             ((or (fs-on-flash from flen) (fs-on-flash to tlen)) cell_erofs)
+            ((and (fs-there-p (host-fs-stat from flen)) (fs-there-p (host-fs-stat to tlen))) cell_eexist)
             (t (let ((r (host-fs-rename from flen to tlen)))
                  (cond ((= r host-fs-enotempty) cell_enotempty)
                        ((< r 0) (fs-host-error r))
@@ -205,7 +213,7 @@
     (when (/= err cell_ok) (return-from hle (fs-refusal err path len)))
     (when (fs-on-flash path len) (return-from hle cell_erofs))
     (let ((st (host-fs-stat path len)))
-      (if (and (< st 0) (/= st host-fs-eisdir)) (fs-host-error st) cell_ok))))
+      (if (fs-there-p st) cell_ok (fs-host-error st)))))
 
 ;;; ---- directories ------------------------------------------------------------------
 ;;;; A directory descriptor (fs-dir-base + slot) keeps its path in the

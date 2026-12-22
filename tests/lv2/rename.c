@@ -1,6 +1,6 @@
 /* rename.c - a file that takes another's name on LV2 (host_fs_rename): moved, onto a file that is there, from every name a
- * save can be written under, and what is refused. Built twice: on LV2 as this kernel answers, which replaces a file, and
- * on one that refuses to (refuse.h), where the power also goes after each step: the old file or the new one is there, whole.
+ * save can be written under, and what is refused. LV2 renames onto no file, a console's and this kernel's. Built twice: the
+ * second time the changes to the disk stop after each step (cut.h), and the old file or the new one is there, whole.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "check.h"
 
@@ -8,9 +8,8 @@
 #define NAME2 0x02001000u
 #define BUF 0x02010000u
 
-#ifdef LV2_RENAME_REFUSED
+#ifdef LV2_CUT
 int32_t cut_after = -1;
-uint32_t refused;
 #endif
 
 static int32_t open_(const char *path, uint32_t flags) { return CTIL_N(host_fs_open)(NAME, guest_put(NAME, path), flags); }
@@ -60,7 +59,7 @@ static int holds(const char *path, const char *text)
 		CHECK(got_ == (want), got_);                                                                           \
 	} while (0)
 
-#ifdef LV2_RENAME_REFUSED
+#ifdef LV2_CUT
 /* a save written as FROM and renamed SAVE, the changes to the disk refused after 0, 1, 2... of them until all are made.
  * REMOVES: the program goes on, and does what a save's writer does after an error: it removes the file that it wrote */
 static void cuts(const char *from, int removes)
@@ -107,8 +106,9 @@ void CTIL_N(main)(void)
 	IS(rename_("/s/none", "/s/b"), -1);
 	IS(rename_("/s/none", "/s/none2"), -1);
 	CHECK(holds("/s/b", "one"), 0);
-	/* in the place of a file that is there, by any name of the new one */
+	/* in the place of a file that is there, by any name of the new one. LV2 itself refuses that */
 	write_("/s/tmp", "the second");
+	IS((uint32_t)LV2_SC(sys_fs_rename, lv2_ptr("/app_home/fs/s/tmp"), lv2_ptr("/app_home/fs/s/b")), 0x80010014u); /* EEXIST */
 	IS(rename_("/s/tmp", "/s/b"), 0);
 	CHECK(holds("/s/b", "the second"), 0);
 	IS(stat_("/s/tmp"), -1);
@@ -161,13 +161,12 @@ void CTIL_N(main)(void)
 	IS(rename_("/s/f", "/s/e"), -9);
 	CHECK(holds("/s/c", "4") && holds("/s/e/in", "inside"), 0);
 	IS(rename_("/s/c", "/../out"), -7); /* a path that climbs out of the root */
-#ifdef LV2_RENAME_REFUSED
-	CHECK(refused > 0, refused);
+#ifdef LV2_CUT
 	cuts("/s/save.tmp", 0);
 	cuts("/s/save.new", 0);
 	cuts("/s/save.tmp", 1);
 	cuts("/s/save.new", 1);
-	check_end("rename, refused");
+	check_end("rename, cut");
 #else
 	check_end("rename");
 #endif
