@@ -20,17 +20,6 @@
     (declare (type u8 r4 g4 b4 r g b))
     (logior (ash r 16) (ash g 8) b)))
 
-(defun rgb565-to-rgb888 (c)
-  (declare (type u16 c))
-  (let* ((r5 (ldb (byte 5 11) c))
-         (g6 (ldb (byte 6 5) c))
-         (b5 (ldb (byte 5 0) c))
-         (r (logior (ash r5 3) (ash r5 -2)))
-         (g (logior (ash g6 2) (ash g6 -4)))
-         (b (logior (ash b5 3) (ash b5 -2))))
-    (declare (type u8 r5 g6 b5 r g b))
-    (logior (ash r 16) (ash g 8) b)))
-
 (defun screen-pixel (x y)
   "Active 176x208 LCD pixel at (X, Y) as #x00RRGGBB."
   (declare (type u32 x y))

@@ -9,17 +9,6 @@
 (defun wiiu-size ()
   (+ *tv-fb-w* (ash *tv-fb-h* 16)))
 
-(defun rgb565-to-rgb888 (p)
-  (declare (type u16 p))
-  (let* ((r5 (ldb (byte 5 11) p))
-         (g6 (ldb (byte 6 5) p))
-         (b5 (ldb (byte 5 0) p))
-         (r (logior (ash r5 3) (ash r5 -2)))
-         (g (logior (ash g6 2) (ash g6 -4)))
-         (b (logior (ash b5 3) (ash b5 -2))))
-    (declare (type u8 r5 g6 b5 r g b))
-    (logior (ash r 16) (ash g 8) b)))
-
 (defun tv-pixel (x y)
   "Active TV framebuffer pixel at (X, Y) as #x00RRGGBB."
   (declare (type u32 x y))

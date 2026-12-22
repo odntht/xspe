@@ -113,6 +113,16 @@
         (loop while (>= (host-arg-byte i n) 0) do (setq n (+ n 1)))
         n)))
 
+(declaim (type u32 *path-arg-len*))
+(defparameter *path-arg-len* 0)
+
+(defun stage-path-arg (i)
+  "command-line argument I staged, a path -> its address, its length in *PATH-ARG-LEN* (0 when I is ARG-NONE)"
+  (declare (type u32 i))
+  (let ((p (stage-alloc 4096)))
+    (setq *path-arg-len* (if (= i arg-none) 0 (wrap 32 (max 0 (host-arg i p 4096)))))
+    p))
+
 (defun digit-value (c base)
   "the value of character code C as a digit of BASE, or 255"
   (declare (type s32 c) (type u8 base))
