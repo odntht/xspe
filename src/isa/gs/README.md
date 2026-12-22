@@ -15,6 +15,7 @@ instructions are those register writes, as the RSX's are method writes
 | `xfer.lisp` | transfers: host to local (HWREG), local to host, local to local |
 | `gif.lisp` | GIF packets: GIFtags (`defisa gif`), PACKED data (`defisa gif-packed`), REGLIST, IMAGE (`gif-qword`) |
 | `priv.lisp` | privileged registers (`defprivreg`, of `gs-priv`: PMODE ... BGCOLOR, CSR, IMR, SIGLBLID), VSYNC, the interrupt, the picture the display circuits read |
+| `pixel.lisp` | the pixel's rules as an ISA (`defisa gs-pixel`): one instruction a rule, its word a stage's number above the register that rules it; `gs-pixel-program`, a state's list of words. Nothing draws with it yet |
 
 ## The register form
 
@@ -107,6 +108,29 @@ program on a console could tell. Not yet:
 minification by the LOD and mipmaps (MMAG's filter serves every size), AA1, the
 hardware's exact texel and line rules.
 
+## The pixel as instructions (`pixel.lisp`)
+
+What a pixel goes through after a primitive gave it is described a second
+way, as 29 instructions of the ISA `gs-pixel`, from which a GPU's graph and
+the processor's code are to be made
+([#3954](https://github.com/scarletnx/xspe/issues/3954)); until then
+`gs-shade` and `gs-pixel` draw, and are the judge. The form:
+
+```lisp
+(defgspixel pabe #x30 PABE "blended only where the source alpha's top bit is set"
+  (gs-set (mix (if (and (= pabe 1) (< (reg c 3) 128)) 0 (reg mix)))))
+```
+
+The word is the stage (8 bits) above the register's own 64 bits: `TEST` is
+the word of `atest`, `date` and `ztest`, `TEX0` of `texsize`, `texel` and
+`tfx`. An instruction makes all its values before it writes one
+(`gs-set`). The filter's four texels are four stages (`clamp0` to `clamp3`,
+`filter0` to `filter3`). The memories are register files: `vram`, `clut`,
+`target` (FRAME's buffer) and `depth` (ZBUF's); all but `clut` are local
+memory, so what is written by one name may be read by another.
+`gs-pixel-program` lists a state's words and leaves out a stage that its
+register switches off.
+
 ## What a presenter is told
 
 A machine that keeps local memory on a GPU (src/sys/ps2/show.lisp, with
@@ -149,3 +173,8 @@ against values worked out by hand: masks and wraps, the queue of each
 primitive type, CLD, the transfers' start and end, events, CSR, the GIF's
 packed places. Evaluated, each `definsn`'s own function also runs against
 the executor (`run.lisp`).
+
+`gs_pixel`, `lower_gs_pixel` (`pixel.lisp`): the pixel's instructions
+against `gs-shade` and `gs-pixel` on random states of 64 pixels
+(`tests/grv/judge.lisp`; 1000 of them evaluated, 100000 compiled), the words of FRAME's and ZBUF's pixel compared;
+then with each instruction left out, which some pixel must show.
