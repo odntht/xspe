@@ -770,6 +770,34 @@
                 (grvpass-say "path-gamma: mask & sdiv eliminated and grvrun matches"
                              (if (and (= has-and 0) (= has-sdiv 0) (= eq-out 1)) 1 0))))))))))
 
+;;; What a branch says of a value narrows the bounds that stand at its number in the graph before the pass. The graph that the pass
+;;; builds has other nodes at those numbers, a comparison at that of X for one of these counts of dead nodes before it: X is
+;;; no truth value for it
+(defun grvpass-test-narrow-by-old-type ()
+  "a value narrowed in a gamma's arm keeps its width, whatever the new graph has at its number"
+  (let ((same 1) (fr1 (make-array 8192 :element-type 'u32 :initial-element 0)) (fr2 (make-array 8192 :element-type 'u32 :initial-element 0))
+        (bk (make-array 4096 :element-type 'u32 :initial-element 0)))
+    (declare (type u32 same))
+    (dolist (fr (list fr1 fr2)) (setf (aref fr +gf-ctl+) 255 (aref fr (+ +gf-ctl+ 1)) 255 (aref fr +gf-param+) #x40002))
+    (dotimes (dead 10)
+      (grv-reset)
+      (let* ((s0 (grv "state0" :imm 0)) (lid (grv "local-id" :imm 0)))
+        (declare (type u32 s0 lid))
+        (let ((v lid)) (declare (type u32 v)) (dotimes (i dead) (setq v (grv "add" v lid))))
+        ;; a parameter, of which nothing is known: none of the mask's bits, but others
+        (let* ((x (grv "param" :imm 0)) (few (grv "ult" (grv "and" x (grv "const" :imm 63)) (grv "const" :imm 6))) (rt (grv-region-open)) (re 0))
+          (declare (type u32 x few rt re))
+          (grv-stage 0 (grv "select" (grv "eq" (grv "and" x (grv "const" :imm #x3E00001)) (grv "const" :imm 0)) (grv "const" :imm 11) (grv "const" :imm 22)))
+          (grv-region-close rt 1)
+          (setq re (grv-region-open))
+          (grv-stage 0 (grv "const" :imm 33))
+          (grv-region-close re 1)
+          (grv-root (grv "output" s0 (grv-out (grv-gamma few rt re) 0 +grv-u32+) :imm 0))
+          (grv-dead) (grv-p-bounds) (grvrun fr1 bk)
+          (grv-p-optimize) (grv-p-outs 1 0 0) (grvrun fr2 bk)
+          (dotimes (l 8) (unless (= (aref fr1 (+ +gf-out+ l)) (aref fr2 (+ +gf-out+ l))) (setq same 0))))))
+    (grvpass-say "path-gamma: a narrowed value keeps its width beside the new graph's nodes" same)))
+
 (defun grvpass-test-theta-bounds-narrowing ()
   "Theta predicate widening/narrowing proves counted loop induction bounds [0,9]"
   (grv-reset)
@@ -1199,6 +1227,7 @@
 (grvpass-test-opt-expose-fusion)
 (grvpass-test-bounds-w4)
 (grvpass-test-path-sensitive-gamma)
+(grvpass-test-narrow-by-old-type)
 (grvpass-test-theta-bounds-narrowing)
 (grvpass-test-opt-alg64-and-bitfield)
 (grvpass-test-opt-narrow64-and-bool)

@@ -503,14 +503,13 @@
         ((>= n 64) #xFFFFFFFFFFFFFFFF)
         (t (ash #xFFFFFFFFFFFFFFFF (- n 64)))))
 
-(defun grv-p-bset (x umin umax k0 k1)
-  "tighten and store [UMIN, UMAX], known-zero/one masks (K0, K1), and implied signed [SMIN, SMAX]"
+(defun grv-p-bset-narrower (x umin umax k0 k1)
+  "GRV-P-BSET within the bounds that X has already. X may be of the snapshot: *GRV-TYPE* tells nothing of it, the graph
+   that the pass builds has another node at that number"
   (declare (type u32 x umin umax k0 k1))
   (let ((lo umin) (hi umax) (z k0) (o k1) (slo -2147483648) (shi 2147483647))
     (declare (type u32 lo hi z o) (type s32 slo shi))
     (when (> lo hi) (setq lo 0 hi #xFFFFFFFF))
-    (when (= (aref *grv-type* x) +grv-bool+)
-      (setq z (logior z #xFFFFFFFE) hi (min hi 1)))
     (let ((top (if (= hi 0) 0 (integer-length hi))))
       (declare (type u32 top))
       (when (< top 32)
@@ -551,6 +550,16 @@
           (aref *grv-p-smin* x) slo (aref *grv-p-smax* x) shi))
   nil)
 
+(defun grv-p-bset (x umin umax k0 k1)
+  "tighten and store [UMIN, UMAX], known-zero/one masks (K0, K1), and implied signed [SMIN, SMAX] of node X of the graph"
+  (declare (type u32 x umin umax k0 k1))
+  (if (= (aref *grv-type* x) +grv-bool+)
+      (if (> umin umax)
+          (grv-p-bset-narrower x 0 1 (logior k0 #xFFFFFFFE) k1)
+          (grv-p-bset-narrower x umin (min umax 1) (logior k0 #xFFFFFFFE) k1))
+      (grv-p-bset-narrower x umin umax k0 k1))
+  nil)
+
 (defun grv-p-sset (x smin smax)
   "Tighten signed [SMIN, SMAX] for 32-bit/bool node X and reflect non-wrapping intervals to unsigned bounds."
   (declare (type u32 x) (type s32 smin smax))
@@ -559,15 +568,15 @@
     (declare (type s32 lo hi))
     (when (<= lo hi)
       (cond ((>= lo 0)
-             (grv-p-bset x (max (aref *grv-p-umin* x) (the u32 lo))
-                           (min (aref *grv-p-umax* x) (the u32 hi))
-                           (aref *grv-p-k0* x) (aref *grv-p-k1* x)))
+             (grv-p-bset-narrower x (max (aref *grv-p-umin* x) (the u32 lo))
+                                    (min (aref *grv-p-umax* x) (the u32 hi))
+                                    (aref *grv-p-k0* x) (aref *grv-p-k1* x)))
             ((< hi 0)
              (let ((ulo (wrap 32 lo)) (uhi (wrap 32 hi)))
                (declare (type u32 ulo uhi))
-               (grv-p-bset x (max (aref *grv-p-umin* x) ulo)
-                             (min (aref *grv-p-umax* x) uhi)
-                             (aref *grv-p-k0* x) (aref *grv-p-k1* x)))))
+               (grv-p-bset-narrower x (max (aref *grv-p-umin* x) ulo)
+                                      (min (aref *grv-p-umax* x) uhi)
+                                      (aref *grv-p-k0* x) (aref *grv-p-k1* x)))))
       (setf (aref *grv-p-smin* x) (max (aref *grv-p-smin* x) lo)
             (aref *grv-p-smax* x) (min (aref *grv-p-smax* x) hi))))
   nil)
@@ -1398,7 +1407,7 @@
     (when (and (= lo old-lo) (= hi old-hi) (= z old-k0) (= o old-k1))
       (return-from grv-p-ref-tighten 0))
     (when (= (grv-p-ref-save x) 0) (return-from grv-p-ref-tighten 0))
-    (grv-p-bset x lo hi z o)
+    (grv-p-bset-narrower x lo hi z o)
     (grv-p-sset x old-slo old-shi)
     1))
 
@@ -4764,7 +4773,7 @@
                 define-grv-fuse-switches grv-p-fuse grv-p-uses-of grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
                 grv-p-theta-extend grv-p-gamma-states-same-p grv-p-gamma-sel-p grv-p-theta-carry-p
                 grv-p-theta-move-kind grv-p-theta-pred-clobbered-p grv-p-theta-max-carry grv-p-ctz32 grv-p-ctz64
-                grv-p-lo-mask grv-p-lo-mask64 grv-p-bset grv-p-sset grv-p-bset64 grv-p-bcopy64 grv-p-bjoin64
+                grv-p-lo-mask grv-p-lo-mask64 grv-p-bset-narrower grv-p-bset grv-p-sset grv-p-bset64 grv-p-bcopy64 grv-p-bjoin64
                 grv-p-bcopy grv-p-bjoin grv-p-btop grv-p-asr32 grv-p-trunc-div32 grv-p-bounds-node *grv-p-ref-node*
                 *grv-p-ref-umin* *grv-p-ref-umax* *grv-p-ref-k0* *grv-p-ref-k1* *grv-p-ref-smin* *grv-p-ref-smax*
                 *grv-p-ref-umin64* *grv-p-ref-umax64* *grv-p-ref-k0-64* *grv-p-ref-k1-64* *grv-p-cand-lo*
