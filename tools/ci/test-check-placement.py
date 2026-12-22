@@ -204,6 +204,58 @@ def main():
     errs = cp.check_diff(Path('.'), rec_off_diff, file_reader=lambda r: '(defun rec-npc-off () 4)\n')
     check('catch_rec_off_diff', any('rec-npc-off' in e and 'a32.lisp' in e for e in errs), f'got {errs}')
 
+    # 10. The list of new files that may add lines: what they add or lose counts for no other file of src/isel/
+    listed = 'src/isel/newhost.lisp'
+    real = cp.DERIVED_FILES
+    cp.DERIVED_FILES = {listed: 'Its tiles are read from the DEFINSNs of src/isa/newhost.'}
+    try:
+        cases = (
+            # name, {file: (lines added, lines removed)}, the net growth that is said (0: the PR passes)
+            ('listed_alone', {listed: (50, 0)}, 0),
+            ('listed_and_tile', {listed: (50, 0), 'src/isel/tile.lisp': (10, 0)}, 10),
+            ('listed_and_other', {listed: (50, 0), 'src/isel/fexact.lisp': (3, 1)}, 2),
+            ('listed_and_even', {listed: (50, 0), 'src/isel/fexact.lisp': (4, 4)}, 0),
+            ('listed_shrinks', {listed: (0, 50), 'src/isel/fexact.lisp': (10, 0)}, 10),
+            ('not_listed', {'src/isel/newpair.lisp': (50, 0)}, 50),
+            ('longer_name', {listed.replace('.lisp', '2.lisp'): (50, 0)}, 50),
+        )
+        for name, files, net in cases:
+            diff = ''.join(
+                f'diff --git a/{f} b/{f}\n--- a/{f}\n+++ b/{f}\n@@ -1,{dele} +1,{add} @@\n' + '-;; old\n' * dele + '+;; new\n' * add
+                for f, (add, dele) in files.items())
+            errs = cp.check_diff(Path('.'), diff, file_reader=lambda r: '')
+            grown = [e for e in errs if 'net growth' in e]
+            check(name, (not errs) if net == 0 else (len(grown) == 1 and f'net growth +{net} ' in grown[0]), f'got {errs}')
+            check(f'{name}_thin', any('tile.lisp' in e and 'thin-only' in e for e in errs) == ('src/isel/tile.lisp' in files), f'got {errs}')
+            # the message says whose lines are left out
+            check(f'{name}_said', all((listed in e) == (listed in files) for e in grown), f'got {errs}')
+
+        # a listed file keeps every other rule
+        free = '(in-package :isel)\n(defun pick-second (x)\n  (second x))\n'
+        diff = (f'diff --git a/{listed} b/{listed}\n--- /dev/null\n+++ b/{listed}\n@@ -0,0 +1,3 @@\n'
+                + ''.join(f'+{ln}\n' for ln in free.splitlines()))
+        errs = cp.check_diff(Path('.'), diff, file_reader=lambda r: free)
+        check('listed_arch_free', len(errs) == 1 and 'pick-second' in errs[0], f'got {errs}')
+
+        # the list itself, in both modes: a name with no file yet is no fault, an entry without its sentence is one
+        with tempfile.TemporaryDirectory() as td:
+            check('listed_not_there', cp.check_tree(Path(td)) == [], f'got {cp.check_tree(Path(td))}')
+            for name, rel, why, said in (
+                ('no_sentence', listed, '', 'no sentence'),
+                ('none', listed, None, 'no sentence'),
+                ('blank', listed, '  \n', 'no sentence'),
+                ('a_word', listed, 'Derived.', 'no sentence'),
+                ('no_stop', listed, 'Its tiles are read from the DEFINSNs', 'no sentence'),
+                ('has_a_ceiling', 'src/isel/tile.lisp', 'Its tiles are read from the DEFINSNs of the host.', 'ceiling'),
+                ('elsewhere', 'src/rec/newhost.lisp', 'Its forms are read from the DEFINSNs of the host.', 'src/isel/'),
+                ('a_folder', 'src/isel/', 'Its tiles are read from the DEFINSNs of the host.', 'src/isel/'),
+            ):
+                cp.DERIVED_FILES = {rel: why}
+                for mode, errs in (('tree', cp.check_tree(Path(td))), ('diff', cp.check_diff(Path(td), ''))):
+                    check(f'list_{name}_{mode}', len(errs) == 1 and rel in errs[0] and said in errs[0], f'got {errs}')
+    finally:
+        cp.DERIVED_FILES = real
+
     if fails:
         for f in fails:
             print('FAIL:', f)

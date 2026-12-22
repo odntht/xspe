@@ -8,7 +8,8 @@ Enforces architectural placement before running slow ctest suites:
      declarative catalog files (abi, gfx, gpustate, gpuslot, passplan).
   2. Thin-only host-isel ceiling: src/isel/{tile,x86,x86vec,a64,a64vec,dxil}.lisp
      must never exceed their line ceilings (tree mode) or grow net lines (diff mode),
-     and src/isel/ net delta across a PR diff must be <= 0.
+     and src/isel/ net delta across a PR diff must be <= 0. The new files of DERIVED_FILES
+     may add lines, which count for no other file; each entry says what they are derived from.
   3. Arch-free defun placement (--base <ref> diff mode): flags newly added defuns in
      src/isel/*.lisp whose body names no ISA, host, tile, or selector IR symbol
      (pure bit/float/algebra/AST helpers belong in src/core/, with src/isel/ only
@@ -49,6 +50,13 @@ THIN_ONLY_CEILINGS = {
     'src/isel/a64.lisp': 1131,
     'src/isel/a64vec.lisp': 1922,
     'src/isel/dxil.lisp': 337,
+}
+
+# New files of src/isel/ that may add lines, each with one sentence that says what they are derived from (never tables
+# typed in). A file goes on this list only when the maintainer has said yes to it. Its lines, added or removed, count for
+# no other file of src/isel/; it needs no file yet.
+DERIVED_FILES = {
+    'src/isel/rsxfp.lisp': 'Its tiles are read from the DEFINSNs of src/isa/rsx.',
 }
 
 # Declarative ABI / GPU profile / slot / domain catalogs in src/core/ that legitimately name
@@ -193,9 +201,22 @@ def check_rec_offsets_text(rel: str, text: str) -> list[str]:
     return errors
 
 
+def check_derived_files() -> list[str]:
+    """DERIVED_FILES itself: Lisp files of src/isel/ with no ceiling, each with its sentence (the file may still be missing)."""
+    errors: list[str] = []
+    for rel, why in sorted(DERIVED_FILES.items()):
+        if not (rel.startswith('src/isel/') and rel.endswith('.lisp')):
+            errors.append(f'DERIVED_FILES: {rel} is no Lisp file of src/isel/')
+        elif rel in THIN_ONLY_CEILINGS:
+            errors.append(f'DERIVED_FILES: {rel} has a line ceiling, and may only shrink')
+        elif len((why or '').split()) < 4 or not why.rstrip().endswith('.'):
+            errors.append(f'DERIVED_FILES: {rel} has no sentence that says what its lines are derived from')
+    return errors
+
+
 def check_tree(root: Path) -> list[str]:
     """Static whole-tree checks (<0.2 s): src/core neutrality, rec offset ownership, thin-only ceilings."""
-    errors: list[str] = []
+    errors = check_derived_files()
     core_dir = root / 'src/core'
     if core_dir.is_dir():
         for path in sorted(core_dir.rglob('*.lisp'), key=lambda p: p.parts):
@@ -275,7 +296,7 @@ def check_diff(root: Path, diff_text: str, file_reader=None) -> list[str]:
             p = root / rel
             return p.read_text(encoding='utf-8', errors='replace') if p.is_file() else ''
 
-    errors: list[str] = []
+    errors = check_derived_files()
     stats, added_defuns, deleted_defuns, renames, core_touched, rec_touched = _parse_diff_stats(diff_text)
 
     for src, dst in renames:
@@ -295,12 +316,14 @@ def check_diff(root: Path, diff_text: str, file_reader=None) -> list[str]:
         if text:
             errors.extend(check_rec_offsets_text(rel, text))
 
-    isel_add = sum(v[0] for p, v in stats.items() if p.startswith('src/isel/'))
-    isel_del = sum(v[1] for p, v in stats.items() if p.startswith('src/isel/'))
+    counted = [v for p, v in stats.items() if p.startswith('src/isel/') and p not in DERIVED_FILES]
+    isel_add = sum(v[0] for v in counted)
+    isel_del = sum(v[1] for v in counted)
     isel_net = isel_add - isel_del
     if isel_net > 0:
+        apart = ''.join(f', {p} not counted' for p in sorted(stats) if p in DERIVED_FILES)
         errors.append(
-            f'src/isel/: net growth +{isel_net} (+{isel_add}/-{isel_del}); '
+            f'src/isel/: net growth +{isel_net} (+{isel_add}/-{isel_del}{apart}); '
             'keep src/isel/ net <= 0 by lifting shared logic into src/core/'
         )
 
