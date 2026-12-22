@@ -49,6 +49,10 @@
                 :initial-contents '(#x3C0DBFC0 #x8DA807FC #x25AD07C0 #x31080080
                                     #x5500FFFC #x3C0DBFC0 #x8DA80024 #x3C0BB000)))
 
+;; what the machine keeps for itself among the 64DD's addresses (README.md, "Memory")
+(own-memory (+hidden-base+ (ash +rdram-8mb+ -1)) (+save-base+ +flash-size+) (+flash-page+ 128) (+eeprom-mem+ #x800)
+            (+mempak-mem+ (* 4 +mempak-size+)) (+isv-mem+ #x1000))
+
 (defmacro gpr (n) `(aref (mips-gpr *cpu*) ,n))
 (defmacro cop0 (n) `(aref (mips-cop0 *cpu*) ,n))
 

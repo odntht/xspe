@@ -72,8 +72,10 @@
 ;; the machine's state, for save states: the processors, the devices,
 ;; RDRAM, the SP's memories, the cartridge and the saves in guest memory;
 ;; not whether this run's RSP has a thread of its own (a state needs it in
-;; step: rspthr.lisp)
-(define-state :packages (:sys.n64) :except (*rsp-thread*))
+;; step: rspthr.lisp). Version 1 has the machine's own memory at 05000000h, where the states before it, which had no
+;; version, have it at 20000000h
+(define-state :packages (:sys.n64) :variables (*state-version*) :except (*rsp-thread*))
+(defconstant n64-state-version 1)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -135,7 +137,12 @@
 (defun machine-before-save ()
   "a state is about to be saved: what the RDP drew on the presenter's device goes back to RDRAM"
   (when (= *opt-rdp-software* 0) (n64-rdpgrv "RG-FLUSH-ALL" *rdp*))
+  (setq *state-version* n64-state-version)
   nil)
+(defun machine-before-load () (setq *state-version* 0) nil)
+(defun machine-state-check (r)
+  (declare (type (signed-byte 32) r))
+  (state-version-check r n64-state-version))
 
 (defun picture-loaded ()
   "a state was loaded: the RDP draws where this run's options say, not where the run that saved it did"

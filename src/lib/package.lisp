@@ -11,6 +11,7 @@
     #:path-name-start #:path-ends-ci #:path-has-suffix #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16
     #:le32 #:bytes= #:put-literal #:upcase8 #:define-slot-cards
     #:bytes-equal-ci #:put-table
+    #:own-memory
     ;; guest address arenas (arena.lisp)
     #:arena #:make-arena #:arena-p #:arena-base #:arena-shift #:arena-count #:arena-used-bytes #:arena-len #:arena-used
     #:arena-max-granules #:arena-size #:arena-reset #:arena-alloc #:arena-take #:arena-free #:arena-owns #:arena-holds

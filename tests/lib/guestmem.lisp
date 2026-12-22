@@ -8,6 +8,7 @@
 ;;;;     forward overlap (dst < src < dst + n), and backward overlap (src < dst < src + n) at shifts 1..64.
 ;;;;   - util.lisp helpers: le16, le32, cstr-len (including SWAR 8-byte fast path and high-bit bytes), upcase8,
 ;;;;     bytes-equal-ci, path-name-start, and stage-alloc alignment.
+;;;;   - own-memory: a machine's own memory against staging and the build's guest memory.
 ;;;;   - cstr-len at the end of a page before one with no memory (HOST-MEM-GUARD; lowered, on a host that guards).
 (in-package :lib)
 
@@ -358,6 +359,21 @@
     (when (/= (arena-used-bytes *gm-arena*) 0) (setq ok 0))
     (gm-check "arena: first-fit skip, pow2/non-pow2 align, take/free/start" (= ok 1))))
 
+;; a machine's own memory against staging, in the two guest memories there are most: all 4 GiB, and a window of 1 GiB,
+;; whose staging starts at 20000000h. What the N64 had there, and has now
+(defmacro gm-own (name want base size stage stage-bytes mem)
+  `(gm-check ,(concatenate 'string "own-memory: " name)
+             (= ,(if (eq want (own-memory-fault base size stage stage-bytes mem)) 1 0) 1)))
+(defun gm-test-own-memory ()
+  (gm-own "20000000h, staging at 60000000h" nil #x20000000 #x400000 #x60000000 #x20000000 #x100000000)
+  (gm-own "20000000h in a window of 1 GiB" :staging #x20000000 #x400000 #x20000000 #x20000000 #x40000000)
+  (gm-own "05000000h in a window of 1 GiB" nil #x05000000 #x400000 #x20000000 #x20000000 #x40000000)
+  (gm-own "the last byte before staging" nil #x1FFFF000 #x1000 #x20000000 #x20000000 #x40000000)
+  (gm-own "the first byte of staging" :staging #x1FFFF000 #x1001 #x20000000 #x20000000 #x40000000)
+  (gm-own "past the window" :past-memory #xE0000000 #x4000 #x20000000 #x20000000 #x40000000)
+  (gm-own "the memory's last byte" :staging #x3FFFF000 #x1000 #x20000000 #x20000000 #x40000000)
+  (own-memory (0 #x1000)))
+
 (define-entry main "main" ()
   (stage-reset)
   (setq *gm-fails* 0)
@@ -368,6 +384,7 @@
   (gm-test-util-helpers)
   (gm-test-page-end)
   (gm-test-arena)
+  (gm-test-own-memory)
   (if (= *gm-fails* 0)
       (host-write-string "all ok")
       (progn (host-write-udec *gm-fails*) (host-write-string " WRONG")))

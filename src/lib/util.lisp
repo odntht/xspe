@@ -112,6 +112,29 @@
   (setq *stage-top* (logand (+ *stage-top* #x3FFF) #xFFFFC000))
   (stage-alloc n))
 
+;; A machine's own memory that is not the guest's (an RDP's hidden bits, a save's bytes) has to lie at guest addresses
+;; that no access of the guest reaches, and not where staging is in this build: in a window of 1 GiB staging starts at
+;; 20000000h.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun own-memory-fault (base size stage stage-bytes mem)
+    "what keeps SIZE bytes at BASE from being a machine's own, in a guest memory of MEM bytes with STAGE-BYTES of
+     staging at STAGE: :past-memory, :staging, or nil"
+    (cond ((> (+ base size) mem) :past-memory)
+          ((and (< base (+ stage stage-bytes)) (> (+ base size) stage)) :staging)
+          (t nil))))
+
+(defmacro own-memory (&rest areas)
+  "AREAS, (BASE SIZE)..., are the machine's own: a build in which one of them is no place for it is refused"
+  (dolist (a areas nil)
+    (let* ((base (eval (first a))) (size (eval (second a))) (stage (eval 'stage-base)) (n (eval 'stage-size))
+           (mem (build-value :mem-size #x100000000))
+           (fault (own-memory-fault base size stage n mem)))
+      (when fault
+        (error "the machine's own ~D bytes at ~8,'0Xh (~S) ~A" size base (first a)
+               (if (eq fault :staging)
+                   (format nil "are staging's too, which has ~D bytes at ~8,'0Xh in this build" n stage)
+                   (format nil "reach past this build's ~D bytes of guest memory" mem)))))))
+
 ;;; ---- guest bytes ------------------------------------------------------------------------
 
 (defun path-name-start (path len)

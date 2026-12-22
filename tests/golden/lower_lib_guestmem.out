@@ -5,4 +5,11 @@ guest-move: self + fwd/bwd overlap shifts 1..64 x len 1..4097: ok
 util: le16/le32, cstr-len SWAR, upcase8/ci, path, stage-alloc: ok
 cstr-len: a string at the end of the last page: ok
 arena: first-fit skip, pow2/non-pow2 align, take/free/start: ok
+own-memory: 20000000h, staging at 60000000h: ok
+own-memory: 20000000h in a window of 1 GiB: ok
+own-memory: 05000000h in a window of 1 GiB: ok
+own-memory: the last byte before staging: ok
+own-memory: the first byte of staging: ok
+own-memory: past the window: ok
+own-memory: the memory's last byte: ok
 all ok
