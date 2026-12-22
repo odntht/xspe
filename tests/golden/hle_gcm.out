@@ -123,6 +123,7 @@ ok resc: source 1
 ok resc: flip waiting
 ok resc: convert and flip source 1
 ok resc: display buffer 1 is the source
+ok resc: cellGcmGetDisplayInfo's entry 1 is still cellGcmSetDisplayBuffer's
 ok resc: the wait queued after the flip
 ok resc: the flip waits for the vblank (VSYNC)
 ok resc: flipped to buffer 1, the status done

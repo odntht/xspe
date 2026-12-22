@@ -843,18 +843,12 @@
     (time-flip-line *gcm-rsx* (sched-usec) (clock-now))))
 
 (defun gcm-set-display-buffer (id offset pitch width height)
-  "register RSX display buffer ID (0..7) and mirror it into *GCM-DISPLAY-INFO* when mapped"
+  "register RSX display buffer ID (0..7); the table of cellGcmGetDisplayInfo is cellGcmSetDisplayBuffer's to write"
   (declare (type u8 id) (type u32 offset pitch width height))
   (let ((r *gcm-rsx*))
     (setf (aref (rsx-display-offset r) id) offset (aref (rsx-display-pitch r) id) pitch
           (aref (rsx-display-width r) id) width (aref (rsx-display-height r) id) height)
-    (when (> (+ id 1) (rsx-display-count r)) (setf (rsx-display-count r) (+ id 1)))
-    (unless (= *gcm-display-info* 0)
-      (let ((info (+ *gcm-display-info* (* id (guest-sizeof cell-gcm-display-info)))))
-        (guest-set cell-gcm-display-info offset info offset)
-        (guest-set cell-gcm-display-info pitch info pitch)
-        (guest-set cell-gcm-display-info width info width)
-        (guest-set cell-gcm-display-info height info height))))
+    (when (> (+ id 1) (rsx-display-count r)) (setf (rsx-display-count r) (+ id 1))))
   nil)
 
 (defhle "cellGcmSys" "cellGcmSetDisplayBuffer"
@@ -862,7 +856,14 @@
   (gcm-trace "cellGcmSetDisplayBuffer" id offset pitch width height)
   (if (> id 7)
       cell_gcm_error_failure
-      (progn (gcm-set-display-buffer id offset pitch width height) cell_ok)))
+      (let ((info (+ *gcm-display-info* (* id (guest-sizeof cell-gcm-display-info)))))
+        (gcm-set-display-buffer id offset pitch width height)
+        (unless (= *gcm-display-info* 0)
+          (guest-set cell-gcm-display-info offset info offset)
+          (guest-set cell-gcm-display-info pitch info pitch)
+          (guest-set cell-gcm-display-info width info width)
+          (guest-set cell-gcm-display-info height info height))
+        cell_ok)))
 
 (defhle "cellGcmSys" "cellGcmGetDisplayInfo" ()
   (:returns u32)

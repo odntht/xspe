@@ -352,12 +352,15 @@
   (check "resc: source 1" (resc "cellRescSetSrc" 1 src) cell_ok)
   (resc "cellRescResetFlipStatus")
   (check "resc: flip waiting" (resc "cellRescGetFlipStatus") cell_gcm_display_flip_status_waiting)
-  (let ((flips (rsx-flips *gcm-rsx*)) (at (ctx-field 2)))
+  (gcm "cellGcmSetDisplayBuffer" 1 #x9000 512 128 48)
+  (let ((flips (rsx-flips *gcm-rsx*)) (at (ctx-field 2)) (info (+ (gcm "cellGcmGetDisplayInfo") 16)))
     (check "resc: convert and flip source 1" (resc "cellRescSetConvertAndFlip" (ctx) 1) cell_ok)
     (check "resc: display buffer 1 is the source"
            (list (hexs (aref (rsx-display-offset *gcm-rsx*) 1)) (aref (rsx-display-pitch *gcm-rsx*) 1)
                  (aref (rsx-display-width *gcm-rsx*) 1) (aref (rsx-display-height *gcm-rsx*) 1))
            (list "00008000" 256 64 32))
+    (check "resc: cellGcmGetDisplayInfo's entry 1 is still cellGcmSetDisplayBuffer's"
+           (loop for i below 4 collect (mem-read 32 (+ info (* 4 i)))) '(#x9000 512 128 48))
     (resc "cellRescSetWaitFlip" (ctx))
     (check "resc: the wait queued after the flip" (> (ctx-field 2) at) t)
     (mem-write 32 *gcm-control* (- (ctx-field 2) *io*))         ; the game's flush
