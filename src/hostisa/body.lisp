@@ -20,6 +20,25 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(defhost-body defhost-bodies)))
 
+(defvar *ctil-host-bodies* nil
+  "DEFHOST symbols answered in Lisp by DEFHOST-BODY in this build (emitted as CTIL_HOST_BODY_* in --emit-host-h).")
+
+;; Shared chain-execution record passed to recompiled blocks (src/rec/hosts.lisp, emitx86/emita64/emitppc/emitrv64).
+;; Declared once in Lisp; ctil emits the matching C struct layout via DEFINE-HOST-VAR / --emit-host-h.
+;; Offsets: total=0 left=4 last=8 native=16 pending_cell=20 pending_pc=24 pending_gen=32 probed=36 inst=40 unused2=44 stamps=48.
+(defstruct (host-code-chain (:conc-name host-code-chain-))
+  (total        0          :type u32)
+  (left         0          :type u32)
+  (last         0          :type u64)
+  (native       0          :type u32)
+  (pending-cell #xFFFFFFFF :type u32)
+  (pending-pc   0          :type u64)
+  (pending-gen  0          :type u32)
+  (probed       0          :type u32)
+  (inst         0          :type u32)
+  (unused2      0          :type u32)
+  (stamps       0          :type u64))
+
 (defmacro defhost-body (name params &body body)
   "the function of the DEFHOST NAME in this kit: PARAMS names its parameters, whose types and result are the DEFHOST's"
   (let ((host (assoc name *ctil-hosts*)))
@@ -32,19 +51,21 @@
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (setf (get ',name :host-body) t)
+         (pushnew ',name *ctil-host-bodies*)
          (setq *ctil-hosts* (remove ',name *ctil-hosts* :key #'car)))
        (declaim (notinline ,name))
        (defun ,name ,params
          (declare ,@(mapcar (lambda (v p) `(type ,(second p) ,v)) params (second host)) (ignorable ,@params))
          ,@(if (third host) `((the ,(third host) (progn ,@body))) `(,@body nil))))))
 
-(defmacro defhost-if (pkg name params &body body)
-  "Like DEFHOST-BODY, but only when package PKG is loaded and PKG::NAME is a DEFHOST of this build.
-   For host layers that cover optional subsystems (sched, rec, run, kmd, present) without forcing them loaded."
-  (let* ((p (find-package pkg))
-         (sym (and p (find-symbol name p))))
-    (when (and sym (assoc sym *ctil-hosts*))
-      `(defhost-body ,sym ,params ,@body))))
+(defmacro defhost-if (name params &body body)
+  "Answer every DEFHOST of this build whose symbol-name equals NAME (case-insensitive).
+   No-op when the build loads no DEFHOST of that name; covers optional and multi-package subsystems cleanly."
+  (let ((hosts (remove-if-not (lambda (h) (string-equal (symbol-name (first h)) name))
+                              *ctil-hosts*)))
+    (when hosts
+      `(progn
+         ,@(mapcar (lambda (h) `(defhost-body ,(first h) ,params ,@body)) hosts)))))
 
 (defmacro defhost-bodies (prefixes &key signed unsigned)
   "one answer for a whole interface: each DEFHOST of the build whose name starts with one of PREFIXES gives SIGNED or

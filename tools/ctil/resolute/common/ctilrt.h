@@ -229,6 +229,10 @@ struct ctil_state_var {
 #define CTIL_INLINE static inline
 #endif
 
+#ifdef CTIL_HOST_H
+#include CTIL_HOST_H
+#endif
+
 /* the part of an accessor a fast path rarely takes (a word across the memory's top or an aliased page): out of
    line and cold, so that only the fast path is inlined where the accessor is used */
 #if defined(__GNUC__)
