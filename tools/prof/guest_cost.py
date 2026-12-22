@@ -231,7 +231,8 @@ class Run:
             with open(self.out / 'kit.log', 'w') as log:
                 for line in self.proc.stdout:
                     line = line.decode(errors='replace'); log.write(line); log.flush()
-                    if line.startswith('frame '): self.frames += 1
+                    if line.startswith('frame '): self.frames += 1                      # --frame-hashes
+                    elif m := re.match(r'ok frame (\d+)$', line): self.frames = int(m[1])      # the control mode's run N
                     if rx and rx.search(line): self.go.set()
         threading.Thread(target=reader, daemon=True).start()
         try: self.window()
@@ -474,7 +475,7 @@ def report(a):
     for which in ('address', 'local'):
         if not g[which]: continue
         name, isanames, ib, order = g[which]; dec = Decoder(isas, isanames)
-        R = dict(name=name, ops=0, insns=0.0, guest=0.0, passes=0.0, blocks=0, nomap=0.0, op=collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0]),
+        R = dict(name=name, ops=0, insns=0.0, guest=0.0, passes=0.0, blocks=0, nomap=0.0, op=collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0]),
                  **{k: collections.Counter() for k in ('partc', 'parti', 'last', 'ends', 'hist', 'state', 'access')})
         for k in live:
             e, wh, slot, key, n = blocks[k]
@@ -540,7 +541,7 @@ def report(a):
                     if part: nm = nm[part == 'lower'] if isinstance(nm, tuple) else nm
                     if nm is None: continue
                     x = R['op'][nm]; y = seg.get((i, part), (0, 0.0)); x[0] += cur; x[1] += y[1]; x[2] += y[0]
-                    x[3] += fell[i] if ib != 8 else cur if t and (i, part) not in own_code and nm not in ('u.nop', 'l.nop') else 0
+                    x[4] += o; x[3] += fell[i] if ib != 8 else cur if t and (i, part) not in own_code and nm not in ('u.nop', 'l.nop') else 0
         R['insns'] = sum(R['parti'].values()); res[which] = R
     show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, fat)
 
@@ -561,7 +562,9 @@ def name_of(dec, ib, w, k):
     if ib == 8:                                         # the VU's pair: lower | upper << 32
         lo, up = w & 0xFFFFFFFF, w >> 32
         return 'u.' + dec(up, 1), None if up >> 31 else 'l.' + dec(lo, 0)
-    return ('t.' if k == 1 else '') + dec(w, k)
+    n = dec(w, k)
+    if n in ('dmb', 'dsb'): n += ('.full', '.ld', '.st', '.full')[w >> 8 & 3]      # A64's barriers by what they order: CRm's low two bits
+    return ('t.' if k == 1 else '') + n
 
 
 def show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, fat):
@@ -612,6 +615,10 @@ def show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, f
         print('  what ends a block: ' + ', '.join(f'{x} {pc(n, tot)}' for x, n in R['ends'].most_common()))
         print('  its last instruction: ' + ', '.join(f'{x} {pc(n, tot)}' for x, n in R['last'].most_common(14)))
         allc = sum(R['partc'].values())
+        if a.count:                                     # the opcodes asked for by name: how often, and how many samples say so
+            hit = {n: x for n, x in R['op'].items() if re.search(a.count, n)}; fr = meta['frames']
+            print(f'  runs of /{a.count}/ in the window' + (f' and a frame ({fr} frames)' if fr else '') + ', with the samples of their blocks behind each: '
+                  + (', '.join(f"{n} {x[0] * P * f:.0f}" + (f' ({x[0] * P * f / fr:.1f})' if fr else '') + f' [{x[4]}]' for n, x in sorted(hit.items(), key=lambda i: -i[1][0])) or 'none ran'))
         print(f"  {'opcode':28} {'runs M':>9} {'of runs':>8} {'host each':>9} {'of host':>8} {'of cycles':>9} {'fell back':>9}")
         vu = R['name'] == 'VU1'                         # host each: of those with their own code, where the others are a call in the pair's timing
         for n, x in sorted(R['op'].items(), key=lambda i: -i[1][1])[:a.top]:
@@ -640,6 +647,11 @@ def nds_fetch(run, base, key, n):
     return run.mem(base + (key & 0xFFFFFFFE), 4 * n)
 
 
+def wide_fetch(run, base, key, n):
+    """the wide space's (src/rec/space.lisp): an address is its place from the space's base. For a kit whose translator keeps no word"""
+    return run.mem(run.word('kit_wmem') + (key & (1 << 48) - 1), 4 * n)
+
+
 # machine -> its guest found by address and its guest found by content: (name, ISA names, instruction bytes, byte order), the
 # last file its ISAs need in the kit's list, and how the first's words are read
 GUESTS = {
@@ -655,8 +667,8 @@ GUESTS = {
     'ps3': dict(address=('PPU', ['PPU'], 4, 'big'), local=('SPU', ['SPU'], 4, 'big'), files=r'isa/spu/asm\.lisp$', fetch=None),
     'gc': dict(address=('Gekko', ['PPU'], 4, 'big'), local=None, files=r'isa/ppc/asm\.lisp$', fetch=None),
     'wii': dict(address=('Broadway', ['PPU'], 4, 'big'), local=None, files=r'isa/ppc/asm\.lisp$', fetch=None),
-    'nx': dict(address=('A64', ['A64'], 4, 'little'), local=None, files=r'isa/arm/a64/exec\.lisp$', fetch=None),
-    'ounce': dict(address=('A64', ['A64'], 4, 'little'), local=None, files=r'isa/arm/a64/exec\.lisp$', fetch=None),
+    'nx': dict(address=('A64', ['A64'], 4, 'little'), local=None, files=r'isa/arm/a64/exec\.lisp$', fetch=wide_fetch),
+    'ounce': dict(address=('A64', ['A64'], 4, 'little'), local=None, files=r'isa/arm/a64/exec\.lisp$', fetch=wide_fetch),
 }
 
 
@@ -676,6 +688,7 @@ def main():
     r.add_argument('--no-map', action='store_true', help='no tracer: bodies are not told apart by guest instruction')
     r.add_argument('cmd', nargs=argparse.REMAINDER)
     q = sub.add_parser('report'); q.add_argument('dir'); q.add_argument('--top', type=int, default=10)
+    q.add_argument('--count', metavar='REGEX', help='also: how often each guest instruction whose name matches ran')
     q.add_argument('--ctil', help="a ctil to print the ISAs with (default the build's)")
     for x in (r, q):
         x.add_argument('--machine', help='one of ' + ', '.join(GUESTS) + " (default: as the kit's name says)")

@@ -64,6 +64,10 @@ class GuestCost(unittest.TestCase):
         for n in ("lw", "lqc2", "ldr-i-a1", "t.str-r-t1", "sq", "swc1", "sdl", "stw", "lwarx", "t.push-t1", "ldm-a1", "stqd"): self.assertTrue(gc.LOADS.match(n), n)
         for n in ("sll", "sub", "slt", "lui", "lsl-i-t1", "sra", "xor", "sltu", "shufb"): self.assertFalse(gc.LOADS.match(n), n)
 
+    def test_barriers_by_what_they_order(self):
+        dec = gc.Decoder({"A64": ([(0xFFFFF0FF, 0xD50330BF, "dmb", [])], [])}, ["A64"])
+        self.assertEqual([gc.name_of(dec, 4, w, 0) for w in (0xD5033BBF, 0xD5033FBF, 0xD50339BF, 0xD5033ABF)], ["dmb.full", "dmb.full", "dmb.ld", "dmb.st"])
+
     def test_kinds(self):
         for n, k in (("f_rec__rec_run_block_12", "run loop and links"), ("f_rec__rec_account_3", "run loop and links"), ("f_rec__spu_rec_run_9", "run loop and links"),
                      ("f_rec__rec_emit_one_4", "translator"), ("f_x86__x86_emit_1", "translator"), ("f_mips__r3000a_decode_7", "interpreter"),
