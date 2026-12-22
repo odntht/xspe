@@ -63,127 +63,35 @@
 (define-guest-struct cell-jpg-dec-data-out-info
   (mean u32) (output-lines u32) (status u32))
 
-;;; ---- state -----------------------------------------------------------------------
+;;; ---- state, handle table, file source and lifecycle (imgdec.lisp) --------------------
 
-(defconstant jpgdec-dec-max 8)
-(defconstant jpgdec-stream-max 16)
-
-(declaim (type u32 *jpgdec-base*)
-         (type (simple-array (unsigned-byte 8) (8)) *jpgdec-dec*)
-         (type (simple-array (unsigned-byte 8) (16)) *jpgdec-owner* *jpgdec-stage* *jpgdec-mode* *jpgdec-alpha*
-               *jpgdec-space*)
-         (type (simple-array (signed-byte 32) (16)) *jpgdec-media*)
-         (type (simple-array (unsigned-byte 32) (16)) *jpgdec-src* *jpgdec-size* *jpgdec-copy* *jpgdec-command*))
-(defparameter *jpgdec-base* 0)    ; the handle table, then 32 bytes for sys_fs's results
-(defparameter *jpgdec-dec* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
-;; a stream: its decoder's slot + 1 (0: free); 1 once SetParameter took its parameters
-(defparameter *jpgdec-owner* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *jpgdec-stage* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-;; its media handle once its picture is decoded, -1 before
+(declaim (type (simple-array (unsigned-byte 8) (16)) *jpgdec-space*)
+         (type (simple-array (signed-byte 32) (16)) *jpgdec-media*))
+;; media handle once its picture is decoded (-1 before), and output colour space
 (defparameter *jpgdec-media* (make-array 16 :element-type '(signed-byte 32) :initial-element -1))
-;; the JPEG's bytes: the game's buffer, or a file's copy in HLE memory (COPY, else 0)
-(defparameter *jpgdec-src* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *jpgdec-size* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *jpgdec-copy* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-;; SetParameter's: bottom to top, alpha, output colour space, commandPtr
-(defparameter *jpgdec-mode* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *jpgdec-alpha* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *jpgdec-space* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *jpgdec-command* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 
-(defun jpgdec-reset ()
-  (setq *jpgdec-base* 0)
-  (dotimes (i jpgdec-dec-max) (setf (aref *jpgdec-dec* i) 0))
-  (dotimes (i jpgdec-stream-max)
-    (when (>= (aref *jpgdec-media* i) 0) (lib:host-media-close (aref *jpgdec-media* i)))
-    (setf (aref *jpgdec-owner* i) 0 (aref *jpgdec-stage* i) 0 (aref *jpgdec-copy* i) 0 (aref *jpgdec-media* i) -1)))
+(define-imgdec-common jpgdec "cellJpgDec"
+  :err-arg cell_jpgdec_error_arg
+  :err-fatal cell_jpgdec_error_fatal
+  :err-open-file cell_jpgdec_error_open_file
+  :src-file cell_jpgdec_file
+  :src-buffer cell_jpgdec_buffer
+  :thread-in-struct cell-jpg-dec-thread-in-param
+  :src-struct cell-jpg-dec-src
+  :signed-enums nil
+  :codec-version 0
+  :on-reset (progn (when (>= (aref *jpgdec-media* i) 0) (lib:host-media-close (aref *jpgdec-media* i)))
+                   (setf (aref *jpgdec-media* i) -1))
+  :on-close (progn (when (>= (aref *jpgdec-media* j) 0) (lib:host-media-close (aref *jpgdec-media* j)))
+                   (setf (aref *jpgdec-media* j) -1))
+  :on-open-init (setf (aref *jpgdec-media* j) -1))
 
 (defun jpgdec-loaded ()
   "a state was loaded: the media decoders are those of the run before it. No stream has its picture, and the next call
    that wants it decodes the stream's bytes again (JPGDEC-PICTURE)"
-  (dotimes (i jpgdec-stream-max) (setf (aref *jpgdec-media* i) -1))
+  (dotimes (i imgdec-stream-max) (setf (aref *jpgdec-media* i) -1))
   nil)
-
-;; print "cellJpgDec: FN: ITEMS...: CODE's name" and return CODE (ITEMS as LIB:SAY's)
-(defmacro jpgdec-fail (code fn &rest items)
-  `(progn (lib:say 0 "cellJpgDec: " ,fn ": " ,@items ": " ,(string-upcase (symbol-name code))) ,code))
-
-(defun jpgdec-words () (+ *jpgdec-base* (* 16 (+ jpgdec-dec-max jpgdec-stream-max))))
-
-(defun jpgdec-dec-slot (h)
-  "the decoder slot of main handle H, or 255 when H is none"
-  (declare (type u32 h))
-  (let ((off (- h *jpgdec-base*)))
-    (if (and (/= *jpgdec-base* 0) (>= h *jpgdec-base*) (< off (* 16 jpgdec-dec-max))
-             (= (logand off 15) 0) (/= (aref *jpgdec-dec* (ash off -4)) 0))
-        (ash off -4)
-        255)))
-
-(defun jpgdec-stream-slot (main sub)
-  "the stream slot of sub handle SUB, opened by main handle MAIN, or 255"
-  (declare (type u32 main sub))
-  (let ((d (jpgdec-dec-slot main))
-        (off (- sub (+ *jpgdec-base* (* 16 jpgdec-dec-max)))))
-    (if (and (/= d 255) (>= sub (+ *jpgdec-base* (* 16 jpgdec-dec-max)))
-             (< off (* 16 jpgdec-stream-max)) (= (logand off 15) 0)
-             (= (aref *jpgdec-owner* (ash off -4)) (+ d 1)))
-        (ash off -4)
-        255)))
-
-(defun jpgdec-close-slot (j)
-  (declare (type u8 j))
-  (when (/= (aref *jpgdec-copy* j) 0) (arena-free *sys-arena* (aref *jpgdec-copy* j)))
-  (when (>= (aref *jpgdec-media* j) 0) (lib:host-media-close (aref *jpgdec-media* j)))
-  (setf (aref *jpgdec-owner* j) 0 (aref *jpgdec-stage* j) 0 (aref *jpgdec-copy* j) 0 (aref *jpgdec-media* j) -1))
-
-;;; ---- the source and its picture ---------------------------------------------------------
-
-(defun jpgdec-read-file (cpu j name offset size)
-  "read the file NAME from OFFSET, SIZE bytes (0: to the end), into a copy
-   in HLE memory for stream J -> CELL_OK, or an error after printing it"
-  (declare (type ppu cpu) (type u8 j) (type u32 name size) (type (signed-byte 64) offset))
-  (let* ((w (jpgdec-words)) (len (guest-strnlen name cell_fs_max_fs_path_length))
-         (e (call-lv2 "sys_fs_open" cpu name cell_fs_o_rdonly w 0 0 0)))
-    (when (/= e cell_ok)
-      (return-from jpgdec-read-file
-        (jpgdec-fail cell_jpgdec_error_open_file "cellJpgDecOpen" "sys_fs_open of " (text name len)
-                     " answers " (hex e 8))))
-    (let* ((fd (mem-read 32 w))
-           (e2 (call-lv2 "sys_fs_lseek" cpu fd 0 cell_fs_seek_end (+ w 8)))
-           (end (mem-read 64 (+ w 8)))
-           (n (cond ((or (/= e2 cell_ok) (< offset 0) (> offset end)) 0)
-                    ((and (/= size 0) (< size (- end offset))) size)
-                    (t (min (- end offset) #xFFFFFFFF))))
-           (copy (if (or (/= e2 cell_ok) (< offset 0) (> offset end)) 0 (hle-alloc (max n 16) 16)))
-           (got 0))
-      (declare (type u64 got))
-      (cond ((/= e2 cell_ok)
-             (call-lv2 "sys_fs_close" cpu fd)
-             (jpgdec-fail cell_jpgdec_error_open_file "cellJpgDecOpen" "sys_fs_lseek of " (text name len)
-                          " answers " (hex e2 8)))
-            ((or (< offset 0) (> offset end))
-             (call-lv2 "sys_fs_close" cpu fd)
-             (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecOpen" "fileOffset " (dec offset) " is outside "
-                          (text name len) "'s " (udec end) " bytes"))
-            ((= copy 0)
-             (call-lv2 "sys_fs_close" cpu fd)
-             (jpgdec-fail cell_jpgdec_error_fatal "cellJpgDecOpen" "no room in HLE memory for the "
-                          (udec n) " bytes of " (text name len)))
-            (t
-             (call-lv2 "sys_fs_lseek" cpu fd offset cell_fs_seek_set (+ w 8))
-             (loop
-               (when (>= got n) (return nil))
-               (let ((r (call-lv2 "sys_fs_read" cpu fd (+ copy got) (- n got) (+ w 16))))
-                 (when (or (/= r cell_ok) (= (mem-read 64 (+ w 16)) 0)) (return nil))
-                 (setq got (+ got (mem-read 64 (+ w 16))))))
-             (call-lv2 "sys_fs_close" cpu fd)
-             (if (< got n)
-                 (progn (arena-free *sys-arena* copy)
-                        (jpgdec-fail cell_jpgdec_error_open_file "cellJpgDecOpen" "read " (udec got) " of the "
-                                     (udec n) " bytes of " (text name len)))
-                 (progn (setf (aref *jpgdec-src* j) copy (aref *jpgdec-size* j) n
-                              (aref *jpgdec-copy* j) copy)
-                        cell_ok)))))))
 
 ;; stream J's picture decoded (once), for the call named FN (a string literal) -> CELL_OK, or an
 ;; error after printing it
@@ -212,94 +120,6 @@
                                      (dec ,r) ")")))))))))))
 
 ;;; ---- the library -----------------------------------------------------------------------
-
-(defhle "cellJpgDec" "cellJpgDecCreate" ((main u32) (in u32) (out u32))
-  (cond
-    ((or (= main 0) (= in 0) (= out 0))
-     (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecCreate" "mainHandle " (hex main 8) ", threadInParam "
-                  (hex in 8) ", threadOutParam " (hex out 8) ": a null pointer"))
-    ((> (guest-ref cell-jpg-dec-thread-in-param spu-thread-enable in) 1)
-     (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecCreate" "spuThreadEnable "
-                  (udec (guest-ref cell-jpg-dec-thread-in-param spu-thread-enable in)) " is not 0 or 1"))
-    ((or (= (guest-ref cell-jpg-dec-thread-in-param cb-ctrl-malloc-func in) 0)
-         (= (guest-ref cell-jpg-dec-thread-in-param cb-ctrl-free-func in) 0))
-     (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecCreate" "cbCtrlMallocFunc "
-                  (hex (guest-ref cell-jpg-dec-thread-in-param cb-ctrl-malloc-func in) 8) ", cbCtrlFreeFunc "
-                  (hex (guest-ref cell-jpg-dec-thread-in-param cb-ctrl-free-func in) 8) ": a null callback"))
-    (t
-     (when (= *jpgdec-base* 0)
-       (setq *jpgdec-base* (hle-alloc (+ (* 16 (+ jpgdec-dec-max jpgdec-stream-max)) 32) 16)))
-     (let ((slot jpgdec-dec-max))
-       (dotimes (i jpgdec-dec-max)
-         (when (and (= slot jpgdec-dec-max) (= (aref *jpgdec-dec* i) 0)) (setq slot i)))
-       (cond ((= *jpgdec-base* 0)
-              (jpgdec-fail cell_jpgdec_error_fatal "cellJpgDecCreate" "no room in HLE memory for the handles"))
-             ((= slot jpgdec-dec-max)
-              (jpgdec-fail cell_jpgdec_error_fatal "cellJpgDecCreate" "all " (udec jpgdec-dec-max)
-                           " decoders are in use"))
-             (t (setf (aref *jpgdec-dec* slot) 1)
-                (mem-write 32 main (+ *jpgdec-base* (* 16 slot)))
-                (mem-write 32 out 0)
-                cell_ok))))))
-
-(defhle "cellJpgDec" "cellJpgDecDestroy" ((main u32))
-  (let ((d (jpgdec-dec-slot main)) (left 0))
-    (declare (type u32 left))
-    (if (= d 255)
-        (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecDestroy" "mainHandle " (hex main 8) " is no decoder")
-        (progn
-          (dotimes (j jpgdec-stream-max)
-            (when (= (aref *jpgdec-owner* j) (+ d 1))
-              (setq left (+ left 1))
-              (jpgdec-close-slot j)))
-          (when (/= left 0)
-            (lib:say 0 "cellJpgDec: cellJpgDecDestroy: closes the " (udec left) " streams left open"))
-          (setf (aref *jpgdec-dec* d) 0)
-          cell_ok))))
-
-(defhle "cellJpgDec" "cellJpgDecOpen" ((main u32) (sub u32) (src u32) (info u32))
-  (let ((d (jpgdec-dec-slot main)) (j jpgdec-stream-max))
-    (declare (type u8 j))
-    (dotimes (i jpgdec-stream-max)
-      (when (and (= j jpgdec-stream-max) (= (aref *jpgdec-owner* i) 0)) (setq j i)))
-    (cond
-      ((= d 255) (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecOpen" "mainHandle " (hex main 8) " is no decoder"))
-      ((or (= sub 0) (= src 0) (= info 0))
-       (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecOpen" "subHandle " (hex sub 8) ", src " (hex src 8)
-                    ", openInfo " (hex info 8) ": a null pointer"))
-      ((= j jpgdec-stream-max)
-       (jpgdec-fail cell_jpgdec_error_fatal "cellJpgDecOpen" "all " (udec jpgdec-stream-max) " streams are open"))
-      (t
-       (let ((sel (guest-ref cell-jpg-dec-src src-select src)) (e cell_ok))
-         (declare (type u32 e))
-         (setf (aref *jpgdec-copy* j) 0 (aref *jpgdec-media* j) -1)
-         (cond
-           ((= sel cell_jpgdec_buffer)
-            (if (= (guest-ref cell-jpg-dec-src stream-ptr src) 0)
-                (setq e (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecOpen" "streamPtr is null"))
-                (setf (aref *jpgdec-src* j) (guest-ref cell-jpg-dec-src stream-ptr src)
-                      (aref *jpgdec-size* j) (guest-ref cell-jpg-dec-src stream-size src))))
-           ((= sel cell_jpgdec_file)
-            (setq e (if (= (guest-ref cell-jpg-dec-src file-name src) 0)
-                        (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecOpen" "fileName is null")
-                        (jpgdec-read-file cpu j (guest-ref cell-jpg-dec-src file-name src)
-                                          (guest-ref cell-jpg-dec-src file-offset src)
-                                          (guest-ref cell-jpg-dec-src file-size src)))))
-           (t (setq e (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecOpen" "srcSelect " (udec sel)
-                                   " is not 0 (a file) or 1 (a buffer)"))))
-         (if (/= e cell_ok)
-             e
-             (progn (setf (aref *jpgdec-owner* j) (+ d 1) (aref *jpgdec-stage* j) 0)
-                    (mem-write 32 sub (+ *jpgdec-base* (* 16 (+ jpgdec-dec-max j))))
-                    (mem-write 32 info 0)
-                    cell_ok)))))))
-
-(defhle "cellJpgDec" "cellJpgDecClose" ((main u32) (sub u32))
-  (let ((j (jpgdec-stream-slot main sub)))
-    (if (= j 255)
-        (jpgdec-fail cell_jpgdec_error_arg "cellJpgDecClose" "mainHandle " (hex main 8) ", subHandle "
-                     (hex sub 8) ": no stream of that decoder")
-        (progn (jpgdec-close-slot j) cell_ok))))
 
 (defun jpgdec-color-space (h)
   "CellJpgDecColorSpace of the picture of media handle H"

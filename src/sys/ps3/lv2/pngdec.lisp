@@ -64,220 +64,37 @@
 (define-guest-struct cell-png-dec-data-out-info
   (chunk-information u32) (num-text u32) (num-unknown-chunk u32) (status s32))
 
-;;; ---- state -----------------------------------------------------------------------
+;;; ---- state, handle table, file source and lifecycle (imgdec.lisp) --------------------
 
-(defconstant pngdec-dec-max 8)
-(defconstant pngdec-stream-max 16)
-
-(declaim (type u32 *pngdec-base*)
-         (type (simple-array (unsigned-byte 8) (8)) *pngdec-dec*)
-         (type (simple-array (unsigned-byte 8) (16)) *pngdec-owner* *pngdec-stage* *pngdec-mode*
-               *pngdec-fixed* *pngdec-alpha* *pngdec-argb*)
-         (type (simple-array (unsigned-byte 32) (16)) *pngdec-src* *pngdec-size* *pngdec-copy*
-               *pngdec-command*))
-(defparameter *pngdec-base* 0)    ; the handle table, then 32 bytes for sys_fs's results
-(defparameter *pngdec-dec* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
-;; a stream: its decoder's slot + 1 (0: free), 1 once SetParameter took its parameters
-(defparameter *pngdec-owner* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *pngdec-stage* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-;; the PNG's bytes: the game's buffer, or a file's copy in HLE memory (COPY, else 0)
-(defparameter *pngdec-src* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *pngdec-size* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *pngdec-copy* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
-;; SetParameter's: bottom to top, ARGB, a fixed alpha and its value, commandPtr
-(defparameter *pngdec-mode* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+(declaim (type (simple-array (unsigned-byte 8) (16)) *pngdec-fixed* *pngdec-argb*))
+;; SetParameter's PNG-specific options: ARGB, fixed alpha flag
 (defparameter *pngdec-argb* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *pngdec-fixed* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *pngdec-alpha* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *pngdec-command* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
 
-(defun pngdec-reset ()
-  (setq *pngdec-base* 0)
-  (dotimes (i pngdec-dec-max) (setf (aref *pngdec-dec* i) 0))
-  (dotimes (i pngdec-stream-max)
-    (setf (aref *pngdec-owner* i) 0 (aref *pngdec-stage* i) 0 (aref *pngdec-copy* i) 0)))
-
-;; print "cellPngDec: FN: ITEMS...: CODE's name" and return CODE (ITEMS as LIB:SAY's)
-(defmacro pngdec-fail (code fn &rest items)
-  `(progn (lib:say 0 "cellPngDec: " ,fn ": " ,@items ": " ,(string-upcase (symbol-name code))) ,code))
-
-(defun pngdec-words () (+ *pngdec-base* (* 16 (+ pngdec-dec-max pngdec-stream-max))))
-
-(defun pngdec-dec-slot (h)
-  "the decoder slot of main handle H, or 255 when H is none"
-  (declare (type u32 h))
-  (let ((off (- h *pngdec-base*)))
-    (if (and (/= *pngdec-base* 0) (>= h *pngdec-base*) (< off (* 16 pngdec-dec-max))
-             (= (logand off 15) 0) (/= (aref *pngdec-dec* (ash off -4)) 0))
-        (ash off -4)
-        255)))
-
-(defun pngdec-stream-slot (main sub)
-  "the stream slot of sub handle SUB, opened by main handle MAIN, or 255"
-  (declare (type u32 main sub))
-  (let ((d (pngdec-dec-slot main))
-        (off (- sub (+ *pngdec-base* (* 16 pngdec-dec-max)))))
-    (if (and (/= d 255) (>= sub (+ *pngdec-base* (* 16 pngdec-dec-max)))
-             (< off (* 16 pngdec-stream-max)) (= (logand off 15) 0)
-             (= (aref *pngdec-owner* (ash off -4)) (+ d 1)))
-        (ash off -4)
-        255)))
-
-(defun pngdec-close-slot (j)
-  (declare (type u8 j))
-  (when (/= (aref *pngdec-copy* j) 0) (arena-free *sys-arena* (aref *pngdec-copy* j)))
-  (setf (aref *pngdec-owner* j) 0 (aref *pngdec-stage* j) 0 (aref *pngdec-copy* j) 0))
-
-;;; ---- a file source ------------------------------------------------------------------
-
-(defun pngdec-read-file (cpu j name offset size)
-  "read the file NAME from OFFSET, SIZE bytes (0: to the end), into a copy
-   in HLE memory for stream J -> CELL_OK, or an error after printing it"
-  (declare (type ppu cpu) (type u8 j) (type u32 name size) (type (signed-byte 64) offset))
-  (let* ((w (pngdec-words)) (len (guest-strnlen name cell_fs_max_fs_path_length))
-         (e (call-lv2 "sys_fs_open" cpu name cell_fs_o_rdonly w 0 0 0)))
-    (when (/= e cell_ok)
-      (return-from pngdec-read-file
-        (pngdec-fail cell_pngdec_error_open_file "cellPngDecOpen" "sys_fs_open of " (text name len)
-                     " answers " (hex e 8))))
-    (let* ((fd (mem-read 32 w))
-           (e2 (call-lv2 "sys_fs_lseek" cpu fd 0 cell_fs_seek_end (+ w 8)))
-           (end (mem-read 64 (+ w 8)))
-           (n (cond ((or (/= e2 cell_ok) (< offset 0) (> offset end)) 0)
-                    ((and (/= size 0) (< size (- end offset))) size)
-                    (t (min (- end offset) #xFFFFFFFF))))
-           (copy (if (or (/= e2 cell_ok) (< offset 0) (> offset end)) 0 (hle-alloc (max n 16) 16)))
-           (got 0))
-      (declare (type u64 got))
-      (cond ((/= e2 cell_ok)
-             (call-lv2 "sys_fs_close" cpu fd)
-             (pngdec-fail cell_pngdec_error_open_file "cellPngDecOpen" "sys_fs_lseek of " (text name len)
-                          " answers " (hex e2 8)))
-            ((or (< offset 0) (> offset end))
-             (call-lv2 "sys_fs_close" cpu fd)
-             (pngdec-fail cell_pngdec_error_arg "cellPngDecOpen" "fileOffset " (dec offset) " is outside "
-                          (text name len) "'s " (udec end) " bytes"))
-            ((= copy 0)
-             (call-lv2 "sys_fs_close" cpu fd)
-             (pngdec-fail cell_pngdec_error_fatal "cellPngDecOpen" "no room in HLE memory for the "
-                          (udec n) " bytes of " (text name len)))
-            (t
-             (call-lv2 "sys_fs_lseek" cpu fd offset cell_fs_seek_set (+ w 8))
-             (loop
-               (let ((r (call-lv2 "sys_fs_read" cpu fd (+ copy got) (- n got) (+ w 16))))
-                 (when (or (/= r cell_ok) (= (mem-read 64 (+ w 16)) 0) (>= got n)) (return nil))
-                 (setq got (+ got (mem-read 64 (+ w 16))))
-                 (when (>= got n) (return nil))))
-             (call-lv2 "sys_fs_close" cpu fd)
-             (if (< got n)
-                 (progn (arena-free *sys-arena* copy)
-                        (pngdec-fail cell_pngdec_error_open_file "cellPngDecOpen" "read " (udec got) " of the "
-                                     (udec n) " bytes of " (text name len)))
-                 (progn (setf (aref *pngdec-src* j) copy (aref *pngdec-size* j) n
-                              (aref *pngdec-copy* j) copy)
-                        cell_ok)))))))
+(define-imgdec-common pngdec "cellPngDec"
+  :err-arg cell_pngdec_error_arg
+  :err-fatal cell_pngdec_error_fatal
+  :err-open-file cell_pngdec_error_open_file
+  :src-file cell_pngdec_file
+  :src-buffer cell_pngdec_buffer
+  :thread-in-struct cell-png-dec-thread-in-param
+  :src-struct cell-png-dec-src
+  :signed-enums t
+  :codec-version pngdec-codec-version
+  :on-open-check
+  ((/= (lib:png-parse (aref *pngdec-src* j) (aref *pngdec-size* j) 1) lib:fmt-ok)
+   (pngdec-close-slot j)
+   (if (= sel cell_pngdec_file)
+       (let ((name (guest-ref cell-png-dec-src file-name src)))
+         (pngdec-fail cell_pngdec_error_header "cellPngDecOpen" "the "
+                      (udec (aref *pngdec-size* j)) " bytes read from "
+                      (text name (guest-strnlen name cell_fs_max_fs_path_length))
+                      " have no good PNG header"))
+       (pngdec-fail cell_pngdec_error_header "cellPngDecOpen" "the PNG at "
+                    (hex (aref *pngdec-src* j) 8) " (" (udec (aref *pngdec-size* j))
+                    " bytes) has no good header"))))
 
 ;;; ---- the library -----------------------------------------------------------------------
-
-(defhle "cellPngDec" "cellPngDecCreate" ((main u32) (in u32) (out u32))
-  (cond
-    ((or (= main 0) (= in 0) (= out 0))
-     (pngdec-fail cell_pngdec_error_arg "cellPngDecCreate" "mainHandle " (hex main 8) ", threadInParam "
-                  (hex in 8) ", threadOutParam " (hex out 8) ": a null pointer"))
-    ((or (< (guest-ref cell-png-dec-thread-in-param spu-thread-enable in) 0)
-         (> (guest-ref cell-png-dec-thread-in-param spu-thread-enable in) 1))
-     (pngdec-fail cell_pngdec_error_arg "cellPngDecCreate" "spuThreadEnable "
-                  (dec (guest-ref cell-png-dec-thread-in-param spu-thread-enable in)) " is not 0 or 1"))
-    ((or (= (guest-ref cell-png-dec-thread-in-param cb-ctrl-malloc-func in) 0)
-         (= (guest-ref cell-png-dec-thread-in-param cb-ctrl-free-func in) 0))
-     (pngdec-fail cell_pngdec_error_arg "cellPngDecCreate" "cbCtrlMallocFunc "
-                  (hex (guest-ref cell-png-dec-thread-in-param cb-ctrl-malloc-func in) 8) ", cbCtrlFreeFunc "
-                  (hex (guest-ref cell-png-dec-thread-in-param cb-ctrl-free-func in) 8) ": a null callback"))
-    (t
-     (when (= *pngdec-base* 0)
-       (setq *pngdec-base* (hle-alloc (+ (* 16 (+ pngdec-dec-max pngdec-stream-max)) 32) 16)))
-     (let ((slot pngdec-dec-max))
-       (dotimes (i pngdec-dec-max)
-         (when (and (= slot pngdec-dec-max) (= (aref *pngdec-dec* i) 0)) (setq slot i)))
-       (cond ((= *pngdec-base* 0)
-              (pngdec-fail cell_pngdec_error_fatal "cellPngDecCreate" "no room in HLE memory for the handles"))
-             ((= slot pngdec-dec-max)
-              (pngdec-fail cell_pngdec_error_fatal "cellPngDecCreate" "all " (udec pngdec-dec-max)
-                           " decoders are in use"))
-             (t (setf (aref *pngdec-dec* slot) 1)
-                (mem-write 32 main (+ *pngdec-base* (* 16 slot)))
-                (mem-write 32 out pngdec-codec-version)
-                cell_ok))))))
-
-(defhle "cellPngDec" "cellPngDecDestroy" ((main u32))
-  (let ((d (pngdec-dec-slot main)) (left 0))
-    (declare (type u32 left))
-    (if (= d 255)
-        (pngdec-fail cell_pngdec_error_arg "cellPngDecDestroy" "mainHandle " (hex main 8) " is no decoder")
-        (progn
-          (dotimes (j pngdec-stream-max)
-            (when (= (aref *pngdec-owner* j) (+ d 1))
-              (setq left (+ left 1))
-              (pngdec-close-slot j)))
-          (when (/= left 0)
-            (lib:say 0 "cellPngDec: cellPngDecDestroy: closes the " (udec left) " streams left open"))
-          (setf (aref *pngdec-dec* d) 0)
-          cell_ok))))
-
-(defhle "cellPngDec" "cellPngDecOpen" ((main u32) (sub u32) (src u32) (info u32))
-  (let ((d (pngdec-dec-slot main)) (j pngdec-stream-max))
-    (declare (type u8 j))
-    (dotimes (i pngdec-stream-max)
-      (when (and (= j pngdec-stream-max) (= (aref *pngdec-owner* i) 0)) (setq j i)))
-    (cond
-      ((= d 255) (pngdec-fail cell_pngdec_error_arg "cellPngDecOpen" "mainHandle " (hex main 8) " is no decoder"))
-      ((or (= sub 0) (= src 0) (= info 0))
-       (pngdec-fail cell_pngdec_error_arg "cellPngDecOpen" "subHandle " (hex sub 8) ", src " (hex src 8)
-                    ", openInfo " (hex info 8) ": a null pointer"))
-      ((= j pngdec-stream-max)
-       (pngdec-fail cell_pngdec_error_fatal "cellPngDecOpen" "all " (udec pngdec-stream-max) " streams are open"))
-      (t
-       (let ((sel (guest-ref cell-png-dec-src src-select src)) (e cell_ok))
-         (declare (type u32 e))
-         (setf (aref *pngdec-copy* j) 0)
-         (cond
-           ((= sel cell_pngdec_buffer)
-            (if (= (guest-ref cell-png-dec-src stream-ptr src) 0)
-                (setq e (pngdec-fail cell_pngdec_error_arg "cellPngDecOpen" "streamPtr is null"))
-                (setf (aref *pngdec-src* j) (guest-ref cell-png-dec-src stream-ptr src)
-                      (aref *pngdec-size* j) (guest-ref cell-png-dec-src stream-size src))))
-           ((= sel cell_pngdec_file)
-            (setq e (if (= (guest-ref cell-png-dec-src file-name src) 0)
-                        (pngdec-fail cell_pngdec_error_arg "cellPngDecOpen" "fileName is null")
-                        (pngdec-read-file cpu j (guest-ref cell-png-dec-src file-name src)
-                                          (guest-ref cell-png-dec-src file-offset src)
-                                          (guest-ref cell-png-dec-src file-size src)))))
-           (t (setq e (pngdec-fail cell_pngdec_error_arg "cellPngDecOpen" "srcSelect " (dec sel)
-                                   " is not 0 (a file) or 1 (a buffer)"))))
-         (cond
-           ((/= e cell_ok) e)
-           ((/= (lib:png-parse (aref *pngdec-src* j) (aref *pngdec-size* j) 1) lib:fmt-ok)
-            (pngdec-close-slot j)
-            (if (= sel cell_pngdec_file)
-                (let ((name (guest-ref cell-png-dec-src file-name src)))
-                  (pngdec-fail cell_pngdec_error_header "cellPngDecOpen" "the "
-                               (udec (aref *pngdec-size* j)) " bytes read from "
-                               (text name (guest-strnlen name cell_fs_max_fs_path_length))
-                               " have no good PNG header"))
-                (pngdec-fail cell_pngdec_error_header "cellPngDecOpen" "the PNG at "
-                             (hex (aref *pngdec-src* j) 8) " (" (udec (aref *pngdec-size* j))
-                             " bytes) has no good header")))
-           (t (setf (aref *pngdec-owner* j) (+ d 1) (aref *pngdec-stage* j) 0)
-              (mem-write 32 sub (+ *pngdec-base* (* 16 (+ pngdec-dec-max j))))
-              (mem-write 32 info 0)
-              cell_ok)))))))
-
-(defhle "cellPngDec" "cellPngDecClose" ((main u32) (sub u32))
-  (let ((j (pngdec-stream-slot main sub)))
-    (if (= j 255)
-        (pngdec-fail cell_pngdec_error_arg "cellPngDecClose" "mainHandle " (hex main 8) ", subHandle "
-                     (hex sub 8) ": no stream of that decoder")
-        (progn (pngdec-close-slot j) cell_ok))))
 
 (defun pngdec-color-space (ctype)
   (declare (type u8 ctype))
