@@ -42,7 +42,7 @@ fp-nop 132 words
 fp-mov 197 words
 fp-mul 400 words
 fp-add 400 words
-fp-mad 3221 words
+fp-mad 1253 words
 fp-dp3 372 words
 fp-dp4 436 words
 fp-dst 280 words
@@ -63,28 +63,28 @@ fp-ddx 245 words
 fp-ddy 245 words
 fp-tex 299 words
 fp-txp 314 words
-fp-txd 2562 words
+fp-txd 1053 words
 fp-rcp 182 words
 fp-rsq 181 words
 fp-ex2 172 words
 fp-lg2 172 words
 fp-lit 310 words
-fp-lrp 3381 words
+fp-lrp 1413 words
 fp-str 136 words
 fp-sfl 132 words
 fp-fcos 172 words
 fp-fsin 172 words
-fp-pk2 689 words
-fp-up2 797 words
+fp-pk2 223 words
+fp-up2 201 words
 fp-pow 272 words
 fp-pkb 1211 words
 fp-upb 337 words
 fp-pk16 523 words
 fp-up16 247 words
-fp-bem 3157 words
+fp-bem 1189 words
 fp-pkg 1615 words
 fp-upg 2483 words
-fp-dp2a 1136 words
+fp-dp2a 569 words
 fp-txl 367 words
 fp-txb 367 words
 fp-texbem 132 words (1 not translated)
@@ -100,9 +100,9 @@ fp-lif 310 words
 fp-fenct 132 words
 fp-fencb 132 words
 fp-cal 132 words
-fp-precision 2891 words
+fp-precision 1329 words
 fp-flow 1962 words
-fp-state 5974 words
+fp-state 2134 words
 fp-textures 1913 words
 vp-0000 1440 words
 vp-0001 3680 words
@@ -110,7 +110,7 @@ vp-0002 3645 words
   constants at slots 2 5 8 10 12
 fp-0000 1313 words
   constants at slots 2
-fp-0001 3220 words
+fp-0001 1248 words
   constants at slots
 fp-0002 353 words
 112 modules
