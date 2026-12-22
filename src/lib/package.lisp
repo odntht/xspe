@@ -8,7 +8,7 @@
     #:fmt-ok #:fmt-e-io #:fmt-e-format #:fmt-e-nokey #:fmt-e-decrypt #:fmt-e-inflate #:fmt-e-space
     #:fmt-e-unsupported #:fmt-e-notfound #:fmt-error-known-p #:say-fmt-error #:*fmt-verbose* #:say #:say-on
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc #:stage-alloc-page
-    #:path-name-start #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
+    #:path-name-start #:path-ends-ci #:path-has-suffix #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
     #:bytes-equal-ci #:put-table
     ;; guest address arenas (arena.lisp)
     #:arena #:make-arena #:arena-p #:arena-base #:arena-shift #:arena-count #:arena-used-bytes #:arena-len #:arena-used

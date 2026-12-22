@@ -67,15 +67,6 @@
 
 ;;; ---- path and directory helpers -------------------------------------------------------------
 
-(defun pup-has-pup-suffix (path len)
-  "T when LEN-byte host PATH ends with .pup (ASCII case-insensitive)"
-  (declare (type u32 path len))
-  (and (>= len 4)
-       (= (mem-read 8 (+ path (- len 4))) 46)
-       (= (upcase8 (mem-read 8 (+ path (- len 3)))) 80)
-       (= (upcase8 (mem-read 8 (+ path (- len 2)))) 85)
-       (= (upcase8 (mem-read 8 (+ path (- len 1)))) 80)))
-
 (defun pup-probe (path len)
   "inspect host PATH (LEN bytes): 0 when missing, a directory, or a non-PUP file;
    1 when a readable regular file with SCEUF magic; 2 when a readable regular file
@@ -93,7 +84,7 @@
                              (= (mem-read 32 buf) pup-magic-hi)
                              (= (mem-read 32 (+ buf 4)) pup-magic-lo))
                         1)
-                       ((pup-has-pup-suffix path len) 2)
+                       ((path-has-suffix path len ".pup") 2)
                        (t 0))))
         (setq *stage-top* top)
         res))))

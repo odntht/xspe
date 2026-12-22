@@ -338,6 +338,24 @@
       (setq i (wrap 32 (+ i 1))))
     t))
 
+;; T when the LEN-byte path at PATH ends with the SUFFIX-LEN bytes at SUFFIX-EA (ASCII case-insensitive)
+(defun path-ends-ci (path len suffix-ea suffix-len)
+  (declare (type u32 path len suffix-ea suffix-len))
+  (and (>= len suffix-len)
+       (bytes-equal-ci (wrap 32 (+ path (- len suffix-len))) suffix-ea suffix-len)))
+
+;; T when the LEN-byte path at PATH ends with the literal SUFFIX (ASCII case-insensitive, no staging allocation)
+(defmacro path-has-suffix (path len suffix)
+  (let ((p (gensym "PATH")) (l (gensym "LEN")) (n (length suffix)))
+    `(let ((,p ,path) (,l ,len))
+       (declare (type u32 ,p ,l))
+       (and (>= ,l ,n)
+            ,@(loop for c across suffix for k from 0
+                    for u = (char-code (char-upcase c))
+                    collect (if (and (>= u 65) (<= u 90))
+                                `(= (upcase8 (mem-read 8 (wrap 32 (+ ,p (- ,l ,(- n k)))))) ,u)
+                                `(= (mem-read 8 (wrap 32 (+ ,p (- ,l ,(- n k))))) ,u)))))))
+
 ;; copy N bytes of a compile-time table (a (simple-array u8 (*))) from
 ;; offset OFF to guest memory at EA
 (defmacro put-table (ea table off n)

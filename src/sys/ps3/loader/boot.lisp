@@ -43,15 +43,6 @@
 
 (defconstant ldr-max-image #x10000000)
 
-(defun path-ends-ci (path len suffix-ea suffix-len)
-  (declare (type u32 path len suffix-ea suffix-len))
-  (and (>= len suffix-len)
-       (bytes-equal-ci (+ path (- len suffix-len)) suffix-ea suffix-len)))
-
-(defmacro path-has-suffix (path len suffix)
-  `(let ((s (stage-alloc 16)))
-     (path-ends-ci ,path ,len s (put-literal s ,suffix))))
-
 (defmacro set-argv0 (path)
   `(let ((s (stage-alloc 64)))
      (setq *ldr-argv0* s *ldr-argv0-len* (put-literal s ,path))))

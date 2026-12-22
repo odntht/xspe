@@ -115,15 +115,6 @@
 
 ;;; ---- probing & path helpers -----------------------------------------------------------------
 
-(defun pkg-has-pkg-suffix (path len)
-  "T when LEN-byte host PATH ends with .pkg (ASCII case-insensitive)."
-  (declare (type u32 path len))
-  (and (>= len 4)
-       (= (mem-read 8 (+ path (- len 4))) 46)
-       (= (upcase8 (mem-read 8 (+ path (- len 3)))) 80)
-       (= (upcase8 (mem-read 8 (+ path (- len 2)))) 75)
-       (= (upcase8 (mem-read 8 (+ path (- len 1)))) 71)))
-
 (defun pkg-probe (path len)
   "Inspect host PATH (LEN bytes): 0 missing/dir/other, 1 valid \\x7FPKG magic,
    2 .pkg suffix without valid magic."
@@ -137,7 +128,7 @@
       (host-file-close h)
       (let ((res (cond ((< got 0) 0)
                        ((and (>= got 4) (= (mem-read 32 buf) +pkg-magic+)) 1)
-                       ((pkg-has-pkg-suffix path len) 2)
+                       ((path-has-suffix path len ".pkg") 2)
                        (t 0))))
         (setq *stage-top* top)
         res))))
