@@ -685,7 +685,8 @@ if(XSPE_ENABLE_TESTING)
         target_link_libraries(ctil_gpubackends_test PRIVATE m Threads::Threads ${CMAKE_DL_LIBS})
         add_test(NAME ctil_gpubackends COMMAND ctil_gpubackends_test)
     endif()
-    add_test(NAME ctil_gpubackends_unknown COMMAND $<TARGET_FILE:ctil> --gpu-backends vk,glide --eval)
+    # (no mode after it: the option is refused before one is read, and a mode would want the run cache)
+    add_test(NAME ctil_gpubackends_unknown COMMAND $<TARGET_FILE:ctil> --gpu-backends vk,glide)
     set_tests_properties(ctil_gpubackends_unknown PROPERTIES PASS_REGULAR_EXPRESSION
         "--gpu-backends vk,glide: 'glide' is none of all, none, or a list of vk,amdgpu,amdgpu_gfx9,d3dkmt_nv")
 

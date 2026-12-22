@@ -14,9 +14,12 @@ foreach(t imports unknown)
     xspe_ctil_opts(TESTS ${name} OPTS --set callers=${CMAKE_CURRENT_LIST_DIR}/${t}.c)
 endforeach()
 
+# the tests' ctil: what they make with it is small and made in a moment, so no run of it is kept (tests/caches.cmake)
+set(lv2_ctil -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF)
+
 # lv2_count: LV2_SC refuses a call with another number of arguments than src/os/lv2/svc.lisp declares, as it compiles
 if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
-    add_test(NAME lv2_count COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_count.rsp
+    add_test(NAME lv2_count COMMAND ${CMAKE_COMMAND} ${lv2_ctil} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_count.rsp
         -DCC=${CMAKE_C_COMPILER} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_count
         -P ${CMAKE_CURRENT_LIST_DIR}/count.cmake)
 endif()
@@ -29,7 +32,7 @@ if(XSPE_PYTHON3)
     # lv2_shape: what the linker script makes has the headers of a program that a console is known to run
     find_program(XSPE_LLD NAMES ld.lld ld.lld-23)
     if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND XSPE_LLD)
-        add_test(NAME lv2_shape COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil>
+        add_test(NAME lv2_shape COMMAND ${CMAKE_COMMAND} ${lv2_ctil}
             -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_shape.rsp -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
             -DPYTHON=${XSPE_PYTHON3} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_shape
             -P ${CMAKE_CURRENT_LIST_DIR}/shape.cmake)
@@ -54,7 +57,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
     endif()
     if(lv2_flash_given)
         add_test(NAME lv2_first
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_first.rsp
+            COMMAND ${CMAKE_COMMAND} ${lv2_ctil} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_first.rsp
                 -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DFLASH=${XSPE_TEST_PS3_FLASH} -DPYTHON=${XSPE_PYTHON3}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_first -P ${xspe_tests}/lv2/first.cmake)
@@ -69,7 +72,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # code: the recompiler's region (codelv2.c): code written, run, linked and written over
         # fault: what 327 takes, and an access that waits for its memory, the answers a console's (fault.console);
         # fault_table: the answers alone, on the deterministic scheduler
-        set(lv2_core_args -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
+        set(lv2_core_args ${lv2_ctil} -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
             -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH})
         foreach(t memory clock threads files args trap pads port sound blocks ahead rename rename_cut fault fault_table
                 newcode code)
@@ -156,7 +159,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # lv2_show: the window, its pictures the frames of the kit (show.cmake)
         if(XSPE_GPU STREQUAL "vk")
             add_test(NAME lv2_show
-                COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_show.rsp
+                COMMAND ${CMAKE_COMMAND} ${lv2_ctil} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_show.rsp
                     -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR}
                     -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH}
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_show -P ${xspe_tests}/lv2/show.cmake)
