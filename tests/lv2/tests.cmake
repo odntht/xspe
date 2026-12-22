@@ -31,7 +31,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
     if(XSPE_MODE STREQUAL "mle")
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
-            lv2_memory lv2_clock lv2_threads lv2_args lv2_trap)
+            lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
     if(lv2_flash_given)
@@ -42,10 +42,10 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_first -P ${xspe_tests}/lv2/first.cmake)
         set_tests_properties(lv2_first PROPERTIES TIMEOUT 200)
         # the core's groups (core.cmake), each a program that checks itself: guest memory, the clock, threads and
-        # their locks, the options; and a trap, whose last words are in the log
+        # their locks, files, the options; and a trap, whose last words are in the log
         set(lv2_core_args -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
             -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH})
-        foreach(t memory clock threads args trap)
+        foreach(t memory clock threads files args trap)
             set(want "${t}: PASS")
             set(status 0)
             set(txt)
