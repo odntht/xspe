@@ -17,7 +17,8 @@
 ;;;; A pixel is the GPU with the registers below (PIXEL includes GPU). The memories are register files as well, each
 ;;;; under the name of its use, so that a host can choose a buffer, a texture or its own target for it: VRAM, where
 ;;;; the texture pages are; TARGET, the halfwords drawn into; CLUT, the primitive's colour table, by the entry alone.
-;;;; VRAM and TARGET are one array on the PS1. A body takes all its values before it writes its first register.
+;;;; On the PS1 TARGET is VRAM, so it is declared as a view of it: a read by one name after a write by the other is the
+;;;; written value. A body takes all its values before it writes its first register.
 ;;;;
 ;;;; A rule that draws no pixel (a texel 0000h, the mask test) clears the register KEEP; the last instruction writes
 ;;;; the target where KEEP is 1.
@@ -52,7 +53,7 @@
   (steps 0 :type u32))
 
 (defregs pixel
-  (vram :count 524288 :width 16 :slot gpu-vram) (target :count 524288 :width 16 :slot gpu-vram)
+  (vram :count 524288 :width 16 :slot gpu-vram) (target :count 524288 :width 16 :alias (vram 0))
   (clut :count 256 :width 16 :slot pixel-clut)
   (x0 :width 32 :slot pixel-x0) (y0 :width 32 :slot pixel-y0)
   (at :count 5 :width 32 :slot pixel-at) (dx :count 5 :width 32 :slot pixel-dx) (dy :count 5 :width 32 :slot pixel-dy)

@@ -111,8 +111,9 @@ the machine holds it:
 
 A `pixel` is a `gpu` with the pixel's registers (`defregs`). Its memories
 are register files too, each under the name of its use: `vram` (texture
-pages), `clut`, `target`. `px-assemble` makes a primitive's program from
-the command, GPUSTAT and the window; `px-step` runs one instruction.
+pages), `clut`, and `target`, a view of `vram`. `px-assemble` makes a
+primitive's program from the command, GPUSTAT and the window; `px-step`
+runs one instruction.
 
 Not instructions yet: which pixels a primitive covers and the steps of its
 attributes, which take the whole primitive; fills, copies and transfers;

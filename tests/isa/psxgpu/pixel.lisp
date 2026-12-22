@@ -139,7 +139,7 @@
                  (setf (aref (pixel-at p) 3) (judge-in 3 x) (aref (pixel-at p) 4) (judge-in 4 x))
                  (dotimes (k 5) (setf (aref (pixel-dx p) k) 0 (aref (pixel-dy p) k) 0))
                  (halfword-of p (judge-in 0 x) (judge-in 1 x) (run-at (judge-in 0 x) (judge-in 1 x)))))
-  :without 21)
+  :without (length (isa-insn-list 'px)))
 
 ;;; ---- primitives -----------------------------------------------------------------------------------
 
