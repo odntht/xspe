@@ -475,7 +475,7 @@ def report(a):
     for which in ('address', 'local'):
         if not g[which]: continue
         name, isanames, ib, order = g[which]; dec = Decoder(isas, isanames)
-        R = dict(name=name, ops=0, insns=0.0, guest=0.0, passes=0.0, blocks=0, nomap=0.0, op=collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0]),
+        R = dict(name=name, codes=[], ops=0, insns=0.0, guest=0.0, passes=0.0, blocks=0, nomap=0.0, op=collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0]),
                  **{k: collections.Counter() for k in ('partc', 'parti', 'last', 'ends', 'hist', 'state', 'access')})
         for k in live:
             e, wh, slot, key, n = blocks[k]
@@ -533,6 +533,11 @@ def report(a):
             first = {}                                  # each instruction's first host instruction, where it has one
             for j, x in enumerate(t[1] if t else ()):
                 if j + 1 == len(marks) or marks[j + 1] > marks[j]: first.setdefault(x[3], marks[j])
+            for j, x in enumerate(t[1] if t and a.code else ()):         # the hottest host code of the instruction --code names
+                nm = names[x[3]]; nm = nm[x[4] == 'lower'] if isinstance(nm, tuple) else nm
+                hi = marks[j + 1] if j + 1 < len(marks) else end or marks[j]
+                if x[4] != 'timing' and nm and re.fullmatch(a.code, nm):
+                    R['codes'].append((sum(hot['o'].get(y[0], 0) for y in ins if marks[j] <= y[0] < hi), nm, key + x[3] * (ib or 4), [y for y in ins if marks[j] <= y[0] < hi]))
             own_code = {(x[3], x[4]) for x in t[1] if x[2]} if t and ib == 8 else ()
             for i in range(n):
                 cur = ex.get(first.get(i), cur); R['guest'] += cur
@@ -543,7 +548,7 @@ def report(a):
                     x = R['op'][nm]; y = seg.get((i, part), (0, 0.0)); x[0] += cur; x[1] += y[1]; x[2] += y[0]
                     x[4] += o; x[3] += fell[i] if ib != 8 else cur if t and (i, part) not in own_code and nm not in ('u.nop', 'l.nop') else 0
         R['insns'] = sum(R['parti'].values()); res[which] = R
-    show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, fat)
+    show(a, out, meta, snap, res, hot, total, elsewhere, lost, P, maps, los, funcs, fat)
 
 
 def decode_words(words, key, n, ib, order):
@@ -567,7 +572,7 @@ def name_of(dec, ib, w, k):
     return ('t.' if k == 1 else '') + n
 
 
-def show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, fat):
+def show(a, out, meta, snap, res, hot, total, elsewhere, lost, P, maps, los, funcs, fat):
     pc = lambda x, y: f'{100 * x / y:.1f}%' if y else '-'
     T, C = total['o'], total['c']; k = collections.Counter(); kf = collections.defaultdict(collections.Counter)
     for ip, n in elsewhere['c'].items():
@@ -623,6 +628,9 @@ def show(a, out, meta, snap, res, total, elsewhere, lost, P, maps, los, funcs, f
         vu = R['name'] == 'VU1'                         # host each: of those with their own code, where the others are a call in the pair's timing
         for n, x in sorted(R['op'].items(), key=lambda i: -i[1][1])[:a.top]:
             print(f"  {n:28} {x[0] * P * f / 1e6:9.1f} {pc(x[0], R['guest']):>8} {x[1] / max(x[0] - vu * x[3], 1e-9):9.1f} {pc(x[1], R['insns']):>8} {pc(x[2], allc):>9} {pc(x[3], x[0]):>9}")
+        for seen, nm, at, code in sorted(R['codes'], key=lambda i: -i[0])[:1]:
+            print(f"  the hottest {nm} of {len(R['codes'])}, in the block near {at & 0xFFFFFFFFFF:X}: {len(code)} host instructions, {seen} ops samples (samples, offset, instruction)")
+            for y in code: print(f"    {hot['o'].get(y[0], 0):5} {y[0] - code[0][0]:5x}  {y[2]} {y[4]}")
         fb = sorted(((x[3], n) for n, x in R['op'].items() if x[3]), reverse=True)[:a.top]; t = sum(x[3] for x in R['op'].values())
         said = f' (the kit counts {(ran - nat) / 1e6:.2f} M)' if ran and nat else ''
         print(f"  interpreter calls (whole or an instruction's slow way): {t * P * f / 1e6:.2f} M, {pc(t, R['guest'])} of its instructions{said}: "
@@ -689,6 +697,7 @@ def main():
     r.add_argument('cmd', nargs=argparse.REMAINDER)
     q = sub.add_parser('report'); q.add_argument('dir'); q.add_argument('--top', type=int, default=10)
     q.add_argument('--count', metavar='REGEX', help='also: how often each guest instruction whose name matches ran')
+    q.add_argument('--code', metavar='REGEX', help='also: the host code of the hottest guest instruction of that name')
     q.add_argument('--ctil', help="a ctil to print the ISAs with (default the build's)")
     for x in (r, q):
         x.add_argument('--machine', help='one of ' + ', '.join(GUESTS) + " (default: as the kit's name says)")
