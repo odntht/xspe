@@ -1070,3 +1070,12 @@ if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
 else()
     message(STATUS "rec x86-64 execution tests not registered: host processor is ${CMAKE_SYSTEM_PROCESSOR}, XSPE_HOST=${XSPE_HOST}")
 endif()
+# rec_order on an A64 host, whose order is weaker than x86-64's: there each of its outcomes can come. With the plans the
+# kit makes ahead, as their search takes hours
+if(XSPE_REC AND XSPE_HOST STREQUAL "a64" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND kit_plans_ppca64
+        AND XSPE_THREADS_HOST AND XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle")
+    xspe_lower_run(rec_order rec_order NO_ECL ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV}
+        ${XSPE_A64} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_A64} ${isel_ppu_start} ${XSPE_ISEL_PPCA64}
+        ${XSPE_ISEL_SPUA64} ${kit_plans_ppca64} ${kit_plans_spua64} ${XSPE_ISEL_RECPLANS} ${XSPE_REC}
+        ${rec_t}/order.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
+endif()
