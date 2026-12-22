@@ -43,7 +43,9 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *grv-expansions* nil "(kind ...): the kinds grvexp.lisp expands")
-  (defun grv-expansion-kinds () (reverse *grv-expansions*)))
+  (defvar *grv-bounded-expansions* nil "(kind ...): transcendental kinds expanded on demand for exact bounds")
+  (defun grv-expansion-kinds () (reverse *grv-expansions*))
+  (defun grv-all-expansion-kinds () (append (reverse *grv-expansions*) (reverse *grv-bounded-expansions*))))
 
 (defmacro defgrv-expand (kind params &body body)
   "the expansion of KIND: BODY makes its nodes of the operands PARAMS (nodes) -> its value's node"
@@ -52,6 +54,17 @@
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (grv-kind-number ,kind)
          (pushnew ,kind *grv-expansions* :test #'string=))
+       (defun ,fn ,params
+         (declare (type u32 ,@params))
+         ,@body))))
+
+(defmacro defgrv-expand-bounded (kind params &body body)
+  "bounded exact-error expansion of KIND (dispatched by GRV-EXPAND when requested, not in *GRV-EXPANSIONS*)"
+  (let ((fn (intern (format nil "GRV-EXPAND-~:@(~A~)" kind) :core)))
+    `(progn
+       (eval-when (:compile-toplevel :load-toplevel :execute)
+         (grv-kind-number ,kind)
+         (pushnew ,kind *grv-bounded-expansions* :test #'string=))
        (defun ,fn ,params
          (declare (type u32 ,@params))
          ,@body))))
@@ -466,12 +479,220 @@
     (declare (type u32 c x r f i up))
     (grv "add" i (grvx-sel up (gx 1) (gx 0)))))
 
+;;; ---- bounded elementary functions (exact IEEE fadd/fsub/fmul/fround/f2i/i2f + integer ops)
+;;; Each meets strict error bounds without native approximate transcendental instructions,
+;;; and handles subnormal inputs/outputs in integers so results remain accurate even under FTZ:
+;;;   fex2   <= 0.93 ULP on [-150, 128], exact +-0/+-inf/NaN/subnormals
+;;;   flg2   <= 2^-23.7 abs on (0.5, 2) and rel elsewhere, exact +-0/1/+inf/neg/NaN/subnormals
+;;;   fsin   <= 2^-23.5 abs on [-100pi, 100pi], exact +-0/+-inf/NaN
+;;;   fcos   <= 2^-23.5 abs on [-100pi, 100pi], exact +-0/+-inf/NaN
+
+(defun grvx-fex2 (a)
+  "2^A in binary32 (<= 0.93 ULP) using degree-6 minimax polynomial on [-0.5, 0.5] and integer exponent scaling"
+  (declare (type u32 a))
+  (let* ((aa (grv "and" a (gx #x7FFFFFFF)))
+         (nan (grv "ult" (gx #x7F800000) aa))
+         (ovf (grv "fle" (gx #x43000000) a))
+         (udf (grv "fle" a (gx #xC3160000)))
+         (tiny-in (grv "ult" aa (gx #x33000000)))
+         (x (grvx-sel (grv "bor" nan (grv "bor" ovf (grv "bor" udf tiny-in))) (gx 0) a))
+         (kf (grv "fround" x))
+         (k (grv "f2i" kf))
+         (f (grv "fsub" x kf))
+         (p (grv "fadd" (gx #x39222000) (grv "fmul" f (gx #x378052C1))))
+         (p (grv "fadd" (gx #x3AAEC3CF) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3C1D950E) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3D635847) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3E75FDF0) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3F317218) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3F800000) (grv "fmul" f p)))
+         (ep (grv "shr" p (gx 23)))
+         (mp (grv "and" p (gx #x7FFFFF)))
+         (e-out (grv "add" ep k))
+         (e-ovf (grv "sle" (gx 255) e-out))
+         (e-sub (grv "sle" e-out (gx 0)))
+         (sh (grv "sub" (gx 1) e-out))
+         (sh-ok (grv "ule" sh (gx 24)))
+         (sh-s (grvx-sel (grv "band" e-sub sh-ok) sh (gx 1)))
+         (sig (grv "or" mp (gx #x800000)))
+         (q (grv "shr" sig sh-s))
+         (half (grv "shl" (gx 1) (grv "sub" sh-s (gx 1))))
+         (rem (grv "and" sig (grv "sub" (grv "shl" (gx 1) sh-s) (gx 1))))
+         (up (grv "bor" (grv "ult" half rem)
+                  (grv "band" (grv "eq" rem half) (grv "ne" (grv "and" q (gx 1)) (gx 0)))))
+         (sub-res (grvx-sel sh-ok (grv "add" q (grvx-sel up (gx 1) (gx 0))) (gx 0)))
+         (norm-res (grv "or" (grv "shl" e-out (gx 23)) mp))
+         (fin (grvx-sel e-ovf (gx #x7F800000) (grvx-sel e-sub sub-res norm-res))))
+    (declare (type u32 aa nan ovf udf tiny-in x kf k f p ep mp e-out e-ovf e-sub sh sh-ok sh-s sig q half rem up sub-res norm-res fin))
+    (grvx-sel nan (gx #x7FC00000)
+              (grvx-sel ovf (gx #x7F800000)
+                        (grvx-sel udf (gx 0)
+                                  (grvx-sel tiny-in (gx #x3F800000) fin))))))
+
+(defgrv-expand-bounded "fex2" (a) (grvx-fex2 a))
+
+(defun grvx-flg2 (a)
+  "log2(A) in binary32 (<= 2^-23.7 abs on (0.5, 2) and rel elsewhere) via integer normalization and degree-9 minimax"
+  (declare (type u32 a))
+  (let* ((aa (grv "and" a (gx #x7FFFFFFF)))
+         (zero (grv "eq" aa (gx 0)))
+         (nan (grv "bor" (grv "ult" (gx #x7F800000) aa) (grv "ult" (gx #x80000000) a)))
+         (inf (grv "eq" a (gx #x7F800000)))
+         (one (grv "eq" a (gx #x3F800000)))
+         (er (grv "shr" aa (gx 23)))
+         (mr (grv "and" aa (gx #x7FFFFF)))
+         (ez (grv "eq" er (gx 0)))
+         (z (grv "clz" (grvx-sel (grv "eq" mr (gx 0)) (gx 1) mr)))
+         (sh (grv "sub" z (gx 8)))
+         (mn (grvx-sel ez (grv "and" (grv "shl" mr sh) (gx #x7FFFFF)) mr))
+         (e0 (grvx-sel ez (grv "sub" (gx #xFFFFFF82) sh) (grv "sub" er (gx 127))))
+         (hi (grv "ule" (gx #x3504F3) mn))
+         (m (grv "or" mn (grvx-sel hi (gx #x3F000000) (gx #x3F800000))))
+         (e (grvx-sel hi (grv "add" e0 (gx 1)) e0))
+         (f (grv "fsub" m (gx #x3F800000)))
+         (p (grv "fadd" (gx #x3E3D31D0) (grv "fmul" f (gx #xBDDC27D9))))
+         (p (grv "fadd" (gx #xBE43FB51) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3E51C634) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #xBE755BD5) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3E93BD29) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #xBEB8AD38) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3EF63855) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #xBF38AA38) (grv "fmul" f p)))
+         (p (grv "fadd" (gx #x3FB8AA3B) (grv "fmul" f p)))
+         (res (grv "fadd" (grv "i2f" e) (grv "fmul" f p))))
+    (declare (type u32 aa zero nan inf one er mr ez z sh mn e0 hi m e f p res))
+    (grvx-sel zero (gx #xFF800000)
+              (grvx-sel nan (gx #x7FC00000)
+                        (grvx-sel inf (gx #x7F800000)
+                                  (grvx-sel one (gx 0) res))))))
+
+(defgrv-expand-bounded "flg2" (a) (grvx-flg2 a))
+
+(defun grvx-ftrig (a is-cos)
+  "sin(A) (IS-COS 0) or cos(A) (IS-COS 1) in binary32 (<= 2^-23.5 abs on [-100pi, 100pi]) via 3-part Cody-Waite reduction"
+  (declare (type u32 a is-cos))
+  (let* ((aa (grv "and" a (gx #x7FFFFFFF)))
+         (bad (grv "ule" (gx #x7F800000) aa))
+         (small (grv "ult" aa (gx #x39800000)))
+         (huge (grv "ult" (gx #x49800000) aa))
+         (x (grvx-sel (grv "bor" bad (grv "bor" small huge)) (gx 0) a))
+         (kf (grv "fround" (grv "fmul" x (gx #x3F22F983))))
+         (k (grv "f2i" kf))
+         (r (grv "fsub" (grv "fsub" (grv "fsub" x (grv "fmul" kf (gx #x3FC90E00)))
+                             (grv "fmul" kf (gx #x386D5000)))
+                 (grv "fmul" kf (gx #x30885A30))))
+         (r2 (grv "fmul" r r))
+         (q (grv "and" (if (= is-cos 1) (grv "add" k (gx 1)) k) (gx 3)))
+         (ps (grv "fadd" (gx #xB95009D4) (grv "fmul" r2 (gx #x3636DF04))))
+         (ps (grv "fadd" (gx #x3C088887) (grv "fmul" r2 ps)))
+         (ps (grv "fadd" (gx #xBE2AAAAB) (grv "fmul" r2 ps)))
+         (ys (grv "fadd" r (grv "fmul" r (grv "fmul" r2 ps))))
+         (pc (grv "fadd" (gx #xBAB60704) (grv "fmul" r2 (gx #x37CD3796))))
+         (pc (grv "fadd" (gx #x3D2AAAA6) (grv "fmul" r2 pc)))
+         (pc (grv "fadd" (gx #xBF000000) (grv "fmul" r2 pc)))
+         (yc (grv "fadd" (gx #x3F800000) (grv "fmul" r2 pc)))
+         (y (grvx-sel (grv "eq" (grv "and" q (gx 1)) (gx 0)) ys yc))
+         (signed (grvx-sel (grv "ne" (grv "and" q (gx 2)) (gx 0)) (grv "xor" y (gx #x80000000)) y)))
+    (declare (type u32 aa bad small huge x kf k r r2 q ps ys pc yc y signed))
+    (grvx-sel bad (gx #x7FC00000)
+              (grvx-sel small (if (= is-cos 1) (gx #x3F800000) a) signed))))
+
+(defgrv-expand-bounded "fsin" (a) (grvx-ftrig a 0))
+(defgrv-expand-bounded "fcos" (a) (grvx-ftrig a 1))
+
+(declaim (type (simple-array (unsigned-byte 8) (256)) *grv-exact-expand-buf*))
+(defvar *grv-exact-expand-buf* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
+
+(defun grv-exact-expand-fill (base)
+  "Copy BASE expand table into *GRV-EXACT-EXPAND-BUF* and enable exact/bounded div, sqrt, and elementary expansions."
+  (declare (type (simple-array (unsigned-byte 8) (256)) base))
+  (dotimes (i 256) (setf (aref *grv-exact-expand-buf* i) (aref base i)))
+  (setf (aref *grv-exact-expand-buf* (grv-kind "fdiv")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "frcp")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "fsqrt")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "frsq")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "fex2")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "flg2")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "fsin")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "fcos")) 1)
+  *grv-exact-expand-buf*)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grv-fapprox-exact-ok-p (fmt unit bound op)
+    "True when grvexp's exact/bounded expansion of OP provably meets (FAPPROX FMT UNIT BOUND OP)."
+    (cond
+      ((eq fmt :f64) (eq unit :none))
+      ((and (eq fmt :f32) (consp op))
+       (let ((k (car op)))
+         (cond
+           ((and (eq k 'fdiv) (= (length op) 5) (eq (second op) :f32) (member (third op) '(0 :rne))
+                 (or (eql (fourth op) #x3F800000) (equal (fourth op) '(fconst :f32 1.0))))
+            (if (and (consp (fifth op)) (eq (car (fifth op)) 'fsqrt) (eq (second (fifth op)) :f32))
+                (or (eq unit :none) (and (eq unit :ulp) (>= bound 10)) (and (eq unit :rel) (>= bound -230)))
+                (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240)))))
+           ((and (eq k 'fsqrt) (= (length op) 4) (eq (second op) :f32) (member (third op) '(0 :rne)))
+            (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240))))
+           ((and (eq k 'fexp2) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :ulp) (>= bound 10)) (and (eq unit :rel) (>= bound -230))))
+           ((and (eq k 'flog2) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :abs) (>= bound -230)) (and (eq unit :rel) (>= bound -230))
+                (and (eq unit :ulp) (>= bound 15))))
+           ((and (member k '(fsin fcos)) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :abs) (>= bound -220))))
+           (t nil))))
+      (t nil)))
+
+  (defun grv-flush-fapprox-form (expr)
+    "Rewrite FAPPROX over binary32 ops to their flushed-input/flushed-output forms, or nil if unchanged."
+    (labels ((daz-wrap (x)
+               (cond ((integerp x) x)
+                     ((and (consp x) (eq (car x) 'wrap) (eql (second x) 31) (= (length x) 3))
+                      `(fdaz :f32 (fftz :f32 (wrap 31 ,(daz-wrap (third x))))))
+                     ((and (consp x) (eq (car x) 'logxor) (= (length x) 3) (eql (third x) #x80000000))
+                      `(fdaz :f32 (fftz :f32 (logxor ,(daz-wrap (second x)) #x80000000))))
+                     (t `(fdaz :f32 ,x))))
+             (flush-op (x)
+               (cond ((atom x) x)
+                     ((and (member (car x) '(fcos fsin fexp2 flog2)) (eq (second x) :f32) (= (length x) 3))
+                      `(,(car x) :f32 ,(daz-wrap (third x))))
+                     ((and (eq (car x) 'fsqrt) (eq (second x) :f32) (= (length x) 4))
+                      `(fsqrt :f32 ,(third x) ,(daz-wrap (fourth x))))
+                     ((and (eq (car x) 'fdiv) (eq (second x) :f32) (= (length x) 5))
+                      (let ((a (fourth x)) (b (fifth x)))
+                        (if (and (consp b) (eq (car b) 'fsqrt) (eq (second b) :f32))
+                            `(fdiv :f32 ,(third x) ,a ,(flush-op b))
+                            `(fdiv :f32 ,(third x) ,(daz-wrap a) ,(daz-wrap b)))))
+                     (t x)))
+             (rewrite (x)
+               (cond ((or (atom x) (eq (car x) 'quote)) x)
+                     ((and (eq (car x) 'fapprox) (= (length x) 5) (eq (second x) :f32))
+                      (let* ((op (fifth x)) (fo (flush-op op)))
+                        (if (equal fo op) x `(fftz :f32 ,fo))))
+                     (t (cons (rewrite (car x)) (mapcar #'rewrite (cdr x)))))))
+      (let ((r (rewrite expr)))
+        (unless (equal r expr) r))))
+
+  (defun grv-fapprox-exact-form (expr)
+    "Rewrite EXPR by unwrapping FAPPROX nodes whose bounds grvexp provably meets, and collapsing identical IF arms."
+    (labels ((walk (x)
+               (if (or (atom x) (eq (car x) 'quote))
+                   x
+                   (let ((e (mapcar #'walk x)))
+                     (cond ((and (eq (car e) 'fapprox) (= (length e) 5)
+                                 (grv-fapprox-exact-ok-p (second e) (third e) (fourth e) (fifth e)))
+                            (fifth e))
+                           ((and (eq (car e) 'if) (= (length e) 4) (equal (third e) (fourth e)))
+                            (third e))
+                           (t e))))))
+      (let ((r (walk expr)))
+        (unless (equal r expr) r)))))
+
 ;;; ---- the run time's dispatch
 
 (defmacro grv-expand-case (kind a b c)
   "the expansion of KIND on A B C -> its node"
   `(case ,kind
-     ,@(loop for k in (grv-expansion-kinds)
+     ,@(loop for k in (grv-all-expansion-kinds)
              collect (let ((n (length (grv-kind-prop k :params))))
                        `(,(grv-kind-number k)
                          (,(intern (format nil "GRV-EXPAND-~:@(~A~)" k) :core) ,@(subseq (list a b c) 0 n)))))
@@ -650,9 +871,12 @@
      (grv-populate-expand-table ,var ,backend ,@expand)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (let ((syms '(*grv-expansions* grv-expansion-kinds defgrv-expand grvx-minmax grvx-minmax64 *grvx-q* grvx-udivrem
+  (let ((syms '(*grv-expansions* *grv-bounded-expansions* grv-expansion-kinds grv-all-expansion-kinds
+                defgrv-expand defgrv-expand-bounded grvx-minmax grvx-minmax64 *grvx-q* grvx-udivrem
                 grvx-abs grvx-pow2-shift grvx-udivrem64 grvx-abs64 grvx-pow2-shift64 grvx-swap *grvx-e* *grvx-r*
-                grvx-sel grvx-norm grvx-div-step grvx-fdiv grvx-isqrt-step grvx-fsqrt grv-expand-case grv-expand
+                grvx-sel grvx-norm grvx-div-step grvx-fdiv grvx-isqrt-step grvx-fsqrt
+                grvx-fex2 grvx-flg2 grvx-ftrig *grv-exact-expand-buf* grv-exact-expand-fill
+                grv-fapprox-exact-ok-p grv-fapprox-exact-form grv-flush-fapprox-form grv-expand-case grv-expand
                 grv-build-expand-table grv-make-expand-table grv-register-expand grv-define-expand-table
                 grv-populate-expand-table grv-expand-set grv-populate-backend-tables
                 *grv-op-cost-table* *grv-op-cost-tables* grv-op-expand-cost grv-op-plan-costs

@@ -43,7 +43,7 @@ open words 0 why 7 at 2 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE48422232
 range words 0 why 6 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
 plan words 0 why 2 at 1 env 1 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
 unlisted words 0 why 18 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
-mufu-exact words 0 why 9 at 1 env 1 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
+mufu-exact words 1127 why 0 at 0 env 0 floats 1 relaxed 0 fallback 0 hash 50C31B9890642AB6
 ffma-rz words 0 why 9 at 1 env 1 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
 jmp words 0 why 3 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
 brx-unknown words 0 why 14 at 1 env 0 floats 0 relaxed 0 fallback 0 hash CBF29CE484222325
