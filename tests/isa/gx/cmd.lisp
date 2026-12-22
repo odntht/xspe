@@ -90,6 +90,22 @@
   (bp-load #xC0 (logior 15 (ash 13 4) (ash 4 8) (ash 2 12) (ash 1 19)))
   (quad 200 40 216 56 -2 #x000000FF)
   (show "TEV lerp by one half (FF3296E1)" (pix 208 48))
+  ;; an alpha compare of red, green-red and blue-green-red reads the colour operands, a constant one too ([DOLPHIN]
+  ;; Tev.cpp fills the inputs of both from the stage's constant): alpha 1 where a = K0 = (10 20 30) equals b = C0, the
+  ;; same colour, then where it is greater than b = 0; the pixel format RGBA6 keeps the alpha, and the peek reads it as it is
+  (bp-load #x43 (logior 1 (ash 1 6))) (bp-load #x41 (logior 8 16))
+  (bp-load #xE2 #x10) (bp-load #xE3 (logior #x30 (ash #x20 12)))
+  (bp-load #xE0 (logior #x10 (ash 1 23))) (bp-load #xE1 (logior #x30 (ash #x20 12) (ash 1 23)))
+  (bp-load #xF6 (logior 4 (ash 12 4)))               ; the colour's constant K0, the alpha's 1
+  (show "alpha compares of the constant: equal to C0, greater than 0, each by R8 GR16 BGR24 (FF102030 six times)"
+        (loop for (b equal) in '((2 1) (15 0))
+              append (loop for size below 3
+                           do (bp-load #xC0 (logior 15 (ash 15 4) (ash b 8) (ash 14 12) (ash 1 19)))
+                              (bp-load #xC1 (logior (ash 7 4) (ash 6 7) (ash 7 10) (ash 7 13) (ash 3 16) (ash equal 18)
+                                                    (ash 1 19) (ash size 20)))
+                              (quad 200 40 216 56 -2 #x000000FF)
+                           collect (gx-peek-color *g* 208 48 2))))
+  (bp-load #x43 (ash 1 6)) (bp-load #x41 8) (bp-load #xF6 4)
   ;; sixteen stages each adding their constant: K0-K3 = (1 2 3) (4 5 6) (7 8 9) (A B C) four times: 58 68 78
   (dotimes (k 4)
     (bp-load (+ #xE0 (* 2 k)) (logior (+ 1 (* 3 k)) (ash 1 23)))

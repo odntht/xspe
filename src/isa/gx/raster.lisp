@@ -175,6 +175,13 @@
       (6 (logior (if (> ar br) 1 0) (if (> ag bg) 2 0) (if (> ab bb) 4 0)))
       (t (logior (if (= ar br) 1 0) (if (= ag bg) 2 0) (if (= ab bb) 4 0))))))
 
+(defun tev-compare (g cenv kc ras tex mode)
+  "TEV-COMPARE-COLOR of MODE on the colour operands A and B of a stage: its colour word CENV and constant
+   selection KC, RAS and TEX swapped. An alpha compare of red, green-red or blue-green-red reads them too"
+  (declare (type flipper g) (type u32 cenv ras tex) (type (unsigned-byte 5) kc) (type (unsigned-byte 3) mode))
+  (macrolet ((operand (field i) `(logand (tev-color-arg g (gx-field TEV_COLOR ,field cenv) ,i ras tex (konst g kc ,i)) 255)))
+    (tev-compare-color (operand a 0) (operand a 1) (operand a 2) (operand b 0) (operand b 1) (operand b 2) mode)))
+
 (defun tev-stage (g s ras0 ras1 tex)
   "TEV stage S on a pixel whose channels are RAS0 RAS1 and whose stage texel is TEX (#xRRGGBBAA)"
   (declare (type flipper g) (type (unsigned-byte 4) s) (type u32 ras0 ras1 tex))
@@ -196,15 +203,7 @@
     (when (>= chan 5) (unless (= chan 7) (gx-gap g +gap-indirect+)))
     ;; colour: each channel's operands, then all three written at once (a stage reads the registers
     ;; as they were before it)
-    (let ((cmp (if ccmp
-                   (tev-compare-color (logand (tev-color-arg g (gx-field TEV_COLOR a cenv) 0 ras tx (konst g kc 0)) 255)
-                                      (logand (tev-color-arg g (gx-field TEV_COLOR a cenv) 1 ras tx (konst g kc 1)) 255)
-                                      (logand (tev-color-arg g (gx-field TEV_COLOR a cenv) 2 ras tx (konst g kc 2)) 255)
-                                      (logand (tev-color-arg g (gx-field TEV_COLOR b cenv) 0 ras tx (konst g kc 0)) 255)
-                                      (logand (tev-color-arg g (gx-field TEV_COLOR b cenv) 1 ras tx (konst g kc 1)) 255)
-                                      (logand (tev-color-arg g (gx-field TEV_COLOR b cenv) 2 ras tx (konst g kc 2)) 255)
-                                      mode)
-                   0)))
+    (let ((cmp (if ccmp (tev-compare g cenv kc ras tx mode) 0)))
       (declare (type (unsigned-byte 3) cmp))
       (dotimes (i 3)
         (let* ((a (tev-color-arg g (gx-field TEV_COLOR a cenv) i ras tx (konst g kc i)))
@@ -223,14 +222,7 @@
                      (if (>= amode 6)
                          (if (if (= amode 6) (> (logand a 255) (logand b 255)) (= (logand a 255) (logand b 255))) 1 0)
                          ;; R8, GR16, BGR24: the colour operands' comparison, as [DOLPHIN] makes it
-                         (logand 1 (tev-compare-color
-                                    (logand (tev-color-arg g (gx-field TEV_COLOR a cenv) 0 ras tx 0) 255)
-                                    (logand (tev-color-arg g (gx-field TEV_COLOR a cenv) 1 ras tx 0) 255)
-                                    (logand (tev-color-arg g (gx-field TEV_COLOR a cenv) 2 ras tx 0) 255)
-                                    (logand (tev-color-arg g (gx-field TEV_COLOR b cenv) 0 ras tx 0) 255)
-                                    (logand (tev-color-arg g (gx-field TEV_COLOR b cenv) 1 ras tx 0) 255)
-                                    (logand (tev-color-arg g (gx-field TEV_COLOR b cenv) 2 ras tx 0) 255)
-                                    amode)))
+                         (logand 1 (tev-compare g cenv kc ras tx amode)))
                      0)))
       (declare (type (signed-byte 16) a b c d) (type (unsigned-byte 1) hold))
       (setq out3 (tev-clamp (if acmp (+ d (if (= hold 1) (logand c 255) 0)) (tev-combine a b c d aenv)) aenv)))
