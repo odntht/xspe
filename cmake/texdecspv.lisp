@@ -42,8 +42,7 @@
                (incf total n)
                (push copy chunks)))))
     (loop for k from 1 below +texdec-count+ do (compile-slot k k 0))
-    (dolist (k (list +texdec-bc4-unorm+ +texdec-bc4-snorm+ +texdec-bc5-unorm+ +texdec-bc5-snorm+
-                     +texdec-eac-unorm+ +texdec-eac-snorm+ +texdec-eacx2-unorm+ +texdec-eacx2-snorm+))
+    (loop for k from 1 below +texdec-count+ when (texdec-float-kind-p k) do
       (compile-slot (+ k 20) k 1)))
   (format t ";;;; texdecspv.lisp - precompiled texdecg -> grvspv compute SPIR-V modules (generated, do not edit).~%")
   (format t ";;;; SPDX-License-Identifier: GPL-3.0-or-later~%~%(in-package :present)~%~%")

@@ -27,7 +27,7 @@ Loaded in exact order by [src/present/files.cmake](../../present/files.cmake) af
 | [progs.lisp](progs.lisp) | `:present` | Generic translated shader-program cache with write invalidation |
 | [input.lisp](input.lisp) | `:present` | Generic vertex-input and constant-buffer staging from guest memory |
 | [detilebody.lisp](detilebody.lisp) | `:present` | Sink-agnostic SX detile shader body shared by SPIR-V (`detile.lisp`) and `grv` (`detilegrv.lisp`) |
-| [texdeck.lisp](texdeck.lisp) | `:present` | Compressed texture decoder kind descriptors shared by SPIR-V (`texdec.lisp`) and `grv` (`texdecg.lisp`) |
+| [texdeck.lisp](texdeck.lisp) | `:present` | The compressed texture codecs, one row each: the core function of a texel, its arguments and its result; the decoder graphs (`texdecg.lisp`), the codec numbers and names come from the rows |
 | [gputrack.lisp](gputrack.lisp) | `:gputrack` | Shared raw-GPU 4 KiB page/range tracker, static/dynamic splitter, budget predictor, and N-in-flight submission ring |
 | [bake.lisp](bake.lisp) | `:present` | Host register baking as affine/enumerated forms of run-time values from a state planner |
 | [line.lisp](line.lisp) | `:present` | Guest line-to-two-triangles expansion for hosts without matching line rules |
