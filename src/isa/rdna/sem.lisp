@@ -67,8 +67,8 @@
 ;;; V_SUBREV_NC_U32 have no such text; LLVM makes unsigned saturating sums with them. WE DEPART FROM THE GUIDES IN ONE:
 ;;; both call V_SUB_NC_I16's domain unsigned; here it is signed, as LLVM uses it and as V_ADD_NC_I16's is. On a conversion
 ;;; to an integer CLAMP enables an exception alone ([RDNA1ISA] 12.8), and on V_MUL_LO_U16 it does nothing, though both
-;;; guides have it saturate: measured on one card, gfx1031 (RDNA 2), which gave the low half for each of 972 products
-;;; past FFFFh (rdna_half_gpu). The other integers are refused with it.
+;;; guides have it saturate: measured on two RDNA 2 chips, gfx1031 and gfx1036, which gave the low half for each of 972
+;;; products past FFFFh (rdna_half_gpu). The other integers are refused with it.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *rdna-clamps* nil "(name body...) of each integer opcode that saturates with CLAMP")
