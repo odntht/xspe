@@ -1204,9 +1204,8 @@
      SEARCH-VARIANTS, driven entirely from ISA's declarations; with SEEDS, an
      instruction its slots leave out is planned under them (above). A test
      of small fields that chooses how many times the instruction stores
-     (A64's ST1-ST4 of multiple structures: a store for each lane, their
-     count by size) makes the store :UNKNOWN (symexec.lisp,
-     *SX-COUNT-TESTS*): the instruction is then planned at each value of
+     (A64's ST1-ST4 of multiple structures by size, a VU's SQ by DEST) is
+     named by symexec (*SX-COUNT-TESTS*): the instruction is then planned at each value of
      those fields (FRONT-SPLIT-FIELDS), each value a variant whose guards
      are (= field value), and a value whose effects the front takes none of
      (an encoding that raises) is no variant: the interpreter runs it. COMBINE:
@@ -1251,7 +1250,7 @@
                                                 (if (eq se :fail) (values e st nil) (values se sst sg))))
                                              (t (values e st nil)))
                                      (values e st sg (car *sx-count-tests*) (car *sx-alias-fail*)))))
-                             (let* ((more (and (eq effects :fail) (front-split-fields insn tests assume split)))
+                             (let* ((more (front-split-fields insn tests assume split))
                                     (small (and (null more)
                                                 (front-small-split-field insn assume split effects alias-fail depth))))
                                (cond

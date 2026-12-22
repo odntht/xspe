@@ -21,4 +21,18 @@ stn: writes (((:EFFECT MEM-WRITE) . :UNKNOWN))
   case ((CORE::N . 1) (CORE::RA . 1) (CORE::RB . 2))
     effects (((:STORE) MEM-WRITE 8 (WRAP 16 (:REG CORE::RA)) (ASH (:REG CORE::RB) -8)) ((:STORE) MEM-WRITE 8 (WRAP 16 (WRAP 16 (+ (:REG CORE::RA) 1))) (:REG CORE::RB)))
     guards ((= CORE::N 1))
+stl: writes NIL
+  count tests ((LOGBITP 1 CORE::D) (LOGBITP 0 CORE::D))
+  case ((CORE::D . 0) (CORE::RA . 1) (CORE::RB . 2))
+    effects NIL
+    guards ((= CORE::D 0))
+  case ((CORE::D . 1) (CORE::RA . 1) (CORE::RB . 2))
+    effects (((:STORE) MEM-WRITE 8 (WRAP 16 (:REG CORE::RA)) (:REG CORE::RB)))
+    guards ((= CORE::D 1))
+  case ((CORE::D . 2) (CORE::RA . 1) (CORE::RB . 2))
+    effects (((:STORE) MEM-WRITE 8 (WRAP 16 (WRAP 16 (+ (:REG CORE::RA) 1))) (ASH (:REG CORE::RB) -8)))
+    guards ((= CORE::D 2))
+  case ((CORE::D . 3) (CORE::RA . 1) (CORE::RB . 2))
+    effects (((:STORE) MEM-WRITE 8 (WRAP 16 (:REG CORE::RA)) (:REG CORE::RB)) ((:STORE) MEM-WRITE 8 (WRAP 16 (WRAP 16 (+ (:REG CORE::RA) 1))) (ASH (:REG CORE::RB) -8)))
+    guards ((= CORE::D 3))
 [exit 0]
