@@ -95,6 +95,7 @@ DEFAULT_CASES = (
     ('adsp', 'vk', ()),
     ('gba', 'sw+lv2', ()),
     ('gba', 'sw+lv2+lisp', ()),
+    ('n64', 'sw+lv2', ()),
     ('ps2', 'vk+none', ()),
     # with the recompiler, a case a pair: a32, mips (and VU1), ppc and spu, a64, m68k and z80 on x86-64, the machines
     # whose run loop is a file of src/rec, then the A64 and the PowerPC host
