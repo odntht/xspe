@@ -1981,7 +1981,9 @@
                *gs-fma* fma *gs-relaxed* relaxed *gs-reconverge* reconverge
                *gs-allow-fpow* relaxed *gs-lds-dwords* 0 *gs-local-x* 0 *gs-local-y* 0 *gs-local-z* 0 *gs-origin-bottom* origin-bottom)
          (setq *grvspv-why* 0 *grvspv-why-kind* 0 *gs-words-n* 0)
-         (grv-expand-graph *grvspv-expanded* +grvspv-expand-slot+)
+         (if (= relaxed 0)
+             (grv-expand-graph (grv-exact-expand-fill *grvspv-expanded*) 0)
+             (grv-expand-graph *grvspv-expanded* +grvspv-expand-slot+))
          (cond
            ((/= *grv-full* 0) (gs-refuse 4 0))
            (t

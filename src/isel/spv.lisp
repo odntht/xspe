@@ -676,36 +676,11 @@
   ;; host-gpu.lisp so every GPU host (SPIR-V, DXIL) shares them.
 
   (defun spv-flush-fapprox-alternatives (expr)
-    "Under :any-nan + :flush, MUFU hardware flushes denormal operands and results
-     to zero (matching Spir-V DenormFlushToZero)."
-    (labels ((daz-wrap (x)
-               (cond ((integerp x) x)
-                     ((and (consp x) (eq (car x) 'wrap) (eql (second x) 31) (= (length x) 3))
-                      `(fdaz :f32 (fftz :f32 (wrap 31 ,(daz-wrap (third x))))))
-                     ((and (consp x) (eq (car x) 'logxor) (= (length x) 3) (eql (third x) #x80000000))
-                      `(fdaz :f32 (fftz :f32 (logxor ,(daz-wrap (second x)) #x80000000))))
-                     (t `(fdaz :f32 ,x))))
-             (flush-op (x)
-               (cond ((atom x) x)
-                     ((and (member (car x) '(fcos fsin fexp2 flog2)) (eq (second x) :f32) (= (length x) 3))
-                      `(,(car x) :f32 ,(daz-wrap (third x))))
-                     ((and (eq (car x) 'fsqrt) (eq (second x) :f32) (= (length x) 4))
-                      `(fsqrt :f32 ,(third x) ,(daz-wrap (fourth x))))
-                     ((and (eq (car x) 'fdiv) (eq (second x) :f32) (= (length x) 5))
-                      (let ((a (fourth x)) (b (fifth x)))
-                        (if (and (consp b) (eq (car b) 'fsqrt) (eq (second b) :f32))
-                            `(fdiv :f32 ,(third x) ,(float-literals a) ,(flush-op b))
-                            `(fdiv :f32 ,(third x) ,(daz-wrap a) ,(daz-wrap b)))))
-                     (t x)))
-             (rewrite (x)
-               (cond ((or (atom x) (eq (car x) 'quote)) x)
-                     ((and (eq (car x) 'fapprox) (= (length x) 5) (eq (second x) :f32))
-                      (let* ((op (fifth x)) (fo (flush-op op)))
-                        (if (equal fo op) x `(fftz :f32 ,fo))))
-                     (t (cons (rewrite (car x)) (mapcar #'rewrite (cdr x)))))))
-      (when (mentions-p expr '(fapprox))
-        (let ((r (float-literals (float-relax (rewrite expr)))))
-          (unless (equal r expr) (list r))))))
+    "Under :any-nan + :flush, MUFU hardware flushes denormal operands and results (matching DenormFlushToZero)."
+    (when (mentions-p expr '(fapprox))
+      (let* ((rw (grv-flush-fapprox-form expr))
+             (r (and rw (float-literals (float-relax rw)))))
+        (when (and r (not (equal r expr))) (list r)))))
 
   (defun spv-scalar-leaf-p (expr kind leaves)
     "GPU-SCALAR-LEAF-P plus 64-bit integer constants for :f64 leaves."

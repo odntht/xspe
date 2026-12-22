@@ -171,6 +171,8 @@ xspe_eval_test(isel_grvrules ${XSPE_CORE} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
 # frsq's also expanded in a graph as a back end does and run on lanes by grvrun.lisp
 xspe_eval_test(isel_grvexp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvexp.lisp)
+xspe_eval_test(isel_grvexp_elem ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${CMAKE_CURRENT_LIST_DIR}/grvexp_elem.lisp)
 # the float model (src/isel/fmodel*.lisp, docs/float.md): FP contraction's rules in the unsafe build only, each
 # model whatever XSPE_FLOAT_MODEL the build takes
 xspe_eval_test(isel_grvfm_exact ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_FMODEL_EXACT}
