@@ -3809,6 +3809,8 @@ static int state_put(FILE *f, const void *p, size_t n) { return fwrite(p, 1, n, 
 static int state_get(FILE *f, void *p, size_t n) { return fread(p, 1, n, f) == n ? 0 : -1; }
 #include "statefile.h" /* the head, and what is said of a state not loaded */
 
+static volatile LONG sched_live; /* the guest's threads that run on host threads now (host_sched_start) */
+
 extern const struct ctil_state_var CTIL_N(state)[];
 
 static void mem_reset_zero(void)
@@ -3864,6 +3866,8 @@ int32_t CTIL_N(host_state_save)(void)
 	int err = 0;
 	if (!path || !CTIL_N(state)[0].name)
 		return -1;
+	if (state_threads_refused((int)InterlockedCompareExchange(&sched_live, 0, 0), "saved"))
+		return -4;
 	if (CTIL_N(wmem)) {
 		/* the unix resolute saves the wide space's pages (its "WIDE" section); this one does not yet */
 		fprintf(stderr, "state: this run has a wide space, which a state on Windows does not hold yet: not saved\n");
@@ -4026,6 +4030,8 @@ int32_t CTIL_N(host_state_load)(void)
 			"does not hold yet: not loaded\n");
 	return -4;
 #endif
+	if (state_threads_refused((int)InterlockedCompareExchange(&sched_live, 0, 0), "loaded"))
+		return -3;
 	f = win32_fopen(path, "rb");
 	if (!f)
 		return -2;
@@ -4800,6 +4806,7 @@ static DWORD WINAPI sched_main(LPVOID arg)
 	if (rec_counts_fls != REC_FLS_NONE && rec_counts_fls_set)
 		rec_counts_fls_set(rec_counts_fls, NULL);
 #endif
+	InterlockedDecrement(&sched_live);
 	return 0;
 }
 
@@ -4852,8 +4859,10 @@ int32_t CTIL_N(host_sched_start)(uint32_t slot)
 	if (slot == SCHED_SLOTS || slot >= SCHED_WHO)
 		return -1;
 	sched_ensure();
+	InterlockedIncrement(&sched_live);
 	th = CreateThread(NULL, (SIZE_T)8 << 20, sched_main, (LPVOID)(uintptr_t)slot, 0, NULL);
 	if (!th) {
+		InterlockedDecrement(&sched_live);
 		/* the scheduler tries again at its next turn: said once, so that a host that never starts one is named */
 		static volatile LONG said;
 		if (InterlockedExchange(&said, 1) == 0)

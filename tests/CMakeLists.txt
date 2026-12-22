@@ -1821,6 +1821,11 @@ xspe_lower_test(state ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/state.h ${C
 # (a host that cannot tell a page in swap says so of its wide space: FreeBSD)
 xspe_lower_test(statefs ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/statefs.h ${CMAKE_CURRENT_SOURCE_DIR}/lower/statefs.lisp
     ${CMAKE_CURRENT_SOURCE_DIR}/lower/statefs.c STDERR_DROP "^state: this host does not say which pages of the wide space")
+# while a guest's thread runs on a host thread a state is neither saved nor loaded, by name
+if(NOT WIN32)
+    xspe_lower_test(statethreads ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/statethreads.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/lower/statethreads.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/statethreads.c)
+endif()
 # a save state holds the guest's pages that are in swap; without the process's page map a save is refused by name
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     xspe_lower_test(stateswap ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/stateswap.h

@@ -59,6 +59,17 @@ static int state_head_get(FILE *f, const char *path)
 	return 0;
 }
 
+/* 1 after saying why a state cannot be WHAT ("saved", "loaded") now: LIVE threads of the guest run on host threads, whose
+ * places in their code, and what they wait on in the host, no state holds. src/run/machine.lisp refuses by the options
+ * before (state-refused-p); this is by what runs, whatever a machine says of itself */
+static int state_threads_refused(int live, const char *what)
+{
+	if (live > 0)
+		fprintf(stderr, "state: %d of the guest's threads run on host threads, whose places a state cannot hold: not %s "
+				"(run it with --deterministic)\n", live, what);
+	return live > 0;
+}
+
 /* the state PATH has SIZE bytes of the global NAME, and this kit HERE */
 static void state_size_said(const char *path, const char *name, uint64_t size, size_t here)
 {

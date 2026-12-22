@@ -1,0 +1,6 @@
+no thread: saved 0, loaded 0
+a thread started: 0
+it runs: saved -4, loaded -3, the file as it was
+it ended: saved 0, loaded 0
+state: 1 of the guest's threads run on host threads, whose places a state cannot hold: not saved (run it with --deterministic)
+state: 1 of the guest's threads run on host threads, whose places a state cannot hold: not loaded (run it with --deterministic)

@@ -39,8 +39,13 @@
     (dotimes (i n) (when (= (mem-read 8 (+ p i)) 47) (setq k i)))
     (values p k)))
 
+(defun machine-deterministic-p ()
+  "the kernel's threads on the deterministic scheduler: --deterministic, or a build without host threads"
+  (or (= *opt-deterministic* 1) (not (build-has :threads-host))))
+
 (defun machine-boot ()
   (apply-options)
+  (setq sched:*sched-host* (if (machine-deterministic-p) 0 1))
   ;; the wide space, for the decoders that run in it (src/os/xbox/hle/xapush.lisp stages into it)
   (host-wmem-reserve 32)
   (stage-reset)

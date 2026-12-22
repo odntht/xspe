@@ -4775,6 +4775,8 @@ static int state_put(FILE *f, const void *p, size_t n) { return fwrite(p, 1, n, 
 static int state_get(FILE *f, void *p, size_t n) { return fread(p, 1, n, f) == n ? 0 : -1; }
 #include "statefile.h" /* the head, and what is said of a state not loaded */
 
+static int sched_live; /* the guest's threads that run on host threads now (host_sched_start) */
+
 extern const struct ctil_state_var CTIL_N(state)[];
 
 /* MAP_FIXED that is refused where there is a mapping: FreeBSD's MAP_EXCL, Linux's MAP_FIXED_NOREPLACE */
@@ -4974,7 +4976,8 @@ int32_t CTIL_N(host_state_save)(void)
 	int err = 0;
 	if (!path || !CTIL_N(state)[0].name)
 		return -1;
-	if (state_wide_refused() || state_pages_open() != 0)
+	if (state_threads_refused(__atomic_load_n(&sched_live, __ATOMIC_ACQUIRE), "saved") || state_wide_refused() ||
+	    state_pages_open() != 0)
 		return -4;
 	held = malloc((size_t)(CTIL_MEM_SIZE / host_page));
 	if (!held || mem_held(held) != 0) {
@@ -5132,6 +5135,8 @@ int32_t CTIL_N(host_state_load)(void)
 		return 1;
 	if (!CTIL_N(state)[0].name)
 		return -1;
+	if (state_threads_refused(__atomic_load_n(&sched_live, __ATOMIC_ACQUIRE), "loaded"))
+		return -3;
 	f = fopen(path, "rb");
 	if (!f)
 		return -2;
@@ -7410,6 +7415,7 @@ static void *sched_main(void *arg)
 	/* the x87's precision control is per thread (ctilrt.h) */
 	CTIL_N(fpu_init)();
 	CTIL_N(sched_thread)((uint32_t)(uintptr_t)arg);
+	__atomic_sub_fetch(&sched_live, 1, __ATOMIC_RELEASE);
 	return NULL;
 }
 
@@ -7427,7 +7433,10 @@ int32_t CTIL_N(host_sched_start)(uint32_t slot)
 	pthread_attr_init(&a);
 	pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
 	pthread_attr_setstacksize(&a, (size_t)8 << 20);   /* the interpreter recurses little, the HLE some */
+	__atomic_add_fetch(&sched_live, 1, __ATOMIC_ACQ_REL);
 	r = pthread_create(&t, &a, sched_main, (void *)(uintptr_t)slot);
+	if (r != 0)
+		__atomic_sub_fetch(&sched_live, 1, __ATOMIC_RELEASE);
 	pthread_attr_destroy(&a);
 	return r == 0 ? 0 : -1;
 }

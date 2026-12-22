@@ -20,6 +20,7 @@
 # - xsx_areas: the offline areas of QueryApiImpl (network, store, game UI, local storage, display, speech)
 # - xsx_xbl: XSAPI's Xbl calls offline (profile, presence, achievements, a statistic, a multiplayer session)
 # - xsx_thread: two CreateThread threads (ids, TLS pointers, exit codes), Sleep rounds, CloseHandle (xthread.exe)
+# - xsx_state: the control mode's save and load, refused on host threads, done with --deterministic (state.cmake)
 # - xsx_sync: a manual event and a worker waiting on it, a mutex handed to a worker, a semaphore of maximum 2,
 #   TlsAlloc and TlsFree, WaitForMultipleObjects (xsync.exe)
 # - xsx_xfile: the title's files on G: (read only): kernel32's file and find calls, the CRT's fopen, fread, _open,
@@ -180,6 +181,11 @@ if(XSPE_MACHINE STREQUAL "xsx" AND TARGET ${XSPE_PREFIX})
             "-DWANT=imports: 0 from modules, 6 HLE, 0 unknown;hle todo calls 0, unknown calls 0"
             -P ${CMAKE_CURRENT_LIST_DIR}/load.cmake)
     set_tests_properties(xsx_thread PROPERTIES TIMEOUT 120)
+    add_test(NAME xsx_state
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DHOST=${XSPE_THREADS_HOST}
+            -DSRC=${CMAKE_CURRENT_LIST_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xsx_state -DNAME=xthread.exe
+            -P ${CMAKE_CURRENT_LIST_DIR}/state.cmake)
+    set_tests_properties(xsx_state PROPERTIES TIMEOUT 120)
     add_test(NAME xsx_sync
         COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DSRC=${CMAKE_CURRENT_LIST_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xsx_sync -DNAME=xsync.exe
