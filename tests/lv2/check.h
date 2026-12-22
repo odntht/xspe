@@ -11,7 +11,7 @@
 #include "lv2.h"
 #include "lv2core.h"
 
-static uint32_t check_failed;
+static __attribute__((unused)) uint32_t check_failed;
 
 #define CHECK(ok, got)                                                                                                 \
 	do {                                                                                                           \
@@ -25,7 +25,7 @@ static uint32_t check_failed;
 		}                                                                                                      \
 	} while (0)
 
-static void check_end(const char *name)
+static inline void check_end(const char *name)
 {
 	lv2_puts(name);
 	lv2_puts(check_failed ? ": FAIL\n" : ": PASS\n");
