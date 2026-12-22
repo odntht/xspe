@@ -1,5 +1,5 @@
-/* winlv2.c - the window back end of a PS3 (XSPE_WINDOW_HOST=lv2_gcm; docs/window.md, docs/ps3-host.md): the video
- * output as window 0, full screen.
+/* winlv2.c - the window back end of a PS3 (XSPE_WINDOW_HOST=lv2_gcm, lv2_rsx; docs/window.md, docs/ps3-host.md): the
+ * video output as window 0, full screen.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The output's mode is asked of and set by the system software (cellSysutil's cellVideoOut functions): 720p where
@@ -8,21 +8,20 @@
  * its show scales it into the buffer that is not on the screen, by the largest whole number that fits (a picture
  * larger than the mode is fitted in its aspect), centred on black, and flips to that buffer at the vertical blank.
  *
- * lv2_gcm brings the RSX up with the firmware's cellGcmSys, in the order that Amberlith's PS3 screen has on a console
- * [PSL1GHT]: the driver over 1 MiB of main memory, the video mode, the flip mode, the display buffers. A flip is a
- * command in the RSX's command buffer.
+ * The RSX is brought up, given its buffers and asked for a flip by one of two files (winlv2.h): lv2gcm.c, with the
+ * firmware's cellGcmSys, or lv2rsx.c, with LV2's syscalls. All the rest is here.
  *
- * The command ISA (docs/hostisa.md): issue = the flip (no wait); poll = cellGcmGetFlipStatus; wait = the show, for
- * the flip before it, its one blocking point.
+ * The command ISA (docs/hostisa.md): issue = the flip (no wait); poll = lv2win_flipped; wait = the show, for the flip
+ * before it, its one blocking point.
  *
  * The XMB talks through cellSysutil's callback, which cellSysutilCheckCallback calls in the pump, on this thread:
  * the end of the program is a CLOSE event, the XMB's menu a FOCUS one. The menu is drawn over the flips, so the run
  * goes on under it.
  */
-#include "window.h"
-
-#include "winfit.h"
+#include "../lv2/lv2.h"
 #include "../lv2/lv2prx.h"
+#include "winfit.h"
+#include "winlv2.h"
 
 /* cellSysutil's video output (the structures: src/sys/ps3/lv2/vidout.lisp; the numbers [PSL1GHT]) */
 LV2_PRX(int32_t, cellVideoOutGetState, uint32_t output, uint32_t device, uint32_t state);
@@ -32,17 +31,6 @@ LV2_PRX(int32_t, cellVideoOutConfigure, uint32_t output, uint32_t configuration,
 LV2_PRX(int32_t, cellSysutilRegisterCallback, uint32_t slot, uint32_t function, uint32_t data);
 LV2_PRX(int32_t, cellSysutilUnregisterCallback, uint32_t slot);
 LV2_PRX(int32_t, cellSysutilCheckCallback, void);
-/* cellGcmSys */
-LV2_PRX(int32_t, _cellGcmInitBody, uint32_t context, uint32_t command_bytes, uint32_t io_bytes, uint32_t io);
-LV2_PRX(void, cellGcmGetConfiguration, uint32_t configuration);
-LV2_PRX(uint32_t, cellGcmGetControlRegister, void);
-LV2_PRX(int32_t, cellGcmAddressToOffset, uint32_t address, uint32_t offset);
-LV2_PRX(void, cellGcmSetFlipMode, uint32_t mode);
-LV2_PRX(int32_t, cellGcmSetDisplayBuffer, uint32_t id, uint32_t offset, uint32_t pitch, uint32_t w, uint32_t h);
-LV2_PRX(int32_t, cellGcmSetFlip, uint32_t context, uint32_t id);
-LV2_PRX(void, cellGcmSetWaitFlip, uint32_t context);
-LV2_PRX(uint32_t, cellGcmGetFlipStatus, void);
-LV2_PRX(void, cellGcmResetFlipStatus, void);
 
 struct lw_mode {
 	uint8_t resolution, scan, conversion, aspect, reserved[2];
@@ -59,15 +47,6 @@ struct lw_configuration {
 	uint8_t resolution, format, aspect, reserved[9];
 	uint32_t pitch;
 };
-struct lw_gcm_context {
-	uint32_t begin, end, current, callback;
-};
-struct lw_gcm_configuration {
-	uint32_t local, io, local_bytes, io_bytes, memory_hz, core_hz;
-};
-struct lw_gcm_control {
-	uint32_t put, get, ref;
-};
 
 enum {
 	LW_BUFFERS = 2,
@@ -75,12 +54,7 @@ enum {
 	LW_ASPECT_AUTO = 0,
 	LW_OUTPUT_ON = 0,               /* cellVideoOut's state of an output that shows a picture; 2: on its way */
 	LW_FORMAT_XRGB = 0,             /* a pixel's word is 0x00RRGGBB: CTIL_WIN_PIC's */
-	LW_FLIP_VSYNC = 2,
-	LW_FLIP_DONE = 0,
-	LW_COMMAND_BYTES = 0x10000,     /* the RSX's command buffer: a flip a picture is all it carries */
-	LW_IO_BYTES = 0x100000,         /* the main memory it is in, mapped for the RSX by the MiB */
 	LW_LOCAL_ALIGN = 0x10000,
-	LW_PAGE_1M = 0x400, LW_PAGE_64K = 0x200,       /* sys_memory_allocate's page sizes */
 	LW_WAIT_US = 200, LW_WAITS = 5000,             /* a flip or a mode is waited for a second at most */
 	/* the XMB's events */
 	LW_XMB_EXIT = 0x0101, LW_XMB_MENU_OPEN = 0x0131, LW_XMB_MENU_CLOSE = 0x0132
@@ -89,7 +63,6 @@ enum {
 static struct {
 	uint32_t opened, asked;         /* ASKED: the mode is known (or that there is none: WIDTH 0) */
 	uint32_t resolution, width, height, pitch, refresh_mhz;
-	uint32_t context, control;      /* cellGcmSys's context and control registers */
 	uint32_t *buffer[LW_BUFFERS];
 	uint32_t next, flipping, late_said;
 	uint32_t *picture;              /* main memory: PICTURE_CAP pixels */
@@ -99,35 +72,26 @@ static struct {
 	uint32_t *line;                 /* a row of the display, scaled */
 } lw;
 
-/* a line of the log: WHAT, then the values with a %x (32 bits, hexadecimal) or a %u (decimal) */
-static void lw_say(const char *what, uint32_t a, uint32_t b)
+/* a line of the log: A, the number X, B, the number Y, C */
+static void lw_say(const char *a, uint32_t x, const char *b, uint32_t y, const char *c)
 {
-	char line[192];
-	uint32_t n = 0, value[2] = { a, b }, k = 0, done = 0;
-	while (*what && n < sizeof line - 12) {
-		if (what[0] == '%' && (what[1] == 'x' || what[1] == 'u')) {
-			uint32_t v = value[k++ & 1], base = what[1] == 'x' ? 16 : 10, d = 0;
-			char digit[10];
-			do
-				digit[d++] = "0123456789abcdef"[v % base];
-			while ((v /= base) != 0);
-			while (d)
-				line[n++] = digit[--d];
-			what += 2;
-		} else
-			line[n++] = *what++;
-	}
-	line[n++] = '\n';
-	LV2_SC(sys_tty_write, 0, lv2_ptr(line), n, lv2_ptr(&done));
+	lv2_puts(a);
+	CTIL_N(host_write_udec)(x);
+	lv2_puts(b);
+	CTIL_N(host_write_udec)(y);
+	lv2_puts(c);
+	lv2_putc('\n');
 }
 
-static int lw_fail(const char *what, int32_t answer)
+/* N bytes for the back end's own use -> their memory, or NULL said */
+static uint32_t *lw_memory(uint32_t n)
 {
-	lw_say(what, (uint32_t)answer, 0);
-	return -1;
+	int64_t r = 0;
+	uint32_t *p = lv2_alloc(n, &r);
+	if (!p)
+		lv2_answer("lv2_alloc", 0, "the memory of a picture", 0, r);
+	return p;
 }
-
-uint64_t CTIL_N(host_real_usec)(void);
 
 uint64_t CTIL_N(win_now_ns)(void)
 {
@@ -143,20 +107,19 @@ static int lw_mode(void)
 	struct lw_state state = { 0 };
 	struct lw_resolution size = { 0 };
 	uint32_t k;
-	int32_t r;
 	if (lw.asked)
 		return lw.width ? 0 : -1;
 	lw.asked = 1;
-	if ((r = cellVideoOutGetState(0, 0, lv2_ptr(&state))) != 0)
-		return lw_fail("window: cellVideoOutGetState answered 0x%x", r);
+	if (LV2_PRX_CALL("the video output's mode", cellVideoOutGetState, 0, 0, lv2_ptr(&state)) != 0)
+		return -1;
 	lw.resolution = state.mode.resolution;
 	for (k = 0; k < sizeof wanted; k++)
 		if (cellVideoOutGetResolutionAvailability(0, wanted[k], LW_ASPECT_AUTO, 0) == 1) {
 			lw.resolution = wanted[k];
 			break;
 		}
-	if ((r = cellVideoOutGetResolution(lw.resolution, lv2_ptr(&size))) != 0) {
-		lw_say("window: cellVideoOutGetResolution of mode %u answered 0x%x", lw.resolution, (uint32_t)r);
+	if (LV2_PRX_CALL("a mode's size", cellVideoOutGetResolution, lw.resolution, lv2_ptr(&size)) != 0) {
+		lw_say("window: the resolution asked for is ", lw.resolution, ", the output's own ", state.mode.resolution, "");
 		return -1;
 	}
 	lw.width = size.width;
@@ -190,84 +153,20 @@ static int lw_configure(void)
 				      .aspect = LW_ASPECT_AUTO, .pitch = lw.pitch };
 	struct lw_state state = { 0 };
 	uint32_t k;
-	int32_t r = cellVideoOutConfigure(0, lv2_ptr(&c), 0, 0);
-	if (r != 0)
-		return lw_fail("window: cellVideoOutConfigure answered 0x%x", r);
+	if (LV2_PRX_CALL("the video output's mode", cellVideoOutConfigure, 0, lv2_ptr(&c), 0, 0) != 0)
+		return -1;
 	for (k = 0; k < LW_WAITS; k++) {
-		if ((r = cellVideoOutGetState(0, 0, lv2_ptr(&state))) != 0)
-			return lw_fail("window: cellVideoOutGetState answered 0x%x after the configuration", r);
+		if (LV2_PRX_CALL("the video output after its mode", cellVideoOutGetState, 0, 0, lv2_ptr(&state)) != 0)
+			return -1;
 		if (state.state == LW_OUTPUT_ON) {
 			lw.refresh_mhz = lw_refresh(state.mode.refresh);
 			return 0;
 		}
 		LV2_SC(sys_timer_usleep, LW_WAIT_US);
 	}
-	return lw_fail("window: the video output is not on a second after its configuration: its state is %u", state.state);
-}
-
-/* ---- the RSX, by cellGcmSys ---- */
-
-/* N bytes of main memory in pages of PAGE -> its address, or 0 said */
-static uint32_t lw_memory(uint32_t n, uint32_t page)
-{
-	uint32_t at = 0;
-	int64_t r = LV2_SC(sys_memory_allocate, n, page, lv2_ptr(&at));
-	if (r != 0) {
-		lw_say("window: sys_memory_allocate of %u bytes answered 0x%x", n, (uint32_t)r);
-		return 0;
-	}
-	return at;
-}
-
-/* the driver up, before the mode is set -> the RSX's memory, *BYTES of it, or 0 said */
-static uint32_t lw_rsx_open(uint32_t *bytes)
-{
-	struct lw_gcm_configuration c = { 0 };
-	uint32_t io = lw_memory(LW_IO_BYTES, LW_PAGE_1M);
-	int32_t r;
-	if (!io)
-		return 0;
-	if ((r = _cellGcmInitBody(lv2_ptr(&lw.context), LW_COMMAND_BYTES, LW_IO_BYTES, io)) != 0) {
-		lw_fail("window: cellGcmInit answered 0x%x", r);
-		return 0;
-	}
-	lw.control = cellGcmGetControlRegister();
-	cellGcmGetConfiguration(lv2_ptr(&c));
-	*bytes = c.local_bytes;
-	return c.local;
-}
-
-/* display buffer K at OFFSET in the RSX's memory -> 0, or -1 said */
-static int lw_rsx_buffer(uint32_t k, uint32_t offset)
-{
-	int32_t r = cellGcmSetDisplayBuffer(k, offset, lw.pitch, lw.width, lw.height);
-	return r == 0 ? 0 : lw_fail("window: cellGcmSetDisplayBuffer answered 0x%x", r);
-}
-
-/* the flip to buffer K at the next vertical blank -> 0, or -1 said */
-static int lw_rsx_flip(uint32_t k)
-{
-	const volatile struct lw_gcm_context *context = (const volatile struct lw_gcm_context *)(uintptr_t)lw.context;
-	volatile struct lw_gcm_control *control = (volatile struct lw_gcm_control *)(uintptr_t)lw.control;
-	uint32_t offset = 0;
-	int32_t r;
-	cellGcmResetFlipStatus();
-	if ((r = cellGcmSetFlip(lw.context, k)) < 0)
-		return lw_fail("window: cellGcmSetFlip answered 0x%x", r);
-	/* the commands are in memory before the RSX is told of them */
-	__asm__ __volatile__("sync" : : : "memory");
-	if ((r = cellGcmAddressToOffset(context->current, lv2_ptr(&offset))) != 0)
-		return lw_fail("window: cellGcmAddressToOffset of the command buffer answered 0x%x", r);
-	control->put = offset;
-	/* what comes after it in the command buffer waits for the flip */
-	cellGcmSetWaitFlip(lw.context);
-	return 0;
-}
-
-/* 1 once the flip asked last is done */
-static int lw_rsx_flipped(void)
-{
-	return cellGcmGetFlipStatus() == LW_FLIP_DONE;
+	lw_say("window: the video output is not on a second after its configuration: its state is ", state.state,
+	       ", awaited ", LW_OUTPUT_ON, "");
+	return -1;
 }
 
 /* ---- the XMB ---- */
@@ -276,8 +175,10 @@ __attribute__((used)) static void lw_xmb(uint64_t status, uint64_t param, uint64
 {
 	uint64_t ns = CTIL_N(win_now_ns)();
 	(void)param, (void)data;
-	if (status == LW_XMB_EXIT)
+	if (status == LW_XMB_EXIT) {
+		lv2_stop = 1;
 		CTIL_N(win_note)(0, CTIL_WIN_EV_CLOSE, 0, ns);
+	}
 	else if (status == LW_XMB_MENU_OPEN || status == LW_XMB_MENU_CLOSE)
 		CTIL_N(win_note)(0, CTIL_WIN_EV_FOCUS, status == LW_XMB_MENU_CLOSE, ns);
 }
@@ -289,30 +190,30 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 {
 	uint32_t local, local_bytes = 0, k, bytes;
 	uint64_t ns;
-	int32_t r;
 	(void)width, (void)height, (void)flags;
-	if (CTIL_WIN_I(w) != 0)
-		return lw_fail("window: the display is one window, not window %u", (int32_t)w);
+	if (w != 0) {
+		lw_say("window: window ", w, " asked for, and the display is window ", 0, " alone");
+		return -1;
+	}
 	if (lw.opened)
 		return 0;
-	if (lw_mode() != 0 || !(local = lw_rsx_open(&local_bytes)) || lw_configure() != 0)
+	if (lw_mode() != 0 || !(local = lv2win_open(&local_bytes)) || lw_configure() != 0 || lv2win_vsync() != 0)
 		return -1;
-	cellGcmSetFlipMode(LW_FLIP_VSYNC);
 	bytes = (lw.pitch * lw.height + LW_LOCAL_ALIGN - 1) & ~(uint32_t)(LW_LOCAL_ALIGN - 1);
 	if (local_bytes < bytes * LW_BUFFERS) {
-		lw_say("window: the display buffers take %u bytes of the RSX's memory, and it has %u", bytes * LW_BUFFERS,
-		       local_bytes);
+		lw_say("window: the display buffers take ", bytes * LW_BUFFERS, " bytes of the RSX's memory, and it has ",
+		       local_bytes, "");
 		return -1;
 	}
 	for (k = 0; k < LW_BUFFERS; k++) {
 		lw.buffer[k] = (uint32_t *)(uintptr_t)(local + k * bytes);
-		if (lw_rsx_buffer(k, k * bytes) != 0)
+		if (lv2win_buffer(k, k * bytes, lw.pitch, lw.width, lw.height) != 0)
 			return -1;
 	}
-	if (!(lw.line = (uint32_t *)(uintptr_t)lw_memory(LW_LOCAL_ALIGN, LW_PAGE_64K)))
+	if (!(lw.line = lw_memory(lw.pitch)))
 		return -1;
-	if ((r = cellSysutilRegisterCallback(0, lv2_ptr(&lw_xmb_opd), 0)) != 0)
-		return lw_fail("window: cellSysutilRegisterCallback answered 0x%x: the XMB could not end the program", r);
+	if (LV2_PRX_CALL("the XMB's end of the program", cellSysutilRegisterCallback, 0, lv2_ptr(&lw_xmb_opd), 0) != 0)
+		return -1;
 	ns = CTIL_N(win_now_ns)();
 	CTIL_N(win_reset)(0);
 	CTIL_N(win_note)(0, CTIL_WIN_EV_RESIZE, lw.width | lw.height << 16, ns);
@@ -320,7 +221,7 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 	CTIL_N(win_note)(0, CTIL_WIN_EV_MODE, CTIL_WIN_FULLSCREEN, ns);
 	CTIL_N(win_note)(0, CTIL_WIN_EV_FOCUS, 1, ns);
 	CTIL_N(win_store32)(&CTIL_N(win).flags[0], CTIL_N(win).flags[0] | CTIL_WIN_OPEN);
-	lw_say("window: the video output is %ux%u", lw.width, lw.height);
+	lw_say("window: the video output is ", lw.width, "x", lw.height, "");
 	lw.opened = 1;
 	return 0;
 }
@@ -331,12 +232,12 @@ static void lw_wait(void)
 	uint32_t k;
 	if (!lw.flipping)
 		return;
-	for (k = 0; k < LW_WAITS && !lw_rsx_flipped(); k++)
+	for (k = 0; k < LW_WAITS && !lv2win_flipped(); k++)
 		LV2_SC(sys_timer_usleep, LW_WAIT_US);
 	if (k == LW_WAITS && !lw.late_said) {
 		lw.late_said = 1;
-		lw_say("window: a flip was not done after a second: the next picture is drawn over a buffer that may be shown",
-		       0, 0);
+		lv2_puts("window: a flip was not done after a second: the next picture is drawn over a buffer that may be "
+			 "shown\n");
 	}
 	lw.flipping = 0;
 }
@@ -348,7 +249,7 @@ void CTIL_N(win_close)(uint32_t w)
 		return;
 	/* the RSX's memory and the driver's go with the process: LV2 takes them back */
 	lw_wait();
-	cellSysutilUnregisterCallback(0);
+	LV2_PRX_CALL("the XMB", cellSysutilUnregisterCallback, 0);
 	lw.opened = 0;
 }
 
@@ -358,7 +259,7 @@ uint32_t CTIL_N(win_pump)(void)
 	uint32_t head = s->head;
 	CTIL_N(win_note_injected)();
 	if (lw.opened)
-		cellSysutilCheckCallback();
+		LV2_PRX_CALL("the XMB's events", cellSysutilCheckCallback);
 	return s->head - head;
 }
 
@@ -370,12 +271,12 @@ uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 		return 0;
 	if (n > lw.picture_cap) {
 		/* the memory before stays: a shot may still read the picture shown last. Doubled, so its sum is bounded */
-		uint32_t cap = lw.picture_cap ? lw.picture_cap : 0x10000, at;
+		uint32_t cap = lw.picture_cap ? lw.picture_cap : 0x10000, *p;
 		while (cap < n)
 			cap *= 2;
-		if (!(at = lw_memory(cap * 4, LW_PAGE_64K)))
+		if (!(p = lw_memory(cap * 4)))
 			return 0;
-		lw.picture = (uint32_t *)(uintptr_t)at;
+		lw.picture = p;
 		lw.picture_cap = cap;
 	}
 	return lw.picture;
@@ -442,7 +343,7 @@ int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height)
 	lw_wait();
 	lw_draw(k, width, height);
 	__asm__ __volatile__("sync" : : : "memory");
-	if (lw_rsx_flip(k) != 0)
+	if (lv2win_flip(k) != 0)
 		return -1;
 	lw.flipping = 1;
 	lw.next = (k + 1) % LW_BUFFERS;
@@ -471,7 +372,8 @@ int CTIL_N(win_metal_layer)(uint32_t w, void **out)
 
 static int lw_no_dmabuf(void)
 {
-	return lw_fail("window: LV2 has no dma-bufs: the display's buffers are the back end's own", 0);
+	lv2_puts("window: LV2 has no dma-bufs: the display's buffers are the back end's own\n");
+	return -1;
 }
 
 int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc)

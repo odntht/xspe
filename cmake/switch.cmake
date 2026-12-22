@@ -248,7 +248,7 @@ elseif(NOT XSPE_PLATFORM STREQUAL "unix")
 endif()
 # the lv2 hosts that are declared and not written yet, refused by name: a host's line goes when its file comes
 if(XSPE_PLATFORM STREQUAL "lv2")
-    foreach(xspe_v "WINDOW;lv2_rsx;window/winlv2.c" "INPUT;lv2_pad;lv2/padlv2.c" "AUDIO;lv2_audio;lv2/audlv2.c")
+    foreach(xspe_v "INPUT;lv2_pad;lv2/padlv2.c" "AUDIO;lv2_audio;lv2/audlv2.c")
         list(GET xspe_v 0 xspe_k)
         list(GET xspe_v 1 xspe_n)
         list(GET xspe_v 2 xspe_f)
@@ -1167,8 +1167,8 @@ xspe_host_option(XSPE_WINDOW_HOST auto
     "android_ndk|android+app|the app's ANativeWindow: a picture locked in the window's own buffer, VK_KHR_android_surface (window/winand.c)"
     "android_kms|android>=21+root|the display through atomic KMS, SurfaceFlinger stopped: dumb buffers as pictures and scanout buffers, non-blocking commits, the flip event read in the pump (window/winkms.c)"
     "android_fbdev|android+root|the display's framebuffer, /dev/graphics/fb0, mapped, two pages panned (window/winkms.c)"
-    "lv2_gcm|lv2|the PS3's TV through the firmware's cellGcmSys: pictures in memory that the RSX scans out (window/winlv2.c)"
-    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls alone, no firmware module (window/winlv2.c)"
+    "lv2_gcm|lv2|the PS3's TV through the firmware's cellGcmSys: pictures in memory, scaled into the display buffers of the RSX (window/winlv2.c, window/lv2gcm.c)"
+    "lv2_rsx|lv2|the PS3's TV through LV2's sys_rsx calls alone, no firmware module for the RSX (window/winlv2.c, window/lv2rsx.c)"
     "none|unix,dos,android,win32,lv2|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
     "sdl|=sdl3|SDL's window: the newest SDL there is"
     "x11|=x11_raw,x11_xcb,x11_xlib|an X11 window: our own wire protocol, else XCB, else Xlib"
