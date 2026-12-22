@@ -1221,6 +1221,12 @@ foreach(m a610 a830)
         ${PROJECT_SOURCE_DIR}/src/isa/rsx/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/rsx/format.lisp
         ${XSPE_PRESENT_A8} ${present_t}/a8_texplan.lisp)
 endforeach()
+# Adreno O(1) 1,024-entry program/texture caches and shared block-level BC1/BC2/BC3 decode parity
+xspe_eval_test(present_a8_opt ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ADRENO_A610}
+    ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/ir3forms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvadreno.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/rsx/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/rsx/format.lisp
+    ${XSPE_PRESENT_A8} ${present_t}/a8_opt.lisp)
 # shared raw-GPU 4 KiB page/range tracker, static/dynamic splitter, budget predictor, and N-in-flight ring (gputrack.lisp)
 xspe_eval_test(present_gputrack ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp
     ${present_t}/gputrack.lisp ${PROJECT_SOURCE_DIR}/tests/core/run.lisp)
@@ -1249,6 +1255,17 @@ if(present_rsx)
         ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
         ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp
         ${present_t}/rsxscene.lisp ${present_t}/ps3i9.lisp)
+    # Intel Gen9 i9fragment O(1) negative refusal caching across repeated unsupported fragment shaders
+    xspe_eval_test(present_i9f_refcache ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_I915_CFL}
+        ${PROJECT_SOURCE_DIR}/src/isa/i915/euenc.lisp ${PROJECT_SOURCE_DIR}/src/isa/i915/eusem.lisp
+        ${PROJECT_SOURCE_DIR}/src/isa/i915/gpgpu.lisp ${PROJECT_SOURCE_DIR}/src/isa/i915/euexec.lisp
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvi915.lisp
+        ${CMAKE_CURRENT_BINARY_DIR}/grvi915pl.lisp ${XSPE_PRESENT_I9}
+        ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/i9raster.lisp
+        ${PROJECT_SOURCE_DIR}/src/present/i9fragment.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp
+        ${present_t}/rsxscene.lisp ${present_t}/i9f_refcache.lisp)
 endif()
 # i9raster over gputrack: N=2/3 ring slot rotation, deferred FIFO RGB hashing, poll-complete, 4 KiB dirty coalescing, and dispatch cap (no GPU needed)
 xspe_eval_test(i9_raster_ring ${XSPE_CORE} ${XSPE_I915_CFL}

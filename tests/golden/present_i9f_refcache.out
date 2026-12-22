@@ -1,0 +1,4 @@
+open /dev/dri/renderD128: fd 3
+present: on the i915 (freebsd-drm): device 3E98, context 1; the shared rasterizer, its fragment programs on the EU on gen 9
+i9f-refcache: npipes=1 ref_n=1 ref_hits=7
+[exit 0]
