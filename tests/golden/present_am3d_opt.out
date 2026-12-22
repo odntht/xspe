@@ -1,0 +1,12 @@
+tmu10-codegen: ndw=25 uses_tmu=1
+present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+serials: prog=12 const=4 vp_hash_eq=1
+vp-inputs-fast: mismatches=0
+bc-parity: mismatches=0
+ps-neg-cache: found=1
+am3d-opt: draws=8 vp_draws=8 dedup_saved=17 depth_tmu=1 saw_depth_t#=1 rtt2tex_2d=1 submits=1 cpu_tris=0 cpu_frags=0 icnts=(12 6 6 6 6 6 6 6)
+present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
+present: sw: draws 8, skipped 0, clears 3, triangles 0, fragments 0, flips 1, written back 1
+present: RSX on the CPU: flips 1, shown from guest memory 0
+present: amdgpu 3D: 8 draws, 3 clears, 9 dispatches, 1 submissions [hw-gfx: 8 draws, 2 clears, 1 submits] [vp-gpu: 8 draws, 2 compiled]; programs 4 compiled, 0 refused; CPU: none
+[exit 0]
