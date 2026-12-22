@@ -38,3 +38,11 @@
 (hle-state-before-load)
 (check "a failed load gives its result back" (hle-state-after-load -2) -2)
 (check "and the list recorded is the running machine's again" (hle-state-list-check) 0)
+
+;; an encrypted file (EDAT, SDAT) that is open: its keys are not in a state, so main.lisp refuses a save while there is one
+(check "no encrypted file is open" (fs-edata-open-n) 0)
+(setf (aref *fs-fd-host* 3) 7 (aref *fs-fd-disc* 3) fs-fd-edata
+      (aref *fs-fd-host* 4) 8 (aref *fs-fd-disc* 4) 0)
+(check "one is, beside a plain file" (fs-edata-open-n) 1)
+(setf (aref *fs-fd-host* 3) -1 (aref *fs-fd-disc* 3) 0 (aref *fs-fd-host* 4) -1)
+(check "closed again" (fs-edata-open-n) 0)

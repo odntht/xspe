@@ -376,6 +376,17 @@
   "the guest threads on the deterministic scheduler: --deterministic, or a build without host threads"
   (or (= *opt-deterministic* 1) (not (build-has :threads-host))))
 
+(defun machine-state-lacks-p (what save)
+  "a save while an encrypted file is open: a state has no keys in it, so the file could not be read on after a load"
+  (declare (type string what) (type u8 save))
+  (let ((n (if (= save 1) (sys.ps3.lv2::fs-edata-open-n) 0)))
+    (declare (type u32 n))
+    (when (> n 0)
+      (host-write-string what)
+      (lib:say 0 ": " (udec n) " encrypted files (EDAT or SDAT) are open, whose keys a state does not hold: save"
+               " again once the program has closed them"))
+    (> n 0)))
+
 (defun machine-before-save () (setq *state-version* ps3-state-version) nil)
 (defun machine-before-load () (setq *state-version* 0) (hle-state-before-load))
 (defun machine-state-check (r)

@@ -6,4 +6,7 @@ ok a state from a list with one function more is another list
 ok a state with no list has none
 ok a failed load gives its result back
 ok and the list recorded is the running machine's again
+ok no encrypted file is open
+ok one is, beside a plain file
+ok closed again
 [exit 0]

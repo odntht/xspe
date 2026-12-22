@@ -25,8 +25,8 @@
 ;;;;     in the A64 interpreter until an SVC, where the run ends and says
 ;;;;     which.
 ;;;;
-;;;; A save state does not hold the kernel's, IPC's and fs's state yet: a
-;;;; build with the kernel refuses to load one.
+;;;; A save state does not hold the kernel's, the services', IPC's and fs's
+;;;; part of the machine yet: a build with the kernel refuses to save or load one.
 
 (defpackage :sys.ounce.main
   (:use :cl :core :lib :isa.a64 :os.horizon :sys.ounce :run))
@@ -193,15 +193,14 @@
           (t (say 0 "ounce: exception " (udec (a64-exc cpu)) " at " (hex (a64-pc cpu) 10))
              +run-fault+))))
 
-(defun machine-state-check (r)
-  "a build with the kernel refuses a state (-4, run.lisp's +STATE-REFUSED+):
-   it does not hold the kernel's, IPC's and fs's state"
-  (declare (type (signed-byte 32) r))
+(defun machine-state-lacks-p (what save)
+  "a build with the kernel saves and loads no state: it would hold OS.HORIZON's part of the machine alone"
+  (declare (type string what) (type u8 save) (ignorable what save))
   (build-case
-    (:services (if (= r 0)
-                   (progn (say 0 "ounce: a save state does not hold the kernel's state yet: refused") -4)
-                   r))
-    (t r)))
+    (:services (host-write-string what)
+               (say 0 ": a state does not hold the kernel's, the services', IPC's and the file system's part of the machine yet")
+               t)
+    (t nil)))
 
 (defun machine-peek (address)
   "the word at ADDRESS (--peek ADDR): the program's memory, for a disassembler"

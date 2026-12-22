@@ -44,8 +44,9 @@ With `-DXSPE_SERVICES=OFF`
 (no kernel, no hardware) the main thread runs in the A64 interpreter until
 its first SVC, where it stops; the recompiler runs the kernel's threads, so
 that build needs `-DXSPE_MACHINE_INTERP=ON` too (without it the build is
-refused, with that reason). A build with the kernel refuses to load a
-save state: the state does not hold the kernel's yet.
+refused, with that reason). A build with the kernel refuses to save or
+load a state: it would not hold the kernel's part of the machine yet. An lle
+build refuses too, for the board's part.
 
 ## The lle mode: the T210 and the board
 

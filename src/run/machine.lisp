@@ -652,7 +652,7 @@
 (declaim (notinline machine-image-optional-p machine-upload-write-only-p))
 (declaim (notinline machine-boot machine-open machine-frames machine-clock machine-insns machine-run
                     machine-status machine-trace machine-loaded machine-summary machine-peek machine-size machine-stall-dump
-                    machine-before-load machine-before-save machine-state-check machine-deterministic-p
+                    machine-before-load machine-before-save machine-state-check machine-deterministic-p machine-state-lacks-p
                     machine-options-check machine-title-id machine-exit-status))
 
 (defun machine-boot () -1)
@@ -669,6 +669,11 @@
   (host-newline)
   t)
 (defun machine-deterministic-p () t)
+(defun machine-state-lacks-p (what save)
+  "T, after a line WHAT: why, when a state of this machine as it is now would not be whole (SAVE 1), or none ever is
+   (SAVE 0 too, for a load)"
+  (declare (type string what) (type u8 save) (ignorable what save))
+  nil)
 (defun machine-options-check () 0)
 (defun machine-before-load () nil)
 (defun machine-before-save () nil)
@@ -833,13 +838,13 @@ unless the machine has an exit code, in which case 2 exits and 3 faults."
       (machine-loaded))
     r))
 
-(defun state-refused-p (what)
-  "T, after saying why, when WHAT (the control mode's save or load of a state; --load-state is refused with
+(defun state-refused-p (what save)
+  "T, after saying why, when WHAT (the control mode's save or load of a state, SAVE 1 or 0; --load-state is refused with
    the options, run-main) cannot be done in this run: its guest threads are host threads, whose places in their code a state does not
-   hold; on the deterministic scheduler a state holds the whole machine"
-  (declare (type string what))
+   hold; or the machine has a part that a state does not hold (MACHINE-STATE-LACKS-P)"
+  (declare (type string what) (type u8 save))
   (if (machine-deterministic-p)
-      nil
+      (machine-state-lacks-p what save)
       (progn
         (host-write-string what)
         (host-write-string " needs the deterministic scheduler, and this run's guest threads are host threads: ")
@@ -878,12 +883,12 @@ unless the machine has an exit code, in which case 2 exits and 3 faults."
             (3 (when (shot-or-say "error: ")
                  (say 0 "ok shot kit-shot.ppm frame " (udec (machine-frames)))))
             (4 (machine-status))
-            (6 (unless (state-refused-p "error: save")
+            (6 (unless (state-refused-p "error: save" 1)
                  (let ((r (progn (machine-before-save) (host-state-save))))
                    (if (= r 0)
                        (say 0 "ok saved frame " (udec (machine-frames)))
                        (say 0 "error: the state was not saved (" (dec r) ")")))))
-            (7 (unless (state-refused-p "error: load")
+            (7 (unless (state-refused-p "error: load" 0)
                  (let ((r (load-state)))
                    (cond ((= r 0) (say 0 "ok loaded frame " (udec (machine-frames))))
                          ((= r +state-refused+)
@@ -990,6 +995,8 @@ unless the machine has an exit code, in which case 2 exits and 3 faults."
     (option-error
       (host-write-string "--load-state needs the deterministic scheduler, and this run's guest threads are host threads: ")
       (host-write-string "run it with --deterministic"))
+    (return-from run-main 2))
+  (when (and (= (host-state-given) 1) (machine-state-lacks-p "--load-state" 0))
     (return-from run-main 2))
   ;; a deterministic run starts from an empty file system (the maintainer's answer D (a)): what an earlier
   ;; run saved there (a game's save data) would take it another way; a root given (--fs-root)

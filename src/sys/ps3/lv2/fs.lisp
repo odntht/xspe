@@ -593,6 +593,14 @@
   ;; TODO: MODE (permissions of a new file), ARG/SIZE's MSELF option
   (fs-open path flags fd (fs-npd-kind arg size)))
 
+(defun fs-edata-open-n ()
+  "the encrypted files (EDAT, SDAT) the guest has open: their keys and block layout are the loader's, not in a state"
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (i (length *fs-fd-disc*))
+      (when (and (>= (aref *fs-fd-host* i) 0) (= (aref *fs-fd-disc* i) fs-fd-edata)) (setq n (+ n 1))))
+    n))
+
 (deflv2 804 "sys_fs_close" ((fd u32))
   (let ((h (fs-host fd)))
     (if (< h 0)
