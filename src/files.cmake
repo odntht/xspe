@@ -169,7 +169,8 @@ set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/decflt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/fwide.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/vec.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/dag.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/core/dag.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/flagbits.lisp)
 include(${CMAKE_CURRENT_LIST_DIR}/core/crypto/files.cmake)
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/undef.lisp

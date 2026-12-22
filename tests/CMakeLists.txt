@@ -477,6 +477,7 @@ xspe_eval_test(core_fmalias ${XSPE_CORE} ${xspe_tests}/core/fmalias.lisp ${xspe_
 xspe_eval_test(core_aliasedge ${XSPE_CORE} ${xspe_tests}/core/aliasedge.lisp ${xspe_tests}/core/run.lisp)
 xspe_eval_test(core_fieldabs ${XSPE_CORE} ${xspe_tests}/core/fieldabs.lisp)
 xspe_eval_test(core_covercore ${XSPE_CORE} ${xspe_tests}/core/covercore.lisp)
+xspe_eval_test(core_flagbits ${XSPE_CORE} ${xspe_tests}/core/flagbits.lisp)
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
 # an instruction no source describes (UNSOURCED, src/core/undef.lisp) stops a run, named, with why: evaluated, and
