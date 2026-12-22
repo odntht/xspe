@@ -8,4 +8,6 @@
 +z, cleared again in this frame: ABCDEFFF, made 1
 +z, nothing new: ABCDEFFF, made 0
 -x of a cube in memory, its +x cleared: 314253FF, made 0
++z as a 2D texture, cleared again, and -x of the cube: 517293FF, made 1
++y drawn as a float, read as A8R8G8B8: 40C0C13E, made 1
 skipped 0

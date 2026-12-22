@@ -1715,7 +1715,8 @@
         (setq h (present-mix (present-mix h (logior (aref (pr-target-use p) i) (ash image 32))) (host-vkp-image-gen image)))))))
 
 (defun present-vkgfx-cube-fill (ctx p image levels width height)
-  "the targets in CTX's CUBE-SLOT copied into IMAGE's faces and LEVELS -> 1, 0 when one could not be"
+  "the targets in CTX's CUBE-SLOT copied into IMAGE's faces and LEVELS -> 1, 0 when one could not be. Each target is
+   left as a texture's image is: another unit of this draw may read it as the 2D texture it is too"
   (declare (type vkgfx ctx) (type present p) (type u32 image levels width height))
   (let ((ok 1))
     (declare (type u1 ok))
@@ -1726,7 +1727,8 @@
         (let ((src (aref (pr-target-image p) (- (aref (vgx-cube-slot ctx) (+ (* 6 l) f)) 1))))
           (declare (type u32 src))
           (when (= (host-vkp-image-blit src image l f (max 1 (ash width (- l))) (max 1 (ash height (- l)))) 0) (setq ok 0))
-          (setf (aref (pr-sampled p) src) 0))))      ; its layout is a transfer's now
+          (host-vkp-image-use src 1)
+          (setf (aref (pr-sampled p) src) 1))))
     (host-vkp-image-use image 1)
     ok))
 
@@ -1744,7 +1746,7 @@
           (pc p (gfx-ref g texture u address) (present-mix (present-vkgfx-texture-key g u) (logior (ash vk 32) (ash levels 8) 6))
            (+ (pr-frames p) 1) image slot
            :check-once nil :return-slot t :vkfmt vk :w w :h h :layers 6 :levels levels
-           :flags (logior 1 (if (= (vk-srgb-format vk) 0) 0 4)) :hash-form (present-vkgfx-cube-stamp ctx p (* 6 levels))
+           :flags 5 :hash-form (present-vkgfx-cube-stamp ctx p (* 6 levels))    ; a cube, with views of other formats
            :on-upload-hit (fill) :on-upload-new (fill))))))
 
 (defmacro present-vkgfx-prepare-gfx-unit

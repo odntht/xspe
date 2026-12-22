@@ -4,9 +4,13 @@
 ;; twelve colours; then a 16 x 16 display buffer is filled with the cube's
 ;; texel in one direction, for each face, and for one in the second level. A
 ;; face is cleared again and read in the same frame, and read once more with
-;; nothing new. Last a cube that the CPU wrote, one of whose faces was
-;; cleared: another face of it is read from memory. Each line: the pixel, which
-;; must be that face's colour, and how often a cube was made from its targets.
+;; nothing new. Then a cube that the CPU wrote, one of whose faces was
+;; cleared: another face of it is read from memory. Then a draw that reads one
+;; face as a 2D texture and the cube, made again in that draw, in another unit.
+;; Last a cube whose faces were drawn as one 32-bit float a texel and that is
+;; read as A8R8G8B8. Each line: the pixel, which must be that face's colour (the
+;; sum of both textures' in the draw with two), and how often a cube was made
+;; from its targets.
 ;; Lowered with the vulkan resolute (tests/present/gpu.cmake) it runs under
 ;; the Khronos validation layer: a target's image is not a cube, and a cube's
 ;; shader that reads it reads past the image's end. In ctil --eval
@@ -46,21 +50,39 @@
            (apply #'isa.rsx::fp-constant (append direction '(0.0)))
            (isa.rsx::fp-assemble 'isa.rsx::tex :dst 0 :tex 0 :src0 (isa.rsx::fp-src-bits :temp 1) :end t))))
 
-  (defun surface (side pitch offset)
-    `((NV4097_SET_SURFACE_CLIP_HORIZONTAL ,(ash side 16) ,(ash side 16) #x108 ,pitch ,offset)
+  (defun two-fp-words ()
+    "R0 = TEX0(0.5 0.5) + TEX1(-x)"
+    (isa.rsx::fp-memory-words
+     (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 1 :src0 (isa.rsx::fp-src-bits :const 0))
+           (isa.rsx::fp-constant 0.5 0.5 0.0 0.0)
+           (isa.rsx::fp-assemble 'isa.rsx::mov :dst 2 :src0 (isa.rsx::fp-src-bits :const 0))
+           (isa.rsx::fp-constant -1.0 0.0 0.0 0.0)
+           (isa.rsx::fp-assemble 'isa.rsx::tex :dst 1 :tex 0 :src0 (isa.rsx::fp-src-bits :temp 1))
+           (isa.rsx::fp-assemble 'isa.rsx::tex :dst 2 :tex 1 :src0 (isa.rsx::fp-src-bits :temp 2))
+           (isa.rsx::fp-assemble 'isa.rsx::add :dst 0 :src0 (isa.rsx::fp-src-bits :temp 1)
+                                 :src1 (isa.rsx::fp-src-bits :temp 2) :end t))))
+
+  (defun surface (side pitch offset &optional (format #x108))
+    `((NV4097_SET_SURFACE_CLIP_HORIZONTAL ,(ash side 16) ,(ash side 16) ,format ,pitch ,offset)
       (NV4097_SET_VIEWPORT_HORIZONTAL ,(ash side 16) ,(ash side 16))
       (NV4097_SET_SCISSOR_HORIZONTAL ,(ash side 16) ,(ash side 16))
       (NV4097_SET_CLEAR_RECT_HORIZONTAL ,(ash side 16) ,(ash side 16))))
 
-  (defun clear-target (side offset colour)
-    `(,@(surface side 256 offset) (NV4097_SET_COLOR_CLEAR_VALUE ,colour) (NV4097_CLEAR_SURFACE #xF0)))
+  (defun clear-target (side offset colour &optional (format #x108))
+    `(,@(surface side 256 offset format) (NV4097_SET_COLOR_CLEAR_VALUE ,colour) (NV4097_CLEAR_SURFACE #xF0)))
 
-  (defun cube (offset levels min-lod)
-    "texture 0: an A8R8G8B8 cube, 64 x 64, linear, nearest texel and level, rows 256 bytes apart"
-    `((NV4097_SET_TEXTURE_OFFSET ,offset ,(logior 1 4 8 (ash 2 4) (ash #xA5 8) (ash levels 16)) #x00030303
+  (defun cube (offset levels min-lod &optional (unit 0))
+    "texture UNIT: an A8R8G8B8 cube, 64 x 64, linear, nearest texel and level, rows 256 bytes apart"
+    `(((NV4097_SET_TEXTURE_OFFSET ,unit) ,offset ,(logior 1 4 8 (ash 2 4) (ash #xA5 8) (ash levels 16)) #x00030303
                                  ,(logior #x80000000 (ash min-lod 27) (ash #xC00 7)) #xAAE4
                                  ,(logior (ash 3 16) (ash 1 24)) ,(logior (ash 64 16) 64))
-      (NV4097_SET_TEXTURE_CONTROL3 256)))
+      ((NV4097_SET_TEXTURE_CONTROL3 ,unit) 256)))
+
+  (defun flat (offset)
+    "texture 0: the 64 x 64 texels at OFFSET as a 2D A8R8G8B8 texture"
+    `(((NV4097_SET_TEXTURE_OFFSET 0) ,offset ,(logior 1 8 (ash 2 4) (ash #xA5 8) (ash 1 16)) #x00030303 #x80000000 #xAAE4
+                                     ,(logior (ash 1 16) (ash 1 24)) ,(logior (ash 64 16) 64))
+      ((NV4097_SET_TEXTURE_CONTROL3 0) 256)))
 
   (defun show (face step)
     "the display buffer filled with the cube's texel in FACE's direction, and a flip"
@@ -91,14 +113,19 @@
       ,@(clear-target 64 (+ #x100000 (* 4 *face-bytes*)) #xFFABCDEF) ,@(show 4 8)
       ,@(show 4 9)
       ,@(clear-target 64 #x200000 #xFF998877) ,@(cube #x200000 1 0) ,@(show 1 10)
-      (:jump step-10))))
+      ,@(clear-target 64 (+ #x100000 (* 4 *face-bytes*)) #xFF112233)
+      ,@(flat (+ #x100000 (* 4 *face-bytes*))) ,@(cube #x100000 2 0 1) ,@(show 6 11)
+      ((NV4097_SET_TEXTURE_CONTROL0 1) 0)
+      ,@(loop for f below 6 append (clear-target 64 (+ #x300000 (* f 256 64)) (if (= f 2) #xFF300000 #xFF000000) #x10D))
+      ,@(cube #x300000 1 0) ,@(show 2 12)
+      (:jump step-12))))
 
 (define-words *stream* (rsx-assemble #x1000 *cube-source*))
-(define-words *fragment-programs* (loop for d in *directions* append (let ((w (cube-fp-words d)))
-                                                                       (append w (loop repeat (- 64 (length w)) collect 0)))))
+(define-words *fragment-programs* (loop for w in (append (mapcar #'cube-fp-words *directions*) (list (two-fp-words)))
+                                        append (append w (loop repeat (- 64 (length w)) collect 0))))
 (define-words *positions* (mapcar #'f32-bits '(-1.0 -1.0 0.5 1.0  1.0 -1.0 0.5 1.0  1.0 1.0 0.5 1.0  -1.0 1.0 0.5 1.0)))
 (define-words *steps* (let ((labels (rsx-assemble-labels #x1000 *cube-source*)))
-                        (loop for k from 1 to 10
+                        (loop for k from 1 to 12
                               collect (cdr (assoc (format nil "STEP-~D" k) labels :key #'symbol-name :test #'string=)))))
 
 (declaim (type rsx *rsx*))
@@ -143,6 +170,8 @@
     (cube-step 8 "+z, cleared again in this frame")
     (cube-step 9 "+z, nothing new")
     (cube-step 10 "-x of a cube in memory, its +x cleared")
+    (cube-step 11 "+z as a 2D texture, cleared again, and -x of the cube")
+    (cube-step 12 "+y drawn as a float, read as A8R8G8B8")
     (host-write-string "skipped ") (host-write-udec (pr-skipped *present*)) (host-newline)
     (host-vkp-dump "present.ppm")
     (present-close)))
