@@ -22,6 +22,16 @@
 
 (in-package :lib)
 
+(defun rgb565-to-rgb888 (c)
+  "widen a 16-bit RGB565 pixel C to #x00RRGGBB"
+  (declare (type u16 c))
+  (let* ((r5 (ldb (byte 5 11) c)) (g6 (ldb (byte 6 5) c)) (b5 (ldb (byte 5 0) c))
+         (r8 (logior (ash r5 3) (ash r5 -2)))
+         (g8 (logior (ash g6 2) (ash g6 -4)))
+         (b8 (logior (ash b5 3) (ash b5 -2))))
+    (declare (type u8 r5 g6 b5 r8 g8 b8))
+    (logior (ash r8 16) (ash g8 8) b8)))
+
 (defmacro define-picture-hash (name size (x y) pixel)
   (let ((s (gensym "S")) (w (gensym "W")) (h (gensym "H")) (w4 (gensym "W4")) (hash (gensym "HASH")))
     `(defun ,name ()

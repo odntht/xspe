@@ -11,6 +11,7 @@
     #:host-fresh-line #:host-state-save #:host-state-load
     ;; the command line (cli.lisp)
     #:define-options #:arg-is #:arg-length #:arg-number #:arg-none #:arg-bad-number #:say-arg #:option-error
+    #:*path-arg-len* #:stage-path-arg
     ;; pacing to real time (pace.lisp)
     #:pace-reset #:pace-limit #:pace-wait #:pace-real-usec #:*pace-slack*
     ;; the machine interface (machine.lisp): options, hooks, the entry
