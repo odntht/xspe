@@ -50,7 +50,15 @@
 (defisa rsx-vps :width 128 :endian :big :state shade
   :doc "The RSX vertex program, scalar slot")
 
+;; its registers: slots and constants are state.lisp's RSX-PROGRAM-WORDS and RSX-CONSTANT-WORDS
+(defconstant +vp-temps+ 32 "R0..R31; with 48 in bits 16.. of NV4097_SET_TRANSFORM_TIMEOUT, 32 else, R0..R47 ([PSL1GHT], librsx's
+  LoadVertexProgramBlock)")
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *vp-results*
+    '((rsx-vpv :temp dtmp :out (vres) :mask (vmx vmy vmz vmw)) (rsx-vps :temp stmp :out nil :mask (smx smy smz smw)))
+    "where a slot's result goes (VP-WRITE-VEC, VP-WRITE-SCA): the field of its temporary, all ones for none; the bits that
+     send it to output DST; its write mask. With neither a temporary nor an output it goes to the condition register CCS")
   (defun vp-encoding (vop sop)
     "the 128-bit encoding with the vector opcode VOP and the scalar SOP (nil: not decoded)"
     (flet ((bits5 (x) (if x (format nil "~5,'0B" x) "-----")))

@@ -342,6 +342,17 @@
            (units (loop for k below n collect (ldb (byte u (* k u)) word))))
       (if (eq (isa-endian info) :little) units (reverse units))))
 
+  (defun isa-field-parts (isa name field)
+    "where FIELD of instruction NAME of ISA is in its word as 32-bit words, the most significant first: ((word lsb-in-word
+     bits lsb-in-field) ...), one for each word that it reaches into"
+    (let* ((f (or (find (string field) (insn-fields (find-insn isa name)) :key (lambda (f) (string (first f))) :test #'string=)
+                  (error "~A of ~S has no field ~A" name isa field)))
+           (n (ceiling (isa-word-bits (find-isa isa)) 32)) (pos (second f)) (end (+ pos (third f))))
+      (loop for i below n
+            for base = (* 32 (- n i 1))
+            for lo = (max pos base) for hi = (min end (+ base 32))
+            when (< lo hi) collect (list i (- lo base) (- hi lo) (- lo pos)))))
+
   (defun isa-encode-units (isa name &rest fields)
     "instruction NAME of ISA with FIELDS (ISA-ENCODE's plist) as the units it takes in memory, a list: the ISA's
      :encoder's of its normalised word, else the word's units in the ISA's order"
@@ -428,6 +439,22 @@
   "BODY with ISA (a DEFISA name, or a state type) in scope for the core
    forms that depend on it"
   `(macrolet ((%isa () '',isa)) ,@body))
+
+;; an instruction made at run time, in the 32-bit words of its encoding, the most significant first: a word's fields
+;; come from the ISA's own encoding when this is built, for every ISA alike
+(defmacro isa-word-put (words isa name field v)
+  "V into FIELD, 0 until now, of the instruction (NAME of ISA) in the u32 array WORDS"
+  (let ((x (gensym "V")))
+    `(let ((,x ,v))
+       (declare (type u32 ,x))
+       ,@(loop for (i to bits from) in (isa-field-parts isa name field)
+               collect `(setf (aref ,words ,i) (logior (aref ,words ,i) (wrap 32 (ash (ldb (byte ,bits ,from) ,x) ,to)))))
+       nil)))
+(defmacro isa-word-set (words isa name field v)
+  "V into FIELD of that instruction, whatever is there"
+  `(progn ,@(loop for (i to bits) in (isa-field-parts isa name field)
+                  collect `(setf (aref ,words ,i) (logand (aref ,words ,i) ,(logxor #xFFFFFFFF (ash (1- (ash 1 bits)) to)))))
+          (isa-word-put ,words ,isa ,name ,field ,v)))
 
 (defmacro defspecifiers (state &rest specs)
   "declare STATE's operand specifier fields (the header): (f :reg r :mode m)

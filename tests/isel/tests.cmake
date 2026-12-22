@@ -520,6 +520,21 @@ xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISE
 xspe_eval_test(isel_rsxfp_tiles ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rsxfptiles.lisp)
+# grv on the RSX (src/isel/grvrsx.lisp): its plans on the vertex program's forms (src/isel/grvrules.lisp, proved by SAT),
+# written once a build as a kit's would be; vertex programs through grv and back, both run by VP-RUN
+set(grvrsx_plans ${CMAKE_CURRENT_BINARY_DIR}/grvrsxpl.lisp)
+set(grvrsx_plans_in ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp)
+add_custom_command(OUTPUT ${grvrsx_plans}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${grvrsx_plans_in}"
+        -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvrsx.lisp -DOUT=${grvrsx_plans} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    DEPENDS ctil ${grvrsx_plans_in} ${PROJECT_SOURCE_DIR}/cmake/grvrsx.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+    COMMENT "isel: grv's plans on the RSX's vertex program"
+    VERBATIM)
+add_custom_target(grvrsx_plans ALL DEPENDS ${grvrsx_plans})
+xspe_lower_run(isel_grvrsx_vp isel_grvrsx_vp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrsx.lisp
+    ${grvrsx_plans} ${CMAKE_CURRENT_LIST_DIR}/grvrsx.lisp NO_ECL)
 # NV4097_SET_SHADER_PACKER linear-to-sRGB fragment output (isa.rsx, rsxgrv, grvspv)
 xspe_eval_test(isel_rsxsrgb ${rsxspv_lisp_pinned} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rsxsrgb.lisp)

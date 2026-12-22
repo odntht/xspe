@@ -58,6 +58,8 @@ THIN_ONLY_CEILINGS = {
 # file pays for as many new lines in the file it left: no count of lines tells that from a derived file, so the reader of
 # such a PR has to look for it.
 DERIVED_FILES = {
+    'src/isel/grvrsx.lisp': "Its instructions are grvrules.lisp's proved plans, its words the encodings of src/isa/rsx "
+                            '(agreed 2026-12-22).',
     'src/isel/rsxfp.lisp': 'Its tiles are read from the DEFINSNs of src/isa/rsx (agreed 2026-12-22).',
 }
 
