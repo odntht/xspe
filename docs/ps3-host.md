@@ -230,7 +230,7 @@ The XMB starts a program with no options, and a console shows nobody its TTY. So
 | File | What it is |
 |---|---|
 | `xspe.txt` | the options, one a line, an option's value after the first blank (`--scale 2`), or a file's name alone; `#` starts a comment. Options that LV2 itself gives come after them |
-| `xspe.log` | all the run said. A failed call is one line with its name, its number and LV2's answer. The last line of every run that ended by itself is `exit status N`; without it, LV2 ended the program. The first 256 lines are written to the disk one by one. If the folder takes no file, the log is in `/dev_hdd0/tmp` |
+| `xspe.log` | all the run said, each line with the seconds since the start before it (`[   75.312] `). A failed call is one line with its name, its number and LV2's answer. The last line of every run that ended by itself is `exit status N`; without it, LV2 ended the program. The first 256 lines are written to the disk one by one. If the folder takes no file, the log is in `/dev_hdd0/tmp` |
 | `xspe.old.log` | the log of the run before |
 | `fs/` | the guest's files (saves), unless `--fs-root` names another folder. A save is written as `<name>.part` and then takes the old one's place |
 

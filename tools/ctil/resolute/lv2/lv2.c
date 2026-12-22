@@ -7,8 +7,9 @@
  *   xspe.txt      options, for the XMB passes none: each line one option, its value after the first blank
  *                 ("--scale 2"), or a file's name; a line that starts with # is a comment. The options that LV2
  *                 gives come after them
- *   xspe.log      the run's text, line by line as it is said; the run before is xspe.old.log. Its last line is
- *                 "exit status N": a log without one is of a program that LV2 ended (an exception of the CPU)
+ *   xspe.log      the run's text, line by line as it is said, each with the seconds since the start before it; the run
+ *                 before is xspe.old.log. Its last line is "exit status N": a log without one is of a program that
+ *                 LV2 ended (an exception of the CPU)
  *   fs/           the guest's files (saves), unless --fs-root names another folder
  *
  * Guest memory is one area of CTIL_MEM_WINDOW bytes of addresses. LV2 has no pages that come when touched, so only
@@ -140,6 +141,23 @@ static int32_t log_fd = -1;
  * is to read */
 #define LOG_SYNCED 256u
 static uint32_t log_synced;
+static int log_mid; /* its last line has not ended: what comes next goes on with it */
+static uint64_t usec_start;
+
+/* "[   75.312] ", the seconds since the start, before a line of the log alone: a console's TTY goes nowhere, and an
+ * emulator's shows its own time */
+static int64_t log_time(int32_t fd)
+{
+	char t[] = "[     .   ] ";
+	uint32_t ms = (uint32_t)((lv2_usec() - usec_start) / 1000u), s = ms / 1000u;
+	unsigned i;
+	for (i = 9, ms %= 1000u; i > 6; i--, ms /= 10u)
+		t[i] = (char)('0' + ms % 10u);
+	/* (after 99999 s, more than a day, its first digits are left out) */
+	for (i = 5; i > 0 && (s || i == 5); i--, s /= 10u)
+		t[i] = (char)('0' + s % 10u);
+	return file_write(fd, t, sizeof t - 1);
+}
 
 void lv2_flush(void)
 {
@@ -153,10 +171,11 @@ void lv2_flush(void)
 		int32_t fd = log_fd;
 		/* (a failure is said with no log to say it in: the TTY has it) */
 		log_fd = -1;
-		if (file_write(fd, con_buf, n) < 0) {
+		if ((!log_mid && log_time(fd) < 0) || file_write(fd, con_buf, n) < 0) {
 			file_close(fd);
 			return;
 		}
+		log_mid = con_buf[n - 1] != '\n';
 		if (log_synced < LOG_SYNCED) {
 			log_synced++;
 			LV2_CALL(0, "the log", sys_fs_fsync, fd);
@@ -258,7 +277,6 @@ static void log_open(void)
 /* ---- the clock: the time base ---- */
 
 uint64_t lv2_tick_hz;
-static uint64_t usec_start;
 
 uint64_t lv2_ticks(void)
 {
