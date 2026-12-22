@@ -41,11 +41,9 @@ if(xspe_rec_pairs)
     # (the host's fact, src/isa/<host>/cpuhost.cmake: read for XSPE_HOST here, as a caller may set another
     # host than the build's, tests/rec/tests.cmake's pinned x86-64 files)
     if(XSPE_HOST STREQUAL "ppc" AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64le|PPC64LE|powerpc64le|POWERPC64LE)$"
-            OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD"
-            OR xspe_ppc_elfv2))
-        message(FATAL_ERROR "XSPE_HOST=ppc: src/rec/emitppc.lisp emits big-endian PPC64 ELFv1 (16-byte OPD) code "
-            "only and refuses ELFv2/little-endian targets (${CMAKE_SYSTEM_PROCESSOR}, ${CMAKE_SYSTEM_NAME}; "
-            "big-endian ELFv2 systems such as musl/FreeBSD are also unsupported)")
+            OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD"))
+        message(FATAL_ERROR "XSPE_HOST=ppc: src/rec/emitppc.lisp stores big-endian instruction words, and its calls "
+            "were run on Linux and the PS3 alone: ${CMAKE_SYSTEM_PROCESSOR} on ${CMAKE_SYSTEM_NAME} has no host layer")
     endif()
     set(xspe_rec_family ${XSPE_CPU_HOST_REC_FAMILY_${XSPE_HOST}})
     if(NOT xspe_rec_family OR NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/emit${xspe_rec_family}.lisp)

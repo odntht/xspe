@@ -6,9 +6,10 @@
 #               none when it has no layer yet (src/files.cmake then names what it lacks)
 # Its calling convention is a fact of the ABI (src/core/abi.lisp, DEFABI's :host), and its register names one of
 # the ISA (DEFABI-ISA).
-# emitppc.lisp / genppc.lisp emit big-endian PPC64 ELFv1 (16-byte OPD) code only (PS3 GameOS LV2 and glibc
-# ppc64 BE); little-endian ppc64le and big-endian ELFv2 targets (musl, FreeBSD BE) have no host layer yet
-# and are refused by name in src/rec/files.cmake.
+# emitppc.lisp / genppc.lisp emit big-endian PPC64 code, whose calls are the ABI's the compiler says: ELFv1
+# (16-byte descriptors, glibc's ppc64 BE) or ELFv2 (musl's, the PS3 kit's own code; xspe_ppc_elfv2 here, the switch
+# ppc-elfv2). Little-endian ppc64le (its instruction words are stored in the other order) and FreeBSD's BE (not
+# tried) have no host layer yet and are refused by name in src/rec/files.cmake.
 set(XSPE_CPU_HOST_PROCESSORS_ppc "^(ppc64|PPC64|powerpc64|POWERPC64|ppc64le|PPC64LE|powerpc64le|POWERPC64LE)$")
 set(xspe_ppc_elfv2 OFF)
 if(CMAKE_C_COMPILER_LOADED AND CMAKE_SYSTEM_PROCESSOR MATCHES "${XSPE_CPU_HOST_PROCESSORS_ppc}")
@@ -31,7 +32,6 @@ if(CMAKE_C_COMPILER_LOADED AND CMAKE_SYSTEM_PROCESSOR MATCHES "${XSPE_CPU_HOST_P
     endif()
 endif()
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64le|PPC64LE|powerpc64le|POWERPC64LE)$"
-        AND NOT CMAKE_SYSTEM_NAME STREQUAL "FreeBSD"
-        AND NOT xspe_ppc_elfv2)
+        AND NOT CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     set(XSPE_CPU_HOST_REC_FAMILY_ppc ppc)
 endif()

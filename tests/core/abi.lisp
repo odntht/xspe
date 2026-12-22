@@ -4,7 +4,7 @@
 
 (in-package :core)
 
-(dolist (name '(sysv-x86-64 sysv-i386 aapcs64 mips-o32 mips-eabi32 mips-eabi64 ppc64-elf aapcs32 ppc32-eabi sh-elf))
+(dolist (name '(sysv-x86-64 sysv-i386 aapcs64 mips-o32 mips-eabi32 mips-eabi64 ppc64-elf ppc64-elfv2 aapcs32 ppc32-eabi sh-elf))
   (format t "~(~A~) (~A): sp ~A = ~D, dwarf ~D, align ~D, red zone ~D; fp ~A~:[~; optional~]; link ~A~%"
           name (abi name :isa) (abi name :sp) (abi-reg-number name (abi name :sp)) (abi-reg-dwarf name (abi name :sp))
           (abi name :align) (abi name :red-zone) (abi name :fp) (abi name :fp-optional) (abi name :link))

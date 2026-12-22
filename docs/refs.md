@@ -269,6 +269,11 @@ they belong to.
 - **[PPC64ELF]** *64-bit PowerPC ELF Application Binary Interface Supplement*,
   version 1.9. 2004. Function descriptors (OPDs), the TOC, calling convention
   (src/sys/ps3/lv2/abi.lisp).
+- **[PPC64ELFV2]** OpenPOWER Foundation. *64-Bit ELF V2 ABI Specification,
+  Power Architecture* *(unverified: read from memory; the call's facts used
+  here, R12 the entry and the TOC slot at 24(R1), are as Clang 23.1.6
+  compiles an indirect call with -mabi=elfv2)*. src/core/abi.lisp's
+  ppc64-elfv2.
 
 ### Host: x86-64, SPIR-V, Vulkan
 

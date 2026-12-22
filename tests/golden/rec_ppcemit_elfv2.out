@@ -1,0 +1,14 @@
+ppc regmap: host=ppc membase=r22 ctx=r23 r0-excluded=ok
+ppc rec-mov-imm: 18/18 64-bit cases executed bit-exact
+ppc imm64-fixed: 13/13 64-bit cases bit-exact (20 bytes each)
+ppc ctx+mem+field: near/far/unaligned/bswap/insert executed bit-exact
+ppc branch-patch: forward skip + backward loop executed bit-exact (r7=0 r8=42 sum=15)
+ppc far-skip: >32 KiB (36 KiB) cond-skip taken/not-taken + trap/seed + bc overflow guard ok
+ppc icache-sync: dcbst/sync/icbi/sync/isync (20 bytes) bit-exact decode+exec
+ppc gen-plan tiles: add=123 subf=42 mulld=42 xor=15 clrlwi8=239 sldi=64 srdi=4 cmp=1/1 (bit-exact)
+ppc all-tiles: 175/175 tiles (incl. rlwimi/rldimi tied + dcbz membase) verified bit-exact
+ppc chain-exec: Way0 (A->B->C), Way1 (A->C), short-budget, miss, and r14..r31/sp/lr intact
+ppc table-probe: 9/9 cases + lwsync + exit call/hit/miss bit-exact (probed=5)
+ppc atomics-exec: sync + ldarx/stdcx. (100->107) + lwarx/stwcx. cas.b (#x55->#xAA) bit-exact
+ppc elfv2: indirect call with the entry in r12 + 24(r1) r2 save/restore bit-exact
+[exit 0]

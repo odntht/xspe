@@ -18,7 +18,8 @@
 ;;;;      chain-entry jump (+rec-chain-entry-off+), cell repatch, and r14..r31/sp/lr preservation.
 ;;;;   9. PPC64 table probe stub (with lwsync acquire fence) and rec-emit-link-probe.
 ;;;;  10. PPC64 LL/SC atomics (sync, ldarx/stdcx. 64-bit amoadd, lwarx/stwcx. 8-bit BE CAS).
-;;;;  11. PPC64 ELFv1 16-byte OPD {entry, toc} indirect call (rec-emit-entry-call) + 40(r1) r2 restore.
+;;;;  11. the indirect call of C code (rec-emit-entry-call) as the build's ABI has it: ELFv1's 16-byte OPD {entry, toc}
+;;;;      and r2 kept at 40(r1); ELFv2's entry in r12 and r2 at 24(r1) (rec_ppcemit_elfv2, ppcelfv2.lisp first).
 
 (in-package :rec)
 
@@ -636,7 +637,7 @@
   (ppcemit-poke (+ opd-at 8) 64 callee-toc)
   ;; Callee: return observed r2 in r3 (+ppc-a0+), then clobber r2 before returning
   (setq *rec-pos* 0)
-  (rec-mov +ppc-a0+ +ppc-toc+)
+  (rec-mov +ppc-a0+ (if (ppc-host-call :descriptor) +ppc-toc+ +ppc-ip1+))
   (rec-mov-imm +ppc-toc+ #xDEAD)
   (rec-ppc (ppcw bclr :bo 20 :bi 0 :bh 0 :lk 0))
   (ppcemit-load-code callee-at)
@@ -644,7 +645,7 @@
   (setq *rec-aot* 0 *rec-chain* 0 *rec-aot-frame* 0 *rec-aot-internal* 0)
   (dotimes (g *rec-gprs-held*) (setf (aref *rec-alias* g) +no-reg+))
   (let ((entry (rec-emit-prologue)))
-    (rec-emit-entry-call opd-at 1)
+    (rec-emit-entry-call (if (ppc-host-call :descriptor) opd-at callee-at) 1)
     (rec-emit-jmp *rec-exit*)
     (ppcemit-load-code caller-at)
     (let ((cpu (isa.ppc::make-ppu)))
@@ -660,7 +661,7 @@
                    (= (isa.ppc::ppu-exc cpu) 0)
                    (= (aref (isa.ppc::ppu-gpr cpu) 1) sp-base)
                    (= (isa.ppc::ppu-lr cpu) ret-pc)
-                   (= (aref (isa.ppc::ppu-gpr cpu) +ppc-a0+) callee-toc)
+                   (= (aref (isa.ppc::ppu-gpr cpu) +ppc-a0+) (if (ppc-host-call :descriptor) callee-toc callee-at))
                    (= (aref (isa.ppc::ppu-gpr cpu) +ppc-toc+) caller-toc)
                    (= (ppcemit-peek (+ (- sp-base +ppc-frame-size+) +ppc-toc-save-slot+) 64) caller-toc))
         (error "PPC64 ELFv1 OPD call mismatch: pc=~X exc=~D sp=~X callee-toc=~16,'0X restored-toc=~16,'0X slot=~16,'0X"
@@ -672,4 +673,6 @@
       (dotimes (k 18)
         (unless (= (aref (isa.ppc::ppu-gpr cpu) (+ 14 k)) (+ #xCC00 k))
           (error "PPC64 ELFv1 OPD call clobbered callee-saved r~D" (+ 14 k))))))
-  (format t "ppc elfv1-opd: 16-byte OPD {entry, toc} indirect call + 40(r1) r2 save/restore bit-exact~%"))
+  (format t (if (ppc-host-call :descriptor)
+                "ppc elfv1-opd: 16-byte OPD {entry, toc} indirect call + 40(r1) r2 save/restore bit-exact~%"
+                "ppc elfv2: indirect call with the entry in r12 + 24(r1) r2 save/restore bit-exact~%")))

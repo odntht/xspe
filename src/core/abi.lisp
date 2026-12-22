@@ -41,7 +41,12 @@
 ;;;;     :reserved ((ROLE REG) ...)  registers the ABI gives a fixed use (:zero :toc :tls :gp :platform :kernel
 ;;;;                             :assembler :veneer): never a value's)
 ;;;;     :host T                 the convention the recompiler's blocks keep on a CPU host of its ISA (the
-;;;;                             recompiler's host key is the ISA's name: :x86-64, :i386, :a64, :ppc; ABI-OF-HOST)
+;;;;                             recompiler's host key is the ISA's name: :x86-64, :i386, :a64, :ppc; ABI-OF-HOST);
+;;;;                             or a build switch (a keyword): that of a build with it on, before the one of T
+;;;;     :host-call PLIST        how a block calls C code through a pointer where the ABI has a TOC: :toc-save the
+;;;;                             caller's save slot from the stack pointer; :descriptor (:entry OFF :toc OFF) a
+;;;;                             pointer is a descriptor's address, or :entry-reg REG it is the code's, and the
+;;;;                             callee wants it in REG
 ;;;;
 ;;;;     :c-model PLIST          C data model facts read by tools/xcc (:char-signed T|NIL, :ldouble N,
 ;;;;                             :max-align N, optional :long N when LLP64 differs from :word-bits / 8)
@@ -244,15 +249,17 @@
 
   (defun abi-hosts ()
     "the recompiler's host keys: the ISAs of the ABIs that declare :host"
-    (loop for (name . plist) in (reverse *abis*)
-          when (getf plist :host) collect (intern (symbol-name (getf plist :isa)) :keyword)))
+    (remove-duplicates (loop for (name . plist) in (reverse *abis*)
+                             when (getf plist :host) collect (intern (symbol-name (getf plist :isa)) :keyword))))
 
   (defun abi-of-host (host)
     "the ABI of host HOST (the recompiler's key: the ISA's name, :x86-64 :i386 :a64) on the build's platform:
-     the one of its ISA that declares :host"
-    (or (car (find-if (lambda (e) (and (getf (cdr e) :host) (getf (cdr e) :isa)
-                                       (string= (symbol-name (getf (cdr e) :isa)) (symbol-name host))))
-                      *abis*))
+     the one of its ISA that declares :host, with a switch the build has on before the one with T"
+    (or (let ((mine (remove-if-not (lambda (e) (and (getf (cdr e) :host) (getf (cdr e) :isa)
+                                                    (string= (symbol-name (getf (cdr e) :isa)) (symbol-name host))))
+                                   *abis*)))
+          (car (or (find-if (lambda (e) (member (getf (cdr e) :host) (build-features))) mine)
+                   (find-if (lambda (e) (eq (getf (cdr e) :host) t)) mine))))
         (error "no host ABI for ~S (DEFABI :host; the hosts: ~{~S~^ ~})" host (abi-hosts)))))
 
 ;; constants for run-time code: REG a register's name or a key of the ABI that names one (:sp :fp :link)
@@ -557,10 +564,31 @@
   :c-model (:char-signed t :ldouble 16 :max-align 16)
   :object-model nil)
 
+;; the same registers under version 2 of the ABI ([PPC64ELFV2]: musl's big-endian PowerPC64, and the PS3 kit's own
+;; code, docs/ps3-host.md): a function pointer is the code's address, which the callee wants in R12 to find its TOC,
+;; and the TOC's save slot is at 24
+(defabi ppc64-elfv2 :isa ppc :ref "[PPC64ELFV2] 2.2 (the registers, the stack frame), 2.3.2 (the entries)"
+  :host :ppc-elfv2 :host-call (:toc-save 24 :entry-reg "R12")
+  :word-bits 64
+  :sp "R1" :grows :down :align 16 :red-zone 288
+  :fp nil :link :lr
+  :args (:int ("R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10")
+         :float ("F1" "F2" "F3" "F4" "F5" "F6" "F7" "F8" "F9" "F10" "F11" "F12" "F13")
+         :vec ("V2" "V3" "V4" "V5" "V6" "V7" "V8" "V9" "V10" "V11" "V12" "V13"))
+  :results (:int ("R3") :float ("F1") :vec ("V2"))
+  :callee-saved ("R14" "R15" "R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R24" "R25" "R26" "R27" "R28"
+                 "R29" "R30" "R31")
+  ;; CR2-CR4 (the CR's bits 12-23, CR0 its top nibble), F14-F31, V20-V31 and VRSAVE ([PPC64ELF] 3.2.1, the
+  ;; registers' roles)
+  :callee-saved-bits ((cr 0 0 12 12) (fpr 14 31 0 64) (vr 20 31 0 128) (vrsave 0 0 0 32))
+  :reserved ((:toc "R2") (:tls "R13"))
+  :c-model (:char-signed nil :ldouble 16 :max-align 16)
+  :object-model nil)
+
 ;; the 64-bit PowerPC ELF ABI as the PS3's PPU programs and a PPC64 host use it (src/sys/ps3/lv2/abi.lisp);
 ;; the link is LR, a special register, and VMX arguments/results use V2-V13 / V2 (V20-V31 callee-saved)
 (defabi ppc64-elf :isa ppc :ref "[PPC64ELF], the calling convention"
-  :host t
+  :host t :host-call (:toc-save 40 :descriptor (:entry 0 :toc 8))
   :word-bits 64
   :sp "R1" :grows :down :align 16 :red-zone 288
   :fp nil :link :lr

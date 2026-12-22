@@ -26,6 +26,9 @@
 ;;;;       saves caller's r2 into the ELFv1 TOC save slot 40(r1), loads entry into r0 and
 ;;;;       callee TOC into r2 from the OPD, calls via mtctr/bctrl, and restores r2 from 40(r1).
 ;;;;       (AOT mode emits bl + nop so the ELF linker can insert a TOC stub rewriting nop to ld r2, 40(r1).)
+;;;;       Under ELFv2 (the switch :ppc-elfv2, musl's ppc64 and the PS3 kit's own code) a pointer is the
+;;;;       code's address: it stays in r12 for the callee, and r2 is saved at 24(r1) (src/core/abi.lisp,
+;;;;       :host-call, REC-PPC-CALL-TARGET).
 ;;;;   (b) C -> JIT entry vs JIT -> JIT transfers:
 ;;;;       JIT-to-JIT jumps (inline link cells, table probe stub calls/hits, post-prologue chain
 ;;;;       jumps) branch directly to raw JIT code entry addresses without an OPD. When C code
@@ -93,7 +96,24 @@
 
 (defconstant +ppc-frame-size+     272 "PPC64 ELFv1 block stack frame size (16-byte aligned)")
 (defconstant +ppc-frame-neg-ds+   16316 "14-bit signed DS encoding of -272 (-68 & 0x3FFF)")
-(defconstant +ppc-toc-save-slot+  40 "ELFv1 linkage area TOC save doubleword offset (std/ld r2, 40(r1))")
+;; how a block calls C code through a pointer: the facts of the build's PowerPC ABI (src/core/abi.lisp, :host-call)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppc-host-call (key) (getf (abi (abi-of-host :ppc) :host-call) key)))
+(defmacro ppc-host-fact (key) (ppc-host-call key))
+(defconstant +ppc-toc-save-slot+ (ppc-host-fact :toc-save) "the caller's TOC save slot, from r1 (std/ld r2)")
+(defmacro rec-ppc-call-target ()
+  "CTR and what else the ABI's callee needs, from the pointer in r12: a descriptor's entry, and its TOC in r2; or the
+   pointer itself, the code's address, which stays in r12 for the callee to find its TOC"
+  (let ((d (ppc-host-call :descriptor)))
+    (if d
+        `(progn (rec-ppc (ppcw ld :rt +ppc-r0+  :ra +ppc-ip1+ :ds ,(ash (getf d :entry) -2)))
+                (rec-ppc (ppcw ld :rt +ppc-toc+ :ra +ppc-ip1+ :ds ,(ash (getf d :toc) -2)))
+                (rec-ppc (ppcw mtspr :rs +ppc-r0+ :spr +ppc-spr-ctr+)))
+        (progn
+          (unless (= (abi-reg-number (abi-of-host :ppc) (ppc-host-call :entry-reg)) +ppc-ip1+)
+            (error "the ABI ~S wants the entry in ~A, and a call has it in r~D" (abi-of-host :ppc)
+                   (ppc-host-call :entry-reg) +ppc-ip1+))
+          '(rec-ppc (ppcw mtspr :rs +ppc-ip1+ :spr +ppc-spr-ctr+))))))
 (defconstant +ppc-lr-restore-ds+  72 "DS offset of caller LR save slot (+272 + 16 = 288 -> 72)")
 (defconstant +ppc-chain-slot+     112 "frame byte offset of saved chain-record pointer")
 (defconstant +ppc-save-base+      120 "frame byte offset of saved r14..r31 (18 * 8 = 144 bytes)")
@@ -671,8 +691,8 @@
   nil)
 
 (defun rec-emit-entry-call (addr kind)
-  "call C runtime entry ADDR: BL + NOP TOC slot in AOT mode, else PPC64 ELFv1 OPD indirect call
-   (save r2 at 40(r1), load entry from 0(opd) and callee TOC from 8(opd), MTCTR + BCTRL, restore r2)"
+  "call C runtime entry ADDR: BL + NOP TOC slot in AOT mode, else an indirect call as the ABI has it: r2 saved in
+   the frame's TOC slot, CTR from the pointer (REC-PPC-CALL-TARGET), BCTRL, r2 restored"
   (declare (type u64 addr) (type u8 kind))
   (if (= *rec-aot* 1)
       (progn (rec-ppc-b 0 1)
@@ -680,9 +700,7 @@
              (rec-ppc (ppcw ori :rs 0 :ra 0 :ui 0)))
       (progn (rec-ppc (ppcw std :rs +ppc-toc+ :ra +ppc-sp+ :ds (ash +ppc-toc-save-slot+ -2)))
              (rec-mov-imm +ppc-ip1+ addr)
-             (rec-ppc (ppcw ld :rt +ppc-r0+  :ra +ppc-ip1+ :ds 0))
-             (rec-ppc (ppcw ld :rt +ppc-toc+ :ra +ppc-ip1+ :ds 2))
-             (rec-ppc (ppcw mtspr :rs +ppc-r0+ :spr +ppc-spr-ctr+))
+             (rec-ppc-call-target)
              (rec-ppc (ppcw bcctr :bo 20 :bi 0 :bh 0 :lk 1))
              (rec-ppc (ppcw ld :rt +ppc-toc+ :ra +ppc-sp+ :ds (ash +ppc-toc-save-slot+ -2)))))
   nil)

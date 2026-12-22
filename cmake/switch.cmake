@@ -152,6 +152,13 @@ else()
 endif()
 xspe_switch(interp VAR XSPE_MACHINE_INTERP DEFAULT ${xspe_interp_default}
     DOC "the guests run in their interpreters only: the binary needs no isel pair and no recompiler onto the CPU host")
+# the PowerPC host's ABI, as its compiler says it (src/isa/ppc/cpuhost.cmake): a fact, no choice
+if(DEFINED CACHE{XSPE_PPC_ELFV2})
+    message(FATAL_ERROR "XSPE_PPC_ELFV2 is not given: the compiler's -mabi= says it (now: ${xspe_ppc_elfv2})")
+endif()
+set(XSPE_PPC_ELFV2 ${xspe_ppc_elfv2})
+xspe_switch(ppc-elfv2 VAR XSPE_PPC_ELFV2
+    DOC "the PowerPC64 host's code follows version 2 of the ELF ABI: no function descriptors (src/core/abi.lisp, ppc64-elfv2)")
 if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
     if(XSPE_MACHINE_REC)
         string(REPLACE ";" " " xspe_rec_names "${XSPE_MACHINE_REC}")
