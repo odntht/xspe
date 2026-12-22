@@ -15,14 +15,14 @@
        (chain (lambda (xs) (reduce (lambda (a b) (op-node 'isa.x86::por.xmm.xmm/m128 a b)) xs)))
        (r (op-node 'isa.x86::pxor.xmm.xmm/m128 (funcall chain s) (funcall chain (reverse s))))
        (v (list 0 nil (list (cons '(:gpr isa.spu::rt) r)) nil)))
-  (spill-check-say "rec_spill" (spill-check-plans (list (list 'isa.spu::a v)))))
-(spill-check-say "SPU" (spill-check-plans *spu-plans*))
+  (spill-check-say "rec_spill" (spill-check-plans (list (list 'isa.spu::a v)) 'isa.spu::spu)))
+(spill-check-say "SPU" (spill-check-plans *spu-plans* 'isa.spu::spu))
 ;; each SPU instruction emitted alone (spuglue.lisp's emitters, as rec_spuenc and rec_bytes_spu write them):
 ;; the scratch registers it takes are at most what gen.lisp counts for it, the spill's chosen sets included
 (defun spill-sample (name)
   (isa-encode 'spu name :rt 3 :ra 4 :rb 5 :rc 6 :i7 5 :i8 9 :i10 7 :i16 #x1234 :i18 #x2345 :ca 1 :sa 2))
 (destructuring-bind (n eq below above spilling spilling-above)
-    (spill-peak-check (remove 'isa.spu::stqd *spu-plans* :key #'car)
+    (spill-peak-check (remove 'isa.spu::stqd *spu-plans* :key #'car) 'isa.spu::spu
                       (lambda (name)
                         (setq *rec-pos* 0 *rec-insn-pc* #x100 *rec-insn-index* 0)
                         (rec-begin)

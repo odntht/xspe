@@ -186,17 +186,20 @@
            (*rec-gen-vec-files* (getf (guest-context guest) :vec-files))
            (*writes-order-memo* (make-hash-table :test 'eq))
            (*writes-pool-memo* (make-hash-table :test 'eq))
-           (*variant-share-base-memo* (make-hash-table :test 'eq)))
+           (*variant-share-base-memo* (make-hash-table :test 'eq))
+           ;; asked of the guest: the answer, the plan with its registers counted, is kept (*WRITES-ORDER-MEMO*)
+           ;; and is what the emitter is written from
+           (fits-p (fits-on isa)))
       (dolist (x (remove-if (lambda (x) (rec-insn-order (find-insn isa (first x)))) plans))
         (destructuring-bind (name &rest variants) x
           ;; variants none of which fits: taken apart on their static choices, which may fit (VARIANTS-STATIC-SPLIT)
-          (when (and variants (notany #'variant-fits-p variants))
+          (when (and variants (notany fits-p variants))
             (setq variants (variants-static-split variants)))
           ;; when an AOT build's fitting variants all require post-baseline CPU features, append proved baseline fallbacks
           (when (and variants (fboundp 'host-baseline-variants) (fboundp 'host-variant-feature-mask))
-            (let ((fit (remove-if-not #'variant-fits-p variants)))
+            (let ((fit (remove-if-not fits-p variants)))
               (when (and fit (every (lambda (v) (/= (host-variant-feature-mask v) 0)) fit))
-                (let ((fb (remove-if-not (lambda (v) (and (variant-fits-p v) (= (host-variant-feature-mask v) 0)))
+                (let ((fb (remove-if-not (lambda (v) (and (funcall fits-p v) (= (host-variant-feature-mask v) 0)))
                                          (host-baseline-variants isa name))))
                   (when fb (setq variants (append variants fb)))))))
           ;; one that isel covers and the map cannot hold says so, with the numbers

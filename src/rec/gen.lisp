@@ -490,15 +490,16 @@
   (defun plan-kind (target plan)
     "the kind of the value PLAN computes for TARGET: :effect for a store,
      :call for a defcall, :i64 for a (:call-arg ...), (:gpr-then n), (:gpr-seq n) or (:goal ...),
-     the plan's own for a form, else by the target's width where a guest
-     is known (GEN-EMITTER binds isel's *prove-isa*)"
+     the plan's own for a form, else by the target's width in the guest
+     (isel's *prove-isa*, which GEN-EMITTER and FITS-ON bind): asked with no guest bound it is refused, for a
+     128-bit place would be counted among the general registers"
     (cond ((eq (car target) :store) :effect)
           ((eq (car target) :call) :call)
           ((eq (car target) :call-arg) :i64)
           ((member (car target) '(:gpr-then :gpr-seq :word :word-then :goal)) :i64)
           ((and plan (eq (car plan) :op)) (third plan))
           (isel::*prove-isa* (isel::write-kind target))
-          (t :i64)))
+          (t (error "the kind of the value for ~S: no guest ISA is bound (isel::*prove-isa*)" target))))
 
   (defun writes-temps (writes &optional (class :i64))
     "the most scratch registers of CLASS a variant's WRITES hold at once:
@@ -1771,8 +1772,9 @@
     "nil when a variant of INSN fits the map (or isel covers none); else the
      line that says the instruction stays interpreted, with what its variant
      nearest to fitting needs beside what the map and the pool give"
-    (and variants (notany #'variant-fits-p variants)
-         (let* ((needs (mapcar #'variant-needs variants))
+    (and variants (notany (fits-on (insn-isa insn)) variants)
+         (let* ((isel::*prove-isa* (insn-isa insn))
+                (needs (mapcar #'variant-needs variants))
                 (best (first (sort (copy-list needs) #'needs-before)))
                 (over (loop for need in best
                             for have in (needs-bounds)
@@ -2500,6 +2502,10 @@
     (multiple-value-bind (order writes fits) (writes-order (third variant))
       (declare (ignore order writes))
       fits))
+
+  (defun fits-on (isa)
+    "VARIANT-FITS-P for a variant of guest ISA's: the widths of its places are the guest's (PLAN-KIND)"
+    (lambda (variant) (let ((isel::*prove-isa* isa)) (variant-fits-p variant))))
 
   (defun writes-trees-fit-p (writes)
     "do WRITES' plans, in the operand order bound, fit as trees in the

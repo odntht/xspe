@@ -89,11 +89,11 @@
           ;; a variant isel covers and the map cannot hold says so, with the numbers: where its guards hold
           ;; the instruction is the interpreter's
           (dolist (v variants)
-            (unless (variant-fits-p v)
+            (unless (funcall (fits-on isa) v)
               (format t "rec ~(~A ~A~): the variant when ~(~S~) needs ~S (general scratch, XMM scratch, pool values, pool reads) of the map's ~S: not emitted~%"
-                      isa name (second v) (variant-needs v)
+                      isa name (second v) (let ((isel::*prove-isa* isa)) (variant-needs v))
                       (list +rec-nscratch+ +rec-nvscratch+ +rec-pool-insn+ +rec-pool-insn-loads+))))
-          (when (some #'variant-fits-p variants)
+          (when (some (fits-on isa) variants)
             (let* ((insn (find-insn isa name))
                    (code (cdr (assoc isa *a32-set-codes*)))
                    (fn (intern (format nil "REC-NATIVE/~A/~A" (symbol-name isa) (symbol-name name)) :rec)))

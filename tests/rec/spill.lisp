@@ -19,6 +19,7 @@
 ;; xored: shared, all 20 are held from the first chain to the second; as trees each is computed twice, 40
 ;; reads of the pool. Under the spill each c is read twice, so it is copied once and read where the copy lies
 (let* ((insn (find-insn 'isa.spu::spu 'isa.spu::a))
+       (isel::*prove-isa* 'isa.spu::spu)
        (s (loop for i below 20
                 collect (op-node 'isa.x86::pand.xmm.xmm/m128
                                  (if (< i 10) '(:leaf (:reg isa.spu::ra)) '(:leaf (:reg isa.spu::rb)))

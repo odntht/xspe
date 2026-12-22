@@ -326,7 +326,7 @@
     (let ((defs nil) (bits nil) (addrs nil) (values nil) (highs nil) (isa (rec-mips-isa)))
       (dolist (row (isel:mips-rec-load-variants (rec-mips-isel-host) isa))
         (destructuring-bind (name n avs vvs) row
-          (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
+          (when (and (some (fits-on isa) avs) (some (fits-on isa) vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
                    (high (getf (isel:mips-load-info i) :high))
                    (fa (intern (format nil "REC-LOAD-ADDR/~A" (symbol-name name)) :rec))
@@ -364,7 +364,7 @@
     (let ((defs nil) (bits nil) (addrs nil) (values nil) (highs nil) (isa (rec-mips-isa)))
       (dolist (row (isel:mips-rec-store-variants (rec-mips-isel-host) isa))
         (destructuring-bind (name n avs vvs) row
-          (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
+          (when (and (some (fits-on isa) avs) (some (fits-on isa) vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
                    (high (getf (isel:mips-store-info i) :high))
                    (fa (intern (format nil "REC-STORE-ADDR/~A" (symbol-name name)) :rec))
@@ -548,9 +548,9 @@
             (let* ((always (eq (getf info :cond) t))
                    ;; the auto pair's condition first (MIPS-AUTO-BRANCH-VARIANTS), else the hand pair's
                    (vs (or (let* ((r (assoc (insn-name i) auto)) (a (and r (mips-auto-branch-variants r))))
-                             (and a (some #'variant-fits-p a) a))
+                             (and a (some (fits-on isa) a) a))
                            (second (assoc (insn-name i) variants))))
-                   (fits (and vs (some #'variant-fits-p vs))))
+                   (fits (and vs (some (fits-on isa) vs))))
               (when (or always fits)
                 (unless always
                   (let ((fn (mips-rec-name prefix "BRANCH-COND/" (symbol-name (insn-name i)))))
@@ -598,7 +598,7 @@
     (let ((defs nil) (bits nil) (stores nil) (addrs nil) (values nil) (names nil) (decode (mips-decoder isa)))
       (dolist (row (isel:mips-rec-window-variants key isa))
         (destructuring-bind (name kind n avs vvs) row
-          (when (and (some #'variant-fits-p avs) (some #'variant-fits-p vvs))
+          (when (and (some (fits-on isa) avs) (some (fits-on isa) vvs))
             (let* ((i (find-insn isa name)) (k (insn-index i))
                    (fa (mips-rec-name prefix "WINDOW-ADDR/" (symbol-name name)))
                    (fv (mips-rec-name prefix "WINDOW-VALUE/" (symbol-name name))))
@@ -633,7 +633,7 @@
      or :window) and they cost no more, else the hand pair's (MIPS-REC-VARIANTS); a load, a store or a
      branch the block's glue runs is never the auto pair's"
     (mapcar (lambda (r) (subseq r 0 3))
-            (isel:mips-rec-rows key isa :fits #'variant-fits-p
+            (isel:mips-rec-rows key isa :fits (fits-on isa)
                                         :take (lambda (r)
                                                 (let ((i (find-insn isa (first r))))
                                                   (and (member access '(:memory :window))
@@ -672,7 +672,7 @@
     (dolist (x (mips-emitter-rows isa key access))
       (destructuring-bind (name variants traps) x
         ;; a trap condition is the interpreter's (no plan tests one yet)
-        (when (and variants (null traps) (some #'variant-fits-p variants))
+        (when (and variants (null traps) (some (fits-on isa) variants))
           (let ((insn (find-insn isa name))
                 (fn (mips-rec-name prefix "NATIVE/" (symbol-name name))))
             (unless (member (insn-index insn) outside)

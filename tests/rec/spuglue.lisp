@@ -54,7 +54,7 @@
 
     (defparameter *unfit*
       (loop for x in *spu-plans*
-            when (and (cdr x) (notany #'variant-fits-p (cdr x))) collect (car x))
+            when (and (cdr x) (notany (fits-on 'isa.spu::spu) (cdr x))) collect (car x))
       "the instructions isel covers whose plans fit the scratch registers in no variant: not native")
 
     (defparameter *tilings*

@@ -137,8 +137,8 @@
                             (bump :spilling)
                             (when (equal c (list +rec-nscratch+ +rec-nvscratch+)) (bump :map-spilling)))))))))))))
 
-  (defun spill-check-plans (plans)
-    "SPILL-CHECK-WRITES on every variant of PLANS ((name variant ...) ...), as REC-GUEST-EMITTERS takes them
+  (defun spill-check-plans (plans isa)
+    "SPILL-CHECK-WRITES on every variant of guest ISA's PLANS ((name variant ...) ...), as REC-GUEST-EMITTERS takes them
      (split on their static choices when none fits), in each write order and operand order the emitter
      tries -> the counts: :variants, :orders, :no-spill (the spill does not apply), :problems,
      :walk-differs, :with-keys, :most-keys, :model-inexact, :checks, :spilling (checks where the spill
@@ -147,6 +147,7 @@
           (each (core:worker-map
                  (lambda (x)
                    (let ((s (make-hash-table :test 'eq))
+                         (isel::*prove-isa* isa)
                          (variants (rest x)))
                      (when (and variants (notany #'variant-fits-p variants))
                        (setq variants (variants-static-split variants)))
@@ -184,14 +185,14 @@
                    (list (getf (cdr plan) :temps) (getf (cdr plan) :vtemps) (getf (cdr plan) :spill-keys))
                    (list (+ (writes-temps w) (if (find :field w :key #'caar) 1 0)) (writes-temps w :v128) nil)))))))
 
-  (defun spill-peak-check (plans emit)
-    "each instruction of PLANS emitted alone ((EMIT name), as rec_spuenc does), and the scratch registers it
+  (defun spill-peak-check (plans isa emit)
+    "each instruction of guest ISA's PLANS emitted alone ((EMIT name), as rec_spuenc does), and the scratch registers it
      took (*REC-NTEMP*, *REC-NVTEMP*) against the most gen.lisp counts for its variants (SPILL-PLAN-NEEDS)
      -> (instructions equal below above spilling spilling-above): above is an emitter that holds more than its
      count; spilling, one whose variants keep a key in the spill area"
     (let ((n 0) (eq 0) (below 0) (above 0) (spilling 0) (spilling-above 0))
       (dolist (x plans (list n eq below above spilling spilling-above))
-        (let ((needs (remove nil (mapcar #'spill-plan-needs (rest x)))))
+        (let ((needs (let ((isel::*prove-isa* isa)) (remove nil (mapcar #'spill-plan-needs (rest x))))))
           (when needs
             (funcall emit (first x))
             (let ((want (list (reduce #'max (mapcar #'first needs)) (reduce #'max (mapcar #'second needs))))
