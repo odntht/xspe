@@ -138,6 +138,12 @@ xspe_lower_run(rec_n64_a64 rec_n64_a64 NO_ECL
 set_tests_properties(rec_n64_a64 PROPERTIES TIMEOUT 1800 PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS rec_n64_a64 OPTS --workers ${XSPE_CTIL_WORKERS})
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+# A block that waits in the middle of an access while others run on its host thread (waitcode.lisp): the record of its
+# chain after it, and the run's end when the code region was emptied meanwhile
+xspe_lower_run(rec_waitcode rec_waitcode NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/waitcode.lisp)
+xspe_lower_run(rec_waitcode_drop rec_waitcode NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/waitcode.lisp ARGS drop)
+set_tests_properties(rec_waitcode_drop PROPERTIES PASS_REGULAR_EXPRESSION
+    "trap:[ \n]+the[ \n]+recompiled[ \n]+code[ \n]+was[ \n]+dropped[ \n]+while[ \n]+its[ \n]+block[ \n]+waited")
 # The PS2's VU1 recompiled onto x86-64 (src/rec/vu.lisp, derived regmap) against its interpreter
 # (vudiff.lisp): random micro programs, the state, data memory and the cycles after each, in lockstep too; its
 # code in micro memory kept by content (lcode.lisp). The VU upper auto pair's plans are searched in parts ahead,

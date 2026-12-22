@@ -5483,24 +5483,35 @@ uint64_t CTIL_N(host_rec_count)(uint32_t k)
 	return n;
 }
 
+/* the guest's blocks this host thread is in the middle of: a fault that waits (guard_fault) returns into them */
+static __thread uint32_t code_inside;
+
 /* a block: uint32_t block(state *cpu, uint8_t *mem) -> instructions run;
  * the same for every guest, whose state type its Lisp declaration gives */
 uint32_t CTIL_N(host_code_run)(uint32_t entry, void *cpu)
 {
+	uint32_t ran;
 	uint32_t (*fn)(void *, uint8_t *);
 	void *p = code_base + entry;
 	memcpy(&fn, &p, sizeof fn);
-	return fn(cpu, CTIL_N(mem));
+	code_inside++;
+	ran = fn(cpu, CTIL_N(mem));
+	code_inside--;
+	return ran;
 }
 
 /* a block with prefix exits (src/rec/block.lisp): uint32_t block(state *cpu, uint8_t *mem, uint32_t fit), FIT the
  * most instructions it may run -> those it ran */
 uint32_t CTIL_N(host_code_run_upto)(uint32_t entry, void *cpu, uint32_t fit)
 {
+	uint32_t ran;
 	uint32_t (*fn)(void *, uint8_t *, uint32_t);
 	void *p = code_base + entry;
 	memcpy(&fn, &p, sizeof fn);
-	return fn(cpu, CTIL_N(mem), fit);
+	code_inside++;
+	ran = fn(cpu, CTIL_N(mem), fit);
+	code_inside--;
+	return ran;
 }
 
 uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu)
@@ -5523,11 +5534,15 @@ static uint8_t *code_wide_base(const char *who)
 
 uint32_t CTIL_N(host_code_run_wide)(uint32_t entry, void *cpu)
 {
+	uint32_t ran;
 	uint32_t (*fn)(void *, uint8_t *);
 	void *p = code_base + entry;
 	uint8_t *base = code_wide_base("CTIL_N(host_code_run_wide)");
 	memcpy(&fn, &p, sizeof fn);
-	return fn(cpu, base);
+	code_inside++;
+	ran = fn(cpu, base);
+	code_inside--;
+	return ran;
 }
 
 /* the PS2 VU1's blocks (src/rec/ps2x86.lisp): its Lisp reference is its own, its blocks as any */
@@ -5674,7 +5689,7 @@ static pthread_mutex_t code_link_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t code_runners;
 static __thread int code_runner;
 /* each host thread's: its blocks get its address as their third argument */
-static __thread struct {
+static __thread struct code_chain {
 	uint32_t total, left;
 	uint64_t last;   /* the address of the cell the run returned from, 0 for an early exit */
 	uint32_t native; /* of the instructions run, those run natively */
@@ -5779,6 +5794,7 @@ uint32_t CTIL_N(host_rec_pending_gen)(void) { return code_chain.pending_gen; }
 /* the block at ENTRY and the blocks its exits link to, within LEFT instructions, MEM their membase -> those run */
 static uint32_t code_run_chain(uint32_t entry, void *cpu, uint32_t left, uint8_t *mem)
 {
+	uint32_t ran;
 	uint32_t (*fn)(void *, uint8_t *, void *);
 	void *p = code_base + entry;
 	if (!code_runner) {
@@ -5793,7 +5809,10 @@ static uint32_t code_run_chain(uint32_t entry, void *cpu, uint32_t left, uint8_t
 	code_chain.native = 0;
 	code_chain.probed = 0;
 	memcpy(&fn, &p, sizeof fn);
-	return fn(cpu, mem, &code_chain);
+	code_inside++;
+	ran = fn(cpu, mem, &code_chain);
+	code_inside--;
+	return ran;
 }
 
 uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left)
@@ -7111,14 +7130,23 @@ static struct sigaction guard_old_segv, guard_old_bus;
 static int guard_on; /* the handlers are there: set once, under the machine lock */
 
 /* A synchronous fault of guest code, or of a call the guest made: no lock of this process is held in the middle of
- * the access but, in a call, the machine's (the entry answers 0 then), so the entry may lock and wait. Any other
- * fault goes to the handler there was; with none, the default comes back and the access faults again, for good */
+ * the access but, in a call, the machine's (the entry answers 0 then), so the entry may lock and wait. While it
+ * waits, others run: blocks on this very host thread (core/sched, SCHED-WAIT-INSIDE), whose runs write over the record
+ * of the chain that made the access, so it is put back; and whoever empties the code region takes away the block that
+ * the handler returns into, which ends the run here. Any other fault goes to the handler there was; with none, the
+ * default comes back and the access faults again, for good */
 static void guard_fault(int sig, siginfo_t *si, void *uc)
 {
 	struct sigaction *old = sig == SIGBUS ? &guard_old_bus : &guard_old_segv;
 	uintptr_t off = (uintptr_t)si->si_addr - (uintptr_t)CTIL_N(mem);
 	int e = errno;
+	struct code_chain chain = code_chain;
+	uint32_t resets = CTIL_N(host_code_resets)();
 	if (off <= (uintptr_t)CTIL_MEM_TOP && CTIL_N(mem_fault)((uint32_t)off)) {
+		if (code_inside && CTIL_N(host_code_resets)() != resets)
+			CTIL_N(trap)("the recompiled code was dropped while its block waited in the middle of an access",
+				     "the page fault");
+		code_chain = chain;
 		errno = e;
 		return;
 	}
