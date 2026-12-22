@@ -25,6 +25,9 @@ save: the card's save memory is taken as 262144 bytes of flash, as the game says
 262144 bytes, written, the file 524288
 save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
 8192 bytes, not written, the file 0
+save: the card's save memory is taken as 524288 bytes of flash, as the game says
+524288 bytes, written, the file 524288
+a request sent twice, its block: 02001000
 save: the card's save memory is taken as 8192 bytes of EEPROM, its file's size
 8192 bytes, written, the file 8192
 save: the card's save memory is taken as 8192 bytes of EEPROM, its file's size
@@ -51,7 +54,8 @@ save: the card's save memory is taken as 262144 bytes of flash, as --save-size s
 save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
 protect 00: 00 5A 5A changed
 save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
-protect 04: 04 5A FF changed
+protect 04: 04save: a write at 1800h is refused: the save memory's protect bits (status 06h) cover it
+ 5A FF changed
 save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says
 protect 08: 08 5A FF changed
 save: the card's save memory is taken as 8192 bytes of EEPROM, as --save-size says

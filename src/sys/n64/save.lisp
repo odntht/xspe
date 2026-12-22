@@ -47,14 +47,19 @@
   17)
 
 (defun save-load (ext ea n)
-  "file EXT into guest EA (N bytes), if it is there"
+  "file EXT into guest EA (N bytes), if it is there -> 0, or the error of one that is there and cannot be opened (said)"
   (declare (type u8 ext) (type u32 ea n))
   (let ((h (host-fs-open *save-path* (save-path ext) 0)))
     (when (>= h 0)
       (let ((got (host-fs-read h ea n)))
         (say 1 "save: " (udec got) " bytes from " (text *save-path* 17)))
-      (host-fs-close h)))
-  nil)
+      (host-fs-close h))
+    ;; -1, no such file, is a new save
+    (if (< h -1)
+        (progn (say 0 "save: " (text *save-path* 17)
+                    " is there and cannot be opened: nothing is run, the file stays as it is")
+               h)
+        0)))
 
 (defun save-store (ext ea n)
   "guest EA (N bytes) to file EXT -> its new dirty flag"
@@ -62,17 +67,18 @@
   (let ((len (save-path ext))) (save-file-flush ext *save-path* len ea n)))
 
 (defun n64-saves-open ()
-  "--saves: the saves from their files (after the reset, which erased them)"
+  "--saves: the saves from their files (after the reset, which erased them) -> 0, or SAVE-LOAD's error"
   (setq *saves-on* 1)
   (when (= *save-path* 0) (setq *save-path* (stage-alloc 64)))
   (put-literal *save-path* "/n64")
   (host-fs-mkdir *save-path* 4)
-  (save-load 0 +save-base+ +flash-size+)
-  (when (> *eeprom-size* 0) (save-load 1 +eeprom-mem+ *eeprom-size*))
-  (save-load 2 +mempak-mem+ +mempak-size+)
-  (setq *flash-dirty* 0 *eeprom-dirty* 0)
-  (setf (aref *mempak-dirty* 0) 0)
-  nil)
+  (let ((r (save-load 0 +save-base+ +flash-size+)))
+    (declare (type s32 r))
+    (when (and (= r 0) (> *eeprom-size* 0)) (setq r (save-load 1 +eeprom-mem+ *eeprom-size*)))
+    (when (= r 0) (setq r (save-load 2 +mempak-mem+ +mempak-size+)))
+    (setq *flash-dirty* 0 *eeprom-dirty* 0)
+    (setf (aref *mempak-dirty* 0) 0)
+    r))
 
 (defun n64-saves-flush ()
   "the saves that changed back to their files"

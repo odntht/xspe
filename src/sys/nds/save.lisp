@@ -127,7 +127,11 @@
                " bytes, the save memory " (udec (if (> more 0) +save-max+ (wrap 32 *opt-save-size*)))
                ": nothing is run, the file stays as it is")
           (setq *board-stop* 3)))
-      (host-fs-close h)))
+      (host-fs-close h))
+    ;; -1, no such file, is a new save; one that is there and cannot be opened is the user's
+    (when (< h -1)
+      (say 0 "save: " (text *save-path* 13) " is there and cannot be opened: nothing is run, the file stays as it is")
+      (setq *board-stop* 3)))
   nil)
 
 ;;; ---- lle: the firmware's settings ----------------------------------------------------------------------------
@@ -209,7 +213,7 @@
     (if (or (/= (logand b 3) 0) (< b #x02000000) (>= b #x02800000))
         0
         (let* ((at (+ +main-base+ (logand b (- +main-size+ 1)))) (type (mem-read 32 (+ at 4) :le))
-               (size (mem-read 32 (+ at #x18) :le)) (kind (logand type #xFF)) (log2 (ash type -8)))
+               (size (mem-read 32 (+ at #x18) :le)) (kind (logand type #xFF)) (log2 (logand (ash type -8) #xFF)))
           (declare (type u32 at type size kind log2))
           (if (and (or (and (= kind 1) (or (= log2 9) (= log2 13) (= log2 16) (= log2 17)))
                        (and (= kind 2) (>= log2 18) (<= log2 20)))
@@ -270,6 +274,9 @@
 (defun save-put (a v)
   "the chip's byte at A, when writes are enabled and A is not protected"
   (declare (type u32 a) (type u8 v))
+  (when (and (logbitp 1 *save-status*) (= (save-protected a) 1) (once 60))
+    (say 0 "save: a write at " (hex a 1) "h is refused: the save memory's protect bits (status " (hex *save-status* 2)
+         "h) cover it"))
   (when (and (logbitp 1 *save-status*) (= (save-protected a) 0))
     (mem-write 8 (save-at a) v)
     (setq *save-wrote* 1)

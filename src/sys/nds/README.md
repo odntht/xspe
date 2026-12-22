@@ -103,6 +103,6 @@ Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`).
 | `--firmware FILE` | none | `lle`: the DS's firmware (256 KiB), which the ARM7's BIOS starts |
 | `--watch ADDR` | 0: none | say each write of the ARM9 to the word at ADDR: its width, value, frame and pc |
 | `--saves` | off: kept in memory for the run | the card's save memory in a file: `FS-ROOT/nds/<game code>.sav`; in `lle` also the firmware's settings (the flash from 3FA00h, 1536 bytes: Wi-Fi and user settings) in `FS-ROOT/nds/firmware.sav`, the firmware file unchanged |
-| `--save-size BYTES` | the game's own word, else its file's size, else 8192 and no file | the save memory's size, for a program that drives its chip (`mle`, `lle`, homebrew): 512, 8192, 65536, 131072 (EEPROM), 262144, 524288, 1048576 (flash) |
+| `--save-size BYTES` | the game's own word, else its file's size, else 8192 and no file | the save memory's size, the card's own (with a wrong one the game's writes land wrong in the save), for a program that drives its chip (`mle`, `lle`, homebrew): 512, 8192, 65536, 131072 (EEPROM), 262144, 524288, 1048576 (flash) |
 | `--frame-hashes` | off | say each frame's hash (its pixels, both screens) |
 | `--state-hash` | off | at the end: a hash of the ARM9's registers and of main memory |

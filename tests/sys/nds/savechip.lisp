@@ -93,6 +93,19 @@
   (host-newline)
   nil)
 
+(defun t-dropped ()
+  "request 0 sent to a full FIFO, which drops it, and then again: the block is the second one's"
+  (save-reset)
+  (setf (aref *ipc2-cnt* 0) #x8000 (aref *ipc2-count* 0) 16)
+  (ipc2-send 0 #x0000002B)
+  (setf (aref *ipc2-count* 0) 0)
+  (ipc2-send 0 #x0000002B)
+  (ipc2-send 0 (logior (ash #x02001000 6) #x2B))
+  (host-write-string "a request sent twice, its block: ")
+  (host-write-hex *save-block* 8)
+  (host-newline)
+  nil)
+
 (defun t-protect (v low high)
   "8 KiB with the status written as V, a byte written at LOW and at HIGH"
   (declare (type u8 v) (type u32 low high))
@@ -145,6 +158,8 @@
   (t-who #x1202 #x40000 #x1000 #x10 3)
   (t-who #x1202 #x40000 #x80000 #x10 3)
   (t-who #x1302 #x40000 0 #x10 2)
+  (t-who #x51302 #x80000 0 #x7F010 3)
+  (t-dropped)
   (t-who 0 0 #x2000 #x10 2)
   (t-who 0 0 #x2000 #x2010 2)
   (t-who 0 0 #x40000 #x40010 3)

@@ -96,3 +96,11 @@ if(rc EQUAL 0 OR NOT said MATCHES "has more than 1048576 bytes")
     message(FATAL_ERROR "1048577 bytes: exit ${rc}\n${said}")
 endif()
 expect_file("1048577 bytes" "${text}" 1048577)
+
+# a save that is there and cannot be opened, a link to itself: nothing is run, and it stays
+file(REMOVE ${sav})
+file(CREATE_LINK XSPE.sav ${sav} SYMBOLIC)
+play(save --save-size 8192)
+if(rc EQUAL 0 OR NOT IS_SYMLINK ${sav} OR NOT said MATCHES "is there and cannot be opened")
+    message(FATAL_ERROR "a save that cannot be opened: exit ${rc}\n${said}")
+endif()

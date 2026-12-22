@@ -154,7 +154,7 @@
                  (if (= p 0)
                      (say 1 "boot: the PIF ROM from the reset vector")
                      (progn (say 0 "run: cannot read the PIF ROM image (" (dec p) ")") (setq r p)))))))
-      (when (= *opt-saves* 1) (n64-saves-open))
+      (when (and (= r 0) (= *opt-saves* 1)) (setq r (n64-saves-open)))
       (when (= r 0) (rsp-thread-start)))
     r))
 

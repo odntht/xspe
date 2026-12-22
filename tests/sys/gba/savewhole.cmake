@@ -120,3 +120,12 @@ else()
         endif()
     endforeach()
 endif()
+
+# a save that is there and cannot be opened, a link to itself: nothing is run, and it stays
+file(REMOVE ${sav})
+file(CREATE_LINK XSPE.sav ${sav} SYMBOLIC)
+execute_process(COMMAND ${KIT} --headless --no-gpu --deterministic --frames 10 --saves --fs-root ${FS} ${ROM}
+    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(rc EQUAL 0 OR NOT IS_SYMLINK ${sav} OR NOT "${out}${err}" MATCHES "is there and cannot be opened")
+    message(FATAL_ERROR "a save that cannot be opened: exit ${rc}\n${out}${err}")
+endif()

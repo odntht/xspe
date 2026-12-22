@@ -229,7 +229,11 @@
         (say 1 "save: " (dec got) " bytes from " (text *save-path* 13))
         ;; an EEPROM's file of 8 KiB is the larger chip's
         (when (and (= *save-kind* +save-eeprom+) (> got #x200)) (setq *save-kind* +save-eeprom8k+)))
-      (host-fs-close h)))
+      (host-fs-close h))
+    ;; -1, no such file, is a new save; one that is there and cannot be opened is the user's
+    (when (< h -1)
+      (say 0 "save: " (text *save-path* 13) " is there and cannot be opened: nothing is run, the file stays as it is")
+      (setq *board-stop* 3)))
   nil)
 
 (defun saves-flush ()
