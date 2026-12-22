@@ -148,7 +148,7 @@
   (dolist (x *a64-x86-tilings*)
     (dolist (v (cdr x))
       (incf n)
-      (multiple-value-bind (ok k) (verify-guest-variant 'isa.a64::a64 (isel-host :x86) (car x) v 32)
+      (multiple-value-bind (ok k) (verify-guest-sampled 'isa.a64::a64 (isel-host :x86) (car x) v 32)
         (unless (= ok k)
           (incf bad)
           (format t "~(~A~) fails ~D of ~D samples~%" (car x) (- k ok) k)))))

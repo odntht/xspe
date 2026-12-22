@@ -21,7 +21,7 @@
     (with-isel-host (host)
       (let ((ok 0) (n 0))
         (dolist (v plans)
-          (multiple-value-bind (o m) (verify-guest-variant *isa* host name v 8)
+          (multiple-value-bind (o m) (verify-guest-sampled *isa* host name v 8)
             (incf ok o) (incf n m)))
         (format t "~(~A~) on ~(~S~): ~D plans, verified ~D/~D~%" name h (length plans) ok n)))))
 
@@ -55,7 +55,7 @@
                               (list (cons 'isa.nvsass::src-fmt (first pair))
                                     (cons 'isa.nvsass::dst-fmt (second pair))
                                     (cons 'isa.nvsass::rnd 0))))))
-        (multiple-value-bind (ok n) (verify-guest-variant *isa* host 'isa.nvsass::f2f-r vv 8)
+        (multiple-value-bind (ok n) (verify-guest-sampled *isa* host 'isa.nvsass::f2f-r vv 8)
           (format t "f2f-r (~D->~D) verified ~D/~D~%" (first pair) (second pair) ok n))))))
 
 (define-spv-translator sm53spv-w2 :isa isa.nvsass::sm53

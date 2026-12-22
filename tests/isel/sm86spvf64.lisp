@@ -22,7 +22,7 @@
       (let ((ok 0) (n 0))
         (dolist (v plans)
           (when (third v)
-            (multiple-value-bind (o m) (verify-guest-variant *isa* host name v 8)
+            (multiple-value-bind (o m) (verify-guest-sampled *isa* host name v 8)
               (incf ok o) (incf n m))))
         (format t "~(~A~) on ~(~S~): ~D plans, verified ~D/~D~%"
                 name h (count-if #'third plans) ok n)))))
@@ -41,7 +41,7 @@
                               (list (cons 'isa.nvsass::f75w2 (first pair))
                                     (cons 'isa.nvsass::f84w2 (second pair))
                                     (cons 'isa.nvsass::f78w2 0))))))
-        (multiple-value-bind (ok n) (verify-guest-variant *isa* host 'isa.nvsass::f2f64-rr vv 8)
+        (multiple-value-bind (ok n) (verify-guest-sampled *isa* host 'isa.nvsass::f2f64-rr vv 8)
           (format t "f2f64-rr (~D<-~D) verified ~D/~D~%" (first pair) (second pair) ok n))))))
 
 (define-spv-translator sm86spv-w2 :isa isa.nvsass::sm86

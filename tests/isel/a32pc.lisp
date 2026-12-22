@@ -36,7 +36,7 @@
                           (consp variants))
             (dolist (v variants)
               (incf total-variants)
-              (multiple-value-bind (ok n) (verify-guest-variant isa host name v 16)
+              (multiple-value-bind (ok n) (verify-guest-sampled isa host name v 16)
                 (when (and (> n 0) (= ok n))
                   (incf verified))
                 (a32pc-assert (format nil "~A ~(~A~) sample verify (~D/~D) ~S" label name ok n (fourth v))

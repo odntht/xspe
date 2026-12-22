@@ -146,7 +146,7 @@ set_property(TEST isel_egraph isel_prove_multi APPEND PROPERTY FIXTURES_REQUIRED
 # architectural (undefined w) refinement soundness and PPU divw/mffs SAT proofs (#2439)
 add_test(NAME isel_undef_refine
     COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_undef_refine.rsp --eval ${xspe_ctil_cache_args}
-        ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/undef_refine.lisp)
+        ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/undef_refine.lisp)
 set_tests_properties(isel_undef_refine PROPERTIES PASS_REGULAR_EXPRESSION "undef_refine: PASS")
 # CEGIS (src/isel/synth.lisp, ppcx86s.lisp): programs for what the covers
 # leave to the interpreter, each proved
@@ -788,7 +788,7 @@ add_test(NAME isel_ppci386_addr_slots
         ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386}
         ${XSPE_ISEL_PPCI386}
-        ${CMAKE_CURRENT_LIST_DIR}/ppci386_addr_slots.lisp)
+        ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/ppci386_addr_slots.lisp)
 set_tests_properties(isel_ppci386_addr_slots PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS}
     PASS_REGULAR_EXPRESSION "ppci386_addr_slots ok")
 xspe_ctil_opts(TESTS isel_ppci386_addr_slots OPTS --workers ${XSPE_CTIL_WORKERS})
@@ -1144,7 +1144,7 @@ set_tests_properties(isel_a32cond PROPERTIES PASS_REGULAR_EXPRESSION "a32cond: P
 add_test(NAME isel_a32pc
     COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_a32pc.rsp --eval ${xspe_ctil_cache_args}
         ${XSPE_CORE} ${isel_a32_a9} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
-        ${isel_a32cond_rec} ${CMAKE_CURRENT_LIST_DIR}/a32pc.lisp)
+        ${isel_a32cond_rec} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/a32pc.lisp)
 set_tests_properties(isel_a32pc PROPERTIES PASS_REGULAR_EXPRESSION "a32pc: PASS")
 # the generic front's (src/isel/front.lisp) other clients on the x86-64 table: the SPU (128-bit
 # registers, the local store as a declared space) and A64 (the wide space, register 31, NZCV),
@@ -1196,7 +1196,7 @@ xspe_eval_test(isel_glue_i386 ${XSPE_CORE} ${isel_glue_i386} ${PROJECT_SOURCE_DI
     ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386}
     ${CMAKE_CURRENT_LIST_DIR}/glue386.lisp)
 xspe_eval_test(isel_a64x86 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86}
-    ${CMAKE_CURRENT_LIST_DIR}/a64x86.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/a64x86.lisp)
 set_tests_properties(isel_a64x86 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_a64x86 OPTS --workers ${XSPE_CTIL_WORKERS})
 # the prover's memo of SAT questions (src/isel/prove.lisp, AIG-SAT-MEMO): a question asked again, its nodes numbered
@@ -1229,7 +1229,7 @@ endforeach()
 # A64 on the A64 table, the zero-file auto pair a64a64 (cmake/pairplans.cmake): nx and ounce
 # programs recompiled on an A64 host (#2046). Proves wide-space access, sample plans, lazy NZCV, and mutants.
 xspe_eval_test(isel_a64a64 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64} ${XSPE_ISEL_A64A64}
-    ${CMAKE_CURRENT_LIST_DIR}/a64a64.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/a64a64.lisp)
 set_tests_properties(isel_a64a64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_a64a64 OPTS --workers ${XSPE_CTIL_WORKERS})
 # A64 non-loop crypto & CRC instructions on x86-64 pinned to znver4 (AES-NI/VAES, SHA, PCLMULQDQ, SSE4.2 CRC32)
@@ -1265,7 +1265,7 @@ xspe_eval_test(isel_sm53ldg ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LI
 xspe_eval_test(isel_sm53spv ${sm53spv_lisp} ${PROJECT_SOURCE_DIR}/src/isel/gpuxl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53spv.lisp)
 xspe_ctil_opts(TESTS isel_sm53spv OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm53spv PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
-xspe_eval_test(isel_sm53spv_f64 ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53spvf64.lisp)
+xspe_eval_test(isel_sm53spv_f64 ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53spvf64.lisp)
 xspe_eval_test(isel_spvxl_modes ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/spvxlmodes.lisp)
 # the generated run-time translator (src/isel/grvxl.lisp -> core:grv -> src/isel/grvspv.lisp) on SM53 (sm53xl.lisp):
 # straight code, branches that diverge, loops, BRX, calls and dynamic CRS; lowered to C, its modules'
@@ -1290,7 +1290,7 @@ endif()
 # and proved, the others counted by reason. Priced by the RX 6700 XT's RDNA model (navi22-rdna, src/isa/rdna/cost), the host's own, the
 # same in every build
 set(sm53rdna_lisp ${sm53spv_lisp} ${XSPE_RDNA_GFX1030} ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp)
-xspe_eval_test(isel_sm53rdna ${sm53rdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rdna.lisp)
+xspe_eval_test(isel_sm53rdna ${sm53rdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53rdna.lisp)
 # its search in XSPE_CTIL_WORKERS workers, as the other plan tests' (the plans are the same with any count:
 # isel_workers): in ctil alone it sits at the cons container's bound, past it with one more key in the front
 xspe_ctil_opts(TESTS isel_sm53rdna OPTS --workers ${XSPE_CTIL_WORKERS})
@@ -1379,11 +1379,11 @@ set_tests_properties(isel_sm53rdna_bench PROPERTIES SKIP_REGULAR_EXPRESSION "SKI
 xspe_eval_test(isel_sm86uni ${XSPE_CORE} ${XSPE_NVSASS_SM86} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/sm86uni.lisp)
 # SM86 integer, uniform and float instructions solved onto SPIR-V scalar/float tiles, plus spirv-val and Vulkan GPU differential tests
 set(sm86spv_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVSASS_SM86} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV})
-xspe_eval_test(isel_sm86spv ${sm86spv_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm86spv.lisp)
+xspe_eval_test(isel_sm86spv ${sm86spv_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/sm86spv.lisp)
 xspe_ctil_opts(TESTS isel_sm86spv OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm86spv PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 # SM86 binary64 (FP64) SPIR-V coverage and Wave 2 module emission
-xspe_eval_test(isel_sm86spv_f64 ${sm86spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm86spvf64.lisp)
+xspe_eval_test(isel_sm86spv_f64 ${sm86spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/verifyseed.lisp ${CMAKE_CURRENT_LIST_DIR}/sm86spvf64.lisp)
 xspe_ctil_opts(TESTS isel_sm86spv_f64 OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm86spv_f64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 add_test(NAME isel_sm86spv_val

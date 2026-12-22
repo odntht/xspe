@@ -66,7 +66,7 @@
           (loop for w in writes for steps in (writes-ssa writes #'write-kind)
                 do (format t " ~S: ~D steps" (car w) (length steps)))
           (when guards (format t " when ~D guards" (length guards)))
-          (multiple-value-bind (ok n) (verify-guest-variant *isa* *host* (first x) v 8)
+          (multiple-value-bind (ok n) (verify-guest-sampled *isa* *host* (first x) v 8)
             (format t " verified ~D/~D" ok n))
           (terpri))))))
 ;; each proof's status; an unsupported one's reason to its colon (the rest can hold a gensym)

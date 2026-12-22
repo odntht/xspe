@@ -102,7 +102,7 @@
               (check (format nil "~A ~A has variants" tag name) (consp variants))
               (dolist (v variants)
                 (let* ((writes (third v))
-                       (ver (multiple-value-list (verify-guest-variant isa host name v 8)))
+                       (ver (multiple-value-list (verify-guest-sampled isa host name v 8)))
                        (pr (prove-guest-variant isa host name v)))
                   (check (format nil "~A ~A no undefined leaf" tag name)
                          (not (tree-has-undef-p writes)) writes)

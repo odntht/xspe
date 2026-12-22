@@ -136,7 +136,7 @@
                  :proved)
              (format nil "planned ~(~A~) satisfies sound prove-guest-wide-variant" (first p)))
             (multiple-value-bind (ok n)
-                (verify-guest-wide-variant 'isa.ppc::ppu host (first p) v 32 32 2 32
+                (verify-guest-wide-sampled 'isa.ppc::ppu host (first p) v 32 32 2 32
                                            :slots slots :extra-readers *ppu-extra-readers*
                                            :addr-slots *ppu-addr-slots*)
               (ppci386-addr-assert (and (> n 0) (= ok n))
