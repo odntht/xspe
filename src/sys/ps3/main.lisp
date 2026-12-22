@@ -390,6 +390,7 @@
   (lib:media-close-all)
   (sys.ps3.lv2::codec-reset)
   (sys.ps3.lv2::jpgdec-loaded)
+  (isa.rsx:rsx-state-loaded *gcm-rsx*)
   (ps3-present-forget-uploads)
   ;; guest memory was mapped again, with no shared range: the display memory said again
   (display-memory)

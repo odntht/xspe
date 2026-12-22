@@ -245,6 +245,13 @@
     (when (= n 0) (setq n 1))
     (setq *rsx-const-serial-seq* n)))
 
+(defun rsx-state-loaded (rsx)
+  "RSX comes from a saved state: its serials are another run's, and this run's counters may give them again to other
+   words. 0, uncached, until the next upload"
+  (declare (type rsx rsx))
+  (setf (rsx-prog-serial rsx) 0 (rsx-const-serial rsx) 0)
+  nil)
+
 ;; a machine as MAKE-RSX makes it, in place (the HLE's RSX is a global)
 (defmacro rsx-fill (array n value)
   (let ((a (gensym "A")))
