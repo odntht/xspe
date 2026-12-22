@@ -87,8 +87,9 @@ void CTIL_N(host_scr_title)(uint32_t c) { CTIL_N(host_win_title)(0, c); }
 
 int32_t CTIL_N(host_scr_dump)(const char *path)
 {
+	char pbuf[1024];
 	lv2_puts("screen: no shot is written on this host: ");
-	lv2_puts(path);
+	lv2_puts(ctil_kit_str(path, pbuf, sizeof pbuf));
 	lv2_putc('\n');
 	return -1;
 }

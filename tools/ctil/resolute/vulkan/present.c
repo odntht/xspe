@@ -3224,13 +3224,15 @@ uint32_t CTIL_N(host_vkp_format_features)(uint32_t format)
 /* 1 when KEY is off on this device (a driver table line, --vk-off), else 0 */
 uint32_t CTIL_N(host_vkp_key_off)(const char *key)
 {
-	return key_off(key) ? 1u : 0u;
+	char kbuf[256];
+	return key_off(ctil_kit_str(key, kbuf, sizeof kbuf)) ? 1u : 0u;
 }
 
 /* a line on stderr: what depends on the device (the GPU tests compare stdout) */
 void CTIL_N(host_vkp_say)(const char *s)
 {
-	fprintf(stderr, "%s\n", s);
+	char sbuf[1024];
+	fprintf(stderr, "%s\n", ctil_kit_str(s, sbuf, sizeof sbuf));
 }
 
 /* which depth/stencil formats the device can attach, one line on stderr */
@@ -4285,6 +4287,8 @@ static VkResult frame_present_direct(VkCommandBuffer cb, struct target *src, uin
 }
 #endif
 
+static int32_t vkp_dump_host(const char *path);
+
 static void dump_frame(void)
 {
 	const char *dir = CTIL_N(setting)("PRESENT_DUMP");
@@ -4292,7 +4296,7 @@ static void dump_frame(void)
 	if (!dir || P.window)
 		return;
 	snprintf(path, sizeof path, "%s/frame-%05u.ppm", dir, P.frames);
-	CTIL_N(host_vkp_dump)(path);
+	vkp_dump_host(path);
 }
 
 /* headless: the frames submitted run to completion before the shown frame's pixels are read */
@@ -4480,7 +4484,7 @@ uint32_t CTIL_N(host_vkp_pixel)(uint32_t x, uint32_t y)
 	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
 
-int32_t CTIL_N(host_vkp_dump)(const char *path)
+static int32_t vkp_dump_host(const char *path)
 {
 	FILE *f;
 	uint8_t *row;
@@ -4498,7 +4502,17 @@ int32_t CTIL_N(host_vkp_dump)(const char *path)
 		fclose(f);
 		return -1;
 	}
+#if !CTIL_EXEC_EBCDIC
 	fprintf(f, "P6\n%u %u\n255\n", P.width, P.height);
+#else
+	{
+		char hdr[64];
+		int hn = snprintf(hdr, sizeof hdr, "P6\n%u %u\n255\n", P.width, P.height);
+		int k;
+		for (k = 0; k < hn && k < (int)sizeof hdr; k++)
+			putc((int)ctil_host_to_guest_byte((uint8_t)hdr[k]), f);
+	}
+#endif
 	for (y = 0; y < P.height; y++) {
 		const uint8_t *p = P.read_ptr + (size_t)y * P.width * 4;
 		for (x = 0; x < P.width; x++)
@@ -4508,6 +4522,12 @@ int32_t CTIL_N(host_vkp_dump)(const char *path)
 	free(row);
 	fclose(f);
 	return 0;
+}
+
+int32_t CTIL_N(host_vkp_dump)(const char *path)
+{
+	char pbuf[1024];
+	return vkp_dump_host(ctil_kit_str(path, pbuf, sizeof pbuf));
 }
 
 /* ---- textures (src/present/texture.lisp) ------------------------------------------------------ */

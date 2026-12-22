@@ -47,9 +47,19 @@ static int guest_path(uint32_t ea, uint32_t len, char *out, size_t cap)
 	return 1;
 }
 
-void CTIL_N(trap)(const char *what, const char *where)
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	fprintf(stderr, "trap: %s (%s)\n", what ? what : "error", where ? where : "?");
+	exit(1);
+}
+#endif
+
+void CTIL_N(trap)(const char *what, const char *where)
+{
+	char wbuf[256], lbuf[256];
+	fprintf(stderr, "trap: %s (%s)\n", what ? ctil_kit_str(what, wbuf, sizeof wbuf) : "error",
+		where ? ctil_kit_str(where, lbuf, sizeof lbuf) : "?");
 	exit(1);
 }
 
@@ -88,17 +98,35 @@ void CTIL_N(host_console_error)(uint8_t on) { console_err = on ? 1 : 0; }
 
 void CTIL_N(host_exit_status)(int32_t status) { exit_code = (int)status; }
 
+void CTIL_N(host_write_host_string)(const char *s)
+{
+	fputs(s, console_err ? stderr : stdout);
+}
+
 void CTIL_N(host_write_buf)(const char *s, uint32_t n)
 {
-	if (n > 0)
-		(void)fwrite(s, 1, n, console_err ? stderr : stdout);
+	FILE *out = console_err ? stderr : stdout;
+	if (n == 0)
+		return;
+#if CTIL_KIT_EBCDIC == CTIL_EXEC_EBCDIC
+	(void)fwrite(s, 1, n, out);
+#else
+	for (uint32_t i = 0; i < n; i++)
+		putc((int)ctil_kit_to_host_byte((uint8_t)s[i]), out);
+#endif
 }
 
 void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
+	FILE *out = console_err ? stderr : stdout;
 	if (len == 0 || (uint64_t)ea + len > (uint64_t)CTIL_MEM_SIZE)
 		return;
-	(void)fwrite(CTIL_N(mem) + ea, 1, len, console_err ? stderr : stdout);
+#if !CTIL_EXEC_EBCDIC
+	(void)fwrite(CTIL_N(mem) + ea, 1, len, out);
+#else
+	for (uint32_t i = 0; i < len; i++)
+		putc((int)ctil_guest_to_host_byte(CTIL_N(mem)[ea + i]), out);
+#endif
 }
 
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)

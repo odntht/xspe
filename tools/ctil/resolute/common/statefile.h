@@ -10,13 +10,14 @@
 #ifndef CTIL_STATEFILE_H
 #define CTIL_STATEFILE_H
 
+#define STATE_VERSION_ASCII 0x36u /* '6' in ASCII */
 #define STATE_VERSION '6'
 #define STATE_KEPT "and is not loaded; the save files of the game are not touched"
 
 /* the head into F -> 0, or -1 */
 static int state_head_put(FILE *f)
 {
-	static const char magic[8] = {'K', 'I', 'T', 'S', 'T', 'A', 'T', STATE_VERSION};
+	static const uint8_t magic[8] = {0x4B, 0x49, 0x54, 0x53, 0x54, 0x41, 0x54, STATE_VERSION_ASCII}; /* "KITSTAT6" ASCII */
 	uint32_t len = (uint32_t)strlen(CTIL_KIT_NAME);
 	return fwrite(magic, 1, 8, f) == 8 && fwrite(&len, 1, 4, f) == 4 && fwrite(CTIL_KIT_NAME, 1, len, f) == len ? 0 : -1;
 }
@@ -34,16 +35,19 @@ static const char *state_version_why(char version)
 /* the head of the state PATH from F -> 0 when this kit's states have the same, or -1 after saying why not */
 static int state_head_get(FILE *f, const char *path)
 {
-	char magic[8], kit[256];
+	static const uint8_t prefix[7] = {0x4B, 0x49, 0x54, 0x53, 0x54, 0x41, 0x54}; /* "KITSTAT" ASCII */
+	uint8_t magic[8];
+	char kit[256];
 	uint32_t len;
-	if (fread(magic, 1, 8, f) != 8 || memcmp(magic, "KITSTAT", 7) || magic[7] < '1' || magic[7] > '9') {
+	if (fread(magic, 1, 8, f) != 8 || memcmp(magic, prefix, 7) || magic[7] < 0x31u || magic[7] > 0x39u) {
 		fprintf(stderr, "state: %s is not a save state, and is not loaded\n", path);
 		return -1;
 	}
-	if (magic[7] != STATE_VERSION) {
+	if (magic[7] != STATE_VERSION_ASCII) {
+		char vch = (char)ctil_guest_to_host_byte(magic[7]);
 		fprintf(stderr, "state: %s was saved by another version of the kit " STATE_KEPT " (it is a KITSTAT%c, this kit "
-				"loads KITSTAT%c: %s)\n", path, magic[7], STATE_VERSION,
-			magic[7] < STATE_VERSION ? state_version_why(magic[7]) : "a newer kit saved it");
+				"loads KITSTAT%c: %s)\n", path, vch, STATE_VERSION,
+			magic[7] < STATE_VERSION_ASCII ? state_version_why(vch) : "a newer kit saved it");
 		return -1;
 	}
 	if (fread(&len, 1, 4, f) != 4 || len >= sizeof kit || fread(kit, 1, len, f) != len) {

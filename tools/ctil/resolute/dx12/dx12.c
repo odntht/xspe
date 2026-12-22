@@ -1425,12 +1425,8 @@ static int dx12_ascii_ieq(const char *a, const char *b)
 	if (!a || !b)
 		return 0;
 	for (;;) {
-		unsigned char ca = (unsigned char)*a++;
-		unsigned char cb = (unsigned char)*b++;
-		if (ca >= 'A' && ca <= 'Z')
-			ca = (unsigned char)(ca + ('a' - 'A'));
-		if (cb >= 'A' && cb <= 'Z')
-			cb = (unsigned char)(cb + ('a' - 'A'));
+		char ca = ctil_to_lower(*a++);
+		char cb = ctil_to_lower(*b++);
 		if (ca != cb)
 			return 0;
 		if (ca == 0)

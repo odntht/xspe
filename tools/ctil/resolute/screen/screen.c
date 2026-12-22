@@ -338,7 +338,17 @@ static int write_ppm(const char *path)
 	f = fopen(path, "wb");
 	if (!f)
 		return -1;
+#if !CTIL_EXEC_EBCDIC
 	fprintf(f, "P6\n%u %u\n255\n", S.width, S.height);
+#else
+	{
+		char hdr[64];
+		int hn = snprintf(hdr, sizeof hdr, "P6\n%u %u\n255\n", S.width, S.height);
+		int k;
+		for (k = 0; k < hn && k < (int)sizeof hdr; k++)
+			putc((int)ctil_host_to_guest_byte((uint8_t)hdr[k]), f);
+	}
+#endif
 	for (i = 0; i < n; i++) {
 		uint32_t c = shown_pixel(i);
 		putc((int)(c & 0xFF), f);
@@ -600,7 +610,8 @@ void CTIL_N(host_scr_title)(uint32_t c)
 
 int32_t CTIL_N(host_scr_dump)(const char *path)
 {
-	return write_ppm(path);
+	char pbuf[1024];
+	return write_ppm(ctil_kit_str(path, pbuf, sizeof pbuf));
 }
 
 void CTIL_N(host_scr_close)(void)

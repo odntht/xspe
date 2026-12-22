@@ -258,7 +258,7 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
 	for (i = 0; i < len; i++)
-		lv2_putc(*CTIL_N(mem_at)((uint32_t)(ea + i)));
+		lv2_putc((int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i))));
 }
 
 /* the log of this run in DIR, the one before kept: somebody who starts the program again to look has not lost it
@@ -464,11 +464,21 @@ void lv2_fatal(const char *what, const char *where)
 	die();
 }
 
-void CTIL_N(trap)(const char *what, const char *where)
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	CTIL_N(host_fresh_line)();
 	lv2_puts(CTIL_NAME ": trap:\n");
 	lv2_fatal(what, where);
+}
+#endif
+
+void CTIL_N(trap)(const char *what, const char *where)
+{
+	char wbuf[256], lbuf[256];
+	CTIL_N(host_fresh_line)();
+	lv2_puts(CTIL_NAME ": trap:\n");
+	lv2_fatal(ctil_kit_str(what, wbuf, sizeof wbuf), ctil_kit_str(where, lbuf, sizeof lbuf));
 }
 
 void CTIL_N(host_mem_outside)(uint32_t ea)
@@ -928,7 +938,7 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 {
 	if (i >= args_n)
 		return -2;
-	return k < strlen(args[i]) ? (unsigned char)args[i][k] : -1;
+	return k < strlen(args[i]) ? (int32_t)ctil_host_to_guest_byte((uint8_t)args[i][k]) : -1;
 }
 
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
@@ -949,9 +959,10 @@ int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
 
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
+	char kname[SETTING_NAME_MAX];
 	if (i >= args_n)
 		return -1;
-	return CTIL_N(setting_put)(name, i ? args[i - 1] : NULL, args[i]);
+	return CTIL_N(setting_put)(ctil_kit_str(name, kname, sizeof kname), i ? args[i - 1] : NULL, args[i]);
 }
 
 /* an N64's RDP lists are not recorded here (--rdp-record): said once, when asked for */

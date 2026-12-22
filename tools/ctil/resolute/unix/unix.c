@@ -103,10 +103,21 @@ uint8_t ***CTIL_N(wmem_soft);
 size_t CTIL_N(wmem_soft_n);
 #endif
 
-void CTIL_N(trap)(const char *what, const char *where)
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	fflush(stdout);
 	fprintf(stderr, CTIL_NAME ": trap: %s at %s\n", what, where);
+	abort();
+}
+#endif
+
+void CTIL_N(trap)(const char *what, const char *where)
+{
+	char wbuf[256], lbuf[256];
+	fflush(stdout);
+	fprintf(stderr, CTIL_NAME ": trap: %s at %s\n", ctil_kit_str(what, wbuf, sizeof wbuf),
+		ctil_kit_str(where, lbuf, sizeof lbuf));
 	abort();
 }
 
@@ -123,18 +134,41 @@ static void console_ends(int c)
 		console_mid = c != '\n';
 }
 
-void CTIL_N(host_write_string)(const char *s)
+void CTIL_N(host_write_host_string)(const char *s)
 {
 	fputs(s, CONSOLE);
 	if (*s)
 		console_ends((unsigned char)s[strlen(s) - 1]);
 }
+void CTIL_N(host_write_string)(const char *s)
+{
+#if CTIL_KIT_EBCDIC == CTIL_EXEC_EBCDIC
+	CTIL_N(host_write_host_string)(s);
+#else
+	int last = -1;
+	while (*s) {
+		last = (int)ctil_kit_to_host_byte((uint8_t)*s++);
+		putc(last, CONSOLE);
+	}
+	if (last >= 0)
+		console_ends(last);
+#endif
+}
 void CTIL_N(host_write_buf)(const char *s, uint32_t n)
 {
 	if (n == 0)
 		return;
+#if CTIL_KIT_EBCDIC == CTIL_EXEC_EBCDIC
 	fwrite(s, 1, n, CONSOLE);
 	console_ends((unsigned char)s[n - 1]);
+#else
+	int last = 0;
+	for (uint32_t i = 0; i < n; i++) {
+		last = (int)ctil_kit_to_host_byte((uint8_t)s[i]);
+		putc(last, CONSOLE);
+	}
+	console_ends(last);
+#endif
 }
 void CTIL_N(host_write_dec)(int64_t x) { fprintf(CONSOLE, "%" PRId64, x); console_ends(0); }
 void CTIL_N(host_write_udec)(uint64_t x) { fprintf(CONSOLE, "%" PRIu64, x); console_ends(0); }
@@ -311,16 +345,27 @@ static int filerd_cow_ok(const void *dst, uint64_t len);
 #include "filerd.h"             /* the reads' form (XSPE_FILE_HOST) */
 #include "filerd_xform.h"       /* lazy fault-handler page-transform & OS eviction */
 
-/* the LEN guest bytes at EA as a NUL-terminated string in BUF; 0 if too long */
+/* the LEN guest bytes at EA (ASCII) as a NUL-terminated host string in BUF; 0 if too long */
 static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
 {
 	uint32_t i;
 	if (len >= size)
 		return NULL;
 	for (i = 0; i < len; i++)
-		buf[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i));
+		buf[i] = (char)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i)));
 	buf[len] = 0;
 	return buf;
+}
+
+/* copy N host-charset bytes from S into guest memory at EA (ASCII) */
+static void guest_put_host_bytes(uint32_t ea, const char *s, uint32_t n)
+{
+#if !CTIL_EXEC_EBCDIC
+	CTIL_N(mem_copy_to)(ea, (const uint8_t *)s, n);
+#else
+	for (uint32_t i = 0; i < n; i++)
+		*CTIL_N(mem_at)((uint32_t)(ea + i)) = ctil_host_to_guest_byte((uint8_t)s[i]);
+#endif
 }
 
 int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
@@ -2510,11 +2555,14 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
+	int last = 0;
 	/* the console's stream, as host_write_string's: an error's text (host_console_error) goes to stderr */
-	for (i = 0; i < len; i++)
-		putc(*CTIL_N(mem_at)((uint32_t)(ea + i)), CONSOLE);
+	for (i = 0; i < len; i++) {
+		last = (int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i)));
+		putc(last, CONSOLE);
+	}
 	if (len)
-		console_ends(*CTIL_N(mem_at)((uint32_t)(ea + len - 1)));
+		console_ends(last);
 }
 
 int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
@@ -2527,7 +2575,7 @@ int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
 		n = max;
 	if (n > CTIL_N(mem_room)(ea))
 		n = (size_t)CTIL_N(mem_room)(ea);
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)CTIL_N(argv)[i + 1], (uint32_t)n);
+	guest_put_host_bytes(ea, CTIL_N(argv)[i + 1], (uint32_t)n);
 	return (int32_t)n;
 }
 
@@ -2542,7 +2590,7 @@ int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max)
 		n = max;
 	if (n > CTIL_N(mem_room)(ea))
 		n = (size_t)CTIL_N(mem_room)(ea);
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)CTIL_N(argv)[0], (uint32_t)n);
+	guest_put_host_bytes(ea, CTIL_N(argv)[0], (uint32_t)n);
 	return (int32_t)n;
 }
 
@@ -2675,7 +2723,7 @@ int32_t CTIL_N(host_nx_keys_path)(uint32_t which, uint32_t ea, uint32_t max)
 		/* a path cut short would name another file */
 		if (n < 0 || (size_t)n >= sizeof path || (uint32_t)n > max || stat(path, &st) != 0 || !S_ISREG(st.st_mode))
 			continue;
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)path, (uint32_t)n);
+		guest_put_host_bytes(ea, path, (uint32_t)n);
 		return n;
 	}
 	return -1;
@@ -2795,7 +2843,7 @@ int32_t CTIL_N(host_asset_path)(uint32_t rel, uint32_t rlen, uint32_t ea, uint32
 		if (n <= 0 || (size_t)n >= sizeof path || (uint32_t)n > max || stat(path, &st) != 0 ||
 		    !S_ISREG(st.st_mode))
 			continue;
-		CTIL_N(mem_copy_to)(ea, (const uint8_t *)path, (uint32_t)n);
+		guest_put_host_bytes(ea, path, (uint32_t)n);
 		return n;
 	}
 	return -1;
@@ -2811,7 +2859,7 @@ int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
 	n = strlen(dir);
 	if (n == 0 || n > max || n > CTIL_N(mem_room)(ea))
 		return -1;
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)dir, (uint32_t)n);
+	guest_put_host_bytes(ea, dir, (uint32_t)n);
 	return (int32_t)n;
 }
 
@@ -2835,6 +2883,10 @@ static int exec_args(uint32_t ea, uint32_t len, char buf[EXEC_BYTES], char *args
 	if (len == 0 || len > EXEC_BYTES || len > CTIL_N(mem_room)(ea))
 		return 0;
 	CTIL_N(mem_copy_from)((uint8_t *)buf, ea, len);
+#if CTIL_EXEC_EBCDIC
+	for (uint32_t k = 0; k < len; k++)
+		buf[k] = (char)ctil_guest_to_host_byte((uint8_t)buf[k]);
+#endif
 	if (buf[len - 1] != 0)
 		return 0;
 	while (pos < len) {
@@ -3005,7 +3057,7 @@ int32_t CTIL_N(host_ctr_keys_path)(uint32_t ea, uint32_t max)
 	/* a path cut short would name another file */
 	if (n < 0 || (size_t)n >= sizeof path || (uint32_t)n > max || stat(path, &st) != 0 || !S_ISREG(st.st_mode))
 		return -1;
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)path, (uint32_t)n);
+	guest_put_host_bytes(ea, path, (uint32_t)n);
 	return n;
 }
 
@@ -3021,7 +3073,7 @@ int32_t CTIL_N(host_swkbd_text)(uint32_t ea, uint32_t max)
 	n = strlen(t);
 	if (n > 0x7FFFFFFF)
 		n = 0x7FFFFFFF;
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)t, (uint32_t)(n < max ? n : max));
+	guest_put_host_bytes(ea, t, (uint32_t)(n < max ? n : max));
 	return (int32_t)n;
 }
 
@@ -3029,11 +3081,14 @@ int32_t CTIL_N(host_swkbd_text)(uint32_t ea, uint32_t max)
 
 void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, uint32_t id)
 {
+	char mbuf[128], nbuf[128];
+	const char *m = ctil_kit_str(module, mbuf, sizeof mbuf);
+	const char *nm = ctil_kit_str(name, nbuf, sizeof nbuf);
 	switch (what) {
-	case 0: printf("hle: unknown NID %s 0x%08" PRIX32 "\n", module, id); break;
-	case 1: printf("hle: TODO %s::%s (0x%08" PRIX32 ")\n", module, name, id); break;
+	case 0: printf("hle: unknown NID %s 0x%08" PRIX32 "\n", m, id); break;
+	case 1: printf("hle: TODO %s::%s (0x%08" PRIX32 ")\n", m, nm, id); break;
 	case 2: printf("lv2: unknown syscall %" PRIu32 "\n", id); break;
-	default: printf("lv2: TODO syscall %" PRIu32 " %s\n", id, name); break;
+	default: printf("lv2: TODO syscall %" PRIu32 " %s\n", id, nm); break;
 	}
 }
 
@@ -3049,8 +3104,10 @@ uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len)
 		opened = 1;
 		tty = path && *path ? setting_file("TTY_OUT", path, "ab", "the guest's TTY goes to stdout") : NULL;
 	}
-	for (i = 0; i < len; i++)
-		putc(*CTIL_N(mem_at)((uint32_t)(ea + i)), tty ? tty : stdout);
+	for (i = 0; i < len; i++) {
+		uint8_t b = *CTIL_N(mem_at)((uint32_t)(ea + i));
+		putc(tty ? (int)b : (int)ctil_guest_to_host_byte(b), tty ? tty : stdout);
+	}
 	if (tty)
 		fflush(tty);
 	return len;
@@ -3767,7 +3824,7 @@ static int32_t dir_entry(const char *p, uint32_t index, uint32_t name, uint32_t 
 	if (dir_cache_lookup(p, plen, stamp_sec, stamp_nsec, index, max, sbuf, sizeof sbuf, &hbuf, &out_k, &r,
 			     &gen_snap)) {
 		if (out_k > 0u)
-			memcpy(CTIL_N(mem_at)((uint32_t)(name + out_k - 1u)) - (out_k - 1u), hbuf ? hbuf : sbuf, out_k);
+			guest_put_host_bytes(name, hbuf ? hbuf : sbuf, (uint32_t)out_k);
 		free(hbuf);
 		return r;
 	}
@@ -3777,7 +3834,7 @@ static int32_t dir_entry(const char *p, uint32_t index, uint32_t name, uint32_t 
 	r = dir_cache_store(p, plen, gen_snap, stamp_sec, stamp_nsec, &b, index, max, sbuf, sizeof sbuf, &hbuf,
 			    &out_k);
 	if (out_k > 0u)
-		memcpy(CTIL_N(mem_at)((uint32_t)(name + out_k - 1u)) - (out_k - 1u), hbuf ? hbuf : sbuf, out_k);
+		guest_put_host_bytes(name, hbuf ? hbuf : sbuf, (uint32_t)out_k);
 	free(hbuf);
 	return r;
 }
@@ -5127,10 +5184,12 @@ int32_t CTIL_N(host_state_save)(void)
 		n++;
 	err |= state_put(f, &n, 4);
 	for (v = CTIL_N(state); v->name; v++) {
-		uint32_t len = (uint32_t)strlen(v->name);
+		char vnbuf[256];
+		const char *vn = ctil_kit_str(v->name, vnbuf, sizeof vnbuf);
+		uint32_t len = (uint32_t)strlen(vn);
 		uint64_t size = v->size;
 		err |= state_put(f, &len, 4);
-		err |= state_put(f, v->name, len);
+		err |= state_put(f, vn, len);
 		err |= state_put(f, &size, 8);
 		err |= state_put(f, v->at, v->size);
 	}
@@ -5172,7 +5231,10 @@ int32_t CTIL_N(host_state_save)(void)
 	}
 	free(held);
 	err |= state_put(f, &end, 4);
-	err |= state_put(f, "WIDE", 4);
+	{
+		static const uint8_t wide_tag[4] = { 0x57, 0x49, 0x44, 0x45 }; /* "WIDE" ASCII */
+		err |= state_put(f, wide_tag, 4);
+	}
 	err |= state_wide_save(f);
 	state_pages_close();
 	if (fclose(f) != 0 || err)
@@ -5276,8 +5338,11 @@ int32_t CTIL_N(host_state_load)(void)
 		memcpy(saved + at + len + 1, &size, 8);
 		if (state_get(f, saved + at + len + 1 + 8, size))
 			goto bad_saved;
-		for (v = CTIL_N(state); v->name && strcmp(v->name, name); v++)
-			;
+		for (v = CTIL_N(state); v->name; v++) {
+			char vnbuf[256];
+			if (!strcmp(ctil_kit_str(v->name, vnbuf, sizeof vnbuf), name))
+				break;
+		}
 		if (v->name && v->size != size) {
 			state_size_said(path, name, size, v->size);
 			goto bad_saved;
@@ -5287,29 +5352,34 @@ int32_t CTIL_N(host_state_load)(void)
 	if ((pages_at = ftell(f)) < 0 || fseek(f, files_at, SEEK_SET))
 		goto bad_saved;
 	if (state_files(f, files, 1) || fseek(f, pages_at, SEEK_SET))
-		CTIL_N(trap)("the state file's open files cannot be read again", "CTIL_N(host_state_load)");
+		CTIL_TRAP_HOST("the state file's open files cannot be read again", "CTIL_N(host_state_load)");
 	pad_digital = digital;
 	pad_axes = axes;
 	for (v = CTIL_N(state); v->name; v++) {
+		char vnbuf[256];
+		const char *vn = ctil_kit_str(v->name, vnbuf, sizeof vnbuf);
 		for (k = 0; k < at; ) {
 			size_t len = strlen((char *)saved + k);
 			uint64_t size;
 			memcpy(&size, saved + k + len + 1, 8);
-			if (!strcmp((char *)saved + k, v->name))
+			if (!strcmp((char *)saved + k, vn))
 				break;
 			k += len + 1 + 8 + size;
 		}
 		if (k < at)
-			memcpy(v->at, saved + k + strlen(v->name) + 1 + 8, v->size);
+			memcpy(v->at, saved + k + strlen(vn) + 1 + 8, v->size);
 		else
-			fprintf(stderr, "state: %s is not in the file: it keeps its value\n", v->name);
+			fprintf(stderr, "state: %s is not in the file: it keeps its value\n", vn);
 	}
 	for (k = 0; k < at; ) {
 		size_t len = strlen((char *)saved + k);
 		uint64_t size;
 		memcpy(&size, saved + k + len + 1, 8);
-		for (v = CTIL_N(state); v->name && strcmp(v->name, (char *)saved + k); v++)
-			;
+		for (v = CTIL_N(state); v->name; v++) {
+			char vnbuf[256];
+			if (!strcmp(ctil_kit_str(v->name, vnbuf, sizeof vnbuf), (char *)saved + k))
+				break;
+		}
 		if (!v->name)
 			fprintf(stderr, "state: %s is not in this build: dropped\n", (char *)saved + k);
 		k += len + 1 + 8 + size;
@@ -5318,18 +5388,18 @@ int32_t CTIL_N(host_state_load)(void)
 	/* guest memory: a fresh zero mapping, with no alias (the machine makes its own again), then the saved
 	   pages */
 	if (mem_map(1) != 0)
-		CTIL_N(trap)("mmap of guest memory failed", "CTIL_N(host_state_load)");
+		CTIL_TRAP_HOST("mmap of guest memory failed", "CTIL_N(host_state_load)");
 	fmem_forget();
 	aout_remap();
 	for (;;) {
 		/* the globals are in: a short file now leaves a machine that cannot go on */
 		if (state_get(f, &page, 4))
-			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state file ends early", "CTIL_N(host_state_load)");
 		if (page == 0xFFFFFFFFu)
 			break;
 		if (page >= CTIL_MEM_SIZE / STATE_PAGE ||
 		    state_get(f, CTIL_N(mem) + (size_t)page * STATE_PAGE, STATE_PAGE))
-			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state file ends early", "CTIL_N(host_state_load)");
 	}
 	state_wide_load(f, path);
 	fclose(f);
@@ -5420,13 +5490,13 @@ static void code_map_do(void)
 	int fd = anon_fd("xspe-code");
 	void *rw, *rx;
 	if (fd < 0)
-		CTIL_N(trap)("memfd_create of the code cache failed", "code_map");
+		CTIL_TRAP_HOST("memfd_create of the code cache failed", "code_map");
 	if (ftruncate(fd, (off_t)CODE_SIZE) != 0)
-		CTIL_N(trap)("ftruncate of the code cache failed", "code_map");
+		CTIL_TRAP_HOST("ftruncate of the code cache failed", "code_map");
 	rw = mmap(NULL, CODE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	rx = mmap(NULL, CODE_SIZE, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
 	if (rw == MAP_FAILED || rx == MAP_FAILED)
-		CTIL_N(trap)("mmap of the code cache failed", "code_map");
+		CTIL_TRAP_HOST("mmap of the code cache failed", "code_map");
 	close(fd);
 	code_view = rw;
 	__atomic_store_n(&code_base, (uint8_t *)rx, __ATOMIC_RELEASE);
@@ -5451,19 +5521,19 @@ uint64_t CTIL_N(host_code_stub)(const uint8_t *buf, uint32_t len)
 		int fd = anon_fd("xspe-stub");
 		void *rw, *rx;
 		if (fd < 0)
-			CTIL_N(trap)("memfd_create of the code stubs failed", "host_code_stub");
+			CTIL_TRAP_HOST("memfd_create of the code stubs failed", "host_code_stub");
 		if (ftruncate(fd, (off_t)CODE_STUB_SIZE) != 0)
-			CTIL_N(trap)("ftruncate of the code stubs failed", "host_code_stub");
+			CTIL_TRAP_HOST("ftruncate of the code stubs failed", "host_code_stub");
 		rw = mmap(NULL, CODE_STUB_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 		rx = mmap(NULL, CODE_STUB_SIZE, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
 		if (rw == MAP_FAILED || rx == MAP_FAILED)
-			CTIL_N(trap)("mmap of the code stubs failed", "host_code_stub");
+			CTIL_TRAP_HOST("mmap of the code stubs failed", "host_code_stub");
 		close(fd);
 		stub_view = rw;
 		stub_base = rx;
 	}
 	if (at + len > CODE_STUB_SIZE)
-		CTIL_N(trap)("the code stubs are full", "host_code_stub");
+		CTIL_TRAP_HOST("the code stubs are full", "host_code_stub");
 	memcpy(stub_view + at, buf, len);
 	host_icache_flush(stub_base + at, stub_base + at + len);
 	stub_used = at + len;
@@ -5557,7 +5627,7 @@ static void rec_counts_leave(void *p)
 static void rec_counts_key_make(void)
 {
 	if (pthread_key_create(&rec_counts_key, rec_counts_leave) != 0)
-		CTIL_N(trap)("pthread_key_create for the rec counters failed", "rec_counts_key_make");
+		CTIL_TRAP_HOST("pthread_key_create for the rec counters failed", "rec_counts_key_make");
 }
 
 void CTIL_N(rec_counts_join)(void)
@@ -5570,7 +5640,7 @@ void CTIL_N(rec_counts_join)(void)
 	c->joined = 1;
 	pthread_mutex_unlock(&rec_counts_lock);
 	if (pthread_setspecific(rec_counts_key, c) != 0)
-		CTIL_N(trap)("pthread_setspecific for the rec counters failed", "CTIL_N(rec_counts_join)");
+		CTIL_TRAP_HOST("pthread_setspecific for the rec counters failed", "CTIL_N(rec_counts_join)");
 }
 
 struct CTIL_N(rec_counts) *CTIL_N(rec_counts_here)(void)
@@ -5635,10 +5705,10 @@ uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu)
 static uint8_t *code_wide_base(const char *who)
 {
 #if CTIL_SOFT_ALIAS
-	CTIL_N(trap)("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
+	CTIL_TRAP_HOST("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
 #endif
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a block of the wide space run before host_wmem_reserve", who);
+		CTIL_TRAP_HOST("a block of the wide space run before host_wmem_reserve", who);
 	return CTIL_N(wmem);
 }
 
@@ -5782,7 +5852,7 @@ static struct code_link *code_links_get(void)
 		void *m = mmap(NULL, (size_t)CODE_LINKS * sizeof(struct code_link), PROT_READ | PROT_WRITE,
 			MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 		if (m == MAP_FAILED)
-			CTIL_N(trap)("the code link table has no room (mmap)", "code_links_get");
+			CTIL_TRAP_HOST("the code link table has no room (mmap)", "code_links_get");
 		struct code_link *n = (struct code_link *)m;
 		if (__atomic_compare_exchange_n(&code_links_mem, &t, n, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
 			t = n;
@@ -6134,7 +6204,7 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -2;
 	a = CTIL_N(argv)[i + 1];
-	return k < strlen(a) ? (unsigned char)a[k] : -1;
+	return k < strlen(a) ? (int32_t)ctil_host_to_guest_byte((uint8_t)a[k]) : -1;
 }
 
 /* the file named by argument I read into BUF, at most MAX bytes (--explore FILE, src/run/explore.lisp) ->
@@ -6170,12 +6240,18 @@ static int32_t setting_keep(const char *name, const char *option, const char *va
 /* the setting NAME becomes command-line argument I, the value of the option before it */
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
+	char kname[SETTING_NAME_MAX];
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -1;
-	return setting_keep(name, CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
+	return setting_keep(ctil_kit_str(name, kname, sizeof kname), CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
 }
 
-void CTIL_N(host_write_char)(uint32_t c) { putc((int)c, CONSOLE); console_ends((int)c); }
+void CTIL_N(host_write_char)(uint32_t c)
+{
+	int hc = (int)ctil_guest_to_host_byte((uint8_t)c);
+	putc(hc, CONSOLE);
+	console_ends(hc);
+}
 
 /* an error's text follows what stdout holds, so that a terminal and a file that takes both show it last */
 void CTIL_N(host_console_error)(uint8_t on)
@@ -6202,6 +6278,7 @@ static void fresh_remove(void)
 
 int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 {
+	char kname[SETTING_NAME_MAX];
 	const char *tmp = getenv("TMPDIR");
 	if (fresh_dir[0])
 		return -1;
@@ -6211,15 +6288,15 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 		return -1;
 	}
 	atexit(fresh_remove);
-	return setting_keep(name, NULL, fresh_dir);
+	return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, fresh_dir);
 }
 
 int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
 {
-	char val[4096];
+	char kname[SETTING_NAME_MAX], val[4096];
 	if (!guest_string(ea, len, val, sizeof val))
 		return -1;
-	return setting_keep(name, NULL, val);
+	return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, val);
 }
 
 uint64_t CTIL_N(host_real_usec)(void)
@@ -6385,24 +6462,24 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 		wmem_native_used = 1;
 		return;
 	}
-	CTIL_N(trap)("a wide space narrower than 64 bits in the native memory mode, whose space is the host's whole",
+	CTIL_TRAP_HOST("a wide space narrower than 64 bits in the native memory mode, whose space is the host's whole",
 		     "CTIL_N(host_wmem_reserve)");
 #endif
 	if (CTIL_N(wmem)) {
 #ifdef CTIL_MEM_IN_WMEM
 		/* mapped at the start (mem_map): the description's space is the build's */
 		if (bits != CTIL_MEM_IN_WMEM)
-			CTIL_N(trap)("a wide space of other bits than the build's (CTIL_MEM_IN_WMEM)", "CTIL_N(host_wmem_reserve)");
+			CTIL_TRAP_HOST("a wide space of other bits than the build's (CTIL_MEM_IN_WMEM)", "CTIL_N(host_wmem_reserve)");
 #endif
 		return;
 	}
 	if (bits >= 64)
-		CTIL_N(trap)("wide guest space is too large", "CTIL_N(host_wmem_reserve)");
+		CTIL_TRAP_HOST("wide guest space is too large", "CTIL_N(host_wmem_reserve)");
 	wmem_size = (uint64_t)1 << bits;
 	/* the space and a page past it, no memory until a page is touched */
 	m = mmap(NULL, (size_t)wmem_size + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
 	if (m == MAP_FAILED)
-		CTIL_N(trap)("mmap of the wide guest space failed", "CTIL_N(host_wmem_reserve)");
+		CTIL_TRAP_HOST("mmap of the wide guest space failed", "CTIL_N(host_wmem_reserve)");
 	CTIL_N(wmem) = m;
 }
 
@@ -6478,7 +6555,7 @@ static uint8_t *soft_page_alloc(struct soft_pool *pool, const uint8_t *src, cons
 		struct soft_slab *slab = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 		unsigned k;
 		if (slab == MAP_FAILED)
-			CTIL_N(trap)("mmap of a soft alias slab failed", who);
+			CTIL_TRAP_HOST("mmap of a soft alias slab failed", who);
 		slab->next = pool->slabs;
 		slab->map_bytes = bytes;
 		pool->slabs = slab;
@@ -6537,7 +6614,7 @@ static uint8_t **fmem_soft_ensure(const char *who)
 		size_t bytes = (((size_t)(CTIL_MEM_SIZE >> 12) * sizeof(uint8_t *)) + host_page - 1) & ~(host_page - 1);
 		void *m = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
 		if (m == MAP_FAILED)
-			CTIL_N(trap)("mmap of the flat alias table failed", who);
+			CTIL_TRAP_HOST("mmap of the flat alias table failed", who);
 		tab = m;
 		__atomic_store_n(&CTIL_N(fmem_soft), tab, __ATOMIC_RELEASE);
 	}
@@ -6602,7 +6679,7 @@ static uint8_t ***wmem_soft_ensure_l1(const char *who)
 		size_t bytes = ((n1 * sizeof(uint8_t **)) + host_page - 1) & ~(host_page - 1);
 		void *m = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
 		if (m == MAP_FAILED)
-			CTIL_N(trap)("mmap of the wide alias directory failed", who);
+			CTIL_TRAP_HOST("mmap of the wide alias directory failed", who);
 		CTIL_N(wmem_soft_n) = n1;
 		l1 = m;
 		__atomic_store_n(&CTIL_N(wmem_soft), l1, __ATOMIC_RELEASE);
@@ -6619,7 +6696,7 @@ static uint8_t **wmem_soft_slot_create(uint8_t ***l1, uint64_t pn, const char *w
 		size_t bytes = (4096u * sizeof(uint8_t *) + host_page - 1) & ~(host_page - 1);
 		void *m = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 		if (m == MAP_FAILED)
-			CTIL_N(trap)("mmap of a wide alias page table failed", who);
+			CTIL_TRAP_HOST("mmap of a wide alias page table failed", who);
 		l2 = m;
 		__atomic_store_n(&l1[i1], l2, __ATOMIC_RELEASE);
 	}
@@ -6714,10 +6791,10 @@ static int alias_share(struct alias_range *table, unsigned *n, unsigned max, uin
 		if (table[i].from == from)
 			break;
 	if (i == max)
-		CTIL_N(trap)("more ranges are from of an alias than the resolute's table holds (unix.h)", who);
+		CTIL_TRAP_HOST("more ranges are from of an alias than the resolute's table holds (unix.h)", who);
 	fd = anon_fd("xspe-alias");
 	if (fd < 0 || ftruncate(fd, (off_t)size) != 0)
-		CTIL_N(trap)("memfd_create of an alias failed", who);
+		CTIL_TRAP_HOST("memfd_create of an alias failed", who);
 #if defined(__linux__)
 	/* its size is fixed: a udmabuf of display memory in it wants F_SEAL_SHRINK [UDMABUF] [LNXFCNTL] */
 	fcntl(fd, 1033 /* F_ADD_SEALS */, 2 /* F_SEAL_SHRINK */);
@@ -6726,7 +6803,7 @@ static int alias_share(struct alias_range *table, unsigned *n, unsigned max, uin
 	   zeros there already, and a page the guest never touched gets no memory */
 	view = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	if (view == MAP_FAILED)
-		CTIL_N(trap)("mmap of an alias failed", who);
+		CTIL_TRAP_HOST("mmap of an alias failed", who);
 	for (k = 0; k < size; k += 4096) {
 		const uint8_t *p = base + from + k;
 		unsigned j;
@@ -6737,7 +6814,7 @@ static int alias_share(struct alias_range *table, unsigned *n, unsigned max, uin
 	}
 	munmap(view, size);
 	if (mmap(base + from, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED)
-		CTIL_N(trap)("mmap of an alias failed", who);
+		CTIL_TRAP_HOST("mmap of an alias failed", who);
 	if (i < *n)
 		close(table[i].fd); /* a smaller memory at from before: its bytes are in the new one */
 	else
@@ -6753,7 +6830,7 @@ static int alias_share(struct alias_range *table, unsigned *n, unsigned max, uin
 static void alias_map(uint8_t *base, uint64_t to, uint64_t size, int fd, uint64_t off, const char *who)
 {
 	if (mmap(base + to, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, (off_t)off) == MAP_FAILED)
-		CTIL_N(trap)("mmap of an alias failed", who);
+		CTIL_TRAP_HOST("mmap of an alias failed", who);
 }
 
 static struct alias_range wmem_shared[CTIL_WMEM_ALIASES];
@@ -6763,17 +6840,17 @@ static void wmem_check(uint64_t ea, uint64_t size, const char *who)
 {
 	uint64_t host_page = (uint64_t)sysconf(_SC_PAGESIZE);
 	if (CTIL_WMEM_NATIVE)
-		CTIL_N(trap)("an alias in the native memory mode, whose space is the host's own", who);
+		CTIL_TRAP_HOST("an alias in the native memory mode, whose space is the host's own", who);
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("an alias of the wide space before host_wmem_reserve", who);
+		CTIL_TRAP_HOST("an alias of the wide space before host_wmem_reserve", who);
 	if ((ea | size) & 4095u || ea >= wmem_size || size > wmem_size - ea)
-		CTIL_N(trap)("an alias of the wide space is not whole pages of it", who);
+		CTIL_TRAP_HOST("an alias of the wide space is not whole pages of it", who);
 #if CTIL_SOFT_ALIAS
 	if (!alias_use_soft() && ((ea | size) & (host_page - 1)))
-		CTIL_N(trap)("an alias of the wide space is not on the host's pages, which are larger than 4 KiB", who);
+		CTIL_TRAP_HOST("an alias of the wide space is not on the host's pages, which are larger than 4 KiB", who);
 #else
 	if ((ea | size) & (host_page - 1))
-		CTIL_N(trap)("an alias of the wide space is not on the host's pages, which are larger than 4 KiB", who);
+		CTIL_TRAP_HOST("an alias of the wide space is not on the host's pages, which are larger than 4 KiB", who);
 #endif
 }
 
@@ -6809,7 +6886,7 @@ void CTIL_N(host_wmem_unalias)(uint64_t to, uint64_t size)
 #endif
 	if (mmap(CTIL_N(wmem) + to, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE,
 		 -1, 0) == MAP_FAILED)
-		CTIL_N(trap)("mmap of an unalias failed", "CTIL_N(host_wmem_unalias)");
+		CTIL_TRAP_HOST("mmap of an unalias failed", "CTIL_N(host_wmem_unalias)");
 }
 
 void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
@@ -6820,13 +6897,13 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 		return;
 	/* as wmem_check, but any bytes: the range is in the reserved space, so MAP_FIXED maps over nothing else */
 	if (CTIL_WMEM_NATIVE)
-		CTIL_N(trap)("a zeroing in the native memory mode, whose space is the host's own", "CTIL_N(host_wmem_zero)");
+		CTIL_TRAP_HOST("a zeroing in the native memory mode, whose space is the host's own", "CTIL_N(host_wmem_zero)");
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a zeroing of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_zero)");
+		CTIL_TRAP_HOST("a zeroing of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_zero)");
 	if (to >= wmem_size || size > wmem_size - to) {
 		snprintf(why, sizeof why, "a zeroing of 0x%" PRIx64 " bytes at 0x%" PRIx64 " is outside the wide space", size,
 			 to);
-		CTIL_N(trap)(why, "CTIL_N(host_wmem_zero)");
+		CTIL_TRAP_HOST(why, "CTIL_N(host_wmem_zero)");
 	}
 	first = (to + host_page - 1) & ~(host_page - 1);
 	end = (to + size) & ~(host_page - 1);
@@ -6839,7 +6916,7 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 		 MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) {
 		snprintf(why, sizeof why, "mmap of 0x%" PRIx64 " bytes of zero pages at 0x%" PRIx64 " failed: %s",
 			 end - first, first, strerror(errno));
-		CTIL_N(trap)(why, "CTIL_N(host_wmem_zero)");
+		CTIL_TRAP_HOST(why, "CTIL_N(host_wmem_zero)");
 	}
 	memset(CTIL_N(wmem) + end, 0, to + size - end);
 }
@@ -6851,11 +6928,11 @@ uint32_t CTIL_N(host_wmem_copy_from_flat)(uint64_t dst, uint32_t src, uint32_t n
 		return 0;
 #if !CTIL_WMEM_NATIVE
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_from_flat)");
+		CTIL_TRAP_HOST("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_from_flat)");
 	if (dst >= wmem_size || (uint64_t)n > wmem_size - dst) {
 		char why[160];
 		snprintf(why, sizeof why, "a copy of 0x%" PRIx32 " bytes at 0x%" PRIx64 " is outside the wide space", n, dst);
-		CTIL_N(trap)(why, "CTIL_N(host_wmem_copy_from_flat)");
+		CTIL_TRAP_HOST(why, "CTIL_N(host_wmem_copy_from_flat)");
 	}
 #endif
 	if (n - 1u <= CTIL_MEM_TOP && CTIL_MEM_FITS(src, n)) {
@@ -6893,11 +6970,11 @@ uint32_t CTIL_N(host_wmem_copy_to_flat)(uint32_t dst, uint64_t src, uint32_t n)
 		return 0;
 #if !CTIL_WMEM_NATIVE
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_to_flat)");
+		CTIL_TRAP_HOST("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_to_flat)");
 	if (src >= wmem_size || (uint64_t)n > wmem_size - src) {
 		char why[160];
 		snprintf(why, sizeof why, "a copy of 0x%" PRIx32 " bytes at 0x%" PRIx64 " is outside the wide space", n, src);
-		CTIL_N(trap)(why, "CTIL_N(host_wmem_copy_to_flat)");
+		CTIL_TRAP_HOST(why, "CTIL_N(host_wmem_copy_to_flat)");
 	}
 #endif
 	if (n - 1u <= CTIL_MEM_TOP && CTIL_MEM_FITS(dst, n)) {
@@ -7059,34 +7136,37 @@ static void state_wide_load(FILE *f, const char *path)
 					"this run's pages, not the state's\n", path);
 		return;
 	}
-	if (memcmp(tag, "WIDE", 4) || state_get(f, &size, 8))
-		CTIL_N(trap)("the state file's wide section is not one", "CTIL_N(host_state_load)");
+	{
+		static const uint8_t wide_tag[4] = { 0x57, 0x49, 0x44, 0x45 }; /* "WIDE" ASCII */
+		if (memcmp(tag, wide_tag, 4) || state_get(f, &size, 8))
+			CTIL_TRAP_HOST("the state file's wide section is not one", "CTIL_N(host_state_load)");
+	}
 	if (size) {
 		uint8_t bits = 0;
 		while (bits < 63 && ((uint64_t)1 << bits) < size)
 			bits++;
 		if (CTIL_WMEM_NATIVE || ((uint64_t)1 << bits) != size)
-			CTIL_N(trap)("the state's wide space cannot be reserved in this kit", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state's wide space cannot be reserved in this kit", "CTIL_N(host_state_load)");
 		if (!CTIL_N(wmem))
 			CTIL_N(host_wmem_reserve)(bits);
 		if (size > wmem_size)
-			CTIL_N(trap)("the state's wide space is larger than this run's", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state's wide space is larger than this run's", "CTIL_N(host_state_load)");
 		/* a fresh zero space, then the saved pages */
 		if (mmap(CTIL_N(wmem), (size_t)wmem_size, PROT_READ | PROT_WRITE,
 			 MAP_PRIVATE | MAP_ANON | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED)
-			CTIL_N(trap)("mmap of the wide guest space failed", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("mmap of the wide guest space failed", "CTIL_N(host_state_load)");
 		wmem_forget();
 	} else if (CTIL_N(wmem)) {
 		fprintf(stderr, "state: %s holds no wide space, and this run has one: it keeps this run's pages\n", path);
 	}
 	for (;;) {
 		if (state_get(f, &off, 8))
-			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state file ends early", "CTIL_N(host_state_load)");
 		if (off == ~(uint64_t)0)
 			break;
 		if (!size || (off & (STATE_PAGE - 1)) || off >= wmem_size ||
 		    state_get(f, CTIL_N(wmem) + off, STATE_PAGE))
-			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state file ends early", "CTIL_N(host_state_load)");
 	}
 }
 
@@ -7122,20 +7202,20 @@ static void fmem_check(uint32_t ea, uint32_t size, const char *who)
 {
 	uint64_t host_page = (uint64_t)sysconf(_SC_PAGESIZE);
 	if ((ea | size) & 4095u || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
-		CTIL_N(trap)("an alias of guest memory is not whole pages of it", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not whole pages of it", who);
 #if CTIL_SOFT_ALIAS
 	if (!alias_use_soft() && ((ea | size) & (host_page - 1)))
-		CTIL_N(trap)("an alias of guest memory is not on the host's pages, which are larger than 4 KiB", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not on the host's pages, which are larger than 4 KiB", who);
 #else
 	if ((ea | size) & (host_page - 1))
-		CTIL_N(trap)("an alias of guest memory is not on the host's pages, which are larger than 4 KiB", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not on the host's pages, which are larger than 4 KiB", who);
 #endif
 #ifdef CTIL_MEM_REGIONS
 	{
 		uint32_t r;
 		for (r = ea >> 28; r <= (uint32_t)(((uint64_t)ea + size - 1) >> 28); r++)
 			if (!(CTIL_MEM_REGIONS & (1u << r)))
-				CTIL_N(trap)("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
+				CTIL_TRAP_HOST("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
 	}
 #endif
 }
@@ -7248,7 +7328,7 @@ void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size)
 	/* the flags of guest memory's own mapping (mem_map) */
 	if (mmap(CTIL_N(mem) + to, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) ==
 	    MAP_FAILED)
-		CTIL_N(trap)("mmap of an unalias failed", "CTIL_N(host_fmem_unalias)");
+		CTIL_TRAP_HOST("mmap of an unalias failed", "CTIL_N(host_fmem_unalias)");
 }
 
 /* ---- guest memory with nothing behind it (src/core/mem.lisp, HOST-MEM-GUARD) ---- */
@@ -8133,7 +8213,7 @@ static struct {
 static unsigned char *dev_arg_at(uint32_t off, uint32_t bytes)
 {
     if (off > DEV_ARG_BYTES || bytes > DEV_ARG_BYTES - off) {
-        CTIL_N(trap)("an argument block access past its 4096 bytes", "dev");
+        CTIL_TRAP_HOST("an argument block access past its 4096 bytes", "dev");
         return dev_block.b;
     }
     return dev_block.b + off;
@@ -8161,9 +8241,11 @@ uint64_t CTIL_N(host_dev_arg_addr)(uint32_t off) { return (uint64_t)(uintptr_t)d
 
 uint32_t CTIL_N(host_dev_arg_is)(uint32_t off, const char *text)
 {
-    size_t n = strlen(text);
+    char tbuf[256];
+    const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+    size_t n = strlen(ht);
     unsigned char *p = dev_arg_at(off, (uint32_t)n + 1);
-    return memcmp(p, text, n) == 0 && p[n] == 0;
+    return memcmp(p, ht, n) == 0 && p[n] == 0;
 }
 
 #ifndef CTIL_HOST_BODY_HOST_DEV_ERRNO
@@ -8176,7 +8258,7 @@ uint64_t CTIL_N(host_dev_now_ns)(void)
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 }
-void CTIL_N(host_dev_say_errno)(int32_t e) { CTIL_N(host_write_string)(strerror(e)); }
+void CTIL_N(host_dev_say_errno)(int32_t e) { CTIL_N(host_write_host_string)(strerror(e)); }
 
 #if defined(__FreeBSD__)
 /* FreeBSD drm-kmod (i915kms) can triple-fault when multiple concurrent processes
@@ -8300,15 +8382,16 @@ static void fbsd_dri_release(int fd)
 
 int32_t CTIL_N(host_dev_open)(const char *path, int32_t n)
 {
-    char name[256];
+    char pbuf[256], name[272];
+    const char *hp = ctil_kit_str(path, pbuf, sizeof pbuf);
     int fd;
 #if defined(__FreeBSD__)
     int lfd = -1;
 #endif
     if (n >= 0)
-        snprintf(name, sizeof name, "%s%d", path, (int)n);
+        snprintf(name, sizeof name, "%s%d", hp, (int)n);
     else
-        snprintf(name, sizeof name, "%s", path);
+        snprintf(name, sizeof name, "%s", hp);
 #if defined(__FreeBSD__)
     lfd = fbsd_dri_lock_node(name);
 #endif
@@ -8401,7 +8484,7 @@ static unsigned char *dev_map_at(uint32_t map, uint64_t off, uint64_t n)
     static uint64_t none[2];
     if (map < 1 || map > DEV_MAPS || !dev_maps[map - 1].p || off > dev_maps[map - 1].size ||
         dev_maps[map - 1].size - off < n) {
-        CTIL_N(trap)("a map access outside its mapping", "dev");
+        CTIL_TRAP_HOST("a map access outside its mapping", "dev");
         return (unsigned char *)none;
     }
     return (unsigned char *)dev_maps[map - 1].p + off;
@@ -8435,7 +8518,7 @@ uint64_t CTIL_N(host_dev_map_addr)(uint32_t map, uint64_t off, uint64_t n)
 void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
 {
     if ((uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP && n > 0) {
-        CTIL_N(trap)("a copy to guest memory past its top", "dev");
+        CTIL_TRAP_HOST("a copy to guest memory past its top", "dev");
         return;
     }
     memcpy(CTIL_MEM_PTR(ea), dev_map_at(map, off, n), n);
@@ -8515,7 +8598,7 @@ int64_t CTIL_N(host_dev_fd_size)(int32_t fd)
 uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n)
 {
     if (n == 0 || (uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
-        CTIL_N(trap)("guest memory for a device past its top", "dev");
+        CTIL_TRAP_HOST("guest memory for a device past its top", "dev");
         return 0;
     }
     return (uint64_t)(uintptr_t)CTIL_MEM_PTR(ea);

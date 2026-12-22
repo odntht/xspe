@@ -117,10 +117,19 @@ void dos_fatal(const char *what, const char *where)
 	dos_exit(70);
 }
 
-void CTIL_N(trap)(const char *what, const char *where)
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	dos_puts(CTIL_NAME ": trap: ");
 	dos_fatal(what, where);
+}
+#endif
+
+void CTIL_N(trap)(const char *what, const char *where)
+{
+	char wbuf[256], lbuf[256];
+	dos_puts(CTIL_NAME ": trap: ");
+	dos_fatal(ctil_kit_str(what, wbuf, sizeof wbuf), ctil_kit_str(where, lbuf, sizeof lbuf));
 }
 
 void CTIL_N(host_mem_outside)(uint32_t ea)
@@ -273,16 +282,18 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -2;
 	a = CTIL_N(argv)[i + 1];
-	return k < strlen(a) ? (unsigned char)a[k] : -1;
+	return k < strlen(a) ? (int32_t)ctil_host_to_guest_byte((uint8_t)a[k]) : -1;
 }
 
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
-	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(name);
+	char kname[sizeof settings[0].name];
+	const char *hn = ctil_kit_str(name, kname, sizeof kname);
+	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(hn);
 	if ((int64_t)i + 1 >= CTIL_N(argc) || settings_n == SET_MAX || p + n >= sizeof settings[0].name)
 		return -1;
 	memcpy(settings[settings_n].name, CTIL_ENV_PREFIX, p);
-	memcpy(settings[settings_n].name + p, name, n + 1);
+	memcpy(settings[settings_n].name + p, hn, n + 1);
 	settings[settings_n].value = CTIL_N(argv)[i + 1];
 	settings_n++;
 	return 0;
@@ -302,7 +313,8 @@ static const char *setting_given(const char *name)
 
 uint8_t CTIL_N(host_setting_given)(const char *name)
 {
-	return setting_given(name) != NULL;
+	char kname[sizeof settings[0].name];
+	return setting_given(ctil_kit_str(name, kname, sizeof kname)) != NULL;
 }
 
 /* setting.h's read over this table: the resolutes' settings (--pad-script, --fs-root, --joy, ...) */
@@ -332,10 +344,11 @@ int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)
 
 int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
 {
-	const char *v = setting_given(name);
+	char kname[64];
+	const char *v = setting_given(ctil_kit_str(name, kname, sizeof kname));
 	if (v == NULL)
 		return -2;
-	return k < strlen(v) ? (int32_t)(unsigned char)v[k] : -1;
+	return k < strlen(v) ? (int32_t)ctil_host_to_guest_byte((uint8_t)v[k]) : -1;
 }
 
 static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size);
@@ -343,13 +356,14 @@ static int32_t dos_call(uint32_t ax, uint32_t bx, uint32_t cx, const char *p1, c
 
 int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
 {
-	char var[sizeof settings[0].name];
-	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(name);
+	char kname[sizeof settings[0].name], var[sizeof settings[0].name];
+	const char *hn = ctil_kit_str(name, kname, sizeof kname);
+	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(hn);
 	unsigned i;
 	if (p + n >= sizeof var || len >= sizeof settings[0].own)
 		return -1;
 	memcpy(var, CTIL_ENV_PREFIX, p);
-	memcpy(var + p, name, n + 1);
+	memcpy(var + p, hn, n + 1);
 	for (i = 0; i < settings_n; i++)
 		if (!strcmp(settings[i].name, var))
 			break;
@@ -414,7 +428,7 @@ static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
 	if (len >= size)
 		return NULL;
 	for (i = 0; i < len; i++)
-		buf[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i));
+		buf[i] = (char)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i)));
 	buf[len] = 0;
 	return buf;
 }
@@ -656,7 +670,7 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 {
 	uint32_t i;
 	for (i = 0; i < len; i++)
-		dos_putc(*CTIL_N(mem_at)((uint32_t)(ea + i)));
+		dos_putc((int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i))));
 }
 
 #ifndef CTIL_HOST_BODY_HOST_DISC_KEY
@@ -1007,11 +1021,11 @@ static int lst_save(unsigned s)
 /* a byte an 8.3 name takes ('~' is the aliases') */
 static int fs_char83(unsigned c)
 {
-	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+	return ctil_is_alpha((int)c) || ctil_is_digit((int)c) ||
 	       (c && c < 0x80 && strchr("_-!#$%&'(){}@^`", (int)c));
 }
 
-static char fs_upper(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+static char fs_upper(char c) { return ctil_to_upper(c); }
 
 /* NAME a valid 8.3 name and not a device's */
 static int fs_valid83(const char *name)
@@ -1779,19 +1793,22 @@ void CTIL_N(host_fs_guest_time)(int64_t seconds) { (void)seconds; }
 
 void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, uint32_t id)
 {
+	char mbuf[128], nbuf[128];
+	const char *m = ctil_kit_str(module, mbuf, sizeof mbuf);
+	const char *nm = ctil_kit_str(name, nbuf, sizeof nbuf);
 	dos_puts(what < 2 ? "hle: " : "lv2: ");
 	dos_puts(what == 0 ? "unknown NID " : what == 1 ? "TODO " : what == 2 ? "unknown syscall " : "TODO syscall ");
 	if (what < 2)
-		dos_puts(module);
+		dos_puts(m);
 	if (what == 1) {
 		dos_puts("::");
-		dos_puts(name);
+		dos_puts(nm);
 	}
 	dos_putc(' ');
 	put_num(id, what < 2 ? 16 : 10, what < 2 ? 8 : 1);
 	if (what > 2) {
 		dos_putc(' ');
-		dos_puts(name);
+		dos_puts(nm);
 	}
 	dos_putc('\n');
 }
@@ -2356,13 +2373,13 @@ uint32_t CTIL_N(host_wmem_copy_to_flat)(uint32_t dst, uint64_t src, uint32_t n)
 static void fmem_check(uint32_t ea, uint32_t size, const char *who)
 {
 	if ((ea | size) & 4095u || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
-		CTIL_N(trap)("an alias of guest memory is not whole pages of it", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not whole pages of it", who);
 #ifdef CTIL_MEM_REGIONS
 	{
 		uint32_t r;
 		for (r = ea >> 28; r <= (uint32_t)(((uint64_t)ea + size - 1) >> 28); r++)
 			if (!(CTIL_MEM_REGIONS & (1u << r)))
-				CTIL_N(trap)("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
+				CTIL_TRAP_HOST("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
 	}
 #endif
 }

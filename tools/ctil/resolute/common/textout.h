@@ -29,11 +29,16 @@ static void put_num(uint64_t x, unsigned base, unsigned width)
 		TEXT_PUTC(d[--n]);
 }
 
-void CTIL_N(host_write_string)(const char *s) { text_puts(s); }
+void CTIL_N(host_write_host_string)(const char *s) { text_puts(s); }
+void CTIL_N(host_write_string)(const char *s)
+{
+	while (*s)
+		TEXT_PUTC(ctil_kit_to_host_byte((uint8_t)*s++));
+}
 void CTIL_N(host_write_buf)(const char *s, uint32_t n)
 {
 	for (uint32_t i = 0; i < n; i++)
-		TEXT_PUTC((unsigned char)s[i]);
+		TEXT_PUTC(ctil_kit_to_host_byte((uint8_t)s[i]));
 }
 void CTIL_N(host_write_dec)(int64_t x)
 {
@@ -51,7 +56,7 @@ void CTIL_N(host_fresh_line)(void)
 	if (text_mid)
 		TEXT_PUTC('\n');
 }
-void CTIL_N(host_write_char)(uint32_t c) { TEXT_PUTC((int)c); }
+void CTIL_N(host_write_char)(uint32_t c) { TEXT_PUTC((int)ctil_guest_to_host_byte((uint8_t)c)); }
 
 /* a thing the host does not have (HOST names it): said once for each WHAT */
 static void text_refuse(const char *host, const char *what, unsigned *said)

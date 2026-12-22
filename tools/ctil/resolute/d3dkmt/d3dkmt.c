@@ -40,7 +40,7 @@ static uint32_t cached_bustype;
 unsigned char *CTIL_N(d3dkmt_arg_at)(uint32_t off, uint32_t bytes)
 {
 	if (off > D3DKMT_ARG_BYTES || bytes > D3DKMT_ARG_BYTES - off) {
-		CTIL_N(trap)("an argument block access past its 65536 bytes", "d3dkmt");
+		CTIL_TRAP_HOST("an argument block access past its 65536 bytes", "d3dkmt");
 		return d3dkmt_arg;
 	}
 	return d3dkmt_arg + off;
@@ -102,9 +102,11 @@ uint64_t CTIL_N(host_d3dkmt_arg_addr)(uint32_t off)
 
 uint32_t CTIL_N(host_d3dkmt_arg_is)(uint32_t off, const char *text)
 {
-	size_t n = strlen(text);
+	char tbuf[256];
+	const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+	size_t n = strlen(ht);
 	unsigned char *p = CTIL_N(d3dkmt_arg_at)(off, (uint32_t)n + 1u);
-	return memcmp(p, text, n) == 0 && p[n] == 0;
+	return memcmp(p, ht, n) == 0 && p[n] == 0;
 }
 
 void CTIL_N(host_d3dkmt_say_arg)(uint32_t off, uint32_t max_bytes)
@@ -117,7 +119,7 @@ void CTIL_N(host_d3dkmt_say_arg)(uint32_t off, uint32_t max_bytes)
 		i++;
 	memcpy(text, p, i);
 	text[i] = 0;
-	CTIL_N(host_write_string)(text);
+	CTIL_N(host_write_host_string)(text);
 }
 
 uint32_t CTIL_N(host_d3dkmt_adapter_luid_lo)(void) { return cached_luid_lo; }

@@ -50,14 +50,14 @@ const char *CTIL_N(setting_said)(const char *name)
 static int32_t setting_refused(const char *name, const char *a, uint64_t x, const char *b, uint64_t y, const char *c)
 {
 	CTIL_N(host_console_error)(1);
-	CTIL_N(host_write_string)(CTIL_NAME ": the setting ");
-	CTIL_N(host_write_string)(name);
-	CTIL_N(host_write_string)(a);
+	CTIL_N(host_write_host_string)(CTIL_NAME ": the setting ");
+	CTIL_N(host_write_host_string)(name);
+	CTIL_N(host_write_host_string)(a);
 	CTIL_N(host_write_udec)(x);
-	CTIL_N(host_write_string)(b);
+	CTIL_N(host_write_host_string)(b);
 	if (c) {
 		CTIL_N(host_write_udec)(y);
-		CTIL_N(host_write_string)(c);
+		CTIL_N(host_write_host_string)(c);
 	}
 	CTIL_N(host_newline)();
 	CTIL_N(host_console_error)(0);
@@ -88,13 +88,15 @@ int32_t CTIL_N(setting_put)(const char *name, const char *option, const char *va
 
 uint8_t CTIL_N(host_setting_given)(const char *name)
 {
-	return CTIL_N(setting)(name) != NULL;
+	char kname[SETTING_NAME_MAX];
+	return CTIL_N(setting)(ctil_kit_str(name, kname, sizeof kname)) != NULL;
 }
 
 int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
 {
-	const char *v = CTIL_N(setting)(name);
+	char kname[SETTING_NAME_MAX];
+	const char *v = CTIL_N(setting)(ctil_kit_str(name, kname, sizeof kname));
 	if (v == NULL)
 		return -2;
-	return k < strlen(v) ? (int32_t)(unsigned char)v[k] : -1;
+	return k < strlen(v) ? (int32_t)ctil_host_to_guest_byte((uint8_t)v[k]) : -1;
 }

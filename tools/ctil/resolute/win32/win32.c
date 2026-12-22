@@ -86,10 +86,21 @@ static int CTIL_N(argc);
 static char **CTIL_N(argv);
 static int exit_status;
 
-void CTIL_N(trap)(const char *what, const char *where)
+#if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
+void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	fflush(stdout);
 	fprintf(stderr, CTIL_NAME ": trap: %s at %s\n", what, where);
+	abort();
+}
+#endif
+
+void CTIL_N(trap)(const char *what, const char *where)
+{
+	char wbuf[256], lbuf[256];
+	fflush(stdout);
+	fprintf(stderr, CTIL_NAME ": trap: %s at %s\n", ctil_kit_str(what, wbuf, sizeof wbuf),
+		ctil_kit_str(where, lbuf, sizeof lbuf));
 	abort();
 }
 
@@ -108,9 +119,19 @@ static char *guest_string(uint32_t ea, uint32_t len, char *buf, size_t size)
 	if (len >= size)
 		return NULL;
 	for (i = 0; i < len; i++)
-		buf[i] = (char)*CTIL_N(mem_at)((uint32_t)(ea + i));
+		buf[i] = (char)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i)));
 	buf[len] = 0;
 	return buf;
+}
+
+static void guest_put_host_bytes(uint32_t ea, const char *s, uint32_t n)
+{
+#if !CTIL_EXEC_EBCDIC
+	CTIL_N(mem_copy_to)(ea, (const uint8_t *)s, n);
+#else
+	for (uint32_t i = 0; i < n; i++)
+		*CTIL_N(mem_at)((uint32_t)(ea + i)) = ctil_host_to_guest_byte((uint8_t)s[i]);
+#endif
 }
 
 /* ---- console (src/core/console.lisp) ---- */
@@ -125,19 +146,43 @@ static void console_ends(int c)
 		console_mid = c != '\n';
 }
 
-void CTIL_N(host_write_string)(const char *s)
+void CTIL_N(host_write_host_string)(const char *s)
 {
 	fputs(s, CONSOLE);
 	if (*s)
 		console_ends((unsigned char)s[strlen(s) - 1]);
 }
 
+void CTIL_N(host_write_string)(const char *s)
+{
+#if CTIL_KIT_EBCDIC == CTIL_EXEC_EBCDIC
+	CTIL_N(host_write_host_string)(s);
+#else
+	int last = -1;
+	while (*s) {
+		last = (int)ctil_kit_to_host_byte((uint8_t)*s++);
+		putc(last, CONSOLE);
+	}
+	if (last >= 0)
+		console_ends(last);
+#endif
+}
+
 void CTIL_N(host_write_buf)(const char *s, uint32_t n)
 {
 	if (n == 0)
 		return;
+#if CTIL_KIT_EBCDIC == CTIL_EXEC_EBCDIC
 	fwrite(s, 1, n, CONSOLE);
 	console_ends((unsigned char)s[n - 1]);
+#else
+	int last = 0;
+	for (uint32_t i = 0; i < n; i++) {
+		last = (int)ctil_kit_to_host_byte((uint8_t)s[i]);
+		putc(last, CONSOLE);
+	}
+	console_ends(last);
+#endif
 }
 
 void CTIL_N(host_write_dec)(int64_t x)
@@ -174,8 +219,9 @@ void CTIL_N(host_fresh_line)(void)
 
 void CTIL_N(host_write_char)(uint32_t c)
 {
-	putc((int)(c & 0xFFu), CONSOLE);
-	console_ends((int)(c & 0xFFu));
+	int hc = (int)ctil_guest_to_host_byte((uint8_t)c);
+	putc(hc, CONSOLE);
+	console_ends(hc);
 }
 
 void CTIL_N(host_console_error)(uint8_t on)
@@ -195,9 +241,9 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 	}
 	/* the console's stream, as host_write_string's: an error's text (host_console_error) goes to stderr */
 	for (i = 0; i < len; i++)
-		putc(*CTIL_N(mem_at)((uint32_t)(ea + i)), CONSOLE);
+		putc((int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i))), CONSOLE);
 	if (len)
-		console_ends(*CTIL_N(mem_at)((uint32_t)(ea + len - 1)));
+		console_ends((int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + len - 1))));
 }
 
 #ifdef CTIL_WIN32_9X
@@ -1221,11 +1267,11 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 	if (CTIL_N(wmem))
 		return;
 	if (bits >= 64)
-		CTIL_N(trap)("wide guest space is too large", "CTIL_N(host_wmem_reserve)");
+		CTIL_TRAP_HOST("wide guest space is too large", "CTIL_N(host_wmem_reserve)");
 	wmem_size = UINT64_C(1) << bits;
 	m = reserve_guest_space(wmem_size, &wmem_alloc_bytes, &wmem_has_ph);
 	if (!m)
-		CTIL_N(trap)("VirtualAlloc of the wide guest space failed", "CTIL_N(host_wmem_reserve)");
+		CTIL_TRAP_HOST("VirtualAlloc of the wide guest space failed", "CTIL_N(host_wmem_reserve)");
 	CTIL_N(wmem) = m;
 }
 
@@ -1236,13 +1282,13 @@ void CTIL_N(host_wmem_zero)(uint64_t to, uint64_t size)
 	if (size == 0)
 		return;
 	if (CTIL_WMEM_NATIVE)
-		CTIL_N(trap)("a zeroing in the native memory mode, whose space is the host's own", "CTIL_N(host_wmem_zero)");
+		CTIL_TRAP_HOST("a zeroing in the native memory mode, whose space is the host's own", "CTIL_N(host_wmem_zero)");
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a zeroing of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_zero)");
+		CTIL_TRAP_HOST("a zeroing of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_zero)");
 	if (to >= wmem_size || size > wmem_size - to) {
 		snprintf(why, sizeof why, "a zeroing of 0x%" PRIx64 " bytes at 0x%" PRIx64 " is outside the wide space", size,
 			 to);
-		CTIL_N(trap)(why, "CTIL_N(host_wmem_zero)");
+		CTIL_TRAP_HOST(why, "CTIL_N(host_wmem_zero)");
 	}
 #if CTIL_SOFT_ALIAS
 	if (CTIL_N(wmem_soft)) {
@@ -1297,11 +1343,11 @@ uint32_t CTIL_N(host_wmem_copy_from_flat)(uint64_t dst, uint32_t src, uint32_t n
 		return 0;
 #if !CTIL_WMEM_NATIVE
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_from_flat)");
+		CTIL_TRAP_HOST("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_from_flat)");
 	if (dst >= wmem_size || (uint64_t)n > wmem_size - dst) {
 		char why[160];
 		snprintf(why, sizeof why, "a copy of 0x%" PRIx32 " bytes at 0x%" PRIx64 " is outside the wide space", n, dst);
-		CTIL_N(trap)(why, "CTIL_N(host_wmem_copy_from_flat)");
+		CTIL_TRAP_HOST(why, "CTIL_N(host_wmem_copy_from_flat)");
 	}
 #endif
 	if (n - 1u <= CTIL_MEM_TOP && CTIL_MEM_FITS(src, n)) {
@@ -1339,11 +1385,11 @@ uint32_t CTIL_N(host_wmem_copy_to_flat)(uint32_t dst, uint64_t src, uint32_t n)
 		return 0;
 #if !CTIL_WMEM_NATIVE
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_to_flat)");
+		CTIL_TRAP_HOST("a copy of the wide space before host_wmem_reserve", "CTIL_N(host_wmem_copy_to_flat)");
 	if (src >= wmem_size || (uint64_t)n > wmem_size - src) {
 		char why[160];
 		snprintf(why, sizeof why, "a copy of 0x%" PRIx32 " bytes at 0x%" PRIx64 " is outside the wide space", n, src);
-		CTIL_N(trap)(why, "CTIL_N(host_wmem_copy_to_flat)");
+		CTIL_TRAP_HOST(why, "CTIL_N(host_wmem_copy_to_flat)");
 	}
 #endif
 	if (n - 1u <= CTIL_MEM_TOP && CTIL_MEM_FITS(dst, n)) {
@@ -1438,7 +1484,7 @@ static uint8_t *soft_page_alloc(struct soft_pool *pool, const uint8_t *src, cons
 									   MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 		unsigned k;
 		if (!slab)
-			CTIL_N(trap)("VirtualAlloc of a soft alias slab failed", who);
+			CTIL_TRAP_HOST("VirtualAlloc of a soft alias slab failed", who);
 		slab->next = pool->slabs;
 		pool->slabs = slab;
 		for (k = SOFT_SLAB_PAGES - 1; k >= 1; k--) {
@@ -1484,7 +1530,7 @@ static uint8_t **fmem_soft_ensure(const char *who)
 		size_t bytes = (size_t)(CTIL_MEM_SIZE >> 12) * sizeof(uint8_t *);
 		void *m = VirtualAlloc(NULL, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 		if (!m)
-			CTIL_N(trap)("VirtualAlloc of the flat alias table failed", who);
+			CTIL_TRAP_HOST("VirtualAlloc of the flat alias table failed", who);
 		tab = (uint8_t **)m;
 		__atomic_store_n(&CTIL_N(fmem_soft), tab, __ATOMIC_RELEASE);
 	}
@@ -1548,7 +1594,7 @@ static uint8_t ***wmem_soft_ensure_l1(const char *who)
 		size_t bytes = n1 * sizeof(uint8_t **);
 		void *m = VirtualAlloc(NULL, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 		if (!m)
-			CTIL_N(trap)("VirtualAlloc of the wide alias directory failed", who);
+			CTIL_TRAP_HOST("VirtualAlloc of the wide alias directory failed", who);
 		CTIL_N(wmem_soft_n) = n1;
 		l1 = (uint8_t ***)m;
 		__atomic_store_n(&CTIL_N(wmem_soft), l1, __ATOMIC_RELEASE);
@@ -1563,7 +1609,7 @@ static uint8_t **wmem_soft_slot_create(uint8_t ***l1, uint64_t pn, const char *w
 	if (!l2) {
 		void *m = VirtualAlloc(NULL, 4096u * sizeof(uint8_t *), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 		if (!m)
-			CTIL_N(trap)("VirtualAlloc of a wide alias page table failed", who);
+			CTIL_TRAP_HOST("VirtualAlloc of a wide alias page table failed", who);
 		l2 = (uint8_t **)m;
 		__atomic_store_n(&l1[i1], l2, __ATOMIC_RELEASE);
 	}
@@ -1647,17 +1693,17 @@ static void alias_clear_chunk(uint8_t *dst, const char *who)
 {
 	MEMORY_BASIC_INFORMATION mbi;
 	if (!VirtualQuery(dst, &mbi, sizeof mbi))
-		CTIL_N(trap)("VirtualQuery of an alias chunk failed", who);
+		CTIL_TRAP_HOST("VirtualQuery of an alias chunk failed", who);
 	if (mbi.Type == MEM_MAPPED) {
 		if (!p_uvex(mbi.AllocationBase, MEM_PRESERVE_PLACEHOLDER))
-			CTIL_N(trap)("UnmapViewOfFileEx of an alias chunk failed", who);
+			CTIL_TRAP_HOST("UnmapViewOfFileEx of an alias chunk failed", who);
 	} else if (mbi.Type == MEM_PRIVATE && (mbi.State == MEM_COMMIT || mbi.AllocationProtect == PAGE_READWRITE)) {
 		if (!VirtualFree(mbi.AllocationBase, 0x10000u, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER))
-			CTIL_N(trap)("VirtualFree of a private chunk for aliasing failed", who);
+			CTIL_TRAP_HOST("VirtualFree of a private chunk for aliasing failed", who);
 	} else if (mbi.Type == MEM_PRIVATE && mbi.State == MEM_RESERVE) {
 		if (placeholder_needs_split(&mbi, (uintptr_t)dst, 0x10000u)) {
 			if (!VirtualFree(dst, 0x10000u, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER))
-				CTIL_N(trap)("VirtualFree split placeholder failed", who);
+				CTIL_TRAP_HOST("VirtualFree split placeholder failed", who);
 		}
 	}
 }
@@ -1670,7 +1716,7 @@ static void alias_map_chunks(uint8_t *base, uint64_t to, uint64_t size, HANDLE s
 		uint8_t *dst = base + to + chunk;
 		alias_clear_chunk(dst, who);
 		if (!p_mv3(sec, NULL, dst, off + chunk, 0x10000u, MEM_REPLACE_PLACEHOLDER, PAGE_READWRITE, NULL, 0))
-			CTIL_N(trap)("MapViewOfFile3 of an alias failed", who);
+			CTIL_TRAP_HOST("MapViewOfFile3 of an alias failed", who);
 	}
 	ReleaseSRWLockExclusive(&mem_commit_lock);
 }
@@ -1692,7 +1738,7 @@ static HANDLE alias_share(struct alias_range *table, unsigned *n, unsigned max, 
 	uint8_t *tmp;
 	uint64_t k;
 	if (!has_ph)
-		CTIL_N(trap)("hardware aliasing requires Windows 10 1803+ placeholder support", who);
+		CTIL_TRAP_HOST("hardware aliasing requires Windows 10 1803+ placeholder support", who);
 	for (i = 0; i < *n; i++)
 		if (table[i].from <= from && size <= table[i].size && from - table[i].from <= table[i].size - size) {
 			*off = from - table[i].from;
@@ -1702,15 +1748,15 @@ static HANDLE alias_share(struct alias_range *table, unsigned *n, unsigned max, 
 		if (table[i].from == from)
 			break;
 	if (i == max)
-		CTIL_N(trap)("more ranges are from of an alias than the resolute's table holds (unix.h)", who);
+		CTIL_TRAP_HOST("more ranges are from of an alias than the resolute's table holds (unix.h)", who);
 	sec = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE | SEC_RESERVE, (DWORD)(size >> 32),
 				 (DWORD)(size & 0xFFFFFFFFu), NULL);
 	if (!sec)
-		CTIL_N(trap)("CreateFileMappingA of an alias failed", who);
+		CTIL_TRAP_HOST("CreateFileMappingA of an alias failed", who);
 	tmp = (uint8_t *)MapViewOfFile(sec, FILE_MAP_WRITE, 0, 0, (SIZE_T)size);
 	if (!tmp) {
 		CloseHandle(sec);
-		CTIL_N(trap)("MapViewOfFile of an alias failed", who);
+		CTIL_TRAP_HOST("MapViewOfFile of an alias failed", who);
 	}
 	for (k = 0; k < size; k += 4096u) {
 		const uint8_t *p = base + from + k;
@@ -1718,7 +1764,7 @@ static HANDLE alias_share(struct alias_range *table, unsigned *n, unsigned max, 
 			if (!VirtualAlloc(tmp + k, 4096u, MEM_COMMIT, PAGE_READWRITE)) {
 				UnmapViewOfFile(tmp);
 				CloseHandle(sec);
-				CTIL_N(trap)("VirtualAlloc of an alias page failed", who);
+				CTIL_TRAP_HOST("VirtualAlloc of an alias page failed", who);
 			}
 			memcpy(tmp + k, p, 4096u);
 		}
@@ -1757,37 +1803,37 @@ static void fmem_forget(void)
 static void wmem_check(uint64_t ea, uint64_t size, const char *who)
 {
 	if (CTIL_WMEM_NATIVE)
-		CTIL_N(trap)("an alias in the native memory mode, whose space is the host's own", who);
+		CTIL_TRAP_HOST("an alias in the native memory mode, whose space is the host's own", who);
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("an alias of the wide space before host_wmem_reserve", who);
+		CTIL_TRAP_HOST("an alias of the wide space before host_wmem_reserve", who);
 	if ((ea | size) & 4095u || ea >= wmem_size || size > wmem_size - ea)
-		CTIL_N(trap)("an alias of the wide space is not whole pages of it", who);
+		CTIL_TRAP_HOST("an alias of the wide space is not whole pages of it", who);
 #if CTIL_SOFT_ALIAS
 	if (!alias_use_soft() && ((ea | size) & 0xFFFFu))
-		CTIL_N(trap)("an alias of the wide space is not on the host's 64 KiB allocation granularity", who);
+		CTIL_TRAP_HOST("an alias of the wide space is not on the host's 64 KiB allocation granularity", who);
 #else
 	if ((ea | size) & 0xFFFFu)
-		CTIL_N(trap)("an alias of the wide space is not on the host's 64 KiB allocation granularity", who);
+		CTIL_TRAP_HOST("an alias of the wide space is not on the host's 64 KiB allocation granularity", who);
 #endif
 }
 
 static void fmem_check(uint32_t ea, uint32_t size, const char *who)
 {
 	if ((ea | size) & 4095u || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
-		CTIL_N(trap)("an alias of guest memory is not whole pages of it", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not whole pages of it", who);
 #if CTIL_SOFT_ALIAS
 	if (!alias_use_soft() && ((ea | size) & 0xFFFFu))
-		CTIL_N(trap)("an alias of guest memory is not on the host's 64 KiB allocation granularity", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not on the host's 64 KiB allocation granularity", who);
 #else
 	if ((ea | size) & 0xFFFFu)
-		CTIL_N(trap)("an alias of guest memory is not on the host's 64 KiB allocation granularity", who);
+		CTIL_TRAP_HOST("an alias of guest memory is not on the host's 64 KiB allocation granularity", who);
 #endif
 #ifdef CTIL_MEM_REGIONS
 	{
 		uint32_t r;
 		for (r = ea >> 28; r <= (uint32_t)(((uint64_t)ea + size - 1) >> 28); r++)
 			if (!(CTIL_MEM_REGIONS & (1u << r)))
-				CTIL_N(trap)("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
+				CTIL_TRAP_HOST("an alias of guest memory is in a region that is not mapped (XSPE_HOST_MEM)", who);
 	}
 #endif
 }
@@ -3217,7 +3263,7 @@ static int win32_abs_path(const char *p)
 		return 0;
 	if (p[0] == '/' || p[0] == '\\')
 		return 1;
-	return ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) &&
+	return ctil_is_alpha((unsigned char)p[0]) &&
 	       p[1] == ':' && (p[2] == '/' || p[2] == '\\');
 }
 
@@ -3230,7 +3276,7 @@ static int32_t win32_copy_if_file(const char *path, size_t cap, int n, uint32_t 
 	attr = win32_get_file_attributes(path);
 	if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY))
 		return -1;
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)path, (uint32_t)n);
+	guest_put_host_bytes(ea, path, (uint32_t)n);
 	return n;
 }
 
@@ -3296,17 +3342,20 @@ int32_t CTIL_N(host_swkbd_text)(uint32_t ea, uint32_t max)
 	n = strlen(t);
 	if (n > 0x7FFFFFFFu)
 		n = 0x7FFFFFFFu;
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)t, (uint32_t)(n < max ? n : max));
+	guest_put_host_bytes(ea, t, (uint32_t)(n < max ? n : max));
 	return (int32_t)n;
 }
 
 void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, uint32_t id)
 {
+	char mbuf[128], nbuf[128];
+	const char *m = ctil_kit_str(module, mbuf, sizeof mbuf);
+	const char *nm = ctil_kit_str(name, nbuf, sizeof nbuf);
 	switch (what) {
-	case 0: printf("hle: unknown NID %s 0x%08" PRIX32 "\n", module, id); break;
-	case 1: printf("hle: TODO %s::%s (0x%08" PRIX32 ")\n", module, name, id); break;
+	case 0: printf("hle: unknown NID %s 0x%08" PRIX32 "\n", m, id); break;
+	case 1: printf("hle: TODO %s::%s (0x%08" PRIX32 ")\n", m, nm, id); break;
 	case 2: printf("lv2: unknown syscall %" PRIu32 "\n", id); break;
-	default: printf("lv2: TODO syscall %" PRIu32 " %s\n", id, name); break;
+	default: printf("lv2: TODO syscall %" PRIu32 " %s\n", id, nm); break;
 	}
 }
 
@@ -3322,7 +3371,7 @@ uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len)
 		tty = path && *path ? setting_file("TTY_OUT", path, "ab", "the guest's TTY goes to stdout") : NULL;
 	}
 	for (i = 0; i < len; i++)
-		putc(*CTIL_N(mem_at)((uint32_t)(ea + i)), tty ? tty : stdout);
+		putc((int)ctil_guest_to_host_byte(*CTIL_N(mem_at)((uint32_t)(ea + i))), tty ? tty : stdout);
 	if (tty)
 		fflush(tty);
 	return len;
@@ -4127,14 +4176,14 @@ int32_t CTIL_N(host_state_load)(void)
 	for (;;) {
 		/* the globals are in: a short file now leaves a machine that cannot go on */
 		if (state_get(f, &page, 4))
-			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state file ends early", "CTIL_N(host_state_load)");
 		if (page == 0xFFFFFFFFu)
 			break;
 		if (page >= CTIL_MEM_SIZE / STATE_PAGE)
-			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state file ends early", "CTIL_N(host_state_load)");
 		mem_ensure_committed(CTIL_N(mem) + (size_t)page * STATE_PAGE, STATE_PAGE);
 		if (state_get(f, CTIL_N(mem) + (size_t)page * STATE_PAGE, STATE_PAGE))
-			CTIL_N(trap)("the state file ends early", "CTIL_N(host_state_load)");
+			CTIL_TRAP_HOST("the state file ends early", "CTIL_N(host_state_load)");
 	}
 	fclose(f);
 	guest_clock_shift_ns = (int64_t)(clock_ns - mono_ns());
@@ -4194,7 +4243,7 @@ static BOOL CALLBACK code_map_cb(PINIT_ONCE once, PVOID param, PVOID *ctx)
 	(void)ctx;
 	p = VirtualAlloc(NULL, CODE_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
 	if (!p)
-		CTIL_N(trap)("VirtualAlloc of the code cache failed", "code_map");
+		CTIL_TRAP_HOST("VirtualAlloc of the code cache failed", "code_map");
 	__atomic_store_n(&code_base, (uint8_t *)p, __ATOMIC_RELEASE);
 	return TRUE;
 }
@@ -4210,7 +4259,7 @@ static void code_map(void)
 	if (!code_base) {
 		void *p = VirtualAlloc(NULL, CODE_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
 		if (!p)
-			CTIL_N(trap)("VirtualAlloc of the code cache failed", "code_map");
+			CTIL_TRAP_HOST("VirtualAlloc of the code cache failed", "code_map");
 		code_base = (uint8_t *)p;
 	}
 }
@@ -4228,10 +4277,10 @@ uint64_t CTIL_N(host_code_stub)(const uint8_t *buf, uint32_t len)
 	if (!stub_base) {
 		stub_base = (uint8_t *)VirtualAlloc(NULL, CODE_STUB_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
 		if (!stub_base)
-			CTIL_N(trap)("VirtualAlloc of the code stubs failed", "host_code_stub");
+			CTIL_TRAP_HOST("VirtualAlloc of the code stubs failed", "host_code_stub");
 	}
 	if (at + len > CODE_STUB_SIZE)
-		CTIL_N(trap)("the code stubs are full", "host_code_stub");
+		CTIL_TRAP_HOST("the code stubs are full", "host_code_stub");
 	memcpy(stub_base + at, buf, len);
 	FlushInstructionCache(GetCurrentProcess(), stub_base + at, len);
 	stub_used = at + len;
@@ -4371,7 +4420,7 @@ void CTIL_N(rec_counts_join)(void)
 #ifndef CTIL_WIN32_9X
 	if (joined_now && rec_counts_fls != REC_FLS_NONE && rec_counts_fls_set)
 		if (!rec_counts_fls_set(rec_counts_fls, c))
-			CTIL_N(trap)("FlsSetValue for the rec counters failed", "CTIL_N(rec_counts_join)");
+			CTIL_TRAP_HOST("FlsSetValue for the rec counters failed", "CTIL_N(rec_counts_join)");
 #else
 	(void)joined_now;
 #endif
@@ -4400,10 +4449,10 @@ uint64_t CTIL_N(host_rec_count)(uint32_t k)
 static uint8_t *code_wide_base(const char *who)
 {
 #if CTIL_SOFT_ALIAS
-	CTIL_N(trap)("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
+	CTIL_TRAP_HOST("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
 #endif
 	if (!CTIL_N(wmem))
-		CTIL_N(trap)("a block of the wide space run before host_wmem_reserve", who);
+		CTIL_TRAP_HOST("a block of the wide space run before host_wmem_reserve", who);
 	return CTIL_N(wmem);
 }
 
@@ -4584,7 +4633,7 @@ static struct code_link *code_links_get(void)
 		struct code_link *n = (struct code_link *)VirtualAlloc(NULL, (SIZE_T)CODE_LINKS * sizeof *n,
 								       MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 		if (!n)
-			CTIL_N(trap)("the code link table has no room (VirtualAlloc)", "code_links_get");
+			CTIL_TRAP_HOST("the code link table has no room (VirtualAlloc)", "code_links_get");
 		if (__atomic_compare_exchange_n(&code_links_mem, &t, n, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
 			t = n;
 		else
@@ -5427,7 +5476,7 @@ int32_t CTIL_N(host_arg)(uint32_t i, uint32_t ea, uint32_t max)
 		n = max;
 	if (n > CTIL_N(mem_room)(ea))
 		n = (size_t)CTIL_N(mem_room)(ea);
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)CTIL_N(argv)[i + 1], (uint32_t)n);
+	guest_put_host_bytes(ea, CTIL_N(argv)[i + 1], (uint32_t)n);
 	return (int32_t)n;
 }
 
@@ -5442,7 +5491,7 @@ int32_t CTIL_N(host_program)(uint32_t ea, uint32_t max)
 		n = max;
 	if (n > CTIL_N(mem_room)(ea))
 		n = (size_t)CTIL_N(mem_room)(ea);
-	CTIL_N(mem_copy_to)(ea, (const uint8_t *)CTIL_N(argv)[0], (uint32_t)n);
+	guest_put_host_bytes(ea, CTIL_N(argv)[0], (uint32_t)n);
 	return (int32_t)n;
 }
 
@@ -5727,7 +5776,7 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -2;
 	a = CTIL_N(argv)[i + 1];
-	return k < strlen(a) ? (int32_t)(unsigned char)a[k] : -1;
+	return k < strlen(a) ? (int32_t)ctil_host_to_guest_byte((uint8_t)a[k]) : -1;
 }
 
 /* the file named by argument I read into BUF, at most MAX bytes (--explore FILE, src/run/explore.lisp) ->
@@ -5763,9 +5812,10 @@ static int32_t setting_keep(const char *name, const char *option, const char *va
 /* the setting NAME becomes command-line argument I, the value of the option before it */
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
+	char kname[SETTING_NAME_MAX];
 	if ((int64_t)i + 1 >= CTIL_N(argc))
 		return -1;
-	return setting_keep(name, CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
+	return setting_keep(ctil_kit_str(name, kname, sizeof kname), CTIL_N(argv)[i], CTIL_N(argv)[i + 1]);
 }
 
 static char fresh_dir[1024];
@@ -5816,7 +5866,7 @@ static void fresh_remove(void)
 
 int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 {
-	char tmp[768];
+	char kname[SETTING_NAME_MAX], tmp[768];
 	DWORD n;
 	unsigned k;
 	if (fresh_dir[0])
@@ -5831,7 +5881,7 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 			 (unsigned long)GetCurrentProcessId(), (unsigned long)GetTickCount(), k);
 		if (win32_create_directory(fresh_dir, NULL)) {
 			atexit(fresh_remove);
-			return setting_keep(name, NULL, fresh_dir);
+			return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, fresh_dir);
 		}
 	}
 	fresh_dir[0] = 0;
@@ -5840,10 +5890,10 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 
 int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
 {
-	char val[4096];
+	char kname[SETTING_NAME_MAX], val[4096];
 	if (!guest_string(ea, len, val, sizeof val))
 		return -1;
-	return setting_keep(name, NULL, val);
+	return setting_keep(ctil_kit_str(name, kname, sizeof kname), NULL, val);
 }
 
 void CTIL_N(host_exit_status)(int32_t status)
