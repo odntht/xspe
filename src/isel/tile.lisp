@@ -939,6 +939,9 @@
     "the names of the choices a cover hook made in this cover by a subtree's price alone (NOTE-LOCAL-CHOICE)")
   (defvar *local-choices-off* nil "the names of the local choices a cover hook must not make (COVER's second cover)")
 
+  (defvar *cover-without* nil
+    "(expression cost plan) of the last cover from the top that was dearer without its local choices, or nil: the writes
+     of one instruction may share what a local choice computes again (COVER-STRATEGY)")
   (defvar *local-choice-plans* nil "the plans the local choices of this cover gave (NOTE-LOCAL-CHOICE)")
 
   (defun note-local-choice (name plan)
@@ -1082,7 +1085,7 @@
                                            (< (funcall *plan-cost* p1 kind) (funcall *plan-cost* p kind))
                                            (< c1 c)))
                                (values c1 p1)
-                               (values c p)))
+                               (progn (when c1 (setq *cover-without* (list expr c1 p1))) (values c p))))
                          (values c p))))))
           (when (and (null *cover-scratch*) (>= (hash-table-count memo) *memo-limit*))
             (clrhash memo)))))

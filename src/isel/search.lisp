@@ -226,7 +226,7 @@
      state SLOTS (the PPU's when nil)"
     (lambda (target e assume guards)
       (declare (ignore assume))
-      (let* ((kind (write-kind target)))
+      (let* ((kind (write-kind target)) (*cover-without* nil))
         (if (eq kind :call)
             (if (and (consp e) (eq (car e) :call) (core:find-call (second e)))
                 (let ((cost (if *call-cost* (funcall *call-cost* (second e)) 1000)))
@@ -269,6 +269,9 @@
                                                          (values c p))
                             ;; a next pc: also its spellings of branchsel.lisp, the cheaper kept
                             (cover-next-pc c p expr kind memo target))))))
+                ;; beside the plan, the one the write had before it: without its cover's local choices, where that is
+                ;; dearer alone, for it may share more with the other writes (CASE-VARIANT keeps the cheaper whole)
+                (destructuring-bind (c0 p0) (if (equal (first *cover-without*) expr) (rest *cover-without*) (list best-c best-p))
                 (cond
                   ;; the engines' pieces model integers of 64 bits or less and main memory's stores
                   ((and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p)
@@ -280,7 +283,7 @@
                                            :reg-width 64 :slots (or slots (port-active-slots))
                                            :isa *prove-isa* :guards-fn guards
                                            :allow-stoke t)
-                     (values c p best-c best-p)))
+                     (values c p c0 p0)))
                   ;; a vector write the cover found no plan for, or one dearer than the threshold: the forms
                   ;; whose immediate the hole engine solves (PORT-IMM-IMPROVE)
                   ((and *p2-egraph-fuse-enabled* (isel-superopt-enabled-p) (eq kind :v128)
@@ -289,8 +292,8 @@
                        (port-imm-improve expr kind 128 best-c best-p
                                          :memo memo :fields *field-widths* :slots (or slots (port-active-slots))
                                          :isa *prove-isa* :guards-fn guards)
-                     (values c p best-c best-p)))
-                  (t (values best-c best-p)))))))))
+                     (values c p c0 p0)))
+                  (t (values best-c best-p c0 p0))))))))))
 
   (defun normal-cover-strategy (leaves)
     "the tree cover as a strategy for a front whose expressions are already
