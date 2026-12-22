@@ -33,7 +33,7 @@ s_bcnt0_i32_b32 -> #x10
 s_ff0_i32_b32 -> #x4
 s_ff1_i32_b32 -> #x4
 s_flbit_i32_b32 -> #xB
-s_flbit_i32 -> #xB
+s_flbit_i32 -> #xC
 s_quadmask_b32 -> #x12
 s_bitreplicate_b64_b32 -> #x33
 s_wqm_b32 -> #xFF
@@ -73,7 +73,7 @@ v_bfrev_b32 -> #x80000000
 v_bcnt_u32_b32 -> #xB
 v_ffbh_u32 -> #xF
 v_ffbl_b32 -> #x10
-v_ffbh_i32 -> #x10
+v_ffbh_i32 -> #x11
 v_med3_i32 -> #x1
 v_sad_u32 -> #x6B
 v_sad_u8 -> #xF

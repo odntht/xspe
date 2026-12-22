@@ -265,7 +265,8 @@ for F, t, k in ((F32, 'f32', 'a'), (F64, 'f64', 'e')):
     for nm, rm in (('trunc', RTZ), ('ceil', RUP), ('rndne', RNE), ('floor', RDN)): D('v_%s_%s' % (nm, t), k, lambda i, F=F, rm=rm: roundint(F, i.s0, rm))
     def lim(F, r): return maxf(F, sgn(F, r)) if isinf(F, r) else r
     one = fl(1, F); rcp = lambda i, F=F, one=one: fdiv(F, one, i.s0, i.rm); rsq = lambda i, F=F, one=one: fdiv(F, one, fsqrt(F, i.s0, i.rm), i.rm)
-    D('v_fract_' + t, k, lambda i, F=F: fsub(F, i.s0, roundint(F, i.s0, RDN), i.rm)); D('v_rcp_' + t, k, rcp); D('v_rsq_' + t, k, rsq); D('v_sqrt_' + t, k, lambda i, F=F: fsqrt(F, i.s0, i.rm))
+    # below 1, where the difference would round to it: LLVM's word for all but the first generation
+    D('v_fract_' + t, k, lambda i, F=F, one=one: (lambda r: r - (F is F32 and r == one))(fsub(F, i.s0, roundint(F, i.s0, RDN), i.rm))); D('v_rcp_' + t, k, rcp); D('v_rsq_' + t, k, rsq); D('v_sqrt_' + t, k, lambda i, F=F: fsqrt(F, i.s0, i.rm))
     D('v_rcp_clamp_' + t, k, lambda i, F=F, r=rcp: lim(F, r(i))); D('v_rsq_clamp_' + t, k, lambda i, F=F, r=rsq: lim(F, r(i)))
     def fexp(F, a):
         """e of |a| = m 2^e, m in [1/2, 1); 0 for 0, an infinity and a NaN"""
@@ -278,7 +279,11 @@ D('v_rcp_iflag_f32', 'a', lambda i: fdiv(F32, fl(1), i.s0, i.rm))
 def legacy(i, r): return 0 if iszero(F32, i.s0) else zero(F32, sgn(F32, r)) if isinf(F32, r) else r
 D('v_rcp_legacy_f32', 'a', lambda i: legacy(i, fdiv(F32, fl(1), i.s0, i.rm))); D('v_rsq_legacy_f32', 'a', lambda i: 0 if iszero(F32, i.s0) else lim(F32, fdiv(F32, fl(1), fsqrt(F32, i.s0, i.rm), i.rm)))
 D('v_cvt_f16_f32', 'a', lambda i: cvt(F16, F32, i.s0, i.rm)); D('v_cvt_f32_f16', 'h', lambda i: cvt(F32, F16, i.s0 & 65535)); D('v_cvt_f32_f64', 'e', lambda i: cvt(F32, F64, i.s0, i.rm)); D('v_cvt_f64_f32', 'a', lambda i: cvt(F64, F32, i.s0))
-D('v_cvt_flr_i32_f32', 'a', lambda i: toint(F32, i.s0, -2**31, 2**31 - 1, RDN) & M32); D('v_cvt_rpi_i32_f32', 'a', lambda i: toint(F32, roundint(F32, fadd(F32, i.s0, fl(Q(1, 2)), i.rm), RDN), -2**31, 2**31 - 1) & M32)
+def floori(a, add):
+    """floor(a + add), the sum exact; "unbiased exponent > 30 saturate to max_int or -max_int" ([AMDCI] 12.8), a NaN's too"""
+    if exp_(F32, a) == F32.emax: return (2**31 - 1 + sgn(F32, a)) & M32
+    return max(-2**31, min(2**31 - 1, math.floor(val(F32, a) + add))) & M32
+D('v_cvt_flr_i32_f32', 'a', lambda i: floori(i.s0, 0)); D('v_cvt_rpi_i32_f32', 'a', lambda i: floori(i.s0, Q(1, 2)))
 D('v_cvt_off_f32_i4', 'i', lambda i: fl(Q(sx(i.s0, 4), 16)))
 for b in range(4): D('v_cvt_f32_ubyte%d' % b, 'i', lambda i, b=b: fl(i.s0 >> 8 * b & 255))
 # ---- VOPC (12.9): d is the lane's bit; CMPX writes EXEC's too. l e u: less, equal, unordered

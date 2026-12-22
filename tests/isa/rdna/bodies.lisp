@@ -6,7 +6,7 @@
 ;;;; header says whose reading that is). And *OWN*, for the fused and legacy multiply-adds, worked out by hand.
 ;;;;
 ;;;; What the two ISAs mean otherwise is left out: RDNA's V_CMPX writes EXEC alone, S_CMPK here reads its SGPR as S0,
-;;;; Vega's V_ADD_I32 and V_SUB_I32 write no carry. An opcode that differs is printed, and stays in the
+;;;; Vega's V_ADD_I32 and V_SUB_I32 write no carry, V_CVT_PK_U8_F32 rounds here (a card's word) and truncates there. An opcode that differs is printed, and stays in the
 ;;;; golden file until its body is repaired: those now are hand-written ones of src/isa/rdna/sem.lisp.
 
 (in-package :isa.rdna)
@@ -33,7 +33,7 @@
 ;; not here: the guide gives it by a table of 2/pi and no body computes it yet
 (defparameter *rb-later* '("V_TRIG_PREOP_F64"))
 (defun rb-otherwise-p (name)
-  (or (search "V_CMPX_" name) (search "S_CMPK_" name) (member name '("V_ADD_I32" "V_SUB_I32") :test #'string=)))
+  (or (search "V_CMPX_" name) (search "S_CMPK_" name) (member name '("V_ADD_I32" "V_SUB_I32" "V_CVT_PK_U8_F32") :test #'string=)))
 
 (let ((n 0) (bad 0))
   (dolist (e isa.gcn::*gcn-examples*)
@@ -90,8 +90,13 @@
     (v_fmac_legacy_f32 (#x3B77E346 #x40490FDB #x3F800000 #x32DBC1E6 0) #x3C42B0E8)
     (v_fmac_legacy_f32 (0 #x7F800000 #x3F800000 #x40490FDB 0) #x40490FDB)
     (v_mac_legacy_f32 (0 #x7F800000 #x3F800000 #x40490FDB 0) #x40490FDB)
-    (v_mullit_f32 (#x7F800000 0 0 0 0) 0)
-    (v_mullit_f32 (#x40000000 #xC0400000 0 0 0) #xC0C00000)
+    ;; what a card gave (floatcard.lisp): 0.61 to 1, 97.94 to 98 in byte 1, 1.5 to 2
+    (v_cvt_pk_u8_f32 (#x3F1C360E #x3DD280C0 #xC2A9E44A 0 0) #xC2A9E401)
+    (v_cvt_pk_u8_f32 (#x42C3E0E0 #x459EBDDA #x33000001 0 0) #x33620001)
+    (v_cvt_pk_u8_f32 (#x3FC00000 0 0 0 0) 2)
+    (v_mullit_f32 (#x7F800000 0 #x3F800000 0 0) 0)
+    (v_mullit_f32 (#x40000000 #xC0400000 #x3F800000 0 0) #xC0C00000)
+    (v_mullit_f32 (#x40000000 #xC0400000 0 0 0) #xFF7FFFFF)
     (v_madak_f32 (#x40000000 #x40400000 0 0 #x3F800000) #x40E00000)
     (v_cvt_f16_f32 (#x3F801800 0 0 0 0) #x3C01)
     (v_cvt_pkrtz_f16_f32 (#x3F801800 #x40001800 0 0 0) #x40003C00)

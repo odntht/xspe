@@ -66,20 +66,15 @@
 ;;; most of these opcodes "support saturation" in a domain that their own text names. V_ADD_NC_U32, V_SUB_NC_U32 and
 ;;; V_SUBREV_NC_U32 have no such text; LLVM makes unsigned saturating sums with them. WE DEPART FROM THE GUIDES IN ONE:
 ;;; both call V_SUB_NC_I16's domain unsigned; here it is signed, as LLVM uses it and as V_ADD_NC_I16's is. On a conversion
-;;; to an integer CLAMP enables an exception alone ([RDNA1ISA] 12.8). The other integers are refused with it.
+;;; to an integer CLAMP enables an exception alone ([RDNA1ISA] 12.8), and on V_MUL_LO_U16 it does nothing, though both
+;;; guides have it saturate: measured on one card, gfx1031 (RDNA 2), which gave the low half for each of 972 products
+;;; past FFFFh (rdna_half_gpu). The other integers are refused with it.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *rdna-clamps* nil "(name body...) of each integer opcode that saturates with CLAMP")
   (defun rdna-clamp-body (name)
     "the semantics of integer opcode NAME with CLAMP, a body as RDNAS-BODY's, or nil"
-    (rest (assoc name *rdna-clamps* :test #'string=)))
-  (defun rdna-clamp-idle-p (name)
-    "does CLAMP leave NAME's integer result as it is?"
-    (let ((s (string-downcase (string name))))
-      (and (member s '("v_cvt_i32_f32" "v_cvt_u32_f32" "v_cvt_rpi_i32_f32" "v_cvt_flr_i32_f32" "v_cvt_i32_f64" "v_cvt_u32_f64"
-                       "v_cvt_i16_f16" "v_cvt_u16_f16")
-                   :test #'string=)
-           t))))
+    (rest (assoc name *rdna-clamps* :test #'string=))))
 
 (defmacro defrdnaclamp (name &body body)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
@@ -113,7 +108,6 @@
                     `(wrap 16 (max (min (sext 32 ,value) (sext 32 #x7FFF)) (sext 32 #xFFFF8000)))
                     `(min ,value #xFFFF))))))
 (defrdnaclamp16 v_add_nc_u16 (+ a b))
-(defrdnaclamp16 v_mul_lo_u16 (* a b))
 (defrdnaclamp16 v_mad_u16 (+ (wrap 32 (* a b)) c))
 (defrdnaclamp v_sub_nc_u16
   (rdna-d (if (< (ldb (byte 16 0) (rdna-s 0)) (ldb (byte 16 0) (rdna-s 1))) 0
@@ -247,6 +241,11 @@
              ((or (finf-p ,fmt ,vn) (fzero-p ,fmt ,vd)) (finfinity ,fmt ,sgn))
              ((or (fzero-p ,fmt ,vn) (finf-p ,fmt ,vd))
               (if (= ,sgn 0) 0 ,(ecase fmt (:f16 #x8000) (:f32 #x80000000) (:f64 #x8000000000000000))))
+             ;; below half the least subnormal: 0 of the sign (exponent(S2) - exponent(S1) < -150; binary16 has no such line)
+             ,@(ecase fmt
+                 (:f16 nil)
+                 (:f32 `(((< (- (ldb (byte 8 23) ,vn) (ldb (byte 8 23) ,vd)) -150) (ash ,sgn 31))))
+                 (:f64 `(((< (- (ldb (byte 11 52) ,vn) (ldb (byte 11 52) ,vd)) -1075) (ash ,sgn 63)))))
              (t (if (= ,sgn 0) (fabs ,fmt ,vq) (fneg ,fmt (fabs ,fmt ,vq))))))))
 
 ;; ---- SOP2 hand semantics ----
@@ -392,11 +391,11 @@
 (defrdnasem-hand s_clz_i32_u64 64 "[AMDMRISA] RDNA 3/4 rename of S_FLBIT_I32_B64"
   (rdna-d (if (= (rdna-s 0) 0) #xFFFFFFFF (clz 64 (rdna-s 0)))))
 
-(defrdnasem-hand s_flbit_i32 32 "[RDNA2ISA] 12.3 S_FLBIT_I32: count leading sign bits, -1 if all equal"
-  (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFF)) #xFFFFFFFF (cls 32 (rdna-s 0)))))
+(defrdnasem-hand s_flbit_i32 32 "[RDNA2ISA] 12.3 S_FLBIT_I32: the leading bits equal to the sign, itself counted; -1 if all are"
+  (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFF)) #xFFFFFFFF (+ 1 (cls 32 (rdna-s 0))))))
 
-(defrdnasem-hand s_flbit_i32_i64 64 "[RDNA2ISA] 12.3 S_FLBIT_I32_I64: count leading sign bits, -1 if all equal"
-  (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFFFFFFFFFF)) #xFFFFFFFF (cls 64 (rdna-s 0)))))
+(defrdnasem-hand s_flbit_i32_i64 64 "[RDNA2ISA] 12.3 S_FLBIT_I32_I64: as S_FLBIT_I32 on 64 bits"
+  (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFFFFFFFFFF)) #xFFFFFFFF (+ 1 (cls 64 (rdna-s 0))))))
 
 (defrdnasem-hand s_cls_i32 32 "[AMDMRISA] RDNA 3/4 rename of S_FLBIT_I32"
   (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFF)) #xFFFFFFFF (cls 32 (rdna-s 0)))))
@@ -614,8 +613,8 @@
 (defrdnasem-hand v_ctz_i32_b32 32 "[AMDMRISA] RDNA 3/4 rename of V_FFBL_B32"
   (rdna-d (if (= (rdna-s 0) 0) #xFFFFFFFF (ctz 32 (rdna-s 0)))))
 
-(defrdnasem-hand v_ffbh_i32 32 "[RDNA2ISA] 12.8 V_FFBH_I32: count leading sign bits, -1 if all equal"
-  (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFF)) #xFFFFFFFF (cls 32 (rdna-s 0)))))
+(defrdnasem-hand v_ffbh_i32 32 "[RDNA2ISA] 12.8 V_FFBH_I32: the leading bits equal to the sign, itself counted; -1 if all are"
+  (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFF)) #xFFFFFFFF (+ 1 (cls 32 (rdna-s 0))))))
 
 (defrdnasem-hand v_cls_i32 32 "[AMDMRISA] RDNA 3/4 rename of V_FFBH_I32"
   (rdna-d (if (or (= (rdna-s 0) 0) (= (rdna-s 0) #xFFFFFFFF)) #xFFFFFFFF (cls 32 (rdna-s 0)))))
@@ -639,10 +638,18 @@
   (rdna-d (ldb (byte 16 0) (rdna-s 0))))
 
 (defrdnasem-hand v_cvt_floor_i32_f32 32 "[AMDMRISA] RDNA 3/4 rename of V_CVT_FLR_I32_F32"
-  (rdna-d (wrap 32 (fcvt-to-int :f32 :rdn (rdna-s 0) -2147483648 2147483647))))
+  (rdna-d (let ((x (rdna-s 0)))
+            (if (/= (funord :f32 x x) 0)
+                (wrap 32 (+ #x7FFFFFFF (ash x -31)))
+                (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rdn x) #x-80000000 #x7FFFFFFF))))))
 
 (defrdnasem-hand v_cvt_nearest_i32_f32 32 "[AMDMRISA] RDNA 3/4 rename of V_CVT_RPI_I32_F32"
-  (rdna-d (wrap 32 (fcvt-to-int :f32 :rdn (fadd :f32 :rne (rdna-s 0) (fconst :f32 0.5)) -2147483648 2147483647))))
+  (rdna-d (let ((x (rdna-s 0)))
+            (if (/= (funord :f32 x x) 0)
+                (wrap 32 (+ #x7FFFFFFF (ash x -31)))
+                (let ((r (fround-int :f32 :rdn x)))
+                  (let ((i (wrap 32 (fcvt-to-int :f32 :rtz r #x-80000000 #x7FFFFFFF))))
+                    (if (/= (fle :f32 (fconst :f32 0.5) (fsub :f32 :rne x r)) 0) (wrap 32 (+ i 1)) i)))))))
 
 ;; The product has 27 bits: rounded in binary32 and then to an integer, B801h gave -16400 where a card gives -16399
 ;; (rdna_half_gpu). 1.5 * 2^23 added in the same step has the last place at 1, so that this one rounding is the integer's.
@@ -657,6 +664,32 @@
                                                        (fconst :f32 65535.0) (fconst :f32 12582912.0))
                                        (fconst :f32 12582912.0))
                        0 65535)))
+
+;; What a card gave and the guide's line leaves open (tests/isa/rdna/floatcard.lisp): the sum with 0.5 is exact, so its
+;; floor is too; a NaN gives the end of the range of its sign, as gfx7's guide has it (an exponent over 30 saturates).
+(defrdnasem-hand v_cvt_rpi_i32_f32 32 "[RDNA1ISA] 12.8 V_CVT_RPI_I32_F32: floor(S0.f + 0.5)"
+  (rdna-d (let ((x (rdna-s 0)))
+            (if (/= (funord :f32 x x) 0)
+                (wrap 32 (+ #x7FFFFFFF (ash x -31)))
+                (let ((r (fround-int :f32 :rdn x)))
+                  (let ((i (wrap 32 (fcvt-to-int :f32 :rtz r #x-80000000 #x7FFFFFFF))))
+                    (if (/= (fle :f32 (fconst :f32 0.5) (fsub :f32 :rne x r)) 0) (wrap 32 (+ i 1)) i)))))))
+(defrdnasem-hand v_cvt_flr_i32_f32 32 "[RDNA1ISA] 12.8 V_CVT_FLR_I32_F32: floor(S0.f)"
+  (rdna-d (let ((x (rdna-s 0)))
+            (if (/= (funord :f32 x x) 0)
+                (wrap 32 (+ #x7FFFFFFF (ash x -31)))
+                (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rdn x) #x-80000000 #x7FFFFFFF))))))
+;; The guides say "alternate rules" and that it reads three inputs. The rules are the LIT instruction's: no light, the
+;; least number, for a power that is no number or -infinity and for a term that is not above 0. A card gave them.
+(defrdnasem-hand v_mullit_f32 32 "[RDNA1ISA] 12.12 V_MULLIT_F32"
+  (rdna-d (let ((b (rdna-s 1)) (c (rdna-s 2)))
+            (cond ((/= (logior (funord :f32 b c) (fle :f32 b #xFF7FFFFF) (fle :f32 c 0)) 0) #xFF7FFFFF)
+                  ((/= (logior (feq :f32 (rdna-s 0) 0) (feq :f32 b 0)) 0) 0)
+                  (t (fmul :f32 :rne (rdna-s 0) b))))))
+(defrdnasem-hand v_fract_f32 32 "[RDNA1ISA] 12.8 V_FRACT_F32, below 1 as V_FRACT_F16"
+  (rdna-d (let ((x (rdna-s 0)))
+            (let ((r (fsub :f32 :rne x (fround-int :f32 :rdn x))))
+              (if (= r #x3F800000) #x3F7FFFFF r)))))
 
 ;; The guide has D = S0 - floor(S0) alone, which rounds to 1 for a small negative number; a card gives the largest number
 ;; below 1 (rdna_half_gpu), as LLVM's own pattern for it does.
@@ -936,7 +969,7 @@
 
 (defrdnasem-hand v_cvt_pk_u8_f32 32 "[RDNA2ISA] 12.12 V_CVT_PK_U8_F32: insert f32->u8 into byte S1[1:0] of S2"
   (rdna-d (let ((sh (* 8 (ldb (byte 2 0) (rdna-s 1))))
-                (b (fcvt-to-int :f32 :rtz (rdna-s 0) 0 255)))
+                (b (fcvt-to-int :f32 :rne (rdna-s 0) 0 255)))
             (logior (logand (rdna-s 2) (wrap 32 (lognot (ash #xFF sh)))) (ash b sh)))))
 
 (defrdnasem-hand v_cvt_pk_u16_u32 32 "[RDNA2ISA] 12.12 V_CVT_PK_U16_U32: pack two clamped u16s from u32"
@@ -954,21 +987,21 @@
   (rdna-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rtz (rdna-s 1) -32768 32767)) 16)
                   (wrap 16 (fcvt-to-int :f32 :rtz (rdna-s 0) -32768 32767)))))
 
-(defrdnasem-hand v_cvt_pknorm_i16_f32 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_I16_F32: pack two f32->snorm16"
-  (rdna-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (rdna-s 1) (fconst :f32 32767.0)) -32767 32767)) 16)
-                  (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (rdna-s 0) (fconst :f32 32767.0)) -32767 32767)))))
+(defrdnasem-hand v_cvt_pknorm_i16_f32 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_I16_F32: pack two f32->snorm16, each rounded once"
+  (rdna-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (rdna-s 1) (fconst :f32 32767.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) -32767 32767)) 16)
+                  (wrap 16 (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (rdna-s 0) (fconst :f32 32767.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) -32767 32767)))))
 
-(defrdnasem-hand v_cvt_pknorm_u16_f32 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_U16_F32: pack two f32->unorm16"
-  (rdna-d (logior (ash (fcvt-to-int :f32 :rne (fmul :f32 :rne (rdna-s 1) (fconst :f32 65535.0)) 0 65535) 16)
-                  (fcvt-to-int :f32 :rne (fmul :f32 :rne (rdna-s 0) (fconst :f32 65535.0)) 0 65535))))
+(defrdnasem-hand v_cvt_pknorm_u16_f32 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_U16_F32: pack two f32->unorm16, each rounded once"
+  (rdna-d (logior (ash (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (rdna-s 1) (fconst :f32 65535.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) 0 65535) 16)
+                  (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (rdna-s 0) (fconst :f32 65535.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) 0 65535))))
 
-(defrdnasem-hand v_cvt_pknorm_i16_f16 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_I16_F16: pack two f16->snorm16"
-  (rdna-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 1))) (fconst :f32 32767.0)) -32767 32767)) 16)
-                  (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0))) (fconst :f32 32767.0)) -32767 32767)))))
+(defrdnasem-hand v_cvt_pknorm_i16_f16 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_I16_F16: pack two f16->snorm16, each rounded once"
+  (rdna-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 1))) (fconst :f32 32767.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) -32767 32767)) 16)
+                  (wrap 16 (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0))) (fconst :f32 32767.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) -32767 32767)))))
 
-(defrdnasem-hand v_cvt_pknorm_u16_f16 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_U16_F16: pack two f16->unorm16"
-  (rdna-d (logior (ash (fcvt-to-int :f32 :rne (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 1))) (fconst :f32 65535.0)) 0 65535) 16)
-                  (fcvt-to-int :f32 :rne (fmul :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0))) (fconst :f32 65535.0)) 0 65535))))
+(defrdnasem-hand v_cvt_pknorm_u16_f16 32 "[RDNA2ISA] 12.12 V_CVT_PKNORM_U16_F16: pack two f16->unorm16, each rounded once"
+  (rdna-d (logior (ash (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 1))) (fconst :f32 65535.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) 0 65535) 16)
+                  (fcvt-to-int :f32 :rne (fsub :f32 :rne (ffma :f32 :rne (fcvt :f32 :f16 :rne (ldb (byte 16 0) (rdna-s 0))) (fconst :f32 65535.0) (fconst :f32 12582912.0)) (fconst :f32 12582912.0)) 0 65535))))
 
 (defrdnasem-hand v_cvt_pk_norm_i16_f32 32 "[AMDMRISA] RDNA 3/4 rename of V_CVT_PKNORM_I16_F32"
   (rdna-d (logior (ash (wrap 16 (fcvt-to-int :f32 :rne (fmul :f32 :rne (rdna-s 1) (fconst :f32 32767.0)) -32767 32767)) 16)
@@ -992,27 +1025,30 @@
 (defrdnasem-hand v_cubeid_f32 32 "[RDNA2ISA] 12.12 V_CUBEID_F32: cubemap face ID (0..5)"
   (rdna-d (let ((ax (fabs :f32 (rdna-s 0))) (ay (fabs :f32 (rdna-s 1))) (az (fabs :f32 (rdna-s 2))))
             (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0))
-                   (if (/= (fsign :f32 (rdna-s 2)) 0) (fconst :f32 5.0) (fconst :f32 4.0)))
+                   (if (= (flt :f32 (rdna-s 2) 0) 1) (fconst :f32 5.0) (fconst :f32 4.0)))
                   ((/= (fle :f32 ax ay) 0)
-                   (if (/= (fsign :f32 (rdna-s 1)) 0) (fconst :f32 3.0) (fconst :f32 2.0)))
-                  (t (if (/= (fsign :f32 (rdna-s 0)) 0) (fconst :f32 1.0) (fconst :f32 0.0)))))))
+                   (if (= (flt :f32 (rdna-s 1) 0) 1) (fconst :f32 3.0) (fconst :f32 2.0)))
+                  (t (if (= (flt :f32 (rdna-s 0) 0) 1) (fconst :f32 1.0) (fconst :f32 0.0)))))))
 
-(defrdnasem-hand v_cubema_f32 32 "[RDNA2ISA] 12.12 V_CUBEMA_F32: 2 * major axis magnitude"
+(defrdnasem-hand v_cubema_f32 32 "[RDNA1ISA] 12.12 V_CUBEMA_F32: 2 * the major axis, with its sign"
   (rdna-d (let ((ax (fabs :f32 (rdna-s 0))) (ay (fabs :f32 (rdna-s 1))) (az (fabs :f32 (rdna-s 2))))
-            (fmul :f32 :rne (fconst :f32 2.0) (fmaxnum :f32 (fmaxnum :f32 ax ay) az)))))
+            (fmul :f32 :rne (fconst :f32 2.0)
+                  (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0)) (rdna-s 2))
+                        ((/= (fle :f32 ax ay) 0) (rdna-s 1))
+                        (t (rdna-s 0)))))))
 
 (defrdnasem-hand v_cubesc_f32 32 "[RDNA2ISA] 12.12 V_CUBESC_F32: cubemap S coordinate"
   (rdna-d (let ((ax (fabs :f32 (rdna-s 0))) (ay (fabs :f32 (rdna-s 1))) (az (fabs :f32 (rdna-s 2))))
             (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0))
-                   (if (/= (fsign :f32 (rdna-s 2)) 0) (fneg :f32 (rdna-s 0)) (rdna-s 0)))
+                   (if (= (flt :f32 (rdna-s 2) 0) 1) (fneg :f32 (rdna-s 0)) (rdna-s 0)))
                   ((/= (fle :f32 ax ay) 0) (rdna-s 0))
-                  (t (if (/= (fsign :f32 (rdna-s 0)) 0) (rdna-s 2) (fneg :f32 (rdna-s 2))))))))
+                  (t (if (= (flt :f32 (rdna-s 0) 0) 1) (rdna-s 2) (fneg :f32 (rdna-s 2))))))))
 
 (defrdnasem-hand v_cubetc_f32 32 "[RDNA2ISA] 12.12 V_CUBETC_F32: cubemap T coordinate"
   (rdna-d (let ((ax (fabs :f32 (rdna-s 0))) (ay (fabs :f32 (rdna-s 1))) (az (fabs :f32 (rdna-s 2))))
             (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0)) (fneg :f32 (rdna-s 1)))
                   ((/= (fle :f32 ax ay) 0)
-                   (if (/= (fsign :f32 (rdna-s 1)) 0) (fneg :f32 (rdna-s 2)) (rdna-s 2)))
+                   (if (= (flt :f32 (rdna-s 1) 0) 1) (fneg :f32 (rdna-s 2)) (rdna-s 2)))
                   (t (fneg :f32 (rdna-s 1)))))))
 
 (defrdnasem-hand v_div_fmas_f32 32 "[RDNA2ISA] 12.12 V_DIV_FMAS_F32: fma scaled by 2^32 when VCC=1"
@@ -1056,9 +1092,9 @@
   (rdna-d (wrap 64 (+ (* (ldb (byte 32 0) (rdna-s 0)) (ldb (byte 32 0) (rdna-s 1))) (rdna-s 2))))
   (rdna-set-vcc (carry-out 64 (* (ldb (byte 32 0) (rdna-s 0)) (ldb (byte 32 0) (rdna-s 1))) (rdna-s 2))))
 
-(defrdnasem-hand v_mad_i64_i32 64 "[RDNA2ISA] 12.12 V_MAD_I64_I32: D = S0*S1 + S2, VCC = signed overflow"
+(defrdnasem-hand v_mad_i64_i32 64 "[RDNA2ISA] 12.12 V_MAD_I64_I32: {VCC, D} = S0*S1 + S2: VCC is the sum's bit 64"
   (rdna-d (wrap 64 (+ (* (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))) (sext 64 (rdna-s 2)))))
-  (rdna-set-vcc (add-overflow 64 (wrap 64 (* (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1)))) (rdna-s 2))))
+  (rdna-set-vcc (ldb (byte 1 64) (+ (* (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))) (sext 64 (rdna-s 2))))))
 
 (defrdnasem-hand v_div_scale_f32 32 "[RDNA2ISA] 12.12 V_DIV_SCALE_F32: pre-division scaling, VCC = scaled"
   (rdna-d (if (and (not (fzero-p :f32 (rdna-s 1))) (not (finf-p :f32 (rdna-s 1))) (not (fnan-p :f32 (rdna-s 1)))

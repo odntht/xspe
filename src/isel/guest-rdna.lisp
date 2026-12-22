@@ -22,7 +22,6 @@
           when (and sem (member (string-downcase (string (second e))) fmts :test #'string=))
             collect (list i (first e) (isa.rdna::rdnas-width sem) (isa.rdna::rdnas-body sem))))
   (defun rdna-grv-clamp-body (name) (isa.rdna::rdna-clamp-body name))
-  (defun rdna-grv-clamp-idle-p (name) (isa.rdna::rdna-clamp-idle-p name))
   (defun rdna-grv-mentions (form name)
     (cond ((symbolp form) (string= (symbol-name form) name))
           ((consp form) (or (rdna-grv-mentions (car form) name) (rdna-grv-mentions (cdr form) name)))

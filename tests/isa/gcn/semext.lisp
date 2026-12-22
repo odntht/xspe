@@ -120,11 +120,12 @@
                                      (first (gext-run 'v_mul_legacy_f32 (fconst :f32 2.0) (fconst :f32 -3.0) 0)))
             (list 0 0 (fconst :f32 -6.0)))
 ;; VOP3a 336: "D.f = S0.f * S1.f (0.0 * x = 0.0; special INF, NaN, overflow rules)."
-(gext-check "v_mullit_f32" (list (first (gext-run 'v_mullit_f32 0 (fconst :f32 -3.0) 0))
-                                 (first (gext-run 'v_mullit_f32 (fconst :f32 0.0) #x7F800000 0))
+(gext-check "v_mullit_f32" (list (first (gext-run 'v_mullit_f32 0 (fconst :f32 -3.0) (fconst :f32 1.0)))
+                                 (first (gext-run 'v_mullit_f32 (fconst :f32 0.0) #x7F800000 (fconst :f32 1.0)))
+                                 (first (gext-run 'v_mullit_f32 (fconst :f32 2.0) (fconst :f32 -3.0) (fconst :f32 1.0)))
                                  (first (gext-run 'v_mullit_f32 (fconst :f32 2.0) (fconst :f32 -3.0) 0)))
-            (list 0 0 (fconst :f32 -6.0)))
-;; VOP2 6 / VOP3a 262: D.f = S0.f * S1.f + D.f with DX9 legacy multiply (0.0 * +Inf = 0.0)
+            (list 0 0 (fconst :f32 -6.0) #xFF7FFFFF))
+
 (gext-check "v_mac_legacy_f32"
             (list (first (gext-run 'v_mac_legacy_f32 (fconst :f32 0.0) #x7F800000 0 :d (fconst :f32 5.0)))
                   (first (gext-run 'v_mac_legacy_f32 #x7F800000 (fconst :f32 0.0) 0 :d (fconst :f32 5.0)))

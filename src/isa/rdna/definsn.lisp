@@ -91,8 +91,8 @@
               (if (eq ffmt :f16)
                   `(fcvt :f16 :f32 :rne
                          (ffma-scale :f32 :rne (fcvt :f32 :f16 :rne (wrap 16 ,x))
-                                     (fconst :f32 1.0) (fconst :f32 0.0) ,e))
-                  `(ffma-scale ,ffmt :rne ,x (fconst ,ffmt 1.0) (fconst ,ffmt 0.0) ,e))))
+                                     (fconst :f32 1.0) (fneg :f32 (fconst :f32 0.0)) ,e))
+                  `(ffma-scale ,ffmt :rne ,x (fconst ,ffmt 1.0) (fneg ,ffmt (fconst ,ffmt 0.0)) ,e))))
            (t (cons (car form) (mapcar (lambda (a) (rdna-def-rewrite-sem a ffmt)) (cdr form)))))))
       (t (mapcar (lambda (a) (rdna-def-rewrite-sem a ffmt)) form))))
 
