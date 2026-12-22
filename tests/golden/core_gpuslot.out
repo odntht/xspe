@@ -73,7 +73,8 @@ the same kernel with its bytes in the dGPU's own memory (no move)
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
-navi22's submit and wait round trip, the CPU's: 60.8 us
+navi22's submit and wait round trip, the CPU's: 62.4 us
+navi22: a fadd 152 fs, from raphael; heavy.comp's 65536 invocations priced 16.5 us, measured 15.2
 a dGPU whose link is not known
   4096 items: slot 0 4096; ends at 0.1 us
     slot 0: navi44 has no measured launch, priced 0

@@ -134,6 +134,17 @@
 (format t "navi22's submit and wait round trip, the CPU's: ~,1F us~%"
         (/ (cost-command-price 'isa.spirv::navi22 "vkWaitForFences" :group "submit+wait round trip" :metric :cpu)
            1000.0))
+;; The same card's fadd time is derived (:fadd-from), so it is held against a dispatch measured on it: tools/vkcost's
+;; heavy.comp, 1024 groups of 64, 15171.4 ns (its prices.csv). An invocation is 128 turns of a sine, an exponential, a
+;; fract, three products and a sum; the loop's own steps are not counted.
+(slots '(:host :vk :cost navi22 :memory :local))
+(multiple-value-bind (launch per)
+    (gpu-slot-price 0 '(:item ((:libm . 256) (:fround . 128) (:fmul . 384) (:fadd . 128)) :launch ()))
+  (declare (ignore launch))
+  (format t "navi22: a fadd ~D fs, from ~A; heavy.comp's 65536 invocations priced ~,1F us, measured 15.2~%"
+          (gpu-unit-fs (find-cost-model 'isa.spirv::navi22) (gpu-slot 0))
+          (getf (costm-props (find-cost-model 'isa.spirv::navi22)) :fadd-from)
+          (/ (* per 65536) 1d9)))
 (slots '(:host :vk :cost navi44 :memory :local))
 (show "a dGPU whose link is not known" *reader* '(4096) :gran 64)
 

@@ -12,6 +12,9 @@
 ;;;; measured navi22 (the :doc below says why they fit).
 ;;;; Vulkan commands: tools/vkcost/results/amd/rdna2/navi22/73df-c5/radv/v2/reference/fits.csv,
 ;;;; xspe's own measurements on the card (tools/vkcost/README.md, report.md above it).
+;;;; :fadd-fs is derived, not measured (:fadd-from): raphael's measured 3526 fs times the ratio of one
+;;;; kernel's time on the two chips, tools/vkcost's heavy.comp, 14.5494 ns a group of 64 here and 336.795
+;;;; there (each one's fits.csv): 152 fs, at the clocks of this chip's run (its report.md).
 ;;;; Regenerate with cmake -DXSPE_REGEN=ON -DXSPE_UCAS_DIR=<ucas> (target cost_gen);
 ;;;; the test cost_regen checks the committed files against a fresh run.
 ;;;;
@@ -29,7 +32,7 @@
 
 (defcostmodel navi22 :isa :spirv :role :gpu :unit :fadd
   :doc "AMD Radeon RX 6700 XT (NAVI22, gfx10.3 / RDNA2) through SPIR-V: the shader rows, latencies included, of vangogh, the RDNA2 chip ucas measured (the Steam Deck's VanGogh, the same gfx10.3 compute unit), as no ucas run measured this card; the Vulkan commands measured on the card (RADV, Mesa 26.2.6) by tools/vkcost"
-  :props (:ucas "vangogh" :parent "rdna2" :banks 32 :bank-bytes 4 :warp 32 :subtexel 8
+  :props (:ucas "vangogh" :parent "rdna2" :fadd-fs 152 :fadd-from "raphael" :banks 32 :bank-bytes 4 :warp 32 :subtexel 8
           :folds ()
           :fuse ("lop3 = lut 3 : logic"
                  "imad(a: int, b: int, c: int) = a * b + c : imul"

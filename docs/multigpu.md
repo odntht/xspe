@@ -128,7 +128,8 @@ f64 factor is not applied to `:fdiv64` and `:fsqrt64`.
 
 * **work**: the item's operations priced by the slot's rows (in fadds), times the device's time of one fadd over
   the whole device, `:fadd-fs` (femtoseconds, the reference test of the model's run: 134 for the RX 9060 XT, 3526
-  for the Radeon 610M). The processor's model is in cycles: a cycle is the slot's clock over its physical cores (an
+  for the Radeon 610M). A card with no such run may have it derived, marked `:fadd-from` (152 for the RX 6700 XT: the
+  Radeon 610M's times the ratio of one kernel's time on the two, tools/costgen's `fadd_sources`). The processor's model is in cycles: a cycle is the slot's clock over its physical cores (an
   SMT thread shares its core's vector units). A Voodoo's model is in clocks: its item is a pixel (`:pixel`), its launch a triangle's
   setup (`:setup`), and a clock is `:clock-mhz`'s. A model without the time of its unit (the generic model) or
   without a class of the item cannot price the work: its slot takes no share, and the plan names why.
