@@ -23,8 +23,9 @@ if(XSPE_MACHINE STREQUAL "n64")
     xspe_eval_test(n64_saves ${n64_lisp} ${n64_t}/saves.lisp)
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(n64_hidpad ${n64_lisp} ${XSPE_HID_PROVE} ${n64_t}/hidpad.lisp)
-    # a save state with a picture the presenter's device holds alone (tests/run/gpustate.cmake, gpustate.s)
-    if(TARGET ${XSPE_PREFIX} AND XSPE_GPU_HAS_VK)
+    # a save state with a picture the presenter's device holds alone (tests/run/gpustate.cmake, gpustate.s): the RDP
+    # draws there in the raw presenters' builds (rdpgrv.lisp), and the Adreno's takes no shots yet
+    if(TARGET ${XSPE_PREFIX} AND XSPE_RDP_GRV AND XSPE_GPU STREQUAL "amdgpu")
         find_program(XSPE_LLVM_MC llvm-mc)
         find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
         if(NOT XSPE_LLVM_MC OR NOT XSPE_LLVM_OBJCOPY)
@@ -33,6 +34,7 @@ if(XSPE_MACHINE STREQUAL "n64")
             add_test(NAME n64_gpu_state COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DASM=${n64_t}/gpustate.s
                 -DTRIPLE=mips-unknown-unknown -DMCPU=mips3 "-DDREW=rdpgrv: draws [^\n]*direct [1-9]"
+                "-DDEVICE=present: on the amdgpu"
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/n64_gpustate -P ${PROJECT_SOURCE_DIR}/tests/run/gpustate.cmake)
             set_tests_properties(n64_gpu_state PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 600)
         endif()
