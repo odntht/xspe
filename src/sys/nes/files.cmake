@@ -5,6 +5,7 @@
 # controllers (pad.lisp), the memory map and the bus's cycles (mem.lisp), power on and reset (boot.lisp) and the
 # run loop (loop.lisp). Each file is loaded after those it calls.
 list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/../../lib/savefile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cart.lisp

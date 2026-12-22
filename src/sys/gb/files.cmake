@@ -8,6 +8,7 @@ if(NOT XSPE_GB_MODEL)
     set(XSPE_GB_MODEL ${CMAKE_CURRENT_LIST_DIR}/model.lisp)
 endif()
 list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/../../lib/savefile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${XSPE_GB_MODEL}
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp

@@ -8,7 +8,7 @@
     #:fmt-ok #:fmt-e-io #:fmt-e-format #:fmt-e-nokey #:fmt-e-decrypt #:fmt-e-inflate #:fmt-e-space
     #:fmt-e-unsupported #:fmt-e-notfound #:fmt-error-known-p #:say-fmt-error #:*fmt-verbose* #:say #:say-on
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc #:stage-alloc-page
-    #:path-name-start #:path-ends-ci #:path-has-suffix #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16
+    #:path-name-start #:path-ends-ci #:path-has-suffix #:cstr-len #:guest-zero #:guest-move #:le16
     #:le32 #:bytes= #:put-literal #:upcase8 #:define-slot-cards #:bytes-ci=
     #:bytes-equal-ci #:put-table
     #:own-memory
@@ -298,4 +298,4 @@
     ;; a save file opened, read, and written whole (savefile.lisp)
     #:save-code-p #:save-file-open #:save-file-read #:file-write-whole #:save-file-tail #:save-file-waits
     #:save-file-tried #:save-file-flush #:save-files-last #:*save-file-last* #:save-file-close #:save-file-mkdir
-    #:save-file-size))
+    #:save-file-size #:define-cartridge-save))

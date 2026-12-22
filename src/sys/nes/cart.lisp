@@ -17,7 +17,9 @@
 ;;;; The saves (--saves): a battery's PRG RAM in the file nes/NAME.sav of the
 ;;;; platform's file system root, NAME the image's file name, read at power on
 ;;;; (none yet: the RAM starts at 0) and written back once a frame when the RAM
-;;;; changed (lib's DEFINE-SAVE-FILE, the Game Boy's too).
+;;;; changed (lib's DEFINE-CARTRIDGE-SAVE, the Game Boy's too: whole beside the
+;;;; old one, what a longer file has past the RAM kept; one that cannot be read
+;;;; stops the run at the boot).
 
 (in-package :sys.nes)
 
@@ -119,38 +121,30 @@
 
 ;;; ---- the saves (--saves) -------------------------------------------------------------------------
 
-;; the platform's file system (its root --fs-root), as the Game Boy's saves use it (src/sys/gb/cart.lisp)
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
-(defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
-(defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
-
-(define-save-file save-file-load save-file-store "nes" *cart-name* *cart-name-len* *save-buf*)
+(define-cartridge-save save-file-load save-file-store "nes" *cart-name* *cart-name-len* *save-buf* +prg-ram+)
 
 (defun cart-save-load ()
-  "the battery's PRG RAM from the save, with --saves; --saves with no battery said"
+  "the battery's PRG RAM from the save, with --saves; --saves with no battery said -> 0, or FMT-E-IO for a save that is
+   there and cannot be read (said)"
   (dotimes (j *prg-ram-size*) (mem-write 8 (+ +prg-ram+ j) 0))
   (cond ((= *saves* 0) nil)
         ((= *battery* 0)
          (say 0 "cart: --saves given, but the cartridge has no battery: nothing of this image is saved"))
         (t
-         (let ((n (save-file-load +prg-ram+ *prg-ram-size* 0 0)))
+         (let ((n (save-file-load *prg-ram-size*)))
            (declare (type s64 n))
-           (cond ((< n 0)
+           (cond ((= n -2) (return-from cart-save-load fmt-e-io))
+                 ((< n 0)
                   (say 1 "cart: no save yet (nes/" (text *cart-name* *cart-name-len*) ".sav): the PRG RAM starts at 0"))
                  ((< n *prg-ram-size*)
                   (say 0 "cart: the save has " (dec n) " bytes of the PRG RAM's " (udec *prg-ram-size*)
                        ": the rest stays 0"))
                  (t nil)))))
   (setq *cart-dirty* 0)
-  nil)
+  0)
 
 (defun cart-save ()
   "the battery's PRG RAM back to the save, once a frame when it changed (--saves)"
   (when (and (= *saves* 1) (= *battery* 1) (= *cart-dirty* 1))
-    (setq *cart-dirty* 0)
-    (when (= (save-file-store +prg-ram+ *prg-ram-size* 0 0) 0)
-      (say 0 "cart: the save nes/" (text *cart-name* *cart-name-len*) ".sav cannot be written: the PRG RAM is kept "
-           "in the run only")))
+    (setq *cart-dirty* (save-file-store *prg-ram-size*)))
   nil)

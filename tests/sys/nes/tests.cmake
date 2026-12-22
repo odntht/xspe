@@ -8,6 +8,8 @@ if(XSPE_MACHINE STREQUAL "nes")
     set(nes_t ${CMAKE_CURRENT_LIST_DIR})
     set(nes_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M6502} ${XSPE_NES})
     xspe_eval_test(nes_dev ${nes_lisp} ${nes_t}/dev.lisp)
+    # the battery RAM's file: none, whole, longer, half, a full disk, one that cannot be read (tests/lib/onefile.lisp)
+    xspe_eval_test(nes_save_file ${nes_lisp} ${PROJECT_SOURCE_DIR}/tests/lib/onefile.lisp ${nes_t}/saves.lisp)
     # the controller's solve onto the abstract HID state, its transform proved, its direct path from a PC keyboard's
     # bytes proved, and the path each input host gets (hidpad.lisp)
     xspe_eval_test(nes_hidpad ${nes_lisp} ${XSPE_HID_PROVE}

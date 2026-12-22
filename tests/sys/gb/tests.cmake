@@ -6,6 +6,8 @@ if(XSPE_MACHINE STREQUAL "gb")
     set(gb_t ${CMAKE_CURRENT_LIST_DIR})
     set(gb_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_GBSM83} ${XSPE_PSG} ${XSPE_GB})
     xspe_eval_test(gb_dev ${gb_lisp} ${gb_t}/dev.lisp)
+    # the battery RAM's file: none, whole, longer, half, a full disk, one that cannot be read (tests/lib/onefile.lisp)
+    xspe_eval_test(gb_save_file ${gb_lisp} ${PROJECT_SOURCE_DIR}/tests/lib/onefile.lisp ${gb_t}/saves.lisp)
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(gb_hidpad ${gb_lisp} ${XSPE_HID_PROVE} ${gb_t}/hidpad.lisp)
     # the APU's frames through the audio state to the reference host: their hash, and today's stream from them

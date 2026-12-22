@@ -30,7 +30,7 @@
 (defconstant +vram+ #x00030000)         ; 64 KiB, the VDP's VRAM, its words big-endian
 (defconstant +cram+ #x00040000)         ; 64 words, the colours
 (defconstant +vsram+ #x00040100)        ; 40 words, the vertical scroll (64 kept)
-(defconstant +sram+ #x00050000)         ; up to 64 KiB, a cartridge's battery RAM
+(defconstant +sram+ #x02000000)         ; up to 64 KiB, a cartridge's battery RAM, then what the save file has past it
 (defconstant +screen+ #x00080000)       ; 320 x 240 pixels, 16 bits each: the colour (BGR333) and the shade
 (defconstant +rom+ #x01000000)          ; up to 4 MiB, the cartridge's ROM
 

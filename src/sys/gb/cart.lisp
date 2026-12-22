@@ -31,8 +31,10 @@
 ;;;; The saves (--saves): battery RAM, and the clock's registers after it, in the
 ;;;; file gb/NAME.sav of the platform's file system root (--fs-root), NAME the
 ;;;; image's file name; read at boot (a missing file leaves the RAM at $FF, a
-;;;; choice) and written back once a frame when the RAM changed. Without --saves
-;;;; nothing is kept and the RAM starts at $FF every run.
+;;;; choice; one that cannot be read stops the run) and written back once a frame
+;;;; when the RAM changed (lib's DEFINE-CARTRIDGE-SAVE: whole beside the old one,
+;;;; what a longer file has past them kept). Without --saves nothing is kept and
+;;;; the RAM starts at $FF every run.
 
 (in-package :sys.gb)
 
@@ -275,49 +277,42 @@
 
 ;;; ---- the saves (--saves) -------------------------------------------------------------------------
 
-;; the platform's file system (its root --fs-root), as the PS1's memory cards use it (src/sys/ps1/card.lisp)
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
-(defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
-(defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
-
 (declaim (type u32 *save-buf*))
-(defparameter *save-buf* 0)             ; staging: the path, then the clock's bytes at 3500
+(defparameter *save-buf* 0)             ; staging: the path
 
-(define-save-file save-file-load save-file-store "gb" *cart-name* *cart-name-len* *save-buf*)
+(define-cartridge-save save-file-load save-file-store "gb" *cart-name* *cart-name-len* *save-buf* +cart-ram+)
 
 (defun save-bytes ()
-  "the save's bytes, the staging buffer made"
-  (when (= *save-buf* 0) (setq *save-buf* (stage-alloc 4096)))
+  "the save's bytes: the RAM's, and the clock's five after them"
   (+ *cart-ram-size* (if (= *cart-rtc* 1) 5 0)))
 
 (defun cart-save-load ()
-  "the battery's RAM (and the clock's registers) from the save, with --saves and a battery; else the RAM at $FF"
-  (dotimes (j *cart-ram-size*) (mem-write 8 (+ +cart-ram+ j) #xFF))
-  (when (and (= *saves* 1) (= *cart-battery* 0))
-    (say 0 "cart: --saves given, but the cartridge has no battery: nothing of this image is saved"))
-  (when (and (= *saves* 1) (= *cart-battery* 1) (> (save-bytes) 0))
-    (let ((n (save-file-load +cart-ram+ *cart-ram-size* (+ *save-buf* 3500) (if (= *cart-rtc* 1) 5 0))))
-      (declare (type s64 n))
-      (cond ((< n 0)
+  "the battery's RAM (and the clock's registers) from the save, with --saves and a battery; else the RAM at $FF -> 0, or
+   FMT-E-IO for a save that is there and cannot be read (said)"
+  (let ((clock (+ +cart-ram+ *cart-ram-size*)) (n 0))
+    (declare (type u32 clock) (type s64 n))
+    (dotimes (j *cart-ram-size*) (mem-write 8 (+ +cart-ram+ j) #xFF))
+    (dotimes (j 5) (mem-write 8 (+ clock j) 0))
+    (when (and (= *saves* 1) (= *cart-battery* 0))
+      (say 0 "cart: --saves given, but the cartridge has no battery: nothing of this image is saved"))
+    (when (and (= *saves* 1) (= *cart-battery* 1) (> (save-bytes) 0))
+      (setq n (save-file-load (save-bytes)))
+      (cond ((= n -2) (return-from cart-save-load fmt-e-io))
+            ((< n 0)
              (say 1 "cart: no save yet (gb/" (text *cart-name* *cart-name-len*) ".sav): the RAM starts at $FF"))
             (t
              (when (= *cart-rtc* 1)
-               (dotimes (j 5) (setf (aref *rtc* j) (mem-read 8 (+ *save-buf* 3500 j))
-                                    (aref *rtc-latched* j) (aref *rtc* j))))
+               (dotimes (j 5) (setf (aref *rtc* j) (mem-read 8 (+ clock j)) (aref *rtc-latched* j) (aref *rtc* j))))
              (unless (>= n *cart-ram-size*)
                (say 0 "cart: the save has " (dec n) " bytes of the RAM's " (udec *cart-ram-size*)
                     ": the rest stays $FF"))))))
   (setq *cart-dirty* 0)
-  nil)
+  0)
 
 (defun cart-save ()
   "the battery's RAM (and the clock) back to the save, once a frame when it changed (--saves)"
   (when (and (= *saves* 1) (= *cart-battery* 1) (= *cart-dirty* 1) (> (save-bytes) 0))
-    (setq *cart-dirty* 0)
-    (dotimes (j 5) (mem-write 8 (+ *save-buf* 3500 j) (aref *rtc* j)))
-    (when (= (save-file-store +cart-ram+ *cart-ram-size* (+ *save-buf* 3500) (if (= *cart-rtc* 1) 5 0)) 0)
-      (say 0 "cart: the save gb/" (text *cart-name* *cart-name-len*) ".sav cannot be written: the RAM is kept "
-           "in the run only")))
+    (when (= *cart-rtc* 1)
+      (dotimes (j 5) (mem-write 8 (+ +cart-ram+ *cart-ram-size* j) (aref *rtc* j))))
+    (setq *cart-dirty* (save-file-store (save-bytes))))
   nil)

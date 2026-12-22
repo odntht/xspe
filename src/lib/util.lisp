@@ -194,48 +194,6 @@
            (when (= ,wait 0) (dotimes (p 2) (setf (aref ,on p) (aref ,has p)))))
          nil))))
 
-(defmacro define-save-file (load store dir name name-len buf)
-  "LOAD and STORE, a machine's save file FS-ROOT/DIR/NAME.sav (NAME the image's file name: NAME-LEN bytes at the
-   guest address NAME), through the machine's own HOST-FS- calls (each machine declares them in its package). BUF
-   holds a staging buffer of 4096 bytes, its path in the first 3008. (LOAD ea n ea2 n2) reads N bytes to EA, then
-   N2 to EA2: the bytes read, or -1 when there is no file; (STORE ea n ea2 n2) writes them back: 1, or 0 when the
-   file cannot be written."
-  (flet ((fs (s) (intern s *package*)))
-    (let ((path (intern (format nil "~A-PATH" (symbol-name load)) *package*))
-          (dir-path (format nil "/~A/" dir)))
-      `(progn
-         (defun ,path ()
-           ,(format nil "\"~ANAME.sav\" in staging -> its length" dir-path)
-           (when (= ,buf 0) (setq ,buf (stage-alloc 4096)))
-           (let ((n (put-literal ,buf ,dir-path)) (k (min ,name-len 3000)))
-             (declare (type u32 n k))
-             (dotimes (j k) (mem-write 8 (+ ,buf n j) (mem-read 8 (+ ,name j))))
-             (+ n k (put-literal (+ ,buf n k) ".sav"))))
-         (defun ,load (ea n ea2 n2)
-           (declare (type u32 ea n ea2 n2))
-           ;; the path made (and BUF with it) before BUF is passed
-           (let* ((len (,path)) (h (,(fs "HOST-FS-OPEN") ,buf len 0)))
-             (declare (type u32 len) (type s32 h))
-             (if (< h 0)
-                 -1
-                 (let ((got (,(fs "HOST-FS-READ") h ea n)))
-                   (declare (type s64 got))
-                   (when (> n2 0) (setq got (+ got (,(fs "HOST-FS-READ") h ea2 n2))))
-                   (,(fs "HOST-FS-CLOSE") h)
-                   got))))
-         (defun ,store (ea n ea2 n2)
-           (declare (type u32 ea n ea2 n2))
-           (let* ((len (,path))
-                  (h (progn (,(fs "HOST-FS-MKDIR") ,buf ,(1- (length dir-path)))
-                            (,(fs "HOST-FS-OPEN") ,buf len #o1101))))    ; write, create, truncate
-             (declare (type u32 len) (type s32 h))
-             (if (< h 0)
-                 0
-                 (progn (,(fs "HOST-FS-WRITE") h ea n)
-                        (when (> n2 0) (,(fs "HOST-FS-WRITE") h ea2 n2))
-                        (,(fs "HOST-FS-CLOSE") h)
-                        1))))))))
-
 (defmacro guest-addr-mask (ea)
   `(ldb (byte ,(if (mem-wide-p) +mem-wide-bits+ 32) 0) ,ea))
 

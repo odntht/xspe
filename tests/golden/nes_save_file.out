@@ -1,0 +1,21 @@
+no file: 0; in memory 00 00; the file has 0 bytes, 0 of them as made
+the game's first save: 0; in memory A0 00; the file has 8192 bytes, 32 of them as made
+a file: 0; in memory 00 01; the file has 8192 bytes, 8192 of them as made
+the game saves: 0; in memory A1 01; the file has 8192 bytes, 8191 of them as made
+a file with 44 bytes more: 0; in memory 00 01; the file has 8236 bytes, 8236 of them as made
+the game saves: 0; in memory A2 01; the file has 8236 bytes, 8235 of them as made
+cart: the save has 4096 bytes of the PRG RAM's 8192: the rest stays 0
+half a file: 0; in memory 00 01; the file has 4096 bytes, 4096 of them as made
+save: cannot write /nes/game.nes.sav: the file stays as it was; tried again later
+the disk is full: 0; in memory A3 01; the file has 8192 bytes, 8192 of them as made
+there is room again, 60 vertical blanks later: 0; in memory A3 01; the file has 8192 bytes, 8192 of them as made
+save: /nes/game.nes.sav is written again
+one more: 0; in memory A3 01; the file has 8192 bytes, 8191 of them as made
+save: cannot write /nes/game.nes.sav: the file stays as it was; tried again later
+save: cannot write /nes/game.nes.sav at the end of the run: what changed since it was last written is lost
+the disk is full to the end: 0; in memory A4 01; the file has 8192 bytes, 8192 of them as made
+save: /nes/game.nes.sav has more than 1048576 bytes or cannot be read: nothing is run, the file stays as it is
+a file of 1 MiB and a byte: -1; in memory 00 01; the file has 1048577 bytes, 1048577 of them as made
+save: /nes/game.nes.sav is there and cannot be read: nothing is run, the file stays as it is
+a file that cannot be read: -1; in memory 00 00; the file has 8192 bytes, 8192 of them as made
+[exit 0]

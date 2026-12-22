@@ -21,8 +21,9 @@
 ;;;; split bytes) is not described: such an image has no "SEGA" at $100,
 ;;;; which the load says, and the run goes on with the bytes as they are.
 ;;;;
-;;;; The battery RAM is kept for the run only: no save file yet (the README's
-;;;; gap).
+;;;; With --saves the battery RAM is kept in the file md/NAME.sav of the platform's
+;;;; file system root, NAME the image's file name (lib's DEFINE-CARTRIDGE-SAVE, as
+;;;; the Game Boy's).
 
 (in-package :sys.md)
 
@@ -104,35 +105,30 @@
     (sram-parse)
     0))
 
-(defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
-(defhost host-fs-close ((h u32)) s32 0)
-(defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
-(defhost host-fs-write ((h u32) (ea u32) (n u64)) s64 n)
-(defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
-
-(define-save-file save-file-load save-file-store "md" *cart-name* *cart-name-len* *save-buf*)
+(define-cartridge-save save-file-load save-file-store "md" *cart-name* *cart-name-len* *save-buf* +sram+)
 
 (defun cart-save-load ()
-  "load battery RAM from FS-ROOT/md/NAME.sav when --saves is given"
+  "load battery RAM from FS-ROOT/md/NAME.sav when --saves is given -> 0, or FMT-E-IO for one that is there and cannot
+   be read (said)"
   (cond ((= *saves* 0) nil)
         ((= *sram-kind* 0)
          (say 0 "cart: --saves given, but the cartridge has no battery RAM: nothing of this image is saved"))
         (t
-         (let ((n (save-file-load +sram+ *sram-size* 0 0)))
+         (let ((n (save-file-load *sram-size*)))
            (declare (type s64 n))
-           (cond ((< n 0)
+           (cond ((= n -2) (return-from cart-save-load fmt-e-io))
+                 ((< n 0)
                   (say 1 "cart: no save yet (md/" (text *cart-name* *cart-name-len*) ".sav): SRAM starts at $FF"))
                  ((< n *sram-size*)
                   (say 0 "cart: the save has " (dec n) " bytes of SRAM's " (udec *sram-size*) ": the rest stays $FF"))
                  (t (say 1 "cart: loaded " (dec n) " bytes of battery RAM"))))))
   (setq *cart-dirty* 0)
-  nil)
+  0)
 
 (defun cart-save ()
   "write battery RAM when --saves is set and SRAM changed"
   (when (and (= *saves* 1) (/= *sram-kind* 0) (= *cart-dirty* 1))
-    (save-file-store +sram+ *sram-size* 0 0)
-    (setq *cart-dirty* 0))
+    (setq *cart-dirty* (save-file-store *sram-size*)))
   nil)
 
 (defun sega-at-100-p ()

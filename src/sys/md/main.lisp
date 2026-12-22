@@ -26,9 +26,10 @@
          ("auto" "us" "eu" "jp")))
 
 ;; the machine's state, for save states: the 68000, the VDP, the I/O chip, the YM2612's registers, the cartridge
-;; version 2 has the PSG in its device's globals (src/dev/audio/sn76489), not in the machine's
+;; version 2 has the PSG in its device's globals (src/dev/audio/sn76489), not in the machine's; version 3 the
+;; cartridge's battery RAM at its new place
 (define-state :packages (:dev.audio.sn76489 :sys.md) :variables (*state-version*))
-(define-state-version 2)
+(define-state-version 3)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -68,7 +69,7 @@
       (cart-say)
       (region-set)
       (md-power-on)
-      (cart-save-load))
+      (setq r (cart-save-load)))
     r))
 
 (defun machine-open ()
@@ -92,6 +93,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (save-files-last (cart-save))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", Z80 instructions " (udec *z80-insns*) ", frames " (udec *frames*)
          ", pc " (hex (m68k-pc *cpu*) 6) ", unmapped accesses " (udec *unmapped*) ", PSG writes " (udec *sn-writes*))

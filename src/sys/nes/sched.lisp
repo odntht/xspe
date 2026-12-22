@@ -21,7 +21,7 @@
 (defconstant +pal-ram+ #x00021000)      ; 32 bytes, the palette
 (defconstant +oam+ #x00022000)          ; 256 bytes, the sprites
 (defconstant +oam2+ #x00022100)         ; 32 bytes, the secondary OAM
-(defconstant +prg-ram+ #x00030000)      ; up to 32 KiB, the cartridge's
+(defconstant +prg-ram+ #x02000000)      ; up to 32 KiB, the cartridge's, then what the save file has past it
 (defconstant +screen+ #x00080000)       ; 256 x 240 pixels, 16 bits each: the palette entry and the emphasis bits
 (defconstant +screen-size+ (+ 256 (* 65536 240)))   ; its width + 65536 x its height
 (defconstant +chr+ #x00800000)          ; up to 1 MiB of pattern tables, ROM or RAM

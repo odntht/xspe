@@ -11,6 +11,8 @@ if(XSPE_MACHINE STREQUAL "md")
     set(md_t ${CMAKE_CURRENT_LIST_DIR})
     set(md_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M68K} ${XSPE_Z80} ${XSPE_SN76489} ${XSPE_MD})
     xspe_eval_test(md_dev ${md_lisp} ${md_t}/dev.lisp)
+    # the battery RAM's file: none, whole, longer, half, a full disk, one that cannot be read (tests/lib/onefile.lisp)
+    xspe_eval_test(md_save_file ${md_lisp} ${PROJECT_SOURCE_DIR}/tests/lib/onefile.lisp ${md_t}/saves.lisp)
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(md_hidpad ${md_lisp} ${XSPE_HID_PROVE} ${md_t}/hidpad.lisp)
 

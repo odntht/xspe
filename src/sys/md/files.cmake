@@ -5,6 +5,7 @@
 # cycles (mem.lisp), power on (boot.lisp) and the run loop (loop.lisp). Each file's globals are defined before a
 # later file reads them.
 list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/../../lib/savefile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cart.lisp

@@ -24,8 +24,10 @@
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the screen every N frames (default 0: never)")
   (:number "--tv" *opt-tv* "N" "the TV standard: 1 NTSC (default), 2 PAL"))
 
-;; the machine's state, for save states: the 2A03, the PPU, the APU, the cartridge
-(define-state :packages (:sys.nes))
+;; the machine's state, for save states: the 2A03, the PPU, the APU, the cartridge. Version 1 has the cartridge's RAM at
+;; its new place; the states before it have no version
+(define-state :packages (:sys.nes) :variables (*state-version*))
+(define-state-version 1)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -63,7 +65,7 @@
           (when (= r 0)
             (cart-say)
             (nes-power-on)
-            (cart-save-load))
+            (setq r (cart-save-load)))
           r))))
 
 (defun machine-open ()
@@ -91,6 +93,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (save-files-last (cart-save))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", cycles " (udec *cycles*)
          " pc " (hex (m6502-pc *cpu*) 4))

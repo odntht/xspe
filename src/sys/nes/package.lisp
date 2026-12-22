@@ -18,7 +18,7 @@
     ;; memory (mem.lisp)
     #:nes-peek8 #:*bus* #:m6502-bus-read8 #:m6502-bus-write8 #:m6502-bus-peek8 #:m6502-bus-idle
     ;; the cartridge (cart.lisp)
-    #:cart-load #:cart-say #:cart-save-load #:*saves* #:*mapper* #:*prg-size* #:*chr-size*
+    #:cart-load #:cart-say #:cart-save-load #:cart-save #:*saves* #:*mapper* #:*prg-size* #:*chr-size*
     ;; the PPU (ppu.lisp)
     #:*ppu-line* #:*ppu-dot* #:*ppu-ctrl* #:*ppu-mask*
     ;; the picture (present.lisp, show.lisp)

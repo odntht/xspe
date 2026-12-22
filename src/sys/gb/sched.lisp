@@ -28,7 +28,7 @@
 (defconstant +hram+ #x00030100)         ; 127 bytes
 (defconstant +bootrom+ #x00070000)      ; 256 bytes (2304 on the Color)
 (defconstant +cart-rom+ #x01000000)     ; up to 8 MiB
-(defconstant +cart-ram+ #x00040000)     ; up to 128 KiB
+(defconstant +cart-ram+ #x02000000)     ; up to 128 KiB, then what the save file has past it (SAVE-FILE-MAX)
 
 (defconstant +irq-vblank+ 0)
 (defconstant +irq-stat+ 1)

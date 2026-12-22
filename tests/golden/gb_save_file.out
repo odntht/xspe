@@ -1,0 +1,23 @@
+no file: 0; in memory FF FF; the file has 0 bytes, 0 of them as made
+the game's first save: 0; in memory A0 FF; the file has 8197 bytes, 0 of them as made
+a file: 0; in memory 00 01; the file has 8197 bytes, 8197 of them as made
+the game saves: 0; in memory A1 01; the file has 8197 bytes, 8196 of them as made
+a file with 44 bytes more: 0; in memory 00 01; the file has 8241 bytes, 8241 of them as made
+the game saves: 0; in memory A2 01; the file has 8241 bytes, 8240 of them as made
+cart: the save has 4098 bytes of the RAM's 8192: the rest stays $FF
+half a file: 0; in memory 00 01; the file has 4098 bytes, 4098 of them as made
+save: cannot write /gb/game.gb.sav: the file stays as it was; tried again later
+the disk is full: 0; in memory A3 01; the file has 8197 bytes, 8197 of them as made
+there is room again, 60 vertical blanks later: 0; in memory A3 01; the file has 8197 bytes, 8197 of them as made
+save: /gb/game.gb.sav is written again
+one more: 0; in memory A3 01; the file has 8197 bytes, 8196 of them as made
+save: cannot write /gb/game.gb.sav: the file stays as it was; tried again later
+save: cannot write /gb/game.gb.sav at the end of the run: what changed since it was last written is lost
+the disk is full to the end: 0; in memory A4 01; the file has 8197 bytes, 8197 of them as made
+save: /gb/game.gb.sav has more than 1048576 bytes or cannot be read: nothing is run, the file stays as it is
+a file of 1 MiB and a byte: -1; in memory 00 01; the file has 1048577 bytes, 1048577 of them as made
+save: /gb/game.gb.sav is there and cannot be read: nothing is run, the file stays as it is
+a file that cannot be read: -1; in memory FF FF; the file has 8197 bytes, 8197 of them as made
+the clock: 160 161 162 163 164, the file's: 160 161 162 163 164
+after a save: 160 161 162 163 164
+[exit 0]

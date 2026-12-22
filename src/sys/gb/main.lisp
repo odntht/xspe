@@ -27,9 +27,9 @@
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the screen every N frames (default 0: never)"))
 
 ;; the machine's state, for save states: the GBSM83, the devices, the cartridge's controller. Version 2 has the four
-;; sound channels (src/dev/audio/psg), which the states before it lack
+;; sound channels (src/dev/audio/psg), which the states before it lack, version 3 the cartridge's RAM at its new place
 (define-state :packages (:dev.audio.psg :sys.gb) :variables (*state-version*))
-(define-state-version 2)
+(define-state-version 3)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -67,11 +67,11 @@
            ;; the Color runs a cartridge whose header has its flag (bit 7 at $0143) in its own mode
            (setq *cgb* (if (and (= sys.gb::+gb-color+ 1) (logbitp 7 (mem-read 8 (+ sys.gb::+cart-rom+ #x143)))) 1 0))
            (gb-power-on)
-           (sys.gb::cart-save-load)
+           (setq r (sys.gb::cart-save-load))
            (if (= *boot-on* 1)
                (gbsm83-reset *cpu* 0)
                (gb-cpu-start (mem-read 8 (+ sys.gb::+cart-rom+ #x14D))))
-           0))))
+           r))))
 
 (defun machine-open ()
   (present:present-video-mode 160 144 10 9)
@@ -92,6 +92,7 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
+  (save-files-last (cart-save))
   (let ((virtual (virtual-usec)))
     (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", dots " (udec *dots*)
          " pc " (hex (gbsm83-pc *cpu*) 4))

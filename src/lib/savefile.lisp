@@ -27,6 +27,9 @@
 ;;;; put a clock's time after it, or padded it): SAVE-FILE-TAIL brings what is
 ;;;; past the memory's bytes, so that the whole file is written back.
 ;;;;
+;;;; DEFINE-CARTRIDGE-SAVE is all of it for a machine whose save is named after
+;;;; its image and is one piece of memory.
+;;;;
 ;;;; Loaded after XSPE_LIB by the machines that use it (their files.cmake).
 
 (in-package :lib)
@@ -172,3 +175,40 @@
 (defmacro save-files-last (&body flush)
   "FLUSH, a machine's own, as the run ends: a save not yet written is tried once more, and its loss said"
   `(progn (setq *save-file-last* 1) ,@flush (setq *save-file-last* 0)))
+
+(defconstant save-file-max #x100000)    ; the longest save file of a cartridge, with what other programs put after it
+
+(defmacro define-cartridge-save (load store dir name name-len buf ea)
+  "LOAD and STORE, a cartridge's save file FS-ROOT/DIR/NAME.sav (NAME the image's file name: NAME-LEN bytes at the guest
+   address NAME). BUF holds a staging buffer of 4096 bytes for its path. The save memory is at EA, with SAVE-FILE-MAX
+   bytes of its own. (LOAD n) reads its N bytes: how many the file had, -1 when there is none, -2 when it cannot be read
+   whole or has more than SAVE-FILE-MAX (said; nothing is to run). (STORE n) writes them, with what the file has past
+   them -> the new dirty flag, SAVE-FILE-FLUSH's"
+  (let ((path (intern (format nil "~A-PATH" (symbol-name load)) *package*)) (dir-path (format nil "/~A/" dir)))
+    `(progn
+       (defun ,path ()
+         ,(format nil "\"~ANAME.sav\" in staging -> its length" dir-path)
+         (when (= ,buf 0) (setq ,buf (stage-alloc 4096)))
+         (let ((n (put-literal ,buf ,dir-path)) (k (min ,name-len 3000)))
+           (declare (type u32 n k))
+           (dotimes (j k) (mem-write 8 (+ ,buf n j) (mem-read 8 (+ ,name j))))
+           (+ n k (put-literal (+ ,buf n k) ".sav"))))
+       (defun ,load (n)
+         (declare (type u32 n))
+         (let* ((len (,path))
+                (h (progn (save-file-mkdir ,buf ,(1- (length dir-path))) (save-file-open ,buf len)))
+                (got h))
+           (declare (type u32 len) (type s32 h) (type s64 got))
+           (when (>= h 0)
+             (setq got (save-file-read h ,buf len ,ea n))
+             (save-file-close h)
+             (when (and (>= got (the s64 n)) (= (save-file-tail ,buf len ,ea n save-file-max) 0))
+               (say 0 "save: " (text ,buf len) " has more than " (udec save-file-max)
+                    " bytes or cannot be read: nothing is run, the file stays as it is")
+               (setq got -2)))
+           got))
+       (defun ,store (n)
+         (declare (type u32 n))
+         (let ((len (,path)))
+           (declare (type u32 len))
+           (save-file-flush 0 ,buf len ,ea (save-file-tail ,buf len ,ea n save-file-max)))))))
