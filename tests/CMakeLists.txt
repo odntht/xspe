@@ -1110,6 +1110,7 @@ foreach(area
         ${xspe_test_areas}
         ${xspe_present_tests}
         ${xspe_ps3_tests}
+        grv
         isel
         rec
         run

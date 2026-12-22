@@ -1,0 +1,30 @@
+no-fault: 4 states, 128 pixels; differ: the instructions 0, the graph 0, the optimized graph 0
+no-fault: 3 instructions left out one by one, not missed: 0
+no-graph: 4 states, 128 pixels; differ: the instructions 0; no graph was compared
+no-graph: 3 instructions left out one by one, not missed: 0
+no-program: 4 states, 128 pixels; differ: the graph 0, the optimized graph 0; no instructions were run
+wrong-graph: the graph: state 0 (seed 0F265892D429D26B), pixel 13,4, word 0: today 00000003, there 00000004
+  the register A6
+wrong-graph: the optimized graph: state 0 (seed 0F265892D429D26B), pixel 13,4, word 0: today 00000003, there 00000004
+  the register A6
+wrong-graph: 4 states, 128 pixels; differ: the graph 24, the optimized graph 24; no instructions were run
+wrong-word: the graph: state 0 (seed 39603CF742CCEBB6), pixel 13,3, word 1: today 000001B9, there 000001BA
+  the register C7
+wrong-word: the optimized graph: state 0 (seed 39603CF742CCEBB6), pixel 13,3, word 1: today 000001B9, there 000001BA
+  the register C7
+wrong-word: 4 states, 128 pixels; differ: the graph 24, the optimized graph 24; no instructions were run
+wrong-program: the instructions: state 0 (seed DAB5E4A43E5B2F48), pixel 15,7, word 0: today 000000D7, there 00000057
+  the register 29
+wrong-program: 4 states, 128 pixels; differ: the instructions 8; no graph was compared
+idle-instruction: no pixel differs without instruction 3
+idle-instruction: 4 states, 128 pixels; differ: the instructions 0; no graph was compared
+idle-instruction: 4 instructions left out one by one, not missed: 1
+some-drawn: 1 states, 128 pixels, 32 of them drawn; differ: the instructions 0; no graph was compared
+undefined-idle: 1 states, 32 pixels; differ: the graph 0, the optimized graph 0; no instructions were run
+undefined-idle: undefined values read: 16, the first by shl; lines that need one: 0
+undefined-decides: an undefined value decides: state 0 (seed 6CD6C197970AF4A3), pixel 12,6
+undefined-decides: 1 states, 32 pixels; differ: the graph 0, the optimized graph 0; no instructions were run
+undefined-decides: undefined values read: 16, the first by shl; lines that need one: 4
+refused-graph: 4 states, 128 pixels; differ: the graph 0, the optimized graph 0; no instructions were run
+refused-graph: a graph was not run, GRVRUN's reason 1
+every fault found
