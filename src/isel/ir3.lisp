@@ -19,18 +19,20 @@
       (declare (ignore cost float))
       (let* ((insn (find-insn 'isa.adreno:adreno (isa.adreno:ir3-insn-name name)))
              (params (subseq '(s0 s1 s2) 0 (length okinds)))
-             (body (cond
-                     ;; computed only near: its kind's meaning as a host that flushes computes it, as gen 9's MATH
-                     ;; is its kind's (eusem.lisp); alu.lisp's FAPPROX states the bound
-                     (approx (ir3-flush-form (sublis (mapcar #'cons (grv-kind-prop approx :params) params)
-                                                     (grv-kind-prop approx :body))))
-                     ;; a bool operand is 0 or 1: sel.b32's test of not zero is grv's (= c 1); a bool's result its b2i
-                     ((string= op "sel.b32") '(if (= s1 1) s0 s2))
-                     (t (multiple-value-bind (fields srcs) (isa.adreno:ir3-form-fields name :cond cond :mods mods)
-                          (sublis (mapcar (lambda (f p) (cons (list :reg f) p)) srcs params)
-                                  (or (nth-value 1 (insn-result-under insn fields))
-                                      (error "ir3.lisp: ~A's DEFINSN gives no one result as ~A" name op))
-                                  :test #'equal))))))
+             ;; computed only near: its kind's meaning as a host that flushes computes it, as gen 9's MATH is its
+             ;; kind's (eusem.lisp); alu.lisp's FAPPROX states the bound
+             (body (if approx
+                       (ir3-flush-form (sublis (mapcar #'cons (grv-kind-prop approx :params) params)
+                                               (grv-kind-prop approx :body)))
+                       (multiple-value-bind (fields srcs) (isa.adreno:ir3-form-fields name :cond cond :mods mods)
+                         (sublis (mapcar (lambda (f p) (cons (list :reg f) p)) srcs params)
+                                 (or (nth-value 1 (insn-result-under insn fields))
+                                     (error "ir3.lisp: ~A's DEFINSN gives no one result as ~A" name op))
+                                 :test #'equal)))))
+        ;; a :bool operand is 0 or 1, the solver's promise: where the instruction tests it for not zero (sel.b32),
+        ;; that is grv's (= c 1)
+        (loop for p in params for k in okinds
+              when (eq k :bool) do (setq body (subst `(= ,p 1) `(/= ,p 0) body :test #'equal)))
         (list :op op :rkind rkind :params params :okinds okinds :approx (and approx t)
               :body (canon (let-inline (explicit-conditions body))) :lanes 1))))
 
