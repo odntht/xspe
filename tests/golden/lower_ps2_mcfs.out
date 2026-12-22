@@ -77,6 +77,8 @@ ok   its mode: a file, closed
 ok mcserv getdir /G/?.bin
 ok mcserv getdir /G/* one at a time: the first
 ok   then the other three
+ok   another card in the other slot: the second
+ok   another card in this one: no more
 ok mcserv delete /G/a.bin
 ok MCMAN's open of /G/a.bin: no entry
 mcserv: function 7C has no HLE on a card: it answers -1 (said once, counted)

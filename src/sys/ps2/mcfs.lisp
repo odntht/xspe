@@ -641,7 +641,8 @@
    changed card), MCMAN's handles on it are closed, and FILEIO's descriptors of those have none (3: each call -5)"
   (declare (type (unsigned-byte 32) slot))
   (setf (aref *mc-term* slot) #x55)
-  (setq *mc-known* (logandc2 *mc-known* (ash 1 slot)) *mcg-cl* #xFFFFFFFF)
+  (setq *mc-known* (logandc2 *mc-known* (ash 1 slot)))
+  (when (= *mcg-slot* slot) (setq *mcg-cl* #xFFFFFFFF))
   (dotimes (h 3)
     (when (and (/= (aref *mch-state* h) 0) (= (aref *mch-slot* h) slot))
       (setf (aref *mch-state* h) 0)

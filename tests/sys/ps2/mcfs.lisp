@@ -5,7 +5,8 @@
 ;;;; mcman's code gives (ps2mc_fio.c, main.c, mcdev.c, read for facts): the format's superblock and root, the ECC
 ;;;; of a page as McDataChecksum makes it, a directory made and made again, a file written across clusters and
 ;;;; read back, its stat, a directory listed, the three handles, a file created over another, a directory grown
-;;;; past its cluster, removals, the free clusters before and after; and FILEIO's errors for them.
+;;;; past its cluster, removals, the free clusters before and after; a listing over a changed card; and FILEIO's
+;;;; errors for them.
 
 (in-package :sys.ps2)
 
@@ -213,6 +214,14 @@
   (check "mcserv getdir /G/* one at a time: the first" (mcserv #x76) 1)
   (rpc-name 1 10 #x270000 "/G/*")
   (check "  then the other three" (mcserv #x76) 3)
+  ;; a state loaded in the middle of a listing (MCFS-CHANGED)
+  (rpc-name 0 1 #x270000 "/G/*")
+  (mcserv #x76)
+  (mcfs-changed 1)
+  (rpc-name 1 1 #x270000 "/G/*")
+  (check "  another card in the other slot: the second" (mcserv #x76) 1)
+  (mcfs-changed 0)
+  (check "  another card in this one: no more" (mcserv #x76) -4)
   (rpc-name 0 0 0 "/G/a.bin")
   (check "mcserv delete /G/a.bin" (mcserv #x79) 0)
   (check "MCMAN's open of /G/a.bin: no entry" (mcfs-open 0 (path "/G/a.bin") 1) -4)
