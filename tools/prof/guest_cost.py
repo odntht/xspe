@@ -26,6 +26,7 @@ import argparse, bisect, collections, json, os, pathlib, pickle, re, shutil, sig
 HERE = pathlib.Path(__file__).resolve().parent
 OPS_EVENT = 'ibs_op/cnt_ctl=1,swfilt=1,period={}/u'       # the period in the event: perf's -c is one for all events
 RATE = 15000                              # samples of each event a CPU second, and three times that a second: the kernel throttles at some 65000
+LEAST = 250_000                           # the shortest period: a second in which the kit waited says too little, and 5 G ops a second at 250,000 are 20000 samples
 FIELDS = ('insn_index', 'pos', 'insn_pc', 'insn_word')     # what a mark reads of the translating thread; then the region's bytes and a byte or word
 # The marks: writes of these stop the thread (one debug register each). N: *REC-NATIVE-BEFORE*, set as each instruction starts
 # and once at the body's end. I: *REC-INSN-INDEX*, for the RSP's translator, which has no N. For VU1's (src/rec/vu.lisp): B
@@ -203,7 +204,7 @@ class Run:
             self.child(['perf', 'stat', '-x,', '-e', 'ex_ret_ops:u,cycles:u', '-p', pid, '-o', str(self.out / 'rate'), '--', 'sleep', '1'])
             rate = {f[2].split(':')[0]: (float(f[0]), float(f[3]) / 1e9) for f in stat_lines(self.out / 'rate') if float(f[3])}
             if 'ex_ret_ops' not in rate: sys.exit(f'guest_cost: perf stat gave no ops: {open(self.out / "rate").read()}')
-            period, cper = (max(least, int(n / cpus / min(RATE, 3 * RATE / cpus))) for least, (n, cpus) in ((20000, rate['ex_ret_ops']), (50000, rate['cycles'])))
+            period, cper = (max(least, int(n / cpus / min(RATE, 3 * RATE / cpus))) for least, (n, cpus) in ((LEAST, rate['ex_ret_ops']), (LEAST, rate['cycles'])))
             period = period // 16 * 16
         meta = {**self.meta, **self.record(), 'cmd': self.cmd, 'started_after_s': round(time.monotonic() - t0, 1), 'ops_period': period, 'cycles_period': cper,
                 'load_before': os.getloadavg(), 'resets_before': self.word('code_resets')}
