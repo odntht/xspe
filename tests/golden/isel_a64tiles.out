@@ -29,10 +29,15 @@ soundness (neon): 0 semantic mismatches, 0 encode/decode mismatches
   add-advsimd-single-simd/q1-s2 insn=add-advsimd-single-simd rkind=:V128 tied=NIL bits=NIL body=(VMAP 32 (LAMBDA (S0 S1) (WRAP 32 (+ S0 S1))) S0 S1)
   mla-advsimd-vec/q1-s2 insn=mla-advsimd-vec rkind=:V128 tied=0 bits=NIL body=(VMAP 32 (LAMBDA (S0 S1 S2) (WRAP 32 (+ S0 (* S1 S2)))) S0 S1 S2)
   uabd-advsimd/q1-s0 insn=uabd-advsimd rkind=:V128 tied=NIL bits=NIL body=(VMAP 8 (LAMBDA (S0 S1) (ABS (- S0 S1))) S0 S1)
-  fadd-advsimd/q1-f32 insn=fadd-advsimd rkind=:V128 tied=NIL bits=NIL body=(VMAP 32 (LAMBDA (S0 S1) (IF (OR (FNAN-P :F32 S0) (FNAN-P :F32 S1)) (FQUIET :F32 (IF (FSNAN-P :F32 S0) S0 (IF (FSNAN-P :F32 S1) S1 (IF (FNAN-P :F32 S0) S0 S1)))) (FADD :F32 :RNE S0 S1))) S0 S1)
-  fmla-advsimd-vec/q1-f64 insn=fmla-advsimd-vec rkind=:V128 tied=0 bits=NIL body=(VMAP 64 (LAMBDA (S0 S1 S2) (IF (OR (FNAN-P :F64 S0) (FNAN-P :F64 S1) (FNAN-P :F64 S2)) (IF (AND (FNAN-P :F64 S0) (NOT (FSNAN-P :F64 S0)) (OR (AND (FINF-P :F64 S1) (FZERO-P :F64 S2)) (AND (FZERO-P :F64 S1) (FINF-P :F64 S2)))) 9221120237041090560 (FQUIET :F64 (IF (FSNAN-P :F64 S0) S0 (IF (FSNAN-P :F64 S1) S1 (IF (FSNAN-P :F64 S2) S2 (IF (FNAN-P :F64 S0) S0 (IF (FNAN-P :F64 S1) S1 S2))))))) (FFMA :F64 :RNE S1 S2 S0))) S0 S1 S2)
+  fadd-advsimd/q1-f32 insn=fadd-advsimd rkind=:V128 tied=NIL bits=NIL body=(VMAP 32 (LAMBDA (S0 S1) (IF (OR (FNAN-P :F32 S0) (FNAN-P :F32 S1)) (FQUIET :F32 (IF (FSNAN-P :F32 S0) S0 (IF (FSNAN-P :F32 S1) S1 (IF (FNAN-P :F32 S0) S0 S1)))) (IF (AND (FINF-P :F32 S0) (FINF-P :F32 S1) (/= (FSIGN :F32 S0) (FSIGN :F32 S1))) 2143289344 (FADD :F32 :RNE S0 S1)))) S0 S1)
+  fmla-advsimd-vec/q1-f64 insn=fmla-advsimd-vec rkind=:V128 tied=0 bits=NIL body=(VMAP 64 (LAMBDA (S0 S1 S2) (IF (OR (FNAN-P :F64 S0) (FNAN-P :F64 S1) (FNAN-P :F64 S2)) (IF (AND (FNAN-P :F64 S0) (NOT (FSNAN-P :F64 S0)) (OR (AND (FINF-P :F64 S1) (FZERO-P :F64 S2)) (AND (FZERO-P :F64 S1) (FINF-P :F64 S2)))) 9221120237041090560 (FQUIET :F64 (IF (FSNAN-P :F64 S0) S0 (IF (FSNAN-P :F64 S1) S1 (IF (FSNAN-P :F64 S2) S2 (IF (FNAN-P :F64 S0) S0 (IF (FNAN-P :F64 S1) S1 S2))))))) (IF (OR (AND (FINF-P :F64 S1) (FZERO-P :F64 S2)) (AND (FZERO-P :F64 S1) (FINF-P :F64 S2)) (AND (OR (FINF-P :F64 S1) (FINF-P :F64 S2)) (FINF-P :F64 S0) (/= (LOGXOR (FSIGN :F64 S1) (FSIGN :F64 S2)) (FSIGN :F64 S0)))) 9221120237041090560 (FFMA :F64 :RNE S1 S2 S0)))) S0 S1 S2)
   ext-advsimd/q1-ror insn=ext-advsimd rkind=:V128 tied=NIL bits=NIL body=(ROTR 128 S0 (* 8 S1))
   tbl-advsimd/q1-len0 insn=tbl-advsimd rkind=:V128 tied=NIL bits=NIL body=(VMAP 8 (LAMBDA (S1) (IF (< S1 16) (LANE-LE 8 S0 (LOGAND S1 15)) 0)) S1)
   umov-advsimd/q0-i28 insn=umov-advsimd rkind=:I64 tied=NIL bits=NIL body=(ASH S0 -96)
   ins-advsimd-gen/i28 insn=ins-advsimd-gen rkind=:V128 tied=0 bits=NIL body=(DPB (WRAP 32 S1) (BYTE 32 96) S0)
+fadd-advsimd/q1-f32, an exact lane, no operand a NaN, against fadd: proved
+fsub-advsimd/q1-f32, an exact lane, no operand a NaN, against fsub: proved
+fmul-advsimd-vec/q1-f32, an exact lane, no operand a NaN, against fmul: proved
+fdiv-advsimd/q1-f32, an exact lane, no operand a NaN, against fdiv: proved
+fmla-advsimd-vec/q1-f32, an exact lane, no operand a NaN, against ffma: proved
 [exit 0]

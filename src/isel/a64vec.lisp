@@ -1009,7 +1009,9 @@
                  ((every (lambda (k) (not (eq k :i64))) lane-okinds)
                   (let* ((vparams (loop for p in used-params for k in lane-okinds
                                         when (eq k (lane-kind w)) collect p))
-                         (exact-lb (and fin (a64-lane-clean lbody1 w lane-params whole-params)))
+                         ;; its invalid result (FPCR.DN = 0: the default NaN) written out, as the scalar tiles have
+                         ;; it: the prover takes a host primitive's NaN as any value (BLAST-FLOAT)
+                         (exact-lb (and fin (a64-lane-clean (a64-fp-inject-invalid lbody1) w lane-params whole-params)))
                          (exact-ok (and exact-lb (a64-vec-body-closed-p exact-lb)))
                          (wb (if exact-ok exact-lb lbody))
                          (whole (if vparams `(vmap ,w (lambda ,vparams ,wb) ,@vparams) raw))
@@ -1821,17 +1823,15 @@
          (when (and (eql (second expr) w) (= (length expr) 4)
                     (let ((u (uwidth (fourth expr)))) (or (null u) (> (ash 1 u) w))))
            (push `(rotl ,w ,(third expr) (logand ,(fourth expr) ,(1- w))) out)))
-        ;; SPU binary64 default-NaN ops (dfa..dfnma) & non-NaN binary32 VMX FMUL (vcfux/vcfsx) via derived exact NEON tiles
+        ;; SPU binary64 default-NaN ops (dfa..dfnma; an invalid one is the tile's own default NaN) & non-NaN
+        ;; binary32 VMX FMUL (vcfux/vcfsx) via derived exact NEON tiles
         ((fadd fsub fmul fdiv ffma)
          (cond
            ((and (= w 64) (eq (second expr) :f64) (keywordp (third expr)))
             (let* ((args (cdddr expr))
-                   (x (a64-exact-fp-inst (funcall *tile-source*) (car expr) :f64 (third expr) args))
-                   (inv (a64-fp-invalid-guard (car expr) :f64 args)))
-              (when (and x inv)
-                (let ((any-nan (reduce (lambda (a b) `(or ,a ,b))
-                                       (mapcar (lambda (a) `(fnan-p :f64 ,a)) args))))
-                  (push `(if (or ,any-nan ,inv) #x7FF8000000000000 ,x) out)))))
+                   (x (a64-exact-fp-inst (funcall *tile-source*) (car expr) :f64 (third expr) args)))
+              (when x
+                (push `(if (or ,@(mapcar (lambda (a) `(fnan-p :f64 ,a)) args)) #x7FF8000000000000 ,x) out))))
            ((and (= w 32) (eq (car expr) 'fmul) (eq (second expr) :f32) (keywordp (third expr))
                  (= (length expr) 5)
                  (every (lambda (a)

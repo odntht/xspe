@@ -141,3 +141,15 @@
     (let ((tl (a64-tile-of op)))
       (format t "  ~A insn=~(~A~) rkind=~S tied=~S bits=~S body=~S~%"
               op (getf tl :insn) (getf tl :rkind) (getf tl :tied) (getf tl :bits) (getf tl :body)))))
+
+;; an exact float lane writes out what its invalid operation gives (FPCR.DN = 0: the default NaN), since the prover
+;; takes a host primitive's NaN as any value: where no operand is a NaN, the lane is proved core's primitive
+(dolist (x '(("fadd-advsimd/q1-f32" (fadd :f32 :rne s0 s1)) ("fsub-advsimd/q1-f32" (fsub :f32 :rne s0 s1))
+             ("fmul-advsimd-vec/q1-f32" (fmul :f32 :rne s0 s1)) ("fdiv-advsimd/q1-f32" (fdiv :f32 :rne s0 s1))
+             ("fmla-advsimd-vec/q1-f32" (ffma :f32 :rne s1 s2 s0))))
+  (destructuring-bind (w params body okinds) (first (getf (a64-tile-of (first x)) :exact-lanes))
+    (declare (ignore okinds))
+    (let ((args (loop for p in params for k from 0 collect (cons p `(wrap ,w (:reg ,k))))))
+      (format t "~A, an exact lane, no operand a NaN, against ~(~A~): ~(~A~)~%" (first x) (first (second x))
+              (first (prove-same (sublis args (second x)) (sublis args body)
+                                 :assume (sublis args `(and ,@(mapcar (lambda (p) `(not (fnan-p :f32 ,p))) params)))))))))
