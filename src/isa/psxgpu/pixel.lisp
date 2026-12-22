@@ -18,7 +18,9 @@
 ;;;; under the name of its use, so that a host can choose a buffer, a texture or its own target for it: VRAM, where
 ;;;; the texture pages are; TARGET, the halfwords drawn into; CLUT, the primitive's colour table, by the entry alone.
 ;;;; On the PS1 TARGET is VRAM, so it is declared as a view of it: a read by one name after a write by the other is the
-;;;; written value. A body takes all its values before it writes its first register.
+;;;; written value. A register has the width of what it holds, and one meaning: R, G and B are the channels before the
+;;;; narrowing, 8 bits and a sign or more, R5, G5 and B5 after it. A body takes all its values before it writes its
+;;;; first register.
 ;;;;
 ;;;; A rule that draws no pixel (a texel 0000h, the mask test) clears the register KEEP; the last instruction writes
 ;;;; the target where KEEP is 1.
@@ -46,7 +48,7 @@
   ;; the pixel's
   (x 0 :type u32) (y 0 :type u32) (along 0 :type u32)
   (color 0 :type u32) (u 0 :type u32) (v 0 :type u32) (texel 0 :type u32)
-  (r 0 :type u32) (g 0 :type u32) (b 0 :type u32)
+  (r 0 :type u32) (g 0 :type u32) (b 0 :type u32) (r5 0 :type u32) (g5 0 :type u32) (b5 0 :type u32)
   (semi 0 :type u32) (bit15 0 :type u32) (keep 0 :type u32)
   ;; its program: at most one instruction a stage
   (program (make-array 11 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (11)))
@@ -58,12 +60,13 @@
   (x0 :width 32 :slot pixel-x0) (y0 :width 32 :slot pixel-y0)
   (at :count 5 :width 32 :slot pixel-at) (dx :count 5 :width 32 :slot pixel-dx) (dy :count 5 :width 32 :slot pixel-dy)
   (x :width 32 :slot pixel-x) (y :width 32 :slot pixel-y) (along :width 32 :slot pixel-along)
-  (color :width 32 :slot pixel-color)    ; #xBBGGRR
-  (u :width 32 :slot pixel-u) (v :width 32 :slot pixel-v) (texel :width 32 :slot pixel-texel)
+  (color :width 24 :slot pixel-color)    ; #xBBGGRR
+  (u :width 32 :slot pixel-u) (v :width 32 :slot pixel-v) (texel :width 16 :slot pixel-texel)
   (r :width 32 :slot pixel-r) (g :width 32 :slot pixel-g) (b :width 32 :slot pixel-b)
-  (semi :width 32 :slot pixel-semi)      ; 1: the pixel blends where its primitive is semi-transparent
-  (bit15 :width 32 :slot pixel-bit15)    ; the mask bit it is written with
-  (keep :width 32 :slot pixel-keep))     ; 0: it is not written
+  (r5 :width 5 :slot pixel-r5) (g5 :width 5 :slot pixel-g5) (b5 :width 5 :slot pixel-b5)
+  (semi :width 1 :slot pixel-semi)       ; 1: the pixel blends where its primitive is semi-transparent
+  (bit15 :width 1 :slot pixel-bit15)     ; the mask bit it is written with
+  (keep :width 1 :slot pixel-keep))      ; 0: it is not written
 
 ;;; ---- the instructions -----------------------------------------------------------------------------
 
@@ -155,7 +158,7 @@
 (defpx raw function "class:3!010 -- 1 - 1 ------------------------"
   (:doc "the texel as it is, 5 bits a channel already")
   (let* ((r1 (chan5 (reg texel) 0)) (g1 (chan5 (reg texel) 1)) (b1 (chan5 (reg texel) 2)) (s (bit-at (reg texel) 15)))
-    (set-reg r r1) (set-reg g g1) (set-reg b b1) (set-reg semi s) (set-reg bit15 s)))
+    (set-reg r5 r1) (set-reg g5 g1) (set-reg b5 b1) (set-reg semi s) (set-reg bit15 s)))
 
 (defpx dither dither "---------------------- 1 ---------"
   (:doc "the 4 x 4 matrix added to each channel")
@@ -166,7 +169,7 @@
 (defpx narrow narrow "--------------------------------"
   (:doc "8 bits a channel to 5, saturated")
   (let* ((r1 (sat5 (sext 32 (reg r)))) (g1 (sat5 (sext 32 (reg g)))) (b1 (sat5 (sext 32 (reg b)))))
-    (set-reg r r1) (set-reg g g1) (set-reg b b1)))
+    (set-reg r5 r1) (set-reg g5 g1) (set-reg b5 b1)))
 
 (defmacro define-px-blends (&rest names)
   "semi-transparency, an instruction for each of *PSX-SEMI-MODES*: ((A - B) * FIXED >> 7) + D on 5-bit channels"
@@ -181,8 +184,8 @@
                `(defpx ,name blend ,(format nil "------------------------- ~2,'0B -----" mode)
                   (:doc ,(format nil "semi-transparency mode ~D" mode))
                   (let* ((old (reg target (halfword (reg x) (reg y))))
-                         (r1 ,(channel 'r 0)) (g1 ,(channel 'g 1)) (b1 ,(channel 'b 2)))
-                    (set-reg r r1) (set-reg g g1) (set-reg b b1)))))))
+                         (r1 ,(channel 'r5 0)) (g1 ,(channel 'g5 1)) (b1 ,(channel 'b5 2)))
+                    (set-reg r5 r1) (set-reg g5 g1) (set-reg b5 b1)))))))
 (define-px-blends blend-average blend-add blend-subtract blend-add-quarter)
 
 (defpx mask-test mask-test "------------------- 1 ------------"
@@ -195,7 +198,7 @@
 
 (defpx put put "--------------------------------"
   (:doc "the pixel into the target")
-  (let* ((at (halfword (reg x) (reg y))) (p (wrap 16 (logior (reg r) (ash (reg g) 5) (ash (reg b) 10) (ash (reg bit15) 15)))))
+  (let* ((at (halfword (reg x) (reg y))) (p (wrap 16 (logior (reg r5) (ash (reg g5) 5) (ash (reg b5) 10) (ash (reg bit15) 15)))))
     (when (= (reg keep) 1) (set-reg target at p))))
 
 (defun px-illegal (cpu insn)
