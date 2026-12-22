@@ -2133,13 +2133,14 @@
 
 (defun rec-aot-emit-ret (kept)
   "a function's return, its r254 in rax: KEPT 1 (it returns to the address it was called with), the host's RET;
-   else RET where r254 is the link pushed at its entry, the slow return stub (kind 9) where it is not"
+   else RET where r254 is the link pushed at its entry, the slow return stub (kind 14: r0 is in its register, 9: it is in
+   the state) where it is not"
   (declare (type u8 kept) (ignorable kept))
   (x86-64-only
     (when (= kept 0)
       (rec-x86-at (rec-form cmp.r64.r/m64) 0 4 0 0)
       (rec-x86 (rec-form jne.rel32) 0 0 0 0)
-      (rec-aot-note 0 9)
+      (rec-aot-note 0 (if (= *rec-aot-result-reg* 255) 9 14))
       (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 8))
     (rec-x86 (rec-glue :return) 0 0 0 0))
   nil)
@@ -2247,7 +2248,10 @@
       (rec-x86 (rec-form call.r/m64) 0 0 0 0)
       ;; the frame's return comes here
       (rec-x86 (rec-glue :pop) 0 0 0 0)
-      ;; slow return (kind 9): the native frames dropped, the block of the pc in rax; r254 is in the state
+      ;; slow return (kind 14 with r0 in the register a native return leaves it in, kind 9 with all in the state): the
+      ;; native frames dropped, the block of the pc in rax; r254 is in the state
+      (setq *rec-aot-stub-slowres* *rec-pos*)
+      (when (/= *rec-aot-result-reg* 255) (rec-store-gpr 0 *rec-aot-result-reg*))
       (setq *rec-aot-stub-slowret* *rec-pos*)
       (rec-store-gpr 255 (rec-aot-sp-reg))
       (rec-x86-ctx (rec-glue :load 64) 4 #x828)
@@ -2255,9 +2259,10 @@
       (rec-x86 (rec-form sub.r/m32.imm8) 0 2 0 1)
       ;; GO: rsp at the base, edx the table's word - 1. A function's first block gets a frame that returns to
       ;; r254; one inside a function with its return address in place, that function's frame again; any other
-      ;; none, its function compares its link with [base]
+      ;; none, its function compares its link with [base]. A block after a call takes r0 from its register
       (setq go *rec-pos*)
       (rec-patch-rel32 enter)
+      (when (/= *rec-aot-result-reg* 255) (rec-load-gpr *rec-aot-result-reg* 0))
       (rec-x86 (rec-form mov.r32.r/m32) 1 2 0 0)
       (rec-x86 (rec-form and.r/m32.imm32) 0 1 0 +aot-off-mask+)
       (rec-emit-m (rec-form lea.r64.m) 0 16 (rec-no-index) 1 0 0 0)
@@ -2298,6 +2303,7 @@
       (rec-emit-m (rec-form lea.r64.m) 1 16 (rec-no-index) 1 0 0 0)
       (rec-aot-note text-sym 4)
       (rec-emit-m (rec-form lea.r64.m) 2 1 2 1 -1 0 0)
+      (when (/= *rec-aot-result-reg* 255) (rec-load-gpr *rec-aot-result-reg* 0))
       (rec-x86 (rec-form jmp.r/m64) 0 2 0 0)
       ;; limit (kind 12): the native stack is at its limit: its frames dropped, one that returns to the pc in rax
       ;; made, the code at rdx run

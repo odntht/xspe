@@ -440,6 +440,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                         -DSRC=${cc_t}/chains.c -DCHECK=${cc_t}/chains.py -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_chains
                         -P ${cc_t}/chains.cmake)
                 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+                    add_test(NAME xcc_callresult
+                        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> -DCC=${CMAKE_C_COMPILER}
+                            -DOBJDUMP=${XSPE_LLVM_OBJDUMP} -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/callresult.c
+                            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_callresult -P ${cc_t}/callresult.cmake)
                     set(cc_switches_cross)
                     if(TARGET cbcaot_a64)
                         list(APPEND cc_switches_cross "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>")

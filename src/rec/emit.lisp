@@ -144,6 +144,9 @@
   "bytes of an ahead-of-time external entry before its alias loads: the host's callee-saved frame prologue, or on
    a host with native calls what only a caller that does not know the function needs (aot.lisp)")
 (defparameter *rec-aot-stub-slowret* 0 "offset in cold stub buffer of shared slow-return unwind+lookup stub")
+(declaim (type u32 *rec-aot-stub-slowres*) (type u8 *rec-aot-result-reg*))
+(defparameter *rec-aot-stub-slowres* 0 "offset in cold stub buffer of the same for a return with r0 in its register")
+(defparameter *rec-aot-result-reg* 255 "the host register a native return leaves r0 in (aot.lisp), 255 where it is the state")
 (defparameter *rec-aot-stub-farjump* 0 "offset in cold stub buffer of the same for a jump that is no return")
 (defparameter *rec-aot-stub-indjump* 0 "offset in cold stub buffer of shared indirect-jump lookup stub")
 (defparameter *rec-aot-stub-limit* 0 "offset in cold stub buffer of a call's way past the native stack's limit")
