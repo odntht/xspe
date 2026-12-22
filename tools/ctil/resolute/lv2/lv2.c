@@ -561,6 +561,17 @@ static void start_other(const char *path, uint32_t argv)
 	lv2_puts(CTIL_NAME ": it did not start\n");
 }
 
+/* the thread machinery's host mode: none yet (XSPE_THREADS_HOST off). The guest's threads take turns on this one, so its
+ * lock keeps nobody out; its other functions are in no kit without host threads */
+void CTIL_N(host_sched_lock)(void) {}
+void CTIL_N(host_sched_unlock)(void) {}
+void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
+{
+	(void)who;
+	CTIL_N(host_sleep_usec)(usec);
+}
+void CTIL_N(host_sched_signal)(uint32_t who) { (void)who; }
+
 /* a name's letters in LV2's 8 bytes, the last one 0 */
 static void name8(char out[8], const char *name)
 {
@@ -938,6 +949,19 @@ int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 		return -1;
 	return CTIL_N(setting_put)(name, i ? args[i - 1] : NULL, args[i]);
 }
+
+/* an N64's RDP lists are not recorded here (--rdp-record): said once, when asked for */
+uint32_t CTIL_N(host_n64_rdp_recorded)(uint32_t frame)
+{
+	static uint8_t said;
+	const char *path = said ? NULL : CTIL_N(setting)("N64_RDP_RECORD");
+	(void)frame;
+	said = 1;
+	if (path && *path)
+		lv2_puts(CTIL_NAME ": --rdp-record: LV2 records none\n");
+	return 0;
+}
+void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b) { (void)kind, (void)a, (void)b; }
 
 /* a fresh, empty directory for a setting: LV2 has no temporary directory that is emptied, so the run asks for
  * --fs-root */
