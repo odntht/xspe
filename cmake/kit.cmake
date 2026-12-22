@@ -749,6 +749,27 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         # -g0 keeps link RAM ~2-3 GiB while preserving .symtab function symbols for perf/gdb.
         list(APPEND _kit_c_opts -flto=thin -g0)
     endif()
+    # Execution character set of kit.c (tools/ctil/resolute/common/charset.h): ascii (default) or ebcdic
+    # (IBM-1047 via -fexec-charset=IBM1047 on kit.c while resolutes translate at the kit/host boundary;
+    # guests always stay ASCII).
+    set(XSPE_KIT_CHARSET ascii CACHE STRING "execution character set of kit.c: ascii (default) or ebcdic (IBM-1047)")
+    set_property(CACHE XSPE_KIT_CHARSET PROPERTY STRINGS ascii ebcdic)
+    if(NOT XSPE_KIT_CHARSET STREQUAL "ascii" AND NOT XSPE_KIT_CHARSET STREQUAL "ebcdic")
+        message(FATAL_ERROR "XSPE_KIT_CHARSET=${XSPE_KIT_CHARSET} is not one of: ascii, ebcdic")
+    endif()
+    if(XSPE_KIT_CHARSET STREQUAL "ebcdic")
+        if(XSPE_KIT_CC STREQUAL "xcc")
+            message(FATAL_ERROR "XSPE_KIT_CHARSET=ebcdic requires XSPE_KIT_CC=cc (xcc does not implement -fexec-charset)")
+        endif()
+        include(CheckCCompilerFlag)
+        check_c_compiler_flag(-fexec-charset=IBM1047 XSPE_HAVE_EXEC_CHARSET_IBM1047)
+        if(NOT XSPE_HAVE_EXEC_CHARSET_IBM1047)
+            message(FATAL_ERROR "XSPE_KIT_CHARSET=ebcdic: ${CMAKE_C_COMPILER} does not support -fexec-charset=IBM1047")
+        endif()
+        list(APPEND _kit_c_opts -fexec-charset=IBM1047)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_KIT_EBCDIC=1)
+        message(STATUS "Kit charset: ebcdic (IBM-1047 on kit.c; guests remain ASCII)")
+    endif()
     set_source_files_properties(${kit_c_srcs} PROPERTIES COMPILE_OPTIONS "${_kit_c_opts}")
     target_sources(${XSPE_PREFIX} PRIVATE ${kit_host_h})
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}

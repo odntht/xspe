@@ -1857,6 +1857,27 @@ xspe_lower_test(muls64 ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/muls64.lis
 xspe_lower_test(ashneg ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashneg.lisp)
 xspe_lower_test(localarr ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/localarr.lisp)
 xspe_lower_test(text ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp)
+# EBCDIC kit execution character set (IBM-1047 on generated C, ASCII guests; tools/ctil/resolute/common/charset.h)
+include(CheckCCompilerFlag)
+check_c_compiler_flag(-fexec-charset=IBM1047 XSPE_HAVE_EXEC_CHARSET_IBM1047)
+if(XSPE_HAVE_EXEC_CHARSET_IBM1047)
+    add_test(NAME lower_text_ebcdic
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_text_ebcdic.rsp
+            -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG} -DCHARSET=ebcdic
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp"
+            -DNAME=text_ebcdic -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_text.out
+            ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(lower_text_ebcdic PROPERTIES LABELS golden)
+    add_test(NAME lower_ebcdic
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_ebcdic.rsp
+            -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG} -DCHARSET=ebcdic
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${PROJECT_SOURCE_DIR}/src/run/package.lisp;${PROJECT_SOURCE_DIR}/src/run/hosts.lisp;${PROJECT_SOURCE_DIR}/src/run/cli.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic_probe.h;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic_probe.c;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic.lisp"
+            -DNAME=ebcdic "-DARGS=--probe;hello-ascii" -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_ebcdic.out
+            ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
+    set_tests_properties(lower_ebcdic PROPERTIES LABELS golden)
+endif()
 xspe_lower_run(lower_ashovf ashovf ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashovf.lisp)
 set_tests_properties(lower_ashovf PROPERTIES PASS_REGULAR_EXPRESSION "integer overflow")
 # a signed 64-bit quotient that needs 65 bits (-2^63 / -1, the JVM's ldiv) wraps, it does not trap
