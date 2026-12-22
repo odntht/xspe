@@ -20,6 +20,7 @@ def kind(bits, fmt):
 
 def read(path):
     ops = collections.defaultdict(dict)
+    half = set()
     for ins in ET.parse(path).iter("Instruction"):
         name = ins.findtext("InstructionName").lower()
         if name[:2] not in ("s_", "v_"):
@@ -29,14 +30,16 @@ def read(path):
                 continue
             for op in enc.iter("Operand"):
                 i = INDEX.get(op.findtext("FieldName"))
+                if op.get("Output") == "true" and op.findtext("FieldName") == "VDST" and int(op.findtext("OperandSize")) == 16:
+                    half.add(name)
                 if op.get("Input") == "true" and i is not None:
                     fmt = (op.findtext("DataFormatName") or "").replace("FMT_", "")
                     ops[name].setdefault(i, kind(int(op.findtext("OperandSize")), fmt))
-    return {n: tuple(s.get(i, "-") for i in range(3)) for n, s in ops.items()}
+    return {n: tuple(s.get(i, "-") for i in range(3)) for n, s in ops.items()}, half
 
 
 def main():
-    tables = [read(p) for p in sys.argv[1:3]]
+    tables, halves = zip(*(read(p) for p in sys.argv[1:3]))
     differ = sorted(n for n in tables[0] if n in tables[1] and tables[0][n] != tables[1][n])
     if differ:
         sys.exit("kinds.py: the two files differ in the sources of " + " ".join(differ))
@@ -69,6 +72,14 @@ def main():
             line += f' "{n}"'
         print(line + ")")
     print("    ))")
+    print("\n;; the vector opcodes whose result has 16 bits\n(defparameter *amd-half-results*")
+    line = "  '("
+    for n in sorted(halves[0] | halves[1]):
+        if len(line) + len(n) + 3 > 118:
+            print(line.rstrip())
+            line = "    "
+        line += f'"{n}" '
+    print(line.rstrip() + "))")
 
 
 main()

@@ -115,3 +115,14 @@
       "v_cmp_ne_i64" "v_cmp_t_i64" "v_cmpx_eq_i64" "v_cmpx_f_i64" "v_cmpx_ge_i64" "v_cmpx_gt_i64" "v_cmpx_le_i64"
       "v_cmpx_lt_i64" "v_cmpx_ne_i64" "v_cmpx_t_i64")
     ))
+
+;; the vector opcodes whose result has 16 bits
+(defparameter *amd-half-results*
+  '("v_add_f16" "v_add_nc_i16" "v_add_nc_u16" "v_ashrrev_i16" "v_ceil_f16" "v_cos_f16" "v_cvt_f16_f32"
+    "v_cvt_f16_i16" "v_cvt_f16_u16" "v_cvt_i16_f16" "v_cvt_norm_i16_f16" "v_cvt_norm_u16_f16" "v_cvt_u16_f16"
+    "v_div_fixup_f16" "v_exp_f16" "v_floor_f16" "v_fma_f16" "v_fma_mixhi_f16" "v_fma_mixlo_f16" "v_fmaak_f16"
+    "v_fmac_f16" "v_fmamk_f16" "v_fract_f16" "v_frexp_exp_i16_f16" "v_frexp_mant_f16" "v_interp_p2_f16" "v_ldexp_f16"
+    "v_log_f16" "v_lshlrev_b16" "v_lshrrev_b16" "v_mad_i16" "v_mad_u16" "v_max3_f16" "v_max3_i16" "v_max3_u16"
+    "v_max_f16" "v_max_i16" "v_max_u16" "v_med3_f16" "v_med3_i16" "v_med3_u16" "v_min3_f16" "v_min3_i16" "v_min3_u16"
+    "v_min_f16" "v_min_i16" "v_min_u16" "v_mul_f16" "v_mul_lo_u16" "v_rcp_f16" "v_rndne_f16" "v_rsq_f16"
+    "v_sat_pk_u8_i16" "v_sin_f16" "v_sqrt_f16" "v_sub_f16" "v_sub_nc_i16" "v_sub_nc_u16" "v_subrev_f16" "v_trunc_f16"))

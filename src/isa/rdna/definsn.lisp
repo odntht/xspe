@@ -254,12 +254,12 @@
                           (when mod-checks
                             `((when (or ,@mod-checks)
                                 (no-core-body "[RDNA-ISA]: VOP3 modifier on non-float op not yet lowered"))))))
-                      (when (and is-vop3 (= dw 16))
+                      (when (and is-vop3 (or (= dw 16) (= dw 0)))
                         (let ((dst-checks (loop for f in (list f-omod f-clmp)
                                                 when f collect `(/= ,f 0))))
                           (when dst-checks
                             `((when (or ,@dst-checks)
-                                (no-core-body "[RDNA-ISA]: VOP3 OMOD/CLMP on f16 op not yet lowered"))))))
+                                (no-core-body "[RDNA-ISA]: VOP3 OMOD/CLMP on a 16-bit float, integer or packed result not yet lowered"))))))
                       (rdna-def-src-guard body f-src0 f-src1 f-src2 uses-vcc))))
              `(,@guards
                (let ((lanes (if (= (rdna-wave64 cpu) 1) 64 32))
@@ -306,7 +306,7 @@
                                            `(rdna-apply-dst-mod nd ,dw ,omod-e ,clmp-e)
                                            'nd)))
                               `((let ((r ,res))
-                                  (setf (aref *rdna-tmp-lo* l) (wrap 32 r)
+                                  (setf (aref *rdna-tmp-lo* l) ,(rdna-exec-low-form name 'r 'd-in)
                                         (aref *rdna-tmp-hi* l) (bit-field r 32 32)))
                                 ,@(when writes-vcc
                                     `((when (/= nvcc 0) (setq out-vcc (logior out-vcc (ash 1 l)))))))))))))

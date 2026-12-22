@@ -35,6 +35,19 @@
             what sources opcodes wrong alone (sort alone64 #'string<))
     wrong))
 
+(defun half-check (names)
+  "NAMES: the vector opcodes with semantics and a result in a register. Two of AMD's 16-bit results are none here: the
+   guide has V_SAT_PK_U8_I16's as D.u32, zeros above ([RDNA1ISA] 12.8), and V_FMA_MIXHI_F16's is the upper half"
+  (let ((halves 0) (wrong 0))
+    (dolist (n names)
+      (when (some (lambda (g) (member n (rest g) :test #'string=)) *amd-kinds*)
+        (let ((amd (and (member n *amd-half-results* :test #'string=)
+                        (not (member n '("v_sat_pk_u8_i16" "v_fma_mixhi_f16") :test #'string=)))) (got (and (lib.amdsrc:amd-dst16-p n) t)))
+          (when amd (incf halves))
+          (unless (eq amd got) (incf wrong) (format t "~A: a 16-bit result ~A, AMD has ~A~%" n got amd)))))
+    (format t "RDNA: ~D opcodes, ~D with a 16-bit result, ~D wrong~%" (length names) halves wrong)
+    wrong))
+
 (flet ((alu-p (name) (or (eql 0 (search "s_" name)) (eql 0 (search "v_" name)))))
   (let ((wrong (+ (kind-check "RDNA" (loop for (n) in (rdna-encodings) for name = (string-downcase (symbol-name n))
                                            for s = (find-rdna-sem n)
@@ -48,5 +61,8 @@
                                             (pushnew (list name (isa.gcn:gcns-width s)
                                                            (isa.gcn:gcn-alu-sem-p (isa.gcn:gcns-body s)))
                                                      seen :key #'first :test #'string=)))))
-                              1))))
-    (unless (= wrong 0) (error "~D sources differ from AMD's table" wrong))))
+                              1)
+                  (half-check (loop for (n fmt) in (rdna-encodings) for name = (string-downcase (symbol-name n))
+                                    when (and (find-rdna-sem n) (member fmt '(vop1 vop2 vop3a vop3b vop3p) :test #'string=))
+                                      collect name)))))
+    (unless (= wrong 0) (error "~D sources or results differ from AMD's table" wrong))))

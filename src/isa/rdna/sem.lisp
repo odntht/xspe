@@ -58,6 +58,65 @@
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (register-rdna-sem ',name ,width ',body t)))
 
+;;; ---- CLAMP on an integer's result ------------------------------------------------------------------
+;;; The guide says of an opcode that it "supports saturation" in a domain; its semantics with VOP3's CLAMP are these. For
+;;; V_ADD_NC_U32, V_SUB_NC_U32 and V_SUBREV_NC_U32 it says nothing, and LLVM makes unsigned saturating sums with them.
+;;; On a conversion to an integer CLAMP enables an exception alone ([RDNA1ISA] 12.8). No other integer has a meaning here.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *rdna-clamps* nil "(name body...) of each integer opcode that saturates with CLAMP")
+  (defun rdna-clamp-body (name)
+    "the semantics of integer opcode NAME with CLAMP, a body as RDNAS-BODY's, or nil"
+    (rest (assoc name *rdna-clamps* :test #'string=)))
+  (defun rdna-clamp-idle-p (name)
+    "does CLAMP leave NAME's integer result as it is?"
+    (let ((s (string-downcase (string name))))
+      (and (member s '("v_cvt_i32_f32" "v_cvt_u32_f32" "v_cvt_rpi_i32_f32" "v_cvt_flr_i32_f32" "v_cvt_i32_f64" "v_cvt_u32_f64"
+                       "v_cvt_i16_f16" "v_cvt_u16_f16")
+                   :test #'string=)
+           t))))
+
+(defmacro defrdnaclamp (name &body body)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *rdna-clamps* (cons '(,name ,@body) (remove ',name *rdna-clamps* :key #'first)))))
+
+(defrdnaclamp v_add_nc_u32
+  (rdna-d (if (< (wrap 32 (+ (rdna-s 0) (rdna-s 1))) (rdna-s 0)) #xFFFFFFFF (wrap 32 (+ (rdna-s 0) (rdna-s 1))))))
+(defrdnaclamp v_sub_nc_u32
+  (rdna-d (if (< (rdna-s 0) (rdna-s 1)) 0 (wrap 32 (- (rdna-s 0) (rdna-s 1))))))
+(defrdnaclamp v_subrev_nc_u32
+  (rdna-d (if (< (rdna-s 1) (rdna-s 0)) 0 (wrap 32 (- (rdna-s 1) (rdna-s 0))))))
+;; signed: past the range where the operands' signs say that the sum's is wrong; the first operand's sign then names the end
+(defrdnaclamp v_add_nc_i32
+  (rdna-d (let ((r (wrap 32 (+ (rdna-s 0) (rdna-s 1)))))
+            (if (/= (logand (logand (logxor (rdna-s 0) r) (logxor (rdna-s 1) r)) #x80000000) 0)
+                (if (/= (logand (rdna-s 0) #x80000000) 0) #x80000000 #x7FFFFFFF)
+                r))))
+(defrdnaclamp v_sub_nc_i32
+  (rdna-d (let ((r (wrap 32 (- (rdna-s 0) (rdna-s 1)))))
+            (if (/= (logand (logand (logxor (rdna-s 0) (rdna-s 1)) (logxor (rdna-s 0) r)) #x80000000) 0)
+                (if (/= (logand (rdna-s 0) #x80000000) 0) #x80000000 #x7FFFFFFF)
+                r))))
+;; 16 bits: the exact value fits 32, unsigned or signed
+(defmacro defrdnaclamp16 (name form)
+  "NAME's exact value FORM on A, B and C, the sources' lower halves, unsigned or (A* B* C*) signed, cut to its domain"
+  (let* ((signed (search "_I16" (symbol-name name)))
+         (terms (loop for v in '(a b c) for i from 0 for h = `(ldb (byte 16 0) (rdna-s ,i)) collect (cons v (if signed `(sext 16 ,h) h))))
+         (value `(wrap 32 ,(sublis terms form))))
+    `(defrdnaclamp ,name
+       (rdna-d ,(if signed
+                    `(wrap 16 (max (min (sext 32 ,value) (sext 32 #x7FFF)) (sext 32 #xFFFF8000)))
+                    `(min ,value #xFFFF))))))
+(defrdnaclamp16 v_add_nc_u16 (+ a b))
+(defrdnaclamp16 v_mul_lo_u16 (* a b))
+(defrdnaclamp16 v_mad_u16 (+ (wrap 32 (* a b)) c))
+(defrdnaclamp v_sub_nc_u16
+  (rdna-d (if (< (ldb (byte 16 0) (rdna-s 0)) (ldb (byte 16 0) (rdna-s 1))) 0
+              (wrap 32 (- (ldb (byte 16 0) (rdna-s 0)) (ldb (byte 16 0) (rdna-s 1)))))))
+(defrdnaclamp16 v_add_nc_i16 (+ a b))
+(defrdnaclamp16 v_sub_nc_i16 (- a b))
+(defrdnaclamp16 v_mad_i16 (+ (wrap 32 (* a b)) c))
+
 ;;; ---- the hand-written remainder ----------------------------------------------------------------
 
 ;; GCN's G-14 again: RDNA 2's V_BFE_I32, (S0.i >> S1.u[4:0]) & ((1 << S2.u[4:0]) - 1) [RDNA2ISA] 12.12,

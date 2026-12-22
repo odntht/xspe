@@ -307,6 +307,7 @@
                                (1 #x4000000000000000) (2 #x4010000000000000)
                                (3 #x3FE0000000000000) (t #x3FF0000000000000))))
                       (fmul :f64 :rne x m)))
+                (16 (fmul :f16 :rne (wrap 16 x) (case omod (1 #x4000) (2 #x4400) (3 #x3800) (t #x3C00))))
                 (t x))))
     (when (/= clmp 0)
       (setq x (case fwidth
@@ -319,6 +320,11 @@
                           ((= (flt :f64 x 0) 1) 0)
                           ((= (flt :f64 #x3FF0000000000000 x) 1) #x3FF0000000000000)
                           (t x)))
+                (16 (let ((h (wrap 16 x)))
+                      (cond ((fnan-p :f16 h) 0)
+                            ((= (flt :f16 h 0) 1) 0)
+                            ((= (flt :f16 #x3C00 h) 1) #x3C00)
+                            (t h))))
                 (t x))))
     x))
 
@@ -398,6 +404,13 @@
       (if (< kind lib.amdsrc:+amd-src-32+)
           `(rdna-read-src64 ,wave ,code ,lane ,lit ,kind)
           `(rdna-read-src32 ,wave ,code ,lane ,lit ,(if (= kind lib.amdsrc:+amd-src-16+) 1 0)))))
+
+  (defun rdna-exec-low-form (name r old)
+    "the low dword that instruction NAME writes, its result being R and the register's value OLD: a 16-bit result keeps
+     the upper half on RDNA (AMD-DST16-P)"
+    (if (and (>= (rdna-gfx) 10) (lib.amdsrc:amd-dst16-p name))
+        `(logior (logand ,old #xFFFF0000) (logand ,r #xFFFF))
+        `(wrap 32 ,r)))
 
   (defun rdna-exec-src-uses (body)
     "a bit for each source I that BODY reads, (rdna-s I)"
@@ -500,11 +513,15 @@
            (if (= ,guard 0) 0 ,(rdna-exec-chunk-dispatch entries args)))))))
 
 (defmacro define-rdna-exec-uses ()
-  "*RDNA-EXEC-USES*: of each encoding, a bit for each source its body reads, S2's also where VOP3 names a mask there"
+  "*RDNA-EXEC-USES*: of each encoding, a bit for each source its body reads, S2's also where VOP3 names a mask there;
+   8 where CLAMP and 16 where OMOD has no meaning for its result"
   (let ((uses (loop for (name) in (rdna-encodings)
                     for sem = (rdna-exec-find-sem name)
                     collect (logior (if sem (rdna-exec-src-uses (rdnas-body sem)) 0)
-                                    (if (rdna-exec-uses-vcc-p name) 4 0)))))
+                                    (if (rdna-exec-uses-vcc-p name) 4 0)
+                                    (if (or (rdna-exec-cmp-p name) (> (lib.amdsrc:amd-dst-fwidth name) 0))
+                                        0
+                                        (if (or (rdna-clamp-body name) (rdna-clamp-idle-p name)) 16 24))))))
     `(progn (declaim (type (simple-array (unsigned-byte 8) (,(length uses))) *rdna-exec-uses*))
             (defvar *rdna-exec-uses*
               (make-array ,(length uses) :element-type '(unsigned-byte 8) :initial-contents ',uses)))))
@@ -608,8 +625,15 @@
                                  (declare (type u64 raw0 raw1 raw2 s0 s1 s2 d-in exec-in nd nexec)
                                           (type u8 vcc-in nscc nvcc)
                                           (ignorable raw0 raw1 raw2 s0 s1 s2 d-in vcc-in exec-in nd nscc nvcc nexec))
-                                 ,(rdna-exec-wrap-sem name w body 's0 's1 's2 'd-in 'scc-in 'vcc-in 'exec-in
-                                                      0 'lit 'nd 'nscc 'nvcc 'nexec)
+                                 ,(let ((plain (rdna-exec-wrap-sem name w body 's0 's1 's2 'd-in 'scc-in 'vcc-in 'exec-in
+                                                                   0 'lit 'nd 'nscc 'nvcc 'nexec))
+                                        (clamped (rdna-clamp-body name)))
+                                    (if clamped
+                                        `(if (= clmp 1)
+                                             ,(rdna-exec-wrap-sem name w clamped 's0 's1 's2 'd-in 'scc-in 'vcc-in 'exec-in
+                                                                  0 'lit 'nd 'nscc 'nvcc 'nexec)
+                                             ,plain)
+                                        plain))
                                  ,@(cond
                                      (is-cmpx
                                       `((when (/= nexec 0) (setq out-exec (logior out-exec (ash 1 l))))))
@@ -618,7 +642,7 @@
                                      (t
                                       (let ((res (if (> dw 0) `(rdna-apply-dst-mod nd ,dw omod clmp) 'nd)))
                                         `((let ((r ,res))
-                                            (setf (aref *rdna-tmp-lo* l) (wrap 32 r)
+                                            (setf (aref *rdna-tmp-lo* l) ,(rdna-exec-low-form name 'r 'd-in)
                                                   (aref *rdna-tmp-hi* l) (bit-field r 32 32)))
                                           ,@(when writes-vcc
                                               `((when (/= nvcc 0) (setq out-vcc (logior out-vcc (ash 1 l)))))))))))))
@@ -665,7 +689,10 @@
                     (type u8 is-vop3 abs-m neg-m omod clmp)
                     (ignorable wave vdst sdst c0 c1 c2 lit is-vop3 abs-m neg-m omod clmp)))
          (nreverse valu-cases)
-         '(rdna-exec-srcs-ok (aref *rdna-exec-uses* op-idx) c0 c1 c2)))))
+         '(if (or (and (/= clmp 0) (= (bit-at (aref *rdna-exec-uses* op-idx) 3) 1))
+                  (and (/= omod 0) (= (bit-at (aref *rdna-exec-uses* op-idx) 4) 1)))
+              0
+              (rdna-exec-srcs-ok (aref *rdna-exec-uses* op-idx) c0 c1 c2))))))
 
 (define-rdna-alu-executors)
 
