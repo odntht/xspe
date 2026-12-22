@@ -42,8 +42,10 @@
 ;;;; yet; rec-reset drops every block). A drop empties only the slots of the blocks put in since the last
 ;;;; one (*rec-held-at*, a dropped block's tombstone among them), so it costs the blocks held, not the
 ;;;; table's size: a guest that drops every block when its code is written (z80.lisp, m68k.lisp) pays per
-;;;; block. The table's size is the host's (:slot-bits), no more than twice a small guest's instruction
-;;;; starts (regmap.lisp, rec-derived-keys).
+;;;; block. A block put in takes the first tombstone on its key's way (rec-slot), so the slots that are not empty
+;;;; follow the most blocks alive at one time and not the number of drops: a block that the guest writes and runs
+;;;; over and over keeps one slot. The table's size is the host's (:slot-bits), no more than twice a small guest's
+;;;; instruction starts (regmap.lisp, rec-derived-keys).
 ;;;;
 ;;;; Several host threads may run blocks at once (hosts.lisp): a lookup reads
 ;;;; the table without a lock, and a translation takes the translation lock
@@ -131,8 +133,8 @@
        (defparameter *rec-cell* (make-array ,n32 :element-type '(unsigned-byte 32) :initial-element 0)
          "the link cell of the block in each slot (a guest whose blocks link)")
        (defparameter *rec-held-at* (make-array ,h :element-type '(unsigned-byte 32) :initial-element 0)
-         "the slot of each block put in since the last drop, in order (the first *rec-held*): a drop empties
-          these slots alone, and costs the blocks held, not the table's size")
+         "each slot that is not empty, once, in the order they were first filled since the last drop (the first
+          *rec-held*): a drop empties these slots alone, and costs the blocks held, not the table's size")
        (defparameter *rec-cell-to* (make-array ,m32 :element-type '(unsigned-byte 32) :initial-element 0)
          "the slot + 1 of the block each link cell names, as the run loop filled it (rec-link-fill), 0 for none")
        (defparameter *rec-slot-in-head* (make-array ,n32 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -157,7 +159,7 @@
 (defparameter *rec-dropped-overflow* 0
   "1: more than +rec-dropped-cap+ slots dropped since last unlink; fall back to full scan")
 
-(defparameter *rec-held* 0 "blocks in the table")
+(defparameter *rec-held* 0 "slots of the table that are not empty: its blocks, and the tombstones no block took yet")
 (defparameter *rec-cells* 0 "link cells given out since the last drop")
 (declaim (type u8 *rec-cells-once*))
 (defparameter *rec-cells-once* 0
@@ -274,7 +276,10 @@
 (defun rec-drop (key)
   "forget the block of KEY, if there is one: its slot becomes a tombstone
    (tag 1, the key 0's, which no guest block has), which a probe passes
-   over, so the blocks after it in their probe sequence stay found"
+   over, so the blocks after it in their probe sequence stay found, until
+   another block takes the slot (rec-slot). Where several threads look
+   blocks up in this table, the others are stopped (rec-stop-world): one
+   that found the slot would read the fields of the block that takes it"
   (declare (type u64 key))
   (let ((slot (rec-slot key)))
     (declare (type u32 slot))
@@ -298,17 +303,21 @@
 
 (defun rec-slot (key)
   "the slot of the block of KEY (its guest address, and its mode:
-   rec-block-begin), or the empty slot it would take: probing linearly from
-   its home (rec-home) past other keys' blocks and tombstones (rec-drop) to
-   its tag or to an empty slot. The table is at most half full
+   rec-block-begin), or the slot it would take: probing linearly from its
+   home (rec-home) past other keys' blocks and tombstones (rec-drop) to its
+   tag or to an empty slot. No block: the first tombstone passed, or the
+   empty slot when there was none. The table is at most half full
    (+rec-held-max+, tombstones counted), so a probe ends"
   (declare (type u64 key))
   (let ((s (rec-home key))
-        (tag (wrap 64 (+ key 1))))
-    (declare (type u32 s))
+        (tag (wrap 64 (+ key 1)))
+        (free +rec-slots+))             ; the first tombstone passed, +rec-slots+ for none
+    (declare (type u32 s free))
     (loop
       (let ((at (host-rec-tag *rec-tag* s)))
-        (when (or (= at tag) (= at 0)) (return s)))
+        (cond ((= at tag) (return s))
+              ((= at 0) (return (if (= free +rec-slots+) s free)))
+              ((and (= at 1) (= free +rec-slots+)) (setq free s))))
       (setq s (logand (+ s 1) (- +rec-slots+ 1))))))
 
 (defun rec-cell-detach (cell)
@@ -623,21 +632,25 @@
 (defun rec-slot-filled (slot) "another block went into SLOT" (declare (type u32 slot) (ignore slot)) nil)
 
 (defun rec-commit-region (key n entry mask cell hook)
-  "rec-commit-block's work in the code region"
+  "rec-commit-block's work in the code region. The block may take a dropped one's slot (rec-slot): the cells that
+   still name the dropped one are emptied first, as rec-unlink-dropped tells it by its tombstone"
   (declare (type u64 key mask) (type u32 n entry cell) (type u8 hook))
   (if (rec-no-room-p *rec-pos* 0)
       +rec-no-room+
-      (let ((at (progn (rec-bytes-block key) (rec-code-commit +rec-by-address+))) (slot (rec-slot key)))
+      (let ((at (progn (rec-unlink-dropped) (rec-bytes-block key) (rec-code-commit +rec-by-address+)))
+            (slot (rec-slot key)))
         (declare (type u32 at slot))
         (setf (aref *rec-entry* slot) (+ at entry)
               (aref *rec-len* slot) n
               (aref *rec-hook* slot) hook
               (aref *rec-mask* slot) mask
               (aref *rec-cell* slot) cell)
-        (setf (aref *rec-held-at* *rec-held*) slot)
+        (when (= (aref *rec-tag* slot) 0) ; a tombstone's slot is in the list already
+          (setf (aref *rec-held-at* *rec-held*) slot)
+          (setq *rec-held* (+ *rec-held* 1)))
         (rec-slot-filled slot)
         (host-rec-tag-set *rec-tag* slot (wrap 64 (+ key 1)))
-        (setq *rec-held* (+ *rec-held* 1) *rec-blocks* (+ *rec-blocks* 1))
+        (setq *rec-blocks* (+ *rec-blocks* 1))
         slot)))
 
 (defmacro rec-link-ways-host ()

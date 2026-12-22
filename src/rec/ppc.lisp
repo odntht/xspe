@@ -791,6 +791,26 @@
                             (aref *rec-hw-r-ctx* k) (rec-hw-alloc-ctx)))
                     (aref *rec-hw-r-ctx* k))))))
 
+           (defun rec-hw-page-forget (s)
+             "take slot S out of the list of its block's page, before that block is dropped alone: another page's block
+              may take the slot (rec-slot), and one word chains it"
+             (declare (type u32 s))
+             (let* ((pg (wrap 32 (ash (logand (aref *rec-hw-pa* s) #xFFFFFFFF) -12)))
+                    (at (aref *rec-hw-pg-head* pg)) (next (aref *rec-hw-pg-next* s)))
+               (declare (type u32 pg at next))
+               (if (= at (+ s 1))
+                   (setf (aref *rec-hw-pg-head* pg) next)
+                   (loop
+                     (when (= at 0) (return))
+                     (let ((after (aref *rec-hw-pg-next* (- at 1))))
+                       (declare (type u32 after))
+                       (when (= after (+ s 1))
+                         (setf (aref *rec-hw-pg-next* (- at 1)) next)
+                         (return))
+                       (setq at after)))))
+             (setf (aref *rec-hw-pg-next* s) 0)
+             nil)
+
            (defun rec-hw-drain-dirty ()
              "drop and unlink all queued dirty 4 KiB code pages (caller holds world stopped + rec-lock)"
              (unless (= ,(h "*HW-CODE-DIRTY*") 0)
@@ -872,6 +892,10 @@
                       (host-rec-unlock)
                       (rec-stop-world)
                       (rec-lock)
+                      ;; the lock was let go: the slot is asked again
+                      (let ((old (rec-slot key)))
+                        (declare (type u32 old))
+                        (when (= (host-rec-tag *rec-tag* old) tag) (rec-hw-page-forget old)))
                       (rec-drop key)
                       (rec-unlink-dropped)
                       (host-rec-unlock)

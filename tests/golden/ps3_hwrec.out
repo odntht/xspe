@@ -34,6 +34,8 @@ written over by a store: r3: 2
 by the other thread: r3: 3
 by the USB controller's DMA, 32 bits: r3: 4
 8 bits: r3: 5
+a block of three in a page made again: in the slot it had, the three in the table: 1 3
+the page written: of its blocks in the table (expect 0): 0
 a store that passed a block being made: r3 before the other thread's icbi (either), after it (expect 7): 1 7
 a ring whose run the other thread ends: pc 400C r3 2FA insns 384
 links that run followed after it: 0

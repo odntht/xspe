@@ -294,6 +294,26 @@
       (dev.usb.core:usb-hc-wr8 *lv1-ohci* (+ #x80000000 +at+ 3) 5)
       (out "8 bits: r3" (again)))))
 
+(defun page-list-cases ()
+  "a block dropped alone (its page's count moved since it was made) and made again in the slot it had: its page's list
+   still names the page's other blocks, which a store into the page drops"
+  (let ((c (aref *threads* 0)) (at '(#x6000 #x6040 #x6080)))
+    (run-one 1 (list +b-self+) 2 (lambda (c) c))
+    (rec::rec-reset)
+    (dolist (a at) (place (list #x38630001 +b-self+) a))
+    (flet ((look (a more)
+             (let ((pa (hw-code-block-p c a)))
+               (rec::rec-hw-lookup a (rec::rec-hw-key a pa) (ash pa -12)
+                                   (logior pa (ash (+ (aref *hw-page-gen* (ash pa -12)) more) 32)))))
+           (held (a)
+             (let ((k (rec::rec-hw-key a a))) (= (aref rec::*rec-tag* (rec::rec-slot k)) (+ k 1)))))
+      (let ((slots (mapcar (lambda (a) (look a 0)) at)))
+        (out "a block of three in a page made again: in the slot it had, the three in the table"
+             (if (= (look (second at) 1) (second slots)) 1 0) (count-if #'held at)))
+      (phys-write (first at) 4 #x38630002)
+      (rec::rec-hw-check-dirty)
+      (out "the page written: of its blocks in the table (expect 0)" (count-if #'held at)))))
+
 ;;; ---- both threads at once, a host thread each
 
 (defun smp-code-cases ()
@@ -374,5 +394,6 @@
 (chain-cases)
 (virtual-cases)
 (code-cases)
+(page-list-cases)
 (smp-code-cases)
 (flush-cases)

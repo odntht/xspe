@@ -4,8 +4,8 @@
 ;;;; block.lisp's table of blocks keyed by guest address: two keys with one
 ;;;; home slot (rec-home), the second probed into the next slot; the first
 ;;;; dropped (rec-drop, a tombstone), which a probe for the second passes
-;;;; over and a probe for the first misses; the first put in again in a
-;;;; new slot; then every block dropped (rec-reset), which empties the
+;;;; over and a probe for the first misses; the first put in again in the
+;;;; slot it had; then every block dropped (rec-reset), which empties the
 ;;;; slots its list holds (*rec-held-at*) and no other, after which no key
 ;;;; is found and no tag of the table is set. Lowered to C (the kit's
 ;;;; table) and the same lines from ctil --eval. No block runs here: a

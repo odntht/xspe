@@ -519,7 +519,9 @@ register map. A drop of every block empties only the slots of the blocks put in
 since the last one (`*rec-held-at*`, `*lcode-held-at*` in a local code table), so
 it costs the blocks held and not the table's size; a guest that drops every block
 when its code is written (the Z80's and the 68000's machines) pays per block, not
-per slot. A dropped block's slot (`rec-drop`) is a tombstone in that list. Guest code is assumed not to change once run
+per slot. A dropped block's slot (`rec-drop`) is a tombstone in that list, and the next block whose probe passes
+it takes it (`rec-slot`): the slots in use follow the most blocks alive at one time, not the number of drops, so a
+block that is written and translated again and again does not make its own probe longer. Guest code is assumed not to change once run
 (there is no invalidation yet).
 
 Why a hash table: a table indexed by address bits gives one slot to every
@@ -898,7 +900,9 @@ whose exit would go on into itself). Such a machine drops single blocks
 where its code was written (`rec-drop`), so every cell that names a dropped
 block is emptied before the next run (`rec-unlink-dropped`, from the
 machine's code check; `*rec-cell-to*` keeps each cell's block, a dropped
-block's tombstone tells which), or an exit would go on into the old code.
+block's tombstone tells which), or an exit would go on into the old code. A
+block put into the table empties the cells still owed first, as it may take
+the tombstone.
 
 A link holds only what the run loop would check: a block's normal end
 must leave the state the loop asks of a block's start, and an instruction
@@ -968,7 +972,9 @@ native whichever way its test takes.
 | `rec_spuenc` | the same emitters' bytes decoded and compared with their plans' forms, a mutant the comparison rejects, the pool's bytes and displacement, the store's hook sequence |
 | `gamerun_rec_disc` (a game run, a build target) | BLES02219 booted in the compiled program and run with the scheduler, interpreted and recompiled: both stop at the first HLE function without a body after 1214665 instructions, and reach the same state after 200 M instructions past the stubs (11 threads) |
 | `rec_bench` | times the interpreter and the recompiler (prints) |
-| `rec_blkhash` | the address table (golden output): two keys with one home slot, a drop's tombstone, and `rec-reset` emptying the listed slots alone |
+| `rec_blkhash` | the address table (golden output): two keys with one home slot, a drop's tombstone and the block that takes it, and `rec-reset` emptying the listed slots alone |
+| `rec_blkreuse` | the address table under drops (golden output): one block dropped and put in again 5,000 times, many keys, links to a slot that is taken again, a full table; the slots a probe reads are counted |
+| `rec_blkreuse_threads` | the same table with one host thread that writes it while three look blocks up: the blocks behind some that move from slot to slot, then blocks published into slots that held others |
 | `rec_lcode` | the table of code in a guest's own memory on SPU local stores (golden output): jobs over each other, writes told and not told, `rec-reset` |
 | `rec_recplans` | the plans `src/isel/recplans.lisp` keeps before the recompiler: each pair's variable holds them, and the recompiler's call gives that same list, with no second search (golden output) |
 | `rec_a64_x86` | A64 recompiled against its interpreter (below, "A64") |

@@ -1,0 +1,9 @@
+one block put in again 5000 times: slots in use 2, longest probe 2, wrong lookups 0
+1000 blocks put in again 20 times: slots in use 1000, longest probe 1 (before the drops 1), wrong lookups 0
+links, blocks dropped 1: the slot taken again 1, cells emptied 1, the dropped block's cell names slot + 1 0, the live one's kept 1, drops owed 0
+  the new block linked and dropped: cell 0, its slot's list 0
+links, blocks dropped 300: the slot taken again 1, cells emptied 1, the dropped block's cell names slot + 1 0, the live one's kept 1, drops owed 0
+  the new block linked and dropped: cell 0, its slot's list 0
+a table of 419428 blocks, 104857 dropped and as many others put in: slots in use 524062
+full: slots in use 524288 of 524288, blocks alive 419659, the cause 2, longest probe 5, wrong lookups 0
+every block dropped: slots left 0, a block put in, found 1, slots in use 1

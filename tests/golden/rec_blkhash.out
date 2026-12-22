@@ -5,10 +5,10 @@ put both: the second 1 slot after the first, at home 1
 both put: first found, second found, held 2, tags set 2
 first's slot after its drop: tag 1
 first dropped: first missed, second found, held 2, tags set 2
-first put again: 2 slots after its old one
-first again: first found, second found, held 3, tags set 3
-dropped every block: slots emptied 3
+first put again: 0 slots after its old one
+first again: first found, second found, held 2, tags set 2
+dropped every block: slots emptied 2
 after the drop: first missed, second missed, held 0, tags set 0
 second put again: first missed, second found, held 1, tags set 1
-slots emptied in all 4
+slots emptied in all 3
 end: first missed, second missed, held 0, tags set 0

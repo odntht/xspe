@@ -1,0 +1,2 @@
+blocks behind 4 that move, 5000 turns: lookups that found no block 0, another block's fields 0; slots in use 8
+32 blocks put in while three threads look, 400 rounds: lookups that found no block 0, another block's fields 0; slots in use 32
