@@ -1858,12 +1858,32 @@ xspe_lower_test(ashneg ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashneg.lis
 xspe_lower_test(localarr ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/localarr.lisp)
 xspe_lower_test(text ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp)
 # EBCDIC kit execution character set (IBM-1047 on generated C, ASCII guests; tools/ctil/resolute/common/charset.h)
+# by the build's compiler, or its own C (not the host layer's) by a gcc where that one has no IBM-1047 (Clang 23 has
+# not); with neither they are left out, and the configure step says so
 include(CheckCCompilerFlag)
 check_c_compiler_flag(-fexec-charset=IBM1047 XSPE_HAVE_EXEC_CHARSET_IBM1047)
+set(xspe_ebcdic_cc)
 if(XSPE_HAVE_EXEC_CHARSET_IBM1047)
+    set(xspe_ebcdic_cc ${XSPE_CC_ARG})
+else()
+    find_program(XSPE_EBCDIC_GCC NAMES gcc DOC "a gcc for lower_text_ebcdic and lower_ebcdic (-fexec-charset=IBM1047)")
+    if(XSPE_EBCDIC_GCC)
+        file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ebcdic_probe.c "char a['A' == (char)0xC1 ? 1 : -1];\n")
+        execute_process(COMMAND ${XSPE_EBCDIC_GCC} -fexec-charset=IBM1047 -c ${CMAKE_CURRENT_BINARY_DIR}/ebcdic_probe.c
+                -o ${CMAKE_CURRENT_BINARY_DIR}/ebcdic_probe.o
+            RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
+        if(rc EQUAL 0)
+            set(xspe_ebcdic_cc ${XSPE_CC_ARG} -DKIT_CC=${XSPE_EBCDIC_GCC})
+        endif()
+    endif()
+    if(NOT xspe_ebcdic_cc)
+        message(STATUS "lower_text_ebcdic and lower_ebcdic are left out: neither ${CMAKE_C_COMPILER} nor a gcc here has -fexec-charset=IBM1047")
+    endif()
+endif()
+if(xspe_ebcdic_cc)
     add_test(NAME lower_text_ebcdic
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_text_ebcdic.rsp
-            -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG} -DCHARSET=ebcdic
+            -DPREFIX=${XSPE_PREFIX} ${xspe_ebcdic_cc} -DCHARSET=ebcdic
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp"
             -DNAME=text_ebcdic -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_text.out
@@ -1871,7 +1891,7 @@ if(XSPE_HAVE_EXEC_CHARSET_IBM1047)
     set_tests_properties(lower_text_ebcdic PROPERTIES LABELS golden)
     add_test(NAME lower_ebcdic
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_ebcdic.rsp
-            -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG} -DCHARSET=ebcdic
+            -DPREFIX=${XSPE_PREFIX} ${xspe_ebcdic_cc} -DCHARSET=ebcdic
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${XSPE_CORE};${XSPE_LIB};${PROJECT_SOURCE_DIR}/src/run/package.lisp;${PROJECT_SOURCE_DIR}/src/run/hosts.lisp;${PROJECT_SOURCE_DIR}/src/run/cli.lisp;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic_probe.h;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic_probe.c;${CMAKE_CURRENT_SOURCE_DIR}/lower/ebcdic.lisp"
             -DNAME=ebcdic "-DARGS=--probe;hello-ascii" -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_ebcdic.out
