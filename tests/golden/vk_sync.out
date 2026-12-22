@@ -1,0 +1,58 @@
+copy, copy of what it wrote: race 1
+copy, barrier, copy of what it wrote: no race, barrier needed
+the same, the barrier twice: no race, first spare, second spare
+two copies of one buffer: no race, barrier spare
+copy, barrier with no access, write of its source: no race, barrier needed
+copy, barrier with no access, copy of what it wrote: race 1
+copy, barrier from a later pipeline, copy: race 1
+copy, barrier of all commands and memory, copy: no race, barrier needed
+copy, barrier from the top of the pipe, copy: race 1
+copy, to the bottom of the pipe, copy: race 1
+copy, barrier of its buffer, copy: no race, barrier needed
+copy, barrier of another buffer, copy: race 1
+copy, barrier2, copy: no race, barrier needed
+copy, barrier2 of the copy stage alone (a false alarm): race 1
+image: to destination, upload, to source, download: no race, first change needed, second change needed
+the second change names no write: race 3
+upload in a layout the image is not in: race 8
+a change from a layout the image is not in: race 8
+copy, event set, waited for, copy: no race, wait needed
+event set, copy, waited for, copy: race 1
+copy, event set, copy of another buffer, waited for (2), copy: no race, wait needed
+copy on queue 0, copy of it on queue 1: race 1
+the same with a semaphore: no race
+the reader recorded first: no race
+the wait is for another stage: race 1
+one queue, two submits, no barrier: race 1
+one queue, the semaphore between: no race
+timeline: 1 after a copy, 2 after another; 2 waited for, the second read: no race
+timeline: 1 waited for, the second read: race 1
+copy to the CPU: barrier, fence: no race, wait needed
+the same with no barrier to the host: race 1
+the CPU writes again what the queue only read: no race, wait needed
+queue idle in the fence's place: no race, idle needed
+another queue idle: race 1
+device idle: no race, idle needed
+three frames, each waits for its image at the copy: no race
+the first barrier starts elsewhere: race 6
+one frame is safe either way: no race
+vertex writes, pre-raster writes: 40 40; with a geometry shader 0 40
+colour output: from F0FFF to 30000; late tests: from C0FFF to 30000; all: 7FFFFF 7FFFFF
+vk/cmd-copy-buffer: buffer 1 read 100000 buffer 2 written 200000
+vk/cmd-copy-buffer2: buffer 1 read 100000 buffer 2 written 200000
+vk/cmd-copy-image: image 1 read 100000 image 2 written 200000 layout 8
+vk/cmd-copy-image2: image 1 read 100000 image 2 written 200000
+vk/cmd-copy-buffer-to-image: buffer 1 read 100000 image 2 written 200000
+vk/cmd-copy-buffer-to-image2: buffer 1 read 100000 image 2 written 200000
+vk/cmd-copy-image-to-buffer: buffer 2 written 200000 image 1 read 100000
+vk/cmd-copy-image-to-buffer2: buffer 2 written 200000 image 1 read 100000
+vk/cmd-blit-image: image 1 read 100000 image 2 written 200000
+vk/cmd-blit-image2: image 1 read 100000 image 2 written 200000
+vk/cmd-resolve-image: image 1 read 100000 image 2 written 200000
+vk/cmd-resolve-image2: image 1 read 100000 image 2 written 200000
+vk/cmd-fill-buffer: buffer 2 written 200000
+vk/cmd-update-buffer: buffer 2 written 200000
+vk/cmd-clear-color-image: image 2 written 200000
+vk/cmd-clear-depth-stencil-image: image 2 written 200000
+vk/cmd-copy-query-pool-results: buffer 2 written 200000
+[exit 0]

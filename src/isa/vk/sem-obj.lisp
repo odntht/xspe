@@ -9,40 +9,6 @@
 
 ;;; ---- helper routines for objects, sync, memory and queries ----------------------------------------
 
-(defun vk-signal-fence-bit (vk fence)
-  (declare (type vk-model vk) (type (unsigned-byte 64) fence))
-  (when (= (ash fence -32) #xFE)
-    (let ((idx (vk-handle-index fence)))
-      (when (< idx 32)
-        (setf (vkm-fence-signaled vk) (logior (vkm-fence-signaled vk) (ash 1 idx))))))
-  nil)
-
-(defun vk-clear-fence-bit (vk fence)
-  (declare (type vk-model vk) (type (unsigned-byte 64) fence))
-  (when (= (ash fence -32) #xFE)
-    (let ((idx (vk-handle-index fence)))
-      (when (< idx 32)
-        (setf (vkm-fence-signaled vk)
-              (logand (vkm-fence-signaled vk) (logxor #xFFFFFFFF (ash 1 idx)))))))
-  nil)
-
-(defun vk-fence-signaled-p (vk fence)
-  (declare (type vk-model vk) (type (unsigned-byte 64) fence))
-  (and (= (ash fence -32) #xFE)
-       (let ((idx (vk-handle-index fence)))
-         (and (< idx 32) (logbitp idx (vkm-fence-signaled vk))))))
-
-(defun vk-signal-sem (vk sem value)
-  (declare (type vk-model vk) (type (unsigned-byte 64) sem value))
-  (when (= (ash sem -32) #x5E5)
-    (let ((idx (vk-handle-index sem)))
-      (when (< idx 32)
-        (if (logbitp idx (vkm-sem-timeline vk))
-            (when (> value (aref (vkm-sem-value vk) idx))
-              (setf (aref (vkm-sem-value vk) idx) value))
-            (setf (aref (vkm-sem-value vk) idx) 1)))))
-  nil)
-
 (defun vk-bind-buf-mem (vk buffer memory offset)
   (declare (type vk-model vk) (type (unsigned-byte 64) buffer memory offset))
   (when (= (ash buffer -32) #xB0)
@@ -221,9 +187,19 @@
     (vk-out instance 0 (vk-alloc-handle vk #x10)))
   (vk-value VK_SUCCESS))
 
-(defvk vkCreateDevice (physical-device info allocator device)
-  "create a logical Vulkan device handle"
+(definsn vk vkCreateDevice (physical-device info allocator device)
+  (:doc "[VKSPEC], \"Features\": a shader stage whose feature is not enabled does not exist on the device")
   (:cost :create)
+  (let* ((f2 (vk-chain vk-mem info VkPhysicalDeviceFeatures2))
+         (f (if (= f2 0) (vk-in info :p-enabled-features)
+                (vk-read vk-mem VkPhysicalDeviceFeatures2 f2 :features))))
+    (declare (type (unsigned-byte 64) f2 f))
+    (setf (vkm-absent-stages vk)
+          (logior (if (and (/= f 0) (/= (vk-read vk-mem VkPhysicalDeviceFeatures f :geometry-shader) 0)) 0
+                      (vk-value VK_PIPELINE_STAGE_2_GEOMETRY_SHADER_BIT))
+                  (if (and (/= f 0) (/= (vk-read vk-mem VkPhysicalDeviceFeatures f :tessellation-shader) 0)) 0
+                      (vk-value VK_PIPELINE_STAGE_2_TESSELLATION_CONTROL_SHADER_BIT
+                                VK_PIPELINE_STAGE_2_TESSELLATION_EVALUATION_SHADER_BIT)))))
   (when (/= device 0)
     (vk-out device 0 (vk-alloc-handle vk #xDE)))
   (vk-value VK_SUCCESS))
@@ -255,8 +231,8 @@
     (vk-out view 0 (logior (vk-alloc-handle vk #xB7) (ash (vk-in info :format) 16))))
   (vk-value VK_SUCCESS))
 
-(defvk vkCreateImage (device info allocator image)
-  "create a VkImage, recording its format, extent, mip/layer counts, tiling, usage and initial layout"
+(definsn vk vkCreateImage (device info allocator image)
+  (:doc "create a VkImage, recording its format, extent, mip/layer counts, tiling, usage and initial layout")
   (:cost :other)
   (let ((idx (vkm-img-count vk)))
     (if (< idx 32)
@@ -272,9 +248,9 @@
                 (aref (vkm-img-layers vk) idx) (max 1 (vk-in info :array-layers))
                 (aref (vkm-img-tiling vk) idx) (vk-in info :tiling)
                 (aref (vkm-img-usage vk) idx) (vk-in info :usage)
-                (aref (vkm-img-layout vk) idx) (vk-in info :initial-layout)
                 (aref (vkm-img-mem vk) idx) 0
                 (aref (vkm-img-mem-off vk) idx) 0)
+          (setf (sync-layout (+ 32 idx)) (vk-in info :initial-layout))
           (when (/= image 0)
             (vk-out image 0 (vk-tag-handle #x1A idx)))
           (vk-value VK_SUCCESS))
@@ -420,13 +396,14 @@
           (vk-value VK_SUCCESS))
         (vk-value VK_ERROR_OUT_OF_HOST_MEMORY))))
 
-(defvk vkCreateEvent (device info allocator event)
-  "create a VkEvent initialised in the unsignalled state"
+(definsn vk vkCreateEvent (device info allocator event)
+  (:doc "create a VkEvent initialised in the unsignalled state")
   (:cost :other)
   (let ((idx (vkm-event-count vk)))
     (if (< idx 32)
         (progn
           (setf (vkm-event-count vk) (+ idx 1)
+                (aref (vkm-event-carrier vk) idx) (vk-new-carrier vk "vkCreateEvent")
                 (vkm-event-alive vk) (logior (vkm-event-alive vk) (ash 1 idx))
                 (vkm-event-signaled vk)
                 (logand (vkm-event-signaled vk) (logxor #xFFFFFFFF (ash 1 idx)))
@@ -436,13 +413,14 @@
           (vk-value VK_SUCCESS))
         (vk-value VK_ERROR_OUT_OF_HOST_MEMORY))))
 
-(defvk vkCreateFence (device info allocator fence)
-  "create a VkFence, setting its signalled bit if VK_FENCE_CREATE_SIGNALED_BIT is requested"
+(definsn vk vkCreateFence (device info allocator fence)
+  (:doc "create a VkFence, setting its signalled bit if VK_FENCE_CREATE_SIGNALED_BIT is requested")
   (:cost :other)
   (let ((idx (vkm-fence-count vk)))
     (if (< idx 32)
         (let ((signaled (/= (logand (vk-in info :flags) (vk-value VK_FENCE_CREATE_SIGNALED_BIT)) 0)))
           (setf (vkm-fence-count vk) (+ idx 1)
+                (aref (vkm-fence-carrier vk) idx) (vk-new-carrier vk "vkCreateFence")
                 (vkm-fence-alive vk) (logior (vkm-fence-alive vk) (ash 1 idx))
                 (vkm-live-count vk) (+ (vkm-live-count vk) 1))
           (if signaled
@@ -454,13 +432,14 @@
           (vk-value VK_SUCCESS))
         (vk-value VK_ERROR_OUT_OF_HOST_MEMORY))))
 
-(defvk vkCreateSemaphore (device info allocator semaphore)
-  "create a binary or timeline VkSemaphore (inspecting VkSemaphoreTypeCreateInfo in pNext)"
+(definsn vk vkCreateSemaphore (device info allocator semaphore)
+  (:doc "create a binary or timeline VkSemaphore (inspecting VkSemaphoreTypeCreateInfo in pNext)")
   (:cost :other)
   (let ((idx (vkm-sem-count vk)))
     (if (< idx 32)
         (let ((tc (vk-chain vk-mem info VkSemaphoreTypeCreateInfo)))
           (setf (vkm-sem-count vk) (+ idx 1)
+                (aref (vkm-sem-carrier vk) idx) (vk-new-carrier vk "vkCreateSemaphore")
                 (vkm-sem-alive vk) (logior (vkm-sem-alive vk) (ash 1 idx))
                 (vkm-live-count vk) (+ (vkm-live-count vk) 1))
           (if (and (/= tc 0)
@@ -517,8 +496,8 @@
     (vk-out messenger 0 (vk-alloc-handle vk #xDB)))
   (vk-value VK_SUCCESS))
 
-(defvk vkCreateSwapchainKHR (device info allocator swapchain)
-  "create a VkSwapchainKHR, recording its image count, format and extent"
+(definsn vk vkCreateSwapchainKHR (device info allocator swapchain)
+  (:doc "create a VkSwapchainKHR, recording its image count, format and extent")
   (:cost :other)
   (let ((idx (vkm-sc-count vk)))
     (if (< idx 8)
@@ -532,6 +511,7 @@
                 (aref (vkm-sc-height vk) idx) (vk-in info :image-extent.height)
                 (aref (vkm-sc-format vk) idx) (vk-in info :image-format)
                 (aref (vkm-sc-present-id vk) idx) 0)
+          (dotimes (i 8) (setf (sync-layout (+ 64 (* idx 8) i)) (vk-value VK_IMAGE_LAYOUT_UNDEFINED)))
           (when (/= swapchain 0)
             (vk-out swapchain 0 (vk-tag-handle #x5C idx)))
           (vk-value VK_SUCCESS))
@@ -707,14 +687,16 @@
 
 ;;; ---- memory, command-buffer and descriptor allocation and binding ---------------------------------
 
-(defvk vkAllocateCommandBuffers (device info command-buffers)
-  "allocate command buffers from the pool specified in INFO"
+(definsn vk vkAllocateCommandBuffers (device info command-buffers)
+  (:doc "[VKSPEC], \"Command Buffers\": a handle is the number of the buffer's log")
   (:cost :other)
-  (let ((n (vk-in info :command-buffer-count)))
-    (when (/= command-buffers 0)
-      (dotimes (i n)
-        (vk-out command-buffers i (vk-alloc-handle vk #xCB)))))
-  (vk-value VK_SUCCESS))
+  (let ((n (vk-in info :command-buffer-count)) (k (vkm-cb-count vk)))
+    (if (> (+ k n) (vk-cb-capacity))
+        (vk-value VK_ERROR_OUT_OF_HOST_MEMORY)
+        (progn
+          (dotimes (i n) (vk-out command-buffers i (vk-tag-handle #xCB (+ k i))))
+          (setf (vkm-cb-count vk) (+ k n))
+          (vk-value VK_SUCCESS)))))
 
 (defvk vkFreeCommandBuffers (device pool count command-buffers)
   "free COUNT command buffers back to POOL"
@@ -836,30 +818,34 @@
 
 ;;; ---- command buffer lifecycle and pool / object resets --------------------------------------------
 
-(defvk vkBeginCommandBuffer (begin-info)
-  "transition the command buffer into the recording state"
+(definsn vk vkBeginCommandBuffer (begin-info)
+  (:doc "[VKSPEC], \"Command Buffers\", \"Command Buffer Lifecycle\": recorded, from empty")
   (:cost :other)
+  (when (vk-recording-p vk) (error "vkBeginCommandBuffer: command buffer ~D is still recorded" (vkm-cb vk)))
   (setf (vkm-cmd-recording vk) 1
+        (aref (vkm-log-count vk) (vkm-cb vk)) 0
         (vkm-cmd-begin-flags vk) (if (= begin-info 0) 0 (vk-in begin-info :flags)))
   (vk-value VK_SUCCESS))
 
-(defvk vkEndCommandBuffer ()
-  "finish recording and transition the command buffer into the executable state"
+(definsn vk vkEndCommandBuffer ()
+  (:doc "[VKSPEC], \"Command Buffers\", \"Command Buffer Lifecycle\": executable: a submit runs its commands")
   (:cost :other)
   (setf (vkm-cmd-recording vk) 2)
   (vk-value VK_SUCCESS))
 
-(defvk vkResetCommandBuffer (flags)
-  "reset the command buffer to its initial state"
+(definsn vk vkResetCommandBuffer (flags)
+  (:doc "[VKSPEC], \"Command Buffers\", \"Command Buffer Lifecycle\": empty")
   (:cost :other)
   (setf (vkm-cmd-recording vk) 0
+        (aref (vkm-log-count vk) (vkm-cb vk)) 0
         (vkm-cmd-begin-flags vk) 0
         (vkm-cmd-subpass vk) 0)
   (vk-value VK_SUCCESS))
 
-(defvk vkResetCommandPool (device pool flags)
-  "reset all command buffers allocated from POOL to the initial state"
+(definsn vk vkResetCommandPool (device pool flags)
+  (:doc "[VKSPEC], \"Command Buffers\", \"Command Pools\": every command buffer empty (the model has one pool)")
   (:cost :other)
+  (dotimes (i (vk-cb-capacity)) (setf (aref (vkm-log-count vk) i) 0))
   (setf (vkm-cmd-recording vk) 0
         (vkm-cmd-subpass vk) 0)
   (vk-value VK_SUCCESS))
@@ -875,32 +861,12 @@
   (setf (vkm-set-count vk) 0)
   (vk-value VK_SUCCESS))
 
-(defvk vkResetEvent (device event)
-  "reset EVENT from the host to the unsignalled state"
-  (:cost :other)
-  (vk-clear-event-bit vk event)
-  (vk-value VK_SUCCESS))
-
-(defvk vkResetFences (device count fences)
-  "reset COUNT fences to the unsignalled state"
-  (:cost :other)
-  (when (/= fences 0)
-    (dotimes (i count)
-      (vk-clear-fence-bit vk (vk-in fences i))))
-  (vk-value VK_SUCCESS))
-
 (defvk vkResetQueryPool (device query-pool first-query query-count)
   "host-reset queries [FIRST-QUERY, FIRST-QUERY+QUERY-COUNT) in QUERY-POOL"
   (:cost :other)
   (vk-query-reset-range vk query-pool first-query query-count))
 
 ;;; ---- queues, host synchronisation and WSI presentation --------------------------------------------
-
-(defvk vkSetEvent (device event)
-  "set EVENT from the host to the signalled state"
-  (:cost :other)
-  (vk-set-event-bit vk event)
-  (vk-value VK_SUCCESS))
 
 (defvk vkGetEventStatus (device event)
   "query whether EVENT is currently signalled (VK_EVENT_SET) or unsignalled (VK_EVENT_RESET)"
@@ -910,34 +876,6 @@
              (and (< idx 32) (logbitp idx (vkm-event-signaled vk)))))
       (vk-value VK_EVENT_SET)
       (vk-value VK_EVENT_RESET)))
-
-(defvk vkGetFenceStatus (device fence)
-  "query whether FENCE is currently signalled (VK_SUCCESS) or unsignalled (VK_NOT_READY)"
-  (:cost :other)
-  (if (vk-fence-signaled-p vk fence)
-      (vk-value VK_SUCCESS)
-      (vk-value VK_NOT_READY)))
-
-(defvk vkWaitForFences (device count fences wait-all timeout)
-  "wait for all or any of COUNT fences to be signalled"
-  (:cost :other)
-  (if (= count 0)
-      (vk-value VK_SUCCESS)
-      (let ((all-ok t) (any-ok nil))
-        (when (/= fences 0)
-          (dotimes (i count)
-            (if (vk-fence-signaled-p vk (vk-in fences i))
-                (setq any-ok t)
-                (setq all-ok nil))))
-        (if (if (/= wait-all 0) all-ok any-ok)
-            (vk-value VK_SUCCESS)
-            (vk-value VK_TIMEOUT)))))
-
-(defvk vkSignalSemaphore (device signal-info)
-  "signal a timeline semaphore from the host to the specified counter value"
-  (:cost :other)
-  (vk-signal-sem vk (vk-in signal-info :semaphore) (vk-in signal-info :value))
-  (vk-value VK_SUCCESS))
 
 (defvk vkGetSemaphoreCounterValue (device semaphore p-value)
   "read the current counter value of a timeline semaphore into P-VALUE"
@@ -952,103 +890,6 @@
       (vk-out p-value 0 val)))
   (vk-value VK_SUCCESS))
 
-(defvk vkWaitSemaphores (device wait-info timeout)
-  "wait for all or any timeline semaphores in WAIT-INFO to reach their target values"
-  (:cost :other)
-  (let ((cnt (vk-in wait-info :semaphore-count))
-        (sems (vk-in wait-info :p-semaphores))
-        (vals (vk-in wait-info :p-values))
-        (any-p (/= (logand (vk-in wait-info :flags) (vk-value VK_SEMAPHORE_WAIT_ANY_BIT)) 0))
-        (all-ok t)
-        (any-ok nil))
-    (if (= cnt 0)
-        (vk-value VK_SUCCESS)
-        (progn
-          (when (and (/= sems 0) (/= vals 0))
-            (dotimes (i cnt)
-              (let* ((s (vk-read vk-mem VkSemaphore (vk-elt VkSemaphore sems i)))
-                     (target (vk-read vk-mem "uint64_t" (vk-elt "uint64_t" vals i)))
-                     (cur (if (and (= (ash s -32) #x5E5) (< (vk-handle-index s) 32))
-                              (aref (vkm-sem-value vk) (vk-handle-index s))
-                              0)))
-                (if (>= cur target)
-                    (setq any-ok t)
-                    (setq all-ok nil)))))
-          (if (if any-p any-ok all-ok)
-              (vk-value VK_SUCCESS)
-              (vk-value VK_TIMEOUT))))))
-
-(defvk vkQueueSubmit (queue submit-count submits fence)
-  "submit SUBMIT-COUNT batches to QUEUE, signalling batch semaphores and FENCE"
-  (:cost :other)
-  (setf (vkm-submit-count vk) (+ (vkm-submit-count vk) 1))
-  (when (/= submits 0)
-    (dotimes (i submit-count)
-      (let ((sc (vk-in submits i :signal-semaphore-count))
-            (sp (vk-in submits i :p-signal-semaphores)))
-        (when (/= sp 0)
-          (dotimes (k sc)
-            (vk-signal-sem vk (vk-read vk-mem VkSemaphore (vk-elt VkSemaphore sp k)) 1))))))
-  (when (/= fence 0)
-    (vk-signal-fence-bit vk fence))
-  (vk-value VK_SUCCESS))
-
-(defvk vkQueueSubmit2 (queue submit-count submits fence)
-  "submit SUBMIT-COUNT synchronization2 batches to QUEUE, signalling semaphores and FENCE"
-  (:cost :other)
-  (setf (vkm-submit-count vk) (+ (vkm-submit-count vk) 1))
-  (when (/= submits 0)
-    (dotimes (i submit-count)
-      (let ((sc (vk-in submits i :signal-semaphore-info-count))
-            (sp (vk-in submits i :p-signal-semaphore-infos)))
-        (when (/= sp 0)
-          (dotimes (k sc)
-            (let ((si (vk-elt VkSemaphoreSubmitInfo sp k)))
-              (vk-signal-sem vk (vk-read vk-mem VkSemaphoreSubmitInfo si :semaphore)
-                             (vk-read vk-mem VkSemaphoreSubmitInfo si :value))))))))
-  (when (/= fence 0)
-    (vk-signal-fence-bit vk fence))
-  (vk-value VK_SUCCESS))
-
-(defvk vkQueueBindSparse (queue bind-count bind-infos fence)
-  "bind sparse memory regions on QUEUE, signalling any semaphores and FENCE"
-  (:cost :other)
-  (setf (vkm-sparse-bind-count vk) (+ (vkm-sparse-bind-count vk) bind-count))
-  (when (/= bind-infos 0)
-    (dotimes (i bind-count)
-      (let ((sc (vk-in bind-infos i :signal-semaphore-count))
-            (sp (vk-in bind-infos i :p-signal-semaphores)))
-        (when (/= sp 0)
-          (dotimes (k sc)
-            (vk-signal-sem vk (vk-read vk-mem VkSemaphore (vk-elt VkSemaphore sp k)) 1))))))
-  (when (/= fence 0)
-    (vk-signal-fence-bit vk fence))
-  (vk-value VK_SUCCESS))
-
-(defvk vkQueuePresentKHR (queue present-info)
-  "present swapchain images in PRESENT-INFO, recording present IDs if VkPresentIdKHR is chained"
-  (:cost :other)
-  (let ((cnt (vk-in present-info :swapchain-count))
-        (scs (vk-in present-info :p-swapchains))
-        (res (vk-in present-info :p-results))
-        (pid (vk-chain vk-mem present-info VkPresentIdKHR)))
-    (setf (vkm-present-count vk) (+ (vkm-present-count vk) 1))
-    (dotimes (i cnt)
-      (when (/= scs 0)
-        (let ((sc (vk-read vk-mem VkSwapchainKHR (vk-elt VkSwapchainKHR scs i))))
-          (when (= (ash sc -32) #x5C)
-            (let ((idx (vk-handle-index sc)))
-              (when (< idx 8)
-                (if (and (/= pid 0) (/= (vk-read vk-mem VkPresentIdKHR pid :p-present-ids) 0))
-                    (let ((id (vk-read vk-mem "uint64_t"
-                                       (vk-elt "uint64_t" (vk-read vk-mem VkPresentIdKHR pid :p-present-ids) i))))
-                      (when (> id (aref (vkm-sc-present-id vk) idx))
-                        (setf (aref (vkm-sc-present-id vk) idx) id)))
-                    (setf (aref (vkm-sc-present-id vk) idx) (+ (aref (vkm-sc-present-id vk) idx) 1))))))))
-      (when (/= res 0)
-        (vk-set vk-mem VkResult (vk-elt VkResult res i) (vk-value VK_SUCCESS)))))
-  (vk-value VK_SUCCESS))
-
 (defvk vkWaitForPresentKHR (device swapchain present-id timeout)
   "wait until SWAPCHAIN has presented at least PRESENT-ID"
   (:cost :other)
@@ -1057,16 +898,6 @@
              (and (< idx 8) (>= (aref (vkm-sc-present-id vk) idx) present-id))))
       (vk-value VK_SUCCESS)
       (vk-value VK_TIMEOUT)))
-
-(defvk vkQueueWaitIdle (queue)
-  "wait for all submitted work on QUEUE to complete"
-  (:cost :other)
-  (vk-value VK_SUCCESS))
-
-(defvk vkDeviceWaitIdle (device)
-  "wait for all queues on DEVICE to become idle"
-  (:cost :other)
-  (vk-value VK_SUCCESS))
 
 (defvk vkQueueBeginDebugUtilsLabelEXT (queue label-info)
   "open a nested debug label region on QUEUE"
@@ -1085,37 +916,6 @@
   (setf (vkm-debug-msg-count vk) (+ (vkm-debug-msg-count vk) 1)))
 
 ;;; ---- WSI swapchain and surface commands -----------------------------------------------------------
-
-(defun vk-acquire-swapchain-image (vk swapchain semaphore fence p-index)
-  (declare (type vk-model vk) (type (unsigned-byte 64) swapchain semaphore fence p-index))
-  (let ((img-idx 0))
-    (declare (type (unsigned-byte 32) img-idx))
-    (when (= (ash swapchain -32) #x5C)
-      (let ((idx (vk-handle-index swapchain)))
-        (when (< idx 8)
-          (let ((n (max 1 (aref (vkm-sc-image-count vk) idx))))
-            (setq img-idx (aref (vkm-sc-next-image vk) idx))
-            (setf (aref (vkm-sc-next-image vk) idx) (mod (+ img-idx 1) n))))))
-    (when (/= p-index 0)
-      (vk-set (vkm-arena vk) "uint32_t" p-index img-idx))
-    (when (/= semaphore 0)
-      (vk-signal-sem vk semaphore 1))
-    (when (/= fence 0)
-      (vk-signal-fence-bit vk fence)))
-  (vk-value VK_SUCCESS))
-
-(defvk vkAcquireNextImageKHR (device swapchain timeout semaphore fence p-image-index)
-  "acquire the next presentable image index from SWAPCHAIN, signalling SEMAPHORE and FENCE"
-  (:cost :other)
-  (vk-acquire-swapchain-image vk swapchain semaphore fence p-image-index))
-
-(defvk vkAcquireNextImage2KHR (device acquire-info p-image-index)
-  "acquire the next presentable image index using VkAcquireNextImageInfoKHR"
-  (:cost :other)
-  (vk-acquire-swapchain-image vk (vk-in acquire-info :swapchain)
-                              (vk-in acquire-info :semaphore)
-                              (vk-in acquire-info :fence)
-                              p-image-index))
 
 (defvk vkGetSwapchainImagesKHR (device swapchain p-count p-images)
   "enumerate the VkImage handles owned by SWAPCHAIN"

@@ -38,7 +38,7 @@
 
   (defstruct (vk-command (:conc-name vkc-))
     name result params in queues pass levels tasks success errors
-    sem)           ; the semantics registered by DEFVK, or nil
+    insn)          ; its DEFINSN in the ISA vk (an INSN-INFO), or nil
 
   (defvar *vk-types* (make-hash-table :test 'equal) "key -> vk-type")
   (defvar *vk-type-list* nil "every type, newest first")
@@ -184,7 +184,7 @@
                                 :pass ,(getf options :pass) :levels ,(getf options :levels)
                                 :tasks ,(getf options :tasks) :success ,(getf options :success)
                                 :errors ,(getf options :errors)
-                                :sem (and old (vkc-sem old)))))
+                                :insn (and old (vkc-insn old)))))
        (setf (gethash (vk-key ,name) *vk-commands*) c)
        (unless old (push c *vk-command-list*)))
      nil))

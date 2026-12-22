@@ -22,11 +22,12 @@ effect on the same state.
 | `layout.lisp` | Host (LP64) sizes, alignments and offsets: `vk-sizeof`, `vk-offsetof`, `vk-layout` |
 | `../../core/gfx/gfx.lisp` | The abstract graphics state: `defgfxstate`, `defgfxenum`, `gs`, events (in the core, shared with the RSX) |
 | `arena.lisp` | Vulkan structs in a byte buffer: `vk-alloc`, `vk-set`, `vk-read`, `vk-elt` |
-| `defvk.lisp` | `defvk`, the reference model, the canonical and Vulkan enumeration maps, dynamic-state bits |
+| `defvk.lisp` | The ISA `vk` and what its `definsn` means, the log of a command buffer, the reference model, the canonical and Vulkan enumeration maps, dynamic-state bits |
 | `sem.lisp` | Command semantics: dynamic state, binds, rendering, draws, clears |
 | `pipe.lisp` | The state a pipeline bakes in (`vkCreateGraphicsPipelines`), and binding it |
-| `sem-cmd.lisp` | Command-buffer semantics: compute dispatch, indirect-count draws, transfers, barriers, events, queries, render pass 2, descriptor buffers, debug labels |
-| `sem-obj.lisp` | Object lifecycle, memory allocation and binding, synchronisation, queues, WSI/swapchain and physical-device/device queries |
+| `sem-cmd.lisp` | Command-buffer semantics: compute dispatch, indirect-count draws, queries, render pass 2, descriptor buffers, debug labels |
+| `sem-obj.lisp` | Object lifecycle, memory allocation and binding, command buffers, swapchains and physical-device/device queries |
+| `../../core/gfx/gpusync.lisp`, `sync.lisp` | What accesses need of each other, and the commands that change it: transfers, barriers, events, semaphores, fences, submits, acquire and present (see "Memory's order") |
 | `cost.lisp` | Cost classes, the cost hook, `vk-state-change-plan`, and `vk-op-plan` (an operation to its command) |
 | `host.lisp` | Commands as `defhost`s for the `vulkan` resolute, and the reference trace |
 | `emit.lisp` | The run-time emitter (static subset): canonical state to structs and calls |
@@ -135,28 +136,30 @@ than Vulkan: separate front and back polygon modes, and a programmable
 restart index. A field that Vulkan cannot express on its own then needs
 another route, such as a pipeline, an extension, or a fallback.
 
-## The description form: `defvk`
+## The description form: `definsn`
 
 ```lisp
-(defvk vkCmdSetViewport (first count viewports)
+(definsn vk vkCmdSetViewport (first count viewports)
   (dotimes (i count)
     (let ((v (+ first i)))
       (setf (gs viewport v x) (vk-in viewports i :x)
             ...
             (gs viewport v max-depth) (vk-in viewports i :max-depth)))))
 
-(defvk vkCmdSetStencilOp (faces fail pass depth-fail compare)
+(definsn vk vkCmdSetStencilOp (faces fail pass depth-fail compare)
   (dotimes (f 2)
     (when (logbitp f faces)
       (setf (gs stencil-face f fail-op) (vk->gfx stencil-op fail) ...))))
 
-(defvk vkCmdDraw (vertex-count instance-count first-vertex first-instance)
+(definsn vk vkCmdDraw (vertex-count instance-count first-vertex first-instance)
   (gfx-draw gfx (gfx-code draw-kind direct) vertex-count instance-count first-vertex 0 first-instance))
 ```
 
 * The parameters are the command's parameters, in order. The
   `VkCommandBuffer` of a `vkCmd*` is left out, because `gfx` stands for its
-  state. `defvk` checks the count against the registry.
+  state. The count is checked against the registry. They stand in the place
+  of an encoding, which is derived: the command's place in the registry as
+  the opcode, then a field a parameter.
 * Scalars are passed as their values. A pointer or C-array parameter is a
   host address. `(vk-in p i :path)` reads a member of element `i` of what
   `p` points to, using the registry type of `p`. A path joins members with
@@ -164,13 +167,29 @@ another route, such as a pipeline, an extension, or a fallback.
   `:render-area.extent.width` or `:clear-value.color.float32.0`.
   `(vk-out p i v)` writes an output, such as a created handle.
   `(vk-bool x)` reads a VkBool32.
-* Options: a docstring, then `(:cost class)`.
-* `defvk` records the unexpanded body for the matcher (`vk-sem-body`) and
-  the fields it assigns (`vk-writes`). It defines `VK/NAME`
+* `(vk-buffer h)`, `(vk-image h)`, `(vk-queue h)`, `(vk-event h)`,
+  `(vk-fence h)` and `(vk-semaphore h)` give the model's number of an
+  object. A handle that the model does not have is an error, which names the
+  command and the handles there are.
+* Options: `(:doc "...")`, `(:cost class)`, `(:inputs "vkCommand" ...)`.
+* The ISA's registry holds the unexpanded body for the matcher
+  (`vk-sem-body`) and the fields it assigns (`vk-writes`). The form also
+  defines `VK/NAME`
   (`vk/cmd-set-viewport`), which applies the command to a reference model
   (`vk-model`). The model holds the command buffer's state, the arena that
   the pointers point into, and the pipelines created so far. Bodies are in
   the static subset.
+* `defvk` is the same form, for the commands that are not moved to `definsn`
+  yet.
+
+A `vkCmd*` has two moments. When it is recorded, it changes what the next
+commands find: the graphics state, the bound pipeline and descriptors. When
+the queue executes it, it changes what is in `(vk-at-execution ...)`:
+accesses, orders, layouts, events. Between `vkBeginCommandBuffer` and
+`vkEndCommandBuffer`, a `vkCmd*` goes into the log of its command buffer, and
+a submit runs the log between its waits and its signals. So a stream is read
+in the order of the queues, not of the calls. Outside a recording a `vkCmd*`
+is executed at once.
 
 Pipelines (`pipe.lisp`): `vkCreateGraphicsPipelines` bakes a full snapshot
 from the create info and its pNext chains. Those chains are depth clip,
@@ -178,8 +197,29 @@ provoking vertex, line state, colour write, and the formats of dynamic
 rendering. The snapshot also records the enabled dynamic states as bits.
 `vkCmdBindPipeline` copies every non-binding field that no enabled dynamic
 state covers. Which fields a dynamic state covers is **derived**: they are
-the fields that the `defvk` of its command assigns, with the command taken
+the fields that the `definsn` of its command assigns, with the command taken
 from the registry's `<dynamicstates>`. No table of them is written by hand.
+
+## Memory's order (`sync.lisp`)
+
+Each queue command is a read, a write, a join or a layout change of
+`gpusync.lisp`'s state. Tables in `sync.lisp` turn Vulkan's stages and
+accesses into its places: `*vk-pipelines*` has the logical order of the
+stages, `*vk-access-points*` the access and the stages of each place. The
+source is the specification, "Synchronization and Cache Control".
+
+`vkm-raced` tells what a resource's accesses lacked (`sync-raced`). To know
+whether a barrier is needed, run the stream with it and without it, as
+`tests/isa/vk/sync.lisp` does.
+
+* The answer may be a race where there is none, not the other way round. A
+  place such as `copy-write` stands for four stages (copy, blit, resolve,
+  clear), and a scope that names one of them does not count.
+* A submit runs when it is called, and a wait for a value that nothing has
+  signalled yet is refused.
+* The bytes, the ranges of a buffer, the levels and layers of an image, two
+  resources in one memory, and queue family ownership are not held.
+* Draws, dispatches and render passes do not state their accesses yet.
 
 ## Costs (`cost.lisp`)
 
@@ -245,7 +285,7 @@ where 0 is NULL. The reference uses base 0. `(define-vk-host vkCmdDraw
 ...)` declares `host-vk-cmd-draw` (C: `kit_host_vk_cmd_draw`). Handles
 and pointers are u64, and a VkResult is s32. With `*vk-trace*` the
 reference body prints the call and the structs it reaches. With
-`*vk-reference-model*` it applies the `defvk` semantics, which makes the
+`*vk-reference-model*` it applies the `definsn` semantics, which makes the
 reference Vulkan the description of Vulkan.
 `tools/ctil/resolute/vulkan/` holds `vulkan.h`, the declarations that ctil
 includes, and `vulkan.c`, which calls the loader.
@@ -327,6 +367,8 @@ sampled depth format, as Vulkan 1.0 allows depth comparison there.
 | `vk_sem` | recorded trees and writes, commands applied to the model, pipeline bake and bind |
 | `vk_cost` | classes, costs, plans, the hook |
 | `vk_emit_sem` | state to pipeline to bound state is the identity on baked fields; dynamic states survive a bind |
+| `vk_sync` | streams of calls on the queues' state: which race, and which of their barriers, events, waits and layout changes are needed; each transfer's accesses |
+| `vk_refuse_queue`, `vk_refuse_wait` | a command refuses, by its name, what the model cannot hold |
 | `vk_trace` | the emitter through `ctil --emit` and `cc`, against a trace resolute that `tracec.lisp` writes from the registry and the real `vulkan.h`, compared with `tests/golden/vk_trace.out` (ECL's reference trace under `XSPE_ECL_ORACLE`) |
 | `vk_resolute` | `vulkan.c` compiles against `vulkan.h` |
 | `vk_limits` | `gen/limits.lisp` and the build's `vklimits.lisp` load in `ctil --eval`; every name has a value of its kind |
@@ -343,8 +385,8 @@ The others compare `ctil --eval` with `tests/golden/` (and with ECL under
 
 * Semantics for the rest of the state: descriptor sets (dynamic offsets,
   push descriptors, descriptor buffers), push constants, samplers and
-  images, queries, barriers, copies and blits, render pass objects (their
-  attachments and clears), secondary command buffers, and indirect counts.
+  images, queries, render pass objects (their attachments and clears), and
+  indirect counts.
 * Vertex attribute divisors in pipelines, sample masks wider than 32
   samples, and per-attachment colour write enables beyond the count.
 * Topology classes for
@@ -353,5 +395,5 @@ The others compare `ctil --eval` with `tests/golden/` (and with ECL under
 * Costs per pipeline part, since graphics pipeline libraries rebuild only
   the parts that change, and a cache of pipelines keyed by baked state.
 * `vulkan.c` through per-device dispatch tables for every command.
-* More emitter commands, generated from `defvk` bodies by inverting them,
+* More emitter commands, generated from `definsn` bodies by inverting them,
   which is the matcher's job.

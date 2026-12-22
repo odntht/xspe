@@ -15,7 +15,7 @@
 ;;;;   :create    vkCreateGraphicsPipelines: shader compilation, milliseconds
 ;;;;   :other     everything else
 ;;;;
-;;;; A DEFVK's (:cost class) wins; otherwise the class follows from the
+;;;; A DEFINSN's (:cost class) wins; otherwise the class follows from the
 ;;;; registry: vkCmdBind* is :bind, a command of a dynamic state :dynamic,
 ;;;; vkCreate*Pipelines :create, a render pass begin/end :pass, a command
 ;;;; whose tasks include action :draw.
@@ -40,7 +40,7 @@
 (defun vk-cost-class (name)
   (let* ((c (vk-find-command name)) (n (vkc-name c)) (tasks (or (vkc-tasks c) "")))
     (flet ((starts (prefix) (and (>= (length n) (length prefix)) (string= prefix (subseq n 0 (length prefix))))))
-      (or (getf (vkc-sem c) :cost)
+      (or (vk-fact c :cost)
           (cond ((string= n "vkCmdBindPipeline") :pipeline)
                 ((starts "vkCmdBind") :bind)
                 ((vk-dynamic-command-p n) :dynamic)
@@ -56,12 +56,10 @@
     (if *vk-cost-hook* (funcall *vk-cost-hook* (vkc-name (vk-find-command name)) class default) default)))
 
 (defun vk-field-writers (group field)
-  "the commands with semantics whose DEFVK assigns (gs GROUP ... FIELD)"
+  "the commands with semantics whose DEFINSN assigns (gs GROUP ... FIELD)"
   (let ((key (list (symbol-name group) (symbol-name field))) (out nil))
     (dolist (c *vk-command-list* (nreverse out))
-      (when (and (vkc-sem c)
-                 (member key (mapcar (lambda (w) (mapcar #'symbol-name w)) (getf (vkc-sem c) :writes))
-                         :test #'equal))
+      (when (member key (mapcar (lambda (w) (mapcar #'symbol-name w)) (vk-fact c :writes)) :test #'equal)
         (push (vkc-name c) out)))))
 
 (defun vk-command-dynamic-state (name)
@@ -146,7 +144,7 @@
 ;;; ---- operations ------------------------------------------------------------------------------------
 ;;;
 ;;; The graphics machine's operations (DEFGFXOP: draw, clear, flip...) are
-;;; matched to the commands whose DEFVK calls them: vkCmdDraw is
+;;; matched to the commands whose DEFINSN calls them: vkCmdDraw is
 ;;; (gfx-draw gfx direct vertex-count instance-count first-vertex 0
 ;;; first-instance), so it makes a draw whose kind is direct and whose
 ;;; vertex offset is 0, the rest given by its parameters. VK-OP-PLAN picks
@@ -171,11 +169,11 @@
 
 (defun vk-op-commands (name)
   "the commands that make operation NAME: ((command (param value ...)) ...), each call of the
-   operation in a command's DEFVK, with the parameters it fixes (constants) and their values"
+   operation in a command's DEFINSN, with the parameters it fixes (constants) and their values"
   (let ((op (gfx-op name)) (out nil))
     (dolist (c *vk-command-list* (nreverse out))
-      (when (vkc-sem c)
-        (dolist (args (vk-op-calls op (getf (vkc-sem c) :body)))
+      (when (vkc-insn c)
+        (dolist (args (vk-op-calls op (insn-body (vkc-insn c))))
           (push (list (vkc-name c)
                       (loop for p in (gop-params op) for a in args
                             for v = (vk-op-constant a)
@@ -200,8 +198,8 @@
           (list :op name :format format :use use :host nil)))))
 
 (defun vk-command-inputs (name)
-  "the commands that make the objects command NAME's parameters name (its DEFVK's :inputs)"
-  (getf (vkc-sem (vk-find-command name)) :inputs))
+  "the commands that make the objects command NAME's parameters name (its DEFINSN's :inputs)"
+  (vk-fact name :inputs))
 
 (defun vk-plan-cost (name)
   "what making an operation with command NAME costs: the command, and the commands that make its inputs"

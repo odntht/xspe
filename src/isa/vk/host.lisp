@@ -4,14 +4,14 @@
 ;;;; The description never calls Vulkan itself: (define-vk-host vkCmdDraw)
 ;;;; declares the DEFHOST HOST-VK-CMD-DRAW, which ctil resolves to
 ;;;; ctil_host_vk_cmd_draw of tools/ctil/resolute/vulkan. Its parameters are
-;;;; the command's, typed as DEFVK types them (handles u64, pointers host
+;;;; the command's, typed as its DEFINSN types them (handles u64, pointers host
 ;;;; addresses u64); a VkResult comes back as an s32.
 ;;;;
 ;;;; The reference body records the call: with *VK-TRACE* (the arena the
 ;;;; pointers point into) it prints the call and the structs its pointers
 ;;;; reach (tests/isa/vk/tracec.lisp writes C that prints the same from the real
 ;;;; vulkan.h structs); with *VK-REFERENCE-MODEL* it
-;;;; applies the command's DEFVK semantics to that model, so that the
+;;;; applies the semantics of the command's DEFINSN to that model, so that the
 ;;;; reference "Vulkan" is the description of Vulkan.
 
 (in-package :isa.vk)
@@ -142,10 +142,12 @@
   (let ((cmd (vk-find-command name)) (m *vk-reference-model*))
     (when *vk-trace*
       (vk-trace-call *vk-trace* cmd args *standard-output*))
-    (let ((sem (getf (vkc-sem cmd) :fn)))
-      (if (and m sem)
-          (or (apply sem m (if (string= (vkm-type (car (vkc-params cmd))) "VkCommandBuffer") (cdr args) args)) 0)
-          0))))
+    (if (and m (vkc-insn cmd))
+        (let ((buffered (string= (vkm-type (car (vkc-params cmd))) "VkCommandBuffer")))
+          (when (and buffered (= (ash (car args) -32) #xCB) (< (vk-handle-index (car args)) (vk-cb-capacity)))
+            (setf (vkm-cb m) (vk-handle-index (car args))))
+          (or (apply (insn-fn (vkc-insn cmd)) m (if buffered (cdr args) args)) 0))
+        0)))
 
 ;;; ---- the commands the emitter calls ----------------------------------------------------------------
 

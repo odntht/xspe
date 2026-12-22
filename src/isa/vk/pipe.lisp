@@ -8,7 +8,7 @@
 ;;;; copies into the command buffer's state every non-binding field that no
 ;;;; enabled dynamic state covers (VK-PIPELINE-APPLY). Which fields a
 ;;;; dynamic state covers is derived, not written down: the fields that the
-;;;; DEFVK of its command assigns.
+;;;; DEFINSN of its command assigns.
 
 (in-package :isa.vk)
 
@@ -25,7 +25,7 @@
   "the struct of TYPE in the pNext chain of the struct at ADDR, or 0"
   `(vk-chain-find ,m ,addr ,(vk-find-value (vkt-stype (vk-find-type type)))))
 
-;; the fields pipeline creation sets are recorded as DEFVK records a
+;; the fields pipeline creation sets are recorded as a DEFINSN's are, a
 ;; command's: cost.lisp tells them from the fields no Vulkan object holds
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *vk-pipeline-writes* nil "the (group field) pairs VK-PIPELINE-BAKE assigns"))
@@ -265,9 +265,9 @@
     (let ((mask 0) (i 0))
       (dolist (d (vk-dynamic-list) mask)
         (let ((c (vk-find-command (cdr d) nil)))
-          (when (and c (vkc-sem c)
+          (when (and c
                      (member (list (symbol-name (gff-group f)) (symbol-name (gff-name f)))
-                             (mapcar (lambda (w) (mapcar #'symbol-name w)) (getf (vkc-sem c) :writes))
+                             (mapcar (lambda (w) (mapcar #'symbol-name w)) (vk-fact c :writes))
                              :test #'equal))
             (setq mask (logior mask (ash 1 i)))))
         (incf i)))))

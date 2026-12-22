@@ -1,8 +1,9 @@
 coverage 279/279 missing 0
 api 403000 pd-count 1 max2d 16384 mem-types 2 queue 9E00000001
 buf req 1024 align 256 bda 10000100 mapped 40000040
-img req 8192 row-pitch 256 layout 5 barriers 1
-compute C900000000 dispatch 8x4x1 pc0 44 xfer 2 fill DEADBEEF subpass 1 rec 2
+img req 8192 row-pitch 256 layout 5 races 0
+logged 12, fill DEADBEEF, writers 0, submitted: writers 200000000000 races 2
+compute C900000000 dispatch 8x4x1 pc0 44 subpass 1 rec 2
 fence 1 -> 0 wait 0 reset 1
 event set 3 reset 4
 timeline 12 wait 0

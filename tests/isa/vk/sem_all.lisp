@@ -6,11 +6,11 @@
 
 (setq *print-pretty* nil)
 
-;; 1. Verify every registered Vulkan command has DEFVK semantics
+;; 1. Verify every registered Vulkan command has semantics, a DEFINSN
 (let ((total 0) (covered 0) (missing nil))
   (dolist (c *vk-command-list*)
     (incf total)
-    (if (vkc-sem c)
+    (if (vkc-insn c)
         (incf covered)
         (push (vkc-name c) missing)))
   (format t "coverage ~D/~D missing ~D~%" covered total (length missing)))
@@ -92,18 +92,21 @@
                     :old-layout (vk-value VK_IMAGE_LAYOUT_UNDEFINED)
                     :new-layout (vk-value VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL))
             (vk/cmd-pipeline-barrier *m* 1 2 0 0 0 0 0 1 ibar)
-            (format t "img req ~D row-pitch ~D layout ~D barriers ~D~%"
+            (format t "img req ~D row-pitch ~D layout ~D races ~D~%"
                     (vk-read *a* VkMemoryRequirements ireq :size)
                     (vk-read *a* VkSubresourceLayout slay :row-pitch)
-                    (aref (vkm-img-layout *m*) (vk-handle-index img))
-                    (vkm-barrier-count *m*))
+                    (aref (vkm-layout *m*) (+ 32 (vk-handle-index img)))
+                    (aref (vkm-raced *m*) (+ 32 (vk-handle-index img))))
             (vk/destroy-image *m* dev img 0)))
 
         ;; 4. Compute pipeline, push constants, dispatch, indirect-count draw, transfers, render pass 2
         (let ((cpci (vk-alloc *a* VkComputePipelineCreateInfo))
               (cpout (vk-alloc *a* VkPipeline))
               (pc (vk-alloc *a* "uint32_t" 2))
+              (cb-ai (vk-alloc *a* VkCommandBufferAllocateInfo))
+              (cb-out (vk-alloc *a* VkCommandBuffer))
               (cb-bi (vk-alloc *a* VkCommandBufferBeginInfo))
+              (si (vk-alloc *a* VkSubmitInfo))
               (rp-ci (vk-alloc *a* VkRenderPassCreateInfo2))
               (rp-out (vk-alloc *a* VkRenderPass))
               (rp-bi (vk-alloc *a* VkRenderPassBeginInfo))
@@ -113,6 +116,8 @@
           (vk-set *a* VkComputePipelineCreateInfo cpci :stage.module #x5E00000100)
           (vk/create-compute-pipelines *m* dev 0 1 cpci 0 cpout)
           (let ((cp (vk-read *a* VkPipeline cpout)))
+            (vk-set *a* VkCommandBufferAllocateInfo cb-ai :command-buffer-count 1)
+            (vk/allocate-command-buffers *m* dev cb-ai cb-out)
             (vk/begin-command-buffer *m* cb-bi)
             (vk/cmd-bind-pipeline *m* (vk-value VK_PIPELINE_BIND_POINT_COMPUTE) cp)
             (vk-set *a* "uint32_t" pc #x11223344)
@@ -134,10 +139,15 @@
             (let ((sub-idx (vkm-cmd-subpass *m*)))
               (vk/cmd-end-render-pass2 *m* sp-ei)
               (vk/end-command-buffer *m*)
-              (format t "compute ~X dispatch ~Dx~Dx~D pc0 ~2,'0X xfer ~D fill ~X subpass ~D rec ~D~%"
+              (vk-set *a* VkSubmitInfo si :command-buffer-count 1 :p-command-buffers cb-out)
+              ;; nothing is written before the submit; then the copy and the fill of one buffer race
+              (format t "logged ~D, fill ~X, writers ~X" (aref (vkm-log-count *m*) 0)
+                      (aref (vkm-log-arg *m*) (+ (* 7 (vk-log-args)) 3)) (aref (vkm-writers *m*) 2))
+              (vk/queue-submit *m* (vk-read *a* VkQueue q-out) 1 si 0)
+              (format t ", submitted: writers ~X races ~D~%" (aref (vkm-writers *m*) 2) (aref (vkm-raced *m*) 2))
+              (format t "compute ~X dispatch ~Dx~Dx~D pc0 ~2,'0X subpass ~D rec ~D~%"
                       (vkm-cmd-compute-pipeline *m*) (vkm-dispatch-x *m*) (vkm-dispatch-y *m*) (vkm-dispatch-z *m*)
-                      (aref (vkm-push-constants *m*) 0) (vkm-transfer-serial *m*) (vkm-last-fill-data *m*)
-                      sub-idx (vkm-cmd-recording *m*)))))
+                      (aref (vkm-push-constants *m*) 0) sub-idx (vkm-cmd-recording *m*)))))
 
         ;; 5. Synchronisation: fences, timeline semaphores, events, queue submit
         (let ((fci (vk-alloc *a* VkFenceCreateInfo))

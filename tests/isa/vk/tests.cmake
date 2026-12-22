@@ -39,6 +39,17 @@ xspe_eval_test(vk_gpus ${XSPE_CORE} ${XSPE_SPIRV} ${vk_gpu_models} ${XSPE_VK} ${
 # semantics applied to the reference model, pipeline bake and bind, costs
 xspe_eval_test(vk_sem ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/sem.lisp)
 xspe_eval_test(vk_sem_all ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/sem_all.lisp)
+# ... and what a stream of calls leaves unordered: barriers, layouts, events, semaphores, fences, a frame
+xspe_eval_test(vk_sync ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/sync.lisp)
+# what a command refuses when it runs, by its name, with the values it takes
+add_test(NAME vk_refuse_queue
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/vk_refuse_queue.rsp --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/refuse_queue.lisp)
+set_tests_properties(vk_refuse_queue PROPERTIES WILL_FAIL FALSE
+    PASS_REGULAR_EXPRESSION "vkQueueSubmit: 9E00000004 is no queue of the model's: they are 9E00000000 to 9E00000003")
+add_test(NAME vk_refuse_wait
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/vk_refuse_wait.rsp --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/refuse_wait.lisp)
+set_tests_properties(vk_refuse_wait PROPERTIES WILL_FAIL FALSE
+    PASS_REGULAR_EXPRESSION "vkQueueSubmit: semaphore 0 is at 0, and nothing has signalled the 1 it waits for")
 set(_vk_sampler_vk)
 foreach(_f ${XSPE_VK_PINNED})
     if(_f MATCHES "/vklimits\\.lisp$")

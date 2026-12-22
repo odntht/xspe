@@ -1,19 +1,21 @@
-;;;; defvk.lisp - Vulkan as an ISA: DEFVK, the reference model, canonical enumerations.
+;;;; defvk.lisp - Vulkan as an ISA: its DEFISA, the reference model, canonical enumerations.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A Vulkan command is an instruction; its operands are its parameters and
-;;;; the structs they point to. DEFVK gives a command's semantics as effects
-;;;; on the abstract graphics state (src/core/gfx.lisp):
+;;;; the structs they point to. The DEFINSN of a command gives its effects on
+;;;; the abstract graphics state (src/core/gfx/gfx.lisp) and on the state of
+;;;; the queues (src/core/gfx/gpusync.lisp):
 ;;;;
-;;;;   (defvk vkCmdSetViewport (first count viewports)
+;;;;   (definsn vk vkCmdSetViewport (first count viewports)
 ;;;;     (dotimes (i count)
 ;;;;       (let ((v (+ first i)))
 ;;;;         (setf (gs viewport v x) (vk-in viewports i :x)
 ;;;;               ...))))
 ;;;;
 ;;;; * The parameters name the command's parameters in order, without the
-;;;;   VkCommandBuffer of a vkCmd* (the state GFX stands for it). DEFVK checks
-;;;;   the count against the registry.
+;;;;   VkCommandBuffer of a vkCmd* (the model's CB stands for it). The definer
+;;;;   checks the count against the registry, and derives the encoding: the
+;;;;   command's place in the registry, then a field a parameter.
 ;;;; * A scalar parameter is its value: uint32_t, VkBool32, enums and 32-bit
 ;;;;   flags u32; int32_t s32; VkDeviceSize, 64-bit flags and handles u64;
 ;;;;   float single-float. A pointer (or C array) parameter is a host
@@ -24,23 +26,53 @@
 ;;;;   writes an element (an output handle).
 ;;;; * (vk->gfx kind x) turns a Vulkan enumerant into the canonical code;
 ;;;;   (vk-bool x) a VkBool32 into a u1.
-;;;; * Options before the body: a docstring, (:cost class) (cost.lisp),
+;;;; * Options before the body: (:doc "..."), (:cost class) (cost.lisp),
 ;;;;   (:inputs "vkCommand" ...): the commands that make the objects its
 ;;;;   parameters name, which a plan that takes it makes first (cost.lisp:
 ;;;;   vkCmdBindDescriptorSets binds a set that vkAllocateDescriptorSets
 ;;;;   and vkUpdateDescriptorSets made).
 ;;;;
-;;;; The body is static Lisp. DEFVK records it unexpanded (VK-SEM-BODY) for
-;;;; the matcher, and the fields it assigns (VK-WRITES); and it defines
-;;;; (VK/NAME vk args...), which applies the command to the reference model
-;;;; VK: the state GFX of the command buffer being recorded, the arena the
-;;;; pointers point into, and the pipelines created so far.
+;;;; The body is static Lisp. The ISA's registry holds it unexpanded
+;;;; (VK-SEM-BODY) for the matcher, and the fields it assigns (VK-WRITES); and
+;;;; (VK/NAME vk args...) applies the command to the reference model VK: the
+;;;; state GFX of the command buffer being recorded, the arena the pointers
+;;;; point into, the objects created so far, and the queues.
+;;;;
+;;;; A vkCmd* has two moments ([VKSPEC], "Implicit Synchronization
+;;;; Guarantees"): it is recorded in a command buffer on the host, and the
+;;;; queue the buffer is submitted to executes it.
+;;;;
+;;;;   recorded   changes the recorder's state, what the next commands find:
+;;;;              GFX, the bound pipeline and descriptors, push constants
+;;;;   executed   changes the queue's: accesses, orders, layouts, events, and
+;;;;              all that a body puts in (VK-AT-EXECUTION ...). It runs on the
+;;;;              queue QUEUE
+;;;;
+;;;; Between vkBeginCommandBuffer and vkEndCommandBuffer a vkCmd* goes into the
+;;;; log of command buffer CB, the program that a submit runs between its waits
+;;;; and its signals. So what a queue does comes in the queue's order, though
+;;;; the calls came in another. The structs a logged command points to must
+;;;; keep their contents until then. Outside the two, a vkCmd* is executed at
+;;;; once, on queue QUEUE: a stream with no submit.
+;;;;
+;;;; DEFVK is DEFINSN for the commands that are not written as one yet.
 
 (in-package :isa.vk)
 
 (defmacro vk-pipeline-capacity () 16)
 
-(defstruct (vk-model (:conc-name vkm-))
+(defmacro vk-resource-count () 144)     ; 32 buffers, 32 images, 8 swapchains of 8 images, 16 query pools
+(defmacro vk-cb-capacity () 8)
+(defmacro vk-log-capacity () 256)       ; the commands of a command buffer
+(defmacro vk-log-args () 10)            ; the most parameters a vkCmd* has, less the command buffer
+(defmacro vk-word-bits () 512)          ; of an encoding: the opcode and the widest parameters
+
+(defmacro define-vk-model (&rest slots)
+  "the model: SLOTS, and the registers of the queues' state"
+  `(progn (defstruct (vk-model (:conc-name vkm-)) ,@slots ,@(sync-slot-specs))
+          (defregs vk-model ,@(sync-reg-specs "VKM-"))))
+
+(define-vk-model
   (gfx (make-gfx) :type gfx)
   (arena (make-vk-arena) :type vk-arena)
   ;; pipeline handle h (1-based) is element h-1: its baked state and the
@@ -100,8 +132,6 @@
    :type (simple-array (unsigned-byte 32) (32)))
   (img-usage (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (32)))
-  (img-layout (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (32)))
   (img-mem (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (32)))
   (img-mem-off (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
@@ -125,11 +155,25 @@
   (mem-count 0 :type (unsigned-byte 8))
   (mem-flush-count 0 :type (unsigned-byte 32))
   (mem-inval-count 0 :type (unsigned-byte 32))
-  ;; command buffer recording & extended state
+  ;; the queues: the one that executes, and for each command buffer the commands its log holds (their places in
+  ;; the registry, their arguments as bits)
+  (queue 0 :type (unsigned-byte 8))
+  ;; the pipeline stages a device was made without; before one is made, those that are features
+  (absent-stages (vk-value VK_PIPELINE_STAGE_2_GEOMETRY_SHADER_BIT VK_PIPELINE_STAGE_2_TESSELLATION_CONTROL_SHADER_BIT
+                           VK_PIPELINE_STAGE_2_TESSELLATION_EVALUATION_SHADER_BIT)
+   :type (unsigned-byte 64))
+  (cb 0 :type (unsigned-byte 8))
+  (cb-count 0 :type (unsigned-byte 8))
+  (log-count (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8)))
+  (log-op (make-array 2048 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (2048)))
+  (log-arg (make-array 20480 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (20480)))
+  ;; command buffer recording & extended state: CB is 1 while it is recorded, 2 when it can be submitted
   (cmd-recording 0 :type (unsigned-byte 8))
   (cmd-begin-flags 0 :type (unsigned-byte 32))
   (cmd-device-mask 1 :type (unsigned-byte 32))
-  (cmd-exec-count 0 :type (unsigned-byte 32))
   (cmd-subpass 0 :type (unsigned-byte 32))
   (cmd-renderpass 0 :type (unsigned-byte 64))
   (cmd-framebuffer 0 :type (unsigned-byte 64))
@@ -169,7 +213,18 @@
   (dut-stride (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (128)))
   (dut-count 0 :type (unsigned-byte 8))
-  ;; synchronisation: fences, events, semaphores (32 slots each) and barriers
+  ;; synchronisation: fences, events, semaphores (32 slots each), and the place of each among the carriers of the
+  ;; queues' state. EVENT-QUEUE: the queue that set it (255: the host). SEM-BEFORE: a timeline's value before its
+  ;; last signal
+  (carrier-count 0 :type (unsigned-byte 8))
+  (fence-carrier (make-array 32 :element-type '(unsigned-byte 8) :initial-element 255)
+   :type (simple-array (unsigned-byte 8) (32)))
+  (event-carrier (make-array 32 :element-type '(unsigned-byte 8) :initial-element 255)
+   :type (simple-array (unsigned-byte 8) (32)))
+  (sem-carrier (make-array 32 :element-type '(unsigned-byte 8) :initial-element 255)
+   :type (simple-array (unsigned-byte 8) (32)))
+  (event-queue (make-array 32 :element-type '(unsigned-byte 8) :initial-element 255)
+   :type (simple-array (unsigned-byte 8) (32)))
   (fence-signaled 0 :type (unsigned-byte 32))
   (fence-alive 0 :type (unsigned-byte 32))
   (fence-count 0 :type (unsigned-byte 8))
@@ -178,12 +233,11 @@
   (event-count 0 :type (unsigned-byte 8))
   (sem-value (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (32)))
+  (sem-before (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (32)))
   (sem-timeline 0 :type (unsigned-byte 32))
   (sem-alive 0 :type (unsigned-byte 32))
   (sem-count 0 :type (unsigned-byte 8))
-  (barrier-count 0 :type (unsigned-byte 32))
-  (last-src-stage 0 :type (unsigned-byte 64))
-  (last-dst-stage 0 :type (unsigned-byte 64))
   ;; query pools (16 pools x 32 queries = 512)
   (qp-type (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (16)))
@@ -209,16 +263,6 @@
   (dispatch-indirect-off 0 :type (unsigned-byte 64))
   (draw-count-buf 0 :type (unsigned-byte 64))
   (draw-count-off 0 :type (unsigned-byte 64))
-  (transfer-serial 0 :type (unsigned-byte 32))
-  (last-src-obj 0 :type (unsigned-byte 64))
-  (last-dst-obj 0 :type (unsigned-byte 64))
-  (last-transfer-size 0 :type (unsigned-byte 64))
-  (last-fill-data 0 :type (unsigned-byte 32))
-  (image-clear-serial 0 :type (unsigned-byte 32))
-  (last-clear-image 0 :type (unsigned-byte 64))
-  (submit-count 0 :type (unsigned-byte 32))
-  (present-count 0 :type (unsigned-byte 32))
-  (sparse-bind-count 0 :type (unsigned-byte 32))
   ;; swapchains (8 slots)
   (sc-image-count (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (8)))
@@ -324,60 +368,139 @@
                 ((third c) `(signed-byte ,(* 8 (second c))))
                 (t `(unsigned-byte ,(* 8 (second c))))))))
 
+  (defun vk-recorded-p (cmd)
+    "is CMD a vkCmd*, recorded in a command buffer?"
+    (let ((n (vkc-name cmd))) (and (> (length n) 5) (string= "vkCmd" (subseq n 0 5)))))
+
   (defun vk-semantic-params (cmd)
-    "the parameters DEFVK names: a vkCmd*'s without its command buffer"
+    "the parameters a DEFINSN names: a command's without its command buffer"
     (let ((ps (vkc-params cmd)))
       (if (and ps (string= (vkm-type (car ps)) "VkCommandBuffer")) (cdr ps) ps)))
 
-  (defun vk-rewrite (body params)
-    "BODY with (vk-in p ...) and (vk-out p ...) given P's registry type"
-    (cond ((atom body) body)
-          ((and (member (car body) '(vk-in vk-out)) (assoc (second body) params))
-           (let* ((m (cdr (assoc (second body) params)))
-                  (args (cddr body)))
-             (if (eq (car body) 'vk-out)
-                 `(vk-set vk-mem ,(vkm-type m) (vk-elt ,(vkm-type m) ,(second body) ,(first args))
-                          ,(vk-rewrite (second args) params))
-                 (let ((i (if (or (null args) (keywordp (first args))) 0 (first args)))
-                       (path (find-if #'keywordp args)))
-                   `(vk-read vk-mem ,(vkm-type m) (vk-elt ,(vkm-type m) ,(second body) ,(vk-rewrite i params))
-                             ,@(and path (list path)))))))
-          (t (mapcar (lambda (x) (vk-rewrite x params)) body)))))
+  (defun vk-opcode (cmd) "CMD's place in the registry, from 0" (length (cdr (member cmd *vk-command-list*))))
 
-(defmacro defvk (name params &body body)
-  (let* ((cmd (vk-find-command name))
-         (regs (vk-semantic-params cmd))
-         (doc (and (stringp (car body)) (cdr body) (pop body)))
-         (options (loop while (and (consp (car body)) (member (caar body) '(:cost :inputs))) collect (pop body)))
-         (cost (second (assoc :cost options)))
-         (inputs (cdr (assoc :inputs options)))
-         (fn (vk-sem-fn-name (vkc-name cmd))))
-    (unless (= (length params) (length regs))
-      (error "~A takes ~D parameters (~{~A~^ ~}), not ~D" (vkc-name cmd) (length regs)
-             (mapcar #'vkm-name regs) (length params)))
-    (let ((pairs (mapcar #'cons params regs)))
+  (defun vk-param-bits (m) (let ((ty (vk-param-type m))) (if (eq ty 'single-float) 32 (second ty))))
+
+  (defun vk-encoding (cmd names)
+    "the encoding of CMD with the parameters NAMES: the opcode, a field each, the word's rest free"
+    (let* ((fields (loop for n in names for m in (vk-semantic-params cmd)
+                         collect (format nil "~A:~D" n (vk-param-bits m))))
+           (rest (- (vk-word-bits) 16 (reduce #'+ (mapcar #'vk-param-bits (vk-semantic-params cmd))))))
+      (format nil "~16,'0B~{ ~A~}~@[ ~A~]" (vk-opcode cmd) fields
+              (and (> rest 0) (make-string rest :initial-element #\.)))))
+
+  (defparameter *vk-handle-forms*
+    '((vk-buffer . vk-buffer-resource) (vk-image . vk-image-resource) (vk-queue . vk-queue-number)
+      (vk-event . vk-event-index) (vk-fence . vk-fence-index) (vk-semaphore . vk-semaphore-index))
+    "in a body, (FORM handle): the model's number of an object (sync.lisp)")
+
+  (defun vk-rewrite (body params name)
+    "BODY with (vk-in p ...) and (vk-out p ...) given P's registry type, and the lookups of an object's handle
+     (*VK-HANDLE-FORMS*) the command's NAME, which they refuse one by"
+    (flet ((again (x) (vk-rewrite x params name)))
+      (cond ((atom body) body)
+            ((and (member (car body) '(vk-in vk-out)) (assoc (second body) params))
+             (let* ((m (cdr (assoc (second body) params)))
+                    (args (cddr body)))
+               (if (eq (car body) 'vk-out)
+                   `(vk-set vk-mem ,(vkm-type m) (vk-elt ,(vkm-type m) ,(second body) ,(first args))
+                            ,(again (second args)))
+                   (let ((i (if (or (null args) (keywordp (first args))) 0 (first args)))
+                         (path (find-if #'keywordp args)))
+                     `(vk-read vk-mem ,(vkm-type m) (vk-elt ,(vkm-type m) ,(second body) ,(again i))
+                               ,@(and path (list path)))))))
+            ((assoc (car body) *vk-handle-forms*)
+             `(,(cdr (assoc (car body) *vk-handle-forms*)) vk ,(again (second body)) ,name))
+            (t (mapcar #'again body)))))
+
+  (defun vk-register-insn (name params fn body options)
+    (let ((cmd (vk-find-command name)))
+      (setf (vkc-insn cmd)
+            (register-insn 'vk name (vk-encoding cmd params) nil (second (assoc :doc options)) body nil
+                           (list :params params :cost (second (assoc :cost options))
+                                 :inputs (cdr (assoc :inputs options)) :writes (gfx-collect-writes body)))
+            (insn-fn (vkc-insn cmd)) fn)))
+
+  (defun vk-definer (name params options body)
+    "DEFINSN of the ISA vk (DEFISA's :definer): NAME registered, and (VK/NAME vk args...)"
+    (let* ((cmd (vk-find-command name))
+           (regs (vk-semantic-params cmd))
+           (fn (vk-sem-fn-name (vkc-name cmd)))
+           (pairs (mapcar #'cons params regs)))
+      (unless (= (length params) (length regs))
+        (error "~A takes ~D parameters (~{~A~^ ~}), not ~D" (vkc-name cmd) (length regs)
+               (mapcar #'vkm-name regs) (length params)))
+      (dolist (o options)
+        (unless (member (car o) '(:doc :cost :inputs)) (error "~A: no option ~S" (vkc-name cmd) o)))
       `(progn
          (eval-when (:compile-toplevel :load-toplevel :execute)
-           (setf (vkc-sem (vk-find-command ',name))
-                 (list :params ',params :body ',body :cost ',cost :inputs ',inputs :fn ',fn :doc ,doc
-                       :writes (gfx-collect-writes ',body))))
+           (vk-register-insn ',name ',params ',fn ',body ',options))
          (defun ,fn (vk ,@params)
            (declare (type vk-model vk)
                     ,@(mapcar (lambda (p) `(type ,(vk-param-type (cdr p)) ,(car p))) pairs)
                     (ignorable ,@params))
-           (let ((vk-mem (vkm-arena vk)) (gfx (vkm-gfx vk)))
-             (declare (ignorable vk-mem gfx))
-             ,@(vk-rewrite body pairs)))
-         ',fn))))
+           ,@(when (vk-recorded-p cmd)
+               `((when (vk-recording-p vk)
+                   (vk-log vk ,(vk-opcode cmd) ,@(mapcar (lambda (p) (vk-arg-bits (cdr p) (car p))) pairs)))))
+           (let ((cpu vk) (vk-mem (vkm-arena vk)) (gfx (vkm-gfx vk)))
+             (declare (ignorable cpu vk-mem gfx))
+             (with-isa (vk) ,@(vk-rewrite body pairs (vkc-name cmd)))))
+         ',fn)))
 
-(defun vk-sem-body (name)
-  "the semantics of command NAME as DEFVK recorded it: (params . body)"
-  (let ((s (vkc-sem (vk-find-command name))))
-    (cons (getf s :params) (getf s :body))))
+  (defun vk-arg-bits (m x)
+    "argument X of parameter M as 64 bits, and back"
+    (let ((ty (vk-param-type m)))
+      (cond ((eq ty 'single-float) `(f32-bits ,x)) ((eq (car ty) 'signed-byte) `(ldb (byte 64 0) ,x)) (t x))))
+  (defun vk-bits-arg (m x)
+    (let* ((ty (vk-param-type m)) (w (vk-param-bits m)) (v (if (= w 64) x `(ldb (byte ,w 0) ,x))))
+      (cond ((eq ty 'single-float) `(bits-f32 ,v)) ((eq (car ty) 'signed-byte) `(sext ,w ,v)) (t v)))))
 
-(defun vk-writes (name)
-  "the (group field) pairs of the graphics state that command NAME assigns"
-  (getf (vkc-sem (vk-find-command name)) :writes))
+(defisa vk :width 64 :word 512 :endian :little :state vk-model :definer vk-definer
+  :doc "Vulkan's commands: the registry's opcode, then a field a parameter ([VKSPEC])")
+
+(defmacro defvk (name params &body body)
+  (let ((doc (and (stringp (car body)) (cdr body) (pop body))))
+    `(definsn vk ,name ,params ,@(when doc `((:doc ,doc))) ,@body)))
+
+;;; ---- the log of a command buffer -------------------------------------------------------------------
+
+(defmacro vk-recording-p (vk) `(= (vkm-cmd-recording ,vk) 1))
+
+(defmacro vk-at-execution (&body body)
+  "what the queue does when it executes the command"
+  `(unless (vk-recording-p vk) ,@body))
+
+(defun vk-log-next (vk op)
+  "the place of the arguments of one more command OP in CB's log"
+  (declare (type vk-model vk) (type (unsigned-byte 16) op))
+  (let* ((cb (vkm-cb vk)) (n (aref (vkm-log-count vk) cb)) (at (+ (* cb (vk-log-capacity)) n)))
+    (declare (type (unsigned-byte 32) n at))
+    (when (>= n (vk-log-capacity))
+      (error "command buffer ~D: its log holds ~D commands, not more" cb (vk-log-capacity)))
+    (setf (aref (vkm-log-count vk) cb) (+ n 1)
+          (aref (vkm-log-op vk) at) op)
+    (* at (vk-log-args))))
+
+(defmacro vk-log (vk op &rest args)
+  (let ((at (gensym "AT")))
+    `(let ((,at (vk-log-next ,vk ,op)))
+       (declare (ignorable ,at))
+       ,@(loop for a in args for i from 0 collect `(setf (aref (vkm-log-arg ,vk) (+ ,at ,i)) ,a))
+       nil)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vk-fact (c key)
+    "what the DEFINSN of C, a command or its name, says under KEY (:params :cost :inputs :writes); nil without one"
+    (let ((c (if (vk-command-p c) c (vk-find-command c))))
+      (and (vkc-insn c) (getf (insn-props (vkc-insn c)) key))))
+
+  (defun vk-sem-body (name)
+    "the semantics of command NAME as its DEFINSN has it: (params . body)"
+    (cons (vk-fact name :params) (insn-body (vkc-insn (vk-find-command name)))))
+
+  (defun vk-writes (name)
+    "the (group field) pairs of the graphics state that command NAME assigns"
+    (vk-fact name :writes)))
 
 ;;; ---- canonical enumerations <-> Vulkan values ------------------------------------------------------
 

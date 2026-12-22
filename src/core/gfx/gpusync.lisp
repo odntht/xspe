@@ -10,7 +10,8 @@
 ;;;;
 ;;;;   (sync-place queue point)   where a queue (0 to 3) touches memory: a point of ACCESS-POINT, reads and
 ;;;;                              writes apart, and each kind of read with a cache of its own on some GPU. The
-;;;;                              point QUEUE is the queue's own work (a layout change)
+;;;;                              point QUEUE is the queue's own work (a layout change). HOST is what the queue
+;;;;                              has made available to the CPU: a wait for the queue shows the CPU that alone
 ;;;;   (sync-host-read) (sync-host-write) (sync-display)   the CPU's reads and writes, the display's reads
 ;;;;   (sync-carrier k)           a semaphore, a fence or an event (0 to 28): a signal joins places to it, a
 ;;;;                              wait joins it to places
@@ -36,7 +37,7 @@
 ;;;;   follow   the places the API itself orders after every one of READERS. Nothing carries on from there: that
 ;;;;            order is between one access and the next, not up to a point of the queue
 ;;;;   layout   its layout, a code of the API's
-;;;;   raced    what an access found missing (SYNC-RACED's bits). Its contents are undefined from then on
+;;;;   raced    what an access found missing or wrong (SYNC-RACED's bits). Its contents are undefined from then on
 ;;;;
 ;;;; A set nothing limits is all ones: ORDERED, REACHED and SEEN with no write yet, PASSED with no read since. SEEN and
 ;;;; REACHED part because the API's own order (a target's draws in turn) shows a write to the next draw while its
@@ -76,7 +77,8 @@
   (export '(+sync-resources+ +sync-queues+ +sync-carriers+ +sync-all+ sync-queue-p sync-carrier-p sync-resource-p
             sync-place sync-queue sync-host-read sync-host-write sync-display sync-carrier
             sync-reg-specs sync-slot-specs define-sync-state
-            sync-read sync-write sync-join sync-transition sync-forget sync-raced)))
+            sync-read sync-write sync-join sync-transition sync-forget sync-raced
+            sync-layout sync-expect-layout sync-seen-p)))
 
 ;; geometry: every shader stage before the rasterizer. constant: a constant buffer; sample: a texture through a
 ;; sampler; read, write: storage; input: a target read by the fragment that covers it. At most 24
@@ -85,7 +87,7 @@
   geometry-constant geometry-sample geometry-read geometry-write
   fragment-constant fragment-sample fragment-read fragment-write fragment-input
   compute-constant compute-sample compute-read compute-write
-  color-read color-write depth-read depth-write copy-read copy-write queue)
+  color-read color-write depth-read depth-write copy-read copy-write queue host)
 
 (defconstant +sync-resources+ 256 "the resources a state holds")
 (defconstant +sync-queues+ 4 "the queues a state holds")
@@ -150,8 +152,21 @@
 ;;; ---- the operations --------------------------------------------------------------------------------
 
 (defmacro sync-raced (kind)
-  "the bit of RACED: a read or a write that does not see the last write, a write not ordered after the reads"
-  (ecase kind (:read-unseen 1) (:write-unseen 2) (:write-unordered 4)))
+  "the bit of RACED: a read or a write that does not see the last write, a write not ordered after the reads, a
+   layout that is not the one a command names"
+  (ecase kind (:read-unseen 1) (:write-unseen 2) (:write-unordered 4) (:layout 8)))
+
+(defmacro sync-layout (r) `(reg layout ,r))
+
+(defmacro sync-expect-layout (r code)
+  "a command names CODE as R's layout"
+  `(let ((r ,r) (code ,code))
+     (declare (type u32 r code))
+     (set-reg raced r (if (= (reg layout r) code) (reg raced r) (logior (reg raced r) (sync-raced :layout))))))
+
+(defmacro sync-seen-p (r places)
+  "do PLACES, every one of them, see R's last write?"
+  `(let ((at ,places)) (declare (type u128 at)) (= (sync-within at (reg seen ,r)) 1)))
 
 (defmacro sync-within (at places)
   "1 when every place of AT, an access's, is of PLACES. An access of no place (a queue the state has no room for)
