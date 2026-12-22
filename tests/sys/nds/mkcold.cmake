@@ -4,7 +4,8 @@
 # The firmware's user settings carry a CRC-16 (mkcard.cmake's) over their first 70h bytes: firm.s is assembled with
 # CRCs 0, they are worked out here, then again with them. firm.bin's second copy is newer with a broken CRC,
 # firm2.bin's first copy is erased, firm0.bin has no right CRC.
-# -DMC= -DOBJCOPY= -DSRC= -DOUT=: OUT/bios9.bin, OUT/bios7.bin, OUT/firm.bin, OUT/firm2.bin, OUT/firm0.bin.
+# -DMC= -DOBJCOPY= -DSRC= -DOUT=: OUT/bios9.bin, OUT/bios7.bin, OUT/firm.bin, OUT/firm2.bin, OUT/firm0.bin,
+# OUT/fwset.bin, OUT/fwoff.bin.
 cmake_minimum_required(VERSION 3.28)
 function(run)
     execute_process(COMMAND ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -50,5 +51,13 @@ foreach(p bios9:armv5te bios7:armv4t)
     list(GET p 1 arch)
     run(${MC} --triple=${arch}-none-eabi -filetype=obj -o ${OUT}/${src}.o ${SRC}/${src}.s)
     run(${OBJCOPY} -O binary --only-section=.text ${OUT}/${src}.o ${OUT}/${src}.bin)
+endforeach()
+# nds_cold_settings' ARM7 BIOS (fwset7.s): fwoff turns the power off at its end, fwset does not
+foreach(p fwset:0 fwoff:1)
+    string(REPLACE ":" ";" p ${p})
+    list(GET p 0 name)
+    list(GET p 1 off)
+    run(${MC} --triple=armv4t-none-eabi -filetype=obj --defsym=OFF=${off} -o ${OUT}/${name}.o ${SRC}/fwset7.s)
+    run(${OBJCOPY} -O binary --only-section=.text ${OUT}/${name}.o ${OUT}/${name}.bin)
 endforeach()
 file(WRITE ${OUT}/short.nds "no card\n\n")

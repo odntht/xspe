@@ -13,7 +13,8 @@
 ;;;;
 ;;;; which are the console's own code: never in the tree, a golden or a log.
 ;;;; The ARM7's BIOS reads the firmware's programs from the flash and starts
-;;;; both. A write to the flash lasts for the run; the file is not written.
+;;;; both. A write to the flash lasts for the run, its settings with --saves
+;;;; longer (save.lisp); the firmware's file is not written.
 ;;;;
 ;;;; The registers at the reset are [MELONDS] src/NDS.cpp's (NDS::Reset) and
 ;;;; src/CP15.cpp's (CP15Reset): WRAMCNT 0, EXMEMCNT 6000h, both POSTFLGs 0,
@@ -104,6 +105,7 @@
 (defun cold-boot ()
   "both CPUs at their reset vectors, the board's registers as the reset has them"
   (devices-reset)
+  (fw-saves-open)
   (setq *romctrl* 0 *card-mode* 0)
   (setq *wramcnt* 0 *exmemcnt* #x6000 *exmemcnt7* 0 *postflg* 0 *others-at* 0)
   (let* ((c *cpu*) (r (arm-cp15 c)))

@@ -1,4 +1,4 @@
-;;;; save.lisp - the card's save memory: its bytes and their file, and the chip on the card's serial bus (AUXSPI).
+;;;; save.lisp - the card's save memory (bytes, file, the chip on the card's AUXSPI) and lle's firmware settings file.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2016-2026 melonDS team
 ;;;; Copyright 2026 the ScarletNX contributors
@@ -48,6 +48,12 @@
 ;;;; the run at the boot; one longer than the game's chip (a flash card's, of
 ;;;; 512 KiB whatever the game) is written with its bytes past the chip kept.
 ;;;;
+;;;; In lle with --saves what the firmware writes of its flash from 3FA00h to
+;;;; its end (600h bytes: the Wi-Fi access points and the two copies of the
+;;;; user settings) is kept in FS-ROOT/nds/firmware.sav: read at the boot over
+;;;; the user's firmware, written at the vertical blank and at the power off
+;;;; after a change. The firmware's own file is never written.
+;;;;
 ;;;; Not described: the write protect bits, a write's time and its page's
 ;;;; end, the 8 MiB chips and more (NAND).
 
@@ -57,6 +63,7 @@
 (defhost host-fs-open ((path u32) (len u32) (flags u32)) s32 -1)
 (defhost host-fs-close ((h u32)) s32 0)
 (defhost host-fs-read ((h u32) (ea u32) (n u64)) s64 0)
+(defhost host-fs-size ((h u32)) s64 0)
 (defhost host-fs-mkdir ((path u32) (len u32)) s32 0)
 
 (declaim (type u8 *save-dirty* *save-hold* *save-sure* *save-wrote* *save-ask* *save-cmd* *save-status* *auxspidata*)
@@ -110,7 +117,53 @@
       (host-fs-close h)))
   nil)
 
+;;; ---- lle: the firmware's settings ----------------------------------------------------------------------------
+
+(defconstant +fw-kept-at+ #x3FA00)       ; the flash's place the file starts at
+(defconstant +fw-kept+ #x600)            ; its bytes, to the flash's end
+
+(declaim (type u8 *fw-keep* *fw-dirty*) (type u32 *fw-path*))
+(defparameter *fw-keep* 0)               ; 1: the file is written after a change
+(defparameter *fw-dirty* 0)
+(defparameter *fw-path* 0)               ; in staging, the file's bytes read 64 after it
+
+(defun fw-save-path ()
+  "\"/nds/firmware.sav\" in staging -> its length"
+  (put-literal *fw-path* "/nds/firmware.sav"))
+
+(defun fw-saves-open ()
+  "lle's boot: with --saves the flash's kept bytes from their file; a file of another size stays as it is"
+  (setq *fw-keep* 0 *fw-dirty* 0)
+  (when (= *opt-saves* 1)
+    (when (= *fw-path* 0) (setq *fw-path* (stage-alloc (+ 64 +fw-kept+))))
+    (put-literal *fw-path* "/nds")
+    (host-fs-mkdir *fw-path* 4)
+    (setq *fw-keep* 1)
+    (let ((h (host-fs-open *fw-path* (fw-save-path) 0)))
+      (when (>= h 0)
+        (let* ((size (host-fs-size h))
+               (got (if (= size +fw-kept+) (host-fs-read h (+ *fw-path* 64) +fw-kept+) 0)))
+          (declare (type s64 size got))
+          (if (= got +fw-kept+)
+              (progn (guest-move (+ +flash-store+ +fw-kept-at+) (+ *fw-path* 64) +fw-kept+)
+                     (say 1 "save: the firmware's settings from " (text *fw-path* 17)))
+              (progn (setq *fw-keep* 0)
+                     (say 0 "save: " (text *fw-path* 17) " has " (udec (wrap 32 size)) " bytes, and is not read as the "
+                          (udec +fw-kept+) " of the firmware's settings: it stays as it is, and this run keeps none"))))
+        (host-fs-close h))))
+  nil)
+
+(defun fw-flush ()
+  (when (and (= *fw-keep* 1) (= *fw-dirty* 1))
+    (let ((len (fw-save-path)))
+      (setq *fw-dirty* (save-file-flush 1 *fw-path* len (+ +flash-store+ +fw-kept-at+) +fw-kept+))))
+  nil)
+
+;;; ---- the files' writing --------------------------------------------------------------------------------------
+
 (defun saves-flush ()
+  "the files that changed, written: the card's save memory, the firmware's settings"
+  (fw-flush)
   (when (and (= *opt-saves* 1) (= *save-dirty* 1) (> *save-size* 0))
     (let ((len (save-path)))
       (setq *save-dirty* (save-file-flush 0 *save-path* len +save-store+ *save-size*))))

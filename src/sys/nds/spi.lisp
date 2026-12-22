@@ -20,8 +20,10 @@
 ;;;;   register 0's bit 6 turns the console off, which ends the run.
 ;;;; - The firmware's flash: the flash the boot makes (arm7/pxi.lisp's
 ;;;;   +FLASH-STORE+): 03h read from a 24-bit address, 05h the status
-;;;;   register, 06h and 04h write enable and disable, 0Ah a page write, 9Fh
-;;;;   the JEDEC ID (20h 40h 12h); another command answers FFh, said once.
+;;;;   register, 06h and 04h write enable and disable, 0Ah a page write (taken
+;;;;   with writes enabled, which the chip select's release after it ends; what
+;;;;   it writes from 3FA00h on is kept by save.lisp), 9Fh the JEDEC ID (20h
+;;;;   40h 12h); another command answers FFh, said once.
 ;;;; - The touch screen: a control byte (bit 7) picks the channel, 1 Y, 5 X
 ;;;;   (the pointer's screen position x 16, as the firmware's calibration the
 ;;;;   boot writes maps it; in lle the sample that the calibration in the
@@ -70,8 +72,20 @@
               ((logbitp 7 *pm-index*) (setq *spi-data* (aref *pm-regs* r)))
               (t (setf (aref *pm-regs* r) (logior (logand (aref *pm-regs* r) (lognot (pm-mask r))) (logand v (pm-mask r))))
                  (when (and (= r 0) (logbitp 6 v))
+                   ;; the run stops here: no vertical blank comes
+                   (saves-flush)
                    (say 0 "nds: the ARM7 turned the power off (power chip register 0, bit 6): the run ends")
                    (setq *board-stop* 2))))))
+  nil)
+
+(defun fw-put (at v)
+  "a byte of a page write at guest AT"
+  (declare (type u32 at) (type u8 v))
+  (mem-write 8 at v)
+  (cond ((>= (- at +flash-store+) +fw-kept-at+) (setq *fw-dirty* 1))
+        ((once 58)
+         (say 0 "nds: the firmware's flash is written below 3FA00h (at " (hex (- at +flash-store+) 5)
+              "): that lasts for this run only")))
   nil)
 
 (defun fw-write (v)
@@ -87,7 +101,7 @@
              (let ((at (+ +flash-store+ (logand *fw-addr* (- +flash-size+ 1)))))
                (if (= *fw-cmd* 3)
                    (setq *spi-data* (mem-read 8 at))
-                   (progn (mem-write 8 at v) (setq *spi-data* v)))
+                   (progn (when (logbitp 1 *fw-status*) (fw-put at v)) (setq *spi-data* v)))
                (setq *fw-addr* (+ *fw-addr* 1)))))
         (5 (setq *spi-data* *fw-status*))
         (#x9F (setq *spi-data* (case *spi-pos* (1 #x20) (2 #x40) (3 #x12) (t 0))))
@@ -141,7 +155,12 @@
       (setq *tsc-pos* (+ *tsc-pos* 1)))
   nil)
 
-(defun spi-release () (setq *spi-hold* 0 *spi-pos* 0) nil)
+(defun spi-release ()
+  "the chip select goes up: after a page write the write enable ends"
+  (when (and (> *spi-pos* 0) (= *fw-cmd* #x0A))
+    (setq *fw-status* (logand *fw-status* (lognot 2))))
+  (setq *spi-hold* 0 *spi-pos* 0)
+  nil)
 
 (defun spicnt-read ()
   (logior (logand *spicnt* (lognot #x80)) (if (< *arm7-cycles* *spi-busy-until*) #x80 0)))

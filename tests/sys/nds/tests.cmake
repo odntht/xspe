@@ -216,6 +216,10 @@ if(XSPE_MACHINE STREQUAL "nds" AND TARGET ${XSPE_PREFIX} AND NOT XSPE_SERVICES)
             set_tests_properties(nds_cold_touch${name} PROPERTIES FIXTURES_REQUIRED nds_cold_images
                 PASS_REGULAR_EXPRESSION "${says}")
         endforeach()
+        # nds_cold_settings: what fwset7.s writes of the firmware's flash, kept with --saves (fwsave.cmake)
+        add_test(NAME nds_cold_settings COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DIMAGES=${nds_out} -DFS=${nds_out}/fwfs -P ${nds_t}/fwsave.cmake)
+        set_tests_properties(nds_cold_settings PROPERTIES FIXTURES_REQUIRED nds_cold_images)
         # nds_cold_boot_no_*: each other thing the run refuses, by its name: no ARM7 BIOS, no firmware, a file of
         # another size (the ARM7 BIOS given as the ARM9's), a card image too short to be one
         function(nds_refused name says)

@@ -26,7 +26,8 @@
   (:path "--bios9" *opt-bios9* "FILE" "lle: the DS's ARM9 BIOS (4 KiB), which the ARM9 starts in")
   (:path "--firmware" *opt-firmware* "FILE" "lle: the DS's firmware (256 KiB), which the ARM7's BIOS starts")
   (:number "--watch" *opt-watch* "ADDR" "say each write of the ARM9 to the word at ADDR: its width, value, frame and pc")
-  (:flag "--saves" *opt-saves* "the card's save memory in a file: FS-ROOT/nds/<game code>.sav")
+  (:flag "--saves" *opt-saves*
+    "the card's save memory in a file: FS-ROOT/nds/<game code>.sav; lle: the firmware's settings too")
   (:number "--save-size" *opt-save-size* "BYTES" "the save memory's size, for a program that drives its chip: 512, 8192, 65536, 131072 (EEPROM), 262144, 524288, 1048576 (flash); default: its file's, else 8192"
     :one-of (512 8192 65536 131072 262144 524288 1048576))
   (:flag "--frame-hashes" *opt-hashes* "say each frame's hash (its pixels, both screens)")
