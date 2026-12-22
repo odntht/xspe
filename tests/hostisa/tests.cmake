@@ -4,6 +4,11 @@
 set(hostisa_body ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/body.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp
     ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/none.lisp ${CMAKE_CURRENT_LIST_DIR}/bodylayer.lisp)
 xspe_lower_run(hostisa_body body ${hostisa_body})
+# and the C of it: what only the driver's answer would reach is not there, nor a call of a function that a layer has
+add_test(NAME hostisa_body_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/hostisa_body_c.rsp
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=hostisa_body_c "-DINPUT=${hostisa_body}"
+        "-DMATCH=no GPU" "-DNOMATCH=dead;kit_host_vk;kit_host_mtl;kit_host_body" -P ${xspe_tests}/cmatch.cmake)
 foreach(t nohost twice count norule result)
     ctil_golden(hostisa_body_${t} --eval ${CMAKE_CURRENT_LIST_DIR}/bodyerr/${t}.out
         ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp ${CMAKE_CURRENT_LIST_DIR}/bodyerr/${t}.lisp)
