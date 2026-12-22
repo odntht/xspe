@@ -464,7 +464,7 @@
       (let ((lines (* 32 (aref *gk-stride* i))))
         (declare (type u32 lines))
         (when (and (= (aref used i) 1) (logbitp 6 (aref *gk-mode* i))
-                   (sys.gc:xfb-kept-match-p (aref *gk-dest* i) lines (aref *gk-w* i) (aref *gk-xfb-h* i)
+                   (isa.gx:xfb-kept-match-p (aref *gk-dest* i) lines (aref *gk-w* i) (aref *gk-xfb-h* i)
                                             top bottom stride w h interlaced))
           (setq *gv-xfb-shown* (wrap 32 (+ *gv-xfb-shown* 1)))
           (return (aref *gk-simg* i)))))))

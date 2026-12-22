@@ -27,7 +27,7 @@
     #:+wbfs-err-part-table+ #:+wbfs-err-part-header+
     #:di-mount-handle #:di-unmount #:di-disc-present-p
     ;; the picture (present.lisp)
-    #:gc-frame-hash #:gc-show #:*hash-every* #:*present-every* #:xfb-picture-size #:xfb-pixel #:xfb-kept-match-p
+    #:gc-frame-hash #:gc-show #:*hash-every* #:*present-every* #:xfb-picture-size #:xfb-pixel
     ;; GPU presenter hooks (gpuvk.lisp when XSPE_GPU_HAS_VK, else gpugen.lisp)
     #:gc-gpu-set-raster-check #:gc-gpu-write-back-all #:gc-gpu-forget-all #:gc-gpu-say-status
     ;; the expansion interface's UART: the text a program writes to it (exi.lisp)

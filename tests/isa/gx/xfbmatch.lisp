@@ -1,9 +1,7 @@
-;;;; xfb_match.lisp - Regression test for kept GPU display copy matching against VI scanout parameters.
+;;;; xfbmatch.lisp - a display copy a GPU host kept, matched to what the VI scans out (XFB-KEPT-MATCH-P, copy.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
-(in-package :sys.gc)
-
-(gc-reset)
+(in-package :isa.gx)
 
 (flet ((b (x) (if x 1 0)))
   (let ((top #x00100000)

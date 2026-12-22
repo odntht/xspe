@@ -33,19 +33,6 @@
 (defparameter *present-every* 1)
 (defparameter *picture-refused* 0)
 
-(defun xfb-kept-match-p (dest lines kw kxfb-h top bottom stride w h interlaced)
-  "whether a kept GPU display copy at DEST (row pitch LINES bytes, KW x KXFB-H)
-   matches the VI scanout at TOP/BOTTOM (row pitch STRIDE, W x H, INTERLACED 0/1)"
-  (declare (type u32 dest lines kw kxfb-h top bottom stride w h) (type u1 interlaced))
-  (and (= dest top)
-       (> lines 0) (> kw 0) (> kxfb-h 0)
-       (>= (* 2 kw) w) (<= kw (+ w 64))
-       (>= (* 2 kxfb-h) h) (<= kxfb-h (+ h 64))
-       (if (= interlaced 1)
-           (and (or (= bottom (+ top lines)) (= bottom top) (= bottom 0))
-                (or (= stride (* 2 lines)) (= stride lines)))
-           (or (= stride lines) (= stride (* 2 lines))))))
-
 (defun xfb-picture-size ()
   "the picture's width + 65536 * height, or 0 when the VI shows nothing"
   (let* ((w (vi-width)) (lines (vi-acv)) (h (if (vi-interlaced-p) (* 2 lines) lines)))

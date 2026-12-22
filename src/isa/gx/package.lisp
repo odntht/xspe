@@ -20,7 +20,7 @@
     #:gx-fifo-reset #:gx-fifo-push #:gx-fifo-byte #:gx-call
     ;; the EFB as the CPU reads and writes it (copy.lisp)
     #:gx-peek-color #:gx-peek-depth #:gx-poke-color #:gx-poke-depth
-    ;; a copy a host kept, written back, and the colour the VI shows (copy.lisp)
-    #:gx-copy-store #:gx-copy-store-xfb #:xfb-rgb
+    ;; a copy a host kept, written back, matched to the VI's picture, and the colour the VI shows (copy.lisp)
+    #:gx-copy-store #:gx-copy-store-xfb #:xfb-rgb #:xfb-kept-match-p
     #:gx-copy-format #:gx-texture-units #:gx-texture-bytes #:gx-texture-hash
     #:gx-copy-mode #:gx-copy-span #:gx-host-pages-mark #:gx-wrap-mode #:with-gx-texmap))
