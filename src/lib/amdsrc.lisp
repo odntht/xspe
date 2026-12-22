@@ -1,4 +1,4 @@
-;;;; amdsrc.lisp - a source operand's code in AMD's shaders: the constants it names, how wide it is, and the codes with no value here.
+;;;; amdsrc.lisp - AMD's shaders: a source operand's code, the constants it names and how wide it is; and a result's width.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The one copy for GCN's and RDNA's readers: the wave executor (src/isa/rdna/rdnaexec.lisp) and the shader translator's
@@ -23,7 +23,7 @@
 (defpackage :lib.amdsrc
   (:use :cl :core)
   (:export #:amd-src-const-p #:amd-src-const #:amd-src-known-p #:amd-src-name #:amd-src64-p #:amd-src-kind #:amd-src-kinds
-           #:amd-src-fwidth #:amd-dst-fwidth
+           #:amd-src-fwidth #:amd-dst-fwidth #:amd-dst16-p
            #:+amd-src-32+ #:+amd-src-16+))
 
 (in-package :lib.amdsrc)
@@ -58,8 +58,22 @@
             (t (or (car (last (amd-op-types name))) 0)))))
 
   (defun amd-dst-fwidth (name)
-    "the width of the float that instruction NAME writes, 0 for bits or an integer: a conversion's result is its first type"
-    (or (first (amd-op-types name)) 0))
+    "the width of the float that instruction NAME writes, OMOD and CLAMP applying to it; 0 for bits, an integer or two
+     packed halves: a conversion's result is its first type"
+    (if (search "_pk" (string-downcase (string name))) 0 (or (first (amd-op-types name)) 0)))
+
+  (defun amd-dst16-p (name)
+    "is the result of vector instruction NAME one of 16 bits, the lower half of its register? RDNA keeps the upper half
+     then; gfx7 and gfx9 write 0 there. That is LLVM's word (GCNSubtarget::zeroesHigh16BitsOfDest) and, for RDNA 2, what a
+     card gave for 55 opcodes; the guides write the lower half (D.f16, D.u16) and are silent on the other"
+    (let* ((s (string-downcase (string name)))
+           (types (remove-if-not (lambda (x) (search x s)) '("_f16" "_i16" "_u16" "_b16")))
+           (first16 (loop for x in types minimize (search x s)))
+           (first (loop for x in '("_f32" "_i32" "_u32" "_b32" "_f64" "_i64" "_u64" "_b64" "_u8" "_i8") when (search x s) minimize (search x s))))
+      (and types (or (null first) (< first16 first))
+           (not (eql 0 (search "v_cmp" s)))
+           ;; two halves, the upper one, or a sum and a coordinate of 32 bits
+           (notany (lambda (x) (search x s)) '("_pk" "v_pack_" "v_fma_mixhi" "v_sad_" "v_interp_p1")))))
 
   (defun amd-src64-p (name i)
     "is source I (0 to 2) of the 64-bit opcode NAME 64 bits wide? A count, a bit's place, a class mask and what a

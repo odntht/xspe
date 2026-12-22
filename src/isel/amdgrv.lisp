@@ -176,6 +176,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *amdgrv-uncovered* nil)
   (defvar *ag-kinds* nil "AMD-SRC-KINDS of the opcode whose body is lowered")
+  (defvar *ag-result* nil "AG-RESULT of the opcode whose body is lowered")
 
   (defun gw-bound-shifts (f)
     (cond ((atom f) f)
@@ -382,7 +383,13 @@
     "the statement S of NAME's body -> ((variable node-form write-form) ...)"
     (let ((n (ag-name s)) (f (second s)) (v (gensym "V")) (w (gensym "W")))
       (flet ((ag-write (n v bool half)
-               (cond ((string= n "GCN-D") `(ag-write-d x ,v ,bool ,half))
+               (cond ((string= n "GCN-D")
+                      (destructuring-bind (&optional what keeps clamp) *ag-result*
+                        (declare (ignore clamp))
+                        (let ((r (if (and (= bool 0) (member what '(:f32 :f16))) `(ag-out x ,v ,(if (eq what :f16) 1 0)) v)))
+                          (if keeps
+                              `(ag-write-d x (ag-keep-high x ,(if (= bool 1) `(ag-u-of-b ,r) r)) 0 ,half)
+                              `(ag-write-d x ,r ,bool ,half)))))
                      ((string= n "GCN-SET-EXEC") `(ag-write-exec x ,(if (= bool 1) `(ag-u-of-b ,v) v) ,half))
                      ((string= n "GCN-SET-SCC") `(setq *ag-scc* ,v))
                      (t `(ag-write-vcc x ,v)))))
@@ -412,6 +419,16 @@
                   (uses body '("GCN-EXP2" "GCN-LOG2" "GCN-SIN" "GCN-COS" "GCN-LDEXP")))
              (list :fwidth (if (= width 64) :f64 :f16))))))
 
+  (defun ag-result (name gfx7 clamped)
+    "(what keeps-high clamp-ok) of vector opcode NAME's result, nil for a scalar's or a compare's: :f32 and :f16, which
+     OMOD and CLAMP act on, or :int; does it keep the upper half of its register; and may CLAMP be set, which CLAMPED, the
+     saturating body, sees to (src/isa/rdna/sem.lisp)"
+    (let ((s (string-downcase (string name))))
+      (when (and (eql 0 (search "v_" s)) (not (eql 0 (search "v_cmp" s))))
+        (let ((what (case (lib.amdsrc:amd-dst-fwidth name) (32 :f32) (16 :f16) (t :int))))
+          (list what (and (= gfx7 0) (lib.amdsrc:amd-dst16-p name) t)
+                (or (not (eq what :int)) clamped (and (= gfx7 0) (rdna-grv-clamp-idle-p name)) nil))))))
+
   (defun ag-body (name width body)
     "the form emitting NAME's semantics BODY for the instruction in X, every value made before a write; nil, and NAME
      in *AMDGRV-UNCOVERED*, where a part has no plan"
@@ -421,6 +438,7 @@
                  `(let* ,(mapcar (lambda (s) (list (first s) (second s))) sts)
                     (declare (type u32 ,@(mapcar #'first sts)))
                     ,@(mapcar #'third sts)
+                    ,@(when (eq (first *ag-result*) :int) `((ag-int-mods x ,(if (third *ag-result*) 1 0))))
                     1)))))
       (if (and (consp r) (keywordp (car r)))
           (progn (push (list name r) *amdgrv-uncovered*) nil)
@@ -442,19 +460,24 @@
 (defmacro define-amdgrv-lanes (prefix isa)
   "PREFIX-LANE: lower ALU opcode OP in X to core:grv nodes -> 1, or 0 when uncovered"
   (flet ((name (fmt &rest args) (intern (apply #'format nil fmt (symbol-name prefix) args) :isel)))
-    (let ((sems nil) (index nil) (codes (make-hash-table :test 'equal)))
-      (dolist (o (amdgrv-sem-ops isa '("sop2" "sop1" "sopk" "sopc" "vop2" "vop1" "vopc" "vop3a" "vop3b")))
-        (destructuring-bind (op-index op-name width body) o
-          (let* (;; what AG-BODY's form follows from: opcodes with one key have one form
-                 (*ag-kinds* (lib.amdsrc:amd-src-kinds op-name width (if (eq isa :gcn) 1 0)))
-                 (key (list width (and (amd-word-result-p op-name) t) (ag-refusal op-name width body) *ag-kinds* body))
-                 (k (gethash key codes)))
-            (unless k
-              (let ((code (ag-body op-name width body)))
-                (when code
-                  (setq sems (append sems (list code)) k (- (length sems) 1))
-                  (setf (gethash key codes) k))))
-            (when k (push (cons op-index k) index)))))
+    (let ((sems nil) (index nil) (clamped nil) (codes (make-hash-table :test 'equal)) (gfx7 (if (eq isa :gcn) 1 0)))
+      (flet ((lane (op-name width body clamp-p)
+               (let* (;; what AG-BODY's form follows from: opcodes with one key have one form
+                      (*ag-kinds* (lib.amdsrc:amd-src-kinds op-name width gfx7))
+                      (*ag-result* (ag-result op-name gfx7 clamp-p))
+                      (key (list width (and (amd-word-result-p op-name) t) (ag-refusal op-name width body) *ag-kinds* *ag-result*
+                                 body)))
+                 (or (gethash key codes)
+                     (let ((code (ag-body op-name width body)))
+                       (when code
+                         (setq sems (append sems (list code)))
+                         (setf (gethash key codes) (- (length sems) 1))))))))
+        (dolist (o (amdgrv-sem-ops isa '("sop2" "sop1" "sopk" "sopc" "vop2" "vop1" "vopc" "vop3a" "vop3b")))
+          (destructuring-bind (op-index op-name width body) o
+            (let ((k (lane op-name width body nil))
+                  (c (let ((b (and (= gfx7 0) (rdna-grv-clamp-body op-name)))) (and b (lane op-name width b t)))))
+              (when k (push (cons op-index k) index))
+              (when c (push (cons op-index c) clamped))))))
       (let ((groups (loop for g from 0 below (ceiling (length sems) 32) collect g)))
         `(progn
            ,@(loop for g in groups
@@ -469,9 +492,15 @@
              (case op
                ,@(mapcar (lambda (e) `(,(car e) ,(cdr e))) (sort (copy-list index) #'< :key #'car))
                (otherwise #xFFFF)))
+           ;; the integer opcodes' saturating forms, with VOP3's CLAMP
+           (defun ,(name "~A-CLAMPED-OF") (op)
+             (declare (type s32 op))
+             (case op
+               ,@(mapcar (lambda (e) `(,(car e) ,(cdr e))) (sort (copy-list clamped) #'< :key #'car))
+               (otherwise (,(name "~A-SEM-OF") op))))
            (defun ,(name "~A-LANE") (x op)
              (declare (type gcn-xl x) (type s32 op))
-             (let ((k (,(name "~A-SEM-OF") op)))
+             (let ((k (if (= (ag-clamp-p x) 1) (,(name "~A-CLAMPED-OF") op) (,(name "~A-SEM-OF") op))))
                (declare (type u32 k))
                (case (floor k 32)
                  ,@(loop for g in groups collect `(,g (,(name "~A-SEM-~D" g) x k)))
@@ -1008,6 +1037,45 @@
       (ag-write-sgpr x (+ 126 half) v))
   nil)
 
+(defun ag-clamp-p (x)
+  "1 when the instruction has VOP3's CLAMP"
+  (declare (type gcn-xl x))
+  (let ((f (gx-fmt x)))
+    (declare (type u32 f))
+    (cond ((= f (gfmt vop3a)) (amd-isa-case (gx-isa x) (gcn-vop3-clamp (gx-lo x)) (rdna-vop3-clamp (gx-lo x))))
+          ((= f (gfmt vop3b)) (amd-isa-case (gx-isa x) 0 (rdna-vop3-clamp (gx-lo x)))) ; gfx7's VOP3B has none
+          (t 0))))
+
+(defun ag-omod (x)
+  "VOP3's OMOD: 1 times 2, 2 times 4, 3 half, else 0"
+  (declare (type gcn-xl x))
+  (if (or (= (gx-fmt x) (gfmt vop3a)) (= (gx-fmt x) (gfmt vop3b))) (ldb (byte 2 27) (gx-hi x)) 0))
+
+(defun ag-out (x v half-p)
+  "the float V, a binary16 when HALF-P is 1, after OMOD and CLAMP"
+  (declare (type gcn-xl x) (type u32 v) (type u8 half-p))
+  (let ((omod (ag-omod x)) (clamp (ag-clamp-p x)))
+    (declare (type u32 omod clamp))
+    (when (and (= omod 0) (= clamp 0)) (return-from ag-out v))
+    (let ((r (if (= half-p 1) (grv "h2f" v) v)))
+      (declare (type u32 r))
+      (when (/= omod 0)
+        (setq r (grv "fmul" r (ag-c (case omod (1 #x40000000) (2 #x40800000) (otherwise #x3F000000))))))
+      (when (= clamp 1) (setq r (grv "fmin" (grv "fmax" r (ag-c 0)) (ag-c #x3F800000))))
+      (if (= half-p 1) (grv "f2h" r) r))))
+
+(defun ag-int-mods (x clamp-ok)
+  "an integer's or packed result: refused with OMOD, and with CLAMP unless the form written has it (CLAMP-OK 1)"
+  (declare (type gcn-xl x) (type u8 clamp-ok))
+  (when (or (/= (ag-omod x) 0) (and (= clamp-ok 0) (= (ag-clamp-p x) 1)))
+    (setf (gx-failed x) (wrap 32 (+ (gx-op x) 1))))
+  nil)
+
+(defun ag-keep-high (x v)
+  "the 16-bit result V in the lower half, the destination's own upper half above it, as RDNA writes it (AMD-DST16-P)"
+  (declare (type gcn-xl x) (type u32 v))
+  (grv "or" (grv "and" (ag-dold x 0) (ag-c #xFFFF0000)) (grv "and" v (ag-c #xFFFF))))
+
 (defun ag-write-d (x v bool half)
   (declare (type gcn-xl x) (type u32 v bool half))
   (let ((f (gx-fmt x)) (lo (gx-lo x)))
@@ -1023,13 +1091,7 @@
           ((or (= f (gfmt vop2)) (= f (gfmt vop1)))
            (ag-write-vgpr x (+ (ldb (byte 8 17) lo) half) (if (= bool 1) (ag-u-of-b v) v)))
           ((or (= f (gfmt vop3a)) (= f (gfmt vop3b)))
-           (let ((r (if (= bool 1) (ag-u-of-b v) v)) (omod (ldb (byte 2 27) (gx-hi x))))
-             (declare (type u32 r omod))
-             (when (and (= f (gfmt vop3a)) (= bool 0) (/= omod 0))
-               (setq r (grv "fmul" r (ag-c (case omod (1 #x40000000) (2 #x40800000) (otherwise #x3F000000))))))
-             (when (and (= f (gfmt vop3a)) (= (amd-isa-case (gx-isa x) (gcn-vop3-clamp lo) (rdna-vop3-clamp lo)) 1))
-               (setq r (grv "fmin" (grv "fmax" r (ag-c 0)) (ag-c #x3F800000))))
-             (ag-write-vgpr x (+ (ldb (byte 8 0) lo) half) r)))
+           (ag-write-vgpr x (+ (ldb (byte 8 0) lo) half) (if (= bool 1) (ag-u-of-b v) v)))
           (t (ag-write-sgpr x (+ (ldb (byte 7 16) lo) half) (if (= bool 1) (ag-u-of-b v) v)))))
   nil)
 

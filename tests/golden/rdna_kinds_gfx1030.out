@@ -1,3 +1,4 @@
 RDNA: 1127 sources of 592 opcodes, 0 wrong; 85 not in AMD's file, of them computed with a 64-bit source:
 GCN: 677 sources of 367 opcodes, 0 wrong; 170 not in AMD's file, of them computed with a 64-bit source: v_ashr_i64 v_cmp_lg_i64 v_cmp_lg_u64 v_cmp_tru_i64 v_cmp_tru_u64 v_cmps_eq_f64 v_cmps_f_f64 v_cmps_ge_f64 v_cmps_gt_f64 v_cmps_le_f64 v_cmps_lg_f64 v_cmps_lt_f64 v_cmps_neq_f64 v_cmps_nge_f64 v_cmps_ngt_f64 v_cmps_nle_f64 v_cmps_nlg_f64 v_cmps_nlt_f64 v_cmps_o_f64 v_cmps_tru_f64 v_cmps_u_f64 v_cmpsx_eq_f64 v_cmpsx_f_f64 v_cmpsx_ge_f64 v_cmpsx_gt_f64 v_cmpsx_le_f64 v_cmpsx_lg_f64 v_cmpsx_lt_f64 v_cmpsx_neq_f64 v_cmpsx_nge_f64 v_cmpsx_ngt_f64 v_cmpsx_nle_f64 v_cmpsx_nlg_f64 v_cmpsx_nlt_f64 v_cmpsx_o_f64 v_cmpsx_tru_f64 v_cmpsx_u_f64 v_cmpx_lg_i64 v_cmpx_lg_u64 v_cmpx_tru_i64 v_cmpx_tru_u64 v_lshl_b64 v_lshr_b64 v_rcp_clamp_f64 v_rsq_clamp_f64
+RDNA: 271 opcodes, 58 with a 16-bit result, 0 wrong
 [exit 0]

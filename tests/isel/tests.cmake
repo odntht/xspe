@@ -1085,7 +1085,7 @@ xspe_eval_test(isel_gcngrv ${gcngrv_lisp} ${CMAKE_CURRENT_LIST_DIR}/gcngrv.lisp)
 xspe_lower_test(gcngrv ${gcngrv_lisp} ${CMAKE_CURRENT_LIST_DIR}/gcnlow.lisp)
 # RDNA's (the PS5's) the same way, each body against its own nodes
 xspe_eval_test(isel_rdnagrv ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_ISEL_RDNAGRV}
-    ${CMAKE_CURRENT_LIST_DIR}/rdnagrv.lisp)
+    ${PROJECT_SOURCE_DIR}/tests/isa/rdna/halfcard.lisp ${CMAKE_CURRENT_LIST_DIR}/rdnagrv.lisp)
 # PICA200 programs (the 3DS's shaders) -> core:grv -> SPIR-V (src/isel/picagrv.lisp + src/isel/grvspv.lisp):
 # the plans, each covering against the PICA semantics on samples
 set(picaspv_lisp ${XSPE_CORE} ${XSPE_PICA} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}

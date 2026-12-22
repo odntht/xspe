@@ -76,7 +76,9 @@ foreach(m GFX1013 GFX1030 GFX90C)
         ${PROJECT_SOURCE_DIR}/tests/isa/gcn/vectors.lisp ${PROJECT_SOURCE_DIR}/tests/isa/gcn/examples.lisp
         ${rdna_t}/bodies.lisp)
 endforeach()
-# what each opcode's sources are, src/lib/amdsrc.lisp's word against AMD's machine-readable files (kinds.lisp, by kinds.py)
+# the opcodes with a 16-bit result against what a card gave (halfcard.lisp, our own measurement): both halves
+xspe_eval_test(rdna_halfcard ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/halfcard.lisp ${rdna_t}/halfcheck.lisp)
+# what each opcode's sources and result are, src/lib/amdsrc.lisp's word against AMD's machine-readable files (kinds.lisp, by kinds.py)
 foreach(m GFX1013 GFX1030)
     string(TOLOWER ${m} n)
     xspe_eval_test(rdna_kinds_${n} ${XSPE_CORE} ${XSPE_GCN} ${XSPE_RDNA_${m}} ${rdna_t}/kinds.lisp ${rdna_t}/kindcheck.lisp)
@@ -176,7 +178,8 @@ endif()
 # 32-bit integer VALU semantics on the device against the semantics (semgpu.lisp). Without the runtime, /dev/kfd
 # or a GPU they print SKIP and the option or the device that is missing (XSPE_ROCM_DIR: src/files.cmake).
 if(NOT XSPE_ROCM_DIR)
-    message(STATUS "the ROCm host's GPU tests (rdna_hsa, rdna_sem_gpu, isel_sm53rdna_gpu) will SKIP: XSPE_ROCM_DIR is not set")
+    message(STATUS "the ROCm host's GPU tests (rdna_hsa, rdna_sem_gpu, rdna_half_gpu, isel_sm53rdna_gpu) will SKIP: "
+        "XSPE_ROCM_DIR is not set")
 endif()
 set(xspe_rocm_args -DCC=${CMAKE_C_COMPILER} -DROCM=${XSPE_ROCM_DIR} -DCTIL=$<TARGET_FILE:ctil> "${xspe_test_caches}"
     -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DRUNNER=${PROJECT_SOURCE_DIR}/tests/isel/hsarun.c)
@@ -187,7 +190,12 @@ add_test(NAME rdna_sem_gpu
     COMMAND ${CMAKE_COMMAND} ${xspe_rocm_args}
         "-DINPUT=${XSPE_CORE};${XSPE_RDNA_GFX1030};${rdna_t}/semgpu.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_sem_gpu
         -P ${PROJECT_SOURCE_DIR}/tests/isel/rocmgpu.cmake)
-set_tests_properties(rdna_hsa rdna_sem_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 600)
+# the opcodes with a 16-bit result, both halves of the register (halfgpu.lisp)
+add_test(NAME rdna_half_gpu
+    COMMAND ${CMAKE_COMMAND} ${xspe_rocm_args}
+        "-DINPUT=${XSPE_CORE};${XSPE_RDNA_GFX1030};${rdna_t}/halfgpu.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_half_gpu
+        -P ${PROJECT_SOURCE_DIR}/tests/isel/rocmgpu.cmake)
+set_tests_properties(rdna_hsa rdna_sem_gpu rdna_half_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 600)
 # the code object writer (elf.lisp): a file's header, segments, symbols, descriptor and metadata read back, and
 # a processor it refuses; with an llvm-readelf beside the compiler, its reading of the same file (the processor,
 # both symbol tables, the metadata note)
