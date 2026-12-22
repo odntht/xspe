@@ -382,7 +382,8 @@ uint32_t CTIL_N(host_n64_rdp_recorded)(uint32_t frame);
 void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b);
 
 /* guest main memory (src/core/mem.lisp): the offsets core's host-ea gives. A
- * 64-bit host reserves all 4 GiB at start-up. A 32-bit host (XSPE_HOST=i386)
+ * 64-bit host reserves all 4 GiB at start-up, unless its build gives CTIL_MEM_WINDOW (the lv2 resolute, on a
+ * console of 256 MiB: the window layout below). A 32-bit host (XSPE_HOST=i386)
  * cannot: its program, libraries and stack share its 4 GiB. Its build chooses
  * one of two layouts (XSPE_HOST_MEM, cmake/i386host.cmake):
  *   window   CTIL_MEM_WINDOW bytes (default 1 GiB) reserved at CTIL_N(mem);
@@ -423,7 +424,7 @@ extern uint8_t **CTIL_N(fmem_soft) CTIL_KIT_GLOBAL;
 #endif
 #if defined(CTIL_MEM_REGIONS)
 #define CTIL_MEM_TOP 0xFFFFFFFFu
-#elif UINTPTR_MAX > 0xFFFFFFFFu
+#elif UINTPTR_MAX > 0xFFFFFFFFu && !defined(CTIL_MEM_WINDOW)
 #define CTIL_MEM_TOP 0xFFFFFFFFu
 #else
 #ifndef CTIL_MEM_WINDOW

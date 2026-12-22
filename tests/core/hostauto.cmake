@@ -67,6 +67,23 @@ macro(check_hosts name args want)
     message(STATUS "${name}: ok")
 endmacro()
 
+# a configure that must stop, saying WANT (its line breaks read as spaces)
+macro(check_refused name args want)
+    set(dir ${OUT}/${name})
+    file(REMOVE_RECURSE ${dir})
+    file(MAKE_DIRECTORY ${dir})
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY
+            ${CMAKE_COMMAND} -S ${proj} -B ${dir} -DXSPE_SRC=${SRC} ${args}
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+    string(REGEX REPLACE "[ \n]+" " " all "${out}${err}")
+    if(rc EQUAL 0)
+        string(APPEND failed "\n  ${name}: configured, where \"${want}\" was due")
+    elseif(NOT all MATCHES "${want}")
+        string(APPEND failed "\n  ${name}: missing \"${want}\" in:\n${all}")
+    endif()
+    message(STATUS "${name}: refused")
+endmacro()
+
 set(no_sdl "-DXSPE_SDL3_INCLUDE=XSPE_SDL3_INCLUDE-NOTFOUND;-DXSPE_SDL3_LIBRARY=XSPE_SDL3_LIBRARY-NOTFOUND")
 set(yes_sdl "-DXSPE_SDL3_INCLUDE=${fake_sdl_inc};-DXSPE_SDL3_LIBRARY=${fake_sdl_lib}")
 set(fake_wl_lib ${OUT}/wl/libwayland-client.so)
@@ -145,6 +162,18 @@ check_hosts(dos-native
     "-DTEST_SYS=Linux;-DTEST_CPU=i386;-DTEST_GPU=sw;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DXSPE_PLATFORM=dos;${no_sdl}"
     "HOSTS: win=none in=dos aud=pcm med=none net=none file=int21 wait=native")
 
+# the PS3's GameOS: its own files and waits; its window through cellGcmSys; the others are declared, not written, so
+# auto passes them by, and asked for by name each is refused by its name and its file
+set(lv2 "-DTEST_SYS=Linux;-DTEST_CPU=ppc;-DTEST_GPU=sw;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DXSPE_PLATFORM=lv2;${no_sdl}")
+check_hosts(lv2-native "${lv2}"
+    "HOSTS: win=lv2_gcm in=none aud=none med=lisp net=none file=lv2_fs wait=native")
+check_refused(lv2-rsx "${lv2};-DXSPE_WINDOW_HOST=lv2_rsx" "XSPE_WINDOW_HOST=lv2_rsx needs its back end.*winlv2.c")
+check_refused(lv2-pad "${lv2};-DXSPE_INPUT_HOST=lv2_pad" "XSPE_INPUT_HOST=lv2_pad needs its back end.*padlv2.c")
+check_refused(lv2-audio "${lv2};-DXSPE_AUDIO_HOST=lv2_audio" "XSPE_AUDIO_HOST=lv2_audio needs its back end.*audlv2.c")
+check_refused(lv2-threads "${lv2};-DXSPE_THREADS_HOST=ON" "XSPE_PLATFORM=lv2 has no host threads yet")
+check_refused(lv2-cpu "${lv2};-DTEST_CPU=x86" "XSPE_PLATFORM=lv2 needs XSPE_HOST=ppc.*not x86")
+check_refused(lv2-gpu "${lv2};-DTEST_GPU=vk" "XSPE_PLATFORM=lv2 needs XSPE_GPU=sw, not vk")
+
 # Linux with CMAKE_C_COMPILER_ID=XCC (Wayland present): selects raw wayland_raw (no libwayland linked) + self-contained hosts (pure-Lisp media!)
 check_hosts(linux-xcc-raw
     "-DTEST_SYS=Linux;-DTEST_CPU=x86;-DTEST_GPU=amdgpu;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DTEST_CC_ID=XCC;${yes_sdl};${yes_wl}"
@@ -158,4 +187,4 @@ check_hosts(linux-kitcc-xcc-raw
 if(failed)
     message(FATAL_ERROR "hostauto:${failed}")
 endif()
-message(STATUS "cmake_host_auto: all 16 platform/model cases passed")
+message(STATUS "cmake_host_auto: all 17 platform/model cases and 6 refusals passed")
