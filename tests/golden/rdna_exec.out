@@ -6,6 +6,6 @@ global atomics + lane xfer + vop3 mods: ok
 wave32 v_cmp single-sgpr + cndmask inline: ok
 sopk on the register of sdst, 16 opcodes: ok
  209 reserved 232 reserved 233 DPP8 234 DPP8FI 235 SHARED_BASE 236 SHARED_LIMIT 237 PRIVATE_BASE 238 PRIVATE_LIMIT 239 POPS_EXITING_WAVE_ID 249 SDWA 250 DPP16 254 LDS_DIRECT
-source operands: 216 runs, 72 refused by name
+source operands: 219 runs, 72 refused by name
 0 wrong
 [exit 0]

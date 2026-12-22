@@ -386,9 +386,11 @@
                    (progn (check (format nil "~A ~S refused" name fields) st +rdna-exec-refused+)
                           (check (format nil "~A ~S wrote" name fields) (rdna-vgpr-get32 wave 6 0) #xABCD1234))
                    (check (format nil "~A ~S of ~X, ~X" name fields a b) (rdna-vgpr-get32 wave 6 0) want))))
-    ;; the guide's examples of the binary16 sine and cosine ([RDNA1ISA] 12.8): exact at each quarter turn
+    ;; the guide's examples of the binary16 sine and cosine ([RDNA1ISA] 12.8), exact at each quarter turn, and what a card
+    ;; gave (rdna_half_gpu): a fraction stays below 1, a normalized integer is rounded once
     (loop for (name in want) in '((v_sin_f16 #xFBFF 0) (v_sin_f16 #x8000 #x8000) (v_sin_f16 #x3400 #x3C00) (v_sin_f16 #x7BFF 0)
-                                  (v_cos_f16 #xFBFF #x3C00) (v_cos_f16 #x8000 #x3C00) (v_cos_f16 #x3400 0) (v_cos_f16 #x7BFF #x3C00))
+                                  (v_cos_f16 #xFBFF #x3C00) (v_cos_f16 #x8000 #x3C00) (v_cos_f16 #x3400 0) (v_cos_f16 #x7BFF #x3C00)
+                                  (v_fract_f16 #x81F5 #x3BFF) (v_fract_f16 #xBE00 #x3800) (v_cvt_norm_i16_f16 #xB801 #xBFF1))
           do (run (xenc name :vdst 6 :src0 257) (lambda () (rdna-vgpr-set32 wave 1 0 in)))
              (check (format nil "~A of ~X" name in) (logand (rdna-vgpr-get32 wave 6 0) #xFFFF) want))
     ;; no value in the wave: refused by name, and nothing is written

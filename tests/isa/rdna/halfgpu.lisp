@@ -17,8 +17,8 @@
   (setq *hg-seed* (logand (+ (* *hg-seed* 6364136223846793005) 1442695040888963407) #xFFFFFFFFFFFFFFFF))
   (mod (ash *hg-seed* -33) n))
 (defun hg-value ()
-  "a finite binary16, half of them near 1, under 16 bits of noise"
-  (logior (ash (hg-rnd 65536) 16)
+  "a finite binary16, half of them near 1, under 16 bits of noise that make no binary32 NaN (its payload is the card's own)"
+  (logior (ash (logandc2 (hg-rnd 65536) #x80) 16)
           (ash (hg-rnd 2) 15) (ash (if (= (hg-rnd 2) 0) (hg-rnd 31) (+ 11 (hg-rnd 8))) 10) (hg-rnd 1024)))
 
 (defparameter *hg-ops*
