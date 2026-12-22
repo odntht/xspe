@@ -1365,6 +1365,8 @@
                             (t (a64w eor-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))))
                  (rec-a64-aot-stlxr wc 12 11 +a64-ip0+)
                  (rec-a64-aot-again loop))))
+        ;; the STLXR keeps what is before it, but no LDR behind it: a seq_cst load is one, its own barrier after it
+        (rec-a64 (a64w dmb :crm 11))
         (rec-store-gpr rd +a64-ip1+)))
   nil)
 
