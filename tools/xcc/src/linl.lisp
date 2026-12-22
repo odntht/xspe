@@ -203,6 +203,101 @@
         (t (lstmt n)))
   0)
 
+;;; ---- a parameter with no register of its own ---------------------------------------------------------------
+;;;; A parameter that no word of the body writes and whose address is not taken can read what its argument
+;;;; already holds: the register of the caller's local, or, for a constant, the constant itself at each use
+;;;; (INL-EXPR: SYMREG +R-EXPR+, SYMOFF the argument's node), so that one only a cold path reads is loaded there.
+
+(defun inl-expr (s d)
+  "the constant that the parameter S is, as S's type has it, to R(d)"
+  (declare (type (unsigned-byte 32) s d))
+  (let ((e (lw symoff s)))
+    (declare (type (unsigned-byte 32) e))
+    (gen e d)
+    (when (lw-ok) (conv (rr d) (ca ty e) (sy ty s) (rr (+ d 1)))))
+  0)
+
+(defun inl-finds (n s what)
+  "true if the tree N has: a write of the object S (WHAT 0), a declaration (1), or a call that comes back
+   (2)"
+  (declare (type (unsigned-byte 32) n s what))
+  (when (= n 0) (return-from inl-finds nil))
+  (let ((k (ca kind n)))
+    (declare (type (unsigned-byte 32) k))
+    (cond
+      ((or (= k +ca-num+) (= k +ca-fnum+) (= k +ca-charlit+) (= k +ca-str+) (= k +ca-sizeof-t+) (= k +ca-id+)
+           (= k +ca-break+) (= k +ca-continue+) (= k +ca-empty+) (= k +ca-typedef+) (= k +ca-goto+))
+       nil)
+      ((or (= k +ca-block+) (= k +ca-init+))
+       (dotimes (i (ca b n) nil)
+         (when (inl-finds (ca lst (+ (ca a n) i)) s what) (return-from inl-finds t))))
+      ((= k +ca-call+)
+       (or (and (= what 2) (not (noreturn-call-p n)) (not (an-builtin-no-clobber-p n)))
+           (progn
+             (dotimes (i (ca c n))
+               (when (inl-finds (ca lst (+ (ca b n) i)) s what) (return-from inl-finds t)))
+             (inl-finds (ca a n) s what))))
+      ((or (= k +ca-decl+) (= k +ca-gdecl+)) (or (= what 1) (inl-finds (ca a n) s what)))
+      ((= k +ca-for+)
+       (or (inl-finds (ca a n) s what) (inl-finds (ca b n) s what)
+           (inl-finds (ca c n) s what) (inl-finds (ca d n) s what)))
+      ((or (= k +ca-cond+) (= k +ca-if+))
+       (or (inl-finds (ca a n) s what) (inl-finds (ca b n) s what) (inl-finds (ca c n) s what)))
+      ((or (= k +ca-while+) (= k +ca-do+) (= k +ca-index+) (= k +ca-bin+) (= k +ca-land+) (= k +ca-lor+)
+           (= k +ca-assign+) (= k +ca-comma+) (= k +ca-switch+))
+       (or (and (= what 0) (= k +ca-assign+) (inl-names (ca a n) s))
+           (inl-finds (ca a n) s what) (inl-finds (ca b n) s what)))
+      (t
+       (or (and (= what 0) (or (= k +ca-preinc+) (= k +ca-predec+) (= k +ca-postinc+) (= k +ca-postdec+))
+                (inl-names (ca a n) s))
+           (inl-finds (ca a n) s what))))))
+
+(defun inl-names (n s)
+  "true if the node N is the object S"
+  (declare (type (unsigned-byte 32) n s))
+  (and (= (ca kind n) +ca-id+) (= (ca iv n) s)))
+
+(defun inl-alias (n ft i ps body d)
+  "what the parameter PS, argument I of the call N of a function of type FT, can read without a register of
+   its own: the node of its constant, or of the caller's local whose register it takes -> 0 for none. D is
+   the call's depth, BODY the callee's"
+  (declare (type (unsigned-byte 32) n ft i ps body d))
+  (when (or (/= (lw no-opt) 0) (not (candidate ps)) (inl-finds body ps 0)) (return-from inl-alias 0))
+  (let ((a (ca lst (+ (ca b n) i))) (pt (if (< i (ct nf ft)) (ct fty (+ (ct fst ft) i)) 0)))
+    (declare (type (unsigned-byte 32) a pt))
+    (when (= pt 0) (return-from inl-alias 0))
+    (let ((k (ca kind a)))
+      (declare (type (unsigned-byte 32) k))
+      (when (or (= k +ca-num+) (= k +ca-charlit+) (= k +ca-fnum+) (= k +ca-str+)
+                (and (= k +ca-id+) (= (sy kind (ca iv a)) +cs-enumc+))
+                (and (ct-is-int (ct-unqual (ca ty a))) (= (const-int a) 1)))
+        (return-from inl-alias a)))
+    ;; a register: through the casts that write nothing
+    (when (converts (ca ty a) pt) (return-from inl-alias 0))
+    (loop while (and (= (ca kind a) +ca-cast+) (not (converts (ca ty (ca a a)) (ca ty a))))
+          do (setq a (ca a a)))
+    (when (/= (ca kind a) +ca-id+) (return-from inl-alias 0))
+    (let ((s (ca iv a)) (r 0))
+      (declare (type (unsigned-byte 32) s r))
+      (unless (or (= (sy kind s) +cs-local+) (= (sy kind s) +cs-param+)) (return-from inl-alias 0))
+      (setq r (lw symreg s))
+      ;; a constant parameter handed on
+      (when (= r +r-expr+) (return-from inl-alias (lw symoff s)))
+      (when (or (= r 0) (inl-finds body s 0)) (return-from inl-alias 0))
+      (dotimes (j (ca c n))
+        (let ((other (ca lst (+ (ca b n) j))))
+          (declare (type (unsigned-byte 32) other))
+          (when (inl-finds other s 0) (return-from inl-alias 0))))
+      ;; a value register below D is kept by save-values, a saved one by the callee; an object's register is
+      ;; kept around a call of the body only while the object is live past this call (keep), else no call may
+      ;; be in the body and no later argument may declare an object that shares it
+      (unless (or (< r d) (>= r 244)
+                  (>= (lw shi s) (if (> (lw ninl) 0) (lw inl-pos 0) (lw npos n))))
+        (when (inl-finds body s 2) (return-from inl-alias 0))
+        (dotimes (j (ca c n))
+          (when (inl-finds (ca lst (+ (ca b n) j)) s 1) (return-from inl-alias 0))))
+      a)))
+
 (defun inl-call (n d)
   "the call N, at depth D, lowered in place: 1, or 0 for a call"
   (declare (type (unsigned-byte 32) n d))
@@ -279,19 +374,32 @@
       (return-from inl-call 0))
     (deep (+ d np 1))
     (unless (lw-ok) (return-from inl-call 1))
-    (dotimes (i np)
-      (argument n ft i (+ d i))
-      (unless (lw-ok) (return-from inl-call 1)))
-    (dotimes (i np)
-      (let ((ps (ca lst (+ (ca c fn) i))))
-        (declare (type (unsigned-byte 32) ps))
-        (if (or (= (sy addr-taken ps) 1) (byref ps) (not (candidate ps)))
-            (let ((w (if (byref ps) (ptrw) (need (sy ty ps) "a parameter"))))
-              (declare (type (signed-byte 32) w))
-              (unless (lw-ok) (return-from inl-call 1))
-              (inl-bind ps 0 (frame-alloc (ash 1 w) (ash 1 w)))
-              (lmem +o-st+ w (rr (+ d i)) +r-sp+ (local-off ps)))
-            (inl-bind ps (rr (+ d i)) (lw symoff ps)))))
+    ;; what an argument's place holds: its value, or (ALIASED) the register its parameter takes, or
+    ;; (CONSTANTS) its constant's node. All are found before a parameter is bound: a body of the function
+    ;; itself names the parameters that its arguments read.
+    (let ((aliased 0) (constants 0))
+      (declare (type (unsigned-byte 32) aliased constants))
+      (dotimes (i np)
+        (let ((x (inl-alias n ft i (ca lst (+ (ca c fn) i)) (ca a fn) d)))
+          (declare (type (unsigned-byte 32) x))
+          (cond ((= x 0) (argument n ft i (+ d i)))
+                ((and (= (ca kind x) +ca-id+) (/= (sy kind (ca iv x)) +cs-enumc+))
+                 (setf (lw arg-copy (+ d i)) (lw symreg (ca iv x)) aliased (logior aliased (ash 1 i))))
+                (t (setf (lw arg-copy (+ d i)) x constants (logior constants (ash 1 i)))))
+          (unless (lw-ok) (return-from inl-call 1))))
+      (dotimes (i np)
+        (let ((ps (ca lst (+ (ca c fn) i))))
+          (declare (type (unsigned-byte 32) ps))
+          (cond
+            ((/= (logand aliased (ash 1 i)) 0) (inl-bind ps (lw arg-copy (+ d i)) (lw symoff ps)))
+            ((/= (logand constants (ash 1 i)) 0) (inl-bind ps +r-expr+ (lw arg-copy (+ d i))))
+            ((or (= (sy addr-taken ps) 1) (byref ps) (not (candidate ps)))
+             (let ((w (if (byref ps) (ptrw) (need (sy ty ps) "a parameter"))))
+               (declare (type (signed-byte 32) w))
+               (unless (lw-ok) (return-from inl-call 1))
+               (inl-bind ps 0 (frame-alloc (ash 1 w) (ash 1 w)))
+               (lmem +o-st+ w (rr (+ d i)) +r-sp+ (local-off ps))))
+            (t (inl-bind ps (rr (+ d i)) (lw symoff ps)))))))
     (let ((k (lw ninl)))
       (declare (type (unsigned-byte 32) k))
       (setf (lw inl-sym k) s (lw inl-fty k) ft (lw inl-lab k) (newlab)

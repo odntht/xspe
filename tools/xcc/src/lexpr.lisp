@@ -271,7 +271,7 @@
 (defun val (n d)
   "an expression's value: the register of an object that lives in one, with no instruction, else R(d)"
   (declare (type (unsigned-byte 32) n d))
-  (if (and (= (ca kind n) +ca-id+) (/= (lw symreg (ca iv n)) 0))
+  (if (and (= (ca kind n) +ca-id+) (/= (lw symreg (ca iv n)) 0) (/= (lw symreg (ca iv n)) +r-expr+))
       (lw symreg (ca iv n))
       (progn (gen n d) (rr d))))
 
@@ -1806,6 +1806,7 @@
                   (setq w (need t0 "a constant"))
                   (bail)
                   (konst-w d w (u64 (sy val s))))
+                 ((= (lw symreg s) +r-expr+) (inl-expr s d))
                  ((/= (lw symreg s) 0) (move (rr d) (lw symreg s)))
                  ((and (or (= (sy kind s) +cs-local+) (= (sy kind s) +cs-param+)) (>= (tw t0) 0) (not (isptr t0)))
                   (lmem +o-ld+ (tw t0) (rr d) +r-sp+ (local-off s))

@@ -51,6 +51,7 @@
 (defconstant +r-obj+ 80 "the first register of an object")
 (defconstant +r-obj-end+ 252 "one past the last")
 (defconstant +nobj+ (- +r-obj-end+ +r-obj+))
+(defconstant +r-expr+ 255 "SYMREG of a parameter that is its constant argument (no object has r255)")
 (defconstant +r-tp+ 252 "the thread pointer: the host sets it per thread")
 (defconstant +r-scr+ 253 "a big frame's offsets, past 16 bits")
 (defconstant +maxarg+ 8)

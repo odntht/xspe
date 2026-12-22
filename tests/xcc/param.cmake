@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# xcc's parameters of bodies in place (tools/xcc/src/linl.lisp, inl-alias): param.c prints under -O2 what it
+# prints under -O0, and guard's cold constant (424242, 0x67932) is loaded after its test, not before.
+# cmake -DXCC=... -DSRC=<tests/xcc/param.c> -DOUT=<dir> -P param.cmake
+cmake_minimum_required(VERSION 3.28)
+file(MAKE_DIRECTORY "${OUT}")
+foreach(o O0 O2)
+    execute_process(COMMAND "${XCC}" -${o} -o "${OUT}/param_${o}" "${SRC}" RESULT_VARIABLE rc ERROR_VARIABLE err)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "xcc -${o} failed (${rc}):\n${err}")
+    endif()
+    execute_process(COMMAND "${OUT}/param_${o}" RESULT_VARIABLE rc OUTPUT_VARIABLE run_${o} ERROR_VARIABLE err)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "param_${o} failed (${rc}):\n${err}")
+    endif()
+endforeach()
+if(NOT run_O0 STREQUAL run_O2)
+    message(FATAL_ERROR "-O0 and -O2 differ:\n${run_O0}\n---\n${run_O2}")
+endif()
+
+file(WRITE "${OUT}/stub.c" "int printf(const char *f, ...) { (void)f; return 0; }\n")
+execute_process(COMMAND "${XCC}" -O2 --bitcode "${SRC}" "${OUT}/stub.c"
+    RESULT_VARIABLE rc OUTPUT_VARIABLE bc ERROR_VARIABLE err)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "xcc --bitcode failed (${rc}):\n${err}")
+endif()
+string(REGEX MATCH "\nguard:\n[^:]*" body "\n${bc}")
+if(NOT body)
+    message(FATAL_ERROR "no function guard in the listing")
+endif()
+string(FIND "${body}" " b" branch)
+string(FIND "${body}" ", 424242" where)
+if(where EQUAL -1 OR branch EQUAL -1 OR where LESS branch)
+    message(FATAL_ERROR "guard loads where its cold call's constant before the test (or nowhere):\n${body}")
+endif()
