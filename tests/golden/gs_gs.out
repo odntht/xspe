@@ -63,6 +63,7 @@ ok a sprite of ST past range (all exponent bits): clamped to texel (1, 0) at eac
 ok a sprite of Q past range: texel (0, 0)
 ok a sprite of its own buffer's texels, from above, below, left and right: those from before it
 ok the next sprite reads what the one before wrote
+ok its target reached only by a region clamp's MIN above its MAX
 ok its own texels with FRAME and ZBUF in one page: what a texture elsewhere gives
 ok gs-hwreg-bulk sw parity psm 00 (16x4 at 0,0)
 ok gs-hwreg-bulk xfer-there=1 partial psm 00
@@ -116,5 +117,5 @@ ok gs-hwreg-bulk sw parity psm 2C (16x4 at 0,0)
 ok gs-hwreg-bulk xfer-there=1 partial psm 2C
 ok gs-hwreg-bulk xfer-there=1 done psm 2C
 ok read back psmct24 cross-word
-draws 22 pixels 9624
+draws 23 pixels 9880
 [exit 0]

@@ -275,11 +275,11 @@
 ;; ---- a sprite whose texture is the buffer it draws into: each texel as it was before the sprite, wherever it lies
 ;; from the pixel it is read for (a game blurs a picture so); a second sprite reads what the first wrote. The
 ;; buffer's pixel (X, Y) is #x80000000 + 256 Y + X at first
-(defun own-sprite (x0 y0 x1 y1 du dv &optional (page 0) (abe 0) (z 0))
-  "a sprite over X0..X1, Y0..Y1 of page 0, decal, its texel (X + DU, Y + DV) of the same page, or of PAGE; ABE: blended; its depth Z"
+(defun own-sprite (x0 y0 x1 y1 du dv &optional (page 0) (abe 0) (z 0) (clamp (logior 1 (ash 1 2))))
+  "a sprite over X0..X1, Y0..Y1 of page 0, decal, its texel (X + DU, Y + DV) of the same page, or of PAGE; ABE: blended; its depth Z; CLAMP_1"
   (send-tag 7 1 0 1 #xE)
   (ad #x06 (logior (* 32 page) (ash 1 14) (ash +psmct32+ 20) (ash 6 26) (ash 5 30) (ash 1 34) (ash 1 35)))   ; TEX0_1: 64 x 32
-  (ad #x08 (logior 1 (ash 1 2)))                                    ; CLAMP_1: clamp both
+  (ad #x08 clamp)                                                   ; clamp both, when not given
   (ad #x00 (logior 6 (ash 1 4) (ash abe 6) (ash 1 8)))              ; PRIM: sprite, TME, ABE, FST
   (flet ((uv (x y) (ad #x03 (logior (* 16 (+ x du)) (ash (* 16 (+ y dv)) 16)))) (xy (x y) (ad #x05 (logior (* 16 x) (ash (* 16 y) 16) (ash z 32)))))
     (uv x0 y0) (xy x0 y0) (uv x1 y1) (xy x1 y1)))
@@ -298,6 +298,16 @@
 (own-sprite 8 8 24 24 1 0)
 (check "the next sprite reads what the one before wrote" (list (fb 8 8) (fb 22 8) (fb 23 8))
        (list (+ #x80000000 (* 256 3) 7) (+ #x80000000 (* 256 3) 21) (+ #x80000000 (* 256 8) 24)))
+;; a region clamp whose MINV (104) is above its MAXV (0) gives row 104 for every row: row 8 of page 3, the target here
+(let ((frame (aref (gsm-reg *g*) #x4C)))
+  (dotimes (y 32) (dotimes (x 64) (gs-write-pixel *g* +psmct32+ 96 1 x y (+ #x80000000 (* 256 y) x))))
+  (send-tag 1 1 0 1 #xE)
+  (ad #x4C (logior 3 (ash 1 16)))                                   ; FRAME_1: page 3, 64 wide
+  (own-sprite 0 0 16 16 1 0 0 0 0 (logior 1 (ash 2 2) (ash 104 24)))
+  (check "its target reached only by a region clamp's MIN above its MAX"
+         (loop for y in '(7 8 9 15) collect (gs-read-pixel *g* +psmct32+ 96 1 3 y)) (list #x80000804 #x80000804 #x80000804 #x80000804))
+  (send-tag 1 1 0 1 #xE)
+  (ad #x4C frame))
 ;; FRAME and ZBUF in one page: a pixel reads the colour and the depth that pixels before it left there, with a texture
 ;; in that page as with one elsewhere (page 8, which holds page 0 as it was). Pixel (X, Y)'s depth is the word of the
 ;; colour of (X + 32, Y + 16), so the sprite spans both

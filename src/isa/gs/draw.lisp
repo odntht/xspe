@@ -340,8 +340,9 @@
       nil
       (let* ((psm (gd-tpsm d)) (wide (or (= psm #x13) (= psm #x14))) (across (if wide (ash (gd-tbw d) -1) (gd-tbw d)))
              (ph (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
-             (mu (case (gd-wms d) (2 (gd-maxu d)) (3 (logior (gd-minu d) (gd-maxu d))) (t (- (gd-tw d) 1))))
-             (mv (case (gd-wmt d) (2 (gd-maxv d)) (3 (logior (gd-minv d) (gd-maxv d))) (t (- (gd-th d) 1))))
+             ;; the last texel that GS-WRAP can give: a region clamp whose MIN is the larger gives that
+             (mu (case (gd-wms d) (2 (max (gd-minu d) (gd-maxu d))) (3 (logior (gd-minu d) (gd-maxu d))) (t (- (gd-tw d) 1))))
+             (mv (case (gd-wmt d) (2 (max (gd-minv d) (gd-maxv d))) (3 (logior (gd-minv d) (gd-maxv d))) (t (- (gd-th d) 1))))
              (tex (ash (gd-tbp d) -5)) (nt (+ (* (floor mv ph) across) (ash mu (if wide -7 -6)) 2))
              (y1 (max 0 (gd-scy1 d))) (x1 (max 0 (gd-scx1 d))))
         (declare (type (unsigned-byte 32) across ph mu mv tex nt y1 x1))
