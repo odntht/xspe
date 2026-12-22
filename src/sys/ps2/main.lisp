@@ -15,7 +15,7 @@
 (in-package :sys.ps2.main)
 
 (declaim (type u64 *opt-hashes* *opt-cards* *opt-osd-video* *opt-console-region* *opt-gs* *opt-vu1-interp*
-               *opt-vu1-lockstep*)
+               *opt-vu1-lockstep* *opt-trace-gif*)
          (type u8 *gs-refused*))
 (defparameter *opt-hashes* 0)
 (defparameter *opt-cards* 0)
@@ -24,6 +24,7 @@
 (defparameter *opt-gs* 3)               ; --gs: 0 cpu, 1 gpu, 2 check; 3 not given (gpu where it can be)
 (defparameter *opt-vu1-interp* 0)       ; --vu1-interp: VU1's programs interpreted where the build recompiles them
 (defparameter *opt-vu1-lockstep* 0)     ; --vu1-lockstep: every recompiled VU1 block checked against the interpreter
+(defparameter *opt-trace-gif* 0)        ; --trace-gif: the trace says the GIF's quadwords, not the primitives
 (defparameter *gs-refused* 0)           ; 1: --gs asked for the device and it could not be had: nothing runs
 
 (define-machine-options "IMAGE: a PS2 disc image (.chd, .iso, or a .bin of 2352-byte sectors), an ELF executable, or an IRX the IOP runs alone (as ps2link's execiop)"
@@ -31,6 +32,7 @@
   (:flag "--cards" *opt-cards* "memory cards in both slots: FS-ROOT/ps2/mcard0.bin, mcard1.bin")
   (:flag "--vu1-interp" *opt-vu1-interp* "run VU1's micro programs in the interpreter (default: recompiled where the build has VU1's recompiler, src/rec/ps2x86.lisp)")
   (:flag "--vu1-lockstep" *opt-vu1-lockstep* "check every recompiled VU1 block against the interpreter run from the same state, and say the differences")
+  (:flag "--trace-gif" *opt-trace-gif* "the control mode's trace N says each quadword the GIF's paths give the GS, and the privileged registers at each vertical blank, instead of the primitives")
   (:video-aspect ("4:3" "full" "16:9") "the TV's shape the OSD configuration tells the game (its screen type) and the window's: 4:3, full or 16:9, the last two shown 16:9 (default 4:3)")
   (:word "--osd-video" *opt-osd-video* "OUT" "the video output the OSD configuration tells the game: component (Y Cb/Cr) or rgb (SCART) (default component)" ("component" "rgb"))
   (:word "--console-region" *opt-console-region* "REGION" "the console's region, rom0:ROMVER's letter: disc (the boot file's), japan, usa, europe, asia or china (default disc)" ("disc" "japan" "usa" "europe" "asia" "china"))
@@ -57,7 +59,7 @@
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 2) *kern-log* (wrap 32 *opt-log*)
-        sys.ps2::*pic-log* (wrap 32 *opt-hashes*)
+        sys.ps2::*pic-log* (wrap 32 *opt-hashes*) sys.ps2::*gif-trace* (wrap 8 *opt-trace-gif*)
         sys.ps2::*osd-screen* (wrap 8 *opt-video-aspect*) sys.ps2::*osd-video* (if (= *opt-osd-video* 0) 1 0)
         sys.ps2::*console-region* (wrap 8 *opt-console-region*))
   (ps2-vu1-rec-options)
@@ -168,7 +170,7 @@
   "the control mode's trace N: a line per GS primitive up to frame FRAMES (src/sys/ps2/present.lisp)"
   (declare (type u64 frames))
   (setq sys.ps2::*gs-trace-until* frames)
-  (sys.ps2::vu1-micro-say)
+  (when (= *opt-trace-gif* 0) (sys.ps2::vu1-micro-say))
   0)
 
 (defun machine-status ()

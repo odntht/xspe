@@ -164,6 +164,7 @@ Modes: `hle` (the first is the default; `-DXSPE_MODE`).
 | `--cards` | off: no cards | memory cards in both slots: `FS-ROOT/ps2/mcard0.bin` and `mcard1.bin`, made blank (MCMAN's format of an empty card) when absent, as the PS1's |
 | `--vu1-interp` | off | run VU1's micro programs in the interpreter (default: recompiled where the build has VU1's recompiler, `src/rec/ps2x86.lisp`) |
 | `--vu1-lockstep` | off | check every recompiled VU1 block against the interpreter run from the same state, and say the differences |
+| `--trace-gif` | off | the control mode's `trace N` says each quadword the GIF's paths give the GS, and the privileged registers at each vertical blank, instead of the primitives: with a save state made just before, all that another GS needs to draw the same frames |
 | `--video-aspect ASPECT` | 4:3 | the TV's shape the OSD configuration tells the game (its screen type: `4:3`, `full` or `16:9`) and the window's (16:9 for `full` and `16:9`) |
 | `--osd-video OUT` | component | the video output the OSD configuration tells the game: `component` (Y Cb/Cr, a console with an HDTV's cable: `--video-out auto`) or `rgb` (SCART) |
 | `--console-region REGION` | disc | the console's region in `rom0:ROMVER`: `disc` (the boot file's name: SLUS A, SLES E, SLPS J, SCAJ H), `japan`, `usa`, `europe`, `asia` or `china` |

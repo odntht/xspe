@@ -339,6 +339,18 @@
   (mem-write 32 (+ +vu1-micro+ 8) (bswap 32 #x8000033C)) (mem-write 32 (+ +vu1-micro+ 12) (bswap 32 #x000002FF))
   (isa.vu:vif-start-micro *vif1* *vu1* 0)
   (setq *gs-trace-until* *vblanks*)
+  ;; --trace-gif: the same trace says each quadword a path gives the GS instead (PATH3's DMA, then PATH2's DIRECT), and no
+  ;; primitive; the privileged registers and the field at a vertical blank; nothing at or past frame N
+  (let ((prims *gs-traced*))
+    (setq *gif-trace* 1 *gs-trace-until* (+ *vblanks* 1))
+    (gif-packet #x1234) (gif-dma)
+    (vif1-codes 0 0 0 #x50000001) (io-write128 #x10005000 (logior 1 (ash 1 15) (ash 1 60)) #xE)
+    (vif1-codes 0 0 0 #x50000001) (io-write128 #x10005000 #x5678 #x47)
+    (gif-vsync-traced)
+    (setq *gs-trace-until* *vblanks*)
+    (gif-packet #x9ABC) (gif-dma)
+    (setq *gif-trace* 0)
+    (check "--trace-gif: the quadwords are drawn from as ever, no primitive said" (list (test1) (- *gs-traced* prims)) '(#x9ABC 0)))
   (path3-packets)
   nil)
 

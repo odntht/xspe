@@ -105,10 +105,36 @@
   (declare (type (unsigned-byte 8) addr))
   (aref (gsm-reg *gsm*) addr))
 
+;; --trace-gif: the trace says what the GS is given instead, so that another GS can be given the same: "gif", the
+;; path (1 to 3) and the quadword (its low 64 bits, then its high) for each quadword of the GIF's paths; at each
+;; vertical blank "gs priv" for each privileged register (its number, its value), then "gs vsync" and the
+;; field shown. With a save state made just before the trace, that is all a frame is drawn from
+(declaim (type (unsigned-byte 8) *gif-trace*))
+(defparameter *gif-trace* 0)             ; --trace-gif
+
+(defun gif-tracing-p ()
+  "does the trace say the GIF's quadwords now?"
+  (and (= *gif-trace* 1) (< *vblanks* *gs-trace-until*)))
+
+(defun gif-traced (path lo hi)
+  "--trace-gif: a quadword about to go on PATH"
+  (declare (type (unsigned-byte 8) path) (type (unsigned-byte 64) lo hi))
+  (host-write-string "gif ") (host-write-udec path) (host-write-string " ") (host-write-hex lo 16)
+  (host-write-string " ") (host-write-hex hi 16) (host-newline)
+  nil)
+
+(defun gif-vsync-traced ()
+  "--trace-gif: a vertical blank, the privileged registers before it"
+  (dotimes (k 32)
+    (host-write-string "gs priv ") (host-write-udec k) (host-write-string " ")
+    (host-write-hex (aref (gsm-priv *gsm*) k) 16) (host-newline))
+  (host-write-string "gs vsync ") (host-write-udec (gs-display-field *gsm*)) (host-newline)
+  nil)
+
 (defun gs-traced (g attr)
   "the control mode's trace N: the primitive about to be drawn (the header above)"
   (declare (type gsm g) (type (unsigned-byte 32) attr))
-  (when (< *vblanks* *gs-trace-until*)
+  (when (and (= *gif-trace* 0) (< *vblanks* *gs-trace-until*))
     (let ((ctx (ldb (byte 1 9) attr)) (changed 0) (regs *gs-trace-regs*))
       (dotimes (k 10)
         (let ((v (gs-trace-reg (if (= k 9) #x3B
@@ -153,7 +179,7 @@
 (defun vu1-program-traced (pc)
   "a program VU1 starts at PC, said while the trace runs"
   (declare (type (unsigned-byte 32) pc))
-  (when (< *vblanks* *gs-trace-until*)
+  (when (and (= *gif-trace* 0) (< *vblanks* *gs-trace-until*))
     (host-write-string "vu1 program frame ") (host-write-udec *vblanks*) (host-write-string " pc ")
     (host-write-hex pc 4) (host-write-string " vi")
     (dotimes (i 16) (host-write-string " ") (host-write-hex (aref (isa.vu:vu-vi *vu1*) i) 4))

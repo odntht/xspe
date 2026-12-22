@@ -74,6 +74,7 @@
   ;; field changes (an interlaced frame-mode field is placed by CSR.FIELD, src/isa/gs/priv.lisp)
   (when (= (ps2-picture) 1)
     (ps2-show))
+  (when (gif-tracing-p) (gif-vsync-traced))
   (gs-vsync *gsm*)
   (unless (= *vsync-flag* 0)
     (poke32 *vsync-flag* 1))

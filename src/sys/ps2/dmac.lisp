@@ -111,7 +111,8 @@
       (when (dma-stopped-p ch) (return 0))
       (let* ((madr (d-madr ch)) (f (dma-flat madr)) (done 0))
         (declare (type (unsigned-byte 32) madr done) (type (unsigned-byte 64) f))
-        (when (= ch 2)
+        ;; a trace says each quadword (GIF-PATH-QWORD)
+        (when (and (= ch 2) (not (gif-tracing-p)))
           (let ((rem (if (logbitp 31 madr)
                          (ash (- #x4000 (logand madr #x3FF0)) -4)
                          (ash (- +ram-size+ (logand madr (- +ram-size+ 16))) -4))))
@@ -395,6 +396,7 @@
 (defun gif-path-qword (path lo hi)
   "a quadword on PATH (1, 2, 3) into the GS"
   (declare (type (unsigned-byte 8) path) (type (unsigned-byte 64) lo hi))
+  (when (gif-tracing-p) (gif-traced path lo hi))
   (case path
     (1 (gif-qword *gif1* *gsm* lo hi))
     (2 (gif-qword *gif2* *gsm* lo hi))
