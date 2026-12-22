@@ -621,10 +621,10 @@
     (let* ((inner (find-if #'consp (rest p)))
            (po (assoc (first p) kind-plans :test #'string=)) (pin (assoc (first inner) kind-plans :test #'string=))
            (own (unless bool-mask (append (grv-plan-forms (third po)) (grv-plan-forms (third pin)))))
-           (cands (grv-fuse-candidates p tiles own bool-mask)))
-      ;; both kinds with a plan (a host without one for a kind, SSE2's lanes for a multiply-high, calls it
-      ;; out: no fusion of it)
-      (when (and cands (second po) (second pin))
+           ;; both kinds with a plan (a host without one for a kind, SSE2's lanes for a multiply-high, calls it
+           ;; out: no fusion of it)
+           (cands (and (second po) (second pin) (grv-fuse-candidates p tiles own bool-mask))))
+      (when cands
         (let ((vars (grv-pattern-vars p))
               (sum (+ (second po) (second pin))))
           (multiple-value-bind (body rkind oks assume) (grv-pattern-mask-info p bool-mask)
