@@ -28,12 +28,7 @@
   (previous 0 :type u32) (touch 0 :type u32) (quit 0 :type u32)
   (pad (make-array 6 :element-type 'u32 :initial-element 0) :type (simple-array u32 (6)))
   (launch-pending 0 :type u32) (launch-game 0 :type u32) (launch-machine 0 :type u32)
-  (launch-argv-len 0 :type u32) (launch-exec 0 :type u32) (launch-code 0 :type s32)
-  (width 0 :type u32) (height 0 :type u32) (count 0 :type u32)
-  (text (make-array 25 :element-type 'u32 :initial-element 0) :type (simple-array u32 (25)))
-  (x (make-array 25 :element-type 'u32 :initial-element 0) :type (simple-array u32 (25)))
-  (y (make-array 25 :element-type 'u32 :initial-element 0) :type (simple-array u32 (25)))
-  (style (make-array 25 :element-type 'u32 :initial-element 0) :type (simple-array u32 (25))))
+  (launch-argv-len 0 :type u32) (launch-exec 0 :type u32) (launch-code 0 :type s32))
 
 (defun slot-address (ui i)
   (declare (type xmb ui) (type u32 i))

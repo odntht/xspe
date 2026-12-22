@@ -92,19 +92,28 @@
   (ui-quit ui))
 
 (defun tap (ui x y)
+  "a press at (X, Y), in 1000ths of the picture: a category, an item or a row, or what is beside an open list: back"
   (declare (type xmb ui) (type u32 x y))
   (when (>= (ui-status ui) 896) (setf (ui-status ui) 0))
-  (cond ((and (< y 120) (= 0 (ui-panel ui)))
-         (setf (aref (ui-cursor ui) (ui-category ui)) (ui-row ui))
-         (let ((cat (+ 1 (floor x 200))))
-           (setf (ui-category ui) cat (ui-row ui) (aref (ui-cursor ui) cat))))
-        ((and (< x 180) (< y 220)) (xmb-event ui 41))
-        ((< x 180) (xmb-event ui (if (< y 540) 82 81)))
-        ((and (>= y 220) (< y 860))
-         (let ((row (+ (first-row ui) (floor (- y 220) 80))))
-           (when (<= row (row-count ui))
-             (setf (ui-row ui) row)
-             (xmb-event ui 40)))))
+  (let ((px (/ (* (float x 1d0) (float *cv-w* 1d0)) 1000d0)) (py (/ (* (float y 1d0) (float *cv-h* 1d0)) 1000d0))
+        (panel (ui-panel ui)) (cat (ui-category ui)))
+    (declare (type double-float px py) (type u32 panel cat))
+    (cond ((and (= panel 0) (< (abs (- py *bar-y*)) (* *icon* 0.52d0)))
+           (let ((k (whole-below (+ (/ (- px *bar-x*) *across*) (aref *move* move-bar) 0.5d0))))
+             (declare (type s32 k))
+             (when (and (>= k 0) (< k 5))
+               (setf (aref (ui-cursor ui) cat) (ui-row ui)
+                     (ui-category ui) (+ k 1) (ui-row ui) (aref (ui-cursor ui) (+ k 1))))))
+          ((and (/= panel 0) (or (< py (float *head* 1d0)) (< px (- *bar-x* (* *icon* 0.65d0))))) (xmb-event ui 41))
+          (t (let ((pos (aref *move* (if (= panel 0) (+ move-items cat) move-rows))) (row 0))
+               (declare (type double-float pos) (type u32 row))
+               (dotimes (i (row-count ui))
+                 (let ((d (- (float i 1d0) pos)))
+                   (declare (type double-float d))
+                   (when (< (abs (- py (item-y d (if (= panel 0) 0 1))))
+                            (* *down* (if (< (abs d) 0.5d0) 0.775d0 0.5d0)))
+                     (setq row (+ i 1)))))
+               (when (> row 0) (setf (ui-row ui) row) (xmb-event ui 40))))))
   (ui-quit ui))
 
 (defun xmb-pointer (ui down x y)
@@ -129,7 +138,7 @@
   (ui-quit ui))
 
 (defun xmb-frame (ui)
-  "Pump one frame. Return the command count or zero on close."
+  "Take the window's and the input's news. 1, or 0 when the menu ends."
   (declare (type xmb ui))
   (host-win-pump)
   (when (/= 0 (logand win-close (host-win-get 0 win-flags))) (setf (ui-quit ui) 1))
@@ -145,10 +154,10 @@
           ((logbitp 13 edge) (xmb-event ui 41)) ((logbitp 14 edge) (xmb-event ui 40))
           (t (xmb-pointer ui down tx ty)))
     (setf (ui-previous ui) pad))
-  (if (= 1 (ui-quit ui)) 0 (draw-frame ui)))
+  (- 1 (ui-quit ui)))
 
 (defmacro with-xmb-window ((ui width height) &body present)
-  "The kit presenter consumes commands 1..UI-COUNT and paces each frame."
+  "The kit presenter shows each picture and paces it."
   `(if (= 0 (host-win-open 0 ,width ,height 0))
        (progn (loop while (/= 0 (xmb-frame ,ui)) do (progn ,@present))
               (host-win-close 0) 1)

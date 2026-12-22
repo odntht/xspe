@@ -10,6 +10,10 @@ set(XSPE_GUI
     ${CMAKE_CURRENT_LIST_DIR}/browser.lisp
     ${CMAKE_CURRENT_LIST_DIR}/scan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/launch.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/render.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/raster.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/canvas.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/icons.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/letters.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ground.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/look.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/screen.lisp
     ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

@@ -30,8 +30,9 @@ the opt-in `xspe_xmb_lisp_apk` target to package `libxspe_xmb_lisp.so` as
 The scanner reads the configured folders at startup and after adding a folder.
 It skips hidden names and visits two levels below each root. Limits per scan
 are 128 directories, 8192 directory queries and 256 matching paths. A limit
-or access failure appears in the status bar. The extension memberships and
-5 by 8 bitmap glyphs come from the existing frontend at configure time.
+or access failure appears in a note above the last line. The extension
+memberships, the kinds of games and the 5 by 8 bitmap glyphs come from the
+existing frontend at configure time.
 
 On the PS3 (`XSPE_PLATFORM=lv2`, `lv2.cmake`) the bar is the menu of a folder with
 kits: `bar.self`, which a small `EBOOT.BIN` starts (`tools/lv2/launch.c`). Cross
@@ -39,7 +40,38 @@ opens a row and circle returns. A game starts its kit (`kit.gba`) in the place o
 the bar, and the kit's end, or L3 and R3 held for a second in it, starts the bar
 again (docs/ps3-host.md).
 
-The presenter scales a 640 by 360 picture. Select `XSPE_GPU=sw` for direct
+## The look
+
+The bar looks as the C menu does (`tools/gui/xmb.c`): the same places, sizes,
+motion, signs, colours and wave, with no SDL and no FreeType. In 14 states
+(at rest, moving, upright, small, with an open list) the two pictures were the
+same dot for dot, drawn with one set of letters.
+
+| File | Role |
+|---|---|
+| `canvas.lisp` | the picture in memory: boxes, lines, discs, rings, triangles, blended with an opacity |
+| `icons.lisp` | the signs, each drawn from those shapes |
+| `letters.lisp` | words in the machine's own fonts (`src/lib/truetype.lisp`), each glyph drawn once a size and kept |
+| `ground.lisp` | the colours from corner to corner, the wave, and the plain ground with two waves |
+| `look.lisp` | the places, the motion, the bar, its column, an open list |
+| `screen.lisp` | the picture as a whole: size, fonts, ground, what is measured at the start |
+
+The picture has the window's own dots. The first pictures are timed. Where one
+with the wave takes longer than a frame of a 60 Hz screen, the ground is the
+plain one with two waves; where that takes longer too, the picture is made
+smaller and scaled up. The log says what was measured. The configuration
+overrules it:
+
+- `ui.bg`: `auto`, `wave`, `waves` (the plain ground), `gradient` or `flat`.
+- `ui.rscale`: `auto`, `100`, `75` or `50`, the picture's share of the window.
+- `ui.font` and `ui.font.bold`: a TrueType file each. Else the first of the
+  usual places that has one is taken; with none, the letters are the 5 by 8
+  ones, ASCII alone, and the log says so.
+
+It is drawn again when something of it changes, and 30 times a second while the
+ground moves.
+
+Select `XSPE_GPU=sw` for direct
 window output or `vk` for Vulkan. On Android the app target produces
 `libxspe_xmb_lisp.so` for the native activity. The `adreno` backend uses
 KGSL scanout with the kit's matching device model and window host.

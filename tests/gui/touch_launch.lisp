@@ -24,6 +24,17 @@
   (declare (type u32 p))
   (dotimes (i (cstr-len p slot-size)) (host-write-char (mem-read 8 (+ p i)))))
 
+(defun tl-picture (ui frame)
+  "the menu at rest, 640 by 360, at FRAME"
+  (declare (type xmb ui) (type u32 frame))
+  (screen-size 640 360)
+  (look-step ui 0d0)
+  (look-step ui 100d0)
+  (ground 0 0 1d0)
+  (draw-look ui)
+  (guest-move frame *cv-at* (* 640 360 4))
+  nil)
+
 (define-entry main "main" ()
   (let* ((p #x1000) (root #x2000) (conf #x3000) (lout #x4000) (rbuf #x5000)
          (frame (stage-alloc (* 640 360 4)))
@@ -83,9 +94,9 @@
         (host-file-write (wrap 32 h) 0 p clen)
         (host-file-close (wrap 32 h))))
     (xmb-init ui root 10 conf 20)
+    (screen-open ui 0)
     ;; Deterministic 640x360 RGBA rendering: base vs overlay idle vs overlay active A.
-    (draw-frame ui)
-    (raster-frame ui frame 12)
+    (tl-picture ui frame)
     (let ((h-base (tl-hash-rgba frame (* 640 360))))
       (declare (type u32 h-base))
       (touch-draw-rgba (ui-pad ui) frame)
@@ -93,7 +104,7 @@
         (declare (type u32 h-idle))
         ;; Press A on row 1 (sample.gba) via touch overlay -> selects game for launch.
         (xmb-pointer ui 1 860 800)
-        (raster-frame ui frame 12)
+        (tl-picture ui frame)
         (touch-draw-rgba (ui-pad ui) frame)
         (let ((h-hot (tl-hash-rgba frame (* 640 360))))
           (declare (type u32 h-hot))
