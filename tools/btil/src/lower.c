@@ -11884,6 +11884,17 @@ static void emit_host_header(const char *path)
 		fprintf(tmp, "#define CTIL_HAVE_HOST_VAR_%s 1\n", up);
 		emit_host_var_decl(tmp, g);
 	}
+	{
+		L hb = sym_in("CORE", "*CTIL-HOST-BODIES*"), l;
+		if (hb != ABSENT && (SYM_FLAGS(hb) & SF_BOUND)) {
+			for (l = SYM_VALUE(hb); CONSP(l); l = CDR(l)) {
+				if (SYMBOLP(CAR(l))) {
+					char *up = c_ident_case(SYM_NAME(CAR(l)), 1);
+					fprintf(tmp, "#define CTIL_HOST_BODY_%s 1\n", up);
+				}
+			}
+		}
+	}
 	fprintf(tmp, "\n#endif\n");
 	hf = fopen(path, "wb");
 	if (!hf) {
