@@ -134,8 +134,9 @@ ctil_golden(eval_fnlambda --eval ${xspe_tests}/eval/fnlambda.out ${xspe_tests}/e
 # the digest the same from the ctil of another tree (ctil_moved: tools/btil/src/paths.c). This test and the ctil
 # tests below give -DRUN_CACHE=OFF (tests/caches.cmake): they test a cache, a profile or ctil's command line, each
 # run as it runs without the run cache
-add_test(NAME eval_digest COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_digest.rsp -DMOVED=$<TARGET_FILE:ctil_moved>
-    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/digest -P ${xspe_tests}/eval/digest.cmake)
+get_property(xspe_ctil_id_files GLOBAL PROPERTY xspe_ctil_id_files)
+add_test(NAME eval_digest COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DID_FILES=${xspe_ctil_id_files}" -DRUN_CACHE=OFF -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_digest.rsp -DMOVED=$<TARGET_FILE:ctil_moved>
+    $<$<TARGET_EXISTS:ctil3>:-DOTHER=$<TARGET_FILE:$<IF:$<TARGET_EXISTS:ctil3>,ctil3,ctil>>> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/digest -P ${xspe_tests}/eval/digest.cmake)
 # ctil --cache (tools/btil/src/runcache.c): a run kept and taken gives the bytes of a run without a cache
 if(CMAKE_HOST_UNIX OR CMAKE_HOST_WIN32)
     add_test(NAME eval_runcache COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_runcache.rsp -DMOVED=$<TARGET_FILE:ctil_moved>

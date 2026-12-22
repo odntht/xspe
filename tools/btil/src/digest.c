@@ -40,6 +40,10 @@
 #else
 #include <unistd.h>
 #endif
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__xspe_cc__) && !defined(__DJGPP__)
+#include <sys/utsname.h>
+#define HAVE_UNAME 1
+#endif
 
 typedef ctil_sha256 sha256;
 
@@ -706,6 +710,21 @@ int ctil_self_digest(unsigned char out[32])
 	return known > 0;
 }
 
+/* what names ctil in a search's key: its sources' digest, the same on every machine for one commit; the binary's own
+ * where the build gives none. 0 when there is neither */
+static int ctil_id_add(sha256 *s)
+{
+	unsigned char self[32];
+	if (ctil_sources_id[0]) {
+		ctil_sha_add(s, ctil_sources_id, strlen(ctil_sources_id));
+		return 1;
+	}
+	if (!ctil_self_digest(self))
+		return 0;
+	ctil_sha_add(s, self, sizeof self);
+	return 1;
+}
+
 #define DEF(name) static L name(L args, L form)
 #define A0 car(args)
 #define A1 car(cdr(args))
@@ -723,21 +742,44 @@ DEF(p_input_digest)
 	size_t nn;
 	const char *name = string_arg(A0, &nn, form);
 	sha256 s;
-	unsigned char self[32], d[32];
+	unsigned char d[32];
 	char hex[65];
-	if (!ctil_self_digest(self))
-		ctil_error(form, "%%input-digest: ctil cannot read its own binary (/proc/self/exe, nor %s): no digest for %.*s",
-			   ctil_argv0 ? ctil_argv0 : "a path it was started by", (int)nn, name);
 	if (!inputs_begun) {
 		ctil_sha_init(&inputs);
 		inputs_begun = 1;
 	}
 	s = inputs; /* the notes go on after this digest */
-	ctil_sha_add(&s, self, sizeof self);
+	if (!ctil_id_add(&s))
+		ctil_error(form, "%%input-digest: ctil cannot read its own binary (/proc/self/exe, nor %s): no digest for %.*s",
+			   ctil_argv0 ? ctil_argv0 : "a path it was started by", (int)nn, name);
 	ctil_sha_add(&s, name, nn);
 	ctil_sha_end(&s, d);
 	ctil_sha_hex(d, hex);
 	return mk_str(hex, 64);
+}
+
+/* (%ctil-build) -> what wrote an entry of the search cache, for whoever finds another answer than it holds: the first 16
+ * digits of ctil's own binary's digest, then the system and the processor. Not the machine's name: entries travel */
+DEF(p_ctil_build)
+{
+	unsigned char self[32];
+	char hex[65], s[160];
+	(void)args;
+	if (!ctil_self_digest(self))
+		ctil_error(form, "%%ctil-build: ctil cannot read its own binary (/proc/self/exe, nor %s)",
+			   ctil_argv0 ? ctil_argv0 : "a path it was started by");
+	ctil_sha_hex(self, hex);
+#ifdef HAVE_UNAME
+	{
+		struct utsname u;
+		if (uname(&u) == 0) {
+			snprintf(s, sizeof s, "%.16s %.60s %.60s", hex, u.sysname, u.machine);
+			return mk_str(s, strlen(s));
+		}
+	}
+#endif
+	snprintf(s, sizeof s, "%.16s", hex);
+	return mk_str(s, strlen(s));
 }
 
 DEF(p_form_tag)
@@ -783,12 +825,9 @@ DEF(p_form_digest)
 	const char *name = string_arg(A0, &nn, form);
 	const char *tag = string_arg(A1, &nt, form);
 	sha256 s, t;
-	unsigned char self[32], d[32];
+	unsigned char d[32];
 	char hex[65];
 	uint64_t kept;
-	if (!ctil_self_digest(self))
-		ctil_error(form, "%%form-digest: ctil cannot read its own binary (/proc/self/exe, nor %s): no digest for %.*s",
-			   ctil_argv0 ? ctil_argv0 : "a path it was started by", (int)nn, name);
 	ctil_sha_init(&s);
 	ctil_sha_add(&s, "form digest", 12);
 	for (i = 0; i < nsegs; i++) {
@@ -817,7 +856,9 @@ DEF(p_form_digest)
 		ctil_sha_add(&s, "N", 1);
 		ctil_sha_add(&s, d, 32);
 	}
-	ctil_sha_add(&s, self, sizeof self);
+	if (!ctil_id_add(&s))
+		ctil_error(form, "%%form-digest: ctil cannot read its own binary (/proc/self/exe, nor %s): no digest for %.*s",
+			   ctil_argv0 ? ctil_argv0 : "a path it was started by", (int)nn, name);
 	ctil_sha_add(&s, tag, nt);
 	ctil_sha_add(&s, "", 1);
 	ctil_sha_add(&s, name, nn);
@@ -893,6 +934,7 @@ DEF(p_cache_write)
 void digest_init(void)
 {
 	defprim("%INPUT-DIGEST", p_input_digest, 1, 1);
+	defprim("%CTIL-BUILD", p_ctil_build, 0, 0);
 	defprim("%CACHE-READ", p_cache_read, 1, 2);
 	defprim("%CACHE-VERIFY-P", p_cache_verify_p, 0, 0);
 	defprim("%CACHE-WRITE", p_cache_write, 2, 2);

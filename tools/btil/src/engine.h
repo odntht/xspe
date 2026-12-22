@@ -59,6 +59,10 @@ struct ctil_engine {
 	int nloops;
 };
 
+/* the prover's solver as its C lowered with serial loops names itself (cmake/ctilid.cmake): the plans of its loops, priced
+ * for the build's CPU, change no answer, so they are not in the name; empty in ctil's first stage, which has no engine */
+extern const char ctil_solver_id[];
+
 /* a signed argument from its 64-bit two's complement, without C's implementation-defined conversion */
 static inline int64_t ctil_engine_signed(uint64_t x)
 {

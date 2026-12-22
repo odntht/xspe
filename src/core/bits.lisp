@@ -420,42 +420,108 @@
          #+ctil (%worker-run-errors ,was)
          ,r)))
 
+  ;; One commit's searches have one name on every machine (ctil's %INPUT-DIGEST), so an entry may come from another
+  ;; build of ctil: another compiler's, another system's. Each entry ends with a line for each build that found it,
+  ;; "; <digest of the binary> <system> <processor>" (%CTIL-BUILD), and the seconds of its search. An entry
+  ;; with no line of this build's is another's word: one in *SEARCH-DOUBT* of those, by its name, is searched again, once
+  ;; by each build, but for a search of more than *SEARCH-DOUBT-MOST* seconds, which is believed, and that said
+  (defvar *search-doubt* 20 "of how many entries that another build of ctil found, one is searched again")
+  (defvar *search-doubt-most* 120 "the seconds that the search of an entry may have taken to be done again")
+  (defvar *keep-clock* 0 "when this process began the search whose result KEEP-PLANS gets next")
+
+  (defun search-seconds (from) (round (- (get-internal-real-time) from) internal-time-units-per-second))
+
+  (defun search-entry-seconds (text)
+    "the seconds that the search of the entry TEXT took, as the build that found it wrote; 0 when it did not"
+    (let* ((at (search (format nil "~%; ") text)) (end (and at (position #\Newline text :start (1+ at))))
+           (n (and end (string= (subseq text (- end 2) end) " s") (- end 2)))
+           (from (and n (1+ (position #\Space text :end n :from-end t)))))
+      (if (and from (< from n) (every #'digit-char-p (subseq text from n))) (parse-integer text :start from :end n) 0)))
+
+  (defun search-entry-foreign-p (text)
+    "whether this build of ctil neither found nor checked the entry TEXT"
+    (not (search (format nil "~%; ~A" #+ctil (subseq (%ctil-build) 0 16) #-ctil "") text)))
+
+  (defun search-entry-doubt-p (file text)
+    "whether FILE's entry TEXT is one to search again"
+    (let ((at (1+ (or (position #\/ file :from-end t) -1))) (took (search-entry-seconds text)))
+      (and (search-entry-foreign-p text)
+           (= (mod (parse-integer file :start at :end (+ at 8) :radix 16) *search-doubt*) 0)
+           (or (<= took *search-doubt-most*)
+               (progn #+ctil (%say (format nil "~A: another build's, believed: its search took ~D s, and one of more than ~D s is not done again"
+                                           file took *search-doubt-most*))
+                      nil)))))
+
+  (defun search-entry-keep (what file text took)
+    "TEXT, WHAT's entry, in FILE with this build's line, its search of TOOK seconds; the value it reads back as"
+    (declare (ignorable file took))
+    #+ctil (%cache-write file (format nil "~A~A; ~A ~D s~%" text (if (search (format nil "~%; ") text) "" #\Newline) (%ctil-build) took))
+    #+ctil (when (search (format nil "~%; ") text) (%say (format nil "~A: another build's plans, searched again: the same" what)))
+    (search-cache-plans text))
+
+  (defun search-entry-check (what file text new took)
+    "NEW, this build's own search, held to what FILE's entry TEXT holds: another is an error that names both"
+    (unless (same-plans-p (search-cache-plans text) new)
+      (error "~A: ~A holds other plans than this ctil (~A) finds; it was written by~A: remove it, and find what its name does not say"
+             what file #+ctil (%ctil-build) #-ctil "" (substitute #\Space #\Newline (subseq text (search (format nil "~%; ") text)))))
+    (search-entry-keep what file text took))
+
+  (defun search-entry-new (what file value took)
+    "VALUE, the result WHAT names, kept in FILE: refused when its printed form does not read back the same"
+    (let ((text (search-cache-text value)))
+      (unless (same-plans-p (search-cache-plans text) value)
+        (error "the ~A do not read back as they print: the search cache cannot keep them" what))
+      (search-entry-keep what file text took)
+      value))
+
+  (defun kept-search (what file search &key (doubt #'search-entry-doubt-p))
+    "SEARCH's result, from FILE of the search cache when it has it (nil: nothing is kept), kept there when not.
+     DOUBT, of the file and its text: whether to search all the same and hold the entry to it"
+    (let ((text (and file (%cache-read file))) (t0 (get-internal-real-time)))
+      (cond ((not file) (funcall search))
+            ((not text) (let ((new (funcall search))) (search-entry-new (format nil "~A plans" what) file new (search-seconds t0))))
+            ((funcall doubt file text) (let ((new (funcall search))) (search-entry-check what file text new (search-seconds t0))))
+            (t (search-cache-plans text)))))
+
   (defvar *plan-files* nil "while KEYED-PLANS searches: ((name . file) ...), each name's file of the search cache")
 
-  (defun plans-kept (name &optional (file (cdr (assoc name *plan-files*))))
-    "NAME's (plans . refusals) that its FILE of the search cache holds, or nil"
-    (with-run-errors (let ((s (and file (%cache-read file)))) (and s (search-cache-plans s)))))
+  (defun plans-kept (name)
+    "NAME's (plans . refusals) that its file of *PLAN-FILES* holds, or nil: another search found it meanwhile"
+    (let ((file (cdr (assoc name *plan-files*))))
+      (with-run-errors (let ((s (and file (%cache-read file)))) (and s (search-cache-plans s))))))
 
   (defun keep-plans (name entry &optional (file (cdr (assoc name *plan-files*))))
-    "ENTRY, NAME's (plans . refusals), kept in its FILE of the search cache when it has one: refused when the
-     printed form does not read back the same. A search calls it as it finds each name's, so that one that is
-     stopped has kept what it found, and another that runs at the same time finds it. In its worker an error
-     here ends the run (WITH-RUN-ERRORS): as the item's it would be a refusal, kept in place of the plans"
-    (when file
-      (with-run-errors
-        (let ((text (search-cache-text entry)))
-          (unless (same-plans-p (search-cache-plans text) entry)
-            (error "the plans of ~S do not read back as they print: the search cache cannot keep them" name))
-          (%cache-write file text))))
+    "ENTRY, NAME's (plans . refusals), kept in its FILE of the search cache when it has one. A search calls it as it
+     finds each name's, so that one that is stopped has kept what it found, and another that runs at the same time finds
+     it. In its worker an error here ends the run (WITH-RUN-ERRORS): as the item's it would be a refusal, kept in place
+     of the plans"
+    (when file (with-run-errors (search-entry-new (format nil "plans of ~S" name) file entry (search-seconds *keep-clock*))))
+    (setq *keep-clock* (get-internal-real-time))
     entry)
 
   (defun keyed-plans (names file-of search)
     "(plans . refusals) of NAMES, their entries (name ...) in NAMES's order: a name's from its file of the
-     build's search cache (FILE-OF a name, nil when the build keeps none) when it is there, the others' from
-     SEARCH (of the names not kept -> (plans . refusals)), then kept in their files (those that SEARCH has not
-     kept itself: KEEP-PLANS)"
+     build's search cache (FILE-OF a name, nil when the build keeps none) when it is there and in no doubt
+     (SEARCH-ENTRY-DOUBT-P), the others' from SEARCH (of those names -> (plans . refusals)), then kept in their files
+     (those that SEARCH has not kept itself: KEEP-PLANS)"
     (let* ((files (mapcar file-of names))
-           (kept (mapcar #'plans-kept names files))
-           (todo (loop for n in names for k in kept unless k collect n))
+           (texts (with-run-errors (loop for f in files collect (and f (%cache-read f)))))
+           (doubts (loop for f in files for text in texts collect (and text (search-entry-doubt-p f text))))
+           (todo (loop for n in names for text in texts for d in doubts when (or d (not text)) collect n))
            (new (if todo
-                    (let ((*plan-files* (loop for n in names for f in files when f collect (cons n f))))
+                    (let ((*keep-clock* (get-internal-real-time))
+                          (*plan-files* (loop for n in names for f in files for text in texts
+                                              when (and f (not text)) collect (cons n f))))
                       (funcall search todo))
                     (cons nil nil)))
-           (each (loop for n in names for f in files for k in kept
-                       collect (or k
+           (each (loop for n in names for f in files for text in texts for d in doubts
+                       collect (if (and text (not d))
+                                   (search-cache-plans text)
                                    (let* ((mine (lambda (e) (eq (first e) n)))
                                           (r (cons (remove-if-not mine (car new)) (remove-if-not mine (cdr new)))))
-                                     (if (and f (%cache-read f)) r (keep-plans n r f)))))))
+                                     (cond (d (with-run-errors (search-entry-check n f text r (search-entry-seconds text))))
+                                           ((and f (%cache-read f)) r)
+                                           (t (keep-plans n r f))))))))
       (incf *keyed-plans-kept* (- (length names) (length todo)))
       (setq *keyed-plans-searched* (append (reverse todo) *keyed-plans-searched*))
       (cons (loop for r in each append (car r)) (loop for r in each append (cdr r))))))

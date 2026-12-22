@@ -602,6 +602,7 @@ void ctil_sha_end(ctil_sha256 *s, unsigned char out[32]);
 void ctil_sha_hex(const unsigned char d[32], char hex[65]);
 unsigned char *ctil_read_whole(const char *path, size_t *n); /* a file in a buffer of its own, NULL: cannot be read */
 int ctil_self_digest(unsigned char out[32]); /* of ctil's own binary; 0: it cannot be read */
+extern const char ctil_sources_id[]; /* of ctil's sources, in hex (paths.c); empty: the build gave none */
 /* paths.c: the prelude and the symbols' file, where this build's tree has them */
 #define CTIL_LISP_PATH_MAX 4096
 extern const char ctil_lisp_paths[2][CTIL_LISP_PATH_MAX];

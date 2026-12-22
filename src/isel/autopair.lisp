@@ -249,27 +249,21 @@
                                      :narrow-scalar narrow-scalar))
            (what (if (= parts 1) one (format nil "~A, part ~D of ~D" one (1+ part) parts)))
            (file (if cache-file-p cache-file (search-cache-file what)))
-           (kept (and file (%cache-read file)))
            (dir (%setting "search-cache")))
-      (if kept
-          (search-cache-plans kept)
-          ;; each instruction kept apart too, under what ctil read but the other instructions' forms: an
-          ;; edit of one searches that one again (KEYED-PLANS, INSN-FORM-TAG)
-          (let ((r (keyed-plans (insn-part-names isa part parts names)
-                                (lambda (n) (and file dir (string/= dir "")
-                                                 (format nil "~A/~A.lisp" dir (%form-digest (stoke-count-name one) (insn-form-tag isa n)))))
-                                (lambda (todo)
-                                  (multiple-value-call #'cons
-                                    (guest-plans isa host :names todo :seeds seeds :strategy strategy :limit limit
-                                                 :slots slots :files files :extra-readers extra-readers
-                                                 :fpr-compat fpr-compat :addr-slots addr-slots
-                                                 :narrow-scalar narrow-scalar))))))
-            (when file
-              (let ((text (search-cache-text r)))
-                (unless (same-plans-p (search-cache-plans text) r)
-                  (error "isel: the ~A plans do not read back as they print: the search cache cannot keep them" what))
-                (%cache-write file text)))
-            r))))
+      ;; each instruction kept apart too, under what ctil read but the other instructions' forms: an edit of one searches
+      ;; that one again (KEYED-PLANS, INSN-FORM-TAG), and another build's entry of the whole pair is held to those
+      (kept-search what file
+                   (lambda ()
+                     (keyed-plans (insn-part-names isa part parts names)
+                                  (lambda (n) (and file dir (string/= dir "")
+                                                   (format nil "~A/~A.lisp" dir (%form-digest (stoke-count-name one) (insn-form-tag isa n)))))
+                                  (lambda (todo)
+                                    (multiple-value-call #'cons
+                                      (guest-plans isa host :names todo :seeds seeds :strategy strategy :limit limit
+                                                   :slots slots :files files :extra-readers extra-readers
+                                                   :fpr-compat fpr-compat :addr-slots addr-slots
+                                                   :narrow-scalar narrow-scalar)))))
+                   :doubt (lambda (f text) (declare (ignore f)) (search-entry-foreign-p text)))))
 
   (defun print-auto-pair (title isa plans refusals &key (part 0) (parts 1))
     "the coverage of PLANS and REFUSALS (AUTO-PAIR-PLANS's) of ISA: the counts, then each refusal by its reason.

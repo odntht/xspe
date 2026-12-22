@@ -666,7 +666,7 @@ search.
 PAIR-SEARCH, the door of the SPU's and the PPU's whole searches and of the
 MIPS recompiler's (MIPS-REC-KEPT, which a kit's lowering asks for at every
 build), keeps the plans it found in the build's search cache, under the
-digest of ctil and of everything ctil read before the search
+digest of ctil's sources and of everything ctil read before the search
 ([ctil.md](ctil.md#the-input-digest)): an evaluation that read the same
 takes them from there, and a change to any input is another digest, searched
 whole. An entry is the plans printed with every symbol's package and
@@ -677,10 +677,23 @@ for CPM's sources:
 * empty (the default): `<build>/search-cache`, so each tree
   keeps its own;
 * an absolute path: a folder that trees share (an entry serves the trees
-  whose ctil is the same but for where its sources are: the same sources,
-  compiler and flags, [ctil.md](ctil.md#the-input-digest));
+  whose ctil has the same sources, on any machine:
+  [ctil.md](ctil.md#the-input-digest));
 * `OFF`: nothing kept, every search runs. Any other value stops the
   configure, named.
+
+An entry ends with a comment line for each build of ctil that found it
+(KEPT-SEARCH, `src/core/bits.lisp`): the digest of the binary, the system
+and the processor, not the machine's name. Entries travel between machines, where the
+same sources are another binary. Of the entries that another build wrote,
+one in `*SEARCH-DOUBT*` (20), by its name, is searched again, once by each
+build. The same plans, and this build signs it too; others, and the run
+ends with the file and both builds named. The line also has the seconds of
+the search: one of more than `*SEARCH-DOUBT-MOST*` (120) is not done again,
+and ctil says so. An auto pair's entry of another
+build is held to its instructions' entries, each of which is under that
+rule. Where STOKE may run and no setting pins its chains, the prices of its
+loop are in the name, for the count follows from them.
 
 An auto pair (AUTO-PAIR-PLANS) keeps each instruction's plans apart too
 (KEYED-PLANS, `src/core/bits.lisp`), under ctil's `%FORM-DIGEST`: the

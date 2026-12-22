@@ -47,19 +47,9 @@
     "SEARCH's result, kept in the build's search cache under WHAT and the digest of what ctil read so far
      (docs/isel.md 'The search cache', as src/isel/front.lisp's PAIR-SEARCH keeps a pair's plans): a build
      or a test that read the same takes it from there"
-    ;; the same files as PAIR-SEARCH's (written and read as there); without isel loaded (the presenter's
-    ;; own tests), so by ctil's primitives
-    (let* ((dir (%setting "search-cache"))
-           (file (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what))))
-           (kept (and file (%cache-read file))))
-      (if kept
-          (let ((*package* (find-package :keyword))) (read-from-string kept))
-          (let ((result (funcall search)))
-            (when file
-              (%cache-write file (let ((*package* (find-package :keyword)) (*print-pretty* nil)
-                                       (*print-circle* t) (*print-readably* t))
-                                   (prin1-to-string result))))
-            result))))
+    ;; the same files as PAIR-SEARCH's, written and read as there; without isel loaded (the presenter's own tests)
+    (let ((dir (%setting "search-cache")))
+      (kept-search what (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what))) search)))
 
   (defun present-bake (plan fixed vars &key what)
     "-> (registers base deltas): DELTAS per var, (:enum ((k d_reg ...) ...)) or (:linear (a_reg ...)); WHAT

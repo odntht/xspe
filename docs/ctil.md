@@ -160,18 +160,30 @@ file and whether it is there, each setting the Lisp reads (`%setting`,
 ctil's `--set`). Not the
 path of a file loaded: the same bytes from another file are the same input.
 
-* `(%input-digest NAME)` is SHA-256 of ctil's own binary (`/proc/self/exe`,
-  else the path it was started by: an error when it can read neither), the
-  notes so far and NAME, as 64 hex digits. Two evaluations that read the
-  same things before they ask give the same digest.
-* The binary counts without the paths of the prelude and of the symbols'
-  file, the only bytes in it that say where it was built (`paths.c` holds
-  them in a field of a fixed length, and their bytes are inputs as loads). So
-  two trees built from the same sources with the same compiler and flags are
-  the same ctil, and a cache serves both; `eval_digest` checks it with
-  `ctil_moved`, the same ctil with those files elsewhere. Debug information
-  holds paths too: a build with it (`RelWithDebInfo`, `Debug`) shares with
-  the trees of its own folders alone.
+* `(%input-digest NAME)` is SHA-256 of ctil's identity, the notes so far and
+  NAME, as 64 hex digits. Two evaluations that read the same things before
+  they ask give the same digest.
+* The identity is that of ctil's sources (`cmake/ctilid.cmake`): its C, the
+  Lisp it loads first, its engines' Lisp and the containers' bounds a flag
+  gives. One commit has one identity on every machine, so a search that one
+  machine did serves the others. The compiler, its flags and the build CPU's
+  cost model (which picks how an engine's loop runs) are not in it: they
+  change the time of a result and not the result. A build that makes no
+  identity (`tools/gui`) has the binary's digest in its place. `eval_digest`
+  checks it with another build of the same sources.
+* `(%ctil-build)` names the build that runs: the first digits of the
+  binary's own digest, the system and the processor. An entry of
+  the search cache ends with a line of it for each build that found it. One
+  in 20 of the entries that another build wrote is searched again, once by
+  each build, and held to what it finds; another plan is an error that names
+  the file and both builds ([isel.md](isel.md#the-search-cache)).
+* The run cache keeps the binary's digest in its key: ctil's own tests run
+  through it, and a ctil that a compiler made wrong must not be given the
+  results of a right one. The binary counts without the paths of the prelude
+  and of the symbols' file, the only bytes in it that say where it was built
+  (`paths.c` holds them in a field of a fixed length). Debug information
+  holds paths too: a build with it (`RelWithDebInfo`, `Debug`) shares its
+  runs with the trees of its own folders alone.
 * `(%form-digest NAME TAG)` is `%input-digest` of one tag: of each file
   loaded with a tagged form (`(%form-tag TAG OWNED...)`, which core's
   `REGISTER-INSN` gives each instruction with its function), only the forms

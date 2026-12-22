@@ -5,8 +5,9 @@
 # letter changed, or cut short, is refused by name, solved again and written over. A whole entry with a wrong answer
 # stops ctil, the file named: under --cache-verify any, and in any run one that its name puts in the sample. The first
 # is met in a worker whose errors are refusals, where it must stop ctil all the same.
-# Another ctil with the same solver finds the answers (ctil_moved); one whose solver is another C does not (ctil3).
-# The digest of the solver's C in its table is that of some C, and another one for another C.
+# Another ctil with the same solver finds the answers: another tree's (ctil_moved), and one whose solver has other plans
+# for its loops (ctil3), as another machine's has, for the plans are not in the name. The digest of the solver's C in its
+# table is that of some C, and another one for another C.
 # cmake -DCTIL=<ctil> -DMOVED=<ctil_moved> [-DOTHER=<ctil3> "-DENGINES=<its solver's C>;<ctil's>"] "-DINPUT=files..."
 #       -DOUT=<dir> -P satkept.cmake
 cmake_minimum_required(VERSION 3.28)
@@ -87,12 +88,12 @@ foreach(damage changed cut)
     endif()
 endforeach()
 
-# other ctils: the same solver in another tree's ctil, and another C of the solver
+# other ctils: the same solver in another tree's ctil, and in one whose C has other plans of its loops
 run(moved ${MOVED} ${OUT}/cache "" 0)
 same(moved "gave ${some} solver answers proved and ${some} out of budget [^\n]* keeps 0 more")
 if(OTHER)
     run(other ${OTHER} ${OUT}/cache "" 0)
-    same(other "gave 0 solver answers proved and 0 out of budget [^\n]* keeps ${some} more")
+    same(other "gave ${some} solver answers proved and ${some} out of budget [^\n]* keeps 0 more")
 endif()
 
 # --cache-verify: every answer solved again. It checks a kept run, so one is kept first

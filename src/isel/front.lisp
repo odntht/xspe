@@ -1468,18 +1468,8 @@
      the plans the build's search cache holds for this search when it has them (SEARCH-CACHE-FILE, or
      CACHE-FILE when computed ahead), and kept there when not: refused when their printed form does
      not read back the same"
-    (let* ((file (if cache-file-p cache-file (search-cache-file what)))
-           (kept (and file (%cache-read file))))
-      (if kept
-          (search-cache-plans kept)
-          (let ((plans (let ((*pair-search* (list what (get-internal-real-time)))) (funcall search))))
-            (when file
-              (let ((text (search-cache-text plans)))
-                (unless (same-plans-p (search-cache-plans text) plans)
-                  (error "isel: the ~A plans do not read back as they print: the search cache cannot keep them"
-                         what))
-                (%cache-write file text)))
-            plans))))
+    (kept-search what (if cache-file-p cache-file (search-cache-file what))
+                 (lambda () (let ((*pair-search* (list what (get-internal-real-time)))) (funcall search)))))
 
   (defparameter *auto-pair-default-limit* 900
     "the clock's stop of each instruction of an auto pair that declares none (autopair.lisp,

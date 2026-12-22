@@ -109,9 +109,9 @@
   (pushnew '*sat-answers* *worker-counts*)
 
   (defun sat-question (goal budget)
-    "the name of GOAL's question under BUDGET: ctil's digest of every number of it (AIG-CONE-WORD), of the
-     solver's C and of what compiled that C, and the budget; nil where the solver runs as Lisp in ctil. And
-     AIG-CONE-HASH's hash of it"
+    "the name of GOAL's question under BUDGET: ctil's digest of every number of it (AIG-CONE-WORD) and of the
+     solver's C (with serial loops: one name on every machine), and the budget; nil where the solver runs as
+     Lisp in ctil. And AIG-CONE-HASH's hash of it"
     (let* ((hash (aig-cone-hash goal))
            (n (+ 3 (* 2 (aig-cone-size))))
            (d #+ctil (%engine-digest 'aig-cone-word n) #-ctil (loop for i below n collect (aig-cone-word i))))

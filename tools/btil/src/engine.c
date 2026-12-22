@@ -233,12 +233,11 @@ DEF(p_engine_digest)
 	n = iv_lo(int_iv(A1));
 	if (e->nargs != 1 || e->args[0] < 0 || (e->args[0] < 64 && n >> e->args[0]))
 		ctil_error(form, "%%ENGINE-DIGEST: %s does not take the numbers 0 to %llu - 1", e->name, (unsigned long long)n);
-	if (!en->build[0] || !en->c_sha256[0])
+	if (strcmp(en->name, "SATCORE") || !ctil_solver_id[0])
 		return NIL;
 	ctil_sha_init(&sh);
 	ctil_sha_add(&sh, en->name, strlen(en->name) + 1);
-	ctil_sha_add(&sh, en->c_sha256, strlen(en->c_sha256) + 1);
-	ctil_sha_add(&sh, en->build, strlen(en->build) + 1);
+	ctil_sha_add(&sh, ctil_solver_id, strlen(ctil_solver_id) + 1);
 	ctil_sha_add(&sh, e->name, strlen(e->name) + 1);
 	saved = call_form, call_form = form;
 	for (i = 0; i < n; i++) {
