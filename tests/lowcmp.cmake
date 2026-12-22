@@ -20,6 +20,8 @@
 # -DONLY=<regex> compares only the lines it matches (below).
 # -DSTDERR_DROP=<regex> takes the stderr lines it matches out of the comparison: what the resolute says about
 # the host it runs on (its time-stamp counter's rate, an instruction it lacks), which differs between hosts.
+# -DRUN=<runner> runs the program under it (qemu-ppc64), for a CC that compiles for another computer: the golden file
+# judges that run too.
 cmake_minimum_required(VERSION 3.28)
 # ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
 if(CTIL_OPTS)
@@ -106,7 +108,7 @@ function(lowcmp_compile_run stem c_file out_var err_var)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "compiling the generated C failed (${rc}): ${err}${out}")
     endif()
-    execute_process(COMMAND ${OUT}/${stem}${host_exe} ${ARGS} OUTPUT_VARIABLE p_out ERROR_VARIABLE p_err RESULT_VARIABLE rc)
+    execute_process(COMMAND ${RUN} ${OUT}/${stem}${host_exe} ${ARGS} OUTPUT_VARIABLE p_out ERROR_VARIABLE p_err RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "generated program failed (${rc}): ${p_err}")
     endif()
@@ -289,6 +291,9 @@ if(PARTS)
     lowcmp_norm_flags("${MEDIA}" FALSE norm_media)
     lowcmp_norm_flags("${host_libs}" FALSE norm_libs)
     set(env_sig "CC=${norm_cc};PREFIX=${cc_prefix};MEDIA=${norm_media};ARGS=${ARGS};LIBS=${norm_libs}")
+    if(RUN)
+        string(APPEND env_sig ";RUN=${RUN}")
+    endif()
     string(REPLACE "\\" "/" rt_norm "${RT}")
     string(REGEX REPLACE "/+$" "" rt_norm "${rt_norm}")
     file(GLOB rt_headers

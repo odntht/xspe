@@ -8,6 +8,7 @@
   * [Accepting new output](#accepting-new-output)
   * [The run cache and ccache](#the-run-cache-and-ccache)
 * [The ECL oracle](#the-ecl-oracle)
+* [The lowered tests on a big-endian computer](#the-lowered-tests-on-a-big-endian-computer)
 * [Other tests](#other-tests)
 * [Discs: Amberlith](#discs-amberlith)
 * [Game runs](#game-runs)
@@ -217,6 +218,19 @@ cross-checks, with the label `oracle`:
   against the files loaded in ECL (the test files end with `#-ctil (main)`
   so that ECL runs the entry);
 * `spirv_module_val_ecl`: the module ECL writes against ctil's.
+
+## The lowered tests on a big-endian computer
+
+Every host xspe runs on daily is little-endian. `XSPE_BE_CC` (default empty), a C compiler for a big-endian
+computer with its options, adds `<name>_be` for every lowered test, with the label `bigendian`: the same C compiled
+by it, run under `XSPE_BE_RUN` and held to the same golden file. For PowerPC64 with nothing installed,
+`tools/besys.sh` makes the C library from zig's package:
+
+```sh
+tools/besys.sh <zig-0.17.1>/zig <root>
+cmake -B build "-DXSPE_BE_CC=clang;--target=powerpc64-linux-musl;--sysroot=<root>;-mcpu=970;-static;-fuse-ld=lld" \
+    "-DXSPE_BE_RUN=qemu-ppc64;-cpu;970" && ctest --test-dir build -L bigendian -j3
+```
 
 ## Other tests
 
