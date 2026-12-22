@@ -193,9 +193,9 @@
 
   (defvar *sx-count-tests* nil
     "nil, or a list cell whose car SYMEXEC pushes each static test onto whose two branches store into one
-     space a different number of times (A64's ST1-ST4 of multiple structures: a lane's store for each
-     element, their count by size): MERGE-WRITES makes such a store :UNKNOWN, and a front splits the
-     instruction on the fields the test reads, a variant for each value (front.lisp, GUEST-FRONT)")
+     space a different number of times: both store (A64's ST1-ST4: a lane's store for each element, their
+     count by size), which MERGE-WRITES makes :UNKNOWN, or one does and is left out (a VU's SQ: a lane's
+     store under its bit of DEST). A front plans each value of the fields it reads (front.lisp, GUEST-FRONT)")
 
   (defun sx-store-counts-differ-p (wa wb base)
     "do the branches whose writes are WA and WB (BASE the writes before the test) store into one space a
@@ -527,6 +527,11 @@
                           (let ((ra (lone-raise-only-p wa wb w1)) (rb (lone-raise-only-p wb wa w1)))
                             (cond ((and ra (not rb)) (setq eb nil))
                                   ((and rb (not ra)) (setq ea nil)))))
+                        ;; the branches store a different number of times, and not because the one left out only
+                        ;; raises: a front may split on the fields the test reads (*SX-COUNT-TESTS*)
+                        (when (and *sx-count-tests* (sx-store-counts-differ-p wa wb w1)
+                                   (or (eq (null ea) (null eb)) (sx-own-store-p (if ea wa wb) w1)))
+                          (pushnew tv (car *sx-count-tests*) :test #'equal))
                         (cond ((and ea (not eb))
                                (push (path-guard path `(not ,tv)) *static-guards*)
                                (return-from sx (values b wb)))
@@ -565,10 +570,6 @@
                                (return-from sx (values a (cons (cons (list :effect 'trap-cond)
                                                                      (list 'trap-cond `(not ,tv)))
                                                                wa)))))))
-                    ;; a test on fields whose branches store a different number of times: the store is
-                    ;; :UNKNOWN below (MERGE-WRITES), and a front may split on the fields the test reads
-                    (when (and static *sx-count-tests* (sx-store-counts-differ-p wa wb w1))
-                      (pushnew tv (car *sx-count-tests*) :test #'equal))
                     ;; variables: equal in both branches, or chosen by the test
                     (loop for cell in env for x in after-a
                           unless (equal (car (cdr cell)) (cdr x))
