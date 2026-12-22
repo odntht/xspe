@@ -1536,7 +1536,7 @@
            (rd-refuse-kind x 1)
            (let ((su (grv-arg-of x 0))
                  (sv (grv-arg-of x 1))
-                 (unit (logand (wrap 32 (grv-imm-of x)) 7)))
+                 (unit (logand (wrap 32 (grv-imm-of x)) 15)))
              (declare (type u32 su sv unit))
              (setq *rd-p* (+ *rd-p* 1))
              (if (= *rd-mode* 0)
