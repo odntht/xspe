@@ -1028,8 +1028,9 @@
   (let ((m (mem-read 8 (+ +aot-mark+ (floor (- key *aot-base*) 8))))
         (fall 0))
     (declare (type u8 m fall))
+    ;; the jump before it goes where this block's entry from its function is its first byte
     (when (and (= *aot-last-fall-ok* 1)
-               (= *rec-aot-internal* 1)
+               (or (= *rec-aot-internal* 1) (and (rec-aot-native-call-p) (= *rec-aot-inner* 0)))
                (= key *aot-last-fall-pc*)
                (= elfout:*elf-ntext* *aot-last-fall-end*))
       (setq elfout:*elf-ntext* (- elfout:*elf-ntext* *aot-last-fall-len*)
@@ -1039,7 +1040,7 @@
     (cond ((and (rec-aot-native-call-p) (/= *aot-ret-pc* 0)) nil) ; the call before it returns right here
           ((and (rec-aot-native-call-p) (= *rec-aot-frame* 1) (= (logand m 36) 0)) nil) ; no function's, no loop's
           ((= *rec-aot-internal* 0)
-           (aot-text-align 16))
+           (if (= fall 1) (aot-text-nop-align 16) (aot-text-align 16)))
           ((/= (logand m 32) 0)
            (if (= fall 1) (aot-text-nop-align 16) (aot-text-align 16))))
     ;; --place=N: a function 0 to 7 cache lines further on, by draw N of its address
@@ -1097,6 +1098,7 @@
         (when (and (rec-aot-native-call-p) (aot-fn-start-p key))
           (aot-fn-head-set key *rec-aot-save-k*)))
       (elfout:dwarf-record-block (wrap 32 (floor (- key *aot-base*) 8)) n at *rec-pos* *rec-aot-ipos*)
+      (setq *aot-blk-n* n)
       ;; the word after it starts a block too: a conditional branch's fallthrough, a block cut at its length
       (when (aot-goes-on-p (+ (floor (- key *aot-base*) 8) (- n 1)))
         (aot-mark (+ key (* 8 n))))
@@ -1326,12 +1328,14 @@
         (rec-aot-emit-jump 0 6)))
   nil)
 
-;;; A function's blocks are written in the order of its words, but for the cold ones, which come after the others: those
-;;; from which every way leads to the program's end, or to a call that never returns (xcc writes a halt after it). So
-;;; the code that runs lies closer together. Bit 5 of a word's place at +aot-fn+ says that it is cold, bit 6 that its
-;;; block is written; both are a function's own while it is written.
+;;; A function's blocks are written in the order of its words, with two exceptions. A block is followed by the one its end
+;;; goes on to (AOT-AFTER), so that the way on needs no jump. And the cold ones come after the others: those from which
+;;; every way leads to the program's end, or to a call that never returns (xcc writes a halt after it); so the code that
+;;; runs lies closer together. Bit 5 of a word's place at +aot-fn+ says that it is cold, bit 6 that its block is written;
+;;; both are a function's own while it is written.
 
-(declaim (type u8 *aot-cold-now*))
+(declaim (type u8 *aot-cold-now*) (type u32 *aot-blk-n*))
+(defparameter *aot-blk-n* 1 "how many words the block written last has")
 (defparameter *aot-cold-now* 0 "1 while the cold blocks of the function are written")
 
 (defun aot-cold-words (lo hi)
@@ -1373,24 +1377,69 @@
     (and (/= (logand (mem-read 8 (+ +aot-mark+ i)) 1) 0) (= (logand own 64) 0)
          (or (= *aot-cold-now* 1) (= (logand own 32) 0)))))
 
+(defun aot-left-p (i)
+  "the block that starts at code word I, marked yet or not, is still to be written in this turn, hot or cold"
+  (declare (type u64 i))
+  (let ((own (aot-word (+ +aot-fn+ (* 8 i)))))
+    (declare (type u64 own))
+    (and (= (logand own 64) 0) (or (= *aot-cold-now* 1) (= (logand own 32) 0)))))
+
+(defun aot-start-of (i)
+  "the first word of the block that code word I of the frame's function is in: a marked one, or one after a branch or a jump,
+   which is marked only when that is written"
+  (declare (type u64 i))
+  (let ((lo (floor (- *aot-fn-lo* *aot-base*) 8)))
+    (declare (type u64 lo))
+    (loop while (and (> i lo) (= (logand (mem-read 8 (+ +aot-mark+ i)) 1) 0)
+                     (let* ((w (aot-raw-word (- i 1))) (k (if (= w 0) 0 (aot-lv-insn w))))
+                       (declare (type u64 w) (type u32 k))
+                       (or (= k 0) (= (aot-lv-flow k) 0))))
+          do (setq i (- i 1)))
+    i))
+
+(defun aot-lone-p (i)
+  "a block is to be written now at code word I and none that is needs it right behind itself: it may stand anywhere. What
+   comes before I ends there only by a branch or a call, or where a long block is cut (rec-aot-split-p); any other word is
+   in a block that has the words from I on too, to the same end"
+  (declare (type u64 i))
+  (let ((lo (floor (- *aot-fn-lo* *aot-base*) 8)))
+    (declare (type u64 lo))
+    (and (aot-due-p i) (> i lo)
+         (let* ((w (aot-raw-word (- i 1))) (k (if (= w 0) 0 (aot-lv-insn w))))
+           (declare (type u64 w) (type u32 k))
+           (or (not (aot-goes-on-p (- i 1)))
+               (and (or (= k 0) (= (aot-lv-flow k) 0)) (not (rec-aot-split-p (+ *aot-base* (* 8 i)))))
+               (not (aot-left-p (aot-start-of (- i 1)))))))))
+
 (defun aot-next-p (to fall)
-  "the block at TO is the next one written after this one, which ends in a branch to it or on to FALL: the branch is
-   turned round, so that the likelier way needs no jump"
+  "the block at TO is written right after this one, which ends in a branch to it or on to FALL (aot-after): FALL's is not to
+   be written now, and the branch is turned round, so that TO needs no jump"
   (declare (type u64 to fall))
-  (let ((i (+ (floor (- *aot-blk-pc* *aot-base*) 8) 1)) (j (floor (- to *aot-base*) 8)))
-    (declare (type u64 i j))
-    (when (or (not (aot-frame-p to)) (not (aot-frame-p fall)) (<= to *aot-blk-pc*) (not (aot-due-p j)))
-      (return-from aot-next-p nil))
-    ;; FALL's block may not be marked yet
-    (when (< fall to)
-      (let ((own (aot-word (+ +aot-fn+ (- fall *aot-base*)))))
-        (declare (type u64 own))
-        (when (and (= (logand own 64) 0) (or (= *aot-cold-now* 1) (= (logand own 32) 0)))
-          (return-from aot-next-p nil))))
-    (loop while (< i j)
-          do (when (aot-due-p i) (return-from aot-next-p nil))
-             (setq i (+ i 1)))
-    t))
+  (and (aot-frame-p to) (aot-frame-p fall) (not (aot-left-p (floor (- fall *aot-base*) 8)))
+       (aot-lone-p (floor (- to *aot-base*) 8))))
+
+(defconstant +aot-none+ #xFFFFFFFFFFFFFFFF)
+
+(defun aot-after (i n)
+  "the code word whose block comes right after the one at word I, of N words, or +aot-none+. The word after it, where control
+   goes on there; but at a call's end, first a block that starts among its words and so ends with the same call: that one has
+   the return's place (aot-call-returns). Else the target of its jump or its branch, where no other block goes on into that
+   one (aot-lone-p). So the way on needs no jump"
+  (declare (type u64 i n))
+  (let* ((e (+ i (- n 1))) (w (aot-raw-word e)) (k (if (= w 0) 0 (aot-lv-insn w))) (flow (if (= k 0) 0 (aot-lv-flow k))))
+    (declare (type u64 e w) (type u32 k flow))
+    (when (= flow 3)
+      (let ((s (+ i 1)))
+        (declare (type u64 s))
+        (loop while (<= s e) do (when (aot-due-p s) (return-from aot-after s)) (setq s (+ s 1)))))
+    (when (and (aot-goes-on-p e) (< (+ *aot-base* (* 8 (+ e 1))) *aot-fn-hi*) (aot-due-p (+ e 1)))
+      (return-from aot-after (+ e 1)))
+    (when (or (= flow 1) (= flow 2))
+      (let ((to (aot-lv-target k (+ *aot-base* (* 8 e)) w)))
+        (declare (type u64 to))
+        (when (and (aot-frame-p to) (aot-lone-p (floor (- to *aot-base*) 8)))
+          (return-from aot-after (floor (- to *aot-base*) 8)))))
+    +aot-none+))
 
 (defun aot-go (pc n)
   "on to the block at PC from the end of a block cbcaot writes itself, N instructions run: a block of the
@@ -1475,15 +1524,15 @@
   nil)
 
 (defun aot-call-returns (ret-pc)
-  "right after a native call: on into RET-PC's block, written next (rec-aot-commit); a jump to it where a block
-   that starts among this one's words comes first; or it is not this function's"
+  "right after a native call: on into RET-PC's block, written next (aot-after, rec-aot-commit); a jump to it where a block
+   that starts among this one's words is still to come first, or it is written already; or it is not this function's"
   (declare (type u64 ret-pc))
   (if (not (aot-frame-p ret-pc))
       (aot-far-link ret-pc)
-      (let ((next 1))
+      (let ((next (if (aot-left-p (floor (- ret-pc *aot-base*) 8)) 1 0)))
         (declare (type u8 next))
         (loop for i from (+ (floor (- *aot-blk-pc* *aot-base*) 8) 1) below (floor (- ret-pc *aot-base*) 8)
-              do (when (/= (logand (mem-read 8 (+ +aot-mark+ i)) 1) 0) (setq next 0)))
+              do (when (aot-due-p i) (setq next 0)))
         (if (= next 1)
             (setq *aot-ret-next* ret-pc *aot-ret-pos* *rec-pos*)
             (rec-aot-emit-jump ret-pc 3))))
@@ -1705,14 +1754,18 @@
   nil)
 
 (defun aot-write-blocks (lo hi)
-  "the function's blocks from code word LO to HI that are due now (AOT-DUE-P); one written marks the start of the next"
+  "the function's blocks from code word LO to HI that are due now (AOT-DUE-P), each followed by the one its end goes on to
+   (AOT-AFTER); one written marks the start of the next"
   (declare (type u64 lo hi))
   (loop for i from lo below hi
-        do (when (aot-due-p i)
-             (let ((at (+ +aot-fn+ (* 8 i))))
-               (declare (type u64 at))
-               (aot-put-word at (logior (aot-word at) 64)))
-             (aot-write-block i (mem-read 8 (+ +aot-mark+ i)))))
+        do (let ((b i))
+             (declare (type u64 b))
+             (loop while (and (/= b +aot-none+) (aot-due-p b))
+                   do (let ((at (+ +aot-fn+ (* 8 b))))
+                        (declare (type u64 at))
+                        (aot-put-word at (logior (aot-word at) 64))
+                        (aot-write-block b (mem-read 8 (+ +aot-mark+ b)))
+                        (setq b (aot-after b *aot-blk-n*))))))
   nil)
 
 (defun aot-link-all ()

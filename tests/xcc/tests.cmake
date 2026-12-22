@@ -430,6 +430,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> ${cc_callargs_extra}
                     -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/callargs.c
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_callargs -P ${cc_t}/callargs.cmake)
+            if(XSPE_LLVM_OBJDUMP)
+                add_test(NAME xcc_chains
+                    COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCBCAOT=$<TARGET_FILE:cbcaot> -DCC=${CMAKE_C_COMPILER}
+                        -DOBJDUMP=${XSPE_LLVM_OBJDUMP} -DPYTHON=${Python3_EXECUTABLE} -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc
+                        -DSRC=${cc_t}/chains.c -DCHECK=${cc_t}/chains.py -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_chains
+                        -P ${cc_t}/chains.cmake)
+            endif()
             set(cc_callframe_cross)
             if(TARGET cbcaot_a64)
                 list(APPEND cc_callframe_cross "-DCBCAOT_A64=$<TARGET_FILE:cbcaot_a64>")
