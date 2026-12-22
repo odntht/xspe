@@ -231,5 +231,3 @@
   "VRAMSTAT, the ARM7's 04000240h: bit 0 bank C is its, bit 1 bank D"
   (logior (if (= (logand (aref *vramcnt* 2) #x87) #x82) 1 0) (if (= (logand (aref *vramcnt* 3) #x87) #x82) 2 0)))
 
-;; FNV-1a's step over a 64-bit word [FNV]
-(defmacro fnv-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))

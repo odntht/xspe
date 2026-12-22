@@ -371,9 +371,9 @@
                        fmt-e-format
                        (progn
                          (setq *ovl9-count* n9 *ovl7-count* n7)
-                         (let ((h #xCBF29CE484222325))
+                         (let ((h +gfx-fnv-offset+))
                            (declare (type u64 h))
-                           (dotimes (i *arm9-size*) (fnv-mix h (mem-read 8 (+ *arm9-addr* i))))
+                           (dotimes (i *arm9-size*) (setq h (gfx-mix h (mem-read 8 (+ *arm9-addr* i)))))
                            (setq *card-hash* h))
                          0)))))))))
 

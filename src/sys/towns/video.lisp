@@ -234,15 +234,15 @@
 
 (defun video-fb-hash ()
   "FNV-1a 64-bit hash of the rendered 320x240 XRGB8888 framebuffer."
-  (let ((h #xCBF29CE484222325)
+  (let ((h +gfx-fnv-offset+)
         (n (* *fb-w* *fb-h*)))
     (declare (type u64 h) (type u32 n))
     (dotimes (i n h)
       (let ((p (aref *fb* i)))
         (declare (type u32 p))
-        (setq h (wrap 64 (* (logxor h (logand p #xFF)) #x100000001B3)))
-        (setq h (wrap 64 (* (logxor h (logand (ash p -8) #xFF)) #x100000001B3)))
-        (setq h (wrap 64 (* (logxor h (logand (ash p -16) #xFF)) #x100000001B3)))))))
+        (setq h (gfx-mix h (logand p #xFF)))
+        (setq h (gfx-mix h (logand (ash p -8) #xFF)))
+        (setq h (gfx-mix h (logand (ash p -16) #xFF)))))))
 
 (defun video-fb-pixel (x y)
   (declare (type u32 x y))

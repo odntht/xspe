@@ -25,21 +25,19 @@
 
 (defconstant +board-hz+ +cpu-hz+)
 
-(defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
-
 (defun board-state-hash ()
   "the CPU's registers, EWRAM and IWRAM, by 64-bit words (FNV-1a's step)"
-  (let ((h #xCBF29CE484222325) (c *cpu*) (a +ewram-base+))
+  (let ((h +gfx-fnv-offset+) (c *cpu*) (a +ewram-base+))
     (declare (type u64 h a))
-    (dotimes (i 15) (hash-mix h (aref (arm-r c) i)))
-    (hash-mix h (arm-pc c))
-    (hash-mix h (arm-cpsr c))
+    (dotimes (i 15) (setq h (gfx-mix h (aref (arm-r c) i))))
+    (setq h (gfx-mix h (arm-pc c)))
+    (setq h (gfx-mix h (arm-cpsr c)))
     (loop while (< a (+ +ewram-base+ +ewram-size+))
-          do (hash-mix h (mem-read 64 a :le))
+          do (setq h (gfx-mix h (mem-read 64 a :le)))
              (setq a (+ a 8)))
     (setq a +iwram-base+)
     (loop while (< a (+ +iwram-base+ +iwram-size+))
-          do (hash-mix h (mem-read 64 a :le))
+          do (setq h (gfx-mix h (mem-read 64 a :le)))
              (setq a (+ a 8)))
     h))
 

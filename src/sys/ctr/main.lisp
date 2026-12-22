@@ -36,17 +36,15 @@
   (:setting "--swkbd-text" "SWKBD_TEXT" "TEXT" "the text the software keyboard answers in the player's place, UTF-8 (default: none: the game's own text, else the user name)")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the CPU's registers and of the code and heap"))
 
-(defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
-
 (defun state-hash ()
   "the CPU's registers and the code's pages, by 64-bit words (FNV-1a's step [FNV])"
-  (let ((h #xCBF29CE484222325) (c *cpu*) (a +code-base+)
+  (let ((h +gfx-fnv-offset+) (c *cpu*) (a +code-base+)
         (end (+ (aref *seg-addr* 2) (* +page+ (aref *seg-pages* 2)))))
     (declare (type u64 h a end))
-    (dotimes (i 16) (hash-mix h (aref (arm-r c) i)))
-    (hash-mix h (arm-cpsr c))
+    (dotimes (i 16) (setq h (gfx-mix h (aref (arm-r c) i))))
+    (setq h (gfx-mix h (arm-cpsr c)))
     (loop while (< a end)
-          do (hash-mix h (mem-read 64 a :le))
+          do (setq h (gfx-mix h (mem-read 64 a :le)))
              (setq a (+ a 8)))
     h))
 

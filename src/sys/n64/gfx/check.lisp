@@ -61,13 +61,13 @@
 (defparameter *lle-dpc-start* 0)
 (defparameter *lle-dpc-end* 0)
 (defparameter *dma-writes* 0)
-(defparameter *dma-hash* #xCBF29CE484222325)
+(defparameter *dma-hash* +gfx-fnv-offset+)
 
 (defun sp-dma-written (a v)
   (declare (type u32 a) (type u64 v))
   (setq *dma-writes* (+ *dma-writes* 1)
-        *dma-hash* (wrap 64 (* (logxor *dma-hash* a) #x100000001B3))
-        *dma-hash* (wrap 64 (* (logxor *dma-hash* v) #x100000001B3)))
+        *dma-hash* (gfx-mix *dma-hash* a)
+        *dma-hash* (gfx-mix *dma-hash* v))
   nil)
 (declaim (type u64 *gfx-check-words*))
 (defparameter *gfx-check-words* 0)       ; RDP command words compared
@@ -110,7 +110,7 @@
              (type u64 steps))
     ;; the RSP's run
     (setf (aref *captured-n* 0) 0 (aref *captured-n* 1) 0)
-    (setq *dma-writes* 0 *dma-hash* #xCBF29CE484222325)
+    (setq *dma-writes* 0 *dma-hash* +gfx-fnv-offset+)
     (setq *dp-capture* 1)
     (loop while (and (= (logand *sp-status* 1) 0) (< steps +gfx-check-steps+)) do
       (setq steps (+ steps 1))
@@ -137,7 +137,7 @@
   ;; IMEM: the overlays write it again; the HLE's run
   (setq *dp-capture* 2)
   (let ((handoffs *gfx-handoffs*) (lle-writes *dma-writes*) (lle-hash *dma-hash*) (c0 *gfx-cmds*))
-    (setq *dma-writes* 0 *dma-hash* #xCBF29CE484222325)
+    (setq *dma-writes* 0 *dma-hash* +gfx-fnv-offset+)
     (gfx-task-vu uc)
     (setq *dp-capture* 0)
     (if (/= handoffs *gfx-handoffs*)
