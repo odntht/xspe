@@ -30,7 +30,7 @@ A save state of an `lle` run holds the guest's memory, the user's BIOSes and fir
 | | `bus.lisp` | the ARM9's memory map (`src/isa/a32/bus.lisp`, the a32-bus switch): ITCM, DTCM, main memory, the shared WRAM by WRAMCNT, the registers, palettes, VRAM, OAM |
 | | `dma.lisp` | the four DMA channels and their start modes (the four timers are `sys/gbads/timers.lisp`'s) |
 | | `key1.lisp`, `card.lisp` | the card image's loader (the header, the two programs, the backwards LZ, the module parameters, the overlays and the FAT checked, the secure area: KEY1 only with `--bios7`), the card slot (ROMCTRL, the commands B7h, B8h, 90h, in `lle` those of the card's start too, the data port) |
-| | `save.lisp` | the card's save memory: its file (`--saves`), and its chip on AUXSPI ([MELONDS]'s: EEPROMs and flash, the size by `--save-size` or the file) |
+| | `save.lisp` | the card's save memory: its file (`--saves`), and its chip on AUXSPI ([MELONDS]'s: EEPROMs and flash, which one by `--save-size`, the game's own request block, or the file's size; a guess writes no file) |
 | | `spu.lisp` | the sound hardware: 16 channels (PCM8, PCM16, IMA-ADPCM, square, noise), the mixer at 32728.5 Hz, out to the host at 48 kHz (`host-audio-block`); the two capture units, the mixer's sides to memory |
 | | `lcd.lisp` | 2130 cycles a line, 263 lines: DISPSTAT, VCOUNT, their interrupts, the DMA starts, `nds-gpu-line`, `nds-gpu-vblank` |
 | | `io.lisp` | the registers: keys, the divider, the square root, the IPC sync and FIFO, VRAMCNT, WRAMCNT, POSTFLG, EXMEMCNT; the GPU's ranges go to `nds-gpu-io-read`, `-write`; no$gba's debug port, a line for each CPU |
@@ -101,6 +101,6 @@ Modes: `hle`, `mle`, `lle` (the first is the default; `-DXSPE_MODE`).
 | `--firmware FILE` | none | `lle`: the DS's firmware (256 KiB), which the ARM7's BIOS starts |
 | `--watch ADDR` | 0: none | say each write of the ARM9 to the word at ADDR: its width, value, frame and pc |
 | `--saves` | off: kept in memory for the run | the card's save memory in a file: `FS-ROOT/nds/<game code>.sav` |
-| `--save-size BYTES` | its file's, else 8192 | the save memory's size, for a program that drives its chip (`mle`, `lle`, homebrew): 512, 8192, 65536, 131072 (EEPROM), 262144, 524288, 1048576 (flash) |
+| `--save-size BYTES` | the game's own word, else its file's size, else 8192 and no file | the save memory's size, for a program that drives its chip (`mle`, `lle`, homebrew): 512, 8192, 65536, 131072 (EEPROM), 262144, 524288, 1048576 (flash) |
 | `--frame-hashes` | off | say each frame's hash (its pixels, both screens) |
 | `--state-hash` | off | at the end: a hash of the ARM9's registers and of main memory |

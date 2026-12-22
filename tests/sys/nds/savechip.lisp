@@ -9,7 +9,11 @@
 ;;;; status after (writes off again), the two read back, the byte after them
 ;;;; (FFh), a write with writes off (lost), the ID (FFh). Then the flash: a
 ;;;; program clears bits only, an erase of a page sets them, and its
-;;;; neighbour stays; the busy bit; an empty slot.
+;;;; neighbour stays; the busy bit. Then who says the size, without
+;;;; --save-size: the game's request block (its words sent as the SDK sends
+;;;; them), a block whose two sizes differ (not taken), the file's size, an
+;;;; address past its end, no file: for each the chip's bytes, whether the
+;;;; file is written (1) and its size after a write. Last an empty slot.
 
 (in-package :sys.nds)
 
@@ -48,6 +52,25 @@
   (host-newline)
   nil)
 
+(defun t-who (type size file a abytes)
+  "a chip with no --save-size: the game's block with TYPE and SIZE (0 none), a file of FILE bytes, a byte written at A"
+  (declare (type u32 type size file a) (type u8 abytes))
+  (setq *opt-save-size* 0)
+  (save-reset)
+  (setq *save-size* file)
+  (mem-write 32 (+ +main-base+ #x1004) type :le)
+  (mem-write 32 (+ +main-base+ #x1018) size :le)
+  (unless (= type 0)
+    (save-request-seen #x0000002B)
+    (save-request-seen (logior (ash #x02001000 6) #x2B)))
+  (t-byte #x06 0)
+  (t-start (if (= abytes 3) #x0A #x02) a abytes) (t-byte #x5A 0)
+  (host-write-udec *save-chip*)
+  (host-write-string (if (= *save-dirty* 1) " bytes, written, the file " " bytes, not written, the file "))
+  (host-write-udec *save-size*)
+  (host-newline)
+  nil)
+
 (define-entry main "main" ()
   (setq *fmt-verbose* 0)
   (board-power-on)
@@ -77,6 +100,16 @@
   (setq *arm7-cycles* (+ *arm7-cycles* 64))
   (t-show (bus7-read 8 #x040001A0))
   (host-newline)
+  (t-who #x1302 #x80000 0 #x7F010 3)
+  (t-who #x0D01 #x2000 0 #x10 2)
+  (t-who #x1202 #x40000 #x1000 #x10 3)
+  (t-who #x1202 #x40000 #x80000 #x10 3)
+  (t-who #x1302 #x40000 0 #x10 2)
+  (t-who 0 0 #x2000 #x10 2)
+  (t-who 0 0 #x2000 #x2010 2)
+  (t-who 0 0 #x40000 #x40010 3)
+  (t-who 0 0 #x1388 #x2010 2)
+  (t-who 0 0 0 #x10 2)
   (setq *card-size* 0)
   (save-reset)
   (host-write-string "no card:")

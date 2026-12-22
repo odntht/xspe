@@ -81,6 +81,7 @@
   "side C writes IPCFIFOSEND"
   (declare (type u8 c) (type u32 word))
   (when (logbitp 15 (aref *ipc2-cnt* c))
+    (when (= c 0) (save-request-seen word))
     (let ((n (aref *ipc2-count* c)))
       (if (= n 16)
           (setf (aref *ipc2-cnt* c) (logior (aref *ipc2-cnt* c) #x4000))

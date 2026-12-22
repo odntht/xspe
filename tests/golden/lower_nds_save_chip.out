@@ -15,4 +15,27 @@ save: the card's save memory is taken as 1048576 bytes of flash, as --save-size 
 1048576: 02 00 5A C3 FF 5A FF
 flash, 5Ah programmed with 0Fh, its page erased, the next page: 0A FF 77
 busy, then not: 80 00
+save: the card's save memory is taken as 524288 bytes of flash, as the game says
+524288 bytes, written, the file 524288
+save: the card's save memory is taken as 8192 bytes of EEPROM, as the game says
+8192 bytes, written, the file 8192
+save: the card's save memory is taken as 262144 bytes of flash, as the game says
+262144 bytes, written, the file 262144
+save: the card's save memory is taken as 262144 bytes of flash, as the game says; its file has 524288 and is not written in this run
+262144 bytes, not written, the file 524288
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
+8192 bytes, not written, the file 0
+save: the card's save memory is taken as 8192 bytes of EEPROM, its file's size
+8192 bytes, written, the file 8192
+save: the card's save memory is taken as 8192 bytes of EEPROM, its file's size
+save: the game asks for address 2010h: the save memory is taken as 65536 bytes
+65536 bytes, written, the file 65536
+save: the card's save memory is taken as 262144 bytes of flash, its file's size
+save: the game asks for address 40010h, past the end of 262144 bytes: the file is not written any more; --save-size with the game's own keeps its save
+262144 bytes, not written, the file 262144
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess from its file's 5000 bytes: the file is not written in this run; --save-size with the game's own keeps its save
+save: the game asks for address 2010h: the save memory is taken as 65536 bytes
+65536 bytes, not written, the file 5000
+save: the card's save memory is taken as 8192 bytes of EEPROM, a guess with no file to tell: none is written; --save-size with the game's own keeps its save
+8192 bytes, not written, the file 0
 no card: 00

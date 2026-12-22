@@ -232,7 +232,9 @@
 
 (defun save-room (end)
   (declare (type u32 end))
-  (if (> end +save-max+) nil (progn (when (> end *save-size*) (setq *save-size* end)) t)))
+  ;; a chip that is named has its own size, and so has its file
+  (cond ((> end (if (= *save-sure* 1) *save-chip* +save-max+)) nil)
+        (t (setq *save-size* (max end *save-size* (if (= *save-sure* 1) *save-chip* 0))) t)))
 
 (defun pxi-save (data)
   "a first word names the request; request 0 gives the block the others take their arguments from (source,
@@ -247,7 +249,8 @@
              (a (if ok (m32 (+ block #x0C)) 0)) (b (if ok (m32 (+ block #x10)) 0)) (len (if ok (m32 (+ block #x14)) 0))
              (result 0))
         (declare (type u32 block a b len result))
-        (setq *save-words* 0)
+        (setq *save-words* 0 *save-block* block)
+        (when (and (= *save-sure* 0) (or (/= *opt-save-size* 0) (/= (save-named) 0))) (save-chip-pick))
         (say 2 "arm7 save: request " (udec *save-command*) " " (hex a 8) " " (hex b 8) " " (hex len 8) " at frame "
              (udec *frames*))
         (case *save-command*
@@ -255,7 +258,7 @@
                (dotimes (i len) (dma-write 8 (wrap 32 (+ b i)) (mem-read 8 (+ +save-store+ a i))))))
           ((7 8) (if (and (<= len +save-max+) (<= b (- +save-max+ len)) (save-room (+ b len)))
                      (progn (dotimes (i len) (mem-write 8 (+ +save-store+ b i) (m8 (wrap 32 (+ a i)))))
-                            (setq *save-dirty* 1))
+                            (when (= *save-hold* 0) (setq *save-dirty* 1)))
                      (setq result 4)))
           (9 (when (and (<= len +save-max+) (<= b (- +save-max+ len)))
                (dotimes (i len)
