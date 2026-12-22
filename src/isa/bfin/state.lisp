@@ -105,7 +105,7 @@
   (l :count 4 :width 32 :slot bfin-l)
   (a0 :width 64 :slot bfin-a0)
   (a1 :width 64 :slot bfin-a1)
-  (astat :width 32 :role :flags :slot bfin-astat
+  (astat :width 32 :role :flags :codes (az an ac0-copy v-copy cc aq ac0 ac1 av0 av0s av1 av1s v vs) :slot bfin-astat
          :fields ((az 0) (an 1) (ac0-copy 2) (v-copy 3) (cc 5) (aq 6)
                   (rnd-mod 8) (ac0 12) (ac1 13)
                   (av0 16) (av0s 17) (av1 18) (av1s 19) (v 24) (vs 25)))

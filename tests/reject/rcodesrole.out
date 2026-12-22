@@ -1,0 +1,2 @@
+ctil: <src>/src/core/regs.lisp:<line>: register file SR of RFX is :role :flags with no :codes (its condition codes; t: all of it, (): none): (ERROR "register file ~S of ~S is :role :flags with no :codes (its condition codes; t: all of it, (): none)" NAME STATE)
+[exit 1]

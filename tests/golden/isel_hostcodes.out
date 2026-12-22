@@ -5,7 +5,7 @@ subr: no tile
 adc: no tile
 rdc: no tile
 tst: no tile
-add with no :codes declared: no tile
+add with no field in :codes: no tile
 add as a guest: more than one result
 a sum plus a code, the host's tiles: plan none
 with a tile that reads the code, unchecked: plan (:op isa.cch::add :i64 (:i64 :i64) (:op isa.cch::add :i64 (:i64 :i64) (:leaf (:reg a)) (:leaf (:reg b))) (:op isa.cch::rdc :i64 nil))

@@ -546,15 +546,16 @@
   ;; let no tile with that register in :clobbers between them. No table says that today. A translator that
   ;; keeps a guest's live flag in the host's register saves it across a tile that clobbers it.
   ;;
-  ;; :role :flags does not ask for this, for the register may hold control bits too (the call increment in
-  ;; Xtensa's PS, the interrupt level in the SuperH's SR): a write of one beside a result makes no tile, or a
-  ;; call could be taken for an add. Nor does a write of the whole register.
+  ;; :role :flags does not say which they are, for the register may hold control bits too (the call increment
+  ;; in Xtensa's PS, the interrupt level in the SuperH's SR): a write of one beside a result makes no tile, or
+  ;; a call could be taken for an add. Nor does a write of the whole register, unless it is all codes.
 
   (defun code-write-file (w isa)
     "the name of the register whose condition code (DEFREGS :codes) W, a symexec write, writes; else nil"
     (let* ((p (and (consp (car w)) (eq (caar w) :place) (second (car w))))
-           (f (and (consp p) (eq (car p) :flag) (core::regs-file isa (second p) nil))))
-      (and f (member (third p) (core::rf-codes f) :test #'core::same-name-p)
+           (f (and (consp p) (member (car p) '(:flag :rf)) (core::regs-file isa (second p) nil)))
+           (codes (and f (core::rf-codes f))))
+      (and (or (eq codes t) (and (eq (car p) :flag) (member (third p) codes :test #'core::same-name-p)))
            (intern (symbol-name (core::rf-name f)) :keyword))))
 
   (defun insn-result-under (insn assume &optional codes-fall)

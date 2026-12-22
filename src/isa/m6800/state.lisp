@@ -55,7 +55,7 @@
 
 (defregs m6800
   (a :width 8) (b :width 8)
-  (cc :width 8 :role :flags
+  (cc :width 8 :role :flags :codes (cf vf zf nf hf)
       :fields ((cf 0) (vf 1) (zf 2) (nf 3) (imf 4) (hf 5)))
   (x :width 16) (sp :width 16))
 

@@ -71,7 +71,7 @@
 
 (defregs arc
   (gpr :count 64 :width 32 :role :gpr :slot arc-gpr)
-  (status32 :width 32 :role :flags :slot arc-status
+  (status32 :width 32 :role :flags :codes (v c n z) :slot arc-status
             :fields ((h 0) (ae 5) (de 6) (u 7) (v 8) (c 9) (n 10) (z 11)
                      (l 12) (dz 13) (sc 14) (es 15) (ad 19) (us 20) (ie 31))))
 

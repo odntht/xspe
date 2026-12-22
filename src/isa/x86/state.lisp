@@ -93,7 +93,7 @@
       '((zmmh :count 32 :width 256 :slot x86-zmmh :doc "bits 511-256 of zmm n")
         (zmm :count 32 :width 512 :join (xmm ymmh zmmh))))
   (k :count 8 :width 64 :slot x86-k :doc "AVX-512 opmask registers k0-k7")
-  (rflags :width 64 :role :flags
+  (rflags :width 64 :role :flags :codes (cf pf af zf sf of)
           :names (cf pf af zf sf df of)
           :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (df 10) (of 11)))
   (mxcsr :width 32 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (daz 6)

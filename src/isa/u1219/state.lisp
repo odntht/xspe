@@ -146,7 +146,7 @@
   (a :width 36 :join (al au) :doc "A: AU and AL linked, AU the upper half")
   (icr :width 3 :storage 8 :slot u1219-icr :doc "the index control register")
   (sr :width 5 :storage 8 :slot u1219-sr :doc "the special register")
-  (des :width 32 :role :flags :slot u1219-des
+  (des :width 32 :role :flags :codes (cmp eq lt ov bo) :slot u1219-des
        :fields ((cmp 0) (eq 1) (lt 2) (ov 3) (bo 4) (il 5) (xl 6))
        :doc "the designators"))
 

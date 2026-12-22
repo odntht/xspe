@@ -65,7 +65,7 @@
 
 (defregs ez80
   (a :width 8 :slot ez80-a)
-  (f :width 8 :role :flags :slot ez80-f
+  (f :width 8 :role :flags :codes t :slot ez80-f
      :fields ((cf 0) (nf 1) (pvf 2) (xf 3) (hf 4) (yf 5) (zf 6) (sf 7)))
   (bc :width 24 :slot ez80-bc)
   (de :width 24 :slot ez80-de)

@@ -46,7 +46,7 @@
 
 (defregs ip2k
   (w :width 8 :slot ip2k-w)
-  (status :width 8 :role :flags :slot ip2k-status
+  (status :width 8 :role :flags :codes (c dc z) :slot ip2k-status
           :fields ((c 0) (dc 1) (z 2) (bo 3) (wd 4) (pa0 5) (pa1 6) (pa2 7))))
 
 (defcontrol ip2k

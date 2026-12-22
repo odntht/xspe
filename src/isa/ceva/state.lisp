@@ -107,7 +107,7 @@
   (a1 :width 40 :slot ceva-a1)
   (b0 :width 40 :slot ceva-b0)
   (b1 :width 40 :slot ceva-b1)
-  (st0 :width 16 :role :flags :slot ceva-st0
+  (st0 :width 16 :role :flags :codes (fr flm fe fc0 fv fn fm fz) :slot ceva-st0
        :fields ((sat 0) (ie 1) (im0 2) (im1 3) (fr 4) (flm 5)
                 (fe 6) (fc0 7) (fv 8) (fn 9) (fm 10) (fz 11)))
   (mod0 :width 16 :slot ceva-mod0

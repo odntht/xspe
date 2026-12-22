@@ -4,7 +4,7 @@
 ;;;; The host is made for the test: CCH, 16-bit registers and SR, which holds two condition codes (DEFREGS
 ;;;; :codes) and a control field, LVL. An instruction that writes a code beside its result is a tile that
 ;;;; clobbers SR; one that writes LVL or the whole of SR beside it is none, nor is one that reads a code. CCS
-;;;; is the same with no :codes: its ADD is no tile. As a guest, CCH's ADD keeps its codes: they are results.
+;;;; is the same with :codes (): its ADD is no tile. As a guest, CCH's ADD keeps its codes: they are results.
 ;;;;
 ;;;; Then the case that must never pass: a value that needs a code after a tile that clobbered it. The host's
 ;;;; own tiles have no plan for it. A table with a tile that reads the code has one, and it is wrong, since
@@ -29,7 +29,7 @@
        (defcontrol ,name :pc (,(sym "PC") cpu) :npc (,(sym "NPC") cpu) :addr-width 16 :insn-bytes 2))))
 
 (def-cch cch :codes (c z))
-(def-cch ccs)
+(def-cch ccs :codes ())
 
 (definsn ccs add "0001 rd:3 ra:3 rb:3 ..."
   (let ((x (+ (reg gpr ra) (reg gpr rb))))
@@ -66,7 +66,7 @@
     (let ((tl (insn-tile-of isa (insn-name i))))
       (format t "~(~A~): ~A~%" (insn-name i)
               (if tl (format nil "tile ~(~S~), clobbers ~(~S~)" (getf tl :body) (getf tl :clobbers)) "no tile"))))
-  (format t "add with no :codes declared: ~A~%" (if (insn-tiles 'isa.cch::ccs) "tile" "no tile"))
+  (format t "add with no field in :codes: ~A~%" (if (insn-tiles 'isa.cch::ccs) "tile" "no tile"))
   (format t "add as a guest: ~A~%"
           (if (insn-result (find-insn isa 'isa.cch::add)) "its codes were lost" "more than one result"))
   (let* ((host (insn-host isa))

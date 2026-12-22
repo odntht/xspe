@@ -93,7 +93,7 @@
   (g :count 8 :width 64 :zero 0 :role :gpr :slot sparc-g)
   (w :count 128 :width 64 :slot sparc-w)
   (f :count 64 :width 32 :role :fpr :slot sparc-f)
-  (ccr :width 8 :role :flags :slot sparc-ccr)
+  (ccr :width 8 :role :flags :codes t :slot sparc-ccr)
   (fsr :width 64 :slot sparc-fsr)
   (y :width 32 :slot sparc-y))
 

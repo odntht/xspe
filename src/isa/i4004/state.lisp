@@ -39,7 +39,7 @@
 
 (defregs i4004
   (a :width 4 :storage 8 :role :gpr :slot i4004-a)
-  (cy :width 1 :storage 8 :role :flags :slot i4004-cy :fields ((c 0)))
+  (cy :width 1 :storage 8 :role :flags :codes t :slot i4004-cy :fields ((c 0)))
   (gpr :count 16 :width 4 :storage 8 :role :gpr :slot i4004-r))
 
 (defcontrol i4004

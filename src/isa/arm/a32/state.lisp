@@ -120,11 +120,11 @@
 
 (defregs arm
   (gpr :count 16 :width 32 :role :gpr :slot arm-r)
-  (cpsr :width 32 :role :flags :slot arm-cpsr
+  (cpsr :width 32 :role :flags :codes (n z c v q ge) :slot arm-cpsr
         :fields ((n 31) (z 30) (c 29) (v 28) (q 27) (it-lo 25 2) (ge 16 4) (it-hi 10 6)
                  (e 9) (a 8) (i 7) (f 6) (thumb 5) (m 0 5)))
   (d :count 32 :width 64 :slot arm-d)
-  (fpscr :width 32 :role :flags :slot arm-fpscr
+  (fpscr :width 32 :role :flags :codes (n z c v qc idc ixc ufc ofc dzc ioc) :slot arm-fpscr
          :fields ((n 31) (z 30) (c 29) (v 28) (qc 27) (ahp 26) (dn 25) (fz 24) (rmode 22 2)
                   (stride 20 2) (len 16 3) (idc 7) (ixc 4) (ufc 3) (ofc 2) (dzc 1) (ioc 0)))
   (tpidrurw :width 32 :slot arm-tpidrurw)

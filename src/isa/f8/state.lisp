@@ -71,7 +71,7 @@
 
 (defregs f8
   (a :width 8 :slot f8-a)
-  (w :width 5 :storage 8 :role :flags :slot f8-w
+  (w :width 5 :storage 8 :role :flags :codes (s c z o) :slot f8-w
      :fields ((s 0) (c 1) (z 2) (o 3) (icb 4)))
   (isar :width 6 :storage 8 :slot f8-isar)
   (pad :count 64 :width 8 :role :gpr :slot f8-r :doc "the scratchpad")

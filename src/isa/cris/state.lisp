@@ -50,7 +50,7 @@
   (gpr :count 16 :width 32 :role :gpr :slot cris-r)
   (preg :count 16 :width 32 :slot cris-sr)
   (sreg :count 16 :width 32 :slot cris-supr)
-  (ccs :width 32 :role :flags :slot cris-ccs
+  (ccs :width 32 :role :flags :codes (c v z n) :slot cris-ccs
        :fields ((c 0) (v 1) (z 2) (n 3) (x 4) (i 5) (u 6) (p 7) (r 8) (s 9) (m 30) (q 31)))
   (ksp :width 32 :slot cris-ksp))
 

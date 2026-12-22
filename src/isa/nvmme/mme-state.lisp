@@ -55,7 +55,7 @@
 (defexceptions mme :place (mme-exc cpu) :kinds ((:illegal +mme-exc-illegal+)))
 (defregs mme
   (gpr :count 8 :width 32 :zero 0 :role :gpr :slot mme-r)
-  (flags :width 8 :role :flags :slot mme-flags :fields ((carry 0)))
+  (flags :width 8 :role :flags :codes t :slot mme-flags :fields ((carry 0)))
   (maddr :width 32 :slot mme-maddr :fields ((method 0 12) (incr 12 6))))
 (defcontrol mme :pc (mme-pc cpu) :npc (mme-npc cpu) :nnpc (mme-nnpc cpu) :taken (mme-slot cpu) :delay 1
   :addr-width 32 :insn-bytes 1 :rel-base :pc)

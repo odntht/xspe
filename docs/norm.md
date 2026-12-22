@@ -138,7 +138,7 @@ count width alias join doc)`:
 | `:role` | `:gpr`: the integer file isel reads as the operand `(:reg n)`; `:flags`: a flags register (topic 2); `:end`: 1 when the lane ends (SM53's EXIT); `:discard`: 1 when the fragment is discarded (SM53's KIL), which a GPU translator's control summary reads (`src/isel/front.lisp`, `guest-flow`) |
 | `:scratch t` | the register holds nothing between instructions, only what one instruction writes and reads itself (the PPU's `fpx`, the flags of the last floating-point operation): its writes are no instruction's result, and isel drops them |
 | `:fields` | named fields at their architectural positions (topic 2) |
-| `:codes` | the names of those of its `:fields` that are condition codes: what a computation leaves beside its result. On a host, a write of one makes no result of an instruction, and the instruction's tile clobbers the register (`src/isel/host.lisp`). `:role :flags` does not say it: such a register can hold control bits too (an interrupt level, a register window), and an instruction that writes one of those beside a result is no tile |
+| `:codes` | the names of those of its `:fields` that are condition codes, `t` when the whole register is, `()` when none is; a `:role :flags` register must say. A condition code is what a computation leaves beside its result, a sticky one too, and that a later instruction reads as data. On a host, a write of one makes no result of an instruction, and the instruction's tile clobbers the register (`src/isel/host.lisp`). A bit that changes what later instructions do is none (an interrupt level, a register window, x86's direction flag): an instruction that writes one beside a result is no tile |
 | `:uniform t` | one file for a group of states that run together, as a warp's uniform registers (SM86's `ugpr` and `upr`): each state of the group reads the same values, and a write is the group's. Its slot is the group's (a slot macro). isel's front names these files (`guest-uniform-files`), and a value that reads only them, fields and constants is the same in each state (`guest-uniform-value-p`): the cover can keep it once for the group or once in each state (the Switch 2 plan's H2) |
 | `:alias (base lsb)` | a view: register `n` is bits `lsb` to `lsb + width - 1` of `base`'s register `n` (a file declared before it, with the same count). It has no storage: `(reg mm n)` is `(wrap 64 (reg st n))`, `(set-reg mm n v)` writes those bits and keeps the rest of `base`'s register (IA-32's MMX registers on the x87's) |
 | `:join (part ...)` | a view: register `n` is the parts' registers `n`, the first in the low bits; its width is theirs summed. `(set-reg ymm n v)` writes each part its bits (x86-64's `ymm` of `xmm` and `ymmh`) |
@@ -250,7 +250,7 @@ n-bit register is n-1-k):
 
 ```lisp
 (defregs x86
-  (rflags :width 64 :role :flags
+  (rflags :width 64 :role :flags :codes (cf pf af zf sf of)
           :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (of 11)))
   (mxcsr :width 32 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (daz 6)
                             (im 7) (dm 8) (zm 9) (om 10) (um 11) (pm 12) (rc 13 2) (ftz 15)))

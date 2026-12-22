@@ -115,7 +115,7 @@
   (gpr :count 8 :width 32 :role :gpr :slot i386-gprs
        :names (eax ecx edx ebx esp ebp esi edi))
   (xmm :count 8 :width 128 :slot i386-xmm)
-  (eflags :width 32 :role :flags
+  (eflags :width 32 :role :flags :codes (cf pf af zf sf of)
           :names (cf pf af zf sf df of)
           :fields ((cf 0) (pf 2) (af 4) (zf 6) (sf 7) (df 10) (of 11)))
   (mxcsr :width 32 :fields ((ie 0) (de 1) (ze 2) (oe 3) (ue 4) (pe 5) (daz 6)
