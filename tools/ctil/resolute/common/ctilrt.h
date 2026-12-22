@@ -162,6 +162,11 @@
 #define CTIL_STR(x) CTIL_STR_(x)
 /* the prefix as a string: messages, window titles */
 #define CTIL_NAME CTIL_STR(CTIL_PREFIX)
+/* the kit's machine, CPU and mode ("ps2.r5900.hle": cmake/kit.cmake), which a save state records (statefile.h); a
+   program that is no kit has the prefix */
+#ifndef CTIL_KIT_NAME
+#define CTIL_KIT_NAME CTIL_NAME
+#endif
 /* CTIL_ENV("FS_ROOT") is "KIT_FS_ROOT" */
 #define CTIL_ENV(name) CTIL_ENV_PREFIX name
 

@@ -619,6 +619,12 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(xspe_rocm_rt)
         list(APPEND xspe_gpu_rt ${xspe_rt}/hsa/hsa.c)
     endif()
+    # whose states the kit saves and loads (tools/ctil/resolute/common/statefile.h): no prefix and no compiler in it, for
+    # a state of kit_xcc loads in kit and the other way round. The platform's file alone has it, so the kit's own C
+    # compiles the same
+    string(TOLOWER "${XSPE_MACHINE_ID}.${xspe_kit_model}.${XSPE_MODE}" xspe_state_kit)
+    set_source_files_properties(${xspe_rt}/win32/win32.c ${xspe_rt}/unix/unix.c PROPERTIES
+        COMPILE_DEFINITIONS "CTIL_KIT_NAME=\"${xspe_state_kit}\"")
     if(XSPE_ON_WINDOWS)
         set(xspe_os_rt ${xspe_rt}/win32/win32.c ${xspe_rt}/unix/media.c)
         # the host network (XSPE_NET_HOST): Winsock's, else net.c's none of the resolute

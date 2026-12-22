@@ -1076,17 +1076,22 @@ options (they apply again after a load).
 
 A state is for the build that wrote it and the ones whose machine is the
 same: loading checks each global by name and size, refuses a state whose
-globals changed size, and reports (keeping the booted value) a global that
+globals changed size (it was saved by another version of this machine's kit), and reports (keeping the booted value) a global that
 is only on one side. Its open files are reopened under the roots the load
 runs with (`--fs-root`, the disc, `--app-home`, `--flash`), so a state saved from one
 copy of the guest's files goes on in another; a file that cannot be reopened
-is said with the path tried and the guest's. A state of an earlier version (its
-magic `KITSTAT1` to `KITSTAT4`) is refused, naming both: a `KITSTAT4` state may lack
-pages that were in swap when it was saved, and nothing in it tells; before `KITSTAT4`
-the PS3's and the Switch's held none of the thread machinery. A machine can
+is said with the path tried and the guest's. A state names the kit
+that saved it (`ps2.r5900.hle`: the machine, its CPU and the mode; `common/statefile.h`),
+and one of another machine or mode is refused, naming both. A state of another version
+(its magic is `KITSTAT6` now) is refused too, naming both: before 6 it did not name its
+kit; before 5 it may lack pages that were in swap when it was saved, and nothing in it
+tells; before 4 the PS3's and the Switch's held none of the thread machinery. A load
+refused for one of these, or for a global's size, changes nothing: a run in the control
+mode goes on, its open files as they were, and the game's own save files are not touched. A machine can
 have a version of its own too (`define-state-version`, `src/run/machine.lisp`):
 it raises it when its states gain or lose a part of the machine, and a state of
-another version, or from before it had one, is refused with both said. The Game
+another version, or from before it had one, is refused with both said, and the run ends,
+for the state is in by then. The Game
 Boy, the Game Boy Advance, the Mega Drive and the Atari 2600 are at version 2,
 the first that holds their sound devices (`tests/run/statesnd.cmake`). The DS is at
 version 1: its 2D engines say which kind they are. The PS3 is at

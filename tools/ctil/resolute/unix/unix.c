@@ -4729,8 +4729,8 @@ uint32_t CTIL_N(host_synth_pending)(void) { return 0; }
  * memory and those in swap) and are not all zero. Layout, host byte order (a
  * state is for the building system, like the binary):
  *
- *   "KITSTAT5" | pad digital u32, axes u32 | guest clock u64 | files u32, each:
- *   handle u32, flags u32, position s64, kind u32, path length u32, path |
+ *   "KITSTAT6" | the kit's name: length u32, bytes (statefile.h) | pad digital
+ *   u32, axes u32 | guest clock u64 | files u32, each: handle u32, flags u32, position s64, kind u32, path length u32, path |
  *   globals u32, each: name length u32, name, size u64, bytes | pages: index
  *   u32 and 4096 bytes each, then index 0xFFFFFFFF | "WIDE" | the wide
  *   space's size u64 | its pages: offset u64 and 4096 bytes each, then
@@ -4752,9 +4752,9 @@ uint32_t CTIL_N(host_synth_pending)(void) { return 0; }
  * does, under the fs, disc, app_home and flash roots it runs with; kind 0, a host
  * path, is reopened as it is.
  *
- * A state of an earlier version is refused, naming both: a KITSTAT4 state has
- * this layout, but may lack pages that were in swap, and nothing in it tells;
- * before KITSTAT4 the
+ * A state of another version, or of another kit (statefile.h), is refused,
+ * naming both: before KITSTAT6 a state did not name its kit; before KITSTAT5 it
+ * may lack pages that were in swap, and nothing in it tells; before KITSTAT4 the
  * PS3's and the Switch's held none of the thread machinery's globals
  * (src/core/sched: the threads, their waits, the clock).
  *
@@ -4773,6 +4773,7 @@ static const char *state_path(void)
 
 static int state_put(FILE *f, const void *p, size_t n) { return fwrite(p, 1, n, f) == n ? 0 : -1; }
 static int state_get(FILE *f, void *p, size_t n) { return fread(p, 1, n, f) == n ? 0 : -1; }
+#include "statefile.h" /* the head, and what is said of a state not loaded */
 
 extern const struct ctil_state_var CTIL_N(state)[];
 
@@ -4989,7 +4990,7 @@ int32_t CTIL_N(host_state_save)(void)
 	}
 	setvbuf(f, NULL, _IOFBF, (size_t)1 << 20);
 	clock_ns = guest_clock_ns();
-	err |= state_put(f, "KITSTAT5", 8);
+	err |= state_head_put(f);
 	err |= state_put(f, &pad_digital, 4);
 	err |= state_put(f, &pad_axes, 4);
 	err |= state_put(f, &clock_ns, 8);
@@ -5066,39 +5067,12 @@ int32_t CTIL_N(host_state_save)(void)
 	return 0;
 }
 
-int32_t CTIL_N(host_state_load)(void)
+/* the N open files a state lists at F's place -> 0, or -1 for a list that is not one. REOPEN 0: read and checked alone;
+   1: the guest's open files are closed, and these take their handles */
+static int state_files(FILE *f, uint32_t n, int reopen)
 {
-	const char *path = state_path();
-	const struct ctil_state_var *v;
-	char magic[8], name[256];
-	uint32_t n, i, h, page;
-	uint8_t *saved;
-	size_t at, cap, k;
-	FILE *f;
-	uint64_t clock_ns = 0;
-	struct timespec ts;
-	if (!path)
-		return 1;
-	if (!CTIL_N(state)[0].name)
-		return -1;
-	f = fopen(path, "rb");
-	if (!f)
-		return -2;
-	setvbuf(f, NULL, _IOFBF, (size_t)1 << 20);
-	if (state_get(f, magic, 8) || memcmp(magic, "KITSTAT", 7))
-		goto bad;
-	if (magic[7] >= '1' && magic[7] <= '4') {
-		fprintf(stderr, "state: %s is a KITSTAT%c state, and this kit loads KITSTAT5 only: %s, so it is not loaded\n",
-			path, magic[7],
-			magic[7] == '4' ? "it was saved by a build that could leave out memory that was in swap" :
-					  "before 4 a state held none of the thread machinery (its threads, their waits, the "
-					  "clock)");
-		goto bad;
-	}
-	if (magic[7] != '5' || state_get(f, &pad_digital, 4) || state_get(f, &pad_axes, 4) ||
-	    state_get(f, &clock_ns, 8) || state_get(f, &n, 4))
-		goto bad;
-	for (h = 0; h < FS_MAX; h++)
+	uint32_t i, h;
+	for (h = 0; reopen && h < FS_MAX; h++)
 		if (fs_fd_used[h]) {
 			close(fs_fd[h]);
 			fs_fd_used[h] = 0;
@@ -5111,8 +5085,10 @@ int32_t CTIL_N(host_state_load)(void)
 		if (state_get(f, &h, 4) || state_get(f, &flags, 4) || state_get(f, &pos, 8) ||
 		    state_get(f, &kind, 4) || state_get(f, &len, 4) || h >= FS_MAX || kind > 1 ||
 		    len >= sizeof saved_name || state_get(f, saved_name, len))
-			goto bad;
+			return -1;
 		saved_name[len] = 0;
+		if (!reopen)
+			continue;
 		if (kind ? !fs_host_path(saved_name, p, sizeof p) : snprintf(p, sizeof p, "%s", saved_name) < 0) {
 			fprintf(stderr, "state: cannot reopen %s: its host path does not fit in %zu bytes\n", saved_name,
 				sizeof p);
@@ -5137,7 +5113,33 @@ int32_t CTIL_N(host_state_load)(void)
 		free(fs_fd_guest[h]);
 		fs_fd_guest[h] = kind ? strdup(saved_name) : NULL;
 	}
-	/* the globals: read and checked before anything changes */
+	return 0;
+}
+
+int32_t CTIL_N(host_state_load)(void)
+{
+	const char *path = state_path();
+	const struct ctil_state_var *v;
+	char name[256];
+	uint32_t n, i, page, files, digital, axes;
+	long files_at, pages_at;
+	uint8_t *saved;
+	size_t at, cap, k;
+	FILE *f;
+	uint64_t clock_ns = 0;
+	struct timespec ts;
+	if (!path)
+		return 1;
+	if (!CTIL_N(state)[0].name)
+		return -1;
+	f = fopen(path, "rb");
+	if (!f)
+		return -2;
+	setvbuf(f, NULL, _IOFBF, (size_t)1 << 20);
+	/* all but the pages is read and checked before anything changes: a run whose load is refused goes on as it was */
+	if (state_head_get(f, path) || state_get(f, &digital, 4) || state_get(f, &axes, 4) || state_get(f, &clock_ns, 8) ||
+	    state_get(f, &files, 4) || (files_at = ftell(f)) < 0 || state_files(f, files, 0))
+		goto bad;
 	if (state_get(f, &n, 4))
 		goto bad;
 	saved = NULL;
@@ -5162,12 +5164,17 @@ int32_t CTIL_N(host_state_load)(void)
 		for (v = CTIL_N(state); v->name && strcmp(v->name, name); v++)
 			;
 		if (v->name && v->size != size) {
-			fprintf(stderr, "state: %s has %" PRIu64 " bytes, this build %zu: not this machine's\n", name, size,
-				v->size);
+			state_size_said(path, name, size, v->size);
 			goto bad_saved;
 		}
 		at += len + 1 + 8 + size;
 	}
+	if ((pages_at = ftell(f)) < 0 || fseek(f, files_at, SEEK_SET))
+		goto bad_saved;
+	if (state_files(f, files, 1) || fseek(f, pages_at, SEEK_SET))
+		CTIL_N(trap)("the state file's open files cannot be read again", "CTIL_N(host_state_load)");
+	pad_digital = digital;
+	pad_axes = axes;
 	for (v = CTIL_N(state); v->name; v++) {
 		for (k = 0; k < at; ) {
 			size_t len = strlen((char *)saved + k);

@@ -701,8 +701,9 @@
   (declare (type (signed-byte 32) r) (type u32 version))
   (cond ((/= r 0) r)
         ((= *state-version* version) 0)
-        (t (say 0 "run: this is a state of version " (udec *state-version*) ", and this kit loads version "
-                (udec version) " only: refused")
+        (t (say 0 "run: the state was saved by another version of this machine's kit and is not loaded; the save files of"
+                " the game are not touched (it is of version " (udec *state-version*) ", this kit loads version "
+                (udec version) ")")
            +state-refused+)))
 
 (defmacro define-state-version (version)
