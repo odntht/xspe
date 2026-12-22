@@ -74,16 +74,19 @@
 
 ;;; ---- the staging area ------------------------------------------------------------------
 
-(defconstant stage-size (if (or (< (build-value :mem-size #x100000000) #x100000000)
-                                (logbitp 7 (build-value :mem-regions #xFFFF)))
-                            #x20000000 #x10000000))
 ;; The full PS3 map puts staging just below local graphics memory, above the low mapper areas.
-;; Other maps use #x60000000. In a build whose guest memory is smaller than 4 GiB (:mem-size, an
-;; i386 host's window, cmake/switch.cmake) its top 512 MiB; in one whose memory's regions leave out #x70000000
+;; Other maps use #x60000000. In a build whose guest memory is smaller than 4 GiB (:mem-size, a
+;; host's window, cmake/switch.cmake) its top 512 MiB, or the top sixteenth of a window of 512 MiB or less (the PS3
+;; as a host, docs/ps3-host.md); in one whose memory's regions leave out #x70000000
 ;; (:mem-regions; the PS3 on DOS has it: tools/ctil/resolute/dos/dos.h) the 256 MiB at #x60000000 only
+(defconstant stage-size
+  (let ((size (build-value :mem-size #x100000000)))
+    (cond ((<= size #x20000000) (ash size -4))
+          ((or (< size #x100000000) (logbitp 7 (build-value :mem-regions #xFFFF))) #x20000000)
+          (t #x10000000))))
 (defconstant stage-base
   (let ((size (build-value :mem-size #x100000000)))
-    (cond ((< size #x100000000) (- size #x20000000))
+    (cond ((< size #x100000000) (- size stage-size))
           ((and (eq (build-value :machine :none) :ps3)
                 (= (logand (build-value :mem-regions #xFFFF) #xC00) #xC00))
            #xA0000000)
