@@ -842,21 +842,27 @@
   (unless (= (rsx-flips *gcm-rsx*) *time-flips*)
     (time-flip-line *gcm-rsx* (sched-usec) (clock-now))))
 
+(defun gcm-set-display-buffer (id offset pitch width height)
+  "register RSX display buffer ID (0..7) and mirror it into *GCM-DISPLAY-INFO* when mapped"
+  (declare (type u8 id) (type u32 offset pitch width height))
+  (let ((r *gcm-rsx*))
+    (setf (aref (rsx-display-offset r) id) offset (aref (rsx-display-pitch r) id) pitch
+          (aref (rsx-display-width r) id) width (aref (rsx-display-height r) id) height)
+    (when (> (+ id 1) (rsx-display-count r)) (setf (rsx-display-count r) (+ id 1)))
+    (unless (= *gcm-display-info* 0)
+      (let ((info (+ *gcm-display-info* (* id (guest-sizeof cell-gcm-display-info)))))
+        (guest-set cell-gcm-display-info offset info offset)
+        (guest-set cell-gcm-display-info pitch info pitch)
+        (guest-set cell-gcm-display-info width info width)
+        (guest-set cell-gcm-display-info height info height))))
+  nil)
+
 (defhle "cellGcmSys" "cellGcmSetDisplayBuffer"
     ((id u8) (offset u32) (pitch u32) (width u32) (height u32))
   (gcm-trace "cellGcmSetDisplayBuffer" id offset pitch width height)
   (if (> id 7)
       cell_gcm_error_failure
-      (let ((r *gcm-rsx*) (info (+ *gcm-display-info* (* id (guest-sizeof cell-gcm-display-info)))))
-        (setf (aref (rsx-display-offset r) id) offset (aref (rsx-display-pitch r) id) pitch
-              (aref (rsx-display-width r) id) width (aref (rsx-display-height r) id) height)
-        (when (> (+ id 1) (rsx-display-count r)) (setf (rsx-display-count r) (+ id 1)))
-        (unless (= *gcm-display-info* 0)
-          (guest-set cell-gcm-display-info offset info offset)
-          (guest-set cell-gcm-display-info pitch info pitch)
-          (guest-set cell-gcm-display-info width info width)
-          (guest-set cell-gcm-display-info height info height))
-        cell_ok)))
+      (progn (gcm-set-display-buffer id offset pitch width height) cell_ok)))
 
 (defhle "cellGcmSys" "cellGcmGetDisplayInfo" ()
   (:returns u32)
@@ -1498,17 +1504,12 @@
        (rsx-lv2-send-event (ash rsx-event-queue-base h))
        cell_ok))
     (#x104           ; DISPLAY_BUFFER: a3 = id, a4 = (width<<32)|height, a5 = (pitch<<32)|offset
-     (let ((id (logand a3 #xFF)) (r *gcm-rsx*))
+     (let ((id (logand a3 #xFF)))
        (if (> id 7)
            -17
-           (let ((w (ldb (byte 32 32) a4)) (h (ldb (byte 32 0) a4))
-                 (pitch (ldb (byte 32 32) a5)) (off (ldb (byte 32 0) a5)))
-             (setf (aref (rsx-display-offset r) id) off
-                   (aref (rsx-display-pitch r) id) pitch
-                   (aref (rsx-display-width r) id) w
-                   (aref (rsx-display-height r) id) h)
-             (when (> (+ id 1) (rsx-display-count r))
-               (setf (rsx-display-count r) (+ id 1)))
+           (progn
+             (gcm-set-display-buffer id (ldb (byte 32 0) a5) (ldb (byte 32 32) a5)
+                                     (ldb (byte 32 32) a4) (ldb (byte 32 0) a4))
              cell_ok))))
     (#x105 cell_ok)  ; DISPLAY_BUFFER_RESET
     (#x106 cell_ok)  ; perfmon
