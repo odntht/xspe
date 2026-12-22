@@ -92,4 +92,20 @@
                              (op-node 'isa.x86::or.r/m64.r64 sum (op-node 'isa.x86::add.r/m64.imm32 sum '(:leaf 1))))))
          (sh (variant-share-need writes)))
     (format t "a float form's value read twice: shared ~D general and ~D XMM registers, as trees ~D and ~D~%"
-            (getf (cdr sh) :temps) (getf (cdr sh) :vtemps) (writes-temps writes :i64) (writes-temps writes :v128))))
+            (getf (cdr sh) :temps) (getf (cdr sh) :vtemps) (writes-temps writes :i64) (writes-temps writes :v128)))
+  ;; 7. a variant's guards worked out: seven nested choices on a lane of a constant, the last with no plan where it
+  ;;    holds, in front of them "is RA 0?". The search's guard for each path is one for each case that fails
+  (let* ((fields '((isa.ppc::ra 16 5) (isa.ppc::bfa 18 3))) (lane '(lane-le 8 #xF0E1B2D3C4A59687 isa.ppc::bfa)) (p nil))
+    (setq p (list :static (list '> lane #xE0) nil '(:leaf 1)))
+    (dotimes (i 6) (setq p (list :static (list '= (list 'bit-at lane i) 1) (op-node 'isa.x86::rol.r/m64.imm8 p '(:leaf 1)) (op-node 'isa.x86::rol.r/m64.imm8 p '(:leaf 2)))))
+    (setq p (list :static '(= isa.ppc::ra 0) p '(:leaf 2)))
+    (let* ((guards (isel::plan-static-guards p)) (new (guards-worked-out guards fields)) (differ 0))
+      (flet ((conses (x) (labels ((n (x) (if (consp x) (+ 1 (n (car x)) (n (cdr x))) 0))) (n x)))
+             (holds (gs) (eval `(function (lambda (isa.ppc::ra isa.ppc::bfa) (declare (ignorable isa.ppc::ra isa.ppc::bfa)) (and ,@gs))))))
+        (let ((a (holds guards)) (b (holds new)))
+          (dotimes (ra 32) (dotimes (bfa 8) (unless (eq (not (funcall a ra bfa)) (not (funcall b ra bfa))) (incf differ)))))
+        (format t "guards of nested choices: ~D of ~D conses, worked out ~D of ~D: ~(~S~); ~D of 256 values answered otherwise~%"
+                (length guards) (conses guards) (length new) (conses new) new differ)
+        (format t "fewer than ~D stay as they are: ~A; with a guard on what is no field: ~A~%" *variant-guards-most*
+                (let ((few (subseq guards 0 9))) (if (eq (guards-worked-out few fields) few) "yes" "no"))
+                (let ((more (cons '(= isel::pc 4) guards))) (if (eq (guards-worked-out more fields) more) "as they are" "changed")))))))

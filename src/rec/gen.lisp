@@ -2486,6 +2486,83 @@
                                              (t (list* (first p) (second p) (third p) (fourth p) ops)))))))))))
         (let ((r (take plan))) (if (eq r none) nil r)))))
 
+  (defparameter *variant-guards-most* 32
+    "a variant of more guards than this has them worked out (GUARDS-WORKED-OUT); fewer are short as they are")
+
+  (defun guard-cases (guards fields)
+    "-> the cases that GUARDS tell apart by the instruction's FIELDS ((name pos width) ...) they read, each
+     ((name . value) ...): every value of a field, but one that is only compared for equality with constants has
+     those and one more for all the others, (name value . constants). Or :unknown: a guard reads what is no field
+     and no constant, or the cases are more than 256"
+    (let ((seen (make-hash-table :test 'eq)) (all nil) (equals nil))
+      (labels ((note (x)
+                 (cond ((consp x)
+                        (unless (or (eq (car x) 'quote) (gethash x seen))
+                          (setf (gethash x seen) t)
+                          (if (and (member (car x) '(= /=)) (= (length x) 3) (assoc (second x) fields) (integerp (third x)))
+                              (let ((e (or (assoc (second x) equals) (first (push (list (second x)) equals)))))
+                                (pushnew (third x) (cdr e)))
+                              (mapc #'note (cdr x)))))
+                       ((or (not (symbolp x)) (member x '(t nil)) (keywordp x)) nil)
+                       ((assoc x fields) (pushnew x all))
+                       ((not (constantp x)) (return-from guard-cases :unknown)))))
+        (mapc #'note guards)
+        (let ((cases (list nil)) (n 1))
+          (flet ((cross (name values)
+                   (when (> (setq n (* n (length values))) 256) (return-from guard-cases :unknown))
+                   (setq cases (loop for v in values append (mapcar (lambda (c) (cons (cons name v) c)) cases)))))
+            (dolist (name all) (cross name (loop for v from 0 below (ash 1 (min 9 (third (assoc name fields)))) collect v)))
+            (dolist (e equals cases)
+              (unless (member (car e) all)
+                (let ((other (loop for v from 0 below (ash 1 (third (assoc (car e) fields))) unless (member v (cdr e)) return v)))
+                  (cross (car e) (append (cdr e) (and other (list (cons other (cdr e))))))))))))))
+
+  (defun guard-holds-p (guard case memo)
+    "does GUARD hold in CASE (GUARD-CASES)? MEMO, an EQ table of the case's, keeps the values of the forms that
+     guards share. :unknown for a form whose value is not worked out here"
+    (labels ((value (x)
+               (cond ((or (integerp x) (null x) (eq x t)) x)
+                     ((symbolp x) (let ((c (assoc x case))) (cond ((null c) (symbol-value x)) ((consp (cdr c)) (cadr c)) (t (cdr c)))))
+                     ((atom x) (return-from guard-holds-p :unknown))
+                     (t (multiple-value-bind (v found) (gethash x memo)
+                          (if found v (setf (gethash x memo) (form x)))))))
+             (form (x)
+               (case (car x)
+                 (and (every #'value (cdr x)))
+                 (or (some #'value (cdr x)))
+                 (not (not (value (second x))))
+                 (if (if (value (second x)) (value (third x)) (value (fourth x))))
+                 (wrap (ldb (byte (value (second x)) 0) (value (third x))))
+                 (bit-field (ldb (byte (value (fourth x)) (value (third x))) (value (second x))))
+                 (bit-at (ldb (byte 1 (value (third x))) (value (second x))))
+                 (lane-le (let ((w (value (second x)))) (ldb (byte w (* w (value (fourth x)))) (value (third x)))))
+                 ((= /= < > <= >= + - * ash logand logior logxor logandc2 lognot) (apply (car x) (mapcar #'value (cdr x))))
+                 (t (return-from guard-holds-p :unknown)))))
+      (and (value guard) t)))
+
+  (defun guards-worked-out (guards fields)
+    "GUARDS, more than *VARIANT-GUARDS-MOST*, as one (not (and ...)) for each case of FIELDS in which one of them
+     fails; as they are when they are fewer, or a case is not worked out. The search gives a choice with no plan a
+     guard for each path to it, so nested choices multiply them: the VU's ERSQRT, whose choices for VF00 depend on
+     two bits, had 38,444, five million conses in its emitter and as many again for each variant of a split"
+    (let* ((others (remove-if-not (lambda (g) (or (isel::contract-guard-p g) (isel::seed-guard-p g))) guards))
+           (tests (remove-if (lambda (g) (member g others)) guards))
+           (cases (if (> (length tests) *variant-guards-most*) (guard-cases tests fields) :unknown)))
+      (if (eq cases :unknown)
+          guards
+          (append others
+                  (loop for case in cases
+                        for memo = (make-hash-table :test 'eq)
+                        for failed = (loop for g in tests
+                                           for h = (guard-holds-p g case memo)
+                                           when (eq h :unknown) do (return-from guards-worked-out guards)
+                                           unless h return t)
+                        when failed
+                          collect `(not (and ,@(loop for (name . v) in case
+                                                     append (if (consp v)
+                                                                (mapcar (lambda (c) `(/= ,name ,c)) (cdr v))
+                                                                `((= ,name ,v)))))))))))
+
   (defparameter *variant-split-depth* 4
     "the most static tests VARIANTS-STATIC-SPLIT takes a variant apart on (2^n variants at most)")
 

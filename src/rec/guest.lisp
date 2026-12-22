@@ -192,6 +192,9 @@
            (fits-p (fits-on isa)))
       (dolist (x (remove-if (lambda (x) (rec-insn-order (find-insn isa (first x)))) plans))
         (destructuring-bind (name &rest variants) x
+          ;; the guards of a variant that has very many, as the few cases they leave out
+          (let ((fields (insn-fields (find-insn isa name))))
+            (setq variants (mapcar (lambda (v) (list* (first v) (guards-worked-out (second v) fields) (cddr v))) variants)))
           ;; variants none of which fits: taken apart on their static choices, which may fit (VARIANTS-STATIC-SPLIT)
           (when (and variants (notany fits-p variants))
             (setq variants (variants-static-split variants)))

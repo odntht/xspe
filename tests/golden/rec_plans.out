@@ -12,4 +12,6 @@ the write orders tried: ((:GPR ISA.PPC::RT) (:GPR ISA.PPC::RA) (:STORE)) ((:GPR 
 FPR <- FPR + FPR, vaddsd on general registers: 2 general and 2 XMM registers; forms vmovq.xmm.r64/m64 movq.xmm.r/m64 vmovq.xmm.r64/m64 movq.xmm.r/m64 vaddsd.xmm.xmm.xmm/m64 vmovq.r64/m64.xmm movq.r/m64.xmm
 FPR <- a GPR as a double toward zero, vcvtsi2sd {rz-sae}: 2 general and 1 XMM registers; forms vcvtsi2sd.xmm.xmm.r64.rz-sae vmovq.r64/m64.xmm movq.r/m64.xmm
 a float form's value read twice: shared 3 general and 2 XMM registers, as trees 3 and 2
+guards of nested choices: 64 of 5888 conses, worked out 2 of 24: ((not (and (= isa.ppc::ra 0) (= isa.ppc::bfa 6))) (not (and (= isa.ppc::ra 0) (= isa.ppc::bfa 7)))); 0 of 256 values answered otherwise
+fewer than 32 stay as they are: yes; with a guard on what is no field: as they are
 [exit 0]
