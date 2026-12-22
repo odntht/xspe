@@ -16,7 +16,9 @@
 ;;;; which no compiler moves an access over, in a host that needs no instruction for it too.
 ;;;;
 ;;;; A barrier asks for something only where two threads of the guest run at once: in a build with the threads-host
-;;;; switch (cmake/switch.cmake). In every other one ORDER-ACCESSES is nothing, and costs nothing.
+;;;; switch (cmake/switch.cmake). In every other one ORDER-ACCESSES is nothing, and costs nothing. A run of such a build
+;;;; may still have its guest threads take turns on one host thread (--deterministic): it says so before it starts
+;;;; (*GUESTS-AT-ONCE*), and the C asks no barrier of the host, and a block, made in the run, has none.
 ;;;;
 ;;;; An access that carries an order of its own (A64's LDAR and STLR) asks for the same pairs, between itself and the ones
 ;;;; before or after it: DEFINSN's (:order PAIRS-BEFORE PAIRS-AFTER), a barrier before the access and one after it. What
@@ -56,10 +58,15 @@
 (defhost host-barrier ((order (unsigned-byte 8))) nil
   nil)
 
+(declaim (type (unsigned-byte 8) *guests-at-once*))
+(defparameter *guests-at-once* 1
+  "0: this run's guest threads take turns on one host thread, so that a barrier has nobody to order for. Set before the
+   run's first guest instruction (the scheduler's SCHED-HOST-SET, the PS3's lle) and not changed in it")
+
 (defmacro order-accesses (&rest pairs)
   "a barrier of the guest: each PAIR (:ll :ls :ss :sl) of an access before it and one after it stays in order"
   (let ((m (order-mask pairs)))
-    (and (/= m 0) (build-has :threads-host) `(host-barrier ,m))))
+    (and (/= m 0) (build-has :threads-host) `(when (/= *guests-at-once* 0) (host-barrier ,m)))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun insn-ordering (insn)

@@ -175,9 +175,9 @@
   "the options that set the HLE's globals (again after a state is loaded)"
   (setq *fmt-verbose* (min *opt-log* 2)
         *sched-log* (if (>= *opt-log* 3) 1 0)
-        *sched-profile* (if (= *opt-profile* 1) 1 0)
-        ;; the guest threads on host threads, unless the run is to be the same every time
-        sched:*sched-host* (if (= *opt-deterministic* 1) 0 1))
+        *sched-profile* (if (= *opt-profile* 1) 1 0))
+  ;; the guest threads on host threads, unless the run is to be the same every time
+  (sched:sched-host-set (if (machine-deterministic-p) 0 1))
   (sched:sched-lock-prof-set (if (and (= *opt-profile* 1) (sched:sched-host-mode-p)) 1 0))
   ;; a watch sees the PPU's stores only interpreted: recompiled blocks store straight to memory
   (ps3-rec-options (if (or (= *opt-interp* 1) (/= *watch-arg-len* 0)) 0 1)

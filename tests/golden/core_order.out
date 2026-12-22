@@ -68,4 +68,5 @@ ptesync orders: ll ls ss sl
 eieio orders: ss
 isync orders: ll ls
 nop orders:
+sync, the guest threads in turn, orders:
 [exit 0]

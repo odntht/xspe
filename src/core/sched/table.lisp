@@ -51,6 +51,11 @@
 (defparameter *sched-host* (if (build-has :threads-host) 1 0)
   "1: this run's guest threads are host threads (a build with the threads-host switch)")
 (defmacro sched-host-mode-p () (if (build-has :threads-host) '(= *sched-host* 1) nil))
+(defun sched-host-set (on)
+  "this run's guest threads are host threads (ON 1), or take turns on one (0): core's barriers are told too (order.lisp)"
+  (declare (type (unsigned-byte 8) on))
+  (setq *sched-host* on *guests-at-once* on)
+  nil)
 
 (declaim (type (simple-array (unsigned-byte 8) (256)) *thr-state* *thr-fresh* *thr-wait* *thr-mark* *thr-host*
                *thr-core*)
@@ -109,7 +114,7 @@
 (defparameter *thr-wait-start* (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0))
 (weak-globals :own *thr-weak* *thr-weak-stop* *thr-conc-weak* *thr-weak-ok* *thr-held-core*)
 ;; the mode of a run and its host clock epoch are set before its boot/reset
-(weak-globals :frozen *sched-host* *clock-host0*)
+(weak-globals :frozen *sched-host* *guests-at-once* *clock-host0*)
 
 (defparameter *thr-state* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 (defparameter *thr-fresh* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))

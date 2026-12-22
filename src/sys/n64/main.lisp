@@ -81,7 +81,7 @@
         *present-every* *opt-every* *audio-on* (if (= *opt-quiet-audio* 1) 0 1)
         *trace-left* *opt-trace* *trace-at* *opt-trace-at* *idle-skip* (if (= *opt-no-idle-skip* 1) 0 1))
   ;; the RSP on a host thread of its own unless --deterministic (rspthr.lisp)
-  (build-case (:threads-host (setq sched:*sched-host* (if (= *opt-deterministic* 1) 0 1))) (t nil)))
+  (build-case (:threads-host (sched:sched-host-set (if (= *opt-deterministic* 1) 0 1))) (t nil)))
 
 (defun machine-deterministic-p ()
   "the RSP in step on the CPU's thread (rspthr.lisp): --deterministic, a build without host threads, or a host

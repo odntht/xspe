@@ -96,6 +96,8 @@
         (lv0ldr-handoff)
         (spp-keys-load (if (/= *opt-keys* arg-none) 1 0))))
   (cpu-reset)
+  ;; no barrier between the PPU's two threads where they take turns on one host thread
+  (setq *guests-at-once* (if (machine-deterministic-p) 0 1))
   (rec-reset-if-any)
   (setq *frames* 0 *next-frame* +frame-ticks+ *ticks* 0 *insns* 0)
   (if (= *lv1-active* 1)

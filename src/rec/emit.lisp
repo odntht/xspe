@@ -356,11 +356,13 @@
   `(defun rec-emit-order (mask)
      "write the host's barriers for the pairs of accesses MASK orders"
      (declare (type u8 mask))
-     (case mask
-       ,@(loop for m from 1 to 15
-               for forms = (order-cover m keeps barriers)
-               when forms collect `(,m ,@(loop for f in forms append f)))
-       (t nil))
+     ;; a run whose guest threads take turns needs none in its blocks
+     (when (/= *guests-at-once* 0)
+       (case mask
+         ,@(loop for m from 1 to 15
+                 for forms = (order-cover m keeps barriers)
+                 when forms collect `(,m ,@(loop for f in forms append f)))
+         (t nil)))
      nil))
 
 (declaim (notinline rec-emit-tlb-mem-p rec-emit-tlb-mem))

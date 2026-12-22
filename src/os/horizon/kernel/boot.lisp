@@ -206,7 +206,7 @@
 
 (defun horizon-threads (deterministic)
   (declare (type (unsigned-byte 64) deterministic))
-  (setq *sched-host* (if (and (/= deterministic 1) (build-has :threads-host)) 1 0))
+  (sched-host-set (if (and (/= deterministic 1) (build-has :threads-host)) 1 0))
   nil)
 
 (defun horizon-run (until max)

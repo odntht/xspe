@@ -11,3 +11,8 @@
         (order-of '(case (ldb (byte 2 21) insn) (1 (order-accesses :ll :ls :ss)) (t (order-accesses :ll :ls :ss :sl)))))
 (format t "a barrier and a write: ~S~%" (order-of '(order-accesses :ss) '(setf (isa.spu::spu-pc cpu) 0)))
 (format t "nothing at all: ~S~%" (order-of))
+;; and in a build whose threads do run at once, a run in which they take turns (--deterministic): its blocks have none
+(dolist (at-once '(1 0))
+  (setq *guests-at-once* at-once *rec-pos* 0)
+  (rec-emit-order 15)
+  (format t "guest threads ~:[in turn~;at once~], a full barrier: ~D bytes~%" (= at-once 1) *rec-pos*))

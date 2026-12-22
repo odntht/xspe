@@ -3,4 +3,6 @@ store-store: (PROGN NIL)
 by a field of the word: (PROGN (CASE (LDB (BYTE 2 21) INSN) (1 NIL) (T NIL)))
 a barrier and a write: NIL
 nothing at all: NIL
+guest threads at once, a full barrier: 5 bytes
+guest threads in turn, a full barrier: 0 bytes
 [exit 0]

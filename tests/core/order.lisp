@@ -31,4 +31,10 @@
     (mem-write 32 #x1000 (second x))
     (setf (ppu-pc c) #x1000)
     (ppu-step c)
-    (format t "~A orders:~(~{ ~A~}~)~%" (first x) (loop for m in *asked* append (pairs-of m)))))
+    (format t "~A orders:~(~{ ~A~}~)~%" (first x) (loop for m in *asked* append (pairs-of m))))
+  ;; a run whose guest threads take turns asks the host for none
+  (setq *guests-at-once* 0 *asked* nil)
+  (mem-write 32 #x1000 #x7C0004AC)
+  (setf (ppu-pc c) #x1000)
+  (ppu-step c)
+  (format t "sync, the guest threads in turn, orders:~(~{ ~A~}~)~%" (loop for m in *asked* append (pairs-of m))))
