@@ -35,6 +35,23 @@
     (assert (= (aref ix isa.adreno::+adr-ix-on+) 1))
     (rd 2 (+ (- (logior (aref ix isa.adreno::+adr-ix-lo+) (ash (aref ix isa.adreno::+adr-ix-hi+) 32)) bo2) (* 4 corner)))))
 
+(defparameter *r* nil "the RSX")
+(defparameter *st* nil "the state the last draw written was given")
+
+(defun window (offset scale clip w) (+ offset (* scale (/ clip w))))
+
+(defun chip-window (gpr)
+  "the pixel of a corner whose position is the program's in r0, by the viewport the chip was given"
+  (flet ((f (k) (bits-f32 (aref gpr k))) (v (k) (bits-f32 (aref *st* k))))
+    (list (window (v isa.adreno::+adr-st-xoff+) (v isa.adreno::+adr-st-xscale+) (f 0) (f 3))
+          (window (v isa.adreno::+adr-st-yoff+) (v isa.adreno::+adr-st-yscale+) (f 1) (f 3)))))
+
+(defun rsx-window ()
+  "the pixel of the interpreter's position for the vertex, by the RSX's own registers of the viewport: its offset at 0A20, its
+   scale at 0A30"
+  (flet ((o (c) (sw-vs-out 0 0 c)) (reg (at) (bits-f32 (aref (isa.rsx::rsx-regs *r*) (ash at -2)))))
+    (list (window (reg #xA20) (reg #xA30) (o 0) (o 3)) (window (reg #xA24) (reg #xA34) (o 1) (o 3)))))
+
 (defun chip-draw (vbuf count nvary vs instructions)
   "the vertices of a draw as the chip makes them, against the interpreter's"
   (setq *last* (list nvary vs instructions))
@@ -57,6 +74,8 @@
                      (record (case (mod corner 3) (0 (aref *sw-ta* tri)) (1 (aref *sw-tb* tri)) (t (aref *sw-tc* tri)))))
                 (present-sw-vertex *g* 0 (vertex-of record))
                 (incf *corners*)
+                (when (and (= (aref st isa.adreno::+adr-vs-on+) 1) (some (lambda (a b) (> (abs (- a b)) 0.01)) (chip-window gpr) (rsx-window)))
+                  (when (< (incf wrong) 4) (format t "corner ~D at the pixel ~{~,2F ~}, the RSX's ~{~,2F ~}~%" corner (chip-window gpr) (rsx-window))))
                 (dotimes (s (+ nvary 1))
                   (let ((v (if (= s 0) 0 (+ (aref *a8r-vary* (- s 1)) 1))))
                     (unless (= v 17)
@@ -74,10 +93,12 @@
       (take #'a8r-vp-take-inputs))
   (setf (symbol-function 'isa.adreno::adreno-draw)
         (lambda (k at scratch target pitch width height vbuf count nvary vs n &rest more)
+          (setq *st* (car (last more)))
           (chip-draw vbuf count nvary vs n)
           (apply full k at scratch target pitch width height vbuf count nvary vs n more))
         (symbol-function 'isa.adreno::adreno-draw-delta)
         (lambda (k at scratch dirty target pitch width height vbuf count nvary vs n &rest more)
+          (setq *st* (car (last more)))
           (chip-draw vbuf count nvary vs n)
           (apply delta k at scratch dirty target pitch width height vbuf count nvary vs n more))
         (symbol-function 'a8r-emit-same-state-draw)
@@ -180,10 +201,19 @@
               ,@(arrays 5 0 3)
               (NV4097_SET_SHADER_PROGRAM #x20001)
               ,@(arrays 5 3 3)
+              ;; a viewport of a part of the target, one of scale 1 (positions in pixels), and one so small that the chip's guard
+              ;; band does not reach over the target: the CPU's
+              (NV4097_SET_VIEWPORT_OFFSET 16.0 24.0 0.5 0.0 8.0 -12.0 0.5 0.0)
+              ,@(arrays 5 0 3)
+              (NV4097_SET_VIEWPORT_OFFSET 0.0 0.0 0.5 0.0 1.0 1.0 0.5 0.0)
+              ,@(arrays 5 0 3)
+              (NV4097_SET_VIEWPORT_OFFSET 0.0 0.0 0.5 0.0 0.125 0.125 0.5 0.0)
+              ,@(arrays 5 0 3)
               (GCM_FLIP_COMMAND 0)
               done (:jump done)))
        (cmds (isa.rsx::rsx-assemble #x1000 src))
        (end (cdr (assoc 'done (isa.rsx::rsx-assemble-labels #x1000 src)))))
+  (setq *r* r)
   (setf (isa.rsx::rsx-io-base r) +io+ (isa.rsx::rsx-io-size r) #x1000000
         (isa.rsx::rsx-control r) +control+ (isa.rsx::rsx-label-base r) +labels+
         (aref (isa.rsx::rsx-display-width r) 0) +w+ (aref (isa.rsx::rsx-display-height r) 0) +h+
@@ -207,10 +237,10 @@
   (mem-write 32 +control+ end)
   (isa.rsx::rsx-run r 2000))
 
-(want "draws whose vertices the chip made, programs compiled" (list *a8r-vp-draws* *a8r-vp-compiled*) '(8 2))
-(want "vertices given to it, each once a draw: 6, 9 of 24 corners, 7 of 12, 8, 7, 5, 3 and 3" *a8r-vp-vertices* 48)
-(want "corners checked: 6, 24, 12, 12, 15, 9, 3 and 3" *corners* 84)
-(want "the CPU's: no triangles, polygon mode, no graph, not compiled, varyings, room"
-      (loop for k below 6 collect (aref *a8r-vp-why* k)) '(1 0 0 1 0 0))
+(want "draws whose vertices the chip made, programs compiled" (list *a8r-vp-draws* *a8r-vp-compiled*) '(10 2))
+(want "vertices given to it, each once a draw: 6, 9 of 24 corners, 7 of 12, 8, 7, 5 and four times 3" *a8r-vp-vertices* 54)
+(want "corners checked: 6, 24, 12, 12, 15, 9 and four times 3" *corners* 90)
+(want "the CPU's: no triangles, polygon mode, no graph, not compiled, varyings, room, viewport"
+      (loop for k below 7 collect (aref *a8r-vp-why* k)) '(1 0 0 1 0 0 1))
 (format t "~D wrong~%" *bad*)
 (when (> *bad* 0) (error "present_a8_vp: ~D wrong" *bad*))

@@ -8,9 +8,11 @@ ok    9 corners, 64 instructions, 3 inputs of 16 bytes, 20 constants, 2 varyings
 present: a vertex program stays the CPU's: grvadreno why 7
 ok    3 corners, 42 instructions, 1 inputs of 16 bytes, 16 constants, 1 varyings (the clip w 1), cull 4
 ok    3 corners, 64 instructions, 3 inputs of 16 bytes, 20 constants, 2 varyings (the clip w 0), cull 4
-ok    draws whose vertices the chip made, programs compiled: (8 2)
-ok    vertices given to it, each once a draw: 6, 9 of 24 corners, 7 of 12, 8, 7, 5, 3 and 3: 48
-ok    corners checked: 6, 24, 12, 12, 15, 9, 3 and 3: 84
-ok    the CPU's: no triangles, polygon mode, no graph, not compiled, varyings, room: (1 0 0 1 0 0)
+ok    3 corners, 64 instructions, 3 inputs of 16 bytes, 20 constants, 2 varyings (the clip w 0), cull 4
+ok    3 corners, 64 instructions, 3 inputs of 16 bytes, 20 constants, 2 varyings (the clip w 0), cull 4
+ok    draws whose vertices the chip made, programs compiled: (10 2)
+ok    vertices given to it, each once a draw: 6, 9 of 24 corners, 7 of 12, 8, 7, 5 and four times 3: 54
+ok    corners checked: 6, 24, 12, 12, 15, 9 and four times 3: 90
+ok    the CPU's: no triangles, polygon mode, no graph, not compiled, varyings, room, viewport: (1 0 0 1 0 0 1)
 0 wrong
 [exit 0]

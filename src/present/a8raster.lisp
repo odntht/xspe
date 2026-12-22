@@ -2124,6 +2124,7 @@ round, as the table may have been given back between two targets of one draw"
 (defconstant +a8r-v-compile+ 3)
 (defconstant +a8r-v-varying+ 4)
 (defconstant +a8r-v-room+ 5)
+(defconstant +a8r-v-viewport+ 6)
 
 (defun a8r-vp-why (r) (declare (type u32 r)) (setf (aref *a8r-vp-why* r) (+ (aref *a8r-vp-why* r) 1)) 0)
 
@@ -2266,6 +2267,30 @@ round, as the table may have been given back between two targets of one draw"
     h))
 
 ;;; ---- the draw
+
+(declaim (type single-float *a8r-vx* *a8r-vy* *a8r-vw* *a8r-vh*))
+(defparameter *a8r-vx* 0.0)
+(defparameter *a8r-vy* 0.0)
+(defparameter *a8r-vw* 0.0)
+(defparameter *a8r-vh* 0.0)
+
+(defun a8r-viewport (gfx)
+  "the viewport the draw's positions are for: the CPU's have the guest's folded into them where the machine clips against the
+   pass (*SW-VP-PASS-CLIP*), so theirs is *SW-VX*'s; the chip's are as the guest's program puts them out: the guest's own"
+  (declare (type gfx gfx))
+  (if (= *a8r-vp* 1)
+      (setq *a8r-vx* (gs viewport 0 x) *a8r-vy* (gs viewport 0 y) *a8r-vw* (gs viewport 0 width) *a8r-vh* (gs viewport 0 height))
+      (setq *a8r-vx* *sw-vx* *a8r-vy* *sw-vy* *a8r-vw* *sw-vw* *a8r-vh* *sw-vh*))
+  nil)
+
+(defun a8r-guard-holds (at size low high)
+  "1 when the chip's guard band of a viewport axis, from AT and SIZE long, holds the pixels LOW to HIGH: what lies past the band is
+   clipped, and the guest clips against the scissor"
+  (declare (type single-float at size) (type s32 low high))
+  (let* ((scale (* 0.5 size)) (middle (+ at scale)) (g (isa.adreno::adr-guard-of (f32-bits middle) (f32-bits scale)))
+         (band (* (abs scale) (float (ash (+ 64 (logand g 63)) (ash g -6)) 1.0) 0.015625)))
+    (declare (type single-float scale middle band) (type u32 g))
+    (if (and (<= (- middle band) (float low 1.0)) (>= (+ middle band) (float high 1.0))) 1 0)))
 
 (defun a8r-depth-clear (gfx slot zslot at scratch)
   "depth surface ZSLOT cleared on the GPU to *a8r-sf-zval* without writing colour (RT 3), a quad at that depth with
@@ -2560,13 +2585,14 @@ round, as the table may have been given back between two targets of one draw"
                 (aref st isa.adreno::+adr-st-lo+) (ldb (byte 32 0) dz) (aref st isa.adreno::+adr-st-hi+) (ldb (byte 32 32) dz)
                 (aref st isa.adreno::+adr-st-pitch+) (logand (+ (* 4 (aref *sw-sf-width* zslot)) 255) (lognot 255))
                 (aref st isa.adreno::+adr-st-rows+) (logand (+ (aref *sw-sf-height* zslot) 31) (lognot 31)))))
+      (a8r-viewport gfx)
       (setf (aref st isa.adreno::+adr-st-blend+) blend
             ;; the guest's clip volume: the CPU clipped to it, and the chip clips again
             (aref st isa.adreno::+adr-st-view+) (logior 1 (if (= *sw-z-neg* 1) 2 0) (if (= *sw-clip-z* 1) 0 4))
-            (aref st isa.adreno::+adr-st-xoff+) (f32-bits (+ *sw-vx* (* 0.5 *sw-vw*)))
-            (aref st isa.adreno::+adr-st-xscale+) (f32-bits (* 0.5 *sw-vw*))
-            (aref st isa.adreno::+adr-st-yoff+) (f32-bits (+ *sw-vy* (* 0.5 *sw-vh*)))
-            (aref st isa.adreno::+adr-st-yscale+) (f32-bits (* 0.5 *sw-vh*))
+            (aref st isa.adreno::+adr-st-xoff+) (f32-bits (+ *a8r-vx* (* 0.5 *a8r-vw*)))
+            (aref st isa.adreno::+adr-st-xscale+) (f32-bits (* 0.5 *a8r-vw*))
+            (aref st isa.adreno::+adr-st-yoff+) (f32-bits (+ *a8r-vy* (* 0.5 *a8r-vh*)))
+            (aref st isa.adreno::+adr-st-yscale+) (f32-bits (* 0.5 *a8r-vh*))
             (aref st isa.adreno::+adr-st-zoff+) (f32-bits (if (= *sw-z-neg* 1) (* 0.5 (+ *sw-vf* *sw-vn*)) *sw-vn*))
             (aref st isa.adreno::+adr-st-zscale+) (f32-bits (if (= *sw-z-neg* 1) (* 0.5 (- *sw-vf* *sw-vn*)) (- *sw-vf* *sw-vn*)))
             (aref st isa.adreno::+adr-st-sc-tl+) (logior *sw-rx0* (ash *sw-ry0* 16))
@@ -2712,6 +2738,10 @@ round, as the table may have been given back between two targets of one draw"
   (when (/= *a8r-state* 1) (return-from present-sw-gpu-draw-vp 0))
   (when (or (/= *sw-mode-front* (gfx-code polygon-mode fill)) (/= *sw-mode-back* (gfx-code polygon-mode fill)))
     (return-from present-sw-gpu-draw-vp (a8r-vp-why +a8r-v-mode+)))
+  ;; a viewport of few pixels whose program reaches far past it: the RSX's scale 1, positions in pixels
+  (when (or (= (a8r-guard-holds (gs viewport 0 x) (gs viewport 0 width) *sw-rx0* *sw-rx1*) 0)
+            (= (a8r-guard-holds (gs viewport 0 y) (gs viewport 0 height) *sw-ry0* *sw-ry1*) 0))
+    (return-from present-sw-gpu-draw-vp (a8r-vp-why +a8r-v-viewport+)))
   ;; the fragment program first: the varyings are those it reads
   (when (= (a8r-program gfx) #xFFFFFFFF) (return-from present-sw-gpu-draw-vp 0))
   (let ((vp (a8r-vp-program (a8r-nvary))) (records 0) (n 0) (r 0))
@@ -2754,10 +2784,10 @@ round, as the table may have been given back between two targets of one draw"
   (host-write-string "present: vertex programs on the Adreno: ") (host-write-udec *a8r-vp-draws*)
   (host-write-string " draws, ") (host-write-udec *a8r-vp-vertices*) (host-write-string " vertices, ")
   (host-write-udec *a8r-vp-compiled*) (host-write-string " programs; the CPU's:")
-  (dotimes (r 6)
+  (dotimes (r 7)
     (unless (= (aref *a8r-vp-why* r) 0)
       (host-write-string " ")
-      (host-write-string (case r (0 "no triangles") (1 "polygon mode") (2 "no graph") (3 "not compiled") (4 "varyings") (t "room")))
+      (host-write-string (case r (0 "no triangles") (1 "polygon mode") (2 "no graph") (3 "not compiled") (4 "varyings") (5 "room") (t "a viewport too small for the guard band")))
       (host-write-string " ") (host-write-udec (aref *a8r-vp-why* r))))
   (host-newline)
   nil)
