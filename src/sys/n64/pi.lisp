@@ -71,7 +71,7 @@
 (defun pi-reset ()
   (setq *pi-dram* 0 *pi-cart* 0 *pi-rd-len* 0 *pi-wr-len* #x7F *pi-status* 0 *pi-latch* 0 *pi-io-until* 0)
   (dotimes (i 8) (setf (aref *pi-timing* i) 0))
-  (dotimes (i 512) (mem-write 64 (+ +isv-mem+ (* 8 i)) 0))
+  (guest-zero +isv-mem+ #x1000)
   (flash-reset))
 
 (defun open-bus (p)
