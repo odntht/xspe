@@ -123,9 +123,12 @@
 ;; the clock of one instruction, and of the BIOS's code, as the machine's base.lisp says
 (defmacro insn-clock ()
   (case +insns-per-cycle+
-    (0 '(setq *fetching* 1))
+    (0 nil)
     (2 '(if (= *half* 1) (setq *half* 0 *cycles* (+ *cycles* 1)) (setq *half* 1)))
     (t (error "+INSNS-PER-CYCLE+ is ~A: 0 or 2" +insns-per-cycle+))))
+;; the CPU's next access is an instruction's fetch, where the bus counts each one. The HLE BIOS's code is not fetched: what
+;; it reads first is data
+(defmacro fetch-begins () (if (= +insns-per-cycle+ 0) '(setq *fetching* 1) nil))
 (defmacro bios-fetch-clock ()
   (if (= +bios-fetch-cycles+ 0) nil '(setq *cycles* (+ *cycles* +bios-fetch-cycles+))))
 (defmacro bios-pc-p (pc)
@@ -149,6 +152,7 @@
   (setf (aref *cpu-trail* (wrap 4 *insns*)) pc)
   (setq *insns* (+ *insns* 1))
   (insn-clock)
+  (fetch-begins)
   (arm-step c)
   (cpu-exception c))
 
