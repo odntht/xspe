@@ -248,7 +248,7 @@ elseif(NOT XSPE_PLATFORM STREQUAL "unix")
 endif()
 # the lv2 hosts that are declared and not written yet, refused by name: a host's line goes when its file comes
 if(XSPE_PLATFORM STREQUAL "lv2")
-    foreach(xspe_v "INPUT;lv2_pad;lv2/padlv2.c" "AUDIO;lv2_audio;lv2/audlv2.c")
+    foreach(xspe_v "AUDIO;lv2_audio;lv2/audlv2.c")
         list(GET xspe_v 0 xspe_k)
         list(GET xspe_v 1 xspe_n)
         list(GET xspe_v 2 xspe_f)

@@ -162,12 +162,11 @@ check_hosts(dos-native
     "-DTEST_SYS=Linux;-DTEST_CPU=i386;-DTEST_GPU=sw;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DXSPE_PLATFORM=dos;${no_sdl}"
     "HOSTS: win=none in=dos aud=pcm med=none net=none file=int21 wait=native")
 
-# the PS3's GameOS: its own files and waits; its window through cellGcmSys. The pad and the sound are declared, not
-# written: auto passes them by, and asked for by name each is refused by its name and its file
+# the PS3's GameOS: its own files and waits, its window through cellGcmSys, its pads. The sound is declared, not
+# written: auto passes it by, and asked for by name it is refused by its name and its file
 set(lv2 "-DTEST_SYS=Linux;-DTEST_CPU=ppc;-DTEST_GPU=sw;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DXSPE_PLATFORM=lv2;${no_sdl}")
 check_hosts(lv2-native "${lv2}"
-    "HOSTS: win=lv2_gcm in=none aud=none med=lisp net=none file=lv2_fs wait=native")
-check_refused(lv2-pad "${lv2};-DXSPE_INPUT_HOST=lv2_pad" "XSPE_INPUT_HOST=lv2_pad needs its back end.*padlv2.c")
+    "HOSTS: win=lv2_gcm in=lv2_pad aud=none med=lisp net=none file=lv2_fs wait=native")
 check_refused(lv2-audio "${lv2};-DXSPE_AUDIO_HOST=lv2_audio" "XSPE_AUDIO_HOST=lv2_audio needs its back end.*audlv2.c")
 check_refused(lv2-threads "${lv2};-DXSPE_THREADS_HOST=ON" "XSPE_PLATFORM=lv2 has no host threads yet")
 check_refused(lv2-cpu "${lv2};-DTEST_CPU=x86" "XSPE_PLATFORM=lv2 needs XSPE_HOST=ppc.*not x86")
@@ -186,4 +185,4 @@ check_hosts(linux-kitcc-xcc-raw
 if(failed)
     message(FATAL_ERROR "hostauto:${failed}")
 endif()
-message(STATUS "cmake_host_auto: all 17 platform/model cases and 5 refusals passed")
+message(STATUS "cmake_host_auto: all 17 platform/model cases and 4 refusals passed")

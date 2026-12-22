@@ -1,0 +1,8 @@
+# show.cmake's input: the box is taken to the right with the stick, up, then coloured and moved by the buttons
+3 stick L 1 0
+10 stick L 0 -1
+14 neutral
+15 press cross
+17 release cross
+18 press right
+18 press r1

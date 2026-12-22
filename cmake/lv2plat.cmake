@@ -71,7 +71,6 @@ function(lv2_kit_target kit_c)
     endif()
     if(XSPE_INPUT_HOST_IS STREQUAL "lv2_pad")
         list(APPEND srcs ${rt}/lv2/padlv2.c)
-        list(APPEND defs CTIL_INPUT_EXTERN)
     endif()
     # the firmware's functions that these files and the window host's declare (LV2_PRX), and no others: a module the
     # table names is loaded with the program
