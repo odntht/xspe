@@ -148,3 +148,7 @@ is what `src/sys/cbc` runs. On x86-64's total store order `lda` and `stl`
 are moves, and a seq_cst one needs a `lock`-prefixed instruction or `xchg`
 (`fence` is a locked OR of 0): the plans of the cbcx86 pair (one guest thread, the JIT) carry no
 prefix yet; the ahead-of-time output, whose programs run threads, adds it.
+`lda` and `stl` also say which accesses they order (`:order`,
+`src/core/order.lisp`): an ahead-of-time object for AArch64, which keeps none
+of them, has the barriers (`DMB ISHLD` after a load, `DMB ISH` before a
+store).

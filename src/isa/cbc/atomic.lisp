@@ -39,9 +39,9 @@
        (set-mem w a (wrap w ,(if (eq op :xchg) '(src w rb) `(,op old (src w rb)))))
        (set-reg gpr rd old))))
 
-(defcbcw lda #x22 :da (:asm "lda" rd ra) (:doc "Load W bits, zeros above: acquire")
+(defcbcw lda #x22 :da (:asm "lda" rd ra) (:doc "Load W bits, zeros above: acquire") (:order () (:ll :ls))
   (set-reg gpr rd (mem w (reg gpr ra))))
-(defcbcw stl #x23 :ab (:asm "stl" rb ra) (:doc "Store the low W bits: release")
+(defcbcw stl #x23 :ab (:asm "stl" rb ra) (:doc "Store the low W bits: release") (:order (:ls :ss) ())
   (set-mem w (reg gpr ra) (src w rb)))
 (defcbcw cas #x24 :dab (:asm "cas" rd ra rb)
     (:doc "Compare and swap: [ra] becomes rb's low W bits when it holds rd's; rd the old W bits")

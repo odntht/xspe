@@ -1,5 +1,6 @@
 ;; cbcaot's build model (configured by tools/cbcaot/CMakeLists.txt): the native memory mode, so that the
-;; plans are the wide space's (src/isa/cbc/state.lisp)
+;; plans are the wide space's (src/isa/cbc/state.lisp), and a program's threads as the host's own, so that an acquire
+;; and a release order the accesses around them where the host does not (src/core/order.lisp: AArch64, RISC-V)
 (in-package :core)
 
-(defmodel build :family build :role :build :features (:cbc-native))
+(defmodel build :family build :role :build :features (:cbc-native :threads-host))
