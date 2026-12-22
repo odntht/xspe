@@ -8,6 +8,7 @@
 ;;;;     forward overlap (dst < src < dst + n), and backward overlap (src < dst < src + n) at shifts 1..64.
 ;;;;   - util.lisp helpers: le16, le32, cstr-len (including SWAR 8-byte fast path and high-bit bytes), upcase8,
 ;;;;     bytes-equal-ci, path-name-start, and stage-alloc alignment.
+;;;;   - cstr-len at the end of a page before one with no memory (HOST-MEM-GUARD; lowered, on a host that guards).
 (in-package :lib)
 
 (declaim (type u32 *gm-fails*)
@@ -296,6 +297,30 @@
         (setq ok 0)))
     (gm-check "util: le16/le32, cstr-len SWAR, upcase8/ci, path, stage-alloc" (= ok 1))))
 
+;; the resolute's fault handler runs it: an access to the guarded page
+(define-entry gm-fault "mem_fault" (ea)
+  (declare (type u32 ea))
+  (host-write-string "cstr-len: read past the string's page, at ")
+  (host-write-hex ea 8)
+  (host-newline)
+  0)
+
+(defun gm-test-page-end ()
+  (let ((next #x28010000) (ok 1))
+    (declare (type u32 next ok))
+    (dotimes (i 64) (mem-write 8 (+ next i) #x41))
+    (dotimes (i 64) (mem-write 8 (+ (- next 64) i) #x41))
+    (host-mem-guard next #x10000 1)
+    ;; the page's last bytes with no NUL, as long as the caller says
+    (dotimes (n 33) (when (/= (cstr-len (- next n) n) n) (setq ok 0)))
+    ;; the NUL in the page's last byte, or some bytes before
+    (dotimes (gap 9)
+      (mem-write 8 (- next 1 gap) 0)
+      (dotimes (n 33) (when (/= (cstr-len (- next 1 gap n) 4096) n) (setq ok 0)))
+      (mem-write 8 (- next 1 gap) #x41))
+    (host-mem-guard next #x10000 0)
+    (gm-check "cstr-len: a string at the end of the last page" (= ok 1))))
+
 (declaim (type arena *gm-arena*))
 (defparameter *gm-arena* (make-arena :base #x20000000 :shift 12 :count 256))
 
@@ -341,6 +366,7 @@
   (gm-test-move-nonoverlap)
   (gm-test-move-overlap)
   (gm-test-util-helpers)
+  (gm-test-page-end)
   (gm-test-arena)
   (if (= *gm-fails* 0)
       (host-write-string "all ok")

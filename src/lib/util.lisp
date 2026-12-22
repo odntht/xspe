@@ -197,6 +197,11 @@
   (declare (type u32 ea max))
   (let ((n 0))
     (declare (type u32 n))
+    ;; bytes up to a word's start, so that no word lies across two pages: one past the string's own may have no
+    ;; memory, and a guest that watches it (src/sys/ps3/lv2/pgfault.lisp) would see an access that nobody made
+    (loop while (and (< n max) (/= (logand (wrap 32 (+ ea n)) 7) 0)) do
+      (when (= (mem-read 8 (wrap 32 (+ ea n))) 0) (return-from cstr-len n))
+      (setq n (wrap 32 (+ n 1))))
     (loop while (>= (wrap 32 (- max n)) 8) do
       (let ((w (guest-word-read 64 (wrap 32 (+ ea n)))))
         (declare (type u64 w))

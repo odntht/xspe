@@ -227,8 +227,8 @@ set(lib_gdeflate ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/gdeflate.lis
 xspe_eval_test(lib_gdeflate ${lib_gdeflate} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_gdeflate lib_gdeflate ${lib_gdeflate})
 # Guest memory bulk helpers (src/lib/util.lisp): guest-zero across 0..4 MiB with unaligned offsets and canaries,
-# guest-move across 8x8 unaligned pairs and forward/backward overlaps (shifts 1..64), le16/le32, SWAR cstr-len,
-# upcase8/bytes-equal-ci, path-name-start, and stage-alloc; evaluated and lowered (both print the same).
+# guest-move across 8x8 unaligned pairs and forward/backward overlaps (shifts 1..64), le16/le32, SWAR cstr-len
+# (lowered: also before a page with no memory), upcase8/bytes-equal-ci, path-name-start, and stage-alloc; evaluated and lowered (both print the same).
 set(lib_guestmem ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/guestmem.lisp)
 xspe_eval_test(lib_guestmem ${lib_guestmem} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_guestmem lib_guestmem ${lib_guestmem})

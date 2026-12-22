@@ -3,6 +3,7 @@ guest-zero: 64 KiB + 4 MiB unaligned + canaries: ok
 guest-move: non-overlap 8x8 unaligned + 0..64 KiB: ok
 guest-move: self + fwd/bwd overlap shifts 1..64 x len 1..4097: ok
 util: le16/le32, cstr-len SWAR, upcase8/ci, path, stage-alloc: ok
+cstr-len: a string at the end of the last page: ok
 arena: first-fit skip, pow2/non-pow2 align, take/free/start: ok
 all ok
 [exit 0]
