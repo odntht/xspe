@@ -280,3 +280,15 @@
     (unless (= (ash (* (ash a -1) 52429) -18) (floor a 10)) (setq magic-ok 0)))
   (unless (and unsound-ok (= magic-ok 1)) (setq ok 0))
   (grtr-say "w7 pack/select/blend SAT + bounded magic-div + counterexamples" ok))
+
+;; 8. A kept result is another one's when a kind means something else, or a host's tile does: the keys of the cache
+(let* ((tiles (list (list :op "add" :rkind :u32 :okinds '(:u32 :u32) :params '(a b) :body '(wrap 32 (+ a b)) :lanes 1)))
+       (host (list :tiles (lambda () tiles) :cost (lambda (op kind) (declare (ignore op kind)) 1)))
+       (plans (lambda () (list (grv-rules-key) (grv-host-plans-key :test host 'define-grv-host-plans nil))))
+       (before (funcall plans)) (kinds *grv-kinds*) (ok 1))
+  (unless (equal before (funcall plans)) (setq ok 0))
+  (let ((*grv-kinds* (mapcar (lambda (k) (if (string= (first k) "add") (append (butlast k) (list '(wrap 32 (- a b)))) k)) kinds)))
+    (when (or (equal kinds *grv-kinds*) (some #'equal before (funcall plans))) (setq ok 0)))
+  (setq tiles (list (list* :op "add" :body '(wrap 32 (- a b)) (cddr (first tiles)))))
+  (when (equal (second before) (second (funcall plans))) (setq ok 0))
+  (grtr-say "keys of the kept rules and plans hold what kinds and tiles mean" ok))

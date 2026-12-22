@@ -8,4 +8,5 @@ float legality (:strict/:contract/:unsafe) verified: 1
 w5 trunc64/hi64 narrowing, cmp64, and bool rules SAT-proved: 1
 w6 linear/bitfield/pack64 SAT + counterexamples + IEEE exact float rules: 1
 w7 pack/select/blend SAT + bounded magic-div + counterexamples: 1
+keys of the kept rules and plans hold what kinds and tiles mean: 1
 [exit 0]

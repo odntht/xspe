@@ -224,7 +224,7 @@
     (unless *feg-inferred-rules-ready*
       (setq *feg-inferred-rules*
             (core:cached-search-eval
-             "feg-rules" (list :r1 2 16 2 256 24 t *feg-core-rules*)
+             "feg-rules" (list :r2 2 16 2 256 24 t *feg-core-rules*)
              (lambda () (install-inferred-rules :nin 2 :width 16 :max-cost 2 :max-cands 256 :max-rules 24 :bmi1 t)))
             *feg-inferred-rules-ready* t))
     *feg-inferred-rules*)

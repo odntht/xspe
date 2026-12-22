@@ -861,6 +861,8 @@
 
   (export '(cached-search-eval fnv1a-64))
 
+  ;; the name of an entry does not hold the prover: a repair of the prover or of SIMP takes a new number (:v2) in the key
+  ;; of each caller, or what the old one proved goes on counting
   (defun cached-search-eval (tag key-obj thunk)
     "Evaluate THUNK, caching its printable result under TAG and KEY-OBJ's FNV-1a digest
      in the build's search-cache when running under ctil with search-cache configured."

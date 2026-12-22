@@ -86,7 +86,7 @@
           (setf (gethash key *rec-glue-forms*)
                 (core:cached-search-eval
                  "rec-glue"
-                 (list :v1 goal width (if (rec-i386-p) :i386 :x86) (core::build-features))
+                 (list :v2 goal width (if (rec-i386-p) :i386 :x86) (core::build-features))
                  (lambda ()
                    (let* ((w (if (rec-i386-p) 32 64))
                           (host (isel::isel-host (if (rec-i386-p) :i386 :x86))))
