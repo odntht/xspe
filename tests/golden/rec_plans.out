@@ -9,6 +9,7 @@ what the count pass says it takes: ((REC-NEED-TEMPS 2) (REC-NEED-VTEMPS 0) (REC-
 a load twice on a path, as trees, reads guest memory twice: yes; emitted shared: yes, loads 1
 a load in each branch of a static choice, as trees, reads guest memory twice: no
 the write orders tried: ((:GPR ISA.PPC::RT) (:GPR ISA.PPC::RA) (:STORE)) ((:GPR ISA.PPC::RA) (:GPR ISA.PPC::RT) (:STORE))
-FPR <- FPR + FPR, vaddsd on general registers: 2 general and 2 XMM registers; forms vmovq.xmm.r64/m64 vmovq.xmm.r64/m64 vaddsd.xmm.xmm.xmm/m64 vmovq.r64/m64.xmm
-FPR <- a GPR as a double toward zero, vcvtsi2sd {rz-sae}: 1 general and 1 XMM registers; forms vcvtsi2sd.xmm.xmm.r64.rz-sae vmovq.r64/m64.xmm
+FPR <- FPR + FPR, vaddsd on general registers: 2 general and 2 XMM registers; forms vmovq.xmm.r64/m64 movq.xmm.r/m64 vmovq.xmm.r64/m64 movq.xmm.r/m64 vaddsd.xmm.xmm.xmm/m64 vmovq.r64/m64.xmm movq.r/m64.xmm
+FPR <- a GPR as a double toward zero, vcvtsi2sd {rz-sae}: 2 general and 1 XMM registers; forms vcvtsi2sd.xmm.xmm.r64.rz-sae vmovq.r64/m64.xmm movq.r/m64.xmm
+a float form's value read twice: shared 3 general and 2 XMM registers, as trees 3 and 2
 [exit 0]

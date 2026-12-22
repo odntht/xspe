@@ -64,10 +64,10 @@ prog 7 max 23: 23 steps, pc 00010068 exc 0 state 67E0DD30BC3FCD4F data 23E7C0420
 prog 8 max 27: 27 steps, pc 00010074 exc 0 state 7B73733CCCCBDBAD data 35B20C36E889A278 same
 prog 9 max 31: 19 steps, pc 0000BA78 exc 2 state 9918E73C1232304E data AA92413C945F2302 same
 blocks 512 KiB apart in turn: 2003 steps, r3 500, translated 4 same
-64 addic. under a code limit of 20480: the first block 19 instructions, 3219 bytes, within it; 64 steps same
-64 addic. under a code limit of 65536: the first block 64 instructions, 10329 bytes, within it; 64 steps same
+64 addic. under a code limit of 20480: the first block 19 instructions, 3043 bytes, within it; 64 steps same
+64 addic. under a code limit of 65536: the first block 64 instructions, 9883 bytes, within it; 64 steps same
 prog 0, a budget of 7 inside its first block of 29: 7 steps, translated 1 same
-blocks 321, run 2087; instructions native 3038, interpreted 1768
+blocks 321, run 2087; instructions native 3051, interpreted 1757
 prog 2, fcfid under FPSCR[RN] 0, 1, 0: its block nnnnnnnnnnnnnn; f2 4340000000000002 f3 4340000000000001 f4 4340000000000002 same
 prog 3, floats on special values: the last 14 instructions nnnnnnnnnnnnnn (the program's blocks: 2)
   f11 7FF8000000000000
@@ -95,8 +95,8 @@ prog 4, VMX floats under NJ = 1, then 0:
   v16 00000000FFFFFFFF00000000FFFFFFFF
   v17 FFFFFFFFFFFFFFFF00000000FFFFFFFF
   same
-linked prog 0: 7244 steps, linked runs 2, chains entered 5, instructions in them 14488 same
-linked prog 1: 100000 steps, linked runs 4, chains entered 15, instructions in them 199996 same
+linked prog 0: 7244 steps, linked runs 2, chains entered 4, instructions in them 14488 same
+linked prog 1: 100000 steps, linked runs 5, chains entered 12, instructions in them 199996 same
 linked prog 2: 110 steps, linked runs 5, chains entered 12, instructions in them 220 same
 linked prog 3: 68 steps, linked runs 1, chains entered 3, instructions in them 136 same
 linked prog 4: 68 steps, linked runs 1, chains entered 3, instructions in them 136 same
@@ -148,8 +148,8 @@ linked prog 49: 68 steps, linked runs 2, chains entered 8, instructions in them 
 linked prog 50: 64 steps, linked runs 1, chains entered 6, instructions in them 128 same
 linked prog 51: 63 steps, linked runs 1, chains entered 9, instructions in them 126 same
 linked prog 52: 67 steps, linked runs 2, chains entered 10, instructions in them 134 same
-linked stride loop, every budget from 1 to 80: 80 same, 0 differ, linked runs 76, chains entered 87, instructions in them 5280
-rewritten and dropped, then linked: 2003 steps, r3 1000, linked runs 2, chains entered 1511, instructions in them 6071 same
+linked stride loop, every budget from 1 to 80: 80 same, 0 differ, linked runs 76, chains entered 86, instructions in them 5280
+rewritten and dropped, then linked: 2003 steps, r3 1000, linked runs 2, chains entered 1510, instructions in them 6071 same
 a fault in a chain's second block: 6 steps in one run, linked runs 1, chains entered 3, instructions in them 12, pc 00010014 word 00000000 same
 prog 0 max 100000: 7205 steps, pc 00010074 exc 0 state 7D1CFD7DEC4265FE data AA92413C945F2302 same
 prog 1 max 100000: 57 steps, pc 00010070 exc 0 state A9A52C0AD3A2FB55 data F1C0F33A6BDC298A same
@@ -157,7 +157,7 @@ prog 2 max 100000: 14 steps, pc 00010038 exc 0 state 39E7CC9ACE0D43E2 data CDF6E
 prog 3 max 100000: 65 steps, pc 00010104 exc 0 state 6CB5727D318EBDAA data 12F5A636660C9498 same
 run: code cache resets: region full 2 (at the last, 3 KiB used of 2), table full 0 (0 blocks of 524288), a local code table full 0
 run: code cache at the end: region 4 KiB used of 2 (blocks found by address 4 KiB, by content 0 KiB), table 1 blocks of 524288
-run: code made in the run, dropped blocks too: found by address 901 KiB, by content 0 KiB
+run: code made in the run, dropped blocks too: found by address 841 KiB, by content 0 KiB
 under a region of 2 KiB: resets for the region 2, for the table 0
 prog 53 max 100000: 1284 steps, pc 00010024 exc 0 state 59319419A83E7699 data AA92413C945F2302 same
 prog 54 max 100000: 55 steps, pc 000100DC exc 0 state 4A7FFF6B7DA8189C data 4316B27684F1A2B7 same
@@ -214,3 +214,14 @@ prog 56, floats on special values: the last 18 instructions nnnnnnnnnnnnnnnnnn (
   f27 FFF8000000000000
   f28 0000000000000000
   same
+instructions taken back for want of registers 0
+ppu emitters: each instruction's words tried, over their count 0, taken back in a full block 0
+rec: ppu add at 0000000000000118 holds more registers at once than the map's 8 general scratch registers: interpreted
+refused, the block as it was
+refused, the block as it was
+taken back 2
+spu emitters: each instruction's words tried, over their count 0, taken back in a full block 0
+rec: spu fma at 0000000000000118 holds more registers at once than the map's 16 scratch XMM: interpreted
+refused, the block as it was
+refused, the block as it was
+taken back 2

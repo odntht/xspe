@@ -40,91 +40,105 @@ program 38: pairs 25, cycles 55, stalls 11 same
 program 39: pairs 51, cycles 100, stalls 30 same
 program 40: pairs 6, cycles 9, stalls 0 same
 program 41: pairs 5, cycles 8, stalls 0 same
-blocks 125, pairs 1448, run 195, the slow way 78, stepped 0; uppers as their plans 1040, lowers as theirs 943
-held: VI 337, VF and ACC 43; calls synced 794
+program 42: pairs 10, cycles 13, stalls 0 same
+blocks 126, pairs 1458, run 196, the slow way 78, stepped 0; uppers as their plans 1246, lowers as theirs 1170
+held: VI 339, VF and ACC 18; calls synced 372
 program 0: pairs 55, cycles 59, stalls 1 same
-program 1: pairs 42, cycles 63, stalls 18 same
-program 2: pairs 31, cycles 56, stalls 6 same
-program 3: pairs 72, cycles 115, stalls 40 same
-program 4: pairs 73, cycles 120, stalls 28 same
-program 5: pairs 80, cycles 119, stalls 36 same
+program 1: pairs 42, cycles 79, stalls 18 same
+program 2: pairs 31, cycles 40, stalls 6 same
+program 3: pairs 72, cycles 131, stalls 40 same
+program 4: pairs 73, cycles 104, stalls 28 same
+program 5: pairs 80, cycles 135, stalls 36 same
 program 6: pairs 117, cycles 193, stalls 57 same
-program 7: pairs 32, cycles 69, stalls 18 same
+program 7: pairs 32, cycles 53, stalls 18 same
 program 8: pairs 72, cycles 106, stalls 31 same
-program 9: pairs 96, cycles 160, stalls 61 same
-program 10: pairs 80, cycles 127, stalls 28 same
+program 9: pairs 96, cycles 176, stalls 61 same
+program 10: pairs 80, cycles 111, stalls 28 same
 program 11: pairs 86, cycles 128, stalls 39 same
 program 12: pairs 102, cycles 175, stalls 70 same
-program 13: pairs 40, cycles 57, stalls 14 same
-program 14: pairs 29, cycles 64, stalls 15 same
+program 13: pairs 40, cycles 73, stalls 14 same
+program 14: pairs 29, cycles 44, stalls 11 same
 program 15: pairs 64, cycles 108, stalls 41 same
-program 16: pairs 71, cycles 110, stalls 36 same
-program 17: pairs 102, cycles 168, stalls 47 same
+program 16: pairs 71, cycles 126, stalls 36 same
+program 17: pairs 102, cycles 152, stalls 47 same
 program 18: pairs 102, cycles 170, stalls 65 same
-program 19: pairs 22, cycles 32, stalls 7 same
-program 20: pairs 62, cycles 113, stalls 32 same
+program 19: pairs 22, cycles 48, stalls 7 same
+program 20: pairs 62, cycles 97, stalls 32 same
 program 21: pairs 33, cycles 70, stalls 34 same
 program 22: pairs 63, cycles 90, stalls 24 same
-program 23: pairs 39, cycles 49, stalls 7 same
+program 23: pairs 39, cycles 65, stalls 7 same
 program 24: pairs 50, cycles 105, stalls 36 same
-program 25: pairs 98, cycles 181, stalls 60 same
-program 26: pairs 53, cycles 92, stalls 36 same
+program 25: pairs 98, cycles 165, stalls 60 same
+program 26: pairs 53, cycles 108, stalls 36 same
 program 27: pairs 100, cycles 187, stalls 68 same
 program 28: pairs 96, cycles 162, stalls 47 same
-program 29: pairs 31, cycles 71, stalls 21 same
+program 29: pairs 31, cycles 55, stalls 21 same
 program 30: pairs 39, cycles 57, stalls 15 same
-program 31: pairs 87, cycles 131, stalls 41 same
-program 32: pairs 48, cycles 89, stalls 22 same
-program 33: pairs 35, cycles 61, stalls 20 same
-program 34: pairs 48, cycles 108, stalls 41 same
-program 35: pairs 66, cycles 118, stalls 49 same
-program 36: pairs 60, cycles 84, stalls 21 same
-program 37: pairs 41, cycles 66, stalls 22 same
-program 38: pairs 25, cycles 39, stalls 11 same
-program 39: pairs 51, cycles 102, stalls 32 same
-program 40: pairs 6, cycles 9, stalls 0 same
-program 41: pairs 5, cycles 8, stalls 0 same
-lockstep: blocks checked 195, mismatches 0
-program 41: pairs 5, cycles 24, stalls 0 same
-program 40: pairs 6, cycles 25, stalls 0 same
-program 39: pairs 51, cycles 84, stalls 30 same
-program 38: pairs 25, cycles 55, stalls 11 same
-program 37: pairs 41, cycles 66, stalls 22 same
-program 36: pairs 60, cycles 84, stalls 21 same
-program 35: pairs 66, cycles 118, stalls 49 same
-program 34: pairs 48, cycles 105, stalls 38 same
+program 31: pairs 87, cycles 147, stalls 41 same
+program 32: pairs 48, cycles 73, stalls 22 same
 program 33: pairs 35, cycles 77, stalls 20 same
-program 32: pairs 48, cycles 89, stalls 22 same
-program 31: pairs 87, cycles 131, stalls 41 same
-program 30: pairs 39, cycles 73, stalls 15 same
+program 34: pairs 48, cycles 89, stalls 38 same
+program 35: pairs 66, cycles 118, stalls 49 same
+program 36: pairs 60, cycles 84, stalls 21 same
+program 37: pairs 41, cycles 66, stalls 22 same
+program 38: pairs 25, cycles 55, stalls 11 same
+program 39: pairs 51, cycles 84, stalls 30 same
+program 40: pairs 6, cycles 9, stalls 0 same
+program 41: pairs 5, cycles 24, stalls 0 same
+program 42: pairs 10, cycles 33, stalls 4 same
+lockstep: blocks checked 196, mismatches 0
+program 42: pairs 10, cycles 13, stalls 0 same
+program 41: pairs 5, cycles 24, stalls 0 same
+program 40: pairs 6, cycles 9, stalls 0 same
+program 39: pairs 51, cycles 84, stalls 30 same
+program 38: pairs 25, cycles 39, stalls 11 same
+program 37: pairs 41, cycles 82, stalls 22 same
+program 36: pairs 60, cycles 100, stalls 21 same
+program 35: pairs 66, cycles 136, stalls 51 same
+program 34: pairs 48, cycles 89, stalls 38 same
+program 33: pairs 35, cycles 77, stalls 20 same
+program 32: pairs 48, cycles 73, stalls 22 same
+program 31: pairs 87, cycles 147, stalls 41 same
+program 30: pairs 39, cycles 57, stalls 15 same
 program 29: pairs 31, cycles 55, stalls 21 same
 program 28: pairs 96, cycles 162, stalls 47 same
 program 27: pairs 100, cycles 171, stalls 68 same
-program 26: pairs 53, cycles 92, stalls 36 same
-program 25: pairs 98, cycles 181, stalls 60 same
-program 24: pairs 50, cycles 89, stalls 36 same
+program 26: pairs 53, cycles 109, stalls 37 same
+program 25: pairs 98, cycles 165, stalls 60 same
+program 24: pairs 50, cycles 105, stalls 36 same
 program 23: pairs 39, cycles 65, stalls 7 same
-program 22: pairs 63, cycles 90, stalls 24 same
-program 21: pairs 33, cycles 86, stalls 34 same
+program 22: pairs 63, cycles 106, stalls 24 same
+program 21: pairs 33, cycles 70, stalls 34 same
 program 20: pairs 62, cycles 113, stalls 32 same
 program 19: pairs 22, cycles 48, stalls 7 same
-program 18: pairs 102, cycles 170, stalls 65 same
-program 17: pairs 102, cycles 168, stalls 47 same
-program 16: pairs 71, cycles 126, stalls 36 same
-program 15: pairs 64, cycles 124, stalls 41 same
-program 14: pairs 29, cycles 44, stalls 11 same
+program 18: pairs 102, cycles 188, stalls 67 same
+program 17: pairs 102, cycles 152, stalls 47 same
+program 16: pairs 71, cycles 110, stalls 36 same
+program 15: pairs 64, cycles 108, stalls 41 same
+program 14: pairs 29, cycles 60, stalls 11 same
 program 13: pairs 40, cycles 57, stalls 14 same
 program 12: pairs 102, cycles 175, stalls 70 same
-program 11: pairs 86, cycles 148, stalls 43 same
+program 11: pairs 86, cycles 128, stalls 39 same
 program 10: pairs 80, cycles 111, stalls 28 same
 program 9: pairs 96, cycles 160, stalls 61 same
 program 8: pairs 72, cycles 106, stalls 31 same
-program 7: pairs 32, cycles 53, stalls 18 same
+program 7: pairs 32, cycles 69, stalls 18 same
 program 6: pairs 117, cycles 177, stalls 57 same
-program 5: pairs 80, cycles 119, stalls 36 same
+program 5: pairs 80, cycles 138, stalls 39 same
 program 4: pairs 73, cycles 120, stalls 28 same
 program 3: pairs 72, cycles 115, stalls 40 same
-program 2: pairs 31, cycles 56, stalls 6 same
-program 1: pairs 42, cycles 80, stalls 19 same
+program 2: pairs 31, cycles 40, stalls 6 same
+program 1: pairs 42, cycles 63, stalls 18 same
 program 0: pairs 55, cycles 59, stalls 1 same
-blocks 125, found by content 248, words changed 124
+blocks 126, found by content 251, words changed 127
+instructions taken back for want of registers 0
+vu-upper emitters: each instruction's words tried, over their count 0, taken back in a full block 0
+rec: vu-upper mul at 0000000000000118 holds more registers at once than the map's 16 scratch XMM: interpreted
+refused, the block as it was
+refused, the block as it was
+taken back 2
+vu-lower emitters: each instruction's words tried, over their count 0, taken back in a full block 0
+rec: vu-lower div at 0000000000000118 holds more registers at once than the map's 16 scratch XMM: interpreted
+refused, the block as it was
+refused, the block as it was
+taken back 2

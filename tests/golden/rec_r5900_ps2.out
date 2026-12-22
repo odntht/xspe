@@ -1,43 +1,53 @@
-prog 0: state 4AF20BA991244A8B, pc 00900034, ran 6000, exc 0: same, entered 306 times, 291 through links
-prog 1: state E2CBC82F42F51B80, pc 00900048, ran 6000, exc 0: same, entered 155 times, 141 through links
-prog 2: state 7022C7DF5F266A88, pc 80900034, ran 6000, exc 0: same, entered 147 times, 134 through links
-prog 3: state 042165770B69414D, pc 00900040, ran 6000, exc 0: same, entered 18 times, 6 through links
-prog 4: state D209D48E73408FBE, pc 00900068, ran 6000, exc 0: same, entered 149 times, 139 through links
-prog 5: state B3FA574053DE4708, pc 80900044, ran 6000, exc 0: same, entered 527 times, 172 through links
-prog 6: state 7797BB64767652AB, pc 00900040, ran 104, exc 4: same, entered 8 times, 2 through links
-prog 7: state 05CCA5F40F92C346, pc 009000A4, ran 6000, exc 0: same, entered 642 times, 159 through links
-prog 8: state D99AA39E673692F2, pc 809000A8, ran 6000, exc 0: same, entered 320 times, 304 through links
+prog 0: state 4AF20BA991244A8B, pc 00900034, ran 6000, exc 0: same, entered 302 times, 291 through links
+prog 1: state E2CBC82F42F51B80, pc 00900048, ran 6000, exc 0: same, entered 150 times, 142 through links
+prog 2: state 7022C7DF5F266A88, pc 80900034, ran 6000, exc 0: same, entered 141 times, 135 through links
+prog 3: state 042165770B69414D, pc 00900040, ran 6000, exc 0: same, entered 13 times, 7 through links
+prog 4: state D209D48E73408FBE, pc 00900068, ran 6000, exc 0: same, entered 147 times, 140 through links
+prog 5: state B3FA574053DE4708, pc 80900044, ran 6000, exc 0: same, entered 522 times, 173 through links
+prog 6: state 7797BB64767652AB, pc 00900040, ran 104, exc 4: same, entered 7 times, 2 through links
+prog 7: state 05CCA5F40F92C346, pc 009000A4, ran 6000, exc 0: same, entered 640 times, 159 through links
+prog 8: state D99AA39E673692F2, pc 809000A8, ran 6000, exc 0: same, entered 317 times, 306 through links
 prog 9: state 600DCD54F50CC687, pc 00900044, ran 17, exc 4: same, entered 2 times, 0 through links
-prog 10: state 33ABE53D82C12879, pc 0090003C, ran 6000, exc 0: same, entered 147 times, 136 through links
-prog 11: state 65D5549958E40BFB, pc 80900024, ran 6000, exc 0: same, entered 660 times, 477 through links
-prog 12: state 50CF8971D5D8EB58, pc 009000A8, ran 6000, exc 0: same, entered 437 times, 281 through links
-prog 13: state E59AEC2BD85BAEE2, pc 00900080, ran 6000, exc 0: same, entered 181 times, 169 through links
-prog 14: state 1FE8A53B8C7B257B, pc 80900044, ran 6000, exc 0: same, entered 143 times, 134 through links
+prog 10: state 33ABE53D82C12879, pc 0090003C, ran 6000, exc 0: same, entered 142 times, 136 through links
+prog 11: state 65D5549958E40BFB, pc 80900024, ran 6000, exc 0: same, entered 658 times, 479 through links
+prog 12: state 50CF8971D5D8EB58, pc 009000A8, ran 6000, exc 0: same, entered 433 times, 284 through links
+prog 13: state E59AEC2BD85BAEE2, pc 00900080, ran 6000, exc 0: same, entered 178 times, 170 through links
+prog 14: state 1FE8A53B8C7B257B, pc 80900044, ran 6000, exc 0: same, entered 139 times, 135 through links
 prog 15: state 3F263242135E065B, pc 00900000, ran 1, exc 4: same, entered 1 times, 0 through links
-prog 16: state 24269C3A6390B3EC, pc 00900044, ran 6000, exc 0: same, entered 309 times, 292 through links
-prog 17: state E18E2E363495F17C, pc 809000BC, ran 6000, exc 0: same, entered 163 times, 149 through links
-prog 18: state D88CF13226269AC2, pc 009000A8, ran 6000, exc 0: same, entered 437 times, 282 through links
+prog 16: state 24269C3A6390B3EC, pc 00900044, ran 6000, exc 0: same, entered 305 times, 293 through links
+prog 17: state E18E2E363495F17C, pc 809000BC, ran 6000, exc 0: same, entered 160 times, 151 through links
+prog 18: state D88CF13226269AC2, pc 009000A8, ran 6000, exc 0: same, entered 434 times, 283 through links
 prog 19: state 6C8C98DEC7B528D9, pc 00900008, ran 3, exc 4: same, entered 1 times, 0 through links
 prog 20: state E90E76AD7438D94D, pc 80900008, ran 3, exc 4: same, entered 1 times, 0 through links
-prog 21: state 08375CF58711C186, pc 00900068, ran 6000, exc 0: same, entered 153 times, 142 through links
+prog 21: state 08375CF58711C186, pc 00900068, ran 6000, exc 0: same, entered 149 times, 142 through links
 prog 22: state 42660450E26E80A9, pc 0090008C, ran 29, exc 5: same, entered 8 times, 0 through links
-prog 23: state FBD18814E00F3899, pc 8090004C, ran 6000, exc 0: same, entered 16 times, 6 through links
+prog 23: state FBD18814E00F3899, pc 8090004C, ran 6000, exc 0: same, entered 11 times, 6 through links
 self-modifying loop: state E2BCEAEA86A98CB8, pc 00902020, ran 6000, exc 0: same, entered 1709 times, 0 through links
 address error in the slot of a branch not taken: state 55256A02FE7A18C8, pc 00903008, ran 3, exc 5: same, entered 1 times, 0 through links
 address error in the slot of a branch taken: state AC17AE00F3048766, pc 00903108, ran 3, exc 5: same, entered 1 times, 0 through links
-a loop rewritten from another line: state 59689E0722580196, pc 00904108, ran 6000, exc 0: same, entered 1798 times, 0 through links
-multimedia prog 0: state F1527A8CF80DAEA2, pc 00900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-multimedia prog 1: state EF46386B1DFF1729, pc 00900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-multimedia prog 2: state F3D0731E5C3C2C68, pc 80900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-multimedia prog 3: state F2CAFF93F31E8C23, pc 00900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-multimedia prog 4: state 5BB46617ECDC98ED, pc 00900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-multimedia prog 5: state 2AC73272042DEB8D, pc 80900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-multimedia prog 6: state DD0912E8BF99D862, pc 00900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-multimedia prog 7: state D913ED7FA2BD14EB, pc 00900000, ran 6000, exc 0: same, entered 12 times, 6 through links
-instructions that write nothing: state 16331067C0BBDEE7, pc 00905000, ran 6000, exc 0: same, entered 7 times, 6 through links
+a loop rewritten from another line: state 59689E0722580196, pc 00904108, ran 6000, exc 0: same, entered 1205 times, 593 through links
+multimedia prog 0: state F1527A8CF80DAEA2, pc 00900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+multimedia prog 1: state EF46386B1DFF1729, pc 00900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+multimedia prog 2: state F3D0731E5C3C2C68, pc 80900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+multimedia prog 3: state F2CAFF93F31E8C23, pc 00900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+multimedia prog 4: state 5BB46617ECDC98ED, pc 00900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+multimedia prog 5: state 2AC73272042DEB8D, pc 80900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+multimedia prog 6: state DD0912E8BF99D862, pc 00900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+multimedia prog 7: state D913ED7FA2BD14EB, pc 00900000, ran 6000, exc 0: same, entered 6 times, 6 through links
+instructions that write nothing: state 16331067C0BBDEE7, pc 00905000, ran 6000, exc 0: same, entered 6 times, 6 through links
   their interpreter calls 0
 register jumps: state 7D0064E6D3D2B88B, pc 00905148, ran 6000, exc 0: same, entered 410 times, 401 through links
 a register jump to a misaligned address: state 0DA8E27C039F98CF, pc 00905203, ran 5, exc 5: same, entered 1 times, 0 through links
-loads and stores in delay slots: state 0255FF6D392DCF33, pc 00905344, ran 6000, exc 0: same, entered 717 times, 354 through links
+loads and stores in delay slots: state 0255FF6D392DCF33, pc 00905344, ran 6000, exc 0: same, entered 714 times, 354 through links
   their interpreter calls 705
-blocks 3133; instructions native 22995, interpreted 408 (through the step that decodes 0), interpreter calls run 19569; branches 3133 (native slots 3059), lines dropped 1487, cells emptied for a dropped block 1452
+blocks 3133; instructions native 22995, interpreted 408 (through the step that decodes 0), interpreter calls run 19569; branches 3133 (native slots 3059), lines dropped 1487, cells emptied for a dropped block 2318
+instructions taken back for want of registers 0
+r5900 emitters: each instruction's words tried, over their count 0, taken back in a full block 0
+rec: r5900 daddu at 0000000000000118 holds more registers at once than the map's 8 general scratch registers: interpreted
+refused, the block as it was
+refused, the block as it was
+taken back 2
+r5900 load addresses: each instruction's words tried, over their count 0, taken back in a full block 0
+r5900 load values: each instruction's words tried, over their count 0, taken back in a full block 0
+r5900 store addresses: each instruction's words tried, over their count 0, taken back in a full block 0
+r5900 store values: each instruction's words tried, over their count 0, taken back in a full block 0
