@@ -272,6 +272,48 @@
 (ad #x05 (logior (* 4 16) (ash (* 4 16) 16)))
 (ad #x00 0)
 (check "a sprite of Q past range: texel (0, 0)" (fb 2 2) #x80112233)
+;; ---- a sprite whose texture is the buffer it draws into: each texel as it was before the sprite, wherever it lies
+;; from the pixel it is read for (a game blurs a picture so); a second sprite reads what the first wrote. The
+;; buffer's pixel (X, Y) is #x80000000 + 256 Y + X at first
+(defun own-sprite (x0 y0 x1 y1 du dv &optional (page 0) (abe 0) (z 0))
+  "a sprite over X0..X1, Y0..Y1 of page 0, decal, its texel (X + DU, Y + DV) of the same page, or of PAGE; ABE: blended; its depth Z"
+  (send-tag 7 1 0 1 #xE)
+  (ad #x06 (logior (* 32 page) (ash 1 14) (ash +psmct32+ 20) (ash 6 26) (ash 5 30) (ash 1 34) (ash 1 35)))   ; TEX0_1: 64 x 32
+  (ad #x08 (logior 1 (ash 1 2)))                                    ; CLAMP_1: clamp both
+  (ad #x00 (logior 6 (ash 1 4) (ash abe 6) (ash 1 8)))              ; PRIM: sprite, TME, ABE, FST
+  (flet ((uv (x y) (ad #x03 (logior (* 16 (+ x du)) (ash (* 16 (+ y dv)) 16)))) (xy (x y) (ad #x05 (logior (* 16 x) (ash (* 16 y) 16) (ash z 32)))))
+    (uv x0 y0) (xy x0 y0) (uv x1 y1) (xy x1 y1)))
+(defun number-fb () (dotimes (y 64) (dotimes (x 64) (gs-write-pixel *g* +psmct32+ 0 1 x y (+ #x80000000 (* 256 y) x)))))
+(defun fb-moved-p (du dv)
+  "is each pixel of 8..23, 8..23 the first buffer's (X + DU, Y + DV)?"
+  (loop for y from 8 below 24 always (loop for x from 8 below 24 always (= (fb x y) (+ #x80000000 (* 256 (+ y dv)) x du)))))
+(send-tag 2 1 0 1 #xE)
+(ad #x47 (ash 1 1))                                                 ; TEST_1: ATE 0, ZTE 0
+(ad #x14 0)                                                         ; TEX1_1: nearest
+(check "a sprite of its own buffer's texels, from above, below, left and right: those from before it"
+       (loop for (du dv) in '((0 -3) (0 3) (-3 0) (3 0) (-2 -5))
+             collect (progn (number-fb) (own-sprite 8 8 24 24 du dv) (fb-moved-p du dv)))
+       '(t t t t t))
+(own-sprite 8 8 24 24 0 0)
+(own-sprite 8 8 24 24 1 0)
+(check "the next sprite reads what the one before wrote" (list (fb 8 8) (fb 22 8) (fb 23 8))
+       (list (+ #x80000000 (* 256 3) 7) (+ #x80000000 (* 256 3) 21) (+ #x80000000 (* 256 8) 24)))
+;; FRAME and ZBUF in one page: a pixel reads the colour and the depth that pixels before it left there, with a texture
+;; in that page as with one elsewhere (page 8, which holds page 0 as it was). Pixel (X, Y)'s depth is the word of the
+;; colour of (X + 32, Y + 16), so the sprite spans both
+(let ((zbuf (aref (gsm-reg *g*) #x4E)) (alpha (aref (gsm-reg *g*) #x42)))
+  (flet ((drawn (page)
+           (number-fb)
+           (replace (gsm-mem *g*) (gsm-mem *g*) :start1 (* 8 2048) :start2 0 :end2 2048)
+           (own-sprite 8 8 60 31 -2 -5 page 1 #x90000000)
+           (subseq (gsm-mem *g*) 0 2048)))
+    (send-tag 3 1 0 1 #xE)
+    (ad #x4E 0) (ad #x47 (logior (ash 1 16) (ash 2 17)))             ; ZBUF_1: page 0, PSMZ32; TEST_1: ZTE, GEQUAL
+    (ad #x42 (logior 0 (ash 1 2) (ash 2 4) (ash 1 6) (ash #x40 32))) ; ALPHA_1: half the source, half the target
+    (let ((own (drawn 0)) (far (drawn 8)))
+      (check "its own texels with FRAME and ZBUF in one page: what a texture elsewhere gives" (mismatch own far) nil)))
+  (send-tag 3 1 0 1 #xE)
+  (ad #x4E zbuf) (ad #x42 alpha) (ad #x47 (ash 1 1)))
 ;; ---- host to local IMAGE transfers: gs-hwreg & gs-hwreg-bulk parity across formats, odd widths, unaligned & 2048 wrap
 (let ((ea #x100000))
   (dotimes (i 256)

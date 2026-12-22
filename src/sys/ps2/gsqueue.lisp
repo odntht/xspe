@@ -859,7 +859,8 @@
         (setf (gv-banded v) 0 (gv-snap v) 0)
         (let ((btme (if (or (= fmeet 1) (= zmeet 1)) tme 0)))
           (declare (type u32 btme))
-          (when (and (or (= clash 1) (= clash 2))
+          ;; a band reads what the bands before it wrote: not for texels, which are those from before the primitive
+          (when (and (= clash 2)
                      (or (and (= top (gfx-code topology rectangle-list))
                               (= (gsq-sprite-bands-safe-p g v fbp fbw fpsm zbp zpsm zt btme tbp tbw tpsm th px0 py0 px1 py1) 1))
                          (and (= top (gfx-code topology triangle-list))

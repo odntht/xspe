@@ -99,7 +99,11 @@ x1)` rounded up. The pixel pipeline: scissor, SCANMSK, texture (all
 PSMs, CLAMP's four wrap modes, CLUT CSM1/CSM2, TEXA), the four texture
 functions, nearest or (TEX1.MMAG) bilinear texels, fog, alpha test with
 AFAIL, destination alpha test, depth test (Z32/24/16/16S), blending with
-PABE, DIMX dithering on 16-bit buffers, COLCLAMP, FBA, FBMSK. Not yet:
+PABE, DIMX dithering on 16-bit buffers, COLCLAMP, FBA, FBMSK. A
+primitive whose texture lies in the pages it writes reads each texel as
+it was before the primitive (PCSX2's rule). Open: which texels a
+console's texture page buffer still holds then, texel by texel; a small
+program on a console could tell. Not yet:
 minification by the LOD and mipmaps (MMAG's filter serves every size), AA1, the
 hardware's exact texel and line rules.
 

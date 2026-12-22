@@ -107,7 +107,8 @@
   (fst 0 :type (unsigned-byte 1)) (iip 0 :type (unsigned-byte 1)) (mmag 0 :type (unsigned-byte 1))
   (scx0 0 :type (signed-byte 32)) (scx1 0 :type (signed-byte 32))
   (scy0 0 :type (signed-byte 32)) (scy1 0 :type (signed-byte 32))
-  (scanmsk 0 :type (unsigned-byte 8)))
+  (scanmsk 0 :type (unsigned-byte 8))
+  (own 0 :type (unsigned-byte 1)))       ; 1: the texture may lie in the pages the primitive writes (GS-OWN-P)
 
 (declaim (type gd *gd*))
 (defvar *gd* (make-gd))
@@ -309,6 +310,73 @@
     (2 (max lo (min c hi)))
     (t (logior (logand c lo) hi))))
 
+;;; ---- a primitive whose texture is its own target -------------------------------------------------
+;;; The texels a primitive reads are those from before it: a console reads them through its texture page buffer,
+;;; which a write of the frame buffer does not reach. A game blurs a picture so, sprite by sprite into itself, and
+;;; a sprite that saw its own pixels smeared each one over the next. What the page buffer holds texel by texel is
+;;; not modelled: this is the rule that [PCSX2]'s software renderer has (GSState's autoflush: a texture is read
+;;; before the draw, and again when a later primitive reads what an earlier one wrote), not checked on a console.
+;;;
+;;; Such a primitive is drawn in *GS-AFTER*, each page of it a copy of local memory's from the first pixel in it on,
+;;; and the pages come back when it is drawn (GS-OWN-DONE). What it reads of its target (blending, the depth test)
+;;; is in there too: FRAME and ZBUF may share a page, and then a pixel reads what one before it wrote.
+
+(declaim (type gsm *gs-after*) (type (simple-array (unsigned-byte 8) (512)) *gs-own*)
+         (type (simple-array (unsigned-byte 32) (512)) *gs-own-list*) (type (unsigned-byte 32) *gs-own-n*))
+(defvar *gs-after* (make-gsm))
+(defvar *gs-own* (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0))        ; 1: the page is in it
+(defvar *gs-own-list* (make-array 512 :element-type '(unsigned-byte 32) :initial-element 0))  ; those pages
+(defparameter *gs-own-n* 0)
+
+(defun gs-pages-meet-p (a na b nb)
+  "do NA pages from A and NB from B, around the 512 of local memory, have one in common?"
+  (declare (type (unsigned-byte 32) a na b nb))
+  (or (< (logand (- b a) 511) na) (< (logand (- a b) 511) nb)))
+
+(defun gs-own-p (d)
+  "may the primitive of D read a texel in a page it writes? Whole rows of pages, so never no when it does"
+  (declare (type gd d))
+  (if (= (gd-tme d) 0)
+      nil
+      (let* ((psm (gd-tpsm d)) (wide (or (= psm #x13) (= psm #x14))) (across (if wide (ash (gd-tbw d) -1) (gd-tbw d)))
+             (ph (case psm ((#x02 #x0A #x32 #x3A #x13) 64) (#x14 128) (t 32)))
+             (mu (case (gd-wms d) (2 (gd-maxu d)) (3 (logior (gd-minu d) (gd-maxu d))) (t (- (gd-tw d) 1))))
+             (mv (case (gd-wmt d) (2 (gd-maxv d)) (3 (logior (gd-minv d) (gd-maxv d))) (t (- (gd-th d) 1))))
+             (tex (ash (gd-tbp d) -5)) (nt (+ (* (floor mv ph) across) (ash mu (if wide -7 -6)) 2))
+             (y1 (max 0 (gd-scy1 d))) (x1 (max 0 (gd-scx1 d))))
+        (declare (type (unsigned-byte 32) across ph mu mv tex nt y1 x1))
+        (flet ((target (bp fpsm)
+                 (declare (type (unsigned-byte 32) bp) (type (unsigned-byte 8) fpsm))
+                 (gs-pages-meet-p tex nt (ash bp -5) (+ (* (floor y1 (if (>= (logand fpsm 15) 2) 64 32)) (gd-fbw d))
+                                                        (ash x1 -6) 1))))
+          (or (target (gd-fbp d) (gd-fpsm d))
+              (and (= (gd-zte d) 1) (= (gd-zmsk d) 0) (target (gd-zbp d) (gd-zpsm d))))))))
+
+(defun gs-own-page (g psm bp bw x y)
+  "the page of pixel (X, Y) of a target (a 32-, 24- or 16-bit buffer at a page) in *GS-AFTER*, before its first use"
+  (declare (type gsm g) (type (unsigned-byte 8) psm) (type (unsigned-byte 32) bp bw x y))
+  (let ((p (logand (+ (ash bp -5) (* (ash (logand y 2047) (if (>= (logand psm 15) 2) -6 -5)) bw) (ash (logand x 2047) -6)) 511)))
+    (declare (type (unsigned-byte 32) p))
+    (when (= (aref *gs-own* p) 0)
+      (setf (aref *gs-own* p) 1 (aref *gs-own-list* *gs-own-n*) p)
+      (setq *gs-own-n* (+ *gs-own-n* 1))
+      (let ((from (gsm-mem g)) (to (gsm-mem *gs-after*)) (at (* 2048 p)))
+        (declare (type (unsigned-byte 32) at))
+        (dotimes (i 2048) (setf (aref to (+ at i)) (aref from (+ at i)))))))
+  nil)
+
+(defun gs-own-done (g)
+  "the primitive is drawn: the pages it wrote come back from *GS-AFTER*"
+  (declare (type gsm g))
+  (let ((from (gsm-mem *gs-after*)) (to (gsm-mem g)))
+    (dotimes (k *gs-own-n*)
+      (let* ((p (aref *gs-own-list* k)) (at (* 2048 p)))
+        (declare (type (unsigned-byte 32) p at))
+        (dotimes (i 2048) (setf (aref to (+ at i)) (aref from (+ at i))))
+        (setf (aref *gs-own* p) 0))))
+  (setq *gs-own-n* 0)
+  nil)
+
 ;;; ---- the pixel pipeline ------------------------------------------------------------------------
 
 (defun gs-dither (d x y)
@@ -332,8 +400,9 @@
   (let* ((r (ldb (byte 8 0) color)) (gg (ldb (byte 8 8) color)) (b (ldb (byte 8 16) color))
          (a (ldb (byte 8 24) color)) (fpsm (gd-fpsm d))
          (write-fb 1) (write-z (if (or (= (gd-zte d) 0) (= (gd-zmsk d) 1)) 0 1)) (rgb-only 0)
-         (ux (wrap 32 x)) (uy (wrap 32 y)))
-    (declare (type (unsigned-byte 32) r gg b a) (type (unsigned-byte 1) write-fb write-z rgb-only))
+         (ux (wrap 32 x)) (uy (wrap 32 y))
+         (own (gd-own d)) (to (if (= own 1) *gs-after* g)))      ; the memory its target is in
+    (declare (type gsm to) (type (unsigned-byte 32) r gg b a) (type (unsigned-byte 1) write-fb write-z rgb-only))
     ;; fog: C = (F C + (255 - F) FOGCOL) >> 8
     (when (= (gd-fge d) 1)
       (let ((fc (gd-fogcol d)))
@@ -355,9 +424,12 @@
     ;; destination alpha test, depth test
     ;; the destination is read only when something needs it: blending, the destination alpha
     ;; test, a write mask (or RGB_ONLY's); otherwise the write replaces the pixel's bits
+    (when (= own 1)
+      (gs-own-page g fpsm (gd-fbp d) (gd-fbw d) ux uy)
+      (when (= (gd-zte d) 1) (gs-own-page g (gd-zpsm d) (gd-zbp d) (gd-fbw d) ux uy)))
     (let* ((fw (gd-fbw d)) (fbp (gd-fbp d))
            (dst (if (or (= (gd-abe d) 1) (= (gd-date d) 1) (/= (gd-fbmsk d) 0) (= rgb-only 1))
-                    (gs-read-pixel g fpsm fbp fw ux uy)
+                    (gs-read-pixel to fpsm fbp fw ux uy)
                     0)))
       (when (= (gd-date d) 1)
         (let ((bit (if (or (= fpsm #x02) (= fpsm #x0A)) (ldb (byte 1 15) dst) (ldb (byte 1 31) dst))))
@@ -366,7 +438,7 @@
       (when (= (gd-zte d) 1)
         (let* ((zpsm (gd-zpsm d))
                (zv (case zpsm (#x30 z) (#x31 (min z #xFFFFFF)) (t (min z #xFFFF))))
-               (zd (gs-read-pixel g zpsm (gd-zbp d) fw ux uy)))
+               (zd (gs-read-pixel to zpsm (gd-zbp d) fw ux uy)))
           (setq z zv)
           (case (gd-ztst d)
             (0 (return-from gs-pixel nil))
@@ -374,7 +446,7 @@
             (2 (when (< zv zd) (return-from gs-pixel nil)))
             (t (when (<= zv zd) (return-from gs-pixel nil))))))
       (when (= write-z 1)
-        (gs-write-pixel g (gd-zpsm d) (gd-zbp d) fw ux uy z))
+        (gs-write-pixel to (gd-zpsm d) (gd-zbp d) fw ux uy z))
       (when (= write-fb 0)
         (return-from gs-pixel nil))
       ;; blending: Cv = ((A - B) * C >> 7) + D
@@ -408,8 +480,8 @@
              (let* ((v16 (logior (ash cr -3) (ash (ash cg -3) 5) (ash (ash cb -3) 10) (ash (ash oa -7) 15)))
                     (m16 (logior (ldb (byte 5 3) mask) (ash (ldb (byte 5 11) mask) 5)
                                  (ash (ldb (byte 5 19) mask) 10) (ash (ldb (byte 1 31) mask) 15))))
-               (gs-write-pixel g fpsm fbp fw ux uy (logior (logand dst m16) (logand v16 (logand (lognot m16) #xFFFF))))))
-            (t (gs-write-pixel g fpsm fbp fw ux uy
+               (gs-write-pixel to fpsm fbp fw ux uy (logior (logand dst m16) (logand v16 (logand (lognot m16) #xFFFF))))))
+            (t (gs-write-pixel to fpsm fbp fw ux uy
                                (logior (logand dst mask) (logand out (wrap 32 (lognot mask))))))))
         (setf (gsm-pixels g) (wrap 64 (+ (gsm-pixels g) 1))))))
   nil)
@@ -649,6 +721,7 @@
     ;; the reference reads the CLUT a presenter loaded: it comes back first
     (when (and (= (gd-tme d) 1) (gs-indexed-p (gd-tpsm d)))
       (gs-clut-back g))
+    (setf (gd-own d) (if (gs-own-p d) 1 0))
     (case (logand attr 7)
       (0 (gs-pixel g d (ash (+ (aref (gsm-vx g) 0) 8) -4) (ash (+ (aref (gsm-vy g) 0) 8) -4)
                    (aref (gsm-vz g) 0)
@@ -657,6 +730,7 @@
       ((1 2) (gs-line g d))
       ((3 4 5) (gs-triangle g d))
       (6 (gs-sprite g d)))
+    (when (= (gd-own d) 1) (gs-own-done g))
     (unless (= elsewhere 2)
       (gs-say-drawn g d (gs-prim-vertices (logand attr 7)))))
   (setf (gsm-draws g) (wrap 64 (+ (gsm-draws g) 1)))
