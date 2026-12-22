@@ -86,3 +86,126 @@
   "field FIELD of instruction NAME's WORD"
   (let ((f (ir3-field-of (ir3-leaf name) field)))
     `(bit-field ,word ,(second f) ,(1+ (- (third f) (second f))))))
+
+;;; ---- the ISA for the core ----------------------------------------------------------------------------------
+;;; One fiber is the state (IR3) an instruction's semantics sees. alu.lisp makes the DEFINSNs, one a leaf of
+;;; gen/ir3.lisp, from the leaf's bits (IR3-ENCODING) and the one body DEFIR3SEM gives its value.
+;;;
+;;; Registers, as ir3.h's ir3_reg_file_offset has them with merged registers: full component n (r0.x is 0) is gpr
+;;; n; half component n is the low (n even) or the high half of full component n / 2; r48.x to r55.w (192 to 223,
+;;; full or half) are the shared file, one for the fibers that run together, so an instruction that writes it runs
+;;; for the first of them alone (ir3exec.lisp). a0.x is 244, a1.x 245 (16 bits each), p0.x to p0.w 248 to 251.
+;;; The delay slots an ALU result needs are the program's to keep (ir3_delay.c, IR3-CHECK-DELAYS): a body reads
+;;; what is written, and a repeat reads what its earlier steps wrote.
+
+(defisa adreno :width 64 :endian :little :state ir3
+  :doc "Qualcomm Adreno a6xx to a8xx shaders (ir3), from Mesa's description and compiler [MESAFD]")
+
+(defstruct (ir3 (:conc-name fiber-))
+  (gpr (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (256)))
+  (shared (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (32)))
+  (konst (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (2048))))
+
+(defregs ir3
+  (gpr :count 256 :width 32 :role :gpr :slot fiber-gpr)
+  (shared :count 32 :width 32 :uniform t :slot fiber-shared)
+  (konst :count 2048 :width 32 :uniform t :slot fiber-konst))
+
+(defmacro ir3-on (n step size)
+  "component N of a file of SIZE, STEP components on"
+  `(logand ,(if (eql step 0) n `(+ ,n ,step)) ,(1- size)))
+
+(defmacro ir3-reg (w n)
+  "register component N (an 8-bit number) at W bits: a full one, or a half one of the merged file"
+  (let ((k (gensym "N")))
+    `(let ((,k ,n))
+       ,(if (= w 32)
+            `(if (= (ash ,k -5) 6) (reg shared (logand ,k 31)) (reg gpr ,k))
+            `(cond ((= (ash ,k -5) 6) (wrap 16 (ash (reg shared (ash (logand ,k 31) -1)) (- (* 16 (logand ,k 1))))))
+                   ((>= ,k 244) (wrap 16 (reg gpr ,k)))
+                   (t (wrap 16 (ash (reg gpr (ash ,k -1)) (- (* 16 (logand ,k 1)))))))))))
+
+(defmacro ir3-set-reg (w n v)
+  "V, a pattern of W bits, into register component N; a half one keeps the other half of its full one"
+  (let ((k (gensym "N")) (x (gensym "V")))
+    (flet ((half (file i) `(set-reg ,file ,i (if (= (logand ,k 1) 0)
+                                                 (logior (logand (reg ,file ,i) #xFFFF0000) ,x)
+                                                 (logior (logand (reg ,file ,i) #xFFFF) (ash ,x 16))))))
+      `(let ((,k ,n) (,x ,v))
+         (cond ((= (ash ,k -5) 6) ,(if (= w 32) `(set-reg shared (logand ,k 31) ,x) (half 'shared `(ash (logand ,k 31) -1))))
+               ,@(if (= w 32)
+                     `((t (set-reg gpr ,k ,x)))
+                     `(((>= ,k 244) (set-reg gpr ,k ,x)) (t ,(half 'gpr `(ash ,k -1))))))))))
+
+(defmacro ir3-rel (offset)
+  "a relative operand's component: a0.x, signed, plus the word's signed 10-bit OFFSET (ir3-common.xml)"
+  `(+ (sext 16 (wrap 16 (reg gpr 244))) (sext 10 ,offset)))
+
+;; a constant in a half instruction: a float one reads its 32 bits as an f32 and narrows it ("half constant
+;; registers seems to handle only 32-bit values within floating-point opcodes", ir3_cp.c's lower_immed; the rounding
+;; of a value f16 has not is not said: within an ULP), another its low 16 bits
+(defmacro ir3-const (w float n)
+  "constant component N as an instruction of W bits reads it"
+  (let ((c `(reg konst ,n)))
+    (cond ((= w 32) c)
+          (float `(fapprox :f16 :ulp 10 (fcvt :f16 :f32 :rne ,c)))
+          (t `(wrap 16 ,c)))))
+
+(defmacro ir3-flut (w i)
+  "entry I of the float constants an operand can name, at W bits (ir3.c's ir3_flut)"
+  `(case ,i
+     ,@(loop for (f32 f16) in '((0 0) (#x3F000000 #x3800) (#x3F800000 #x3C00) (#x40000000 #x4000) (#x402DF854 #x4170)
+                                (#x40490FDB #x4248) (#x3EA2F983 #x3518) (#x3F317218 #x398C) (#x3FB8AA3B #x3DC5)
+                                (#x3E9A209B #x34D1) (#x40549A78 #x42A5) (#x40800000 #x4400))
+             for k from 0 collect `(,k ,(if (= w 32) f32 f16)))
+     (t (unsourced "[MESAFD]: the table of float constants has 12 entries"))))
+
+(defmacro ir3-multisrc (w float v step)
+  "the operand of #multisrc's 16 bits V (cat2, cat4) at W bits, STEP registers on (a repeat's), its modifier apart"
+  (let ((k (gensym "K")))
+    `(let ((,k (ldb (byte 4 10) ,v)))
+       (cond ((<= ,k 1) (ir3-reg ,w (ir3-on ,v ,step 256)))
+             ((= ,k 2) (ir3-reg ,w (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 256)))
+             ((= ,k 3) (ir3-const ,w ,float (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 2048)))
+             ((= (logand ,k 6) 4) (ir3-const ,w ,float (ir3-on ,v ,step 2048)))
+             ((= (logand ,k 14) 8) (wrap ,w (sext 11 (ldb (byte 11 0) ,v))))
+             ((= ,k ,(if (= w 32) 10 11)) (ir3-flut ,w (ldb (byte 10 0) ,v)))
+             (t (unsourced "[MESAFD]: no operand has this encoding at this width"))))))
+
+(defmacro ir3-cat3src (w float immed v step)
+  "the operand of #cat3-src's 13 bits V at W bits, STEP registers on; IMMED: its constants are 12-bit immediates
+   (the shift and logic group's). The a8xx adds the float constants and a signed 8-bit immediate"
+  (let ((k (gensym "K")))
+    `(let ((,k (ldb (byte 5 8) ,v)))
+       (cond ((>= ,k 16) ,(if immed `(wrap ,w (ldb (byte 12 0) ,v)) `(ir3-const ,w ,float (ir3-on ,v ,step 2048))))
+             ((= (logand ,k 27) 0) (ir3-reg ,w (ir3-on ,v ,step 256)))
+             ((= (ash ,k -2) 2) (ir3-reg ,w (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 256)))
+             ((= (ash ,k -2) 3) (ir3-const ,w ,float (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 2048)))
+             ,@(when (>= (ir3-gen) 800)
+                 `(((= ,k 6) (wrap ,w (sext 8 (ldb (byte 8 0) ,v))))
+                   ((and (= ,k 7) (= (ldb (byte 1 7) ,v) ,(if (= w 32) 0 1))) (ir3-flut ,w (ldb (byte 4 0) ,v)))))
+             (t (unsourced "[MESAFD]: no operand has this encoding at this width"))))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ir3-encoding (leaf)
+    "LEAF's bits as DEFINSN's encoding: its fixed and asserted bits, its fields by name, . for the others"
+    (let ((asserts (ir3-leaf-prop leaf :asserts)) (bit 63) (out nil))
+      (loop while (>= bit 0)
+            do (let ((f (find bit (ir3-leaf-fields leaf) :key #'third)) (a (find bit asserts :key #'second)))
+                 (cond (f (push (format nil " ~A:~D " (first f) (1+ (- bit (second f)))) out)
+                          (setq bit (1- (second f))))
+                       (a (push (format nil "~v,'0B" (1+ (- bit (first a))) (third a)) out)
+                          (setq bit (1- (first a))))
+                       (t (push (cond ((not (logbitp bit (ir3-leaf-prop leaf :fixed))) ".")
+                                      ((logbitp bit (ir3-leaf-prop leaf :match)) "1")
+                                      (t "0"))
+                                out)
+                          (decf bit)))))
+      (format nil "~{~A~}" (nreverse out))))
+
+  (defun ir3-insn-name (name)
+    "the DEFINSN of ir3 instruction NAME (\"add.f\": ADD.F)"
+    (intern (string-upcase name) :isa.adreno)))

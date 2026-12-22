@@ -73,8 +73,8 @@ model a830, 16-bit denormals kept
   mad.f16 at 16 bits, sources' modifiers fneg, fneg, fneg: fmad at 16 bits
   mad.s24 at 32 bits, sources' modifiers -, -, -: imad24_ir3
   madsh.m16 at 32 bits, sources' modifiers -, -, -: imadsh_mix16, as emit_alu expands it for the scalar ALU
-  sel.b32 at 32 bits, sources' modifiers -, -, -: bcsel; icsel_eqz with the first and third sources exchanged
-  sel.b16 at 16 bits, sources' modifiers -, -, -: bcsel at 16 bits
+  sel.b32 at 32 bits, sources' modifiers fneg, fneg, fneg: bcsel; icsel_eqz with the first and third sources exchanged
+  sel.b16 at 16 bits, sources' modifiers fneg, fneg, fneg: bcsel at 16 bits
   sad.s32 at 32 bits, sources' modifiers -, sneg, -: iadd3
   sad.s16 at 16 bits, sources' modifiers -, sneg, -: iadd3 at 16 bits
   shrm at 32 bits, sources' modifiers -, -, -: shrm_ir3 (value, amount, mask as sources 1, 0, 2)
@@ -89,20 +89,20 @@ model a830, 16-bit denormals kept
   andg at 16 bits, sources' modifiers -, -, -: andg_ir3
   dp4acc at 32 bits, sources' modifiers -, -, -: udot_4x8_uadd, sudot_4x8_iadd, sdot_4x8_iadd, and with (sat) their _sat
   dp2acc at 32 bits, sources' modifiers -, -, -: udot_4x8_uadd and sudot_4x8_iadd as two dp2acc, .low then .high
-  rcp at 32 bits, sources' modifiers -: frcp
-  rcp at 16 bits, sources' modifiers -: frcp
-  rsq at 32 bits, sources' modifiers -: frsq
-  hrsq at 16 bits, sources' modifiers -: frsq at 16 bits
-  sqrt at 32 bits, sources' modifiers -: fsqrt
-  sqrt at 16 bits, sources' modifiers -: fsqrt
-  log2 at 32 bits, sources' modifiers -: flog2
-  hlog2 at 16 bits, sources' modifiers -: flog2 at 16 bits
-  exp2 at 32 bits, sources' modifiers -: fexp2
-  hexp2 at 16 bits, sources' modifiers -: fexp2 at 16 bits
-  sin at 32 bits, sources' modifiers -: fsin
-  sin at 16 bits, sources' modifiers -: fsin at 16 bits
-  cos at 32 bits, sources' modifiers -: fcos
-  cos at 16 bits, sources' modifiers -: fcos at 16 bits
+  rcp at 32 bits, sources' modifiers fabs fneg: frcp
+  rcp at 16 bits, sources' modifiers fabs fneg: frcp
+  rsq at 32 bits, sources' modifiers fabs fneg: frsq
+  hrsq at 16 bits, sources' modifiers fabs fneg: frsq at 16 bits
+  sqrt at 32 bits, sources' modifiers fabs fneg: fsqrt
+  sqrt at 16 bits, sources' modifiers fabs fneg: fsqrt
+  log2 at 32 bits, sources' modifiers fabs fneg: flog2
+  hlog2 at 16 bits, sources' modifiers fabs fneg: flog2 at 16 bits
+  exp2 at 32 bits, sources' modifiers fabs fneg: fexp2
+  hexp2 at 16 bits, sources' modifiers fabs fneg: fexp2 at 16 bits
+  sin at 32 bits, sources' modifiers fabs fneg: fsin
+  sin at 16 bits, sources' modifiers fabs fneg: fsin at 16 bits
+  cos at 32 bits, sources' modifiers fabs fneg: fcos
+  cos at 16 bits, sources' modifiers fabs fneg: fcos at 16 bits
 104 semantics of 63 instructions; not on this model's generation: dp2acc
   cov f32 to f16: f2f16_rtne, f2f16_rtz
   cov f16 to f32: f2f32

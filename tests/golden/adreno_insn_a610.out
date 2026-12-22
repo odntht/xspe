@@ -1,0 +1,5 @@
+model a610: 83 instructions, 15 of them with no source: cmpv.f rndaz.f cmpv.u cmpv.s setrm shb msad mad.u16 madsh.u16 mad.s16 mad.u24 sel.s16 sel.s32 sel.f16 sel.f32
+rows: 51 instructions
+1204 checks, 0 wrong
+insn: PASS
+[exit 0]

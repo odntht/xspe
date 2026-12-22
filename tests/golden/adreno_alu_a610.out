@@ -89,20 +89,20 @@ model a610, 16-bit denormals flushed
   andg at 16 bits, sources' modifiers -, -, -: andg_ir3
   dp4acc at 32 bits, sources' modifiers -, -, -: udot_4x8_uadd, sudot_4x8_iadd, sdot_4x8_iadd, and with (sat) their _sat
   dp2acc at 32 bits, sources' modifiers -, -, -: udot_4x8_uadd and sudot_4x8_iadd as two dp2acc, .low then .high
-  rcp at 32 bits, sources' modifiers -: frcp
-  rcp at 16 bits, sources' modifiers -: frcp
-  rsq at 32 bits, sources' modifiers -: frsq
-  hrsq at 16 bits, sources' modifiers -: frsq at 16 bits
-  sqrt at 32 bits, sources' modifiers -: fsqrt
-  sqrt at 16 bits, sources' modifiers -: fsqrt
-  log2 at 32 bits, sources' modifiers -: flog2
-  hlog2 at 16 bits, sources' modifiers -: flog2 at 16 bits
-  exp2 at 32 bits, sources' modifiers -: fexp2
-  hexp2 at 16 bits, sources' modifiers -: fexp2 at 16 bits
-  sin at 32 bits, sources' modifiers -: fsin
-  sin at 16 bits, sources' modifiers -: fsin at 16 bits
-  cos at 32 bits, sources' modifiers -: fcos
-  cos at 16 bits, sources' modifiers -: fcos at 16 bits
+  rcp at 32 bits, sources' modifiers fabs fneg: frcp
+  rcp at 16 bits, sources' modifiers fabs fneg: frcp
+  rsq at 32 bits, sources' modifiers fabs fneg: frsq
+  hrsq at 16 bits, sources' modifiers fabs fneg: frsq at 16 bits
+  sqrt at 32 bits, sources' modifiers fabs fneg: fsqrt
+  sqrt at 16 bits, sources' modifiers fabs fneg: fsqrt
+  log2 at 32 bits, sources' modifiers fabs fneg: flog2
+  hlog2 at 16 bits, sources' modifiers fabs fneg: flog2 at 16 bits
+  exp2 at 32 bits, sources' modifiers fabs fneg: fexp2
+  hexp2 at 16 bits, sources' modifiers fabs fneg: fexp2 at 16 bits
+  sin at 32 bits, sources' modifiers fabs fneg: fsin
+  sin at 16 bits, sources' modifiers fabs fneg: fsin at 16 bits
+  cos at 32 bits, sources' modifiers fabs fneg: fcos
+  cos at 16 bits, sources' modifiers fabs fneg: fcos at 16 bits
 104 semantics of 63 instructions; not on this model's generation: none
   cov f32 to f16: f2f16_rtne, f2f16_rtz
   cov f16 to f32: f2f32

@@ -37,6 +37,8 @@
 ;;;;   (ir3-sem-form sem &key srcs mods sat cond round)   its value form, the state forms replaced: SRCS the
 ;;;;                                    sources' forms, MODS each source's modifiers ((:fneg) (:fabs :fneg) ...)
 ;;;;   (find-ir3-cov "f32" "f16")       a conversion's (cat1 mov with SRC_TYPE and DST_TYPE, the #type names)
+;;;; From these and the leaves come the ISA's DEFINSNs, one a leaf (DEFINE-IR3-ALU-INSNS, at the end).
+;;;;
 ;;;;   (ir3-alu-not-described)          ((name why) ...): the model's cat2, cat3 and cat4 instructions with no
 ;;;;                                    semantics here
 
@@ -71,6 +73,8 @@
                      (:fneg '(:fneg))         ; cat3's float instructions
                      (:sint '(:sabs :sneg))   ; absneg.s
                      (:bit '(:bnot))          ; cat2's bitwise instructions
+                     ;; sel.b's (neg) flips the sign bit; the a7xx on, and the a6xx gen 4 (has_sel_b_fneg)
+                     (:sel (when (>= (ir3-gen) 700) '(:fneg)))
                      (:none nil)))))
 
   (defun ir3-count-srcs (body)
@@ -492,9 +496,9 @@
   (wrap 32 (+ (ash (* (wrap 16 (ir3-s 0)) (ash (ir3-s 1) -16)) 16) (ir3-s 2))))
 ;; the second source chooses: the first when it is not zero, else the third. No flush: "source modifiers
 ;; don't flush for mov and sel". (neg) on a source where the model has it (has_sel_b_fneg: the a6xx gen 4 on).
-(defir3sem "sel.b32" (32) :none "bcsel; icsel_eqz with the first and third sources exchanged"
+(defir3sem "sel.b32" (32) :sel "bcsel; icsel_eqz with the first and third sources exchanged"
   (if (/= (ir3-s 1) 0) (ir3-s 0) (ir3-s 2)))
-(defir3sem "sel.b16" (16) :none "bcsel at 16 bits"
+(defir3sem "sel.b16" (16) :sel "bcsel at 16 bits"
   (if (/= (ir3-s 1) 0) (ir3-s 0) (ir3-s 2)))
 ;; the sum of three; (neg) on the second alone. Mesa emits it where the chip has_sad (the a6xx gen 4 on).
 (defir3sem "sad.s32" (32) (nil (:sneg) nil) "iadd3"
@@ -556,32 +560,33 @@
 ;;; ([VKSPEC], "Precision of individual operations") hold where it states one: 2.5 ULP for the reciprocal, 2 ULP
 ;;; for the inverse square root; the others' bounds depend on the operand (FAPPROX's :none). The special
 ;;; values are the exact function's. (sat) "doesn't work on cat4" on the a6xx (is_sat_compatible): not read.
+;;; The source takes the float modifiers (ir3_valid_flags refuses a cat4 the integer ones alone).
 ;;; The 16-bit forms of rsq, log2 and exp2 are hrsq, hlog2 and hexp2 (cat4_half_opc).
 
-(defir3sem "rcp" (32 16) :none "frcp"
+(defir3sem "rcp" (32 16) :float "frcp"
   (ir3-fout ir3-fmt (fapprox ir3-fmt :ulp 25 (fdiv ir3-fmt :rne (int-to-f ir3-fmt :rne 1) (ir3-fin ir3-fmt (ir3-s 0))))))
-(defir3sem "rsq" (32) :none "frsq"
+(defir3sem "rsq" (32) :float "frsq"
   (ir3-fout :f32 (fapprox :f32 :ulp 20 (fdiv :f32 :rne (int-to-f :f32 :rne 1) (fsqrt :f32 :rne (ir3-fin :f32 (ir3-s 0)))))))
-(defir3sem "hrsq" (16) :none "frsq at 16 bits"
+(defir3sem "hrsq" (16) :float "frsq at 16 bits"
   (ir3-fout :f16 (fapprox :f16 :ulp 20 (fdiv :f16 :rne (int-to-f :f16 :rne 1) (fsqrt :f16 :rne (ir3-fin :f16 (ir3-s 0)))))))
-(defir3sem "sqrt" (32 16) :none "fsqrt"
+(defir3sem "sqrt" (32 16) :float "fsqrt"
   (ir3-fout ir3-fmt (fapprox ir3-fmt :none 0 (fsqrt ir3-fmt :rne (ir3-fin ir3-fmt (ir3-s 0))))))
 ;; the core's local helpers work on 32 and 64 bits: a 16-bit operand is widened (exact) and the result rounded
-(defir3sem "log2" (32) :none "flog2"
+(defir3sem "log2" (32) :float "flog2"
   (ir3-fout :f32 (fapprox :f32 :none 0 (flog2 :f32 (ir3-fin :f32 (ir3-s 0))))))
-(defir3sem "hlog2" (16) :none "flog2 at 16 bits"
+(defir3sem "hlog2" (16) :float "flog2 at 16 bits"
   (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (flog2 :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
-(defir3sem "exp2" (32) :none "fexp2"
+(defir3sem "exp2" (32) :float "fexp2"
   (ir3-fout :f32 (fapprox :f32 :none 0 (fexp2 :f32 (ir3-fin :f32 (ir3-s 0))))))
-(defir3sem "hexp2" (16) :none "fexp2 at 16 bits"
+(defir3sem "hexp2" (16) :float "fexp2 at 16 bits"
   (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (fexp2 :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
-(defir3sem "sin" (32) :none "fsin"
+(defir3sem "sin" (32) :float "fsin"
   (ir3-fout :f32 (fapprox :f32 :none 0 (fsin :f32 (ir3-fin :f32 (ir3-s 0))))))
-(defir3sem "sin" (16) :none "fsin at 16 bits"
+(defir3sem "sin" (16) :float "fsin at 16 bits"
   (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (fsin :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
-(defir3sem "cos" (32) :none "fcos"
+(defir3sem "cos" (32) :float "fcos"
   (ir3-fout :f32 (fapprox :f32 :none 0 (fcos :f32 (ir3-fin :f32 (ir3-s 0))))))
-(defir3sem "cos" (16) :none "fcos at 16 bits"
+(defir3sem "cos" (16) :float "fcos at 16 bits"
   (ir3-fout :f16 (fapprox :f16 :none 0 (fcvt :f16 :f32 :rne (fcos :f32 (fcvt :f32 :f16 :rne (ir3-fin :f16 (ir3-s 0))))))))
 
 ;;; ---- no pure single-register ALU semantics, and why (described as non-ALU ops in ir3sem.lisp) ------------
@@ -674,3 +679,134 @@
     `(progn ,@(nreverse forms))))
 
 (define-ir3-covs)
+
+;;; ---- the DEFINSNs --------------------------------------------------------------------------------------------
+;;; Every cat2, cat3 and cat4 instruction, and cat1's mov, on its leaf's bits (IR3-ENCODING): the operands read as the
+;;; word says (ir3.lisp's forms), DEFIR3SEM's value at the word's width, (sat), and the result converted and written.
+;;; What the word can say and no source gives is UNSOURCED there. SY, SS, JP, UL, EI and LAST change no value. With
+;;; REPEAT 0 the (r) bits are the nops after it (#cat2-cat3-nop-encoding); else a source with (r) steps with the
+;;; destination.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ir3-output-type (name)
+    "what DST_CONV converts instruction NAME's result from, a letter of #type's names (ir3_output_conv_type), or nil"
+    (cond ((member name '("add.f" "mul.f" "mad.f32" "mad.f16") :test #'string=) "f")
+          ((member name '("add.u" "sub.u" "min.u" "max.u" "and.b" "or.b" "not.b" "xor.b" "mul.u24" "mull.u" "shl.b" "shr.b"
+                          "ashr.b" "shrm" "shlm" "shrg" "shlg" "andg" "cmps.f" "cmps.u" "cmps.s") :test #'string=) "u")
+          ((member name '("add.s" "sub.s" "min.s" "max.s" "absneg.s" "mul.s24") :test #'string=) "s")))
+
+  (defun ir3-output-form (name from to v)
+    "V, NAME's result of FROM bits, as its destination of TO bits takes it: a cov that rounds toward zero (ir3_cf.c)"
+    (let ((ty (ir3-output-type name)))
+      (cond ((= from to) v)
+            (ty (ir3-cov-form (find-ir3-cov (format nil "~A~D" ty from) (format nil "~A~D" ty to)) :src v :round 0))
+            (t '(unsourced "[MESAFD]: what a destination of the other size gets is not said")))))
+
+  (defun ir3-step-of (r k)
+    "how far a source is on at step K of a repeat: K with its (r) bit R, else 0"
+    (if (= k 0) 0 `(if (= ,r 1) ,k 0)))
+
+  (defun ir3-operand-form (leaf w float i k)
+    "source I of ALU instruction LEAF read at W bits at step K, and its modifier's code: cat3's have a bit each,
+     #multisrc two"
+    (flet ((field (fmt) (let ((n (format nil fmt (1+ i))))
+                          (and (find n (ir3-leaf-fields leaf) :key #'first :test #'string=) (intern n :isa.adreno)))))
+      (let* ((src (or (field "SRC~D") 'src)) (step (ir3-step-of (or (field "SRC~D_R") 'src_r) k)))
+        (cond ((not (eq (ir3-leaf-category leaf) :cat3)) (values `(ir3-multisrc ,w ,float ,src ,step) `(ash ,src -14)))
+              ((= i 1) (values `(ir3-reg ,w (ir3-on ,src ,step 256)) (or (field "SRC~D_NEG") 0)))
+              (t (values `(ir3-cat3src ,w ,float ,(equal (second (assoc "IMMED_ENCODING" (ir3-leaf-prop leaf :derived)
+                                                                        :test #'string=))
+                                                         "#true")
+                                       ,src ,step)
+                         (or (field "SRC~D_NEG") 0)))))))
+
+  (defun ir3-modified-form (w allowed code x)
+    "X under the modifier CODE (bit 0 neg or not, bit 1 abs) of a source that takes ALLOWED, abs first"
+    (let ((none '(unsourced "[MESAFD]: this source takes no such modifier")))
+      (flet ((mod-form (bit kinds x)
+               (let ((m (find-if (lambda (k) (member k allowed)) kinds)))
+                 `(if (logbitp ,bit ,code) ,(if m (ir3-mod-form m w x) none) ,x))))
+        (cond ((eql code 0) x)
+              ((null allowed) `(if (= ,code 0) ,x ,none))
+              (t `(let* ((x ,x) (x ,(mod-form 1 '(:fabs :sabs) 'x))) ,(mod-form 0 '(:fneg :sneg :bnot) 'x)))))))
+
+  (defun ir3-alu-step (leaf w k)
+    "step K of ALU instruction LEAF with sources of W bits"
+    (let* ((name (ir3-leaf-name leaf))
+           ;; "mul.s24/u24 always return 32b result regardless of its sources size" (ir3_cf.c)
+           (wide (and (= w 16) (cdr (assoc name '(("mul.s24" . sext) ("mul.u24" . wrap)) :test #'string=))))
+           (rw (if wide 32 w)) (sem (find-ir3-sem name rw))
+           (fields (mapcar #'first (ir3-leaf-fields leaf))) (srcs '(s0 s1 s2)))
+      (flet ((has (f) (member f fields :test #'string=)))
+        (if (null sem)
+            `(unsourced ,(format nil "[MESAFD]: what it gives with ~:[half~;full~] sources is not said" (= w 32)))
+            (let* ((float (and (member (ir3s-class sem) '(:float :fneg)) t))
+                   (value (ir3-sem-form sem :srcs srcs :sat 'sat :cond 'cond :sign 'src_sign :pack 'src_pack))
+                   (value (if (or (not (has "SAT")) (ir3-reads-p (ir3s-body sem) '(ir3-sat)))
+                              value
+                              `(if (= sat 1) (unsourced "[MESAFD]: (sat) is not said to work here") ,value)))
+                   (conv (if (has "DST_CONV") 'dst_conv 0)))
+              `(let* (,@(loop for allowed in (ir3s-mods sem) for s in srcs for i from 0
+                              collect (multiple-value-bind (x code) (ir3-operand-form leaf w float i k)
+                                        (let ((x (ir3-modified-form w allowed code x)))
+                                          (list s (if wide `(wrap 32 (,wide 16 ,x)) x)))))
+                      (v ,value) (d (ir3-on dst ,k 256)))
+                 (cond ((or (= (ash d -2) 62) ,@(when (eq (ir3-leaf-category leaf) :cat2) '((= (ash d -2) 61))))
+                        ;; p0.c, or a0.c, which a cat2 writes as p0.c on the scalar ALU (#dst-gpr-cat2)
+                        (set-reg gpr (logior 248 (logand d 3))
+                                 (if (<= v 1) v (unsourced "[MESAFD]: a predicate is written from 0 or 1 alone"))))
+                       ((= ,(if (= w 32) 1 0) ,conv) (ir3-set-reg 16 d ,(ir3-output-form name rw 16 'v)))
+                       (t (ir3-set-reg 32 d ,(ir3-output-form name rw 32 'v))))))))))
+
+  (defun ir3-steps (step)
+    "(STEP k) for k 0 to the word's REPEAT, each a case of the field: what isel reads"
+    `(progn ,(funcall step 0) ,@(loop for k from 1 below 4 collect `(when (>= repeat ,k) ,(funcall step k)))))
+
+  (defun ir3-alu-body (leaf)
+    (let ((full (second (assoc "FULL" (ir3-leaf-prop leaf :derived) :test #'string=))))
+      (flet ((at (w) (ir3-steps (lambda (k) (ir3-alu-step leaf w k)))))
+        (cond ((ir3-no-source (ir3-leaf-name leaf)) `(unsourced ,(ir3-no-source (ir3-leaf-name leaf))))
+              ((null full) `(if (= full 1) ,(at 32) ,(at 16)))
+              (t (at (if (string= full "#true") 32 16))))))))
+
+(defmacro ir3-convert (st dt round v)
+  "V, a pattern of #type ST's bits, as #type DT: itself where they are one, else DEFIR3COV's conversion"
+  (let ((names '("f16" "f32" "u16" "u32" "s16" "s32")))
+    `(case ,st
+       ,@(loop for s in names for i from 0
+               collect `(,i (case ,dt
+                              ,@(loop for d in names for j from 0
+                                      collect `(,j ,(if (= i j) v (ir3-cov-form (find-ir3-cov s d) :src v :round round))))
+                              (t (unsourced "[MESAFD]: create_cov works round the 8-bit types' conversions")))))
+       (t (unsourced "[MESAFD]: create_cov works round the 8-bit types' conversions")))))
+
+(defmacro ir3-half-type-p (type) "is #type TYPE of 16 bits (f16, u16, s16)?" `(= (logand ,type 1) 0))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ir3-mov-body (leaf)
+    "cat1's mov (cov where the types differ): the source at SRC_TYPE's width, converted, into DST or r<a0.x + DST>"
+    (flet ((src (w k)
+             (let ((at (ir3-step-of 'src_r k)))
+               (cdr (assoc (ir3-leaf-name leaf)
+                           `(("mov-immed" . (wrap ,w src)) ("mov-const" . (ir3-const ,w nil (ir3-on src ,at 2048)))
+                             ("mov-gpr" . (ir3-reg ,w (ir3-on src ,at 256)))
+                             ("mov-relgpr" . (ir3-reg ,w (ir3-on (ir3-rel src) ,at 256)))
+                             ("mov-relconst" . (ir3-const ,w nil (ir3-on (ir3-rel src) ,at 2048))))
+                           :test #'string=)))))
+      (ir3-steps (lambda (k)
+                   `(let* ((s (if (ir3-half-type-p src_type) ,(src 16 k) ,(src 32 k)))
+                           (v (ir3-convert src_type dst_type round s))
+                           (d (ir3-on (if (= dst_rel 1) (+ (sext 16 (wrap 16 (reg gpr 244))) dst) dst) ,k 256)))
+                      (if (ir3-half-type-p dst_type) (ir3-set-reg 16 d v) (ir3-set-reg 32 d v))))))))
+
+(defmacro define-ir3-alu-insns ()
+  `(progn
+     ,@(loop for l in (ir3-leaves)
+             for name = (ir3-leaf-name l)
+             for body = (cond ((member (ir3-leaf-category l) '(:cat2 :cat3 :cat4))
+                               (unless (or (find-ir3-op-sem name) (member name '("bary.f" "flat.b" "wmm" "wmm.accu") :test #'string=))
+                                 (ir3-alu-body l)))
+                              ((member name '("mov-immed" "mov-const" "mov-gpr" "mov-relgpr" "mov-relconst") :test #'string=)
+                               (ir3-mov-body l)))
+             when body collect `(definsn adreno ,(ir3-insn-name name) ,(ir3-encoding l) (:doc ,name) ,body))))
+(define-ir3-alu-insns)
