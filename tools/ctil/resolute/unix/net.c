@@ -479,6 +479,10 @@ int32_t CTIL_N(host_net_resolve)(uint32_t ea, uint32_t n, uint32_t out, uint32_t
 	if (n >= NET_NAME_MAX)
 		return -8;
 	CTIL_N(mem_copy_from)((uint8_t *)name, ea, n);
+#if CTIL_EXEC_EBCDIC
+	for (uint32_t i = 0; i < n; i++)
+		name[i] = (char)ctil_guest_to_host_byte((uint8_t)name[i]);
+#endif
 	name[n] = 0;
 	memset(&hints, 0, sizeof hints);
 	hints.ai_family = AF_INET;
@@ -522,6 +526,10 @@ int32_t CTIL_N(host_net_rname)(uint32_t a4, uint32_t out, uint32_t max)
 	len = strlen(name);
 	if (len > max)
 		len = max;
+#if CTIL_EXEC_EBCDIC
+	for (size_t i = 0; i < len; i++)
+		name[i] = (char)ctil_host_to_guest_byte((uint8_t)name[i]);
+#endif
 	CTIL_N(mem_copy_to)(out, (const uint8_t *)name, (uint32_t)len);
 	return (int32_t)len;
 }

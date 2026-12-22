@@ -31,7 +31,7 @@ static int last_errno;
 static unsigned char *arg_at(uint32_t off, uint32_t bytes)
 {
     if (off > FASTRPC_ARG_BYTES || bytes > FASTRPC_ARG_BYTES - off) {
-        CTIL_N(trap)("an argument block access past its 4096 bytes", "fastrpc");
+        CTIL_TRAP_HOST("an argument block access past its 4096 bytes", "fastrpc");
         return arg;
     }
     return arg + off;
@@ -68,7 +68,7 @@ void CTIL_N(host_fastrpc_arg_put_bytes)(uint32_t off, const uint8_t *src, uint32
 
 int32_t CTIL_N(host_fastrpc_errno)(void) { return last_errno; }
 
-void CTIL_N(host_fastrpc_say_errno)(int32_t e) { CTIL_N(host_write_string)(strerror(e)); }
+void CTIL_N(host_fastrpc_say_errno)(int32_t e) { CTIL_N(host_write_host_string)(strerror(e)); }
 
 #if defined(__linux__)
 #include <fcntl.h>
@@ -85,8 +85,9 @@ static struct {
 
 int32_t CTIL_N(host_fastrpc_open)(const char *path)
 {
+    char pbuf[256];
     struct stat st;
-    int fd = open(path, O_RDWR);
+    int fd = open(ctil_kit_str(path, pbuf, sizeof pbuf), O_RDWR);
     if (fd < 0) {
         last_errno = errno;
         return -errno;
@@ -147,7 +148,7 @@ static unsigned char *map_at(uint32_t map, uint64_t off, uint64_t bytes)
     static uint64_t none[2];
     if (map < 1 || map > FASTRPC_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < bytes) {
-        CTIL_N(trap)("a map access outside its mapping", "fastrpc");
+        CTIL_TRAP_HOST("a map access outside its mapping", "fastrpc");
         return (unsigned char *)none;
     }
     return (unsigned char *)maps[map - 1].p + off;
@@ -170,7 +171,7 @@ uint64_t CTIL_N(host_fastrpc_map_addr)(uint32_t map, uint64_t off)
 void CTIL_N(host_fastrpc_map_write32)(uint32_t map, uint64_t off, uint32_t v)
 {
     if (off % 4 != 0) {
-        CTIL_N(trap)("an unaligned 32-bit map write", "fastrpc");
+        CTIL_TRAP_HOST("an unaligned 32-bit map write", "fastrpc");
         return;
     }
     *(volatile uint32_t *)(void *)map_at(map, off, 4) = v;
@@ -179,7 +180,7 @@ void CTIL_N(host_fastrpc_map_write32)(uint32_t map, uint64_t off, uint32_t v)
 uint32_t CTIL_N(host_fastrpc_map_read32)(uint32_t map, uint64_t off)
 {
     if (off % 4 != 0) {
-        CTIL_N(trap)("an unaligned 32-bit map read", "fastrpc");
+        CTIL_TRAP_HOST("an unaligned 32-bit map read", "fastrpc");
         return 0;
     }
     return *(volatile uint32_t *)(void *)map_at(map, off, 4);
@@ -227,7 +228,7 @@ uint64_t CTIL_N(host_fastrpc_map_addr)(uint32_t map, uint64_t off)
 {
     (void)map;
     (void)off;
-    CTIL_N(trap)("no mapping here", "fastrpc");
+    CTIL_TRAP_HOST("no mapping here", "fastrpc");
     return 0;
 }
 void CTIL_N(host_fastrpc_map_write32)(uint32_t map, uint64_t off, uint32_t v)
@@ -235,13 +236,13 @@ void CTIL_N(host_fastrpc_map_write32)(uint32_t map, uint64_t off, uint32_t v)
     (void)map;
     (void)off;
     (void)v;
-    CTIL_N(trap)("no mapping here", "fastrpc");
+    CTIL_TRAP_HOST("no mapping here", "fastrpc");
 }
 uint32_t CTIL_N(host_fastrpc_map_read32)(uint32_t map, uint64_t off)
 {
     (void)map;
     (void)off;
-    CTIL_N(trap)("no mapping here", "fastrpc");
+    CTIL_TRAP_HOST("no mapping here", "fastrpc");
     return 0;
 }
 void CTIL_N(host_fastrpc_map_put_bytes)(uint32_t map, uint64_t off, const uint8_t *src, uint32_t n)
@@ -250,7 +251,7 @@ void CTIL_N(host_fastrpc_map_put_bytes)(uint32_t map, uint64_t off, const uint8_
     (void)off;
     (void)src;
     (void)n;
-    CTIL_N(trap)("no mapping here", "fastrpc");
+    CTIL_TRAP_HOST("no mapping here", "fastrpc");
 }
 uint64_t CTIL_N(host_fastrpc_now_ns)(void) { return 0; }
 #endif

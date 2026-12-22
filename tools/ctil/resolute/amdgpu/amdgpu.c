@@ -33,7 +33,7 @@ static int last_errno;
 static unsigned char *arg_at(uint32_t off, uint32_t bytes)
 {
     if (off > AMDGPU_ARG_BYTES || bytes > AMDGPU_ARG_BYTES - off) {
-        CTIL_N(trap)("an argument block access past its 8192 bytes", "amdgpu");
+        CTIL_TRAP_HOST("an argument block access past its 8192 bytes", "amdgpu");
         return arg;
     }
     return arg + off;
@@ -63,9 +63,11 @@ uint64_t CTIL_N(host_amdgpu_arg_addr)(uint32_t off) { return (uint64_t)(uintptr_
 
 uint32_t CTIL_N(host_amdgpu_arg_is)(uint32_t off, const char *text)
 {
-    size_t n = strlen(text);
+    char tbuf[256];
+    const char *ht = ctil_kit_str(text, tbuf, sizeof tbuf);
+    size_t n = strlen(ht);
     unsigned char *p = arg_at(off, (uint32_t)n + 1);
-    return memcmp(p, text, n) == 0 && p[n] == 0;
+    return memcmp(p, ht, n) == 0 && p[n] == 0;
 }
 
 void CTIL_N(host_amdgpu_say_arg)(uint32_t off, uint32_t n)
@@ -77,12 +79,12 @@ void CTIL_N(host_amdgpu_say_arg)(uint32_t off, uint32_t n)
         len++;
     memcpy(text, p, len);
     text[len] = 0;
-    CTIL_N(host_write_string)(text);
+    CTIL_N(host_write_host_string)(text);
 }
 
 int32_t CTIL_N(host_amdgpu_errno)(void) { return last_errno; }
 
-void CTIL_N(host_amdgpu_say_errno)(int32_t e) { CTIL_N(host_write_string)(strerror(e)); }
+void CTIL_N(host_amdgpu_say_errno)(int32_t e) { CTIL_N(host_write_host_string)(strerror(e)); }
 
 uint32_t CTIL_N(host_amdgpu_env_given)(void)
 {
@@ -93,7 +95,7 @@ uint32_t CTIL_N(host_amdgpu_env_given)(void)
 void CTIL_N(host_amdgpu_say_env)(void)
 {
     const char *p = CTIL_N(setting)("AMDGPU_DEVICE");
-    CTIL_N(host_write_string)(p ? p : "");
+    CTIL_N(host_write_host_string)(p ? p : "");
 }
 
 /* Availability is a property of the target, headers and runtime. Keep the
@@ -155,9 +157,9 @@ static struct {
 #include <time.h>
 #include <unistd.h>
 
-int32_t CTIL_N(host_amdgpu_open)(const char *path, int32_t n)
+static int32_t amdgpu_open_host(const char *path, int32_t n)
 {
-    char name[256];
+    char name[272];
     int fd;
     if (n >= 0)
         snprintf(name, sizeof name, "%s%d", path, (int)n);
@@ -173,6 +175,12 @@ int32_t CTIL_N(host_amdgpu_open)(const char *path, int32_t n)
     return fd;
 }
 
+int32_t CTIL_N(host_amdgpu_open)(const char *path, int32_t n)
+{
+    char pbuf[256];
+    return amdgpu_open_host(ctil_kit_str(path, pbuf, sizeof pbuf), n);
+}
+
 int32_t CTIL_N(host_amdgpu_open_env)(void)
 {
     const char *p = CTIL_N(setting)("AMDGPU_DEVICE");
@@ -180,7 +188,7 @@ int32_t CTIL_N(host_amdgpu_open_env)(void)
         last_errno = ENOENT;
         return -ENOENT;
     }
-    return CTIL_N(host_amdgpu_open)(p, -1);
+    return amdgpu_open_host(p, -1);
 }
 
 void CTIL_N(host_amdgpu_close)(int32_t fd)
@@ -249,7 +257,7 @@ static unsigned char *map_at(uint32_t map, uint64_t off, uint64_t bytes)
     static uint64_t none;
     if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < bytes || off % bytes) {
-        CTIL_N(trap)("a map access outside its mapping", "amdgpu");
+        CTIL_TRAP_HOST("a map access outside its mapping", "amdgpu");
         return (unsigned char *)&none;
     }
     return (unsigned char *)maps[map - 1].p + off;
@@ -282,7 +290,7 @@ void CTIL_N(host_amdgpu_map_put_span)(uint32_t map, uint64_t off, const uint32_t
         return;
     if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < bytes) {
-        CTIL_N(trap)("a map span put outside its mapping", "amdgpu");
+        CTIL_TRAP_HOST("a map span put outside its mapping", "amdgpu");
         return;
     }
     memcpy((unsigned char *)maps[map - 1].p + off, words + from, (size_t)bytes);
@@ -300,7 +308,7 @@ void CTIL_N(host_amdgpu_map_put_span64)(uint32_t map, uint64_t off, const uint64
         return;
     if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < bytes) {
-        CTIL_N(trap)("a map span64 put outside its mapping", "amdgpu");
+        CTIL_TRAP_HOST("a map span64 put outside its mapping", "amdgpu");
         return;
     }
     memcpy((unsigned char *)maps[map - 1].p + off, words + from, (size_t)bytes);
@@ -313,7 +321,7 @@ void CTIL_N(host_amdgpu_map_get_span)(uint32_t map, uint64_t off, uint32_t *word
         return;
     if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < bytes) {
-        CTIL_N(trap)("a map span get outside its mapping", "amdgpu");
+        CTIL_TRAP_HOST("a map span get outside its mapping", "amdgpu");
         return;
     }
     memcpy(words + from, (const unsigned char *)maps[map - 1].p + off, (size_t)bytes);
@@ -330,11 +338,11 @@ void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, u
         return;
     if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < n) {
-        CTIL_N(trap)("a map access outside its mapping", "amdgpu");
+        CTIL_TRAP_HOST("a map access outside its mapping", "amdgpu");
         return;
     }
     if ((uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
-        CTIL_N(trap)("a copy to guest memory past its top", "amdgpu");
+        CTIL_TRAP_HOST("a copy to guest memory past its top", "amdgpu");
         return;
     }
     memcpy(CTIL_MEM_PTR(ea), (unsigned char *)maps[map - 1].p + off, n);
@@ -352,7 +360,7 @@ uint64_t CTIL_N(host_amdgpu_map_to_host)(uint32_t map, uint64_t off, uint64_t ds
     uint64_t h = 0xCBF29CE484222325ull;
     if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
         maps[map - 1].size - off < (uint64_t)n * 4 || off % 4) {
-        CTIL_N(trap)("a map access outside its mapping", "amdgpu");
+        CTIL_TRAP_HOST("a map access outside its mapping", "amdgpu");
         return 0;
     }
     s = (const uint32_t *)((const unsigned char *)maps[map - 1].p + off);
@@ -392,12 +400,12 @@ void CTIL_N(host_amdgpu_map_to_guest_rgba32)(uint32_t map, uint64_t off, uint32_
         return;
     uint64_t src_end = off + (uint64_t)(h - 1u) * src_pitch + (uint64_t)w * 4u;
     if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size || src_end > maps[map - 1].size) {
-        CTIL_N(trap)("a map rgba32 guest copy outside its mapping", "amdgpu");
+        CTIL_TRAP_HOST("a map rgba32 guest copy outside its mapping", "amdgpu");
         return;
     }
     uint64_t dst_end = (uint64_t)ea + (uint64_t)(h - 1u) * dst_pitch + (uint64_t)w * 4u - 1u;
     if (dst_end > (uint64_t)CTIL_MEM_TOP) {
-        CTIL_N(trap)("a map rgba32 copy past guest memory's top", "amdgpu");
+        CTIL_TRAP_HOST("a map rgba32 copy past guest memory's top", "amdgpu");
         return;
     }
     const unsigned char *src_base = (const unsigned char *)maps[map - 1].p + off;
@@ -490,27 +498,27 @@ void CTIL_N(host_amdgpu_map_write32)(uint32_t map, uint64_t off, uint32_t v)
     (void)map;
     (void)off;
     (void)v;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 void CTIL_N(host_amdgpu_map_write64)(uint32_t map, uint64_t off, uint64_t v)
 {
     (void)map;
     (void)off;
     (void)v;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 uint32_t CTIL_N(host_amdgpu_map_read32)(uint32_t map, uint64_t off)
 {
     (void)map;
     (void)off;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
     return 0;
 }
 uint64_t CTIL_N(host_amdgpu_map_read64)(uint32_t map, uint64_t off)
 {
     (void)map;
     (void)off;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
     return 0;
 }
 void CTIL_N(host_amdgpu_map_put_span)(uint32_t map, uint64_t off, const uint32_t *words, uint32_t from, uint32_t count)
@@ -520,7 +528,7 @@ void CTIL_N(host_amdgpu_map_put_span)(uint32_t map, uint64_t off, const uint32_t
     (void)words;
     (void)from;
     (void)count;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 void CTIL_N(host_amdgpu_map_put_pages)(uint32_t map, uint64_t off, const uint32_t *words, uint32_t from, uint32_t count)
 {
@@ -529,7 +537,7 @@ void CTIL_N(host_amdgpu_map_put_pages)(uint32_t map, uint64_t off, const uint32_
     (void)words;
     (void)from;
     (void)count;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 void CTIL_N(host_amdgpu_map_put_span64)(uint32_t map, uint64_t off, const uint64_t *words, uint32_t from, uint32_t count)
 {
@@ -538,7 +546,7 @@ void CTIL_N(host_amdgpu_map_put_span64)(uint32_t map, uint64_t off, const uint64
     (void)words;
     (void)from;
     (void)count;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 void CTIL_N(host_amdgpu_map_get_span)(uint32_t map, uint64_t off, uint32_t *words, uint32_t from, uint32_t count)
 {
@@ -547,7 +555,7 @@ void CTIL_N(host_amdgpu_map_get_span)(uint32_t map, uint64_t off, uint32_t *word
     (void)words;
     (void)from;
     (void)count;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 uint64_t CTIL_N(host_amdgpu_pages_addr)(const uint32_t *words) { return (uint64_t)(uintptr_t)words; }
 void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
@@ -556,7 +564,7 @@ void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, u
     (void)off;
     (void)ea;
     (void)n;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 uint64_t CTIL_N(host_amdgpu_map_to_host)(uint32_t map, uint64_t off, uint64_t dst, uint32_t n, uint32_t src_bgrx,
                                          uint32_t dst_bgrx, uint32_t hash)
@@ -568,7 +576,7 @@ uint64_t CTIL_N(host_amdgpu_map_to_host)(uint32_t map, uint64_t off, uint64_t ds
     (void)src_bgrx;
     (void)dst_bgrx;
     (void)hash;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
     return 0;
 }
 uint64_t CTIL_N(host_amdgpu_now_ns)(void) { return 0; }
@@ -579,6 +587,6 @@ void CTIL_N(host_amdgpu_map_to_guest_rgba32)(uint32_t map, uint64_t off, uint32_
 {
     (void)map; (void)off; (void)src_pitch; (void)ea; (void)dst_pitch;
     (void)w; (void)h; (void)sh0; (void)sh1; (void)sh2; (void)sh3;
-    CTIL_N(trap)("no mapping here", "amdgpu");
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
 }
 #endif

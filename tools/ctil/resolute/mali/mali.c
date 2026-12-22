@@ -34,12 +34,13 @@ static int last_errno;
 
 int32_t CTIL_N(host_mali_open)(const char *path, int32_t n)
 {
-    char name[256];
+    char pbuf[256], name[272];
+    const char *hp = ctil_kit_str(path, pbuf, sizeof pbuf);
     struct stat st;
     if (n >= 0)
-        snprintf(name, sizeof name, "%s%d", path, (int)n);
+        snprintf(name, sizeof name, "%s%d", hp, (int)n);
     else
-        snprintf(name, sizeof name, "%s", path);
+        snprintf(name, sizeof name, "%s", hp);
     int fd = open(name, O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         last_errno = errno;
@@ -95,7 +96,7 @@ static unsigned char *map_at(uint32_t map, uint64_t off, uint64_t n)
 {
     static uint64_t none[2];
     if (map < 1 || map > MALI_MAPS || !maps[map - 1].p || off > maps[map - 1].size || maps[map - 1].size - off < n) {
-        CTIL_N(trap)("a map access outside its mapping", "mali");
+        CTIL_TRAP_HOST("a map access outside its mapping", "mali");
         return (unsigned char *)none;
     }
     return (unsigned char *)maps[map - 1].p + off;
