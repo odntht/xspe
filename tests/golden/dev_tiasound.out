@@ -1,2 +1,36 @@
+AUDC 1 repeats after 15 clocks: ok
+AUDC 1 has the documented runs: ok
+AUDC 3 repeats after 465 clocks: ok
+AUDC 3 has the documented runs: ok
+AUDC 4 repeats after 2 clocks: ok
+AUDC 4 has the documented runs: ok
+AUDC 5 repeats after 2 clocks: ok
+AUDC 5 has the documented runs: ok
+AUDC 6 repeats after 31 clocks: ok
+AUDC 6 has the documented runs: ok
+AUDC 10 repeats after 31 clocks: ok
+AUDC 10 has the documented runs: ok
+AUDC 7 repeats after 31 clocks: ok
+AUDC 7 has the documented runs: ok
+AUDC 9 repeats after 31 clocks: ok
+AUDC 9 has the documented runs: ok
+AUDC 8 repeats after 511 clocks: ok
+AUDC 8 has the documented runs: ok
+AUDC 12 repeats after 6 clocks: ok
+AUDC 12 has the documented runs: ok
+AUDC 13 repeats after 6 clocks: ok
+AUDC 13 has the documented runs: ok
+AUDC 14 repeats after 93 clocks: ok
+AUDC 14 has the documented runs: ok
+AUDC 15 repeats after 93 clocks: ok
+AUDC 15 has the documented runs: ok
+AUDC 2 repeats after 465 clocks: ok
+AUDC 2 holds each bit of AUDC 1's noise 18 or 13 clocks: ok
+silent after a reset: ok
+AUDC 0: the level is AUDV: ok
+AUDC 11 is constant: ok
+AUDC 4, AUDF 3 repeats after 8 clocks: ok
+AUDC 4, AUDF 31 repeats after 64 clocks: ok
+channel 1 alone sounds: ok
 dev_tiasound: 0 failures
 [exit 0]

@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :sys.a2600
-  (:use :cl :core :lib :isa.m6502)
+  (:use :cl :core :lib :isa.m6502 :dev.audio.tiasound)
   (:export
     ;; the machine and its clock (sched.lisp, loop.lisp)
     #:*cpu* #:*cycles* #:*insns* #:*frames* #:*frame-lines* #:*frame-done* #:*a2600-stop*

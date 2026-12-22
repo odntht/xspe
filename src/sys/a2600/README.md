@@ -25,6 +25,7 @@ has no firmware and no services, so hle, mle and lle are the same machine
   movable objects (their position counters, their serialisers, HMOVE's motion clocks), the
   line drawn one colour clock at a time (the playfield, the objects, the priority encoder and
   the fifteen collision latches) and the input ports |
+| `audio.lisp` | the TIA's sound on the colour clock: its two channels (`src/dev/audio/tiasound`), resampled to 48 kHz |
 | `mem.lisp` | the memory map: the 13-bit decode with its mirrors, the bus cycles, the WSYNC halt, the floating bus |
 | `loop.lisp` | the run loop: one instruction at a time, a frame at a time |
 | `main.lisp` | the binary's entry: its options, boot, a frame's run, the status and the summary |
@@ -82,7 +83,6 @@ Where no source gave a value, the model chose one, and says so:
 
 Named here so that a run says what it cannot do, and not silently:
 
-- The sound: the TIA's two channels (AUDC, AUDF, AUDV) are not modelled.
 - One of the suite's cases, a race that needs the die's decap photo to read:
   `collision/merge-delivery-replant` measures when a motion step merged into
   a moving object reaches that object while a reset strobe replants it,

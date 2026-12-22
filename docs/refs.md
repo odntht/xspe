@@ -2707,12 +2707,21 @@ they belong to.
   writes' commits. The suite's own ROMs measure each of those behaviours;
   xspe reads this implementation for how the measures fit together, and it
   writes the behaviour from the sheets ([VCSFACTS]) and the hardware notes
-  ([TIAHWNOTES]) that the reference also cites.
+  ([TIAHWNOTES]) that the reference also cites. The sound channels
+  (src/dev/audio/tiasound) are described after its `tia/audio.rs`: the 5-bit
+  noise register, the 4-bit pulse register and the decodes between them.
 - **[2K6SPECS]** Martin Korth (nocash). *Atari 2600 Specifications*,
   https://problemkaputt.de/2k6specs.htm (read 2026-12-05). The memory
   mirrors, the cartridge slot, the joystick ports, the paddles' pot and
   capacitor with their measured 380 scanlines, the vertical timing, the
-  console switches.
+  console switches; the sound ("AUDC Pattern Shapes": the sixteen waveforms,
+  which dev_tiasound compares, their repeats, the 18 and 13 clocks of the
+  divider by 31; the clock at DOTCLK/114).
+- **[STELLA-TIA]** The Stella Team. *Stella*,
+  https://github.com/stella-emu/stella, commit
+  `33161dbaa9c4fcb6002a0ff95adcf7461c783fa7` (2026-12-22), GPL-2.0,
+  `src/emucore/tia/AudioChannel.cxx`. Facts only, nothing copied: its
+  channel has the two registers of [MISSINGNO] and gives the same waveforms.
 - **[MCS6532]** Commodore Semiconductor Group (MOS Technology). *6532
   (Memory, I/O, Timer Array)* data sheet, dated 2/81,
   http://www.6502.org/documents/datasheets/mos/mos_6532_riot.pdf; and MOS
