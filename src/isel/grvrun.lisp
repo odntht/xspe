@@ -30,8 +30,9 @@
 ;;;;
 ;;;; The run (GRVRUN): the graph's live nodes in order, each on every lane of the mask its region runs
 ;;;; under (SIMT: a γ runs each arm under the lanes that take it, a θ its body while some lane goes on, each
-;;;; lane keeping its last turn's values), each kind by GRV-FOLD (a value where the meaning is undefined is
-;;;; 0). Memory, images, barriers and atomics are no graphics stage's: refused (*GRVRUN-WHY* 1).
+;;;; lane keeping its last turn's values), each kind by GRV-FOLD: an undefined value (a shift by 32 or more, a
+;;;; division by 0) is counted, since a GPU may give any bits there (*GRVRUN-UNDEFINED*). Memory, images, barriers
+;;;; and atomics are no graphics stage's: refused (*GRVRUN-WHY* 1).
 
 (in-package :isel)
 
@@ -48,12 +49,16 @@
 (declaim (type (simple-array u64 (524288)) *gr-val*)
          (type (simple-array u32 (65536)) *gr-next-out*)
          (type (simple-array u32 (4)) *gr-gid*)
-         (type u32 *grvrun-why* *gr-local0* *gr-mem-ok*))
+         (type u32 *grvrun-why* *gr-local0* *gr-mem-ok* *grvrun-undefined* *grvrun-undefined-kind*)
+         (type u64 *grvrun-undefined-as*))
 (defvar *gr-val* (make-array 524288 :element-type 'u64 :initial-element 0) "node x's value in lane l at x * 8 + l")
 (defvar *gr-next-out* (make-array 65536 :element-type 'u32 :initial-element 0)
   "a tuple's first OUT node, an OUT node the next of its tuple (+GRV-NONE+ at the end)")
 (defvar *gr-gid* (make-array 4 :element-type 'u32 :initial-element 0) "work group id (x, y, z) for compute runs")
 (defparameter *grvrun-why* 0 "0, or why the graph was not run: 1 a kind no graphics stage has")
+(defparameter *grvrun-undefined* 0 "the undefined values read, one a lane, over all runs since the caller set it to 0")
+(defparameter *grvrun-undefined-kind* 0 "the kind of the first of them")
+(defparameter *grvrun-undefined-as* 0 "the bits they read as: a result that is the same with others here needs none")
 (defparameter *gr-local0* 0 "lane 0's local-id x within its work group")
 (defparameter *gr-mem-ok* 0 "1 when compute bindings (load, store, atomic-*, barrier) are active")
 
@@ -99,7 +104,12 @@
           (setf (aref *gr-next-out* x) (aref *gr-next-out* g) (aref *gr-next-out* g) x)))))
   nil)
 
-(defun gr-fsub (a b) (declare (type u32 a b)) (fsub :f32 :rne a b))
+(defun gr-undefined (k ty)
+  "a value of kind K and type TY whose meaning is undefined, counted -> the bits it reads as"
+  (declare (type u32 k ty))
+  (when (= *grvrun-undefined* 0) (setq *grvrun-undefined-kind* k))
+  (setq *grvrun-undefined* (wrap 32 (+ *grvrun-undefined* 1)))
+  (logand *grvrun-undefined-as* (if (= ty +grv-bool+) 1 (if (= ty +grv-u64+) #xFFFFFFFFFFFFFFFF #xFFFFFFFF))))
 
 (defun gr-node (x mask frame banks)
   "node X on the lanes of MASK"
@@ -126,18 +136,13 @@
            (dotimes (l 8)
              (setf (gr-v x l) (aref banks (+ (* +gf-bank+ (logand imm 1)) (logand (wrap 32 (gr-v a l)) (- +gf-bank+ 1)))))))
           ((or (= k (grv-kind "ddx")) (= k (grv-kind "ddy")))
-           (dotimes (q 2)
-             (let ((o (* 4 q)))
-               (declare (type u32 o))
-               (if (= k (grv-kind "ddx"))
-                   (let ((d0 (gr-fsub (wrap 32 (gr-v a (+ o 1))) (wrap 32 (gr-v a o))))
-                         (d1 (gr-fsub (wrap 32 (gr-v a (+ o 3))) (wrap 32 (gr-v a (+ o 2))))))
-                     (declare (type u32 d0 d1))
-                     (setf (gr-v x o) d0 (gr-v x (+ o 1)) d0 (gr-v x (+ o 2)) d1 (gr-v x (+ o 3)) d1))
-                   (let ((d0 (gr-fsub (wrap 32 (gr-v a (+ o 2))) (wrap 32 (gr-v a o))))
-                         (d1 (gr-fsub (wrap 32 (gr-v a (+ o 3))) (wrap 32 (gr-v a (+ o 1))))))
-                     (declare (type u32 d0 d1))
-                     (setf (gr-v x o) d0 (gr-v x (+ o 2)) d0 (gr-v x (+ o 1)) d1 (gr-v x (+ o 3)) d1))))))
+           (let* ((step (if (= k (grv-kind "ddx")) 1 2)) (next (- 3 step)))   ; lanes STEP apart get their difference
+             (declare (type u32 step next))
+             (dotimes (i 4)
+               (let* ((l (+ (* 4 (ash i -1)) (* next (logand i 1))))
+                      (d (fsub :f32 :rne (wrap 32 (gr-v a (+ l step))) (wrap 32 (gr-v a l)))))
+                 (declare (type u32 l d))
+                 (setf (gr-v x l) d (gr-v x (+ l step)) d)))))
           ((= k (grv-kind "sample"))
            (dotimes (j (min n 12))
              (dotimes (l 8) (setf (aref frame (+ +gf-sarg+ (* 8 j) l)) (wrap 32 (gr-v (grv-arg-of x j) l)))))
@@ -177,22 +182,18 @@
           ((= k (grv-kind "gamma")) (gr-gamma x mask frame banks))
           ((= k (grv-kind "theta")) (gr-theta x mask frame banks))
           ((= (aref *grv-kind-folds* k) 1)
-           (if (= (aref *grv-kind-wide* k) 1)
-               (let ((ty (aref *grv-type* x)))
-                 (declare (type u32 ty))
-                 (dotimes (l 8)
-                   (when (logbitp l mask)
-                     (let ((v (grv-fold64 k (if (> n 0) (gr-v a l) 0) (if (> n 1) (gr-v b l) 0)
-                                          (if (> n 2) (gr-v c l) 0))))
-                       (declare (type u64 v))
-                       (setf (gr-v x l) (if (= *grv-fold-ok* 1) (if (= ty +grv-u64+) v (wrap 32 v)) 0))))))
-               (dotimes (l 8)
-                 (when (logbitp l mask)
-                   (let ((v (grv-fold k (if (> n 0) (wrap 32 (gr-v a l)) 0)
-                                      (if (> n 1) (wrap 32 (gr-v b l)) 0)
-                                      (if (> n 2) (wrap 32 (gr-v c l)) 0))))
-                     (declare (type u64 v))
-                     (setf (gr-v x l) (wrap 32 v)))))))
+           (macrolet ((lanes (value undefined result)
+                        `(dotimes (l 8)
+                           (when (logbitp l mask)
+                             ;; past the kind's operands p, q, r are node 0's value, which its fold does not read
+                             (let* ((p (gr-v a l)) (q (gr-v b l)) (r (gr-v c l)) (v ,value))
+                               (declare (type u64 p q r v))
+                               (setf (gr-v x l) (if ,undefined (gr-undefined k (aref *grv-type* x)) ,result)))))))
+             (if (= (aref *grv-kind-wide* k) 1)
+                 (if (= (aref *grv-type* x) +grv-u64+)
+                     (lanes (grv-fold64 k p q r) (= *grv-fold-ok* 0) v)
+                     (lanes (grv-fold64 k p q r) (= *grv-fold-ok* 0) (wrap 32 v)))
+                 (lanes (grv-fold k (wrap 32 p) (wrap 32 q) (wrap 32 r)) (= v 0) (wrap 32 v)))))
           (t (setq *grvrun-why* 1))))
   nil)
 
@@ -312,7 +313,6 @@
   "the graph (GRV-DEAD run: its live flags) on the lanes of FRAME's mask -> 0, or *GRVRUN-WHY*"
   (declare (type (simple-array u32 (8192)) frame) (type (simple-array u32 (4096)) banks))
   (setq *grvrun-why* 0 *gr-mem-ok* 0 *gr-local0* 0)
-  (setf (aref *gr-gid* 0) 0 (aref *gr-gid* 1) 0 (aref *gr-gid* 2) 0)
   (setf (aref frame (+ +gf-ctl+ 2)) 0)
   (grvrun-outs)
   (gr-outs-link)

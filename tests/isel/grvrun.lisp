@@ -7,6 +7,10 @@
 ;;;; quads 2x2: lanes 0 1 above 2 3), 5 the constant bank 1's dword at the lane's integer input. Lanes 6
 ;;;; and 7 are helpers (not covered): they write nothing, though their values give lanes 4 and 5 ddy.
 ;;;; Lane 3 is killed (input 0 = 3).
+;;;;
+;;;; Then the values that are undefined: lane l shifts 1 by 28 + l, up, down and in 64 bits by 60 + l, and divides 100
+;;;; by l. Lanes 4 to 7 shift too far and lane 0 divides by 0: counted, and read as *GRVRUN-UNDEFINED-AS*, 0 and
+;;;; then all ones. The last output takes the shift only where it is defined: the same both times, though counted.
 
 (in-package :isel)
 
@@ -69,3 +73,43 @@
       (host-newline))))
 
 (grv-run-test)
+
+(defun grv-run-undefined (as)
+  "the four values of each lane with an undefined one read as AS, and how many were counted"
+  (declare (type u64 as))
+  (grv-reset)
+  (let* ((s (grv "state0" :imm 0)) (n (grv "input" :imm 0)) (one (grv "const" :imm 1))
+         (count (grv "add" n (grv "const" :imm 28))) (up (grv "shl" one count))
+         (wide (grv "shl64" (grv "zext64" one) (grv "add" n (grv "const" :imm 60))))
+         (o (grv "output" s up :imm 0)))
+    (declare (type u32 s n one count up wide o))
+    (setq o (grv "output" o (grv "shr" (grv "const" :imm #xFFFFFFFF) count) :imm 1))
+    (setq o (grv "output" o (grv "udiv" (grv "const" :imm 100) n) :imm 2))
+    (setq o (grv "output" o (grv "hi64" wide) :imm 3))
+    (setq o (grv "output" o (grv "select" (grv "ult" count (grv "const" :imm 32)) up (grv "const" :imm 7)) :imm 4))
+    (grv-root o)
+    (grv-dead)
+    (dotimes (l 8) (setf (aref *grt-frame* (+ +gf-in+ l)) l))
+    (setf (aref *grt-frame* +gf-ctl+) 255 (aref *grt-frame* (+ +gf-ctl+ 1)) 255)
+    (setq *grvrun-undefined* 0 *grvrun-undefined-kind* 0 *grvrun-undefined-as* as)
+    (host-write-string "undefined read as ")
+    (host-write-hex as 16)
+    (host-write-string ": run ")
+    (host-write-udec (grvrun *grt-frame* *grt-banks*))
+    (host-write-string ", counted ")
+    (host-write-udec *grvrun-undefined*)
+    (host-write-string ", the first a shift: ")
+    (host-write-udec (if (= *grvrun-undefined-kind* (grv-kind "shl")) 1 0))
+    (host-newline)
+    (setq *grvrun-undefined-as* 0)
+    (dotimes (k 5)
+      (host-write-string "output ")
+      (host-write-udec k)
+      (host-write-string ":")
+      (dotimes (l 8)
+        (host-write-string " ")
+        (host-write-hex (aref *grt-frame* (+ +gf-out+ (* 8 k) l)) 8))
+      (host-newline))))
+
+(grv-run-undefined 0)
+(grv-run-undefined #xFFFFFFFFFFFFFFFF)
