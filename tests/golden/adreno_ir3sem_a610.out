@@ -1,8 +1,10 @@
-model a610 (gen 600): 218 leaves on model, 184 described, 34 refused
-all generations: 202 / 249 instructions described (63 ALU + 139 non-ALU), 47 refused
+model a610 (gen 600): 218 leaves on model, 182 described, 36 refused
+all generations: 198 / 249 instructions described (63 ALU + 135 non-ALU), 51 refused
   refused ret: [MESAFD]: name and encoding only; what it keeps to come back by, and how deep, is not said
   refused emit: [MESAFD]: name and encoding only; what it does to the outputs is not said
   refused cut: [MESAFD]: name and encoding only; what it does to the outputs is not said
+  refused chmask: [MESAFD]: said to hand over to the next merged stage; which fibers it runs and where are not said
+  refused chsh: [MESAFD]: said to hand over to the next merged stage; which fibers it runs and where are not said
   refused flow_rev: [MESAFD]: name and encoding only; what it reverses is not said
   refused call: [MESAFD]: name and encoding only; what it keeps to come back by, and how deep, is not said
   refused bkt: [MESAFD]: name and encoding only; what it does with IMMED is not said
@@ -52,6 +54,6 @@ cat6 ldg/stg/ldc/res: ldg=1234 ldg.a=1234 mem7=1234 ldc=(66,77) ldc.k=(11,22,33,
 cat6 shfl: xor=11,10,13,12 up=0,10,11,12 dn=11,12,13,0 rup=13,10,11,12 rdn=11,12,13,10; ids=(0,1,2,3;w=0;sp=3)
 cat6 atomics: local=(42,0) old=(10,15) mem=(99,33) b.old=20 g.old=0
 cat7 sync/cache: r1.x=123 aliases=0
-refused by name, no source: 34 of 34
+refused by name, no source: 36 of 36
 ir3sem: PASS
 [exit 0]

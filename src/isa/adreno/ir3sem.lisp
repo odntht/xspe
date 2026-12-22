@@ -16,130 +16,109 @@
 ;;; ============================================================================================================
 
 (defir3sem "nop" nil :flow "ir3-cat0.xml: delay of 1 + REPEAT cycles; sync/eolm/eogm/eostsc hints only"
-  (ir3-nop (1+ (ir3-fld "REPEAT"))))
+  (progn nil))
 
 (defir3sem "end" nil :flow "ir3-cat0.xml, ir3_compiler_nir.c: terminate shader execution for active fiber"
-  (ir3-end-fiber))
+  (set-reg done 1))
 
 (defir3sem "jump" nil :flow "ir3-cat0.xml, ir3_legalize.c: unconditional relative PC branch"
-  (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED")))))
+  (ir3-branch))
 
 (defir3sem "br" nil :flow "ir3-cat0.xml, ir3_legalize.c: per-fiber conditional branch on (p0.COMP1 ^ INV1)"
-  (when (/= (logxor (ir3-pred (ir3-fld "COMP1")) (ir3-fld "INV1")) 0)
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (/= (ir3-pred (ir3-fld "COMP1") (ir3-fld "INV1")) 0)
+    (ir3-branch)))
 
 (defir3sem "braa" nil :flow "ir3-cat0.xml, ir3_legalize.c invert_branch: branch if (p0.COMP1 ^ INV1) && (p0.COMP2 ^ INV2)"
-  (when (and (/= (logxor (ir3-pred (ir3-fld "COMP1")) (ir3-fld "INV1")) 0)
-             (/= (logxor (ir3-pred (ir3-fld "COMP2")) (ir3-fld "INV2")) 0))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (and (/= (ir3-pred (ir3-fld "COMP1") (ir3-fld "INV1")) 0)
+             (/= (ir3-pred (ir3-fld "COMP2") (ir3-fld "INV2")) 0))
+    (ir3-branch)))
 
 (defir3sem "brao" nil :flow "ir3-cat0.xml, ir3_legalize.c invert_branch: branch if (p0.COMP1 ^ INV1) || (p0.COMP2 ^ INV2)"
-  (when (or (/= (logxor (ir3-pred (ir3-fld "COMP1")) (ir3-fld "INV1")) 0)
-            (/= (logxor (ir3-pred (ir3-fld "COMP2")) (ir3-fld "INV2")) 0))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (or (/= (ir3-pred (ir3-fld "COMP1") (ir3-fld "INV1")) 0)
+            (/= (ir3-pred (ir3-fld "COMP2") (ir3-fld "INV2")) 0))
+    (ir3-branch)))
 
 (defir3sem "bany" nil :flow "ir3-cat0.xml, ir3_lower_subgroups.c: uniform branch if any active fiber satisfies p0.COMP1 ^ INV1"
-  (when (ir3-wave-any (ir3-fld "COMP1") (ir3-fld "INV1"))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (/= (logand (reg wave 0) (if (= (ir3-fld "INV1") 1) (logxor (reg wave 0) (reg wave (1+ (ir3-fld "COMP1"))))
+                                      (reg wave (1+ (ir3-fld "COMP1")))))
+            0)
+    (ir3-branch)))
 
 (defir3sem "ball" nil :flow "ir3-cat0.xml, ir3_lower_subgroups.c: uniform branch if all active fibers satisfy p0.COMP1 ^ INV1"
-  (when (ir3-wave-all (ir3-fld "COMP1") (ir3-fld "INV1"))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (= (reg wave (1+ (ir3-fld "COMP1"))) (if (= (ir3-fld "INV1") 1) 0 (reg wave 0)))
+    (ir3-branch)))
 
 (defir3sem "brac" nil :flow "ir3-cat0.xml; a6xx.xml at SP_VS_BOOLEAN_CF_MASK: \"bitmask of true/false conditions for VS brac.N instructions, bit N corresponds to brac.N\""
-  (when (logbitp (ir3-fld "INDEX") (ir3-bool-cf-mask))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (logbitp (ir3-fld "INDEX") (reg cf-mask))
+    (ir3-branch)))
 
 (defir3sem "kill" nil :flow "ir3-cat0.xml, ir3_compiler_nir.c: kill/demote fragment lane if p0.COMP1 ^ INV1 (helper continues, no writes)"
-  (when (/= (logxor (ir3-pred (ir3-fld "COMP1")) (ir3-fld "INV1")) 0)
-    (ir3-kill-lane)))
+  (when (/= (ir3-pred (ir3-fld "COMP1") (ir3-fld "INV1")) 0)
+    (set-reg killed 1)))
 
 (defir3sem "predt" nil :flow "ir3-cat0.xml: latch p0.x of all fibers into predication mask and set predication mode to :true"
-  (ir3-set-pred-mode :true))
+  (set-reg on (ir3-pred 0 0)))
 
 (defir3sem "predf" nil :flow "ir3-cat0.xml: latch p0.x of all fibers into predication mask and set predication mode to :false"
-  (ir3-set-pred-mode :false))
+  (set-reg on (ir3-pred 0 1)))
 
 (defir3sem "prede" nil :flow "ir3-cat0.xml: disable predication (set predication mode to :none)"
-  (ir3-set-pred-mode :none))
+  (set-reg on 1))
 
 (defir3sem "getone" nil :flow "ir3-cat0.xml, ir3_lower_subgroups.c, ir3_legalize.c: elect first active fiber (falls through); all other active fibers branch"
-  (unless (= (ir3-lane-id) (ir3-first-active-lane))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (unless (= (logand (reg wave 0) (1- (ash 1 (reg lane)))) 0)     ; no fiber below it runs
+    (ir3-branch)))
 
 (defir3sem "getlast" nil :flow "ir3-cat0.xml, ir3_lower_subgroups.c: in first non-empty 8-lane cluster, all active fibers except the last active fiber branch"
-  (when (ir3-getlast-branches-p (ir3-fld "W"))
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (and (= (logand (reg wave 0) (1- (ash 1 (logand (reg lane) 120)))) 0)       ; none runs in a cluster below
+             (/= (logand (ldb (byte 8 (logand (reg lane) 120)) (reg wave 0)) (- 256 (ash 2 (logand (reg lane) 7)))) 0))
+    (ir3-branch)))
 
 (defir3sem "shps" nil :flow "ir3-cat0.xml, ir3_preamble.c, early_preamble.asm: start shader preamble; branch past prologue if already executed"
-  (when (ir3-preamble-done-p)
-    (ir3-branch-to (+ (ir3-pc) (sext 32 (ir3-fld "IMMED"))))))
+  (when (/= (reg wave 5) 0)
+    (ir3-branch)))
 
 (defir3sem "shpe" nil :flow "ir3-cat0.xml, ir3_compiler_nir.c, early_preamble.asm: end shader preamble and mark preamble complete"
-  (ir3-preamble-end))
-
-(defir3sem "chmask" nil :flow "ir3-cat0.xml, ir3_compiler_nir.c, ir3_ra.c: merged shader stage mask handoff (VS->TCS/GS, TES->GS)"
-  (ir3-stage-handoff :chmask))
-
-(defir3sem "chsh" nil :flow "ir3-cat0.xml, ir3_compiler_nir.c: switch wave to next merged shader stage following chmask"
-  (ir3-stage-handoff :chsh))
+  (set-reg wave 5 1))
 
 ;;; ============================================================================================================
 ;;; Cat1: register/immediate/constant moves, conversions (alu.lisp defir3cov), broadcasts, swz/gat/sct, movmsk
 ;;; ============================================================================================================
 
 (defir3sem "mov-gpr" (32 16) :mov "ir3-cat1.xml, alu.lisp defir3cov: move/convert GPR to DST (or a0.x/a1.x, or relative r<a0.x+off>) with REPEAT"
-  (ir3-mov-loop (ir3-fld "REPEAT") (ir3-fld "DST") (ir3-fld "DST_REL") (ir3-fld "DST_TYPE")
-                (ir3-fld "SRC_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                (ir3-read-gpr-typed (ir3-fld "SRC") (ir3-fld "SRC_TYPE") (ir3-fld "SRC_R"))))
+  (ir3-mov (ir3-reg w (ir3-on (ir3-fld "SRC") step 256))))
 
 (defir3sem "mov-immed" (32 16) :mov "ir3-cat1.xml, alu.lisp defir3cov: move/convert immediate SRC to DST (or a0.x/a1.x, or relative DST)"
-  (ir3-mov-loop (ir3-fld "REPEAT") (ir3-fld "DST") (ir3-fld "DST_REL") (ir3-fld "DST_TYPE")
-                (ir3-fld "SRC_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                (ir3-fld "SRC")))
+  (ir3-mov (wrap w (ir3-fld "SRC"))))
 
 (defir3sem "mov-const" (32 16) :mov "ir3-cat1.xml, alu.lisp defir3cov: move/convert constant-file c[SRC] to DST with REPEAT"
-  (ir3-mov-loop (ir3-fld "REPEAT") (ir3-fld "DST") (ir3-fld "DST_REL") (ir3-fld "DST_TYPE")
-                (ir3-fld "SRC_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                (ir3-read-const-typed (ir3-fld "SRC") (ir3-fld "SRC_TYPE") (ir3-fld "SRC_R"))))
+  (ir3-mov (ir3-const w nil (ir3-on (ir3-fld "SRC") step 2048))))
 
 (defir3sem "mov-relgpr" (32 16) :mov "ir3-cat1.xml, ir3-notes.rst: indirect GPR read r<a0.x + SRC> with move/convert to DST"
-  (ir3-mov-loop (ir3-fld "REPEAT") (ir3-fld "DST") (ir3-fld "DST_REL") (ir3-fld "DST_TYPE")
-                (ir3-fld "SRC_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                (ir3-read-gpr-typed (+ (ir3-a0) (sext 10 (ir3-fld "SRC"))) (ir3-fld "SRC_TYPE") (ir3-fld "SRC_R"))))
+  (ir3-mov (ir3-reg w (ir3-on (ir3-rel (ir3-fld "SRC")) step 256))))
 
 (defir3sem "mov-relconst" (32 16) :mov "ir3-cat1.xml, ir3-notes.rst: indirect constant-file read c<a0.x + SRC> with move/convert to DST"
-  (ir3-mov-loop (ir3-fld "REPEAT") (ir3-fld "DST") (ir3-fld "DST_REL") (ir3-fld "DST_TYPE")
-                (ir3-fld "SRC_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                (ir3-read-const-typed (+ (ir3-a0) (sext 10 (ir3-fld "SRC"))) (ir3-fld "SRC_TYPE") (ir3-fld "SRC_R"))))
+  (ir3-mov (ir3-const w nil (ir3-on (ir3-rel (ir3-fld "SRC")) step 2048))))
 
 (defir3sem "movs-immed" (32 16) :mov "ir3-cat1.xml: subgroup broadcast of GPR SRC from immediate fiber INVOCATION to shared DST (with cov)"
-  (ir3-mov-loop (ir3-fld "REPEAT") (ir3-fld "DST") (ir3-fld "DST_REL") (ir3-fld "DST_TYPE")
-                (ir3-fld "SRC_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                (ir3-lane-read (ir3-fld "INVOCATION") (ir3-fld "SRC") (ir3-fld "SRC_TYPE"))))
+  (ir3-mov (ir3-peer w (ir3-fld "INVOCATION") (ir3-on (ir3-fld "SRC") step 256))))
 
 (defir3sem "movs-a0" (32 16) :mov "ir3-cat1.xml: subgroup broadcast of GPR SRC from uniform fiber ID in a0.x to shared DST (with cov)"
-  (ir3-mov-loop (ir3-fld "REPEAT") (ir3-fld "DST") (ir3-fld "DST_REL") (ir3-fld "DST_TYPE")
-                (ir3-fld "SRC_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                (ir3-lane-read (ir3-a0) (ir3-fld "SRC") (ir3-fld "SRC_TYPE"))))
+  (ir3-mov (ir3-peer w (logand (reg gpr 244) 127) (ir3-on (ir3-fld "SRC") step 256))))
 
 (defir3sem "swz" (32 16) :mov "ir3-cat1.xml: parallel 2-way move/convert (DST0, DST1) <- (SRC0, SRC1); all sources read before writes"
-  (ir3-parallel-mov (ir3-fld "SRC_TYPE") (ir3-fld "DST_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                    (list (ir3-fld "DST0") (ir3-fld "DST1"))
-                    (list (ir3-fld "SRC0") (ir3-fld "SRC1"))))
+  (ir3-parallel-mov ((ir3-fld "DST0") (ir3-fld "DST1")) ((ir3-fld "SRC0") (ir3-fld "SRC1"))))
 
 (defir3sem "gat" (32 16) :mov "ir3-cat1.xml: parallel 4-way gather (DST0+0..3) <- (SRC0, SRC1, SRC2, SRC3)"
-  (ir3-parallel-mov (ir3-fld "SRC_TYPE") (ir3-fld "DST_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                    (list (ir3-fld "DST0") (+ (ir3-fld "DST0") 1) (+ (ir3-fld "DST0") 2) (+ (ir3-fld "DST0") 3))
-                    (list (ir3-fld "SRC0") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "SRC3"))))
+  (ir3-parallel-mov ((ir3-fld "DST0") (ir3-on (ir3-fld "DST0") 1 256) (ir3-on (ir3-fld "DST0") 2 256) (ir3-on (ir3-fld "DST0") 3 256))
+                    ((ir3-fld "SRC0") (ir3-fld "SRC1") (ir3-fld "SRC2") (ir3-fld "SRC3"))))
 
 (defir3sem "sct" (32 16) :mov "ir3-cat1.xml: parallel 4-way scatter (DST0, DST1, DST2, DST3) <- (SRC0+0..3)"
-  (ir3-parallel-mov (ir3-fld "SRC_TYPE") (ir3-fld "DST_TYPE") (ir3-fld "ROUND") (ir3-fld "DM")
-                    (list (ir3-fld "DST0") (ir3-fld "DST1") (ir3-fld "DST2") (ir3-fld "DST3"))
-                    (list (ir3-fld "SRC0") (+ (ir3-fld "SRC0") 1) (+ (ir3-fld "SRC0") 2) (+ (ir3-fld "SRC0") 3))))
+  (ir3-parallel-mov ((ir3-fld "DST0") (ir3-fld "DST1") (ir3-fld "DST2") (ir3-fld "DST3"))
+                    ((ir3-fld "SRC0") (ir3-on (ir3-fld "SRC0") 1 256) (ir3-on (ir3-fld "SRC0") 2 256) (ir3-on (ir3-fld "SRC0") 3 256))))
 
 (defir3sem "movmsk" (32) :mov "ir3-cat1.xml, ir3_lower_subgroups.c: write 32*(REPEAT+1)-bit active fiber execution mask into DST..DST+REPEAT"
-  (ir3-write-active-mask (ir3-fld "DST") (ir3-fld "DST_REL") (1+ (ir3-fld "REPEAT"))))
+  (ir3-steps-of (ir3-set-reg 32 (ir3-on (ir3-mov-dst) step 256) (ldb (byte 32 (* 32 step)) (reg wave 0)))))
 
 ;;; ============================================================================================================
 ;;; Cat2 non-ALU: fragment varying interpolation / flat load (ir3-cat2.xml, ir3_compiler_nir.c)
@@ -562,12 +541,6 @@
 (defir3sem "ccinv" nil :sync "ir3-cat7.xml, tu_cmd_buffer.h, ir3_compiler_nir.c: invalidate workgroup-wide image/buffer cache for cross-workgroup sync"
   (ir3-cache-op :ccinv 0))
 
-(defir3sem "lock" nil :sync "ir3-cat7.xml, ir3_compiler_nir.c: acquire shader critical-section / compute-epilogue lock"
-  (ir3-lock :acquire))
-
-(defir3sem "unlock" nil :sync "ir3-cat7.xml, ir3_compiler_nir.c: release shader critical-section / compute-epilogue lock"
-  (ir3-lock :release))
-
 (defir3sem "alias" (32 16) :sync "ir3-cat7.xml, ir3_alias.c: bind DST (GPR or RT component) to SRC (GPR/const/immed) in SCOPE (tex/rt/mem) alias table"
   (ir3-alias-set (logior (ash (ir3-fld "SCOPE_HI") 1) (ir3-fld "SCOPE_LO"))
                  (ir3-fld "DST") (ir3-fld "SRC") (ir3-fld "SRC_REG_TYPE") (ir3-fld "TYPE_SIZE")))
@@ -587,7 +560,14 @@
 (defir3opnone "[MESAFD]: name, encoding and operand count only; the position's origin and format are not said" "getpos")
 (defir3opnone "[MESAFD]: name, encoding and operand count only; what each component gives is not said" "rgetinfo")
 (defir3opnone "[MESAFD]: name and encoding only; its doc is a question, \"Texture Cache Invalidate ?\"" "tcinv")
+(defir3opnone "[MESAFD]: said to hand over to the next merged stage; which fibers it runs and where are not said" "chmask" "chsh")
+(defir3opnone "[MESAFD]: a pair put before end for a chip's bug (QCTDD08407086); what it does is not said" "lock" "unlock")
 (defir3opnone "[MESAFD]: name and encoding only; whether it wraps at SRC2 or at 2^32 is not said"
   "atomic.inc" "atomic.dec" "atomic.s.inc" "atomic.s.dec" "atomic.g.inc" "atomic.g.dec")
 (defir3opnone "[MESAFD]: name and encoding only; which operand is taken from which is not said"
   "atomic.sub" "atomic.s.sub" "atomic.g.sub" "atomic.b.sub")
+
+;;; ---- the DEFINSNs --------------------------------------------------------------------------------------------
+;;; Flow (cat0) and the moves (cat1), and every other instruction no source describes, UNSOURCED whole.
+
+(define-ir3-op-insns :cat0 :cat1)

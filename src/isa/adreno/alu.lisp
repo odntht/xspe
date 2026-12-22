@@ -760,6 +760,12 @@
                        ((= ,(if (= w 32) 1 0) ,conv) (ir3-set-reg 16 d ,(ir3-output-form name rw 16 'v)))
                        (t (ir3-set-reg 32 d ,(ir3-output-form name rw 32 'v))))))))))
 
+  (defun ir3-leaf-form (leaf x)
+    "X with each (ir3-fld NAME) the variable of LEAF's field NAME in its DEFINSN"
+    (cond ((atom x) x)
+          ((eq (car x) 'ir3-fld) (intern (first (ir3-field-of leaf (second x))) :isa.adreno))
+          (t (cons (ir3-leaf-form leaf (car x)) (ir3-leaf-form leaf (cdr x))))))
+
   (defun ir3-steps (step)
     "(STEP k) for k 0 to the word's REPEAT, each a case of the field: what isel reads"
     `(progn ,(funcall step 0) ,@(loop for k from 1 below 4 collect `(when (>= repeat ,k) ,(funcall step k)))))
@@ -800,31 +806,60 @@
 
 (defmacro ir3-half-type-p (type) "is #type TYPE of 16 bits (f16, u16, s16)?" `(= (logand ,type 1) 0))
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun ir3-mov-body (leaf)
-    "cat1's mov (cov where the types differ): the source at SRC_TYPE's width, converted, into DST or r<a0.x + DST>"
-    (flet ((src (w k)
-             (let ((at (ir3-step-of 'src_r k)))
-               (cdr (assoc (ir3-leaf-name leaf)
-                           `(("mov-immed" . (wrap ,w src)) ("mov-const" . (ir3-const ,w nil (ir3-on src ,at 2048)))
-                             ("mov-gpr" . (ir3-reg ,w (ir3-on src ,at 256)))
-                             ("mov-relgpr" . (ir3-reg ,w (ir3-on (ir3-rel src) ,at 256)))
-                             ("mov-relconst" . (ir3-const ,w nil (ir3-on (ir3-rel src) ,at 2048))))
-                           :test #'string=)))))
-      (ir3-steps (lambda (k)
-                   `(let* ((s (if (ir3-half-type-p src_type) ,(src 16 k) ,(src 32 k)))
-                           (v (ir3-convert src_type dst_type round s))
-                           (d (ir3-on (if (= dst_rel 1) (+ (sext 16 (wrap 16 (reg gpr 244))) dst) dst) ,k 256)))
-                      (if (ir3-half-type-p dst_type) (ir3-set-reg 16 d v) (ir3-set-reg 32 d v))))))))
+(defmacro ir3-steps-of (form)
+  "FORM for each step of the word's REPEAT, STEP in it the step's number"
+  (ir3-steps (lambda (k) (subst k 'step form))))
+
+(defmacro ir3-mov-dst ()
+  "cat1's destination: DST, or r<a0.x + DST>"
+  `(if (= dst_rel 1) (logand (+ (sext 16 (wrap 16 (reg gpr 244))) dst) 255) dst))
+
+(defmacro ir3-mov (src)
+  "cat1's mov (cov where the types differ): SRC, over W (SRC_TYPE's width) and STEP (how far the source is on), converted
+   and written. On the a8xx DST_REL with a0.x is mova.r's word (README.md, erratum M-2)"
+  (let ((body (ir3-steps (lambda (k)
+                           (flet ((src (w) (sublis `((w . ,w) (step . ,(ir3-step-of 'src_r k))) src)))
+                             `(let* ((s (if (ir3-half-type-p src_type) ,(src 16) ,(src 32)))
+                                     (v (ir3-convert src_type dst_type round s)) (d (ir3-on (ir3-mov-dst) ,k 256)))
+                                (if (ir3-half-type-p dst_type) (ir3-set-reg 16 d v) (ir3-set-reg 32 d v))))))))
+    (if (>= (ir3-gen) 800)
+        `(if (and (= dst_rel 1) (= dst 244)) (unsourced ,(ir3-no-source "mova-r-gpr")) ,body)
+        body)))
+
+(defmacro ir3-peer (w fiber n)
+  "component N of FIBER's registers as they were before the instruction, at W bits"
+  (if (= w 32)
+      `(reg peers (+ (* 256 ,fiber) ,n))
+      `(wrap 16 (ash (reg peers (+ (* 256 ,fiber) (ash ,n -1))) (- (* 16 (logand ,n 1)))))))
+
+(defmacro ir3-parallel-mov (dsts srcs)
+  "SRCS read, then each converted into its place of DSTS (swz, gat, sct)"
+  (let ((vs (loop for s in srcs collect (gensym "V"))))
+    `(let ,(loop for v in vs for s in srcs collect `(,v (if (ir3-half-type-p src_type) (ir3-reg 16 ,s) (ir3-reg 32 ,s))))
+       ,@(loop for v in vs for d in dsts
+               collect `(let ((r (ir3-convert src_type dst_type round ,v)))
+                          (if (ir3-half-type-p dst_type) (ir3-set-reg 16 ,d r) (ir3-set-reg 32 ,d r)))))))
 
 (defmacro define-ir3-alu-insns ()
   `(progn
      ,@(loop for l in (ir3-leaves)
              for name = (ir3-leaf-name l)
-             for body = (cond ((member (ir3-leaf-category l) '(:cat2 :cat3 :cat4))
-                               (unless (or (find-ir3-op-sem name) (member name '("bary.f" "flat.b" "wmm" "wmm.accu") :test #'string=))
-                                 (ir3-alu-body l)))
-                              ((member name '("mov-immed" "mov-const" "mov-gpr" "mov-relgpr" "mov-relconst") :test #'string=)
-                               (ir3-mov-body l)))
-             when body collect `(definsn adreno ,(ir3-insn-name name) ,(ir3-encoding l) (:doc ,name) ,body))))
+             when (and (member (ir3-leaf-category l) '(:cat2 :cat3 :cat4))
+                       (not (member name '("bary.f" "flat.b" "wmm" "wmm.accu") :test #'string=)))
+               collect `(definsn adreno ,(ir3-insn-name name) ,(ir3-encoding l) (:doc ,name) ,(ir3-alu-body l)))))
 (define-ir3-alu-insns)
+
+(defmacro define-ir3-op-insns (&rest categories)
+  "the DEFINSNs of ir3sem.lisp's instructions of CATEGORIES, DEFIR3SEM's body on the leaf's bits, and of each other one
+   no source describes. mova.r has none: its words are the movs' (above)"
+  `(progn
+     ,@(loop for l in (ir3-leaves)
+             for name = (ir3-leaf-name l)
+             for sem = (find-ir3-op-sem name)
+             for why = (ir3-no-source name)
+             for body = (cond ((or (member name '("mova-r-immed" "mova-r-gpr") :test #'string=)
+                                   (member (ir3-leaf-category l) '(:cat2 :cat3 :cat4)))
+                               nil)
+                              (why `(unsourced ,why))
+                              ((and sem (member (ir3-leaf-category l) categories)) (ir3-leaf-form l (ir3o-body sem))))
+             when body collect `(definsn adreno ,(ir3-insn-name name) ,(ir3-encoding l) (:doc ,name) ,body))))

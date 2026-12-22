@@ -222,8 +222,8 @@ value on those operands is the operation's; the string of each `defir3sem` names
 
 63 ALU instructions have a `defir3sem` in `alu.lisp` (104 semantics across their widths) and 30 conversions
 between f16, f32, u16, u32, s16 and s32; `bary.f`, `flat.b`, `wmm` and `wmm.accu` are multi-register or
-varying operations described in `ir3sem.lisp`, with the cat0, cat1, cat5, cat6 and cat7 ones (139 non-ALU:
-202 of 249 across all generations). The other 47 are refused by name (`defir3none`, `defir3opnone`), in the
+varying operations described in `ir3sem.lisp`, with the cat0, cat1, cat5, cat6 and cat7 ones (135 non-ALU:
+198 of 249 across all generations). The other 51 are refused by name (`defir3none`, `defir3opnone`), in the
 executor too: Mesa gives their name and encoding, its compiler builds none, and each reason says what no
 source gives. A value read off the name is no semantics. The 8-bit types'
 conversions (`create_cov`'s masks and double conversions) are not described (`adreno_refuse_cov`). A semantics
@@ -233,9 +233,10 @@ is the instruction's, whatever chip has it: Mesa's table gives the a610 (a6xx ge
 ### The instructions as DEFINSNs
 
 `(defisa adreno ...)` in `ir3.lisp`: the state is one fiber (`gpr`, the group's `shared` file r48.x to r55.w, the
-constants), and each cat2, cat3 and cat4 instruction and each mov is one DEFINSN on its leaf's bits. Nothing is
-written twice: `define-ir3-alu-insns` takes the bits from `gen/ir3.lisp` and the value from `defir3sem` or
-`defir3cov`, and `ir3exec.lisp` runs the DEFINSNs. What the word adds is in the body:
+constants, its counter), and each instruction of flow (cat0), the moves (cat1) and the ALU (cat2 to
+cat4) is one DEFINSN on its leaf's bits; texture, memory and sync are not yet. Nothing is written twice:
+`define-ir3-alu-insns` and `define-ir3-op-insns` take the bits from `gen/ir3.lisp` and the value from `defir3sem` or
+`defir3cov`, and `ir3exec.lisp` runs the DEFINSNs. What the word adds is in an ALU instruction's body:
 
 | Part of the word | What the body does | Said by |
 |---|---|---|
@@ -249,6 +250,11 @@ written twice: `define-ir3-alu-insns` takes the bits from `gen/ir3.lisp` and the
 categories, (sat) on an instruction Mesa never saturates, a modifier the source does not take, `DST_CONV` on an
 instruction with no output conversion, the 8-bit types, a predicate written from a value other than 0 and 1.
 The delay slots are not modelled: a body reads what is written.
+
+A body is one fiber's. What the fibers that run together show each other is state the scheduler sets before the
+instruction: the wave's masks (which fibers run it, for which of them p0.c holds: `bany`, `ball`, `getone`, `getlast`,
+`movmsk`) and the registers as they were (`movs`). `ir3exec.lisp` picks the lowest counter, runs the fibers there and
+opens a barrier; an instruction that writes the shared file runs for the first fiber alone.
 
 An operand that says its kind is split in the DEFINSN's encoding: `SRC1` is `src1_m` (a `#multisrc`'s modifiers),
 `src1_k` (the kind) and `src1_n` (the low 8 bits). With the kind 0 it is a register, a field of its own, which is

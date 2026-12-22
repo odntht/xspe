@@ -107,12 +107,47 @@
   (shared (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (32)))
   (konst (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (2048))))
+   :type (simple-array (unsigned-byte 32) (2048)))
+  (cf-mask 0 :type (unsigned-byte 32))
+  (lane 0 :type (unsigned-byte 8))      ; its number in the group
+  (pc 0 :type (unsigned-byte 32))       ; in bytes, 8 an instruction
+  (npc 0 :type (unsigned-byte 32))
+  (on 1 :type (unsigned-byte 1))
+  (waits 0 :type (unsigned-byte 1))
+  (killed 0 :type (unsigned-byte 1))
+  (done 0 :type (unsigned-byte 1)))
+
+;;; What the fibers that run together show each other, which the scheduler (ir3exec.lisp) sets before the instruction:
+;;; the wave's masks, a bit a fiber (0 the fibers that run it, 1 to 4 those of them whose p0.x to p0.w hold; 5 is 1
+;;; once the preamble has run), and every fiber's registers as they were (component n of fiber f at 256 f + n)
+(declaim (type (simple-array (unsigned-byte 128) (6)) *ir3-wave*) (type (simple-array (unsigned-byte 32) (32768)) *ir3-peers*))
+(defvar *ir3-wave* (make-array 6 :element-type '(unsigned-byte 128) :initial-element 0))
+(defvar *ir3-peers* (make-array 32768 :element-type '(unsigned-byte 32) :initial-element 0))
+(defun ir3-wave-of (cpu) (declare (type ir3 cpu) (ignore cpu)) *ir3-wave*)
+(defun ir3-peers-of (cpu) (declare (type ir3 cpu) (ignore cpu)) *ir3-peers*)
 
 (defregs ir3
   (gpr :count 256 :width 32 :role :gpr :slot fiber-gpr)
   (shared :count 32 :width 32 :uniform t :slot fiber-shared)
-  (konst :count 2048 :width 32 :uniform t :slot fiber-konst))
+  (konst :count 2048 :width 32 :uniform t :slot fiber-konst)
+  (wave :count 6 :width 128 :uniform t :slot ir3-wave-of)
+  (peers :count 32768 :width 32 :uniform t :slot ir3-peers-of)
+  (cf-mask :width 32 :uniform t :slot fiber-cf-mask)   ; SP_*_BOOLEAN_CF_MASK (a6xx.xml)
+  (lane :width 8 :slot fiber-lane)
+  (on :width 1 :slot fiber-on)          ; 0 between predt or predf and prede where the fiber's instructions have no effect
+  (waits :width 1 :slot fiber-waits)    ; 1 at a barrier until the group's others are at one
+  (killed :width 1 :role :discard :slot fiber-killed)
+  (done :width 1 :role :end :slot fiber-done))
+
+(defcontrol ir3 :pc (fiber-pc cpu) :npc (fiber-npc cpu) :addr-width 32 :insn-bytes 8 :rel-base :pc)
+
+(defmacro ir3-branch ()
+  "to the instruction IMMED (signed, in instructions) from this one"
+  `(branch-to (pc-rel (* 8 (sext 32 immed)))))
+
+(defmacro ir3-pred (c inv)
+  "p0's component C, 0 or 1, exclusive or INV"
+  `(logxor (if (= (reg gpr (logior 248 ,c)) 0) 0 1) ,inv))
 
 (defmacro ir3-on (n step size)
   "component N of a file of SIZE, STEP components on; a field of the word is one as it is, which isel reads as the

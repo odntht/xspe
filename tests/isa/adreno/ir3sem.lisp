@@ -388,8 +388,6 @@
              (when (>= (ir3-gen) 700)
                `(list
                  (ir3-encode "ccinv")
-                 (ir3-encode "lock")
-                 (ir3-encode "unlock")
                  (ir3-encode "alias" :scope_hi 0 :scope_lo 0 :dst 4 :src #x3F800000 :src_reg_type 2 :type_size 1))))
            (gen700-extra ()
              (when (>= (ir3-gen) 700)
@@ -440,7 +438,7 @@
   (mapcar (lambda (c) (list (first c) (apply #'ir3-encode-ct c)))
           (remove-if-not
            (lambda (c) (find (first c) (ir3-leaves) :key #'ir3-leaf-name :test #'string=))
-           (append '(("call" :immed 3) ("ret") ("emit") ("cut") ("flow_rev") ("bkt" :immed 2) ("brax" :immed 2) ("tcinv")
+           (append '(("chmask") ("chsh") ("lock") ("unlock") ("call" :immed 3) ("ret") ("emit") ("cut") ("flow_rev") ("bkt" :immed 2) ("brax" :immed 2) ("tcinv")
                      ("mova-r-immed" :src 7 :src_type 4 :dst_type 4 :r0 0 :r1 16)
                      ("mova-r-gpr" :src 10 :src_type 4 :dst_type 4 :r0 2 :r1 12)
                      ("conv" :dst 8 :src1 4 :src2 5 :tex 2 :samp 0 :type 3 :wrmask 3 :full 1)
