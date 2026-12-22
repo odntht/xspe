@@ -328,7 +328,7 @@
     #:file-value-width #:narrow-registers #:writes-keep-widths-p #:state-int-fields #:state-array-element-bits
     #:state-read-width #:declared-call-width #:remainder-divisor #:quotient-remainder-width #:zero-test-facts #:width-by-arms
     #:alpha-norm-gensyms #:subst-call-head #:pair-32-64-results #:seed-fold-rf-call
-    #:view-chain #:view-maps-p #:flatten-symbols
+    #:view-chain #:view-maps-p #:flatten-symbols #:tuples-of #:lane-leaf-p #:truth-table-form
     #:range-facts-bounds #:merge-range-bounds #:filter-new-range-facts #:test-ranges #:decide-comparison-from-bounds
     ;; zero copy as a solver strategy: a backend's buffer facts, the plan's branch, the run's class (bufplan.lisp)
     #:define-buffer-host #:define-buffer #:define-buffer-flow #:define-buffer-copy #:define-buffer-pass

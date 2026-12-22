@@ -516,6 +516,10 @@ xspe_eval_test(isel_grv64 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.li
 # structured programs; the cover's identities proved
 xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxgrv.lisp)
+# The RSX as a host: every tile of its two programs (src/isel/rsxfp.lisp) run by FP-RUN and VP-RUN
+xspe_eval_test(isel_rsxfp_tiles ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/rsxfptiles.lisp)
 # NV4097_SET_SHADER_PACKER linear-to-sRGB fragment output (isa.rsx, rsxgrv, grvspv)
 xspe_eval_test(isel_rsxsrgb ${rsxspv_lisp_pinned} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rsxsrgb.lisp)
