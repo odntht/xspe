@@ -57,8 +57,8 @@
 
 ;;; ---- the keys -------------------------------------------------------------------------------
 
-(defconstant +fnv-basis+ #xCBF29CE484222325)
-(defconstant +fnv-prime+ #x00000100000001B3)
+(defconstant +fnv-basis+ +gfx-fnv-offset+)
+(defconstant +fnv-prime+ +gfx-fnv-prime+)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun fnv-of (h bytes)
@@ -78,7 +78,7 @@
   (defun ordinal-key-of (dll ordinal)
     (fnv-of (dll-key-of dll) (list 1 (logand ordinal 255) (ash ordinal -8)))))
 
-(defmacro fnv-step (h b) `(wrap 64 (* (logxor ,h ,b) +fnv-prime+)))
+(defmacro fnv-step (h b) `(gfx-mix ,h ,b))
 
 (defmacro lower-byte (ea)
   `(let ((c (mem-read 8 ,ea))) (if (and (>= c 65) (<= c 90)) (+ c 32) c)))

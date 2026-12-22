@@ -18,16 +18,14 @@
 (define-machine-options "IMAGE: an Xbox game disc's image, XISO (XDVDFS)"
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the running thread's registers and of the program's image"))
 
-(defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
-
 (defun state-hash ()
   "the running thread's registers and the program's image, by 64-bit words (FNV-1a's step [FNV])"
-  (let ((h #xCBF29CE484222325) (c (cpu)) (a *xbe-base*) (end (+ *xbe-base* *xbe-image-size*)))
+  (let ((h +gfx-fnv-offset+) (c (cpu)) (a *xbe-base*) (end (+ *xbe-base* *xbe-image-size*)))
     (declare (type u64 h a end))
-    (dotimes (i 8) (hash-mix h (aref (i386-gprs c) i)))
-    (hash-mix h (i386-eip c))
+    (dotimes (i 8) (setq h (gfx-mix h (aref (i386-gprs c) i))))
+    (setq h (gfx-mix h (i386-eip c)))
     (loop while (< a end)
-          do (hash-mix h (mem-read 64 a :le))
+          do (setq h (gfx-mix h (mem-read 64 a :le)))
              (setq a (+ a 8)))
     h))
 

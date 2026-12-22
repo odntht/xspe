@@ -26,18 +26,16 @@
 ;; a hash of the state a recompiled run must leave as the interpreter does:
 ;; the CPU's registers, and guest memory from the modules to the end of
 ;; CDRAM (params.lisp), by 64-bit words (FNV-1a's step [FNV])
-(defmacro hash-mix (h w) `(setq ,h (wrap 64 (* (logxor ,h ,w) #x100000001B3))))
-
 (defun state-hash ()
-  (let ((h #xCBF29CE484222325) (c *cpu*) (a +module-base+))
+  (let ((h +gfx-fnv-offset+) (c *cpu*) (a +module-base+))
     (declare (type u64 h a))
-    (dotimes (i 15) (hash-mix h (aref (arm-r c) i)))
-    (hash-mix h (arm-pc c))
-    (hash-mix h (arm-cpsr c))
-    (hash-mix h (arm-fpscr c))
-    (dotimes (i 32) (hash-mix h (aref (arm-d c) i)))
+    (dotimes (i 15) (setq h (gfx-mix h (aref (arm-r c) i))))
+    (setq h (gfx-mix h (arm-pc c)))
+    (setq h (gfx-mix h (arm-cpsr c)))
+    (setq h (gfx-mix h (arm-fpscr c)))
+    (dotimes (i 32) (setq h (gfx-mix h (aref (arm-d c) i))))
     (loop while (< a +cdram-end+)
-          do (hash-mix h (mem-read 64 a :le))
+          do (setq h (gfx-mix h (mem-read 64 a :le)))
              (setq a (+ a 8)))
     h))
 

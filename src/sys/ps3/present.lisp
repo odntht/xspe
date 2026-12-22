@@ -360,7 +360,7 @@
   (let* ((g (rsx-gfx rsx)) (ps *rsx-shaders*) (format (mreg NV4097_SET_SURFACE_FORMAT))
          (swizzled (= (ldb (byte 4 8) format) 2)) (aspects (gfx-ref g clear aspects))
          (w (gfx-ref g pass width)) (h (gfx-ref g pass height)) (z (gfx-ref g depth-attachment address))
-         (writes 0) (key #xCBF29CE484222325))     ; WRITES: bit i colour surface i, bit 4 depth and stencil
+         (writes 0) (key +gfx-fnv-offset+))     ; WRITES: bit i colour surface i, bit 4 depth and stencil
     (declare (type u32 format aspects w h writes) (type u64 z key))
     (if (= clear 1)
         (setq writes (logior (if (logbitp 0 aspects) (ash 1 (logand (gfx-ref g clear attachment) 3)) 0)
