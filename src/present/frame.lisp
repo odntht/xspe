@@ -783,6 +783,8 @@
                   (aref (pr-target-height p) i) (aref (pr-target-height p) last)
                   (aref (pr-target-image p) i) (aref (pr-target-image p) last)
                   (aref (pr-target-layers p) i) (aref (pr-target-layers p) last)
+                  (aref (pr-target-pitch p) i) (aref (pr-target-pitch p) last)
+                  (aref (pr-target-new p) i) (aref (pr-target-new p) last)
                   (aref (pr-target-use p) i) (aref (pr-target-use p) last)
                   (aref (pr-target-image p) last) 0 (aref (pr-target-address p) last) 0
                   (aref (pr-target-layers p) last) 1 (aref (pr-target-use p) last) 0

@@ -1362,24 +1362,28 @@
                    (let ((,found 0))
                      (declare (type u1 ,found))
                      (dotimes (,k (pc-main-count ,pc))
-                       (when (= (aref (pc-main-addrs ,pc) ,k) ,addr)
-                         (setf (aref (pc-main-pitches ,pc) ,k) (gfx-ref ,gv attachment ,i pitch))
-                         (setq ,found 1)))
+                       (when (= (aref (pc-main-addrs ,pc) ,k) ,addr) (setq ,found 1)))
                      (when (and (= ,found 0) (< (pc-main-count ,pc) 8))
                        (let ((,k (pc-main-count ,pc)))
                          (setf (aref (pc-main-addrs ,pc) ,k) ,addr
-                               (aref (pc-main-pitches ,pc) ,k) (gfx-ref ,gv attachment ,i pitch)
                                (pc-main-count ,pc) (+ ,k 1))))))))))))))
 
 (defmacro present-vkgfx-target-containing ((p address code-var) format-bytes-form)
-  "Colour target slot + 1 whose memory range contains ADDRESS, or 0."
-  (let ((pv (gensym "P")) (av (gensym "ADDR")) (i (gensym "I")) (base (gensym "BASE")) (sz (gensym "SZ")))
+  "slot + 1 of the colour target that a write-back would store over ADDRESS, or 0: one the GPU wrote since its last
+   write-back, its rows as far apart as in guest memory. What lies between its rows is not its own: another target
+   may stand there"
+  (let ((pv (gensym "P")) (av (gensym "ADDR")) (i (gensym "I")) (base (gensym "BASE")) (row (gensym "ROW"))
+        (stride (gensym "STRIDE")))
     `(let ((,pv ,p) (,av ,address))
        (declare (type present ,pv) (type u64 ,av))
        (dotimes (,i (pr-target-count ,pv) 0)
          (let* ((,base (aref (pr-target-address ,pv) ,i)) (,code-var (aref (pr-target-format ,pv) ,i))
-                (,sz (* (aref (pr-target-width ,pv) ,i) (aref (pr-target-height ,pv) ,i) ,format-bytes-form)))
-           (when (and (>= ,av ,base) (< ,av (+ ,base ,sz))
+                (,row (* (aref (pr-target-width ,pv) ,i) ,format-bytes-form))
+                (,stride (max (aref (pr-target-pitch ,pv) ,i) ,row)))
+           (declare (type u64 ,base) (type u32 ,code-var ,row ,stride))
+           (when (and (= (aref (pr-target-new ,pv) ,i) 1) (/= ,row 0) (>= ,av ,base)
+                      (< ,av (+ ,base (* (aref (pr-target-height ,pv) ,i) ,stride)))
+                      (< (mod (- ,av ,base) ,stride) ,row)
                       (not (vk-depth-format-p (present-surface-vk-format ,code-var))))
              (return (+ ,i 1))))))))
 

@@ -55,6 +55,12 @@
       :type (simple-array (unsigned-byte 32) (128)))
      (target-use (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
       :type (simple-array (unsigned-byte 32) (128)))
+     ;; for a write-back (PRESENT-TARGET-DRAWN): the bytes from a row to the next in guest memory, 0: packed; and 1
+     ;; while the GPU's picture is newer than the last one written back
+     (target-pitch (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0)
+      :type (simple-array (unsigned-byte 32) (128)))
+     (target-new (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0)
+      :type (simple-array (unsigned-byte 8) (128)))
      (target-stamp 0 :type u32)
      (target-count 0 :type u32)
      (target-next 0 :type u32)            ; the slot to replace when the cache is full

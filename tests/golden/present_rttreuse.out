@@ -9,5 +9,12 @@ the RSX's copy: (4,4) 00000000, memory
 the CPU's 4 x 4 picture in a 64 x 64 target: (4,4) 00000000, memory
 the CPU's picture under an unused depth surface: (4,4) 00000000, memory
 the CPU's display buffer, flipped: (4,4) 00000000, memory
+a wide target's copy: row 1 00000000, row 9 00000000, beside row 1 00000000
+a wide target's copy: row 1 00000000, row 9 00000000, beside row 1 00000000
+a wide target's copy: row 1 00000000, row 9 00000000, beside row 1 00000000
+a wide target's copy: row 1 00000000, row 9 00000000, beside row 1 00000000
+a wide target's copy: row 1 00000000, row 9 00000000, beside row 1 00000000
+a wide target's copy: row 1 00000000, row 9 00000000, beside row 1 00000000
+a wide target's copy: row 1 00000000, row 9 00000000, beside row 1 00000000
 overwritten targets 4, skipped 0
 [exit 0]

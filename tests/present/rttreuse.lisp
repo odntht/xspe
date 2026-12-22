@@ -3,7 +3,10 @@
 ;; memory under it"). A 16 x 16 A8R8G8B8 target T is drawn by the RSX and
 ;; its memory written by the CPU or by a copy of the RSX's, in turn, in one
 ;; command buffer that stops at each step (a run of the FIFO each); after
-;; each, T's address is sampled over the display's surface and flipped. Each
+;; each, T's address is sampled over the display's surface and flipped. At the
+;; end two targets whose rows lie further apart than their picture is wide are
+;; copied, one after the other with no draw between: the copies must have each
+;; row of the picture where the surface has it. Each
 ;; line says the case, the pixel at (4, 4) as R G B A, and if the texture
 ;; unit read the target or the memory. Lowered with the vulkan resolute
 ;; (tests/present/gpu.cmake) the pixels are the device's; in ctil --eval
@@ -19,6 +22,7 @@
 (defconstant +target+ #xC0040000)       ; T, local #x40000
 (defconstant +small+ #xC0050000)        ; a 64 x 64 target whose first bytes only are used again
 (defconstant +source+ #xC0070000)       ; what the RSX copies
+(defconstant +copies+ #xC0090000)       ; the copies of the wide targets, #x800 bytes each
 
 ;; (define-words name words-form): a typed u32 array computed at compile time
 (defmacro define-words (name form)
@@ -48,9 +52,9 @@
             (isa.rsx::fp-memory-words
              (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 0 :attr 1 :src0 (isa.rsx::fp-src-bits :input 0) :end t)))))
 
-  (defun surface (offset side)
-    "the colour surface: A8R8G8B8 at local OFFSET, SIDE x SIDE, packed rows, no depth"
-    `((NV4097_SET_SURFACE_CLIP_HORIZONTAL ,(ash side 16) ,(ash side 16) #x108 ,(* 4 side) ,offset)
+  (defun surface (offset side &optional (pitch (* 4 side)) (width side))
+    "the colour surface: A8R8G8B8 at local OFFSET, WIDTH (SIDE) x SIDE, rows PITCH bytes apart (packed), no depth"
+    `((NV4097_SET_SURFACE_CLIP_HORIZONTAL ,(ash width 16) ,(ash side 16) #x108 ,pitch ,offset)
       (NV4097_SET_VIEWPORT_HORIZONTAL ,(ash side 16) ,(ash side 16))
       (NV4097_SET_VIEWPORT_OFFSET ,(/ side 2.0) ,(/ side 2.0) 0.5 0.0 ,(/ side 2.0) ,(/ side 2.0) 0.5 0.0)
       (NV4097_SET_SCISSOR_HORIZONTAL ,(ash side 16) ,(ash side 16))
@@ -59,6 +63,20 @@
   (defun cleared (offset side colour)
     "that surface cleared to COLOUR"
     `(,@(surface offset side) (NV4097_SET_COLOR_CLEAR_VALUE ,colour) (NV4097_CLEAR_SURFACE #xF0)))
+
+  (defun two-colours (offset top bottom)
+    "a 16 x 16 target at local OFFSET, its rows 128 bytes apart: rows 0 to 7 TOP, 8 to 15 BOTTOM"
+    `(,@(surface offset 16 128) (NV4097_SET_COLOR_CLEAR_VALUE ,top) (NV4097_CLEAR_SURFACE #xF0)
+      (NV4097_SET_CLEAR_RECT_HORIZONTAL ,(ash 16 16) ,(logior (ash 8 16) 8))
+      (NV4097_SET_COLOR_CLEAR_VALUE ,bottom) (NV4097_CLEAR_SURFACE #xF0)))
+
+  (defun copied (from to &optional (rows 16))
+    "16 x ROWS A8R8G8B8 texels at local FROM, rows 128 bytes apart, to local TO in the same way (NV3089)"
+    `((NV3062_SET_CONTEXT_DMA_IMAGE_DESTIN #xFEED0000)
+      (NV3062_SET_COLOR_FORMAT 10 ,(logior (ash 128 16) 128) 0 ,to)
+      (NV3089_SET_CONTEXT_DMA_IMAGE #xFEED0000) (NV3089_SET_CONTEXT_SURFACE #x313371C3)
+      (NV3089_SET_COLOR_CONVERSION 1 3 3 0 ,(logior (ash rows 16) 16) 0 ,(logior (ash rows 16) 16) #x100000 #x100000)
+      (NV3089_IMAGE_IN_SIZE ,(logior (ash rows 16) 16) 128 ,from 0)))
 
   (defun quad (program)
     `((NV4097_SET_SHADER_PROGRAM ,program)
@@ -120,13 +138,30 @@
       ;; 10: the CPU wrote the display buffer after the RSX: the flip shows the CPU's picture
       (GCM_FLIP_COMMAND 0)
       step-11
-      (:jump step-11))))
+      ;; 11: two targets drawn, then both copied; the first drawn again and copied again
+      ,@(two-colours #x80000 #xFF102030 #xFF405060) ,@(two-colours #x81000 #xFF708090 #xFFA0B0C0)
+      ,@(copied #x80000 #x90000) ,@(copied #x81000 #x90800)
+      ,@(two-colours #x80000 #xFF0D0E0F #xFF1D1E1F) ,@(copied #x80000 #x91000)
+      ;; a copy that begins in a target's last rows, past the bytes its picture would take if its rows were packed
+      ,@(two-colours #x82000 #xFF2A2B2C #xFF3A3B3C) ,@(copied #x82500 #x91800 6)
+      ;; the same memory as a 32 x 16 target, then as a 16 x 16 one: the later is copied
+      ,@(surface #x83000 16 128 32) (NV4097_SET_COLOR_CLEAR_VALUE #xFF4A4B4C) (NV4097_CLEAR_SURFACE #xF0)
+      ,@(two-colours #x83000 #xFF5A5B5C #xFF6A6B6C) ,@(copied #x83000 #x92000)
+      ;; a draw with its depth surface on the colour surface's memory, tested and written: the colour is copied
+      ,@(surface #x84000 16 128) (NV4097_SET_SURFACE_FORMAT #x148 128 #x84000 #x84000) (NV4097_SET_SURFACE_PITCH_Z 128)
+      (NV4097_SET_DEPTH_FUNC #x207) (NV4097_SET_DEPTH_MASK 1) (NV4097_SET_DEPTH_TEST_ENABLE 1)
+      ,@(quad #x20041) (NV4097_SET_DEPTH_TEST_ENABLE 0) ,@(copied #x84000 #x92800)
+      ;; two targets side by side in one row length: the second alone is copied
+      ,@(two-colours #x85000 #xFF7A7B7C #xFF8A8B8C) ,@(two-colours #x85040 #xFF9A9B9C #xFFAAABAC)
+      ,@(copied #x85040 #x93000)
+      step-12
+      (:jump step-12))))
 
 (define-words *stream* (rsx-assemble #x1000 *reuse-source*))
 (define-words *fragment-programs* (reuse-fp-words))
 (define-words *positions* (mapcar #'f32-bits '(-1.0 -1.0 0.5 1.0  1.0 -1.0 0.5 1.0  1.0 1.0 0.5 1.0  -1.0 1.0 0.5 1.0)))
 (define-words *steps* (let ((labels (rsx-assemble-labels #x1000 *reuse-source*)))
-                        (loop for k from 1 to 11
+                        (loop for k from 1 to 12
                               collect (cdr (assoc (format nil "STEP-~D" k) labels :key #'symbol-name :test #'string=)))))
 
 (declaim (type rsx *rsx*))
@@ -164,6 +199,17 @@
     (host-newline))
   nil)
 
+(defun reuse-copy (k)
+  "of the copy K of a wide target: a word of row 1, of row 9 and of the gap after row 1's picture"
+  (declare (type (unsigned-byte 32) k))
+  (let ((ea (+ +copies+ (* #x800 k))))
+    (declare (type (unsigned-byte 32) ea))
+    (host-write-string "a wide target's copy: row 1 ") (host-write-hex (mem-read 32 (+ ea 128 16)) 8)
+    (host-write-string ", row 9 ") (host-write-hex (mem-read 32 (+ ea (* 9 128) 16)) 8)
+    (host-write-string ", beside row 1 ") (host-write-hex (mem-read 32 (+ ea 128 64)) 8)
+    (host-newline))
+  nil)
+
 (define-entry main "main" ()
   (let ((r *rsx*))
     (setf (rsx-io-base r) +io+ (rsx-io-size r) #x1000000 (rsx-control r) +control+ (rsx-label-base r) +labels+
@@ -194,6 +240,14 @@
     (reuse-step 10 "the CPU's picture under an unused depth surface")
     (fill-words #xC0000000 256 #xFF0A0B0C)
     (reuse-step 11 "the CPU's display buffer, flipped")
+    (reuse-run 12)
+    (reuse-copy 0)
+    (reuse-copy 1)
+    (reuse-copy 2)                                             ; the first one's second picture
+    (reuse-copy 3)                                             ; from row 10 on: its row 1 is the target's 11
+    (reuse-copy 4)                                             ; the 16 x 16 target, not the 32 x 16 one before it
+    (reuse-copy 5)                                             ; the drawn colour, AABBCC
+    (reuse-copy 6)                                             ; the right one of two side by side
     (host-write-string "overwritten targets ") (host-write-udec (present-replay-overwritten))
     (host-write-string ", skipped ") (host-write-udec (pr-skipped *present*))
     (host-newline)

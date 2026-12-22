@@ -117,7 +117,7 @@
     #:pc-mod-count #:pc-tex-count #:pc-tex-hash #:pc-tex-image
     #:pc-tex-uploads #:pc-tex-hits #:pc-tex-rtt #:pc-tex-full #:pc-tex-failed
     #:pc-sto-image #:pc-sto-target #:pc-sto-view #:pc-cs-buf-off
-    #:pc-vb-offsets #:pc-vb-count #:pc-main-addrs #:pc-main-pitches #:pc-main-count #:pc-sync-draws
+    #:pc-vb-offsets #:pc-vb-count #:pc-main-addrs #:pc-main-count
     #:stage-cache #:make-stage-cache #:sc-handle #:sc-inputs #:sc-samplers #:sc-aux
     #:stage-cache-reset #:stage-cache-find #:stage-cache-store
     #:pc-tex-address #:pc-tex-key #:pc-tex-vkformat #:pc-tex-checked #:pc-views #:pc-samplers #:pc-layouts #:present-target
@@ -127,6 +127,7 @@
     #:present-upload-buffer-of #:present-upload-local #:present-upload-room
     #:pr-pass-color #:pr-pass-read #:pr-want-read #:pr-pass-depth #:pr-pass-width #:pr-pass-height #:pr-pipeline #:pr-sampled
     #:pr-target-address #:pr-target-count #:pr-target-format #:pr-target-width #:pr-target-height
+    #:pr-target-pitch #:pr-target-new #:present-target-drawn
     #:pr-target-image #:pr-target-use #:pr-target-stamp #:pr-frames #:pr-uploads #:pr-draws #:pr-clears #:pr-skipped #:pr-skip-why
     #:pr-pass-serial #:pr-pass-hits #:pr-kept-valid #:pr-kept-key #:pr-kept-pipeline
     #:pr-cont-taken #:pr-cont-why #:pr-ib-binds #:pr-ib-kept #:pr-ib-why #:pr-zpass-count
