@@ -52,24 +52,65 @@
      (register-gcn-sem ',name ,width ',body nil)))
 
 (defmacro defgcnsem-hand (name width source &body body)
-  "a hand-written semantics, SOURCE saying why and from where"
+  "a hand-written semantics, SOURCE saying why and from where. A first form (:where (NAME FORM) ...) names forms
+   that the writes repeat (a result and SCC's test of it): the body registered has them written out"
   (declare (ignore source))
+  (when (and (consp (first body)) (eq (first (first body)) :where))
+    (let ((names (mapcar (lambda (w) (cons (first w) (second w))) (rest (pop body)))))
+      (setq body (sublis names body))))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (register-gcn-sem ',name ,width ',body t)))
 
 ;;; ---- the hand-written remainder ----------------------------------------------------------------
 
-;; G-14: the guide's V_BFE_I32 formula, (S0.i>>S1.u[4:0]) & ((1<<S2.u[4:0])-1), does not sign-extend
-;; the field; the hardware does (LLVM's AMDGPU BFE_I32 [LLVM-AMDGPU], shadPS4's V_BFE_I32 as
-;; BitFieldSExtract [SHADPS4] src/shader_recompiler/frontend/translate/vector_alu.cpp). Width 0 gives 0.
+;; G-14: chapter 13's formula for the signed bit field extracts does not sign-extend the field; chapter 12 does,
+;; in three cases ([AMDCI] 12.10 V_BFE_I32, 12.1 S_BFE_I32): no width gives 0; a field that ends below bit 31 is
+;; moved to the top and shifted back; one that reaches it is the source shifted down, its sign above. Each shift
+;; amount is in 0..31 in the arm that uses it, so that a host's 32-bit shift can be it.
 (defgcnsem-hand v_bfe_i32 32 "G-14"
   (gcn-d (let ((w (ldb (byte 5 0) (gcn-s 2))) (o (ldb (byte 5 0) (gcn-s 1))))
-           (if (= w 0) 0 (wrap 32 (ash (sext 32 (wrap 32 (ash (gcn-s 0) (- 32 (+ o w))))) (- w 32)))))))
+           (if (= w 0) 0
+               (if (< (+ w o) 32)
+                   (wrap 32 (ash (sext 32 (wrap 32 (ash (gcn-s 0) (logand 31 (- 32 (+ w o)))))) (- (logand 31 (- 32 w)))))
+                   (wrap 32 (ash (sext 32 (gcn-s 0)) (- o))))))))
 (defgcnsem-hand s_bfe_i32 32 "G-14: S1[4:0] offset, S1[22:16] width"
-  (gcn-d (let ((w (min 32 (ldb (byte 7 16) (gcn-s 1)))) (o (ldb (byte 5 0) (gcn-s 1))))
-           (if (= w 0) 0 (wrap 32 (ash (sext 32 (wrap 32 (ash (gcn-s 0) (- 32 (+ o w))))) (- w 32))))))
-  (gcn-set-scc (let ((w (min 32 (ldb (byte 7 16) (gcn-s 1)))) (o (ldb (byte 5 0) (gcn-s 1))))
-                 (b2i (and (/= w 0) (/= (wrap 32 (ash (gcn-s 0) (- 32 (+ o w)))) 0))))))
+  (:where (field (let ((w (ldb (byte 7 16) (gcn-s 1))) (o (ldb (byte 5 0) (gcn-s 1))))
+                   (if (= w 0) 0
+                       (if (< (+ w o) 32)
+                           (wrap 32 (ash (sext 32 (wrap 32 (ash (gcn-s 0) (logand 31 (- 32 (+ w o))))))
+                                         (- (logand 31 (- 32 w)))))
+                           (wrap 32 (ash (sext 32 (gcn-s 0)) (- o))))))))
+  (gcn-d field) (gcn-set-scc (b2i (/= field 0))))
+;; The results the guide clamps in a sentence after the formula ([AMDCI] 12.8): "result clamped to +-max_float"
+;; (an infinity less one unit is the largest number of its sign), "clamp -infinity to -max_float", and the legacy
+;; pair, whose 1/+-0 is +0 (chapter 12's code) and whose infinities, of a subnormal, are zeros of their sign.
+(defgcnsem-hand v_rcp_clamp_f32 32 "[AMDCI] 12.8 V_RCP_CLAMP_F32"
+  (gcn-d (let ((r (fdiv :f32 :rne (fconst :f32 1.0) (gcn-s 0))))
+           (if (= (logand r #x7FFFFFFF) #x7F800000) (wrap 32 (- r 1)) r))))
+(defgcnsem-hand v_rsq_clamp_f32 32 "[AMDCI] 12.8 V_RSQ_CLAMP_F32"
+  (gcn-d (let ((r (fdiv :f32 :rne (fconst :f32 1.0) (fsqrt :f32 :rne (gcn-s 0)))))
+           (if (= (logand r #x7FFFFFFF) #x7F800000) (wrap 32 (- r 1)) r))))
+(defgcnsem-hand v_log_clamp_f32 32 "[AMDCI] 12.8 V_LOG_CLAMP_F32"
+  (gcn-d (let ((r (gcn-log2 (gcn-s 0)))) (if (= r #xFF800000) #xFF7FFFFF r))))
+(defgcnsem-hand v_rcp_legacy_f32 32 "[AMDCI] 12.8 V_RCP_LEGACY_F32"
+  (gcn-d (if (= (logand (gcn-s 0) #x7FFFFFFF) 0) 0
+             (let ((r (fdiv :f32 :rne (fconst :f32 1.0) (gcn-s 0))))
+               (if (= (logand r #x7FFFFFFF) #x7F800000) (logand r #x80000000) r)))))
+(defgcnsem-hand v_rsq_legacy_f32 32 "G-23: [AMDCI] 12.8 V_RSQ_LEGACY_F32: rsq_legacy(+/-0)=+0; no other input gives an infinity"
+  (gcn-d (if (= (logand (gcn-s 0) #x7FFFFFFF) 0) 0
+             (fdiv :f32 :rne (fconst :f32 1.0) (fsqrt :f32 :rne (gcn-s 0))))))
+;; "0.0 * x = 0.0; special INF, NaN, overflow rules" ([AMDCI] 12.10): the zero rule; the special ones are named
+;; and not given, there or in [RDNA1ISA].
+(defgcnsem-hand v_mullit_f32 32 "0.0*x = 0.0 for the lighting multiply ([AMDCI] 12.10)"
+  (gcn-d (if (/= (logior (feq :f32 (gcn-s 0) 0) (feq :f32 (gcn-s 1) 0)) 0) 0 (fmul :f32 :rne (gcn-s 0) (gcn-s 1)))))
+;; The low dword of {S0,S1} shifted down by N = 0..31 ([AMDCI] 12.10 V_ALIGNBIT_B32; V_ALIGNBYTE_B32's N is
+;; 8 * S2[1:0], its first formula there). In 32 bits: S0 goes up by 32 - N in two steps, so that N = 0 leaves none.
+(defgcnsem-hand v_alignbit_b32 32 "a pair {S0,S1} of whole operands: 64 bits"
+  (gcn-d (let ((n (ldb (byte 5 0) (gcn-s 2))))
+           (logior (ash (gcn-s 1) (- n)) (wrap 32 (ash (wrap 32 (ash (gcn-s 0) 1)) (logxor n 31)))))))
+(defgcnsem-hand v_alignbyte_b32 32 "a pair {S0,S1} of whole operands: 64 bits"
+  (gcn-d (let ((n (wrap 32 (ash (ldb (byte 2 0) (gcn-s 2)) 3))))
+           (logior (ash (gcn-s 1) (- n)) (wrap 32 (ash (wrap 32 (ash (gcn-s 0) 1)) (logxor n 31)))))))
 ;; "Dword SAD with accum": |S0 - S1| + S2, unsigned, modulo 2^32 ([AMDCI] 6.4 VOP3 opcode 349; shadPS4's
 ;; V_SAD_U32 as max - min + S2 [SHADPS4] src/shader_recompiler/frontend/translate/vector_alu.cpp).
 (defgcnsem-hand v_sad_u32 32 "the name Dword (unread.lisp)"
@@ -141,17 +182,49 @@
              (fround-parts ,fmt :rne (fsign ,fmt ,vx) (- ,(- bias) (integer-length ,sig)) ,sig))))))
 
 (defmacro gcn-div-fixup (fmt q d n)
-  "IEEE division fixup ([AMDCI] V_DIV_FIXUP_F*): Q=S0, D=S1 (denom), N=S2 (numer)"
+  "the quotient Q of N by D with the cases the division's steps get wrong put right ([RDNA1ISA] 12.12
+   V_DIV_FIXUP_F32, _F64; [AMDCI] 12.10 has the same code with the sign of S0, the quotient, for the
+   numerator's, which 1 / -0 shows to be a slip): S0 the quotient, S1 the denominator, S2 the numerator"
   (let ((vq (gensym "Q")) (vd (gensym "D")) (vn (gensym "N")) (sgn (gensym "S")))
-    `(let* ((,vq ,q) (,vd ,d) (,vn ,n)
-            (,sgn (logxor (fsign ,fmt ,vn) (fsign ,fmt ,vd))))
-       (cond ((or (fnan-p ,fmt ,vn) (fnan-p ,fmt ,vd)) (fdefault-nan ,fmt))
-             ((and (finf-p ,fmt ,vn) (finf-p ,fmt ,vd)) (fdefault-nan ,fmt))
-             ((and (fzero-p ,fmt ,vn) (fzero-p ,fmt ,vd)) (fdefault-nan ,fmt))
-             ((or (finf-p ,fmt ,vn) (fzero-p ,fmt ,vd)) (finfinity ,fmt ,sgn))
-             ((or (fzero-p ,fmt ,vn) (finf-p ,fmt ,vd))
-              (if (= ,sgn 0) 0 ,(ecase fmt (:f32 #x80000000) (:f64 #x8000000000000000))))
-             (t (if (= ,sgn 0) (fabs ,fmt ,vq) (fneg ,fmt (fabs ,fmt ,vq))))))))
+    (multiple-value-bind (ew ep low) (ecase fmt (:f32 (values 8 23 -150)) (:f64 (values 11 52 -1075)))
+      `(let* ((,vq ,q) (,vd ,d) (,vn ,n)
+              (,sgn (logxor (fsign ,fmt ,vn) (fsign ,fmt ,vd))))
+         (cond ((or (fnan-p ,fmt ,vn) (fnan-p ,fmt ,vd)
+                    (and (fzero-p ,fmt ,vn) (fzero-p ,fmt ,vd)) (and (finf-p ,fmt ,vn) (finf-p ,fmt ,vd)))
+                (fdefault-nan ,fmt))
+               ((or (finf-p ,fmt ,vn) (fzero-p ,fmt ,vd)) (finfinity ,fmt ,sgn))
+               ((or (fzero-p ,fmt ,vn) (finf-p ,fmt ,vd)) (ash ,sgn ,(+ ew ep)))
+               ;; below half the least subnormal: what the rounding makes of a tiny value of the sign
+               ((< (- (ldb (byte ,ew ,ep) ,vn) (ldb (byte ,ew ,ep) ,vd)) ,low) (fround-parts ,fmt :rne ,sgn -1200 1))
+               (t (logior (fabs ,fmt ,vq) (ash ,sgn ,(+ ew ep)))))))))
+
+(defmacro gcn-div-scale (fmt what)
+  "V_DIV_SCALE_F32, _F64 ([RDNA1ISA] 12.12; [AMDCI] names it 'divide preop and flags'): S0, which is S1 (the
+   denominator) or S2 (the numerator), scaled so that no step of the division meets a subnormal. WHAT is :d,
+   the scaled value, or :vcc, 1 when V_DIV_FMAS has to scale the quotient back"
+  (multiple-value-bind (ew ep near tiny up down)
+      (ecase fmt (:f32 (values 8 23 96 23 #x5F800000 #x1F800000))                      ; 2^64, 2^-64
+                 (:f64 (values 11 52 768 53 #x47F0000000000000 #x37F0000000000000)))   ; 2^128, 2^-128
+    `(let* ((d (gcn-s 1)) (n (gcn-s 2)) (ed (ldb (byte ,ew ,ep) d)) (en (ldb (byte ,ew ,ep) n))
+            (rd (fsubnormal-p ,fmt (fdiv ,fmt :rne (fconst ,fmt 1.0) d)))              ; 1 / S1 is subnormal
+            (qd (fsubnormal-p ,fmt (fdiv ,fmt :rne n d)))                              ; S2 / S1 is
+            (k (cond ((or (fzero-p ,fmt n) (fzero-p ,fmt d)) 0)
+                     ((>= (- en ed) ,near) 1)
+                     ((fsubnormal-p ,fmt d) 2)
+                     ((and rd qd) 1)
+                     (rd 3)
+                     (qd 4)
+                     ((<= en ,tiny) 2)
+                     (t 5))))
+       ,(ecase what
+          (:vcc '(b2i (or (= k 1) (= k 4))))
+          (:d `(case k
+                 (0 (fdefault-nan ,fmt))
+                 (1 (if (= (feq ,fmt (gcn-s 0) d) 1) (fmul ,fmt :rne (gcn-s 0) ,up) (gcn-s 0)))
+                 (2 (fmul ,fmt :rne (gcn-s 0) ,up))
+                 (3 (fmul ,fmt :rne (gcn-s 0) ,down))
+                 (4 (if (= (feq ,fmt (gcn-s 0) n) 1) (fmul ,fmt :rne (gcn-s 0) ,up) (gcn-s 0)))
+                 (t (gcn-s 0))))))))
 
 (defmacro gcn-qsad-u8 (s0 s1 s2)
   "V_QSAD_PK_U16_U8: 4 packed u16 lanes of sum_{j=0..3} |s0_byte[i+j] - s1_byte[j]| + s2_u16[i]"
@@ -258,10 +331,10 @@
   (gcn-d (if (= (gcn-s 0) 0) #xFFFFFFFF (clz 32 (gcn-s 0)))))
 (defgcnsem-hand s_flbit_i32_b64 64 "[AMDCI] S_FLBIT_I32_B64: count leading 0 bits, -1 if 0"
   (gcn-d (if (= (gcn-s 0) 0) #xFFFFFFFF (clz 64 (gcn-s 0)))))
-(defgcnsem-hand s_flbit_i32 32 "[AMDCI] S_FLBIT_I32: count leading sign bits, -1 if all equal"
-  (gcn-d (if (or (= (gcn-s 0) 0) (= (gcn-s 0) #xFFFFFFFF)) #xFFFFFFFF (cls 32 (gcn-s 0)))))
-(defgcnsem-hand s_flbit_i32_i64 64 "[AMDCI] S_FLBIT_I32_I64: count leading sign bits, -1 if all equal"
-  (gcn-d (if (or (= (gcn-s 0) 0) (= (gcn-s 0) #xFFFFFFFFFFFFFFFF)) #xFFFFFFFF (cls 64 (gcn-s 0)))))
+(defgcnsem-hand s_flbit_i32 32 "[AMDCI] table 5.5's loop: the bits from the MSB equal to the sign bit, itself counted; -1 for 0 and -1"
+  (gcn-d (if (or (= (gcn-s 0) 0) (= (gcn-s 0) #xFFFFFFFF)) #xFFFFFFFF (+ 1 (cls 32 (gcn-s 0))))))
+(defgcnsem-hand s_flbit_i32_i64 64 "[AMDCI] table 5.5: as S_FLBIT_I32 on 64 bits"
+  (gcn-d (if (or (= (gcn-s 0) 0) (= (gcn-s 0) #xFFFFFFFFFFFFFFFF)) #xFFFFFFFF (+ 1 (cls 64 (gcn-s 0))))))
 (defgcnsem-hand s_bitset0_b32 32 "[AMDCI] S_BITSET0_B32: clear bit S0[4:0] of D"
   (gcn-d (logand (gcn-d) (wrap 32 (lognot (ash 1 (ldb (byte 5 0) (gcn-s 0))))))))
 (defgcnsem-hand s_bitset0_b64 64 "[AMDCI] S_BITSET0_B64: clear bit S0[5:0] of D"
@@ -487,8 +560,8 @@
   (gcn-d (if (= (gcn-s 0) 0) #xFFFFFFFF (clz 32 (gcn-s 0)))))
 (defgcnsem-hand v_ffbl_b32 32 "[AMDCI] V_FFBL_B32: find first 1 bit from LSB, -1 if 0"
   (gcn-d (if (= (gcn-s 0) 0) #xFFFFFFFF (ctz 32 (gcn-s 0)))))
-(defgcnsem-hand v_ffbh_i32 32 "[AMDCI] V_FFBH_I32: count leading sign bits, -1 if all equal"
-  (gcn-d (if (or (= (gcn-s 0) 0) (= (gcn-s 0) #xFFFFFFFF)) #xFFFFFFFF (cls 32 (gcn-s 0)))))
+(defgcnsem-hand v_ffbh_i32 32 "[AMDCI] 12.8 V_FFBH_I32, as S_FLBIT_I32 (table 5.5): 1 of #x80000000"
+  (gcn-d (if (or (= (gcn-s 0) 0) (= (gcn-s 0) #xFFFFFFFF)) #xFFFFFFFF (+ 1 (cls 32 (gcn-s 0))))))
 (defgcnsem-hand v_frexp_exp_i32_f64 64 "[AMDCI] V_FREXP_EXP_I32_F64: binary64 frexp exponent"
   (gcn-d (gcn-frexp-exp :f64 (gcn-s 0) 0 32)))
 (defgcnsem-hand v_frexp_mant_f64 64 "[AMDCI] V_FREXP_MANT_F64: binary64 frexp mantissa"
@@ -716,25 +789,28 @@
 (defgcnsem-hand v_cubeid_f32 32 "[AMDCI] V_CUBEID_F32: cubemap face ID (0..5)"
   (gcn-d (let ((ax (fabs :f32 (gcn-s 0))) (ay (fabs :f32 (gcn-s 1))) (az (fabs :f32 (gcn-s 2))))
             (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0))
-                   (if (/= (fsign :f32 (gcn-s 2)) 0) (fconst :f32 5.0) (fconst :f32 4.0)))
+                   (if (= (flt :f32 (gcn-s 2) 0) 1) (fconst :f32 5.0) (fconst :f32 4.0)))
                   ((/= (fle :f32 ax ay) 0)
-                   (if (/= (fsign :f32 (gcn-s 1)) 0) (fconst :f32 3.0) (fconst :f32 2.0)))
-                  (t (if (/= (fsign :f32 (gcn-s 0)) 0) (fconst :f32 1.0) (fconst :f32 0.0)))))))
+                   (if (= (flt :f32 (gcn-s 1) 0) 1) (fconst :f32 3.0) (fconst :f32 2.0)))
+                  (t (if (= (flt :f32 (gcn-s 0) 0) 1) (fconst :f32 1.0) (fconst :f32 0.0)))))))
 (defgcnsem-hand v_cubesc_f32 32 "[AMDCI] V_CUBESC_F32: cubemap S coordinate"
   (gcn-d (let ((ax (fabs :f32 (gcn-s 0))) (ay (fabs :f32 (gcn-s 1))) (az (fabs :f32 (gcn-s 2))))
             (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0))
-                   (if (/= (fsign :f32 (gcn-s 2)) 0) (fneg :f32 (gcn-s 0)) (gcn-s 0)))
+                   (if (= (flt :f32 (gcn-s 2) 0) 1) (fneg :f32 (gcn-s 0)) (gcn-s 0)))
                   ((/= (fle :f32 ax ay) 0) (gcn-s 0))
-                  (t (if (/= (fsign :f32 (gcn-s 0)) 0) (gcn-s 2) (fneg :f32 (gcn-s 2))))))))
+                  (t (if (= (flt :f32 (gcn-s 0) 0) 1) (gcn-s 2) (fneg :f32 (gcn-s 2))))))))
 (defgcnsem-hand v_cubetc_f32 32 "[AMDCI] V_CUBETC_F32: cubemap T coordinate"
   (gcn-d (let ((ax (fabs :f32 (gcn-s 0))) (ay (fabs :f32 (gcn-s 1))) (az (fabs :f32 (gcn-s 2))))
             (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0)) (fneg :f32 (gcn-s 1)))
                   ((/= (fle :f32 ax ay) 0)
-                   (if (/= (fsign :f32 (gcn-s 1)) 0) (fneg :f32 (gcn-s 2)) (gcn-s 2)))
+                   (if (= (flt :f32 (gcn-s 1) 0) 1) (fneg :f32 (gcn-s 2)) (gcn-s 2)))
                   (t (fneg :f32 (gcn-s 1)))))))
-(defgcnsem-hand v_cubema_f32 32 "[AMDCI] V_CUBEMA_F32: 2 * major axis magnitude"
+(defgcnsem-hand v_cubema_f32 32 "[AMDCI] 12.10 V_CUBEMA_F32: 2 * the major axis, with its sign"
   (gcn-d (let ((ax (fabs :f32 (gcn-s 0))) (ay (fabs :f32 (gcn-s 1))) (az (fabs :f32 (gcn-s 2))))
-            (fmul :f32 :rne (fconst :f32 2.0) (fmaxnum :f32 (fmaxnum :f32 ax ay) az)))))
+            (fmul :f32 :rne (fconst :f32 2.0)
+                  (cond ((and (/= (fle :f32 ax az) 0) (/= (fle :f32 ay az) 0)) (gcn-s 2))
+                        ((/= (fle :f32 ax ay) 0) (gcn-s 1))
+                        (t (gcn-s 0)))))))
 (defgcnsem-hand v_fma_f64 64 "[AMDCI] V_FMA_F64: fused multiply-add S0.d * S1.d + S2.d"
   (gcn-d (ffma :f64 :rne (gcn-s 0) (gcn-s 1) (gcn-s 2))))
 (defgcnsem-hand v_lerp_u8 32 "[AMDCI] V_LERP_U8: packed 4-byte (S0_i + S1_i + S2_i[0]) >> 1"
@@ -814,25 +890,15 @@
 (defgcnsem-hand v_mad_u64_u32 64 "[AMDCI] V_MAD_U64_U32: D = S0*S1 + S2, VCC = carry out"
   (gcn-d (wrap 64 (+ (* (ldb (byte 32 0) (gcn-s 0)) (ldb (byte 32 0) (gcn-s 1))) (gcn-s 2))))
   (gcn-set-vcc (carry-out 64 (* (ldb (byte 32 0) (gcn-s 0)) (ldb (byte 32 0) (gcn-s 1))) (gcn-s 2))))
-(defgcnsem-hand v_mad_i64_i32 64 "[AMDCI] V_MAD_I64_I32: D = S0*S1 + S2, VCC = signed overflow"
-  (gcn-d (wrap 64 (+ (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))) (sext 64 (gcn-s 2)))))
-  (gcn-set-vcc (add-overflow 64 (wrap 64 (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) (gcn-s 2))))
+(defgcnsem-hand v_mad_i64_i32 64 "[AMDCI] 13 V_MAD_I64_I32: {vcc_out, D} = S0.i32 * S1.i32 + S2.i64: VCC is the sum's bit 64"
+  (:where (sum (+ (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))) (sext 64 (gcn-s 2)))))
+  (gcn-d (wrap 64 sum)) (gcn-set-vcc (ldb (byte 1 64) sum)))
 
 ;; ---- VOP3b division pre-scaling (2 opcodes) ----
-(defgcnsem-hand v_div_scale_f32 32 "[AMDCI] V_DIV_SCALE_F32: pre-division scaling, VCC = scaled"
-  (gcn-d (if (and (not (fzero-p :f32 (gcn-s 1))) (not (finf-p :f32 (gcn-s 1))) (not (fnan-p :f32 (gcn-s 1)))
-                   (< (funit-exp :f32 (gcn-s 1)) -96))
-              (fmul :f32 :rne (gcn-s 0) (fconst :f32 4294967296.0))
-              (gcn-s 0)))
-  (gcn-set-vcc (b2i (and (not (fzero-p :f32 (gcn-s 1))) (not (finf-p :f32 (gcn-s 1))) (not (fnan-p :f32 (gcn-s 1)))
-                          (< (funit-exp :f32 (gcn-s 1)) -96)))))
-(defgcnsem-hand v_div_scale_f64 64 "[AMDCI] V_DIV_SCALE_F64: pre-division scaling, VCC = scaled"
-  (gcn-d (if (and (not (fzero-p :f64 (gcn-s 1))) (not (finf-p :f64 (gcn-s 1))) (not (fnan-p :f64 (gcn-s 1)))
-                   (< (funit-exp :f64 (gcn-s 1)) -960))
-              (fmul :f64 :rne (gcn-s 0) (fconst :f64 1.8446744073709552d19))
-              (gcn-s 0)))
-  (gcn-set-vcc (b2i (and (not (fzero-p :f64 (gcn-s 1))) (not (finf-p :f64 (gcn-s 1))) (not (fnan-p :f64 (gcn-s 1)))
-                          (< (funit-exp :f64 (gcn-s 1)) -960)))))
+(defgcnsem-hand v_div_scale_f32 32 "[RDNA1ISA] 12.12 V_DIV_SCALE_F32"
+  (gcn-d (gcn-div-scale :f32 :d)) (gcn-set-vcc (gcn-div-scale :f32 :vcc)))
+(defgcnsem-hand v_div_scale_f64 64 "[RDNA1ISA] 12.12 V_DIV_SCALE_F64"
+  (gcn-d (gcn-div-scale :f64 :d)) (gcn-set-vcc (gcn-div-scale :f64 :vcc)))
 
 ;; ---- VINTRP LDS parameter interpolation (3 opcodes) ----
 (defgcnsem-hand v_interp_p1_f32 32 "[AMDCI] V_INTERP_P1_F32: D = P10 * S0 + P0"

@@ -21,13 +21,13 @@
 (defgcnsem s_subb_u32 32
   (gcn-d (wrap 32 (- (wrap 32 (- (gcn-s 0) (gcn-s 1))) (gcn-scc)))) (gcn-set-scc (borrow-out 32 (gcn-s 0) (gcn-s 1) (gcn-scc))))
 (defgcnsem s_min_i32 32
-  (gcn-d (if (/= (b2i (< (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (= (if (/= (b2i (< (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) 0) (gcn-s 0) (gcn-s 1)) (gcn-s 0)))))
+  (gcn-d (if (/= (b2i (< (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (< (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))))))
 (defgcnsem s_min_u32 32
-  (gcn-d (if (/= (b2i (< (gcn-s 0) (gcn-s 1))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (= (if (/= (b2i (< (gcn-s 0) (gcn-s 1))) 0) (gcn-s 0) (gcn-s 1)) (gcn-s 0)))))
+  (gcn-d (if (/= (b2i (< (gcn-s 0) (gcn-s 1))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (< (gcn-s 0) (gcn-s 1)))))
 (defgcnsem s_max_i32 32
-  (gcn-d (if (/= (b2i (> (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (= (if (/= (b2i (> (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) 0) (gcn-s 0) (gcn-s 1)) (gcn-s 0)))))
+  (gcn-d (if (/= (b2i (> (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (> (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))))))
 (defgcnsem s_max_u32 32
-  (gcn-d (if (/= (b2i (> (gcn-s 0) (gcn-s 1))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (= (if (/= (b2i (> (gcn-s 0) (gcn-s 1))) 0) (gcn-s 0) (gcn-s 1)) (gcn-s 0)))))
+  (gcn-d (if (/= (b2i (> (gcn-s 0) (gcn-s 1))) 0) (gcn-s 0) (gcn-s 1))) (gcn-set-scc (b2i (> (gcn-s 0) (gcn-s 1)))))
 (defgcnsem s_cselect_b32 32
   (gcn-d (if (/= (gcn-scc) 0) (gcn-s 0) (gcn-s 1))))
 (defgcnsem s_cselect_b64 64
@@ -47,27 +47,27 @@
 (defgcnsem s_andn2_b32 32
   (gcn-d (logand (gcn-s 0) (wrap 32 (lognot (gcn-s 1))))) (gcn-set-scc (b2i (/= (logand (gcn-s 0) (wrap 32 (lognot (gcn-s 1)))) 0))))
 (defgcnsem s_andn2_b64 64
-  (gcn-d (logand (gcn-s 0) (wrap 32 (lognot (gcn-s 1))))) (gcn-set-scc (b2i (/= (logand (gcn-s 0) (wrap 32 (lognot (gcn-s 1)))) 0))))
+  (gcn-d (logand (gcn-s 0) (wrap 64 (lognot (gcn-s 1))))) (gcn-set-scc (b2i (/= (logand (gcn-s 0) (wrap 64 (lognot (gcn-s 1)))) 0))))
 (defgcnsem s_orn2_b32 32
   (gcn-d (logior (gcn-s 0) (wrap 32 (lognot (gcn-s 1))))) (gcn-set-scc (b2i (/= (logior (gcn-s 0) (wrap 32 (lognot (gcn-s 1)))) 0))))
 (defgcnsem s_orn2_b64 64
-  (gcn-d (logior (gcn-s 0) (wrap 32 (lognot (gcn-s 1))))) (gcn-set-scc (b2i (/= (logior (gcn-s 0) (wrap 32 (lognot (gcn-s 1)))) 0))))
+  (gcn-d (logior (gcn-s 0) (wrap 64 (lognot (gcn-s 1))))) (gcn-set-scc (b2i (/= (logior (gcn-s 0) (wrap 64 (lognot (gcn-s 1)))) 0))))
 (defgcnsem s_nand_b32 32
   (gcn-d (wrap 32 (lognot (logand (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logand (gcn-s 0) (gcn-s 1)))) 0))))
 (defgcnsem s_nand_b64 64
-  (gcn-d (wrap 32 (lognot (logand (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logand (gcn-s 0) (gcn-s 1)))) 0))))
+  (gcn-d (wrap 64 (lognot (logand (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 64 (lognot (logand (gcn-s 0) (gcn-s 1)))) 0))))
 (defgcnsem s_nor_b32 32
   (gcn-d (wrap 32 (lognot (logior (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logior (gcn-s 0) (gcn-s 1)))) 0))))
 (defgcnsem s_nor_b64 64
-  (gcn-d (wrap 32 (lognot (logior (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logior (gcn-s 0) (gcn-s 1)))) 0))))
+  (gcn-d (wrap 64 (lognot (logior (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 64 (lognot (logior (gcn-s 0) (gcn-s 1)))) 0))))
 (defgcnsem s_xnor_b32 32
   (gcn-d (wrap 32 (lognot (logxor (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logxor (gcn-s 0) (gcn-s 1)))) 0))))
 (defgcnsem s_xnor_b64 64
-  (gcn-d (wrap 32 (lognot (logxor (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logxor (gcn-s 0) (gcn-s 1)))) 0))))
+  (gcn-d (wrap 64 (lognot (logxor (gcn-s 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 64 (lognot (logxor (gcn-s 0) (gcn-s 1)))) 0))))
 (defgcnsem s_lshl_b32 32
   (gcn-d (wrap 32 (ash (gcn-s 0) (ldb (byte 5 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (ash (gcn-s 0) (ldb (byte 5 0) (gcn-s 1)))) 0))))
 (defgcnsem s_lshl_b64 64
-  (gcn-d (wrap 32 (ash (gcn-s 0) (ldb (byte 6 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 32 (ash (gcn-s 0) (ldb (byte 6 0) (gcn-s 1)))) 0))))
+  (gcn-d (wrap 64 (ash (gcn-s 0) (ldb (byte 6 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (wrap 64 (ash (gcn-s 0) (ldb (byte 6 0) (gcn-s 1)))) 0))))
 (defgcnsem s_lshr_b32 32
   (gcn-d (ash (gcn-s 0) (- (ldb (byte 5 0) (gcn-s 1))))) (gcn-set-scc (b2i (/= (ash (gcn-s 0) (- (ldb (byte 5 0) (gcn-s 1)))) 0))))
 (defgcnsem s_lshr_b64 64
@@ -77,13 +77,13 @@
 (defgcnsem s_bfm_b32 32
   (gcn-d (wrap 32 (ash (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 5 0) (gcn-s 0)))) 1)) (ldb (byte 5 0) (gcn-s 1))))))
 (defgcnsem s_bfm_b64 64
-  (gcn-d (wrap 32 (ash (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 6 0) (gcn-s 0)))) 1)) (ldb (byte 6 0) (gcn-s 1))))))
+  (gcn-d (wrap 64 (ash (wrap 64 (- (wrap 64 (ash 1 (ldb (byte 6 0) (gcn-s 0)))) 1)) (ldb (byte 6 0) (gcn-s 1))))))
 (defgcnsem s_mul_i32 32
   (gcn-d (wrap 32 (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))))))
 (defgcnsem s_bfe_u32 32
   (gcn-d (logand (ash (gcn-s 0) (- (ldb (byte 5 0) (gcn-s 1)))) (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 7 16) (gcn-s 1)))) 1)))) (gcn-set-scc (b2i (/= (logand (ash (gcn-s 0) (- (ldb (byte 5 0) (gcn-s 1)))) (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 7 16) (gcn-s 1)))) 1))) 0))))
 (defgcnsem s_absdiff_i32 32
-  (gcn-d (wrap 32 (abs (sext 32 (wrap 32 (ash (sext 32 (gcn-s 0)) (- (gcn-s 1)))))))) (gcn-set-scc (b2i (/= (wrap 32 (abs (sext 32 (wrap 32 (ash (sext 32 (gcn-s 0)) (- (gcn-s 1))))))) 0))))
+  (gcn-d (wrap 32 (abs (sext 32 (wrap 32 (- (gcn-s 0) (gcn-s 1))))))) (gcn-set-scc (b2i (/= (wrap 32 (abs (sext 32 (wrap 32 (- (gcn-s 0) (gcn-s 1)))))) 0))))
 (defgcnsem s_movk_i32 32
   (gcn-d (wrap 32 (sext 16 (gcn-simm16)))))
 (defgcnsem s_cmovk_i32 32
@@ -93,7 +93,7 @@
 (defgcnsem s_cmpk_lg_i32 32
   (gcn-set-scc (b2i (/= (gcn-d) (wrap 32 (sext 16 (gcn-simm16)))))))
 (defgcnsem s_cmpk_gt_i32 32
-  (gcn-set-scc (b2i (/= (gcn-d) (wrap 32 (sext 16 (gcn-simm16)))))))
+  (gcn-set-scc (b2i (> (sext 32 (gcn-d)) (sext 32 (wrap 32 (sext 16 (gcn-simm16))))))))
 (defgcnsem s_cmpk_ge_i32 32
   (gcn-set-scc (b2i (>= (sext 32 (gcn-d)) (sext 32 (wrap 32 (sext 16 (gcn-simm16))))))))
 (defgcnsem s_cmpk_lt_i32 32
@@ -105,13 +105,13 @@
 (defgcnsem s_cmpk_lg_u32 32
   (gcn-set-scc (b2i (/= (gcn-d) (gcn-simm16)))))
 (defgcnsem s_cmpk_gt_u32 32
-  (gcn-set-scc (b2i (> (sext 32 (gcn-d)) (sext 32 (gcn-simm16))))))
+  (gcn-set-scc (b2i (> (gcn-d) (gcn-simm16)))))
 (defgcnsem s_cmpk_ge_u32 32
-  (gcn-set-scc (b2i (>= (sext 32 (gcn-d)) (sext 32 (gcn-simm16))))))
+  (gcn-set-scc (b2i (>= (gcn-d) (gcn-simm16)))))
 (defgcnsem s_cmpk_lt_u32 32
-  (gcn-set-scc (b2i (< (sext 32 (gcn-d)) (sext 32 (gcn-simm16))))))
+  (gcn-set-scc (b2i (< (gcn-d) (gcn-simm16)))))
 (defgcnsem s_cmpk_le_u32 32
-  (gcn-d (gcn-scc)))
+  (gcn-set-scc (b2i (<= (gcn-d) (gcn-simm16)))))
 (defgcnsem s_addk_i32 32
   (gcn-d (wrap 32 (+ (gcn-d) (wrap 32 (sext 16 (gcn-simm16)))))) (gcn-set-scc (add-overflow 32 (gcn-d) (wrap 32 (sext 16 (gcn-simm16))))))
 (defgcnsem s_mov_b32 32
@@ -125,11 +125,11 @@
 (defgcnsem s_not_b32 32
   (gcn-d (wrap 32 (lognot (gcn-s 0)))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (gcn-s 0))) 0))))
 (defgcnsem s_not_b64 64
-  (gcn-d (wrap 32 (lognot (gcn-s 0)))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (gcn-s 0))) 0))))
+  (gcn-d (wrap 64 (lognot (gcn-s 0)))) (gcn-set-scc (b2i (/= (wrap 64 (lognot (gcn-s 0))) 0))))
 (defgcnsem s_bcnt1_i32_b32 32
   (gcn-d (popcnt 32 (gcn-s 0))) (gcn-set-scc (b2i (/= (popcnt 32 (gcn-s 0)) 0))))
 (defgcnsem s_bcnt1_i32_b64 64
-  (gcn-d (popcnt 32 (gcn-s 0))) (gcn-set-scc (b2i (/= (popcnt 32 (gcn-s 0)) 0))))
+  (gcn-d (popcnt 64 (gcn-s 0))) (gcn-set-scc (b2i (/= (popcnt 64 (gcn-s 0)) 0))))
 (defgcnsem s_sext_i32_i8 32
   (gcn-d (wrap 32 (sext 8 (ldb (byte 8 0) (ldb (byte 8 0) (gcn-s 0)))))))
 (defgcnsem s_sext_i32_i16 32
@@ -141,15 +141,15 @@
 (defgcnsem s_xor_saveexec_b64 64
   (gcn-d (gcn-exec)) (gcn-set-exec (logxor (gcn-s 0) (gcn-exec))) (gcn-set-scc (b2i (/= (logxor (gcn-s 0) (gcn-exec)) 0))))
 (defgcnsem s_andn2_saveexec_b64 64
-  (gcn-d (gcn-exec)) (gcn-set-exec (logand (gcn-s 0) (wrap 32 (lognot (gcn-exec))))) (gcn-set-scc (b2i (/= (logand (gcn-s 0) (wrap 32 (lognot (gcn-exec)))) 0))))
+  (gcn-d (gcn-exec)) (gcn-set-exec (logand (gcn-s 0) (wrap 64 (lognot (gcn-exec))))) (gcn-set-scc (b2i (/= (logand (gcn-s 0) (wrap 64 (lognot (gcn-exec)))) 0))))
 (defgcnsem s_orn2_saveexec_b64 64
-  (gcn-d (gcn-exec)) (gcn-set-exec (logior (gcn-s 0) (wrap 32 (lognot (gcn-exec))))) (gcn-set-scc (b2i (/= (logior (gcn-s 0) (wrap 32 (lognot (gcn-exec)))) 0))))
+  (gcn-d (gcn-exec)) (gcn-set-exec (logior (gcn-s 0) (wrap 64 (lognot (gcn-exec))))) (gcn-set-scc (b2i (/= (logior (gcn-s 0) (wrap 64 (lognot (gcn-exec)))) 0))))
 (defgcnsem s_nand_saveexec_b64 64
-  (gcn-d (gcn-exec)) (gcn-set-exec (wrap 32 (lognot (logand (gcn-s 0) (gcn-exec))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logand (gcn-s 0) (gcn-exec)))) 0))))
+  (gcn-d (gcn-exec)) (gcn-set-exec (wrap 64 (lognot (logand (gcn-s 0) (gcn-exec))))) (gcn-set-scc (b2i (/= (wrap 64 (lognot (logand (gcn-s 0) (gcn-exec)))) 0))))
 (defgcnsem s_nor_saveexec_b64 64
-  (gcn-d (gcn-exec)) (gcn-set-exec (wrap 32 (lognot (logior (gcn-s 0) (gcn-exec))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logior (gcn-s 0) (gcn-exec)))) 0))))
+  (gcn-d (gcn-exec)) (gcn-set-exec (wrap 64 (lognot (logior (gcn-s 0) (gcn-exec))))) (gcn-set-scc (b2i (/= (wrap 64 (lognot (logior (gcn-s 0) (gcn-exec)))) 0))))
 (defgcnsem s_xnor_saveexec_b64 64
-  (gcn-d (gcn-exec)) (gcn-set-exec (wrap 32 (lognot (logxor (gcn-s 0) (gcn-exec))))) (gcn-set-scc (b2i (/= (wrap 32 (lognot (logxor (gcn-s 0) (gcn-exec)))) 0))))
+  (gcn-d (gcn-exec)) (gcn-set-exec (wrap 64 (lognot (logxor (gcn-s 0) (gcn-exec))))) (gcn-set-scc (b2i (/= (wrap 64 (lognot (logxor (gcn-s 0) (gcn-exec)))) 0))))
 (defgcnsem s_abs_i32 32
   (gcn-d (wrap 32 (abs (sext 32 (gcn-s 0))))) (gcn-set-scc (b2i (/= (wrap 32 (abs (sext 32 (gcn-s 0)))) 0))))
 (defgcnsem s_cmp_eq_i32 32
@@ -185,9 +185,9 @@
 (defgcnsem v_subrev_f32 32
   (gcn-d (fsub :f32 :rne (gcn-s 1) (gcn-s 0))))
 (defgcnsem v_mac_legacy_f32 32
-  (gcn-d (gcn-s 0)))
+  (gcn-d (fadd :f32 :rne (if (/= (logior (feq :f32 (gcn-s 0) (fconst :f32 0.0)) (feq :f32 (gcn-s 1) (fconst :f32 0.0))) 0) (fconst :f32 0.0) (fmul :f32 :rne (gcn-s 0) (gcn-s 1))) (gcn-d))))
 (defgcnsem v_mul_legacy_f32 32
-  (gcn-d (fmul :f32 :rne (gcn-s 0) (gcn-s 1))))
+  (gcn-d (if (/= (logior (feq :f32 (gcn-s 0) (fconst :f32 0.0)) (feq :f32 (gcn-s 1) (fconst :f32 0.0))) 0) (fconst :f32 0.0) (fmul :f32 :rne (gcn-s 0) (gcn-s 1)))))
 (defgcnsem v_mul_f32 32
   (gcn-d (fmul :f32 :rne (gcn-s 0) (gcn-s 1))))
 (defgcnsem v_mul_i32_i24 32
@@ -199,9 +199,9 @@
 (defgcnsem v_mul_hi_u32_u24 32
   (gcn-d (ash (* (ldb (byte 24 0) (gcn-s 0)) (ldb (byte 24 0) (gcn-s 1))) (- 32))))
 (defgcnsem v_min_legacy_f32 32
-  (gcn-d (fminnum :f32 (gcn-s 0) (gcn-s 1))))
+  (gcn-d (if (/= (flt :f32 (gcn-s 0) (gcn-s 1)) 0) (gcn-s 0) (gcn-s 1))))
 (defgcnsem v_max_legacy_f32 32
-  (gcn-d (fmaxnum :f32 (gcn-s 0) (gcn-s 1))))
+  (gcn-d (if (/= (fle :f32 (gcn-s 1) (gcn-s 0)) 0) (gcn-s 0) (gcn-s 1))))
 (defgcnsem v_min_f32 32
   (gcn-d (fminnum :f32 (gcn-s 0) (gcn-s 1))))
 (defgcnsem v_max_f32 32
@@ -269,13 +269,13 @@
 (defgcnsem v_cvt_i32_f32 32
   (gcn-d (wrap 32 (fcvt-to-int :f32 :rtz (gcn-s 0) -2147483648 2147483647))))
 (defgcnsem v_cvt_f16_f32 32
-  (gcn-d (fcvt :f16 :f32 :rtz (gcn-s 0))))
+  (gcn-d (fcvt :f16 :f32 :rne (gcn-s 0))))
 (defgcnsem v_cvt_f32_f16 32
   (gcn-d (fcvt :f32 :f16 :rne (ldb (byte 16 0) (gcn-s 0)))))
 (defgcnsem v_cvt_rpi_i32_f32 32
-  (gcn-d (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rtn (fadd :f32 :rne (gcn-s 0) (fconst :f32 0.5))) -2147483648 2147483647))))
+  (gcn-d (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rdn (fadd :f32 :rne (gcn-s 0) (fconst :f32 0.5))) -2147483648 2147483647))))
 (defgcnsem v_cvt_flr_i32_f32 32
-  (gcn-d (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rtn (gcn-s 0)) -2147483648 2147483647))))
+  (gcn-d (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rdn (gcn-s 0)) -2147483648 2147483647))))
 (defgcnsem v_cvt_f32_ubyte0 32
   (gcn-d (int-to-f :f32 :rne (ldb (byte 8 0) (gcn-s 0)))))
 (defgcnsem v_cvt_f32_ubyte1 32
@@ -285,33 +285,23 @@
 (defgcnsem v_cvt_f32_ubyte3 32
   (gcn-d (int-to-f :f32 :rne (ldb (byte 8 24) (gcn-s 0)))))
 (defgcnsem v_fract_f32 32
-  (gcn-d (fsub :f32 :rne (gcn-s 0) (fround-int :f32 :rtn (gcn-s 0)))))
+  (gcn-d (fsub :f32 :rne (gcn-s 0) (fround-int :f32 :rdn (gcn-s 0)))))
 (defgcnsem v_trunc_f32 32
   (gcn-d (fround-int :f32 :rtz (gcn-s 0))))
 (defgcnsem v_ceil_f32 32
-  (gcn-d (fround-int :f32 :rtp (gcn-s 0))))
+  (gcn-d (fround-int :f32 :rup (gcn-s 0))))
 (defgcnsem v_rndne_f32 32
   (gcn-d (fround-int :f32 :rne (gcn-s 0))))
 (defgcnsem v_floor_f32 32
-  (gcn-d (fround-int :f32 :rtn (gcn-s 0))))
+  (gcn-d (fround-int :f32 :rdn (gcn-s 0))))
 (defgcnsem v_exp_f32 32
   (gcn-d (gcn-exp2 (gcn-s 0))))
-(defgcnsem v_log_clamp_f32 32
-  (gcn-d (gcn-log2 (gcn-s 0))))
 (defgcnsem v_log_f32 32
   (gcn-d (gcn-log2 (gcn-s 0))))
-(defgcnsem v_rcp_clamp_f32 32
-  (gcn-d (fdiv :f32 :rne (fconst :f32 1.0) (gcn-s 0))))
-(defgcnsem v_rcp_legacy_f32 32
-  (gcn-d (fdiv :f32 :rne (fconst :f32 1.0) (gcn-s 0))))
 (defgcnsem v_rcp_f32 32
   (gcn-d (fdiv :f32 :rne (fconst :f32 1.0) (gcn-s 0))))
 (defgcnsem v_rcp_iflag_f32 32
   (gcn-d (fdiv :f32 :rne (fconst :f32 1.0) (gcn-s 0))))
-(defgcnsem v_rsq_clamp_f32 32
-  (gcn-d (fdiv :f32 :rne (fconst :f32 1.0) (fsqrt :f32 :rne (gcn-s 0)))))
-(defgcnsem v_rsq_legacy_f32 32
-  (gcn-d (fdiv :f32 :rne (fconst :f32 1.0) (fsqrt :f32 :rne (gcn-s 0)))))
 (defgcnsem v_rsq_f32 32
   (gcn-d (fdiv :f32 :rne (fconst :f32 1.0) (fsqrt :f32 :rne (gcn-s 0)))))
 (defgcnsem v_sqrt_f32 32
@@ -519,25 +509,19 @@
 (defgcnsem v_cmpx_tru_u32 32
   (gcn-d 1) (gcn-set-exec 1))
 (defgcnsem v_mad_legacy_f32 32
-  (gcn-d (fadd :f32 :rne (fmul :f32 :rne (gcn-s 0) (gcn-s 1)) (gcn-s 2))))
+  (gcn-d (fadd :f32 :rne (if (/= (logior (feq :f32 (gcn-s 0) (fconst :f32 0.0)) (feq :f32 (gcn-s 1) (fconst :f32 0.0))) 0) (fconst :f32 0.0) (fmul :f32 :rne (gcn-s 0) (gcn-s 1))) (gcn-s 2))))
 (defgcnsem v_mad_f32 32
   (gcn-d (fadd :f32 :rne (fmul :f32 :rne (gcn-s 0) (gcn-s 1)) (gcn-s 2))))
 (defgcnsem v_mad_i32_i24 32
-  (gcn-d (wrap 32 (+ (wrap 32 (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1)))) (gcn-s 2)))))
+  (gcn-d (wrap 32 (+ (wrap 32 (* (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 0)))) (sext 32 (sext 24 (ldb (byte 24 0) (gcn-s 1)))))) (gcn-s 2)))))
 (defgcnsem v_mad_u32_u24 32
-  (gcn-d (wrap 32 (+ (wrap 32 (* (gcn-s 0) (gcn-s 1))) (gcn-s 2)))))
+  (gcn-d (wrap 32 (+ (wrap 32 (* (ldb (byte 24 0) (gcn-s 0)) (ldb (byte 24 0) (gcn-s 1)))) (gcn-s 2)))))
 (defgcnsem v_bfe_u32 32
   (gcn-d (logand (ash (gcn-s 0) (- (ldb (byte 5 0) (gcn-s 1)))) (wrap 32 (- (wrap 32 (ash 1 (ldb (byte 5 0) (gcn-s 2)))) 1)))))
 (defgcnsem v_bfi_b32 32
   (gcn-d (logior (logand (gcn-s 0) (gcn-s 1)) (logand (wrap 32 (lognot (gcn-s 0))) (gcn-s 2)))))
 (defgcnsem v_fma_f32 32
-  (gcn-d (fadd :f32 :rne (fmul :f32 :rne (gcn-s 0) (gcn-s 1)) (gcn-s 2))))
-(defgcnsem v_alignbit_b32 32
-  (gcn-d (logand (ash (logior (ash (ldb (byte 16 0) (gcn-s 0)) 16) (ldb (byte 16 0) (gcn-s 1))) (- (ldb (byte 5 0) (gcn-s 2)))) 4294967295)))
-(defgcnsem v_alignbyte_b32 32
-  (gcn-d (logand (ash (logior (ash (ldb (byte 16 0) (gcn-s 0)) 16) (ldb (byte 16 0) (gcn-s 1))) (- (wrap 32 (* 8 (ldb (byte 5 0) (gcn-s 2)))))) 4294967295)))
-(defgcnsem v_mullit_f32 32
-  (gcn-d (fmul :f32 :rne (gcn-s 0) (gcn-s 1))))
+  (gcn-d (ffma :f32 :rne (gcn-s 0) (gcn-s 1) (gcn-s 2))))
 (defgcnsem v_min3_f32 32
   (gcn-d (fminnum :f32 (fminnum :f32 (gcn-s 0) (gcn-s 1)) (gcn-s 2))))
 (defgcnsem v_min3_i32 32
@@ -549,13 +533,13 @@
 (defgcnsem v_max3_u32 32
   (gcn-d (wrap 32 (max (gcn-s 0) (gcn-s 1) (gcn-s 2)))))
 (defgcnsem v_med3_f32 32
-  (gcn-d (fmaxnum :f32 (fminnum :f32 (gcn-s 0) (gcn-s 1)) (fminnum :f32 (fmaxnum :f32 (gcn-s 0) (gcn-s 1)) (gcn-s 2)))))
+  (gcn-d (if (/= (logior (logior (funord :f32 (gcn-s 0) (gcn-s 0)) (funord :f32 (gcn-s 1) (gcn-s 1))) (funord :f32 (gcn-s 2) (gcn-s 2))) 0) (fminnum :f32 (fminnum :f32 (gcn-s 0) (gcn-s 1)) (gcn-s 2)) (if (/= (feq :f32 (fmaxnum :f32 (fmaxnum :f32 (gcn-s 0) (gcn-s 1)) (gcn-s 2)) (gcn-s 0)) 0) (fmaxnum :f32 (gcn-s 1) (gcn-s 2)) (if (/= (feq :f32 (fmaxnum :f32 (fmaxnum :f32 (gcn-s 0) (gcn-s 1)) (gcn-s 2)) (gcn-s 1)) 0) (fmaxnum :f32 (gcn-s 0) (gcn-s 2)) (fmaxnum :f32 (gcn-s 0) (gcn-s 1)))))))
 (defgcnsem v_med3_i32 32
   (gcn-d (wrap 32 (max (min (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))) (min (max (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))) (sext 32 (gcn-s 2)))))))
 (defgcnsem v_med3_u32 32
   (gcn-d (wrap 32 (max (min (gcn-s 0) (gcn-s 1)) (min (max (gcn-s 0) (gcn-s 1)) (gcn-s 2))))))
 (defgcnsem v_lshl_b64 64
-  (gcn-d (wrap 32 (ash (gcn-s 0) (ldb (byte 6 0) (gcn-s 1))))))
+  (gcn-d (wrap 64 (ash (gcn-s 0) (ldb (byte 6 0) (gcn-s 1))))))
 (defgcnsem v_lshr_b64 64
   (gcn-d (ash (gcn-s 0) (- (ldb (byte 6 0) (gcn-s 1))))))
 (defgcnsem v_mul_lo_u32 32
@@ -567,4 +551,4 @@
 (defgcnsem v_mul_hi_i32 32
   (gcn-d (wrap 32 (ash (* (sext 32 (gcn-s 0)) (sext 32 (gcn-s 1))) (- 32)))))
 
-;;; 279 opcodes' semantics read, 600 not (unread.lisp)
+;;; 271 opcodes' semantics read, 608 not (unread.lisp)
