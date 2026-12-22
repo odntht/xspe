@@ -104,6 +104,8 @@ void CTIL_N(main)(void)
 	CTIL_N(host_fs_close)((uint32_t)h);
 	CHECK(holds("/t/gamma", "0123ab6789"), 0);
 	CHECK(open_("/t/gamma", 0301) == -2, 0); /* made only if it is not there */
+	CHECK(open_("/t/gamma", 01301) == -2, 0); /* and not emptied to find out */
+	CHECK(holds("/t/gamma", "0123ab6789"), 0);
 
 	/* a listing: by the names' bytes, the folder marked */
 	write_("/t/Beta", 0101, "b");

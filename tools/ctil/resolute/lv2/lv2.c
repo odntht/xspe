@@ -22,7 +22,9 @@
 #include "ctilrt.h"
 #include "lv2.h"
 #include "lv2sc.h"
+#include "lv2prx.h"
 #include "lv2core.h"
+#include "lv2parts.h" /* CTIL_LV2_PARTS, the build's (cmake/lv2plat.cmake) */
 
 uint8_t *CTIL_N(mem);
 volatile int32_t lv2_stop;
@@ -219,19 +221,38 @@ void CTIL_N(host_write_bytes)(uint32_t ea, uint32_t len)
 		lv2_putc(*CTIL_N(mem_at)((uint32_t)(ea + i)));
 }
 
-/* the log of this run, the one before kept: somebody who starts the program again to look has not lost it */
-static void log_open(void)
+/* the log of this run in DIR, the one before kept: somebody who starts the program again to look has not lost it
+ * -> 0 or LV2's error */
+static int64_t log_open_in(const char *dir)
 {
 	char now[PATH_BYTES], old[PATH_BYTES];
 	int64_t fd;
-	if (path_join(now, self_dir, "xspe.log") || path_join(old, self_dir, "xspe.old.log"))
-		return;
+	if (path_join(now, dir, "xspe.log") || path_join(old, dir, "xspe.old.log"))
+		return (int32_t)LV2_EINVAL;
 	/* LV2 renames onto no file that is there [RPCS3] (lv2/sys_fs.cpp, facts only) */
 	LV2_CALL(LV2_ENOENT, old, sys_fs_unlink, lv2_ptr(old));
 	LV2_CALL(LV2_ENOENT, now, sys_fs_rename, lv2_ptr(now), lv2_ptr(old));
 	fd = file_open(now, 1 | O_CREATE | O_EMPTY);
-	if (fd >= 0)
-		log_fd = (int32_t)fd;
+	if (fd < 0)
+		return fd;
+	log_fd = (int32_t)fd;
+	return 0;
+}
+
+#define DIR_TMP "/dev_hdd0/tmp"
+static void log_open(void)
+{
+	int64_t r = log_open_in(self_dir);
+	if (!r)
+		return;
+	LV2_CALL(LV2_EEXIST, DIR_TMP, sys_fs_mkdir, lv2_ptr(DIR_TMP), 0777);
+	if (log_open_in(DIR_TMP) == 0) {
+		lv2_puts(CTIL_NAME ": the log is in " DIR_TMP ", for ");
+		lv2_puts(self_dir);
+		lv2_puts(" takes none: ");
+		put_num((uint32_t)r, 16, 8);
+		lv2_putc('\n');
+	}
 }
 
 /* ---- the clock: the time base ---- */
@@ -290,7 +311,8 @@ static int32_t exit_status;
 void CTIL_N(host_exit_status)(int32_t status) { exit_status = status; }
 int32_t CTIL_N(host_stop_requested)(void) { return lv2_stop; }
 
-static __attribute__((noreturn)) void log_end(int32_t status)
+/* the log's last line, and the log closed */
+static void log_end(int32_t status)
 {
 	CTIL_N(host_fresh_line)();
 	lv2_puts(CTIL_NAME ": exit status ");
@@ -302,16 +324,13 @@ static __attribute__((noreturn)) void log_end(int32_t status)
 		LV2_CALL(0, "the log", sys_fs_fsync, fd);
 		file_close(fd);
 	}
-	lv2_exit(status);
 }
 
-static void fs_close_all(void);
-
-void lv2_end(int32_t status)
+/* the end of a run that cannot go on: LV2's own exit, for liblv2's runs functions of the modules first */
+static __attribute__((noreturn)) void die(void)
 {
-	lv2_flush();
-	fs_close_all();
-	log_end(status);
+	log_end(70);
+	lv2_exit(70);
 }
 
 /* the return addresses from the frame at SP up: a frame's first word is the frame above, whose third is where the
@@ -343,7 +362,7 @@ void lv2_fatal(const char *what, const char *where)
 	static int dying;
 	/* a fault while the last words are said: what is said by now is in the log */
 	if (dying++)
-		log_end(70);
+		die();
 	CTIL_N(host_console_error)(1);
 	CTIL_N(host_fresh_line)();
 	lv2_puts(CTIL_NAME ": ");
@@ -354,7 +373,7 @@ void lv2_fatal(const char *what, const char *where)
 	say_calls((uint64_t)(uintptr_t)__builtin_frame_address(0));
 	say_when();
 	/* the guest's files are left as they are: a save being replaced keeps its old contents (host_fs_close) */
-	log_end(70);
+	die();
 }
 
 void CTIL_N(trap)(const char *what, const char *where)
@@ -375,14 +394,10 @@ void CTIL_N(host_mem_outside)(uint32_t ea)
 
 /* ---- threads and their locks ---- */
 
-/* what a thread's entry takes: LV2 gives a new thread one word, and the descriptor is the same for all */
-struct thread_start {
-	void (*fn)(void *);
-	void *arg;
-};
-#define THREADS_MAX 16u
-static struct thread_start thread_starts[THREADS_MAX];
-static uint32_t thread_count;
+/* liblv2 makes a thread, starts it and ends it: a thread's storage has an area of the firmware's own in front (its
+ * modules keep the thread's id and errno there), which it alone lays out. The rest is LV2's */
+LV2_PRX(int32_t, sys_ppu_thread_create, uint32_t id, uint32_t entry, uint64_t arg, int32_t prio, uint64_t stack, uint64_t flags, uint32_t name);
+LV2_PRX(void, sys_ppu_thread_exit, uint64_t status);
 
 /* a thread's floating point as C has it: round to nearest, no exceptions, and denormals kept in the vector unit
  * too, whose NJ bit (VSCR) flushes them when it is set */
@@ -393,70 +408,36 @@ static void fp_init(void)
 	__asm__ __volatile__("vspltisw 0, 0\n\tmtvscr 0" : : : "v0");
 }
 
+/* what a thread's entry takes: one word, and the descriptor is the same for all */
+struct thread_start {
+	void (*fn)(void *);
+	void *arg;
+};
+#define THREADS_MAX 16u
+static struct thread_start thread_starts[THREADS_MAX];
+static uint32_t thread_count;
+
 __attribute__((used)) static void thread_enter(uint64_t start)
 {
 	const struct thread_start *s = (const struct thread_start *)(uintptr_t)start;
 	fp_init();
 	s->fn(s->arg);
-	for (;;)
-		LV2_SC(_sys_ppu_thread_exit, 0);
+	sys_ppu_thread_exit(0);
 }
 LV2_OPD(lv2_thread_opd, thread_enter);
 
-/* the program's ELF header, which its first segment starts with (lv2.ld), for the thread-local storage's image */
-struct elf_head {
-	uint8_t ident[16];
-	uint16_t type, machine;
-	uint32_t version;
-	uint64_t entry, phoff, shoff;
-	uint32_t flags;
-	uint16_t ehsize, phentsize, phnum;
-};
-struct elf_segment {
-	uint32_t type, flags;
-	uint64_t offset, vaddr, paddr, filesz, memsz, align;
-};
-extern const struct elf_head __ehdr_start __attribute__((visibility("hidden")));
-
-/* a new thread's r13 in *R13: its own copy of the program's thread-local storage, 7000h past its start (the ELFv2
- * ABI, "TLS"), as liblv2 makes the main thread's; 0 in a program with none -> 0 or LV2's error */
-static int64_t thread_storage(uint32_t *r13)
-{
-	const struct elf_segment *s =
-		(const struct elf_segment *)((const uint8_t *)&__ehdr_start + __ehdr_start.phoff);
-	uint32_t i;
-	*r13 = 0;
-	for (i = 0; i < __ehdr_start.phnum; i++)
-		if (s[i].type == 7 && s[i].memsz) { /* PT_TLS */
-			int64_t r;
-			uint8_t *p = lv2_alloc((uint32_t)s[i].memsz, &r);
-			if (!p)
-				return r;
-			memcpy(p, (const void *)(uintptr_t)s[i].vaddr, s[i].filesz);
-			*r13 = lv2_ptr(p) + 0x7000u;
-		}
-	return 0;
-}
-
 int64_t lv2_thread_start(uint64_t *id, void (*fn)(void *), void *arg, int32_t prio, uint32_t stack, const char *name)
 {
-	/* ppu_thread_param_t (src/sys/ps3/lv2/thread.lisp): the entry's descriptor, the thread's r13 */
-	struct {
-		uint32_t entry, tls;
-	} param = { lv2_ptr(&lv2_thread_opd), 0 };
 	struct thread_start *s;
 	uint32_t slot = __atomic_fetch_add(&thread_count, 1, __ATOMIC_RELAXED);
-	int64_t r;
 	if (slot >= THREADS_MAX)
 		lv2_fatal("more than 16 threads were started: the last is", name);
 	s = &thread_starts[slot];
 	s->fn = fn;
 	s->arg = arg;
-	r = thread_storage(&param.tls);
-	if (!r)
-		r = LV2_CALL(0, name, _sys_ppu_thread_create, lv2_ptr(id), lv2_ptr(&param), lv2_ptr(s), 0, prio, stack,
-			     1 /* joinable */, lv2_ptr(name));
-	return r ? r : LV2_CALL(0, name, sys_ppu_thread_start, *id);
+	return lv2_answer("sys_ppu_thread_create", 0, name, 0,
+			  sys_ppu_thread_create(lv2_ptr(id), lv2_ptr(&lv2_thread_opd), lv2_ptr(s), prio, stack,
+						1 /* joinable */, lv2_ptr(name)));
 }
 
 int64_t lv2_thread_join(uint64_t id)
@@ -645,7 +626,7 @@ static void mem_watch(void *arg)
 		say_calls(ctx.gpr[1]);
 	}
 	say_when();
-	log_end(70);
+	die();
 }
 
 static void mem_watch_start(uint32_t area)
@@ -782,6 +763,7 @@ static void args_file(void)
 	lv2_putc('\n');
 }
 
+static int self_unknown;
 static void self_find(int argc, char **argv)
 {
 	const char *slash = NULL;
@@ -794,10 +776,8 @@ static void self_find(int argc, char **argv)
 		self_dir[slash - program] = 0;
 		return;
 	}
-	strcpy(self_dir, "/dev_hdd0/tmp");
-	lv2_puts(CTIL_NAME ": LV2 gave no path of the program (\"");
-	lv2_puts(program);
-	lv2_puts("\"): its options, log and files are in /dev_hdd0/tmp\n");
+	strcpy(self_dir, DIR_TMP);
+	self_unknown = 1;
 }
 
 int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
@@ -1059,12 +1039,17 @@ int32_t CTIL_N(host_fs_open)(uint32_t path, uint32_t len, uint32_t flags)
 			return FS_EINVAL;
 		fd = file_open(part, flags);
 	} else {
-		fd = file_open(p, flags & ~(O_CREATE | O_EXCLUDE));
-		if (fd >= 0 && (flags & O_CREATE) && (flags & O_EXCLUDE)) {
+		int must_be_new = (flags & O_CREATE) && (flags & O_EXCLUDE);
+		fd = file_open(p, must_be_new ? 0 : flags & ~(O_CREATE | O_EXCLUDE));
+		if (fd >= 0 && must_be_new) {
 			file_close((int32_t)fd);
 			return FS_EEXIST;
 		}
-		if ((uint32_t)fd == LV2_ENOENT && (fs_recover(p) || (flags & O_CREATE)))
+		if ((uint32_t)fd == LV2_ENOENT && fs_recover(p)) {
+			if (must_be_new)
+				return FS_EEXIST;
+			fd = file_open(p, flags);
+		} else if ((uint32_t)fd == LV2_ENOENT && (flags & O_CREATE))
 			fd = file_open(p, flags);
 	}
 	if (fd < 0)
@@ -1363,11 +1348,18 @@ int32_t CTIL_N(host_state_load)(void) { return 1; }
 
 /* ---- the start ---- */
 
+/* the generated C's constructors, in their order (lv2.ld): liblv2 runs none */
+extern void (*__init_array_start[])(void);
+extern void (*__init_array_end[])(void);
+
 int main(int argc, char **argv, char **envp)
 {
+	void (**f)(void);
 	int i;
 	(void)envp;
 	fp_init();
+	for (f = __init_array_start; f < __init_array_end; f++)
+		(*f)();
 	lv2_tick_hz = (uint64_t)LV2_SC(sys_time_get_timebase_frequency, 0);
 	usec_start = lv2_usec();
 	self_find(argc, argv);
@@ -1375,10 +1367,15 @@ int main(int argc, char **argv, char **envp)
 	lv2_puts(CTIL_NAME ": the program is ");
 	lv2_puts(program);
 	lv2_putc('\n');
+	if (self_unknown)
+		lv2_puts(CTIL_NAME ": that is no path of LV2's: the options and the files are in " DIR_TMP "\n");
 	args_file();
 	for (i = 1; i < argc; i++)
 		arg_add(argv[i]);
 	mem_init();
 	CTIL_N(main)();
-	lv2_end(exit_status);
+	lv2_flush();
+	fs_close_all();
+	log_end(exit_status);
+	return exit_status; /* the process's exit is liblv2's (start.c) */
 }

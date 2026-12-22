@@ -1,6 +1,7 @@
 /* memory.c - guest memory on LV2: each part there, zero and its own, up to its last byte; moves and clears.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "check.h"
+#include "lv2parts.h"
 
 static const struct {
 	uint32_t at, mib;

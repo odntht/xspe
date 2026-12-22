@@ -15,6 +15,11 @@ static uint32_t seen[N];
 static void adder(void *arg)
 {
 	uint32_t id = *(const uint32_t *)arg, i;
+	uint64_t r13;
+
+	__asm__ __volatile__("mr %0, 13" : "=r"(r13));
+	/* the firmware's own 30h bytes of the thread, in front of the storage: a module's errno is there */
+	*(volatile uint32_t *)(uintptr_t)(r13 - 0x7030u + 0x2Cu) = id;
 	seen[id] = own == 77 && own_zero == 0;
 	own = id;
 	for (i = 0; i < ADDS; i++) {
@@ -26,7 +31,7 @@ static void adder(void *arg)
 		sum = v + 1;
 		lv2_mutex_unlock(mutex);
 	}
-	seen[id] &= own == id;
+	seen[id] &= own == id && *(volatile uint32_t *)(uintptr_t)(r13 - 0x7030u + 0x2Cu) == id;
 }
 
 static void consumer(void *arg)

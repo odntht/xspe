@@ -6,7 +6,7 @@
 # (tools/ctil/resolute/lv2) and the screen resolute (lv2/scrlv2.c), whose window is XSPE_WINDOW_HOST's.
 # Guest memory is a window of XSPE_HOST_MEM_WINDOW bytes of addresses, of which the console has RAM for a part: the
 # machine says which parts of its memory it uses (XSPE_MACHINE_MEM_PARTS in its machine.cmake, 0xOFFSET+MIB each), and
-# the resolute puts RAM behind those alone (CTIL_LV2_PARTS, their initializer: {offset, MiB}, ...).
+# the resolute puts RAM behind those alone (gen/lv2parts.h: CTIL_LV2_PARTS, {offset, MiB}, ...).
 # lv2_kit_target(<kit.c>): the target ${XSPE_PREFIX}.
 if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
     message(FATAL_ERROR "XSPE_PLATFORM=lv2 needs clang (its powerpc64 output), not ${CMAKE_C_COMPILER_ID}")
@@ -46,6 +46,9 @@ foreach(p ${XSPE_MACHINE_MEM_PARTS})
     math(EXPR xspe_lv2_mib "${xspe_lv2_mib} + ${xspe_lv2_n}")
 endforeach()
 list(JOIN xspe_lv2_parts "," xspe_lv2_parts)
+# in a header of the build, not a -D: a compiler launcher's shell takes its braces for brace expansion
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gen/lv2parts.h CONTENT
+    "/* XSPE_MACHINE_MEM_PARTS=${XSPE_MACHINE_MEM_PARTS} (cmake/lv2plat.cmake): each part's offset and MiB */\n#define CTIL_LV2_PARTS ${xspe_lv2_parts}\n")
 message(STATUS "LV2: ${xspe_lv2_mib} MiB of guest memory in a window of ${XSPE_HOST_MEM_WINDOW} bytes")
 
 include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
@@ -110,7 +113,7 @@ function(lv2_kit_target kit_c)
     string(TOUPPER ${XSPE_FILE_HOST_IS} file_u)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" CTIL_ONE_THREAD CTIL_WINDOW_NO_VULKAN
-        CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u "CTIL_LV2_PARTS=${xspe_lv2_parts}"
+        CTIL_MEM_WINDOW=${XSPE_HOST_MEM_WINDOW}u
         CTIL_AUDIO_HOST="${XSPE_AUDIO_HOST_IS}" CTIL_AUDIO_${audio_u} CTIL_INPUT_${input_u} CTIL_FILE_${file_u} ${defs})
     if(XSPE_AUDIO_FREE)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_AUDIO_PACE_FREE)
@@ -125,7 +128,9 @@ function(lv2_kit_target kit_c)
     # clang passes the link on: ld.lld's own flags behind -Wl
     xspe_lv2_ldflags(ld ${rt}/lv2/lv2.ld)
     list(JOIN ld "," ld)
-    target_link_options(${XSPE_PREFIX} PRIVATE --target=powerpc64-unknown-none-elf -mabi=elfv2 -nostdlib
+    # (for a target with no system clang has the building system's gcc link, so the link is Linux's, of which nothing
+    # else is taken)
+    target_link_options(${XSPE_PREFIX} PRIVATE --target=powerpc64-unknown-linux-gnu -mabi=elfv2 -nostdlib -static
         --ld-path=${XSPE_LLD} "-Wl,${ld}")
     set_property(TARGET ${XSPE_PREFIX} APPEND PROPERTY LINK_DEPENDS ${rt}/lv2/lv2.ld)
 endfunction()

@@ -32,6 +32,27 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                 -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DFLASH=${XSPE_TEST_PS3_FLASH} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_first -P ${xspe_tests}/lv2/first.cmake)
         set_tests_properties(lv2_first PROPERTIES TIMEOUT 200)
+        # the core's groups (core.cmake), each a program that checks itself: guest memory, the clock, threads and
+        # their locks, files, the options; and a trap, whose last words are in the log
+        set(lv2_core_args -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
+            -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH})
+        foreach(t memory clock threads files args trap)
+            set(want "${t}: PASS")
+            set(status 0)
+            set(txt)
+            if(t STREQUAL "args")
+                set(txt "# a comment\n--fs-root  /dev_hdd0/my saves  \r\n\n  a game.gba\n--saves\n")
+                set(want "\\[--fs-root\\]\n\\[/dev_hdd0/my saves\\]\n\\[a game.gba\\]\n\\[--saves\\]\n-1234567890123\n0000BEEF\nan error's line\nkit: not on the LV2 host: save states\nargs: PASS")
+            elseif(t STREQUAL "trap")
+                set(want "kit: trap:\nkit: the index is out of range at a test\nkit: called from( [0-9A-F]+)+\nkit: after [0-9]+ ms")
+                set(status 70)
+            endif()
+            add_test(NAME lv2_${t}
+                COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_${t}.rsp -DNAME=${t}
+                    "-DTXT=${txt}" "-DWANT=${want}" -DSTATUS=${status} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_${t}
+                    -P ${xspe_tests}/lv2/core.cmake)
+            set_tests_properties(lv2_${t} PROPERTIES TIMEOUT 200)
+        endforeach()
         # lv2_show_gcm, lv2_show_rsx: the window by each of its two ways, its pictures the frames of the kit (show.cmake)
         if(XSPE_GPU STREQUAL "vk")
             foreach(way gcm rsx)

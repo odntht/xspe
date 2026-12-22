@@ -36,8 +36,6 @@ int64_t lv2_answer(const char *call, uint32_t nr, const char *what, uint32_t exp
 
 /* a fatal error: the message, where the calls came from, both kept in the log, then exit status 70 (EX_SOFTWARE) */
 __attribute__((noreturn)) void lv2_fatal(const char *what, const char *where);
-/* the end of the run with STATUS: the files closed, the log's last line, the process's exit */
-__attribute__((noreturn)) void lv2_end(int32_t status);
 /* not 0 once the system asked the program to quit (the XMB's "Quit Game"): host_stop_requested's answer */
 extern volatile int32_t lv2_stop;
 
