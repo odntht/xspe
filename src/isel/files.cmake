@@ -57,6 +57,9 @@ set(XSPE_ISEL_SPUGRV ${CMAKE_CURRENT_LIST_DIR}/spugrv.lisp)
 set(XSPE_ISEL_USSEGRV ${CMAKE_CURRENT_LIST_DIR}/guest-usse.lisp ${CMAKE_CURRENT_LIST_DIR}/ussegrv.lisp)
 # Xbox NV2A vertex program lane maps and grv lowering (guest-nv2a.lisp)
 set(XSPE_ISEL_NV2A ${CMAKE_CURRENT_LIST_DIR}/guest-nv2a.lisp)
+# Five optimisation passes that no kit calls yet are not in it: regclass.lisp, scoreboard.lisp, slotmodel.lisp,
+# liveness.lisp and flagfuse.lisp (which reads liveness.lisp); each is loaded by its tests alone until the
+# recompiler calls it (docs/plan.md, "Five solver passes wired to the recompiler").
 set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${PROJECT_SOURCE_DIR}/src/core/fmodel${XSPE_FLOAT_MODEL}.lisp
@@ -72,9 +75,7 @@ set(XSPE_ISEL_CORE
     ${PROJECT_SOURCE_DIR}/src/core/coverbatch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/match.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mca.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/regclass.lisp
     ${CMAKE_CURRENT_LIST_DIR}/placesat.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/scoreboard.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/subadd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/flagarith.lisp
@@ -92,7 +93,6 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/prove.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lanes.lisp
     ${CMAKE_CURRENT_LIST_DIR}/permute.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/slotmodel.lisp
     ${CMAKE_CURRENT_LIST_DIR}/opmatch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/feg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fuse.lisp
@@ -115,9 +115,7 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/frontmem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/seeds.lisp
     ${CMAKE_CURRENT_LIST_DIR}/writeplan.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/liveness.lisp
     ${CMAKE_CURRENT_LIST_DIR}/carrysh.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/flagfuse.lisp
     ${CMAKE_CURRENT_LIST_DIR}/split.lisp
     ${CMAKE_CURRENT_LIST_DIR}/frontwide.lisp
     ${CMAKE_CURRENT_LIST_DIR}/glue.lisp
