@@ -35,10 +35,8 @@
 (defvar *cpu* (make-mips))
 (defvar *gpu* (make-gpu))
 
-(declaim (type u64 *now* *next-event* *insns* *vblanks* *frames* *frame-limit* *insn-limit*)
+(declaim (type u64 *insns* *vblanks* *frames* *frame-limit* *insn-limit*)
          (type u32 *cpi*) (type u8 *ps1-stop*))
-(defparameter *now* 0)
-(defparameter *next-event* 0)
 (defparameter *cpi* 0)                 ; 0: each instruction its fetch's cycles; N: N each (--cpi)
 (declaim (type u32 *fetch-cycles* *data-cycles* *fetch-word*) (type u64 *muldiv-free* *gte-free*))
 (defparameter *fetch-cycles* 1)         ; the cycles the instruction just fetched takes (bus.lisp FETCH-CYCLES)
@@ -109,8 +107,9 @@
 (defconstant ev-sio 6)
 (defconstant ev-spu 7)
 (defconstant ev-irq 8)                  ; a rise's latency ends (IRQ-RAISE)
-;; the slots (src/lib/sched.lisp, as the N64's and the GameCube's)
-(define-event-slots ev-count 9)
+;; the slots (src/lib/sched.lisp, as the N64's and the GameCube's); a handler that runs late finds the cycle reached
+(declaim (notinline ps1-run-event))
+(define-event-slots ev-count 9 ps1-run-event :reached)
 
 ;;; ---- interrupt latency ---------------------------------------------------------------------
 
@@ -215,25 +214,17 @@
 (defun sio-event () nil)
 (defun spu-event () nil)
 
-(defun run-events ()
-  "every event due at *NOW*"
-  (loop
-    (when (> *next-event* *now*) (return))
-    (let ((slot 0) (at ev-never))
-      (declare (type u8 slot) (type u64 at))
-      (dotimes (i ev-count)
-        (when (< (aref *ev-at* i) at) (setq at (aref *ev-at* i) slot i)))
-      (setf (aref *ev-at* slot) ev-never)
-      (sched-recompute)
-      (case slot
-        (0 (video-event))
-        (1 (rcnt-event 0)) (2 (rcnt-event 1)) (3 (rcnt-event 2))
-        (4 (cdrom-event))
-        (5 (dma-event))
-        (6 (sio-event))
-        (7 (spu-event))
-        (t (irq-update)))))
-  nil)
+(defun ps1-run-event (slot)
+  "dispatch event SLOT"
+  (declare (type u8 slot))
+  (case slot
+    (0 (video-event))
+    (1 (rcnt-event 0)) (2 (rcnt-event 1)) (3 (rcnt-event 2))
+    (4 (cdrom-event))
+    (5 (dma-event))
+    (6 (sio-event))
+    (7 (spu-event))
+    (t (irq-update))))
 
 ;;; ---- the devices' ports (defined in their files) ---------------------------------------------
 
