@@ -85,4 +85,11 @@
     (let ((writes (list (cons (second c) (third c)))))
       (format t "~A: ~D general and ~D XMM registers; forms~{ ~(~A~)~}~%" (first c)
               (writes-temps writes :i64) (writes-temps writes :v128)
-              (form-heads (gen-variant writes) 'rec-form-exact)))))
+              (form-heads (gen-variant writes) 'rec-form-exact))))
+  ;; 6. the same XMM registers where the form's value is shared: read twice, it is computed once, in as many
+  (let* ((sum (op-node '(:xmm isa.x86::vaddsd.xmm.xmm.xmm/m64) '(:leaf (:fpr isa.ppc::fra)) '(:leaf (:fpr isa.ppc::frb))))
+         (writes (list (cons '(:gpr isa.ppc::rt)
+                             (op-node 'isa.x86::or.r/m64.r64 sum (op-node 'isa.x86::add.r/m64.imm32 sum '(:leaf 1))))))
+         (sh (variant-share-need writes)))
+    (format t "a float form's value read twice: shared ~D general and ~D XMM registers, as trees ~D and ~D~%"
+            (getf (cdr sh) :temps) (getf (cdr sh) :vtemps) (writes-temps writes :i64) (writes-temps writes :v128))))

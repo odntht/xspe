@@ -420,6 +420,18 @@
                      (let ((base (assoc (subseq name 0 dash) slots :key #'symbol-name :test #'string=)))
                        (when (and base (= (cdr base) 128)) (car base))))))))))
 
+  (defun float-form-p (plan)
+    "is form PLAN a scalar float form on general registers (XMM-NODE: genx86.lisp)?"
+    (and (consp (second plan)) (member (car (second plan)) '(:xmm :fpflags)) t))
+
+  (defun form-vec-temps (plan)
+    "the vector scratch registers form PLAN, whose own result is in none, holds while it runs: an XMM register
+     per float operand of a scalar float form on general registers, one when it has none; else the copies its
+     operands need"
+    (if (float-form-p plan)
+        (max 1 (count-if #'identity (getf (tile-of (second plan)) :widths)))
+        (non-evex-vec-bounce-count plan)))
+
   (defun plan-temps-1 (plan kind class memo)
     "-> the most scratch registers of CLASS PLAN (a value of KIND) holds at once,
      and how many its result holds (0 or 1), memoized in MEMO"
@@ -445,12 +457,16 @@
                                (destructuring-bind (n h) (nth i needs)
                                  (setq need (max need (+ held n)) held (+ held h))))
                              ;; a scalar float form on general registers (XMM-NODE): an XMM register per float
-                             ;; operand (one when it has none), its operands' general registers free after them,
-                             ;; the result in one of those
-                             (if (and (consp (second plan)) (member (car (second plan)) '(:xmm :fpflags)))
+                             ;; operand (one when it has none), whose general registers are free after them; the
+                             ;; result in one of those, or beside an operand that is no float
+                             (if (float-form-p plan)
                                  (if (eq class :v128)
-                                     (values (max need (max 1 (count-if #'identity (getf (tile-of (second plan)) :widths)))) 0)
-                                     (values (max need held 1) (if (eq kind class) 1 0)))
+                                     (values (max need (form-vec-temps plan)) 0)
+                                     (values (max need held
+                                                  (+ 1 (loop for (n h) in needs
+                                                             for w in (getf (tile-of (second plan)) :widths)
+                                                             unless w sum h)))
+                                             (if (eq kind class) 1 0)))
                                  (let ((vbounce (if (eq class :v128) (non-evex-vec-bounce-count plan) 0)))
                                    (cond ((not (eq kind class)) (values (max need (+ held vbounce)) 0))
                                          ;; a form with fixed registers (MUL's RAX and RDX, a shift's CL): its
@@ -691,7 +707,7 @@
                        (if (eq kind class) (min (or (first args) 1) (or (second args) 1)) 0))
                       ((not (eq kind class))
                        (unless (or (eq (car p) :leaf) (null first))
-                         (let ((vbounce (if (eq class :v128) (non-evex-vec-bounce-count p) 0)))
+                         (let ((vbounce (if (eq class :v128) (form-vec-temps p) 0)))
                            (take vbounce)
                            (decf live (+ vbounce (reduce #'+ (remove nil args))))))
                        0)
@@ -1024,12 +1040,7 @@
                      (cond ((eq first :static) (if (eq kind class) (min (or (first args) 1) (or (second args) 1)) 0))
                            ((not (eq kind class))
                             (unless (or (member (car p) '(:leaf :call)) (null first))
-                              (let ((vb (cond ((not (eq class :v128)) 0)
-                                              ;; a scalar float form on general registers: an XMM
-                                              ;; register per float operand while it runs (XMM-NODE)
-                                              ((and (consp (second p)) (member (car (second p)) '(:xmm :fpflags)))
-                                               (max 1 (count-if #'identity (getf (tile-of (second p)) :widths))))
-                                              (t (non-evex-vec-bounce-count p)))))
+                              (let ((vb (if (eq class :v128) (form-vec-temps p) 0)))
                                 (take vb)
                                 (decf live (+ vb (reduce #'+ (remove nil args))))))
                             0)
@@ -1355,7 +1366,7 @@
                             (setq ret-uall 0)))
                        ((not (eq kind class))
                         (unless (or (eq (car p) :leaf) (null first))
-                          (let ((vbounce (if (eq class :v128) (non-evex-vec-bounce-count p) 0))
+                          (let ((vbounce (if (eq class :v128) (form-vec-temps p) 0))
                                 (sum-u 0) (md (merge-drets args)))
                             (dolist (a args) (when (consp a) (incf sum-u (car a))))
                             (take vbounce)
