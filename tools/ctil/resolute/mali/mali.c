@@ -35,7 +35,7 @@ static int last_errno;
 int32_t CTIL_N(host_mali_open)(const char *path, int32_t n)
 {
     char pbuf[256], name[272];
-    const char *hp = ctil_kit_str(path, pbuf, sizeof pbuf);
+    const char *hp = ctil_kit_name(path, pbuf, sizeof pbuf);
     struct stat st;
     if (n >= 0)
         snprintf(name, sizeof name, "%s%d", hp, (int)n);

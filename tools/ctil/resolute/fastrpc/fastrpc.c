@@ -87,7 +87,7 @@ int32_t CTIL_N(host_fastrpc_open)(const char *path)
 {
     char pbuf[256];
     struct stat st;
-    int fd = open(ctil_kit_str(path, pbuf, sizeof pbuf), O_RDWR);
+    int fd = open(ctil_kit_name(path, pbuf, sizeof pbuf), O_RDWR);
     if (fd < 0) {
         last_errno = errno;
         return -errno;

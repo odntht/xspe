@@ -288,9 +288,9 @@ int32_t CTIL_N(host_arg_byte)(uint32_t i, uint32_t k)
 int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 {
 	char kname[sizeof settings[0].name];
-	const char *hn = ctil_kit_str(name, kname, sizeof kname);
+	const char *hn = ctil_kit_name(name, kname, sizeof kname);
 	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(hn);
-	if ((int64_t)i + 1 >= CTIL_N(argc) || settings_n == SET_MAX || p + n >= sizeof settings[0].name)
+	if ((int64_t)i + 1 >= CTIL_N(argc) || settings_n == SET_MAX || !n || p + n >= sizeof settings[0].name)
 		return -1;
 	memcpy(settings[settings_n].name, CTIL_ENV_PREFIX, p);
 	memcpy(settings[settings_n].name + p, hn, n + 1);
@@ -314,7 +314,7 @@ static const char *setting_given(const char *name)
 uint8_t CTIL_N(host_setting_given)(const char *name)
 {
 	char kname[sizeof settings[0].name];
-	return setting_given(ctil_kit_str(name, kname, sizeof kname)) != NULL;
+	return setting_given(ctil_kit_name(name, kname, sizeof kname)) != NULL;
 }
 
 /* setting.h's read over this table: the resolutes' settings (--pad-script, --fs-root, --joy, ...) */
@@ -344,8 +344,8 @@ int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)
 
 int32_t CTIL_N(host_setting_byte)(const char *name, uint32_t k)
 {
-	char kname[64];
-	const char *v = setting_given(ctil_kit_str(name, kname, sizeof kname));
+	char kname[sizeof settings[0].name];
+	const char *v = setting_given(ctil_kit_name(name, kname, sizeof kname));
 	if (v == NULL)
 		return -2;
 	return k < strlen(v) ? (int32_t)ctil_host_to_guest_byte((uint8_t)v[k]) : -1;
@@ -357,10 +357,10 @@ static int32_t dos_call(uint32_t ax, uint32_t bx, uint32_t cx, const char *p1, c
 int32_t CTIL_N(host_setting_set)(const char *name, uint32_t ea, uint32_t len)
 {
 	char kname[sizeof settings[0].name], var[sizeof settings[0].name];
-	const char *hn = ctil_kit_str(name, kname, sizeof kname);
+	const char *hn = ctil_kit_name(name, kname, sizeof kname);
 	size_t p = strlen(CTIL_ENV_PREFIX), n = strlen(hn);
 	unsigned i;
-	if (p + n >= sizeof var || len >= sizeof settings[0].own)
+	if (!n || p + n >= sizeof var || len >= sizeof settings[0].own)
 		return -1;
 	memcpy(var, CTIL_ENV_PREFIX, p);
 	memcpy(var + p, hn, n + 1);

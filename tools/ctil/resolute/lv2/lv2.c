@@ -962,7 +962,7 @@ int32_t CTIL_N(host_arg_setting)(const char *name, uint32_t i)
 	char kname[SETTING_NAME_MAX];
 	if (i >= args_n)
 		return -1;
-	return CTIL_N(setting_put)(ctil_kit_str(name, kname, sizeof kname), i ? args[i - 1] : NULL, args[i]);
+	return CTIL_N(setting_put)(ctil_kit_name(name, kname, sizeof kname), i ? args[i - 1] : NULL, args[i]);
 }
 
 /* an N64's RDP lists are not recorded here (--rdp-record): said once, when asked for */

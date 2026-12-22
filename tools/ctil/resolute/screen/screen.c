@@ -611,7 +611,7 @@ void CTIL_N(host_scr_title)(uint32_t c)
 int32_t CTIL_N(host_scr_dump)(const char *path)
 {
 	char pbuf[1024];
-	return write_ppm(ctil_kit_str(path, pbuf, sizeof pbuf));
+	return write_ppm(ctil_kit_name(path, pbuf, sizeof pbuf));
 }
 
 void CTIL_N(host_scr_close)(void)

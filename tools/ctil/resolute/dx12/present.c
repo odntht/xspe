@@ -3586,7 +3586,7 @@ static int32_t dx12p_dump_host(const char *path)
 int32_t CTIL_N(host_dx12p_dump)(const char *path)
 {
 	char pbuf[1024];
-	return dx12p_dump_host(ctil_kit_str(path, pbuf, sizeof pbuf));
+	return dx12p_dump_host(ctil_kit_name(path, pbuf, sizeof pbuf));
 }
 
 uint32_t CTIL_N(host_dx12p_format_features)(uint32_t format)

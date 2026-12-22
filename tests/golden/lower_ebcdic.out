@@ -6,5 +6,7 @@ strtod: 400A000000000000
 arg0-is: 1
 arg1: hello-ascii
 setting: given=1 match=1 b0=56
+long name: given=0, the one it begins with 1
 fmt: -42 21I3V9 [000007] A	tab-ok
 OK
+a path or a name of the kit's has 48 bytes, 39 at most here: it is taken for none
