@@ -3624,6 +3624,26 @@
                                    (setq changed 1)))))))))))))
     changed))
 
+(defun opt-dead-from-p (q en bi r)
+  "1 when no word from Q on reads what register R holds there: the block BI, which ends at EN, writes R first, or
+   ends with R not live out. A call, sys, hcall, jr or halt counts as a read."
+  (declare (type (unsigned-byte 32) q en bi r))
+  (let ((fs (opt fn-start)))
+    (declare (type (unsigned-byte 32) fs))
+    (loop for j from q below en
+          do (when (= (logand (opt wflag j) +of-dead+) 0)
+               (let* ((v (lw w (+ fs j)))
+                      (op (ldb (byte 8 56) v))
+                      (d (ldb (byte 16 32) v))
+                      (a (ldb (byte 16 16) v))
+                      (b (ldb (byte 16 0) v)))
+                 (declare (type (unsigned-byte 64) v) (type (unsigned-byte 32) op d a b))
+                 (when (or (= op +o-call+) (= op +o-callr+) (= op +o-sys+) (= op +o-hcall+) (= op +o-jr+)
+                           (= op +o-halt+) (opt-insn-reads-p op d a b r))
+                   (return-from opt-dead-from-p 0))
+                 (when (opt-insn-writes-p op d r) (return-from opt-dead-from-p 1)))))
+    (if (= (opt-bit-get (opt-b-out *opt*) (* 4 bi) r) 0) 1 0)))
+
 (defun opt-pass-ld-sink (n)
   "Within each basic block, rotate 1..2 independent pure instructions before a load/SIB-load chain
    so the load sits immediately before its ALU/FP consumer (enabling native memory-operand fusion)."
@@ -3698,7 +3718,7 @@
                                                  (setq mid-hi m1 ku m2))))))
                                      (when (/= ku 0)
                                        ;; Verify [mid-lo..mid-hi] are pure non-branch non-addr and independent of [c0..k]
-                                       ;; (a mid dest may equal a reg overwritten first in [c0..k], e.g. li r18, 2!)
+                                       ;; (a mid dest may equal a reg of [c0..k] only when nothing reads it after)
                                        (let ((ok 1))
                                          (declare (type (unsigned-byte 32) ok))
                                          (dotimes (r 256) (setf (opt reg-used r) 0))
@@ -3747,9 +3767,10 @@
                                                         ;; Mid may not write anything read-before-def by chain, nor d
                                                         (when (or (= dj d) (/= (logand (opt reg-used dj) 1) 0))
                                                           (setq ok 0) (return))
-                                                        ;; If mid writes a reg also written by chain (like r18), chain must overwrite it first
-                                                        ;; (safe if mid-hi does not leave it live into consumer; mark bit 4 = defined in mid)
-                                                        (when (and (/= (logand (opt reg-used dj) 2) 0) (= j mid-hi))
+                                                        ;; Every moved word now runs before the chain: what it writes in a
+                                                        ;; register the chain writes too is lost, so nothing may read it after
+                                                        (when (and (/= (logand (opt reg-used dj) 2) 0)
+                                                                   (= (opt-dead-from-p ku en bi dj) 0))
                                                           (setq ok 0) (return))
                                                         (setf (opt reg-used dj) (logior (opt reg-used dj) 4))))))
                                          (when (= ok 1)
