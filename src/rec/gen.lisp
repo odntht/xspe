@@ -2004,13 +2004,16 @@
                          (spilled
                           (let ((r (progn (push (list nil) frames)
                                           (prog1 (node-1 p kind want) (pop frames)))))
-                            (unless (gethash kk s-defs)
-                              (let ((slot (getf (cdr share) :next))
-                                    (entry (list (cons kind p) path (getf (cdr share) :next) :spill)))
-                                (setf (getf (cdr share) :next) (1+ slot))
-                                (push `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r) forms)
-                                (push entry (gethash kk s-defs))
-                                (push entry (getf (cdr share) :defs))))
+                            ;; computed where no definition reaches (one made in a static choice's other
+                            ;; branch, or in a branch before this place): this is the one of the readers after
+                            ;; it, as WALK-SHARED counts them, in the slot the value has already
+                            (let* ((old (first (gethash kk s-defs)))
+                                   (slot (if old (third old) (getf (cdr share) :next)))
+                                   (entry (list (cons kind p) path slot :spill)))
+                              (unless old (setf (getf (cdr share) :next) (1+ slot)))
+                              (push `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r) forms)
+                              (push entry (gethash kk s-defs))
+                              (push entry (getf (cdr share) :defs)))
                             (setq last-repeat nil)
                             r))
                          (def
@@ -2031,7 +2034,8 @@
                                           (prog1 (node-1 p kind (if (and shared (not share-want-p)) 255 want))
                                             (pop frames)))))
                             (when (and shared frames) (push kk (car (first frames))))
-                            (when (and shared (not (gethash kk s-defs)))
+                            ;; a definition of its own here too, where none reaches (above)
+                            (when shared
                               (let ((entry (list (cons kind p) path r (and (null path) (1- uses)))))
                                 (push `(,(ecase kind (:v128 'rec-vpin) (:k64 'rec-kpin) (:i64 'rec-pin)) ,r) forms)
                                 (push entry (gethash kk s-defs))

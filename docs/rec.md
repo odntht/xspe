@@ -175,7 +175,9 @@ names) stops the build: it is never emitted as the form it names.
 emitter writes one branch), its first occurrence leaves its register pinned
 (`rec-pin`, `rec-vpin`): no form takes a pinned register as its result (a
 two-address form reads it through a copy) and its temporary is not freed. A
-later occurrence emits nothing and reads that register. The last reader
+later occurrence emits nothing and reads that register. A definition reaches
+only what the path to it reaches: a subplan that two branches of a choice
+each read twice is computed once, and held, in each. The last reader
 unpins it and may take it, unless a form that has not run yet holds it from
 an earlier operand, or the last reader is decided when the instruction is
 translated (one under a static choice), or the value is a write's result,

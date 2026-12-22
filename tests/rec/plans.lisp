@@ -30,6 +30,18 @@
         (format t "~A: shared ~A, pins ~D~%" (car c)
                 (if (variant-share-need writes) "yes" "no")
                 (length (form-heads (gen-variant writes) 'rec-pin))))))
+  ;; 1b. the rotate twice in each of the two branches: computed once in each, and held there; with one definition for
+  ;;     both, the second branch computed it at each reader and held more registers than its count (the VU's MUL)
+  (let* ((rol (op-node 'isa.x86::rol.r/m64.imm8 '(:leaf (:reg isa.ppc::rs)) '(:leaf 3)))
+         (twice (lambda (a b) (op-node 'isa.x86::or.r/m64.r64 (op-node 'isa.x86::and.r/m64.r64 rol (list :leaf a))
+                                       (op-node 'isa.x86::and.r/m64.r64 rol (list :leaf b)))))
+         (writes (list (cons '(:gpr isa.ppc::ra)
+                             (list :static '(= isa.ppc::mb 0) (funcall twice 255 3840) (funcall twice 15 240)))))
+         (emit (gen-variant writes)))
+    (format t "the rotate twice in each branch of a static choice: shared ~A, rotates ~D, pins ~D~%"
+            (if (variant-share-need writes) "yes" "no")
+            (count 'isa.x86::rol.r/m64.imm8 (append (form-heads emit 'rec-form-exact) (form-heads emit 'x86-form-index)))
+            (length (form-heads emit 'rec-pin))))
   ;; 2. c1 + (c2 + (... + (c9 + c10))), each constant in a register: with each form's operands in the tile's
   ;;    order every left operand is held while the rest is computed, 10 registers; the heaviest first, 2
   (let* ((chain (let ((p '(:leaf 10)))
