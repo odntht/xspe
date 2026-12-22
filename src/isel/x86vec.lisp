@@ -1007,12 +1007,10 @@
      lane bodies (X86-VEC-TILES) and X86-LANE-ALTERNATIVES, each operand
      covered whole; nil when one of them has no cover"
     (multiple-value-bind (sc splan) (x86-vec-splat-cover expr kind leaves memo)
-      (when sc (return-from x86-vec-lane-cover-1 (values sc splan))))
-    (multiple-value-bind (gc gplan) (perm-cover (x86-tiles) expr kind leaves memo)
-      (when gc (return-from x86-vec-lane-cover-1 (values gc gplan))))
-    (when (and (eq kind :v128) (consp expr) (member (car expr) '(dpb logior ash ldb bit-field wrap)))
-      (multiple-value-bind (gc gplan) (perm-split-cover (x86-tiles) expr leaves memo)
-        (when gc (return-from x86-vec-lane-cover-1 (values gc gplan)))))
+      (multiple-value-bind (gc gplan) (perm-cover (x86-tiles) expr kind leaves memo)
+        (when (or sc gc)
+          (return-from x86-vec-lane-cover-1
+            (if (and gc (or (null sc) (< gc sc))) (values gc gplan) (values sc splan))))))
     (multiple-value-bind (bgc bgplan) (x86-vec-bitgather-cover expr kind leaves memo)
       (when bgc (return-from x86-vec-lane-cover-1 (values bgc bgplan t))))
     (when (and (eq kind :v128) (bitgather-match expr))

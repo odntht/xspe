@@ -1,18 +1,31 @@
 x86-64: gather forms pshufb.xmm.xmm/m128 vpshufb.xmm.xmm.xmm/m128 vpshufb.xmm.xmm.xmm/m128~2
   pshufb.xmm.xmm/m128: data dest, control src; lanes 0, 7, 15 against the whole body: 0 of 768 differ
     byte swap: #x000102030405060708090A0B0C0D0E0F
-    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 NIL NIL NIL): #x8080800F0E0D0C0B0A09080706050403
+    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 32 32 32): #x8080800F0E0D0C0B0A09080706050403
+    even bytes of two: none
   vpshufb.xmm.xmm.xmm/m128: data src1, control src2; lanes 0, 7, 15 against the whole body: 0 of 768 differ
     byte swap: #x000102030405060708090A0B0C0D0E0F
-    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 NIL NIL NIL): #x8080800F0E0D0C0B0A09080706050403
+    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 32 32 32): #x8080800F0E0D0C0B0A09080706050403
+    even bytes of two: none
   vpshufb.xmm.xmm.xmm/m128~2: data src1, control src2; lanes 0, 7, 15 against the whole body: 0 of 768 differ
     byte swap: #x000102030405060708090A0B0C0D0E0F
-    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 NIL NIL NIL): #x8080800F0E0D0C0B0A09080706050403
-A64: gather forms tbl-advsimd/q1-len0
+    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 32 32 32): #x8080800F0E0D0C0B0A09080706050403
+    even bytes of two: none
+two registers: gather forms two-tables
+  two-tables: data a b, control idx; lanes 0, 7, 15 against the whole body: 0 of 768 differ
+    byte swap: #x000102030405060708090A0B0C0D0E0F
+    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 32 32 32): #x1010100F0E0D0C0B0A09080706050403
+    even bytes of two: #x1E1C1A18161412100E0C0A0806040200
+A64: gather forms tbl-advsimd/q1-len0 tbx-advsimd/q1-len0
   tbl-advsimd/q1-len0: data s0, control s1; lanes 0, 7, 15 against the whole body: 0 of 768 differ
     byte swap: #x000102030405060708090A0B0C0D0E0F
-    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 NIL NIL NIL): #x1010100F0E0D0C0B0A09080706050403
-x86-64: 41 move forms
+    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 32 32 32): #x1010100F0E0D0C0B0A09080706050403
+    even bytes of two: none
+  tbx-advsimd/q1-len0: data s0 s1, control s2; lanes 0, 7, 15 against the whole body: 0 of 768 differ
+    byte swap: #x000102030405060708090A0B0C0D0E0F
+    shifted down 3 bytes (3 4 5 6 7 8 9 10 11 12 13 14 15 32 32 32): none
+    even bytes of two: none
+x86-64: 53 move forms
   dword 0 splatted: pshufd.xmm.xmm/m128.imm8(0)#0 shufps.xmm.xmm/m128.imm8(0 0)#0
   down 3 bytes: palignr.xmm.xmm/m128.imm8(:zero 0)#3 palignr.xmm.xmm/m128.imm8(0 :zero)#19 palignr.xmm.xmm/m128.imm8(0 0)#19 psrldq.xmm.imm8(0)#3
   rotated 4 bytes: palignr.xmm.xmm/m128.imm8(0 0)#4 pshufd.xmm.xmm/m128.imm8(0)#57 shufps.xmm.xmm/m128.imm8(0 0)#57
@@ -32,4 +45,12 @@ A64: 20 move forms
   even bytes of two: uzp1-advsimd/q1-s0(0 1)#0
   a dword put into another: none
   a byte swap: none
+a merge by index from the top: ((8 9 10 11 24 25 26 27 12 13 14 15 28 29 30 31) ((:REG 2) (:REG 1)))
+a pack of wider lanes: ((0 1 4 5 8 9 12 13 16 17 20 21 24 25 28 29) ((:REG 2) (:REG 1)))
+a byte splatted: ((12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12) ((:REG 1)))
+a funnel shift: 16 maps of ((:REG 1) (:REG 2)), by 0 (0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15), by 5 (5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20)
+count (BIT-FIELD (ASH (:REG 1) -96) 3 4): ((BIT-FIELD (:REG 1) 96 8) (BIT-FIELD S 3 4) (VMAP 8 (LAMBDA (S) (BIT-FIELD S 3 4)) (:REG 1)) 12)
+count (WRAP 5 (- (BIT-FIELD (:REG 1) 96 32))): ((BIT-FIELD (:REG 1) 96 8) (WRAP 5 (- S)) (VMAP 8 (LAMBDA (S) (WRAP 5 (- S))) (:REG 1)) 12)
+count (LOGAND (+ (:SLOT A) (:SLOT B)) 15): ((WRAP 8 (+ (:SLOT A) (:SLOT B))) (LOGAND S 15))
+count (BIT-FIELD (:REG 1) 101 4): (NIL)
 [exit 0]

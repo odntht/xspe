@@ -896,35 +896,47 @@ complement and the second: neither carries.
 
 **A byte gather** (`perm-cover` in permute.lisp, for every host; x86's
 `:lane-cover` calls it): a 128-bit value each of whose bytes is a byte of
-one other value or 0, by a map known at translation (`perm-goal`; a
-128-bit byte swap: the SPU's big-endian quadword through the local
-store), is that value through a tile that gathers bytes by a control.
+one or two other values or 0, by a map known at translation (`perm-goal`;
+a 128-bit byte swap: the SPU's big-endian quadword through the local
+store), is those values through a tile that gathers bytes by a control.
 No form is named: a gather form is a tile whose body, read byte by byte
 on symbols (`lane-field`), gives result byte k from byte k of a control
-operand and bytes of a data operand at places the control gives (x86's
-PSHUFB and VPERMB, A64's TBL). Its lane map comes from that symbolic
-evaluation: the bits of the control byte that result byte k reads are
-its constant bit fields (PSHUFB: bits 0 to 3 and 7), and each value of
-those bits, put in and simplified, gives a data byte, 0 or neither
-(`perm-lane-tables`). The control is then found byte by byte, the lowest
-byte value that gives each wanted byte (`perm-control`), and priced as a
-constant; the cheapest form wins by the cost model. A map that depends
-on a count known at translation (a rotate or shift of the quadword by
-whole bytes, the count a field) is one map per value of the count, and
-the control the choice among their controls: rotqbyi and shlqbyi are one
-PSHUFB. A count in a register gets a control computed from it, an iota
-vector plus or less the count splatted, checked for each value of the
-count against the form's lane tables. A byte of the operand from its
-width up (`uwidth`) is 0, so a shift right by whole bytes is a gather
-too: rotqmbyi is one PSHUFB, its control zeroing the bytes shifted in.
-A gather of two values (`perm-goal2`: each byte one of either's or 0;
-the R5900's PEXTLB, PPACB, PINTH) is the OR of each value's own gather,
-the other's bytes 0 (`perm-split-cover`): two PSHUFB and a POR. A byte
-read as an OR of bytes of which all but one are 0 or past their value's
-width is that one (`perm-byte`). The lane tables are made in each
-process at the first use: a few dozen substitutions into one small
-expression for each lane, where #1736 ran the whole form 256 times for
-each lane and kept the result in the tiles file.
+operand and bytes of one or two data operands at places the control gives
+(x86's PSHUFB, VPERMB and VPERMI2B, A64's TBL). Its lane map comes from
+that symbolic evaluation: the bits of the control byte that result byte k
+reads are its constant bit fields (PSHUFB: bits 0 to 3 and 7), and each
+value of those bits, put in and simplified, gives a data byte, 0 or
+neither (`perm-lane-tables`). The control is then found byte by byte, the
+lowest byte value that gives each wanted byte (`perm-control`), for each
+way to bind the form's data operands to the goal's or to 0, and priced as
+a constant; the cheapest form wins by the cost model. A form that moves
+bytes by an immediate or by none is looked up by its map
+(`perm-move-forms`: VMX's merges are one PUNPCKHBW).
+
+A map that depends on a count known at translation (a rotate or shift of
+the quadword by whole bytes, the count a field) is one map per value of
+the count, and the control, or the immediate, the choice among theirs:
+rotqbyi and vsldoi are one PALIGNR. A count in a register gets a control
+computed from it (`perm-count-controls`), an iota vector plus or less a
+byte splatted, checked for each value of the byte against the form's lane
+tables: the byte is the count, or the one of a register that holds it,
+whatever its other bits, where the form reads only the count's. The
+R5900's qfsrv, a shift of two registers by a count, is one VPERMI2B so. A
+byte of an operand from its width up (`uwidth`) is 0, so a shift right by
+whole bytes is a gather too: rotqmbyi is one PSHUFB, its control zeroing
+the bytes shifted in.
+
+A gather of two values is one form over both, or the OR of each value's
+own gather, the other's bytes 0, whichever is cheaper (`perm-best-of`):
+the R5900's PPACB is one VPERMI2B, or two PSHUFB and a POR on a host
+without it. It is a local choice (`note-local-choice`): cheaper alone, it
+may compute again what the instruction's other writes hold, so the write
+and the variant are priced without it too. A byte read as an OR of bytes
+of which all but one are 0 or past their value's width is that one
+(`perm-byte`). The lane tables are made in each process at the first use:
+a few dozen substitutions into one small expression for each lane, where
+#1736 ran the whole form 256 times for each lane and kept the result in
+the tiles file.
 
 **An affine map over GF(2)** (`gf2-cover` in gf2.lisp, for every host;
 x86's `:lane-cover` calls it with its other covers' best cost as a bound): a

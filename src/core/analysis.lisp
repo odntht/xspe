@@ -772,6 +772,11 @@
                                 (t (aref edge-vec edge-of))))))
                 (values costs choices))))))
 
+  (defun choice-by-value (n values)
+    "VALUES, ((value of N . x) ...), as one expression: the choice on N among the x, the last without a test"
+    (reduce (lambda (vx rest) `(if (= ,n ,(car vx)) ,(cdr vx) ,rest))
+            (butlast values) :from-end t :initial-value (cdr (car (last values)))))
+
   (defun flatten-symbols (x)
     "Collect every symbol in tree X in left-to-right order."
     (cond ((symbolp x) (list x))

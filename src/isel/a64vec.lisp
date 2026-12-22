@@ -1502,8 +1502,7 @@
                              (when ctls
                                (multiple-value-bind (sc splan) (cover src :v128 leaves memo)
                                  (when sc
-                                   (let ((ctrl (reduce (lambda (vc rest) `(if (= ,scnt ,(car vc)) ,(cdr vc) ,rest))
-                                                       (butlast ctls) :from-end t :initial-value (cdr (car (last ctls))))))
+                                   (let ((ctrl (choice-by-value scnt ctls)))
                                      (values (+ sc (a64-cost (getf tbl :op) :v128) (a64-leaf-cost ctrl :v128))
                                              (list :op (getf tbl :op) :v128 '(:v128 :v128) splan (list :leaf ctrl))))))))))))))))
           ((and tbl (= (length ops) 2))
