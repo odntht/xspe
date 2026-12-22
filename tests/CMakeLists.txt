@@ -2180,7 +2180,9 @@ if(Python3_Interpreter_FOUND)
         ${PROJECT_SOURCE_DIR}/tools/ci/test-check-x86-gen.py)
     # light multi-machine ctil syntax/macro/type/lowering check (tools/ci/check-machines.py):
     # reuses this build's ctil binary across representative machine/GPU combinations (no extra build trees,
-    # no C compilation) to catch invalid runtime types (e.g. i64) and missing packages across machines
+    # no C compilation) to catch invalid runtime types (e.g. i64) and missing packages across machines; a case a
+    # recompiler pair with a few of its plans; and first every Lisp file through ctil's reader (check-reads.py).
+    # Then each check on what it must refuse
     if(TARGET ctil AND (CMAKE_HOST_UNIX OR CMAKE_HOST_WIN32))
         set(_cm_cache_args)
         if(xspe_ctil_cache)
@@ -2193,6 +2195,11 @@ if(Python3_Interpreter_FOUND)
             --jobs ${XSPE_CTIL_WORKERS} ${_cm_cache_args})
         add_test(NAME ci_check_machines_selftest COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/tools/ci/test-check-machines.py $<TARGET_FILE:ctil>)
+        add_test(NAME ci_check_reads_selftest COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/ci/test-check-reads.py $<TARGET_FILE:ctil>)
+        add_test(NAME ci_check_recompilers_selftest COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/ci/test-check-recompilers.py $<TARGET_FILE:ctil>)
+        set_tests_properties(ci_check_recompilers_selftest PROPERTIES PROCESSORS 4)
     endif()
     # ctil's run cache held to runs without it (tools/ci/cache-verify.py, ctil --cache-verify): a few runs of this
     # build's ctil that the cache keeps, run again with nothing taken from a cache; then the check itself on a

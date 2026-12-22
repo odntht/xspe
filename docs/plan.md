@@ -45,7 +45,7 @@ Principle: **never hand-write anything that can be derived**. Each item in Phase
 These two go before every phase below.
 
 - [ ] **`[Track B]` A64 host: the PS3's PPU and SPUs native on Android** (L, [#2045](https://github.com/scarletnx/xspe/issues/2045), [#905](https://github.com/scarletnx/xspe/issues/905)): the tiles come from `src/isa/arm/a64` through `guest-writes`, the plans from `ppca64` and `spua64`. The first piece is a list, by count, of the forms that a run on the phone still gives the interpreter. *Done when* that list holds no PPU or SPU form that has a plan on x86-64, and the same frames come out as on x86-64.
-  - [ ] An A64 host case for `ps3` and `nx` in `tools/ci/check-machines.py` (S): its resolver sets `XSPE_HOST` to `x86`, so a break of the A64 host is seen only by who builds one.
+  - [x] An A64 host case in `tools/ci/check-machines.py`: `ps3:sw+rec-a64`, with the PPU's and the SPU's recompilers. The Switch's (`nx:sw+rec-a64`) loads too and is no default case, for its time.
 - [ ] **`[Track C]` Raw Adreno presenter (`XSPE_GPU=adreno`): 3D by the chip** (L, [#574](https://github.com/scarletnx/xspe/issues/574), [#3421](https://github.com/scarletnx/xspe/issues/3421)): the present on raw KGSL is on `main` ([#1022](https://github.com/scarletnx/xspe/issues/1022)). Next are draws with the chip's own texture formats and compressed textures, then render targets and copies without the CPU. *Done when* the PS3's test frames on the a610 and the a830 equal the Vulkan back end's and no draw goes to `swraster.lisp`.
 
 ## Phase 3.1 — Low Difficulty: Quick Wins, Hygiene & Lowering Cleanups
@@ -54,7 +54,7 @@ Self-contained cleanups and foundational ergonomic fixes with minimal cross-subs
 
 - [x] **`[Track C]` Move `src/core/codec/` → `src/lib/texfmt/`** ([#3405](https://github.com/scarletnx/xspe/issues/3405)): on `main` since ce4b1eec9.
 - [ ] **`[Track E]` Checks that see what reaches `main`** (S): a machine that did not load, a kit that did not lower and a golden that held its own failure passed every check. *Done when* each box fails on a commit that had its fault.
-  - [ ] `check-machines.py` has a case for each kind of machine and each GPU's own files; what it leaves out, it names.
+  - [ ] `check-machines.py` has a case for each kind of machine and each GPU's own files. What it leaves out, it names (`--unloaded`) and reads (`check-reads.py`); each recompiler pair onto x86-64 has a case, and so do the A64 and the PowerPC host.
   - [ ] A test file that no cmake list runs, and a golden that ends in a nonzero exit its test does not ask for, are refused in `ci-sync`; `check-getenv.py` runs there too.
   - [ ] ctil names the functions that a load calls and nobody defines.
 - [ ] **`[Track E]` Tests that hold a wrong value, cannot fail or test unused code** (S each): each is corrected or removed, with the reason in its commit. A test that is only red or slow is not one of these. *Done when* a value in a golden has a source or a run behind it, and each mutant changes what it should.

@@ -11,3 +11,18 @@ SYS.NX:NX-BOOT-IROM SYS.NX.MAIN::MACHINE-BOOT-DIRECT right: called under the bui
 SYS.NX:NX-BOOT-DIRECT SYS.NX.MAIN::MACHINE-BOOT-DIRECT right: called under the build switch boot-direct, which the mode lle alone turns on, and that mode loads the file
 SYS.NX:NX-CPU-DIRECT-RESET SYS.NX.MAIN::MACHINE-BOOT-DIRECT right: called under the build switch boot-direct, which the mode lle alone turns on, and that mode loads the file
 - PRESENT:PRESENT-VKGFX-CONVERT-BE right: no entry of ctr reaches it (ctil --check passes), and a 24-bit format of ctr has no big-endian form
+REC::REC-BLOCK-BEGIN REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-DELAY-BRANCH-P REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-INSN-BYTES REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-OUTSIDE-P REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-COUNT-ONE REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-INSN-DONE REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-BLOCK-COUNTED REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-EMIT-ONE REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-BLOCK-END-SYNC REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+REC::REC-BLOCK-END-PC REC::REC-TRANSLATE-KEY right: block.lisp's own translator serves a guest whose glue defines these; a machine whose guests are all DEFINE-REC-GUEST's has a translator a guest, and calls this one nowhere
+ISA.MIPS:R3K-MULDIV-CYCLES REC::MIPS-EMITTER-ROWS right: called where the package SYS.PS1 is there, whose machine loads the R3000A's timing
+ISA.MIPS:R3K-READS-HILO REC::MIPS-EMITTER-ROWS right: called where the package SYS.PS1 is there, whose machine loads the R3000A's timing
+REC::X86F-OPERANDS REC::GEN-STEPS right: a plan's steps are genx86.lisp's alone to walk, and an x86 host has the function
+REC::SPILL-KEY-PRICE REC::SPILL-KEY-COST right: a spill's price, which genx86.lisp defines, and SPILL-APPLIES-P lets no other host spill
+- REC::REC-EMIT-STACK-ADD waits: on A64 the register form adds 64 bits and its goal, ADD-IMM, a 32-bit increment, so the proof is refuted; no A64 machine has a direct stack yet
