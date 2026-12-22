@@ -62,9 +62,11 @@
      (register-rdna-sem ',name ,width ',body t)))
 
 ;;; ---- CLAMP on an integer's result ------------------------------------------------------------------
-;;; The guide says of an opcode that it "supports saturation" in a domain; its semantics with VOP3's CLAMP are these. For
-;;; V_ADD_NC_U32, V_SUB_NC_U32 and V_SUBREV_NC_U32 it says nothing, and LLVM makes unsigned saturating sums with them.
-;;; On a conversion to an integer CLAMP enables an exception alone ([RDNA1ISA] 12.8). No other integer has a meaning here.
+;;; "For integer operations, it clamps the result to the largest and smallest representable value" ([RDNA1ISA] 6.5), and
+;;; most of these opcodes "support saturation" in a domain that their own text names. V_ADD_NC_U32, V_SUB_NC_U32 and
+;;; V_SUBREV_NC_U32 have no such text; LLVM makes unsigned saturating sums with them. WE DEPART FROM THE GUIDES IN ONE:
+;;; both call V_SUB_NC_I16's domain unsigned; here it is signed, as LLVM uses it and as V_ADD_NC_I16's is. On a conversion
+;;; to an integer CLAMP enables an exception alone ([RDNA1ISA] 12.8). The other integers are refused with it.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *rdna-clamps* nil "(name body...) of each integer opcode that saturates with CLAMP")

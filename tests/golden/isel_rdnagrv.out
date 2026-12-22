@@ -3,5 +3,5 @@ s_bfe_i32 s_bfe_i64 s_version s_getreg_b32 s_setreg_b32 s_setreg_imm32_b32 s_cal
 s_cmpk by its encoding, 12 opcodes: 0 wrong
 16-bit results against a card's: 24 opcodes lowered, 384 rows, 0 off
 209 reserved, 235 SHARED_BASE, 236 SHARED_LIMIT, 237 PRIVATE_BASE, 238 PRIVATE_LIMIT, 239 POPS_EXITING_WAVE_ID, 254 LDS_DIRECT
-operands by their codes: 115 checks, 0 wrong, 14 refused by name
+operands by their codes: 123 checks, 0 wrong, 14 refused by name
 [exit 0]

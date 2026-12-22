@@ -23,7 +23,7 @@
 (defpackage :lib.amdsrc
   (:use :cl :core)
   (:export #:amd-src-const-p #:amd-src-const #:amd-src-known-p #:amd-src-name #:amd-src64-p #:amd-src-kind #:amd-src-kinds
-           #:amd-src-fwidth #:amd-dst-fwidth #:amd-dst16-p
+           #:amd-src-fwidth #:amd-dst-fwidth #:amd-dst16-p #:amd-dst-mods
            #:+amd-src-32+ #:+amd-src-16+))
 
 (in-package :lib.amdsrc)
@@ -43,13 +43,19 @@
           (when (= end (length s)) (return (nreverse out)))
           (setq at (+ end 1))))))
 
+  (defun amd-moves-float-p (name)
+    "does NAME move bits, on which a float's modifiers are valid all the same? \"Floating-point modifiers are valid for this
+     instruction if S0.u is a 32-bit floating point value\" ([RDNA1ISA] 12.7, 12.8; gfx7's guide is silent, LLVM does so)"
+    (and (member (string-downcase (string name)) '("v_mov_b32" "v_cndmask_b32") :test #'string=) t))
+
   (defun amd-src-fwidth (name i)
     "the width of the float that instruction NAME reads as its source I, ABS and NEG applying to it; 0 for bits or an
      integer: a conversion's source is its last type; an exponent, a class mask, a segment and V_CVT_PK_U8_F32's byte and
      dword are integers; V_FMA_MIX's sources, V_DOT2_F32_F16's addend, and the coordinate and addend of a binary16
      interpolation are binary32"
     (let ((s (string-downcase (string name))))
-      (cond ((or (and (= i 1) (or (search "ldexp" s) (search "_class_" s) (search "trig_preop" s)))
+      (cond ((amd-moves-float-p name) (if (= i 2) 0 32))
+            ((or (and (= i 1) (or (search "ldexp" s) (search "_class_" s) (search "trig_preop" s)))
                  (and (> i 0) (or (search "cvt_pk_u8_" s) (search "cvt_pkaccum_" s))))
              0)
             ((or (search "v_fma_mix" s) (and (= i 1) (search "v_interp_p" s))
@@ -60,12 +66,13 @@
   (defun amd-dst-fwidth (name)
     "the width of the float that instruction NAME writes, OMOD and CLAMP applying to it; 0 for bits, an integer or two
      packed halves: a conversion's result is its first type"
-    (if (search "_pk" (string-downcase (string name))) 0 (or (first (amd-op-types name)) 0)))
+    (cond ((amd-moves-float-p name) 32) ((search "_pk" (string-downcase (string name))) 0) (t (or (first (amd-op-types name)) 0))))
 
   (defun amd-dst16-p (name)
     "is the result of vector instruction NAME one of 16 bits, the lower half of its register? RDNA keeps the upper half
-     then; gfx7 and gfx9 write 0 there. That is LLVM's word (GCNSubtarget::zeroesHigh16BitsOfDest) and, for RDNA 2, what a
-     card gave for 55 opcodes; the guides write the lower half (D.f16, D.u16) and are silent on the other"
+     then: \"hi 16 bits are preserved\", the RDNA 1 and 2 guides say of V_MAD_U16, V_MAD_I16, V_FMA_F16, V_DIV_FIXUP_F16 and
+     V_INTERP_P2_F16; of the others they write the lower half (D.f16, D.u16) alone. LLVM says it of all
+     (GCNSubtarget::zeroesHigh16BitsOfDest), and an RDNA 2 card did it for 55 opcodes. gfx7 and gfx9 write 0 there, by LLVM"
     (let* ((s (string-downcase (string name)))
            (types (remove-if-not (lambda (x) (search x s)) '("_f16" "_i16" "_u16" "_b16")))
            (first16 (loop for x in types minimize (search x s)))
@@ -74,6 +81,15 @@
            (not (eql 0 (search "v_cmp" s)))
            ;; two halves, the upper one, or a sum and a coordinate of 32 bits
            (notany (lambda (x) (search x s)) '("_pk" "v_pack_" "v_fma_mixhi" "v_sad_" "v_interp_p1")))))
+
+  (defun amd-dst-mods (name gfx7 clamped)
+    "(what keeps-high clamp-ok) of vector opcode NAME's result, nil for a scalar's or a compare's: :f32 and :f16, which
+     OMOD and CLAMP act on, or :int; does it keep the upper half of its register; and may CLAMP be set, which for an
+     integer CLAMPED says: its body saturates, or CLAMP does nothing to it (src/isa/rdna/sem.lisp)"
+    (let ((s (string-downcase (string name))))
+      (when (and (eql 0 (search "v_" s)) (not (eql 0 (search "v_cmp" s))))
+        (let ((what (case (amd-dst-fwidth name) (32 :f32) (16 :f16) (t :int))))
+          (list what (and (= gfx7 0) (amd-dst16-p name) t) (and (or (not (eq what :int)) clamped) t))))))
 
   (defun amd-src64-p (name i)
     "is source I (0 to 2) of the 64-bit opcode NAME 64 bits wide? A count, a bit's place, a class mask and what a
@@ -103,8 +119,8 @@
             (t +amd-src-32+))))
 
   (defun amd-src-kinds (name width gfx7)
-    "(kind binary16-p) of each source of opcode NAME: what it reads its operand as, and whether ABS and NEG are a binary16's"
-    (loop for i below 3 collect (list (amd-src-kind name width i gfx7) (= (amd-src-fwidth name i) 16)))))
+    "(kind float) of each source of opcode NAME: what it reads its operand as, and AMD-SRC-FWIDTH"
+    (loop for i below 3 collect (list (amd-src-kind name width i gfx7) (amd-src-fwidth name i)))))
 
 (defun amd-src-const-p (code)
   "1 when a source operand's CODE names a constant or the literal, else 0"
