@@ -442,6 +442,9 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                             -DOBJDUMP=${XSPE_LLVM_OBJDUMP} -DPYTHON=${Python3_EXECUTABLE}
                             -DLIBC=${PROJECT_SOURCE_DIR}/tools/xcc/libc -DSRC=${cc_t}/switches.c -DCHECK=${cc_t}/switches.py
                             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_switches -P ${cc_t}/switches.cmake)
+                    add_test(NAME xcc_switchgen
+                        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DPYTHON=${Python3_EXECUTABLE}
+                            -DGEN=${cc_t}/switchgen.py -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_switchgen -P ${cc_t}/switchgen.cmake)
                 endif()
             endif()
             set(cc_callframe_cross)
