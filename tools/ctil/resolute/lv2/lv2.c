@@ -9,6 +9,7 @@
  *                 gives come after them
  *   xspe.log      the run's text, line by line as it is said; the run before is xspe.old.log. Its last line is
  *                 "exit status N": a log without one is of a program that LV2 ended (an exception of the CPU)
+ *   fs/           the guest's files (saves), unless --fs-root names another folder
  *
  * Guest memory is one area of CTIL_MEM_WINDOW bytes of addresses. LV2 has no pages that come when touched, so only
  * the parts that the build names have memory behind them: CTIL_LV2_PARTS, a list of { offset, MiB }. An access
@@ -48,8 +49,20 @@ static int path_join(char *buf, const char *dir, const char *name)
 
 /* ---- LV2's files: the calls the rest is made of. Each answers 0 or more, or LV2's error, negative ---- */
 
-/* the flags of sys_fs_open */
+/* CellFsStat (src/sys/ps3/lv2/fs.lisp, cell-fs-stat): 52 bytes, its 64-bit words on 4 */
+struct __attribute__((packed, aligned(4))) lv2_stat {
+	uint32_t mode;
+	int32_t uid, gid;
+	int64_t atime, mtime, ctime;
+	uint64_t size, blksize;
+};
+#define S_FMT 0170000u
+#define S_DIR 0040000u
+
+/* the flags of sys_fs_open, which are the guest's of host_fs_open too */
+#define O_ACC 3u
 #define O_CREATE 0100u
+#define O_EXCLUDE 0200u
 #define O_EMPTY 01000u
 
 static int64_t file_open(const char *path, uint32_t flags)
@@ -65,6 +78,20 @@ static int64_t file_open(const char *path, uint32_t flags)
 	if (flags & O_CREATE)
 		LV2_SC(sys_fs_chmod, lv2_ptr(path), 0666);
 	return fd;
+}
+
+static int64_t file_seek(int32_t fd, int64_t off, uint32_t whence)
+{
+	uint64_t pos = 0;
+	int64_t r = LV2_CALL(0, "a file's position", sys_fs_lseek, fd, off, whence, lv2_ptr(&pos));
+	return r ? r : (int64_t)pos;
+}
+
+static int64_t file_size(int32_t fd)
+{
+	struct lv2_stat st = { 0 };
+	int64_t r = LV2_CALL(0, "a file's size", sys_fs_fstat, fd, lv2_ptr(&st));
+	return r ? r : (int64_t)st.size;
 }
 
 /* up to N bytes -> the bytes read, fewer at the file's end only */
@@ -345,6 +372,7 @@ void lv2_fatal(const char *what, const char *where)
 	lv2_putc('\n');
 	say_calls((uint64_t)(uintptr_t)__builtin_frame_address(0));
 	say_when();
+	/* the guest's files are left as they are: a save being replaced keeps its old contents (host_fs_close) */
 	die();
 }
 
@@ -791,6 +819,495 @@ int32_t CTIL_N(host_setting_fresh_dir)(const char *name)
 	return -1;
 }
 
+/* LV2 runs one program of the user's at a time: the root is always this run's */
+int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)
+{
+	(void)alone;
+	return 0;
+}
+
+/* the N bytes of guest memory at EA as a string in BUF of PATH_BYTES bytes -> 0, or -1 when they do not fit */
+static int guest_string(uint32_t ea, uint32_t n, char *buf)
+{
+	if (n >= PATH_BYTES || n > CTIL_N(mem_room)(ea))
+		return -1;
+	CTIL_N(host_mem_get)((uint8_t *)buf, ea, n);
+	buf[n] = 0;
+	return 0;
+}
+
+/* ---- host files (src/lib/hosts.lisp): the cartridge, a disc's image. A name that does not start with / is one of
+ * the program's folder ---- */
+
+#define HOST_FILE_MAX 16u
+static int32_t host_fd[HOST_FILE_MAX]; /* LV2's descriptor + 1, 0: none */
+
+int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
+{
+	char name[PATH_BYTES], full[PATH_BYTES];
+	const char *p = name;
+	uint32_t h;
+	int64_t fd;
+	if (guest_string(path, len, name))
+		return -1;
+	if (name[0] != '/') {
+		if (path_join(full, self_dir, name))
+			return -1;
+		p = full;
+	}
+	for (h = 0; h < HOST_FILE_MAX && host_fd[h]; h++)
+		;
+	if (h == HOST_FILE_MAX)
+		return -6;
+	fd = file_open(p, 0);
+	if (fd < 0)
+		return -1;
+	host_fd[h] = (int32_t)fd + 1;
+	return (int32_t)h;
+}
+
+static int32_t host_file_fd(uint32_t h) { return h < HOST_FILE_MAX ? host_fd[h] - 1 : -1; }
+
+int64_t CTIL_N(host_file_size)(uint32_t h)
+{
+	int32_t fd = host_file_fd(h);
+	int64_t n;
+	if (fd < 0)
+		return -4;
+	n = file_size(fd);
+	return n < 0 ? -5 : n;
+}
+
+int64_t CTIL_N(host_file_read)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
+{
+	int32_t fd = host_file_fd(h);
+	uint64_t room = CTIL_N(mem_room)(ea);
+	int64_t r;
+	if (fd < 0)
+		return -4;
+	if (n > room)
+		n = (uint32_t)room;
+	r = file_seek(fd, (int64_t)off, 0);
+	if (r >= 0)
+		r = file_read(fd, CTIL_MEM_PTR(ea), n);
+	return r < 0 ? -5 : r;
+}
+
+int32_t CTIL_N(host_file_close)(uint32_t h)
+{
+	int32_t fd = host_file_fd(h);
+	if (fd < 0)
+		return -4;
+	file_close(fd);
+	host_fd[h] = 0;
+	return 0;
+}
+
+/* ---- the guest's files, below --fs-root or fs/ in the program's folder ----
+ *
+ * A file opened to be made anew (created and emptied: a save) is written beside the old one, as <name>.part, and
+ * takes its place at the close: written to the disk and renamed <name>.new, which is so always a whole file, then the
+ * old one removed and the new one renamed (LV2 renames onto no file that is there). The power can go at any point:
+ * until the old one is removed it is there, and from then on <name>.new is, which an open that finds no <name>
+ * renames first. A write that failed (a full disk) leaves the old file. */
+
+enum { FS_ENOENT = -1, FS_EEXIST = -2, FS_EISDIR = -3, FS_EBADF = -4, FS_EIO = -5, FS_EMFILE = -6, FS_EINVAL = -7,
+       FS_ENOTDIR = -8, FS_ENOTEMPTY = -9 };
+
+static int32_t fs_error(int64_t r)
+{
+	switch ((uint32_t)r) {
+	case LV2_ENOENT: return FS_ENOENT;
+	case LV2_EEXIST: return FS_EEXIST;
+	case LV2_EISDIR: return FS_EISDIR;
+	case LV2_EBADF: return FS_EBADF;
+	case LV2_ENFILE:
+	case LV2_EMFILE: return FS_EMFILE;
+	case LV2_EINVAL: return FS_EINVAL;
+	case LV2_ENOTDIR: return FS_ENOTDIR;
+	case LV2_ENOTEMPTY: return FS_ENOTEMPTY;
+	}
+	return FS_EIO;
+}
+
+#define FS_PART ".part"
+#define FS_NEW ".new"
+#define FS_MAX 32u
+static struct {
+	int32_t fd;            /* LV2's descriptor + 1, 0: not open */
+	uint32_t anew;         /* written as PATH.part */
+	int64_t failed;        /* the first write's error */
+	char path[PATH_BYTES]; /* of a file made anew */
+} fs_files[FS_MAX];
+
+static char fs_root[PATH_BYTES];
+static uint32_t fs_changes; /* a listing kept from before the last one is read again (fs_list) */
+
+/* the folder PATH and each above it that is not there made; that one cannot be is the first use's to say */
+static void make_folders(const char *path)
+{
+	char p[PATH_BYTES];
+	size_t i, n = strlen(path);
+	memcpy(p, path, n + 1);
+	/* the first name is a drive's (/dev_hdd0), which nobody makes */
+	for (i = 1; i < n && p[i] != '/'; i++)
+		;
+	for (i++; i <= n; i++)
+		if (i == n || p[i] == '/') {
+			p[i] = 0;
+			LV2_CALL(LV2_EEXIST, p, sys_fs_mkdir, lv2_ptr(p), 0777);
+			p[i] = i == n ? 0 : '/';
+		}
+}
+
+/* the host's path of the guest's LEN bytes at EA, in BUF -> 0, or -1: too long, or one that climbs (..) */
+static int fs_path(uint32_t ea, uint32_t len, char *buf)
+{
+	char g[PATH_BYTES];
+	const char *p;
+	if (!fs_root[0]) {
+		const char *given = CTIL_N(setting)("FS_ROOT");
+		if (given && given[0] == '/' && strlen(given) < sizeof fs_root)
+			strcpy(fs_root, given);
+		else if (path_join(fs_root, self_dir, given ? given : "fs"))
+			lv2_fatal("the folder of the guest's files has too long a path:", given ? given : "fs");
+		make_folders(fs_root);
+	}
+	if (guest_string(ea, len, g))
+		return -1;
+	for (p = g; p; p = strchr(p, '/')) {
+		while (*p == '/')
+			p++;
+		if (p[0] == '.' && p[1] == '.' && (p[2] == '/' || !p[2]))
+			return -1;
+	}
+	for (p = g; *p == '/'; p++)
+		;
+	return path_join(buf, fs_root, p);
+}
+
+/* PATH with the ending END in BUF -> 0, or -1 when it does not fit */
+static int fs_beside(char *buf, const char *path, const char *end)
+{
+	size_t n = strlen(path), k = strlen(end);
+	if (n + k + 1 > PATH_BYTES)
+		return -1;
+	memcpy(buf, path, n);
+	memcpy(buf + n, end, k + 1);
+	return 0;
+}
+
+/* no file PATH is there: PATH.new, when it is, is the one of a close that the power cut -> 1 when it took its
+ * name now */
+static int fs_recover(const char *path)
+{
+	char p[PATH_BYTES];
+	if (fs_beside(p, path, FS_NEW) || LV2_CALL(LV2_ENOENT, p, sys_fs_rename, lv2_ptr(p), lv2_ptr(path)))
+		return 0;
+	lv2_puts(CTIL_NAME ": ");
+	lv2_puts(path);
+	lv2_puts(": taken from its " FS_NEW ", which the last run wrote whole and did not get to rename\n");
+	fs_changes++;
+	return 1;
+}
+
+int32_t CTIL_N(host_fs_open)(uint32_t path, uint32_t len, uint32_t flags)
+{
+	char p[PATH_BYTES], part[PATH_BYTES];
+	uint32_t h, k, anew;
+	int64_t fd;
+	if (fs_path(path, len, p))
+		return FS_EINVAL;
+	for (h = 0; h < FS_MAX && fs_files[h].fd; h++)
+		;
+	if (h == FS_MAX)
+		return FS_EMFILE;
+	anew = (flags & (O_CREATE | O_EXCLUDE | O_EMPTY)) == (O_CREATE | O_EMPTY) && (flags & O_ACC) != 0;
+	if (anew) {
+		struct lv2_stat st = { 0 };
+		for (k = 0; k < FS_MAX; k++)
+			if (fs_files[k].fd && fs_files[k].anew && !strcmp(fs_files[k].path, p))
+				{
+				lv2_puts(CTIL_NAME ": ");
+				lv2_puts(p);
+				lv2_puts(": being written already, and opened to be made anew once more: refused\n");
+				return FS_EIO;
+			}
+		if (LV2_CALL(LV2_ENOENT, p, sys_fs_stat, lv2_ptr(p), lv2_ptr(&st)) == 0 && (st.mode & S_FMT) == S_DIR)
+			return FS_EISDIR;
+		if (fs_beside(part, p, FS_PART))
+			return FS_EINVAL;
+		fd = file_open(part, flags);
+	} else {
+		int must_be_new = (flags & O_CREATE) && (flags & O_EXCLUDE);
+		fd = file_open(p, must_be_new ? 0 : flags & ~(O_CREATE | O_EXCLUDE));
+		if (fd >= 0 && must_be_new) {
+			file_close((int32_t)fd);
+			return FS_EEXIST;
+		}
+		if ((uint32_t)fd == LV2_ENOENT && fs_recover(p)) {
+			if (must_be_new)
+				return FS_EEXIST;
+			fd = file_open(p, flags);
+		} else if ((uint32_t)fd == LV2_ENOENT && (flags & O_CREATE))
+			fd = file_open(p, flags);
+	}
+	if (fd < 0)
+		return fs_error(fd);
+	if (flags & O_CREATE)
+		fs_changes++;
+	fs_files[h].fd = (int32_t)fd + 1;
+	fs_files[h].anew = anew;
+	fs_files[h].failed = 0;
+	if (anew)
+		strcpy(fs_files[h].path, p);
+	return (int32_t)h;
+}
+
+static int32_t fs_fd(uint32_t h) { return h < FS_MAX ? fs_files[h].fd - 1 : -1; }
+
+int32_t CTIL_N(host_fs_close)(uint32_t h)
+{
+	int32_t fd = fs_fd(h);
+	const char *path;
+	char part[PATH_BYTES], whole[PATH_BYTES];
+	int64_t r, c;
+	if (fd < 0)
+		return FS_EBADF;
+	fs_files[h].fd = 0;
+	if (!fs_files[h].anew)
+		return file_close(fd) ? FS_EIO : 0;
+	fs_changes++;
+	path = fs_files[h].path;
+	fs_beside(part, path, FS_PART); /* (these fitted at the open) */
+	fs_beside(whole, path, FS_NEW);
+	r = fs_files[h].failed;
+	if (!r)
+		r = LV2_CALL(0, part, sys_fs_fsync, fd);
+	c = file_close(fd);
+	if (!r)
+		r = c;
+	if (!r) {
+		/* (one is there when the power went before the old file was removed) */
+		LV2_CALL(LV2_ENOENT, whole, sys_fs_unlink, lv2_ptr(whole));
+		r = LV2_CALL(0, part, sys_fs_rename, lv2_ptr(part), lv2_ptr(whole));
+	}
+	if (r) {
+		LV2_CALL(0, part, sys_fs_unlink, lv2_ptr(part));
+		lv2_puts(CTIL_NAME ": ");
+		lv2_puts(path);
+		lv2_puts(": not written, and as it was before\n");
+		return FS_EIO;
+	}
+	r = LV2_CALL(LV2_ENOENT, path, sys_fs_unlink, lv2_ptr(path));
+	if (!r || (uint32_t)r == LV2_ENOENT)
+		r = LV2_CALL(0, whole, sys_fs_rename, lv2_ptr(whole), lv2_ptr(path));
+	return r ? FS_EIO : 0; /* (the new one is kept as PATH.new) */
+}
+
+static void fs_close_all(void)
+{
+	uint32_t h;
+	for (h = 0; h < FS_MAX; h++)
+		if (fs_files[h].fd)
+			CTIL_N(host_fs_close)(h);
+}
+
+int64_t CTIL_N(host_fs_read)(uint32_t h, uint32_t ea, uint64_t n)
+{
+	int32_t fd = fs_fd(h);
+	uint64_t room = CTIL_N(mem_room)(ea);
+	int64_t r;
+	if (fd < 0)
+		return FS_EBADF;
+	r = file_read(fd, CTIL_MEM_PTR(ea), n > room ? room : n);
+	return r < 0 ? fs_error(r) : r;
+}
+
+int64_t CTIL_N(host_fs_write)(uint32_t h, uint32_t ea, uint64_t n)
+{
+	int32_t fd = fs_fd(h);
+	uint64_t room = CTIL_N(mem_room)(ea);
+	int64_t r;
+	if (fd < 0)
+		return FS_EBADF;
+	r = file_write(fd, CTIL_MEM_PTR(ea), n > room ? room : n);
+	if (r >= 0)
+		return r;
+	if (!fs_files[h].failed)
+		fs_files[h].failed = r;
+	return fs_error(r);
+}
+
+int64_t CTIL_N(host_fs_seek)(uint32_t h, int64_t off, uint32_t whence)
+{
+	int32_t fd = fs_fd(h);
+	int64_t r;
+	if (fd < 0)
+		return FS_EBADF;
+	r = file_seek(fd, off, whence);
+	return r < 0 ? fs_error(r) : r;
+}
+
+int64_t CTIL_N(host_fs_size)(uint32_t h)
+{
+	int32_t fd = fs_fd(h);
+	int64_t r;
+	if (fd < 0)
+		return FS_EBADF;
+	r = file_size(fd);
+	return r < 0 ? fs_error(r) : r;
+}
+
+int64_t CTIL_N(host_fs_stat)(uint32_t path, uint32_t len)
+{
+	char p[PATH_BYTES];
+	struct lv2_stat st = { 0 };
+	int64_t r;
+	if (fs_path(path, len, p))
+		return FS_EINVAL;
+	r = LV2_CALL(LV2_ENOENT, p, sys_fs_stat, lv2_ptr(p), lv2_ptr(&st));
+	if ((uint32_t)r == LV2_ENOENT && fs_recover(p))
+		r = LV2_CALL(0, p, sys_fs_stat, lv2_ptr(p), lv2_ptr(&st));
+	if (r)
+		return fs_error(r);
+	return (st.mode & S_FMT) == S_DIR ? FS_EISDIR : (int64_t)st.size;
+}
+
+int32_t CTIL_N(host_fs_mkdir)(uint32_t path, uint32_t len)
+{
+	char p[PATH_BYTES];
+	int64_t r;
+	if (fs_path(path, len, p))
+		return FS_EINVAL;
+	r = LV2_CALL(LV2_EEXIST, p, sys_fs_mkdir, lv2_ptr(p), 0777);
+	fs_changes++;
+	return r ? fs_error(r) : 0;
+}
+
+int32_t CTIL_N(host_fs_unlink)(uint32_t path, uint32_t len)
+{
+	char p[PATH_BYTES], whole[PATH_BYTES];
+	int64_t r;
+	if (fs_path(path, len, p))
+		return FS_EINVAL;
+	r = LV2_CALL(LV2_ENOENT, p, sys_fs_unlink, lv2_ptr(p));
+	/* nor is it found again (fs_recover) */
+	if (!fs_beside(whole, p, FS_NEW))
+		LV2_CALL(LV2_ENOENT, whole, sys_fs_unlink, lv2_ptr(whole));
+	fs_changes++;
+	return r ? fs_error(r) : 0;
+}
+
+/* -- listing: one folder's names kept, in order, so that a walk by index reads the folder once -- */
+
+#define LIST_MAX 4096u
+#define LIST_TEXT 65536u
+static struct {
+	char dir[PATH_BYTES];
+	uint32_t changes, n, used;
+	uint32_t at[LIST_MAX]; /* a name's offset in TEXT; the byte before it is 1 for a folder */
+	char text[LIST_TEXT];
+} list;
+
+static int list_below(uint32_t i, uint32_t k) { return strcmp(list.text + list.at[i], list.text + list.at[k]) < 0; }
+
+static void list_swap(uint32_t i, uint32_t k)
+{
+	uint32_t t = list.at[i];
+	list.at[i] = list.at[k];
+	list.at[k] = t;
+}
+
+/* the heap of the first N names below I put right (the greatest first) */
+static void list_sift(uint32_t i, uint32_t n)
+{
+	uint32_t k;
+	for (; (k = 2 * i + 1) < n; i = k) {
+		if (k + 1 < n && list_below(k, k + 1))
+			k++;
+		if (!list_below(i, k))
+			return;
+		list_swap(i, k);
+	}
+}
+
+static int64_t fs_list(const char *dir)
+{
+	/* CellFsDirent (src/sys/ps3/lv2/fsdir.lisp, cell-fs-dirent): type 1 is a folder */
+	struct {
+		uint8_t type, len;
+		char name[256];
+	} e;
+	int32_t fd = -1;
+	uint32_t i;
+	int64_t r;
+	if (list.changes == fs_changes && !strcmp(list.dir, dir))
+		return 0;
+	list.dir[0] = 0;
+	list.n = list.used = 0;
+	r = LV2_CALL(LV2_ENOENT, dir, sys_fs_opendir, lv2_ptr(dir), lv2_ptr(&fd));
+	if (r)
+		return r;
+	for (;;) {
+		uint64_t got = 0;
+		size_t k;
+		r = LV2_CALL(0, dir, sys_fs_readdir, fd, lv2_ptr(&e), lv2_ptr(&got));
+		if (r || got == 0)
+			break;
+		e.name[255] = 0;
+		if (!strcmp(e.name, ".") || !strcmp(e.name, ".."))
+			continue;
+		k = strlen(e.name);
+		if (list.n == LIST_MAX || list.used + k + 2 > LIST_TEXT) {
+			lv2_puts(CTIL_NAME ": ");
+			lv2_puts(dir);
+			lv2_puts(": its names past the first ");
+			put_num(list.n, 10, 1);
+			lv2_puts(" are not listed\n");
+			break;
+		}
+		list.text[list.used++] = e.type == 1;
+		list.at[list.n++] = list.used;
+		memcpy(list.text + list.used, e.name, k + 1);
+		list.used += (uint32_t)k + 1;
+	}
+	LV2_CALL(0, dir, sys_fs_closedir, fd);
+	if (r)
+		return r;
+	/* by their bytes, since LV2 gives them in no order: a heap's sort */
+	for (i = list.n / 2; i-- > 0;)
+		list_sift(i, list.n);
+	for (i = list.n; i-- > 1;) {
+		list_swap(0, i);
+		list_sift(0, i);
+	}
+	list.changes = fs_changes;
+	strcpy(list.dir, dir);
+	return 0;
+}
+
+int32_t CTIL_N(host_fs_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
+{
+	char p[PATH_BYTES];
+	const char *e;
+	uint32_t k;
+	int64_t r;
+	if (fs_path(path, len, p))
+		return FS_EINVAL;
+	r = fs_list(p);
+	if (r)
+		return fs_error(r);
+	if (index >= list.n)
+		return FS_ENOENT;
+	e = list.text + list.at[index];
+	k = (uint32_t)strlen(e);
+	if (k > max)
+		k = max;
+	CTIL_N(host_mem_put)((const uint8_t *)e, name, k);
+	return (int32_t)k + (e[-1] ? 0x10000 : 0);
+}
+
 /* ---- the abstract HID and window states, and what a build with no back end of theirs answers ---- */
 
 uint64_t CTIL_N(hid_clock_ns)(void) { return lv2_tick_hz ? lv2_usec() * 1000u : 0; }
@@ -858,6 +1375,7 @@ int main(int argc, char **argv, char **envp)
 	mem_init();
 	CTIL_N(main)();
 	lv2_flush();
+	fs_close_all();
 	log_end(exit_status);
 	return exit_status; /* the process's exit is liblv2's (start.c) */
 }
