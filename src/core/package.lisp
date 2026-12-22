@@ -502,7 +502,7 @@
     #:+gfx-cap-host-mem-import+ #:gfx-host-mem-import-eligible-p
     ;; pure ISA, register, control, and expression utilities shared with instruction selection
     #:alpha-equal #:cond-as-if #:let-inline #:sublis-shared #:mentions-form-p #:plan-node-id #:vmap-param-order
-    #:dag-tree-size #:dag-hoist #:dag-plan-fill #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace
+    #:dag-tree-size #:dag-hoist #:dag-plan-fill #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace #:exclusive-flags #:cheapest-cover
     #:guest-proof-guard-implied-p #:same-plans-p #:search-cache-text #:search-cache-plans
     #:keyed-plans #:plans-kept #:keep-plans #:*keyed-plans-kept* #:*keyed-plans-searched* #:insn-form-tag #:insn-in-part-p #:insn-part-names
     #:asm-operand-names #:resolve-field-alias #:parse-split-register-form

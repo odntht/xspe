@@ -51,28 +51,28 @@
          (let ((n (symbol-name (second target))))
            (or (string= n "NPC") (string= n "NPC-HI") (eql 0 (search "NPC-L" n))))))
 
+  (defun flags-as-choice (expr kind)
+    "EXPR for a register or a slot (KIND :i64) in the spelling of core's EXCLUSIVE-FLAGS, each fact proved, or nil"
+    (and (eq kind :i64)
+         (exclusive-flags expr (lambda (test) (eq (car (prove-same `(b2i ,test) 1 :fields *field-widths* :slots (port-active-slots)))
+                                                  :proved)))))
+
   (defvar *next-pc-control-cover* nil
     "nil, or a function (expr kind) -> the cost and the plan of a next pc EXPR with one of the host's own
      control forms (HOST-CONTROL-FORMS), or nil: COVER-NEXT-PC prices it beside the others. No host layer
      gives one yet (the 1219's skips come with its layer, G1)")
 
   (defun cover-next-pc (c p expr kind memo target &optional leaves)
-    "C and P, a write's cover (nil when it has none); for a write of the next pc (NEXT-PC-TARGET-P: a
-     branch), the cheapest of them, the covers of EXPR's spellings from *NEXT-PC-SPELLINGS* (KIND,
-     LEAVES and MEMO as COVER's) and *NEXT-PC-CONTROL-COVER*'s plan, a tie to the earlier. Other writes
-     keep what they had: a choice in a data value (a CRC's loop, a conditional move) has its own search"
-    (if (not (next-pc-target-p target))
-        (values c p)
-        (let ((best c) (best-plan p))
-          (flet ((try (rc rp)
-                   (when (and rc (or (null best) (< rc best)))
-                     (setq best rc best-plan rp))))
-            (dolist (f *next-pc-spellings*)
-              (dolist (r (funcall f expr kind))
-                (multiple-value-bind (rc rp) (cover r kind leaves memo) (try rc rp))))
-            (when *next-pc-control-cover*
-              (multiple-value-bind (rc rp) (funcall *next-pc-control-cover* expr kind) (try rc rp))))
-          (values best best-plan))))
+    "the cheapest of C and P, a write's cover (nil when it has none), and the covers of EXPR's other spellings
+     (KIND, LEAVES and MEMO as COVER's): FLAGS-AS-CHOICE's; for a write of the next pc (NEXT-PC-TARGET-P: a
+     branch) those of *NEXT-PC-SPELLINGS* and *NEXT-PC-CONTROL-COVER*'s plan. A tie to the earlier"
+    (let ((npc (next-pc-target-p target)))
+      (multiple-value-setq (c p)
+        (cheapest-cover c p (lambda (x) (cover x kind leaves memo))
+                        (mapcan (lambda (f) (funcall f expr kind)) (if npc *next-pc-spellings* '(flags-as-choice)))))
+      (if (and npc *next-pc-control-cover*)
+          (cheapest-cover c p (lambda (x) (funcall *next-pc-control-cover* x kind)) (list expr))
+          (values c p))))
 
   (defun next-pc-skip-distance (x)
     "K when X, a next pc a host instruction writes, is the next pc it had plus the constant K, else nil"

@@ -1,0 +1,28 @@
+less, greater and equal, a carry beside them:
+  (logior (ash (b2i (< a b)) 3) (ash (b2i (> a b)) 2) (ash (b2i (= a b)) 1) (logand a 1))
+  (logior (if (< a b) 8 (if (> a b) 4 2)) (logand a 1)), 4 facts asked
+less and greater: neither may hold:
+  (logior (ash (b2i (< a b)) 3) (ash (b2i (> a b)) 2))
+  (if (< a b) 8 (if (> a b) 4 0)), 2 facts asked
+the ors nested, in a choice's two arms:
+  (if (= a 1) (logior (logior (if (< a b) 8 0) (b2i (= a b))) (ash (b2i (> a b)) 2)) (logand b 3))
+  (if (= a 1) (if (< a b) 8 (if (= a b) 1 4)) (logand b 3)), 4 facts asked
+two pairs, each of its own compare:
+  (logior (b2i (< a 0)) (ash (b2i (< b 0)) 1) (ash (b2i (>= a 0)) 2) (ash (b2i (>= b 0)) 3))
+  (logior (if (< a 0) 1 4) (if (< b 0) 2 8)), 6 facts asked
+at most, at least: both hold where equal:
+  (logior (ash (b2i (<= a b)) 3) (ash (b2i (>= a b)) 2))
+  stays, 1 fact asked
+a product and 0:
+  (logior (ash (b2i (< (* a b) 0)) 3) (ash (b2i (> (* a b) 0)) 2) (ash (b2i (= (* a b) 0)) 1))
+  (if (< (* a b) 0) 8 (if (> (* a b) 0) 4 2)), 4 facts asked
+one flag alone:
+  (logior (ash (b2i (< a b)) 3) (logand a 1))
+  stays, 0 facts asked
+the fact (not (and (< (* a b) 0) (= (* a b) 0))) is asked as (not (and (< (:reg (%flag 0)) 0) (= (:reg (%flag 0)) 0)))
+the fact (< (sext 64 (+ a b)) (sext 16 b)) is asked as (< (sext 64 (:reg (%flag 0))) (sext 16 b))
+the fact (= (wrap 32 (:reg ra)) (- a b)) is asked as (= (wrap 32 (:reg ra)) (:reg (%flag 0)))
+an or read twice is one form in the answer: yes
+the cheapest cover of a plan of 4 and x, y, z: (3 py)
+of a plan of 3: (3 p); of no plan: (5 px); where none has one: (nil nil)
+[exit 0]
