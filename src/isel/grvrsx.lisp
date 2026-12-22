@@ -1,44 +1,75 @@
-;;;; grvrsx.lisp - the RSX back end of grv: a graph of grv.lisp lowered to a vertex program, by the build's proved plans.
+;;;; grvrsx.lisp - the RSX back end of grv: a graph of grv.lisp lowered to a vertex or a fragment program, by the build's proved plans.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A value is one component of a temporary (R0.x is 0, R0.y 1), given by core's allocator (grvalloc.lisp); a bool is
 ;;;; 1.0 or 0 there, as rsxfp.lisp's tiles have it. An instruction is one tile: its result goes to one component, so a
-;;;; word uses one of its two slots and one of its four lanes (a packer is to come).
+;;;; word uses one of its four lanes, and a vertex program's one of its two slots (a packer is to come).
 ;;;;
-;;;; An operand is read in place (*GRV-RA-DIRECT*) where the word can: an input, a word of constant bank 0, a literal, a
-;;;; value negated or made absolute. A word names one input and one constant register: a second one of either is moved to
-;;;; R0 first. The literals are constants too, behind the guest's: *GRX-LITS*, from register LIT-BASE.
+;;;; An operand is read in place (*GRV-RA-DIRECT*) where the word can: an input, a word of its constant bank, a literal, a
+;;;; value negated or made absolute. A word names one input, and a vertex program's one constant register: a second one of
+;;;; either is moved to a register of our own first.
+;;;;
+;;;; The two programs are one back end, *GRX-PROG* says which is made; GRX-BY has what differs:
+;;;;
+;;;;                 the vertex program                             the fragment program
+;;;;   literals      constant registers behind the guest's,         the four words after the instruction, its own
+;;;;                 *GRX-LITS*, from register LIT-BASE
+;;;;   results       output registers                               temporaries: R0, R2, R3, R4, the depth R1.z
+;;;;   constants     constant registers: bank 0                     bank 1: words behind the instruction as well, which the caller
+;;;;                                                                fills in at each draw: *GRX-PATCH-AT*, -FROM*
+;;;;   a kill        none                                           KIL under the condition
 ;;;;
 ;;;; Not written here: which instruction serves a node (grvrules.lisp's plans on rsxfp.lisp's tiles, from the DEFINSNs), the
-;;;; registers (core's grvalloc.lisp), a word's fields (core's ISA-WORD-PUT, from the encoding), where a slot's result goes
-;;;; and how many registers there are (src/isa/rsx/vp.lisp). What is the vertex program's own here, and what its description
-;;;; would have to state for it to go (issue #3988):
-;;;;   - a word names one input and one constant register for its three sources: that an operand reads the field ISRC or
-;;;;     CSRC is said in VP-OPERAND's code alone; as a fact of the operand it is a rule for any host's words;
-;;;;   - the bits inside a source (type, temporary, component, sign) are in no DEFISA field, so VP-SRC-BITS writes them;
+;;;; registers (core's grvalloc.lisp), a word's fields (core's ISA-WORD-PUT, from the encoding), where a result goes and how
+;;;; many registers there are (src/isa/rsx/vp.lisp, fp.lisp). What the descriptions would have to state for more of this to
+;;;; go (issue #3988):
+;;;;   - a vertex program's word names one input and one constant register for its three sources: that an operand reads the
+;;;;     field ISRC or CSRC is said in VP-OPERAND's code alone; as a fact of the operand it is a rule for any host's words;
+;;;;     the same for the fragment program's ATTR;
+;;;;   - the bits inside a source (type, temporary, component, sign) are in no DEFISA field, so VP-SRC-BITS and FP-SRC-BITS
+;;;;     write them;
 ;;;;   - a bool is 1.0 or 0, and the choice is a write to a condition register and one under it: a tile of three words;
-;;;;   - literals are constant registers behind the guest's: the description knows no constants of the program's own;
+;;;;   - literals: neither description knows constants of the program's own;
 ;;;;   - the last instruction has the END bit.
 ;;;;
 ;;;;   (grvrsx-vp-compile lit-base outs)  the graph made (roots given), RSXGRV-VP-GRAPH's numbers: input 4i + c, output
 ;;;;       4k + c, constant bank 0; OUTS bit k: o[k] is written -> the instructions in *GRX-CODE* (four words each, D0
 ;;;;       first), or 0 (*GRX-WHY*: 1 a kind of no form, *GRX-WHY-KIND*; 2 a branch or a loop; 3 the program's 544
 ;;;;       slots; 4 registers; 5 the graph is too big; 6 the constant registers)
+;;;;   (grvrsx-fp-compile outs)  the same for RSXGRV-FP-GRAPH's numbers: input 4i + c, colour k's output 4k + c, the depth
+;;;;       16 (OUTS bit 4) -> the slots in *GRX-CODE*, a literal's among them, W0 first; GRVRSX-FP-MEMORY-WORD gives word I as
+;;;;       the chip reads it from memory, *GRX-REGISTERS* how many temporaries it has. Inputs 1 and 2 (COL0, COL1) are what
+;;;;       the chip gives, held to 0..1.
 
 (in-package :isel)
 
 (defconstant +grx-max-insns+ (floor (isa.rsx::rsx-program-words) 4))
 (defconstant +grx-consts+ (floor (isa.rsx::rsx-constant-words) 4))
-(defconstant +grx-scratch+ 2 "R0.x and R0.y: a word's second and third constant or input")
-(defconstant +grx-regs+ (* 4 isa.rsx::+vp-temps+))
+(defconstant +grx-bank+ 2048 "a constant bank's")
+(defconstant +grx-scratch+ 2 "a word's second and third constant or input are moved to two components of a register")
 
 (defconstant +grvrsx-vp-expand-slot+ (grv-reserve-expand-slot :rsx-vp))
-(declaim (type (simple-array (unsigned-byte 8) (256)) *grvrsx-vp-expanded*)
+(defconstant +grvrsx-fp-expand-slot+ (grv-reserve-expand-slot :rsx-fp))
+(declaim (type (simple-array (unsigned-byte 8) (256)) *grvrsx-vp-expanded* *grvrsx-fp-expanded*)
          (type (simple-array u32 (2176)) *grx-code*) (type (simple-array u32 (1872)) *grx-lits*)
          (type (simple-array u32 (4)) *grx-w*) (type (simple-array u32 (3)) *grx-st* *grx-si* *grx-sc* *grx-sn* *grx-sa*)
+         (type (simple-array u32 (4)) *grx-own* *grx-own-from*) (type (simple-array u32 (2176)) *grx-patch-at* *grx-patch-from*)
+         (type u32 *grx-prog* *grx-nown* *grx-npatches* *grx-last* *grx-move-reg* *grx-registers*)
          (type u32 *grx-n* *grx-nlits* *grx-lit-base* *grx-outs* *grx-why* *grx-why-kind* *grx-cc*))
 (defvar *grvrsx-vp-expanded* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
   "the kinds the vertex program has expanded (grvexp.lisp)")
+(defvar *grvrsx-fp-expanded* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
+  "the fragment program's")
+(defparameter *grx-prog* 0 "0 the vertex program is made, 1 the fragment program")
+(defvar *grx-own* (make-array 4 :element-type 'u32 :initial-element 0) "the literals of the fragment program's instruction being made")
+(defvar *grx-own-from* (make-array 4 :element-type 'u32 :initial-element 0) "the word of bank 1 that each is, or +GRV-NONE+")
+(defparameter *grx-nown* 0)
+(defvar *grx-patch-at* (make-array 2176 :element-type 'u32 :initial-element 0) "words of *GRX-CODE* that are words of bank 1")
+(defvar *grx-patch-from* (make-array 2176 :element-type 'u32 :initial-element 0) "which")
+(defparameter *grx-npatches* 0)
+(defparameter *grx-last* 0 "the place of the last instruction, which is not that of its literals")
+(defparameter *grx-registers* 0 "the program's temporaries: one more than the number of the highest that it writes, what a draw tells the chip")
+(defparameter *grx-move-reg* 0 "the register a word's second and third input or constant go to")
 (defvar *grx-code* (make-array 2176 :element-type 'u32 :initial-element 0) "the instructions' words")
 (defvar *grx-lits* (make-array 1872 :element-type 'u32 :initial-element 0) "the literals, four a register")
 (defvar *grx-w* (make-array 4 :element-type 'u32 :initial-element 0) "the word being made")
@@ -58,37 +89,45 @@
 ;;; ---- build time: the word's fields and a source's bits, from vp.lisp
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun grx-src-base (type) (isa.rsx::vp-src-bits type 0 :swz "x"))
-  (defparameter *grx-src-steps*
-    (let ((x (grx-src-base :temp)))
-      (list (- (isa.rsx::vp-src-bits :temp 1 :swz "x") x) (- (isa.rsx::vp-src-bits :temp 0 :swz "y") x)
-            (- (isa.rsx::vp-src-bits :temp 0 :swz "x" :neg t) x)))
-    "what a source's bits grow by for a register, a component and the negation")
+  (defparameter *grx-progs* '(:rsx-vp :rsx-fp) "as *GRX-PROG* numbers them")
+  (defun grx-src-bits (prog type i swz neg)
+    (if (eq prog :rsx-vp) (isa.rsx::vp-src-bits type i :swz swz :neg neg) (isa.rsx::fp-src-bits type i :swz swz :neg neg)))
+  (defun grx-src-base (prog type) (grx-src-bits prog type 0 "x" nil))
+  (defun grx-src-steps (prog)
+    "what a source's bits grow by for a register, a component and the negation"
+    (let ((x (grx-src-base prog :temp)))
+      (list (- (grx-src-bits prog :temp 1 "x" nil) x) (- (grx-src-bits prog :temp 0 "y" nil) x) (- (grx-src-bits prog :temp 0 "x" t) x))))
   ;; a source's bits are that sum
-  (loop for type in '(:temp :input :const)
-        do (loop for i in '(0 1 47)
-                 do (dotimes (c 4)
-                      (dolist (neg '(nil t))
-                        (unless (= (isa.rsx::vp-src-bits type i :swz (string (char "xyzw" c)) :neg neg)
-                                   (+ (grx-src-base type) (* i (first *grx-src-steps*)) (* c (second *grx-src-steps*))
-                                      (if neg (third *grx-src-steps*) 0)))
-                          (error "grvrsx: a source's bits are no sum of its parts"))))))
+  (dolist (prog *grx-progs*)
+    (destructuring-bind (reg comp sign) (grx-src-steps prog)
+      (dolist (type '(:temp :input :const))
+        (dolist (i '(0 1 47))
+          (dotimes (c 4)
+            (dolist (neg '(nil t))
+              (unless (= (grx-src-bits prog type i (string (char "xyzw" c)) neg)
+                         (+ (grx-src-base prog type) (* i reg) (* c comp) (if neg sign 0)))
+                (error "grvrsx: a source's bits are no sum of its parts"))))))))
 
-  (defun grx-operand-lane (abs neg)
-    (eval `(lambda (x) ,(rsxfp-lane (rsxfp-of :rsx-vp :operand) (cons 'abs abs) (cons 'neg neg)))))
-  (defparameter *grx-sign* (funcall (grx-operand-lane 0 1) 0) "the bit a negation turns over")
-  (defparameter *grx-mag* (funcall (grx-operand-lane 1 0) #xFFFFFFFF) "the bits an absolute value keeps")
-  (dolist (v (append '(0 #xFFFFFFFF #x7FC00001 #xFF800001) (loop for b below 32 collect (ash 1 b))))
-    (unless (and (= (funcall (grx-operand-lane 0 1) v) (logxor v *grx-sign*))
-                 (= (funcall (grx-operand-lane 1 0) v) (logand v *grx-mag*))
-                 (= (funcall (grx-operand-lane 1 1) v) (logior v *grx-sign*)))
-      (error "grvrsx: the operand's negation and absolute value are not the sign bit's xor and and at ~X" v)))
+  (defun grx-operand-lane (prog abs neg)
+    (eval `(lambda (x) ,(rsxfp-lane (rsxfp-of prog :operand) (cons 'abs abs) (cons 'neg neg)))))
+  (defparameter *grx-sign* (funcall (grx-operand-lane :rsx-vp 0 1) 0) "the bit a negation turns over")
+  (defparameter *grx-mag* (funcall (grx-operand-lane :rsx-vp 1 0) #xFFFFFFFF) "the bits an absolute value keeps")
+  (dolist (prog *grx-progs*)
+    (dolist (v (append '(0 #xFFFFFFFF #x7FC00001 #xFF800001) (loop for b below 32 collect (ash 1 b))))
+      (unless (and (= (funcall (grx-operand-lane prog 0 1) v) (logxor v *grx-sign*))
+                   (= (funcall (grx-operand-lane prog 1 0) v) (logand v *grx-mag*))
+                   (= (funcall (grx-operand-lane prog 1 1) v) (logior v *grx-sign*)))
+        (error "grvrsx: ~S's negation and absolute value are not the sign bit's xor and and at ~X" prog v))))
 
-  (defun grx-template (name)
-    "-> the four words of instruction NAME with no source and no result, and whether it is of the scalar slot"
-    (let* ((sym (intern name :isa.rsx)) (vec (find sym (isa-insn-list 'isa.rsx::rsx-vpv) :key #'insn-name)))
-      (values (isa.rsx::vp-encode-words (isa.rsx::vp-assemble (if vec :vec :sca) sym :vmask "" :smask "" :src0 0 :src1 0 :src2 0))
-              (if vec 0 1))))
+  (defun grx-template (prog name)
+    "-> the four words of PROG's instruction NAME with no source and no result, and whether it is of the scalar slot"
+    (let ((sym (intern name :isa.rsx)))
+      (if (eq prog :rsx-fp)
+          (let ((w (isa.rsx::fp-assemble sym :mask "" :src0 0 :src1 0 :src2 0)))
+            (values (loop for at in '(96 64 32 0) collect (ldb (byte 32 at) w)) 0))
+          (let ((vec (find sym (isa-insn-list 'isa.rsx::rsx-vpv) :key #'insn-name)))
+            (values (isa.rsx::vp-encode-words (isa.rsx::vp-assemble (if vec :vec :sca) sym :vmask "" :smask "" :src0 0 :src1 0 :src2 0))
+                    (if vec 0 1))))))
 
   (defun grx-source-form (j spec bind args)
     (cond ((null spec) `(setf (aref *grx-st* ,j) 0))
@@ -96,39 +135,52 @@
           ((eq (first spec) :neg) `(grx-operand ,j ,(funcall bind (nth (second spec) args)) 1))
           (t `(grx-literal ,j ,(second spec)))))
 
-  (defun grx-emit-call (plan x bind)
-    "PLAN's instructions with node X's value as their result, BIND the form of an operand's node"
+  (defun grx-emit-call-of (prog plan x bind)
+    "PLAN's instructions in PROG with node X's value as their result, BIND the form of an operand's node"
     (destructuring-bind (op &rest args) plan
       (unless (every #'integerp args) (error "grvrsx: a plan of more than one form (~S)" plan))
       (if (eq (first op) :select)
           `(grx-select ,x ,(second op) ,@(mapcar bind args))
-          (progn
-            (unless (= 1 (length (rsxfp-forms (find (intern (first op) :isa.rsx) (rsxfp-insns :rsx-vp) :key #'insn-name))))
-              (error "grvrsx: ~A gives its value in component ~D alone" (first op) (second op)))
-            (multiple-value-bind (words sca) (grx-template (first op))
+          (let ((one (= 1 (length (rsxfp-forms (find (intern (first op) :isa.rsx) (rsxfp-insns prog) :key #'insn-name))))))
+            (unless (or one (< (second op) +grx-scratch+))
+              (error "grvrsx: ~A gives its value in component ~D alone, and ours are ~D" (first op) (second op) +grx-scratch+))
+            (multiple-value-bind (words sca) (grx-template prog (first op))
               `(progn ,@(loop for spec in (third op) for j from 0 collect (grx-source-form j spec bind args))
-                      (grx-op ,@words ,sca (aref *grv-ra-reg* ,x) 0)))))))
+                      ;; a value that one component alone gives goes to ours, and from there to its place
+                      ,@(if one
+                            `((grx-op ,@words ,sca (aref *grv-ra-reg* ,x) 0))
+                            `((grx-op ,@words ,sca (+ (* 4 *grx-move-reg*) ,(second op)) 0)
+                              (grx-copy (+ (* 4 *grx-move-reg*) ,(second op)) (aref *grv-ra-reg* ,x))))))))))
 
-  (defun grx-special-kinds (kinds expand)
+  (defun grx-emit-call (plan x bind) (grx-emit-call-of :rsx-vp plan x bind))
+  (defun grx-fp-emit-call (plan x bind) (grx-emit-call-of :rsx-fp plan x bind))
+
+  (defun grx-special-kinds (prog kinds expand)
     "((kind how operand op) ...): the kinds without a plan (of KINDS, or in EXPAND) that a tile has when one OPERAND is 1.0
      (HOW :one) or an absolute value (:abs): the kind's own meaning with that put in, as RSXFP-TILE writes a body, is the
      tile's on the one operand left"
     (loop for name in (remove-duplicates (append (loop for (n nil plan) in kinds unless plan collect n) expand) :test #'string=)
           append (let* ((params (grv-kind-prop name :params)) (body (grv-kind-prop name :body)) (n (length params)))
                    (loop for (how at left) in (cond ((= n 1) '((:abs 0 0))) ((= n 2) '((:one 0 1) (:one 1 0))) (t nil))
-                         for with = (if (eq how :one) *rsxfp-one* (rsxfp-lane (rsxfp-of :rsx-vp :operand) '(abs . 1)))
+                         for with = (if (eq how :one) *rsxfp-one* (rsxfp-lane (rsxfp-of prog :operand) '(abs . 1)))
                          for m = (canon (let-inline (explicit-conditions (subst with (nth at params) (if (= at left) body (subst 'x (nth left params) body))))))
                          for tl = (find-if (lambda (tl) (and (eq (getf tl :rkind) :u32) (= (length (getf tl :params)) 1)
                                                              (equal (subst 'x (first (getf tl :params)) (getf tl :body)) m)))
-                                           (rsxfp-tiles :rsx-vp))
+                                           (rsxfp-tiles prog))
                          when (and tl (member name (append expand (mapcar #'first kinds)) :test #'string=))
                            return (list (list name how at left (getf tl :op))))))))
 
-;; (the two slots are one word, whose fields each instruction has: VNOP's)
-(defmacro grx-put (name v) `(isa-word-put *grx-w* isa.rsx::rsx-vpv isa.rsx::vnop ,name ,v))
-(defmacro grx-set (name v) `(isa-word-set *grx-w* isa.rsx::rsx-vpv isa.rsx::vnop ,name ,v))
+(defmacro grx-by (vertex fragment) "what the program being made has of the two" `(if (= *grx-prog* 0) ,vertex ,fragment))
+;; a field by its name in the vertex program and in the fragment program, nil where one has none.
+;; (The vertex program's two slots are one word, whose fields each instruction has: VNOP's)
+(defmacro grx-put (name v &optional (fragment name))
+  `(grx-by ,(and name `(isa-word-put *grx-w* isa.rsx::rsx-vpv isa.rsx::vnop ,name ,v))
+           ,(and fragment `(isa-word-put *grx-w* isa.rsx::rsx-fp isa.rsx::nop ,fragment ,v))))
+(defmacro grx-set (name v &optional (fragment name))
+  `(grx-by ,(and name `(isa-word-set *grx-w* isa.rsx::rsx-vpv isa.rsx::vnop ,name ,v))
+           ,(and fragment `(isa-word-set *grx-w* isa.rsx::rsx-fp isa.rsx::nop ,fragment ,v))))
 
-(defmacro grx-type (type) (ldb (byte 17 0) (grx-src-base type)))
+(defmacro grx-type (type) (ecase type (:temp 1) (:input 2) (:const 3)))
 
 ;;; ---- the word
 
@@ -147,36 +199,93 @@
   (if (>= *grx-n* +grx-max-insns+)
       (grx-refuse 3 0)
       (progn (dotimes (i 4) (setf (aref *grx-code* (+ (* 4 *grx-n*) i)) (aref *grx-w* i)))
-             (setq *grx-n* (+ *grx-n* 1))))
+             (setq *grx-last* *grx-n* *grx-n* (+ *grx-n* 1))))
+  nil)
+
+(defun grx-finish ()
+  "the word made is the next instruction, a fragment program's literals behind it"
+  (grx-end)
+  (when (> *grx-nown* 0)
+    (if (>= *grx-n* +grx-max-insns+)
+        (grx-refuse 3 0)
+        (progn (dotimes (i 4)
+                 (setf (aref *grx-code* (+ (* 4 *grx-n*) i)) (if (< i *grx-nown*) (aref *grx-own* i) 0))
+                 (when (and (< i *grx-nown*) (/= (aref *grx-own-from* i) +grv-none+))
+                   (setf (aref *grx-patch-at* *grx-npatches*) (+ (* 4 *grx-n*) i) (aref *grx-patch-from* *grx-npatches*) (aref *grx-own-from* i))
+                   (setq *grx-npatches* (+ *grx-npatches* 1))))
+               (setq *grx-n* (+ *grx-n* 1))))
+    (setq *grx-nown* 0))
   nil)
 
 (defun grx-src (type reg comp neg)
   (declare (type u32 type reg comp neg))
-  (macrolet ((sum () `(+ type (* reg ,(first *grx-src-steps*)) (* comp ,(second *grx-src-steps*)) (* neg ,(third *grx-src-steps*)))))
-    (the u32 (wrap 32 (sum)))))
+  (macrolet ((sum (prog)
+               (destructuring-bind (r c n) (grx-src-steps prog)
+                 `(+ (case type (1 ,(grx-src-base prog :temp)) (2 ,(grx-src-base prog :input)) (otherwise ,(grx-src-base prog :const)))
+                     (* reg ,r) (* comp ,c) (* neg ,n)))))
+    (the u32 (wrap 32 (grx-by (sum :rsx-vp) (sum :rsx-fp))))))
 
-(defmacro grx-begin-move () `(grx-begin ,@(grx-template (rsxfp-move :rsx-vp))))
+(defmacro grx-begin-move ()
+  `(grx-by (grx-begin ,@(grx-template :rsx-vp (rsxfp-move :rsx-vp))) (grx-begin ,@(grx-template :rsx-fp (rsxfp-move :rsx-fp)))))
+
+(defun grx-colour-place (k)
+  "the component of a temporary that is the fragment program's output K"
+  (declare (type u32 k))
+  (macrolet ((places () (destructuring-bind (&key colours depth &allow-other-keys) isa.rsx::*fp-results*
+                          `(case (ash k -2) ,@(loop for r in colours for i from 0 collect `(,i (+ ,(* 4 r) (logand k 3))))
+                             (otherwise ,(+ (* 4 (first depth)) (second depth)))))))
+    (the u32 (places))))
 
 (defun grx-put-place (sca kind reg)
   "where the result goes: KIND 0 temporary REG's component, 1 output's, 2 CC0"
   (declare (type u32 sca kind reg))
+  (let ((r (grx-by (if (= kind 0) (+ (ash reg -2) 1) 0)
+                   (case kind (0 (+ (ash reg -2) 1)) (1 (+ (ash (grx-colour-place reg) -2) 1)) (otherwise 0)))))
+    (declare (type u32 r))
+    (when (> r *grx-registers*) (setq *grx-registers* r)))
   (macrolet ((slot (isa)
                (destructuring-bind (&key temp out mask) (rest (assoc isa isa.rsx::*vp-results*))
                  `(progn (case kind
-                           (0 (grx-set ,temp (ash reg -2)))
-                           (1 (grx-set isa.rsx::dst (ash reg -2)) ,@(mapcar (lambda (f) `(grx-put ,f 1)) out))
+                           (0 (grx-set ,temp (ash reg -2) nil))
+                           (1 (grx-set isa.rsx::dst (ash reg -2) nil) ,@(mapcar (lambda (f) `(grx-put ,f 1 nil)) out))
                            (otherwise nil))
-                         (case (logand reg 3) ,@(loop for f in mask for c from 0 collect `(,(if (= c 3) 'otherwise c) (grx-put ,f 1))))))))
-    (if (= sca 1) (slot isa.rsx::rsx-vps) (slot isa.rsx::rsx-vpv)))
+                         (case (logand reg 3) ,@(loop for f in mask for c from 0 collect `(,(if (= c 3) 'otherwise c) (grx-put ,f 1 nil))))))))
+    (grx-by (if (= sca 1) (slot isa.rsx::rsx-vps) (slot isa.rsx::rsx-vpv))
+            (macrolet ((result ()
+                         (destructuring-bind (&key temp mask none cc &allow-other-keys) isa.rsx::*fp-results*
+                           `(let ((r (if (= kind 1) (grx-colour-place reg) reg)))
+                              (declare (type u32 r))
+                              (if (= kind 2)
+                                  (progn (grx-put nil 1 ,none) (grx-put nil 1 ,cc))
+                                  (grx-put nil (ash r -2) ,temp))
+                              (case (logand r 3) ,@(loop for f in mask for c from 0 collect `(,(if (= c 3) 'otherwise c) (grx-put nil 1 ,f))))))))
+              (result))))
   nil)
 
 ;;; ---- operands
 
+(defun grx-own-word (j bits from)
+  "source J is a word behind the fragment program's instruction: BITS, or word FROM of bank 1"
+  (declare (type u32 j bits from))
+  (let ((i 0))
+    (declare (type u32 i))
+    ;; (three sources, so never more than three words)
+    (loop while (and (< i *grx-nown*) (not (and (= (aref *grx-own* i) bits) (= (aref *grx-own-from* i) from)))) do (incf i))
+    (when (= i *grx-nown*)
+      (setf (aref *grx-own* (logand i 3)) bits (aref *grx-own-from* (logand i 3)) from)
+      (setq *grx-nown* (+ i 1)))
+    (setf (aref *grx-st* j) (grx-type :const) (aref *grx-si* j) 0 (aref *grx-sc* j) (logand i 3)))
+  nil)
+
 (defun grx-literal (j bits)
-  "source J is the word BITS, a constant register's component"
+  "source J is the word BITS, a constant register's component, or one of the instruction's own"
   (declare (type u32 j bits))
   (let ((i 0))
     (declare (type u32 i))
+    (when (= *grx-prog* 1)
+      (grx-own-word j bits +grv-none+)
+      (setf (aref *grx-sn* j) 0 (aref *grx-sa* j) 0)
+      (return-from grx-literal nil))
     (loop while (and (< i *grx-nlits*) (/= (aref *grx-lits* i) bits)) do (incf i))
     (when (= i *grx-nlits*)
       (if (>= (+ *grx-lit-base* (ash i -2)) +grx-consts+)
@@ -228,7 +337,9 @@
              (setf (aref *grx-st* j) (grx-type :input) (aref *grx-si* j) (ash (grv-imm-of x) -2) (aref *grx-sc* j) (logand (grv-imm-of x) 3)))
             ((= k (grv-kind "cbank"))
              (let ((w (grv-imm-of (grv-arg-of x 0))))
-               (setf (aref *grx-st* j) (grx-type :const) (aref *grx-si* j) (ash w -2) (aref *grx-sc* j) (logand w 3))))
+               (declare (type u32 w))
+               (grx-by (setf (aref *grx-st* j) (grx-type :const) (aref *grx-si* j) (ash w -2) (aref *grx-sc* j) (logand w 3))
+                       (grx-own-word j 0 w))))
             (t (let ((r (aref *grv-ra-reg* x)))
                  (declare (type u32 r))
                  (setf (aref *grx-st* j) (grx-type :temp) (aref *grx-si* j) (ash r -2) (aref *grx-sc* j) (logand r 3))))))
@@ -236,7 +347,7 @@
   nil)
 
 (defun grx-one-of (type)
-  "sources of TYPE name one register: another one's component is moved to R0"
+  "sources of TYPE name one register: another one's component is moved to a register of our own"
   (declare (type u32 type))
   (let ((reg +grv-none+))
     (declare (type u32 reg))
@@ -245,11 +356,11 @@
         (cond ((= reg +grv-none+) (setq reg (aref *grx-si* j)))
               ((/= reg (aref *grx-si* j))
                (grx-begin-move)
-               (grx-put "SRC0" (grx-src type 0 (aref *grx-sc* j) 0))
-               (if (= type (grx-type :input)) (grx-put "ISRC" (aref *grx-si* j)) (grx-put "CSRC" (aref *grx-si* j)))
-               (grx-put-place 0 0 (- j 1))
+               (grx-put "SRC0" (grx-src type 0 (aref *grx-sc* j) 0) "S0")
+               (if (= type (grx-type :input)) (grx-put "ISRC" (aref *grx-si* j) "ATTR") (grx-put "CSRC" (aref *grx-si* j) nil))
+               (grx-put-place 0 0 (+ (* 4 *grx-move-reg*) (- j 1)))
                (grx-end)
-               (setf (aref *grx-st* j) (grx-type :temp) (aref *grx-si* j) 0 (aref *grx-sc* j) (- j 1)))))))
+               (setf (aref *grx-st* j) (grx-type :temp) (aref *grx-si* j) *grx-move-reg* (aref *grx-sc* j) (- j 1)))))))
   nil)
 
 (defun grx-put-sources ()
@@ -261,7 +372,7 @@
         (let* ((own (= type (grx-type :temp)))
                (bits (grx-src type (if own (aref *grx-si* j) 0) (aref *grx-sc* j) (aref *grx-sn* j))))
           (declare (type u32 bits))
-          (case j (0 (grx-put "SRC0" bits)) (1 (grx-put "SRC1" bits)) (otherwise (grx-put "SRC2" bits)))
+          (case j (0 (grx-put "SRC0" bits "S0")) (1 (grx-put "SRC1" bits "S1")) (otherwise (grx-put "SRC2" bits "S2")))
           (when (= (aref *grx-sa* j) 1) (case j (0 (grx-put "ABS0" 1)) (1 (grx-put "ABS1" 1)) (otherwise (grx-put "ABS2" 1))))))))
   ;; (once each: GRX-PUT adds bits to a field of 0)
   (let ((in 0) (co 0))
@@ -269,8 +380,8 @@
     (dotimes (j 3)
       (when (= (aref *grx-st* j) (grx-type :input)) (setq in (aref *grx-si* j)))
       (when (= (aref *grx-st* j) (grx-type :const)) (setq co (aref *grx-si* j))))
-    (grx-put "ISRC" in)
-    (grx-put "CSRC" co))
+    (grx-put "ISRC" in "ATTR")
+    (grx-put "CSRC" co nil))
   nil)
 
 ;;; ---- instructions
@@ -279,75 +390,125 @@
   "the instruction of template W0..W3 on the three sources, its result in REG (GRX-PUT-PLACE's KIND)"
   (declare (type u32 w0 w1 w2 w3 sca reg kind))
   (grx-one-of (grx-type :input))
-  (grx-one-of (grx-type :const))
+  (grx-by (grx-one-of (grx-type :const)) nil)
   (grx-begin w0 w1 w2 w3)
   (grx-put-sources)
   (grx-put-place sca kind reg)
-  (grx-end)
+  (grx-finish)
+  nil)
+
+(defun grx-move-source (reg kind)
+  "source 0 to REG"
+  (declare (type u32 reg kind))
+  (setf (aref *grx-st* 1) 0 (aref *grx-st* 2) 0)
+  (macrolet ((move (prog) (multiple-value-bind (words sca) (grx-template prog (rsxfp-move prog)) `(grx-op ,@words ,sca reg kind))))
+    (grx-by (move :rsx-vp) (move :rsx-fp)))
   nil)
 
 (defun grx-move (node reg kind)
   "NODE's value to REG"
   (declare (type u32 node reg kind))
   (grx-operand 0 node 0)
-  (setf (aref *grx-st* 1) 0 (aref *grx-st* 2) 0)
-  (macrolet ((move () (multiple-value-bind (words sca) (grx-template (rsxfp-move :rsx-vp)) `(grx-op ,@words ,sca reg kind))))
-    (move))
+  (grx-move-source reg kind)
+  nil)
+
+(defun grx-copy (from to)
+  "the temporary component FROM to another"
+  (declare (type u32 from to))
+  (setf (aref *grx-st* 0) (grx-type :temp) (aref *grx-si* 0) (ash from -2) (aref *grx-sc* 0) (logand from 3) (aref *grx-sn* 0) 0 (aref *grx-sa* 0) 0)
+  (grx-move-source to 0)
+  nil)
+
+(defun grx-under (code)
+  "the word made is done where CC0.x compares as CODE (1 less, 2 equal, 4 greater than 0)"
+  (declare (type u32 code))
+  (grx-put "CCT" 1 nil)
+  (grx-set "CCND" code nil)
+  (grx-set nil (ldb (byte 1 0) code) "ELT") (grx-set nil (ldb (byte 1 1) code) "EEQ") (grx-set nil (ldb (byte 1 2) code) "EGT")
+  (grx-set "CSWY" 0) (grx-set "CSWZ" 0) (grx-set "CSWW" 0)
+  nil)
+
+(defun grx-test (p)
+  "bool P is in CC0.x"
+  (declare (type u32 p))
+  (let ((c (grv-ra-node-of p)))
+    (declare (type u32 c))
+    (when (/= c *grx-cc*)
+      (grx-move p 0 2)
+      (setq *grx-cc* c)))
   nil)
 
 (defun grx-select (x code p a b)
   "X is A where bool P holds, else B: P to CC0.x, B, then A under the condition CODE. X is on none of their registers: the
    allocator frees one after its last reader"
   (declare (type u32 x code p a b))
-  (let ((c (grv-ra-node-of p)) (reg (aref *grv-ra-reg* x)))
-    (declare (type u32 c reg))
-    (when (/= c *grx-cc*)
-      (grx-move p 0 2)
-      (setq *grx-cc* c))
+  (let ((reg (aref *grv-ra-reg* x)))
+    (declare (type u32 reg))
+    (grx-test p)
     (grx-move b reg 0)
     (grx-operand 0 a 0)
+    (setf (aref *grx-st* 1) 0 (aref *grx-st* 2) 0)
     (grx-begin-move)
     (grx-put-sources)
-    (grx-put "CCT" 1)
-    (grx-set "CCND" code)
-    (grx-set "CSWY" 0) (grx-set "CSWZ" 0) (grx-set "CSWW" 0)
+    (grx-under code)
     (grx-put-place 0 0 reg)
-    (grx-end))
+    (grx-finish))
+  nil)
+
+(defmacro grx-true-code () "the condition that a bool's 1.0 meets and its 0 does not" (second (getf (rsxfp-select-tile) :op)))
+
+(defun grx-kill (p)
+  "the fragment is discarded where bool P holds"
+  (declare (type u32 p))
+  (grx-test p)
+  (macrolet ((kil () `(grx-begin ,@(grx-template :rsx-fp "KIL")))) (kil))
+  (grx-under (grx-true-code))
+  (grx-finish)
   nil)
 
 (defun grx-select-out (o p a b)
   "a γ's output O by the build's choice"
   (declare (type u32 o p a b))
-  (macrolet ((choice () `(grx-select o ,(second (getf (rsxfp-select-tile) :op)) p a b))) (choice))
+  (grx-select o (grx-true-code) p a b)
   nil)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grx-plans-form (prog prefix emit-call kinds fusions expand)
+    "PROG's switches from grvrules.lisp's plans, their functions' names from PREFIX"
+    (let ((special (grx-special-kinds prog kinds expand)))
+      `(progn
+         (grv-populate-backend-tables ,(intern (format nil "*~A-EXPANDED*" prefix) :isel) ,prog ,kinds
+                                      ,(remove-if (lambda (n) (find n special :key #'first :test #'string=)) expand))
+         (defun ,(intern (format nil "~A-EMIT-KIND" prefix) :isel) (x)
+           "node X by its kind's form -> 1, or 0: no form"
+           (declare (type u32 x))
+           (let ((k (aref *grv-kind* x)))
+             (declare (type u32 k))
+             (cond ,@(loop for (name nil plan) in kinds
+                           when plan
+                             collect `((= k ,(grv-kind-number name)) ,(grx-emit-call-of prog plan 'x (lambda (n) `(grv-arg-of x ,n))) 1))
+                   ,@(loop for (name how at left op) in special
+                           collect (let ((node `(grv-arg-of x ,at)))
+                                     `((and (= k ,(grv-kind-number name))
+                                            ,(if (eq how :one)
+                                                 `(and (grv-const-p ,node) (= (grx-word-value ,node) ,*rsxfp-one*))
+                                                 `(and (grv-ra-direct-p ,node) (= (grx-sign-node (grv-ra-node-of ,node)) 2))))
+                                       ;; what is made absolute, the instruction makes so itself
+                                       ,(grx-emit-call-of prog (list op 0) 'x (lambda (n) (declare (ignore n))
+                                                                                (if (eq how :one) `(grv-arg-of x ,left)
+                                                                                    `(grv-arg-of (grv-ra-node-of ,node) 0))))
+                                       1)))
+                   (t 0))))
+         (define-grv-fuse-switches ,prefix ,fusions ,emit-call)))))
 
 (defmacro define-grvrsx-vp-plans (host kinds fusions &optional expand)
   "the vertex program's switches from grvrules.lisp's plans (the file cmake/grvrsx.lisp writes)"
   (declare (ignore host))
-  `(progn
-     (grv-populate-backend-tables *grvrsx-vp-expanded* :rsx-vp ,kinds
-                                  ,(remove-if (lambda (n) (find n (grx-special-kinds kinds expand) :key #'first :test #'string=)) expand))
-     (defun grvrsx-vp-emit-kind (x)
-       "node X by its kind's form -> 1, or 0: no form"
-       (declare (type u32 x))
-       (let ((k (aref *grv-kind* x)))
-         (declare (type u32 k))
-         (cond ,@(loop for (name nil plan) in kinds
-                       when plan
-                         collect `((= k ,(grv-kind-number name)) ,(grx-emit-call plan 'x (lambda (n) `(grv-arg-of x ,n))) 1))
-               ,@(loop for (name how at left op) in (grx-special-kinds kinds expand)
-                       collect (let ((node `(grv-arg-of x ,at)))
-                                 `((and (= k ,(grv-kind-number name))
-                                        ,(if (eq how :one)
-                                             `(and (grv-const-p ,node) (= (grx-word-value ,node) ,*rsxfp-one*))
-                                             `(and (grv-ra-direct-p ,node) (= (grx-sign-node (grv-ra-node-of ,node)) 2))))
-                                   ;; what is made absolute, the instruction makes so itself
-                                   ,(grx-emit-call (list op 0) 'x (lambda (n) (declare (ignore n))
-                                                                    (if (eq how :one) `(grv-arg-of x ,left)
-                                                                        `(grv-arg-of (grv-ra-node-of ,node) 0))))
-                                   1)))
-               (t 0))))
-     (define-grv-fuse-switches grvrsx-vp ,fusions grx-emit-call)))
+  (grx-plans-form :rsx-vp 'grvrsx-vp 'grx-emit-call kinds fusions expand))
+(defmacro define-grvrsx-fp-plans (host kinds fusions &optional expand)
+  "the fragment program's"
+  (declare (ignore host))
+  (grx-plans-form :rsx-fp 'grvrsx-fp 'grx-fp-emit-call kinds fusions expand))
 
 ;;; ---- the graph
 
@@ -360,8 +521,8 @@
               (let ((k (aref *grv-kind* x)))
                 (declare (type u32 k))
                 (if (or (= (aref *grv-p-absorbed* x) 1) (= k (grv-kind "input")) (/= (grx-sign-node x) 0)
-                        (and (= k (grv-kind "cbank")) (= (grv-imm-of x) 0) (grv-const-p (grv-arg-of x 0))
-                             (< (grv-imm-of (grv-arg-of x 0)) (* 4 +grx-consts+))))
+                        (and (= k (grv-kind "cbank")) (= (grv-imm-of x) *grx-prog*) (grv-const-p (grv-arg-of x 0))
+                             (< (grv-imm-of (grv-arg-of x 0)) (grx-by (* 4 +grx-consts+) +grx-bank+))))
                     1 0))
               0)))
   nil)
@@ -376,6 +537,7 @@
            (let ((o (grv-imm-of x)))
              (declare (type u32 o))
              (when (/= (logand *grx-outs* (ash 1 (logand (ash o -2) 31))) 0) (grx-move (grv-arg-of x 1) o 1))))
+          ((= k (grv-kind "kill")) (grx-by (grx-refuse 1 k) (grx-kill (grv-arg-of x 1))))
           ((= k (grv-kind "theta")) (grx-refuse 2 k))
           ((= k (grv-kind "gamma"))
            (if (= (grv-p-gamma-sel-p x 4) 0)
@@ -389,8 +551,9 @@
                      (declare (type u32 o))
                      (when (and (= (grv-p-own-out-p x o) 1) (grv-live-p o) (/= (aref *grv-type* o) +grv-state+))
                        (grx-select-out o (grv-arg-of x 0) (grv-result then m) (grv-result else m))))))))
-          ((and (/= f 0) (= (aref *grv-p-absorbed* (grvrsx-vp-fuse-inner x f)) 1)) (grvrsx-vp-fuse-emit x f))
-          ((= (grvrsx-vp-emit-kind x) 0) (grx-refuse 1 k))))
+          ((and (/= f 0) (= (aref *grv-p-absorbed* (grx-by (grvrsx-vp-fuse-inner x f) (grvrsx-fp-fuse-inner x f))) 1))
+           (grx-by (grvrsx-vp-fuse-emit x f) (grvrsx-fp-fuse-emit x f)))
+          ((= (grx-by (grvrsx-vp-emit-kind x) (grvrsx-fp-emit-kind x)) 0) (grx-refuse 1 k))))
   nil)
 
 (defun grx-region (r)
@@ -402,30 +565,54 @@
       (incf x)))
   nil)
 
-(defun grvrsx-vp-compile (lit-base outs)
-  (declare (type u32 lit-base outs))
-  (setq *grx-n* 0 *grx-nlits* 0 *grx-lit-base* lit-base *grx-outs* outs *grx-why* 0 *grx-why-kind* 0 *grx-cc* +grv-none+)
-  (grv-expand-graph *grvrsx-vp-expanded* +grvrsx-vp-expand-slot+)
-  (when (/= *grv-full* 0) (grx-refuse 5 0) (return-from grvrsx-vp-compile 0))
+(defun grx-compile (first-reg regs)
+  "the graph as the program *GRX-PROG*, its values in the components from FIRST-REG to REGS -> its slots, or 0"
+  (declare (type u32 first-reg regs))
+  (setq *grx-n* 0 *grx-nlits* 0 *grx-nown* 0 *grx-npatches* 0 *grx-registers* 0 *grx-last* 0 *grx-why* 0 *grx-why-kind* 0 *grx-cc* +grv-none+)
+  (grx-by (grv-expand-graph *grvrsx-vp-expanded* +grvrsx-vp-expand-slot+) (grv-expand-graph *grvrsx-fp-expanded* +grvrsx-fp-expand-slot+))
+  (when (/= *grv-full* 0) (grx-refuse 5 0) (return-from grx-compile 0))
   (grv-uniform)
   (grv-dead)
-  (grv-p-fuse grvrsx-vp-fuse-match grvrsx-vp-fuse-inner)
+  (grx-by (grv-p-fuse grvrsx-vp-fuse-match grvrsx-vp-fuse-inner) (grv-p-fuse grvrsx-fp-fuse-match grvrsx-fp-fuse-inner))
   (grx-mark-direct 1)
   (let ((preds *grv-ra-npred*) (why 0))
     (declare (type u32 preds why))
     (setq *grv-ra-npred* 0)
-    (setq why (grv-ra-alloc +grx-scratch+ +grx-regs+))
+    (setq why (grv-ra-alloc first-reg regs))
     (setq *grv-ra-npred* preds)
     (when (/= why 0) (grx-refuse 4 why)))
   (when (= *grx-why* 0) (grx-region 0))
   (grx-mark-direct 0)
-  (when (/= *grx-why* 0) (return-from grvrsx-vp-compile 0))
+  (when (/= *grx-why* 0) (return-from grx-compile 0))
   ;; a program of nothing is one instruction that does nothing
-  (macrolet ((nothing () `(grx-begin ,@(isa.rsx::vp-encode-words (isa.rsx::vp-assemble :vmask "" :src0 0 :src1 0 :src2 0)))))
-    (when (= *grx-n* 0) (nothing) (grx-end)))
-  (let ((at (* 4 (- *grx-n* 1))))
+  (macrolet ((nothing (prog) `(grx-begin ,@(if (eq prog :rsx-fp) (grx-template prog "NOP")
+                                               (isa.rsx::vp-encode-words (isa.rsx::vp-assemble :vmask "" :src0 0 :src1 0 :src2 0))))))
+    (when (= *grx-n* 0) (grx-by (nothing :rsx-vp) (nothing :rsx-fp)) (grx-end)))
+  (let ((at (* 4 *grx-last*)))
     (declare (type u32 at))
     (dotimes (i 4) (setf (aref *grx-w* i) (aref *grx-code* (+ at i))))
     (grx-put "END" 1)
     (dotimes (i 4) (setf (aref *grx-code* (+ at i)) (aref *grx-w* i))))
   *grx-n*)
+
+(defun grvrsx-vp-compile (lit-base outs)
+  (declare (type u32 lit-base outs))
+  (setq *grx-prog* 0 *grx-lit-base* lit-base *grx-outs* outs *grx-move-reg* 0)
+  (grx-compile +grx-scratch+ (* 4 isa.rsx::+vp-temps+)))
+
+(defun grvrsx-fp-compile (outs)
+  "R1 has the depth and two components of our own; the registers of the colours that OUTS names are theirs"
+  (declare (type u32 outs))
+  (setq *grx-prog* 1 *grx-outs* outs *grx-move-reg* 1)
+  (let ((first-reg 8))
+    (declare (type u32 first-reg))
+    (loop for k from 1 to 3 do
+      (when (logbitp k outs) (setq first-reg (max first-reg (+ (grx-colour-place (* 4 k)) 4)))))
+    (grx-compile first-reg (* 4 isa.rsx::+fp-registers+))))
+
+(defun grvrsx-fp-memory-word (i)
+  "word I of the fragment program as it lies in memory: its halves are swapped"
+  (declare (type u32 i))
+  (let ((w (aref *grx-code* i)))
+    (declare (type u32 w))
+    (the u32 (logior (wrap 32 (ash w 16)) (ash w -16)))))
