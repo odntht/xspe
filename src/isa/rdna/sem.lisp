@@ -64,8 +64,8 @@
 ;;; ---- CLAMP on an integer's result ------------------------------------------------------------------
 ;;; "For integer operations, it clamps the result to the largest and smallest representable value" ([RDNA1ISA] 6.5), and
 ;;; most of these opcodes "support saturation" in a domain that their own text names. V_ADD_NC_U32, V_SUB_NC_U32 and
-;;; V_SUBREV_NC_U32 have no such text; LLVM makes unsigned saturating sums with them. WE DEPART FROM THE GUIDES IN ONE:
-;;; both call V_SUB_NC_I16's domain unsigned; here it is signed, as LLVM uses it and as V_ADD_NC_I16's is. On a conversion
+;;; V_SUBREV_NC_U32 have no such text; LLVM makes unsigned saturating sums with them. WE DEPART FROM THE GUIDES IN TWO
+;;; (README.md, errata R-7 and R-8): both call V_SUB_NC_I16's domain unsigned, and a card has it signed. On a conversion
 ;;; to an integer CLAMP enables an exception alone ([RDNA1ISA] 12.8), and on V_MUL_LO_U16 it does nothing, though both
 ;;; guides have it saturate: measured on two RDNA 2 chips, gfx1031 and gfx1036, which gave the low half for each of 972
 ;;; products past FFFFh (rdna_half_gpu). The other integers are refused with it.
