@@ -458,6 +458,13 @@ xspe_eval_test(core_fieldabs ${XSPE_CORE} ${xspe_tests}/core/fieldabs.lisp)
 xspe_eval_test(core_covercore ${XSPE_CORE} ${xspe_tests}/core/covercore.lisp)
 # the normalized vocabulary (docs/norm.md) on a test ISA, evaluated and lowered
 xspe_eval_test(core_norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${xspe_tests}/core/norm.lisp)
+# an instruction no source describes (UNSOURCED, src/core/undef.lisp) stops a run, named, with why: evaluated, and
+# lowered (lower_unsourced: the program must fail so)
+add_test(NAME core_unsourced
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/core_unsourced.rsp --eval ${xspe_ctil_cache_args} ${XSPE_CORE}
+        ${xspe_tests}/core/unsisa.lisp ${xspe_tests}/lower/unsourced.lisp ${xspe_tests}/core/unsourced.lisp)
+set_tests_properties(core_unsourced PROPERTIES
+    PASS_REGULAR_EXPRESSION "prb part: unsourced: .KEY.: what M 1 does is not said" FAIL_REGULAR_EXPRESSION "past it")
 # register files that are views of others' bits (DEFREGS :alias, :join), evaluated and lowered (lower_rview)
 xspe_eval_test(core_rview ${XSPE_CORE} ${xspe_tests}/core/rview.lisp ${xspe_tests}/core/rviewt.lisp)
 # algebraic polynomial normal forms, Diophantine interpolation synthesis, and IEEE 754 float bit-hacks (src/core/dioph.lisp)
@@ -1524,6 +1531,8 @@ xspe_lower_test(codec_block ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc
 xspe_lower_test(logten ${XSPE_CORE} ${xspe_tests}/core/logten.lisp)
 xspe_lower_test(fltwide ${XSPE_CORE} ${xspe_tests}/core/fltwide.lisp)
 xspe_lower_test(norm ${XSPE_CORE} ${xspe_tests}/core/nisa.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/norm.lisp)
+xspe_lower_run(lower_unsourced unsourced NO_ECL ${XSPE_CORE} ${xspe_tests}/core/unsisa.lisp ${xspe_tests}/lower/unsourced.lisp)
+set_tests_properties(lower_unsourced PROPERTIES LABELS lower PASS_REGULAR_EXPRESSION "prb part: unsourced: .*undef\\.lisp")
 xspe_lower_test(rview ${XSPE_CORE} ${xspe_tests}/core/rview.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/rview.lisp)
 
 # The IEEE primitives against the host's C floats: tests/core/fltdiff.c

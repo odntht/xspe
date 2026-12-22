@@ -36,6 +36,8 @@ foreach(m a610 a830)
     xspe_eval_test(adreno_present_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/present.lisp)
     # ir3's ALU semantics: what is described, values arithmetic fixes, Mesa's two ways of writing an operation
     xspe_eval_test(adreno_alu_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/alumap.lisp ${adreno_t}/alu.lisp)
+    # the ISA's ALU and mov instructions (DEFINSN) on encoded words, against values worked out in Python (insnvec.py)
+    xspe_eval_test(adreno_insn_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/insnvec.lisp ${adreno_t}/insn.lisp)
     # ir3's non-ALU semantics (cat0/1/2-interp/3-wmm/5/6/7) and ir3exec execution of assembled words
     xspe_eval_test(adreno_ir3sem_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_src}/ir3exec.lisp ${adreno_t}/ir3sem.lisp)
 endforeach()

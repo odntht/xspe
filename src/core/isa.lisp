@@ -390,6 +390,10 @@
   "the ISA in scope (a quoted symbol): WITH-ISA binds it locally"
   `',*isa-context*)
 
+(defmacro %insn ()
+  "the DEFINSN whose body is expanded (a quoted symbol; nil outside one): DEFINSN binds it, UNSOURCED names it"
+  nil)
+
 (defmacro with-isa ((isa) &body body)
   "BODY with ISA (a DEFISA name, or a state type) in scope for the core
    forms that depend on it"
@@ -456,7 +460,7 @@
            (let ,(mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) insn))) fields)
              (declare ,@(mapcar (lambda (f) `(type (unsigned-byte ,(third f)) ,(first f))) fields)
                       (ignorable ,@(mapcar #'first fields)))
-             (with-isa (,isa) ,@body)))
+             (macrolet ((%insn () '',name)) (with-isa (,isa) ,@body))))
          ',fn))))
 
 (defmacro define-executor (name isa &key illegal)

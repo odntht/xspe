@@ -1,0 +1,5 @@
+model a830: 90 instructions, 23 of them with no source: cmpv.f rndaz.f cmpv.u cmpv.s mul.f.mul2 add.f.mul2 mul.f.div2 add.f.div2 setrm shb msad mad.u16 madsh.u16 mad.s16 mad.u24 sel.s16 sel.s32 sel.f16 sel.f32 mad.f16.mul2 mad.f32.mul2 mad.f16.div2 mad.f32.div2
+rows: 51 instructions
+1206 checks, 0 wrong
+insn: PASS
+[exit 0]

@@ -176,6 +176,24 @@ DEFINSN_RE = re.compile(
 )
 
 
+# an instruction whose whole body is the core's (unsourced "why"): the last form of its DEFINSN
+UNSOURCED_RE = re.compile(r'\(\s*unsourced\s+"(?:[^"\\]|\\.)*"\s*\)\s*\Z', re.IGNORECASE)
+LISP_TOKEN_RE = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\n]*|#\\.|[()]')
+
+
+def count_unsourced(text: str) -> int:
+    """The DEFINSN forms of Lisp TEXT whose last form is (unsourced "why"): no source says what they do."""
+    n = 0
+    for m in DEFINSN_RE.finditer(text):
+        depth = 0
+        for t in LISP_TOKEN_RE.finditer(text, m.start()):
+            depth += {"(": 1, ")": -1}.get(t.group(), 0)
+            if depth == 0:
+                n += UNSOURCED_RE.search(text, m.end(), t.start()) is not None
+                break
+    return n
+
+
 @dataclasses.dataclass(frozen=True)
 class ISAInfo:
     name: str
@@ -186,6 +204,7 @@ class ISAInfo:
     category: str     # "cpu", "mcu", "dsp", "vm", "gpu", "cmd"
     has_defisa: bool
     has_definsn: bool
+    unsourced: int    # its DEFINSNs whose whole body is (unsourced "why"), in the text
     has_isel_host: bool
     has_cpuhost: bool
     models: tuple[str, ...]
@@ -231,21 +250,22 @@ def _classify_category(name: str, dir_name: str, summary: str) -> tuple[str, str
     return "cpu", "cpu"
 
 
-def _scan_dir_declarations(isa_dir: Path) -> tuple[bool, bool]:
-    """Check whether any non-generated Lisp file in ISA_DIR defines defisa/definsn."""
+def _scan_dir_declarations(isa_dir: Path) -> tuple[bool, bool, int]:
+    """Whether any non-generated Lisp file in ISA_DIR defines defisa/definsn, and COUNT_UNSOURCED of every file."""
     has_defisa = False
     has_definsn = False
+    unsourced = 0
     for p in isa_dir.rglob("*.lisp"):
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        if "(unsourced " in txt:
+            unsourced += count_unsourced(txt)
         if "/gen/" in p.as_posix():
             continue
-        txt = p.read_text(encoding="utf-8", errors="replace")
         if not has_defisa and DEFISA_RE.search(txt):
             has_defisa = True
         if not has_definsn and DEFINSN_RE.search(txt):
             has_definsn = True
-        if has_defisa and has_definsn:
-            break
-    return has_defisa, has_definsn
+    return has_defisa, has_definsn, unsourced
 
 
 def _find_models(isa_dir: Path, sub_dir: Path | None = None) -> tuple[str, ...]:
@@ -292,7 +312,7 @@ def discover_isas(repo_root: Path = REPO_ROOT, *, include_sample: bool = False) 
                 elif d.name == "x86" and isa_name == "i386":
                     sub_dir = d / "ia32"
                 scan_dir = sub_dir if (sub_dir and sub_dir.is_dir()) else d
-                has_defisa, has_definsn = _scan_dir_declarations(scan_dir)
+                has_defisa, has_definsn, unsourced = _scan_dir_declarations(scan_dir)
                 if d.name == "nvsass":
                     has_defisa = True
                     has_definsn = True
@@ -317,6 +337,7 @@ def discover_isas(repo_root: Path = REPO_ROOT, *, include_sample: bool = False) 
                     category=category,
                     has_defisa=has_defisa,
                     has_definsn=has_definsn,
+                    unsourced=unsourced,
                     has_isel_host=has_isel_host,
                     has_cpuhost=has_cpuhost and isa_name in ("a32", "a64", "x86", "i386"),
                     models=_find_models(d, sub_dir),
@@ -324,7 +345,7 @@ def discover_isas(repo_root: Path = REPO_ROOT, *, include_sample: bool = False) 
                 ))
         else:
             pname = pair_names.get(d.name.lower(), d.name.lower())
-            has_defisa, has_definsn = _scan_dir_declarations(d)
+            has_defisa, has_definsn, unsourced = _scan_dir_declarations(d)
             kind, category = _classify_category(d.name, d.name, summary)
             has_isel_host = (
                 pname in isel_files
@@ -341,6 +362,7 @@ def discover_isas(repo_root: Path = REPO_ROOT, *, include_sample: bool = False) 
                 category=category,
                 has_defisa=has_defisa,
                 has_definsn=has_definsn,
+                unsourced=unsourced,
                 has_isel_host=has_isel_host,
                 has_cpuhost=has_cpuhost,
                 models=_find_models(d),
@@ -931,6 +953,8 @@ def classify_refusal_reason(reason: str) -> str:
         return "warning_unsampled"
     if ":wider-than-host" in low or "wider than host" in low:
         return "wider_than_host"
+    if "unsourced: " in low:
+        return "partial_unsourced" if low.startswith("partial:") else "unsourced"
     if low.startswith("trivial:"):
         inner = low[len("trivial:"):].strip()
         if "no covering" in inner:
@@ -1736,8 +1760,8 @@ def _print_list(
         + (" [unordered]" if args.unordered else " [directed]")
     )
     print()
-    print(f"{'ISA':<14} {'KIND':<5} {'CAT':<5} {'PAIR':<10} {'DEFINSN':<8} {'HOST_LYR':<9} {'CPUHOST':<8} {'MODELS'}")
-    print("-" * 80)
+    print(f"{'ISA':<14} {'KIND':<5} {'CAT':<5} {'PAIR':<10} {'DEFINSN':<8} {'UNSOURCED':<9} {'HOST_LYR':<9} {'CPUHOST':<8} {'MODELS'}")
+    print("-" * 90)
     shown_names = {x.name for x in guests} | {x.name for x in hosts}
     for isa in all_isas:
         if isa.name not in shown_names:
@@ -1745,7 +1769,7 @@ def _print_list(
         models_str = ",".join(isa.models[:4]) + (f",+{len(isa.models) - 4}" if len(isa.models) > 4 else "")
         print(
             f"{isa.name:<14} {isa.kind:<5} {isa.category:<5} {isa.pair_name:<10} "
-            f"{'yes' if isa.has_definsn else 'no':<8} "
+            f"{'yes' if isa.has_definsn else 'no':<8} {isa.unsourced or '-':<9} "
             f"{'yes' if isa.has_isel_host else 'auto':<9} "
             f"{'yes' if isa.has_cpuhost else 'no':<8} {models_str}"
         )
