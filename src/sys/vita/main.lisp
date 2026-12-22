@@ -41,7 +41,9 @@
              (setq a (+ a 8)))
     h))
 
-(define-state :packages (:sys.vita))
+;; Version 1 has what each audio decoder was opened with (hle/audiodec.lisp), which the states before it lack
+(define-state :packages (:sys.vita) :variables (*state-version*))
+(define-state-version 1)
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *dsp-hash* (if (= *opt-hashes* 1) 1 0)))
@@ -51,7 +53,7 @@
   (and (= sys.vita::*game-title-from-sfo* 1)
        (title-bytes sys.vita::+game-title+ sys.vita::*game-title-len*)))
 (define-machine-counters :frames *dsp-vblanks* :insns *cpu-insns* :clock (floor *cpu-insns* +insns-per-usec+)
-                         :loaded ((apply-options) (rec-reset-if-any)))
+                         :loaded ((apply-options) (rec-reset-if-any) (media-close-all) (sys.vita::ad-loaded)))
 ;; a block translated before the HLE rewrote its code (an import stub a module's load binds) must not run again
 (defun sys.vita::cpu-code-changed () (rec-reset-if-any) nil)
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))

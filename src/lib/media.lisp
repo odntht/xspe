@@ -151,3 +151,10 @@
                    (3 (mem-write 8 a r) (mem-write 8 (+ a 1) g) (mem-write 8 (+ a 2) b))
                    (t (mem-write 8 a r))))))
            0)))))
+
+(defconstant media-handles 64)          ; more than the platform keeps (CTIL_MEDIA_MAX)
+(defun media-close-all ()
+  "close every decoder of the platform: after a state load they are those of the run before it, and the handles in the
+   state name decoders of the run that saved it. The machine forgets its handles, or opens a decoder for each again"
+  (dotimes (h media-handles) (host-media-close h))
+  nil)

@@ -87,6 +87,24 @@
        (list #x11 #x22 #x33 #x44 #xCD))
 (check "from a file" (decode :file "/dev_hdd0/p.jpg") (list '(0 0 0 0) "110000FF" "221000FF" "330010FF" "441010FF"))
 
+;; a state load between the header and the picture: the stream's media decoder was the other run's, whose handle now names
+;; none or another stream's (the stand-in has one packet for all: here another's), so the picture is decoded again
+(check "over a state load"
+       (progn
+         (dotimes (i 4) (mem-write 8 (+ *jpg* i) (* #x11 (+ i 1))))
+         (set-buffer 4)
+         (jd *cpu* "cellJpgDecOpen" (main-h) *sub-p* *src* *oinfo*)
+         (jd *cpu* "cellJpgDecReadHeader" (main-h) (sub-h) *info*)
+         (set-in)
+         (jd *cpu* "cellJpgDecSetParameter" (main-h) (sub-h) *inp* *outp*)
+         (dotimes (i 4) (lib:host-media-put 0 i #xEE))
+         (jpgdec-loaded)
+         (mem-write 64 *ctrl* 8)
+         (let ((d (jd *cpu* "cellJpgDecDecodeData" (main-h) (sub-h) *out* *ctrl* *dout*)))
+           (jd *cpu* "cellJpgDecClose" (main-h) (sub-h))
+           (list d (hexs (mem-read 32 *out*)) (hexs (mem-read 32 (+ *out* 12))))))
+       (list cell_ok "110000FF" "441010FF"))
+
 ;;; ---- refused ---------------------------------------------------------------------------
 
 (defun open-buffer (n)

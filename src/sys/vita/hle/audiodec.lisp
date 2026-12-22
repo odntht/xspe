@@ -45,8 +45,11 @@
 (defmacro define-ad-table (&rest names)
   `(progn (declaim (type (simple-array u32 (16)) ,@names))
           ,@(mapcar (lambda (n) `(defparameter ,n (make-array 16 :element-type 'u32 :initial-element 0))) names)))
-;; used, type, the media handle, channels, samples a frame, bytes a frame, frames a superframe, the next frame
-(define-ad-table *ad-used* *ad-type* *ad-media* *ad-ch* *ad-samples* *ad-bytes* *ad-frames* *ad-index*)
+;; used, type, the media handle, channels, samples a frame, bytes a frame, frames a superframe, the next frame; and what
+;; the media decoder is opened with (AD-OPEN): ATRAC9's configuration word or AAC's two bytes (0: ADTS), the block
+;; size, the rate
+(define-ad-table *ad-used* *ad-type* *ad-media* *ad-ch* *ad-samples* *ad-bytes* *ad-frames* *ad-index*
+                 *ad-conf* *ad-align* *ad-rate*)
 (declaim (type u32 *ad-said*))
 (defparameter *ad-said* 0)
 
@@ -78,6 +81,32 @@
   (case rate (96000 0) (88200 1) (64000 2) (48000 3) (44100 4) (32000 5) (24000 6) (22050 7) (16000 8) (12000 9)
     (11025 10) (8000 11) (t 12)))
 
+(defun ad-open (d)
+  "a media decoder of decoder D's type and configuration -> its handle, or a negative HOST-MEDIA- code, said once"
+  (declare (type u32 d))
+  (let* ((type (aref *ad-type* d)) (conf (aref *ad-conf* d)) (ch (aref *ad-ch* d)) (rate (aref *ad-rate* d)) (h -1))
+    (declare (type (signed-byte 32) h))
+    (guest-zero +ad-cfg+ 16)
+    (cond ((= type +ad-at9+)
+           (mem-write 32 +ad-cfg+ 2 :le)
+           (mem-write 32 (+ +ad-cfg+ 4) conf :be)
+           (setq h (host-media-open-config media-atrac9 +ad-cfg+ 12 (aref *ad-align* d) ch rate)))
+          ((/= type +ad-aac+) (setq h (host-media-open media-mp3)))
+          ((= conf 0) (setq h (host-media-open media-aac)))
+          (t (mem-write 16 +ad-cfg+ conf :be)
+             (setq h (host-media-open-config media-aac +ad-cfg+ 2 0 ch rate))))
+    (when (and (< h 0) (= *ad-said* 0))
+      (setq *ad-said* 1)
+      (say 0 "audiodec: no decoder for type " (hex type 4) " (" (dec h) "): the media layer has none"))
+    h))
+
+(defun ad-loaded ()
+  "a state was loaded: the media decoders are those of the run before it (MEDIA-CLOSE-ALL). Each decoder of the state
+   has a new one, opened as it was; what the old one kept of the frames before (the overlap) is not in a state"
+  (dotimes (d +ad-max+)
+    (when (= (aref *ad-used* d) 1) (setf (aref *ad-media* d) (wrap 32 (ad-open d)))))
+  nil)
+
 (defun ad-create (ctrl type)
   (declare (type u32 ctrl type))
   (let ((info (if (= ctrl 0) 0 (mem-read 32 (+ ctrl #x24) :le))) (d +ad-max+))
@@ -89,7 +118,7 @@
           ((and (/= type +ad-at9+) (/= type +ad-aac+) (/= type +ad-mp3+)) +ad-err-type+)
           ((= d +ad-max+) +ad-err-handles+)
           (t
-           (guest-zero +ad-cfg+ 16)
+           (setf (aref *ad-type* d) type)
            (let ((h -1) (most-es 0) (most-pcm 0))
              (declare (type (signed-byte 32) h) (type u32 most-es most-pcm))
              (cond
@@ -98,11 +127,10 @@
                 (let* ((w (mem-read 32 (+ info 4) :be)) (bytes (+ (ldb (byte 11 5) w) 1)) (frames (ash 1 (ldb (byte 2 3) w)))
                        (sri (ldb (byte 4 20) w)) (samples (ash 1 (at9-frame-log2 sri))) (ch (at9-channels (ldb (byte 3 17) w)))
                        (rate (at9-rate sri)) (sf (* bytes frames)))
-                  (mem-write 32 +ad-cfg+ 2 :le)
-                  (mem-write 32 (+ +ad-cfg+ 4) w :be)
-                  (setq h (host-media-open-config media-atrac9 +ad-cfg+ 12 sf ch rate))
+                  (setf (aref *ad-ch* d) ch (aref *ad-samples* d) samples (aref *ad-bytes* d) bytes (aref *ad-frames* d) frames
+                        (aref *ad-conf* d) w (aref *ad-align* d) sf (aref *ad-rate* d) rate)
+                  (setq h (ad-open d))
                   (when (>= h 0)
-                    (setf (aref *ad-ch* d) ch (aref *ad-samples* d) samples (aref *ad-bytes* d) bytes (aref *ad-frames* d) frames)
                     (mem-write 32 (+ info 8) ch :le)
                     (mem-write 32 (+ info 12) (floor (* sf 8 rate) (* samples frames)) :le)
                     (mem-write 32 (+ info 16) rate :le)
@@ -113,26 +141,23 @@
                 ;; SceAudiodecInfoAac: size, isAdts, ch, samplingRate, isSbr
                 (let* ((adts (mem-read 32 (+ info 4) :le)) (ch (mem-read 32 (+ info 8) :le))
                        (rate (mem-read 32 (+ info 12) :le)) (idx (aac-rate-index rate)))
-                  (mem-write 8 +ad-cfg+ (logior (ash 2 3) (ash idx -1)))
-                  (mem-write 8 (+ +ad-cfg+ 1) (logior (ash (logand idx 1) 7) (ash (logand ch 15) 3)))
-                  (setq h (if (= adts 0) (host-media-open-config media-aac +ad-cfg+ 2 0 ch rate) (host-media-open media-aac)))
-                  (setf (aref *ad-ch* d) ch (aref *ad-samples* d) 1024 (aref *ad-frames* d) 1 (aref *ad-bytes* d) 0)
+                  (setf (aref *ad-ch* d) ch (aref *ad-samples* d) 1024 (aref *ad-frames* d) 1 (aref *ad-bytes* d) 0
+                        ;; the AudioSpecificConfig: AAC LC, the rate's index, the channels
+                        (aref *ad-conf* d) (if (= adts 0) (logior (ash 2 11) (ash idx 7) (ash (logand ch 15) 3)) 0)
+                        (aref *ad-align* d) 0 (aref *ad-rate* d) rate)
+                  (setq h (ad-open d))
                   (setq most-es (+ 1536 (if (= adts 0) 0 #x100))
                         most-pcm (* ch 2048 (if (= (mem-read 32 (+ info 16) :le) 0) 1 2)))))
                (t
                 ;; SceAudiodecInfoMp3: size, ch, version
-                (setq h (host-media-open media-mp3))
                 (setf (aref *ad-ch* d) (mem-read 32 (+ info 4) :le) (aref *ad-samples* d) 1152 (aref *ad-frames* d) 1
-                      (aref *ad-bytes* d) 0)
+                      (aref *ad-bytes* d) 0 (aref *ad-conf* d) 0 (aref *ad-align* d) 0 (aref *ad-rate* d) 0)
+                (setq h (ad-open d))
                 (setq most-es 1441 most-pcm (* 1152 2 (max 1 (aref *ad-ch* d))))))
              (if (< h 0)
+                 +ad-err-api+
                  (progn
-                   (when (= *ad-said* 0)
-                     (setq *ad-said* 1)
-                     (say 0 "audiodec: no decoder for type " (hex type 4) " (" (dec h) "): the media layer has none"))
-                   +ad-err-api+)
-                 (progn
-                   (setf (aref *ad-used* d) 1 (aref *ad-type* d) type (aref *ad-media* d) (wrap 32 h) (aref *ad-index* d) 0)
+                   (setf (aref *ad-used* d) 1 (aref *ad-media* d) (wrap 32 h) (aref *ad-index* d) 0)
                    (mem-write 32 (+ ctrl 4) (+ d 1) :le)
                    (mem-write 32 (+ ctrl #x10) most-es :le)
                    (mem-write 32 (+ ctrl #x1C) most-pcm :le)

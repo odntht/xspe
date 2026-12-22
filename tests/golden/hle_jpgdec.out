@@ -10,6 +10,7 @@ ok pitch 12 padding
 ok RGB
 ok grey
 ok from a file
+ok over a state load
 cellJpgDec: cellJpgDecCreate: mainHandle 00600400, threadInParam 00600010, threadOutParam 00000000: a null pointer: CELL_JPGDEC_ERROR_ARG
 ok create, null threadOutParam
 cellJpgDec: cellJpgDecCreate: spuThreadEnable 2 is not 0 or 1: CELL_JPGDEC_ERROR_ARG

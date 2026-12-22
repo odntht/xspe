@@ -44,7 +44,7 @@ if(XSPE_MACHINE STREQUAL "vita")
     find_program(XSPE_PYTHON3 python3)
     # the machine's files without the recompiler's, whose plans are searched as they load
     set(vt_hookdecl_in ${XSPE_LISP})
-    list(FILTER vt_hookdecl_in EXCLUDE REGEX "/src/rec/|/src/isel/(a32x86|recplans|guest-a32|x86vec|synth|stoke|search|egraph)")
+    list(FILTER vt_hookdecl_in EXCLUDE REGEX "/(src|gen)/rec/|/src/isel/(a32x86|recplans|guest-a32|x86vec|synth|stoke|search|egraph)")
     add_test(NAME vita_hookdecl
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/vita_hookdecl.rsp -DPYTHON=${XSPE_PYTHON3}
             -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py -DDIR=${PROJECT_SOURCE_DIR}/src/sys/vita/hle
@@ -53,6 +53,8 @@ if(XSPE_MACHINE STREQUAL "vita")
     set_tests_properties(vita_hookdecl PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(vita_hidpad ${vt_hookdecl_in} ${XSPE_HID_PROVE} ${CMAKE_CURRENT_LIST_DIR}/hidpad.lisp)
+    # SceAudiodec's decoders opened again after a state load, as they were made (audiodec.lisp)
+    xspe_eval_test(vita_audiodec ${vt_hookdecl_in} ${CMAKE_CURRENT_LIST_DIR}/audiodec.lisp)
 endif()
 if(NOT XSPE_MACHINE STREQUAL "vita" OR NOT TARGET ${XSPE_PREFIX})
     return()

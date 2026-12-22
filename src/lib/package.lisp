@@ -51,7 +51,7 @@
     #:host-media-channels #:host-media-sample #:media-jpeg #:media-atrac9 #:media-aac #:media-h264 #:media-pixel-argb #:media-pixel-rgba
     #:host-media-input #:host-media-width #:host-media-height #:host-media-image
     #:media-pixel-rgb #:media-pixel-grey #:media-pixel-bgra #:media-pixel-rgb565
-    #:host-media-components #:host-media-color #:media-color-other
+    #:host-media-components #:host-media-color #:media-close-all #:media-color-other
     #:media-color-grey #:media-color-ycbcr #:media-color-rgb
     ;; pure-Lisp media codecs and YUV->RGB conversion (src/lib/media/)
     #:+ml-none+ #:+ml-yuv420p+ #:+ml-yuv422p+ #:+ml-yuv444p+ #:+ml-yuv440p+ #:+ml-yuv411p+

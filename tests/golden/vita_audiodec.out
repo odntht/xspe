@@ -1,0 +1,7 @@
+ATRAC9: ((2 0 0 0 254 116 3 0 0 0 0 0 0 0 0 0) 25 2 48000)
+MP3: ((0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0) 0 2 0)
+AAC: ((18 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0) 0 2 44100)
+AAC in ADTS: ((0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0) 0 1 48000)
+each opened again as it was made: T
+after a load the old handles are gone: T, the deleted decoder's is not asked for: T
+[exit 0]

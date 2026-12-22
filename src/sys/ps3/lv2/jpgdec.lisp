@@ -98,6 +98,12 @@
     (when (>= (aref *jpgdec-media* i) 0) (lib:host-media-close (aref *jpgdec-media* i)))
     (setf (aref *jpgdec-owner* i) 0 (aref *jpgdec-stage* i) 0 (aref *jpgdec-copy* i) 0 (aref *jpgdec-media* i) -1)))
 
+(defun jpgdec-loaded ()
+  "a state was loaded: the media decoders are those of the run before it. No stream has its picture, and the next call
+   that wants it decodes the stream's bytes again (JPGDEC-PICTURE)"
+  (dotimes (i jpgdec-stream-max) (setf (aref *jpgdec-media* i) -1))
+  nil)
+
 ;; print "cellJpgDec: FN: ITEMS...: CODE's name" and return CODE (ITEMS as LIB:SAY's)
 (defmacro jpgdec-fail (code fn &rest items)
   `(progn (lib:say 0 "cellJpgDec: " ,fn ": " ,@items ": " ,(string-upcase (symbol-name code))) ,code))
@@ -402,6 +408,8 @@
                     (hex ctrl 8) ", dataOutInfo " (hex info 8) ": a null pointer"))
       ((= (aref *jpgdec-stage* j) 0)
        (jpgdec-fail cell_jpgdec_error_seq "cellJpgDecDecodeData" "no cellJpgDecSetParameter on this stream yet"))
+      ;; there since the header, but after a state load (JPGDEC-LOADED)
+      ((/= (jpgdec-picture j "cellJpgDecDecodeData") cell_ok) cell_jpgdec_error_fatal)
       (t
        (let* ((h (aref *jpgdec-media* j)) (w (lib:host-media-width h)) (ht (lib:host-media-height h))
               (space (aref *jpgdec-space* j)) (bytes (jpgdec-pixel-bytes space)) (pitch (mem-read 64 ctrl)))
