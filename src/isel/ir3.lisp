@@ -1,8 +1,8 @@
 ;;;; ir3.lisp - the Adreno host layer: ir3's integer ALU instructions on one 32-bit lane as tiles.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; As i915.lisp is gen 9's: a tile is one form of an ir3 instruction (src/isa/adreno/alu.lisp's DEFIR3SEM at the
-;;;; full width, 32 bits) with its choices fixed: no (sat), no source modifier, a compare's condition one of the
+;;;; As i915.lisp is gen 9's: a tile is one form of an ir3 instruction, what its DEFINSN (src/isa/adreno/alu.lisp)
+;;;; writes at the full width, 32 bits, with its choices fixed: no (sat), no source modifier, a compare's condition one of the
 ;;;; six (cmps.u.lt ... cmps.s.ne). Its lane kinds :u32 (a full register's 32 bits) and :bool (a register of 0 or
 ;;;; 1: what cmps writes and what sel.b32 tests): a bool's logic is and.b, or.b and xor.b on those registers. The
 ;;;; tile's :op names the form; IR3-TILE-EMIT gives the instruction and its condition. The price of a tile is 1
@@ -13,41 +13,24 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun ir3-expand (x)
-    "X with alu.lisp's own macros (IR3-FRES, IR3-FIN, IR3-FMIN ...) expanded, the core's vocabulary kept as the
-     kinds' meanings spell it"
-    (cond ((atom x) x)
-          ((and (symbolp (car x)) (eq (symbol-package (car x)) (find-package :isa.adreno)) (macro-function (car x)))
-           (ir3-expand (macroexpand-1 x)))
-          (t (cons (ir3-expand (car x)) (mapcar #'ir3-expand (cdr x))))))
-
-  (defun ir3-simplify (x)
-    "X with each one-binding LET of a symbol substituted and each IF on (= K1 K2) of constants taken: what (sat) 0
-     leaves of alu.lisp's IR3-FRES"
-    (cond ((atom x) x)
-          ((and (eq (car x) 'let) (= (length (second x)) 1) (symbolp (first (first (second x)))) (= (length x) 3))
-           (let ((v (first (first (second x)))) (e (ir3-simplify (second (first (second x))))))
-             (ir3-simplify (subst e v (third x)))))
-          ((and (eq (car x) 'if) (consp (second x)) (eq (car (second x)) '=)
-                (integerp (second (second x))) (integerp (third (second x))))
-           (ir3-simplify (if (= (second (second x)) (third (second x))) (third x) (fourth x))))
-          (t (cons (ir3-simplify (car x)) (ir3-simplify (cdr x))))))
-
   (defun ir3-tile (spec)
-    "the tile of SPEC (an entry of *IR3-TILE-SPECS*)"
+    "the tile of SPEC (an entry of *IR3-TILE-SPECS*): what its DEFINSN writes with SPEC's choices in the word's fields"
     (destructuring-bind (op name cond rkind okinds &key (cost 1) float mods approx) spec
       (declare (ignore cost float))
-      (let* ((sem (or (isa.adreno:find-ir3-sem name 32) (error "ir3.lisp: no semantics of ~A at 32 bits" name)))
+      (let* ((insn (find-insn 'isa.adreno:adreno (isa.adreno:ir3-insn-name name)))
              (params (subseq '(s0 s1 s2) 0 (length okinds)))
-             (body (if approx
-                       ;; computed only near: its kind's meaning as a host that flushes computes it, as gen 9's MATH
-                       ;; is its kind's (eusem.lisp); alu.lisp's FAPPROX states the bound
-                       (ir3-flush-form (sublis (mapcar #'cons (grv-kind-prop approx :params) params)
-                                               (grv-kind-prop approx :body)))
-                       (ir3-simplify (ir3-expand
-                        (ir3-cond-select (isa.adreno:ir3-sem-form sem :srcs params :mods mods :sat 0 :cond (or cond 0)))))))
-             ;; a bool operand is 0 or 1: sel.b32's test of not zero is grv's (= c 1); a bool's result its b2i
-             (body (if (string= op "sel.b32") '(if (= s1 1) s0 s2) body)))
+             (body (cond
+                     ;; computed only near: its kind's meaning as a host that flushes computes it, as gen 9's MATH
+                     ;; is its kind's (eusem.lisp); alu.lisp's FAPPROX states the bound
+                     (approx (ir3-flush-form (sublis (mapcar #'cons (grv-kind-prop approx :params) params)
+                                                     (grv-kind-prop approx :body))))
+                     ;; a bool operand is 0 or 1: sel.b32's test of not zero is grv's (= c 1); a bool's result its b2i
+                     ((string= op "sel.b32") '(if (= s1 1) s0 s2))
+                     (t (multiple-value-bind (fields srcs) (isa.adreno:ir3-form-fields name :cond cond :mods mods)
+                          (sublis (mapcar (lambda (f p) (cons (list :reg f) p)) srcs params)
+                                  (or (nth-value 1 (insn-result-under insn fields))
+                                      (error "ir3.lisp: ~A's DEFINSN gives no one result as ~A" name op))
+                                  :test #'equal))))))
         (list :op op :rkind rkind :params params :okinds okinds :approx (and approx t)
               :body (canon (let-inline (explicit-conditions body))) :lanes 1))))
 

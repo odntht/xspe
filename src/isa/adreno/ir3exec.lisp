@@ -74,7 +74,7 @@
 
 (defun ix-multisrc (cpu v)
   "a #multisrc's value at 32 bits (bary.f's and flat.b's component)"
-  (with-isa (adreno) (ir3-multisrc 32 nil v 0)))
+  (let ((k (ldb (byte 6 8) v)) (n (ldb (byte 8 0) v))) (with-isa (adreno) (ir3-multisrc 32 nil k n 0))))
 
 (defvar *ix-killed* 0 "the lanes a fragment program killed (a bit a lane)")
 (defvar *ix-sampler* nil "a fragment program's texture unit: (name tex samp sources second p lane) -> 4 words")

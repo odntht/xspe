@@ -708,6 +708,14 @@ topic 3 (`tests/isel/norm.lisp`, `isel_norm`, shows every form of the
 test ISA so read). The prover (`prove.lisp`) reads `(undefined w)` as a
 free w-bit input and `mem-read`'s order argument.
 
+Two rules on how a body is written follow from this (src/isa/adreno):
+
+- A repeat whose count is a field of the word (a shader ISA's `(rptN)`) is written out as cases,
+  `(progn STEP0 (when (>= repeat 1) STEP1) ...)`. A `dotimes` over the field is `:unsupported`.
+- A register operand is a field of its own in the encoding. Where a field holds the operand's kind
+  and its number, split it: isel takes no part of a field as an operand, so the instruction would
+  make no tile.
+
 ## Per ISA: what to convert
 
 Each list is the ISA agent's work; the core forms exist before it starts.

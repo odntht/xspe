@@ -27,6 +27,8 @@
     #:ir3-s #:ir3-sat #:ir3-cond #:ir3-round #:ir3-w #:ir3-fmt #:ir3-fin #:ir3-fout #:ir3-fres #:ir3-fsat
     #:ir3-fmin #:ir3-fmax #:ir3-cond-value #:ir3-f2i #:ir3-round-mode #:ir3-mod-form #:ir3-f16-flushes-p
     #:ir3-fld
+    ;; the ISA for the core (ir3.lisp) and its instructions as isel asks for them (alu.lisp)
+    #:adreno #:ir3-insn-name #:ir3-form-fields
     ;; the formats (format.lisp)
     #:adreno-format #:adreno-vertex-format #:adreno-format-rows #:adreno-formats-not-described
     #:adreno-format-parse #:adreno-swap-channels

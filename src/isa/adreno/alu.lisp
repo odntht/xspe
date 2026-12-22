@@ -710,14 +710,16 @@
     "source I of ALU instruction LEAF read at W bits at step K, and its modifier's code: cat3's have a bit each,
      #multisrc two"
     (flet ((field (fmt) (let ((n (format nil fmt (1+ i))))
-                          (and (find n (ir3-leaf-fields leaf) :key #'first :test #'string=) (intern n :isa.adreno)))))
+                          (and (find n (ir3-leaf-fields leaf) :key #'first :test #'string=) (intern n :isa.adreno))))
+           (part (src p) (intern (format nil "~A_~A" src p) :isa.adreno)))
       (let* ((src (or (field "SRC~D") 'src)) (step (ir3-step-of (or (field "SRC~D_R") 'src_r) k)))
-        (cond ((not (eq (ir3-leaf-category leaf) :cat3)) (values `(ir3-multisrc ,w ,float ,src ,step) `(ash ,src -14)))
+        (cond ((not (eq (ir3-leaf-category leaf) :cat3))
+               (values `(ir3-multisrc ,w ,float ,(part src "K") ,(part src "N") ,step) (part src "M")))
               ((= i 1) (values `(ir3-reg ,w (ir3-on ,src ,step 256)) (or (field "SRC~D_NEG") 0)))
               (t (values `(ir3-cat3src ,w ,float ,(equal (second (assoc "IMMED_ENCODING" (ir3-leaf-prop leaf :derived)
                                                                         :test #'string=))
                                                          "#true")
-                                       ,src ,step)
+                                       ,(part src "K") ,(part src "N") ,step)
                          (or (field "SRC~D_NEG") 0)))))))
 
   (defun ir3-modified-form (w allowed code x)
@@ -768,6 +770,22 @@
         (cond ((ir3-no-source (ir3-leaf-name leaf)) `(unsourced ,(ir3-no-source (ir3-leaf-name leaf))))
               ((null full) `(if (= full 1) ,(at 32) ,(at 16)))
               (t (at (if (string= full "#true") 32 16))))))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ir3-form-fields (name &key cond mods)
+    "-> ((field . value) ...) for each field of instruction NAME's DEFINSN in its plain form at full width, registers for
+     operands, COND the compare's condition and MODS the sources' modifiers ((:fneg) for (neg)), and its sources'
+     fields in order: how a host layer asks isel for that form's value"
+    (let* ((names (mapcar #'first (insn-fields (find-insn 'adreno (ir3-insn-name name)))))
+           (at (lambda (i &rest suffixes)
+                 (some (lambda (x) (find (format nil "SRC~@[~D~]~A" (and (not (member 'src_n names)) (1+ i)) x) names :test #'string=))
+                       suffixes)))
+           (srcs (loop for i below 3 for f = (funcall at i "_N" "") while f collect f until (eq f 'src_n)))
+           (negs (loop for m in mods for i from 0 when (equal m '(:fneg)) collect (funcall at i "_M" "_NEG"))))
+      (values (loop for f in names
+                    collect (cons f (cond ((eq f 'full) 1) ((string= f "COND") (or cond 0)) ((member f negs) 1)
+                                          ((member f srcs) (+ 2 (position f srcs))) ((eq f 'dst) 1) (t 0))))
+              srcs))))
 
 (defmacro ir3-convert (st dt round v)
   "V, a pattern of #type ST's bits, as #type DT: itself where they are one, else DEFIR3COV's conversion"

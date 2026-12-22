@@ -12,16 +12,6 @@
   (defparameter *ir3-conds* '(("lt" . 0) ("le" . 1) ("gt" . 2) ("ge" . 3) ("eq" . 4) ("ne" . 5))
     "the #cond enum's values (alu.lisp's IR3-COND-VALUE)")
 
-  (defun ir3-cond-select (form)
-    "FORM with each (ir3-cond-value K lt eq ordered) of a constant K replaced by its clause"
-    (cond ((atom form) form)
-          ((and (eq (car form) 'isa.adreno::ir3-cond-value) (integerp (second form)))
-           (destructuring-bind (k lt eq o) (mapcar #'ir3-cond-select (rest form))
-             (ecase k
-               (0 lt) (1 `(logior ,lt ,eq)) (2 `(logand ,o (logxor 1 (logior ,lt ,eq))))
-               (3 `(logand ,o (logxor 1 ,lt))) (4 eq) (5 `(logxor 1 ,eq)))))
-          (t (cons (ir3-cond-select (car form)) (ir3-cond-select (cdr form))))))
-
   ;; the tiles: (op ir3-name cond rkind okinds &key cost float mods approx); the sources named s0 s1 s2 in the
   ;; semantics' order
   (defparameter *ir3-tile-specs*

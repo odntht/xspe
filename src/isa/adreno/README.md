@@ -250,6 +250,10 @@ categories, (sat) on an instruction Mesa never saturates, a modifier the source 
 instruction with no output conversion, the 8-bit types, a predicate written from a value other than 0 and 1.
 The delay slots are not modelled: a body reads what is written.
 
+An operand that says its kind is split in the DEFINSN's encoding: `SRC1` is `src1_m` (a `#multisrc`'s modifiers),
+`src1_k` (the kind) and `src1_n` (the low 8 bits). With the kind 0 it is a register, a field of its own, which is
+what isel takes as a tile's operand. `ir3-encode` and the leaves keep `SRC1` whole.
+
 **The judge is NIR's constant folding** (`adreno_alujudge_*`, REGEN mode with `-DXSPE_MESA_NIR_BUILD=`).
 `tests/isa/nirfold.c` (the judge mali shares: `tests/isa/nirjudge.cmake`, `tests/isa/alujudge.lisp`) links Mesa's own libnir and folds each of the 98 NIR operations (`nirops.txt`) `emit_alu` and
 `create_cov` take, at each width, on every pair of a fixed set of edge values and on random ones, as
@@ -498,7 +502,7 @@ SX's shaders) to an ir3 compute program, as `grvi915.lisp` lowers one to gen 9's
 
 | Piece | File | What |
 |---|---|---|
-| forms | `src/isel/ir3forms.lisp`, `src/isel/ir3.lisp` | ir3's ALU instructions at 32 bits as tiles (alu.lisp's semantics): the integer ones, and add.f, mul.f, mad.f32, min.f, max.f, floor/ceil/rndne/trunc.f and cmps.f; the host table `:ir3-scalar` |
+| forms | `src/isel/ir3forms.lisp`, `src/isel/ir3.lisp` | ir3's ALU instructions at 32 bits as tiles, each read from its DEFINSN with the form's choices in the word's fields (`ir3-form-fields`): the integer ones, and add.f, mul.f, mad.f32, min.f, max.f, floor/ceil/rndne/trunc.f and cmps.f; the host table `:ir3-scalar` |
 | plans | `cmake/grvadreno.lisp` | grvrules.lisp proves each kind's form and the two-node fusions by SAT, once a build; the kinds ir3 has no form of (division, popcnt, clz) are grvexp.lisp's expansions |
 | back end | `src/isel/grvadreno.lisp` | a component per value, sources in the forms ir3 takes, the latencies and (sy)/(ss) by a scoreboard, γ as sel.b32 or a branch, θ as a loop, ldib/stib/atomic on bindless UAVs, the barrier |
 | guest | `ir3exec.lisp` | a work group's 64 fibers in lockstep by the instructions' semantics: the reference without a device |

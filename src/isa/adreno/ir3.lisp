@@ -115,8 +115,9 @@
   (konst :count 2048 :width 32 :uniform t :slot fiber-konst))
 
 (defmacro ir3-on (n step size)
-  "component N of a file of SIZE, STEP components on"
-  `(logand ,(if (eql step 0) n `(+ ,n ,step)) ,(1- size)))
+  "component N of a file of SIZE, STEP components on; a field of the word is one as it is, which isel reads as the
+   operand"
+  (if (and (eql step 0) (symbolp n)) n `(logand ,(if (eql step 0) n `(+ ,n ,step)) ,(1- size))))
 
 (defmacro ir3-reg (w n)
   "register component N (an 8-bit number) at W bits: a full one, or a half one of the merged file"
@@ -142,7 +143,7 @@
 
 (defmacro ir3-rel (offset)
   "a relative operand's component: a0.x, signed, plus the word's signed 10-bit OFFSET (ir3-common.xml)"
-  `(+ (sext 16 (wrap 16 (reg gpr 244))) (sext 10 ,offset)))
+  `(+ (sext 16 (wrap 16 (reg gpr 244))) (sext 10 (logand ,offset 1023))))
 
 ;; a constant in a half instruction: a float one reads its 32 bits as an f32 and narrows it ("half constant
 ;; registers seems to handle only 32-bit values within floating-point opcodes", ir3_cp.c's lower_immed; the rounding
@@ -163,39 +164,42 @@
              for k from 0 collect `(,k ,(if (= w 32) f32 f16)))
      (t (unsourced "[MESAFD]: the table of float constants has 12 entries"))))
 
-(defmacro ir3-multisrc (w float v step)
-  "the operand of #multisrc's 16 bits V (cat2, cat4) at W bits, STEP registers on (a repeat's), its modifier apart"
-  (let ((k (gensym "K")))
-    `(let ((,k (ldb (byte 4 10) ,v)))
-       (cond ((<= ,k 1) (ir3-reg ,w (ir3-on ,v ,step 256)))
-             ((= ,k 2) (ir3-reg ,w (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 256)))
-             ((= ,k 3) (ir3-const ,w ,float (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 2048)))
-             ((= (logand ,k 6) 4) (ir3-const ,w ,float (ir3-on ,v ,step 2048)))
-             ((= (logand ,k 14) 8) (wrap ,w (sext 11 (ldb (byte 11 0) ,v))))
-             ((= ,k ,(if (= w 32) 10 11)) (ir3-flut ,w (ldb (byte 10 0) ,v)))
-             (t (unsourced "[MESAFD]: no operand has this encoding at this width"))))))
+(defmacro ir3-multisrc (w float k n step)
+  "the operand of #multisrc (cat2, cat4) at W bits, STEP registers on (a repeat's): its bits 13 to 8 K and 7 to 0 N"
+  (let ((low `(logior (ash (logand ,k 7) 8) ,n)))
+    `(cond ((= (logand ,k #x3B) 0) (ir3-reg ,w (ir3-on ,n ,step 256)))
+           ((= (ash ,k -2) 2) (ir3-reg ,w (ir3-on (ir3-rel ,low) ,step 256)))
+           ((= (ash ,k -2) 3) (ir3-const ,w ,float (ir3-on (ir3-rel ,low) ,step 2048)))
+           ((= (logand ,k #x18) #x10) (ir3-const ,w ,float (ir3-on ,low ,step 2048)))
+           ((= (ash ,k -3) 4) (wrap ,w (sext 11 ,low)))
+           ((= (ash ,k -2) ,(if (= w 32) 10 11)) (ir3-flut ,w (logand ,low 1023)))
+           (t (unsourced "[MESAFD]: no operand has this encoding at this width")))))
 
-(defmacro ir3-cat3src (w float immed v step)
-  "the operand of #cat3-src's 13 bits V at W bits, STEP registers on; IMMED: its constants are 12-bit immediates
-   (the shift and logic group's). The a8xx adds the float constants and a signed 8-bit immediate"
-  (let ((k (gensym "K")))
-    `(let ((,k (ldb (byte 5 8) ,v)))
-       (cond ((>= ,k 16) ,(if immed `(wrap ,w (ldb (byte 12 0) ,v)) `(ir3-const ,w ,float (ir3-on ,v ,step 2048))))
-             ((= (logand ,k 27) 0) (ir3-reg ,w (ir3-on ,v ,step 256)))
-             ((= (ash ,k -2) 2) (ir3-reg ,w (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 256)))
-             ((= (ash ,k -2) 3) (ir3-const ,w ,float (ir3-on (ir3-rel (ldb (byte 10 0) ,v)) ,step 2048)))
-             ,@(when (>= (ir3-gen) 800)
-                 `(((= ,k 6) (wrap ,w (sext 8 (ldb (byte 8 0) ,v))))
-                   ((and (= ,k 7) (= (ldb (byte 1 7) ,v) ,(if (= w 32) 0 1))) (ir3-flut ,w (ldb (byte 4 0) ,v)))))
-             (t (unsourced "[MESAFD]: no operand has this encoding at this width"))))))
+(defmacro ir3-cat3src (w float immed k n step)
+  "the operand of #cat3-src at W bits, STEP registers on: its bits 12 to 8 K and 7 to 0 N; IMMED: its constants are
+   12-bit immediates (the shift and logic group's). The a8xx adds the float constants and a signed 8-bit immediate"
+  (let ((low `(logior (ash (logand ,k 7) 8) ,n)))
+    `(cond ((= (logand ,k 27) 0) (ir3-reg ,w (ir3-on ,n ,step 256)))
+           ((>= ,k 16) ,(if immed `(wrap ,w (logior (ash (logand ,k 15) 8) ,n)) `(ir3-const ,w ,float (ir3-on ,low ,step 2048))))
+           ((= (ash ,k -2) 2) (ir3-reg ,w (ir3-on (ir3-rel ,low) ,step 256)))
+           ((= (ash ,k -2) 3) (ir3-const ,w ,float (ir3-on (ir3-rel ,low) ,step 2048)))
+           ,@(when (>= (ir3-gen) 800)
+               `(((= ,k 6) (wrap ,w (sext 8 ,n)))
+                 ((and (= ,k 7) (= (ash ,n -7) ,(if (= w 32) 0 1))) (ir3-flut ,w (logand ,n 15)))))
+           (t (unsourced "[MESAFD]: no operand has this encoding at this width")))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun ir3-encoding (leaf)
-    "LEAF's bits as DEFINSN's encoding: its fixed and asserted bits, its fields by name, . for the others"
+    "LEAF's bits as DEFINSN's encoding: its fixed and asserted bits, its fields by name, . for the others. An operand
+     that says its kind is split, so that a register is a field of its own (isel's operand): SRC1 is SRC1_M, a
+     #multisrc's modifiers, SRC1_K, the kind, and SRC1_N, the low 8 bits"
     (let ((asserts (ir3-leaf-prop leaf :asserts)) (bit 63) (out nil))
       (loop while (>= bit 0)
             do (let ((f (find bit (ir3-leaf-fields leaf) :key #'third)) (a (find bit asserts :key #'second)))
-                 (cond (f (push (format nil " ~A:~D " (first f) (1+ (- bit (second f)))) out)
+                 (cond (f (push (cond ((equal (fourth f) "#multisrc") (format nil " ~A_M:2 ~:*~A_K:6 ~:*~A_N:8 " (first f)))
+                                      ((equal (fourth f) "#cat3-src") (format nil " ~A_K:5 ~:*~A_N:8 " (first f)))
+                                      (t (format nil " ~A:~D " (first f) (1+ (- bit (second f))))))
+                                out)
                           (setq bit (1- (second f))))
                        (a (push (format nil "~v,'0B" (1+ (- bit (first a))) (third a)) out)
                           (setq bit (1- (first a))))
