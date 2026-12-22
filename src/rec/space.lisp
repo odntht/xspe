@@ -47,7 +47,7 @@
 ;;;; that gives forms:
 ;;;;
 ;;;;   (rec-space-access-forms state slot)    the access function's DEFUN
-;;;;   (rec-space-wide-access-forms)          the wide space's
+;;;;   (rec-space-wide-access-forms bits)     the wide space's, of BITS address bits
 ;;;;   (rec-space-cold-prelude-forms)         optional shared helper before cold stubs
 ;;;;   (rec-space-cold-stub-forms pc-bits)    one cold stub's call and exit
 ;;;;   (rec-space-queue-test-forms state wanted)
@@ -257,7 +257,7 @@
       (error "define-rec-wide-space: ~S's memory is not the wide space (DEFMEM :space with no :slot): ~S"
              state m))
     `(progn
-       ,(rec-space-wide-access-forms)
+       ,(rec-space-wide-access-forms (getf m :space))
        (defun rec-space-store-check ()
          "after a native store into the wide space: its write hook, DEFMEM's, does nothing, so no call"
          (setq *rec-store-pending* 0)

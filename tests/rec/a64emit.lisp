@@ -135,11 +135,11 @@
   (rec-mov-imm 4 #xffff1234fffffffe)
   (a64emit-check p '(#xaa0303e4 #xd2e00004 #x92e00004 #x92800024 #xf2c24684)))
 
-;; X16 holds the value. Neither a far nor an unaligned store can also use X16 for the offset.
+;; X16 holds the value. A far store cannot also use X16 for the offset; an unaligned near one has its own form (STURH).
 (let ((p *rec-pos*))
   (rec-a64-ctx 8 0 16 65536)
   (rec-state-out 3 9 9)
-  (a64emit-check p '(#xd2a00031 #xf8316a90 #xd3402130 #xd2800071 #x78316a90)))
+  (a64emit-check p '(#xd2a00031 #xf8316a90 #xd3402130 #x78003290)))
 
 (setf (aref *rec-alias* 0) 9 (aref *rec-alias* 1) 10)
 (let ((p *rec-pos*))

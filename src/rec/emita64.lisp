@@ -182,12 +182,13 @@
 
 (defmacro a64-access (size load r base offset mode)
   (labels ((word (insn)
-             (if (eq mode :scaled)
+             (if (member mode '(:scaled :unscaled))
                  (let ((name (symbol-name insn)))
                    (unless (string= "-REG" (subseq name (- (length name) 4)))
-                     (error "no scaled form for ~S" insn))
-                   `(a64w ,(intern (concatenate 'string (subseq name 0 (- (length name) 4)) "-UIMM") :isa.a64)
-                          :rt ,r :rn ,base :imm12 ,offset))
+                     (error "no ~(~A~) form for ~S" mode insn))
+                   `(a64w ,(intern (concatenate 'string (subseq name 0 (- (length name) 4)) (if (eq mode :scaled) "-UIMM" "-UNSCALED"))
+                                   :isa.a64)
+                          :rt ,r :rn ,base ,(if (eq mode :scaled) :imm12 :imm9) ,offset))
                  `(a64w ,insn :rt ,r :rn ,base :rm ,offset :option ,(ecase mode (:guest 2) (:context 3)) :s 0))))
     `(rec-a64
       (case ,size
@@ -196,15 +197,18 @@
                           (if (= ,load 1) ,(word read) ,(word write))))))))
 
 (defun rec-a64-base-mem (size load r base off)
-  (declare (type u8 size load r base) (type u32 off))
+  "a load (LOAD 1) or store of SIZE bytes of register R at [BASE + OFF]: the form with a scaled 12-bit offset, the one
+   with a signed byte offset of 9 bits, else the offset in a register"
+  (declare (type u8 size load r base) (type (signed-byte 64) off))
   (let ((scale (case size (1 0) (2 1) (4 2) (t 3))))
     (declare (type u8 scale))
-    (if (and (= (logand off (- size 1)) 0) (< (ash off (- scale)) 4096))
-        (a64-access size load r base (ash off (- scale)) :scaled)
-        (let ((addr (if (and (= load 0) (= r +a64-ip0+)) +a64-ip1+ +a64-ip0+)))
-          (declare (type u8 addr))
-          (rec-mov-imm addr off)
-          (a64-access size load r base addr :context))))
+    (cond ((and (>= off 0) (= (logand off (- size 1)) 0) (< (ash off (- scale)) 4096))
+           (a64-access size load r base (ash off (- scale)) :scaled))
+          ((and (>= off -256) (< off 256)) (a64-access size load r base (logand off 511) :unscaled))
+          (t (let ((addr (if (and (= load 0) (= r +a64-ip0+)) +a64-ip1+ +a64-ip0+)))
+               (declare (type u8 addr))
+               (rec-mov-imm addr (wrap 64 off))
+               (a64-access size load r base addr :context)))))
   nil)
 
 (defun rec-a64-ctx (size load r off)
@@ -1447,16 +1451,19 @@
              (a64-access (ash width -3) load r +a64-ip0+ addr :context)))
        nil))
 
-  (defun rec-space-wide-access-forms ()
-    "the access to the wide space"
-    '(defun rec-a64-space (load width r addr)
-       "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR]"
-       (declare (type u8 load width r addr))
+  (defun rec-space-wide-access-forms (bits)
+    "the access to the wide space of BITS address bits"
+    `(defun rec-a64-space (load width r addr &optional (disp 0))
+       "load (LOAD 1) or store WIDTH bits of register R at [membase + ADDR], or in a space of all 64 bits, which is at
+        base 0 (space.lisp), a register of at most 64 at [ADDR + DISP]: isel's (:smem what W :disp)"
+       (declare (type u8 load width r addr) (type (signed-byte 64) disp) (ignorable disp))
        (if (= width 128)
            (rec-a64 (if (= load 1)
                         (a64w ldr-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 3 :s 0)
                         (a64w str-v-q-reg :size 0 :rt r :rn (rec-reg :membase) :rm addr :option 3 :s 0)))
-           (a64-access (ash width -3) load r (rec-reg :membase) addr :context))
+           ,(if (= bits 64)
+                '(rec-a64-base-mem (ash width -3) load r addr disp)
+                '(a64-access (ash width -3) load r (rec-reg :membase) addr :context)))
        nil))
 
   (defun rec-space-cold-prelude-forms () nil)

@@ -11,7 +11,8 @@
 ;;;;   comparison   (:cc producer width cond imm consumer) for scalar integers and (:fcc fmt cond consumer)
 ;;;;                for scalar FP (FCMP + CSET/FCSEL)
 ;;;;   memory       (:mem :load/:store/:store-whole/:store-swap w) on flat [membase, Waddr, UXTW] (8..128 bits)
-;;;;                and (:smem :load/:store w) on a declared secondary space (space.lisp)
+;;;;                and (:smem :load/:store w) on a declared secondary space (space.lisp), with :disp at an address
+;;;;                plus a constant
 ;;;;   7-bit shift  (:shift7 :left/:right) via REC-A64-SHIFT7
 ;;;;
 ;;;; Shared subplans (gen.lisp's VARIANT-SHARE) are computed once and pinned in their GPR or V register until
@@ -98,19 +99,21 @@
                          (free-operands args okinds 255 255)
                          nil)))))
              (smem-node ()
-               (destructuring-bind ((m what w) rkind okinds &rest children) (cdr p)
+               (destructuring-bind ((m what w &optional at) rkind okinds &rest children) (cdr p)
                  (declare (ignore m children))
-                 (let ((args (funcall operands p)) (is-vec (eq rkind :v128)))
+                 (let* ((args (funcall operands p)) (is-vec (eq rkind :v128))
+                        ;; the constant beside the address, the last operand (isel's :disp)
+                        (disp (and at `((sext 32 ,(car (last args)))))))
                    (if (eq what :load)
                        (let ((r (funcall new-var 'u8)))
                          (funcall emit `(setq ,r ,(if is-vec
                                                       `(rec-vdest ,want 255 255 255)
                                                       `(rec-dest ,want 255 255 255))))
-                         (funcall emit `(rec-a64-space 1 ,w ,r ,(first args)))
+                         (funcall emit `(rec-a64-space 1 ,w ,r ,(first args) ,@disp))
                          (free-operands args okinds (if is-vec 255 r) (if is-vec r 255))
                          r)
                        (progn
-                         (funcall emit `(rec-a64-space 0 ,w ,(first args) ,(second args)))
+                         (funcall emit `(rec-a64-space 0 ,w ,(first args) ,(second args) ,@disp))
                          (funcall emit `(rec-space-stored ,(second args) ,(floor w 8)))
                          (when (a64-vec-kind-p (first okinds))
                            (funcall emit `(rec-vtemp-free ,(first args) 255)))
