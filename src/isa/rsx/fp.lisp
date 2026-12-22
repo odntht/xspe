@@ -46,6 +46,13 @@
 
 (defconstant +fp-registers+ 48 "R0..R47")
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *fp-results*
+    '(:temp dreg :mask (mx my mz mw) :none nodst :cc setcc :colours (0 2 3 4) :depth (1 2))
+    "where a result goes (FP-WRITE-RESULT): the field of its register R, and its write mask; bit :NONE sends it to no
+     register, bit :CC to the condition register CCM as well. What the program gives is left in registers: colour K in
+     R of the Kth of :COLOURS, the depth in one component (register component)"))
+
 (defisa rsx-fp :width 128 :endian :big :state shade :doc "The RSX fragment program")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)

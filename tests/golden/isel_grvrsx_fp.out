@@ -1,0 +1,12 @@
+a constant colour, 1 temporaries: 02000100 00021C9C 00000000 00000000 00003F80 00000000 00000000 00000000 04000100 00021C9C 00000000 00000000 00003F00 00000000 00000000 00000000 08000100 00021C9C 00000000 00000000 00000000 00000000 00000000 00000000 10010100 00021C9C 00000000 00000000 00003F80 00000000 00000000 00000000
+a varying, 1 temporaries: 82000100 00011C9C 00000000 00000000 84000100 AA011C9C 00000000 00000000 88000100 54011C9D 00000000 00000000 90010100 FE011C9D 00000000 00000000
+each operation alone: 278 programs of 368 came back the same; 2350 slots as 6666; 0 of 6672 fragments killed
+random: 194 programs of 600 came back the same; 2149 slots as 4063; 399 of 4656 fragments killed
+45 refused: no form of and
+18 refused: no form of shl
+130 refused: no form of shr
+133 refused: no form of ult
+66 refused: no form of ule
+13 refused: no form of ftrunc
+38 refused: no form of fround
+53 refused: no form of fpow

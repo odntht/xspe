@@ -546,6 +546,10 @@ add_custom_target(grvrsx_plans ALL DEPENDS ${grvrsx_plans})
 xspe_lower_run(isel_grvrsx_vp isel_grvrsx_vp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrsx.lisp
     ${grvrsx_plans} ${CMAKE_CURRENT_LIST_DIR}/grvrsx.lisp NO_ECL)
+# the same for fragment programs, FP-RUN as their judge
+xspe_lower_run(isel_grvrsx_fp isel_grvrsx_fp ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxfp.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrsx.lisp
+    ${grvrsx_plans} ${CMAKE_CURRENT_LIST_DIR}/grvrsxfp.lisp NO_ECL)
 # NV4097_SET_SHADER_PACKER linear-to-sRGB fragment output (isa.rsx, rsxgrv, grvspv)
 xspe_eval_test(isel_rsxsrgb ${rsxspv_lisp_pinned} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rsxsrgb.lisp)
