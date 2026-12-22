@@ -87,7 +87,7 @@
         ((= mode 3)
          (setq *board-asleep* 1 *arm7-cycles* *cycles*)
          ;; asleep only the keypad's and the RTC's interrupts come (board-irq-raise-cpu)
-         (when (and (= (logand (irq7-ie) (logior (ash 1 +irq-keypad+) (ash 1 +irq-rtc+))) 0) (once 59))
+         (when (and (= (logand (irq7-ie) (logior (ash 1 +irq-keypad+) (ash 1 +irq-rtc+))) 0) (once 61))
            (say 0 "nds: the ARM7 sleeps with neither the keypad nor the RTC in its IE (" (hex (irq7-ie) 8)
                 "): nothing here wakes it")))
         ((/= mode 0)
