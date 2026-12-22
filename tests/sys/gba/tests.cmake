@@ -41,6 +41,8 @@
 #   block's end reads it (a plain branch's block too); Thumb's NEGS native where its flags are dead, interpreted
 #   where its V is read; an interpreted LDRBEQ in the middle of its block reading CMP's Z, though a later ADDS
 #   writes Z; and the count of instructions emitted without their dead flags (isel's variants under a contract).
+# - gba_wait_change: waitchange.s, WAITCNT changed between two runs of one loop: its cycles by the manual under each value,
+#   with the cartridge's prefetch unit off and on
 # - gba_rec_same (a build whose CPU is recompiled): every cartridge here run interpreted and recompiled, 10 frames
 #   each (same.cmake): the same lines, frame hashes and state hash.
 # - gba_rec_refill (the same builds): refill.s, code written over more lines than the board keeps: every block dropped,
@@ -96,7 +98,7 @@ endif()
 set(gba_out ${CMAKE_CURRENT_BINARY_DIR}/gba)
 add_test(NAME gba_roms
     COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DSRC=${gba_t} -DOUT=${gba_out}
-        "-DROMS=boot;devices;eeprom;bioscalls;sound;state;rtc;rec;recdata;mirror;waits;links;irqline;bxpc;refill;idle" -P ${gba_t}/mkrom.cmake)
+        "-DROMS=boot;devices;eeprom;bioscalls;sound;state;rtc;rec;recdata;mirror;waits;waitchange;links;irqline;bxpc;refill;idle" -P ${gba_t}/mkrom.cmake)
 set_tests_properties(gba_roms PROPERTIES FIXTURES_SETUP gba_rom)
 add_test(NAME gba_boot COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/boot.gba)
@@ -158,14 +160,18 @@ set_tests_properties(gba_idle PROPERTIES FIXTURES_REQUIRED gba_rom
 add_test(NAME gba_waits COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 3
     --peek 0x03000000 ${gba_out}/waits.gba)
 set_tests_properties(gba_waits PROPERTIES FIXTURES_REQUIRED gba_rom
-    PASS_REGULAR_EXPRESSION "peek 03000000 C4E10C98\npeek 03000004 CFEFB1DC\npeek 03000008 4A8B83B8\npeek 0300000C 5599FBD8\npeek 03000010 C4DB981E\npeek 03000014 C4E06760\npeek 03000018 3395E9C8\npeek 0300001C 33951790\npeek 03000020 00000043\npeek 03000024 00000028\npeek 03000028 0000002D\npeek 0300002C 00000049\npeek 03000030 00000059\npeek 03000034 00000079\npeek 03000038 00000049\npeek 0300003C 00000040\npeek 03000040 600D600D")
+    PASS_REGULAR_EXPRESSION "peek 03000000 C4E10C98\npeek 03000004 1688C44C\npeek 03000008 4A8B83B8\npeek 0300000C 5599FBD8\npeek 03000010 C4DB981E\npeek 03000014 C4E06760\npeek 03000018 3395E9C8\npeek 0300001C 33951790\npeek 03000020 00000043\npeek 03000024 00000028\npeek 03000028 0000002D\npeek 0300002C 00000049\npeek 03000030 00000059\npeek 03000034 00000079\npeek 03000038 00000049\npeek 0300003C 00000040\npeek 03000040 600D600D")
+add_test(NAME gba_wait_change COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --audio none --frames 10
+    --peek 0x03000000 ${gba_out}/waitchange.gba)
+set_tests_properties(gba_wait_change PROPERTIES FIXTURES_REQUIRED gba_rom
+    PASS_REGULAR_EXPRESSION "peek 03000000 00006978\npeek 03000004 00004E20\npeek 03000008 00004E20\npeek 0300000C 00006978\npeek 03000010 000055F0\npeek 03000014 00003E80\npeek 03000018 00004E20\npeek 0300001C 000059D8\npeek 03000020 [0-9A-F]+\npeek 03000024 00006978\npeek 03000028 [0-9A-F]+\npeek 0300002C 600D600D")
 add_test(NAME gba_rec COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic --frames 10
     --peek 0x03000000 ${gba_out}/rec.gba)
 set_tests_properties(gba_rec PROPERTIES FIXTURES_REQUIRED gba_rom
     PASS_REGULAR_EXPRESSION "run: flag commits made [0-9]+, left out \\(overwritten later in their block\\) [1-9][0-9]*\nrun: instructions emitted without their dead flags [1-9].*peek 03000000 A000001F\npeek 03000004 0000001F\npeek 03000008 00000000\npeek 0300000C 00000001\npeek 03000010 00000002\npeek 03000014 00000003\npeek 03000018 00000064\npeek 0300001C 00001356\npeek 03000020 600D600D\npeek 03000024 [0-9A-F]+\npeek 03000028 00000001\npeek 0300002C FFFFFFFC\npeek 03000030 00000001\npeek 03000034 00000078\npeek 03000038 00000001\npeek 0300003C 00000001")
 if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
     set(gba_same_roms)
-    foreach(rom boot devices eeprom bioscalls sound rtc rec recdata mirror waits links refill idle)
+    foreach(rom boot devices eeprom bioscalls sound rtc rec recdata mirror waits waitchange links refill idle)
         list(APPEND gba_same_roms ${gba_out}/${rom}.gba)
     endforeach()
     add_test(NAME gba_rec_same COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROMS=${gba_same_roms}"

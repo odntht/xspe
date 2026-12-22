@@ -211,8 +211,9 @@
 
 (declaim (notinline io-read io-write cpu-read cpu-write peek board-event bios-call bios-reset bios-say-summary
                     timer-fifo board-run-others board-sleep cpu-block-say fetch-cycles fetch-take fetch-costs
-                    fetch-costs-gone fetches-idle fetch-follows-p fetch-took fetch-refill code-block-p code-line
-                    code-line-address))
+                    fetch-costs-gone fetches-idle fetch-follows-p fetch-took fetch-refill fetch-unit-cycles fetch-unit-walk
+                    fetch-unit-took fetch-unit-again fetch-unit-at code-block-p
+                    code-line code-line-address))
 (defun io-read (width a) "a register at 04000000h read (io.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
 (defun io-write (width a v) "a register written" (declare (type u8 width) (type u32 a v) (ignore width a v)) nil)
 (defun cpu-read (width a) "the CPU's read through the bus (bus.lisp)" (declare (type u8 width) (type u32 a) (ignore width a)) 0)
@@ -279,6 +280,30 @@
 (defun fetch-took (cycles next)
   "fetches of CYCLES cycles counted, the next sequential one at NEXT (1: none is)"
   (declare (type u32 cycles next) (ignore cycles next))
+  nil)
+;; A bus that reads code ahead while the CPU does other things (the GBA's cartridge): FETCH-COSTS then gives a word with
+;; bit 30 set, and what its fetches take depends on how far ahead the bus is when the first one begins
+(declaim (type u8 *fetching*))
+(defparameter *fetching* 0 "1: the CPU's next access is the fetch of the instruction it steps")
+(defun fetch-unit-cycles (cost pc bytes)
+  "the cycles from now until the fetches of COST, a word of FETCH-COSTS with bit 30, from PC are done, and the least
+   internal cycles between and after them; 0 when FETCH-UNIT-WALK must say it"
+  (declare (type u64 cost) (type u32 pc bytes) (ignore cost pc bytes))
+  0)
+(defun fetch-unit-walk (cost bytes i0 i1)
+  "FETCH-UNIT-CYCLES' answer a fetch at a time, I0 and I1 the internal cycles as FETCH-COSTS takes them"
+  (declare (type u64 cost i0 i1) (type u32 bytes) (ignore cost bytes i0 i1))
+  0)
+(defun fetch-unit-took (cycles cost pc bytes)
+  "the fetches of the last FETCH-UNIT-CYCLES counted"
+  (declare (type u32 cycles pc bytes) (type u64 cost) (ignore cycles cost pc bytes))
+  nil)
+(defun fetch-unit-at ()
+  "where the fetches counted last began, when FETCH-UNIT-TOOK counted them, else 1"
+  1)
+(defun fetch-unit-again (x i0 i1 im)
+  "they are counted again: each multiply of IM took longer than its least by its two bits of X, the last one's lowest"
+  (declare (type u32 x) (type u64 i0 i1 im) (ignore x i0 i1 im))
   nil)
 (defun fetch-refill (pc bytes)
   "a branch taken to PC, its instructions BYTES each: the two fetches after its target's that fill the CPU's

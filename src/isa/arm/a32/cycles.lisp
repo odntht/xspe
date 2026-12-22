@@ -18,7 +18,8 @@
 ;;;; A taken branch has no internal cycle. It fetches two instructions more
 ;;;; at its target, which are fetches, the machine's too (ARM-REFILL). The
 ;;;; step takes an instruction that goes on elsewhere than at the next one
-;;;; for a branch taken: one to the next instruction itself is not counted.
+;;;; for a branch taken: one to the next instruction itself is not counted,
+;;;; unless it changes the instruction set.
 ;;;;
 ;;;; A machine that counts them sets the a32-cycles switch in its
 ;;;; machine.cmake, for the modes it counts them in (the GBA does in every
@@ -80,9 +81,11 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun a32-count-refill-form (model bytes)
-    "-> no form, or where the build counts MODEL's, one: after an instruction of BYTES at PC, was it a branch taken?"
+    "-> no form, or where the build counts MODEL's, one: after an instruction of BYTES (2: Thumb) at PC, was it a branch
+     taken? One to the next address is when it changes the instruction set, as a Thumb BX PC at an address ending in 2"
     (when (a32-counts-p model)
-      `((unless (= (arm-pc cpu) (wrap 32 (+ pc ,bytes))) (arm-refill cpu)))))
+      `((unless (and (= (arm-pc cpu) (wrap 32 (+ pc ,bytes))) (= (bit-at (arm-cpsr cpu) 5) ,(if (= bytes 2) 1 0)))
+          (arm-refill cpu)))))
 
   (defun a32-counted (insn model run)
     "RUN, the form that runs INSN (an insn-info, its word INSN) on CPU, then its internal cycles where the build

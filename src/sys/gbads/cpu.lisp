@@ -123,7 +123,7 @@
 ;; the clock of one instruction, and of the BIOS's code, as the machine's base.lisp says
 (defmacro insn-clock ()
   (case +insns-per-cycle+
-    (0 nil)
+    (0 '(setq *fetching* 1))
     (2 '(if (= *half* 1) (setq *half* 0 *cycles* (+ *cycles* 1)) (setq *half* 1)))
     (t (error "+INSNS-PER-CYCLE+ is ~A: 0 or 2" +insns-per-cycle+))))
 (defmacro bios-fetch-clock ()
@@ -208,16 +208,14 @@
   (and (or (= *insn-limit* 0) (<= (+ *insns* n) *insn-limit*))
        (< (+ *cycles* cycles) (cpu-due))))
 
-(defun cpu-block-ran (pc n bytes)
-  "a block's N instructions of BYTES bytes from PC ran: their count and trail, as their steps (CPU-STEP-ONE) would
-   have taken them"
-  (declare (type u32 pc n bytes))
+(defun cpu-block-ran (last n bytes)
+  "a block's first N instructions of BYTES bytes ran, the last of them at LAST: their count and trail, as their steps
+   (CPU-STEP-ONE) would have taken them"
+  (declare (type u32 last n bytes))
   (unless (= n 0)
-    (let ((before (- n 1)))
-      (declare (type u32 before))
-      (setf (aref *cpu-trail* (wrap 4 (+ *insns* before)))
-            (logior (wrap 32 (+ pc (* before bytes))) (ash before 32) (if (= bytes 2) (ash 1 40) 0)))
-      (setq *insns* (+ *insns* n))))
+    (setf (aref *cpu-trail* (wrap 4 (+ *insns* (- n 1))))
+          (logior last (ash (- n 1) 32) (if (= bytes 2) (ash 1 40) 0)))
+    (setq *insns* (+ *insns* n)))
   nil)
 
 (defun cpu-loop-acts-p ()

@@ -32,14 +32,15 @@
 
 ;; (multiplier-cycles-form M signed) -> a list of no form or one: a multiply by register M takes one cycle for the multiplier's low byte and one for
 ;; each byte above it that says anything: not all zeros, or for a SIGNED one not all copies of its sign
-;; ([ARM7TDMITRM] 6.7, "Multiply"). Those past the first are added to ARM-IDLE where the build counts them
-;; (cycles.lisp, :multiplier)
+;; ([ARM7TDMITRM] 6.7, "Multiply"). Those past the first go into ARM-IDLE's two low bits where the build counts them
+;; (cycles.lisp, :multiplier), the ones of the multiplies before moved up: a machine whose bus works on meanwhile must
+;; know which took how long
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun multiplier-cycles-form (m signed)
     (when (build-has :a32-cycles)
       (let ((v (gensym "V")) (g (gensym "G")))
         `((let* ((,v (r ,m)) (,g ,(if signed `(logxor ,v (wrap 32 (- (bit-at ,v 31)))) v)))
-            (set-reg idle (wrap 32 (+ (reg idle) (b2i (/= (ash ,g -8) 0)) (b2i (/= (ash ,g -16) 0))
+            (set-reg idle (wrap 32 (+ (ash (reg idle) 2) (b2i (/= (ash ,g -8) 0)) (b2i (/= (ash ,g -16) 0))
                                       (b2i (/= (ash ,g -24) 0)))))))))))
 
 ;;; ---- the execute functions ---------------------------------------------------------

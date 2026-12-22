@@ -63,7 +63,20 @@
   (defun a32-cond-pos (insn)
     "the position of INSN's cond field, or 255"
     (let ((f (find "COND" (insn-fields insn) :key (lambda (f) (symbol-name (first f))) :test #'string=)))
-      (if f (second f) 255))))
+      (if f (second f) 255)))
+
+  (defun a32-reaches-npc-p (insn)
+    "may INSN write the next pc? What stands behind a test for a number that a field has no bits for is never
+     run: LDR's body asks whether Rt is 15, and a Thumb load's Rt has 3 bits"
+    (labels ((never-p (x)
+               (and (consp x) (eq (car x) '=) (= (length x) 3) (symbolp (second x)) (integerp (third x))
+                    (let ((f (assoc (second x) (insn-fields insn))))
+                      (and f (>= (third x) (ash 1 (third f)))))))
+             (walk (x) (cond ((atom x) (and (symbolp x) (string= (symbol-name x) "ARM-NPC")))
+                             ((eq (car x) 'quote) nil)
+                             ((and (eq (car x) 'if) (never-p (second x))) (walk (fourth x)))
+                             (t (or (walk (car x)) (walk (cdr x)))))))
+      (walk (isel::insn-canon insn)))))
 
 (defmacro rec-state-off (slot)
   `(slot-offset arm ,(intern (symbol-name slot) :isa.a32)))
@@ -167,7 +180,10 @@
              ,@(loop for (isa . code) in *a32-set-codes*
                      collect `(,code
                                (case idx
-                                 (,(sort (loop for n in (cdr (assoc isa ends)) collect (insn-index (find-insn isa n))) #'<) t)
+                                 (,(sort (loop for n in (cdr (assoc isa ends)) for i = (find-insn isa n)
+                                               when (a32-reaches-npc-p i) collect (insn-index i))
+                                         #'<)
+                                  t)
                                  (t nil))))
              (t nil)))
          (defun rec-it-written (idx insn)
@@ -251,62 +267,90 @@
       nil))
 
 (defmacro rec-board-multipliers (cpu)
-  "what the native multiplies since the last count took beyond their least, counted; those cycles pass before the
-   next fetch, which their least already put out of sequence"
+  "what the native multiplies since the last count took beyond their least, two bits each (mul.lisp), counted; those
+   cycles pass before the next fetch, which their least already put out of sequence. Where the bus read code ahead
+   meanwhile, the segment they are in is counted again"
   `(let ((x (isa.a32::arm-idle ,cpu)))
      (declare (type u32 x))
      (unless (= x 0)
-       (setq ,(rec-board "*CYCLES*") (+ ,(rec-board "*CYCLES*") x))
+       (let ((at (,(rec-board "FETCH-UNIT-AT"))))
+         (declare (type u32 at))
+         (if (= at 1)
+             (setq ,(rec-board "*CYCLES*") (+ ,(rec-board "*CYCLES*") (logcount (logand x #x55555555)) (* 2 (logcount (logand x #xAAAAAAAA)))))
+             (let ((j (floor (wrap 32 (- at (rec-fetch-at *rec-board-pc* *rec-board-bytes*))) *rec-board-bytes*)) (slot *rec-board-slot*))
+               (declare (type u32 j slot))
+               (,(rec-board "FETCH-UNIT-AGAIN") x (ash (aref *rec-board-idle-0* slot) (- j)) (ash (aref *rec-board-idle-1* slot) (- j))
+                (ash (aref *rec-board-idle-m* slot) (- j))))))
        (setf (isa.a32::arm-idle ,cpu) 0))))
 
-(defmacro rec-board-refill (own)
-  "the running block ended after its first OWN instructions, with no exception: when the last went on
-   elsewhere than at the next one, a branch taken, the fetches that fill the pipeline again are counted"
-  (if (build-has :a32-cycles)
-      `(let ((at (arm-pc ,(rec-board "*CPU*"))))
-         (declare (type u32 at))
-         (unless (= at (wrap 32 (+ *rec-board-pc* (* ,own *rec-board-bytes*))))
-           (,(rec-board "FETCH-REFILL") at (if (logbitp 5 (arm-cpsr ,(rec-board "*CPU*"))) 2 4))))
-      nil))
+(defmacro rec-fetch-at (pc bytes)
+  "the address the bus sees of the fetch of the instruction at PC: an ARM7TDMI's pc keeps bit 1 of a BX's target in A32"
+  `(wrap 32 (logand ,pc (lognot (- ,bytes 1)))))
 
-(defmacro rec-board-take (to otherwise)
-  "the fetches of the running block's instructions before the TO-th not counted yet, counted by OTHERWISE; where the
-   bus counts fetches, those of its first *REC-BOARD-FIRST*, none counted before, by their sum (REC-BOARD-START)"
-  (if (rec-board-bus-counts-p)
-      `(cond ((= ,to *rec-board-charged*) nil)
-             ((and (= *rec-board-charged* 0) (= ,to *rec-board-first*))
-              (,(rec-board "FETCH-TOOK") (ldb (byte 15 0) *rec-board-first-cost*)
-               (if (logbitp 15 *rec-board-first-cost*)
-                   1                    ; it ends in an internal cycle
-                   (wrap 32 (+ *rec-board-pc* (* *rec-board-first* *rec-board-bytes*))))))
-             (t ,otherwise))
-      otherwise))
+(defmacro rec-board-refill (end)
+  "the running block ended with no exception, END the address behind the last instruction it ran: when that one went
+   on elsewhere, or in the other instruction set, a branch taken, the fetches that fill the pipeline again are counted"
+  (if (build-has :a32-cycles)
+      `(let ((at (arm-pc ,(rec-board "*CPU*"))) (bytes (if (logbitp 5 (arm-cpsr ,(rec-board "*CPU*"))) 2 4)))
+         (declare (type u32 at bytes))
+         (unless (and (= at ,end) (= bytes *rec-board-bytes*))
+           (,(rec-board "FETCH-REFILL") (rec-fetch-at at bytes) bytes)))
+      nil))
 
 (defmacro rec-board-start (slot pc bytes)
   "true when the block in SLOT, at PC, its instructions BYTES bytes each, may start where the board's loop is: its
    first run of native instructions starts, and its first interpreted one, before the loop would act
-   (CPU-BLOCK-FITS). It is the running block then. A macro: every block starts by it, from two places"
+   (CPU-BLOCK-FITS). It is the running block then. Where the bus counts the fetches, those up to the first
+   interpreted instruction, its own with them, are counted as it starts: what is between looks at no clock. A macro:
+   every block starts by it, from two places"
   (flet ((g (n) (rec-board n)))
-    `(let* ((at ,pc) (wide ,bytes) (n (aref *rec-len* ,slot)) (mask (aref *rec-mask* ,slot))
-            (m (min (- n 1) (ctz 64 (lognot mask))))
-            (cost ,(if (rec-board-bus-counts-p) `(aref *rec-board-costs* ,slot) `(,(g "FETCH-CYCLES") at m wide))))
-       (declare (type u32 at wide n m) (type u64 mask cost))
-       ,@(when (rec-board-bus-counts-p)
-           `((when (= cost 0)
-               (setq cost ,(if (build-has :a32-cycles)
-                               `(,(g "FETCH-COSTS") at m wide (aref *rec-board-idle-0* ,slot)
-                                 (aref *rec-board-idle-1* ,slot) (aref *rec-board-idle-m* ,slot))
-                               `(,(g "FETCH-COSTS") at m wide 0 0 0)))
-               (setf (aref *rec-board-costs* ,slot) cost))
-             (when (,(g "FETCH-FOLLOWS-P") at) (setq cost (ash cost -16)))
-             (setq *rec-board-first* (+ m 1) *rec-board-first-cost* (ldb (byte 16 32) cost)
-                   cost (ldb (byte 16 0) cost))))
-       (if (,(g "CPU-BLOCK-FITS") (wrap 32 cost) n)
-           (progn
-             (setq *rec-board-pc* at *rec-board-n* n *rec-board-mask* mask *rec-board-charged* 0
-                   *rec-board-bytes* wide *rec-board-done* 0 ,@(when (build-has :a32-cycles) `(*rec-board-slot* ,slot)))
-             t)
-           nil))))
+    (if (rec-board-bus-counts-p)
+        `(let* ((at ,pc) (from (rec-fetch-at at ,bytes))
+                (head (aref *rec-board-heads* (+ (* 2 ,slot) 1))) (cost (aref *rec-board-heads* (* 2 ,slot))))
+           (declare (type u32 at from) (type u64 head cost))
+           (when (= cost 0)
+             (setq cost (,(g "FETCH-COSTS") from (- (floor (rec-head-first head) ,bytes) 1) ,bytes
+                         ,@(if (build-has :a32-cycles)
+                               `((aref *rec-board-idle-0* ,slot) (aref *rec-board-idle-1* ,slot) (aref *rec-board-idle-m* ,slot))
+                               '(0 0 0))))
+             (setf (aref *rec-board-heads* (* 2 ,slot)) cost))
+           (let ((until 0) (all 0) (unit (logbitp 30 cost))) ; UNIT: the bus reads this code ahead
+             (declare (type u32 until all))
+             (if unit
+                 (setq all (rec-unit-cycles cost from ,bytes ,slot 0) until (+ all (* 3 (ldb (byte 5 7) cost))))
+                 (progn (when (,(g "FETCH-FOLLOWS-P") from) (setq cost (ash cost -16)))
+                        (setq until (ldb (byte 16 0) cost) all (ldb (byte 15 32) cost))))
+             (if (,(g "CPU-BLOCK-FITS") until (rec-head-n head))
+               (progn
+                 (if unit
+                     (,(g "FETCH-UNIT-TOOK") all cost from ,bytes)
+                     (,(g "FETCH-TOOK") all
+                      (if (logbitp 47 cost) 1 (wrap 32 (+ from (rec-head-first head)))))) ; 1: it ends in an internal cycle
+                 (setq *rec-board-pc* at *rec-board-n* (rec-head-n head) *rec-board-end* (wrap 32 (+ at (rec-head-bytes head)))
+                       *rec-board-site* (rec-head-site head) *rec-board-acts* (rec-head-acts head)
+                       *rec-board-bytes* ,bytes *rec-board-done* 0 *rec-board-slot* ,slot)
+                 t)
+               nil)))
+        `(let* ((at ,pc) (wide ,bytes) (n (aref *rec-len* ,slot)) (mask (aref *rec-mask* ,slot))
+                (m (min (- n 1) (ctz 64 (lognot mask)))) (cost (,(g "FETCH-CYCLES") at m wide)))
+           (declare (type u32 at wide n m) (type u64 mask cost))
+           (if (,(g "CPU-BLOCK-FITS") (wrap 32 cost) n)
+               (progn
+                 (setq *rec-board-pc* at *rec-board-n* n *rec-board-mask* mask *rec-board-charged* 0
+                       *rec-board-end* (wrap 32 (+ at (* n wide))) *rec-board-acts* (if (logbitp (- n 1) mask) 0 1)
+                       *rec-board-bytes* wide *rec-board-done* 0)
+                 t)
+               nil)))))
+
+;; A block's head where the bus counts the fetches, two u64 in a row (*REC-BOARD-HEADS*): what FETCH-COSTS says of its
+;; first segment, 0 not asked yet; and from bit 0 its instructions, from 8 its bytes, from 20 the bytes of the first
+;; segment (up to the first interpreted instruction, with it, or to the end), at 31 whether its last instruction is an
+;; interpreted one, from 32 the index of the site of its first interpreted one
+(defmacro rec-head-n (h) `(ldb (byte 8 0) ,h))
+(defmacro rec-head-bytes (h) `(ldb (byte 12 8) ,h))
+(defmacro rec-head-first (h) `(ldb (byte 11 20) ,h))
+(defmacro rec-head-acts (h) `(ldb (byte 1 31) ,h))
+(defmacro rec-head-site (h) `(ash ,h -32))
 
 (defmacro rec-code-read (bits addr)
   "BITS of code at ADDR: guest memory's, or on the board of the GBA and the DS its bus's read of them with no
@@ -447,97 +491,134 @@
   (when (rec-board "CPU-BLOCK")
     (flet ((g (n) (rec-board n)))
       `(progn
-         (declaim (type u32 *rec-board-pc* *rec-board-n* *rec-board-charged* *rec-board-bytes*)
-                  (type u64 *rec-board-mask*))
-         (defparameter *rec-board-bytes* 4 "the bytes of its instructions (2: Thumb)")
-         ,@(when (build-has :a32-cycles)
-             (let ((n (ash 1 (rec-slot-bits))))
-               `((declaim (type (simple-array u64 (,n)) *rec-board-idle-0* *rec-board-idle-1* *rec-board-idle-m*)
-                          (type u32 *rec-board-slot*))
-                 (defparameter *rec-board-slot* 0 "the slot of the block the board's loop runs")
-                 (defparameter *rec-board-idle-0* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0)
-                   "each slot's block's *REC-IDLE-0*")
-                 (defparameter *rec-board-idle-1* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0))
-                 (defparameter *rec-board-idle-m* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0))
-                 (defun rec-board-run-cycles (from n)
-                   "the cycles of the running block's instructions FROM to FROM + N - 1, native ones, as they are now:
-                    their fetches and their least internal cycles"
-                   (declare (type u32 from n))
-                   (let ((i0 (aref *rec-board-idle-0* *rec-board-slot*)) (i1 (aref *rec-board-idle-1* *rec-board-slot*))
-                         (pc (wrap 32 (+ *rec-board-pc* (* from *rec-board-bytes*)))))
-                     (declare (type u64 i0 i1) (type u32 pc))
-                     (if (= (logior i0 i1) 0)
-                         (,(g "FETCH-CYCLES") pc n *rec-board-bytes*)
-                         (,(g "FETCHES-IDLE") pc n *rec-board-bytes* (if (,(g "FETCH-FOLLOWS-P") pc) 1 0)
-                          (ash i0 (- from)) (ash i1 (- from))))))
-                 (defun rec-board-run-take (from n)
-                   "those counted, and what their multipliers added"
-                   (declare (type u32 from n))
-                   (unless (= n 0)
-                     (let ((last (+ from n -1)))
-                       (declare (type u32 last))
-                       (,(g "FETCH-TOOK") (wrap 32 (rec-board-run-cycles from n))
-                        (if (logbitp last (logior (aref *rec-board-idle-0* *rec-board-slot*)
-                                                  (aref *rec-board-idle-1* *rec-board-slot*)))
-                            1
-                            (wrap 32 (+ *rec-board-pc* (* (+ from n) *rec-board-bytes*)))))))
-                   nil))))
+         (declaim (type u32 *rec-board-pc* *rec-board-n* *rec-board-bytes* *rec-board-end*) (type u8 *rec-board-acts*))
          (defparameter *rec-board-pc* 0 "the address of the block the board's loop runs")
          (defparameter *rec-board-n* 0 "its instructions")
-         (defparameter *rec-board-mask* 0 "its native ones (bit i: the i-th)")
-         (defparameter *rec-board-charged* 0 "how many of its first instructions have their fetch counted")
-         ,@(when (rec-board-bus-counts-p)
-             '((declaim (type u32 *rec-board-first* *rec-board-first-cost*))
-               (defparameter *rec-board-first* 0
-                 "the instructions its first count of fetches is of: its first run of native ones, and the one after")
-               (defparameter *rec-board-first-cost* 0 "their cycles (REC-BOARD-START)")))
+         (defparameter *rec-board-bytes* 4 "the bytes of its instructions (2: Thumb)")
+         (defparameter *rec-board-end* 0 "the address behind its last one")
+         (defparameter *rec-board-acts* 0 "1: its last instruction is an interpreted one")
+         ,@(if (rec-board-bus-counts-p)
+             (let ((n (ash 1 (rec-slot-bits))))
+               `((declaim (type (simple-array u64 (,(* 2 n))) *rec-board-heads*) (type (simple-array u64 (,n)) *rec-board-sites*)
+                          (type u32 *rec-board-slot* *rec-board-site* *rec-board-sites-used* *rec-board-sites-gen*))
+                 (defparameter *rec-board-slot* 0 "the slot of the running block")
+                 (defparameter *rec-board-site* 0 "the site of its next interpreted instruction")
+                 (defparameter *rec-board-heads* (make-array ,(* 2 n) :element-type '(unsigned-byte 64) :initial-element 0)
+                   "each slot's block's head (REC-HEAD-N)")
+                 (defparameter *rec-board-sites* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0)
+                   "what follows each interpreted instruction of a block (REC-SITE-FILL), 0: not asked yet")
+                 (defparameter *rec-board-sites-used* 1 "how many are given out; the first is of all blocks that found none")
+                 (defparameter *rec-board-sites-gen* 0 "the *REC-GEN* they are of")
+                 ,@(when (build-has :a32-cycles)
+                     `((declaim (type (simple-array u64 (,n)) *rec-board-idle-0* *rec-board-idle-1* *rec-board-idle-m*))
+                       (defparameter *rec-board-idle-0* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0)
+                         "each slot's block's *REC-IDLE-0*")
+                       (defparameter *rec-board-idle-1* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0))
+                       (defparameter *rec-board-idle-m* (make-array ,n :element-type '(unsigned-byte 64) :initial-element 0))))
+
+                 (defun rec-unit-cycles (cost pc bytes slot j)
+                   "FETCH-UNIT-CYCLES of the block in SLOT from its instruction J, at PC"
+                   (declare (type u64 cost) (type u32 pc bytes slot j) (ignorable slot j))
+                   (let ((c (,(g "FETCH-UNIT-CYCLES") cost pc bytes)))
+                     (declare (type u32 c))
+                     (if (= c 0)
+                         (,(g "FETCH-UNIT-WALK") cost bytes
+                          ,@(if (build-has :a32-cycles)
+                                '((ash (aref *rec-board-idle-0* slot) (- j)) (ash (aref *rec-board-idle-1* slot) (- j)))
+                                '(0 0)))
+                         c)))
+
+                 (defun rec-site-fill (site pc)
+                   "the site SITE of the running block's interpreted instruction that went on to PC: bit 31 when it was
+                    the block's last; else, the next fetch not in sequence, from bit 0 the cycles until the last native
+                    one of the run behind it starts, or the interpreted one behind that run, each multiply at its
+                    longest; from 12 those of that whole segment's fetches and least internal cycles, the interpreted
+                    one's fetch with them; at 24 how many fewer when the next fetch is in sequence; from 32 the address
+                    the fetch behind it is in sequence at, 1 when the segment ends in an internal cycle. Or bit 30, and
+                    FETCH-COSTS' word for a bus that reads the segment ahead"
+                   (declare (type u32 site pc))
+                   (let* ((bytes *rec-board-bytes*) (slot *rec-board-slot*) (n *rec-board-n*)
+                          (j (floor (wrap 32 (- pc *rec-board-pc*)) bytes)) (r (ash 1 31)))
+                     (declare (type u32 bytes slot n j) (type u64 r))
+                     (when (< j n)
+                       (let* ((k (min (- n j) (ctz 64 (lognot (ash (aref *rec-mask* slot) (- j))))))
+                              (m (if (< (+ j k) n) k (- k 1))) ; with the interpreted one, or the last native, M + 1
+                              (i0 ,(if (build-has :a32-cycles) '(ash (aref *rec-board-idle-0* slot) (- j)) 0))
+                              (i1 ,(if (build-has :a32-cycles) '(ash (aref *rec-board-idle-1* slot) (- j)) 0))
+                              (im ,(if (build-has :a32-cycles) '(ash (aref *rec-board-idle-m* slot) (- j)) 0))
+                              (from (rec-fetch-at pc bytes)) (cost (,(g "FETCH-COSTS") from m bytes i0 i1 im)))
+                         (declare (type u32 k m from) (type u64 i0 i1 im cost))
+                         (setq r (if (logbitp 30 cost)
+                                     cost
+                                     (logior (ldb (byte 12 0) cost) (ash (ldb (byte 12 32) cost) 12)
+                                             (ash (ldb (byte 6 0) (- (ldb (byte 15 32) cost) (ldb (byte 15 48) cost))) 24)
+                                             (ash (if (logbitp 47 cost) 1 (wrap 32 (+ from (* (+ m 1) bytes)))) 32))))))
+                     (unless (= site 0) (setf (aref *rec-board-sites* site) r))
+                     r))))
+             '((declaim (type u32 *rec-board-charged*) (type u64 *rec-board-mask*))
+               (defparameter *rec-board-mask* 0 "its native ones (bit i: the i-th)")
+               (defparameter *rec-board-charged* 0 "how many of its first instructions have their fetch counted")))
 
          (defun rec-board-before (cpu bytes)
-           "the block's interpreted instruction at CPU's pc, of BYTES bytes, about to run: the fetches of the
-            native ones before it not counted yet, then its own, counted"
+           "the block's interpreted instruction at CPU's pc, of BYTES bytes, about to run: the fetches of the native ones
+            before it not counted yet, then its own, counted; where the bus counts them all are, but for what the
+            multiplies before it took beyond their least"
            (declare (type arm cpu) (type u32 bytes))
-           (let ((to (+ (floor (wrap 32 (- (arm-pc cpu) *rec-board-pc*)) bytes) 1)))
-             (declare (type u32 to))
-             (rec-board-take to ,(if (build-has :a32-cycles)
-                                     '(rec-board-run-take *rec-board-charged* (- to *rec-board-charged*))
-                                     `(,(g "FETCH-TAKE") (wrap 32 (+ *rec-board-pc* (* *rec-board-charged* bytes)))
-                                       (- to *rec-board-charged*) bytes)))
-             ,@(when (build-has :a32-cycles) `((rec-board-multipliers cpu)))
-             (setq *rec-board-charged* to))
+           ,@(if (rec-board-bus-counts-p)
+                 `((declare (ignore bytes))
+                   ,@(if (build-has :a32-cycles) '((rec-board-multipliers cpu)) '((declare (ignore cpu)))))
+                 `((let ((to (+ (floor (wrap 32 (- (arm-pc cpu) *rec-board-pc*)) bytes) 1)))
+                     (declare (type u32 to))
+                     (,(g "FETCH-TAKE") (wrap 32 (+ *rec-board-pc* (* *rec-board-charged* bytes))) (- to *rec-board-charged*) bytes)
+                     (setq *rec-board-charged* to))))
            nil)
 
-         (defun rec-board-after (bytes)
-           "after the block's interpreted instruction (REC-BOARD-BEFORE's), which went on to the next: true when
-            the block must be left there, as the loop would act before the next instruction runs (a load's read of
-            a register runs the events due: CPU-LOOP-ACTS-P), or before the native ones after it all start, or
-            the interpreted one after them (CPU-DUE)"
-           (declare (type u32 bytes))
-           (let ((j *rec-board-charged*) (n *rec-board-n*) (mask *rec-board-mask*) (k 0))
-             (declare (type u32 j n k) (type u64 mask))
-             (if (>= j n)
-                 nil
-                 (or (,(g "CPU-LOOP-ACTS-P"))
-                     (progn
-                       (setq k (min (- n j) (ctz 64 (lognot (ash mask (- j))))))
-                       ,(if (build-has :a32-cycles)
-                            `(let ((m (if (< (+ j k) n) k (- k 1))))
-                               (declare (type u32 m))
-                               ;; every multiply of the run at its longest
-                               (>= (+ ,(g "*CYCLES*") (rec-board-run-cycles j m)
-                                      (* 3 (logcount (logand (ash (aref *rec-board-idle-m* *rec-board-slot*) (- j))
-                                                             (- (ash 1 m) 1)))))
-                                   (,(g "CPU-DUE"))))
-                            `(>= (+ ,(g "*CYCLES*")
-                                    (,(g "FETCH-CYCLES") (wrap 32 (+ *rec-board-pc* (* j bytes)))
-                                     (if (< (+ j k) n) k (- k 1)) bytes))
+         (defun rec-board-after (cpu bytes)
+           "after the block's interpreted instruction (REC-BOARD-BEFORE's), which went on to the next, at CPU's pc: true
+            when the block must be left there, as the loop would act before the next instruction runs (a load's read of
+            a register runs the events due: CPU-LOOP-ACTS-P), or before the native ones after it all start, or the
+            interpreted one after them (CPU-DUE). Else those start, and where the bus counts the fetches theirs are
+            counted, as a block's first are (REC-BOARD-START)"
+           (declare (type arm cpu) (type u32 bytes))
+           ,(if (rec-board-bus-counts-p)
+                `(let* ((site *rec-board-site*) (r (aref *rec-board-sites* site)) (pc (arm-pc cpu)) (from (rec-fetch-at pc bytes)))
+                   (declare (type u32 site pc from) (type u64 r))
+                   (when (= r 0) (setq r (rec-site-fill site pc)))
+                   (unless (= site 0) (setq *rec-board-site* (+ site 1)))
+                   (cond ((logbitp 31 r) nil)
+                         ((,(g "CPU-LOOP-ACTS-P")) t)
+                         ((logbitp 30 r)
+                          (let ((all (rec-unit-cycles r from bytes *rec-board-slot* (floor (wrap 32 (- pc *rec-board-pc*)) bytes))))
+                            (declare (type u32 all))
+                            (if (>= (+ ,(g "*CYCLES*") all (* 3 (ldb (byte 5 7) r))) (,(g "CPU-DUE")))
+                                t
+                                (progn (,(g "FETCH-UNIT-TOOK") all r from bytes) nil))))
+                         (t (let ((until (ldb (byte 12 0) r)) (all (ldb (byte 12 12) r)))
+                              (declare (type u32 until all))
+                              (when (,(g "FETCH-FOLLOWS-P") from)
+                                (let ((less (ldb (byte 6 24) r)))
+                                  (declare (type u32 less))
+                                  (setq all (- all less) until (if (= until 0) 0 (- until less)))))
+                              (if (>= (+ ,(g "*CYCLES*") until) (,(g "CPU-DUE")))
+                                  t
+                                  (progn (,(g "FETCH-TOOK") all (ash r -32)) nil))))))
+                `(let ((j *rec-board-charged*) (n *rec-board-n*) (mask *rec-board-mask*) (k 0))
+                   (declare (type u32 j n k) (type u64 mask) (ignore cpu))
+                   (if (>= j n)
+                       nil
+                       (or (,(g "CPU-LOOP-ACTS-P"))
+                           (progn
+                             (setq k (min (- n j) (ctz 64 (lognot (ash mask (- j))))))
+                             (>= (+ ,(g "*CYCLES*")
+                                    (,(g "FETCH-CYCLES") (wrap 32 (+ *rec-board-pc* (* j bytes))) (if (< (+ j k) n) k (- k 1)) bytes))
                                  (,(g "CPU-DUE")))))))))))))
 
 (define-board-steps)
 
 (defmacro rec-board-step-before (cpu bytes)
   (if (rec-board "CPU-BLOCK") `(rec-board-before ,cpu ,bytes) nil))
-(defmacro rec-board-step-after (bytes)
-  (if (rec-board "CPU-BLOCK") `(rec-board-after ,bytes) nil))
+(defmacro rec-board-step-after (cpu bytes)
+  (if (rec-board "CPU-BLOCK") `(rec-board-after ,cpu ,bytes) nil))
 
 ;; the interpreter for one instruction, called from recompiled code: the
 ;; step of exec.lisp with the decoding done (its set and index known when
@@ -574,7 +655,7 @@
                                                  `((when in-block (isa.a32::set-itstate (it-advance it)))))
                                              (step-end))
                                            (or (/= (arm-exc cpu) 0) (/= (arm-pc cpu) (wrap 32 (+ pc ,len)))
-                                               (rec-board-step-after ,len))))))))
+                                               (rec-board-step-after cpu ,len))))))))
      (defun rec-step-address (insn)
        "the interpreter entry for INSN in the block's mode: (cpu insn) -> true to leave the block"
        (declare (type u32 insn))
@@ -818,12 +899,17 @@
 (defhost host-code-run ((entry u32) (cpu arm)) u32
   (rec-reference-run entry cpu))
 
+(defmacro rec-key-it (cpsr)
+  (if (isa.a32:a32-has :thumb2)
+      `(ash (logior (ash (ldb (byte 6 10) ,cpsr) 2) (ldb (byte 2 25) ,cpsr)) 33)
+      0))
+
 (defun rec-key (cpu)
-  "the key of the block at CPU's pc: the address, the T bit at 32, ITSTATE at 33"
+  "the key of the block at CPU's pc: the address, the T bit at 32, and at 33 ITSTATE, in a build with a model that
+   has IT blocks (REC-KEY-IT)"
   (declare (type arm cpu))
   (let ((cpsr (arm-cpsr cpu)))
-    (logior (arm-pc cpu) (ash (ldb (byte 1 5) cpsr) 32)
-            (ash (logior (ash (ldb (byte 6 10) cpsr) 2) (ldb (byte 2 25) cpsr)) 33))))
+    (logior (arm-pc cpu) (ash (ldb (byte 1 5) cpsr) 32) (rec-key-it cpsr))))
 
 (defun rec-reference-run (entry cpu)
   (let* ((slot (rec-slot (rec-key cpu))) (len (aref *rec-len* slot)) (n 0))
@@ -921,45 +1007,60 @@
          (defparameter *rec-chain-insns* 0 "the instructions of the blocks a run went through, counted at their exits")
 
          ,@(when (rec-board-bus-counts-p)
-             `((declaim (type (simple-array u64 (,(ash 1 (rec-slot-bits)))) *rec-board-costs*))
-               (defparameter *rec-board-costs*
-                 (make-array ,(ash 1 (rec-slot-bits)) :element-type '(unsigned-byte 64) :initial-element 0)
-                 "each slot's block's fetches, as the machine's FETCH-COSTS says them; 0: not asked yet")
-               (defun rec-slot-filled (slot)
+             `((defun rec-slot-filled (slot)
+                 "the head of the block that went into SLOT, and sites for its interpreted instructions: none when the
+                  table has no room left, and each is then worked out when it comes"
                  (declare (type u32 slot))
-                 (setf (aref *rec-board-costs* slot) 0)
-                 ,@(when (build-has :a32-cycles)
-                     '((setf (aref *rec-board-idle-0* slot) *rec-idle-0* (aref *rec-board-idle-1* slot) *rec-idle-1*
-                             (aref *rec-board-idle-m* slot) *rec-idle-m*)))
+                 (let* ((n (aref *rec-len* slot)) (mask (aref *rec-mask* slot)) (bytes (if (= *rec-thumb* 0) 4 2))
+                        (m (if (= n 0) 0 (min (- n 1) (ctz 64 (lognot mask)))))
+                        (sites (- n (logcount (logand mask (if (>= n 64) #xFFFFFFFFFFFFFFFF (- (ash 1 n) 1)))))) (site 0))
+                   (declare (type u32 n bytes m sites site) (type u64 mask))
+                   (unless (= *rec-board-sites-gen* *rec-gen*) ; every block was dropped (REC-RESET)
+                     (setq *rec-board-sites-gen* *rec-gen* *rec-board-sites-used* 1))
+                   (when (<= (+ *rec-board-sites-used* sites) ,(ash 1 (rec-slot-bits)))
+                     (setq site *rec-board-sites-used* *rec-board-sites-used* (+ *rec-board-sites-used* sites))
+                     (dotimes (i sites) (setf (aref *rec-board-sites* (+ site i)) 0)))
+                   (setf (aref *rec-board-heads* (* 2 slot)) 0
+                         (aref *rec-board-heads* (+ (* 2 slot) 1))
+                         (logior n (ash (* n bytes) 8) (ash (* (+ m 1) bytes) 20)
+                                 (if (or (= n 0) (logbitp (- n 1) mask)) 0 (ash 1 31)) (ash site 32)))
+                   ,@(when (build-has :a32-cycles)
+                       '((setf (aref *rec-board-idle-0* slot) *rec-idle-0* (aref *rec-board-idle-1* slot) *rec-idle-1*
+                               (aref *rec-board-idle-m* slot) *rec-idle-m*))))
                  nil)
+               (declaim (type u32 *rec-board-repriced*))
+               (defparameter *rec-board-repriced* 0 "how often the machine's wait states changed (FETCH-COSTS-GONE)")
                (defun ,(g "FETCH-COSTS-GONE") ()
-                 (dotimes (i *rec-held*) (setf (aref *rec-board-costs* (aref *rec-held-at* i)) 0))
+                 (setq *rec-board-repriced* (+ *rec-board-repriced* 1))
+                 (dotimes (i *rec-held*) (setf (aref *rec-board-heads* (* 2 (aref *rec-held-at* i))) 0))
+                 (dotimes (i *rec-board-sites-used*) (setf (aref *rec-board-sites* i) 0))
                  nil)))
 
-         (defun rec-board-took (own)
-           "the running block ran its first OWN instructions: the fetches of its native ones not counted yet, and its
-            count and trail, as their steps would have taken them"
-           (declare (type u32 own))
-           (let ((bytes *rec-board-bytes*))
-             (rec-board-take own ,(if (build-has :a32-cycles)
-                                      '(rec-board-run-take *rec-board-charged* (- own *rec-board-charged*))
-                                      `(,(g "FETCH-TAKE") (wrap 32 (+ *rec-board-pc* (* *rec-board-charged* bytes)))
-                                        (- own *rec-board-charged*) bytes)))
-             ,@(when (build-has :a32-cycles) `((rec-board-multipliers ,(g "*CPU*"))))
-             (,(g "CPU-BLOCK-RAN") *rec-board-pc* own bytes))
-           (setq *rec-board-charged* own)
+         (defun rec-board-took (own end)
+           "the running block ran its first OWN instructions, up to the address END: their count and trail, as their steps
+            would have taken them, and what the loop's step would have counted of their fetches and is not yet"
+           (declare (type u32 own end))
+           ,@(if (rec-board-bus-counts-p)
+                 (when (build-has :a32-cycles) `((rec-board-multipliers ,(g "*CPU*"))))
+                 `((,(g "FETCH-TAKE") (wrap 32 (+ *rec-board-pc* (* *rec-board-charged* *rec-board-bytes*)))
+                    (- own *rec-board-charged*) *rec-board-bytes*)
+                   (setq *rec-board-charged* own)))
+           (,(g "CPU-BLOCK-RAN") (wrap 32 (- end *rec-board-bytes*)) own *rec-board-bytes*)
            nil)
 
          (define-entry rec-board-link "rec_board_link" (cpu cell)
            "the running block ended at its normal exit, whose cell is CELL: counted (REC-BOARD-TOOK); then true when
             the run must return to the loop rather than go on to the block CELL names: the loop would act first
-            (CPU-LOOP-ACTS-P, CPU-DUE), the cell names no block or one of another key than CPU's (the set, the pc),
-            or that block's first run of native instructions would not start where the loop lets it (CPU-BLOCK-FITS)"
+            (CPU-LOOP-ACTS-P), the cell names no block or one of another key than CPU's (the set, the pc), or that
+            block's first run of native instructions would not start where the loop lets it (CPU-BLOCK-FITS, false
+            too where the clock has reached CPU-DUE). A native instruction changes nothing that CPU-LOOP-ACTS-P
+            reads (no access to the bus, of the CPSR the flags and T), and REC-BOARD-AFTER asked after every
+            interpreted one but a block's last: only a block that ends in an interpreted one asks here"
            (declare (type arm cpu) (type u32 cell))
-           (rec-board-took *rec-board-n*)
-           (rec-board-refill *rec-board-n*)
+           (rec-board-took *rec-board-n* *rec-board-end*)
+           (rec-board-refill *rec-board-end*)
            (setq *rec-chain-insns* (+ *rec-chain-insns* *rec-board-n*) *rec-board-done* 1)
-           (if (or (,(g "CPU-LOOP-ACTS-P")) (>= ,(g "*CYCLES*") (,(g "CPU-DUE"))))
+           (if (and (= *rec-board-acts* 1) (,(g "CPU-LOOP-ACTS-P")))
                t
                (let ((to (aref *rec-cell-to* cell)))
                  (declare (type u32 to))
@@ -977,7 +1078,9 @@
                (wrap 32 (min #xFFFFFFFF (- ,(g "*INSN-LIMIT*") ,(g "*INSNS*"))))))
 
          (defun ,(g "CPU-BLOCK") (c pc)
-           "the block of the code at PC run on C, the first CPU -> the instructions it ran, 0 when none"
+           "the block of the code at PC run on C, the first CPU -> the instructions it ran, 0 when none. The other CPUs
+            of a board that has them ran just before: what they left for the loop to do (a stop, an interrupt) it does
+            after one instruction, so no block starts then"
            (declare (type arm c) (type u32 pc))
            (let ((thumb (ldb (byte 1 5) (arm-cpsr c))))
              (declare (type u32 thumb))
@@ -988,7 +1091,9 @@
                    (let* ((key (rec-key c)) (slot (rec-lookup-key pc key)) (n (aref *rec-len* slot)))
                      (declare (type u64 key) (type u32 slot n))
                      (unless (= (ash key -33) 0) (setq *rec-it-keys* 1))
-                     (if (and (> n 0) (rec-board-start slot pc (if (= thumb 1) 2 4)))
+                     (if (and (> n 0)
+                              ,@(when (> (symbol-value (rec-board "+BOARD-CPUS+")) 1) `((not (,(g "CPU-LOOP-ACTS-P")))))
+                              (rec-board-start slot pc (if (= thumb 1) 2 4)))
                          (progn
                            ;; the exit the last run returned from goes on to this block next time
                            (rec-link-after key slot n)
@@ -997,8 +1102,10 @@
                              (declare (type u32 ran))
                              ;; a run that left in a block (an interpreted instruction left it): that block's share
                              (when (= *rec-board-done* 0)
-                               (rec-board-took (- ran *rec-chain-insns*))
-                               (when (= (arm-exc c) 0) (rec-board-refill (- ran *rec-chain-insns*))))
+                               (let* ((own (- ran *rec-chain-insns*)) (end (wrap 32 (+ *rec-board-pc* (* own *rec-board-bytes*)))))
+                                 (declare (type u32 own end))
+                                 (rec-board-took own end)
+                                 (when (= (arm-exc c) 0) (rec-board-refill end))))
                              (rec-count-chain n ran (rec-key c))
                              (,(g "CPU-EXCEPTION") c)
                              ran))
@@ -1023,7 +1130,10 @@
              (host-write-string ", left out (overwritten later in their block) ") (host-write-udec *rec-field-dead*)
              (host-newline)
              (host-write-string "run: instructions emitted without their dead flags ")
-             (host-write-udec *rec-contract-natives*) (host-newline))
+             (host-write-udec *rec-contract-natives*) (host-newline)
+             ,@(when (rec-board-bus-counts-p)
+                 '((host-write-string "run: the blocks' cycles were asked for anew ") (host-write-udec *rec-board-repriced*)
+                   (host-write-string " times, as the wait states changed") (host-newline))))
            nil)))))
 
 (define-board-block)

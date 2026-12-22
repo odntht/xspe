@@ -25,9 +25,46 @@ def cost(waitcnt, size, a, after):
     return 1
 
 
+class Unit:
+    """the cartridge's prefetch unit (WAITCNT bit 14) a cycle at a time, for A32 code: it holds up to 4 words of code and
+    reads the next while there is room"""
+
+    def __init__(self, waitcnt):
+        self.w, self.t, self.reads, self.held, self.left = waitcnt, 0, False, 0, 0
+
+    def pass_cycles(self, n):
+        for _ in range(n):
+            self.t += 1
+            if self.reads and self.held < 4:
+                self.left -= 1
+                if self.left == 0:
+                    self.held, self.left = self.held + 1, self.word
+
+    def fetch(self, pc):
+        if not self.reads:
+            self.pass_cycles(cost(self.w, 4, pc, 0))
+            self.word = cost(self.w, 4, pc, pc)
+            self.reads, self.held, self.left = True, 0, self.word
+        elif self.held:
+            self.held -= 1
+            self.pass_cycles(1)
+        else:
+            self.pass_cycles(self.left)
+            self.held = 0
+
+    def data(self, size, a, after):
+        if a >> 24 >= 8:                # the unit stops; an access of a halfword of its that ends just now holds the bus
+            if self.reads and self.held < 4 and self.left in (1, self.word // 2 + 1):
+                self.t += 1
+            self.reads = False
+        self.pass_cycles(cost(self.w, size, a, after))
+
+
 def count(waitcnt, a, pc):
     """timer 0's count when it is read, PC the address of the instruction after its start's store: that store at
     cycle 0 gives its first count at cycle 2 (src/sys/gbads/timers.lisp's header)"""
+    if waitcnt & 0x4000:
+        return count_with_unit(waitcnt, a, pc)
     t, after = -2, 0x04000104
     words = [a + 4 * k for k in range(4)]
     for loads in ([(2, a)], [(4, a)], [(4, w) for w in words], [(2, 0x04000100)]):
@@ -37,6 +74,27 @@ def count(waitcnt, a, pc):
         t += 1  # a load's internal cycle [ARM7TDMITRM], after its last access
         pc += 4
     return t - 1  # the last load reads the timer before its own
+
+
+def count_with_unit(waitcnt, a, pc):
+    """the same with the prefetch unit on, from the instruction after the load of A from the cartridge, which stopped it:
+    MOV, STR, MOV and STRH, whose store is the timer's start"""
+    u = Unit(waitcnt)
+    for k, store in enumerate((None, (4, 0x04000100), None, (2, 0x04000102))):
+        u.fetch(pc - 16 + 4 * k)
+        if store:
+            u.data(*store, 0)
+    start = u.t + 2
+    for loads in ([(2, a)], [(4, a)], [(4, a + 4 * k) for k in range(4)], [(2, 0x04000100)]):
+        u.fetch(pc)
+        after = 0
+        for size, at in loads:
+            u.data(size, at, after)
+            after = at + size
+        read = u.t
+        u.pass_cycles(1)                # a load's internal cycle
+        pc += 4
+    return read - start
 
 
 def peeks(pc):

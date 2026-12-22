@@ -75,7 +75,10 @@
              (write-seq (if (and (= first 1) (= to-cart 1) (= from-cart 0)) 0 1))
              (from (logand s (lognot (- step 1)))) (to (logand d (lognot (- step 1)))))
         (declare (type u8 from-cart to-cart read-seq write-seq) (type u32 from to))
-        (when (or (= from-cart 1) (= to-cart 1)) (setq first 0))
+        (when (or (= from-cart 1) (= to-cart 1))
+          (setq first 0)
+          ;; the cartridge's prefetch unit stops for it
+          (setq cycles (+ cycles (unit-stops-late (+ *cycles* cycles))) *unit-next* 1))
         (setq cycles (+ cycles (if (>= s #x02000000) (access-cycles (page-of s) width s read-seq) 1)
                         (access-cycles (page-of d) width d write-seq)))
         (if (= word 1)

@@ -31,9 +31,9 @@ GROUPS = {
 }
 # group: right with the unit off, with it on (dma: both together)
 RIGHT = {
-    'loads, stores': (456, 92),
-    'multiplies': (420, 0),
-    'branches': (60, 32),
+    'loads, stores': (456, 304),
+    'multiplies': (420, 280),
+    'branches': (60, 40),
     'bios': (0, 0),
     'dma': (160,),
 }

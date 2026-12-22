@@ -46,9 +46,10 @@
 ;;;; The CPU's internal cycles (src/isa/arm/a32/cycles.lisp) pass with the bus
 ;;;; free, and the fetch after them is not sequential; a branch taken fetches
 ;;;; two instructions more at its target. The console agrees, with WAITCNT's
-;;;; bit 14 clear ([MGBASUITE]: tests/sys/gba, gba_suite).
-;;;; Not described: the cartridge's prefetch unit (WAITCNT bit 14), and
-;;;; the PPU's hold on VRAM, the palette and the OAM while it draws.
+;;;; bit 14 clear ([MGBASUITE]: tests/sys/gba, gba_suite). With it set the
+;;;; cartridge's prefetch unit reads code ahead (below).
+;;;; Not described: the PPU's hold on VRAM, the palette and the OAM while it
+;;;; draws.
 ;;;;
 ;;;; The recompiler (src/rec/a32x86.lisp) holds in its blocks code from the
 ;;;; cartridge's ROM (08000000h-0CFFFFFFh, but the GPIO port's registers at
@@ -87,12 +88,108 @@
 
 (defmacro page-of (a) `(if (>= ,a #x10000000) 16 (ash ,a -24)))
 
-(defun charge (width al)
-  "the CPU's access of WIDTH bits at AL (aligned) counted: its cycles, sequential after the access before it"
-  (declare (type u8 width) (type u32 al))
-  (setq *cycles* (+ *cycles* (access-cycles (page-of al) width al (if (= al *bus-next*) 1 0)))
-        *bus-next* (wrap 32 (+ al (ash width -3))))
+;;; ---- the cartridge's prefetch unit (WAITCNT bit 14) --------------------------------------------------
+;;; Switched on, it reads the code behind the CPU's last fetch from the cartridge ahead, 8 halfwords at the most, while the
+;;; CPU does something else than an access to the cartridge. A fetch it holds takes one cycle; one it is reading ends when
+;;; it does. An access to the cartridge that is no fetch stops it, and takes a cycle more when a halfword of its ends just
+;;; then; the next fetch is out of sequence and starts it again ([NBA] Bus/Timing.cc; the console agrees, [MGBASUITE]).
+;;; Here that is one time: *UNIT-READY*, when the opcode at *UNIT-NEXT* is there; each one behind it is there *UNIT-DUTY*
+;;; cycles later, and a buffer that was full puts the time off. The CPU fetches two instructions ahead of the one that
+;;; runs, and the bus here the one that runs: the opcode two behind *UNIT-NEXT* is the one the buffer has first.
+(declaim (type u8 *unit-on*) (type u32 *unit-next* *unit-bytes* *unit-duty* *unit-lead* *unit-pc* *unit-count*)
+         (type u64 *unit-ready* *unit-now* *unit-first* *unit-after*))
+(defparameter *unit-on* 0)
+(defparameter *unit-next* 1)             ; 1: it stands still
+(defparameter *unit-bytes* 2)            ; an instruction's
+(defparameter *unit-duty* 1)
+(defparameter *unit-lead* 7)             ; how far *UNIT-READY* may lie behind: the buffer's opcodes but one
+(defparameter *unit-ready* 0)
+;; the fetches of a recompiled block's segment that were asked for last (FETCH-UNIT-CYCLES): where they begin (1: the
+;; last ones counted were no unit's), how many, the time then and when the first opcode is there, and *UNIT-READY* after
+(defparameter *unit-pc* 1)
+(defparameter *unit-count* 0)
+(defparameter *unit-now* 0)
+(defparameter *unit-first* 0)
+(defparameter *unit-after* 0)
+
+(defun unit-set (waitcnt)
+  "WAITCNT written: the unit on or off, and it starts again"
+  (declare (type u32 waitcnt))
+  (setq *unit-on* (bit-at waitcnt 14) *unit-next* 1 *fetching* 0) ; off, the cartridge's fetches leave *FETCHING*
   nil)
+(defmacro unit-reads-p (pc) `(and (= *unit-on* 1) (>= ,pc #x08000000) (< ,pc #x0E000000)))
+(defun unit-stops-late (at)
+  "1 when the unit, stopped at cycle AT, ends a halfword's access just then, which holds the bus a cycle; else 0"
+  (declare (type u64 at))
+  (if (or (= *unit-next* 1)
+          (>= at (+ *unit-ready* *unit-lead*)) ; full: it reads nothing
+          (not (<= 8 (ash (arm-pc *cpu*) -24) 13)))
+      0
+      (let ((left (if (> *unit-ready* at) (- *unit-ready* at) (- *unit-duty* (mod (- at *unit-ready*) *unit-duty*)))))
+        (declare (type u64 left))
+        (if (or (= left 1) (and (= *unit-bytes* 4) (= left (+ (ash *unit-duty* -1) 1)))) 1 0))))
+
+(defmacro unit-first (now)
+  "when the opcode at *UNIT-NEXT* is there, asked for at NOW: a buffer that was full read nothing meanwhile"
+  `(if (< (+ *unit-ready* *unit-lead*) ,now) (- ,now *unit-lead*) *unit-ready*))
+
+(defun unit-starts (pc bytes)
+  "a fetch at PC from the cartridge, out of sequence, and the unit reads on behind it"
+  (declare (type u32 pc bytes))
+  (let ((page (page-of pc)) (width (* 8 bytes)))
+    (declare (type u32 page width))
+    (setq *cycles* (+ *cycles* (unit-stops-late *cycles*) (access-cycles page width pc 0))
+          *unit-duty* (access-cycles-in-window page width) *unit-lead* (* *unit-duty* (if (= bytes 2) 7 3)) *unit-bytes* bytes
+          *unit-ready* (+ *cycles* *unit-duty*) *unit-next* (wrap 32 (+ pc bytes)) *bus-next* 1))
+  nil)
+(defun unit-fetch (pc bytes)
+  (declare (type u32 pc bytes))
+  (if (= pc *unit-next*)
+      (let ((first (unit-first *cycles*)))
+        (declare (type u64 first))
+        (setq *cycles* (max (+ *cycles* 1) first) *unit-ready* (+ first *unit-duty*) *unit-next* (wrap 32 (+ pc bytes)) *bus-next* 1))
+      (unit-starts pc bytes))
+  nil)
+
+(defun unit-refill (pc bytes)
+  "a branch taken to PC in the cartridge: its two fetches that fill the pipeline again. The stream goes on where PC is the
+   opcode the buffer has first, or the one the unit is reading; else it starts again at PC, and the second opcode is what
+   it reads next"
+  (declare (type u32 pc bytes))
+  (let ((past (wrap 32 (- pc (wrap 32 (+ *unit-next* (* 2 bytes)))))) (ready 0))
+    (declare (type u32 past) (type u64 ready))
+    (if (and (< past 16) (/= *unit-next* 1) (= *unit-bytes* bytes)
+             (progn (setq ready (+ *unit-ready* (* (floor past bytes) *unit-duty*)))
+                    (or (= past 0) (and (> ready *cycles*) (<= ready (+ *cycles* *unit-duty*))))))
+        (progn (setq *unit-ready* ready *unit-next* pc)
+               (unit-fetch pc bytes)
+               (unit-fetch (wrap 32 (+ pc bytes)) bytes))
+        (progn (unit-starts pc bytes)
+               (setq *cycles* *unit-ready* *unit-ready* (+ *cycles* *unit-duty*)))))
+  (setq *unit-next* pc)
+  nil)
+
+(defmacro count-access (width al &optional (page `(page-of ,al)))
+  `(setq *cycles* (+ *cycles* (access-cycles ,page ,width ,al (if (= ,al *bus-next*) 1 0)))
+         *bus-next* (wrap 32 (+ ,al (ash ,width -3)))))
+
+(defun unit-charge (width al)
+  "CHARGE of an access to the cartridge with the prefetch unit on: a fetch the unit reads is its own, any other stops it"
+  (declare (type u8 width) (type u32 al))
+  (if (and (= *fetching* 1) (unit-reads-p al))
+      (unit-fetch al (ash width -3))
+      (progn
+        (when (and (/= *unit-next* 1) (< al #x10000000))
+          (setq *cycles* (+ *cycles* (unit-stops-late *cycles*)) *unit-next* 1))
+        (count-access width al)))
+  (setq *fetching* 0)
+  nil)
+
+(defmacro charge (width al)
+  "the CPU's access of WIDTH bits at AL (aligned, a variable) counted: its cycles, sequential after the access before it"
+  `(if (or (< ,al #x08000000) (= *unit-on* 0))
+       (progn (count-access ,width ,al) (setq *fetching* 0))
+       (unit-charge ,width ,al)))
 
 (defun fetches-cycles (pc n bytes seq)
   "the cycles of a recompiled block's N fetches of BYTES (2 or 4) from PC (aligned), as CHARGE counts each: the
@@ -121,17 +218,21 @@
   nil)
 (defun fetch-refill (pc bytes)
   (declare (type u32 pc bytes))
-  (setq *cycles* (+ *cycles* (if (< (logand pc #x1FFFF) (- #x20000 12))
-                                 ;; both in the target's window, where one costs what the other does
-                                 (* 2 (access-cycles-in-window (page-of pc) (* 8 bytes)))
-                                 (let* ((width (* 8 bytes)) (a (wrap 32 (+ pc bytes))) (b (wrap 32 (+ a bytes))))
-                                   (declare (type u32 width a b))
-                                   (+ (access-cycles (page-of a) width a 1) (access-cycles (page-of b) width b 1)))))
-        *bus-next* 1)
+  (if (unit-reads-p pc)
+      (unit-refill pc bytes)
+      (setq *cycles* (+ *cycles* (if (< (logand pc #x1FFFF) (- #x20000 12))
+                                     ;; both in the target's window, where one costs what the other does
+                                     (* 2 (access-cycles-in-window (page-of pc) (* 8 bytes)))
+                                     (let* ((width (* 8 bytes)) (a (wrap 32 (+ pc bytes))) (b (wrap 32 (+ a bytes))))
+                                       (declare (type u32 width a b))
+                                       (+ (access-cycles (page-of a) width a 1) (access-cycles (page-of b) width b 1)))))
+            *bus-next* 1))
   nil)
 (defun isa.a32::arm-refill (cpu)
   (declare (type arm cpu))
-  (fetch-refill (arm-pc cpu) (if (logbitp 5 (arm-cpsr cpu)) 2 4)))
+  (let ((bytes (if (logbitp 5 (arm-cpsr cpu)) 2 4)))
+    (declare (type u32 bytes))
+    (fetch-refill (logand (arm-pc cpu) (lognot (- bytes 1))) bytes)))
 (defun fetch-follows-p (pc) (declare (type u32 pc)) (= pc *bus-next*))
 (defun fetch-cycles (pc n bytes)
   "FETCHES-CYCLES now, the first after the access before it; nothing counted"
@@ -149,17 +250,85 @@
             (setq c (+ c (access-cycles (page-of a) (* 8 bytes) a s) idle) a (wrap 32 (+ a bytes)) s (if (= idle 0) 1 0))))
         c)))
 (defun fetch-costs (pc m bytes i0 i1 im)
-  ;; 64 instructions' fetches of a word at the slowest waits and 6 internal cycles each take 2048 cycles, of 32767
+  ;; 64 instructions' fetches of a word at the slowest waits and 6 internal cycles each take 2048 cycles, of 4095. ARM-IDLE
+  ;; holds 16 multiplies' cycles: more of them in one segment never fit before the next event, and are stepped
   (declare (type u32 pc m bytes) (type u64 i0 i1 im))
-  (let ((longest (* 3 (logcount (logand im (- (ash 1 m) 1)))))
-        (ends-idle (ash (ldb (byte 1 0) (ash (logior i0 i1) (- m))) 15)))
-    (declare (type u32 longest ends-idle))
-    (logior (+ (fetches-idle pc m bytes 0 i0 i1) longest) (ash (+ (fetches-idle pc m bytes 1 i0 i1) longest) 16)
-            (ash (logior (fetches-idle pc (+ m 1) bytes 0 i0 i1) ends-idle) 32)
-            (ash (logior (fetches-idle pc (+ m 1) bytes 1 i0 i1) ends-idle) 48))))
+  (let* ((multiplies (logcount (logand im (- (ash 1 m) 1)))) (longest (* 3 multiplies))
+         (ends-idle (ash (ldb (byte 1 0) (ash (logior i0 i1) (- m))) 15)))
+    (declare (type u32 multiplies longest ends-idle))
+    (cond ((> multiplies 16) (logior #xFFF (ash #xFFF 16)))
+          ((unit-reads-p pc) (logior (unit-costs (+ m 1) (access-cycles-in-window (page-of pc) (* 8 bytes)) i0 i1) (ash multiplies 7)))
+          (t (logior (+ (fetches-idle pc m bytes 0 i0 i1) longest) (ash (+ (fetches-idle pc m bytes 1 i0 i1) longest) 16)
+                     (ash (logior (fetches-idle pc (+ m 1) bytes 0 i0 i1) ends-idle) 32)
+                     (ash (logior (fetches-idle pc (+ m 1) bytes 1 i0 i1) ends-idle) 48))))))
 (defun fetch-took (cycles next)
   (declare (type u32 cycles next))
-  (setq *cycles* (+ *cycles* cycles) *bus-next* next)
+  (setq *cycles* (+ *cycles* cycles) *bus-next* next *unit-pc* 1)
+  nil)
+
+;; K fetches one after the other that the unit reads, D cycles each, internal cycles I(j) after fetch j. From the time NOW,
+;; with the first opcode there at FIRST, they end at the later of NOW + A and FIRST + B, and the next opcode is there at
+;; FIRST + K D: A = K and all I; B the greatest over j of j D, a cycle for each fetch after j, and I(j) and those after it.
+;; That holds while the buffer never fills between them; G is how much further ahead the unit can get than it is at the start
+(defun unit-costs (k d i0 i1)
+  "from bit 0 K, from 16 A, 30 set, from 32 B, from 44 K D, from 55 G (511: that or more)"
+  (declare (type u32 k d) (type u64 i0 i1))
+  (let ((a 0) (b 0) (g 0) (run 0))
+    (declare (type s32 a b g run))
+    (dotimes (j k)
+      (let ((idle (+ (ldb (byte 1 0) (ash i0 (- j))) (* 2 (ldb (byte 1 0) (ash i1 (- j)))))))
+        (declare (type s32 idle))
+        (when (> run g) (setq g run))
+        (setq b (max (if (= j 0) 0 (+ b 1 idle)) (+ (* j d) idle)) a (+ a 1 idle) run (- (+ (max run 0) 1 idle) d))))
+    (logior k (ash a 16) (ash 1 30) (ash b 32) (ash (* k d) 44) (ash (min g 511) 55))))
+(defun fetch-unit-cycles (cost pc bytes)
+  (declare (type u64 cost) (type u32 pc bytes))
+  (let ((now *cycles*) (first 0) (lead *unit-lead*))
+    (declare (type u64 now first) (type u32 lead))
+    (if (= pc *unit-next*)
+        (setq first (unit-first now))
+        (let ((page (page-of pc)) (width (* 8 bytes)))
+          (declare (type u32 page width))
+          (setq now (+ now (unit-stops-late now)) first (+ now (access-cycles page width pc 0))
+                lead (* (access-cycles-in-window page width) (if (= bytes 2) 7 3)))))
+    (setq *unit-now* now *unit-first* first *unit-pc* pc)
+    (if (> (+ (if (> now first) (- now first) 0) (ash cost -55)) lead)
+        0
+        (progn
+          (setq *unit-after* (+ first (ldb (byte 11 44) cost)))
+          (- (max (+ now (ldb (byte 10 16) cost)) (+ first (ldb (byte 12 32) cost))) *cycles*)))))
+(defun unit-walk (k bytes x i0 i1 im)
+  "the K fetches from *UNIT-PC* one at a time, from *UNIT-NOW* and *UNIT-FIRST* -> when they end"
+  (declare (type u32 k bytes x) (type u64 i0 i1 im))
+  (let* ((now *unit-now*) (ready *unit-first*) (d (access-cycles-in-window (page-of *unit-pc*) (* 8 bytes))) (lead (* d (if (= bytes 2) 7 3)))
+         (left (logcount (if (>= k 64) im (logand im (- (ash 1 k) 1))))))
+    (declare (type u64 now ready) (type u32 d lead left))
+    (dotimes (j k)
+      (let ((idle (+ (ldb (byte 1 0) (ash i0 (- j))) (* 2 (ldb (byte 1 0) (ash i1 (- j)))))))
+        (declare (type u32 idle))
+        (when (logbitp j im)
+          (setq left (- left 1) idle (+ idle (ldb (byte 2 0) (ash x (- (* 2 left)))))))
+        (when (< (+ ready lead) now) (setq ready (- now lead)))
+        (setq now (+ (max (+ now 1) ready) idle) ready (+ ready d))))
+    (setq *unit-after* ready)
+    now))
+(defun fetch-unit-walk (cost bytes i0 i1)
+  (declare (type u64 cost i0 i1) (type u32 bytes))
+  (- (unit-walk (ldb (byte 7 0) cost) bytes 0 i0 i1 0) *cycles*))
+(defun fetch-unit-took (cycles cost pc bytes)
+  (declare (type u32 cycles pc bytes) (type u64 cost))
+  (let ((k (ldb (byte 7 0) cost)))
+    (declare (type u32 k))
+    (unless (= pc *unit-next*)           ; a new stream
+      (setq *unit-duty* (access-cycles-in-window (page-of pc) (* 8 bytes)) *unit-lead* (* *unit-duty* (if (= bytes 2) 7 3))
+            *unit-bytes* bytes))
+    (setq *cycles* (+ *cycles* cycles) *unit-count* k *unit-next* (wrap 32 (+ pc (* k bytes))) *unit-ready* *unit-after*
+          *bus-next* 1))
+  nil)
+(defun fetch-unit-at () *unit-pc*)
+(defun fetch-unit-again (x i0 i1 im)
+  (declare (type u32 x) (type u64 i0 i1 im))
+  (setq *cycles* (unit-walk *unit-count* *unit-bytes* x i0 i1 im) *unit-ready* *unit-after*)
   nil)
 
 (defun fetch-take (pc n bytes)
@@ -323,22 +492,31 @@
       (t nil)))
   nil)
 
-(defun bus-read (width a)
-  "WIDTH bits at A as the CPU reads them, their cycles counted. A halfword or a word of the cartridge's image is read
-   here, most of the fetches: in the windows ROM-READ alone answers (08000000h-0CFFFFFFh), past the GPIO port's
-   registers (C4h-C9h) and below the image's end, as BUS-LOAD reads it"
-  (declare (type u8 width) (type u32 a))
-  (let* ((al (aligned width a)) (o (logand al (- +rom-max+ 1))))
-    (declare (type u32 al o))
-    (charge width al)
-    (if (and (/= width 8) (>= al #x08000000) (< al #x0D000000) (>= o #xCA) (< (+ o 2) *rom-size*))
-        (if (= width 16) (mem-read 16 (+ +rom-base+ o) :le) (mem-read 32 (+ +rom-base+ o) :le))
-        (bus-load width a))))
+(defmacro bus-read (width a)
+  "WIDTH bits (8, 16 or 32, written out) at the variable A as the CPU reads them, their cycles counted. A halfword or a
+   word of the cartridge's image is read here, most of the fetches: in the windows ROM-READ alone answers
+   (08000000h-0CFFFFFFh), past the GPIO port's registers (C4h-C9h) and below the image's end, as BUS-LOAD reads it. A
+   macro: an interpreted step's fetch is a good part of it, and a width known beforehand halves it"
+  (if (= width 8)
+      `(let ((al ,a))
+         (declare (type u32 al))
+         (charge 8 al)
+         (bus-load 8 al))
+      `(let ((al (aligned ,width ,a)))
+         (declare (type u32 al))
+         (if (and (>= al #x08000000) (< al #x0D000000))
+             (let ((o (logand al (- +rom-max+ 1))))
+               (declare (type u32 o))
+               (if (= *unit-on* 0) (count-access ,width al (ash al -24)) (unit-charge ,width al))
+               (if (and (>= o #xCA) (< (+ o 2) *rom-size*)) (mem-read ,width (+ +rom-base+ o) :le) (bus-load ,width ,a)))
+             (progn (charge ,width al) (bus-load ,width ,a))))))
 
 (defun bus-write (width a v)
   "WIDTH bits of V at A as the CPU writes them, their cycles counted"
   (declare (type u8 width) (type u32 a v))
-  (charge width (aligned width a))
+  (let ((al (aligned width a)))
+    (declare (type u32 al))
+    (charge width al))
   (bus-store width a v)
   nil)
 
@@ -348,7 +526,8 @@
 (defun arm-bus-read64 (a)
   (declare (type u32 a))
   (let ((w (logand a #xFFFFFFFC)))
-    (logior (bus-read 32 w) (ash (bus-read 32 (wrap 32 (+ w 4))) 32))))
+    (declare (type u32 w))
+    (logior (arm-bus-read32 w) (ash (arm-bus-read32 (wrap 32 (+ w 4))) 32))))
 (defun arm-bus-write8 (a v) (declare (type u32 a) (type u8 v)) (bus-write 8 a v) nil)
 (defun arm-bus-write16 (a v) (declare (type u32 a) (type u16 v)) (bus-write 16 a v) nil)
 (defun arm-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (bus-write 32 a v) nil)
@@ -360,5 +539,7 @@
   nil)
 
 ;; the CPU's view, for the HLE BIOS, which runs on it
-(defun cpu-read (width a) (declare (type u8 width) (type u32 a)) (bus-read width a))
+(defun cpu-read (width a)
+  (declare (type u8 width) (type u32 a))
+  (case width (8 (arm-bus-read8 a)) (16 (arm-bus-read16 a)) (t (arm-bus-read32 a))))
 (defun cpu-write (width a v) (declare (type u8 width) (type u32 a v)) (bus-write width a v) nil)
