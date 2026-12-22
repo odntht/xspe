@@ -170,7 +170,7 @@
   (d :count 8 :width 32 :role :gpr)
   (a :count 8 :width 32)
   (usp :width 32) (isp :width 32) (msp :width 32)
-  (sr :width 16 :role :flags
+  (sr :width 16 :role :flags :codes (c v z n x)
       :fields ((c 0) (v 1) (z 2) (n 3) (x 4) (ipl 8 3) (m 12) (s 13) (t0 14) (t1 15)))
   (vbr :width 32) (sfc :width 32) (dfc :width 32) (cacr :width 32) (caar :width 32)
   (fp :count 8 :width 80 :storage 128)

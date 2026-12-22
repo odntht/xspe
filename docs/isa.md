@@ -622,7 +622,10 @@ A **tile** is a plist that the generic matcher covers guest expressions with
   write **one** register result and nothing else (flags the guest does not
   read fall away) or memory and nothing else, and substitute the operand
   variables. A host written with DEFINSN needs no code of its own for this:
-  `insn-tiles` (`src/isel/host.lisp`) makes MIPS's and RV64's tiles.
+  `insn-tiles` (`src/isel/host.lisp`) makes MIPS's and RV64's tiles. Where
+  its instructions write condition codes beside their result, its `defregs`
+  names them (`:codes`, [norm.md](norm.md)), as the 680x0's does: their
+  writes fall away and the tile clobbers their register.
   `x86-tile-variant` (`src/isel/ppcx86.lisp`) adds operand widths, the
   zero extension of 32-bit writes, and memory operands. A host with
   fixed registers and no register fields, such as the 6502

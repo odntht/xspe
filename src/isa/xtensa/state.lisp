@@ -197,7 +197,7 @@
   (m :count 4 :width 32)
   (windowbase :width 4 :storage 32)
   (windowstart :width 16 :storage 32)
-  (ps :width 19 :storage 32 :role :flags
+  (ps :width 19 :storage 32 :role :flags :codes ()
       :fields ((intlevel 0 4) (excm 4) (um 5) (ring 6 2) (owb 8 4) (callinc 16 2) (woe 18)))
   (epc :count 8 :width 32) (eps :count 8 :width 32) (excsave :count 8 :width 32)
   (depc :width 32) (exccause :width 32) (excvaddr :width 32) (vecbase :width 32)

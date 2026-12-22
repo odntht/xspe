@@ -164,7 +164,7 @@
 
 (defregs vax
   (r :count 16 :width 32 :role :gpr)
-  (psl :width 32 :role :flags
+  (psl :width 32 :role :flags :codes (c v z n)
        :fields ((c 0) (v 1) (z 2) (n 3) (tbit 4) (iv 5) (fu 6) (dv 7) (ipl 16 5)
                 (prv 22 2) (cur 24 2) (is 26) (fpd 27) (tp 30) (cm 31)))
   (ksp :width 32) (esp :width 32) (ssp :width 32) (usp :width 32) (isp :width 32)

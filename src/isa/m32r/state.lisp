@@ -54,7 +54,7 @@
 
 (defregs m32r
   (gpr :count 16 :width 32 :role :gpr :slot m32r-r)
-  (psw :width 16 :role :flags :slot m32r-psw
+  (psw :width 16 :role :flags :codes (c) :slot m32r-psw
        :fields ((c 0) (ie 6) (sm 7) (bc 8) (bie 14) (bsm 15)))
   (a0 :width 64 :slot m32r-a0)
   (a1 :width 64 :slot m32r-a1)

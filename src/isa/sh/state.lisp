@@ -151,7 +151,7 @@
 (defregs sh
   (r :count 16 :width 32 :role :gpr)
   (rbank :count 8 :width 32)
-  (sr :width 32 :role :flags
+  (sr :width 32 :role :flags :codes (tbit qbit mbit)
       :fields ((tbit 0) (sbit 1) (imask 4 4) (qbit 8) (mbit 9) (fd 15) (bl 28) (rb 29) (md 30)))
   (gbr :width 32) (vbr :width 32) (ssr :width 32) (spc :width 32) (sgr :width 32) (dbr :width 32)
   (mach :width 32) (macl :width 32) (pr :width 32)

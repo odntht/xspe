@@ -48,7 +48,7 @@
 
 (defregs microblaze
   (gpr :count 32 :width 32 :zero 0 :role :gpr :slot mb-r)
-  (msr :width 32 :role :flags :slot mb-msr
+  (msr :width 32 :role :flags :codes (c dz cc) :slot mb-msr
        :fields ((be 0) (ie 1) (c 2) (bip 3) (fsl 4) (ice 5) (dz 6) (dce 7)
                 (ee 8) (eip 9) (pvr 10) (um 11) (ums 12) (vm 13) (vms 14) (cc 31)))
   (ear :width 32 :slot mb-ear)

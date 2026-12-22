@@ -70,7 +70,7 @@
   (fr :count 64 :width 32 :role :fpr :slot frv-fr)
   (cpr :count 64 :width 32 :slot frv-cpr)
   (acc :count 8 :width 64 :slot frv-acc)
-  (ccr :width 32 :role :flags :slot frv-ccr)
+  (ccr :width 32 :role :flags :codes t :slot frv-ccr)
   (cccr :width 32 :slot frv-cccr)
   (lr :width 32 :slot frv-lr)
   (lcr :width 32 :slot frv-lcr))

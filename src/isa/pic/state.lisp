@@ -24,7 +24,7 @@
 
 (defregs pic
   (w :width 8 :slot pic-w)
-  (status :width 8 :role :flags :slot pic-status
+  (status :width 8 :role :flags :codes (c dc z) :slot pic-status
           :fields ((c 0) (dc 1) (z 2) (pd 3) (to 4) (rp0 5) (rp1 6) (irp 7))))
 
 (defcontrol pic

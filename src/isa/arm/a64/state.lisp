@@ -138,7 +138,7 @@
 (defregs a64
   (gpr :count 32 :width 64 :role :gpr :slot a64-x)
   ;; PSTATE's N Z C V, here as the bits 3 2 1 0 (NZCV's 31-28)
-  (nzcv :width 4 :role :flags :slot a64-nzcv :fields ((v 0) (c 1) (z 2) (n 3)))
+  (nzcv :width 4 :role :flags :codes t :slot a64-nzcv :fields ((v 0) (c 1) (z 2) (n 3)))
   ;; V0-V31, and FPCR and FPSR at their architectural bits (Arm ARM D19)
   (vreg :count 32 :width 128 :slot a64-v)
   ;; the views of Vn by width (Arm ARM A1.4, "SIMD and floating-point registers"): Qn its 128 bits, Dn,
@@ -149,7 +149,7 @@
   (h :count 32 :width 16 :alias (vreg 0))
   (b :count 32 :width 8 :alias (vreg 0))
   (fpcr :width 32 :slot a64-fpcr :fields ((ahp 26) (dn 25) (fz 24) (rmode 22 2)))
-  (fpsr :width 32 :role :flags :slot a64-fpsr
+  (fpsr :width 32 :role :flags :codes (n z c v qc idc ixc ufc ofc dzc ioc) :slot a64-fpsr
         :fields ((n 31) (z 30) (c 29) (v 28) (qc 27) (idc 7) (ixc 4) (ufc 3) (ofc 2) (dzc 1) (ioc 0)))
   ;; the exclusive monitor (the slots above): state as the registers are, so that a load- or
   ;; store-exclusive's writes of it are a pair's slot writes

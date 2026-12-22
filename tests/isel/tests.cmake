@@ -713,7 +713,8 @@ xspe_ctil_opts(TESTS isel_ppugaps OPTS --workers ${XSPE_CTIL_WORKERS})
 # the price of a value in a lane of a wider x86 register: the forms proved for it, the build's costs
 xspe_eval_test(isel_lanes ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/lanes.lisp)
 # a host's vector slots as regclass's file model (src/isel/slotmodel.lisp), and fixed placements solved on it
-xspe_eval_test(isel_slotmodel ${isel_ppcx86_lisp} ${XSPE_A64_EL0} ${CMAKE_CURRENT_LIST_DIR}/slotmodel.lisp)
+xspe_eval_test(isel_slotmodel ${isel_ppcx86_lisp} ${XSPE_A64_EL0} ${PROJECT_SOURCE_DIR}/src/isel/regclass.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/slotmodel.lisp ${CMAKE_CURRENT_LIST_DIR}/slotmodel.lisp)
 # MIPS -> MIPS: the R5900 as its own host and as the R3000A's (src/isel/mips.lisp,
 # mipsmips.lisp), every covering against the guest instruction on random inputs
 # (not in a build whose machine maps MIPS memory, XSPE_MIPS_BUS: the loads and
@@ -831,7 +832,8 @@ xspe_eval_test(isel_ocflags ${XSPE_CORE} ${isel_c60_6600} ${XSPE_ISEL_CORE} ${XS
 xspe_ppc_files(isel_live_ppc cell OFF)
 xspe_eval_test(isel_liveness ${XSPE_CORE} ${isel_m65_l}
     ${PROJECT_SOURCE_DIR}/src/isa/z80/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/z80/state.lisp
-    ${XSPE_A64_EL0} ${isel_live_ppc} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/liveness.lisp)
+    ${XSPE_A64_EL0} ${isel_live_ppc} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/liveness.lisp)
 # multi-result host tile derivation (host.lisp / c60.lisp) and static guest pc support (guest.lisp / pair.lisp):
 # CDC 6600 SA-* derived word loads/stores, PPU multi-write tiles, static pc, and 6502 -> CDC 6600 coverage
 xspe_eval_test(isel_multiresult ${XSPE_CORE} ${isel_m65_l} ${isel_c60_6600} ${isel_live_ppc}
@@ -866,6 +868,11 @@ xspe_eval_test(isel_branchsel ${XSPE_CORE} ${XSPE_RV64} ${isel_ppc_cell} ${XSPE_
 # a host's own skip and compare-and-branch forms read as control forms, on a host made for the test
 # (tests/isel/branchskip.lisp)
 xspe_eval_test(isel_branchskip ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/branchskip.lisp)
+# a host whose instructions write condition codes beside their result (DEFREGS :codes, src/isel/host.lisp): which
+# are tiles, and a table whose tile reads a code that another clobbers, refused (exit 1)
+xspe_eval_test(isel_hostcodes ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/hostcodes.lisp)
+xspe_eval_test(isel_hostcodes_refused ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/hostcodes.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hostcodesbad.lisp)
 # a host's DEFREGS :join view in the cover: the UNIVAC 1219's A from AU and AL (tests/isel/joincover.lisp)
 xspe_u1219_files(isel_u1219_l "u1219")
 xspe_eval_test(isel_joincover ${XSPE_CORE} ${XSPE_X86} ${isel_u1219_l} ${XSPE_ISEL_CORE}
@@ -1775,11 +1782,11 @@ xspe_eval_test(isel_handles ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_NV
 # Multi-file guest-register placement solver (Gaps 9 & 10) and per-instruction register classes with
 # zero-cost renaming (Gap 13) across CDC 6600, PowerPC/Cell PPU, A64 and x86-64 (src/isel/regclass.lisp)
 xspe_eval_test(isel_regclass ${XSPE_CORE} ${isel_c60_6600} ${isel_ppc_cell} ${XSPE_A64_EL0}
-    ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/regclass.lisp)
+    ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/isel/regclass.lisp ${CMAKE_CURRENT_LIST_DIR}/regclass.lisp)
 # Parallel-unit scoreboard cycle model and block-level constant hoisting cost model (Gap 14) across
 # CDC 6600, PowerPC/Cell PPU and x86-64 (src/isel/scoreboard.lisp)
 xspe_eval_test(isel_scoreboard ${XSPE_CORE} ${isel_c60_6600} ${XSPE_ISEL_CORE}
-    ${CMAKE_CURRENT_LIST_DIR}/scoreboard.lisp)
+    ${PROJECT_SOURCE_DIR}/src/isel/scoreboard.lisp ${CMAKE_CURRENT_LIST_DIR}/scoreboard.lisp)
 # Universal carry-chain and double-width shift tile derivation + wide-limb fusion (src/isel/carrysh.lisp):
 # SAT-proved across IA-32 (i486), x86-64, A64, PowerPC/Cell PPU, RV64 and CDC 6600
 i386_files(isel_carrysh_i386 i486 ${PROJECT_SOURCE_DIR}/tests/isa/x86/ia32/feat0.lisp)
@@ -1788,11 +1795,13 @@ xspe_eval_test(isel_carrysh ${XSPE_CORE} ${XSPE_X86} ${isel_carrysh_i386}
     ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost/i486.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp
     ${isel_ppc_cell} ${XSPE_A64_EL0} ${XSPE_RV64} ${isel_c60_6600}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_A64} ${XSPE_ISEL_PPC}
+    ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp ${PROJECT_SOURCE_DIR}/src/isel/flagfuse.lisp
     ${CMAKE_CURRENT_LIST_DIR}/carrysh.lisp)
 # Universal lazy flags and producer-reader flag fusion (Gap 3, src/isel/flagfuse.lisp):
 # SAT-proved across x86-64 -> PPU/A64/RV64/x86-64, 6502 -> CDC 6600, and A64 -> RV64
 xspe_eval_test(isel_flagfuse ${XSPE_CORE} ${XSPE_X86} ${isel_m65_l} ${isel_c60_6600}
     ${isel_ppc_cell} ${XSPE_A64_EL0} ${XSPE_RV64} ${XSPE_ISEL_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp ${PROJECT_SOURCE_DIR}/src/isel/flagfuse.lisp
     ${CMAKE_CURRENT_LIST_DIR}/flagfuse.lisp)
 # 1-bit field bit-test splitting in core::prove-small-field-split (src/core/analysis.lisp)
 xspe_eval_test(isel_provesplit ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/provesplit.lisp)

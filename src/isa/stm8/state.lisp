@@ -33,7 +33,7 @@
 
 (defregs stm8-cpu
   (a  :width 8)
-  (cc :width 8 :role :flags
+  (cc :width 8 :role :flags :codes (cf zf nf hf vf)
       :fields ((cf 0) (zf 1) (nf 2) (i0f 3) (hf 4) (i1f 5) (vf 6)))
   (x  :width 16)
   (y  :width 16)

@@ -74,7 +74,7 @@
 (defregs ns32k-cpu
   (r       :count 8 :width 32 :role :gpr :slot ns32k-r)
   (f       :count 8 :width 64 :role :fpr :slot ns32k-f)
-  (psr     :width 16 :role :flags :slot ns32k-psr
+  (psr     :width 16 :role :flags :codes (c l f z n) :slot ns32k-psr
            :fields ((c 0) (tr 1) (l 2) (f 5) (z 6) (n 7) (u 8) (s 9) (p 10) (i 11)))
   (fp      :width 32 :slot ns32k-fp)
   (sp0     :width 32 :slot ns32k-sp0)

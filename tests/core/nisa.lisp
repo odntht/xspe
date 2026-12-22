@@ -37,7 +37,7 @@
   (xr :count 2 :width (model-value :xw) :storage 64)
   ;; topic 2: a flags register, fields at their positions; CRF two 4-bit
   ;; fields from the most significant, as PowerPC's CR
-  (flags :width 32 :role :flags
+  (flags :width 32 :role :flags :codes (c z n v crf)
          :fields ((c 0) (z 1) (n 2) (v 3) (crf 28 4 :count 2 :stride -4))))
 
 (definsn nrm li "0001 rd:3 imm:9" (set-reg gpr rd imm))

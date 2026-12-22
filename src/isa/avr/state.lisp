@@ -52,7 +52,7 @@
 
 (defregs avr
   (gpr :count 32 :width 8 :role :gpr :slot avr-r)
-  (sreg :width 8 :role :flags :slot avr-sreg
+  (sreg :width 8 :role :flags :codes (c z n v s h) :slot avr-sreg
         :fields ((c 0) (z 1) (n 2) (v 3) (s 4) (h 5) (t 6) (i 7)))
   (sp :width 16 :slot avr-sp)
   (rampd :width 8 :slot avr-rampd)

@@ -49,7 +49,7 @@
 
 (defregs gbsm83
   (a :width 8) (b :width 8) (c :width 8) (d :width 8) (e :width 8) (h :width 8) (l :width 8)
-  (f :width 8 :role :flags :fields ((cf 4) (hf 5) (nf 6) (zf 7)))
+  (f :width 8 :role :flags :codes t :fields ((cf 4) (hf 5) (nf 6) (zf 7)))
   (sp :width 16))
 
 (defexceptions gbsm83 :place (gbsm83-exc cpu) :exit (return-from gbsm83-sem 0)

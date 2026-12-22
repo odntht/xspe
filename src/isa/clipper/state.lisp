@@ -68,7 +68,7 @@
 (defregs clipper
   (r :count 16 :width 32 :role :gpr :slot clipper-r)
   (f :count 8 :width 64 :slot clipper-f)
-  (psw :width 32 :role :flags :slot clipper-psw
+  (psw :width 32 :role :flags :codes (n z v c fx fu fd fv fi) :slot clipper-psw
        :fields ((n 0) (z 1) (v 2) (c 3) (fx 4) (fu 5) (fd 6) (fv 7) (fi 8)
                 (efx 9) (efu 10) (efd 11) (efv 12) (efi 13) (eft 14) (tr 23)))
   (ssw :width 32 :slot clipper-ssw))

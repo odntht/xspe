@@ -57,7 +57,7 @@
 
 (defregs m6809
   (a :width 8) (b :width 8) (dp :width 8)
-  (cc :width 8 :role :flags
+  (cc :width 8 :role :flags :codes (cf vf zf nf hf)
       :fields ((cf 0) (vf 1) (zf 2) (nf 3) (imf 4) (hf 5) (fmf 6) (ef 7)))
   (x :width 16) (y :width 16) (u :width 16) (s :width 16))
 

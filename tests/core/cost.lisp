@@ -91,7 +91,7 @@
 (defregs costt-cpu
   (r :count 4 :width 64 :role :gpr :names (ax))
   (q :count 4 :width 64)
-  (flags :width 64 :role :flags :names (cf) :fields ((cf 0) (zf 6)))
+  (flags :width 64 :role :flags :codes (cf zf) :names (cf) :fields ((cf 0) (zf 6)))
   (r32 :count 4 :width 32 :alias (r 0)))
 (dolist (spec
          '((col-field "00000000000000000000000000 q:1 rd:5" nil ((set-reg r rd (* q 2))))

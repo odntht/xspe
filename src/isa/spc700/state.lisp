@@ -42,7 +42,7 @@
 
 (defregs spc700
   (a :width 8) (x :width 8) (y :width 8) (sp :width 8)
-  (psw :width 8 :role :flags
+  (psw :width 8 :role :flags :codes (cf zf hf vf nf)
        :fields ((cf 0) (zf 1) (imf 2) (hf 3) (bf 4) (pf 5) (vf 6) (nf 7))))
 
 (defexceptions spc700 :place (spc700-exc cpu) :exit (return-from spc700-sem 0)

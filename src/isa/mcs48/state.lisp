@@ -62,7 +62,7 @@
 (defregs mcs48
   (a :width 8) (timer :width 8) (f1 :width 8) (dbf :width 8)
   (p1 :width 8) (p2 :width 8) (bus :width 8)
-  (psw :width 8 :role :flags
+  (psw :width 8 :role :flags :codes (ac cy)
        :fields ((sp0 0) (sp1 1) (sp2 2) (bs 4) (f0 5) (ac 6) (cy 7))))
 
 (defexceptions mcs48 :place (mcs48-exc cpu)

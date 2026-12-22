@@ -23,7 +23,7 @@
 (defisa tcall :width 32 :endian :big :state tcall)
 (defregs tcall
   (gpr :count 4 :width 32 :role :gpr)
-  (flags :width 32 :role :flags :fields ((z 0 1) (c 1 1))))
+  (flags :width 32 :role :flags :codes (z c) :fields ((z 0 1) (c 1 1))))
 (defcontrol tcall :pc (tcall-pc cpu) :npc (tcall-npc cpu) :addr-width 8 :storage 16 :insn-bytes 4)
 (defun tcall-wrote (cpu addr nbytes)
   (declare (type tcall cpu) (type u32 addr nbytes) (ignore cpu addr nbytes))

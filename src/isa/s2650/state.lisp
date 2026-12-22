@@ -49,9 +49,9 @@
 (defconstant +exc-refused+ 1)
 
 (defregs s2650
-  (psu :width 8 :role :flags
+  (psu :width 8 :role :flags :codes ()
        :fields ((sp0 0) (sp1 1) (sp2 2) (ii 5) (f 6) (s 7)))
-  (psl :width 8 :role :flags
+  (psl :width 8 :role :flags :codes (c ovf idc cc0 cc1)
        :fields ((c 0) (com 1) (ovf 2) (wc 3) (rs 4) (idc 5) (cc0 6) (cc1 7))))
 
 (defexceptions s2650 :place (s2650-exc cpu)

@@ -137,7 +137,7 @@
   (gpr :count 256 :width 32 :zero 255 :role :gpr :slot sm53-r)
   (pr :width 8 :slot sm53-pr :fields ((p 0 1 :count 8)))
   ;; the translator's cc_z cc_s cc_c cc_o
-  (cc :width 4 :role :flags :slot sm53-cc :fields ((zf 0) (sf 1) (cf 2) (of 3)))
+  (cc :width 4 :role :flags :codes t :slot sm53-cc :fields ((zf 0) (sf 1) (cf 2) (of 3)))
   ;; 1 after EXIT or KIL: the lane runs no more (a translator stops there)
   (done :width 1 :role :end :slot sm53-done)
   ;; 1 after KIL: the fragment is discarded (a translator's stage discards it at the end)

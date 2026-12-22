@@ -63,7 +63,7 @@
   (fpr :count 16 :width 64 :role :fpr :slot s390-f)
   (ar :count 16 :width 32 :slot s390-ar)
   (cr :count 16 :width 64 :slot s390-cr)
-  (cc :width 2 :role :flags :slot s390-cc)
+  (cc :width 2 :role :flags :codes t :slot s390-cc)
   (fpc :width 32 :slot s390-fpc))
 
 (defcontrol s390 :pc (s390-pc cpu) :npc (s390-npc cpu) :addr-width 64 :insn-bytes :variable :rel-base :pc)

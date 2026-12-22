@@ -46,7 +46,7 @@
 (defregs tricore
   (d :count 16 :width 32 :role :gpr :slot tricore-d)
   (a :count 16 :width 32 :slot tricore-a)
-  (psw :width 32 :role :flags :slot tricore-psw
+  (psw :width 32 :role :flags :codes (sav av sv v c) :slot tricore-psw
        :fields ((cdc 0 6) (cde 6) (prs 7 2) (is 9) (io 10 2)
                 (sav 27) (av 28) (sv 29) (v 30) (c 31))))
 

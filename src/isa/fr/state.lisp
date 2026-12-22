@@ -32,7 +32,7 @@
 
 (defregs fr
   (gpr :count 16 :width 32 :role :gpr :slot fr-r)
-  (ps :width 32 :role :flags :slot fr-ps
+  (ps :width 32 :role :flags :codes (c v z n d0 d1) :slot fr-ps
       :fields ((c 0) (v 1) (z 2) (n 3) (i 4) (s 5) (sv 6) (t-flag 8) (d0 9) (d1 10))))
 
 (defcontrol fr

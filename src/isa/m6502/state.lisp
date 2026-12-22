@@ -98,7 +98,7 @@
   (gpr :count 4 :width (model-value :rwidth) :storage 16 :role :gpr :slot m6502-r
        :doc "A X Y and the 65CE02's Z")
   (s :width 16 :slot m6502-s)
-  (p :width 8 :role :flags :slot m6502-p
+  (p :width 8 :role :flags :codes (c z v n) :slot m6502-p
      :fields ((c 0) (z 1) (i 2) (d 3) (b 4) (u 5) (v 6) (n 7)
               (xw 4) (mw 5)                          ; the 65C816's X and M (native mode)
               (tf 5)))                               ; the HuC6280's T

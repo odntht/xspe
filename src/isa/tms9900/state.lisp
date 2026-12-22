@@ -41,7 +41,7 @@
 
 (defregs tms9900
   (wp :width 16)
-  (st :width 16 :role :flags
+  (st :width 16 :role :flags :codes (op ov c eq agt lgt)
       :fields ((im0 0) (im1 1) (im2 2) (im3 3) (x 9) (op 10) (ov 11) (c 12) (eq 13) (agt 14) (lgt 15))))
 
 (defexceptions tms9900 :place (tms9900-exc cpu) :exit (return-from tms9900-sem 0)

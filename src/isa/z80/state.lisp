@@ -57,7 +57,7 @@
 (defregs z80
   (a :width 8) (b :width 8) (c :width 8) (d :width 8) (e :width 8) (h :width 8) (l :width 8)
   (a2 :width 8) (f2 :width 8) (b2 :width 8) (c2 :width 8) (d2 :width 8) (e2 :width 8) (h2 :width 8) (l2 :width 8)
-  (f :width 8 :role :flags :fields ((cf 0) (nf 1) (pvf 2) (xf 3) (hf 4) (yf 5) (zf 6) (sf 7)))
+  (f :width 8 :role :flags :codes t :fields ((cf 0) (nf 1) (pvf 2) (xf 3) (hf 4) (yf 5) (zf 6) (sf 7)))
   (q :width 8)
   (ix :width 16) (iy :width 16) (sp :width 16))
 

@@ -148,7 +148,7 @@
   (r :count 8 :width 16 :role :gpr)      ; slot 7 unused: R7 is npc (reg-n below)
   (rset :count 6 :width 16)
   (stk :count 4 :width 16)
-  (psw :width 16 :role :flags
+  (psw :width 16 :role :flags :codes (c v z n)
        :fields ((c 0) (v 1) (z 2) (n 3) (tbit 4) (pri 5 3) (rs 11) (pm 12 2) (cm 14 2)))
   (stklim :width 16) (pirq :width 16) (cpuerr :width 16)
   (mmr0 :width 16) (mmr1 :width 16) (mmr2 :width 16) (mmr3 :width 16)

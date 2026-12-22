@@ -47,7 +47,7 @@
 
 (defregs or1k
   (gpr :count 32 :width 32 :zero 0 :role :gpr :slot or1k-r)
-  (sr :width 32 :role :flags :slot or1k-sr
+  (sr :width 32 :role :flags :codes (f cy ov) :slot or1k-sr
       :fields ((sm 0) (f 9) (cy 10) (ov 11) (ove 12) (dsx 13) (fo 15)))
   (fpcsr :width 32 :slot or1k-fpcsr)
   (maclo :width 32 :slot or1k-maclo)

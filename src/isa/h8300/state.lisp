@@ -33,7 +33,7 @@
 
 (defregs h8-cpu
   (er :count 8 :width 32 :role :gpr :slot h8-er)
-  (ccr :width 8 :role :flags :slot h8-ccr
+  (ccr :width 8 :role :flags :codes (c v z n h) :slot h8-ccr
        :fields ((c 0) (v 1) (z 2) (n 3) (u 4) (h 5) (ui 6) (i 7)))
   (exr :width 8 :slot h8-exr
        :fields ((imask 0 3) (tr 7)))

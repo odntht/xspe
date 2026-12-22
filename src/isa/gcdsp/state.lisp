@@ -135,7 +135,7 @@
   (st :count 4 :width 16)
   (ac :count 2 :width 40 :storage 64) (ax :count 2 :width 32)
   (prodl :width 16) (prodm1 :width 16) (prodh :width 8) (prodm2 :width 16)
-  (sr :width 16 :role :flags
+  (sr :width 16 :role :flags :codes (cbit obit zbit sbit asbit tbbit lzbit osbit)
       :fields ((cbit 0) (obit 1) (zbit 2) (sbit 3) (asbit 4) (tbbit 5) (lzbit 6) (osbit 7)
                (ie 9) (eie 11) (am 13) (sxm 14) (su 15)))
   (cr :width 8)

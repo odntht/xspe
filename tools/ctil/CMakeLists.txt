@@ -333,9 +333,7 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/core/coverbatch.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/match.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/mca.lisp
-    ${PROJECT_SOURCE_DIR}/src/isel/regclass.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/placesat.lisp
-    ${PROJECT_SOURCE_DIR}/src/isel/scoreboard.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/tile.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/subadd.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/flagarith.lisp
@@ -353,7 +351,6 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/isel/prove.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/lanes.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/permute.lisp
-    ${PROJECT_SOURCE_DIR}/src/isel/slotmodel.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/opmatch.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/feg.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/fuse.lisp
@@ -376,9 +373,7 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/isel/frontmem.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/seeds.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/writeplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/isel/liveness.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/carrysh.lisp
-    ${PROJECT_SOURCE_DIR}/src/isel/flagfuse.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/split.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/frontwide.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/glue.lisp
