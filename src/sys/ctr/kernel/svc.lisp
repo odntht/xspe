@@ -57,12 +57,12 @@
            (let ((va (fc-alloc-linear (if (= a0 0) 0 a0) size)))
              (if (= va 0)
                  +r-out-of-memory+
-                 (progn (ctr-map va size +ms-continuous+ perm) (host-mem-zero va size) (setf (r 1) va) +ok+))))
+                 (progn (ctr-map va size +ms-continuous+ perm) (guest-zero va size) (setf (r 1) va) +ok+))))
           ((= kind +mem-commit+)
            (cond ((or (< a0 +heap-base+) (> (+ a0 size) +heap-end+)) +r-invalid-address+)
                  ((not (ctr-range-free-p a0 size)) +r-invalid-state+)
                  ((= (fc-alloc a0 size 0) 0) +r-out-of-memory+)
-                 (t (ctr-map a0 size +ms-private+ perm) (host-mem-zero a0 size) (setf (r 1) a0) +ok+)))
+                 (t (ctr-map a0 size +ms-private+ perm) (guest-zero a0 size) (setf (r 1) a0) +ok+)))
           ((= kind +mem-free+)
            (if (and (ctr-range-mapped-p a0 size) (not (range-held-p a0 size)))
                (progn (fc-free a0 size) (ctr-unmap a0 size) (setf (r 1) a0) +ok+)
@@ -111,7 +111,7 @@
   (declare (type u32 size))
   (let ((p (fc-alloc-sys size)) (n (* +page+ (ceiling size +page+))))
     (declare (type u32 p n))
-    (if (= p 0) 0 (progn (host-mem-zero (fc-linear (ash (- p +fcram-phys+) -12)) n) (block-new 0 n p 3)))))
+    (if (= p 0) 0 (progn (guest-zero (fc-linear (ash (- p +fcram-phys+) -12)) n) (block-new 0 n p 3)))))
 
 (defun svc-create-memory-block ()
   "CreateMemoryBlock(R0 others' permissions, R1 address, R2 size, R3 own permissions) -> R1 the handle"

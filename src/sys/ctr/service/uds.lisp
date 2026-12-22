@@ -153,7 +153,7 @@
           (t (uds-drop-binds)
              (when (= *uds-event* 0) (setq *uds-event* (event-new 0)))
              (guest-move *uds-area* (+ *cb* 8) 40)
-             (host-mem-zero (+ *uds-area* +uds-net+) #x108)
+             (guest-zero (+ *uds-area* +uds-net+) #x108)
              (setq *uds-init* 1 *uds-block* o *uds-status* 3 *uds-reason* 0 *uds-own* 0 *uds-changed* 0
                    *uds-mask* 0)
              (let ((hh (copy-handle *uds-event*)))
@@ -178,7 +178,7 @@
            (say 0 "ctr: nwm::UDS: BeginHostingNetwork: max nodes " (udec (rd8 (+ src 29))) " (2 to 16), application "
                 "data " (udec (if (= n #x108) (rd8 (+ src 63)) 0)) " bytes (200 at most): refused (E10113EA)")
            (ipc-error +uds-bad-argument+))
-          (t (host-mem-zero net #x108)
+          (t (guest-zero net #x108)
              (guest-move net src n)
              ;; the host's address: 02:53 and the console's IPv4 address, the loopback's [SCARLETNX]
              (wr8 net 2) (wr8 (+ net 1) #x53) (wr8 (+ net 2) #x7F) (wr8 (+ net 3) 0) (wr8 (+ net 4) 0) (wr8 (+ net 5) 1)
@@ -277,7 +277,7 @@
          (m (if (= to 0) 0 (min n (receive-size 0)))))
     (declare (type u32 s n to m))
     (cond ((or (not (uds-connected-p)) (= s 16)) (ipc-error +uds-not-connected+))
-          (t (unless (= m 0) (host-mem-zero to m))
+          (t (unless (= m 0) (guest-zero to m))
              (uds-reply 3 2) (out 2 0) (out 3 0) (out 4 (logior (ash m 14) 2)) (out 5 to))))
   nil)
 

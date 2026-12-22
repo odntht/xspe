@@ -26,7 +26,7 @@
 (defun cfg-block (id ea size)
   "configuration block ID (SIZE bytes) at EA"
   (declare (type u32 id ea size))
-  (host-mem-zero ea size)
+  (guest-zero ea size)
   (case id
     (#x00050005                                  ; StereoCameraSettings (floats)
      (let ((v (stage-alloc 32)))
@@ -112,7 +112,7 @@
 ;; CreateDefaultConfig -> #x200 bytes of zeros in receive buffer 0
 (defun ipc-ac-1 ()
   (let ((to (receive-buffer 0)))
-    (unless (= to 0) (host-mem-zero to #x200))
+    (unless (= to 0) (guest-zero to #x200))
     (out 0 #x00010042) (out 1 0) (out 2 (logior (ash #x200 14) 2)) (out 3 to))
   nil)
 (eval-when (:compile-toplevel :load-toplevel :execute)

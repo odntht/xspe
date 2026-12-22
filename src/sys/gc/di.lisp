@@ -174,7 +174,7 @@
         (let ((wlba (aref *wbfs-wlba* blk-idx)))
           (declare (type u16 wlba))
           (if (= wlba 0)
-              (host-mem-zero (+ dst done) take)
+              (guest-zero (+ dst done) take)
               (let ((phys-off (+ (ash (the u64 wlba) shift) in-blk)))
                 (declare (type u64 phys-off))
                 (when (or (> phys-off *wbfs-file-size*)

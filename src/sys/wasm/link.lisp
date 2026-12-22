@@ -148,7 +148,7 @@
     (loop while (< a e) do
       (let ((chunk (min (- e a) #x80000000)))
         (declare (type u64 chunk))
-        (host-mem-zero (wrap 32 a) (wrap 32 chunk))
+        (guest-zero (wrap 32 a) (wrap 32 chunk))
         (setq a (+ a chunk)))))
   (when (> to *wl-mem-high*) (setq *wl-mem-high* to))
   nil)

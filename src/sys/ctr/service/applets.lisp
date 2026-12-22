@@ -241,7 +241,7 @@
         (unless (= magic #x13DE28CF)
           (say 1 "ctr: mii selector: the configuration's magic is " (hex magic 8) ", not 13DE28CF: the console's "
                "selector would list no Mii, this one answers with its own"))
-        (host-mem-zero r #x84)
+        (guest-zero r #x84)
         (wr32 (+ r 8) #xFFFFFFFF)                      ; no Guest Mii
         (mii-make (+ r #xC))
         ;; the CRC of the Mii as written, its author too (MII-CTR-CRC's form has none)

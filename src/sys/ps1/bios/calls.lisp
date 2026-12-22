@@ -350,7 +350,7 @@
           (ret r)))))
 
 (defbios :a #x25 "toupper" :ret :u32 :args ((a0 :u32))
-  (let ((c (logand a0 #xFF))) (ret (if (and (>= c 97) (<= c 122)) (- c 32) c))))
+  (ret (upcase8 (logand a0 #xFF))))
 
 (defbios :a #x26 "tolower" :ret :u32 :args ((a0 :u32))
   (let ((c (logand a0 #xFF))) (ret (if (and (>= c 65) (<= c 90)) (+ c 32) c))))

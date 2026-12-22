@@ -1003,8 +1003,7 @@
   val)
 
 (defiop-fn 2 6 "sysclib::toupper" :ret :i32 :args ((c :u32))
-  (let ((b (logand c #xFF)))
-    (if (and (>= b 97) (<= b 122)) (- b 32) b)))
+  (upcase8 (logand c #xFF)))
 
 (defiop-fn 2 7 "sysclib::tolower" :ret :i32 :args ((c :u32))
   (let ((b (logand c #xFF)))
