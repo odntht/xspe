@@ -446,8 +446,9 @@ def report(a):
     trans = translations(events(out, meta), None if min(keys, default=0) <= 0 else {k & 0xFFFFFFFF for k in keys}); bypc = collections.defaultdict(list)
     for t in trans:
         if t[0] is not None: bypc[t[0] & 0xFFFFFFFF, t[5]].append(t)
-    # where a block's code starts, before its entry: where the region ended as its thread began it (VU1's blocks save as many registers as
-    # they hold, so the distance is a block's own); a block another thread's came before has the distance most of its guest's have
+    # where a block's code starts, before its entry: one distance for all blocks of a guest, seen where the region ended as a block's thread
+    # began it (another thread's block may come between, so the most frequent). VU1's blocks save as many registers as they hold: each
+    # has its own distance, and one thread makes them
     begun, top = {}, 0
     for t in trans:
         if t[3] + (1 << 20) < top: begun = {}           # the region was emptied since: what began before is gone
@@ -455,7 +456,7 @@ def report(a):
     def same(t, key, n): return bool(t) and t[5] == n and (t[0] is None or key <= 0 or (t[0] ^ key) & 0xFFFFFFFF == 0)
     dist = [next((o for o in range(e % 16, min(512, e + 1), 16) if same(begun.get(e - o), key, n)), None) for e, which, slot, key, n in blocks]
     most = {w: collections.Counter(d for d, b in zip(dist, blocks) if b[1] == w and d is not None).most_common(1) for w in ('address', 'local')}
-    starts = [b[0] - (d if d is not None else most[b[1]][0][0] if most[b[1]] else 0) for d, b in zip(dist, blocks)]
+    starts = [b[0] - (d if d is not None and g[b[1]][2] == 8 else most[b[1]][0][0] if most[b[1]] else 0) for d, b in zip(dist, blocks)]
     ends = starts[1:] + [used]
     per_block = {k: collections.Counter() for k in 'oc'}; lost = collections.Counter()
     for e in 'oc':
