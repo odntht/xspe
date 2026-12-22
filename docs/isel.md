@@ -601,7 +601,8 @@ native variants (`isel_ppu`'s golden file prints the count and each plan):
 | slw, srw | MOV r32 (zero extension), SHLX / SHRX r64 with the count register itself (counts 32..63 give 0) |
 | addic, addc, subfic, subfc (XER.CA) | the sum, then CMP + SETB / SETBE for the carry, put in XER |
 | sync, eieio, isync | nothing; where the build's guest threads run at once no plan but the host's own barriers for the accesses each orders (`src/core/order.lisp`, `define-rec-order` in `src/rec/emit*.lisp`) |
-| dcbt, dcbtst, dcbf, dcbst, icbi, dst, dstst, dss | nothing |
+| dcbt, dcbtst, dcbf, dcbst, dst, dstst, dss | nothing |
+| icbi | the address, then a call (`ppu-icbi`, `src/isa/ppc/branch.lisp`), and the block is left when the call says that a block holds the line's old code; nothing on a machine that watches the stores to its code itself |
 | ld, lwz, lwa, lbz, std, stw, sth, stb and the byte-reversed ldbrx, lwbrx, lhbrx, stdbrx, stwbrx, sthbrx (D, X, update forms) | the loads and stores above, MOVBE or MOV by the byte order |
 | lvsl, lvsr | the address's low four bits, MOVQ, VPBROADCASTB, PADDB with the constant |
 | VMX integer: vaddubm, vadduhm, vadduwm, vsububm, vsubuhm, vsubuwm, vaddcuw, vsubcuw, the vmax and vmin of bytes, halfwords and words, the vcmpequ and vcmpgt of them, vmule and vmulo of bytes and halfwords, vmladduhm, vmsumubm, vmsummbm, vmsumuhm, vmsumshm | the SSE and AVX integer forms the search finds (PADD, PSUB, PMAX, PMIN, PCMPEQ, PCMPGT, PMUL, VPMADDWD) |

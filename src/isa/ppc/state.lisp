@@ -90,6 +90,7 @@
   (tb-mode 0 :type (unsigned-byte 8))   ; 1 when invariant host TSC timebase scaling is active
   (tb-scale 0 :type (unsigned-byte 64)) ; floor(timebase_hz * 2^64 / host_tsc_hz)
   (tb-offset 0 :type (unsigned-byte 64)) ; guest TB offset synced to host monotonic clock
+  (code-gone 0 :type (unsigned-byte 32)) ; 1 after an icbi whose line's old code a recompiled block still holds
   ;; the recompiler's spill area (rec/vec.lisp): what an instruction's plans hold past the scratch
   ;; registers, dead at the instruction's end; the interpreter never reads it
   (rec-spill (make-array 128 :element-type '(unsigned-byte 128) :initial-element 0)

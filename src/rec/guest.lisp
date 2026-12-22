@@ -921,11 +921,13 @@
                   (if (= (host-rec-tag *rec-tag* slot) key)
                       slot
                       (loop
-                        (let ((gen0 (host-code-resets)))
-                          (declare (type u32 gen0))
+                        (let ((gen0 (host-code-resets)) (place (rec-making pc)))
+                          (declare (type u32 gen0) (type u64 place))
                           (,compile pc)
                           (rec-lock)
-                          (let* ((stale (/= (host-code-resets) gen0))
+                          ;; dropped since, or its code written over meanwhile (rec-made): once more
+                          (let* ((old (= (rec-made pc place) 1))
+                                 (stale (or old (/= (host-code-resets) gen0)))
                                  (s (if stale 0 (rec-slot pc)))
                                  (r (cond (stale +rec-no-room+)
                                           ((= (host-rec-tag *rec-tag* s) key) s)
@@ -1211,6 +1213,7 @@
            (declare (type u32 n))
            (loop
              (when (or (= ,pc stop) (/= ,exc 0) (>= n max)) (return n))
+             (when (/= *rec-stale* 0) (rec-drop-stale))
              (if (= *rec-enabled* 0)
                  (progn (,step cpu) (setq n (+ n 1)))
                  (setq n (+ n (rec-run-one cpu stop (- max n))))))))
@@ -1241,7 +1244,7 @@
              (when (>= n len) (return n))
              (let ((leave ,(if step-pos '(rec-step cpu 0 (+ *ref-chain-total* n)) '(rec-step cpu 0))))
                (setq n (+ n 1))
-               (when (and leave (not (logbitp (- n 1) mask)))
+               (when (or (/= *rec-stale* 0) (and leave (not (logbitp (- n 1) mask))))
                  (setq *ref-normal* 0)
                  (return n))))))
 

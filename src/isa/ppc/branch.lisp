@@ -232,17 +232,40 @@
 (def-barrier isync ((19 6) "..... ..... ....." (150 10) ".") "isync" "Instruction Synchronize"
   (order-accesses :ll :ls))
 
-;; icbi does nothing for a thread that has memory to itself. On a model with :oea64 the core's two threads may run on
-;; two host threads (src/sys/ps3/hw), and the machine is told (slb.lisp, the hooks)
-(defmacro def-synchronizer (name pieces asm doc form)
-  `(defppu ,name ,pieces (:asm ,@asm) (:doc ,doc) ,@(when (ppu-model-has :oea64) (list form))))
+;; icbi does nothing for a thread that has memory to itself. On a model with :oea64 the core's two threads may
+;; run on two host threads (src/sys/ps3/hw), and the machine is told (slb.lisp, the hooks)
+(defmacro def-synchronizer (name pieces asm doc form &optional flat)
+  "FORM on a model with :oea64; FLAT, when given, on another whose fetches come from flat memory (no *PPC-BUS*)"
+  `(defppu ,name ,pieces (:asm ,@asm) (:doc ,doc)
+     ,@(cond ((ppu-model-has :oea64) (list form))
+             ((and flat (not *ppc-bus*)) (list flat)))))
+
+;; icbi in flat memory (the PS3's HLE and MLE). The interpreter keeps nothing of the code it fetched, so there is no
+;; line to invalidate: the hook does nothing and answers 0. The recompiler (src/rec/ppc.lisp, loaded after this)
+;; defines it again, to drop the blocks made of the line's old code: 1 when it has some, and the block that runs is
+;; left after the icbi. A machine with its bus under the fetches watches the stores to its code itself.
+(declaim (notinline code-line-gone))
+(defun code-line-gone (ea)
+  "the instruction cache line that holds the byte at EA was invalidated: its code may be other code now"
+  (declare (type (unsigned-byte 64) ea) (ignorable ea))
+  0)
+;; the call's effect declared, so no translator takes icbi for an instruction that does nothing: CODE-LINE-GONE's
+;; own body here is empty, and is another one where a recompiler runs. The stores before it are in memory by then.
+(defcall ppu-icbi (cpu ppu) ((ea (unsigned-byte 64))) nil
+  (:memory (:read (:mem) :write nil) :channels (:read nil :write (code-gone))
+   :blocking (:stall nil :halt nil :yield t :slots (code-gone) :exit-mask (code-gone 1))
+   :registers nil :flags nil :end-block nil
+   :doc "icbi: the instruction cache line that holds EA is invalidated, the code there may be other code now")
+  (setf (ppu-code-gone cpu) (code-line-gone ea)))
+
 (defppu dcbt ((31 6) "..... ra:5 rb:5" (278 10) ".") (:asm "dcbt" ra rb) (:doc "Data Cache Block Touch"))
 (defppu dcbtst ((31 6) "..... ra:5 rb:5" (246 10) ".") (:asm "dcbtst" ra rb)
   (:doc "Data Cache Block Touch for Store"))
 (defppu dcbf ((31 6) "..... ra:5 rb:5" (86 10) ".") (:asm "dcbf" ra rb) (:doc "Data Cache Block Flush"))
 (defppu dcbst ((31 6) "..... ra:5 rb:5" (54 10) ".") (:asm "dcbst" ra rb) (:doc "Data Cache Block Store"))
 (def-synchronizer icbi ((31 6) "..... ra:5 rb:5" (982 10) ".") ("icbi" ra rb) "Instruction Cache Block Invalidate"
-  (ppc-icbi cpu (ea (+ (reg0 gpr ra) (reg gpr rb)))))
+  (ppc-icbi cpu (ea (+ (reg0 gpr ra) (reg gpr rb))))
+  (ppu-icbi cpu (ea (+ (reg0 gpr ra) (reg gpr rb)))))
 (defppu dst ((31 6) "..... ..... ....." (342 10) ".") (:asm "dst") (:feature :vmx) (:doc "Data Stream Touch"))
 (defppu dstst ((31 6) "..... ..... ....." (374 10) ".") (:asm "dstst") (:feature :vmx)
   (:doc "Data Stream Touch for Store"))

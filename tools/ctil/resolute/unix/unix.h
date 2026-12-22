@@ -237,6 +237,7 @@ uint32_t CTIL_N(host_code_run_spans)(uint32_t entry, uint32_t src_ea, uint32_t s
                                      const uint8_t *tbl, uint64_t *state);
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell);
 void CTIL_N(host_code_link)(uint32_t cell, uint32_t entry, uint64_t pc, uint32_t len);
+uint32_t CTIL_N(host_code_unlink)(uint64_t lo, uint64_t hi, uint32_t n);
 uint32_t CTIL_N(host_code_run_chain)(uint32_t entry, void *cpu, uint32_t left);
 uint32_t CTIL_N(host_code_chain_native)(void);
 uint32_t CTIL_N(host_code_chain_probed)(void);

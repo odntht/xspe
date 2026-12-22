@@ -11,6 +11,15 @@
 ;;   3. Unloading one routine at a PRX slot address (os-code-gone) and loading
 ;;      the lock-free queue routine at the exact same address: sched-step runs
 ;;      the new routine with zero exceptions and exact state parity.
+;;   4. A program that writes its own code (each turn another addi, then dcbst,
+;;      sync, icbi, isync and the calls): in a line of its own, called through
+;;      ctr, and in the line of the loop that writes it, called by bl, whose
+;;      exits link with no key test. Each turn runs the new word, the blocks of
+;;      other lines stay, and an icbi of a line no block holds drops nothing.
+;;   5. A line and the OS (os-code-gone) told before one drop, in both orders:
+;;      every block goes. A line alone: the blocks of other lines stay.
+;;   6. Translations under way: a line marks those whose block may reach it and
+;;      no other; one past the places there are is done again for any line.
 (in-package :rec)
 
 ;; the HLE hooks, stubbed (src/sys/ps3/lv2 defines the real ones)
@@ -65,18 +74,37 @@
                  done
                  (mtlr 26)
                  (blr))
-               +slot+)))
+               +slot+))
+         ;; r29 = the word to write, r30 = the turns; r20 adds up what the calls return
+         (smc (ppu-assemble
+               `((mflr 26) (li 20 0) (b loop)
+                 near (addi 3 3 0) (blr)
+                 loop
+                 (lis 6 #x3863) (or 6 6 30) (stw 6 0 29)
+                 (dcbst 0 29) (sync) (icbi 0 29) (sync) (isync)
+                 (li 3 100) (mtctr 29) (bctrl) (add 20 20 3)
+                 (li 3 1000) (bl near) (add 20 20 3)
+                 (li 3 200) (mtctr 29) (bctrl) (add 20 20 3)
+                 (addi 30 30 -1) (cmpwi 30 0) (bne loop)
+                 (icbi 0 31)
+                 (mtlr 26) (blr))
+               +org+))
+         (far (ppu-assemble '((addi 3 3 0) (blr)) +slot+)))
     `(progn
        (declaim (type (simple-array u32 (,(length caller))) *caller*)
                 (type (simple-array u32 (,(length prx1))) *prx1*)
                 (type (simple-array u32 (,(length prx2))) *prx2*)
                 (type (simple-array u32 (,(length cb))) *cb*)
-                (type (simple-array u32 (,(length lfq))) *lfq*))
+                (type (simple-array u32 (,(length lfq))) *lfq*)
+                (type (simple-array u32 (,(length smc))) *smc*)
+                (type (simple-array u32 (,(length far))) *far*))
        (defparameter *caller* (make-array ,(length caller) :element-type '(unsigned-byte 32) :initial-contents ',caller))
        (defparameter *prx1* (make-array ,(length prx1) :element-type '(unsigned-byte 32) :initial-contents ',prx1))
        (defparameter *prx2* (make-array ,(length prx2) :element-type '(unsigned-byte 32) :initial-contents ',prx2))
        (defparameter *cb* (make-array ,(length cb) :element-type '(unsigned-byte 32) :initial-contents ',cb))
-       (defparameter *lfq* (make-array ,(length lfq) :element-type '(unsigned-byte 32) :initial-contents ',lfq)))))
+       (defparameter *lfq* (make-array ,(length lfq) :element-type '(unsigned-byte 32) :initial-contents ',lfq))
+       (defparameter *smc* (make-array ,(length smc) :element-type '(unsigned-byte 32) :initial-contents ',smc))
+       (defparameter *far* (make-array ,(length far) :element-type '(unsigned-byte 32) :initial-contents ',far)))))
 
 (define-progs)
 
@@ -228,7 +256,99 @@
       (host-write-string (if (and (= ha hb) (same-p *a* *b*)) " same" " DIFFER"))
       (host-newline))))
 
+;; 4. Self-modifying code: interpreted vs recompiled, the word written at WHERE.
+(defun smc-load (where)
+  (declare (type u32 where))
+  (write-words +org+ *smc*)
+  (write-words +slot+ *far*)
+  (mem-write 32 +stop+ 0)
+  where)
+
+(defun run-smc (label where)
+  (declare (type u32 where))
+  (smc-load where)
+  (reset-cpu *a* +org+)
+  (setf (aref (ppu-gpr *a*) 29) where (aref (ppu-gpr *a*) 30) 5)
+  (ppu-run *a* +stop+ 10000)
+  (smc-load where)
+  (rec-reset)
+  (reset-cpu *b* +org+)
+  (setf (aref (ppu-gpr *b*) 29) where (aref (ppu-gpr *b*) 30) 5)
+  (let ((gone *rec-lines-gone*) (resets *rec-gen*))
+    (declare (type u64 gone) (type u32 resets))
+    (sched-run-until-stop *b*)
+    (when (and (= (ppu-pc *b*) +stop+) (= (ppu-exc *b*) 1))
+      (setf (ppu-exc *b*) 0))
+    (host-write-string label)
+    (host-write-string ": sum ") (host-write-udec (aref (ppu-gpr *a*) 20))
+    (host-write-string ", lines dropped ") (host-write-udec (- *rec-lines-gone* gone))
+    (host-write-string ", whole drops ") (host-write-udec (- *rec-gen* resets))
+    (host-write-string (if (same-p *a* *b*) " same" " DIFFER"))
+    (host-newline)))
+
+;; 5. Who is told first makes no difference: the blocks of +org+ stay only when the line of +slot+ came alone.
+(defun gone-order (label line os-first os-last)
+  (declare (type u32 line os-first os-last))
+  (smc-load +slot+)
+  (rec-reset)
+  (reset-cpu *b* +org+)
+  (setf (aref (ppu-gpr *b*) 29) +slot+ (aref (ppu-gpr *b*) 30) 2)
+  (sched-run-until-stop *b*)
+  (unless (= *rec-stale* 0) (rec-drop-stale))
+  (rec-lookup +org+) (rec-lookup +slot+)
+  (when (= os-first 1) (sys.ps3.lv2::os-code-gone #x90000 #x1000))
+  (when (= line 1) (rec-code-line-gone +slot+))
+  (when (= os-last 1) (sys.ps3.lv2::os-code-gone #x90000 #x1000))
+  (rec-drop-stale)
+  (host-write-string label)
+  (host-write-string (if (= (host-rec-tag *rec-tag* (rec-slot +org+)) (+ +org+ 1)) ": another line's block stays" ": another line's block goes"))
+  (host-write-string (if (= (host-rec-tag *rec-tag* (rec-slot +slot+)) (+ +slot+ 1)) ", its own stays" ", its own goes"))
+  (host-newline))
+
+;; 6. A translation of the block at PC with the line of EA told of meanwhile: is it done again?
+(defun made-while (pc ea)
+  (declare (type u64 pc ea))
+  (let ((place (rec-making pc)))
+    (declare (type u64 place))
+    (rec-code-line-gone ea)
+    (rec-lock)
+    (let ((again (rec-made pc place)))
+      (host-rec-unlock)
+      again)))
+
+(defun run-making ()
+  (rec-reset)
+  (host-write-string "a translation, done again when a line is told of: its own ")
+  (host-write-udec (made-while +slot+ +slot+))
+  (host-write-string ", the last it can reach ")
+  (host-write-udec (made-while +slot+ (+ +slot+ (* 4 (- +rec-max-insns+ 1)))))
+  (host-write-string ", the one after ")
+  (host-write-udec (made-while +slot+ (+ +slot+ (* 4 +rec-max-insns+) 127)))
+  (host-write-string ", the one before ")
+  (host-write-udec (made-while +slot+ (- +slot+ 1)))
+  (host-newline)
+  (dotimes (i +rec-made-max+) (rec-making +org+))
+  (host-write-string "with every place taken: a far line ")
+  (host-write-udec (made-while +slot+ #x90000))
+  (rec-lock)
+  (let ((marked 0))
+    (declare (type u32 marked))
+    (dotimes (i +rec-made-max+) (setq marked (+ marked (rec-made +org+ i))))
+    (host-rec-unlock)
+    (host-write-string ", of those with a place ") (host-write-udec marked))
+  (host-write-string ", then with one free ")
+  (host-write-udec (made-while +slot+ #x90000))
+  (host-newline)
+  (rec-reset)
+  (setq *rec-stale* 0 *rec-gone-all* 0 *rec-gone-n* 0))
+
 (define-entry main "main" ()
+  (run-smc "a word written in a line of its own" +slot+)
+  (run-smc "a word written in the line of its writer" (+ +org+ 12))
+  (gone-order "a line told of" 1 0 0)
+  (gone-order "the OS, then a line" 1 1 0)
+  (gone-order "a line, then the OS" 1 0 1)
+  (run-making)
   (code-gone-one 0)
   (code-gone-one 1)
   (run-lockfree-parity)
