@@ -438,10 +438,9 @@
   (setq *now* 0 *insns* 0 *vblanks* 0 *frames* 0 *ps1-stop* 0 *muldiv-free* 0 *gte-free* 0 *dma-busy-until* 0
         *i-stat* 0 *i-mask* 0 *irq-due* 0 *line* 0 *in-hblank* 0 *video-gclk* 2560 *video-base-gclk* 0
         *video-base-cycle* 0 *dpcr* #x07654321 *dicr* 0)
-  (dotimes (i ev-count) (setf (aref *ev-at* i) ev-never))
+  (sched-reset)
   (dotimes (i 7) (setf (aref *dma-done-at* i) ev-never (aref *dma-chcr* i) 0))
   (rc-reset)
-  (sched-recompute)
   (video-schedule)
   (cdrom-init)
   (spu-reset)

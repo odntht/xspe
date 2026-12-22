@@ -158,6 +158,11 @@
                  " ref " (hex (aref (gpu-vram *gpu*) first) 4)))
         n)))
 
+(define-picture-show ps1-show-pixels
+  (if (= *show-vram* 1) (+ 1024 (* 65536 512)) (display-size))
+  (x y)
+  (logior (ash (if (= *show-vram* 1) (vram-rgb (vram-ref *gpu* x y)) (display-rgb *gpu* x y)) 8) #xFF))
+
 (defun ps1-show ()
   "show the display area (all of VRAM with *SHOW-VRAM*), or black with the display off"
   (ps1-video-mode)
@@ -174,15 +179,5 @@
                                                     (if (gpu-24bit-p *gpu*) 1 0)))
                    0))
            nil)
-          ((= (present:present-picture w h) 1)
-           (let ((i 0))
-             (declare (type u32 i))
-             (dotimes (y h)
-               (dotimes (x w)
-                 (let ((c (if (= *show-vram* 1) (vram-rgb (vram-ref *gpu* x y)) (display-rgb *gpu* x y))))
-                   ;; #xRRGGBB to R G B A bytes
-                   (present:present-picture-put i (logior (ash (logand c #xFF) 16) (logand c #xFF00) (ash c -16)
-                                                          #xFF000000))
-                   (setq i (+ i 1))))))
-           (present:present-show))))
+          (t (ps1-show-pixels))))
   nil)
