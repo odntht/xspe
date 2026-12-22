@@ -43,6 +43,27 @@ static int32_t cellAudioPortStart(uint32_t port)
 	return 0;
 }
 
+/* the end, in the one order that is right: 1 the port stopped, 2 closed, 3 all of it */
+static __attribute__((unused)) uint32_t ended;
+static int32_t cellAudioPortStop(uint32_t port)
+{
+	CHECK(port == 5 && ended == 0, ended);
+	ended = 1;
+	return 0;
+}
+static int32_t cellAudioPortClose(uint32_t port)
+{
+	CHECK(port == 5 && ended == 1, ended);
+	ended = 2;
+	return 0;
+}
+static int32_t cellAudioQuit(void)
+{
+	CHECK(ended == 2, ended);
+	ended = 3;
+	return 0;
+}
+
 #include "../../tools/ctil/resolute/lv2/audlv2.c"
 
 /* the first left sample of the port's block K, as an s16 */

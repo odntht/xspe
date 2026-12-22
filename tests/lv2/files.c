@@ -38,6 +38,88 @@ static int holds(const char *path, const char *text)
 	return n == (int64_t)strlen(text) && !strcmp(got, text);
 }
 
+#ifdef CTIL_LV2_LISP_HOST
+/* the functions that are in Lisp alone (src/os/lv2/host.lisp): a file made, written and read back, a folder's names */
+static void more_files(void)
+{
+	static const char *const names[] = { "0", "Z", "a", "alpha", "beta", "sub", "z" };
+	char got[16];
+	uint32_t i, n;
+	int64_t w;
+	int32_t r, h = CTIL_N(host_file_create)(NAME, guest_put(NAME, "made/new.txt"));
+	CHECK(h == -1, h); /* no folder of that name */
+	CHECK(CTIL_N(host_fs_mkdir)(NAME, guest_put(NAME, "/u")) == 0, 0);
+	CHECK(CTIL_N(host_fs_mkdir)(NAME, guest_put(NAME, "/u/sub")) == 0, 0);
+	for (i = 0; i < 7; i++) {
+		static const char *const order[] = { "z", "alpha", "0", "beta", "Z", "a" };
+		if (i == 6)
+			break;
+		strcpy(got, "fs/u/");
+		strcpy(got + 5, order[i]);
+		h = CTIL_N(host_file_create)(NAME, guest_put(NAME, got));
+		CHECK(h == 0, h);
+		CHECK(CTIL_N(host_file_close)((uint32_t)h) == 0, h);
+	}
+	/* in the order of their bytes, the folder with its mark; each folder's list is its own */
+	n = guest_put(NAME, "fs/u");
+	for (i = 0; i < 7; i++) {
+		r = CTIL_N(host_file_dirent)(NAME, n, i, BUF, 15);
+		CHECK((r & 0xFFFF) == (int32_t)strlen(names[i]), r);
+		CHECK((r >> 16) == (i == 5), r);
+		CTIL_N(host_mem_get)((uint8_t *)got, BUF, 15);
+		got[r & 15] = 0;
+		CHECK(!strcmp(got, names[i]), i);
+	}
+	r = CTIL_N(host_file_dirent)(NAME, n, 7, BUF, 15);
+	CHECK(r == -1, r);
+	r = CTIL_N(host_file_dirent)(NAME, n, 3, BUF, 2);
+	CHECK(r == 2, r); /* as much of a name as there is room for */
+	r = CTIL_N(host_file_dirent)(NAME, guest_put(NAME, "fs/none"), 0, BUF, 15);
+	CHECK(r == -1, r);
+	r = CTIL_N(host_file_dirent)(NAME, guest_put(NAME, "/dev_usb007/games"), 0, BUF, 15);
+	CHECK(r == -1, r); /* a drive that is not plugged in */
+	r = CTIL_N(host_file_dirent)(NAME, guest_put(NAME, "fs/u/z"), 0, BUF, 15);
+	CHECK(r == -5, r); /* a file is no folder: an error, and said */
+	r = CTIL_N(host_file_dirent)(NAME, guest_put(NAME, "fs/u/sub"), 0, BUF, 15);
+	CHECK(r == -1, r); /* a folder with nothing in it */
+	/* a new file is in the list that was read before it */
+	h = CTIL_N(host_file_create)(NAME, guest_put(NAME, "fs/u/b"));
+	CHECK(h == 0, h);
+	r = CTIL_N(host_file_dirent)(NAME, guest_put(NAME, "fs/u"), 4, BUF, 15);
+	CHECK(r == 1 && CTIL_N(host_mem_read8)(BUF) == 'b', r);
+	/* written, over itself and past its end */
+	guest_put(BUF, "0123456789");
+	w = CTIL_N(host_file_write)((uint32_t)h, 0, BUF, 10);
+	CHECK(w == 10, w);
+	w = CTIL_N(host_file_write)((uint32_t)h, 3, BUF, 2);
+	CHECK(w == 2, w);
+	w = CTIL_N(host_file_write)((uint32_t)h, 12, BUF, 1);
+	CHECK(w == 1, w);
+	w = CTIL_N(host_file_write)((uint32_t)h, 0, BUF, 0);
+	CHECK(w == 0, w);
+	w = CTIL_N(host_file_size)((uint32_t)h);
+	CHECK(w == 13, w);
+	w = CTIL_N(host_file_read)((uint32_t)h, 0, BUF, 100);
+	CTIL_N(host_mem_get)((uint8_t *)got, BUF, 13);
+	CHECK(w == 13 && !memcmp(got, "0120156789\0\0" "0", 13), w);
+	CHECK(CTIL_N(host_file_close)((uint32_t)h) == 0, h);
+	w = CTIL_N(host_file_write)((uint32_t)h, 0, BUF, 1);
+	CHECK(w == -4, w);
+	h = CTIL_N(host_file_create)(NAME, guest_put(NAME, "fs/u/b"));
+	w = CTIL_N(host_file_size)((uint32_t)h);
+	CHECK(w == 0, w); /* emptied */
+	CHECK(CTIL_N(host_file_close)((uint32_t)h) == 0, h);
+	/* a file is what can be started; a folder and nothing are not */
+	CHECK(CTIL_N(host_file_exec_p)(NAME, guest_put(NAME, "fs/u/b")) == 1, 0);
+	CHECK(CTIL_N(host_file_exec_p)(NAME, guest_put(NAME, "fs/u")) == 0, 0);
+	CHECK(CTIL_N(host_file_exec_p)(NAME, guest_put(NAME, "fs/u/c")) == 0, 0);
+	r = CTIL_N(host_self_dir)(BUF, 100);
+	CTIL_N(host_mem_get)((uint8_t *)got, BUF, 9);
+	CHECK(r == 9 && !memcmp(got, "/app_home", 9), r);
+	CHECK(CTIL_N(host_self_dir)(BUF, 8) == -1, 0);
+}
+#endif
+
 void CTIL_N(main)(void)
 {
 	static const char *const names[] = { "Beta", "alpha.sav", "gamma", "sub" };
@@ -162,5 +244,8 @@ void CTIL_N(main)(void)
 	/* an error that is not expected is said, with the path: a folder is no file */
 	h = CTIL_N(host_file_open)(NAME, guest_put(NAME, "fs/t"));
 	CHECK(h == -1, h);
+#ifdef CTIL_LV2_LISP_HOST
+	more_files();
+#endif
 	check_end("files");
 }

@@ -85,12 +85,13 @@
 (defsvc-decl 801 sys-fs-open "sys_fs_open" :ret s32
   :args ((path u32) (flags s32) (fd (out s32)) (mode s32) (arg u32) (size u64)))
 (defsvc-decl 802 sys-fs-read "sys_fs_read" :ret s32 :args ((fd u32) (buf u32) (nbytes u64) (nread (out u64))))
-(defsvc-decl 803 sys-fs-write "sys_fs_write" :ret s32 :args ((fd u32) (buf u32) (nbytes u64) (nwrite u32)))
+(defsvc-decl 803 sys-fs-write "sys_fs_write" :ret s32 :args ((fd u32) (buf u32) (nbytes u64) (nwrite (out u64))))
 (defsvc-decl 804 sys-fs-close "sys_fs_close" :ret s32 :args ((fd u32)))
-(defsvc-decl 805 sys-fs-opendir "sys_fs_opendir" :ret s32 :args ((path u32) (fd u32)))
-(defsvc-decl 806 sys-fs-readdir "sys_fs_readdir" :ret s32 :args ((fd u32) (dir u32) (nread u32)))
+(defsvc-decl 805 sys-fs-opendir "sys_fs_opendir" :ret s32 :args ((path u32) (fd (out s32))))
+(defsvc-decl 806 sys-fs-readdir "sys_fs_readdir" :ret s32
+  :args ((fd u32) (dir (out cell-fs-dirent)) (nread (out u64))))
 (defsvc-decl 807 sys-fs-closedir "sys_fs_closedir" :ret s32 :args ((fd u32)))
-(defsvc-decl 808 sys-fs-stat "sys_fs_stat" :ret s32 :args ((path u32) (sb u32)))
+(defsvc-decl 808 sys-fs-stat "sys_fs_stat" :ret s32 :args ((path u32) (sb (out cell-fs-stat))))
 (defsvc-decl 809 sys-fs-fstat "sys_fs_fstat" :ret s32 :args ((fd u32) (sb (out cell-fs-stat))))
 (defsvc-decl 811 sys-fs-mkdir "sys_fs_mkdir" :ret s32 :args ((path u32) (mode s32)))
 (defsvc-decl 812 sys-fs-rename "sys_fs_rename" :ret s32 :args ((from u32) (to u32)))

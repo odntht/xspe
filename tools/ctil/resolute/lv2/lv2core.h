@@ -36,8 +36,17 @@ int64_t lv2_answer(const char *call, uint32_t nr, const char *what, uint32_t exp
 
 /* a fatal error: the message, where the calls came from, both kept in the log, then exit status 70 (EX_SOFTWARE) */
 __attribute__((noreturn)) void lv2_fatal(const char *what, const char *where);
-/* not 0 once the system asked the program to quit (the XMB's "Quit Game"): host_stop_requested's answer */
+/* not 0 once somebody asked the program to end, host_stop_requested's answer: the system (the XMB's "Quit Game"), or in a
+ * program that the folder's menu started (LV2_SECOND, lv2.c) the pads: L3 and R3 held for a second */
+enum { LV2_STOP_SYSTEM = 1, LV2_STOP_PADS = 2 };
 extern volatile int32_t lv2_stop;
+extern int32_t lv2_second;
+
+/* CLOSE is called before another program starts in the place of this one: what the firmware's modules have open for the
+ * program (the sound, the pads, the window). The last one given is the first to be called */
+void lv2_closer(void (*close)(void));
+/* a line of the log that is on the disk when this comes back: what is about to be done */
+void lv2_step(const char *what);
 
 /* the time base (mftb), its ticks a second, and microseconds of it */
 uint64_t lv2_ticks(void);

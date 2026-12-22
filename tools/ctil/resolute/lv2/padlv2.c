@@ -4,7 +4,8 @@
  *
  * CellPadData's two digital bytes are the abstract buttons as they stand (hid.h). The sticks are bytes about 80h. The
  * press mode is asked for at each pad, for L2 and R2 as triggers; a pad without it has them as buttons, which hid.c
- * presses all the way. The PS button is the system's: no program sees it.
+ * presses all the way. The PS button is the system's: no program sees it. So the way back to the program that started
+ * this one is L3 and R3, held for a second at any pad (lv2.c, LV2_SECOND).
  *
  * cellPadGetData fills its structure only when something changed since the last look, so what a pad said last stands
  * until then. A pad that is gone, or that the system has taken (the XMB's menu is open), holds nothing down.
@@ -16,6 +17,7 @@
 #include "../hid/hid.h"
 
 LV2_PRX(int32_t, cellPadInit, uint32_t max_connect);
+LV2_PRX(int32_t, cellPadEnd, void);
 LV2_PRX(int32_t, cellPadGetInfo2, uint32_t info);
 LV2_PRX(int32_t, cellPadGetData, uint32_t port, uint32_t data);
 LV2_PRX(int32_t, cellPadSetPortSetting, uint32_t port, uint32_t setting);
@@ -37,7 +39,8 @@ enum {
 	PRESS_MODE = 2,         /* CAPABILITY and SETTING */
 	/* CODE's places */
 	DIGITAL_1 = 2, DIGITAL_2 = 3, RIGHT_X = 4, RIGHT_Y = 5, LEFT_X = 6, LEFT_Y = 7, PRESS_L2 = 18, PRESS_R2 = 19,
-	LEN_STICKS = 8, LEN_PRESS = 20
+	LEN_STICKS = 8, LEN_PRESS = 20,
+	L3_R3 = CTIL_HID_L3 | CTIL_HID_R3, HOLD_US = 1000000
 };
 
 static struct {
@@ -46,6 +49,7 @@ static struct {
 	uint32_t buttons[PORTS];
 	int16_t axis[PORTS][6]; /* lx ly rx ry lt rt */
 	uint64_t stamp[PORTS];
+	uint64_t held[PORTS];   /* since when L3 and R3 are down, in microseconds, 0: they are not */
 } P;
 
 static void clear(uint32_t k)
@@ -96,6 +100,31 @@ static void read_port(uint32_t k, uint64_t now)
 	P.stamp[k] = now;
 }
 
+/* L3 and R3 of the pad at port K, for a second: the end of a program that another one started */
+static void look_back(uint32_t k)
+{
+	uint64_t now = lv2_usec();
+	if ((P.buttons[k] & L3_R3) != L3_R3)
+		P.held[k] = 0;
+	else if (!P.held[k])
+		P.held[k] = now;
+	else if (now - P.held[k] >= HOLD_US && !lv2_stop) {
+		say("L3 and R3 were held, the end of the run: player ", k);
+		lv2_stop = LV2_STOP_PADS;
+	}
+}
+
+/* before another program starts (lv2.c); a program that goes on after all asks for them again */
+static void close_pads(void)
+{
+	uint32_t k;
+	lv2_step("ends the pads");
+	LV2_PRX_CALL("the pads' end", cellPadEnd);
+	P.tried = P.up = P.there = 0;
+	for (k = 0; k < PORTS; k++)
+		clear(k);
+}
+
 void CTIL_N(hidb_pump)(void)
 {
 	struct pad_info info = { 0 };
@@ -104,6 +133,8 @@ void CTIL_N(hidb_pump)(void)
 	if (!P.tried) {
 		P.tried = 1;
 		P.up = LV2_PRX_CALL("the pads", cellPadInit, PORTS) == 0;
+		if (P.up)
+			lv2_closer(close_pads);
 	}
 	if (!P.up || LV2_PRX_CALL("which pads are there", cellPadGetInfo2, lv2_ptr(&info)) != 0)
 		return;
@@ -123,6 +154,8 @@ void CTIL_N(hidb_pump)(void)
 			clear(k);
 		else if (there)
 			read_port(k, now);
+		if (lv2_second)
+			look_back(k);
 	}
 }
 

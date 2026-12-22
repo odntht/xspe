@@ -224,8 +224,7 @@
 (defconstant cell_fs_type_regular 2)
 (defconstant cell_fs_max_fs_file_name_length 255)
 
-(define-guest-struct cell-fs-dirent
-  (d-type u8) (d-namlen u8) (d-name u8 256))
+;; CELL-FS-DIRENT, which a kit that runs on LV2 reads too: src/os/lv2/struct.lisp
 
 ;; CellFsDirectoryEntry: CellFsStat (52 bytes) + CellFsDirent (258 bytes) + 2 bytes pad = 312 bytes
 ;; ([RPCS3] Emu/Cell/Modules/cellFs.cpp, lv2/sys_fs.h, facts only).

@@ -66,5 +66,13 @@ void CTIL_N(main)(void)
 	CHECK(CTIL_N(host_audio_info)(6) == 0, 1);
 	r = give(300);
 	CHECK(r == 11 * 256, r);
+	/* closed before another program starts (lv2.c); what is given after that goes nowhere */
+	close_sound();
+	CHECK(ended == 3, ended);
+	memory[0] = 0.5f;
+	r = give(400);
+	CHECK(r == 12 * 256, r);
+	for (i = 0; i < 16; i++)
+		CHECK(at(i) != 400, i);
 	check_end("port");
 }

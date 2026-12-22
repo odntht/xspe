@@ -130,6 +130,12 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                 COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_spawn.rsp
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_spawn -P ${xspe_tests}/lv2/spawn.cmake)
             set_tests_properties(lv2_spawn PROPERTIES TIMEOUT 400)
+            # lv2_menu: a menu that starts a program by the host function of the front ends, and that one's end
+            add_test(NAME lv2_menu
+                COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_menu.rsp
+                    "-DLISP=${XSPE_CORE};${XSPE_LIB};${xspe_lv2_lisp_host};${CMAKE_CURRENT_LIST_DIR}/fileshost.lisp"
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_menu -P ${xspe_tests}/lv2/menu.cmake)
+            set_tests_properties(lv2_menu PROPERTIES TIMEOUT 200)
         endif()
         # lv2_spus: chains and rings of SPUs that write into each other's local store as they start (spus.cmake)
         add_test(NAME lv2_spus
@@ -139,7 +145,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # lv2_files_lisp: the same program with the host files in Lisp over LV2's calls (XSPE_LV2_LISP_HOST's)
         add_test(NAME lv2_files_lisp
             COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_files_lisp.rsp -DNAME=files
-                "-DWANT=kit: sys_fs_open \\(801\\) answered 80010012: [^\n]+/fs/t\nfiles: PASS" -DSTATUS=0
+                "-DWANT=kit: sys_fs_open \\(801\\) answered 80010012: [^\n]+/fs/t\nkit: sys_fs_open \\(801\\) answered 80010006: [^\n]+/made/new.txt\nkit: sys_fs_opendir \\(805\\) answered 8001002E: [^\n]+/fs/u/z\nfiles: PASS" -DSTATUS=0
                 "-DLISP=${XSPE_CORE};${XSPE_LIB};${xspe_lv2_lisp_host};${CMAKE_CURRENT_LIST_DIR}/fileshost.lisp"
                 -DHOSTDEF=-DCTIL_LV2_LISP_HOST -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_files_lisp
                 -P ${xspe_tests}/lv2/core.cmake)

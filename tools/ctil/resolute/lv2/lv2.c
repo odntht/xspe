@@ -8,9 +8,15 @@
  *                 ("--scale 2"), or a file's name; a line that starts with # is a comment. The options that LV2
  *                 gives come after them
  *   xspe.log      the run's text, line by line as it is said, each with the seconds since the start before it; the run
- *                 before is xspe.old.log. Its last line is "exit status N": a log without one is of a program that
- *                 LV2 ended (an exception of the CPU)
+ *                 before is xspe.old.log. Its last line is "exit status N", or "starts PATH" where another program
+ *                 came in its place: a log without either is of a program that LV2 ended (an exception of the CPU)
  *   fs/           the guest's files (saves), unless --fs-root names another folder
+ *
+ * A folder can have more programs than EBOOT.BIN, which is the one that the system starts: a menu, bar.self, and the
+ * programs that it starts. Each has options and a log of its own name (kit.gba: kit.gba.txt, kit.gba.log). When one that
+ * the menu started ends, the menu is started again, but where the system asked for the end. L3 and R3 held for a second
+ * end it. Such a program is a plain signed one, not a store's (NPDRM) as EBOOT.BIN is: a console of 4.92 starts the
+ * first from a running program and not the second, so nobody comes back to EBOOT.BIN (tests/lv2/spawn.c).
  *
  * Guest memory is one area of CTIL_MEM_WINDOW bytes of addresses. LV2 has no pages that come when touched, so only
  * the parts that the build names have memory behind them: CTIL_LV2_PARTS, a list of { offset, MiB }. An access
@@ -46,6 +52,19 @@ static int path_join(char *buf, const char *dir, const char *name)
 		buf[d++] = '/';
 	memcpy(buf + d, name, n + 1);
 	return 0;
+}
+
+/* the program is one that the folder's menu starts; what its own files are called */
+int32_t lv2_second;
+static char self_name[64] = "xspe";
+
+static int path_own(char *buf, const char *dir, const char *end)
+{
+	char name[sizeof self_name + 16];
+	size_t n = strlen(self_name);
+	memcpy(name, self_name, n);
+	strcpy(name + n, end);
+	return path_join(buf, dir, name);
 }
 
 /* ---- LV2's files: the calls the rest is made of. Each answers 0 or more, or LV2's error, negative ---- */
@@ -246,7 +265,7 @@ static int64_t log_open_in(const char *dir)
 {
 	char now[PATH_BYTES], old[PATH_BYTES];
 	int64_t fd;
-	if (path_join(now, dir, "xspe.log") || path_join(old, dir, "xspe.old.log"))
+	if (path_own(now, dir, ".log") || path_own(old, dir, ".old.log"))
 		return (int32_t)LV2_EINVAL;
 	/* LV2 renames onto no file that is there [RPCS3] (lv2/sys_fs.cpp, facts only) */
 	LV2_CALL(LV2_ENOENT, old, sys_fs_unlink, lv2_ptr(old));
@@ -328,6 +347,53 @@ static int32_t exit_status;
 
 void CTIL_N(host_exit_status)(int32_t status) { exit_status = status; }
 int32_t CTIL_N(host_stop_requested)(void) { return lv2_stop; }
+
+/* ---- another program in the place of this one ---- */
+
+/* sysPrxForUser's: ARGV and ENVP are arrays of 32-bit addresses with a 0 at their end; the new program has PATH before
+ * ARGV's. Only an error comes back, and it does not say which. The priority and the stack (1 MiB) are what the
+ * console's homebrew gives [PSL1GHT] (samples/network/ps3load/source/main.c) */
+LV2_PRX(void, sys_game_process_exitspawn2, uint32_t path, uint32_t argv, uint32_t envp, uint32_t data, uint32_t size, int32_t priority, uint64_t flags);
+enum { START_PRIORITY = 1001, START_STACK_1M = 0x70, LEAVE_US = 5000000 };
+
+static const char menu_name[] = "bar.self";
+
+static void (*closers[4])(void);
+static uint32_t closers_n;
+
+void lv2_closer(void (*close)(void))
+{
+	uint32_t i;
+	for (i = 0; i < closers_n; i++)
+		if (closers[i] == close)
+			return;
+	if (closers_n == sizeof closers / sizeof closers[0])
+		lv2_fatal("more than 4 parts of the host are to be closed", "lv2_closer");
+	closers[closers_n++] = close;
+}
+
+static void log_sync(void)
+{
+	lv2_flush();
+	if (log_fd >= 0)
+		LV2_SC(sys_fs_fsync, log_fd);
+}
+
+void lv2_step(const char *what)
+{
+	lv2_puts(CTIL_NAME ": ");
+	lv2_puts(what);
+	lv2_putc('\n');
+	log_sync();
+}
+
+/* the menu's path in BUF -> 1 when this program's end starts it again */
+static int menu_again(char *buf)
+{
+	struct lv2_stat st = { 0 };
+	return lv2_second && lv2_stop != LV2_STOP_SYSTEM && path_join(buf, self_dir, menu_name) == 0 &&
+	       LV2_CALL(LV2_ENOENT, buf, sys_fs_stat, lv2_ptr(buf), lv2_ptr(&st)) == 0;
+}
 
 /* the log's last line, and the log closed */
 static void log_end(int32_t status)
@@ -462,6 +528,37 @@ int64_t lv2_thread_join(uint64_t id)
 {
 	uint64_t status = 0;
 	return LV2_CALL(0, "a thread's end", sys_ppu_thread_join, id, lv2_ptr(&status));
+}
+
+/* the way out: a program that is still there LEAVE_US after it was to go ends, and the system's menu comes back */
+static volatile uint32_t leaving; /* the number of the start that goes on, 0 for none */
+static void leave_watch(void *start)
+{
+	LV2_SC(sys_timer_usleep, LEAVE_US);
+	if (leaving != (uint32_t)(uintptr_t)start)
+		return;
+	lv2_step("the next program did not come in 5 seconds: this one ends");
+	lv2_exit(70);
+}
+
+/* the program at PATH in the place of this one, with ARGV (sys_game_process_exitspawn2's); it comes back when that did
+ * not start. A kit with a port of cellAudio open went into the call and never ended (a console of 4.92), so all that
+ * the modules have open is closed first, each step with a line before it: the log's last one names what hangs */
+static void start_other(const char *path, uint32_t argv)
+{
+	static uint32_t starts;
+	uint64_t id = 0;
+	leaving = ++starts;
+	lv2_thread_start(&id, leave_watch, (void *)(uintptr_t)starts, 500, 0x4000, "leave");
+	while (closers_n)
+		closers[--closers_n]();
+	lv2_puts(CTIL_NAME ": starts ");
+	lv2_puts(path);
+	lv2_putc('\n');
+	log_sync();
+	sys_game_process_exitspawn2(lv2_ptr(path), argv, 0, 0, 0, START_PRIORITY, START_STACK_1M);
+	leaving = 0;
+	lv2_puts(CTIL_NAME ": it did not start\n");
 }
 
 /* a name's letters in LV2's 8 bytes, the last one 0 */
@@ -757,7 +854,7 @@ static void args_file(void)
 	char path[PATH_BYTES];
 	int64_t fd, n;
 	char *p, *next;
-	if (path_join(path, self_dir, "xspe.txt"))
+	if (path_own(path, self_dir, ".txt"))
 		return;
 	fd = file_open(path, 0);
 	if (fd < 0)
@@ -789,12 +886,23 @@ static void self_find(int argc, char **argv)
 {
 	const char *slash = NULL;
 	if (argc > 0 && argv[0]) {
+#ifdef LV2_PROGRAM
+		program = LV2_PROGRAM; /* a test's: the PS3's kit calls every program EBOOT.BIN */
+#else
 		program = argv[0];
+#endif
 		slash = strrchr(program, '/');
 	}
 	if (slash && slash != program && (size_t)(slash - program) < sizeof self_dir) {
+		size_t n = strlen(slash + 1);
 		memcpy(self_dir, program, (size_t)(slash - program));
 		self_dir[slash - program] = 0;
+		if (strcmp(slash + 1, "EBOOT.BIN") && n && n < sizeof self_name) {
+			lv2_second = strcmp(slash + 1, menu_name) != 0;
+			strcpy(self_name, slash + 1);
+			if (n > 5 && !strcmp(self_name + n - 5, ".self"))
+				self_name[n - 5] = 0;
+		}
 		return;
 	}
 	strcpy(self_dir, DIR_TMP);
@@ -915,6 +1023,24 @@ uint32_t CTIL_N(host_lv2_file_path)(uint32_t name, uint32_t len)
 	else if (path_join(file_path, self_dir, given))
 		return 0;
 	return lv2_ptr(file_path);
+}
+
+int32_t CTIL_N(host_lv2_start)(uint32_t path, uint64_t argv)
+{
+	static char to[PATH_BYTES];
+	(void)path; /* FILE_PATH's address */
+	memcpy(to, file_path, sizeof to);
+	start_other(to, (uint32_t)argv);
+	return -1;
+}
+
+int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
+{
+	size_t n = strlen(self_dir);
+	if (n > max || n > CTIL_N(mem_room)(ea))
+		return -1;
+	CTIL_N(host_mem_put)((const uint8_t *)self_dir, ea, (uint32_t)n);
+	return (int32_t)n;
 }
 
 int64_t CTIL_N(host_lv2_file_answer)(const char *call, uint32_t nr, uint32_t expected, int64_t r)
@@ -1500,6 +1626,7 @@ extern void (*__init_array_end[])(void);
 int main(int argc, char **argv, char **envp)
 {
 	void (**f)(void);
+	char menu[PATH_BYTES];
 	int i;
 	(void)envp;
 	fp_init();
@@ -1521,6 +1648,15 @@ int main(int argc, char **argv, char **envp)
 	CTIL_N(main)();
 	lv2_flush();
 	fs_close_all();
+	/* (a run that was asked to end has the status of a signal, and nothing is wrong with it) */
+	if (lv2_stop && exit_status == 128 + lv2_stop)
+		exit_status = 0;
+	if (menu_again(menu)) {
+		lv2_puts(CTIL_NAME ": the run is over, status ");
+		CTIL_N(host_write_dec)(exit_status);
+		lv2_putc('\n');
+		start_other(menu, 0); /* back here, the end is the system's menu */
+	}
 	log_end(exit_status);
 	return exit_status; /* the process's exit is liblv2's (start.c) */
 }

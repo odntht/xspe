@@ -26,6 +26,9 @@ LV2_PRX(int32_t, cellAudioInit, void);
 LV2_PRX(int32_t, cellAudioPortOpen, uint32_t param, uint32_t port);
 LV2_PRX(int32_t, cellAudioGetPortConfig, uint32_t port, uint32_t config);
 LV2_PRX(int32_t, cellAudioPortStart, uint32_t port);
+LV2_PRX(int32_t, cellAudioPortStop, uint32_t port);
+LV2_PRX(int32_t, cellAudioPortClose, uint32_t port);
+LV2_PRX(int32_t, cellAudioQuit, void);
 
 struct port_param {
 	uint64_t channels, blocks, attribute;
@@ -48,6 +51,7 @@ enum {
 
 static struct {
 	int up, stalled;
+	uint32_t port;
 	const volatile uint64_t *index; /* the block the system is at, 0 to BLOCKS - 1 */
 	float *data;
 	uint64_t at, next;
@@ -128,6 +132,20 @@ static int wanted(void)
 	return 0;
 }
 
+/* before another program starts (lv2.c) */
+static void close_sound(void)
+{
+	if (A.up) {
+		lv2_step("stops the sound's port");
+		LV2_PRX_CALL("the port's stop", cellAudioPortStop, A.port);
+		lv2_step("closes the sound's port");
+		LV2_PRX_CALL("the port's end", cellAudioPortClose, A.port);
+	}
+	A.up = 0;
+	lv2_step("ends the sound");
+	LV2_PRX_CALL("the sound's end", cellAudioQuit);
+}
+
 uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 {
 	struct port_param p = { 2, BLOCKS, INITIAL_LEVEL, 1.0f };
@@ -138,8 +156,10 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 		return 1;
 	if (!wanted())
 		return 0;
-	if (LV2_PRX_CALL("the sound", cellAudioInit) != 0 ||
-	    LV2_PRX_CALL("a stereo port", cellAudioPortOpen, lv2_ptr(&p), lv2_ptr(&port)) != 0 ||
+	if (LV2_PRX_CALL("the sound", cellAudioInit) != 0)
+		return 0;
+	lv2_closer(close_sound);
+	if (LV2_PRX_CALL("a stereo port", cellAudioPortOpen, lv2_ptr(&p), lv2_ptr(&port)) != 0 ||
 	    LV2_PRX_CALL("the port's memory", cellAudioGetPortConfig, port, lv2_ptr(&c)) != 0)
 		return 0;
 	if (c.channels != 2 || c.blocks != BLOCKS || !c.data || !c.index) {
@@ -157,6 +177,7 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 	A.at = A.cleared = *A.index % BLOCKS;
 	A.next = A.first = A.at + AHEAD;
 	A.looked = A.moved = lv2_usec();
+	A.port = port;
 	A.up = 1;
 	lv2_puts("audio: a stereo port at 48000 Hz\n");
 	return 1;

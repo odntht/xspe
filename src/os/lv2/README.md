@@ -9,10 +9,10 @@ LV2 is the PS3's kernel (GameOS). xspe is on both sides of it: the PS3 machine a
   [`src/os/svcdef.lisp`](../svcdef.lisp), which Horizon's table uses too.
 - `struct.lisp`: the structs of those calls that both sides use.
 - `host.lisp`: host functions of a kit on LV2, in Lisp over the calls (`lv2-call`, which reads a call's declaration): a
-  host layer ([docs/ctil.md](../../../docs/ctil.md#resolutes)), the host files so far. `-DXSPE_LV2_LISP_HOST=ON` puts them
-  in the place of the C ones. It is off by default until more of the host is in it; a
-  console has read a cartridge through them. `lv2_files` and `lv2_files_lisp`
-  (`tests/lv2`) hold both to the same answers, on the guest's kernel.
+  host layer ([docs/ctil.md](../../../docs/ctil.md#resolutes)). The host files, and what a menu needs: a folder's names, a
+  file written, another program started. `-DXSPE_LV2_LISP_HOST=ON` puts them in the place of the C ones, where there are
+  any. It is off by default until more of the host is in it; a console has read a cartridge through them. `lv2_files` and
+  `lv2_files_lisp` (`tests/lv2`) hold both to the same answers, on the guest's kernel.
 - The bodies stay with the guest's kernel: `(deflv2 "sys_fs_read" body...)`.
 - The kit's C has a header made from the same declarations. A call that is not
   declared does not compile, nor one with another number of arguments.

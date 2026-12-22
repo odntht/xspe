@@ -177,7 +177,7 @@ __attribute__((used)) static void lw_xmb(uint64_t status, uint64_t param, uint64
 	uint64_t ns = CTIL_N(win_now_ns)();
 	(void)param, (void)data;
 	if (status == LW_XMB_EXIT) {
-		lv2_stop = 1;
+		lv2_stop = LV2_STOP_SYSTEM;
 		CTIL_N(win_note)(0, CTIL_WIN_EV_CLOSE, 0, ns);
 	}
 	else if (status == LW_XMB_MENU_OPEN || status == LW_XMB_MENU_CLOSE)
@@ -186,6 +186,14 @@ __attribute__((used)) static void lw_xmb(uint64_t status, uint64_t param, uint64
 LV2_OPD(lw_xmb_opd, lw_xmb);
 
 /* ---- the window ---- */
+
+/* before another program starts (lv2.c) */
+static void close_window(void)
+{
+	if (lw.opened)
+		lv2_step("closes the window");
+	CTIL_N(win_close)(0);
+}
 
 int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
 {
@@ -229,6 +237,7 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 	CTIL_N(win_store32)(&CTIL_N(win).flags[0], CTIL_N(win).flags[0] | CTIL_WIN_OPEN);
 	lw_say("window: the video output is ", lw.width, "x", lw.height, "");
 	lw.opened = 1;
+	lv2_closer(close_window);
 	return 0;
 }
 
