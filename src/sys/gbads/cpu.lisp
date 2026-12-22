@@ -185,6 +185,8 @@
   (if (= +board-cpus+ 1)
       nil
       '(when (>= *cycles* *others-at*) (board-run-others) (setq *others-at* (+ *cycles* +board-slice+)))))
+;; a board of one CPU, the GBA's, never sleeps so
+(defmacro board-asleep-p () (if (= +board-cpus+ 1) nil '(= *board-asleep* 1)))
 ;; the cycle of the next thing the loop does between instructions: an event, the others' run
 (defmacro next-due ()
   (if (= +board-cpus+ 1) '*next-event* '(min *next-event* *others-at*)))
@@ -239,7 +241,7 @@
   (run-until-frame-end (*board-stop* *frame-done* *insns* *insn-limit* *frames* 0)
     (progn
       (others-due)
-      (cond ((= *board-asleep* 1) (board-sleep))
+      (cond ((board-asleep-p) (board-sleep))
             ((>= *cycles* *next-event*) (run-events))
             ((= *halted* 1)
              (if (/= (logand *ie* *if* +irq-mask+) 0)

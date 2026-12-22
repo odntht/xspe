@@ -77,12 +77,19 @@
     (if (= what 0) (say 2 "arm7 wifi: read " (hex a 8)) (say 2 "arm7 wifi: write " (hex a 8))))
   nil)
 
+(defmacro irq7-ie () "the ARM7's IE, whichever CPU runs" '(if (= *running-cpu* 1) *ie* (aref *irq-bank* 4)))
+
 (defun haltcnt-write (mode)
   "HALTCNT's bits 6-7: 2 halts the ARM7 until IE AND IF; 3 is sleep (arm7cpu.lisp); 1 (the GBA mode) is not
    described"
   (declare (type u32 mode))
   (cond ((= mode 2) (setq *arm7-halted* 1))
-        ((= mode 3) (setq *board-asleep* 1 *arm7-cycles* *cycles*))
+        ((= mode 3)
+         (setq *board-asleep* 1 *arm7-cycles* *cycles*)
+         ;; asleep only the keypad's and the RTC's interrupts come (board-irq-raise-cpu)
+         (when (and (= (logand (irq7-ie) (logior (ash 1 +irq-keypad+) (ash 1 +irq-rtc+))) 0) (once 59))
+           (say 0 "nds: the ARM7 sleeps with neither the keypad nor the RTC in its IE (" (hex (irq7-ie) 8)
+                "): nothing here wakes it")))
         ((/= mode 0)
          (setq *io7-unknown* (+ *io7-unknown* 1))
          (when (once 14)

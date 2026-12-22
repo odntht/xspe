@@ -4,4 +4,6 @@ B, not in KEYCNT: arm9 0, arm7 0, cycles 0, frames 1, line 0, asleep 1
 VBlank, not in IE: arm9 0, arm7 0, cycles 0, frames 1, line 0, asleep 1
 A: arm9 1, arm7 1, cycles 1, frames 0, line 0, asleep 0
 the RTC: arm9 1, arm7 1, cycles 1, frames 54, line 0, asleep 0
+nds: the ARM7 sleeps with neither the keypad nor the RTC in its IE (00000001): nothing here wakes it
+nothing in IE to wake it: arm9 0, arm7 0, cycles 0, frames 1, line 0, asleep 1
 [exit 0]

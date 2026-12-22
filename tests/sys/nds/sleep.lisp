@@ -84,4 +84,7 @@
   (rtc-status2-write 1)
   (t-write7 8 #x04000301 #xC0)
   (t-run "the RTC" 0)
+  (t-write7 32 #x04000210 #x01)                 ; the vertical blank's alone: nothing can wake it, said
+  (t-write7 8 #x04000301 #xC0)
+  (t-run "nothing in IE to wake it" 1)
   0)
