@@ -720,25 +720,44 @@
                              (t (setq pc (spu-guest-next pc 4)))))))))
       (sort leaders #'<)))
 
-  (defun spu-guest-branch-reads (way)
-    "append what the branch WAY reads and links, all before its slot may change it: taken, target"
+  (defvar *spu-linked* nil "the guest's registers that the program's calls link")
+
+  (defun spu-guest-branch-reads (way &optional label)
+    "append what the branch WAY reads and links, all before its slot may change it: taken, or for one to a register's
+     address pc and code, where it goes and the address of its code, with the hint that the branch at LABEL goes there"
     (destructuring-bind (test target link) (cdr way)
       (when test
         (spu-let 'taken (spu-words (if (and (eq (car test) '/=) (= (length test) 3))
                                        (isel::simp `(logxor ,(second test) ,(third test)))
                                        `(if ,test 1 0)))))
       (unless (spu-guest-target way)
-        (spu-let 'target (spu-words (isel::simp `(logand ,target ,*spu-pc-mask*)))))
+        (spu-let 'pc (spu-words (isel::simp `(logand ,target ,*spu-pc-mask*))))
+        ;; the address of its code, soon, so that the hint has its time
+        (spu-let-word 'table +spu-program+)
+        (spu-do :load 'entry 'table 'pc)
+        (spu-let 'code `(rotl 128 (:reg entry) (* 8 (bit-field ,(spu-word 'pc) 0 4))))
+        ;; a return goes most often to behind the last link: LINKED is the address of that code, at once
+        (when label (spu-aim label (if (and *spu-linked* (every (lambda (r) (member r *spu-linked* :test #'equal)) (spu-registers-in target))) 'linked 'code)))
+        ;; none: the program stops before the branch, of which nothing has happened yet
+        (let ((none (spu-label)) (pc *spu-stop-pc*) (back *spu-stop-back*))
+          (spu-do :branch-if-zero 'code none)
+          (spu-out-of-line none (spu-stop-code pc +spu-stop-caller+ back))))
       (let ((name (second (car link))))
         (when (and link (not (spu-guest-zero-p name)))
-          (spu-let name (spu-guest-wide name (cdr link)))))))
+          (spu-let name (spu-guest-wide name (cdr link)))
+          (let ((to (spu-fold (cdr link))))
+            (when (and label (integerp to)) (spu-move 'linked (list :place-of (list :at (logand to *spu-pc-mask*))))))))))
 
   (defun spu-guest-branch (way slot pc)
     "append the branch WAY at PC with its delay slot, the word SLOT -> does the code after it run too"
-    (let ((test (second way)))
-      (spu-guest-branch-reads way)
+    (let ((test (second way)) (label (spu-label)))
+      (spu-guest-branch-reads way label)
       (spu-guest-insn slot (spu-guest-next pc 4))
-      (cond ((not (spu-guest-target way)) (spu-move 'pc 'target) (spu-do :branch :dispatch) nil)
+      (cond ((not (spu-guest-target way))
+             ;; to where the table says; the branch has a label, which the hint names (SPU-GUEST-BRANCH-READS)
+             (push (list label) *spu-code*)
+             (spu-do :jump 'code)
+             nil)
             (test (spu-do :branch-if-nonzero 'taken (list :at (spu-guest-target way))) t)
             (t (spu-do :branch (list :at (spu-guest-target way))) nil))))
 
@@ -756,15 +775,15 @@
                  ;; (the label of the block, too, stands at a pair's begin)
                  (setq out (if (and out (null (cdr (first out)))) (list* (first out) '(:even 8) (rest out)) (cons '(:even 8) out)))
                  (multiple-value-bind (items where)
-                     (spu-tidy (reverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
-                               *spu-temporaries-most* :hint (and last hint) :read-only '(taken))
+                     (spu-tidy (reverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken code linked))))
+                               *spu-temporaries-most* :hint (and last hint) :read-only '(taken code))
                    (setq elsewhere where)
                    (dolist (i items) (push i out))))
                (setq piece nil)))
         (dolist (i (reverse code) (progn (done) out))
           (cond ((and hint (eq (car i) (second hint))) (done t) (push i out))
-                ((spu-goes-on-p i)
-                 ;; the branch that ends the block reads `taken` where it is
+                ((and (cdr i) (or (spu-goes-on-p i) (eq (car (car (spu-facts (car i)))) :jump)))
+                 ;; the branch that ends the block reads `taken` or `code` where it is
                  (done)
                  (push (cons (car i) (loop for (f . o) in (cdr i) collect (cons f (or (cdr (assoc o elsewhere)) o)))) out))
                 ((or (null (cdr i)) (member (car (car (spu-facts (car i)))) '(:branch :jump))) (done) (push i out))
@@ -940,6 +959,17 @@
     (setq *spu-guest* isa *spu-guest-cells* cells *spu-guest-tables* nil *spu-code* nil *spu-cold* nil *spu-resident* :all *spu-slow* nil
           *spu-registers* (list (cons 'caller-stack 1) (cons 'link 0)))
     (let ((leaders (spu-guest-leaders words entries)) (control (find-control isa)) (parts nil))
+      (let ((names nil))
+        (dolist (pc leaders)
+          (let ((at pc))
+            (loop (let ((unit (spu-guest-unit words at)))
+                    (when (null unit) (return))
+                    (when (eq (car unit) :branch)
+                      (let ((name (second (car (fourth (second unit)))))) (when (and name (not (spu-guest-zero-p name))) (pushnew name names :test #'equal)))
+                      (return))
+                    (setq at (spu-guest-next at 4))
+                    (when (member at leaders) (return))))))
+        (setq *spu-linked* names))
       (flet ((part () (setq *spu-code* (spu-with-pool *spu-code*)) (spu-number-registers) (push *spu-code* parts) (setq *spu-code* nil))
              (held () (setq *spu-code* (spu-with-pool *spu-code*)) (spu-number-registers) (loop for (name . nil) in *spu-registers* when (spu-guest-file name) collect name))
              (pc-place (key) (values (spu-slot (car (getf control key))))))
@@ -989,6 +1019,7 @@
             (if (= bytes 16) (spu-do :load-abs name (ash at -2)) (spu-fixed-load name bytes at))))
         (spu-fixed-load 'left 4 +spu-line+)
         (spu-move 'given 'left)
+        (when *spu-linked* (spu-let-word 'linked 0))
         (spu-fixed-load 'pc 4 (pc-place :pc))
         (spu-do :branch :dispatch)
         (let ((in *spu-code*))

@@ -73,7 +73,7 @@
                 (t (list absolute value (third words))))))))
 
   (defun spu-insn-effect (insn)
-    "INSN's effect as one of (:load value a b) and (:store value a b), 16 bytes at the sum of two registers;
+    "INSN's effect as one of (:aim register), a hint for a branch to a register's address; (:load value a b) and (:store value a b), 16 bytes at the sum of two registers;
      (:load-at value a quads) and (:store-at value a quads), at a register and an immediate count of 16 bytes;
      (:load-abs value words) and (:store-abs value words), at an address in the instruction; (:load-rel value words),
      at a distance from it; (:branch-if-nonzero test target), (:branch-if-zero test target), (:branch target),
@@ -82,7 +82,8 @@
                               (guest-writes insn (guest-assumptions insn))))
            (store (cdr (assoc '(:effect smem-write) writes :test #'equal)))
            (npc (spu-npc-write writes)))
-      (cond (store
+      (cond ((getf (getf (core::insn-props insn) :hint) :register) (list :aim (getf (getf (core::insn-props insn) :hint) :register)))
+            (store
              (let ((v (spu-subform :reg (fourth store))))
                (and v (eql (second store) 128) (spu-access-effect '(:store :store-at :store-abs nil) (second v) (third store)))))
             (npc
@@ -430,11 +431,17 @@
                    (spu-let (car w) (cdr w))
                    (setq writes (remove w writes :test #'eq)))))))
 
-  (defun spu-hint-insn ()
-    "-> the instruction that names a branch and what it goes to by their distances from itself, and its fact :hint"
-    (dolist (i (isa-insn-list 'isa.spu::spu) (error "no SPU instruction hints a branch"))
+  (defun spu-hint-insn (&optional (by :distance))
+    "-> the instruction that names a branch by its distance from itself, and what it goes to by its distance too, or
+     with BY :REGISTER by a register's word; and its fact :hint"
+    (dolist (i (isa-insn-list 'isa.spu::spu) (error "no SPU instruction hints a branch by a ~(~A~)" by))
       (let ((hint (getf (core::insn-props i) :hint)))
-        (when (getf hint :distance) (return (values (insn-name i) hint))))))
+        (when (getf hint by) (return (values (insn-name i) hint))))))
+
+  (defun spu-aim (label register)
+    "append the hint that the branch at LABEL goes to the address in REGISTER"
+    (multiple-value-bind (name hint) (spu-hint-insn :register)
+      (push (list name (cons (getf hint :register) register) (cons :branch label)) *spu-code*)))
 
   (defun spu-pieces (v pieces)
     "((field value low-bit) ...): the signed number V in PIECES, (field width low-bit), the lowest first"
@@ -462,6 +469,11 @@
     "the instruction that does nothing but fill a place of PIPE"
     (insn-name (or (find pipe (isa-insn-list 'isa.spu::spu) :key (lambda (i) (getf (core::insn-props i) :fills)))
                    (error "no SPU instruction fills a place of the ~(~A~) pipe" pipe))))
+
+  (defun spu-aim-fields (distance)
+    "the fields, for ISA-ENCODE, with which a hint of SPU-AIM names the branch DISTANCE instructions after it"
+    (loop for (f bits low) in (spu-pieces distance (getf (nth-value 1 (spu-hint-insn :register)) :branch))
+          append (list (intern (symbol-name f) :keyword) (ash bits low))))
 
   (defun spu-item-bytes (item here)
     "the bytes of ITEM of a program at the address HERE: a label none, (:align n) and, where code runs through it,
@@ -502,12 +514,12 @@
                (let ((insn (find-insn 'isa.spu::spu (car item))))
                  (push (apply #'isa-encode 'isa.spu::spu (car item)
                               (loop for (field . v) in (remove :tied (cdr item) :key #'car)
-                                    append (list (intern (symbol-name field) :keyword)
+                                    append (if (eq field :branch) (spu-aim-fields (ash (- (gethash v labels) here) -2)) (list (intern (symbol-name field) :keyword)
                                                  (cond ((integerp v) (ldb (byte (third (assoc field (insn-fields insn))) 0) v))
                                                        ;; a label: words from this instruction
                                                        ((gethash v labels) (spu-field-bits (car item) field (ash (- (gethash v labels) here) -2)))
                                                        ((spu-label-p v) (spu-refuse "~A goes to ~S, which is no label of the program" (car item) v))
-                                                       (t (spu-register v))))))
+                                                       (t (spu-register v)))))))
                        words)))))
         (incf here (spu-item-bytes item here)))))
 
@@ -834,8 +846,8 @@
       best))
 
   (defstruct (spu-piece (:conc-name sp-))
-    "instructions over values. A step is (:let value), (:do item), a store, (:leave item ((name . value) ...)), a way out
-     and what the kept names hold there, (:hint item), or (:idle pipe). An item is (insn (field . operand) ...), an
+    "instructions over values. A step is (:let value), (:do item), a store, (:aim item), a hint that reads a register,
+     (:leave item ((name . value) ...)), a way out and what the kept names hold there, (:hint item), or (:idle pipe). An item is (insn (field . operand) ...), an
      operand a number, a label, or (:value n)"
     steps                       ; in order
     items                       ; a vector: a value -> its item, or (:in name), what a register holds at the begin
@@ -889,6 +901,7 @@
                    (push x tested)
                    (push (list :leave x (changed)) steps))))
               ((:branch :jump) (error "SPU-TIDY: ~S ends a piece" item))
+              (:aim (push (list :aim (cons (car item) (operands item nil))) steps))
               (t (let* ((ops (operands item dest)) (key (cons (car item) ops)) (vals (mapcar #'cdr ops))
                         (v (cond ((and (eq (car item) copy) (= (length vals) 2) (equal (first vals) (second vals))) (second (first vals)))
                                  ((and (eq (car item) gather) (whole ops)))
@@ -1027,6 +1040,7 @@
                             (push (cons i place) loads))))
                       (when (and leave (aref final (second s))) (tie leave i 0))
                       (setf (aref maker (second s)) i))
+                (:aim nil)
                 (:do (when leave (tie leave i 1))
                      (let ((place (sp-place p item)))
                        (loop for (j . q) in stores unless (sp-apart-p place q) do (tie j i 1))
@@ -1037,7 +1051,7 @@
                         (when leave (tie leave i 1))
                         (setq leave i))))))
         (loop for i from (1- n) downto 0
-              do (let ((h (case (car (aref step i)) (:hint 100000) (:leave 10000) (t (aref cycles i)))))
+              do (let ((h (case (car (aref step i)) (:hint 100000) (:aim 20000) (:leave 10000) (t (aref cycles i)))))
                    (loop for (j . c) in (aref after i) do (setq h (max h (+ (max 1 c) (aref height j)))))
                    (setf (aref height i) h))))
       (let ((ready (loop for i below n when (= (aref waits i) 0) collect i)) (now 0) (out nil) (count 0) (i-count 0))
@@ -1139,7 +1153,7 @@
             (ecase (car step)
               (:idle (push step *spu-code*))
               (:hint (push (second step) *spu-code*))
-              (:do (push (over-registers (second step)) *spu-code*))
+              ((:do :aim) (push (over-registers (second step)) *spu-code*))
               (:let (let* ((v (second step)) (item (aref items v)) (tied (second (cdr (assoc :tied (cdr item)))))
                            ;; where the other operands are: not to be written before they are read
                            (others (and tied (loop for (f . o) in (cdr item) when (and (consp o) (not (eq f :tied))) collect (aref reg (second o))))) (at-first nil))
@@ -1205,7 +1219,10 @@
                  (multiple-value-bind (code elsewhere temps) (spu-registers q read-only)
                    (when (or (<= temps most) (null more))
                      ;; what stands between the hint and its branch, more than the steps: fillers and copies
-                     (when (and hint (> (length (member hint code :test #'eq)) *spu-hint-reach*)) (setq code (substitute '(:idle :odd) hint code :test #'eq)))
+                     (let ((behind (length code)))
+                       (setq code (loop for i in code
+                                        collect (if (and (> behind *spu-hint-reach*) (or (eq i hint) (and (not (keywordp (car i))) (eq (car (spu-facts-effect (car i))) :aim)))) '(:idle :odd) i)
+                                        do (decf behind))))
                      (return (values code elsewhere temps))))))))
 
   (defun spu-hinted (items)
