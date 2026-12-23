@@ -46,7 +46,7 @@
   (dotimes (i 4096) (mem-write 8 (+ isa.mips::+rsp-dmem+ i) (aref dmem i))))
 
 (defun piece-name (word)
-  (let ((i (isa.mips::rsp-decode word))) (if i (string-downcase (symbol-name (insn-name i))) "?")))
+  (let ((i (word-insn 'isa.mips::rsp word))) (if i (string-downcase (symbol-name (insn-name i))) "?")))
 
 (defparameter *rsp-cells*
   '((isa.mips::rsp-cop0-read  #x2F00 (0 1 2 3 4 5 6 8 9 10 11 12 13 14 15))
