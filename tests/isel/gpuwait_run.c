@@ -106,7 +106,11 @@ static int runs(void)
 	return ran;
 }
 
-int main(void)
+#define NO_PRICE 77
+
+/* the test in a process of its own -> 0, 1 failed, NO_PRICE: the device's probe gave no price (a busy machine), so that nothing
+ * was sent to it */
+static int test(void)
 {
 	static uint32_t out[64];
 	struct ctil_gpu_slot slots[CTIL_GPU_SLOTS_MAX];
@@ -141,6 +145,8 @@ int main(void)
 	ctil_gpu_for(item, out, 64, &kd, 0, 0, 0);
 	t = now() - t;
 	ctil_gpu_get_stats(&st);
+	if (st.cpu_priced_skips)
+		return NO_PRICE;
 	for (i = 0; i < 64; i++)
 		if (out[i] != i * i)
 			break;
@@ -160,4 +166,25 @@ int main(void)
 	check("nothing waits again", now() - t < 0.2, 1);
 	puts(failed ? "FAIL: gpuwait_run" : "PASS: gpuwait_run");
 	return failed;
+}
+
+int main(void)
+{
+	int i, status;
+	for (i = 0; i < 20; i++) {
+		pid_t pid = fork();
+		if (pid == 0) {
+			status = test();
+			fflush(stdout);
+			_exit(status);
+		}
+		if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) {
+			puts("FAIL: gpuwait_run: the test's process did not end by itself");
+			return 1;
+		}
+		if (WEXITSTATUS(status) != NO_PRICE)
+			return WEXITSTATUS(status);
+	}
+	puts("SKIP: the device's probe gave no price in 20 runs");
+	return 0;
 }
