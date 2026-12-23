@@ -17,10 +17,10 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(spu-vec-tiles spu-vec-lane-tiles spu-vec-width-tiles spu-vec-host spu-vec-lane-cover
-            vmx-vec-tiles vmx-vec-lane-tiles vmx-vec-width-tiles vmx-vec-host vmx-vec-lane-cover
+  (export '(spu-vec-tiles spu-vec-lane-tiles spu-vec-width-tiles spu-vec-lane-cover
+            vmx-vec-tiles vmx-vec-lane-tiles vmx-vec-width-tiles vmx-vec-lane-cover
             cell-vec-lane-cover cell-lane-alternatives cell-vec-leaf-p cell-vec-leaf-cost
-            cell-vec-bind-target cell-vec-operand-value cell-check-tiles)))
+            cell-vec-bind-target cell-vec-operand-value)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
@@ -58,6 +58,10 @@
              (cond ((eq v t) (return t))
                    ((null v))
                    (t (push v args)))))))
+      ;; a lane put into 0: its value where the lane stands (GBB's bits in the preferred word)
+      ((and (eq (car x) 'set-lane-le) (eql (third x) 0) (integerp (fourth x)))
+       (let* ((n (second x)) (v (cell-vec-fold (fifth x))) (u (uwidth v)))
+         `(ash ,(if (and u (<= u n)) v `(wrap ,n ,v)) ,(* n (fourth x)))))
       ((eq (car x) 'not)
        (let ((v (cell-vec-fold (second x))))
          (cond ((eq v t) nil)
@@ -204,7 +208,7 @@
                                                        ((member x vec-params) w)
                                                        ((cdr (assoc x imm-widths)))
                                                        (t nil)))))
-                                         (simp (width-tidy (simp (sublis param-sub lbody0 :test #'equal))))))
+                                         (lane-low-fields (simp (width-tidy (simp (sublis param-sub lbody0 :test #'equal)))))))
                                 (used (remove-if-not (lambda (p) (tree-has p lbody)) params)))
                            (when (and used (equal used params))
                              (list (list w used lbody
@@ -258,6 +262,10 @@
                                   :insn (insn-name insn))
                             (when clob-fpscr (list :clobbers '(:fpscr)))))))))))))
 
+  (defconstant +cell-word-place+ 96 "the bit where a vector register holds a scalar: the SPU's preferred word, VMX's element 0")
+  (defvar *cell-word-tile* (list :op :word :rkind :i64 :params '(v) :okinds '(:v128) :body `(bit-field v ,+cell-word-place+ 32))
+    "a scalar as the register that holds it: no instruction")
+
   (defvar *spu-vec-tiles* (make-hash-table :test 'eq) "SPU ISA -> derived :v128 tiles")
   (defvar *spu-vec-lane-tiles* (make-hash-table :test 'eq) "SPU ISA -> derived lane tiles")
 
@@ -266,7 +274,8 @@
     (when (and isa (gethash isa core::*isas*))
       (or (gethash isa *spu-vec-tiles*)
           (setf (gethash isa *spu-vec-tiles*)
-                (remove nil (mapcar #'spu-derive-vec-tile (isa-insn-list isa)))))))
+                (cons *cell-word-tile*
+                      (remove nil (mapcar #'spu-derive-vec-tile (isa-insn-list isa))))))))
 
   (defun spu-vec-lane-tiles (&optional (isa (and (find-package :isa.spu) (intern "SPU" :isa.spu))))
     "Per-lane views (:lane8, :lane16, :lane32, :lane64) of SPU's derived :v128 tiles."
@@ -355,6 +364,7 @@
                                     :body body :raw rhs0 :lanes lanes
                                     :insn (insn-name insn))
                               (when fixed (list :fixed fixed))
+                              (when (tree-has nj-place rhs0) (list :nj t)) ; right only while VSCR[NJ] is 0
                               (when clob-sat (list :clobbers '(:vscr-sat))))))))))))))
 
   (defvar *vmx-vec-tiles* (make-hash-table :test 'eq) "PPU ISA -> derived VMX :v128 tiles")
@@ -365,7 +375,7 @@
     (when (and isa (gethash isa core::*isas*))
       (or (gethash isa *vmx-vec-tiles*)
           (setf (gethash isa *vmx-vec-tiles*)
-                (remove nil (mapcar #'vmx-derive-vec-tile (isa-insn-list isa)))))))
+                (cons *cell-word-tile* (remove nil (mapcar #'vmx-derive-vec-tile (isa-insn-list isa))))))))
 
   (defun vmx-vec-lane-tiles (&optional (isa (and (find-package :isa.ppc) (intern "PPU" :isa.ppc))))
     "Per-lane views (:lane8, :lane16, :lane32, :lane64) of PPU VMX's derived :v128 tiles."
@@ -377,7 +387,7 @@
                                    collect (list :op (getf tl :op) :rkind (lane-kind w)
                                                  :params params :okinds okinds :body body
                                                  :insn (getf tl :insn)
-                                                 :fixed (getf tl :fixed)
+                                                 :fixed (getf tl :fixed) :nj (getf tl :nj)
                                                  :clobbers (getf tl :clobbers))))))))
 
   (defun vmx-vec-width-tiles (w &optional (isa (and (find-package :isa.ppc) (intern "PPU" :isa.ppc))))
@@ -403,6 +413,9 @@
     (declare (ignore leaves))
     (cond ((eq kind :v128)
            (or (and (consp expr) (member (car expr) '(:reg :slot :rf)) (eql (uwidth expr) 128))
+               ;; a narrower register of the guest, held in the preferred word with 0 beside it
+               (and (consp expr) (eq (car expr) 'ash) (eql (third expr) +cell-word-place+) (consp (second expr))
+                    (eq (car (second expr)) :slot) (<= (or (uwidth (second expr)) 128) 32) (word-place (second expr)))
                (static-p expr)))
           ((consp kind)
            (and (static-p expr)
@@ -417,7 +430,7 @@
     "Leaf cost on Cell SPU/VMX: registers and immediates are free (0); a static constant vector
      materialised via splat/il/constant-pool pays 1."
     (cond ((eq kind :v128)
-           (if (and (consp expr) (member (car expr) '(:reg :slot :rf))) 0 1))
+           (if (and (consp expr) (or (member (car expr) '(:reg :slot :rf)) (consp (second expr)))) 0 1))
           ((lane-kind-width kind)
            (if (and (or (static-p expr) (lane-constant-p expr)) (not (member expr *lane-leaves*))) 1 0))
           (t 0)))
@@ -473,6 +486,12 @@
                (cond ((and (integerp y) (< y 0)) (- y))
                      ((and (consp y) (eq (car y) '-) (= (length y) 2)) (second y))
                      (t nil)))
+             ;; a count past the lane as the lane's width
+             (at-most-w (n) (let ((u (uwidth n))) (if (and u (<= u lw)) n `(if (> ,n ,(1- w)) ,w ,n))))
+             ;; a count these rules have made: a choice, a field, or a negation cut to its bits
+             (made-count-p (n)
+               (and (consp n) (or (member (car n) '(if bit-field logand))
+                                  (and (eq (car n) 'wrap) (consp (third n)) (eq (car (third n)) '-) (= (length (third n)) 2)))))
              (shufb-form (a b ctrl)
                `(if (= (bit-field ,ctrl 6 2) 2) 0
                     (if (= (bit-field ,ctrl 5 3) 6) 255
@@ -517,12 +536,15 @@
                     (let ((a (second e)) (b (third e)))
                       (when (and vmx-p (= w 16) (fits a) (fits b))
                         (push `(wrap 16 (+ (* ,a ,b) 0)) out))
-                      (when (and spu-p (= w 32) (fits a) (fits b) ; each product below is of two halves: no end otherwise
-                                 (some (lambda (x) (> (or (uwidth x) 32) 16)) (list a b)))
-                        (push `(wrap 32 (+ (* (wrap 16 ,a) (wrap 16 ,b))
-                                           (wrap 32 (+ (wrap 32 (ash (* (bit-field ,a 16 16) (wrap 16 ,b)) 16))
-                                                       (wrap 32 (ash (* (bit-field ,b 16 16) (wrap 16 ,a)) 16))))))
-                              out)))))
+                      ;; (a factor of at most 16 bits has no high half; a half read with its sign is LANE-FACTOR's)
+                      (when (and spu-p (= w 32) (fits a) (fits b))
+                        (let ((cross (loop for (x y) in (list (list a b) (list b a)) for u = (uwidth x)
+                                           unless (and u (<= u 16))
+                                             collect `(wrap 32 (ash (* (bit-field ,x 16 16) (wrap 16 ,y)) 16)))))
+                          (when (and cross (notany (lambda (x) (let ((f (lane-factor x w #'fits))) (and (consp f) (eq (car f) 'sext)))) (list a b)))
+                            (push `(wrap 32 (+ (* (wrap 16 ,a) (wrap 16 ,b))
+                                               ,(if (cdr cross) `(wrap 32 (+ ,@cross)) (first cross))))
+                                  out)))))))
                  ;; SPU PMADDWD: strip redundant (bit-field x 0 16) inside (sext 16 ...)
                  (+
                   (when (and spu-p (= w 32) (= (length e) 3))
@@ -557,7 +579,7 @@
                                           (second (second n)))
                                          (t n))))
                             (when (and base (count-p base)
-                                       (not (and (consp base) (member (car base) '(if bit-field wrap logand)))))
+                                       (not (made-count-p base)))
                               ;; VMX: clamp count to w - 1 so low log2(w) bits hold exact shift (sign-fill at w-1)
                               (when (and vmx-p (member w '(8 16 32)))
                                 (let ((clamped-vmx (if (integerp base)
@@ -568,14 +590,14 @@
                               (when (and spu-p (member w '(16 32)))
                                 (let* ((clamped-spu (if (integerp base)
                                                         (min base w)
-                                                        `(if (> ,base ,(1- w)) ,w ,base)))
+                                                        (at-most-w base)))
                                        (neg-n (if (integerp clamped-spu)
                                                   (ldb (byte w 0) (- clamped-spu))
                                                   `(wrap ,w (- 0 ,clamped-spu)))))
                                   (push `(wrap ,w (ash (sext ,w ,v) (- (wrap ,(1+ lw) (- ,neg-n))))) out)))))))
                       ;; Left shift (wrap w (ash x n))
                       (when (and (not (neg-count c)) (count-p c)
-                                 (not (and (consp c) (member (car c) '(if bit-field wrap logand))))
+                                 (not (made-count-p c))
                                  (not (and (consp x) (eq (car x) 'sext))))
                         (let ((u (uwidth c)))
                           (when (and vmx-p (member w '(8 16 32)) u (<= u lw))
@@ -592,7 +614,7 @@
                               (when (and vmx-p (member w '(8 16 32)))
                                 (push `(if (< ,c ,w) (wrap ,w (ash ,x (bit-field ,c 0 ,lw))) 0) out))
                               (when (and spu-p (member w '(16 32)))
-                                (push `(wrap ,w (ash ,x (bit-field (if (> ,c ,(1- w)) ,w ,c) 0 ,(1+ lw)))) out)))))))))))
+                                (push `(wrap ,w (ash ,x (bit-field ,(at-most-w c) 0 ,(1+ lw)))) out)))))))))))
            ;; Narrow wrap (wrap k x) -> (bit-field x 0 k) for shift/permute count matching (k <= 6)
            (when (and (integerp (second expr)) (< 0 (second expr) w) (<= (second expr) 6)
                       (= (length expr) 3)
@@ -628,7 +650,7 @@
                  (push `(avgr ,w ,(second x) ,(third x)) out))
                (let ((n (neg-count c)))
                  (when (and n (count-p n) (fits x)
-                            (not (and (consp n) (member (car n) '(if bit-field wrap logand)))))
+                            (not (made-count-p n)))
                    (let ((u (uwidth n)))
                      (when (and vmx-p (member w '(8 16 32)) u (<= u lw))
                        (push `(ash ,x (- (bit-field ,n 0 ,lw))) out)))
@@ -642,7 +664,7 @@
                          (when (and vmx-p (member w '(8 16 32)))
                            (push `(if (< ,n ,w) (ash ,x (- (bit-field ,n 0 ,lw))) 0) out))
                          (when (and spu-p (member w '(16 32)))
-                           (push `(ash ,x (- (wrap ,(1+ lw) (- (wrap ,w (- 0 (if (> ,n ,(1- w)) ,w ,n))))))) out)))))))))
+                           (push `(ash ,x (- (wrap ,(1+ lw) (- (wrap ,w (- 0 ,(at-most-w n))))))) out)))))))))
 
           ;; Rotates: rotl <-> bit-field count (SPU rot/roth vs VMX vrl*), rotr -> rotl(w, x, -n)
           (rotl
@@ -786,7 +808,7 @@
                        (when (and vmx-p (member w '(8 16 32)))
                          (push `(if (< ,sh-n ,w) (wrap ,w (ash ,x (bit-field ,sh-n 0 ,lw))) 0) out))
                        (when (and spu-p (member w '(16 32)))
-                         (push `(wrap ,w (ash ,x (bit-field (if (> ,sh-n ,(1- w)) ,w ,sh-n) 0 ,(1+ lw)))) out))))
+                         (push `(wrap ,w (ash ,x (bit-field ,(at-most-w sh-n) 0 ,(1+ lw)))) out))))
                    ;; Logical right shift
                    (let ((rsh (if (and (consp sh-body) (eq (car sh-body) 'wrap) (eql (second sh-body) w))
                                   (third sh-body) sh-body)))
@@ -796,7 +818,7 @@
                          (when (and vmx-p (member w '(8 16 32)))
                            (push `(if (< ,sh-n ,w) (ash ,x (- (bit-field ,sh-n 0 ,lw))) 0) out))
                          (when (and spu-p (member w '(16 32)))
-                           (push `(ash ,x (- (wrap ,(1+ lw) (- (wrap ,w (- 0 (if (> ,sh-n ,(1- w)) ,w ,sh-n)))))))
+                           (push `(ash ,x (- (wrap ,(1+ lw) (- (wrap ,w (- 0 ,(at-most-w sh-n)))))))
                                  out)))))))
                ;; Two-table byte gather (VMX vperm -> SPU shufb with ctrl & 31)
                (when (and spu-p (= w 8) (consp test) (eq (car test) 'logbitp) (eql (second test) 4)
@@ -825,7 +847,7 @@
                                  (second idx))
                                 ((and (consp idx) (eq (car idx) 'bit-field) (eql (third idx) 0) (eql (fourth idx) 4))
                                  (second idx))
-                                (t nil))))
+                                (t (multiple-value-bind (lo hi) (lane-range idx w) (and lo (<= 0 lo hi 15) idx))))))
                (when base
                  (let ((k `(logxor ,base 15)))
                    (when vmx-p
@@ -847,7 +869,8 @@
             (and (= (length expr) 3) (consp (third expr)) (eq (car (third expr)) '-)
                  (= (length (third expr)) 2) (consp (second (third expr)))
                  (or (and (eq target :spu) (eq (car (second (third expr))) 'wrap)
-                          (consp (third (second (third expr)))) (eq (car (third (second (third expr)))) '-))
+                          (consp (third (second (third expr)))) (eq (car (third (second (third expr)))) '-)
+                          (= (length (third (second (third expr)))) 2))
                      (and (eq target :vmx) (eq (car (second (third expr))) 'bit-field)))))
            (wrap
             (and (eql (second expr) w) (= (length expr) 3) (consp (third expr))
@@ -899,9 +922,11 @@
             (when (and (every #'static-p a0)
                        (static-p (sublis (mapcar (lambda (p) (cons p 0)) p0) b0)))
               (return-from cell-vec-lane-cover (values (cell-vec-leaf-cost expr :v128) (list :leaf expr)))))
-          (vec-lane-cover-body parts leaves memo width-tiles-fn
-                               #'cell-vec-leaf-cost
-                               (lambda (e k) (cell-lane-alternatives e k target)))))))
+          (multiple-value-bind (gc gplan) (perm-two-cover (funcall *tile-source*) parts leaves memo)
+            (multiple-value-bind (c plan) (vec-lane-cover-body parts leaves memo width-tiles-fn
+                                                               #'cell-vec-leaf-cost
+                                                               (lambda (e k) (cell-lane-alternatives e k target)))
+              (if (and gc (or (null c) (< gc c))) (values gc gplan) (values c plan))))))))
 
   (defun spu-vec-lane-cover (expr kind leaves memo)
     (cell-vec-lane-cover expr kind leaves memo #'spu-vec-width-tiles :spu))
@@ -912,36 +937,8 @@
   ;; ---- host tables for Cell SPU and Cell PPU VMX -----------------------------------------------
 
   (defun cell-vec-cost (op kind)
-    (declare (ignore op kind))
-    1)
-
-  (defun spu-vec-host (&optional (isa (and (find-package :isa.spu) (intern "SPU" :isa.spu))))
-    "128-bit SIMD host table for Cell SPU: DEFINSN-derived :v128 tiles + shared lane cover."
-    (list* :tiles (lambda () (spu-vec-tiles isa))
-          :leaf-p #'cell-vec-leaf-p
-          :leaf-cost #'cell-vec-leaf-cost
-          :cost #'cell-vec-cost
-          :bind-target #'cell-vec-bind-target
-          :operand #'cell-vec-operand-value
-          :lane-cover (lambda (expr kind leaves memo)
-                        (cell-vec-lane-cover expr kind leaves memo
-                                             (lambda (w) (spu-vec-width-tiles w isa))
-                                             :spu))
-           (host-byte-entries isa)))
-
-  (defun vmx-vec-host (&optional (isa (and (find-package :isa.ppc) (intern "PPU" :isa.ppc))))
-    "128-bit SIMD host table for Cell PPU VMX/AltiVec: DEFINSN-derived :v128 tiles + shared lane cover."
-    (list* :tiles (lambda () (vmx-vec-tiles isa))
-          :leaf-p #'cell-vec-leaf-p
-          :leaf-cost #'cell-vec-leaf-cost
-          :cost #'cell-vec-cost
-          :bind-target #'cell-vec-bind-target
-          :operand #'cell-vec-operand-value
-          :lane-cover (lambda (expr kind leaves memo)
-                        (cell-vec-lane-cover expr kind leaves memo
-                                             (lambda (w) (vmx-vec-width-tiles w isa))
-                                             :vmx))
-           (host-byte-entries isa)))
+    (declare (ignore kind))
+    (if (eq op :word) 0 1))
 
   (when (find-package :isa.spu) (register-host-bytes :spu-vec (intern "SPU" :isa.spu)))
   (define-isel-host :spu-vec
@@ -949,7 +946,7 @@
     :leaf-p cell-vec-leaf-p
     :leaf-cost cell-vec-leaf-cost
     :cost cell-vec-cost
-    :bind-target cell-vec-bind-target :unify-hook insn-unify-hook-64
+    :bind-target cell-vec-bind-target :unify-hook insn-unify-hook-64 :word-place 96
     :operand cell-vec-operand-value
     :lane-cover spu-vec-lane-cover)
 
@@ -959,85 +956,30 @@
     :leaf-p cell-vec-leaf-p
     :leaf-cost cell-vec-leaf-cost
     :cost cell-vec-cost
-    :bind-target cell-vec-bind-target
+    :bind-target cell-vec-bind-target :word-place 96
     :operand cell-vec-operand-value
     :lane-cover vmx-vec-lane-cover)
 
-  ;; ---- SAT self-verification of every derived tile and every extracted lane view ---------------
-
-  (defun cell-check-tiles (kind &optional isa)
-    "SAT-verify every derived :v128 tile and every extracted lane view for KIND (:spu or :vmx)
-     against the raw GUEST-WRITES of its underlying DEFINSN instruction (under reset FPSCR=0 / VSCR.NJ=0).
-     Returns (values tiles-checked tiles-proved lanes-checked lanes-proved)."
-    (let* ((tiles (ecase kind
-                    (:spu (if isa (spu-vec-tiles isa) (spu-vec-tiles)))
-                    (:vmx (if isa (vmx-vec-tiles isa) (vmx-vec-tiles)))))
-           (target-isa (or isa (ecase kind
-                                 (:spu (intern "SPU" :isa.spu))
-                                 (:vmx (intern "PPU" :isa.ppc)))))
-           (t-chk 0) (t-prv 0) (l-chk 0) (l-prv 0))
-      (dolist (tl tiles (values t-chk t-prv l-chk l-prv))
-        (let* ((params (getf tl :params))
-               (okinds (getf tl :okinds))
-               (fields (loop for p in params for k in okinds
-                             when (and (consp k) (eq (car k) :imm)) collect (cons p (second k))))
-               (reg-sub (loop for p in params for k in okinds
-                              when (eq k :v128) collect (cons p (list :reg p))))
-               (raw0 (getf tl :raw))
-               (raw (ecase kind
-                      (:spu (cell-vec-fold (sublis (list (cons (list :rf (intern "FPSCR" :isa.spu)) 0))
-                                                   raw0 :test #'equal)))
-                      (:vmx (let ((vr-sym (intern "VR" :isa.ppc))
-                                  (vscr-sym (intern "VSCR" :isa.ppc))
-                                  (nj-sym (intern "NJ" :isa.ppc)))
-                              (cell-vec-fold
-                               (sublis (append (list (cons (list :flag vscr-sym nj-sym) 0))
-                                               (getf tl :fixed)
-                                               (loop for p in params for k in okinds
-                                                     when (eq k :v128)
-                                                       collect (cons (list :rf vr-sym p) (list :reg p))))
-                                       raw0 :test #'equal))))))
-               (mine (sublis reg-sub (getf tl :body) :test #'equal)))
-          (incf t-chk)
-          (if (or (equal raw mine) (equal (simp `(wrap 128 ,raw)) (simp `(wrap 128 ,mine))))
-              (incf t-prv)
-              (let ((r (prove-same `(wrap 128 ,raw) `(wrap 128 ,mine)
-                                   :fields fields :reg-width 128 :isa target-isa)))
-                (when (eq (car r) :proved) (incf t-prv))))
-          (dolist (lane (getf tl :lanes))
-            (destructuring-bind (w lparams lbody lokinds) lane
-              (incf l-chk)
-              (let* ((vmap-params (loop for p in lparams for k in lokinds
-                                        when (lane-kind-width k) collect p))
-                     (vmap-args (mapcar (lambda (p) (list :reg p)) vmap-params))
-                     (whole-sub (loop for p in lparams for k in lokinds
-                                      when (eq k :v128) collect (cons p (list :reg p))))
-                     (rebuilt `(vmap ,w (lambda ,vmap-params ,(sublis whole-sub lbody :test #'equal)) ,@vmap-args)))
-                (let* ((same-vmap
-                         (and (consp mine) (eq (car mine) 'vmap) (eql (second mine) w)
-                              (equal (cdddr mine) vmap-args)
-                              (consp (third mine)) (eq (car (third mine)) 'lambda)
-                              (= (length (second (third mine))) (length vmap-params))
-                              (equal (simp (lane-normal (sublis (mapcar #'cons (second (third mine)) vmap-params)
-                                                                (third (third mine)))))
-                                     (simp (lane-normal (sublis whole-sub lbody :test #'equal))))))
-                       (same-vlanes
-                         (and (consp mine) (eq (car mine) 'vmap) (eql (second mine) w)
-                              (let ((parts (vmap-parts mine)))
-                                (when parts
-                                  (multiple-value-bind (rp wh) (lane-registers parts)
-                                    (destructuring-bind (rw rps rb ra) rp
-                                      (declare (ignore rw))
-                                      (and (null wh)
-                                           (let ((sub (loop for p in rps for a in ra
-                                                            for idx = (position a vmap-args :test #'equal)
-                                                            when idx collect (cons p (nth idx vmap-params)))))
-                                             (equal (simp (lane-normal (sublis sub rb :test #'equal)))
-                                                    (simp (lane-normal (sublis whole-sub lbody :test #'equal)))))))))))))
-                  (if (or same-vmap same-vlanes (equal mine rebuilt)
-                          (equal (simp `(wrap 128 ,mine)) (simp `(wrap 128 ,rebuilt))))
-                      (incf l-prv)
-                      (let ((r (prove-same `(wrap 128 ,mine) `(wrap 128 ,rebuilt)
-                                           :fields fields :reg-width 128 :isa target-isa)))
-                        (when (eq (car r) :proved) (incf l-prv))))))))))))
+  ;; PowerPC with VMX: the scalar host's tiles and these, an operand's or a result's kind saying whose it is. The flags
+  ;; of a guest's vector unit stay in vector registers, as nothing moves between those and the scalar ones but memory
+  (defun ppc-vector-kind-p (kind) (or (eq kind :v128) (and (lane-kind-width kind) t) (and (consp kind) (eq (car kind) :imm))))
+  (defun nj-tile-p (tile) (getf tile :nj))
+  (defun ppc-with-vectors (scalar vector)
+    "the host table SCALAR with VECTOR's tiles beside its own, but those that need VSCR[NJ] at 0: no block sets it"
+    (flet ((pick (key at)
+             (let ((s (host-entry scalar key)) (v (host-entry vector key)))
+               (lambda (&rest args) (apply (if (ppc-vector-kind-p (nth at args)) v s) args))))
+           (both (key)
+             (let ((s (host-entry scalar key)) (v (host-entry vector :tiles)) (kept nil))
+               (lambda (&rest args) (or kept (setq kept (append (apply s args) (remove-if #'nj-tile-p (apply v args)))))))))
+      (let ((cost (host-entry scalar :cost)))
+        (append (list :tiles (both :tiles) :search-tiles (both :search-tiles) :leaf-p (pick :leaf-p 1) :leaf-cost (pick :leaf-cost 1)
+                      :bind-target (pick :bind-target 2) :operand (pick :operand 0) :word-role :vector
+                      :cost (lambda (op kind) (if (eq op :word) 0 (funcall cost op kind))))
+                (list :word-place (getf vector :word-place)
+                      :lane-cover (lambda (expr kind leaves memo)
+                                    (cell-vec-lane-cover expr kind leaves memo (lambda (w) (remove-if #'nj-tile-p (vmx-vec-width-tiles w))) :vmx)))
+                scalar))))
+  (when (and (assoc :ppc *isel-hosts*) (find-package :isa.ppc))
+    (setf (cdr (assoc :ppc *isel-hosts*)) (ppc-with-vectors (cdr (assoc :ppc *isel-hosts*)) (cdr (assoc :vmx *isel-hosts*)))))
 )

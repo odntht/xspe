@@ -168,3 +168,51 @@
         (multiple-value-bind (c p) (funcall cover top kind)
           (let ((whole (and c (dag-plan-fill p kind #'fill))))
             (if whole (values (+ c total) whole) (values nil nil))))))))
+
+;;; ---- a form rewritten as the DAG it is ------------------------------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun dag-walk (fn tree)
+    "TREE with each part FN gives a value for (a second value true) as that value, the rest kept:
+     each cons whose parts change nothing is TREE's own, and a cons met again is not walked again"
+    (let ((memo nil) (n 0))
+      (labels ((walk (x)
+                 (multiple-value-bind (v hit) (funcall fn x)
+                   (cond (hit v)
+                         ((atom x) x)
+                         ((and memo (nth-value 1 (gethash x memo))) (gethash x memo))
+                         (t (let* ((a (walk (car x))) (d (walk (cdr x)))
+                                   (r (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d))))
+                              ;; the table for a form past a few dozen conses: a small one is walked alone
+                              (when (and (null memo) (> (setq n (1+ n)) 64))
+                                (setq memo (make-hash-table :test 'eq)))
+                              (when memo (setf (gethash x memo) r))
+                              r))))))
+        (walk tree))))
+
+  (defun dag-rewrite (fn form &optional (memo (make-hash-table :test 'eq)))
+    "FORM with each subform (head . operands) rewritten: (FN x walk) gives its value and true, or nil and
+     nil for x with its operands walked (WALK, the walk itself, for FN's own operands); atoms and quoted
+     forms are kept. A form whose operands change nothing is FORM's own, and a form met again is not
+     walked again: a DAG stays one"
+    (labels ((walk (x)
+               (if (or (atom x) (eq (car x) 'quote))
+                   x
+                   (multiple-value-bind (hit found) (gethash x memo)
+                     (if found
+                         hit
+                         (setf (gethash x memo)
+                               (multiple-value-bind (v done) (funcall fn x #'walk)
+                                 (if done
+                                     v
+                                     (let ((ops (mapcar #'walk (cdr x))))
+                                       (if (every #'eq ops (cdr x)) x (cons (car x) ops)))))))))))
+      (walk form)))
+
+  (defun dag-subst (new old tree &key (test #'eql))
+    "SUBST's answer, sharing (DAG-WALK)"
+    (dag-walk (lambda (x) (if (funcall test old x) (values new t) (values nil nil))) tree))
+
+  (defun dag-sublis (alist tree &key (test #'eql))
+    "SUBLIS's answer, sharing (DAG-WALK)"
+    (dag-walk (lambda (x) (let ((p (assoc x alist :test test))) (if p (values (cdr p) t) (values nil nil)))) tree)))

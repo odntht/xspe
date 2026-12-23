@@ -669,6 +669,8 @@
   (defun bitgather-match (expr)
     "if EXPR gathers the same bit (0..7) of 16 LE bytes (in identity or permuted byte order) of one
      128-bit value SRC into bits 0..15, -> (values SRC BIT BYTES); nil otherwise"
+    (when (and (consp expr) (eq (car expr) 'gather-bits) (eql (second expr) 8))
+      (return-from bitgather-match (values (third expr) 0 (loop for i below 16 collect i))))
     (when (and (consp expr) (member (car expr) '(logior wrap)))
       (let ((inner (if (and (eq (car expr) 'wrap) (integerp (second expr)) (>= (second expr) 16))
                        (third expr)

@@ -225,8 +225,14 @@
      gating and host MCA cost comparison (Piece 1), proved with the guest's
      state SLOTS (the PPU's when nil)"
     (lambda (target e assume guards)
-      (declare (ignore assume))
-      (let* ((kind (write-kind target)))
+     (block cover-strategy-write
+      (let* ((kind (write-kind target)) (at (and (eq kind :i64) (eq (car target) :slot) (<= (third target) 32) (word-place target))))
+        ;; a narrow slot of a host that holds a scalar in a vector register: that register, 0 beside the word
+        (when at
+          (return-from cover-strategy-write
+            (multiple-value-bind (c p) (funcall (cover-strategy memo slots reg-width) (list :slot (second target) 128)
+                                                `(ash (wrap ,(third target) ,e) ,at) assume guards)
+              (values c (and c (list :op :word :i64 '(:v128) p))))))
         (if (eq kind :call)
             (if (and (consp e) (eq (car e) :call) (core:find-call (second e)))
                 (let ((cost (if *call-cost* (funcall *call-cost* (second e)) 1000)))
@@ -290,7 +296,7 @@
                                          :memo memo :fields *field-widths* :slots (or slots (port-active-slots))
                                          :isa *prove-isa* :guards-fn guards)
                      (values c p best-c best-p)))
-                  (t (values best-c best-p)))))))))
+                  (t (values best-c best-p))))))))))
 
   (defun normal-cover-strategy (leaves)
     "the tree cover as a strategy for a front whose expressions are already
