@@ -94,6 +94,20 @@
         (walk plan)
         (nreverse ops))))
 
+  (defun plans-ops-once (plans operands)
+    "the operation of each step of PLANS, once, where it comes last in their post order (both branches of a static choice);
+     OPERANDS: a step's plans, in order. Walked from the end, each shared piece once: only its last place counts, and a plan
+     is a graph that as a tree may be a million times its size"
+    (let ((seen (make-hash-table :test 'eq)) (known (make-hash-table :test 'equal)) (out nil))
+      (labels ((walk (p)
+                 (unless (or (null p) (member (car p) '(:leaf :call)) (gethash p seen))
+                   (setf (gethash p seen) t)
+                   (cond ((eq (car p) :static) (walk (fourth p)) (walk (third p)))
+                         (t (unless (gethash (second p) known) (setf (gethash (second p) known) t) (push (second p) out))
+                            (mapc #'walk (reverse (funcall operands p))))))))
+        (mapc #'walk (reverse plans))
+        out)))
+
   (defun dag-mentions-p (x forms)
     "does X hold a form that FORMS (an EQUAL hash table) holds?"
     (let ((seen (make-hash-table :test 'eq)))

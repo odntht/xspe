@@ -511,8 +511,7 @@
 
   (defun x86-plan-tiles (plans)
     "((op . tile) ...) for every tile PLANS use"
-    (let ((ops (remove-duplicates (mapcan #'plan-ops plans) :test #'equal)))
-      (mapcar (lambda (op) (cons op (x86-tile-of op))) ops)))
+    (mapcar (lambda (op) (cons op (x86-tile-of op))) (plans-ops-once plans (lambda (p) (mapcar #'second (ordered-operands p))))))
 
   (defun x86-leaf-p (expr kind leaves)
     (declare (ignore leaves))
