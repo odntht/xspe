@@ -27,8 +27,10 @@
 ;;;;
 ;;;; The registers a primitive gives, the same for all its pixels: an attribute's value at the first vertex (AT) and
 ;;;; its steps to the right and down (DX, DY: 20.12), by number: 0 red, 1 green, 2 blue, 3 U, 4 V. A line has its
-;;;; steps along itself in DX (16.16), and the pixel's number on it in ALONG. Which pixels a primitive covers, and
-;;;; these values, take the whole primitive: they are not described here yet.
+;;;; steps along itself in DX (16.16), and the pixel's number on it in ALONG. They, and the row's covered pixels (FIRST
+;;;; to PAST), come from the programs that run once a primitive and once a row (prim.lisp). COVER is the pixel's share
+;;;; of coverage: who draws every pixel of a box needs it, who walks from FIRST to PAST does not, but for a line, whose
+;;;; ALONG it gives.
 ;;;;
 ;;;; The CLUT is read when the primitive begins (PX-BIND-CLUT), into a table of its own as the GPU has a CLUT cache
 ;;;; ([BEETLEPSX] charges its loads); the reference reads it from VRAM at each pixel. The two differ where a primitive
@@ -45,13 +47,15 @@
   (at (make-array 5 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (5)))
   (dx (make-array 5 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (5)))
   (dy (make-array 5 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (5)))
+  (first 0 :type u32) (past 0 :type u32)
+  (steps-of 0 :type u32) (steep 0 :type u32) (run-x 0 :type u32) (run-y 0 :type u32)
   ;; the pixel's
   (x 0 :type u32) (y 0 :type u32) (along 0 :type u32)
   (color 0 :type u32) (u 0 :type u32) (v 0 :type u32) (texel 0 :type u32)
   (r 0 :type u32) (g 0 :type u32) (b 0 :type u32) (r5 0 :type u32) (g5 0 :type u32) (b5 0 :type u32)
   (semi 0 :type u32) (bit15 0 :type u32) (keep 0 :type u32)
   ;; its program: at most one instruction a stage
-  (program (make-array 11 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (11)))
+  (program (make-array 12 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (12)))
   (steps 0 :type u32))
 
 (defregs pixel
@@ -59,6 +63,9 @@
   (clut :count 256 :width 16 :slot pixel-clut)
   (x0 :width 32 :slot pixel-x0) (y0 :width 32 :slot pixel-y0)
   (at :count 5 :width 32 :slot pixel-at) (dx :count 5 :width 32 :slot pixel-dx) (dy :count 5 :width 32 :slot pixel-dy)
+  (first :width 32 :slot pixel-first) (past :width 32 :slot pixel-past)     ; the row's covered pixels, PAST not one
+  (steps-of :width 10 :slot pixel-steps-of) (steep :width 1 :slot pixel-steep) ; a line's steps, and 1 where they go down
+  (run-x :width 32 :slot pixel-run-x) (run-y :width 32 :slot pixel-run-y)   ; what a step adds to its place: 16.16
   (x :width 32 :slot pixel-x) (y :width 32 :slot pixel-y) (along :width 32 :slot pixel-along)
   (color :width 24 :slot pixel-color)    ; #xBBGGRR
   (u :width 32 :slot pixel-u) (v :width 32 :slot pixel-v) (texel :width 16 :slot pixel-texel)
@@ -71,7 +78,7 @@
 ;;; ---- the instructions -----------------------------------------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *px-stages* '(colour place window texel function dither narrow blend mask-test mask-set put)
+  (defparameter *px-stages* '(cover colour place window texel function dither narrow blend mask-test mask-set put)
     "a pixel's stages, in their order; a stage's place is its number")
   (defun px-stage (name)
     (or (position name *px-stages*) (error "no pixel stage ~S (the stages: ~{~(~A~)~^ ~})" name *px-stages*))))
@@ -201,6 +208,21 @@
   (let* ((at (halfword (reg x) (reg y))) (p (wrap 16 (logior (reg r5) (ash (reg g5) 5) (ash (reg b5) 10) (ash (reg bit15) 15)))))
     (when (= (reg keep) 1) (set-reg target at p))))
 
+;; last, so that the numbers of those before are the same with and without them
+(defpx cover-span cover "-------- ------------------------"
+  (:doc "a polygon's or a rectangle's pixel: one of its row's")
+  (set-reg keep (if (and (>= (sext 32 (reg x)) (sext 32 (reg first))) (< (sext 32 (reg x)) (sext 32 (reg past)))) (reg keep) 0)))
+(defmacro stepped-to (from run) "where step ALONG of a line lies on an axis: from the pixel's middle, 16.16"
+  `(ash (sext 32 (wrap 32 (+ (ash (reg ,from) 16) 32768 (* (reg ,run) i)))) -16))
+(defpx cover-line cover "010 ----- ------------------------"
+  (:doc "a line's pixel: its longer axis moves by one pixel a step, so the pixel names the step, and is covered where that
+         step's place is the pixel")
+  (let* ((i (abs (if (= (reg steep) 1) (- (sext 32 (reg y)) (sext 32 (reg y0))) (- (sext 32 (reg x)) (sext 32 (reg x0))))))
+         (on (and (<= i (reg steps-of)) (= (stepped-to x0 run-x) (sext 32 (reg x))) (= (stepped-to y0 run-y) (sext 32 (reg y)))
+                  (>= (sext 32 (reg x)) (sext 32 (reg first))) (< (sext 32 (reg x)) (sext 32 (reg past)))))
+         (k (if on (reg keep) 0)))
+    (set-reg along (wrap 32 i)) (set-reg keep k)))
+
 (defun px-illegal (cpu insn)
   (declare (type pixel cpu) (type (unsigned-byte 40) insn) (ignore cpu))
   (host-write-string "psxgpu: no instruction of a pixel has the word ") (host-write-hex insn 10) (host-newline)
@@ -224,15 +246,17 @@
   `(setf (aref (pixel-program px) (pixel-steps px)) (logior ,(ash (px-stage stage) 32) ,register)
          (pixel-steps px) (+ (pixel-steps px) 1)))
 
-(defun px-assemble (px command)
+(defun px-assemble (px command box)
   "the program of a primitive whose first word is COMMAND (a polygon's, a line's or a rectangle's), from it, GPUSTAT
-   and the texture window; a rule that changes nothing has no instruction in it"
-  (declare (type pixel px) (type u32 command))
+   and the texture window; a rule that changes nothing has no instruction in it. BOX 1: it runs at every pixel of a box,
+   covered or not; 0: from FIRST to PAST alone"
+  (declare (type pixel px) (type u32 command) (type u8 box))
   (let* ((stat (gpu-stat px)) (class (bit-field command 29 3))
          (textured (and (/= class 2) (logbitp 26 command))) (raw (and textured (logbitp 24 command)))
          (gouraud (and (/= class 3) (logbitp 28 command))))
     (declare (type u32 stat class))
     (setf (pixel-steps px) 0)
+    (when (or (= box 1) (= class 2)) (px-emit cover command))
     (unless raw (px-emit colour command))
     (when textured
       (px-emit place command)

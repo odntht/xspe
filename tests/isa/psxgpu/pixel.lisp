@@ -1,20 +1,20 @@
-;;;; pixel.lisp - the instructions of a PS1 pixel (src/isa/psxgpu/pixel.lisp) against the reference rasterizer, on random states.
+;;;; pixel.lisp - the instructions of a PS1 primitive and of its pixels (src/isa/psxgpu: prim.lisp, pixel.lisp) against the reference rasterizer.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Four judges (tests/grv/judge.lisp), each state a drawing command and a GPUSTAT, texture window and CLUT that
 ;;;; came through GP0-WRITE, all random, over a VRAM of random halfwords (a fifth of them 0000h):
 ;;;;
-;;;;   psx-pixel      pixels with a place, a colour and texture coordinates each of their own, against PLOT; and each
-;;;;                  of the 21 instructions left out in turn, which must be missed
+;;;;   psx-pixel      pixels with a place, a colour and texture coordinates each of their own, against PLOT
 ;;;;   psx-polygon    a triangle or a quad of a corner of VRAM, against RASTER-TRIANGLE
 ;;;;   psx-rectangle  a rectangle, against RASTER-RECT
 ;;;;   psx-line       a line, against RASTER-LINE
 ;;;;
-;;;; For the last three the reference draws the command into *TODAY*, and the program runs at each pixel that the
-;;;; primitive covers over *MADE*, the same VRAM without it. Coverage and the primitive's steps are not described as
-;;;; instructions yet: they are worked out here, the coverage with core's RASTER-SPANS-COVERS (which psxgpu_spans
-;;;; holds against the reference); a line's pixel is the step its longer axis gives. The page and the CLUT lie outside the corner drawn into: a
-;;;; primitive that draws over its own texels reads them in the reference's order, which no pixel alone has.
+;;;; For the last three the reference draws the command into *TODAY*. Over *MADE*, the same VRAM without it, the set-up
+;;;; and the row's instructions run once a row, and the pixel's program at every pixel of the corner, covered or not:
+;;;; COVER says which are. Each instruction is left out in turn, which must be missed: in the first judge the pixel's
+;;;; own rules, in each other one those of its primitive. The vertices are the reference's, as GP0 decoded them. The page
+;;;; and the CLUT lie outside the corner drawn into: a primitive that draws over its own texels reads them in the
+;;;; reference's order, which no pixel alone has.
 ;;;;
 ;;;; The instructions and the reference share three things, in which the judges would see no fault: the dither matrix
 ;;;; (DITHER-OFFSET), the four blends (*PSX-SEMI-MODES*) and the narrowing to 5 bits (SAT5). SHARED-RULES runs those
@@ -26,16 +26,38 @@
   (import '(isel::define-judge isel::judge-random isel::judge-below isel::judge-in isel::judge-left-out-p
             isel::judge-drawn)))
 
-(declaim (type gpu *today*) (type pixel *made*) (type u32 *command* *clut*)
-         (type (simple-array u32 (17)) *steps-a* *steps-b*) (type u8 *triangles*))
+(declaim (type gpu *today*) (type prim *made*) (type u32 *command* *clut*)
+         (type (simple-array u32 (38)) *rows*) (type u8 *triangles* *part*))
 (defvar *today* (make-gpu))
-(defvar *made* (make-pixel))
+(defvar *made* (make-prim))
 (defparameter *command* 0 "the drawing command's first word")
 (defparameter *clut* 0 "its CLUT attribute")
-(defvar *steps-a* (make-array 17 :element-type 'u32 :initial-element 0) "a triangle's X0 Y0 AT DX DY")
-(defvar *steps-b* (make-array 17 :element-type 'u32 :initial-element 0) "a quad's second one's")
+(defvar *rows* (make-array 38 :element-type 'u32 :initial-element 0)
+  "what the row's pixels of each of two triangles read: X0 Y0 AT DX DY FIRST PAST")
 (defparameter *triangles* 0)
+(defparameter *part* 0 "the judge that runs: 0 psx-pixel, 1 psx-polygon, 2 psx-rectangle, 3 psx-line")
 (define-decoder px-number px)
+(define-decoder setup-number px-setup)
+(define-decoder row-number px-row)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *parts*
+    (flet ((of (isa names) (mapcar (lambda (n) (cons isa (insn-index (find-insn isa n)))) names)))
+      (list (loop for i in (isa-insn-list 'px) unless (member (insn-name i) '(cover-span cover-line)) collect (cons 'px (insn-index i)))
+            (append (of 'px-setup '(order-polygon start edge0 edge1 edge2 step0 step1 step2 step3 step4))
+                    (of 'px-row '(row-polygon)) (of 'px '(cover-span)))
+            (append (of 'px-setup '(order-rectangle start)) (of 'px-row '(row-rectangle)) (of 'px '(cover-span)))
+            (append (of 'px-setup '(order-line start run0 run1 run2)) (of 'px-row '(row-line)) (of 'px '(cover-line)))))
+    "each judge's instructions, (isa . number), in the order the judge leaves them out"))
+(defmacro left-out-p (isa number)
+  "is ISA's instruction NUMBER the one that the judge leaves out now?"
+  `(judge-left-out-p
+    (case *part*
+      ,@(loop for part in *parts* for p from 0
+              collect `(,p (case ,number
+                             ,@(loop for (i . n) in part for k from 0 when (eq i isa) collect `(,n ,k))
+                             (t 999))))
+      (t 999))))
 
 ;;; ---- the state ------------------------------------------------------------------------------------
 
@@ -81,7 +103,7 @@
 (defun ready ()
   "the program of *COMMAND*, its CLUT read"
   (px-bind-clut *made* *clut*)
-  (px-assemble *made* *command*)
+  (px-assemble *made* *command* 1)
   nil)
 
 ;;; ---- a pixel by its program -----------------------------------------------------------------------
@@ -93,7 +115,7 @@
     (setf (pixel-x p) x (pixel-y p) y (pixel-keep p) 1)
     (dotimes (k (pixel-steps p))
       (let ((w (aref (pixel-program p) k)))
-        (unless (judge-left-out-p (wrap 32 (px-number w))) (px-step p w)))))
+        (unless (left-out-p px (wrap 32 (px-number w))) (px-step p w)))))
   nil)
 
 (defmacro halfword-of (gpu x y &body draws)
@@ -138,12 +160,15 @@
                     (unless (= (gpu-pixels *today*) n) (judge-drawn)))))
   :made ((x y) (let ((p *made*) (c (pixel-colour x)))
                  (declare (type u32 c))
-                 (setf (pixel-x0 p) (judge-in 0 x) (pixel-y0 p) (judge-in 1 x))
+                 (setf (pixel-x0 p) (judge-in 0 x) (pixel-y0 p) (judge-in 1 x)
+                       ;; covered: a row of this one pixel, a line of one step
+                       (pixel-first p) (judge-in 0 x) (pixel-past p) (+ (judge-in 0 x) 1)
+                       (pixel-steps-of p) 0 (pixel-steep p) 0 (pixel-run-x p) 0 (pixel-run-y p) 0)
                  (dotimes (k 3) (setf (aref (pixel-at p) k) (logand (ash c (* -8 k)) 255)))
                  (setf (aref (pixel-at p) 3) (judge-in 3 x) (aref (pixel-at p) 4) (judge-in 4 x))
                  (dotimes (k 5) (setf (aref (pixel-dx p) k) 0 (aref (pixel-dy p) k) 0))
                  (halfword-of p (judge-in 0 x) (judge-in 1 x) (run-at (judge-in 0 x) (judge-in 1 x)))))
-  :without (length (isa-insn-list 'px)))
+  :without (- (length (isa-insn-list 'px)) 2))      ; COVER's two are the primitives'
 
 ;;; ---- primitives -----------------------------------------------------------------------------------
 
@@ -154,56 +179,69 @@
     (unless (= h (vram-ref *made* x y)) (judge-drawn))
     h))
 
-(defun in-area-p (x y)
-  (declare (type u32 x y))
-  (and (>= x (gpu-ax1 *made*)) (<= x (gpu-ax2 *made*)) (>= y (gpu-ay1 *made*)) (<= y (gpu-ay2 *made*))))
-
+(declaim (type s32 *last-x* *last-y*))
+(defparameter *last-x* 0)
+(defparameter *last-y* 0)
 (defun random-xy ()
   "a vertex near the corner, as a parameter word"
-  (let ((x (- (judge-below 84) 10)) (y (- (judge-below 84) 10)))
-    (declare (type s32 x y))
+  (setq *last-x* (- (judge-below 84) 10) *last-y* (- (judge-below 84) 10))
+  (logior (wrap 11 *last-x*) (ash (wrap 11 *last-y*) 16)))
+(defun next-xy ()
+  "another vertex near the corner; sometimes the last one again, on its row or in its column, or as far from it as a
+   primitive may reach, or one more"
+  (let ((x *last-x*) (y *last-y*) (w (random-xy)))
+    (declare (type s32 x y) (type u32 w))
+    (case (judge-below 14)
+      (0 nil) (1 (setq x *last-x*)) (2 (setq y *last-y*))
+      (3 (setq x (- x 1023) y *last-y*)) (4 (setq x (- x 1024) y *last-y*))
+      (5 (setq x *last-x* y (- y 511))) (6 (setq x *last-x* y (- y 512)))
+      (t (return-from next-xy w)))
+    (setq *last-x* x *last-y* y)
     (logior (wrap 11 x) (ash (wrap 11 y) 16))))
 
-(defun attribute (i k)
-  "attribute K of the reference's vertex I"
-  (declare (type u8 i k))
-  (case k (3 (aref *vx-u* i)) (4 (aref *vx-v* i)) (t (sext 32 (logand (ash (aref *vx-c* i) (* -8 k)) 255)))))
-
-(defun slope (a b c area k down)
-  "the step of attribute K over the plane of the triangle A B C of doubled area AREA, to the right or DOWN: 20.12, cut
-   toward 0. Written out here, not the reference's GRADIENT, so that a fault in that one is seen"
-  (declare (type u8 a b c k down) (type s64 area))
-  (let ((p (- (attribute b k) (attribute a k))) (q (- (attribute c k) (attribute a k)))
-        (bx (- (aref *vx-x* b) (aref *vx-x* a))) (by (- (aref *vx-y* b) (aref *vx-y* a)))
-        (cx (- (aref *vx-x* c) (aref *vx-x* a))) (cy (- (aref *vx-y* c) (aref *vx-y* a))))
-    (declare (type s64 p q bx by cx cy))
-    (if (= area 0) 0 (wrap 32 (truncate (* 4096 (if (= down 1) (- (* q bx) (* p cx)) (- (* p cy) (* q by)))) area)))))
-
-(defun triangle-steps (s a b c)
-  "S := the first vertex and the steps of the triangle of the reference's vertices A B C, as RASTER-TRIANGLE has them"
-  (declare (type (simple-array u32 (17)) s) (type u8 a b c))
-  (let ((area (- (* (- (aref *vx-x* b) (aref *vx-x* a)) (- (aref *vx-y* c) (aref *vx-y* a)))
-                 (* (- (aref *vx-x* c) (aref *vx-x* a)) (- (aref *vx-y* b) (aref *vx-y* a))))))
-    (declare (type s64 area))
-    (setf (aref s 0) (wrap 32 (aref *vx-x* a)) (aref s 1) (wrap 32 (aref *vx-y* a)))
-    (dotimes (k 5)
-      (setf (aref s (+ 2 k)) (wrap 32 (attribute a k))
-            (aref s (+ 7 k)) (slope a b c area k 0) (aref s (+ 12 k)) (slope a b c area k 1))))
+(defun take-vertices ()
+  "the reference's vertices, as it decoded them, to *MADE*"
+  (dotimes (i 4)
+    (setf (aref (prim-vx *made*) i) (wrap 32 (aref *vx-x* i)) (aref (prim-vy *made*) i) (wrap 32 (aref *vx-y* i))
+          (aref (prim-vc *made*) i) (aref *vx-c* i)
+          (aref (prim-vu *made*) i) (wrap 32 (aref *vx-u* i)) (aref (prim-vv *made*) i) (wrap 32 (aref *vx-v* i))))
   nil)
 
-(defun take-steps (s)
-  (declare (type (simple-array u32 (17)) s))
-  (let ((p *made*))
-    (setf (pixel-x0 p) (aref s 0) (pixel-y0 p) (aref s 1))
+(defun row-of (triangle y)
+  "the set-up of the primitive, or of a quad's TRIANGLE, and its row Y; what the pixels read is kept in *ROWS*"
+  (declare (type u8 triangle) (type u32 y))
+  (let ((p *made*) (at (* 19 triangle)))
+    (declare (type u32 at))
+    (setf (prim-i0 p) triangle (prim-i1 p) (+ triangle 1) (prim-i2 p) (+ triangle 2) (pixel-y p) y)
+    ;; what no primitive leaves: a value that the set-up forgets is seen
+    (setf (prim-row0 p) 700 (prim-row1 p) 0 (pixel-steps-of p) 1023 (pixel-steep p) (logxor (pixel-steep p) 1) (prim-area p) 0)
+    (dotimes (k 5) (setf (aref (pixel-at p) k) #x5A5A5A (aref (pixel-dx p) k) #x5A5A5A (aref (pixel-dy p) k) #x5A5A5A))
+    (if (judge-left-out-p #xFFFFFFFF)     ; none is
+        (px-setup-run p *command*)
+        (dotimes (stage 10)
+          (when (= (px-setup-has stage *command*) 1)
+            (let ((w (logior (ash stage 32) *command*)))
+              (unless (left-out-p px-setup (wrap 32 (setup-number w))) (px-setup-step p w))))))
+    (unless (left-out-p px-row (wrap 32 (row-number *command*))) (px-row-step p *command*))
+    (setf (aref *rows* at) (pixel-x0 p) (aref *rows* (+ at 1)) (pixel-y0 p)
+          (aref *rows* (+ at 17)) (pixel-first p) (aref *rows* (+ at 18)) (pixel-past p))
     (dotimes (k 5)
-      (setf (aref (pixel-at p) k) (aref s (+ 2 k)) (aref (pixel-dx p) k) (aref s (+ 7 k)) (aref (pixel-dy p) k) (aref s (+ 12 k)))))
+      (setf (aref *rows* (+ at 2 k)) (aref (pixel-at p) k) (aref *rows* (+ at 7 k)) (aref (pixel-dx p) k)
+            (aref *rows* (+ at 12 k)) (aref (pixel-dy p) k))))
   nil)
 
-(defun covers (a b c x y)
-  (declare (type u8 a b c) (type u32 x y))
-  (= (raster-spans-covers (aref *vx-x* a) (aref *vx-y* a) (aref *vx-x* b) (aref *vx-y* b) (aref *vx-x* c) (aref *vx-y* c)
-                          (sext 32 x) (sext 32 y))
-     1))
+(defun run-in-row (triangle x y)
+  "the pixel's program at (X, Y) with what the row of TRIANGLE left"
+  (declare (type u8 triangle) (type u32 x y))
+  (let ((p *made*) (at (* 19 triangle)))
+    (declare (type u32 at))
+    (setf (pixel-x0 p) (aref *rows* at) (pixel-y0 p) (aref *rows* (+ at 1))
+          (pixel-first p) (aref *rows* (+ at 17)) (pixel-past p) (aref *rows* (+ at 18)))
+    (dotimes (k 5)
+      (setf (aref (pixel-at p) k) (aref *rows* (+ at 2 k)) (aref (pixel-dx p) k) (aref *rows* (+ at 7 k))
+            (aref (pixel-dy p) k) (aref *rows* (+ at 12 k))))
+    (run-at x y))
+  nil)
 
 (defun polygon-state ()
   "a random polygon, drawn by the reference; its page's attribute is the environment's page"
@@ -213,23 +251,21 @@
     (gp0-write *today* c)
     (dotimes (i n)
       (when (and (= iip 1) (> i 0)) (gp0-write *today* (judge-below 16777216)))
-      (gp0-write *today* (random-xy))
+      (gp0-write *today* (if (= i 0) (random-xy) (next-xy)))
       (when (= tme 1)
         (gp0-write *today* (logior (judge-below 65536)
                                    (ash (case i (0 *clut*) (1 (logand (gpu-stat *made*) #x1FF)) (t 0)) 16)))))
     (setq *triangles* (- n 2)))
-  (triangle-steps *steps-a* 0 1 2)
-  (when (= *triangles* 2) (triangle-steps *steps-b* 1 2 3))
+  (take-vertices)
   nil)
 
-(define-judge psx-polygon :size (64 64) :states 60 :lines 64
+(define-judge psx-polygon :size (64 64) :states 110 :lines 64
   :state ((environment 16) (corner) (polygon-state) (ready))
   :say ((say-state))
   :today ((x y) (as-drawn x y))
-  :made ((x y) (halfword-of *made* x y
-                 (when (in-area-p x y)
-                   (when (covers 0 1 2 x y) (take-steps *steps-a*) (run-at x y))
-                   (when (and (= *triangles* 2) (covers 1 2 3 x y)) (take-steps *steps-b*) (run-at x y))))))
+  :line ((y) (row-of 0 y) (when (= *triangles* 2) (row-of 1 y)))
+  :made ((x y) (halfword-of *made* x y (run-in-row 0 x y) (when (= *triangles* 2) (run-in-row 1 x y))))
+  :without 12)
 
 (defun rectangle-state ()
   (setq *command* (logior #x60000000 (judge-below #x20000000)))
@@ -237,54 +273,33 @@
   (gp0-write *today* (random-xy))
   (when (logbitp 26 *command*) (gp0-write *today* (logior (judge-below 65536) (ash *clut* 16))))
   (when (= (bit-field *command* 27 2) 0) (gp0-write *today* (logior (judge-below 60) (ash (judge-below 60) 16))))
-  (let ((p *made*))
-    (setf (pixel-x0 p) (wrap 32 (aref *vx-x* 0)) (pixel-y0 p) (wrap 32 (aref *vx-y* 0))
-          (aref (pixel-at p) 3) (wrap 32 (aref *vx-u* 0)) (aref (pixel-at p) 4) (wrap 32 (aref *vx-v* 0))))
+  (take-vertices)
   nil)
 
 (define-judge psx-rectangle :size (64 64) :states 100 :lines 64
   :state ((environment 16) (corner) (rectangle-state) (ready))
   :say ((say-state))
   :today ((x y) (as-drawn x y))
-  :made ((x y) (halfword-of *made* x y
-                 (when (and (in-area-p x y) (>= (sext 32 x) (aref *vx-x* 0)) (< (sext 32 x) (aref *vx-x* 1))
-                            (>= (sext 32 y) (aref *vx-y* 0)) (< (sext 32 y) (aref *vx-y* 1)))
-                   (run-at x y)))))
-
-(defun line-length ()
-  (max (abs (- (aref *vx-x* 1) (aref *vx-x* 0))) (abs (- (aref *vx-y* 1) (aref *vx-y* 0)))))
+  :line ((y) (row-of 0 y))
+  :made ((x y) (halfword-of *made* x y (run-in-row 0 x y)))
+  :without 4)
 
 (defun line-state ()
   (setq *command* (logior #x40000000 (logand (judge-below #x20000000) #xF7FFFFFF)))   ; bit 27: a polyline
   (gp0-write *today* *command*)
   (gp0-write *today* (random-xy))
   (when (logbitp 28 *command*) (gp0-write *today* (judge-below 16777216)))
-  (gp0-write *today* (random-xy))
-  (let ((n (line-length)))
-    (declare (type s32 n))
-    (dotimes (k 3)
-      (let ((a (attribute 0 k)) (b (attribute 1 k)))
-        (declare (type s32 a b))
-        (setf (aref (pixel-at *made*) k) (wrap 32 a)
-              (aref (pixel-dx *made*) k) (if (= n 0) 0 (wrap 32 (truncate (* 65536 (- b a)) n)))))))
+  (gp0-write *today* (next-xy))
+  (take-vertices)
   nil)
 
-(defun line-place (from to n i)
-  "the coordinate of step I of N on a line's axis FROM TO"
-  (declare (type s32 from to n i))
-  (ash (+ (* from 65536) 32768 (* i (if (= n 0) 0 (truncate (* 65536 (- to from)) n)))) -16))
-
-(define-judge psx-line :size (64 64) :states 150 :lines 64
+(define-judge psx-line :size (64 64) :states 220 :lines 64
   :state ((environment 16) (corner) (line-state) (ready))
   :say ((say-state))
   :today ((x y) (as-drawn x y))
-  :made ((x y) (let* ((x0 (aref *vx-x* 0)) (y0 (aref *vx-y* 0)) (x1 (aref *vx-x* 1)) (y1 (aref *vx-y* 1)) (n (line-length))
-                      (i (if (= (abs (- x1 x0)) n) (abs (- (sext 32 x) x0)) (abs (- (sext 32 y) y0)))))
-                 (declare (type s32 x0 y0 x1 y1 n i))
-                 (halfword-of *made* x y
-                   (when (and (in-area-p x y) (<= i n) (= (line-place x0 x1 n i) (sext 32 x)) (= (line-place y0 y1 n i) (sext 32 y)))
-                     (setf (pixel-along *made*) (wrap 32 i))
-                     (run-at x y))))))
+  :line ((y) (row-of 0 y))
+  :made ((x y) (halfword-of *made* x y (run-in-row 0 x y)))
+  :without 7)
 
 ;;; ---- what the two texts share ----------------------------------------------------------------------
 
@@ -327,4 +342,7 @@
 
 (define-entry main "main" ()
   (fill-vram)
-  (if (= (+ (shared-rules) (psx-pixel) (psx-polygon) (psx-rectangle) (psx-line)) 0) 0 1))
+  (let ((bad (+ (shared-rules) (psx-pixel))))
+    (declare (type u32 bad))
+    (setq *part* 1 bad (+ bad (psx-polygon)) *part* 2 bad (+ bad (psx-rectangle)) *part* 3 bad (+ bad (psx-line)))
+    (if (= bad 0) 0 1)))

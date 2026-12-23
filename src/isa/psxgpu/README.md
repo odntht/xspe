@@ -19,6 +19,7 @@ Package `ISA.PSXGPU` (uses `CL` and `CORE`). Pair name: `psxgpu`.
 | `gp0.lisp` | the GP0 commands, `gp0-execute`, the GP0 port (`gp0-write`, polylines, CPU-to-VRAM data), GPUREAD (`gpu-read`) |
 | `gp1.lisp` | `defisa gp1`, the GP1 commands, `gpu-reset`, `gp1-write` |
 | `pixel.lisp` | `defisa px`, `defpx`: the rules of a pixel as instructions, and the program a primitive's registers give |
+| `prim.lisp` | `defisa px-setup`, `defisa px-row`: what is worked out once for a primitive, and once for each of its rows |
 
 ## The command form
 
@@ -89,7 +90,7 @@ avoids those cases.
 ## A pixel as instructions (`pixel.lisp`)
 
 What the GPU does to one pixel is a chain of rules, and each is an
-instruction of the ISA `px`: 21 of them in 11 stages. They are the text
+instruction of the ISA `px`: 23 of them in 12 stages. They are the text
 from which the processor's code and a GPU's graph are to be generated
 (docs/plan.md, "Every machine's graphics as grv graphs, both ways");
 today `raster.lisp` draws, and the test `psxgpu_pixel` holds the two
@@ -98,6 +99,7 @@ the machine holds it:
 
 | Stage | Register | Instructions |
 |---|---|---|
+| `cover` | the command's first word | `cover-span`, `cover-line` |
 | `colour` | the command's first word | `colour-flat`, `colour-gouraud`, `colour-line` |
 | `place` | the command's first word | `place-plane`, `place-rectangle` |
 | `window` | GP0(E2h) | `window` |
@@ -113,11 +115,36 @@ A `pixel` is a `gpu` with the pixel's registers (`defregs`). Its memories
 are register files too, each under the name of its use: `vram` (texture
 pages), `clut`, and `target`, a view of `vram`. `px-assemble` makes a
 primitive's program from the command, GPUSTAT and the window; `px-step`
-runs one instruction.
+runs one instruction. Its last argument says who asks: 1, every pixel of a
+box, so that `cover` decides; 0, only the row's pixels, `first` to `past`.
 
-Not instructions yet: which pixels a primitive covers and the steps of its
-attributes, which take the whole primitive; fills, copies and transfers;
-the display's reading of VRAM.
+## A primitive as instructions (`prim.lisp`)
+
+Which pixels a primitive covers, and what they start from, is said in
+three programs on one state (`prim`, which includes `pixel`), one for each
+rate. What a slower one writes, a faster one reads by its register's name.
+The PS2's triangle has the same form (src/isa/gs/README.md).
+
+| Program | Runs | Gives | Instructions |
+|---|---|---|---|
+| `px-setup` | once a primitive | its rows (`row0`, `row1`), its edges, the first vertex's values (`at`) and their steps (`dx`, `dy`) | `order-polygon`, `order-rectangle`, `order-line`, `start`, `edge0` to `edge2`, `step0` to `step4`, `run0` to `run2` |
+| `px-row` | once a row | the pixels covered there, `first` to `past` | `row-polygon`, `row-rectangle`, `row-line` |
+| `px` | once a pixel | the pixel | above |
+
+A quad is two triangles, each with its own set-up: `i0`, `i1` and `i2` name
+the vertices. `px-setup-run` runs a primitive's set-up, without the steps of
+values that no pixel reads.
+
+The cuts are part of the rule. An edge's slope is cut to 16.16 and added row
+by row, a value's step to 20.12 and added pixel by pixel; an exact quotient
+would cover other pixels and colour them differently. So this machine does
+not share the PS2's exact plane.
+
+`psxgpu_pixel` draws random triangles, rectangles and lines both ways and
+compares every pixel around them.
+
+Not instructions yet: fills, copies and transfers; the drawing time, which
+is to come from `past` - `first`; the display's reading of VRAM.
 
 ## GPUSTAT and GP1
 
