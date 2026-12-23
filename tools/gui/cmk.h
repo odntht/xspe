@@ -74,6 +74,8 @@ Target *cmk_target_at(Cmk *m, size_t i);
 Rule *cmk_rule_for(Cmk *m, const char *output);
 /* a source file's COMPILE_OPTIONS (set_source_files_properties), or NULL */
 const char *cmk_source_opts(Cmk *m, const char *path);
+/* what its object waits for besides (OBJECT_DEPENDS, a list of files), or NULL */
+const char *cmk_source_depends(Cmk *m, const char *path);
 /* run `cmake [-D NAME=VALUE]... -P SCRIPT` or `cmake -E ...` as the CMake binary would: the exit status */
 int cmk_main(int argc, char **argv, const char *self);
 

@@ -494,6 +494,10 @@ static Node *target_node(Graph *g, Target *t)
 		c->depfile = cat(c->out, ".d", NULL);
 		c->stamp = cat(c->out, ".cmd", NULL);
 		dep_add(c, pre, 1);
+		Strs od = {0};
+		list_split(cmk_source_depends(g->m, s), &od);
+		depends_add(g, c, &od);
+		strs_free(&od);
 		Strs a = {0};
 		for (size_t k = 0; k < g->launcher.n; k++)
 			strs_push(&a, g->launcher.v[k]);
