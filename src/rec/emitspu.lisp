@@ -243,12 +243,13 @@
                          collect (if (eq (car a) :leaf)
                                      (spu-plan-operand (second a) okind)
                                      (prog1 (spu-emit-plan a (list :temp temp) temp) (incf temp))))))
-        ;; one that reads the register it writes (IOHL): the operand is (:tied . register), and stands there already
-        (let ((tied (cdr (assoc out (mapcar #'cons (getf tile :params) vals)))))
-          (when (and tied (not (equal tied to))) (spu-move to tied) (setq tied to))
-          (push (list* (insn-name insn) (cons out to)
-                       (loop for p in (getf tile :params) for v in vals collect (if (eq p out) (cons :tied tied) (cons p v))))
-                *spu-code*))
+        ;; one that reads the register it writes (IOHL, MPYHHA): that operand is (:tied . register), and is copied there
+        ;; first; not into TO when another operand is still to be read from it
+        (let* ((params (mapcar #'cons (getf tile :params) vals)) (tied (assoc out params)) (others (remove tied params))
+               (at (if (and tied (not (equal (cdr tied) to)) (member to others :key #'cdr :test #'equal)) '(:spare :tied) to)))
+          (when (and tied (not (equal (cdr tied) at))) (spu-move at (cdr tied)))
+          (push (list* (insn-name insn) (cons out at) (if tied (cons (cons :tied at) others) others)) *spu-code*)
+          (unless (equal at to) (spu-move to at)))
         to)))
 
   (defun spu-registers-in (expr)
@@ -992,6 +993,12 @@
                ((eq (car b) :fixed) (> (cdr b) +spu-window-mask+))
                (t (and (eql (car a) (car b)) (<= 16 (mod (- (cdr a) (cdr b)) 4096) 4080))))))
 
+  (defparameter *spu-hint-steps* 100 "the steps before the end of a piece from which on its hint may stand")
+
+  (defparameter *spu-hint-reach*
+    (1- (ash 1 (1- (reduce #'+ (mapcar #'second (getf (nth-value 1 (spu-hint-insn)) :branch))))))
+    "the most instructions that a hint can stand before its branch")
+
   (defun spu-ordered (p most)
     "the steps of P in an order that waits less, with (:idle pipe) where one keeps a pair aligned; the first stands at a
      multiple of 8. As the SPU issues them: one after the other, two at once when the first of an aligned pair is of the
@@ -1033,7 +1040,7 @@
               do (let ((h (case (car (aref step i)) (:hint 100000) (:leave 10000) (t (aref cycles i)))))
                    (loop for (j . c) in (aref after i) do (setq h (max h (+ (max 1 c) (aref height j)))))
                    (setf (aref height i) h))))
-      (let ((ready (loop for i below n when (= (aref waits i) 0) collect i)) (now 0) (out nil) (count 0))
+      (let ((ready (loop for i below n when (= (aref waits i) 0) collect i)) (now 0) (out nil) (count 0) (i-count 0))
         (labels ((ends (i)
                    ;; how many values more are alive after I
                    (let ((s (aref step i)))
@@ -1046,9 +1053,10 @@
                                   (or (null b) (> (aref height i) (aref height b)) (and (= (aref height i) (aref height b)) (< i b)))
                                   (or (< alive most) (<= (ends i) 0))
                                   ;; a hint reaches so far and no farther
-                                  (or (not (eq (car (aref step i)) :hint)) (<= (- n count) 200)))
+                                  (or (not (eq (car (aref step i)) :hint)) (<= (- n i-count) *spu-hint-steps*)))
                          (setq b i)))))
                  (put (i)
+                   (incf i-count)
                    (incf alive (ends i))
                    (dolist (v (aref reads i)) (decf (aref uses v)))
                    (when (eq (car (aref step i)) :leave) (loop for (nil . v) in (third (aref step i)) do (decf (aref uses v))))
@@ -1109,6 +1117,7 @@
                      (unless (eql (gethash r holds (and (eq (car (aref items v)) :in) v)) v)
                        (error "SPU-REGISTERS: ~S should hold value ~D, ~S, and holds ~S" r v (aref items v) (gethash r holds)))))
                  (over-registers (x) (cons (car x) (loop for (f . o) in (cdr x) collect (cons f (if (and (consp o) (eq (car o) :value)) (aref reg (second o)) o)))))
+                 (new-temporary () (prog1 (list :temp temps) (incf temps)))
                  (let-go ()
                    (setq held (remove-if (lambda (v)
                                            (when (<= (aref last v) at)
@@ -1131,17 +1140,32 @@
               (:idle (push step *spu-code*))
               (:hint (push (second step) *spu-code*))
               (:do (push (over-registers (second step)) *spu-code*))
-              (:let (let ((v (second step)))
+              (:let (let* ((v (second step)) (item (aref items v)) (tied (second (cdr (assoc :tied (cdr item)))))
+                           ;; where the other operands are: not to be written before they are read
+                           (others (and tied (loop for (f . o) in (cdr item) when (and (consp o) (not (eq f :tied))) collect (aref reg (second o))))) (at-first nil))
                       (let-go)
-                      (unless (aref reg v)
-                        (setf (aref reg v) (or (pop free) (and *spu-lend* (lend v)) (prog1 (list :temp temps) (incf temps))))
-                        (push v held))
-                      (let* ((x (over-registers (aref items v))) (tied (assoc :tied (cdr x))))
-                        (when (and tied (not (equal (cdr tied) (aref reg v))))
-                          (spu-move (aref reg v) (cdr tied))
-                          (setf (cdr tied) (aref reg v)))
-                        (setf (gethash (aref reg v) holds) v)
-                        (push (list* (car x) (cons (cdr (spu-facts (car x))) (aref reg v)) (cdr x)) *spu-code*))))
+                      (cond ((null (aref reg v))
+                             ;; best the tied operand's own register, when that ends here
+                             (setf (aref reg v)
+                                   (cond ((null tied) (or (pop free) (and *spu-lend* (lend v)) (new-temporary)))
+                                         ((and (member (aref reg tied) free :test #'equal) (not (member (aref reg tied) others :test #'equal)))
+                                          (setq free (remove (aref reg tied) free :test #'equal :count 1))
+                                          (aref reg tied))
+                                         (t (let ((r (find-if-not (lambda (r) (member r others :test #'equal)) free)))
+                                              (cond (r (setq free (remove r free :test #'equal :count 1)) r) (t (new-temporary)))))))
+                             (push v held))
+                            ((and tied (not (equal (aref reg tied) (aref reg v))) (member (aref reg v) others :test #'equal))
+                             ;; its register is one of theirs: made in another, then copied
+                             (setq at-first '(:spare :tied))))
+                      (let* ((x (over-registers item)) (to (or at-first (aref reg v))) (tie (assoc :tied (cdr x))))
+                        (when tie
+                          (unless (equal (cdr tie) to) (spu-move to (cdr tie)))
+                          (setf (cdr tie) to (gethash to holds) tied)
+                          ;; the others at the moment they are read
+                          (loop for (f . o) in (cdr item) when (and (consp o) (not (eq f :tied))) do (check (second o))))
+                        (push (list* (car x) (cons (cdr (spu-facts (car x))) to) (cdr x)) *spu-code*)
+                        (when at-first (spu-move (aref reg v) at-first))
+                        (setf (gethash (aref reg v) holds) v))))
               (:leave
                (loop for (name . nil) in final do (check (there name step)))
                (let* ((x (over-registers (second step))) (label (cdr (find-if #'spu-label-p (cdr x) :key #'cdr))) (map (moves (third step))))
@@ -1172,10 +1196,17 @@
       (loop for ((alive window) . more) on *spu-ways*
             do (let ((q (spu-pool-loads p window)))
                  (setq *spu-cold* cold)
-                 (when hint (push (list :hint hint) (sp-steps q)))
+                 (when hint
+                   (let ((n (max 0 (- (length (sp-steps q)) *spu-hint-steps*))))
+                     (setf (sp-steps q) (if alive
+                                            (cons (list :hint hint) (sp-steps q))
+                                            (append (subseq (sp-steps q) 0 n) (list (list :hint hint)) (nthcdr n (sp-steps q)))))))
                  (when alive (setf (sp-steps q) (spu-ordered q alive)))
                  (multiple-value-bind (code elsewhere temps) (spu-registers q read-only)
-                   (when (or (<= temps most) (null more)) (return (values code elsewhere temps))))))))
+                   (when (or (<= temps most) (null more))
+                     ;; what stands between the hint and its branch, more than the steps: fillers and copies
+                     (when (and hint (> (length (member hint code :test #'eq)) *spu-hint-reach*)) (setq code (substitute '(:idle :odd) hint code :test #'eq)))
+                     (return (values code elsewhere temps))))))))
 
   (defun spu-hinted (items)
     "ITEMS, the instructions of a piece in order, with a hint for the branch to a label that ends it: before it by
