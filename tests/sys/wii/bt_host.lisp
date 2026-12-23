@@ -52,3 +52,24 @@
 (setq *signals* nil)
 (signals)
 (format t "after a second opening, to 62: ~D~%" (count (list 4 #x62) *signals* :test #'equal))
+
+;; The buttons: while the program has not asked for reports without a pause, a report goes out when a button changes and
+;; at no other time; asked for (12h, bit 2), one a field
+(packet 1 3 12 8 0 #x61 0 #x41 0 0 0 0 0)
+(signals)
+(defun fields (n)
+  "N fields end -> the buttons of each report they sent"
+  (dotimes (i n) (vi-bt-poll-field))
+  (loop while (> *bt-acl-count* 0)
+        collect (let ((b (get-bytes (bt-acl-pop-to-guest +in+ 384)))) (format nil "~2,'0X:~2,'0X~2,'0X" (nth 9 b) (nth 10 b) (nth 11 b)))))
+(defun hold (cross) (ref-hid-set 0 (if cross (ash 1 14) 0))) ; the host pad's south button, the GameCube pad's and the remote's A
+(format t "at rest, 3 fields:~{ ~A~}~%" (fields 3))
+(hold t)
+(format t "A down, 3 fields:~{ ~A~}~%" (fields 3))
+(hold nil)
+(format t "A up, 3 fields:~{ ~A~}~%" (fields 3))
+(packet #x41 #xA2 #x12 #x04 #x30)
+(signals)
+(hold t)
+(format t "without a pause, A down, 3 fields:~{ ~A~}~%" (fields 3))
+(hold nil)

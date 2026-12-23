@@ -1223,8 +1223,10 @@
   nil)
 
 (defun vi-bt-poll-field ()
-  "poll periodic HID input report at field end when interrupt channel and continuous reporting are active"
-  (when (and (/= *bt-intr-scid* 0) (/= *wm-cont* 0))
+  "an input report at the field's end: each field where the program asked for reports without a pause, else only when a
+   button changed since the last one"
+  (when (and (/= *bt-intr-scid* 0)
+             (or (/= *wm-cont* 0) (/= (bt-sample-wm-buttons) *wm-buttons*)))
     (ios-bt-push-input-report 0))
   nil)
 
