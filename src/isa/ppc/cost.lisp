@@ -49,11 +49,14 @@
      ;; 23-stage in-order PPE effective IPC (milli-IPC) calibrated from W1 scalar (374.8 ns / 356 insns)
      ;; and W2 VMX (30,965 ns / 24,584 insns + L2 misses): ~0.30-0.33 IPC
      :in-order-ipc-milli 330
-     ;; Control-flow and OS penalties (23-stage in-order pipeline)
+     ;; Control-flow and OS penalties (23-stage in-order pipeline; [CBEPH], unverified section)
      :branch-mispredict-cycles 23
      ;; Store-to-load forwarding (LHS) stall when 8-byte std feeds 16-byte lvx or stvx feeds ld
      ;; ([CBEPH], *(unverified: to be measured on console)*)
      :lhs-stall-cycles 40
+     :branch (:miss 23 :taken nil :expects :learns :hint :in-word
+              :miss-source :documented :taken-source :unknown
+              :ref "[CBEPH] (23-stage PPE pipeline, unverified section)")
      :syscall-cycles 1600
      :dispatch-overhead-ns 40
      ;; Cross-domain transfer & sync parameters (79.8 MHz mftb real-silicon calibrated)

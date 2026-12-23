@@ -4,6 +4,7 @@
 
 * [RDNA opcodes](#rdna-opcodes)
 * [The generic models](#the-generic-models)
+  * [Branch odds and branch cost (`src/core/branch.lisp`)](#branch-odds-and-branch-cost-srccorebranchlisp)
 * [The build CPU](#the-build-cpu)
 * [Where the numbers come from](#where-the-numbers-come-from)
 * [Measuring your host (one command)](#measuring-your-host-one-command)
@@ -265,6 +266,31 @@ Each host maps its forms onto kinds:
   priced as soon as it has semantics (`rv64-insn-cost`, test `rv64_cost`:
   `add` 377 units, `sll` 501, `ld` 334, `bne` 501). RV64's isel tiles do
   not use it yet (they still cost 1).
+
+### Branch odds and branch cost (`src/core/branch.lisp`)
+
+Branch predictability and mispredict cost are modelled by two facts and one
+cost (`src/core/branch.lisp`):
+
+* **Branch odds (`branch-odds`)** carry their taken probability and provenance
+  (`:measured`, `:counted`, `:guessed`) in priority order: measured counts,
+  counted loop turns `(N - 1) / N`, known rare guards (`1/256`), guest hints
+  (`7/8` or `1/8`, `:guessed` because the manual documents the bit meaning
+  rather than the probability), and branch direction (`7/8` backward, `1/2`
+  forward). Invalid counts, turns, hints, or directions signal an error.
+* **Core `:branch` fact (`model-branch-info`)** gives `:miss`, `:taken` (or
+  `nil` when unknown), `:expects` (`:falls`, `:back`, or `:learns`), `:hint`
+  (`nil`, `:in-word`, or `(:ahead :insns I :cycles C :reach-fwd RF :reach-bwd RB)`),
+  separate `:miss-source` and `:taken-source`, and `:ref`. A model with no
+  branch penalty signals an error unless `:errorp nil` is given. Hint-capable
+  instructions declare `:branch-hint` in their `definsn` `:props`.
+* **One cost (`branch-cost`, `choose-branch-form`)** computes
+  `issue + surprise(p) * miss + p * taken + amortised hint issue` (marking
+  `min(p, 1 - p)` on `:learns` cores as an `:upper` bound and unknown `:taken`
+  with `:taken-known nil`) and selects among `:as-is`, `:inverted` (forward or
+  undirected branches only; backward loops would need a jump back each turn),
+  `:hinted` (checked against `:ahead` distance and reach), and `:select`
+  (omitting `:select` on `:learns` cores).
 
 **GPU** (`src/isa/spirv/cost/generic.lisp`, `generic-gpu`). Per ucas class,
 the **median of five cards** ucas measured, each as costgen writes it

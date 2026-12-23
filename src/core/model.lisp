@@ -140,7 +140,7 @@
             (:hot-section-name ".stext")
             (:pipe-width (getf props :dispatch 0))
             (:pipe-queue (getf props :sched 0))
-            ((:ports :port-caps :port-classes :macro-fusion) nil)
+            ((:ports :port-caps :port-classes :macro-fusion :branch) nil)
             ((:l1i-size :l1d-size :l1i-ways :l1d-ways :load-use-latency
               :uop-cache-size :loop-buffer-size :mispredict :taken-branch-penalty
               :branch-align-window :branch-align-penalty :vector-regs :gpr-regs) 0)
