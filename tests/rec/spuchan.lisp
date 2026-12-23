@@ -52,7 +52,8 @@
 (format t "1. block termination & machine-call checks: ok~%")
 
 ;; 2. Native x86-64 emission + x86-decode checks (with call-hook off and on)
-(defparameter +gpr-to-xmm+ '(isa.x86::movq.xmm.r/m64 isa.x86::vmovq.xmm.r64/m64))
+;; the channel's word into a vector register: its 32 bits alone, or the 64 of the register it is in
+(defparameter +gpr-to-xmm+ '(isa.x86::movd.xmm.r/m32 isa.x86::vmovd.xmm.r32/m32 isa.x86::movq.xmm.r/m64 isa.x86::vmovq.xmm.r64/m64))
 (defparameter +xmm-to-gpr+ '(isa.x86::movq.r/m64.xmm isa.x86::vmovq.r64/m64.xmm))
 (defparameter +slot-to-gpr+ (append +xmm-to-gpr+ '(isa.x86::pextrd.r/m32.xmm.imm8 isa.x86::vpextrd.r32/m32.xmm.imm8)))
 (defparameter +place+ '(isa.x86::pshufb.xmm.xmm/m128 isa.x86::vpshufb.xmm.xmm.xmm/m128 isa.x86::vpshufb.xmm.xmm.xmm/m128~2
