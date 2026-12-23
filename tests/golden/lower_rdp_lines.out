@@ -1,0 +1,6 @@
+rdp: the chip's noise is not described: a hash of the command and the pixel stands in
+rdp: LOD is not described: the primitive's tile, LOD fraction 0
+rdp: a read or write past RDRAM is not described: reads give 0, writes are dropped
+rdp: a colour image of 4-bit pixels is not described: drawn as 16-bit pixels
+triangles 6000, pixels 2854068, with none 1148, other in lines 0
+spans that end at the image's width with no pixel past it 14333, taken for one that has 0

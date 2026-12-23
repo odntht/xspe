@@ -22,7 +22,9 @@ Package `ISA.RDP` (uses `CL` and `CORE`). Pair name: `rdp`.
 | `raster.lisp` | the rasteriser: the edge walker (quarter rows, the chip's bit tests), coverage, attribute setup and correction, spans; triangles, fill and texture rectangles, fill and copy mode; the fill-mode triangle queue (LLE) |
 | `cmd.lisp` | `defisa rdp`, `defrdp` (an encoding plus the words the command takes), every command |
 | `exec.lisp` | `rdp-words`, `rdp-execute`, `rdp-run`, `rdp-process`, `rdp-sync-full`, `rdp-flush`; the tail (LLE) |
-| `rules.lisp` | the pixel's rules as an ISA (`defisa rdp-pixel`): one instruction a rule, its word the command that rules it; `rdp-pixel-program`, a primitive's words. Nothing draws with it yet |
+| `rules.lisp` | the pixel's rules as an ISA (`defisa rdp-pixel`): one instruction a rule, its word the command that rules it; `rdp-pixel-program`, a primitive's words |
+| `loops.lisp` | those rules as loops over a line of pixels (`src/core/pixelloops.lisp`); the kit's build writes out what it defines (`XSPE_MACHINE_LOOPS`) |
+| `line.lisp` | a primitive's pixels drawn in such lines; in the kit alone, for the machine's one RDP (`src/sys/n64/rdplines.lisp`) |
 
 ## The command form
 
@@ -121,8 +123,12 @@ the command's first) is in both modes: it costs nothing.
 
 What a pixel goes through is described a second time, as instructions of
 the ISA `rdp-pixel`, from which a GPU's graph and the processor's code are
-to be made (docs/plan.md, "Every machine's graphics as grv graphs, both
-ways"); until then `shade-pixel` draws, and is the judge. The form:
+made (docs/plan.md, "Every machine's graphics as grv graphs, both ways").
+A kit draws a primitive's pixels with it in lines of 64 (`line.lisp`): each
+instruction goes over a whole line before the next one, as a loop that a
+compiler makes vectors of. `shade-pixel` is the judge, and draws what a line
+will not do: fewer than 6 pixels, a primitive whose images lie over each other
+or whose rows go on past the image's width, a state without a rule. The form:
 
 ```lisp
 (defrdpixel unread unread (set-other-modes (imread "0"))

@@ -112,11 +112,7 @@
             (aref (px-c-dy px) 4) (signed-below (if (chance 2) 4096 2097152))
             (px-dzpix px) (if (chance 8) (judge-below 65536) (ash 1 (judge-below 16)))
             (px-dzenc px) (log2-16 (px-dzpix px)))
-      (dotimes (i 4)
-        (setf (aref (rdpx-dx *p*) i) (wrap 13 (aref (px-c-dx px) i)) (aref (rdpx-dy *p*) i) (wrap 13 (aref (px-c-dy px) i))))
-      (setf (rdpx-zdx *p*) (wrap 22 (aref (px-c-dx px) 4)) (rdpx-zdy *p*) (wrap 22 (aref (px-c-dy px) 4))
-            (rdpx-dz-top *p*) (top-bit16 (wrap 16 (px-dzpix px))) (rdpx-dz-log *p*) (px-dzenc px) (rdpx-seq *p*) (wrap 12 (px-seq px))))
-    (setq *steps* (rdp-pixel-program *p* k)))
+      (setq *steps* (rdp-pixel-begin *p* k))))
   nil)
 
 ;;; ---- a random pixel ----------------------------------------------------------------------------------
@@ -205,19 +201,19 @@
 (define-decoder rdp-pixel-number rdp-pixel)
 
 (defun put-half (a word)
-  "WORD, a halfword with its hidden bits above it, at the byte A of the instructions' RDRAM; past its 8 MiB there is none"
+  "WORD, a halfword with its hidden bits above it, at the byte A of RDRAM; past its 8 MiB there is none"
   (declare (type u32 a word))
   (let ((n (ash a -1)))
     (declare (type u32 n))
     (when (< n 4194304)
-      (setf (aref (rdpx-rdram *p*) n) (logand word #xFFFF) (aref (rdpx-hidden *p*) n) (ash word -16))))
+      (mem-write 16 (* 2 n) (logand word #xFFFF)) (set-hid n (ash word -16))))
   nil)
 (defun half-there (a word)
   "what is at the byte A, or WORD, which was to be there, past the end"
   (declare (type u32 a word))
   (let ((n (ash a -1)))
     (declare (type u32 n))
-    (if (< n 4194304) (logior (aref (rdpx-rdram *p*) n) (ash (aref (rdpx-hidden *p*) n) 16)) word)))
+    (if (< n 4194304) (logior (mem-read 16 (* 2 n)) (ash (hid n) 16)) word)))
 
 (defun made (i)
   (declare (type (unsigned-byte 10) i))
@@ -325,13 +321,3 @@
         (setq taken (+ taken 1))
         (host-write-string "taken without a rule: state ") (host-write-udec k) (host-newline)))
     taken))
-
-;; tests/grv/run.lisp calls it by this name
-(define-entry isel::main "main" ()
-  (let ((bad (+ (rdp-attributes-judge) (rdp-pixel-judge))) (refused (rdpx-refused *p*)) (taken 0))
-    (declare (type u32 bad refused taken))
-    (host-write-string "words without a rule: ") (host-write-udec refused) (host-newline)
-    (setq taken (undescribed))
-    (host-write-string "states not described that were taken: ") (host-write-udec taken) (host-newline)
-    (if (= (+ bad refused taken) 0) 0 1)))
-#-ctil (isel::main)

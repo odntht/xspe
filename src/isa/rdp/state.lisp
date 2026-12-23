@@ -168,8 +168,9 @@
   (e-dy (make-array 8 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (8)))
   ;; one scanline: the span's ends, the major edge's pixel before the scissor, the edges per
-  ;; quarter row (eighths of a pixel), the attributes at unscrx
+  ;; quarter row (eighths of a pixel), unscrx's fraction (1/256), copy mode's S and T there (4 and 5)
   (sp-lx 0 :type s32) (sp-rx 0 :type s32) (sp-unscrx 0 :type s32)
+  (sp-xfrac 0 :type u32)
   (sp-major (make-array 4 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (4)))
   (sp-minor (make-array 4 :element-type '(signed-byte 32) :initial-element 0)
@@ -185,11 +186,7 @@
    :type (simple-array (signed-byte 32) (8)))
   (wdxh (make-array 8 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (8)))
-  ;; a span's attributes at its first pixel and their steps; its coverage masks
-  (dv (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (8)))
-  (dinc (make-array 8 :element-type '(signed-byte 32) :initial-element 0)
-   :type (simple-array (signed-byte 32) (8)))
+  ;; a span's coverage masks
   (cvgbuf (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (1024)))
   ;; a pixel's attributes: r g b a (9.2), s t w (integer parts), z (the span value >> 10)
@@ -563,6 +560,9 @@
 (defun pair-written (a) (declare (type u32 a) (ignorable a)) nil)
 (defun pair-list-begin (r) (declare (type rdp r) (ignorable r)) nil)
 (defun pair-sync-full (r) (declare (type rdp r) (ignorable r)) nil)
+
+;; a primitive's pixels, defined again by a machine that draws them in lines (line.lisp; src/sys/n64/rdplines.lisp)
+(declaim (notinline draw-pixels draw-pixels-end))
 
 (defmacro with-pair (rdp pair-form &optional (form nil))
   "PAIR-FORM when RDP's drawing goes to a paired presenter (:voodoo or :rdp-grv, with the

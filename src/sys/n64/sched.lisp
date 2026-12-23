@@ -31,10 +31,10 @@
 ;; The VR4300 and the RSP are two models of the one MIPS description
 ;; (src/isa/mips, models vr4300 and rsp), each with the description's
 ;; state; the RDP is src/isa/rdp's (src/sys/n64/README.md, the contract).
-(declaim (type mips *cpu* *rsp*) (type rdp *rdp*))
+(declaim (type mips *cpu* *rsp*) (type isa.rdp::rdpx *rdp*))
 (defvar *cpu* (make-mips))
 (defvar *rsp* (make-mips))
-(defvar *rdp* (make-rdp))
+(defvar *rdp* (isa.rdp::make-rdpx))
 
 (declaim (type u64 *insns* *frames* *frame-limit* *insn-limit*)
          (type u32 *cpi*) (type u8 *n64-stop*))

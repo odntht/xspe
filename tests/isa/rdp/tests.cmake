@@ -24,8 +24,15 @@ xspe_lower_test(rdp_gaps ${XSPE_CORE} ${XSPE_RDP} ${rdp_t}/asm.lisp ${rdp_t}/dra
 # each one left out in turn (tests/grv/judge.lisp); no GPU
 set(rdp_pixel ${XSPE_CORE} ${XSPE_RDP} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp)
-xspe_eval_test(rdp_pixel ${rdp_pixel} ${rdp_t}/pixel.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
-xspe_lower_test(rdp_pixel ${rdp_pixel} ${rdp_t}/pixelall.lisp ${rdp_t}/pixel.lisp)
+xspe_eval_test(rdp_pixel ${rdp_pixel} ${rdp_t}/pixel.lisp ${rdp_t}/pixelrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
+xspe_lower_test(rdp_pixel ${rdp_pixel} ${rdp_t}/pixelall.lisp ${rdp_t}/pixel.lisp ${rdp_t}/pixelrun.lisp)
+# the same instructions as loops over a line of pixels (src/isa/rdp/loops.lisp), on the same states; and random triangles drawn
+# in such lines (src/isa/rdp/line.lisp) against the same drawn a pixel at a time
+set(rdp_loops ${XSPE_CORE} ${XSPE_RDP} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+    ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${XSPE_PIXEL_SEARCH} ${XSPE_PIXEL_LOOPS} ${PROJECT_SOURCE_DIR}/src/isa/rdp/loops.lisp)
+xspe_eval_test(rdp_loops ${rdp_loops} ${rdp_t}/pixel.lisp ${rdp_t}/pixelloops.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
+xspe_lower_test(rdp_loops ${rdp_loops} ${rdp_t}/pixelall.lisp ${rdp_t}/pixel.lisp ${rdp_t}/pixelloops.lisp)
+xspe_lower_test(rdp_lines ${rdp_loops} ${PROJECT_SOURCE_DIR}/src/isa/rdp/line.lisp ${rdp_t}/asm.lisp ${rdp_t}/pixel.lisp ${rdp_t}/lines.lisp)
 
 # The RDP wired onto the guest-agnostic Voodoo2 presenter (src/present/vdgfx.lisp,
 # src/sys/n64/rdppair.lisp) in an hle build: draw.lisp's lists drawn into the reference Voodoo

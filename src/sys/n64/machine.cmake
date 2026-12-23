@@ -56,6 +56,8 @@ set(XSPE_MACHINE_MEM_PARTS 0x00000000+8 0x04000000+1 0x05000000+5 0x10000000+64 
 # KGSL, whose presenter is the CPU's with a copy by its 2D engine (cmake/gpudefault.cmake), first
 # under auto where the device has one
 set(XSPE_MACHINE_GPUS vk mtl voodoo sw)
+# the RDP's pixel, its rules as loops over a line (src/isa/rdp/line.lisp)
+set(XSPE_MACHINE_LOOPS rdp:rdp-loops:src/isa/rdp/loops.lisp)
 # the binary only: the picture shown through the presenter, the entry
 # (on MS-DOS without XSPE_GPU=voodoo, src/present/vddisp.lisp routes DEFINE-PICTURE-SHOW to the Voodoo2 LFB)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

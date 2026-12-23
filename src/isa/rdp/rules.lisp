@@ -22,8 +22,8 @@
 ;;;; point sampling, the filter, the colour convert unit, the key, every colour image, the four Z modes, antialiasing,
 ;;;; blending; copy mode into images of 8 and 16 bits, and fill mode. The encodings say so: the word of any other state is
 ;;;; no instruction, and is counted and said (RDP-PIXEL-UNASSIGNED). Not here: which pixels a primitive covers and what is interpolated for
-;;;; them (raster.lisp). Nothing draws with this yet: pixel.lisp does, and the test rdp_pixel holds the two against each
-;;;; other.
+;;;; them (raster.lisp). The machine's kit draws with it in lines (line.lisp); pixel.lisp draws the rest, and the test
+;;;; rdp_pixel holds the two against each other.
 ;;;;
 ;;;; One stand-in of pixel.lisp's is one here too, since the one text has to say what the other does: the noise (NOISE).
 
@@ -32,10 +32,6 @@
 ;;; ---- a pixel's state ---------------------------------------------------------------------------------
 
 (defstruct (rdpx (:include rdp) (:conc-name rdpx-))
-  (rdram (make-array 4194304 :element-type '(unsigned-byte 16) :initial-element 0)
-   :type (simple-array (unsigned-byte 16) (4194304)))
-  (hidden (make-array 4194304 :element-type '(unsigned-byte 8) :initial-element 0)
-   :type (simple-array (unsigned-byte 8) (4194304)))
   ;; the primitive's
   (dx (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (dy (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
@@ -82,11 +78,11 @@
 (defmacro rdp-reciprocal (rdp) (declare (ignore rdp)) '*reciprocal*)
 
 (defregs rdpx
-  ;; the memories
-  (rdram :count 4194304 :width 16 :doc "RDRAM, 8 MiB of it at most, by halfwords")
-  (hidden :count 4194304 :width 2 :storage 8 :doc "the ninth bits of each halfword's two bytes")
-  (colour :count 4194304 :width 16 :alias (rdram 0)) (colour-bits :count 4194304 :width 2 :alias (hidden 0))
-  (depth :count 4194304 :width 16 :alias (rdram 0)) (depth-bits :count 4194304 :width 2 :alias (hidden 0))
+  ;; the memories, the guest's own (state.lisp, +RDP-HIDDEN-BASE+)
+  (rdram :count 4194304 :width 16 :memory 0 :order :be :doc "RDRAM, 8 MiB of it at most, by halfwords")
+  (hidden :count 4194304 :width 8 :memory #x05000000 :order :be :below 4 :doc "the ninth bits of each halfword's two bytes")
+  (colour :count 4194304 :width 16 :alias (rdram 0)) (colour-bits :count 4194304 :width 8 :alias (hidden 0))
+  (depth :count 4194304 :width 16 :alias (rdram 0)) (depth-bits :count 4194304 :width 8 :alias (hidden 0))
   (tmem :count 4096 :width 8 :slot rdp-tmem)
   (reciprocal :count 65 :width 15 :slot rdp-reciprocal :doc "of W: 2^20 / (64 + the entry)")
   (divider :count 32768 :width 8 :slot rdp-divider :doc "the blender's: a sum's 11 bits below the weights' 4")
@@ -911,7 +907,7 @@
 
 (defun rdp-pixel-program (p tile)
   "the program of a primitive of P's render state whose first tile is TILE -> its words; a rule that the state switches
-   off has none. What the primitive gives (DX, DY, ZDX, ZDY, DZ-TOP, DZ-LOG, SEQ) is the caller's"
+   off has none. What the primitive gives (DX, DY, ZDX, ZDY, DZ-TOP, DZ-LOG, SEQ) is RDP-PIXEL-BEGIN's"
   (declare (type rdpx p) (type u8 tile))
   (let* ((om (rdp-other-modes p)) (n 0) (two (= (ldb (byte 2 52) om) 1))
          (modes (logior (rdp-command set-other-modes) om)) (mux (logior (rdp-command set-combine) (rdp-combine p)))
@@ -983,3 +979,13 @@
       (when (mode 5) (stage put-depth z-image)))
     (setf (rdpx-steps p) n)
     n))
+
+(defun rdp-pixel-begin (p tile)
+  "a primitive whose first tile is TILE begins: RDP-PIXEL-PROGRAM, and what WALK-EDGES has found for its pixels -> its words"
+  (declare (type rdpx p) (type u8 tile))
+  (let ((px (rdp-px p)))
+    (dotimes (i 4)
+      (setf (aref (rdpx-dx p) i) (wrap 13 (aref (px-c-dx px) i)) (aref (rdpx-dy p) i) (wrap 13 (aref (px-c-dy px) i))))
+    (setf (rdpx-zdx p) (wrap 22 (aref (px-c-dx px) 4)) (rdpx-zdy p) (wrap 22 (aref (px-c-dy px) 4))
+          (rdpx-dz-top p) (top-bit16 (wrap 16 (px-dzpix px))) (rdpx-dz-log p) (px-dzenc px) (rdpx-seq p) (wrap 12 (px-seq px))))
+  (rdp-pixel-program p tile))

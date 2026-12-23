@@ -28,3 +28,5 @@ list(APPEND XSPE_LISP
 if(XSPE_RDP_GRV)
     list(INSERT XSPE_MACHINE_MAIN 0 ${CMAKE_CURRENT_LIST_DIR}/rdpgrv.lisp)
 endif()
+# the RDP's pixels in lines, by the loops that the kit's build writes (machine.cmake, XSPE_MACHINE_LOOPS)
+list(INSERT XSPE_MACHINE_MAIN 0 ${CMAKE_CURRENT_LIST_DIR}/../../isa/rdp/line.lisp ${CMAKE_CURRENT_LIST_DIR}/rdplines.lisp)

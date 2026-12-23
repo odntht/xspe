@@ -312,6 +312,47 @@
           -1
           (logior (ash (+ (px-win-x px) k0) 32) (+ (px-win-x px) k1))))))
 
+(defmacro walk-pixels ((rdp base top rx flip scdiff) &body body)
+  "BODY for each pixel of BASE to TOP that is covered (PX-CVGBUF), from the major edge on: X, its MASK, and A0 to A7, its
+   attributes. They start as the edge's at this row (PX-WV), moved to the edge's column before the scissor, SCDIFF pixels away"
+  (flet ((s (f k) (intern (format nil "~A~D" f k) :isa.rdp)))
+    (let ((as (loop for k below 8 collect (s 'a k))) (ds (loop for k below 8 collect (s 'd k))))
+      `(let* ((px (rdp-px ,rdp)) (dd (px-d-dx px)) (wv (px-wv px)) (wdiff (px-wdiff px)) (wdxh (px-wdxh px)) (buf (px-cvgbuf px))
+              (xfrac (px-sp-xfrac px)) (x (sext 32 (if ,flip ,base ,top))) (dx (if ,flip 1 -1)) (b (sext 32 ,base))
+              (j (sext 32 (+ ,scdiff (if ,flip (- ,base ,rx) (- ,rx ,top)))))
+              ,@(loop for d in ds for k from 0 collect `(,d (let ((d (wrap 32 (aref dd ,k)))) (declare (type u32 d)) (if ,flip d (wrap 32 (- 0 d))))))
+              ,@(loop for a in as for d in ds for k from 0
+                      collect `(,a (wrap 32 (+ (logand (wrap 32 (+ (logand (aref wv ,k) (lognot #x1FF)) (aref wdiff ,k) (- (* xfrac (aref wdxh ,k)))))
+                                                       #xFFFFFC00)
+                                               (* ,d j))))))
+         (declare (type s32 x j b) (type (integer -1 1) dx) (type u32 xfrac ,@ds ,@as))
+         (dotimes (n (wrap 32 (max 0 (min 1024 (+ (- ,top ,base) 1)))))
+           (let ((mask (aref buf (logand (- x b) 1023))))
+             (declare (type u8 mask))
+             (when (and (/= mask 0) (>= x 0)) ,@body))
+           (setq ,@(loop for a in as for d in ds append `(,a (wrap 32 (+ ,a ,d)))) x (+ x dx)))))))
+
+(defun shade-span (rdp y base top rx flip scdiff)
+  "the pixels BASE to TOP of row Y, one after the other (WALK-PIXELS)"
+  (declare (type rdp rdp) (type s32 y rx) (type s64 base top) (type boolean flip) (type (unsigned-byte 12) scdiff))
+  (let ((fr (px-fr (rdp-px rdp))))
+    (walk-pixels (rdp base top rx flip scdiff)
+      (setf (aref fr 0) (ash (sext 32 a0) -14) (aref fr 1) (ash (sext 32 a1) -14) (aref fr 2) (ash (sext 32 a2) -14)
+            (aref fr 3) (ash (sext 32 a3) -14) (aref fr 4) (ash (sext 32 a4) -16) (aref fr 5) (ash (sext 32 a5) -16)
+            (aref fr 6) (ash (sext 32 a6) -16) (aref fr 7) (ash a7 -10))
+      (shade-pixel rdp x y mask)))
+  nil)
+
+(defun draw-pixels (rdp y base top rx flip scdiff)
+  "the pixels BASE to TOP of row Y; the machine's own where it draws them in lines (line.lisp)"
+  (declare (type rdp rdp) (type s32 y rx) (type s64 base top) (type boolean flip) (type (unsigned-byte 12) scdiff))
+  (shade-span rdp y base top rx flip scdiff))
+
+(defun draw-pixels-end (rdp)
+  "the primitive has no more pixels"
+  (declare (type rdp rdp) (ignore rdp))
+  nil)
+
 (defun draw-span (rdp y first last)
   "the pixels of row Y's span whose x is FIRST to LAST, walking from the major edge"
   (declare (type rdp rdp) (type s32 y) (type s64 first last))
@@ -347,24 +388,12 @@
          ;; the attributes stepped from the edge before the scissor to the first pixel: the
          ;; distance is a 12-bit count in the chip
          (let ((scdiff (logand (if flip (- rx unscrx) (- unscrx rx)) #xFFF))
-               (v (px-dv px)) (inc (px-dinc px)) (fr (px-fr px)) (buf (px-cvgbuf px)))
-           (dotimes (k 8)
-             (let ((d (aref (px-d-dx px) k)))
-               (setf (aref inc k) (sext 32 (if flip d (- d)))
-                     (aref v k) (wrap 32 (+ (aref (px-sp-v px) k) (* (aref inc k) scdiff))))))
-           (let ((lo (max first (if flip rx lx))) (hi (min last (if flip lx rx))))
-             (declare (type s64 lo hi))
-             (loop for base from lo to hi by 1024 do
-               (let ((top (min (+ base 1023) hi)))
-                 (span-coverage rdp base top)
-                 (loop for n from 0 to (- top base) do
-                   (let* ((x (if flip (+ base n) (- top n)))
-                          (j (if flip (- x rx) (- rx x))))
-                     (dotimes (k 7)
-                       (setf (aref fr k) (ash (sext 32 (+ (aref v k) (* (aref inc k) j))) (if (< k 4) -14 -16))))
-                     (setf (aref fr 7) (logand (ash (wrap 32 (+ (aref v 7) (* (aref inc 7) j))) -10) #x3FFFFF))
-                     (when (>= x 0)
-                       (shade-pixel rdp x y (aref buf (- x base)))))))))))))
+               (lo (max first (if flip rx lx))) (hi (min last (if flip lx rx))))
+           (declare (type s64 lo hi))
+           (loop for base from lo to hi by 1024 do
+             (let ((top (min (+ base 1023) hi)))
+               (span-coverage rdp base top)
+               (draw-pixels rdp y base top rx flip scdiff)))))))
     nil))
 
 (defun draw-row (rdp y)
@@ -450,11 +479,15 @@
               (when (= spix ldflag)
                 (setf (px-sp-unscrx px) (sext 12 (ash xright -16)))
                 (let ((xfrac (logand (ash xright -8) #xFF)))
-                  (dotimes (a 8)
-                    (setf (aref spv a)
-                          (sext 32 (logand (+ (logand (aref wv a) (lognot #x1FF)) (aref wdiff a)
-                                              (- (* xfrac (aref wdxh a))))
-                                           #xFFFFFC00))))))
+                  (declare (type u32 xfrac))
+                  (setf (px-sp-xfrac px) xfrac)
+                  ;; the others' start is WALK-PIXELS' to find
+                  (when (= (px-cycle px) +cycle-copy+)
+                    (loop for a from 4 to 5 do
+                      (setf (aref spv a)
+                            (sext 32 (logand (+ (logand (aref wv a) (lognot #x1FF)) (aref wdiff a)
+                                                (- (* xfrac (aref wdxh a))))
+                                             #xFFFFFC00)))))))
               (when (= spix 3)
                 (setf (px-sp-lx px) far-minor (px-sp-rx px) near-major)
                 (unless (or (on allinval) (on allover) (on allunder))
@@ -471,6 +504,7 @@
           ;; the end of a fill-mode triangle: the oldest line still queued over the last span
           (when (on (px-fl-drawn px))
             (fill-line-out rdp (px-fl-y px) (px-fl-lx px) (px-fl-rx px) 0)))))
+    (draw-pixels-end rdp)
     nil))
 
 ;;; ---- primitives -----------------------------------------------------------------------------
