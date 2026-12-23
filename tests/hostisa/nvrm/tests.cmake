@@ -59,6 +59,16 @@ add_test(NAME nvrm_after3d_hw
         "-DINPUT=${XSPE_CORE};${XSPE_HOSTISA_NVRM};${nvgpu_s}/fmtname.lisp;${nvgpu_s}/state3d.lisp;${nvgpu_s}/input3d.lisp;${nvrm_t}/draw3d.lisp;${nvrm_t}/after3d.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/nvrm_after3d_hw -P ${nvrm_t}/draw3d.cmake)
 set_tests_properties(nvrm_after3d_hw PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+# a Switch's draws by the card, with the guest's own programs, and by the processor (nxcard3d.lisp): one picture
+set(nvrm_nxcard ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_DEV_GPU_NVGPU_GM20B} ${XSPE_NVSASS_SM53}
+    ${XSPE_PRESENT_SW} ${PROJECT_SOURCE_DIR}/src/sys/nx/swshow.lisp ${PROJECT_SOURCE_DIR}/src/sys/nx/raster.lisp ${XSPE_HOSTISA_NVRM}
+    ${nvgpu_s}/fmtname.lisp ${nvgpu_s}/state3d.lisp ${nvgpu_s}/input3d.lisp ${nvrm_t}/draw3d.lisp ${nvrm_t}/nxcard3d.lisp)
+list(REMOVE_DUPLICATES nvrm_nxcard)
+add_test(NAME nvrm_nxcard3d_hw
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/nvrm_nxcard3d_hw.rsp ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DNAME=nvrm_nxcard3d_hw -DSCREEN=1 "-DINPUT=${nvrm_nxcard}"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/nvrm_nxcard3d_hw -P ${nvrm_t}/draw3d.cmake)
+set_tests_properties(nvrm_nxcard3d_hw PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 set(nvrm_gen ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvnv.lisp ${grvnv_plans} ${nvrm_t}/grvgen.lisp)
 add_test(NAME nvrm_exec_hw
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}
