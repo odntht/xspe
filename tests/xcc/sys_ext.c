@@ -5,7 +5,7 @@
  *   B2: mmap, mprotect, mincore, munmap, memfd_create (file-backed mmap)
  *   B4: nanosleep, sigprocmask (SIG_BLOCK / SIG_UNBLOCK), sigaction (SA_SIGINFO)
  *   B5: ioctl (FIONREAD on pipe), syscall (SYS_gettid), sysconf (_SC_PAGESIZE), getuid,
- *       flock (two openers of one file) */
+ *       flock (two openers of one file), fchmod */
 #include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
@@ -272,7 +272,12 @@ main(int argc, char **argv)
 			return fail(53, "flock LOCK_NB, held by another");
 		if (flock(a, LOCK_UN) != 0 || flock(b, LOCK_EX | LOCK_NB) != 0)
 			return fail(54, "flock LOCK_UN, then the other's");
+		if (fchmod(a, 0640) != 0 || lstat(lock, &st) != 0 || (st.st_mode & 07777) != 0640)
+			return fail(58, "fchmod");
 		close(a);
+		errno = 0;
+		if (fchmod(a, 0600) != -1 || errno != EBADF)
+			return fail(59, "fchmod of a closed file");
 		close(b);
 		unlink(lock);
 	}

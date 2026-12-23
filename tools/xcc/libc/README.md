@@ -24,7 +24,7 @@ standard and IEEE 754 allow, not bit for bit another library's.
 | `stdio.c` | `<stdio.h>`: streams over the sys call's files, and the printf family, its floating conversions exact |
 | `scanf.c` | `sscanf` and `vsscanf`, every C23 conversion but `long double`'s (no value in the bitcode: the scan stops there); it calls `strtod.c` |
 | `strtod.c` | `strtod`, `strtof`, `atof`, correctly rounded ([CLINGER90]) |
-| `proc.c` | POSIX's calls of a process over the sys calls 14 to 32: `fork` (with `pthread_atfork`'s handlers), `execv`, `execvp`, `waitpid`, `umask`, `chmod`, `getcwd`, pipes, `dup2`, `kill`, `poll`, `alarm`, `signal` and `sigaction` (a handler is a function of the image), the signal sets, `prctl`'s `PR_SET_PDEATHSIG`, `sysconf`'s processors, `stat`, a directory's names, `realpath`, `futimens`, `_exit` ([POSIX]) |
+| `proc.c` | POSIX's calls of a process over the sys calls 14 to 32: `fork` (with `pthread_atfork`'s handlers), `execv`, `execvp`, `waitpid`, `umask`, `chmod`, `fchmod`, `getcwd`, pipes, `dup2`, `kill`, `poll`, `alarm`, `signal` and `sigaction` (a handler is a function of the image), the signal sets, `prctl`'s `PR_SET_PDEATHSIG`, `sysconf`'s processors, `stat`, a directory's names, `realpath`, `futimens`, `_exit` ([POSIX]) |
 | `pthread.c` | `<pthread.h>` of one thread: `pthread_create` gives `EAGAIN` (B3 in `tools/xcc/README.md`), a mutex is a word, a wait that could never end ends the program with 134 and a line |
 
 A program takes the library by naming its files with its own:

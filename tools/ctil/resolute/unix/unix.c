@@ -1351,6 +1351,8 @@ static int64_t cbc_sys_ext(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, ui
 		/* those that every unix host has, with the same constants */
 		if (a0 == 73)
 			return flock((int)a1, (int)a2) < 0 ? cbc_err(errno) : 0;
+		if (a0 == 91)
+			return fchmod((int)a1, (mode_t)(a2 & 07777)) < 0 ? cbc_err(errno) : 0;
 		if (a0 == 102)
 			return (int64_t)getuid();
 		if (a0 == 109)

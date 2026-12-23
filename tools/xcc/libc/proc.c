@@ -679,6 +679,12 @@ flock(int fd, int op)
 	return (int)proc_ret(__xcc_sys(XCC_SYS_SYSCALL, SYS_flock, fd, op, 0, 0, 0));
 }
 
+int
+fchmod(int fd, mode_t m)
+{
+	return (int)proc_ret(__xcc_sys(XCC_SYS_SYSCALL, SYS_fchmod, fd, m, 0, 0, 0));
+}
+
 uid_t
 getuid(void)
 {

@@ -734,6 +734,7 @@ typedef struct { unsigned long fds_bits[16]; } fd_set; int select(int nfds, fd_s
 ")
         ("sys/syscall.h"
          "#define __NR_flock 73
+#define __NR_fchmod 91
 #define __NR_getuid 102
 #define __NR_setpgid 109
 #define __NR_gettid 186
@@ -741,6 +742,7 @@ typedef struct { unsigned long fds_bits[16]; } fd_set; int select(int nfds, fd_s
 #define __NR_sched_setaffinity 203
 #define __NR_memfd_create 319
 #define SYS_flock __NR_flock
+#define SYS_fchmod __NR_fchmod
 #define SYS_getuid __NR_getuid
 #define SYS_setpgid __NR_setpgid
 #define SYS_gettid __NR_gettid

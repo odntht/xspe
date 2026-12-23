@@ -70,6 +70,7 @@
 #define LNR_fdatasync         75
 #define LNR_ftruncate         77
 #define LNR_getcwd            79
+#define LNR_fchmod            91
 #define LNR_umask             95
 #define LNR_getuid            102
 #define LNR_setpgid           109
@@ -107,6 +108,7 @@
 #define LNR_renameat          38
 #define LNR_ftruncate         46
 #define LNR_faccessat         48
+#define LNR_fchmod            52
 #define LNR_fchmodat          53
 #define LNR_openat            56
 #define LNR_close             57
@@ -2394,6 +2396,7 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 		long hnr;
 		switch (a0) {
 		case 73: hnr = LNR_flock; break;
+		case 91: hnr = LNR_fchmod; break;
 		case 102: hnr = LNR_getuid; break;
 		case 109: hnr = LNR_setpgid; break;
 		case 186: hnr = LNR_gettid; break;
