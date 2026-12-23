@@ -1,6 +1,6 @@
 the shared rules against the manual: 16 dither values, 512 narrowed, 4096 blended; differ: 0
 psx-pixel: 160 states, 81920 pixels, 60276 of them drawn; differ: the instructions 0; no graph was compared
-psx-pixel: 21 instructions left out one by one, not missed: 0
+psx-pixel: 18 instructions left out one by one, not missed: 0
 psx-polygon: 110 states, 450560 pixels, 9990 of them drawn; differ: the instructions 0; no graph was compared
 psx-polygon: 12 instructions left out one by one, not missed: 0
 psx-rectangle: 100 states, 409600 pixels, 4488 of them drawn; differ: the instructions 0; no graph was compared

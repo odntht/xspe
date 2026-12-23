@@ -218,6 +218,7 @@
     ;; a triangle's setup: 82 units, 46 for a quad's second, and more for its shading and texture
     (let ((extra (cond ((and (= iip 1) (= tme 1)) 450) ((= iip 1) 288) ((= tme 1) 180) (t 0))))
       (gpu-charge cpu (+ 82 extra))
+      (gpu-drawing cpu insn)
       (raster-triangle cpu 0 1 2)
       (when (= n 4)
         (gpu-charge cpu (+ 46 extra))
@@ -240,6 +241,7 @@
         (vertex-xy 1 (word (+ 2 iip)))
         (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip abe iip)
         (gpu-charge cpu 16)
+        (gpu-drawing cpu insn)
         (raster-line cpu)
         (gpu-drawn cpu))))
 
@@ -262,6 +264,7 @@
            ;; each segment its own line: a strip's shared vertex is drawn by both
            (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip (bit-at cmd 25) iip)
            (gpu-charge cpu 16)
+           (gpu-drawing cpu cmd)
            (raster-line cpu)
            (gpu-drawn cpu)
            (setf (gpu-line-xy cpu) w (gpu-line-have-color cpu) 0)
@@ -291,6 +294,7 @@
     ;; through GPUSTAT's page (texture 0 already); never dithered
     (gpu-primitive cpu (gfx-code topology rectangle-list) 2 tme tge 0 abe 0)
     (gpu-charge cpu 16)
+    (gpu-drawing cpu insn)
     (raster-rect cpu)
     (gpu-drawn cpu)))
 

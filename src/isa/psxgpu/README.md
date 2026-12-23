@@ -107,7 +107,7 @@ the machine holds it:
 | `function` | the command's first word | `untextured`, `modulate`, `raw` |
 | `dither` | GPUSTAT 9 | `dither` |
 | `narrow` | none of its bits | `narrow` |
-| `blend` | GPUSTAT 5-6 | `blend-average`, `-add`, `-subtract`, `-add-quarter` (made from `*psx-semi-modes*`) |
+| `blend` | GPUSTAT 5-6 | `blend`, its mode a field (made from `*psx-semi-modes*`) |
 | `mask-test`, `mask-set` | GPUSTAT 12, 11 | `mask-test`, `mask-set` |
 | `put` | none of its bits | `put` |
 
