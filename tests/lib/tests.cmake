@@ -220,6 +220,11 @@ xspe_lower_run(lower_lib_truetype lib_truetype ${lib_truetype})
 set(lib_decomp_edge ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/decomp_edge.lisp)
 xspe_eval_test(lib_decomp_edge ${lib_decomp_edge} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_run(lower_lib_decomp_edge lib_decomp_edge ${lib_decomp_edge})
+# EBCDIC code page 037 and Latin-1 (src/lib/ebcdic.lisp): the tables against each other and characters of the code
+# page; evaluated and lowered (both print the same)
+set(lib_ebcdic ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/ebcdic.lisp)
+xspe_eval_test(lib_ebcdic ${lib_ebcdic} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+xspe_lower_run(lower_lib_ebcdic lib_ebcdic ${lib_ebcdic})
 # lib's DEFLATE compression (src/lib/deflate.lisp): inputs compressed and inflated back by lib's own inflate, from
 # nothing to 64 KiB, literals, overlapping and far matches, and a room too small; evaluated and lowered
 set(lib_deflate ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/deflate.lisp)

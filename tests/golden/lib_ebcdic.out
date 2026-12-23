@@ -1,0 +1,24 @@
+there and back: 0 of 512 wrong
+Latin-1 00 is 00
+Latin-1 0A is 25
+Latin-1 20 is 40
+Latin-1 24 is 5B
+Latin-1 30 is F0
+Latin-1 39 is F9
+Latin-1 41 is C1
+Latin-1 49 is C9
+Latin-1 4A is D1
+Latin-1 52 is D9
+Latin-1 53 is E2
+Latin-1 5A is E9
+Latin-1 61 is 81
+Latin-1 7A is A9
+Latin-1 7C is 4F
+Latin-1 A2 is 4A
+037 5F is Latin-1 AC
+037 B0 is Latin-1 5E
+037 AD is Latin-1 DD
+037 BA is Latin-1 5B
+037 BB is Latin-1 5D
+037 BD is Latin-1 A8
+[exit 0]
