@@ -148,7 +148,9 @@
 (defconstant +ty-texcube-u32-ptr+       83)
 (defconstant +ty-tex2darray-u32-struct+ 84)
 (defconstant +ty-tex2darray-u32-ptr+    85)
-(defconstant +ty-gfx-ext-count+         86)
+(defconstant +ty-fn-u0i+                86) ; waveGetLaneIndex : i32 (i32)
+(defconstant +ty-fn-qop-i32+            87) ; quadOp.i32 : i32 (i32, i32, i8)
+(defconstant +ty-gfx-ext-count+         88)
 
 ;; Intrinsic slot IDs (in dxm-fn-used bitmask, indices 0..36)
 (defconstant +dfn-createhandle+    0)
@@ -188,7 +190,15 @@
 (defconstant +dfn-storeoutput-i32+ 34)
 (defconstant +dfn-textureload-i32+ 35)
 (defconstant +dfn-gather-i32+      36)
-(defconstant +dfn-count+           37)
+(defconstant +dfn-wave-lane-idx+   37)
+(defconstant +dfn-quad-read-lane+  38)
+(defconstant +dfn-quad-op+         39)
+(defconstant +dfn-count+           40)
+
+;; SM 6.0 wave/quad dx.op.* opcodes (kept here because src/isa/dxil/gen/ops.lisp is gated by Rule 4)
+(defconstant +dxop-wave-get-lane-index+ 111)
+(defconstant +dxop-quad-read-lane-at+   122)
+(defconstant +dxop-quad-op+             123)
 
 ;; Buffered instruction kinds
 (defconstant +ins-binop+       1)
@@ -261,6 +271,7 @@
   (has-ret 0 :type (unsigned-byte 1))
   (has-ext 0 :type (unsigned-byte 1))
   (uses-i64 0 :type (unsigned-byte 8))
+  (uses-wave 0 :type (unsigned-byte 1))
   (term-n 0 :type (unsigned-byte 32))
   (num-threads-x 1 :type (unsigned-byte 32))
   (num-threads-y 1 :type (unsigned-byte 32))
@@ -612,6 +623,13 @@
   (declare (type dxil-module m) (type (unsigned-byte 32) castop dst-ty val))
   (dxil-push-ins m +ins-cast+ castop dst-ty 1 1 val 0 0 0 0 0 0 0 0))
 
+(defun dxil-emit-dxop0 (m fn-slot fn-ty dxop)
+  (declare (type dxil-module m) (type (unsigned-byte 8) fn-slot)
+           (type (unsigned-byte 32) fn-ty dxop))
+  (dxil-mark-fn m fn-slot)
+  (let ((c-op (dxil-const-i32 m dxop)))
+    (dxil-push-ins m +ins-call+ fn-slot fn-ty 1 1 c-op 0 0 0 0 0 0 0 0)))
+
 (defun dxil-emit-dxop1 (m fn-slot fn-ty dxop a0)
   (declare (type dxil-module m) (type (unsigned-byte 8) fn-slot)
            (type (unsigned-byte 32) fn-ty dxop a0))
@@ -833,6 +851,7 @@
         (dxm-has-ret m) 0
         (dxm-has-ext m) 0
         (dxm-uses-i64 m) 0
+        (dxm-uses-wave m) 0
         (dxm-term-n m) 0
         (dxm-stage m) stage
         (dxm-svpos-written m) 0
@@ -1175,6 +1194,24 @@
   (declare (type dxil-module m) (type (unsigned-byte 32) val))
   (dxil-emit-dxop1 m +dfn-unary-f32+ +ty-fn-u1f+ +dxop-derivy+ val))
 
+(defun dxil-emit-wave-get-lane-index (m)
+  "Emit SM 6.0 dx.op.waveGetLaneIndex (opcode 111)."
+  (declare (type dxil-module m))
+  (setf (dxm-has-ext m) 1 (dxm-uses-wave m) 1)
+  (dxil-emit-dxop0 m +dfn-wave-lane-idx+ +ty-fn-u0i+ +dxop-wave-get-lane-index+))
+
+(defun dxil-emit-quad-read-lane-at (m val lane)
+  "Emit SM 6.0 dx.op.quadReadLaneAt.i32 (opcode 122)."
+  (declare (type dxil-module m) (type (unsigned-byte 32) val lane))
+  (setf (dxm-has-ext m) 1 (dxm-uses-wave m) 1)
+  (dxil-emit-dxop2 m +dfn-quad-read-lane+ +ty-fn-b2i+ +dxop-quad-read-lane-at+ val lane))
+
+(defun dxil-emit-quad-op (m val op)
+  "Emit SM 6.0 dx.op.quadOp.i32 (opcode 123, OP: 0=X, 1=Y, 2=Diag)."
+  (declare (type dxil-module m) (type (unsigned-byte 32) val) (type (unsigned-byte 8) op))
+  (setf (dxm-has-ext m) 1 (dxm-uses-wave m) 1)
+  (dxil-emit-dxop2 m +dfn-quad-op+ +ty-fn-qop-i32+ +dxop-quad-op+ val (dxil-const-i8 m op)))
+
 ;;; ---- Bitcode serialization helpers (static subset) ----
 
 (defun dxil-emit-types (m)
@@ -1400,7 +1437,10 @@
       (dxil-rec2 m +type-pointer+ +ty-texcube-u32-struct+ 0)
       (dxil-rec-str m +type-struct-name+ "class.Texture2DArray<vector<unsigned int, 4> >")
       (dxil-rec5 m +type-struct-named+ 0 +ty-i32+ +ty-i32+ +ty-i32+ +ty-i32+)
-      (dxil-rec2 m +type-pointer+ +ty-tex2darray-u32-struct+ 0)))
+      (dxil-rec2 m +type-pointer+ +ty-tex2darray-u32-struct+ 0)
+      ;; 86: waveGetLaneIndex : i32 (i32); 87: quadOp.i32 : i32 (i32, i32, i8)
+      (dxil-rec3 m +type-function+ 0 +ty-i32+ +ty-i32+)
+      (dxil-rec5 m +type-function+ 0 +ty-i32+ +ty-i32+ +ty-i32+ +ty-i8+)))
     (dxil-exit-block m)))
 
 (defun dxil-emit-fn-decl (m fn-ty is-proto paramattr)
@@ -1436,6 +1476,9 @@
     (34 +ty-fn-stout-i32+)
     (35 +ty-fn-texload-i32+)
     (36 +ty-fn-gather-i32+)
+    (37 +ty-fn-u0i+)
+    (38 +ty-fn-b2i+)
+    (39 +ty-fn-qop-i32+)
     (t +ty-fn-u1i+)))
 
 (defun dxil-fn-attr-of (slot)
@@ -1447,11 +1490,13 @@
          (= slot +dfn-sample-cmp+) (= slot +dfn-sample-cmplz+)
          (= slot +dfn-textureload+) (= slot +dfn-getdims+)
          (= slot +dfn-gather+) (= slot +dfn-gather-cmp+)
-         (= slot +dfn-textureload-i32+) (= slot +dfn-gather-i32+)) 2)
+         (= slot +dfn-textureload-i32+) (= slot +dfn-gather-i32+)
+         (= slot +dfn-wave-lane-idx+)) 2)
     ((or (= slot +dfn-bufferstore+) (= slot +dfn-atomic-bin+)
          (= slot +dfn-atomic-cas+) (= slot +dfn-barrier+)
          (= slot +dfn-storeoutput+) (= slot +dfn-storeoutput-i32+)
-         (= slot +dfn-discard+)) 3)
+         (= slot +dfn-discard+)
+         (= slot +dfn-quad-read-lane+) (= slot +dfn-quad-op+)) 3)
     (t 1)))
 
 (defun dxil-emit-fn-name (m slot vid)
@@ -1493,7 +1538,10 @@
     (33 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.threadIdInGroup.i32"))
     (34 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.storeOutput.i32"))
     (35 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.textureLoad.i32"))
-    (36 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.textureGather.i32")))
+    (36 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.textureGather.i32"))
+    (37 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.waveGetLaneIndex"))
+    (38 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.quadReadLaneAt.i32"))
+    (39 (dxil-rec-str-pfx m +vst-entry+ vid "dx.op.quadOp.i32")))
   0)
 
 (defun dxil-resolve-vref (m vref cst-base)
@@ -1955,7 +2003,8 @@
                    (let ((shf (logior (if (or (> (dxm-uav-count m) 0) has-res-uav)
                                           (logior 16 (if (= (dxm-stage m) +dxil-stage-vs+) #x10000 0))
                                           0)
-                                      (if (= (dxm-uses-i64 m) 1) #x100000 0))))
+                                      (if (= (dxm-uses-i64 m) 1) #x100000 0)
+                                      (if (= (dxm-uses-wave m) 1) #x80000 0))))
                      (declare (type (unsigned-byte 64) shf))
                      (if (or (= (dxm-stage m) +dxil-stage-cs+) (/= shf 0))
                          (dxil-const-i64 m shf)
@@ -2556,6 +2605,7 @@
         (when (= (aref (dxm-res-kind m) r) +dxil-res-uav+)
           (setq has-uav t)))
       (dxil-out-u32 m (logior (if (= (dxm-uses-i64 m) 1) #x8000 0)
+                              (if (= (dxm-uses-wave m) 1) #x4000 0)
                               (if (and has-uav (= (dxm-stage m) +dxil-stage-vs+)) #x0004 0))))
     (dxil-out-u32 m 0)
     ;; ISG1 & OSG1
@@ -2696,7 +2746,8 @@
       ;; SFI0 (8 bytes): ShaderFeatureInfo flags (64-bit, #x8000 when Int64Ops is used)
       (dxil-out-fourcc m 83 70 73 48)
       (dxil-out-u32 m 8)
-      (dxil-out-u32 m (if (= (dxm-uses-i64 m) 1) #x8000 0))
+      (dxil-out-u32 m (logior (if (= (dxm-uses-i64 m) 1) #x8000 0)
+                              (if (= (dxm-uses-wave m) 1) #x4000 0)))
       (dxil-out-u32 m 0)
       ;; ISG1 (8 bytes)
       (dxil-out-fourcc m 73 83 71 49)

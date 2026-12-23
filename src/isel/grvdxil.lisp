@@ -1,20 +1,7 @@
-;;;; grvdxil.lisp - the DXIL back end of grv: a graph of grv.lisp lowered to a SM 6.0 cs_6_0 DXBC container, by the build's proved tables.
+;;;; grvdxil.lisp - DXIL back end of grv (SM 6.0 DXBC container).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
-;;;;
-;;;; Mirrors src/isel/grvspv.lisp cleanly on top of src/isel/dxil.lisp and src/isa/dxil/emit.lisp:
-;;;;   1. At build time, :dxil-grv proves each grv node kind's DXIL plan and two-node fusions
-;;;;      (cmake/grvdxil.lisp -> DEFINE-GRVDXIL-PLANS).
-;;;;   2. At run time, GRVDXIL-COMPILE runs GRV-EXPAND-GRAPH (using +GRVDXIL-EXPAND-SLOT+),
-;;;;      GRV-DEAD, GRV-P-OUTS, GRV-P-FUSE, pre-creates UAV/CBV handles and alloca slots in entry
-;;;;      block 0, and walks each region in node order with single-pass basic-block backpatching.
-;;;;
-;;;; Values: u32 is DXIL i32, bool is i1; f32 is stored/passed in *GD-ID* as an i32 of its bits
-;;;; (bitcast to/from float around DXIL float forms, with quiet-NaN canonicalization #x7FC00000 in
-;;;; exact float builds). Control-flow merges (gamma/theta) use entry-block i32 allocas rather than
-;;;; Phi instructions so single-pass emission produces valid LLVM 3.7 bitcode without Phi fixups.
 
 (in-package :isel)
-;;; ---- build time: the :dxil-grv host table -------------------------------------------------------
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *grvdxil-fenv* '(:denorm :preserve :nan :preserve)
     "The float environment :dxil-grv targets (DXIL SM 6.0+ preserve model).")
@@ -484,7 +471,6 @@
       (declare (type u32 base nres p br-cond-ins bt be lt le lm))
       (when (= base +gd-unset+) (gd-refuse 4 g) (return-from gd-gamma nil))
       (setq br-cond-ins (logand (isa.dxil:dxil-emit-br-cond m p 0 0) #x7FFFFFFF))
-      ;; Then block
       (setq lt (isa.dxil:dxil-begin-block m))
       (gd-patch-br br-cond-ins 0 lt)
       (gd-region rt)
@@ -497,7 +483,6 @@
               (gd-store-slot si (gd-val (grv-result rt k)) oty)
               (setq si (+ si (gd-slot-stride oty)))))))
       (setq bt (logand (isa.dxil:dxil-emit-br m 0) #x7FFFFFFF))
-      ;; Else block
       (setq le (isa.dxil:dxil-begin-block m))
       (gd-patch-br br-cond-ins 1 le)
       (gd-region re)
@@ -510,7 +495,6 @@
               (gd-store-slot si (gd-val (grv-result re k)) oty)
               (setq si (+ si (gd-slot-stride oty)))))))
       (setq be (logand (isa.dxil:dxil-emit-br m 0) #x7FFFFFFF))
-      ;; Merge block
       (setq lm (isa.dxil:dxil-begin-block m))
       (gd-patch-br bt 0 lm)
       (gd-patch-br be 0 lm)
@@ -1167,6 +1151,22 @@
            (setf (aref *gd-id* x) (isa.dxil:dxil-emit-group-id m (logand (grv-imm-of x) 3))))
           ((= k (grv-kind "local-id"))
            (setf (aref *gd-id* x) (isa.dxil:dxil-emit-thread-id-in-group m (logand (grv-imm-of x) 3))))
+          ((= k (grv-kind "lane-id"))
+           (setf (aref *gd-id* x)
+                 (isa.dxil:dxil-emit-binop m (gd-inst-code "and") isa.dxil:+ty-i32+
+                                           (isa.dxil:dxil-emit-wave-get-lane-index m)
+                                           (isa.dxil:dxil-const-i32 m 31))))
+          ((= k (grv-kind "quad-swap"))
+           (if (and (/= *gd-stage* isa.dxil:+dxil-stage-ps+) (/= *gd-stage* isa.dxil:+dxil-stage-cs+))
+               (gd-refuse 2 k)
+               (setf (aref *gd-id* x)
+                     (isa.dxil:dxil-emit-quad-op m (gd-val (grv-arg-of x 0)) (logand (grv-imm-of x) 3)))))
+          ((= k (grv-kind "quad-bcast"))
+           (if (and (/= *gd-stage* isa.dxil:+dxil-stage-ps+) (/= *gd-stage* isa.dxil:+dxil-stage-cs+))
+               (gd-refuse 2 k)
+               (setf (aref *gd-id* x)
+                     (isa.dxil:dxil-emit-quad-read-lane-at m (gd-val (grv-arg-of x 0))
+                                                           (isa.dxil:dxil-const-i32 m (logand (grv-imm-of x) 3))))))
           ((= k (grv-kind "load"))
            (let ((b (grv-imm-of x)) (idx (gd-word-idx (gd-val (grv-arg-of x 1)))))
              (declare (type u32 b idx))
