@@ -8,6 +8,8 @@
 ;;;; which must be missed. A window is on in about half of the
 ;;;; states, and half are in mode 0. Engine A has the 3D picture as background 0 in half of its states.
 ;;;;
+;;;; Then the same for the GBA's display, whose instructions are the DS's or its own.
+;;;;
 ;;;; Not in it: how an object's dot or a rotated background's is made, the display modes, the capture and the master brightness.
 
 (in-package :isa.nds2d)
@@ -17,18 +19,35 @@
             core::define-pixel-nodes core::pixel-registers core::pixel-register core::pixel-begin core::pixel-const core::*pixel-why*)))
 
 (declaim (type (simple-array (unsigned-byte 8) (655360)) *vr*) (type (simple-array (unsigned-byte 8) (2048)) *pr* *or*)
-         (type e2d *a* *b*) (type p2 *p2*) (type u32 *engine* *picture*))
+         (type e2d *a* *b* *g*) (type p2 *p2*) (type u32 *engine* *picture*))
 (defvar *vr* (make-array 655360 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *pr* (make-array 2048 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *or* (make-array 2048 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *a* (make-e2d))
 (defvar *b* (make-e2d :id 1))
+(defvar *g* (make-e2d :agb 1))
 (defvar *p2* (make-p2))
 (defvar *engine* 0)
 (defvar *picture* 0)
 (define-decoder p2-number p2)
 
-(defmacro engine () '(if (= *engine* 0) *a* *b*))
+(defmacro engine () "0 and 1 the DS's engines, 2 the GBA's display" '(case *engine* (0 *a*) (1 *b*) (t *g*)))
+
+;; each judge leaves out the instructions of its own machine, the K-th of them the K-th time
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun kind-numbers (agb)
+    "the numbers of the instructions that the GBA (AGB true) or the DS has"
+    (let* ((names (mapcar (lambda (i) (symbol-name (core::insn-name i))) (isa-insn-list 'p2)))
+           (own (lambda (n) (and (> (length n) 4) (string= (subseq n (- (length n) 4)) "-AGB")))))
+      (loop for n in names for k from 0
+            when (if agb
+                     (or (funcall own n)
+                         (not (or (member (concatenate 'string n "-AGB") names :test #'string=) (string= n "PICTURE")
+                                  (and (> (length n) 8) (string= (subseq n 0 8) "EXTENDED")))))
+                     (not (funcall own n)))
+              collect k))))
+(defmacro place-among (number agb)
+  `(case ,number ,@(loop for n in (kind-numbers agb) for k from 0 collect `(,n ,k)) (t 255)))
 
 ;;; the board's memories: the VRAM (engine B has 128 KiB for its backgrounds), the palettes, OAM, and a 3D picture that is a hash of its place
 
@@ -37,7 +56,7 @@
   (let ((at (cond ((= space +sp-bg+) offset) ((= space +sp-obj+) (+ #x80000 (logand offset #x1FFFF)))
                   (t (+ #x80000 (logand (+ (* space #x8000) offset) #x1FFFF))))))
     (declare (type u32 at))
-    (when (and (= space +sp-bg+) (>= offset (if (= (e2d-id e) 0) #x80000 #x20000))) (return-from e2d-vram 0))
+    (when (and (= space +sp-bg+) (>= offset (cond ((= (e2d-agb e) 1) #x10000) ((= (e2d-id e) 0) #x80000) (t #x20000)))) (return-from e2d-vram 0))
     (if (= width 8) (aref *vr* at) (logior (aref *vr* at) (ash (aref *vr* (logior at 1)) 8)))))
 (defun e2d-pal (e width offset)
   (declare (type e2d e) (type u8 width) (type u32 offset) (ignore e width))
@@ -54,12 +73,13 @@
             (ash (case (logand (ash h -28) 3) (0 0) (1 31) (t (logand (ash h -23) 31))) 24))))
 
 (defun fill-memories ()
-  (e2d-reset *a* 0) (e2d-reset *b* 1)
+  (e2d-reset *a* 0) (e2d-reset *b* 1) (e2d-reset *g* 0)
   (dotimes (i 655360) (setf (aref *vr* i) (judge-below 256)))
   nil)
 
-(defun some-state ()
-  (setq *engine* (judge-below 2) *picture* (wrap 32 (judge-random)))
+(defun some-state (engine)
+  (declare (type u32 engine))
+  (setq *engine* engine *picture* (wrap 32 (judge-random)))
   (dotimes (i 2048) (setf (aref *pr* i) (judge-below 256) (aref *or* i) (judge-below 256)))
   ;; a third of the objects hidden, so that a line is not full of them
   (dotimes (i 256) (when (= (judge-below 3) 0) (setf (aref *or* (+ (* 8 i) 1)) 2)))
@@ -95,7 +115,7 @@
       (setf (judge-in 4 x) (aref (e2d-o-col e) x) (judge-in 5 x) (aref (e2d-o-prio e) x) (judge-in 6 x) (aref (e2d-o-kind e) x)
             (judge-in 7 x) (aref (e2d-o-alpha e) x) (judge-in 8 x) (aref (e2d-o-win e) x)
             (judge-in 9 x) y (judge-in 10 x) (bit-field (e2d-dispcnt e) 8 4)
-            (judge-in 11 x) (rgb6 (e2d-pal e 16 (* (e2d-id e) #x400)))))
+            (judge-in 11 x) (p2-backdrop *p2*)))
     (p2-assemble *p2* e y))
   nil)
 
@@ -107,12 +127,13 @@
     (dotimes (n 4) (setf (aref (p2-bg p) n) (judge-in n x)))
     (dotimes (k (p2-steps p))
       (let ((w (aref (p2-program p) k)))
-        (unless (judge-left-out-p (wrap 32 (p2-number w))) (p2-step p w))))
+        (unless (judge-left-out-p (let ((n (wrap 32 (p2-number w)))) (if (= *engine* 2) (place-among n t) (place-among n nil))))
+          (p2-step p w))))
     (p2-out p)))
 
 (defun say-state ()
   (let ((e (engine)))
-    (host-write-string "  engine ") (host-write-string (if (= *engine* 0) "A" "B"))
+    (host-write-string "  engine ") (host-write-string (case *engine* (0 "A") (1 "B") (t "of the GBA")))
     (host-write-string ", DISPCNT ") (host-write-hex (e2d-dispcnt e) 8)
     (host-write-string ", BLDCNT and BLDALPHA ") (host-write-hex (reg32 e #x50) 8)
     (host-write-string ", WININ and WINOUT ") (host-write-hex (reg32 e #x48) 8) (host-newline))
@@ -168,14 +189,22 @@
   (aref *p2-nodes* (pixel-register p2-nodes out)))
 
 (define-judge ds-2d-pixel :size (256 192) :states *p2-states* :lines *p2-lines*
-  :state ((some-state))
+  :state ((some-state (judge-below 2)))
   :line ((y) (some-line y))
   :say ((say-state))
   :today ((x y) (aref (e2d-shown (engine)) x))
   :made ((x y) (by-program x))
   :graph ((graph))
-  :without (length (isa-insn-list 'p2)))
+  :without (length (kind-numbers nil)))
+(define-judge gba-2d-pixel :size (240 160) :states *p2-states-gba* :lines *p2-lines*
+  :state ((some-state 2))
+  :line ((y) (some-line y))
+  :say ((say-state))
+  :today ((x y) (aref (e2d-shown (engine)) x))
+  :made ((x y) (by-program x))
+  :graph ((graph))
+  :without (length (kind-numbers t)))
 
 (define-entry main "main" ()
   (fill-memories)
-  (if (= (ds-2d-pixel) 0) 0 1))
+  (if (= (+ (ds-2d-pixel) (gba-2d-pixel)) 0) 0 1))

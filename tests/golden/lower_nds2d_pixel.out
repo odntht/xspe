@@ -1,2 +1,4 @@
 ds-2d-pixel: 600 states, 4915200 pixels; differ: the instructions 0, the graph 0, the optimized graph 0
 ds-2d-pixel: 29 instructions left out one by one, not missed: 0
+gba-2d-pixel: 600 states, 4608000 pixels; differ: the instructions 0, the graph 0, the optimized graph 0
+gba-2d-pixel: 24 instructions left out one by one, not missed: 0

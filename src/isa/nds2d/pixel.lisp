@@ -26,6 +26,8 @@
 ;;;;
 ;;;; The memories are register files, each under the name of its use, in halfwords as the engine sees them: VRAM the
 ;;;; backgrounds' (engine B has 128 KiB), EXTENDED the four slots of extended palettes, PALETTE the palettes of both engines.
+;;;; The GBA's display (E2D-AGB) has the same windows and text backgrounds, and stages of its own (...-AGB, DEFP2-KINDS) where it differs:
+;;;; its colours have 5 bits a channel, its effects do not round, and it has no 3D picture and no bitmap objects.
 ;;;; A place past the VRAM reads 0, as the machine's does today (src/sys/nds/vram.lisp).
 
 (in-package :isa.nds2d)
@@ -80,7 +82,8 @@ bits and alpha in bits 24 to 28")
 ;;; ---- the instructions -----------------------------------------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *p2-stages* '(blank begin window objects place map texel colour colour-extended layer picture effect)
+  (defparameter *p2-stages* '(blank begin window objects place map texel colour colour-extended layer picture effect
+                              blank-agb objects-agb layer-agb effect-agb)
     "a pixel's stages; a stage's place is its number")
   (defun p2-stage (name)
     (or (position name *p2-stages*) (error "no pixel stage ~S (the stages: ~{~(~A~)~^ ~})" name *p2-stages*))))
@@ -91,11 +94,17 @@ bits and alpha in bits 24 to 28")
   "the instruction NAME of STAGE where the background and the machine's register are ENCODING (2 and 32 bits)"
   `(definsn p2 ,name ,(format nil "~6,'0B ~A" (p2-stage stage) encoding) ,@body))
 
+(defmacro defp2-kinds (name stage encoding &body body)
+  "the instruction NAME of STAGE for the DS, and NAME-AGB of STAGE-AGB for the GBA, from one text: (AGB-OR agb ds) and
+   (CH-MAX) as in DEFUN-KINDS (state.lisp)"
+  `(progn (defp2 ,name ,stage ,encoding ,@(kind-form body nil))
+          (defp2 ,(agb-name name) ,(agb-name stage) ,encoding ,@(kind-form body t))))
+
 (defconstant +backdrop-key+ 37 "behind priority 3: 4 * 8, and 5, the backdrop's place in the target bits")
 
-(defp2 blank blank "00 ------------------------ 1 -------"
+(defp2-kinds blank blank "00 ------------------------ 1 -------"
   (:doc "forced blank: white")
-  (set-reg out #x3F3F3F))
+  (set-reg out (agb-or #x1F1F1F #x3F3F3F)))
 
 (defp2 begin begin "00 --------------------------------"
   (:doc "the backdrop is in front and behind, until a layer comes")
@@ -131,11 +140,12 @@ bits and alpha in bits 24 to 28")
 (defmacro halfword (i) "halfword I of the backgrounds' VRAM" `(let ((h ,i)) (if (< h 262144) (reg vram h) 0)))
 (defmacro for-each-background (name stage bits doc &body body)
   "the instruction of STAGE for each background, N its number in BODY: a graph has their registers by number, not at a
-   place it computes"
-  `(progn ,@(loop for k below 4
-                  collect `(defp2 ,(intern (format nil "~A-~D" name k)) ,stage ,(format nil "~2,'0B ~A" k bits)
-                             (:doc ,(format nil "background ~D: ~A" k doc))
-                             ,@(subst k 'n body)))))
+   place it computes. (NAME DEFINER) in place of NAME: defined by DEFINER and not by DEFP2"
+  (let ((definer (if (consp name) (second name) 'defp2)) (name (if (consp name) (first name) name)))
+    `(progn ,@(loop for k below 4
+                    collect `(,definer ,(intern (format nil "~A-~D" name k)) ,stage ,(format nil "~2,'0B ~A" k bits)
+                               (:doc ,(format nil "background ~D: ~A" k doc))
+                               ,@(subst k 'n body))))))
 
 (for-each-background place place "------------------------- mosaic:1 ------" "where the dot lies in it"
   (let* ((w (if (= mosaic 1) (+ (reg mosaic-w) 1) 1)) (h (if (= mosaic 1) (+ (reg mosaic-h) 1) 1))
@@ -169,46 +179,57 @@ bits and alpha in bits 24 to 28")
 
 ;; the two front layers
 
-(defp2 objects objects "00 --------------------------------"
+(defmacro five (c15) "a 15-bit colour at the GBA's 5 bits a channel"
+  `(let ((h ,c15)) (logior (logand h #x1F) (ash (bit-field h 5 5) 8) (ash (bit-field h 10 5) 16))))
+
+(defp2-kinds objects objects "00 --------------------------------"
   (:doc "the objects' dot: in front of the backgrounds of its priority")
-  (take-layer (and (< (reg o-prio) 4) (logbitp 4 (reg mask))) (* 8 (logand (reg o-prio) 3)) (six (reg o-col))))
-(for-each-background layer layer "------------------------------ priority:2" "its dot, if it has one"
+  (take-layer (and (< (reg o-prio) 4) (logbitp 4 (reg mask))) (* 8 (logand (reg o-prio) 3)) (agb-or (five (reg o-col)) (six (reg o-col)))))
+(for-each-background (layer defp2-kinds) layer "------------------------------ priority:2" "its dot, if it has one"
   (take-layer (and (/= (reg bg n) 0) (logbitp n (reg on)) (logbitp n (reg mask))) (+ (* 8 priority) n 1)
-              (six (logand (reg bg n) #xFFFF))))
+              (agb-or (five (logand (reg bg n) #xFFFF)) (six (logand (reg bg n) #xFFFF)))))
 (defp2 picture picture "00 ------------------------------ priority:2"
   (:doc "engine A's 3D picture as background 0: its dots have 6 bits a channel")
   (take-layer (and (/= (reg bg 0) 0) (logbitp 0 (reg on)) (logbitp 0 (reg mask))) (+ (* 8 priority) 1)
               (logand (reg bg 0) #xFFFFFF)))
 
-(defmacro each-channel (form) "FORM, of the channels A and B of TOP and UNDER, for each of the three"
-  `(logior ,@(loop for k below 3 collect `(let ((a (bit-field c0 ,(* 8 k) 6)) (b (bit-field c1 ,(* 8 k) 6))) (declare (ignorable a b)) (ash ,form ,(* 8 k))))))
+(defmacro each-channel (max form) "FORM, of the channels A and B of TOP and UNDER, each up to MAX, for each of the three"
+  `(logior ,@(loop for k below 3
+                   collect `(let ((a (bit-field c0 ,(* 8 k) ,(integer-length max))) (b (bit-field c1 ,(* 8 k) ,(integer-length max))))
+                              (declare (ignorable a b))
+                              (ash ,form ,(* 8 k))))))
 (defmacro target-bit (key at)
   "BLDCNT's bit of the layer of KEY among the six from bit AT: the backgrounds, the objects, the backdrop"
   `(let ((l (logand ,key 7))) (logand (ash bld (- (+ ,at (cond ((= l 0) 4) ((= l 5) 5) (t (logand (- l 1) 3)))))) 1)))
-(defmacro with-effect (three-d form)
-  "OUT by the rules that every effect has, else FORM where BLDCNT names the front layer and the windows let effects through"
-  `(let* ((c0 (reg top)) (c1 (reg under)) (bld (logior first (ash second 8)))
-          (l0 (logand (reg top-key) 7)) (behind (= (target-bit (reg under-key) 8) 1))
-          (a3 (bit-field (reg bg 0) 24 5)) (oa (reg o-alpha)) (ob (- 16 (min 16 oa)))
-          (ea (min 16 eva)) (eb (min 16 evb)) (ey (min 16 (reg evy)))
-          (kind (cond ((= l0 0) (reg o-kind)) ((and ,three-d (= l0 1)) 3) (t 0)))
-          (blended (each-channel (min 63 (ash (+ (* a ea) (* b eb) 8) -4)))))
-     (set-reg out (cond ((and behind (= kind 2)) (each-channel (min 63 (ash (+ (* a oa) (* b ob) 8) -4))))
-                        ((and behind (= kind 1)) blended)
-                        ((and behind (= kind 3))
-                         (if (= a3 31) c0 (each-channel (min 63 (ash (+ (* a (+ a3 1)) (* b (- 31 a3)) 16) -5)))))
-                        ((and (= (target-bit (reg top-key) 0) 1) (logbitp 5 (reg mask))) ,form)
-                        (t c0)))))
 (defmacro define-effects (&rest effects)
-  "an instruction for each of BLDCNT's effects; the background's field says whether the 3D picture is background 0"
+  "an instruction for each of BLDCNT's effects: OUT by the blends that a layer asks for itself, whatever the effect (a
+   semi-transparent object, and the DS's bitmap objects and 3D picture, whose field is THREE), else FORM where BLDCNT names
+   the front layer and the windows let effects through"
   `(progn ,@(loop for (name bits doc form) in effects
-                  collect `(defp2 ,name effect ,(format nil "- three:1 --- evb:5 --- eva:5 -- second:6 ~A first:6" bits)
-                             (:doc ,doc) (with-effect (= three 1) ,form)))))
+                  collect `(defp2-kinds ,name effect ,(format nil "- three:1 --- evb:5 --- eva:5 -- second:6 ~A first:6" bits)
+                             (:doc ,doc)
+                             (let* ((c0 (reg top)) (c1 (reg under)) (bld (logior first (ash second 8)))
+                                    (l0 (logand (reg top-key) 7)) (behind (= (target-bit (reg under-key) 8) 1))
+                                    (ea (min 16 eva)) (eb (min 16 evb)) (ey (min 16 (reg evy)))
+                                    (blended (each-channel (ch-max) (min (ch-max) (ash (+ (* a ea) (* b eb) (agb-or 0 8)) -4))))
+                                    (effect (if (and (= (target-bit (reg top-key) 0) 1) (logbitp 5 (reg mask))) ,form c0)))
+                               (declare (ignorable ey))
+                               (agb-or
+                                (set-reg out (if (and behind (= three 0) (= l0 0) (= (reg o-kind) 1)) blended effect))
+                                (let* ((a3 (bit-field (reg bg 0) 24 5)) (oa (reg o-alpha)) (ob (- 16 (min 16 oa)))
+                                       (kind (cond ((= l0 0) (reg o-kind)) ((and (= three 1) (= l0 1)) 3) (t 0))))
+                                  (set-reg out
+                                    (cond ((not behind) effect)
+                                          ((= kind 2) (each-channel 63 (min 63 (ash (+ (* a oa) (* b ob) 8) -4))))
+                                          ((= kind 1) blended)
+                                          ((= kind 3)
+                                           (if (= a3 31) c0 (each-channel 63 (min 63 (ash (+ (* a (+ a3 1)) (* b (- 31 a3)) 16) -5)))))
+                                          (t effect))))))))))
 (define-effects
   (no-effect "00" "no effect of BLDCNT's: the blends that an object or the 3D picture asks for" c0)
   (alpha-blend "01" "the front layer and the one behind it, where that is a second target" (if behind blended c0))
-  (brighter-effect "10" "toward white by BLDY" (each-channel (+ a (ash (+ (* (- 63 a) ey) 8) -4))))
-  (darker-effect "11" "toward black by BLDY" (each-channel (logand (- a (ash (+ (* a ey) 7) -4)) 63))))
+  (brighter-effect "10" "toward white by BLDY" (each-channel (ch-max) (logand (+ a (ash (+ (* (- (ch-max) a) ey) (agb-or 0 8)) -4)) (ch-max))))
+  (darker-effect "11" "toward black by BLDY" (each-channel (ch-max) (logand (- a (ash (+ (* a ey) (agb-or 0 7)) -4)) (ch-max)))))
 
 (defun p2-illegal (cpu insn)
   (declare (type p2 cpu) (type (unsigned-byte 40) insn) (ignore cpu))
@@ -227,13 +248,18 @@ bits and alpha in bits 24 to 28")
   (declare (type e2d e) (type u32 n))
   (let* ((cnt (e2d-dispcnt e)) (mode (logand cnt 7)))
     (declare (type u32 cnt mode))
-    (and (not (and (= n 0) (= (e2d-id e) 0) (logbitp 3 cnt)))
-         (case n (0 t) (1 (/= mode 6)) (2 (or (< mode 2) (= mode 3))) (t (= mode 0))))))
+    (if (= (e2d-agb e) 1)
+        (or (= mode 0) (and (= mode 1) (< n 2)))
+        (and (not (and (= n 0) (= (e2d-id e) 0) (logbitp 3 cnt)))
+             (case n (0 t) (1 (/= mode 6)) (2 (or (< mode 2) (= mode 3))) (t (= mode 0)))))))
 
 (defun p2-bind (p e)
   "the memories as the board maps them for engine E"
   (declare (type p2 p) (type e2d e))
   (dotimes (i 262144) (setf (aref (p2-vram p) i) (e2d-vram e 16 +sp-bg+ (* 2 i))))
+  (when (= (e2d-agb e) 1) ; no extended palettes, and the backgrounds' 256 colours alone
+    (dotimes (i 256) (setf (aref (p2-palette p) i) (e2d-pal e 16 (* 2 i))))
+    (return-from p2-bind nil))
   (dotimes (i 16384) (setf (aref (p2-extended p) i) (e2d-vram e 16 +sp-bgext+ (* 2 i))))
   (dotimes (i 1024) (setf (aref (p2-palette p) i) (e2d-pal e 16 (* 2 i))))
   nil)
@@ -241,27 +267,32 @@ bits and alpha in bits 24 to 28")
 (defun p2-assemble (p e y)
   "the program of engine E's line Y and the values it takes, from the registers as they are"
   (declare (type p2 p) (type e2d e) (type u32 y))
-  (let* ((cnt (e2d-dispcnt e)) (three (if (and (= (e2d-id e) 0) (logbitp 3 cnt)) 1 0)))
-    (declare (type u32 cnt three))
-    (setf (p2-steps p) 0 (p2-y p) y (p2-on p) (bit-field cnt 8 4) (p2-backdrop p) (e2d-rgb6 (e2d-pal e 16 (* (e2d-id e) #x400)))
+  (let* ((cnt (e2d-dispcnt e)) (agb (e2d-agb e)) (main (if (and (= agb 0) (= (e2d-id e) 0)) 1 0))
+         (three (if (and (= main 1) (logbitp 3 cnt)) 1 0)) (dot0 (e2d-pal e 16 (* (e2d-id e) #x400))))
+    (declare (type u32 cnt agb main three dot0))
+    (setf (p2-steps p) 0 (p2-y p) y (p2-on p) (bit-field cnt 8 4) (p2-backdrop p) (if (= agb 1) (five dot0) (six dot0))
           (p2-evy p) (logand (reg16 e #x54) 31) (p2-winin p) (reg16 e #x48) (p2-winout p) (reg16 e #x4A))
     (dotimes (n 4)
       (setf (aref (p2-hofs p) n) (logand (reg16 e (+ #x10 (* 4 n))) #x1FF)
             (aref (p2-vofs p) n) (logand (reg16 e (+ #x12 (* 4 n))) #x1FF)))
     (setf (p2-mosaic-w p) (bit-field (reg16 e #x4C) 0 4) (p2-mosaic-h p) (bit-field (reg16 e #x4C) 4 4) (p2-engine-b p) (e2d-id e)
-          (p2-tiles-at p) (if (= (e2d-id e) 0) (bit-field cnt 24 3) 0) (p2-maps-at p) (if (= (e2d-id e) 0) (bit-field cnt 27 3) 0))
+          (p2-tiles-at p) (if (= main 1) (bit-field cnt 24 3) 0) (p2-maps-at p) (if (= main 1) (bit-field cnt 27 3) 0))
     (dotimes (w 2)
       (setf (aref (p2-win-h p) w) (reg16 e (+ #x40 (* 2 w))) (aref (p2-win-v p) w) (reg16 e (+ #x44 (* 2 w)))))
-    (if (logbitp 7 cnt)
-        (p2-emit blank 0 cnt)
-        (progn
-          (p2-emit begin 0 cnt) (p2-emit window 0 cnt) (p2-emit objects 0 cnt)
-          (dotimes (n 4)
-            (when (p2-text-p e n)
-              (let ((bg (bgcnt e n)))
-                (declare (type u32 bg))
-                (p2-emit place n bg) (p2-emit map 0 bg) (p2-emit texel 0 bg)
-                (if (and (logbitp 7 bg) (logbitp 30 cnt)) (p2-emit colour-extended n bg) (p2-emit colour n bg))))
-            (if (and (= n 0) (= three 1)) (p2-emit picture 0 (bgcnt e 0)) (p2-emit layer n (bgcnt e n))))
-          (p2-emit effect three (reg32 e #x50)))))
+    (when (logbitp 7 cnt)
+      (if (= agb 1) (p2-emit blank-agb 0 cnt) (p2-emit blank 0 cnt))
+      (return-from p2-assemble nil))
+    (p2-emit begin 0 cnt) (p2-emit window 0 cnt)
+    (if (= agb 1) (p2-emit objects-agb 0 cnt) (p2-emit objects 0 cnt))
+    (dotimes (n 4)
+      ;; the GBA's BGxCNT has nothing in bits 4 and 5, where the DS's has more of the tiles' place
+      (let ((bg (logand (bgcnt e n) (if (= agb 1) #xFFCF #xFFFF))))
+        (declare (type u32 bg))
+        (when (p2-text-p e n)
+          (p2-emit place n bg) (p2-emit map 0 bg) (p2-emit texel 0 bg)
+          (if (and (logbitp 7 bg) (logbitp 30 cnt)) (p2-emit colour-extended n bg) (p2-emit colour n bg)))
+        (cond ((= agb 1) (p2-emit layer-agb n bg))
+              ((and (= n 0) (= three 1)) (p2-emit picture 0 bg))
+              (t (p2-emit layer n bg)))))
+    (if (= agb 1) (p2-emit effect-agb 0 (reg32 e #x50)) (p2-emit effect three (reg32 e #x50))))
   nil)
