@@ -18,6 +18,8 @@
 ;;;;   constants     constant registers: bank 0                     bank 1: words behind the instruction as well, which the caller
 ;;;;                                                                fills in at each draw: *GRX-PATCH-AT*, -FROM*
 ;;;;   a kill        none                                           KIL under the condition
+;;;;   a sample      none                                           the instruction whose DEFINSN gives FP-SAMPLE the node's level
+;;;;                                                                and flags; the unit's state says the rest of the texture
 ;;;;
 ;;;; Not written here: which instruction serves a node (grvrules.lisp's plans on rsxfp.lisp's tiles, from the DEFINSNs), the
 ;;;; registers (core's grvalloc.lisp), a word's fields (core's ISA-WORD-PUT, from the encoding), where a result goes and how
@@ -54,7 +56,7 @@
          (type (simple-array u32 (2176)) *grx-code*) (type (simple-array u32 (1872)) *grx-lits*)
          (type (simple-array u32 (4)) *grx-w*) (type (simple-array u32 (3)) *grx-st* *grx-si* *grx-sc* *grx-sn* *grx-sa*)
          (type (simple-array u32 (4)) *grx-own* *grx-own-from*) (type (simple-array u32 (2176)) *grx-patch-at* *grx-patch-from*)
-         (type u32 *grx-prog* *grx-nown* *grx-npatches* *grx-last* *grx-move-reg* *grx-registers*)
+         (type u32 *grx-prog* *grx-nown* *grx-npatches* *grx-last* *grx-move-reg* *grx-registers* *grx-tex-reg* *grx-lanes*)
          (type u32 *grx-n* *grx-nlits* *grx-lit-base* *grx-outs* *grx-why* *grx-why-kind* *grx-cc*))
 (defvar *grvrsx-vp-expanded* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
   "the kinds the vertex program has expanded (grvexp.lisp)")
@@ -70,6 +72,8 @@
 (defparameter *grx-last* 0 "the place of the last instruction, which is not that of its literals")
 (defparameter *grx-registers* 0 "the program's temporaries: one more than the number of the highest that it writes, what a draw tells the chip")
 (defparameter *grx-move-reg* 0 "the register a word's second and third input or constant go to")
+(defparameter *grx-tex-reg* 0 "the register where a sample's coordinates and texel are, in a program that has one")
+(defparameter *grx-lanes* 0 "what source 0's bits get when its four lanes read four components and not one")
 (defvar *grx-code* (make-array 2176 :element-type 'u32 :initial-element 0) "the instructions' words")
 (defvar *grx-lits* (make-array 1872 :element-type 'u32 :initial-element 0) "the literals, four a register")
 (defvar *grx-w* (make-array 4 :element-type 'u32 :initial-element 0) "the word being made")
@@ -107,6 +111,25 @@
               (unless (= (grx-src-bits prog type i (string (char "xyzw" c)) neg)
                          (+ (grx-src-base prog type) (* i reg) (* c comp) (if neg sign 0)))
                 (error "grvrsx: a source's bits are no sum of its parts"))))))))
+
+  (defun grx-lane-steps (prog)
+    "what a source's bits grow by for a component in each of its lanes"
+    (loop for swz in '("yxxx" "xyxx" "xxyx" "xxxy") collect (- (grx-src-bits prog :temp 0 swz nil) (grx-src-base prog :temp))))
+  (dolist (prog *grx-progs*)
+    (unless (= (reduce #'+ (grx-lane-steps prog)) (second (grx-src-steps prog))) (error "grvrsx: a component is no sum of its lanes")))
+
+  (defun grx-samples ()
+    "((instruction level flags source) ...): the fragment program's instructions that write a sample at source 0's four lanes,
+     with the level's kind, the flags, and whether source 1 is the level; from their DEFINSNs"
+    (loop for insn in (isa-insn-list 'isa.rsx::rsx-fp)
+          for x = (car (last (insn-body insn)))
+          for call = (and (consp x) (consp (second x)) (rsxgrv-head-p x "FP-WRITE") (rsxgrv-head-p (second x) "FP-SAMPLE") (second x))
+          when (and call (rsxgrv-head-p (fourth call) "FP-SRC"))
+            append (destructuring-bind (kind level dx dy flags) (nthcdr 4 call)
+                     (let ((level-p (and (consp level) (equal (third level) 0) (rsxgrv-head-p (second level) "FP-SRC"))))
+                       ;; (one with two gradients has its two other sources whole: not written yet)
+                       (when (and (or level-p (eql level 0)) (eql dx 0) (eql dy 0))
+                         (list (list (symbol-name (insn-name insn)) (eval kind) (eval flags) level-p)))))))
 
   (defun grx-operand-lane (prog abs neg)
     (eval `(lambda (x) ,(rsxfp-lane (rsxfp-of prog :operand) (cons 'abs abs) (cons 'neg neg)))))
@@ -384,6 +407,7 @@
         (let* ((own (= type (grx-type :temp)))
                (bits (grx-src type (if own (aref *grx-si* j) 0) (aref *grx-sc* j) (aref *grx-sn* j))))
           (declare (type u32 bits))
+          (when (= j 0) (setq bits (wrap 32 (+ bits *grx-lanes*)) *grx-lanes* 0))
           (case j (0 (grx-put "SRC0" bits "S0")) (1 (grx-put "SRC1" bits "S1")) (otherwise (grx-put "SRC2" bits "S2")))
           (when (= (aref *grx-sa* j) 1) (case j (0 (grx-put "ABS0" 1)) (1 (grx-put "ABS1" 1)) (otherwise (grx-put "ABS2" 1))))))))
   ;; (once each: GRX-PUT adds bits to a field of 0)
@@ -480,6 +504,66 @@
   (grx-finish)
   nil)
 
+(defun grx-coordinates (x need)
+  "sample X's coordinates of mask NEED are source 0: where they are, when that is one register, else in *GRX-TEX-REG*"
+  (declare (type u32 x need))
+  (let ((one 1) (type 0) (reg 0) (c0 0) (lanes 0))
+    (declare (type u32 one type reg c0 lanes))
+    (dotimes (k 4)
+      (when (logbitp k need)
+        (grx-operand 0 (grv-arg-of x k) 0)
+        (let ((c (aref *grx-sc* 0)))
+          (declare (type u32 c))
+          (when (= k 0) (setq type (aref *grx-st* 0) reg (aref *grx-si* 0) c0 c))
+          (when (or (/= (aref *grx-st* 0) type) (/= (aref *grx-si* 0) reg) (= type (grx-type :const)) (/= (logior (aref *grx-sn* 0) (aref *grx-sa* 0)) 0))
+            (setq one 0))
+          ;; (a lane that is not read has lane 0's component)
+          (macrolet ((step (k) `(case ,k ,@(loop for s in (grx-lane-steps :rsx-fp) for i from 0 collect `(,(if (= i 3) 'otherwise i) ,s)))))
+            (setq lanes (wrap 32 (+ lanes (* (wrap 32 (- c c0)) (the u32 (step k))))))))))
+    (setq *grx-nown* 0)
+    (when (= one 0)
+      (dotimes (k 4) (when (logbitp k need) (grx-move (grv-arg-of x k) (+ (* 4 *grx-tex-reg*) k) 0)))
+      (setq type (grx-type :temp) reg *grx-tex-reg* c0 0 lanes 0)
+      (macrolet ((all () `(progn ,@(loop for s in (grx-lane-steps :rsx-fp) for k from 0
+                                         collect `(when (logbitp ,k need) (setq lanes (wrap 32 (+ lanes ,(* k s)))))))))
+        (all)))
+    (setf (aref *grx-st* 0) type (aref *grx-si* 0) reg (aref *grx-sc* 0) c0 (aref *grx-sn* 0) 0 (aref *grx-sa* 0) 0)
+    (setq *grx-lanes* lanes))
+  nil)
+
+(defun grx-sample (x)
+  "sample X: its texel in *GRX-TEX-REG*, each component that is read from there to its place. The unit's state says how many
+   dimensions the texture has, whether its texel is compared and whether its coordinates are texels. Refused is what the chip
+   has no instruction for: a layer, and what is no plain sample (a fetch, a gather, a size, a level's number)"
+  (declare (type u32 x))
+  (let* ((imm (grv-imm-of x)) (level (logand (ash imm -12) 15)) (flags (ash imm -16)) (how (logand flags +shade-sample-project+))
+         (need (grv-sample-reads imm)) (found 0))
+    (declare (type u32 imm level flags how need found))
+    (when (or (/= (logand flags (lognot (logior +shade-sample-project+ +shade-sample-shadow+ +shade-sample-texels+))) 0)
+              (> (logand imm 255) 15))
+      (return-from grx-sample (grx-refuse 1 (aref *grv-kind* x))))
+    (macrolet ((each ()
+                 `(cond ,@(loop for (name kind fl level-p) in (grx-samples)
+                                collect `((and (= level ,kind) (= how ,fl))
+                                          (setq found 1)
+                                          (grx-coordinates x need)
+                                          ,(if level-p `(grx-operand 1 (grv-arg-of x 4) 0) `(setf (aref *grx-st* 1) 0))
+                                          (setf (aref *grx-st* 2) 0)
+                                          (grx-one-of (grx-type :input))
+                                          (grx-begin ,@(grx-template :rsx-fp name))
+                                          (grx-put-sources)))
+                        (t nil))))
+      (each))
+    (when (= found 0) (return-from grx-sample (grx-refuse 1 (aref *grv-kind* x))))
+    (grx-put nil (logand imm 15) "TEX")
+    (dotimes (c 4) (when (/= (grv-p-read-out x c) +grv-none+) (grx-put-place 0 0 (+ (* 4 *grx-tex-reg*) c))))
+    (grx-finish)
+    (dotimes (c 4)
+      (let ((o (grv-p-read-out x c)))
+        (declare (type u32 o))
+        (when (/= o +grv-none+) (grx-copy (+ (* 4 *grx-tex-reg*) c) (aref *grv-ra-reg* o))))))
+  nil)
+
 (defun grx-select-out (o p a b)
   "a γ's output O by the build's choice"
   (declare (type u32 o p a b))
@@ -542,6 +626,7 @@
              (declare (type u32 o))
              (when (/= (logand *grx-outs* (ash 1 (logand (ash o -2) 31))) 0) (grx-move (grv-arg-of x 1) o 1))))
           ((= k (grv-kind "kill")) (grx-by (grx-refuse 1 k) (grx-kill (grv-arg-of x 1))))
+          ((= k (grv-kind "sample")) (grx-by (grx-refuse 1 k) (grx-sample x)))
           ((= k (grv-kind "theta")) (grx-refuse 2 k))
           ((= k (grv-kind "gamma"))
            (if (= (grv-p-gamma-sel-p x 4) 0)
@@ -572,7 +657,7 @@
 (defun grx-compile (first-reg regs)
   "the graph as the program *GRX-PROG*, its values in the components from FIRST-REG to REGS -> its slots, or 0"
   (declare (type u32 first-reg regs))
-  (setq *grx-n* 0 *grx-nlits* 0 *grx-nown* 0 *grx-npatches* 0 *grx-registers* 0 *grx-last* 0 *grx-why* 0 *grx-why-kind* 0 *grx-cc* +grv-none+)
+  (setq *grx-n* 0 *grx-nlits* 0 *grx-nown* 0 *grx-npatches* 0 *grx-registers* 0 *grx-last* 0 *grx-why* 0 *grx-why-kind* 0 *grx-cc* +grv-none+ *grx-lanes* 0)
   (grx-by (grv-expand-graph *grvrsx-vp-expanded* +grvrsx-vp-expand-slot+) (grv-expand-graph *grvrsx-fp-expanded* +grvrsx-fp-expand-slot+))
   (when (/= *grv-full* 0) (grx-refuse 5 0) (return-from grx-compile 0))
   (grv-uniform)
@@ -612,6 +697,9 @@
     (declare (type u32 first-reg))
     (loop for k from 1 to 3 do
       (when (logbitp k outs) (setq first-reg (max first-reg (+ (grx-colour-place (* 4 k)) 4)))))
+    ;; a register for the samples' coordinates and texels
+    (when (dotimes (x *grv-n* nil) (when (= (aref *grv-kind* x) (grv-kind "sample")) (return t)))
+      (setq *grx-tex-reg* (ash first-reg -2) first-reg (+ first-reg 4)))
     (grx-compile first-reg (* 4 isa.rsx::+fp-registers+))))
 
 (defun grvrsx-fp-memory-word (i)

@@ -2,11 +2,24 @@ a constant colour, 1 temporaries: 02000100 00021C9C C8000001 C8000001 00003F80 0
 a varying, 1 temporaries: 82000100 00011C9C C8000001 C8003FE1 84000100 AA011C9C C8000001 C8003FE1 88000100 54011C9D C8000001 C8003FE1 90010100 FE011C9D C8000001 C8003FE1
 each operation alone: 278 programs of 368 came back the same; 2350 slots as 6666; 0 of 6672 fragments killed
 random: 194 programs of 600 came back the same; 2149 slots as 4063; 399 of 4656 fragments killed
+with samples: 272 programs of 324 came back the same; 2769 slots as 8540; 768 of 6528 fragments killed
 45 refused: no form of and
 18 refused: no form of shl
 130 refused: no form of shr
-133 refused: no form of ult
+185 refused: no form of ult
 66 refused: no form of ule
 13 refused: no form of ftrunc
 38 refused: no form of fround
 53 refused: no form of fpow
+a flat texture: s t, 11 slots
+divided: s t q, 12 slots
+in texels: s t, 11 slots
+compared: s t r, 12 slots
+a deep one: s t r, 12 slots
+a cube: s t r, 12 slots
+a cube compared: s t r q, 13 slots
+a layer: refused, reason 1: sample
+a fetch: refused, reason 1: sample
+a gather: refused, reason 1: sample
+a size: refused, reason 1: sample
+a level's number: refused, reason 1: sample

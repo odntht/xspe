@@ -1263,13 +1263,6 @@
                          (t 2))))
         1 0)))
 
-(defun ad-sample-out (x k)
-  "sample X's output K when the graph reads it, else +GRV-NONE+"
-  (declare (type u32 x k))
-  (let ((o (grv-p-out x k)))
-    (declare (type u32 o))
-    (if (and (/= o +grv-none+) (grv-live-p o)) o +grv-none+)))
-
 (defun ad-sample (x)
   "sample X: its operands into a run of registers, then sam, samb, saml or samgq into four; each output read is
    its component"
@@ -1301,7 +1294,7 @@
     (when (= one 1)
       (setq lod (ad-temp))
       (ad-mov-to lod (grv-arg-of x 4)))
-    (dotimes (k 4) (unless (= (ad-sample-out x k) +grv-none+) (setq mask (logior mask (ash 1 k)))))
+    (dotimes (k 4) (unless (= (grv-p-read-out x k) +grv-none+) (setq mask (logior mask (ash 1 k)))))
     (setq dst (ad-alloc-run 4))
     (when (= dst +grv-none+) (return-from ad-sample nil))
     (dotimes (i m) (ad-read-far (+ src i)))
@@ -1327,7 +1320,7 @@
     (dotimes (i m) (ad-mem-pending (+ src i)) (ad-temp-free (+ src i)))
     (when (= one 1) (ad-mem-pending lod) (ad-temp-free lod))
     (dotimes (k 4)
-      (let ((o (ad-sample-out x k)))
+      (let ((o (grv-p-read-out x k)))
         (declare (type u32 o))
         (if (= o +grv-none+)
             (ad-temp-free (+ dst k))
@@ -1372,7 +1365,7 @@
                (progn (grv-p-uses-of x grvadreno-fuse-inner grvadreno-fuse-leaf ad-use)
                       (if (= *ad-mode* 0)
                           (dotimes (j 4)
-                            (let ((o (ad-sample-out x j)))
+                            (let ((o (grv-p-read-out x j)))
                               (declare (type u32 o))
                               (unless (= o +grv-none+) (ad-def o))))
                           (ad-sample x)))
