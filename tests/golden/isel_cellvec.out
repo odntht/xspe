@@ -14,7 +14,7 @@ SPU (wrap 32 (* (logand a 65535) (ash b -16))): 2 proved (mpyu rotmi)
   psubd.xmm.xmm/m128: SPU=1 proved (sf) | VMX=1 proved (vsubuwm)
   paddsb.xmm.xmm/m128: SPU=- | VMX=1 proved (vaddsbs)
   paddusw.xmm.xmm/m128: SPU=4 proved (or ah clgth) | VMX=1 proved (vadduhs)
-  pmullw.xmm.xmm/m128: SPU=- | VMX=2 proved (vmladduhm)
+  pmullw.xmm.xmm/m128: SPU=4 proved (shufb mpyhh mpy) | VMX=2 proved (vmladduhm)
   pmulld.xmm.xmm/m128: SPU=5 proved (a mpyu mpyh) | VMX=-
   pmaddwd.xmm.xmm/m128: SPU=2 proved (mpyhha mpy) | VMX=3 proved (vadduwm vmulesh vmulosh)
   vpdpwssd.xmm.xmm.xmm/m128~2: SPU=2 proved (mpyhha mpya) | VMX=4 proved (vadduwm vmulosh vmulesh)
@@ -43,9 +43,9 @@ SPU (wrap 32 (* (logand a 65535) (ash b -16))): 2 proved (mpyu rotmi)
 
 === x86-64 128-bit Integer Lane Maps -> Cell SPU & VMX ===
 x86-64 xmm forms: 351, maps: 566
-  Cell SPU: 444/566 covered, 444 proved, 0 refuted (baseline insn-host: 28/566)
-  Cell VMX: 472/566 covered, 472 proved, 0 refuted (baseline: 0/566)
-  Cell (SPU or VMX): 477/566 covered
+  Cell SPU: 453/566 covered, 453 proved, 0 refuted (baseline insn-host: 28/566)
+  Cell VMX: 478/566 covered, 478 proved, 0 refuted (baseline: 0/566)
+  Cell (SPU or VMX): 483/566 covered
 
 === x86-64 FP32 128-bit Lane Maps -> Cell PPU VMX ===
   cmpps-eq: 1 proved (vcmpeqfp)
@@ -61,11 +61,11 @@ x86-64 xmm forms: 351, maps: 566
 
 === A64 NEON 128-bit Lane Maps -> Cell SPU & VMX ===
 A64 NEON exact lane tiles: 772
-  Cell SPU: 311/772 covered, 311 proved, 0 refuted
-  Cell VMX: 389/772 covered, 389 proved, 0 refuted
-  Cell (SPU or VMX): 394/772 covered
+  Cell SPU: 312/772 covered, 312 proved, 0 refuted
+  Cell VMX: 390/772 covered, 390 proved, 0 refuted
+  Cell (SPU or VMX): 395/772 covered
 
 === Cross-Covering Cell VMX <-> Cell SPU ===
   VMX -> SPU: 56/106 covered, 56 proved, 0 refuted
-  SPU -> VMX: 70/113 covered, 70 proved, 0 refuted
+  SPU -> VMX: 75/113 covered, 75 proved, 0 refuted
 [exit 0]
