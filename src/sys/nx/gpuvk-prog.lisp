@@ -39,6 +39,17 @@
           ,(or (find-symbol "*SM86VK-XL*" pkg) (error "sm86vk lacks *SM86VK-XL*")))
         `(isel::mxspv-why ,(or (find-symbol "*MX-XL*" :isa.nvsass) (error "isa.nvsass lacks *MX-XL*"))))))
 
+(defun mx-vk-quad-ok-p (stage)
+  "1 when the device has subgroup quad operations in STAGE (VkPhysicalDeviceVulkan11Properties), which Vulkan does not
+   promise; a stage other than the fragment one counts as without them"
+  (declare (type (unsigned-byte 8) stage))
+  (let ((ops (isa.vk:vk-limit-rt isa.vk::subgroup-supported-operations))
+        (stages (isa.vk:vk-limit-rt isa.vk::subgroup-supported-stages)))
+    (declare (type (unsigned-byte 64) ops stages))
+    (cond ((= (logand ops #x80) 0) 0)                                        ; VK_SUBGROUP_FEATURE_QUAD_BIT
+          ((= stage (gfx-code shade-stage fragment)) (if (/= (logand stages #x10) 0) 1 0))
+          (t 0))))
+
 (defmacro mx-define-vk-translate ()
   "Define MX-VK-TRANSLATE parameterized over the active SPVXL translator (SM86VK when loaded, else SM53 MXSPV)."
   (let* ((pkg (find-package :sm86vk))
@@ -105,6 +116,9 @@
                                                                   (,(slot "UNIT-BASE") x) (,(slot "UNIT-COUNT") x)
                                                                   (,(slot "WORDS") x) n))
                      (when (= n 0) (setf (,(slot "WHY") x) 254)))
+                   ;; SPIR-V 1.3: the program swaps values within its quad
+                   (when (and (/= n 0) (= (aref (,(slot "WORDS") x) 1) #x00010300) (= (mx-vk-quad-ok-p stage) 0))
+                     (setf n 0 (,(slot "WHY") x) 253))
                    (unless (= n 0)
                      (setq h (present:present-vk-module (present:pr-device p) (,(slot "WORDS") x) n))
                      (when (= h 0) (setf (,(slot "WHY") x) 254))))))
@@ -143,6 +157,9 @@
                          (present::progs-set-unit i u (isel:mxgfx-pack-unit-word w (aref (sif-sampler-flags f) u)
                                                                                  (aref (sif-sampler-dim f) u))))))))
                ;; reason 255: the translator did not run, so its word is not said; the header's reason is (sph.lisp)
+               (when (and (= h 0) (= (,(slot "WHY") x) 253))
+                 (say 0 "maxwell: the program at 0x" (hex b 10) " (stage " (udec stage)
+                      ") swaps values within its quad, which this Vulkan device cannot do there: it is refused"))
                (when (and (= h 0) (>= lib:*fmt-verbose* 1))
                  (if (= (,(slot "WHY") x) 255)
                      (let ((r ,refused))
