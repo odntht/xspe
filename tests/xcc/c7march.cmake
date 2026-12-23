@@ -122,17 +122,24 @@ if(NOT OBJDUMP)
     find_program(OBJDUMP NAMES llvm-objdump objdump)
 endif()
 if(OBJDUMP)
+    # one symbol's listing: GNU's --disassemble=SYMBOL, LLVM's (FreeBSD's objdump is one) --disassemble-symbols=SYMBOL
+    execute_process(COMMAND ${OBJDUMP} --version OUTPUT_VARIABLE od_version ERROR_QUIET)
+    set(od_symbol --disassemble)
+    if(od_version MATCHES "LLVM")
+        set(od_symbol --disassemble-symbols)
+    endif()
+
     # 3a. cbcaot_exe's own runtime functions must contain zero post-baseline x86-64 instructions
     #     (static libc.a may contain CPUID-dispatched IFUNC variants, so check cbcaot's own symbols)
     set(past_baseline "\t(v[a-z0-9]+|bzhi|mulx|rorx|sarx|shlx|shrx|pdep|pext|tzcnt|lzcnt|andn|bextr|blsi|blsmsk|blsr|popcnt|movbe|crc32)[ \t]")
     if(RUNTIME AND EXISTS "${RUNTIME}")
         foreach(sym main aot_main aot_rec_step cbc_aot_call cbc_aot_enter)
-            execute_process(COMMAND ${OBJDUMP} --disassemble=${sym} "${RUNTIME}"
+            execute_process(COMMAND ${OBJDUMP} ${od_symbol}=${sym} "${RUNTIME}"
                 OUTPUT_VARIABLE d_rt ERROR_VARIABLE e_rt RESULT_VARIABLE rc_rt)
             if(NOT rc_rt EQUAL 0)
-                string(APPEND bad "objdump --disassemble=${sym} ${RUNTIME} failed (${rc_rt}): ${e_rt}\n")
+                string(APPEND bad "objdump ${od_symbol}=${sym} ${RUNTIME} failed (${rc_rt}): ${e_rt}\n")
             elseif(NOT d_rt MATCHES "<${sym}>:")
-                string(APPEND bad "objdump --disassemble=${sym} ${RUNTIME} did not find <${sym}>\n")
+                string(APPEND bad "objdump ${od_symbol}=${sym} ${RUNTIME} did not find <${sym}>\n")
             else()
                 string(REGEX MATCHALL "${past_baseline}" rt_bad "${d_rt}")
                 if(rt_bad)
@@ -162,7 +169,7 @@ if(OBJDUMP)
                 string(APPEND bad "obj_${tag}.o missing expected SSE2 movq/movd xmm marshaling\n")
             endif()
             foreach(fn fp_mix fp_to_u64 f32_mix f32_to_u32 f32_to_u64 u64_to_f32)
-                execute_process(COMMAND ${OBJDUMP} -dr "--disassemble=${fn}.cbc" "${OUT}/obj_${tag}.o"
+                execute_process(COMMAND ${OBJDUMP} -dr "${od_symbol}=${fn}.cbc" "${OUT}/obj_${tag}.o"
                     OUTPUT_VARIABLE d_fn RESULT_VARIABLE rc_fn)
                 if(NOT rc_fn EQUAL 0 OR NOT d_fn MATCHES "<${fn}\\.cbc>:")
                     string(APPEND bad "obj_${tag}.o missing <${fn}.cbc> (${rc_fn})\n")
@@ -185,7 +192,7 @@ if(OBJDUMP)
             string(APPEND bad "obj_v3.o emitted AVX-512 EVEX instructions: ${v3_evex}\n")
         endif()
         foreach(fn fp_mix fp_to_u64 f32_mix f32_to_u32 f32_to_u64 u64_to_f32)
-            execute_process(COMMAND ${OBJDUMP} -dr "--disassemble=${fn}.cbc" "${OUT}/obj_v3.o"
+            execute_process(COMMAND ${OBJDUMP} -dr "${od_symbol}=${fn}.cbc" "${OUT}/obj_v3.o"
                 OUTPUT_VARIABLE d_fn RESULT_VARIABLE rc_fn)
             if(NOT rc_fn EQUAL 0 OR NOT d_fn MATCHES "<${fn}\\.cbc>:")
                 string(APPEND bad "obj_v3.o missing <${fn}.cbc> (${rc_fn})\n")

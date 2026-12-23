@@ -1476,10 +1476,13 @@ else()
     set(xspe_wait_auto =poll,select)
 endif()
 # epoll_pwait2 check on Linux (Linux 5.11+, glibc 2.35+): older hosts fall back cleanly to poll under auto;
-# xcc's libc provides poll and select (not epoll_pwait2), so auto resolves to poll under CMAKE_C_COMPILER=xcc
+# xcc's libc provides poll and select (neither epoll_pwait2 nor a BSD's kevent), so auto resolves to poll under
+# CMAKE_C_COMPILER=xcc
 if(CMAKE_C_COMPILER_ID STREQUAL "XCC")
     set(XSPE_HOST_AVAIL_XSPE_WAIT_HOST_epoll OFF)
     set(XSPE_HOST_WHY_XSPE_WAIT_HOST_epoll "epoll_pwait2 in xcc's libc (use poll or select)")
+    set(XSPE_HOST_AVAIL_XSPE_WAIT_HOST_kevent OFF)
+    set(XSPE_HOST_WHY_XSPE_WAIT_HOST_kevent "kevent in xcc's libc (use poll or select)")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND XSPE_PLATFORM STREQUAL "unix" AND CMAKE_C_COMPILER_LOADED)
     include(CheckSymbolExists)
     set(xspe_saved_req_defs "${CMAKE_REQUIRED_DEFINITIONS}")
