@@ -140,6 +140,17 @@
       (cd-sector-event)
       (when (and (> *cd-npend* 0) (= (aref *cd-pend-type* 0) 1)) (incf reports)))
     (say-hex "CD-DA, report on: INT1 reports in 300 sectors, the count to the next (a byte)" (list reports *cd-report-n*)))
+  ;; the drive turns on while the CPU overruns a sector's cycle: 100 cycles late each time, four sectors still come at
+  ;; four periods from the first one's cycle
+  (let ((now *now*) (first (+ *now* 1000)))
+    (setq *cd-mode* 0 *cd-state* 2 *cd-lba* 150 *cd-ack-at* ev-never *cd-next-sector* first)
+    (dotimes (i 4)
+      (setq *cd-npend* 0 *now* (+ *cd-next-sector* 100))
+      (cdrom-event))
+    (say-hex "a read, four sectors each seen 100 cycles late: the fifth's cycle from the first's, four periods"
+             (list (- *cd-next-sector* first) (* 4 (cd-read-period 2))))
+    (setq *now* now *cd-next-sector* ev-never)
+    (sched-cancel ev-cdrom))
   (setq *cd-mode* 0 *cd-state* 0 *cd-npend* 0 *cd-if* 0)
   ;; ---- a read without a new Setloc ([PSXSPX] "Seek Commands"): paused, it starts again at the sector it delivered
   ;; last; with a Setloc it seeks there; reading, it goes on; after SeekL it starts at the seek's sector

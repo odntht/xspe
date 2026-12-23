@@ -395,7 +395,9 @@
   "the head reaches the next sector of a read or a play"
   (when (or (= *cd-state* 1) (= *cd-state* 4))
     (setq *cd-state* (if (= *cd-state* 1) 2 3)))
-  (let ((buf *cd-sector*) (lba *cd-lba*))
+  ;; DUE: the cycle this sector was due, which the drive's next one counts from: the CPU may have run past it
+  (let ((buf *cd-sector*) (lba *cd-lba*) (due (min *cd-next-sector* *now*)))
+    (declare (type u64 due))
     (if (= *cd-state* 3)
         ;; CD-DA
         (progn
@@ -428,8 +430,8 @@
             (2 (xa-sector buf))
             (1 (cd-take-sector buf)
                (cd-drop 1 0)
-               (cd-int-stat 1 0))))))
-  (setq *cd-next-sector* (if (= *cd-state* 0) ev-never (+ *now* (cd-read-period *cd-state*))))
+               (cd-int-stat 1 0)))))
+    (setq *cd-next-sector* (if (= *cd-state* 0) ev-never (+ due (cd-read-period *cd-state*)))))
   nil)
 
 (defun cdrom-event ()
