@@ -52,7 +52,8 @@
     (declare (ignorable leaves))
     (case kind
       (:u32 (or (and (integerp expr) (<= 0 expr #xFFFFFFFF))
-                (gpu-scalar-word-p expr)
+                (and (consp expr) (member (car expr) '(:reg :rf :slot)))
+                (gpu-scalar-array-word-p expr)
                 ;; a field (a symbol) or a form of fields and constants
                 (and (or (symbolp expr) (consp expr)) *static-p* (funcall *static-p* expr)
                      (not (mentions-p expr '(if))))))
@@ -69,8 +70,15 @@
                    (gpu-scalar-array-word-p expr)))
       (t nil)))
 
-  (defun gpu-scalar-word-p (expr) "a register, a slot or a word of an array: 32 bits, whatever is in it"
-    (or (and (consp expr) (member (car expr) '(:reg :rf :slot))) (gpu-scalar-array-word-p expr)))
+  (defun gpu-word-arms (x)
+    "X, a uint that is read whole: itself where it is within 32 bits; a choice made at translation with those of its arms
+     that are, (:no-cover), which nothing covers, in the place of another; else nil"
+    (cond ((or (and (consp x) (member (car x) '(:reg :rf :slot))) (gpu-scalar-array-word-p x)
+               (let ((w (gpu-scalar-width x))) (and w (<= w 32))))
+           x)
+          ((and (consp x) (eq (car x) 'if) (= (length x) 4) *static-p* (funcall *static-p* (second x)))
+           (let ((a (gpu-word-arms (third x))) (b (gpu-word-arms (fourth x))))
+             (and (or a b) (list 'if (second x) (or a '(:no-cover)) (or b '(:no-cover))))))))
 
   (defun gpu-scalar-array-word-p (expr)
     "is EXPR a word of a guest's global array of 32-bit words at an index

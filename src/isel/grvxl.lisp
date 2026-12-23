@@ -285,10 +285,8 @@
                        (let ((w (uwidth base)))
                          (and w (> w 32) (not (and (consp base) (member (car base) '(+ - *)))))))
                    base :reject))
-              ;; a uint operand that the kind reads whole is within 32 bits: a sum's or a sign's low ones are not it
-              ((and (eq k :u32) (not (gpu-scalar-word-p base)) (not (low-bits-only-p (getf tile :body) p 32 (eq (getf tile :rkind) :u32)))
-                    (not (let ((w (gpu-scalar-width base))) (and w (<= w 32)))))
-               :reject)
+              ;; a uint operand that the kind reads whole is within 32 bits, in each arm of a choice made at translation
+              ((and (eq k :u32) (not (low-bits-only-p (getf tile :body) p 32 (eq (getf tile :rkind) :u32)))) (or (gpu-word-arms base) :reject))
               (t base)))))
 
   (defun grv-gpu-cost (op kind)
