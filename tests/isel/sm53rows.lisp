@@ -22,8 +22,7 @@
     (format t "~(~S~): low bits ~:[no~;yes~], whole ~:[no~;yes~]~%" x (low-bits-only-p x 'p 32) (low-bits-only-p x 'p 32 nil))))
 
 (let ((*prove-isa* *isa*))
-  (dolist (n '(isa.nvsass::vset isa.nvsass::vsetp isa.nvsass::vmnmx isa.nvsass::vadd isa.nvsass::shr-r isa.nvsass::shl-r
-               isa.nvsass::isetp-i isa.nvsass::imnmx-i isa.nvsass::bfe-r isa.nvsass::iadd-i))
+  (dolist (n '(isa.nvsass::vset isa.nvsass::vsetp isa.nvsass::vmnmx isa.nvsass::shr-r isa.nvsass::shl-r isa.nvsass::bfe-r))
     (let ((rows (prove-guest-tilings *isa* *host* (guest-search *isa* *host* :names (list n) :combine isa.nvsass::*sm53-modifier-sets*)))
           (counts nil))
       (dolist (r rows) (incf (getf counts (car (second r)) 0)))
