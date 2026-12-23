@@ -39,5 +39,4 @@ if(grvspv_plans_exact AND grvspv_td_lvp_icd)
             -DICD=${grvspv_td_lvp_icd} -DPLANS=${grvspv_plans_exact} "-DINPUT=${grv_spv};${grv_t}/faults.lisp;${grv_t}/run.lisp"
             -DRUNNER=${PROJECT_SOURCE_DIR}/tests/isel/gpurun.c -DDIFFER=^wrong- -DANY=^undefined-decides
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/grv_judge_spv -P ${PROJECT_SOURCE_DIR}/tests/isel/grvspv.cmake)
-    set_tests_properties(grv_judge_spv PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 endif()
