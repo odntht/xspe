@@ -3,11 +3,34 @@
 
 (in-package :rec)
 
+;; the RSP's COP0 as the machine has it where a write only keeps bits (the ISA's own keeps all: rsp.lisp, for its tests)
+(defun isa.mips:rsp-cop0-write (n v)
+  (declare (type (unsigned-byte 4) n) (type (unsigned-byte 32) v))
+  (setf (aref isa.mips::*rsp-cop0* n) (logand v (or (second (assoc n (rest (assoc 'isa.mips:rsp-cop0-write *rsp-spu-cop0*)))) #xFFFFFFFF)))
+  nil)
+
+(defun spu-kit-cop0-in (state)
+  "the RSP's COP0 registers as the words that a caller fills in the page STATE"
+  (dotimes (n 16 state)
+    (dotimes (k 4) (setf (aref state (+ +rsp-spu-cop0+ (* 4 n) k)) (ldb (byte 8 (* 8 (- 3 k))) (isa.mips:rsp-cop0-read n))))))
+
+(defun spu-kit-cop0-wrong (state)
+  "the numbers of the registers whose words in the page STATE are not what the RSP's own step left"
+  (loop for n below 16
+        unless (= (loop with v = 0 for k below 4 do (setq v (logior (ash v 8) (aref state (+ +rsp-spu-cop0+ (* 4 n) k)))) finally (return v))
+                  (isa.mips:rsp-cop0-read n))
+          collect n))
+
+(defun spu-kit-cop0-p (word)
+  "does WORD read or write a COP0 register"
+  (member (symbol-name (insn-name (word-insn 'isa.mips::rsp word))) '("MFC0" "MTC0") :test #'string=))
+
 (defun spu-kit-fill (cpu)
   "random registers in CPU and random bytes in the window"
   (flet ((word () (logior (ash (spu-kit-random) 16) (spu-kit-random)))
          (vector () (let ((v 0)) (dotimes (k 8 v) (setq v (logior (ash v 16) (if (= 0 (mod (spu-kit-random) 4)) (nth (mod (spu-kit-random) 5) '(0 #x8000 #x7FFF #xFFFF 1)) (spu-kit-random))))))))
     (dotimes (i 1024) (mem-write 32 (+ isa.mips::+rsp-dmem+ (* 4 i)) (word)))
+    (dotimes (n 16) (isa.mips:rsp-cop0-write n (word)))
     (dotimes (r 32)
       (setf (aref (isa.mips::mips-gpr cpu) r) (if (= r 0) 0 (word)) (aref (isa.mips::mips-rspvr cpu) r) (vector)))
     (setf (isa.mips::mips-rspacch cpu) (vector) (isa.mips::mips-rspaccm cpu) (vector) (isa.mips::mips-rspaccl cpu) (vector)

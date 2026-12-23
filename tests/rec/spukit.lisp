@@ -13,7 +13,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun spu-kit-blocks (isa)
-    "each instruction that has an emitter three times alone, then blocks of 4, 16 and 48 of them -> ((word ...) ...)"
+    "each instruction that has an emitter three times alone, then blocks of 4, 16 and 48 of them, and one of COP0's words -> ((word ...) ...)"
     (let ((insns nil) (blocks nil))
       (dolist (i (isa-insn-list isa))
         (let ((ws (loop repeat 3 for w = (spu-kit-word isa i) while w collect w)))
@@ -21,6 +21,8 @@
       (setq insns (reverse insns))
       (dolist (n '(4 4 4 4 16 16 16 16 48 48 48 48))
         (push (loop repeat n collect (loop for w = (spu-kit-word isa (nth (mod (spu-kit-random) (length insns)) insns)) until w finally (return w))) blocks))
+      ;; COP0's words, each read right after it was written: a write keeps some of the bits
+      (push (isa.mips::mips-assemble :rsp '((mtc0 5 0) (mfc0 6 0) (addu 7 6 5) (mtc0 7 1) (mfc0 8 1) (mfc0 9 0) (mfc0 10 4) (mtc0 10 0) (mfc0 11 15) (mfc0 12 0)) 0) blocks)
       (reverse blocks))))
 
 (defmacro define-spu-kit-blocks (isa)

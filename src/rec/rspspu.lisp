@@ -3,8 +3,8 @@
 ;;;;
 ;;;; (rsp-spu-write pc to room) -> bytes, entry, words: the block of the WORDS words of IMEM at PC, its code in guest memory
 ;;;; from TO on and at most ROOM bytes. Without a block bytes and entry are 0, and so are words when none starts there that
-;;;; this file can write; with words, it was ROOM that was too little. It ends before a branch, an access
-;;;; to COP0, and any instruction with no form here. What is in IMEM is read when it is written: a caller that keeps a
+;;;; this file can write; with words, it was ROOM that was too little. It ends before a branch, an access to COP0 that does
+;;;; more than read or keep a word (*RSP-SPU-COP0*), and any instruction with no form here. What is in IMEM is read when it is written: a caller that keeps a
 ;;;; block keeps it by its words, and only those of the block count. PC is no delay slot's.
 ;;;;
 ;;;; The code is for +SPU-PROGRAM+ of the local store, to be entered at ENTRY, and keeps to genspu.lisp's contract: DMEM
@@ -89,6 +89,53 @@
             (defun rsp-spu-links-p (insn) (declare (type u32 insn)) (or ,@links nil)))))
 (define-rsp-spu-branches isa.mips::rsp)
 (define-rec-spu-steps rsp-spu isa.mips::rsp)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +rsp-spu-cop0+ #xF00)
+  (defparameter *rsp-spu-cop0*
+    '((isa.mips:rsp-cop0-read (0) (1) (2) (3) (4) (5) (6) (8) (9) (10) (11) (13) (14) (15))
+      (isa.mips:rsp-cop0-write (0 #x1FF8) (1 #xFFFFF8)))
+    "((function (number [mask]) ...) ...): the COP0 registers that are only words while the RSP runs, at +RSP-SPU-COP0+ + 4 n
+     of the state's page: the caller fills all of them before a run, and takes those that are written back after it, of
+     which a write keeps the bits of MASK. Every other access does something, or changes by itself as the clock, 12, and is
+     the caller's. Which do is the devices' fact and moves to their registers' description (#4210, DEVREG-READ-CHANGES-P and
+     DEVREG-PLAIN-STORE)"))
+
+(defmacro define-rsp-spu-cop0 (isa)
+  "the emitters of ISA's instructions that call a function of *RSP-SPU-COP0*, for its numbers alone"
+  (let ((defs nil))
+    (dolist (i (isa-insn-list isa))
+      (let ((writes (isel::guest-writes i (isel::guest-assumptions i))))
+        (loop for (f . numbers) in *rsp-spu-cop0*
+              do (let ((call (cdr (assoc (list :effect f) writes :test #'equal))) (to (find-if (lambda (w) (and (consp (car w)) (eq (caar w) :reg))) writes)) (fn (intern (format nil "RSP-SPU/~A" (symbol-name (insn-name i))) :rec)))
+                   (when call
+                     (push (insn-name i) *rsp-spu-plain*)
+                     (push `(defun ,fn (insn emit)
+                              (declare (type u32 insn))
+                              (let ,(loop for (field pos width) in (insn-fields i) collect `(,field (ldb (byte ,width ,pos) insn)))
+                                (declare (ignorable ,@(mapcar #'first (insn-fields i))))
+                                (let ((n ,(second call)) (g ,(if to (second (car to)) (second (spu-subform :reg (third call))))))
+                                  (declare (type u32 n g))
+                                  (cond ((not (logbitp n ,(loop for (k) in numbers sum (ash 1 k)))) nil)
+                                        (emit
+                                         (rec-begin-insn)
+                                         ,(if to
+                                              `(when (/= g 0)
+                                                 (let ((r (rec-gpr-want g)))
+                                                   (declare (type u8 r))
+                                                   (when (= r +no-reg+) (setq r (rec-temp)))
+                                                   (rec-spu-ctx 4 1 r (+ +rsp-spu-cop0+ (* 4 n)))
+                                                   (rec-gpr-out g r)))
+                                              `(let ((r (rec-temp)))
+                                                 (declare (type u8 r))
+                                                 (rec-mov-imm r (case n ,@(loop for (k mask) in numbers collect (list k mask)) (t 0)))
+                                                 (rec-spu (spuw and :rt r :ra r :rb (rec-gpr-in g)))
+                                                 (rec-spu-ctx 4 0 r (+ +rsp-spu-cop0+ (* 4 n)))))
+                                         t)
+                                        (t (rec-need-temps 2) (rec-count g) t)))))
+                           defs))))))
+    `(progn ,@(reverse defs))))
+(define-rsp-spu-cop0 isa.mips::rsp)
 
 (defmacro define-rsp-spu-native (isa)
   "(rsp-spu-native insn emit): the emitter of the word INSN, nil when it has none or that takes it not"
