@@ -792,6 +792,11 @@ a build takes (`cmake/planset.cmake`):
   race of two kits;
 * a folder: that set.
 
+In short: a build of `main` takes the last published set, proves each plan of
+it again, and searches only what the set has no plan for. The set may be some
+commits old. Only a tree that itself changes a file that a search reads
+searches more (below).
+
 The configure step says which set a build took, how many commits it is
 behind, and whether a file that decides a plan's price changed since; or why
 it took none.
