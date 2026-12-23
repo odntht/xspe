@@ -337,6 +337,11 @@
     (i915-drm-sync-cache *i9* (wrap 8 *i9r-bo-data*) 2))
   nil)
 
+(defun i9r-read-map ()
+  "the map of *I9R-BO-DATA* that the processor reads what the GPU wrote through: the cached one, never the write-combined
+   one it writes through"
+  (i915-drm-read-map *i9* (wrap 8 *i9r-bo-data*)))
+
 (defun i9r-sync-data-for-gpu ()
   "PR 9: clean CPU cache before GPU reads upload data when bufplan-buffer-obliged requires it (nil on :host-wc)"
   (when (and (= *i9r-open* 1) (>= *i9r-bo-data* 0)
@@ -399,7 +404,7 @@
             (> (+ pic-off (* w h 4)) *i9r-out-total*))
     (return-from i9r-hash-rgb-at 0))
   (i9r-sync-out-for-cpu)
-  (let ((dm (aref (drm-map *i9*) *i9r-bo-data*))
+  (let ((dm (i9r-read-map))
         (base (+ *i9r-out-off* pic-off))
         (hash #xCBF29CE484222325))
     (declare (type u32 dm base) (type u64 hash))
@@ -465,7 +470,7 @@
       ((= kind 1)
        (if (and (= *i9r-open* 1) (>= *i9r-bo-data* 0) (> w 0) (> h 0)
                 (= (present-picture w h) 1))
-           (let ((dm (aref (drm-map *i9*) *i9r-bo-data*))
+           (let ((dm (i9r-read-map))
                  (base (+ *i9r-out-off* (gputrack:gputrack-slot-pic-off gputrack:*gputrack* s)))
                  (n (* w h)))
              (declare (type u32 dm base n))
@@ -1208,7 +1213,7 @@
   (when (or (= *i9r-open* 0) (= *i9-gpu* 0) (= w 0) (= h 0))
     (return-from present-raster-read -1))
   (let ((bytes (* (if (= *i9r-mem-bits* 32) 4 2) w h))
-        (dm (aref (drm-map *i9*) *i9r-bo-data*)))
+        (dm (i9r-read-map)))
     (declare (type u32 bytes dm))
     (when (> bytes +i9r-rb-bytes+)
       (return-from present-raster-read -1))
@@ -1402,10 +1407,11 @@
       ;; Nothing pending in the active slot (e.g. synchronous present-raster-hash-rgb already settled it)
       (if (and (/= image 0) (> *i9r-out-w* 0) (> *i9r-out-h* 0)
                (= (present-picture *i9r-out-w* *i9r-out-h*) 1))
-          (let ((dm (aref (drm-map *i9*) *i9r-bo-data*))
+          (let ((dm (i9r-read-map))
                 (base (+ *i9r-out-off* *i9r-last-out-off*))
                 (n (* *i9r-out-w* *i9r-out-h*)))
             (declare (type u32 dm base n))
+            (i9r-sync-out-for-cpu)
             (dotimes (i n)
               (present-picture-put i (host-dev-map-read32 dm (+ base (* i 4)))))
             (present-show)

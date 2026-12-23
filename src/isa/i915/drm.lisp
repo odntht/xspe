@@ -23,6 +23,9 @@
 ;;;;   (i915-drm-alloc d size)     a buffer (GEM_CREATE), mapped write-combined (GEM_MMAP_OFFSET, mmap), at a
 ;;;;                               GPU address of its own (xe: VM_BIND there, the model's :pat-wc, waited for):
 ;;;;                               its number from 0, or -1
+;;;;   (i915-drm-read-map d bo)    the map to read through what the GPU wrote: a second one of the buffer, which the
+;;;;                               processor caches. A word through the write-combined one takes about 100 ns, for the
+;;;;                               processor caches none of it (a Kaby Lake: 65,536 words in 6 ms, and in 0.06 cached)
 ;;;;   (i915-drm-uses-none d) (i915-drm-uses d bo mode)   what the next batches do with each buffer: +DRM-UNUSED+
 ;;;;                               (not given to them: an address in it is refused), +DRM-READ+ or +DRM-WRITTEN+, a
 ;;;;                               new buffer's. The driver orders two batches only where one writes what the
@@ -132,7 +135,9 @@
   (handle (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
   (gpu (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (32)))
   (bytes (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (32)))
-  (map (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32))))
+  (map (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
+  ;; the map to read through (I915-DRM-READ-MAP), 0 while nobody asked for one
+  (rmap (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32))))
 
 (defun drm-say-failed (what e)
   "\"i915: WHAT: <strerror> (errno E)\""
@@ -468,6 +473,28 @@
   (declare (type i915-drm d) (type (unsigned-byte 64) size))
   (i915-drm-alloc-mode d size 1))
 
+(defun i915-drm-read-map (d bo)
+  "the map of buffer BO for the processor's reading: cached, made when it is first asked for; the buffer's own where
+   there is no other (xe, whose buffers have one kind of map; a kernel that refuses it, which is said once). What the
+   processor writes goes through the buffer's own map. Where the GPU does not share the processor's last-level cache
+   (DRM-LLC 0), I915-DRM-SYNC-CACHE with 2 comes before each reading"
+  (declare (type i915-drm d) (type (unsigned-byte 8) bo))
+  (when (/= (aref (drm-rmap d) bo) 0) (return-from i915-drm-read-map (aref (drm-rmap d) bo)))
+  (let ((m (aref (drm-map d) bo)))
+    (declare (type (unsigned-byte 32) m))
+    (when (and (/= m 0) (= (drm-driver d) +drm-i915+))
+      (host-dev-arg-clear)
+      (drm-put 0 "drm_i915_gem_mmap_offset" "handle" (aref (drm-handle d) bo))
+      (drm-put 0 "drm_i915_gem_mmap_offset" "flags" (i915-kmd-const "I915_MMAP_OFFSET_WB"))
+      (let ((rc (host-dev-ioctl (drm-fd d) (drm-ioctl "DRM_IOCTL_I915_GEM_MMAP_OFFSET"))) (c 0))
+        (declare (type (signed-byte 32) rc) (type (unsigned-byte 32) c))
+        (when (= rc 0)
+          (setq c (host-dev-map (drm-fd d) (drm-get 0 "drm_i915_gem_mmap_offset" "offset") (aref (drm-bytes d) bo))))
+        (if (= c 0)
+            (drm-say-failed "a cached map to read through" (if (< rc 0) (- rc) (host-dev-errno)))
+            (setq m c))))
+    (setf (aref (drm-rmap d) bo) m)))
+
 (defun i915-drm-sync-cache (d bo op)
   "PR 9 non-coherent cache maintenance on buffer BO: OP 1 clean (CPU writes -> GPU via GEM_SET_DOMAIN GTT),
    OP 2 invalidate (GPU writes -> CPU via GEM_SET_DOMAIN CPU). No-op on xe (VM_BIND coherent) -> 1 or 0"
@@ -770,6 +797,9 @@
   (declare (type i915-drm d))
   (dotimes (i (drm-nbos d))
     (host-dev-unmap (aref (drm-map d) i))
+    (unless (or (= (aref (drm-rmap d) i) 0) (= (aref (drm-rmap d) i) (aref (drm-map d) i)))
+      (host-dev-unmap (aref (drm-rmap d) i)))
+    (setf (aref (drm-rmap d) i) 0)
     (host-dev-arg-clear)
     (drm-put 0 "drm_gem_close" "handle" (aref (drm-handle d) i))
     (host-dev-ioctl (drm-fd d) (drm-ioctl "DRM_IOCTL_GEM_CLOSE")))
@@ -915,6 +945,12 @@
            (format t "open ~A~D: fd ~D~%" path n fd)
            fd))
         (t (setq *dev-errno* 2) -2)))
+
+(defun dev-ref-map (fd offset size)
+  "a buffer mapped a second time, cached beside write-combined, has the same bytes"
+  (declare (ignore fd))
+  (let ((before (find offset *dev-maps* :key #'second)))
+    (if before (cddr before) (make-array size :element-type '(unsigned-byte 8) :initial-element 0))))
 
 (defun dev-ref-fence-merge (a b)
   (let ((x (cdr (assoc a *drm-ref-fds*))) (y (cdr (assoc b *drm-ref-fds*))))
