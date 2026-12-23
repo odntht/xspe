@@ -27,7 +27,7 @@ function(xspe_gui_program out)
     endif()
     set(files ${CMAKE_CURRENT_BINARY_DIR}/commit.lisp ${CMAKE_CURRENT_BINARY_DIR}/mark.lisp)
     add_custom_target(xspe_xmb_program
-        COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} "-DRSVG=$<$<BOOL:${XSPE_RSVG_CONVERT}>:${XSPE_RSVG_CONVERT}>"
+        COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DGPU=${XSPE_GPU} "-DRSVG=$<$<BOOL:${XSPE_RSVG_CONVERT}>:${XSPE_RSVG_CONVERT}>"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${PROJECT_SOURCE_DIR}/tools/gui/src/program.cmake
         BYPRODUCTS ${files} VERBATIM)
     set(${out} ${files} PARENT_SCOPE)

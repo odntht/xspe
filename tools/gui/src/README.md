@@ -64,9 +64,10 @@ where that takes longer too, the picture is made smaller and scaled up. The
 first start measures it behind xspe's mark, before the menu shows, and what the
 menu comes in with stays. The log says what a picture took and its parts:
 ground, waves, letters, signs, the rest of the look, its way to the screen.
-`ui.measured` in the configuration keeps the choice for the next start, which
-measures again only for another window size, another commit of the program or
-other settings here. A program from a tree with changes, or from no checkout,
+A file beside the configuration, with `.look` behind its name, keeps the choice
+for the next start and under it what was measured. The next start measures again
+only for another window size, commit, presenter or other settings here, or when
+that file is deleted. A program from a tree with changes, or from no checkout,
 keeps nothing. The settings overrule it:
 
 - `ui.bg`: `auto`, `wave`, `waves` (the plain ground), `gradient` or `flat`.

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What the menu's program knows of itself, as Lisp: OUT/commit.lisp (PROGRAM-COMMIT, the checkout's commit, with a + for
-# a tree with changes; "" with no git) and OUT/mark.lisp (*MARK-PNG*, dist/mascot.svg at 256 by 256 dots; one byte
+# a tree with changes; "" with no git, and PROGRAM-PRESENTER, its XSPE_GPU) and OUT/mark.lisp (*MARK-PNG*, dist/mascot.svg at 256 by 256 dots; one byte
 # where rsvg-convert is not there). Run at each build, as cmake/commit.cmake is for the kit: a commit needs no configure.
 # Each file is written only when it is another one, so nothing is compiled again otherwise.
-# cmake -DSRC=<checkout> -DRSVG=<rsvg-convert, or empty> -DOUT=<folder> -P program.cmake
+# cmake -DSRC=<checkout> -DGPU=<XSPE_GPU> -DRSVG=<rsvg-convert, or empty> -DOUT=<folder> -P program.cmake
 cmake_minimum_required(VERSION 3.28)
 function(put file text)
     set(old "")
@@ -27,6 +27,7 @@ endif()
 put(${OUT}/commit.lisp ";;;; made by tools/gui/src/program.cmake at each build
 (in-package :gui.xmb)
 (defmacro program-commit () \"${commit}\")
+(defmacro program-presenter () \"${GPU}\")
 ")
 set(bytes " 0")
 if(RSVG)

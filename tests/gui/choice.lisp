@@ -25,6 +25,24 @@
           (host-write-string ": ")
           (tell ui 0 0 0 0)))
 
+(defun file-size (path n)
+  "the bytes of the file at PATH, 9999: there is none"
+  (declare (type u32 path n))
+  (let ((h (host-file-open path n)))
+    (declare (type s32 h))
+    (when (< h 0) (return-from file-size 9999))
+    (let ((size (host-file-size (wrap 32 h))))
+      (declare (type s64 size))
+      (host-file-close (wrap 32 h))
+      (wrap 32 size))))
+
+(defmacro look-file (p text)
+  "TEXT and the end of a line as the file of the choice"
+  `(let ((h (host-file-create ,p (put-literal ,p "choice-test/menu.conf.look"))))
+     (declare (type s32 h))
+     (host-file-write (wrap 32 h) 0 ,p (put-literal ,p ,(format nil "~a~%" text)))
+     (host-file-close (wrap 32 h))))
+
 (defun percent (v)
   (declare (type double-float v))
   (host-write-udec (wrap 32 (truncate (+ (* v 100d0) 0.5d0))))
@@ -42,7 +60,10 @@
     (host-file-mkdir root (put-literal root "choice-test"))
     (let ((h (host-file-create conf (put-literal conf "choice-test/menu.conf"))))
       (declare (type s32 h))
-      (when (>= h 0) (host-file-close (wrap 32 h))))
+      (host-file-write (wrap 32 h) 0 p (put-literal p "# my folders
+games.0=/data/x
+"))
+      (host-file-close (wrap 32 h)))
     (put-literal one "0123abc") (put-literal two "0123abd")
     (xmb-init ui root 11 conf 21)
     (screen-open ui 0)
@@ -55,9 +76,12 @@
     (measured "the scale is asked for:" ground-auto 75 40000 40000)
     (measured "the ground is asked for:" ground-wave 0 118000 30000)
     (measured "both are:" ground-flat 100 40000)
-    ;; kept, and taken by the same program for the same window alone
+    ;; kept in a file of its own, the settings as they were, and taken by the same program for the same window alone
     (measured "kept:" ground-auto 0 118000 74000 19000)
-    (host-write-udec (choice-keep ui 1280 720 one 7)) (host-newline)
+    (line-of "what was measured") (note-line)
+    (host-write-udec (choice-keep ui 1280 720 one 7)) (host-write-char 32)
+    (host-write-udec (file-size conf 21)) (host-write-char 32)
+    (host-write-udec (file-size p (put-literal p "choice-test/menu.conf.look"))) (host-newline)
     (xmb-init ui root 11 conf 21)
     (macrolet ((next (label w h commit n)
                  `(progn (host-write-string ,label) (setq *ground* ground-waves *scale* 50 *settled* 1)
@@ -69,9 +93,17 @@
       (setq *asked-ground* ground-wave)
       (next "another setting: " 1280 720 one 7)
       (setq *asked-ground* ground-auto)
-      (label-at ui 3 "ui.measured")
-      (config-put ui (slot-address ui 3) (progn (mem-write 8 (+ p (put-literal p "1280x720 0123abc auto 0 waves 51")) 0) p))
-      (next "a scale that is none: " 1280 720 one 7))
+      (look-file p "1280x720 0123abc auto 0 wave 75")
+      (next "written by hand: " 1280 720 one 7)
+      (look-file p "1280x720 0123abc auto 0 waves 51")
+      (next "a scale that is none: " 1280 720 one 7)
+      (look-file p "1280x720 0123abc auto 0 ")
+      (next "no choice: " 1280 720 one 7)
+      (look-file p "")
+      (next "an empty line: " 1280 720 one 7)
+      (label-at ui 1 "choice-test/none/menu.conf")
+      (next "no file: " 1280 720 one 7)
+      (label-at ui 1 "choice-test/menu.conf"))
     ;; the way in: the ground's light, the bar, how far it is in, whether something moves
     (setq *settled* 1 *ground* ground-waves *scale* 100 *win-w* 0)
     (screen-size 320 180)

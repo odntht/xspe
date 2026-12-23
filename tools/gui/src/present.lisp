@@ -33,14 +33,12 @@
 
 ;;; ---- the start: the mark, and behind it what the machine can do --------------------------
 
-(defmacro put-commit (at) `(put-literal ,at ,(macroexpand-1 '(program-commit))))
-
-(defun commit-text (at)
-  "the program's commit at AT -> its length, or 0 when a choice for it says nothing: no git, or a tree with changes"
-  (declare (type u32 at))
-  (let ((n (put-commit at)))
-    (declare (type u32 n))
-    (if (and (> n 0) (= 43 (mem-read 8 (+ at n -1)))) 0 n)))
+(defmacro put-program (at)
+  "the program's commit and its presenter; nothing when the commit says little: no git, or a tree with changes"
+  (let ((commit (macroexpand-1 '(program-commit))))
+    (if (or (string= commit "") (find #\+ commit))
+        0
+        `(put-literal ,at ,(concatenate 'string commit " " (macroexpand-1 '(program-presenter)))))))
 
 (defun mark-start ()
   "the mark out of the program"
@@ -64,8 +62,9 @@
   1)
 
 (defun time-picture (ui)
-  "what a picture of the menu at rest takes with the ground and the scale as they are now, in microseconds: the middle one
-   of three, after those that draw letters for the first time, and its way to the presenter. None is shown"
+  "what a picture of the menu at rest takes with the ground and the scale as they are now, in microseconds: the fastest
+   of three, since other work can only make one slower, after those that draw letters for the first time, and its way to
+   the presenter. None is shown"
   (declare (type xmb ui))
   (let ((size (window-size)) (clock 10d0) (a 0) (b 0) (c 0) (copy 0) (all 0) (parts 0) (last #xFFFFFFFF))
     (declare (type u32 size a b c copy all parts last) (type double-float clock))
@@ -96,22 +95,25 @@
     (setq copy (wrap 32 (aref *parts* part-copy)) all (floor (+ a b c) 3))
     (macrolet ((mean (n) `(wrap 32 (floor (aref *parts* ,n) 3))))
       (dotimes (i part-copy) (setq parts (+ parts (mean i))))
-      (let ((usec (+ copy (max (min a b) (min (max a b) c)))))
-        (declare (type u32 usec))
-        (say-on 0 "xmb: a picture of " (udec *cv-w*) "x" (udec *cv-h*) " with ")
-        (let ((g (if (= *ground* ground-auto) ground-wave *ground*))) ; as SCREEN-DRAW takes it
-          (declare (type u32 g))
-          (ground-word g (say-on 0 :word)))
-        (say 0 " takes " (udec usec) " us: ground " (udec (mean part-ground)) ", waves " (udec (mean part-waves))
-             ", letters " (udec (mean part-letters)) ", signs " (udec (mean part-signs)) ", the rest of the look "
-             (udec (- all (min all parts))) ", to the screen " (udec copy))
+      (let ((usec (+ copy (min a b c))) (g (if (= *ground* ground-auto) ground-wave *ground*))) ; as SCREEN-DRAW takes it
+        (declare (type u32 usec g))
+        (line-of "a picture of " (:number *cv-w*) "x" (:number *cv-h*) " with ")
+        (ground-word g (line-more :word))
+        (line-more " takes ") (add-number usec)
+        (line-more " us at best; on average ground ") (add-number (mean part-ground))
+        (line-more ", waves ") (add-number (mean part-waves))
+        (line-more ", letters ") (add-number (mean part-letters))
+        (line-more ", signs ") (add-number (mean part-signs))
+        (line-more ", the rest of the look ") (add-number (- all (min all parts)))
+        (line-more ", to the screen ") (add-number copy)
+        (note-line)
         usec))))
 
 (defun start-look (ui)
   "the mark, and the ground and the scale that stay: asked for, kept by an earlier start, or measured now behind the mark
    -> 1, or 0 when there is no picture to draw into"
   (declare (type xmb ui))
-  (let* ((commit (stage-alloc 64)) (n (if (= commit 0) 0 (commit-text commit))) (size (window-size))
+  (let* ((commit (stage-alloc 64)) (n (if (= commit 0) 0 (put-program commit))) (size (window-size))
          (w (ldb (byte 16 0) size)) (h (ldb (byte 16 16) size)) (took 0))
     (declare (type u32 commit n size w h took))
     (mark-start)
@@ -119,13 +121,13 @@
     (when (= *settled* 1)
       (start-over ui 1))
     (when (= *settled* 0)
+      ;; by the clock, and by a count where the clock stands still or the window is asked to close
       (let ((t0 (run:host-real-usec)) (light 0d0))
         (declare (type u64 t0) (type double-float light))
-        (loop
+        (dotimes (i 1000)
           (setq light (min 1d0 (/ (float (- (run:host-real-usec) t0) 1d0) (* 2d0 delay 1000000d0))))
           (when (= 0 (show-mark light)) (return-from start-look 0))
-          (present:present-poll)
-          (when (or (>= light 1d0) (= *mark* 0)) (return))))
+          (when (or (/= 0 (present:present-poll)) (>= light 1d0) (= *mark* 0)) (return))))
       (loop while (= 0 (screen-choice (time-picture ui))) do (present:present-poll))
       (when (and (> n 0) (= 0 (choice-keep ui w h commit n)))
         (say 0 "xmb: the choice could not be kept: the next start measures again"))

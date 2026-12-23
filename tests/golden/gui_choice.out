@@ -8,13 +8,18 @@ the scale is asked for: 0 1: 2 75 1
 the ground is asked for: 0 1: 1 50 1
 both are: 1: 4 100 1
 kept: 0 0 1: 2 50 1
-1
+xmb: what was measured
+1 29 51
 the same: 2 50 1 1 2 50
 another window: 2 50 1 0 0 100
 another program: 2 50 1 0 0 100
 a tree with changes: 2 50 1 0 0 100
 another setting: 2 50 1 0 1 100
+written by hand: 2 50 1 1 1 75
 a scale that is none: 2 50 1 0 0 100
+no choice: 2 50 1 0 0 100
+an empty line: 2 50 1 0 0 100
+no file: 2 50 1 0 0 100
 0 200 0 1 1
 30 200 0 1 1
 99 200 0 1 1
