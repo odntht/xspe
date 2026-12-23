@@ -87,21 +87,29 @@
   (when (/= (lane-be 16 (reg gpr rt) 1) 0) (branch-ind (slot32 ra))))
 
 ;;; ---- branch hints: no architectural effect ------------------------------------------
+;;;
+;;; What a hint names is a fact of its encoding (:props :hint): the branch, a distance from the hint, and the
+;;; address it goes to, a distance too, an address, or a register's word. A number of words is given by its pieces,
+;;; (field width low-bit), the lowest first; the highest bit is its sign ([SPUISA], "Hint for Branch"; [CBEPH] 1.11,
+;;; Table 24-3). What a hint costs and saves is the cost model's (cost.lisp, :hint-...).
 
 (defspu hbr :rr #x1ac (rb ra)
   (:props :branch-hint (:kind :ahead :branch-field (rb rt) :target-reg ra
                         :insns 8 :cycles 11 :reach-fwd 255 :reach-bwd 256
-                        :ref "[SPUISA] / [CBEPH] 20.3"))
+                        :ref "[SPUISA] / [CBEPH] 20.3")
+          :hint (:branch ((rt 7 0) (rb 2 0)) :register ra))
   nil)
 (defspu hbra :ri18 #x08 (rt i18)
   (:props :branch-hint (:kind :ahead :branch-field (i18 rt) :target-field i18 :absolute t
                         :insns 8 :cycles 11 :reach-fwd 255 :reach-bwd 256
-                        :ref "[SPUISA] / [CBEPH] 20.3"))
+                        :ref "[SPUISA] / [CBEPH] 20.3")
+          :hint (:branch ((rt 7 0) (i18 2 16)) :address ((i18 16 0))))
   nil)
 (defspu hbrr :ri18 #x09 (rt i18)
   (:props :branch-hint (:kind :ahead :branch-field (i18 rt) :target-field i18 :relative t
                         :insns 8 :cycles 11 :reach-fwd 255 :reach-bwd 256
-                        :ref "[SPUISA] / [CBEPH] 20.3"))
+                        :ref "[SPUISA] / [CBEPH] 20.3")
+          :hint (:branch ((rt 7 0) (i18 2 16)) :distance ((i18 16 0))))
   nil)
 
 ;;; ---- stop, halt, no-ops, SPRs ---------------------------------------------------
@@ -126,8 +134,10 @@
 (defspu hlgti :ri10 #x5f (ra i10)
   (when (> (slot32 ra) (wrap 32 (sext 10 i10))) (spu-halt cpu)))
 
-(definsn spu lnop "00000000001 ---------------------" (:asm "lnop") nil)
-(defspu nop :rr #x201 () nil)
+;; the two that only fill a place in an aligned pair, one for each pipe (:props :fills; SYNC and DSYNC do no more to the
+;; state, but wait)
+(definsn spu lnop "00000000001 ---------------------" (:asm "lnop") (:props :fills :odd) nil)
+(defspu nop :rr #x201 () (:props :fills :even) nil)
 ;; SYNC and DSYNC end every load, store and channel access before any after them ([CBEHB] 20.1.3.1, 20.1.3.2): an order
 ;; for who else reads or writes this local store. SYNC's C bit (channels) and its fetch are no-ops; where the guest's
 ;; threads never run at once both are. :props :ends says what they end, as a fact: SYNC the instructions fetched before,

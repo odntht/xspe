@@ -197,14 +197,14 @@
   `(let ((v ,v))
      (logior ,@(loop for k below 4
                      collect `(if (= (bit-field (lane-be 32 v ,k) 23 8) 0) ,(ash 1 (- 11 k)) 0)))))
-(defspu frest :rr #x1b8 (rt ra)
+(defspu frest :rr #x1b8 (rt ra) (:props :stand-in t)
   (fpscr-or (dbz-bits (reg gpr ra)))
   (set-reg gpr rt (vmap 32 (lambda (x)
                              (if (= (bit-field x 23 8) 0)
                                  (logior (ash (bit-at x 31) 31) #x7FFFFFFF)
                                  (spu-narrow (fdiv :f64 :rtz #x3FF0000000000000 (spu-wide x)))))
                         (reg gpr ra))))
-(defspu frsqest :rr #x1b9 (rt ra)
+(defspu frsqest :rr #x1b9 (rt ra) (:props :stand-in t)
   (fpscr-or (dbz-bits (reg gpr ra)))
   (set-reg gpr rt (vmap 32 (lambda (x)
                              (if (= (bit-field x 23 8) 0)
@@ -213,8 +213,8 @@
                                                    (fsqrt :f64 :rne (fabs :f64 (spu-wide x)))))))
                         (reg gpr ra))))
 ;; interpolate: rb is the estimate of frest/frsqest for ra. Those return the
-;; full-precision result for now, so fi passes it through (TODO with them).
-(defspu fi :rr #x3d4 (rt ra rb)
+;; full-precision result for now, so fi passes it through (TODO with them): stand-ins, no plan for this host may use them.
+(defspu fi :rr #x3d4 (rt ra rb) (:props :stand-in t)
   (set-reg gpr rt (reg gpr rb)))
 
 ;; a = b (:eq) or a > b (:gt) on doubles, quiet: 1 or 0
