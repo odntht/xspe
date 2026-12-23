@@ -77,6 +77,10 @@
     (pushnew (car (assoc name *weakenings* :test #'same-name-p)) *weakenings-noted*)
     name)
 
+  (defun weakening-label (name)
+    "NAME as a run's first lines say it: marked where it holds always, with no condition to fall back on"
+    (format nil "~(~A~)~:[~; (always)~]" name (eq (getf (find-weakening name) :when) :always)))
+
   (defun weakenings-taken ()
     "the names of the weakenings that this build takes, in their order"
     (loop for (name . w) in *weakenings*
