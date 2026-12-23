@@ -29,14 +29,15 @@
 (defregs scan
   (memory :count 524288 :width 32 :doc "from the picture's first pixel on")
   (x :width 12 :storage 32) (y :width 12 :storage 32)
-  (stride :width 12 :storage 32 :doc "pixels from a line to the next")
+  (stride :width 20 :storage 32 :doc "pixels from a line to the next; a larger one leaves only the first line in the memory")
   (data :width 32 :doc "the pixel as it lies in memory") (rgb :width 24 :storage 32))
 
 (defisa scan :width 8 :word 8 :endian :big :state scan
   :doc "a pixel of a frame buffer: a step's number, then the size or the format")
 
 (defmacro place () "the pixel's number, counted from the first one" `(+ (* (reg y) (reg stride)) (reg x)))
-(defmacro word (n) `(reg memory (logand ,n #x7FFFF)))
+;; what a display controller shows past the memory that a picture may take is not known here: black is our choice
+(defmacro word (n) "word N of the memory, 0 past its end" `(let ((i ,n)) (if (< i 524288) (reg memory i) 0)))
 (defmacro channel (n at) "the N bits of the pixel from bit AT on, widened to 8 by their own upper bits"
   `(let ((v (logand (ash (reg data) (- ,at)) ,(- (ash 1 n) 1)))) (logior (ash v ,(- 8 n)) (ash v ,(- 8 (* 2 n))))))
 (defmacro colour (r g b) `(set-reg rgb (logior (ash ,r 16) (ash ,g 8) ,b)))

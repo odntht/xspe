@@ -22,7 +22,8 @@ A machine gives where its picture lies, its size and stride, and which of these 
 
 - Pixels of 32 bits with red the lowest or with the unused byte the lowest, and memories whose upper half comes first: no
   machine that uses this has them yet. The Xbox 360, the Wii U and Android do.
-- A picture of more than 524,288 words.
+- A picture of more than 524,288 words, its lines counted by the stride. What a
+  chip shows for the lines past them is not known; here they are black.
 
 ## Tests
 

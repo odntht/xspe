@@ -78,7 +78,7 @@
 (defun rows-more (what most given)
   (declare (type string what) (type u32 most given))
   (host-write-string "picture rows: ") (host-write-string what) (host-write-string " has room for ") (host-write-udec most)
-  (host-write-string " and is given ") (host-write-udec given) (host-write-string ": the rest is not seen") (host-newline)
+  (host-write-string " and is given ") (host-write-udec given) (host-write-string ": the rest is left out") (host-newline)
   nil)
 
 (defmacro rows-given (what most given said)

@@ -1,7 +1,7 @@
 ;;;; pixel.lisp - a pixel of a frame buffer from one text (src/isa/scanout/pixel.lisp), against the text before it.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The judge (tests/grv/judge.lisp) on random memories, in each format and with the controller off: OLD-PIXEL, a dot as
+;;;; The judge (tests/grv/judge.lisp) on random memories, in each format, with several strides and with the controller off: OLD-PIXEL, a dot as
 ;;;; src/sys/ngage read it before it had these rules, the instructions run by SCAN-STEP, and their graph
 ;;;; (DEFINE-PIXEL-NODES). Each of the six instructions left out in turn is missed.
 
@@ -15,7 +15,8 @@
 (defparameter *format* 0)
 (define-decoder scan-number isa.scanout:scan)
 (defconstant +picture+ #x10000 "where the picture lies in memory, for the text before and for the graph")
-(defconstant +stride+ 176)
+(declaim (type u32 *stride*))
+(defparameter *stride* 176)
 
 (defun rgb444-to-rgb888 (c)
   (declare (type u32 c))
@@ -29,8 +30,9 @@
     (logior (ash (logior (ash r5 3) (ash r5 -2)) 16) (ash (logior (ash g6 2) (ash g6 -4)) 8) (logior (ash b5 3) (ash b5 -2)))))
 (defun old-pixel (x y)
   (declare (type u32 x y))
-  (let ((idx (+ x (* y +stride+))))
+  (let ((idx (+ x (* y *stride*))))
     (declare (type u32 idx))
+    (when (>= (if (= *format* isa.scanout:+xrgb8888+) idx (floor idx 2)) 524288) (return-from old-pixel 0))      ; past the room
     (cond ((= *format* isa.scanout:+rgb444+) (rgb444-to-rgb888 (mem-read 16 (+ +picture+ (* idx 2)) :le)))
           ((= *format* isa.scanout:+rgb565+) (rgb565-to-rgb888 (mem-read 16 (+ +picture+ (* idx 2)) :le)))
           ((= *format* isa.scanout:+xrgb8888+) (logand (mem-read 32 (+ +picture+ (* idx 4)) :le) #xFFFFFF))
@@ -43,14 +45,14 @@
   "the program's graph -> the colour's node"
   (pixel-begin)
   (setf (aref *scan-nodes* (pixel-register scan-nodes x)) (judge-x) (aref *scan-nodes* (pixel-register scan-nodes y)) (judge-y)
-        (aref *scan-nodes* (pixel-register scan-nodes stride)) (pixel-const +stride+))
+        (aref *scan-nodes* (pixel-register scan-nodes stride)) (pixel-const *stride*))
   (dotimes (k +scan-steps+) (scan-nodes (scan-insn k *format*) *scan-nodes*))
   (unless (= *pixel-why* 0) (host-write-string "scanout: the program is no graph, ") (host-write-udec *pixel-why*) (host-newline))
   (aref *scan-nodes* (pixel-register scan-nodes rgb)))
 
 (defun scan-made (x y)
   (declare (type u32 x y))
-  (setf (scan-x *scan*) x (scan-y *scan*) y (scan-stride *scan*) +stride+)
+  (setf (scan-x *scan*) x (scan-y *scan*) y (scan-stride *scan*) *stride*)
   (dotimes (k +scan-steps+)
     (let ((w (scan-insn k *format*)))
       (declare (type u32 w))
@@ -58,6 +60,8 @@
   (scan-rgb *scan*))
 
 (defun random-picture ()
+  ;; in some the lines lie far apart, and most of them past the memory's end
+  (setq *stride* (case (judge-below 6) (0 7000) (1 #xFFFFF) (t 176)))
   (setq *format* (let ((k (judge-below 4))) (declare (type u32 k)) (case k (0 isa.scanout:+blank+) (1 isa.scanout:+xrgb8888+) (2 isa.scanout:+rgb565+) (t isa.scanout:+rgb444+))))
   (dotimes (i 36608)
     (let ((v (wrap 32 (judge-random))))

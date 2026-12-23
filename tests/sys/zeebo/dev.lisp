@@ -48,6 +48,14 @@
   (zb-write32 (+ +vram-base+ 4096 (* 639 4)) #x00654321)
   (zeebo-latch)
   (check "mdp-size" (and (= (zeebo-size) (+ 640 (ash 2 16))) (= (zeebo-pixel 639 1) #x654321)))
+  ;; any stride: a line that lies too far away is black, and the first one is there
+  (zb-write32 (+ +mmio-base+ #x00) #x01)    ; RGB565
+  (zb-write32 (+ +mmio-base+ #x0C) 480)
+  (zb-write16 +vram-base+ #xF800)
+  (dolist (stride '(#x01000000 #x02000000 #xFFFFFFFE))
+    (zb-write32 (+ +mmio-base+ #x10) stride)
+    (zeebo-latch)
+    (check "mdp-far-lines" (and (= (zeebo-pixel 0 0) #xFF0000) (= (zeebo-pixel 0 1) 0) (= (zeebo-pixel 639 479) 0))))
 
   ;; 3. BREW vtable installation and direct SWI dispatch
   (zeebo-reset)

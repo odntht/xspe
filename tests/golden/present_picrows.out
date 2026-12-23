@@ -16,7 +16,7 @@ and a size of its own
 a change once in 1000 lines: 24 pictures, 0 pixels of the processor's differ; the graphics chip's 24 the same, 0 other, 0 not made; 1 draws and 1 bands at most
 present: dot-picture changed its memory more often than there is room for: the processor makes the picture
 a change once in 4 lines: 24 pictures, 0 pixels of the processor's differ; the graphics chip's 23 the same, 0 other, 1 not made; 5 draws and 10 bands at most
-picture rows: dot-rows's line has room for 16 and is given 17: the rest is not seen
+picture rows: dot-rows's line has room for 16 and is given 17: the rest is left out
 17 pixels a line: 16 are made
 none: no picture
 a change that nobody marked: missed by the processor's, missed by the graphics chip's
