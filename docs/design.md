@@ -649,7 +649,8 @@ src/dev/usb/ehci      an EHCI USB 2.0 host controller on the baseline device, no
 src/dev/usb/xhci      an xHCI USB host controller on the baseline device (registers, ports, command and
                   event rings, interrupter), no device on its ports yet; mapped by no machine yet, as
                   src/dev/usb/ehci
-src/dev/storage/blk       a block medium over a host image, raw or Android sparse, under a write overlay (its map
+src/dev/storage/blk       a block medium over a host image, raw, Android sparse or Hercules CKD (a track a
+                  block, src/lib/cckd.lisp), under a write overlay (its map
                   in the wide space, its blocks in the overlay's file IMAGE.xov that later runs load), or
                   the image written in place (--hdX-rw), and --commit: every device over an image takes its
                   blocks from it (src/dev/storage/sdcard, src/dev/storage/ata, src/dev/storage/nvme)
@@ -659,6 +660,9 @@ src/dev/storage/ata       an ATA channel on the baseline device: its task file, 
 src/dev/storage/ahci      an AHCI SATA host bus adapter on the baseline device, as ICH9's at PCI 00:1F.2: its
                   registers, six ports, command lists, received FISes, PRDTs, interrupts (INTA# or MSI
                   through src/dev/bus/pci); each port's device an ATA disk or an ATAPI drive of src/dev/storage/ata
+src/dev/storage/ckd       a count-key-data DASD control unit and its disks (2314 to 3390) over Hercules CKD
+                  images: the CCW commands MVS 3.8 issues, from Hercules' facts ([HYPERION]); called by
+                  the S/370 machine's channel (src/sys/s390)
 src/dev/video/vga       a standard VGA with the Bochs VBE, as QEMU's PCI 1234:1111: its registers, the window
                   A0000h-BFFFFh (planar, odd/even, chain 4), the DISPI registers, its memory in the
                   flat space (the linear frame buffer BAR), the MMIO BAR, the option ROM given at run

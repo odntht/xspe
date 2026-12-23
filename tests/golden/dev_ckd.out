@@ -1,0 +1,83 @@
+ok 3350: attached: 01
+ok 3350: type: 3350
+ok 3350: cylinders: 02
+ok 3350: heads: 1E
+ok track 1 (zlib) read: 01
+ok track 1: R0's count: 01
+ok track 1: R1's key: 41
+ok track 1: R2's last data byte: 32
+ok track 2 (null, format 1): the end after R0: FFFFFFFF
+ok Sense ID: 0C
+ok Sense ID's bytes: FF383002335000
+ok Read IPL: 0C
+ok Read IPL's data: 1011121314151617
+ok Seek to head 1: 0C
+ok Search ID R2: R0: 0C
+ok Search ID R2: R1: 0C
+ok Search ID R2: R2: 4C
+ok Read Data of R2: 0C
+ok R2's data: 3232
+ok R2's bytes given: 28
+ok Search ID R9: the 7th: 0E
+ok Sense: no record found: 8000080000000
+ok Read Count: 0C
+ok Read Count's count: 101080020
+ok MT Search ID at head 29: the end: 0E
+ok Sense: end of cylinder, head 29: 20000080001D00
+ok MT Search ID R1 of track 3: R0 of 2: 0C
+ok MT Search ID R1 of track 3: R0 of 3: 0C
+ok MT Search ID R1 of track 3: R1: 4C
+ok Read Data of an R1 of no data: 0D
+ok Read HA: 0C
+ok Read HA's bytes: 01
+ok Write Data, no overlay: 0E
+ok Sense: equipment check, write inhibited: 1002000080000010
+ok Write Data before a search: 0E
+ok Sense: command reject, the sequence: 8000000080000002
+ok Search ID R1: 4C
+ok Write Data: 0C
+ok Read Data of R1, written: 0C
+ok R1's data, written: A5A5
+ok Read Data of R2, after it: 0C
+ok R2's data, as it was: 52
+ok Set File Mask 40h: 0C
+ok Seek: 0C
+ok Search ID R2: 4C
+ok Write CKD, writes inhibited: 0E
+ok Write CKD R3: 0C
+ok Read Multiple CKD: 740C
+ok its bytes: 54
+ok R3's count: 3000010
+ok R3's data: 33
+ok Recalibrate: 0C
+ok No-operation: 0C
+ckd: Space Count (0Fh) is not described (no source of its facts): command reject
+ok Space Count: refused: 0E
+ok Read Device Characteristics of a 3350: 0E
+ok Device Reserve: 0C
+ok no disk: 0E
+ok no disk: intervention required: 40
+ok 2314: attached: 01
+ok 2314: type: 2314
+ok 2314: cylinders: 01
+ok 2314: Sense ID: 0E
+ok 2314: Sense: 0C
+ok 2314: its 6 bytes: 800000400000
+ok 2314: Read R0: 0C
+ok 2314: R0's count: 08
+ok 2314: Read Count: 0C
+ok 2314: R1's count: 1000010
+ok 3390: attached: 01
+ok 3390: Read Device Characteristics: 0C
+ok 3390: RDC 0-5: 2107E8339002
+ok 3390: RDC primary cylinders: 459
+ok 3390: Sense ID: 0C
+ok 3390: Sense ID 0-7: FF2107E833900200
+ok 3390: Sense ID 8-15: 40FA010041270004
+ok 3390: Sense ID 16-23: 423E01A0433E0008
+ok 3390: Read Data with no seek: 0E
+ok 3390: command reject, format 2: 22
+ok 3390: Recalibrate: 0E
+ok 3350: attached: 01
+failures: 0
+[exit 0]

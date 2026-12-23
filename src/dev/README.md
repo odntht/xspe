@@ -31,7 +31,7 @@
 | `misc/` | Firmware configuration and miscellaneous board glue (`fwcfg`) |
 | `net/` | Network, wireless, and Bluetooth controllers (`bt`) |
 | `soc/` | Multi-block SoC device collections (`tegra`) |
-| `storage/` | Block media, ATA/AHCI, NVMe, SD/SDHCI, and parallel flash (`ahci`, `ata`, `blk`, `nvme`, `pflash`, `sdcard`, `sdhci`) |
+| `storage/` | Block media, ATA/AHCI, NVMe, SD/SDHCI, CKD DASDs, and parallel flash (`ahci`, `ata`, `blk`, `ckd`, `nvme`, `pflash`, `sdcard`, `sdhci`) |
 | `timer/` | System timers, counters, RTCs, and power-management timers (`acpipm`, `hpet`, `i8254`, `rcnt`, `rtc`) |
 | `usb/` | Shared USB host controller core (`core`) and host controllers (`ehci`, `ohci`, `xhci`) |
 | `video/` | Display scanout, CRTCs, VDPs, and VGA (`fb`, `mc6845`, `tms9918`, `vga`) |

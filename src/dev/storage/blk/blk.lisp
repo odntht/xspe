@@ -1,4 +1,4 @@
-;;;; blk.lisp - a block medium: a host image, raw or Android sparse, read on demand, under a write overlay or written in place.
+;;;; blk.lisp - a block medium: a host image (raw, Android sparse, Hercules CKD), read on demand, overlaid or written in place.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The blocks of every device over an image (an SD card and its eMMC,
@@ -14,6 +14,14 @@
 ;;;;     staging): RAW (the blocks in the file), FILL (a 32-bit pattern),
 ;;;;     DONT_CARE (zeros); CRC32 chunks hold no blocks. BLK-BYTES is the raw
 ;;;;     image's size or the sparse image's capacity.
+;;;;   * Or a Hercules CKD image (BLK-OPEN-CKD, src/lib/cckd.lisp): a block
+;;;;     is a track of the image's track size. A raw one (CKD_P370) is a raw
+;;;;     image whose block 0 is at byte 512 (BLK-ORIGIN), past its device
+;;;;     header; a compressed one (CKD_C370) gives each track through the
+;;;;     reader, decompressed or built null, and is written only to its
+;;;;     overlay: in place and a commit are refused for it, said, as for a
+;;;;     sparse image (its tracks would need the file's free space managed,
+;;;;     which is not described). BLK-BYTES is the tracks' bytes.
 ;;;;   * The overlay holds what is written (BLK-WRITE). Its map is in the
 ;;;;     wide space from the base the machine gives (BLK-SET-OVERLAY): a bit a
 ;;;;     block from BASE + +BLK-OVERLAY-MAP+ saying it was written. The wide
@@ -76,6 +84,8 @@
   (bytes 0 :type (unsigned-byte 64))      ; the raw image's size, or the sparse image's capacity
   (bs 512 :type (unsigned-byte 32))       ; the block size of BLK-READ and BLK-WRITE
   (sparse 0 :type (unsigned-byte 32))     ; 1: an Android sparse image
+  (cckd 0 :type (unsigned-byte 32))       ; 1 + the image's number in src/lib/cckd.lisp: a compressed CKD image; 0 none
+  (origin 0 :type (unsigned-byte 64))     ; block 0's byte in the image: 512 for a raw CKD image, else 0
   (index 0 :type (unsigned-byte 32))      ; its chunks' index in the flat space, 32 bytes each
   (chunks 0 :type (unsigned-byte 32))     ; the chunks indexed
   (overlay 0 :type (unsigned-byte 64))    ; the write overlay's base in the wide space, 0 none
@@ -212,7 +222,7 @@
     (if (< h 0)
         0
         (let ((magic (stage-alloc 64)) (n (host-file-size h)))
-          (setf (blk-sparse m) 0 (blk-chunks m) 0)
+          (setf (blk-sparse m) 0 (blk-chunks m) 0 (blk-cckd m) 0 (blk-origin m) 0)
           (host-file-read h 0 magic 4)
           (when (and (>= n 28) (= (mem-read 32 magic :le) +simg-magic+))
             (setq n (blk-sparse-index m h)))
@@ -229,12 +239,38 @@
                 (setf (blk-bytes m) n (blk-bs m) bs)
                 1))))))
 
+(defun blk-open-ckd (m path len)
+  "the medium's image: the Hercules CKD image (CKD_P370 or CKD_C370) named by the LEN bytes at flat PATH, a block a
+   track -> 1 + its number in src/lib/cckd.lisp (its geometry there), 0 when it cannot be opened or is refused (said
+   there; the medium's image is then the one it had)"
+  (declare (type blk m) (type u32 path len))
+  (let ((h (host-file-open path len)))
+    (declare (type (signed-byte 32) h))
+    (if (< h 0)
+        0
+        (let ((k (cckd-open h)))
+          (declare (type (signed-byte 32) k))
+          (when (and (>= k 0) (= (blk-number m) 0))
+            (say 0 "blk: " (text path len) ": a run takes " (udec +blk-media+) " images at most: not opened")
+            (setq k -1))
+          (if (< k 0)
+              (progn (host-file-close (wrap 32 h)) 0)
+              (let* ((ki (wrap 32 k)) (bs (cckd-trksize ki)) (n (* (cckd-tracks ki) bs)) (b (wrap 32 (blk-no m))))
+                (declare (type u32 ki bs b) (type u64 n))
+                (setf (aref *blk-files* b) h (aref *blk-sizes* b) n (aref *blk-bss* b) bs
+                      (aref *blk-bases* b) (blk-overlay m))
+                (blk-name-keep b path len)
+                (setf (blk-bytes m) n (blk-bs m) bs (blk-sparse m) 0 (blk-chunks m) 0
+                      (blk-cckd m) (if (= (cckd-kind ki) +cckd-comp+) (+ ki 1) 0)
+                      (blk-origin m) (if (= (cckd-kind ki) +cckd-raw+) +cckd-first+ 0))
+                (+ ki 1)))))))
+
 (defun blk-close (m)
   "no image: the host file closed, and the overlay's"
   (declare (type blk m))
   (when (>= (blk-file m) 0) (host-file-close (blk-file m)))
   (when (>= (blk-ovf m) 0) (host-file-close (blk-ovf m)))
-  (setf (blk-bytes m) 0 (blk-sparse m) 0 (blk-chunks m) 0 (blk-rw m) 0)
+  (setf (blk-bytes m) 0 (blk-sparse m) 0 (blk-chunks m) 0 (blk-rw m) 0 (blk-cckd m) 0 (blk-origin m) 0)
   (when (>= (blk-no m) 0)
     (let ((k (wrap 32 (blk-no m))))
       (setf (aref *blk-files* k) -1 (aref *blk-ovfs* k) -1 (aref *blk-sizes* k) 0 (aref *blk-rws* k) 0
@@ -261,6 +297,7 @@
   "medium M the same as SRC: its image, index and overlay (an eMMC in the SD card's image)"
   (declare (type blk m src))
   (setf (blk-no m) (blk-no src) (blk-bytes m) (blk-bytes src) (blk-bs m) (blk-bs src) (blk-sparse m) (blk-sparse src)
+        (blk-cckd m) (blk-cckd src) (blk-origin m) (blk-origin src)
         (blk-index m) (blk-index src) (blk-chunks m) (blk-chunks src) (blk-overlay m) (blk-overlay src)
         (blk-ovdata m) (blk-ovdata src) (blk-rw m) (blk-rw src) (blk-scratch m) (blk-scratch src))
   nil)
@@ -301,9 +338,11 @@
 
 (defun blk-read (m n ea)
   "block N (BS bytes) to the flat space at EA: the overlay's when written there, else the image's (zeros past a
-   raw image's end, where a sparse image has no data, and for what the overlay's file does not have)"
+   raw image's end, where a sparse image has no data, and for what the overlay's file does not have) -> 1; 0 when a
+   compressed CKD image does not give the track whole (EA then holds the null track src/lib/cckd.lisp gives)"
   (declare (type blk m) (type u64 n) (type u32 ea))
-  (let* ((bs (blk-bs m)) (off (* n bs)))
+  (let* ((bs (blk-bs m)) (off (* n bs)) (ok 1))
+    (declare (type u32 ok))
     (cond ((and (blk-written-p m n) (>= (blk-ovf m) 0))
            (let ((got (max 0 (host-file-read (blk-ovf m) (+ (blk-ovdata m) off) ea bs))))
              (when (< got bs)
@@ -316,10 +355,12 @@
            (dotimes (i bs) (mem-write 8 (+ ea i) (wmem-read 8 (+ (blk-overlay m) off i)))))
           ((= (blk-sparse m) 1)
            (dotimes (k (floor bs 512)) (blk-sparse-read m (+ off (* 512 k)) (+ ea (* 512 k)))))
+          ((/= (blk-cckd m) 0)
+           (setq ok (cckd-read-track (- (blk-cckd m) 1) (blk-file m) (wrap 32 n) ea)))
           (t (dotimes (i bs) (mem-write 8 (+ ea i) 0))
              (when (< off (blk-bytes m))
-               (host-file-read (blk-file m) off ea (min bs (- (blk-bytes m) off)))))))
-  nil)
+               (host-file-read (blk-file m) (+ (blk-origin m) off) ea (min bs (- (blk-bytes m) off))))))
+    ok))
 
 (defun blk-wrote (m k n)
   "a host write of N bytes answered K -> 1; 0 when it did not write them all, said once (the guest's data is then lost)"
@@ -339,7 +380,7 @@
     (cond ((= (blk-rw m) 1)
            (when (< off (blk-bytes m))
              (let ((k (min bs (- (blk-bytes m) off))))
-               (blk-wrote m (host-file-write (blk-file m) off ea k) k))))
+               (blk-wrote m (host-file-write (blk-file m) (+ (blk-origin m) off) ea k) k))))
           ((and (>= f 0) (= (blk-wrote m (host-file-write f (+ (blk-ovdata m) off) ea bs) bs) 0)))
           (t
            (when (< f 0)
@@ -457,6 +498,11 @@
            (host-file-close (wrap 32 h))
            (say 0 "blk: " (text path len) " is an Android sparse image: its overlay is not committed into it")
            -1)
+          ((/= (blk-cckd m) 0)
+           (host-file-close (wrap 32 h))
+           (say 0 "blk: " (text path len) " is a compressed CKD image (CKD_C370): its overlay is not committed into"
+                " it (its free space is not described)")
+           -1)
           (t
            (let ((img (host-file-open-rw path len)))
              (declare (type (signed-byte 32) img))
@@ -483,7 +529,9 @@
                                           (when (< off (blk-bytes m))
                                             (let ((len (min bs (- (blk-bytes m) off))))
                                               (if (and (= (host-file-read (wrap 32 h) (+ data off) blkb bs) bs)
-                                                       (= (host-file-write (wrap 32 img) off blkb len) len))
+                                                       (= (host-file-write (wrap 32 img) (+ (blk-origin m) off) blkb
+                                                                           len)
+                                                          len))
                                                   (setq done (+ done 1))
                                                   (setq bad (+ bad 1)))))))))))
                               (setq at (+ at n))))
@@ -514,9 +562,10 @@
         (when (>= n 0)
           (setq had 0)
           (say 1 "blk: " (text path len) ": its overlay committed, " (dec n) " blocks")
-          (let ((bs (blk-bs m)))                       ; read the image again: its blocks changed
+          (let ((bs (blk-bs m)) (ckd (blk-origin m)))  ; read the image again: its blocks changed
+            (declare (type u64 ckd))
             (blk-close m)
-            (blk-open m path len bs)))))
+            (if (/= ckd 0) (blk-open-ckd m path len) (blk-open m path len bs))))))
     (cond ((= rw 1)
            (cond ((= had 1)
                   (blk-set-overlay m 0)
@@ -526,6 +575,11 @@
                  ((= (blk-sparse m) 1)
                   (blk-set-overlay m 0)
                   (say 0 "blk: " (text path len) " is an Android sparse image: it is not written in place. No writes")
+                  +blk-store-refused+)
+                 ((/= (blk-cckd m) 0)
+                  (blk-set-overlay m 0)
+                  (say 0 "blk: " (text path len) " is a compressed CKD image (CKD_C370): it is not written in place"
+                       " (its free space is not described). No writes")
                   +blk-store-refused+)
                  (t
                   (let ((h (host-file-open-rw path len)))

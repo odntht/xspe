@@ -1150,6 +1150,7 @@ foreach(area
         dev/storage/ahci
         dev/storage/ata
         dev/storage/blk
+        dev/storage/ckd
         dev/storage/nvme
         dev/storage/pflash
         dev/timer/hpet

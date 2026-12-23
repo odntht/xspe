@@ -442,7 +442,7 @@ machines whose disks take `:rw` (xpsh266, q35):
 | Option | Where the disk's writes go |
 | --- | --- |
 | `--hdb FILE` | `FILE.xov`, the overlay beside the image. Each write goes to it at once. The next run with the same image loads it and goes on: the changes add up over runs. |
-| `--hdb-rw FILE` | The image itself, opened read-write. Refused (no writes, said) for an Android sparse image, and while `FILE.xov` exists: its blocks would hide the new ones. |
+| `--hdb-rw FILE` | The image itself, opened read-write. Refused (no writes, said) for an Android sparse image and a compressed CKD image (`CKD_C370`), and while `FILE.xov` exists: its blocks would hide the new ones. |
 | `--commit` | Before the run starts, each disk's overlay is written into its image, then removed. |
 | `--commit NAME` | The same for one disk: `hda`..`hdz`, or the image's path as the command line gives it. NAME is the argument after `--commit`: put IMAGE before it. A NAME that names no disk is said, and nothing is committed. |
 
