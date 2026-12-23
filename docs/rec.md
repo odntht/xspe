@@ -1231,7 +1231,7 @@ its register changes, or branches to itself until an interrupt. One turn of
 such a loop is run, and when it shows that it changes nothing, the turns
 after it up to the next thing the CPU would see (the budget) are counted:
 the same instructions, the same time (`src/core/waitturn.lisp`,
-`src/sys/n64/loop.lisp`). It is a proof and no shape: each instruction only
+`src/sys/n64/waits.lisp`). It is a proof and no shape: each instruction only
 computes in registers that are compared, by its own body, each read of a
 device changes nothing and stands still, by the device's table
 (`src/core/devreg.lisp`), and the turn ends with every register as it was.

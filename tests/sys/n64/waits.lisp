@@ -1,4 +1,4 @@
-;;;; waits.lisp - a program that only waits: its turns counted at once end where running each one ends (src/sys/n64/loop.lisp).
+;;;; waits.lisp - a program that only waits: its turns counted at once end where running each one ends (src/sys/n64/waits.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Our own programs in RDRAM (physical 1000h, run from kseg1). The machine runs each to an odd instruction limit twice: with

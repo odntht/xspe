@@ -42,7 +42,7 @@
 
 (in-package :sys.n64)
 
-;;; ---- a program that asks a device again and again (core/waitturn.lisp; loop.lisp takes it from here) ----------
+;;; ---- a program that asks a device again and again (core/waitturn.lisp; waits.lisp and loop.lisp take it from here) ----------
 
 ;; where each declared device is; the others (the cartridge, SP memory, the RDRAM chips) are not quiet. What the RSP shares
 ;; (0400_0000h to 043F_FFFFh) is quiet while the RSP stands still, or runs on its own thread, whose window RSP-SYNC ends

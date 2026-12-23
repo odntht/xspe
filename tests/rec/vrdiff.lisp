@@ -419,6 +419,49 @@
     (host-newline)
     (rec-reset)))
 
+;; A branch to itself with a NOP in its slot is linked into no block: the run loop runs one turn and counts those that it
+;; proves the same (src/sys/n64/waits.lisp). It must end where the interpreter ends that runs each, at an odd count of
+;; instructions; the turns counted are said, so that a build that only runs them shows.
+(defun self-loop-run (cpu on w r9)
+  "201 instructions from the branch W, a NOP in its slot and NOPs after it; r8 is 5, r9 R9"
+  (declare (type isa.mips::mips cpu) (type u32 on w r9))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (i 256) (isa.mips::mips-bus-write32 (+ +org+ (* 4 i)) 0))
+    (isa.mips::mips-bus-write32 +org+ w)
+    (init cpu 0)
+    (setf (aref (isa.mips::mips-gpr cpu) 8) 5
+          (aref (isa.mips::mips-gpr cpu) 9) r9)
+    (setq *rec-enabled* on)
+    (loop
+      (when (>= n 201) (return))
+      (setq sys.n64::*budget* (- 201 n))
+      (setq n (+ n (sys.n64::cpu-steps cpu 1))))
+    (setq *rec-enabled* 1)
+    n))
+
+(defun self-loops ()
+  (let ((same 0) (idle *rec-idle*))
+    (declare (type u32 same) (type u64 idle))
+    (dotimes (k 5)
+      (let ((w (case k (0 #x1000FFFF)                     ; BEQ r0, r0, itself
+                       (1 #x08000400)                     ; J itself
+                       (2 #x0C000400)                     ; JAL itself: the first turn changes r31, the next ones nothing
+                       (t #x1109FFFF)))                   ; BEQ r8, r9, itself: taken, then not
+            (r9 (if (= k 4) 6 5)) (na 0) (nb 0) (ha 0) (hb 0))
+        (declare (type u32 w r9 na nb) (type u64 ha hb))
+        (rec-reset)
+        (setq na (self-loop-run *a* 0 w r9) ha (state-hash *a*))
+        (setq nb (self-loop-run *b* 1 w r9) hb (state-hash *b*))
+        (if (and (= na nb) (= ha hb) (same-p *a* *b*))
+            (setq same (+ same 1))
+            (progn (host-write-string "self-loop DIFFER ") (host-write-dec k) (host-write-string " na=") (host-write-udec na)
+                   (host-write-string " nb=") (host-write-udec nb) (host-newline)))))
+    (host-write-string "branches to themselves: ") (host-write-udec same)
+    (host-write-string "/5 cases same, instructions counted ") (host-write-udec (- *rec-idle* idle))
+    (host-newline)
+    (rec-reset)))
+
 (define-entry main "main" ()
   ;; The decoded NOP must have an entry of its own, even on a model with slot state.
   (when (= (rec-step-address 0) (entry-address rec-step))
@@ -449,6 +492,7 @@
       (host-write-string " ") (host-write-string (load-name k))))
   (host-newline)
   (bc1-branches)
+  (self-loops)
   #+ctil (byte-slots)
   #+ctil (linked-exit))
 

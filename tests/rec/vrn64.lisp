@@ -29,6 +29,13 @@
   (declare (type mips cpu) (type u32 cpi) (ignore cpu cpi))
   *budget*)
 
+;; a loop that only waits is src/sys/n64/waits.lisp's, loaded after this file, as in the machine; what it takes from the bus
+;; (bus.lisp): there is no device here to be asked, so no hint, and no MI whose repeat mode is armed
+(declaim (type u8 *wait-hint*))
+(defparameter *wait-hint* 0)
+(defmacro wait-hinted (cpu cpi) (declare (ignore cpu cpi)) 0)
+(defmacro repeat-armed-p () nil)
+
 ;; the RSP's thread (rspthr.lisp): none here, the RSP in step
 (defmacro rsp-sync () nil)
 (defmacro rsp-thread-rest () nil)

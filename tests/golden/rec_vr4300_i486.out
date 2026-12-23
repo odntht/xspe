@@ -85,5 +85,6 @@ instructions fallback 3213
 branches 664 (native slots 136)
 native loads: lb lbu lh lhu lw ld lwu
 bc1 branches: 4 native, 12/12 cases same
+branches to themselves: 5/5 cases same, instructions counted 790
 byte slots: ldv FFFFFFFF0107F008, r1-r4 A5A5A5A5 0000002F 12345678 9ABCDEF0 same
 linked block left at an interpreted instruction: ran 1, natives 3 same
