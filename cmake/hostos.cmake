@@ -1,8 +1,84 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # hostos.cmake - write (defmodel host-os :role :facts ...) for Lisp host layers (src/hostisa/netbody.lisp).
-# Loaded only after plan searches (xspe_host_layers), so host OS/arch/backend facts never bust shared plan caches.
+# Extracts OS ABI constants, struct offsets, errno/GAI/sockopt maps directly from the target C compiler's
+# system headers via a compile-only probe (cmake/hostos_probe.c) so cross-compiles work without executing
+# target binaries. Loaded only after plan searches (xspe_host_layers), so host OS facts never bust caches.
+
+set(_XSPE_HOSTOS_DIR "${CMAKE_CURRENT_LIST_DIR}")
+
+function(_xspe_hostos_parse_probe probe_obj out_var)
+    file(STRINGS "${probe_obj}" _lines REGEX "@XABI:[a-z0-9-]+:[PM][0-9A-F]+!")
+    set(_abi_items "")
+    set(_err_seen "")
+    set(_err_items "")
+    set(_gai_seen "")
+    set(_gai_items "")
+    set(_opt_keys "")
+
+    foreach(_line IN LISTS _lines)
+        string(REGEX MATCHALL "@XABI:[a-z0-9-]+:[PM][0-9A-F]+!" _recs "${_line}")
+        foreach(_rec IN LISTS _recs)
+            if(_rec MATCHES "^@XABI:([a-z0-9-]+):([PM])([0-9A-F]+)!$")
+                set(_key "${CMAKE_MATCH_1}")
+                set(_sign "${CMAKE_MATCH_2}")
+                set(_hex "${CMAKE_MATCH_3}")
+                string(REGEX REPLACE "^0+([0-9A-F][0-9A-F]*)$" "\\1" _hex "${_hex}")
+                if(_sign STREQUAL "M")
+                    set(_val "#x-${_hex}")
+                else()
+                    set(_val "#x${_hex}")
+                endif()
+
+                if(_key MATCHES "^err-([0-9]+)-(.+)$")
+                    set(_canon "${CMAKE_MATCH_1}")
+                    list(FIND _err_seen "${_val}" _dup)
+                    if(_dup EQUAL -1)
+                        list(APPEND _err_seen "${_val}")
+                        set(_err_items "${_err_items} (${_val} . ${_canon})")
+                    endif()
+                elseif(_key MATCHES "^gai-([0-9]+)$")
+                    set(_eai "${CMAKE_MATCH_1}")
+                    list(FIND _gai_seen "${_val}" _dup)
+                    if(_dup EQUAL -1)
+                        list(APPEND _gai_seen "${_val}")
+                        set(_gai_items "${_gai_items} (${_val} . ${_eai})")
+                    endif()
+                elseif(_key MATCHES "^optl-([0-9]+)-([0-9]+)-([0-9]+)$")
+                    set(_ok "${CMAKE_MATCH_1}_${CMAKE_MATCH_2}_${CMAKE_MATCH_3}")
+                    set(_optl_${_ok} "${_val}")
+                    list(APPEND _opt_keys "${_ok}")
+                elseif(_key MATCHES "^optn-([0-9]+)-([0-9]+)-([0-9]+)$")
+                    set(_ok "${CMAKE_MATCH_1}_${CMAKE_MATCH_2}_${CMAKE_MATCH_3}")
+                    set(_optn_${_ok} "${_val}")
+                else()
+                    set(_abi_items "${_abi_items} :${_key} ${_val}")
+                endif()
+            endif()
+        endforeach()
+    endforeach()
+
+    set(_opt_items "")
+    if(_opt_keys)
+        list(REMOVE_DUPLICATES _opt_keys)
+        foreach(_ok IN LISTS _opt_keys)
+            if(DEFINED _optl_${_ok} AND DEFINED _optn_${_ok})
+                string(REPLACE "_" " " _parts "${_ok}")
+                set(_opt_items "${_opt_items} (${_parts} ${_optl_${_ok}} ${_optn_${_ok}})")
+            endif()
+        endforeach()
+    endif()
+
+    set(${out_var}
+        "  :abi (${_abi_items})\n  :errno-map (${_err_items})\n  :gai-map (${_gai_items})\n  :sockopt-map (${_opt_items})"
+        PARENT_SCOPE)
+endfunction()
 
 function(xspe_write_hostos out_path net_host_val)
+    string(REPLACE "_" "-" _nh "${net_host_val}")
+    if(NOT _nh)
+        set(_nh none)
+    endif()
+
     if(XSPE_PLATFORM STREQUAL "dos")
         set(_sys dos)
     elseif(XSPE_PLATFORM STREQUAL "lv2")
@@ -21,8 +97,12 @@ function(xspe_write_hostos out_path net_host_val)
         set(_sys netbsd)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "SunOS")
         set(_sys sunos)
+    elseif(_nh STREQUAL "none")
+        set(_sys other)
     else()
-        set(_sys unix)
+        message(FATAL_ERROR
+            "hostos.cmake: unsupported host OS '${CMAKE_SYSTEM_NAME}' for XSPE_NET_HOST=${net_host_val}; "
+            "pass -DXSPE_NET_HOST=none or add a header probe for this OS")
     endif()
 
     set(_p "${CMAKE_SYSTEM_PROCESSOR}")
@@ -53,16 +133,49 @@ function(xspe_write_hostos out_path net_host_val)
         set(_ptr 8)
     endif()
 
-    string(REPLACE "_" "-" _nh "${net_host_val}")
-    if(NOT _nh)
-        set(_nh none)
+    set(_extra "")
+    if(NOT _nh STREQUAL "none")
+        set(_need_uring 0)
+        if(_nh STREQUAL "io-uring-raw")
+            set(_need_uring 1)
+        endif()
+        set(_prop "XSPE_HOSTOS_PROBE_${_sys}_${_arch}_${_ptr}_${_need_uring}")
+        get_property(_cached GLOBAL PROPERTY "${_prop}")
+        if(NOT _cached)
+            set(_probe_dir "${CMAKE_BINARY_DIR}/CMakeFiles/hostos_probe_${_need_uring}")
+            set(_probe_obj "${_probe_dir}/hostos_probe.a")
+            set(_defs "")
+            if(_need_uring)
+                list(APPEND _defs "-DXSPE_PROBE_URING")
+            endif()
+            set(_saved_tc_type "${CMAKE_TRY_COMPILE_TARGET_TYPE}")
+            set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+            try_compile(_probe_ok "${_probe_dir}"
+                SOURCES "${_XSPE_HOSTOS_DIR}/hostos_probe.c"
+                COMPILE_DEFINITIONS ${_defs}
+                COPY_FILE "${_probe_obj}"
+                OUTPUT_VARIABLE _probe_out)
+            set(CMAKE_TRY_COMPILE_TARGET_TYPE "${_saved_tc_type}")
+            if(NOT _probe_ok)
+                message(FATAL_ERROR
+                    "hostos.cmake: failed to probe host network ABI headers for ${_sys} (${net_host_val}):\n${_probe_out}")
+            endif()
+            _xspe_hostos_parse_probe("${_probe_obj}" _cached)
+            if(NOT _cached MATCHES ":af-inet ")
+                message(FATAL_ERROR
+                    "hostos.cmake: probe object ${_probe_obj} contained no @XABI records")
+            endif()
+            set_property(GLOBAL PROPERTY "${_prop}" "${_cached}")
+        endif()
+        set(_extra "\n${_cached}")
     endif()
 
     get_filename_component(_dir "${out_path}" DIRECTORY)
     file(MAKE_DIRECTORY "${_dir}")
     file(WRITE "${out_path}.new"
-        ";;;; hostos.lisp - host OS, arch and net-host facts (cmake/hostos.cmake). GENERATED.\n"
+        ";;;; hostos.lisp - host OS, arch, net-host and header-probed ABI facts (cmake/hostos.cmake). GENERATED.\n"
         "(in-package :core)\n"
-        "(defmodel host-os :role :facts :sys :${_sys} :arch :${_arch} :ptr-bytes ${_ptr} :net-host :${_nh})\n")
+        "(defmodel host-os :role :facts\n"
+        "  :sys :${_sys} :arch :${_arch} :ptr-bytes ${_ptr} :net-host :${_nh}${_extra})\n")
     configure_file("${out_path}.new" "${out_path}" COPYONLY)
 endfunction()

@@ -4332,6 +4332,7 @@ static L host_entry(L sym)
 
 static sbuf os_externs_out = {0, 0, 0};
 static char **os_externs_seen = NULL;
+static char **os_externs_proto = NULL;
 static size_t os_externs_n = 0, os_externs_cap = 0;
 static int used_os_errno = 0;
 
@@ -4342,10 +4343,14 @@ static void os_externs_reset(void)
 	os_externs_out.p = NULL;
 	os_externs_out.n = 0;
 	os_externs_out.cap = 0;
-	for (i = 0; i < os_externs_n; i++)
+	for (i = 0; i < os_externs_n; i++) {
 		free(os_externs_seen[i]);
+		free(os_externs_proto[i]);
+	}
 	free(os_externs_seen);
+	free(os_externs_proto);
 	os_externs_seen = NULL;
+	os_externs_proto = NULL;
 	os_externs_n = 0;
 	os_externs_cap = 0;
 	used_os_errno = 0;
@@ -4391,42 +4396,59 @@ static void os_extern_register(const char *cname, L params, L rt, int stdcall, i
 {
 	size_t i;
 	L p;
-	for (i = 0; i < os_externs_n; i++)
-		if (!strcmp(os_externs_seen[i], cname))
-			return;
+	sbuf decl = {0, 0, 0};
+	sb_printf(&decl, "extern %s %s%s(", os_type_ctype(rt, form),
+		  stdcall ? "CTIL_OS_STDCALL " : "", cname);
+	if (params == NIL) {
+		sb_add(&decl, "void");
+	} else if (variadic_n > 0) {
+		int k = 0;
+		for (p = params; CONSP(p) && k < variadic_n; p = CDR(p), k++) {
+			if (k)
+				sb_add(&decl, ", ");
+			sb_add(&decl, os_type_ctype(car(CDR(CAR(p))), form));
+		}
+		sb_add(&decl, ", ...");
+	} else {
+		int first = 1;
+		for (p = params; CONSP(p); p = CDR(p)) {
+			if (!first)
+				sb_add(&decl, ", ");
+			first = 0;
+			sb_add(&decl, os_type_ctype(car(CDR(CAR(p))), form));
+		}
+	}
+	sb_add(&decl, ");");
+	for (i = 0; i < os_externs_n; i++) {
+		if (!strcmp(os_externs_seen[i], cname)) {
+			if (!strcmp(os_externs_proto[i], decl.p)) {
+				free(decl.p);
+				return;
+			}
+			{
+				char *got = decl.p;
+				const char *prev = os_externs_proto[i];
+				ctil_error(form, "DEFOS-CALL extern %s declared with conflicting prototypes: %s vs %s",
+					   cname, prev, got);
+			}
+		}
+	}
 	if (os_externs_n == os_externs_cap) {
 		size_t nc = os_externs_cap ? os_externs_cap * 2 : 16;
 		os_externs_seen = realloc(os_externs_seen, nc * sizeof *os_externs_seen);
+		os_externs_proto = realloc(os_externs_proto, nc * sizeof *os_externs_proto);
 		os_externs_cap = nc;
 	}
 	{
 		size_t n = strlen(cname) + 1;
 		char *copy = malloc(n);
 		memcpy(copy, cname, n);
-		os_externs_seen[os_externs_n++] = copy;
+		os_externs_seen[os_externs_n] = copy;
+		os_externs_proto[os_externs_n] = decl.p;
+		os_externs_n++;
 	}
-	sb_printf(&os_externs_out, "extern %s %s%s(", os_type_ctype(rt, form),
-		  stdcall ? "CTIL_OS_STDCALL " : "", cname);
-	if (params == NIL) {
-		sb_add(&os_externs_out, "void");
-	} else if (variadic_n > 0) {
-		int k = 0;
-		for (p = params; CONSP(p) && k < variadic_n; p = CDR(p), k++) {
-			if (k)
-				sb_add(&os_externs_out, ", ");
-			sb_add(&os_externs_out, os_type_ctype(car(CDR(CAR(p))), form));
-		}
-		sb_add(&os_externs_out, ", ...");
-	} else {
-		int first = 1;
-		for (p = params; CONSP(p); p = CDR(p)) {
-			if (!first)
-				sb_add(&os_externs_out, ", ");
-			first = 0;
-			sb_add(&os_externs_out, os_type_ctype(car(CDR(CAR(p))), form));
-		}
-	}
-	sb_add(&os_externs_out, ");\n");
+	sb_add(&os_externs_out, os_externs_proto[os_externs_n - 1]);
+	sb_add(&os_externs_out, "\n");
 }
 
 static cv lw_host_call(fctx *c, L h, L form)

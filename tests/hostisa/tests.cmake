@@ -41,6 +41,9 @@ add_test(NAME hostisa_oscall_c
         "-DMATCH=extern int32_t memcmp;ctil_atomic_store32;ctil_atomic_load32"
         "-DNOMATCH=kit_host_os_test_memcmp"
         -P ${xspe_tests}/cmatch.cmake)
+ctil_golden(hostisa_oscall_conflict "--emit ${CMAKE_CURRENT_BINARY_DIR}/lower/oscall_conflict.c"
+    ${CMAKE_CURRENT_LIST_DIR}/bodyerr/oscall_conflict.out
+    ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/bodyerr/oscall_conflict.lisp)
 # The kit's frame wait (tools/ctil/resolute/unix/framewait.h, docs/hostisa.md "Wait hosts") in each wait host this
 # host builds (XSPE_WAIT_HOST's rows, each available or not as configure found it), with a table of its own
 # (tests/hostisa/framekit.h): deadline waits never early, a watched fd's wake, and on io_uring an fd not open left out

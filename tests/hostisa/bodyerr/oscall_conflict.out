@@ -1,0 +1,2 @@
+ctil: <src>/tests/hostisa/bodyerr/oscall_conflict.lisp:<line>: DEFOS-CALL extern conflict_fn declared with conflicting prototypes: extern int32_t conflict_fn(int32_t); vs extern int32_t conflict_fn(int32_t, int32_t);: (CORE::OS-CONFLICT-B 1 2)
+[exit 1]
