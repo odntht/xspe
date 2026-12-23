@@ -214,6 +214,9 @@
          ", transfers " (udec (isa.gs:gsm-xfers g)) ", dma quadwords " (udec sys.ps2::*dma-qwords*)
          ", vu1 programs " (udec (isa.vu:vu-programs sys.ps2::*vu1*))
          ", vu0 programs " (udec (isa.vu:vu-programs sys.ps2::*vu0*)))
+    (say 0 "run: vu0 window on vu1's registers: read " (udec isa.vu:*vu-window-reads*) ", status among them "
+         (udec isa.vu:*vu-window-status*) ", written " (udec isa.vu:*vu-window-writes*)
+         ", of a register not known " (udec isa.vu:*vu-window-unknown*))
     (say 1 "run: gs pmode " (hex (aref (isa.gs:gsm-priv g) 0) 8) " smode2 " (hex (aref (isa.gs:gsm-priv g) 2) 8)
          " dispfb1 " (hex (aref (isa.gs:gsm-priv g) 7) 16) " display1 " (hex (aref (isa.gs:gsm-priv g) 8) 16)
          " dispfb2 " (hex (aref (isa.gs:gsm-priv g) 9) 16) " display2 " (hex (aref (isa.gs:gsm-priv g) 10) 16))
