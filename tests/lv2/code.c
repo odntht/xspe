@@ -3,11 +3,12 @@
  * words, called as a recompiled block is: (cpu, memory, chain) -> r3.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "check.h"
+#include "lv2parts.h" /* CTIL_LV2_CODE_MIB, the region that this program is built with */
 
 /* li r3,N; blr */
 static uint32_t commit(uint32_t n, uint32_t pad)
 {
-	uint32_t w[64] = { 0 }, i;
+	uint32_t w[256] = { 0 }, i;
 	for (i = 0; i < pad; i++)
 		w[i] = 0x60000000u;     /* nop */
 	w[pad] = 0x38600000u | n;
@@ -53,13 +54,24 @@ void CTIL_N(main)(void)
 	CHECK(CTIL_N(host_code_link_at)(6) - CTIL_N(host_code_link_at)(5) == 32, 32);
 	CTIL_N(host_code_link)(5, 0xFFFFFFFFu, 0, 0);
 	CHECK(*(uint64_t *)(uintptr_t)CTIL_N(host_code_link_at)(5) == 0, 0);
-	/* 16 MiB, 256 bytes a block, to the last byte: what the recompiler lets in goes in, the last one runs, and the stub
-	 * behind it too */
+	/* the whole region, 1 KiB a block, to the last byte: what the recompiler lets in goes in, the last one runs, and the
+	 * stub behind it too. The first block goes to the last through a cell, as blocks do: from 32 MiB on no relative
+	 * branch gets there */
 	CTIL_N(host_code_reset)();
-	for (n = 0; (b = commit(n & 0x7FFF, 62)) != 0xFFFFFFFFu; n++)
+	at = CTIL_N(host_code_link_at)(7);
+	CHECK(at >> 32 == 0, at);
+	{
+		/* lis r4,hi; ori r4,r4,lo; ld r4,0(r4); mtctr r4; bctr */
+		uint32_t w[256] = { 0x3C800000u | (uint32_t)at >> 16, 0x60840000u | ((uint32_t)at & 0xFFFFu), 0xE8840000u, 0x7C8903A6u,
+				    0x4E800420u };
+		c = CTIL_N(host_code_commit)((const uint8_t *)w, sizeof w);
+	}
+	for (n = 1; (b = commit(n & 0x7FFF, 254)) != 0xFFFFFFFFu; n++)
 		a = b;
-	CHECK(n == 65536 && CTIL_N(host_code_used)() == 16u << 20, n);
+	CHECK(n == CTIL_LV2_CODE_MIB * 1024u && CTIL_N(host_code_used)() == CTIL_LV2_CODE_MIB * 1048576u, n);
 	CHECK(run(a) == ((n - 1) & 0x7FFF), run(a));
+	CTIL_N(host_code_link)(7, a, 0, 0);
+	CHECK(c == 0 && a == (n - 1) * 1024u && run(c) == ((n - 1) & 0x7FFF), run(c));
 	CHECK(fn() == 0x55, 0);
 	check_end("code");
 }

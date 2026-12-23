@@ -19,9 +19,9 @@ if(TXT)
 endif()
 set(rt ${SRC}/tools/ctil/resolute)
 list(TRANSFORM MORE PREPEND ${rt}/ OUTPUT_VARIABLE more)
-# guest memory as the GBA's, less of it, and a code region of 16 MiB (code.c fills it)
+# guest memory as the GBA's, less of it, and the code region that a kit has (code.c fills it)
 file(WRITE ${OUT}/lv2parts.h "#define CTIL_LV2_PARTS \\
-	{0x0u,1u},{0x02000000u,1u},{0x03000000u,1u},{0x08000000u,4u},{0x0E000000u,1u},{0x20000000u,2u}\n#define CTIL_LV2_CODE_MIB 16\n")
+	{0x0u,1u},{0x02000000u,1u},{0x03000000u,1u},{0x08000000u,4u},{0x0E000000u,1u},{0x20000000u,2u}\n#define CTIL_LV2_CODE_MIB 64\n")
 # LISP: a host layer's files after the description's, lowered and linked with the program, whose C leaves out what the
 # layer has (HOSTDEF). HOST_H: the C has what the two share from ctil --emit-host-h, as a kit's
 set(lisp_c)
