@@ -62,12 +62,15 @@
 (define-executor plix-step plix)
 (define-decoder plix-number plix)
 (define-pixel-loops pl plix :pixel (at c keep part))
-(define-pixel-loops wide plix :pixel (at c keep part) :wide (c keep) :span 32)   ; the same with some lines of 32 bits, and shorter ones
+;; the same with some lines of 32 bits, shorter ones, and a program of eight words in wider elements
+(define-pixel-loops wide plix :pixel (at c keep part) :wide (c keep) :words ((unsigned-byte 64) 8) :span 32)
 
 (declaim (type plx *pl-x* *pl-y*) (type u64 *pl-seed*) (type (simple-array u32 (448)) *pl-in*))
 (defvar *pl-x* (make-plx) "the loops' machine")
 (defvar *pl-y* (make-plx) "the executor's")
 (defvar *pl-in* (make-array 448 :element-type 'u32 :initial-element 0) "register K of pixel I at 64 K + I: AT, C, KEEP, PART 0 to 3")
+(declaim (type (simple-array (unsigned-byte 64) (8)) *pl-eight*))
+(defvar *pl-eight* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0) "the words for WIDE, with more above their 16 bits")
 (defparameter *pl-seed* 20261223)
 (defun pl-any (n)
   "a random number below N"
@@ -147,11 +150,12 @@
       (let ((steps (+ 1 (pl-any 8))) (bad 0))
         (declare (type (integer 0 64) steps) (type u32 bad))
         (dotimes (k steps) (let* ((which (pl-any 10)) (which (if (<= 6 which 8) 0 which))) (setf (aref (plx-words *pl-x*) k) (pl-word which))))
+        (dotimes (k (min steps 8)) (setf (aref *pl-eight* k) (logior (aref (plx-words *pl-x*) k) (ash (- 65535 (* 4369 k)) 16))))
         (pl-start 32)
         (dotimes (i 32)
           (setf (wide-at i at) (pl-at i at) (wide-at i c) (pl-at i c) (wide-at i keep) (pl-at i keep) (wide-at i part 0) (pl-at i part 0)
                 (wide-at i part 1) (pl-at i part 1) (wide-at i part 2) (pl-at i part 2) (wide-at i part 3) (pl-at i part 3)))
-        (when (or (= (pl-load *pl-x* (plx-words *pl-x*) steps) 0) (= (wide-load *pl-x* (plx-words *pl-x*) steps) 0)) (setq bad 1))
+        (when (or (= (pl-load *pl-x* (plx-words *pl-x*) steps) 0) (= (wide-load *pl-x* *pl-eight* (min steps 8)) 0)) (setq bad 1))
         (pl-run *pl-x* 32) (wide-run *pl-x* 32)
         (dotimes (i 32)
           (unless (and (= (wide-at i c) (pl-at i c)) (= (wide-at i keep) (pl-at i keep)) (= (wide-at i part 0) (pl-at i part 0))

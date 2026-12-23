@@ -15,6 +15,9 @@
 ;;;; a loop that has one line of 16 bits runs over twice the pixels at once, which costs an instruction of many wide values
 ;;;; more than its few narrow lines save. Such an instruction's narrow registers are best named here.
 ;;;;
+;;;; WORDS is an array of 64 of the ISA's words. (define-pixel-loops ... :words (ELEMENT LENGTH)) takes the machine's own: LENGTH
+;;;; elements of the type ELEMENT, each with a word in its low bits, such as words of 40 bits in ((unsigned-byte 64) 32).
+;;;;
 ;;;; :PIXEL names the registers that a line comes with (the pixels' places, what is interpolated for them). Those and every
 ;;;; register that an instruction writes are lines. The others are the same for all the pixels, as a word's fields are: they
 ;;;; are read when the program is loaded, and it is loaded again when one of them changes. So one loop in C serves every word
@@ -292,7 +295,7 @@
       `(let ((,m ,mask)) (declare (type (unsigned-byte ,lane) ,m)) (logior (logand ,m ,(bits a)) (logandc2 ,(bits b) ,m))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defconstant +loops-steps+ 64 "the words of a program at most")
+  (defconstant +loops-steps+ 64 "the words of a program at most, where :WORDS names no other number")
   (defconstant +loops-values+ 256 "the different values of each size that are the same for all the pixels, at most")
   (defconstant +loops-places+ 2048 "the places that a program's steps have of those and of the lines that a CASE takes, at most")
 
@@ -415,10 +418,11 @@
              ,@(mapcan #'code groups)
              nil))))))
 
-(defmacro define-pixel-loops (name isa &key pixel wide (span 64))
+(defmacro define-pixel-loops (name isa &key pixel wide words (span 64))
   (unless (and (= (mod span +loops-block+) 0) (= (logcount span) 1))
     (error "~S: a line of ~D pixels is given; a power of two from ~D on is taken" name span +loops-block+))
   (let* ((cuts (pixel-cuts isa)) (info (find-isa isa)) (key (isa-state info)) (word `(unsigned-byte ,(isa-word-bits info)))
+         (element (if words (first words) word)) (steps (if words (second words) +loops-steps+))
          (written (loop for (nil steps) in cuts append (loop for s in steps when (eq (car s) :write) collect (second s))))
          (read (loop for (nil nil operands) in cuts append (mapcar #'car operands)))
          (registers (remove-duplicates (append written (remove-if-not (lambda (r) (member (car r) pixel :test #'same-name-p)) read)) :test #'equal))
@@ -441,6 +445,9 @@
                                   (cons bits (make-looplines :bits bits :lines (sym "lines") :kept (sym "kept") :where-held (sym "where-held") :where-kept (sym "where-kept")
                                                              :free (sym "free") :used (sym "used") :hold (loops-symbol "~A-hold-~D" name bits)
                                                              :keep (loops-symbol "~A-keep-~D" name bits) :named named :count (ash 1 (integer-length (+ named 24))))))))))
+    (when words
+      (unless (and (= (length words) 2) (typep steps '(integer 1 256))) (error "~S: :WORDS is given as ~S; (ELEMENT LENGTH) is taken, of 1 to 256 elements" name words))
+      (unless (typep (1- (ash 1 (isa-word-bits info))) element) (error "~S: a word of ~S has ~D bits, an element of :WORDS is ~S" name isa (isa-word-bits info) element)))
     (when (> (length storages) 16) (error "~S: ~D memories, 16 are taken: ~S" name (length storages) storages))
     (dolist (f wide) (unless (find f registers :key #'car :test #'same-name-p) (error "~S: ~S of :WIDE has no line" name f)))
     (dolist (f pixel)
@@ -453,11 +460,11 @@
                      (let ((bit (position (body-storage key (if (eq (car s) :read) (third s) (second s))) storages)))
                        (setq mask (logior mask (ash 1 (+ bit (if (eq (car s) :read) 0 16)))))))))))
       `(progn
-         (declaim (type (simple-array (unsigned-byte 16) (,+loops-places+)) ,from) (type (simple-array u32 (,(* 2 +loops-steps+))) ,code)
-                  (type (integer 0 ,+loops-steps+) ,length) (type (unsigned-byte 1) ,full))
+         (declaim (type (simple-array (unsigned-byte 16) (,+loops-places+)) ,from) (type (simple-array u32 (,(* 2 steps))) ,code)
+                  (type (integer 0 ,steps) ,length) (type (unsigned-byte 1) ,full))
          (defvar ,from (make-array ,+loops-places+ :element-type '(unsigned-byte 16) :initial-element 0)
            "each step's: the places of its values, and of the lines that its CASEs take")
-         (defvar ,code (make-array ,(* 2 +loops-steps+) :element-type 'u32 :initial-element 0) "each step's instruction, and its first place in the one above")
+         (defvar ,code (make-array ,(* 2 steps) :element-type 'u32 :initial-element 0) "each step's instruction, and its first place in the one above")
          (defparameter ,length 0) (defparameter ,full 0 "1: the program found no room for a value")
          ,@(loop for (nil . l) in kinds append (loops-lines-code l span length full))
          (defmacro ,(loops-symbol "~A-at" name) (i file &optional number)
@@ -473,12 +480,12 @@
                                      (type (integer 0 ,+loops-places+) p) (ignorable cpu n blocks p))
                             (with-isa (,isa) ,(loops-run-code e kinds line span from))))
          (defun ,load (cpu words n)
-           (declare (type ,key cpu) (type (simple-array ,word (,+loops-steps+)) words) (type (integer 0 ,+loops-steps+) n))
+           (declare (type ,key cpu) (type (simple-array ,element (,steps)) words) (type (integer 0 ,steps) n))
            (let ((p 0) (stored 0))
              (declare (type (integer 0 ,+loops-places+) p) (type u32 stored))
              (setq ,length n)
              (dotimes (k n)
-               (let* ((insn (aref words k)) (memories 0) (more 0)
+               (let* ((insn ,(if (equal element word) `(aref words k) `(wrap ,(isa-word-bits info) (aref words k)))) (memories 0) (more 0)
                       (which ,(decode-tree (isa-insn-list isa) 0
                                            (lambda (i)
                                              (let* ((e (assoc i insns)) (lp (second e)))
@@ -497,7 +504,7 @@
              (if (= ,length n) 1 0)))
          (defun ,(loops-symbol "~A-load" name) (cpu words n)
            ,(format nil "the program of the first N of WORDS is made ready for ~A-RUN -> 1, or 0 where it cannot run this way" name)
-           (declare (type ,key cpu) (type (simple-array ,word (,+loops-steps+)) words) (type (integer 0 ,+loops-steps+) n))
+           (declare (type ,key cpu) (type (simple-array ,element (,steps)) words) (type (integer 0 ,steps) n))
            (setq ,full 0)
            (let ((ready (,load cpu words n)))
              (declare (type u32 ready))
