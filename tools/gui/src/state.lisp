@@ -200,6 +200,7 @@
     (when (< h 0) (return-from write-whole 2))
     (let ((written (if (= size 0) 0 (host-file-write (wrap 32 h) 0 buf size))))
       (declare (type s64 written))
+      ;; (it does not wait for the disk: the menu's window would stand still until a busy one answers, which can take minutes)
       (if (and (= 0 (host-file-close (wrap 32 h))) (= written size)) 1 0))))
 
 (defun config-save (ui)

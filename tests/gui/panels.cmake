@@ -18,6 +18,8 @@ function(cases prefix file)
             set(kind item)
         elseif(l MATCHES "^(system |\\[exit)")
             break() # what follows is of the Lisp menu alone
+        elseif(l MATCHES "^(marked |file: )")
+            continue() # what xmb.sh says itself, between two cases
         elseif(name AND NOT (SKIP AND l MATCHES "${SKIP}"))
             string(REGEX REPLACE "^(..info Graphics driver) = .*" "\\1" l "${l}")
             if(l MATCHES "^(..)off (.*)$")

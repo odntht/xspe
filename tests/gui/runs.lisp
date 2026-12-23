@@ -18,6 +18,23 @@
         (run:host-sleep-usec 5000))))
   nil)
 
+(defun shell (n)
+  "the N bytes at #x1000 as the text of a script, which runs to its end"
+  (declare (type u32 n))
+  (guest-move #x4000 #x1000 n)
+  (let ((h (host-file-create #x1000 (put-literal #x1000 "WORK/tree/do")))
+        (len (put-literal #x1000 "WORK/tree/do")))
+    (declare (type s32 h) (type u32 len))
+    (host-file-write (wrap 32 h) 0 #x4000 n)
+    (host-file-close (wrap 32 h))
+    (host-file-chmod-exec #x1000 len)
+    (mem-write 8 (+ #x1000 len) 0)
+    (when (/= 0 (host-child-start 2 #x1000 (+ len 1))) (host-write-string "no script ran") (host-newline)))
+  (dotimes (i 2000) (when (< (host-child-read 2 #x5000 64) 0) (return)) (run:host-sleep-usec 2000))
+  (host-child-end 2)
+  nil)
+(defmacro sh (&rest lines) `(shell (put-literal #x1000 ,(format nil "#!/bin/sh~%~{~a~%~}" lines))))
+
 (defmacro run-cases ()
   (let ((disk '("opt.xpsh266.lle.--hda=WORK/d/win.img" "ui.picker=builtin"))
         ;; Start it and the messages, and that twice
@@ -31,16 +48,39 @@
          (case-of "disk_mark_emptied" ("opt.xpsh266.lle.--hda=WORK/d/win.img" "ui.picker=builtin" "games.0=WORK/d")
                   page (down 8) enter right enter enter (right 3) enter enter (down 6) enter (down 7) ,@twice)
          (case-of "disk_mark_outside" ("opt.xpsh266.lle.--hda=WORK/d/data.img" "ui.picker=builtin"
-                                       "commit.xpsh266.lle.hda=WORK/d/win.img") page (down 8) up ,@twice)
+                                       "commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img") page (down 8) up ,@twice)
          (case-of "disk_mark_old" ("opt.xpsh266.lle.--hda=WORK/d/win.img" "ui.picker=builtin" "commit.xpsh266.lle.hda=1")
                   page (down 8) up ,@twice)
          ;; both keys of a disk with two images, in both orders
          ,@(let ((rw "opt.xpsh266.lle.--hda-rw=WORK/d/data.img") (ro "opt.xpsh266.lle.--hda=WORK/d/win.img")
-                 (win "commit.xpsh266.lle.hda=WORK/d/win.img") (data "commit.xpsh266.lle.hda=WORK/d/data.img"))
+                 (win "commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img") (data "commit.xpsh266.lle.hda=0 946684800 WORK/d/data.img"))
              `((case-of "disk_two_run" ("ui.picker=builtin" ,ro ,rw ,win) page (down 8) up ,@twice)
                (case-of "disk_two_order" ("ui.picker=builtin" ,rw ,ro ,win) page (down 8) up ,@twice)
                (case-of "disk_two_marked" ("ui.picker=builtin" ,rw ,ro ,data) page (down 8) up ,@twice)
                (case-of "disk_two_remove" ("ui.picker=builtin" ,ro ,rw ,data) page (down 8) enter (right 2) enter up ,@twice)))
+         (case-of "disk_mark_path" ("opt.xpsh266.lle.--hda=WORK/d/win.img" "ui.picker=builtin"
+                                    "commit.xpsh266.lle.hda=WORK/d/win.img") page (down 8) up ,@twice)
+         ;; marked and kept by the menu itself, then another file under the image's name, and a menu that starts on that
+         ,@(flet ((case-with (name change &rest keys)
+                    `((sh "rm -f WORK/d/w.img" ": > WORK/d/w.img" "TZ=UTC touch -t 200001010000 WORK/d/w.img")
+                      (case-to ("opt.xpsh266.lle.--hda=WORK/d/w.img" "ui.picker=builtin") page (down 8) enter right enter)
+                      (sh ,@change)
+                      (case-of ,name :kept page (down 8) ,@keys))))
+             (let ((touch "TZ=UTC touch -t 200001010000 WORK/d/w.img"))
+               (append
+                '((overlay (put-literal #x1000 "WORK/d/w.img.xov") 12))
+                (case-with "replaced_time_page" '("touch WORK/d/w.img"))
+                (apply #'case-with "replaced_time_run" '("touch WORK/d/w.img") 'up twice)
+                (apply #'case-with "replaced_again_run" '("touch WORK/d/w.img") 'enter 'right 'enter 'up twice)
+                (apply #'case-with "replaced_size_run" (list "echo > WORK/d/w.img" touch) 'up twice)
+                (apply #'case-with "replaced_link_run" '("echo > WORK/d/other" "rm WORK/d/w.img" "ln -s other WORK/d/w.img") 'up twice)
+                (apply #'case-with "replaced_same_run" (list "rm WORK/d/w.img" ": > WORK/d/w.img" touch) 'up twice)
+                ;; a used mark that is in the settings again (a power cut after the run took it out): the commit has changed the image
+                (apply #'case-with "replaced_used_run" '("cp WORK/case.cfg WORK/tree/used") 'up go)
+                '((sh "touch WORK/d/w.img" "cp WORK/tree/used WORK/case.cfg"))
+                `((case-of "replaced_used_again" :kept page (down 8) up ,@twice)
+                  ;; (the lists' test has this folder too)
+                  (sh "rm -f WORK/d/w.img WORK/d/w.img.xov WORK/d/other")))))
          (case-of "mem_run" ("opt.xpsh266.lle.-m=24") page (down 4) enter right enter down enter right enter (down 2) ,@go)
          (case-of "mine_run" ("opt.xpsh266.lle.-m=24" "mine.1=xpsh266" "mine.1.name=My XPS" "opt.xpsh266~1.lle.-m=48"
                               "opt.xpsh266~1.lle.-device#ne2k=ne2k") page esc down enter (down 7) ,@go)))))
@@ -71,23 +111,6 @@ sleep 59
 ;;; the settings can't be written (tools/gui/tests/xmb.sh has the C menu's cases): the file stays as it was, the reason is said, and
 ;;; a marked disk is not committed, for its mark would stay and commit it again
 
-(defun shell (n)
-  "the N bytes at #x1000 as the text of a script, which runs to its end"
-  (declare (type u32 n))
-  (guest-move #x4000 #x1000 n)
-  (let ((h (host-file-create #x1000 (put-literal #x1000 "WORK/tree/do")))
-        (len (put-literal #x1000 "WORK/tree/do")))
-    (declare (type s32 h) (type u32 len))
-    (host-file-write (wrap 32 h) 0 #x4000 n)
-    (host-file-close (wrap 32 h))
-    (host-file-chmod-exec #x1000 len)
-    (mem-write 8 (+ #x1000 len) 0)
-    (when (/= 0 (host-child-start 2 #x1000 (+ len 1))) (host-write-string "no script ran") (host-newline)))
-  (dotimes (i 2000) (when (< (host-child-read 2 #x5000 64) 0) (return)) (run:host-sleep-usec 2000))
-  (host-child-end 2)
-  nil)
-(defmacro sh (&rest lines) `(shell (put-literal #x1000 ,(format nil "#!/bin/sh~%~{~a~%~}" lines))))
-
 (defmacro presses (&rest them)
   `(progn ,@(loop for (k n) in them collect `(dotimes (i ,n) (key-press ,k)))))
 (defmacro start-it () '(presses (key-enter 1) (key-right 3) (key-enter 1)))
@@ -106,25 +129,25 @@ sleep 59
     (presses (key-down 1) (key-enter 1) (key-right 2) (key-enter 1))
     (after "save_in_place")
     ;; no file beside the settings: a folder has its name
-    (at-disk "save_no_beside" "commit.xpsh266.lle.hda=WORK/d/win.img")
+    (at-disk "save_no_beside" "commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img")
     (sh "rm -f WORK/case.cfg.new" "mkdir WORK/case.cfg.new")
     (start-it) (start-it-again)
     (after "save_no_beside")
     ;; both keys of a disk, and neither can go
     (sh "rmdir WORK/case.cfg.new")
-    (at-disk "save_two_keys" "opt.xpsh266.lle.--hda-rw=WORK/d/data.img" "commit.xpsh266.lle.hda=WORK/d/data.img")
+    (at-disk "save_two_keys" "opt.xpsh266.lle.--hda-rw=WORK/d/data.img" "commit.xpsh266.lle.hda=0 946684800 WORK/d/data.img")
     (sh "rm -f WORK/case.cfg.new" "mkdir WORK/case.cfg.new")
     (start-it)
     (after "save_two_keys")
     (sh "rmdir WORK/case.cfg.new")
     ;; the settings file itself: another menu would read what stands beside it, so nothing of this one may be left there
-    (at-disk "save_no_file" "commit.xpsh266.lle.hda=WORK/d/win.img")
+    (at-disk "save_no_file" "commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img")
     (sh "mv WORK/case.cfg WORK/case.was" "mkdir WORK/case.cfg")
     (start-it)
     (sh "rmdir WORK/case.cfg" "mv WORK/case.was WORK/case.cfg" "test ! -s WORK/case.cfg.new || cp WORK/case.cfg.new WORK/case.cfg")
     (after "save_no_file")
     ;; a full disk, and then room again
-    (at-disk "save_full" "commit.xpsh266.lle.hda=WORK/d/win.img")
+    (at-disk "save_full" "commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img")
     (sh "rm -f WORK/case.cfg.new" "ln -s /dev/full WORK/case.cfg.new")
     (start-it)
     (write-file "save_full")
@@ -141,6 +164,9 @@ sleep 59
 echo \"kit: $*\"
 ")
   (host-file-chmod-exec #x1000 (put-literal #x1000 "WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle"))
+  ;; (a mark names the image with its size and time: 2000-01-01 00:00 UTC, 946684800 seconds)
+  (sh "TZ=UTC touch -t 200001010000 WORK/d/win.img WORK/d/data.img WORK/d/raw.img WORK/d/bad.img"
+      "rm -f WORK/d/w.img WORK/d/w.img.xov WORK/d/other")
   (run-cases)
   (host-write-string "system beside") (host-newline)
   (saves *menu*)

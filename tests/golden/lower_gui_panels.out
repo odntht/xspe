@@ -670,7 +670,7 @@ list: XPS H266 of the tests (Ready)
   row an NE2000 network card = Off
   row Start it = Its disks
 > row Disk hda = data.img
-    about: hda · Written in place (--hda-rw).
+    about: hda · Nothing is committed: the mark was for another image. Written in place (--hda-rw).
   row Add a disk
   row Save as my own machine
   info Accuracy = Accurate (LLE)
@@ -1409,8 +1409,8 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
 | opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
 | opt.xpsh266.lle.--hdb=WORK/d/data.img
 == disk_mark_of_another
-  Disk hda = bad.img: hda · Written in place (--hda-rw).
-  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Disk hda = bad.img: hda · Nothing is committed: the mark does not say for which file it was. Written in place (--hda-rw).
+  Disk hdb = data.img: hdb · Nothing is committed: the mark does not say for which file it was. Its overlay data.img.xov has no changes.
   Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
   Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
   start 1
@@ -1424,8 +1424,8 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
 | opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
 | opt.xpsh266.lle.--hdb=WORK/d/data.img
   log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
-  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
-  log == hdb was marked to be committed, and the mark does not say which image it was for: it is taken out, mark the disk again
+  log == hda was marked to be committed, and the mark does not say which file it was for: it is taken out, mark the disk again
+  log == hdb was marked to be committed, and the mark does not say which file it was for: it is taken out, mark the disk again
 == disk_taken_out
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov

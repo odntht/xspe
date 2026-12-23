@@ -14,7 +14,7 @@
                  "opt.xpsh266.lle.--hdc-rw=WORK/d/raw.img" "opt.xpsh266.lle.--hdd=WORK/d/bad.img"))
         (one-disk '("opt.xpsh266.lle.--hda=WORK/d/win.img" "ui.picker=builtin"))
         (two-keys '("ui.picker=builtin" "opt.xpsh266.lle.--hda=WORK/d/win.img" "opt.xpsh266.lle.--hda-rw=WORK/d/data.img"
-                    "commit.xpsh266.lle.hda=WORK/d/win.img"))
+                    "commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img"))
         (mem '("opt.xpsh266.lle.-m=24"))
         (mine '("opt.xpsh266.lle.-m=24" "mine.1=xpsh266" "mine.1.name=My XPS" "opt.xpsh266~1.lle.-m=48"
                 "opt.xpsh266~1.lle.-device#ne2k=ne2k"))

@@ -35,11 +35,12 @@
   nil)
 (defmacro machine-of (name) `(machine-by-name #x1000 (put-literal #x1000 ,name)))
 
-(defmacro case-of (name settings &rest keys)
+(defmacro case-to (settings &rest keys)
+  "a menu of its own on these SETTINGS, or on the ones that the last case left (:KEPT), with the KEYS pressed"
   (flet ((usage (k) (or (cdr (assoc k '((right . 79) (left . 80) (down . 81) (up . 82) (enter . 40) (esc . 41) (home . 74)
                                         (end . 77) (pgup . 75) (pgdn . 78))))
                         (error "no key ~s" k))))
-    `(progn (file "WORK/case.cfg" ,(format nil "~{~a~%~}" settings))
+    `(progn ,@(unless (eq settings :kept) `((file "WORK/case.cfg" ,(format nil "~{~a~%~}" settings))))
             (start *menu*)
             ;; (MORE: the C menu's --more, every machine in the groups)
             ;; (PAGE: its --screen console --machine xpsh266 --mode lle)
@@ -53,9 +54,12 @@
                   (lists-make *menu*)))
             ,@(when (eq (first keys) 'more) (pop keys) '((setf (ui-all *menu*) 1) (lists-make *menu*)))
             ,@(loop for k in keys append (if (consp k) (loop repeat (second k) collect `(key-press ,(usage (first k))))
-                                             (list `(key-press ,(usage k)))))
-            (host-write-string ,(format nil "== ~a" name)) (host-newline)
-            (xmb-dump *menu*))))
+                                             (list `(key-press ,(usage k))))))))
+(defmacro case-of (name settings &rest keys)
+  "that, and what the menu shows then"
+  `(progn (case-to ,settings ,@keys)
+          (host-write-string ,(format nil "== ~a" name)) (host-newline)
+          (xmb-dump *menu*)))
 
 (defun overlay (path blocks)
   "the file at #x1000, of PATH bytes, as an overlay of so many BLOCKS"
