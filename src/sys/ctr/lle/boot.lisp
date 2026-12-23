@@ -21,7 +21,7 @@
   (io-reset)
   (arm-reset *arm11-0*)
   (arm-reset *arm11-1*)
-  (arm-reset *arm9*)
+  (arm-reset-of arm946e *arm9*)
   (dotimes (i 32)
     (setf (aref (arm-cp15 *arm11-0*) i) 0
           (aref (arm-cp15 *arm11-1*) i) 0

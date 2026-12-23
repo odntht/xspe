@@ -18,5 +18,7 @@ arm11 bkpt, taken                                    00000001
 arm946e IRQ: CPSR, no A                              00000092
   pc                                                 FFFF0018
 arm11 IRQ: CPSR, A                                   00000192
+arm946e reset: CPSR, no A                            000000D3
+arm11 reset: CPSR, A                                 000001D3
 0 wrong
 [exit 0]
