@@ -1,0 +1,8 @@
+32 emitters of 377 forms: 189 steps, 253 constants, 287 tables
+the mix with 0 to 249 left: 198 ran at the end, reasons (1 2), at most 17 of LEFT not used; wrong NIL
+84 words of accesses, 10 that make an address
+pieces of accesses that meet: 240 runs, wrong 0
+calls and branches: with hints reason 2 after 71, wrong NIL, 8 hints; without hints reason 2 after 71, wrong NIL, 0 hints
+the word of the RSP's VAND writes ((ISA.MIPS::RSPVR 1) (ISA.MIPS::RSPACCL)) as the RSP's, NIL as an SPU's
+traces without a proof: NIL
+[exit 0]

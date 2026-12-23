@@ -1,8 +1,8 @@
 126 instructions that compute whole numbers, 7 of them read the register they write
 one instruction: 300 pieces of 1, 0 wrong; 316 instructions as written, 316 after
 three: 200 pieces of 3, 0 wrong; 623 instructions as written, 607 after
-twelve: 100 pieces of 12, 0 wrong; 1270 instructions as written, 1062 after
-twelve, constants from the pool: 60 pieces of 12, 0 wrong; 941 instructions as written, 785 after
-eighty: 12 pieces of 80, 0 wrong; 1005 instructions as written, 474 after
-eighty, constants from the pool, few temporaries: 12 pieces of 80, 0 wrong; 1260 instructions as written, 531 after
+twelve: 100 pieces of 12, 0 wrong; 1270 instructions as written, 1063 after
+twelve, constants from the pool: 60 pieces of 12, 0 wrong; 941 instructions as written, 787 after
+eighty: 12 pieces of 80, 0 wrong; 1005 instructions as written, 473 after
+eighty, constants from the pool, few temporaries: 12 pieces of 80, 0 wrong; 1260 instructions as written, 528 after
 [exit 0]
