@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# make check: get_cmake_property(VARIABLES|CACHE_VARIABLES|<global>) of the
-# GUI's reader (cmk.c) against what cmake prints (cmakeprop.txt).
+# make check: get_cmake_property(VARIABLES|CACHE_VARIABLES|<global>) and
+# get_directory_property(COMPILE_OPTIONS|COMPILE_DEFINITIONS) of the GUI's reader (cmk.c) against what cmake prints (cmakeprop.txt).
 set(XSPE_PROP_A 1)
 set(XSPE_PROP_B 2)
 set(XSPE_PROP_GONE 3)
@@ -61,3 +61,18 @@ message("rand [${rdef_len}] [${r8_len}] [${rhex_len}] [${rseed_same}]")
 if(rdef_ok AND rhex_ok)
     message("rand-alpha [ok]")
 endif()
+
+# a script's folder has none of them
+set(dopts before)
+get_directory_property(dopts COMPILE_OPTIONS)
+get_directory_property(ddefs COMPILE_DEFINITIONS)
+message("directory [${dopts}] [${ddefs}]")
+
+# string(SHA256): of nothing, of 55, 56 and 64 letters (where the length goes into the last block, or into one more)
+string(REPEAT "a" 55 a55)
+string(SHA256 s0 "")
+string(SHA256 s55 "${a55}")
+string(SHA256 s56 "${a55}a")
+string(SHA256 s64 "${a55}aaaaaaaaa")
+string(SHA256 semi "a;b")
+message("sha256 [${s0}] [${s55}] [${s56}] [${s64}] [${semi}]")
