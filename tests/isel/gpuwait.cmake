@@ -9,9 +9,10 @@ if(NOT icds)
     message("SKIP: no lavapipe (lvp_icd*.json)")
     return()
 endif()
-list(GET icds 0 icd)
-set(ENV{VK_DRIVER_FILES} ${icd})
-set(ENV{VK_ICD_FILENAMES} ${icd})
+# all of them: a machine may have a 32-bit one too, and the loader passes by what is not this program's
+list(JOIN icds ":" icds)
+set(ENV{VK_DRIVER_FILES} "${icds}")
+set(ENV{VK_ICD_FILENAMES} "${icds}")
 unset(ENV{VK_ADD_DRIVER_FILES})
 file(MAKE_DIRECTORY ${OUT})
 xspe_cc_build(${OUT}/gpuwait_run
