@@ -350,10 +350,12 @@ with tempfile.TemporaryDirectory() as tmp:
                'add_test(NAME t_ctil_macro COMMAND $<TARGET_FILE:ctil> ${CMAKE_SOURCE_DIR}/lib.lisp ${CMAKE_SOURCE_DIR}/use_macro.lisp)\n'
                'add_test(NAME t_ctil_read COMMAND $<TARGET_FILE:ctil> --read ${CMAKE_SOURCE_DIR}/lib.lisp ${CMAKE_SOURCE_DIR}/use_b.lisp)\n'
                'add_test(NAME t_other COMMAND $<TARGET_FILE:other> ${CMAKE_SOURCE_DIR}/other.txt)\n'
+               'add_executable(uring_5.15 other.c)\n'
+               'add_test(NAME t_uring COMMAND $<TARGET_FILE:uring_5.15> ${CMAKE_SOURCE_DIR}/uring.txt)\n'
            ),
            ctil_dot_c='int main(void) { return 0; }\n',
            other_dot_c='int main(void) { return 0; }\n',
-           other_dot_txt='hi\n',
+           other_dot_txt='hi\n', uring_dot_txt='hi\n',
            lib_dot_lisp=(
                '(defpackage :test (:use :cl))\n'
                '(in-package :test)\n'
@@ -448,6 +450,11 @@ with tempfile.TemporaryDirectory() as tmp:
          tool('--build', build2, '--targets', 'HEAD~1..HEAD'),
          has=["-R '^(t_other)$'", 'targets: other'],
          hasnot=['ctil'])
+
+    # a target with a dot in its name: ninja's rule has it as .2e
+    commit(repo2, 'edit uring.txt', uring_dot_txt='hi2\n')
+    case('--targets with a dot in a target', tool('--build', build2, '--targets', 'HEAD~1..HEAD'),
+         has=["-R '^(t_uring)$'", 'targets: uring_5.15\n'])
 
     # Top-level (eval-when ...) and (progn ...) unwrapping integration tests in repo2
     ew_base = (

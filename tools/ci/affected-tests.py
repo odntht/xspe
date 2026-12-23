@@ -553,8 +553,10 @@ class Reads:
                     elif '_LINKER__' in rule:
                         lm = re.search(r'_LINKER__(.+?)_(?:Debug|Release|RelWithDebInfo|MinSizeRel|)$', rule)
                         if lm:
+                            # CMake writes a character that a rule's name may not have as .xx, its code: 5.15 is 5.2e15
+                            name = re.sub(r'\.([0-9a-f]{2})', lambda x: chr(int(x.group(1), 16)), lm.group(1))
                             for o in outs:
-                                self.target_map.setdefault(o, lm.group(1))
+                                self.target_map.setdefault(o, name)
                     elif rule == 'phony':
                         exp_norm = [x.replace('\\', '/') for x in explicit]
                         if util_pending and (out == util_pending or out.endswith('/' + util_pending)):
