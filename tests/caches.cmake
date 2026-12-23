@@ -8,10 +8,12 @@
 # Included by the script, it sets ctil_cache_args, which the script puts right after ctil's mode (ctil --eval
 # ${ctil_cache_args} ..., ctil --emit OUT.c ${ctil_cache_args} ...: ctil reads --cache there and nowhere else), and
 # gives:
-#   xspe_runcache_quiet(<var>)  <var> without the lines ctil says about its run cache on stderr (a run taken from
-#                               it, kept in it or not kept), and without what recplans.lisp says there of the proofs
-#                               behind a pair's plans (core's SAY-TRUSTS: core_trust tests it, and its counts follow
-#                               every plan), for a script that compares what ctil prints on stderr
+#   xspe_runcache_quiet(<var>)  <var> without the lines ctil says about its caches on stderr (a run taken from the
+#                               run cache, kept in it or not kept; another build's entry of the search cache searched
+#                               again and found the same, or believed: which entries, depends on who searched first),
+#                               and without what recplans.lisp says there of the proofs behind a pair's plans (core's
+#                               SAY-TRUSTS: core_trust tests it, and its counts follow every plan), for a script that
+#                               compares what ctil prints on stderr
 #   xspe_cc_build(<exe> FLAGS <flag>... SOURCES <file>... [LINK <arg>...])
 #                               each source compiled alone through CC_LAUNCHER (ccache keeps the compilation of one
 #                               source, never a compile and a link in one command), then CC links the objects and
@@ -45,6 +47,9 @@ function(xspe_runcache_quiet var)
     string(REGEX REPLACE
         "ctil: ((the run cache had this run|this run is kept in the run cache|this run is not kept in the run cache): |isel: [^\n:]+: [0-9]+ instructions with a proved plan, [0-9]+ proved given )[^\n]*\n"
         "" v "${${var}}")
+    string(REGEX REPLACE
+        "ctil: [^\n]*: another build's(, believed: its search took [0-9]+ s, and one of more than [0-9]+ s is not done again| plans, searched again: the same)\n"
+        "" v "${v}")
     set(${var} "${v}" PARENT_SCOPE)
 endfunction()
 
