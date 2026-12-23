@@ -1095,8 +1095,8 @@ const char *fe_conf_get(const Fe *a, const char *key)
 /* the reason of a failure, which is one also where the C library gives none (a short write on MS-DOS) */
 #define CONF_ERR (errno ? errno : EIO)
 
-/* the text of the file P, or NULL */
-static char *conf_text(const char *p)
+/* the text of the file P and, when SIZE is given, its bytes (more than the text has when a zero is in it), or NULL */
+static char *conf_text(const char *p, size_t *size)
 {
 	FILE *f = fopen(p, "r");
 	size_t n = 0, cap = 4096, got;
@@ -1106,9 +1106,24 @@ static char *conf_text(const char *p)
 			s = xrealloc(s, cap *= 2);
 	if (s)
 		s[n] = 0;
+	if (size)
+		*size = n;
 	if (f)
 		fclose(f);
 	return s;
+}
+
+/* the name of a file beside P: END behind P's. A name of DOS has one extension, so there END takes its place (x.cfg.new
+   would be x.cfg itself) */
+static void conf_beside(char *out, size_t size, const char *p, const char *end)
+{
+	int n = (int)strlen(p);
+#ifdef __DJGPP__
+	const char *dot = strrchr(p, '.');
+	if (dot && !strpbrk(dot, "/\\"))
+		n = (int)(dot - p);
+#endif
+	snprintf(out, size, "%.*s%s", n, p, end);
 }
 
 /* the settings as the file has them */
@@ -1148,12 +1163,34 @@ static int fe_conf_index(const Fe *a, const char *key)
 }
 
 /* What somebody else changed in the file P since it was read or written here (a second menu, this one or the one in Lisp, or an
-   editor) is taken over, but for what was changed here too: each writes the whole file, and the last one would undo the other */
+   editor) is taken over, but for what was changed here too: each writes the whole file, and the last one would undo the other.
+   A program that writes the file in place empties it first, and may stop there. So a file of less than half of what it was,
+   or with a zero in it, is nobody's change: nothing of it is taken over, and the next save here writes what is held here.
+   What it had is kept beside it, as .was */
 static void conf_merge(Fe *a, const char *p)
 {
-	char *now = conf_text(p);
+	size_t n = 0;
+	char *now = conf_text(p, &n), was_file[PATH_MAX + 32], s[2 * PATH_MAX + 300];
+	/* (no file at the start: all that is in one now is new) */
+	const char *base = a->conf_base ? a->conf_base : "";
 	int save = a->saveconf;
-	if (!now || !a->conf_base || !strcmp(now, a->conf_base)) {
+	if (now && (strlen(now) != n || 2 * n < strlen(base))) {
+		conf_beside(was_file, sizeof was_file, p, ".was");
+		FILE *f = n ? fopen(was_file, "w") : NULL;
+		int kept = f && fwrite(now, 1, n, f) == n;
+		if (f && fclose(f))
+			kept = 0;
+		if (!a->conf_cut) {
+			a->say(a->ui, "Another program emptied or cut the settings file. What is set here is kept.", FE_SAY);
+			snprintf(s, sizeof s, "== another program emptied or cut %s (%zu bytes, and it had %zu): what is set here is "
+				 "kept%s%s", p, n, strlen(base), kept ? ", and what is left of it is in " : "", kept ? was_file : "");
+			fe_log_add(a, s);
+		}
+		a->conf_cut = 1;
+		free(now);
+		return;
+	}
+	if (!now || !strcmp(now, base)) {
 		free(now);
 		return;
 	}
@@ -1165,7 +1202,7 @@ static void conf_merge(Fe *a, const char *p)
 		if (eq) {
 			*eq = 0;
 			int i = fe_conf_index(a, l);
-			char *was = conf_value(a->conf_base, l);
+			char *was = conf_value(base, l);
 			/* new there; or changed there, and here as it was */
 			if (i == a->nconf ? !was : was && strcmp(was, eq + 1) && !strcmp(was, a->cval[i])) {
 				fe_conf_put(a, l, eq + 1);
@@ -1178,7 +1215,7 @@ static void conf_merge(Fe *a, const char *p)
 		e += end != 0;
 	}
 	for (int i = a->nconf - 1; i >= 0; i--) {
-		char *was = conf_value(a->conf_base, a->ckey[i]), *is = conf_value(now, a->ckey[i]);
+		char *was = conf_value(base, a->ckey[i]), *is = conf_value(now, a->ckey[i]);
 		if (was && !is && !strcmp(was, a->cval[i])) {
 			char *key = xstrdup(a->ckey[i]);
 			a->gdirs_moved |= !strncmp(key, "games", 5);
@@ -1205,16 +1242,7 @@ static int conf_write(const char *p, const char *text)
 		p = real;
 	if (old && access(p, W_OK))
 		return CONF_ERR;
-	snprintf(tmp, sizeof tmp, "%s", p);
-#ifdef __DJGPP__
-	/* a name of DOS has one extension: x.cfg.new would be x.cfg itself */
-	char *dot = strrchr(tmp, '.');
-	if (dot && !strpbrk(dot, "/\\"))
-		*dot = 0;
-	strcat(tmp, ".$$$");
-#else
-	strcat(tmp, ".new");
-#endif
+	conf_beside(tmp, sizeof tmp, p, ".new");
 	FILE *f = fopen(tmp, "w");
 	if (!f)
 		return CONF_ERR;
@@ -1248,6 +1276,7 @@ static int fe_conf_save(Fe *a)
 	if (!e) {
 		free(a->conf_base);
 		a->conf_base = text;
+		a->conf_cut = 0;
 	} else {
 		free(text);
 		snprintf(s, sizeof s, "The settings are not saved: %s. They hold until the menu closes.", strerror(e));
@@ -1403,7 +1432,7 @@ static void fe_conf_load(Fe *a)
 	int save = a->saveconf;
 	a->saveconf = 0;
 	free(a->conf_base);
-	a->conf_base = f ? conf_text(p) : NULL;
+	a->conf_base = f ? conf_text(p, NULL) : NULL;
 	while (f && fgets(l, sizeof l, f)) {
 		l[strcspn(l, "\n")] = 0;
 		char *eq = strchr(l, '=');

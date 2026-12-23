@@ -179,6 +179,12 @@ sleep 59
         (wrap 32 n)
         0)))
 
+(defmacro choose (path)
+  "the browser at the folder PATH, and \"Use this folder\""
+  `(progn (copy-text (slot-address ui 2) #x1000 (put-literal #x1000 ,path)) (setf (ui-length ui) ,(length path))
+          (select-folder ui)
+          (lists-make ui)))
+
 (defun two-menus (ui)
   "the settings' file changed by another program while the menu is open: a save here keeps what the other one did"
   (declare (type xmb ui))
@@ -228,9 +234,7 @@ games.1=WORK/g2
 games.2=WORK/d
 jobs=7
 ")
-    (copy-text (slot-address ui 2) #x1000 (put-literal #x1000 "WORK/tree")) (setf (ui-length ui) 9)
-    (select-folder ui)
-    (lists-make ui)
+    (choose "WORK/tree")
     (now)
     (theirs "the first one out there, and the second one out here" "games.0=WORK/g2
 games.1=WORK/d
@@ -248,6 +252,31 @@ jobs=7
     (dialog-press ui 2)
     (write-text (slot-address ui 30)) (host-newline)
     (now)
+    ;; what they changed is what the file had, from then on
+    (case-to ("games.0=WORK/g1" "ui.theme=Forest"))
+    (theirs "a theme there, a folder here that is listed already, and another theme there" "games.0=WORK/g1
+ui.theme=Sunset
+")
+    (choose "WORK/g1")
+    (file "WORK/case.cfg" "games.0=WORK/g1
+ui.theme=Ocean
+")
+    (keep-as ui "jobs" "5")
+    (now)
+    (case-to ("games.0=WORK/g1" "games.1=WORK/g2"))
+    (theirs "a folder out there, and added again here" "games.0=WORK/g1
+")
+    (choose "WORK/g2")
+    (now)
+    (case-to ("games.0=WORK/g1" "games.1=WORK/g2"))
+    (theirs "a third folder there, and the first one out here" "games.0=WORK/g1
+games.1=WORK/g2
+games.2=WORK/d
+")
+    (setf (ui-dialog ui) dialog-folder (ui-dialog-arg ui) 0)
+    (dialog-press ui 2)
+    (lists-make ui)
+    (now)
     ;; a link to the settings stays one, and the file keeps its mode
     (sh "mv WORK/case.cfg WORK/tree/real.cfg" "chmod 600 WORK/tree/real.cfg" "ln -s tree/real.cfg WORK/case.cfg")
     (keep-as ui "jobs" "8")
@@ -255,6 +284,45 @@ jobs=7
         "rm WORK/case.cfg WORK/tree/real.cfg")
     (host-write-string "== a link") (host-newline)
     (show-text (put-literal #x1000 "WORK/tree/kept")))
+  nil)
+
+(defun broken-files (ui)
+  "the settings' file emptied, cut or damaged by another program while the menu is open: what is held here is kept, which is said,
+   and what is left of the file is beside it. And one that has more than there is room for here: it is not written"
+  (declare (type xmb ui))
+  (macrolet ((broken (what &rest lines)
+               `(progn (case-to ("games.0=WORK/g1" "ui.theme=Forest" "opt.ps1.hle.--bios=/a/bios.bin"))
+                       (host-write-string ,(format nil "== ~a" what)) (host-newline)
+                       (sh "rm -f WORK/case.cfg.was" ,@lines)
+                       (change "5")))
+             (change (jobs)
+               `(progn (setf (ui-status ui) 0)
+                       (host-write-string "kept: ") (host-write-udec (keep-as ui "jobs" ,jobs)) (host-newline)
+                       (lists-make ui)
+                       (when (= 30 (ui-status ui)) (write-text (slot-address ui 30)) (host-newline))
+                       (when (> *log-n* 0) (write-text (log-row (- (log-kept) 1))) (host-newline))
+                       (write-file "the save here")))
+             (was () `(progn (sh "if [ -e WORK/case.cfg.was ]; then tr '\\000\\n' '0 ' < WORK/case.cfg.was; else printf none; fi > WORK/tree/kept"
+                                 "echo >> WORK/tree/kept")
+                             (host-write-string "was: ") (show-text (put-literal #x1000 "WORK/tree/kept")))))
+    (broken "emptied" ": > WORK/case.cfg") (was)
+    (broken "cut" "echo jobs=7 > WORK/case.cfg") (was)
+    (broken "a zero in it" "printf 'jobs=7\\nui.theme=Sunset\\n\\000\\000\\nopt.ps1.hle.--bios=/another/one\\n' > WORK/case.cfg") (was)
+    ;; once it is written, the next one is said again
+    (sh ": > WORK/case.cfg") (change "6") (was)
+    (broken "a value of 1,100 letters" "echo long=$(printf 'a%.0s' $(seq 1 1100)) >> WORK/case.cfg")
+    (sh "echo games.1=WORK/g2 > WORK/tree/kept" "grep -v long WORK/case.cfg >> WORK/tree/kept" "cat WORK/tree/kept > WORK/case.cfg")
+    (host-write-string "-- and without it") (host-newline) (change "6")
+    (broken "301 settings" "for i in $(seq 1 298); do echo k.$i=$i; done >> WORK/case.cfg")
+    (broken "a line with no name" "echo =7 >> WORK/case.cfg")
+    ;; a folder is not added either, and as many settings as there is room for are taken over
+    (choose "WORK/g2")
+    (write-text (slot-address ui 30)) (host-newline)
+    (host-write-udec (ui-folders ui)) (host-write-string " folders") (host-newline)
+    (broken "255 settings" "for i in $(seq 1 252); do echo k.$i=$i; done >> WORK/case.cfg")
+    (host-write-udec (ui-keys ui)) (host-write-string " settings") (host-newline)
+    (case-to ("games.0=WORK/g1"))
+    (sh "rm -f WORK/case.cfg.was"))
   nil)
 
 (defun behind-home (at home)
@@ -319,5 +387,6 @@ echo \"kit: $*\"
   (saves *menu*)
   (game-beside *menu*)
   (two-menus *menu*)
+  (broken-files *menu*)
   (starts *menu*)
   0)

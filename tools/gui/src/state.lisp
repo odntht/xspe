@@ -204,58 +204,22 @@
   (setf (ui-keys ui) (- (ui-keys ui) 1))
   nil)
 
-(declaim (type (simple-array u8 (257)) *key-there*))
-(defparameter *key-there* (make-array 257 :element-type 'u8 :initial-element 0))
-
-(defun config-merge (ui)
-  "what others changed in the file since it was read or written here, into the settings"
-  (declare (type xmb ui))
-  (let* ((name (slot-address ui 1)) (size (config-read ui name (cstr-len name slot-size))) (i 0))
-    (declare (type u32 name i) (type s32 size))
-    (when (or (< size 0) (and (= size *file-size*) (= *file-sum* (bytes-sum (slot-address ui file-slots) (wrap 32 size)))))
-      (return-from config-merge nil))
-    (dotimes (k 257) (setf (aref *key-there* k) 0))
-    (do-settings (key value ui (wrap 32 size))
-      (let ((mine (config-index ui key)) (base (base-index (text-sum key))) (sum (text-sum value)))
-        (declare (type u32 mine base) (type u64 sum))
-        (cond ((/= mine 0)
-               (setf (aref *key-there* (- mine 1)) 1)
-               ;; the same here as it was in the file: then theirs
-               (when (and (/= base 0) (/= sum (aref *base-value* (- base 1)))
-                          (= (aref *base-value* (- base 1)) (text-sum (slot-address ui (+ value-slots -1 mine)))))
-                 (config-put ui key value)
-                 (setq *merged* 1)))
-              ;; new in the file, and not one that was taken out here
-              ((and (= base 0) (< (ui-keys ui) max-entries) (= 1 (config-put ui key value)))
-               (setf (aref *key-there* (- (ui-keys ui) 1)) 1)
-               (setq *merged* 1)))))
-    ;; one that they took out, and that was not changed here
-    (loop while (< i (ui-keys ui)) do
-      (let ((base (base-index (text-sum (slot-address ui (+ key-slots i))))))
-        (declare (type u32 base))
-        (if (and (= 0 (aref *key-there* i)) (/= base 0)
-                 (= (aref *base-value* (- base 1)) (text-sum (slot-address ui (+ value-slots i)))))
-            (progn (key-drop ui i)
-                   (loop for k from i below 256 do (setf (aref *key-there* k) (aref *key-there* (+ k 1))))
-                   (setq *merged* 1))
-            (setq i (+ i 1))))))
-  nil)
-
 (defconstant whole-n 7 "the bytes of a whole file's last line")
 
-(defun beside-name (ui)
-  "the name of the file that the settings are written to first, the configuration's with .new behind it, in slot 31 -> its
-   length, 0: too long"
-  (declare (type xmb ui))
+(defun beside-name (ui was)
+  "the name of the file that the settings are written to first, the configuration's with .new behind it, or with WAS 1 of the one
+   that keeps what was in it, with .was, in slot 31 -> its length, 0: too long"
+  (declare (type xmb ui) (type u32 was))
   (let* ((conf (slot-address ui 1)) (n (cstr-len conf slot-size)) (at (slot-address ui 31)))
     (declare (type u32 conf n at))
     (when (>= (+ n 5) slot-size) (return-from beside-name 0))
     (guest-move at conf n)
-    (mem-write 8 (+ at n (put-literal (+ at n) ".new")) 0)
+    (mem-write 8 (+ at n (if (= was 1) (put-literal (+ at n) ".was") (put-literal (+ at n) ".new"))) 0)
     (+ n 4)))
 
+(defconstant read-long -20 "a file of more bytes than the buffer has")
 (defun config-read (ui name n)
-  "the N-byte file NAME into the buffer -> its bytes, HOST-FILE-ENOENT, or another number below 0"
+  "the N-byte file NAME into the buffer -> its bytes, HOST-FILE-ENOENT, READ-LONG, or another number below 0"
   (declare (type xmb ui) (type u32 name n))
   (let ((h (host-file-open name n)))
     (declare (type s32 h))
@@ -264,30 +228,16 @@
            (got (if (and (>= size 0) (< size config-limit)) (host-file-read fd 0 (slot-address ui file-slots) (wrap 32 size)) -1)))
       (declare (type s64 size got))
       (host-file-close fd)
-      (if (= got size) (sext 32 (wrap 32 size)) host-file-eio))))
-
-(defun config-load (ui)
-  "the settings. A save that was stopped before it was done has left them whole in the file beside: then those, and the
-   configuration is written again"
-  (declare (type xmb ui))
-  (let* ((beside (beside-name ui)) (size (if (= beside 0) -1 (config-read ui (slot-address ui 31) beside)))
-         (buf (slot-address ui file-slots)) (p (slot-address ui 1)))
-    (declare (type u32 beside buf p) (type s32 size))
-    (when (and (>= size whole-n) (bytes= (+ buf (- size whole-n)) "#whole") (= 10 (mem-read 8 (+ buf size -1))))
-      (when (= 1 (parse-config ui (wrap 32 size)))
-        (setf (ui-writable ui) 1)
-        ;; (what is in the file itself is what the stopped save left of it: nobody's change)
-        (config-write ui 0)
-        (return-from config-load 1))
-      (setf (ui-keys ui) 0 (ui-folders ui) 0))
-    (setq size (config-read ui p (cstr-len p slot-size)))
-    (cond ((= size host-file-enoent) 1) ((< size 0) 0) (t (parse-config ui (wrap 32 size))))))
+      (cond ((= got size) (sext 32 (wrap 32 size))) ((>= size config-limit) read-long) (t host-file-eio)))))
 
 ;;; why the settings were not written the last time (lists.lisp says it), SAVE-FINE when they were
 (defconstant save-fine 0) (defconstant save-unread 1) (defconstant save-no-beside 2) (defconstant save-no-room 3)
 (defconstant save-no-file 4) (defconstant save-long 5)
-(declaim (type u32 *save-end* *save-said*))
+;; what another program put into the file is more than there is room for here, or is no setting: it stays as it is
+(defconstant save-theirs-long 6) (defconstant save-theirs-many 7) (defconstant save-theirs-odd 8)
+(declaim (type u32 *save-end* *save-said* *save-over*))
 (defparameter *save-end* 0)
+(defparameter *save-over* 0 "how many bytes or settings those are")
 (defparameter *save-said* 0 "1 when the messages say it already")
 
 (defun write-whole (name n buf size)
@@ -300,6 +250,120 @@
       (declare (type s64 written))
       ;; (it does not wait for the disk: the menu's window would stand still until a busy one answers, which can take minutes)
       (if (and (= 0 (host-file-close (wrap 32 h))) (= written size)) 1 0))))
+
+;;; what the file has when it is read again: each setting's two sums, and where its name and its value are in the buffer
+(declaim (type (simple-array u64 (257)) *now-key* *now-value*) (type (simple-array u32 (257)) *now-at* *now-value-at*)
+         (type u32 *now-n* *cut* *cut-say* *cut-size* *cut-had* *cut-kept*))
+(defparameter *now-key* (make-array 257 :element-type 'u64 :initial-element 0))
+(defparameter *now-value* (make-array 257 :element-type 'u64 :initial-element 0))
+(defparameter *now-at* (make-array 257 :element-type 'u32 :initial-element 0))
+(defparameter *now-value-at* (make-array 257 :element-type 'u32 :initial-element 0))
+(defparameter *now-n* 0)
+;; another program emptied or cut the file, which holds until a save here (lists.lisp says it once)
+(defparameter *cut* 0)
+(defparameter *cut-say* 0)
+(defparameter *cut-size* 0)
+(defparameter *cut-had* 0)
+(defparameter *cut-kept* 0 "1 when what was left of it is in the file .was")
+
+(defun now-index (sum)
+  "as BASE-INDEX, in what the file has now"
+  (declare (type u64 sum))
+  (dotimes (i *now-n* 0) (when (= sum (aref *now-key* i)) (return (+ i 1)))))
+
+(defun now-take (ui size)
+  "the SIZE bytes in the file's buffer as what the file has now -> SAVE-FINE, or why there is no room for it here"
+  (declare (type xmb ui) (type u32 size))
+  (setq *now-n* 0 *save-over* 0)
+  (do-settings (key value ui size)
+    (let ((k (cstr-len key config-limit)) (v (cstr-len value config-limit)))
+      (declare (type u32 k v))
+      (when (or (>= k slot-size) (>= v slot-size)) (setq *save-over* (max k v)) (return-from now-take save-theirs-long))
+      (when (or (= k 0) (= 0 (valid-text key k 1)) (= 0 (valid-text value v 0))) (return-from now-take save-theirs-odd))
+      (let* ((sum (bytes-sum key k)) (i (now-index sum)))
+        (declare (type u64 sum) (type u32 i))
+        (cond ((and (= i 0) (= *now-n* max-entries)) (setq *save-over* (+ *save-over* 1)))
+              (t (when (= i 0) (setq *now-n* (+ *now-n* 1) i *now-n*))
+                 (setf (aref *now-key* (- i 1)) sum (aref *now-value* (- i 1)) (bytes-sum value v)
+                       (aref *now-at* (- i 1)) key (aref *now-value-at* (- i 1)) value))))))
+  (when (> *save-over* 0) (setq *save-over* (+ *save-over* *now-n*)) (return-from now-take save-theirs-many))
+  save-fine)
+
+(defun gone-there (ui i)
+  "whether the I-th setting, from 0, was taken out of the file by others, and not changed here -> 1 or 0"
+  (declare (type xmb ui) (type u32 i))
+  (let* ((sum (text-sum (slot-address ui (+ key-slots i)))) (base (base-index sum)))
+    (declare (type u64 sum) (type u32 base))
+    (if (and (/= base 0) (= 0 (now-index sum)) (= (aref *base-value* (- base 1)) (text-sum (slot-address ui (+ value-slots i))))) 1 0)))
+
+(defun file-cut (ui size)
+  "whether the SIZE bytes in the file's buffer are what a program leaves that writes the file in place, empties it for that, and
+   stops there: less than half of what it had, or a zero in it. Nobody took anything out then -> 1 or 0"
+  (declare (type xmb ui) (type u32 size))
+  (let ((buf (slot-address ui file-slots)))
+    (declare (type u32 buf))
+    (if (< (* 2 size) *file-size*) 1 (dotimes (i size 0) (when (= 0 (mem-read 8 (+ buf i))) (return 1))))))
+
+(defun config-merge (ui)
+  "what others changed in the file since it was read or written here, into the settings, and then this is what the file has ->
+   SAVE-FINE, or why there is no room for it here: then nothing of it is taken over, and the file may not be written.
+   Of a file that was cut nothing is taken over either, but the next save writes it. What it had is kept beside it, as .was"
+  (declare (type xmb ui))
+  (let* ((name (slot-address ui 1)) (buf (slot-address ui file-slots)) (got (config-read ui name (cstr-len name slot-size)))
+         (size 0) (sum 0) (new 0) (i 0))
+    (declare (type u32 name buf size new i) (type s32 got) (type u64 sum))
+    (when (= got read-long) (return-from config-merge save-long))
+    (when (< got 0) (return-from config-merge save-fine))
+    (setq size (wrap 32 got) sum (bytes-sum buf size))
+    (when (and (= size *file-size*) (= sum *file-sum*)) (return-from config-merge save-fine))
+    (when (= 1 (file-cut ui size))
+      (let ((was (if (= size 0) 0 (beside-name ui 1))))
+        (declare (type u32 was))
+        (when (= *cut* 0) (setq *cut-say* 1))
+        (setq *cut* 1 *cut-size* size *cut-had* *file-size*
+              *cut-kept* (if (and (/= was 0) (= 1 (write-whole (slot-address ui 31) was buf size))) 1 0)))
+      (return-from config-merge save-fine))
+    (let ((end (now-take ui size)))
+      (declare (type u32 end))
+      (when (/= end save-fine) (return-from config-merge end)))
+    ;; new in the file, and not one that was taken out here
+    (setq new (ui-keys ui))
+    (dotimes (k (ui-keys ui)) (when (= 1 (gone-there ui k)) (setq new (- new 1))))
+    (dotimes (k *now-n*)
+      (when (and (= 0 (base-index (aref *now-key* k))) (= 0 (config-index ui (aref *now-at* k)))) (setq new (+ new 1))))
+    (when (> new max-entries) (setq *save-over* new) (return-from config-merge save-theirs-many))
+    (loop while (< i (ui-keys ui)) do
+      (if (= 1 (gone-there ui i)) (progn (key-drop ui i) (setq *merged* 1)) (setq i (+ i 1))))
+    (dotimes (k *now-n*)
+      (let ((mine (config-index ui (aref *now-at* k))) (base (base-index (aref *now-key* k))))
+        (declare (type u32 mine base))
+        ;; new there, or changed there and the same here as it was in the file
+        (when (if (= mine 0)
+                  (= base 0)
+                  (and (/= base 0) (/= (aref *now-value* k) (aref *base-value* (- base 1)))
+                       (= (aref *base-value* (- base 1)) (text-sum (slot-address ui (+ value-slots -1 mine))))))
+          (config-put ui (aref *now-at* k) (aref *now-value-at* k))
+          (setq *merged* 1))))
+    (dotimes (k *now-n*) (setf (aref *base-key* k) (aref *now-key* k) (aref *base-value* k) (aref *now-value* k)))
+    (setq *base-n* *now-n* *file-size* size *file-sum* sum))
+  save-fine)
+
+(defun config-load (ui)
+  "the settings. A save that was stopped before it was done has left them whole in the file beside: then those, and the
+   configuration is written again"
+  (declare (type xmb ui))
+  (let* ((beside (beside-name ui 0)) (size (if (= beside 0) -1 (config-read ui (slot-address ui 31) beside)))
+         (buf (slot-address ui file-slots)) (p (slot-address ui 1)))
+    (declare (type u32 beside buf p) (type s32 size))
+    (when (and (>= size whole-n) (bytes= (+ buf (- size whole-n)) "#whole") (= 10 (mem-read 8 (+ buf size -1))))
+      (when (= 1 (parse-config ui (wrap 32 size)))
+        (setf (ui-writable ui) 1)
+        ;; (what is in the file itself is what the stopped save left of it: nobody's change)
+        (config-write ui 0)
+        (return-from config-load 1))
+      (setf (ui-keys ui) 0 (ui-folders ui) 0))
+    (setq size (config-read ui p (cstr-len p slot-size)))
+    (cond ((= size host-file-enoent) (setq *base-n* 0 *file-size* 0) 1) ((< size 0) 0) (t (parse-config ui (wrap 32 size))))))
 
 (defun config-save (ui)
   "the settings into the file, with what others changed in it meanwhile -> 1, or 0: they could not be written, and the file is as
@@ -320,7 +384,10 @@
   "CONFIG-SAVE's work, with MERGE 1 after what others changed -> SAVE-FINE, or why not"
   (declare (type xmb ui) (type u32 merge))
   (when (= 0 (ui-writable ui)) (return-from config-write save-unread))
-  (when (= merge 1) (config-merge ui))
+  (when (= merge 1)
+    (let ((end (config-merge ui)))
+      (declare (type u32 end))
+      (when (/= end save-fine) (return-from config-write end))))
   (let* ((p (slot-address ui 1)) (p-n (cstr-len p slot-size)) (buf (slot-address ui file-slots)) (n 0))
     (declare (type u32 p p-n buf n))
     (dotimes (i (ui-keys ui))
@@ -336,7 +403,7 @@
                       (t save-no-room))))
       (declare (type s32 r) (type u32 end))
       (when (= end save-fine)
-        (setq *file-size* n *file-sum* (bytes-sum buf n))
+        (setq *file-size* n *file-sum* (bytes-sum buf n) *cut* 0)
         (base-take ui))
       end)))
 
@@ -345,7 +412,7 @@
    before it is written, so they go whole into one beside it first, whose last line says so, and the next menu takes that one when
    this is stopped in between -> as CONFIG-WRITE"
   (declare (type xmb ui) (type u32 n))
-  (let ((p (slot-address ui 1)) (buf (slot-address ui file-slots)) (beside (beside-name ui)) (name (slot-address ui 31)))
+  (let ((p (slot-address ui 1)) (buf (slot-address ui file-slots)) (beside (beside-name ui 0)) (name (slot-address ui 31)))
     (declare (type u32 p buf beside name))
     (when (= beside 0) (return-from config-write-twice save-long))
     (put-literal (+ buf n) "#whole")

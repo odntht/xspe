@@ -1064,6 +1064,54 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Quit
 said: XPS H266 of the tests has stopped.
 file: jobs=5 opt.xpsh266.lle.--hda=WORK/d/data.img ui.picker=builtin 
+== other_emptied
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 4 lines
+  item Clear messages
+list: Messages (4 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log == another program emptied or cut WORK/other_emptied.cfg (0 bytes, and it had N): what is set here is kept
+said: Another program emptied or cut the settings file. What is set here is kept.
+file: jobs=5 opt.ps1.hle.--bios=/a/bios.bin opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin ui.theme=Forest 
+was: none
+== other_cut
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 4 lines
+  item Clear messages
+list: Messages (4 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log == another program emptied or cut WORK/other_cut.cfg (7 bytes, and it had N): what is set here is kept, and what is left of it is in WORK/other_cut.cfg.was
+said: Another program emptied or cut the settings file. What is set here is kept.
+file: jobs=5 opt.ps1.hle.--bios=/a/bios.bin opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin ui.theme=Forest 
+was: jobs=7 
+== other_zero
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 4 lines
+  item Clear messages
+list: Messages (4 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log == another program emptied or cut WORK/other_zero.cfg (70 bytes, and it had N): what is set here is kept, and what is left of it is in WORK/other_zero.cfg.was
+said: Another program emptied or cut the settings file. What is set here is kept.
+file: jobs=5 opt.ps1.hle.--bios=/a/bios.bin opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin ui.theme=Forest 
+was: jobs=N ui.theme=Sunset 00 opt.xpsh266.lle.--hda=/no/disk/of/that/name 
+== other_first
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+> item Jobs at once = N
+    about: How many parts the build makes at once. Enter changes it.
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  item File picker = Auto
+  item Look = Electric Blue
+  item Quit
+said: XPS H266 of the tests has stopped.
+file: games.0=WORK/g1 jobs=N ui.theme=Sunset 
 == mem_banks
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready

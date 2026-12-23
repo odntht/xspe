@@ -16,7 +16,7 @@
   "a menu of its own on the settings in WORK/case.cfg"
   (declare (type xmb ui))
   (stage-reset)
-  (setq *save-end* save-fine *save-said* 0)
+  (setq *save-end* save-fine *save-said* 0 *cut* 0 *cut-say* 0)
   (setq *log-at* 0 *names-at* 0 *games-at* 0)        ; (they were in what is given back)
   (setf (tb-at *items*) 0 (tb-at *rows*) 0 (ui-panel ui) 0 (ui-dialog ui) 0 (ui-ed-act ui) 0 (ui-keys ui) 0 (ui-folders ui) 0
         (ui-quit ui) 0 (ui-row ui) 1 (ui-status ui) 0)

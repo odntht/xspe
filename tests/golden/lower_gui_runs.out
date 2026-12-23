@@ -619,11 +619,174 @@ This folder is not in the list any more: WORK/d
 | games.0=WORK/tree
 | jobs=7
 1 folders, 2 games
+== a theme there, a folder here that is listed already, and another theme there
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Ocean
+| jobs=5
+1 folders, 2 games
+== a folder out there, and added again here
+-- the file after the save here
+| games.0=WORK/g1
+| games.1=WORK/g2
+2 folders, 4 games
+== a third folder there, and the first one out here
+-- the file after the save here
+| games.0=WORK/g2
+| games.1=WORK/d
+2 folders, 2 games
 == a link
 tree/real.cfg
 -rw-------
 jobs=8
 1
+== emptied
+kept: 1
+Another program emptied or cut the settings file. What is set here is kept.
+== another program emptied or cut WORK/case.cfg (0 bytes, and it had 63): what is set here is kept
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| jobs=5
+was: none
+== cut
+kept: 1
+Another program emptied or cut the settings file. What is set here is kept.
+== another program emptied or cut WORK/case.cfg (7 bytes, and it had 63): what is set here is kept, and what is left of it is in WORK/case.cfg.was
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| jobs=5
+was: jobs=7 
+== a zero in it
+kept: 1
+Another program emptied or cut the settings file. What is set here is kept.
+== another program emptied or cut WORK/case.cfg (58 bytes, and it had 63): what is set here is kept, and what is left of it is in WORK/case.cfg.was
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| jobs=5
+was: jobs=7 ui.theme=Sunset 00 opt.ps1.hle.--bios=/another/one 
+kept: 1
+Another program emptied or cut the settings file. What is set here is kept.
+== another program emptied or cut WORK/case.cfg (0 bytes, and it had 70): what is set here is kept
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| jobs=6
+was: jobs=7 ui.theme=Sunset 00 opt.ps1.hle.--bios=/another/one 
+== a value of 1,100 letters
+kept: 0
+Not kept: the settings file could not be written, as another program put a setting of 1100 bytes into it, and there is room for 1023
+== WORK/case.cfg: the settings file could not be written, as another program put a setting of 1100 bytes into it, and there is room for 1023. It is as it was
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| long=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1169 bytes
+-- and without it
+kept: 1
+== WORK/case.cfg: the settings file could not be written, as another program put a setting of 1100 bytes into it, and there is room for 1023. It is as it was
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| games.1=WORK/g2
+| jobs=6
+== 301 settings
+kept: 0
+Not kept: the settings file could not be written, as it would have 301 settings with those of another program, and there is room for 256
+== WORK/case.cfg: the settings file could not be written, as it would have 301 settings with those of another program, and there is room for 256. It is as it was
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| k.1=1
+| k.2=2
+| k.3=3
+| k.4=4
+| k.5=5
+| k.6=6
+| k.7=7
+| k.8=8
+| k.9=9
+| k.10=10
+| k.11=11
+| k.12=12
+| k.13=13
+| k.14=14
+| k.15=15
+| k.16=16
+| k.17=17
+| k.18=18
+| k.19=19
+| k.20=20
+| k.21=21
+| k.22=22
+| k.23=23
+| k.24=24
+| k.25=25
+| k.26=26
+| k.27=27
+| k.28=28
+| k.29=29
+| k.30=30
+| k.31=31
+| k.32=322827 bytes
+== a line with no name
+kept: 0
+Not kept: the settings file could not be written, as another program put a line into it that is no setting
+== WORK/case.cfg: the settings file could not be written, as another program put a line into it that is no setting. It is as it was
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| =7
+Not kept: the settings file could not be written, as another program put a line into it that is no setting
+1 folders
+== 255 settings
+kept: 1
+-- the file after the save here
+| games.0=WORK/g1
+| ui.theme=Forest
+| opt.ps1.hle.--bios=/a/bios.bin
+| k.1=1
+| k.2=2
+| k.3=3
+| k.4=4
+| k.5=5
+| k.6=6
+| k.7=7
+| k.8=8
+| k.9=9
+| k.10=10
+| k.11=11
+| k.12=12
+| k.13=13
+| k.14=14
+| k.15=15
+| k.16=16
+| k.17=17
+| k.18=18
+| k.19=19
+| k.20=20
+| k.21=21
+| k.22=22
+| k.23=23
+| k.24=24
+| k.25=25
+| k.26=26
+| k.27=27
+| k.28=28
+| k.29=29
+| k.30=30
+| k.31=31
+| k.32=322374 bytes
+256 settings
 == no settings yet
 1
 settings ~/.config/xspe/xmb.cfg

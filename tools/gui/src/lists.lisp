@@ -190,12 +190,32 @@
         ((= *save-end* save-no-beside) (line-more "as no file can be made beside it"))
         ((= *save-end* save-no-room) (line-more "as the disk has no room for it"))
         ((= *save-end* save-no-file) (line-more "as it may not be changed"))
+        ((= *save-end* save-theirs-long)
+         (line-more "as another program put a setting of ") (add-number *save-over*)
+         (line-more " bytes into it, and there is room for ") (add-number (- slot-size 1)))
+        ((= *save-end* save-theirs-many)
+         (line-more "as it would have ") (add-number *save-over*)
+         (line-more " settings with those of another program, and there is room for ") (add-number max-entries))
+        ((= *save-end* save-theirs-odd) (line-more "as another program put a line into it that is no setting"))
         (t (line-more "as it would be too long")))
   nil)
 
 (defmacro say-unsaved (ui what)
   "WHAT did not come to pass with the reason, in the menu, and once in the messages until a save comes through"
   `(progn (line-parts ,what ": " (save-reason)) (say-status ,ui) (log-unsaved ,ui)))
+
+(defun say-not-kept (ui) (declare (type xmb ui)) (say-unsaved ui "Not kept") nil)
+
+(defun say-cut (ui)
+  "that another program emptied or cut the settings' file"
+  (declare (type xmb ui))
+  (line-parts "== another program emptied or cut " (:text (slot-address ui 1)) " (" (:number *cut-size*) " bytes, and it had "
+              (:number *cut-had*) "): what is set here is kept")
+  (when (= *cut-kept* 1) (line-more ", and what is left of it is in ") (add-text (slot-address ui 1)) (line-more ".was"))
+  (log-add *line* *line-n*)
+  (line-parts "Another program emptied or cut the settings file. What is set here is kept.")
+  (say-status ui)
+  nil)
 
 (defun log-unsaved (ui)
   (declare (type xmb ui))
@@ -210,6 +230,8 @@
    which is said, and this one setting is what it was. Nothing is read again: what memory has is all there is, when the
    file could not be written"
   (declare (type xmb ui) (type u32 n))
+  ;; what others changed comes in first: then what a failed save puts back is what the file has
+  (when (= 1 (ui-writable ui)) (config-merge ui))
   (let* ((was (config-get ui (slot-address ui 3))) (was-n (if (= was 0) 0 (cstr-len was slot-size))))
     (declare (type u32 was was-n))
     (when (/= was 0) (copy-text (slot-address ui 12) was was-n))
@@ -238,7 +260,9 @@
       (declare (type u32 key))
       (copy-text key new (cstr-len new slot-size))
       (when (= 1 (config-save ui)) (return-from setting-rename 1))
-      (copy-text key old (cstr-len old slot-size))
+      ;; (what others changed came in before the write, so it may stand elsewhere)
+      (setq i (config-index ui new))
+      (when (/= i 0) (copy-text (slot-address ui (+ key-slots -1 i)) old (cstr-len old slot-size)))
       (say-unsaved ui "Not kept")
       0)))
 
@@ -618,6 +642,9 @@
     (folders-count ui)
     (settings-load ui)
     (scan-games ui))
+  (when (= *cut-say* 1)
+    (setq *cut-say* 0)
+    (say-cut ui))
   (make-items ui (cat-now ui))
   (when (/= 0 (ui-panel ui)) (make-rows ui))
   nil)
