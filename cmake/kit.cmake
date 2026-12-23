@@ -907,15 +907,12 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     # the input host (XSPE_INPUT_HOST, cmake/switch.cmake; docs/hid.md, "Back ends"): its file alone, and
     # CTIL_INPUT_<HOST>; none has no file (the platform's hid.c has its functions). One that cannot be built here
     # is refused, never swapped
-    string(TOUPPER ${XSPE_INPUT_HOST_IS} xspe_ih_u)
-    target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_${xspe_ih_u})
+    include(${PROJECT_SOURCE_DIR}/cmake/inputhost.cmake)
+    xspe_input_defs(xspe_ih_defs ${XSPE_INPUT_HOST_IS})
+    target_compile_definitions(${XSPE_PREFIX} PRIVATE ${xspe_ih_defs})
     # a handheld's one player holds any of the host's pads (hid.c)
     if(XSPE_MACHINE_KIND STREQUAL "handheld")
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_HID_ONE_PLAYER)
-    endif()
-    if(NOT XSPE_INPUT_HOST_IS STREQUAL "none")
-        # a back end in a file of its own: hid.c's none functions left out
-        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_EXTERN)
     endif()
     if(XSPE_INPUT_HOST_IS STREQUAL "sdl3")
         if(NOT xspe_sdl3)

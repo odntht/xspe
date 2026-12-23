@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Compiled in a build whose input host is rawinput, rawinput_xinput, or rawinput_xinput_dll (cmake/kit.cmake,
- * CTIL_INPUT_RAWINPUT*, CTIL_INPUT_EXTERN); its window host must be win_raw (cmake/switch.cmake refuses
+ * CTIL_INPUT_RAWINPUT, CTIL_INPUT_EXTERN); its window host must be win_raw (cmake/switch.cmake refuses
  * another): the WM_INPUT messages reach winwin.c's window procedure on its pump thread, which hands each
  * one here (winraw_input) [W32-RAW].
  *
@@ -33,6 +33,12 @@
 #include "../window/window.h"
 #include "../dos/hidset1.h"
 #include "hidwin.h"
+
+/* the window (window/winwin.c) registers the devices and passes WM_INPUT on in a build that says one of these: without them
+   this file would hear no key, and nothing would say so */
+#if !defined(CTIL_INPUT_RAWINPUT) && !defined(CTIL_WINRAW_KB)
+#error "hidraw.c: the build gives neither CTIL_INPUT_RAWINPUT (cmake/inputhost.cmake) nor CTIL_WINRAW_KB (cmake/kit.cmake)"
+#endif
 
 void CTIL_N(winraw_register)(HWND hwnd);
 void CTIL_N(winraw_input)(HWND hwnd, LPARAM lparam, uint64_t ns);

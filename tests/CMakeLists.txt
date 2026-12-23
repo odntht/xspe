@@ -994,6 +994,9 @@ add_test(NAME cmake_rec_pairs COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_D
 # the N64's triangles by the GPU: on where the GPU host can, refused by name where it cannot (the switch rdp-grv)
 add_test(NAME cmake_rdp_grv COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rdp_grv.cmake)
+# the switches that each input host's name gives (cmake/inputhost.cmake): a rawinput host's window passes the keys on
+add_test(NAME cmake_input_hosts COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/input_hosts.cmake)
 # each script that tests/ and tools/ run with cmake -P sets its policy version: without one, CMake 3.x runs it with
 # the OLD behaviour of each policy (tests/cmake/script_policy.cmake)
 add_test(NAME cmake_script_policy COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
