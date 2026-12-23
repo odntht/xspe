@@ -165,11 +165,87 @@
       (walk plan)
       (nreverse ops))))
 
+(defun cell-check-tiles (kind &optional isa)
+  "SAT-verify every derived :v128 tile and every extracted lane view for KIND (:spu or :vmx)
+   against the raw GUEST-WRITES of its underlying DEFINSN instruction (under reset FPSCR=0 / VSCR.NJ=0).
+   Returns (values tiles-checked tiles-proved lanes-checked lanes-proved)."
+  (let* ((tiles (ecase kind
+                  (:spu (remove :word (if isa (spu-vec-tiles isa) (spu-vec-tiles)) :key (lambda (x) (getf x :op))))
+                  (:vmx (remove :word (if isa (vmx-vec-tiles isa) (vmx-vec-tiles)) :key (lambda (x) (getf x :op))))))
+         (target-isa (or isa (ecase kind
+                               (:spu (intern "SPU" :isa.spu))
+                               (:vmx (intern "PPU" :isa.ppc)))))
+         (t-chk 0) (t-prv 0) (l-chk 0) (l-prv 0))
+    (dolist (tl tiles (values t-chk t-prv l-chk l-prv))
+      (let* ((params (getf tl :params))
+             (okinds (getf tl :okinds))
+             (fields (loop for p in params for k in okinds
+                           when (and (consp k) (eq (car k) :imm)) collect (cons p (second k))))
+             (reg-sub (loop for p in params for k in okinds
+                            when (eq k :v128) collect (cons p (list :reg p))))
+             (raw0 (getf tl :raw))
+             (raw (ecase kind
+                    (:spu (cell-vec-fold (sublis (list (cons (list :rf (intern "FPSCR" :isa.spu)) 0))
+                                                 raw0 :test #'equal)))
+                    (:vmx (let ((vr-sym (intern "VR" :isa.ppc))
+                                (vscr-sym (intern "VSCR" :isa.ppc))
+                                (nj-sym (intern "NJ" :isa.ppc)))
+                            (cell-vec-fold
+                             (sublis (append (list (cons (list :flag vscr-sym nj-sym) 0))
+                                             (getf tl :fixed)
+                                             (loop for p in params for k in okinds
+                                                   when (eq k :v128)
+                                                     collect (cons (list :rf vr-sym p) (list :reg p))))
+                                     raw0 :test #'equal))))))
+             (mine (sublis reg-sub (getf tl :body) :test #'equal)))
+        (incf t-chk)
+        (if (or (equal raw mine) (equal (simp `(wrap 128 ,raw)) (simp `(wrap 128 ,mine))))
+            (incf t-prv)
+            (let ((r (prove-same `(wrap 128 ,raw) `(wrap 128 ,mine)
+                                 :fields fields :reg-width 128 :isa target-isa)))
+              (when (eq (car r) :proved) (incf t-prv))))
+        (dolist (lane (getf tl :lanes))
+          (destructuring-bind (w lparams lbody lokinds) lane
+            (incf l-chk)
+            (let* ((vmap-params (loop for p in lparams for k in lokinds
+                                      when (lane-kind-width k) collect p))
+                   (vmap-args (mapcar (lambda (p) (list :reg p)) vmap-params))
+                   (whole-sub (loop for p in lparams for k in lokinds
+                                    when (eq k :v128) collect (cons p (list :reg p))))
+                   (rebuilt `(vmap ,w (lambda ,vmap-params ,(sublis whole-sub lbody :test #'equal)) ,@vmap-args)))
+              (let* ((same-vmap
+                       (and (consp mine) (eq (car mine) 'vmap) (eql (second mine) w)
+                            (equal (cdddr mine) vmap-args)
+                            (consp (third mine)) (eq (car (third mine)) 'lambda)
+                            (= (length (second (third mine))) (length vmap-params))
+                            (equal (simp (lane-normal (sublis (mapcar #'cons (second (third mine)) vmap-params)
+                                                              (third (third mine)))))
+                                   (simp (lane-normal (sublis whole-sub lbody :test #'equal))))))
+                     (same-vlanes
+                       (and (consp mine) (eq (car mine) 'vmap) (eql (second mine) w)
+                            (let ((parts (vmap-parts mine)))
+                              (when parts
+                                (multiple-value-bind (rp wh) (lane-registers parts)
+                                  (destructuring-bind (rw rps rb ra) rp
+                                    (declare (ignore rw))
+                                    (and (null wh)
+                                         (let ((sub (loop for p in rps for a in ra
+                                                          for idx = (position a vmap-args :test #'equal)
+                                                          when idx collect (cons p (nth idx vmap-params)))))
+                                           (equal (simp (lane-normal (sublis sub rb :test #'equal)))
+                                                  (simp (lane-normal (sublis whole-sub lbody :test #'equal)))))))))))))
+                (if (or same-vmap same-vlanes (equal mine rebuilt)
+                        (equal (simp `(wrap 128 ,mine)) (simp `(wrap 128 ,rebuilt))))
+                    (incf l-prv)
+                    (let ((r (prove-same `(wrap 128 ,mine) `(wrap 128 ,rebuilt)
+                                         :fields fields :reg-width 128 :isa target-isa)))
+                      (when (eq (car r) :proved) (incf l-prv))))))))))))
+
 (let ((*print-pretty* nil))
   ;; ---- 1. Derived tiles and SAT self-check -----------------------------------------------------
-  (let ((spu-ts (spu-vec-tiles))
+  (let ((spu-ts (remove :word (spu-vec-tiles) :key (lambda (x) (getf x :op)))) ; its instructions, not a scalar's register
         (spu-ls (spu-vec-lane-tiles))
-        (vmx-ts (vmx-vec-tiles))
+        (vmx-ts (remove :word (vmx-vec-tiles) :key (lambda (x) (getf x :op))))
         (vmx-ls (vmx-vec-lane-tiles)))
     (format t "=== Derived Cell Host Vector Tiles ===~%")
     (format t "SPU :v128 tiles: ~D, lane views: ~D (w8 ~D, w16 ~D, w32 ~D, w64 ~D)~%"
