@@ -1,0 +1,17 @@
+words: 0F610286 0C000307 0800C388 08010389 3881C40A 1D00450B 2881C48B 1C040387 217FFE07 35000000
+  shli rt=r6 ra=r5 i7=4
+  sfi rt=r7 ra=r6 i10=0
+  sf rt=r8 rb=r3 ra=r7
+  sf rt=r9 rb=r4 ra=r7
+again:
+  lqx rt=r10 ra=r8 rb=r7
+  ahi rt=r11 ra=r10 i10=1
+  stqx rt=r11 ra=r9 rb=r7
+  ai rt=r7 ra=r7 i10=16
+  brnz rt=r7 i16=again
+  bi ra=r0
+registers changed: r6 to r11
+1 quadword: 0 wrong bytes, 10 instructions
+2 quadwords: 0 wrong bytes, 15 instructions
+7 quadwords: 0 wrong bytes, 40 instructions
+256 quadwords: 0 wrong bytes, 1285 instructions
