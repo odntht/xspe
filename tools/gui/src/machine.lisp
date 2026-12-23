@@ -253,6 +253,7 @@
         ((= act act-driver) (driver-keep ui arg))
         ((= act act-progress)
          (open-list ui panel-none)
+         (setf (ui-mine ui) 0)
          (dotimes (k *bar-n*) (when (= cat-making (aref *bar* k)) (setf (ui-category ui) (+ k 1)))))
         ((= act act-flag) (edit-start ui act arg (if (= 0 (option-value ui arg)) 0 1)))
         ((= act act-path)

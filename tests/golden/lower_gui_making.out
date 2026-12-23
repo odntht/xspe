@@ -62,6 +62,8 @@ Making PlayStation of the tests did not work.
   item Make it again
   item View build log
 == is stopped
+ps1~1 is open: Being made
+ps1 after See build progress
   row Fast (HLE) = Selected
   row Balanced (MLE)
   row Accurate (LLE)

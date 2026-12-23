@@ -22,6 +22,14 @@
 
 (defmacro say-line (&rest parts) `(progn ,@(loop for p in parts collect (if (stringp p) `(host-write-string ,p) p)) (host-newline)))
 
+(defun say-owner (ui)
+  "whose settings a start of the machine ps1 has now"
+  (declare (type xmb ui))
+  (line-parts (add-owner ui (machine-of "ps1")))
+  (mem-write 8 (+ *line* *line-n*) 0)
+  (write-text *line*)
+  nil)
+
 (defun take-words (ui phase)
   "takes the builder's words until the build stands at PHASE or is over"
   (declare (type xmb ui) (type u32 phase))
@@ -121,6 +129,14 @@ gpu.ps1=sw
     (say-line "== is stopped")
     (make-of 2)
     (take-words ui making-steps)
+    ;; from an own machine's page to Making: the next start has the settings of xspe's machine again
+    (machine-open ui (machine-of "ps1") 1)
+    (setf (ui-mode ui) 2)
+    (lists-make ui)
+    (row-to ui act-progress 0)
+    (say-line (say-owner ui) " is open: " (write-text *list-status*))
+    (xmb-event ui key-enter)
+    (say-line (say-owner ui) " after See build progress")
     (machine-open ui (machine-of "gba") 0)
     (write-rows *rows* (ui-row ui) 1 0)
     (make-stop)
