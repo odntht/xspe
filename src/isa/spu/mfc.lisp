@@ -48,8 +48,9 @@
 ;;; (chan.lisp, DEFINE-SPU-CHANNELS). The facts:
 ;;;   :moves     (from to), each :main or :local
 ;;;   :takes     what it wants to be told
-;;;   :most      the bytes of one command at most; :bytes how many it always moves. A number of bytes is 1, 2, 4, 8 or a
-;;;              multiple of 16, both addresses alike in their last four bits (Table 7-6, p. 61; MFC-SIZE-WHY)
+;;;   :most      the bytes of one command at most; :bytes how many it always moves. A number of bytes is a multiple of 16,
+;;;              and then both addresses are too; or 1, 2, 4 or 8, the local address a multiple of it and both addresses
+;;;              alike in their last four bits (Table 7-6, p. 61; MFC-SIZE-WHY)
 ;;;   :may       the bits that may be added to its opcode, *SPU-COMMAND-BITS*
 ;;;   :ends      how the SPU learns that it is done, *SPU-ENDS*
 
@@ -58,8 +59,9 @@
   (defparameter *spu-command-bits*
     '((:barrier 1 "it, and every later command of its tag, after every earlier one of its tag")
       (:fence 2 "it after every earlier command of its tag"))
-    "(name bit order): the order holds in the local store and for who else reads main memory, there at least as strong as
-     lwsync between two stores (7.9, p. 73, 74)")
+    "(name bit order): among the commands of one queue. It holds in the local store, and for who else reads main memory
+     where both commands reach memory of the same attributes, there at least as strong as lwsync between two stores; between
+     two kinds of memory it takes a command of its own, mfc-sync or mfc-eieio (7.9, p. 73, 74)")
   (defparameter *spu-ends*
     '((:tag :select :tags :ask (:tags-when 2) :read mfc-rdtagstat :says (:local))
       (:atomic :read mfc-rdatomicstat :says (:local)))
