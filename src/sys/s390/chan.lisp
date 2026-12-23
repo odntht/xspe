@@ -3,8 +3,9 @@
 ;;;;
 ;;;; The CPU's I/O instructions (src/isa/s390/io.lisp) call the channels
 ;;;; (src/dev/bus/css); the channels call the devices: the unit-record devices
-;;;; (ur.lisp) and the CKD DASDs (src/dev/storage/ckd, unit N the Nth DASD of the
-;;;; configuration). The channels' storage accesses are absolute; the storage keys
+;;;; (ur.lisp), the CKD DASDs (src/dev/storage/ckd, unit N the Nth DASD of the
+;;;; configuration) and the 3705s (src/dev/net/c3705, polled on the machine's
+;;;; time by ncp-tick). The channels' storage accesses are absolute; the storage keys
 ;;;; are the CPU's ([S370POP] 3-9, 12-30: a channel's key against the block's,
 ;;;; fetch protection, the reference and change bits set), and the CAW, the CSW and
 ;;;; the channel ID are at real 72, 64 and 168 (through the prefix).
@@ -19,8 +20,9 @@
 
 (defconstant +overlay-span-bits+ 38)
 
-(declaim (type u32 *dasd-count*))
+(declaim (type u32 *dasd-count*) (type u64 *ncp-due*))
 (defparameter *dasd-count* 0)
+(defparameter *ncp-due* #xFFFFFFFFFFFFFFFF "when a 3705 is next polled, in TOD units; never with none")
 
 ;;; ---- the channels' hooks ----------------------------------------------------------------------
 
@@ -87,9 +89,10 @@
 
 (defun dev.bus.css:css-device-ccw (kind unit cmd count chained)
   (declare (type u8 kind cmd chained) (type u16 unit) (type u32 count))
-  (if (= kind +kind-dasd+)
-      (dasd-ccw unit cmd count chained)
-      (ur-ccw kind unit cmd count)))
+  (cond ((= kind +kind-dasd+) (dasd-ccw unit cmd count chained))
+        ((= kind +kind-3705+) (dev.net.c3705:c3705-ccw unit cmd count))
+        (t (ur-ccw kind unit cmd count))))
+
 
 ;;; ---- the CPU's I/O instructions -----------------------------------------------------------------
 
@@ -156,3 +159,13 @@
            (say 1 "s390: DASD " (hex addr 4) " " (hex (dev.storage.ckd:ckd-devtype u) 4) " "
                 (udec (dev.storage.ckd:ckd-cyls u)) " cylinders")
            1))))
+
+;;; ---- the communications controllers -------------------------------------------------------------
+
+(defun ncp-tick ()
+  "the 3705s whose time has come are polled (src/dev/net/c3705): their clients, their attentions"
+  (let ((next (dev.net.c3705:c3705-poll (ash (s390-tod *cpu*) -12))))
+    (declare (type u64 next))
+    (setq *ncp-due* (if (= next dev.net.c3705:+c3705-never+) #xFFFFFFFFFFFFFFFF (ash next 12)))
+    (io-pending))
+  nil)

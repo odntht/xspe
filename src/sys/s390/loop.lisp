@@ -9,7 +9,7 @@
 ;;;; The run: an instruction (src/isa/s390, s370-step) and its time; its program or
 ;;;; SVC interruption; then an enabled external or I/O interruption that is pending
 ;;;; (s370-interrupts). In the wait state (PSW bit 14) the time moves on to the next
-;;;; timer event or I/O ending. A wait with the external and I/O interruptions
+;;;; timer event, I/O ending or poll of a 3705 (chan.lisp, ncp-tick). A wait with the external and I/O interruptions
 ;;;; disabled ends the run: it is how MVS stops (its wait code is in the PSW's
 ;;;; address). An instruction the model refuses ends it too, said.
 
@@ -97,6 +97,11 @@
            (let ((dt (s390-next-timer)))
              (declare (type u64 dt))
              (when (and (css-pending-p) (> dt *css-latency*)) (setq dt *css-latency*))
+             ;; a 3705's next poll
+             (let ((now (s390-tod cpu)))
+               (declare (type u64 now))
+               (when (< *ncp-due* #xFFFFFFFFFFFFFFFF)
+                 (setq dt (min dt (if (> *ncp-due* now) (- *ncp-due* now) 0)))))
              (s390-advance dt)
              (setq *waits* (+ *waits* dt))
              (s370-interrupts cpu)
@@ -111,7 +116,8 @@
     (css-go-on)
     (io-pending)
     (loop while (and (< k n) (= *stop-why* +stop-none+))
-          do (if (s370-wait-p cpu)
+          do (when (>= (s390-tod cpu) *ncp-due*) (ncp-tick))
+             (if (s370-wait-p cpu)
                  (progn
                    (when (s390-wait) (setq *stop-why* +stop-wait+))
                    (setq k (+ k 1)))

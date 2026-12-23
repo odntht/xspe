@@ -40,8 +40,8 @@
   (:number "--insn-time" *opt-insn-time* "UNITS" "TOD clock units per instruction (4096 a microsecond; default 1024)" :range (1 #x100000)))
 
 ;; the unit-record devices' host files are the run's
-(define-state :packages (:sys.s390 :sys.s390.main :dev.bus.css :dev.storage.ckd)
-              :variables (dev.storage.blk:*blk-disks*) :except (sys.s390::*ur-file*))
+(define-state :packages (:sys.s390 :sys.s390.main :dev.bus.css :dev.storage.ckd :dev.net.c3705)
+              :variables (dev.storage.blk:*blk-disks*) :except (sys.s390::*ur-file* dev.net.c3705::*tn-lsock* dev.net.c3705::*tn-sock*))
 
 ;; the disks' files are the run's and not the state's: a state made with others is refused (src/dev/storage/blk)
 (defun machine-before-save () (dev.storage.blk:blk-state-note) nil)
@@ -84,6 +84,7 @@
     (t
      (host-wmem-reserve 44)
      (css-reset)
+     (dev.net.c3705:c3705-reset)
      (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4000)))
        (declare (type u32 p) (type s32 n))
        (if (or (<= n 0) (= (conf-load p (wrap 32 n)) 0))
@@ -126,6 +127,10 @@
   (declare (type u64 real-us))
   (say 0 "run: instructions " (udec *insns*) ", channel programs " (udec *css-programs*) ", commands "
        (udec *css-ccws*) ", channel checks " (udec *css-checks*) ", console lines " (udec *con-lines*))
+  (when (> (dev.net.c3705:c3705-count) 0)
+    (say 0 "run: 3705 reads " (udec dev.net.c3705:*c3705-reads*) ", writes " (udec dev.net.c3705:*c3705-writes*)
+         ", rejected " (udec dev.net.c3705:*c3705-rejects*) ", lost " (udec dev.net.c3705:*c3705-lost*)
+         ", load writes " (udec dev.net.c3705:*c3705-load-writes*)))
   (s390-say-psw 0)
   (say-run-times (virtual-usec) real-us *slices* *insns*)
   nil)

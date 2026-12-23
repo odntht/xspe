@@ -40,6 +40,7 @@
 (defconstant +kind-reader+ 3)
 (defconstant +kind-punch+ 4)
 (defconstant +kind-dasd+ 5)
+(defconstant +kind-3705+ 6)               ; a 3705 (src/dev/net/c3705), attached by conf.lisp
 (defconstant +ok+ #x0C)                 ; channel end and device end
 (defconstant +uc+ #x0E)                 ; with unit check
 (defconstant +ue+ #x0D)                 ; with unit exception

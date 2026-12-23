@@ -2,8 +2,8 @@
 # `src/sys/s390` — an IBM System/370
 
 One CPU of the S/370 model (`src/isa/s390`, model `s370`) with its storage, its channels
-(`src/dev/bus/css`), a 3215 console, printers, a card reader and punch, and CKD DASDs
-(`src/dev/storage/ckd`). A Hercules configuration file says what the machine has. The machine boots
+(`src/dev/bus/css`), a 3215 console, printers, a card reader and punch, CKD DASDs
+(`src/dev/storage/ckd`) and 3705 communications controllers that run an NCP (`src/dev/net/c3705`). A Hercules configuration file says what the machine has. The machine boots
 MVS 3.8j (TK4-, [TK4]). It has no firmware, so `lle` is its only mode. The CPU runs in its interpreter.
 
 | File | What it holds |
@@ -12,7 +12,7 @@ MVS 3.8j (TK4-, [TK4]). It has no firmware, so `lle` is its only mode. The CPU r
 | `package.lisp` | the package `:sys.s390` |
 | `cpu.lisp` | the CPU, its storage, its CPU ID, the power-on, the TOD clock, CPU timer and interval timer in the machine's time |
 | `ur.lisp` | the 3215 console (and its reply rules), the 1403 and 3211 printers, the 3505 reader, the 3525 punch |
-| `chan.lisp` | the hooks of the channels and of the ISA's I/O instructions, the DASDs |
+| `chan.lisp` | the hooks of the channels and of the ISA's I/O instructions, the DASDs, the 3705s' time |
 | `conf.lisp` | the Hercules configuration statements the machine reads |
 | `loop.lisp` | the IPL and the run: instructions, interruptions, the wait state |
 | `main.lisp` | the options, the boot, the run and the summary |
@@ -23,6 +23,10 @@ MVS 3.8j (TK4-, [TK4]). It has no firmware, so `lle` is its only mode. The CPU r
 cd tk4                        # the TK4- tree, outside git
 kit --ipl 0x148 --reply 'IEA101A=' conf/tk4-.cnf
 ```
+
+Each 3705 takes one Telnet or TN3270 client on its `lport` (TK4- has 3705s at 660 and 661, ports 37051
+and 37052). Add `--net lan` so that a terminal emulator on the host can connect (with the default `--net loop`
+only the kit can). VTAM must activate the NCP first (TK4-'s `N07` and `N10`).
 
 The console's lines go to the terminal. `--reply TEXT=REPLY` types REPLY on the console each time the console
 writes a line that holds TEXT (rules split by `;`). The DASDs' writes go to their overlays (`IMAGE.xov` beside each
@@ -53,5 +57,8 @@ Modes: `lle` (`-DXSPE_MODE`).
 ## Not described
 
 The machine-check interruption, the restart key, more than one CPU, the 3270 terminals and printers, tapes, the
-channel-to-channel adapters, the communication controllers (3705, 2703): their devices are not operational. Typed
+channel-to-channel adapters (3088 CTCT, which TK4- has at 610 and 611), the 2703 transmission control (start-stop
+and BSC lines; TK4- has four BSC lines at 670 to 673): their devices are not operational. Hercules describes the
+3088 over TCP in `ctcadpt.c` and the 2703 in `commadpt.c` ([HYPERION]). The 3705's limits are in
+[src/dev/net/c3705](../../dev/net/c3705/README.md). Typed
 input from the terminal (the console reads only the reply rules' lines). The ESA/390 and z channel subsystem.

@@ -19,13 +19,22 @@
 ;;;;                     args[0]), 2314 3330 3340 3350 3375 3380 3390 (a CKD DASD
 ;;;;                     over the image args[0]). A 3505 and a 3525 take codepage=037 (the
 ;;;;                     default) or codepage=1047, this machine's own word: the EBCDIC of
-;;;;                     their cards
+;;;;                     their cards. 3705 (a communications
+;;;;                     controller running an NCP, src/dev/net/c3705, with
+;;;;                     Hercules' keywords: lport=N lhost=A.B.C.D or *,
+;;;;                     locsuba=N rmtsuba=N (1 to 31), locncpnm=NAME
+;;;;                     rmtncpnm=NAME (8 characters at most), idblk=HHH
+;;;;                     idnum=HHHHH, unitsz=N (42 to 512), ackspeed=N; rport,
+;;;;                     rhost, dial, rto, pto, eto, switched, lnctl and debug
+;;;;                     are read and not used, as in Hercules; emu3791 is
+;;;;                     refused; a keyword refused leaves the controller not
+;;;;                     operational, as Hercules defines no device then)
 ;;;;
 ;;;; ${NAME:=default} and ${NAME} give the default, or nothing: the machine reads no
 ;;;; environment. A # starts a comment where a word starts; a line that starts with
 ;;;; * or # is a comment. Paths are the host's, relative to the current directory, as
 ;;;; Hercules opens them. Each other statement, and each device type not described
-;;;; (3270, 3287, 3420, 3088, 3705, 2703 and the others: not operational, condition
+;;;; (3270, 3287, 3420, 3088, 2703 and the others: not operational, condition
 ;;;; code 3), is said once.
 
 (in-package :sys.s390)
@@ -154,6 +163,126 @@
                             (setq *ntok* (+ *ntok* 1)))))))))
   nil)
 
+(defmacro kw-is (i s)
+  "token I is the keyword S, case ignored, then =: its value follows"
+  `(and (> (aref *tok-len* ,i) ,(length s)) (= (mem-read 8 (+ (aref *tok-at* ,i) ,(length s))) 61)
+        (bytes-ci= (aref *tok-at* ,i) ,s)))
+
+(defun span-num (p n base)
+  "the N bytes at flat P as a number in BASE (10 or 16), or #xFFFFFFFF"
+  (declare (type u32 p n base))
+  (if (or (= n 0) (> n 9))
+      #xFFFFFFFF
+      (let ((v 0))
+        (declare (type u32 v))
+        (dotimes (k n)
+          (let* ((c (upcase8 (mem-read 8 (+ p k))))
+                 (d (cond ((and (>= c 48) (<= c 57)) (- c 48))
+                          ((and (= base 16) (>= c 65) (<= c 70)) (- c 55))
+                          (t 99))))
+            (declare (type u32 c d))
+            (if (= d 99)
+                (return-from span-num #xFFFFFFFF)
+                (setq v (wrap 32 (+ (* v base) d))))))
+        v)))
+
+(defun span-ipv4 (p n)
+  "the N bytes at flat P as a dotted IPv4 address (host order), or #xFFFFFFFF; * is 0, every address"
+  (declare (type u32 p n))
+  (if (and (= n 1) (= (mem-read 8 p) 42))
+      0
+      (let ((a 0) (s 0) (parts 0))
+        (declare (type u32 a s parts))
+        (dotimes (i (+ n 1))
+          (when (or (= i n) (= (mem-read 8 (+ p i)) 46))
+            (let ((v (span-num (+ p s) (- i s) 10)))
+              (declare (type u32 v))
+              (when (or (> v 255) (>= parts 4)) (return-from span-ipv4 #xFFFFFFFF))
+              (setq a (logior (wrap 32 (ash a 8)) v) parts (+ parts 1) s (+ i 1)))))
+        (if (= parts 4) a #xFFFFFFFF))))
+
+(defun conf-3705 (a)
+  "a 3705 statement's keywords ([HYPERION] comm3705.c, commadpt_init_handler: Hercules defines no device
+   when one is wrong) -> 1 when the controller is attached"
+  (declare (type u16 a))
+  (let ((ok 1) (loc 7) (rmt 8) (blk #x17) (num #x17) (usz 256) (ack 0) (port 0) (host 0)
+        (lp 0) (ln 0) (rp 0) (rn 0))
+    (declare (type u32 ok loc rmt blk num usz ack port host lp ln rp rn))
+    (dotimes (i *ntok*)
+      (when (>= i 2)
+        (let ((at (aref *tok-at* i)) (tl (aref *tok-len* i)) (e 0))
+          (declare (type u32 at tl e))
+          (dotimes (k tl) (when (and (= e 0) (= (mem-read 8 (+ at k)) 61)) (setq e k)))
+          (let ((vp (+ at e 1)) (vn (if (= e 0) 0 (- tl e 1))))
+            (declare (type u32 vp vn))
+            (cond
+              ((kw-is i "lport")
+               (setq port (span-num vp vn 10))
+               (when (or (= port 0) (> port #xFFFF))
+                 (say 0 "s390: 3705 " (hex a 4) ": lport " (text vp (min vn 32))
+                      " is refused: a port number (no service names)")
+                 (setq ok 0)))
+              ((kw-is i "lhost")
+               (setq host (span-ipv4 vp vn))
+               (when (= host #xFFFFFFFF)
+                 (say 0 "s390: 3705 " (hex a 4) ": lhost " (text vp (min vn 64))
+                      " is refused: a dotted IPv4 address or * (the kit resolves no names)")
+                 (setq ok 0)))
+              ((or (kw-is i "locsuba") (kw-is i "rmtsuba"))
+               (let ((v (span-num vp vn 10)))
+                 (declare (type u32 v))
+                 (if (or (= v 0) (> v 31))
+                     (progn (say 0 "s390: 3705 " (hex a 4) ": a subarea of 1 to 31: " (text at (min tl 32)))
+                            (setq ok 0))
+                     (if (kw-is i "locsuba") (setq loc v) (setq rmt v)))))
+              ((or (kw-is i "locncpnm") (kw-is i "rmtncpnm"))
+               (if (or (= vn 0) (> vn 8))
+                   (progn (say 0 "s390: 3705 " (hex a 4) ": an NCP name of 1 to 8 characters: " (text at (min tl 32)))
+                          (setq ok 0))
+                   (if (kw-is i "locncpnm") (setq lp vp ln vn) (setq rp vp rn vn))))
+              ((kw-is i "idblk")
+               (setq blk (if (> vn 3) #xFFFFFFFF (span-num vp vn 16)))
+               (when (= blk #xFFFFFFFF)
+                 (say 0 "s390: 3705 " (hex a 4) ": idblk is three hex digits") (setq ok 0)))
+              ((kw-is i "idnum")
+               (setq num (if (> vn 5) #xFFFFFFFF (span-num vp vn 16)))
+               (when (= num #xFFFFFFFF)
+                 (say 0 "s390: 3705 " (hex a 4) ": idnum is five hex digits") (setq ok 0)))
+              ((kw-is i "unitsz") (setq usz (span-num vp vn 10)))
+              ((kw-is i "ackspeed")
+               (setq ack (span-num vp vn 10))
+               (when (= ack #xFFFFFFFF) (say 0 "s390: 3705 " (hex a 4) ": ackspeed is a number") (setq ok 0)))
+              ((kw-is i "emu3791")
+               (say 0 "s390: 3705 " (hex a 4) ": emu3791 (a 3791, FID2) is not described")
+               (setq ok 0))
+              ((or (kw-is i "rport") (kw-is i "rhost") (kw-is i "dial") (kw-is i "rto") (kw-is i "pto")
+                   (kw-is i "eto") (kw-is i "switched") (kw-is i "lnctl") (kw-is i "debug"))
+               ;; Hercules reads them and does nothing with them
+               (when (say-once #x20003705)
+                 (say 1 "s390: 3705: rport, rhost, dial, rto, pto, eto, switched, lnctl and debug are not used")))
+              (t
+               (say 0 "s390: 3705 " (hex a 4) ": the keyword " (text at (min tl 32)) " is refused")
+               (setq ok 0)))))))
+    (if (= ok 0)
+        (progn (css-install (wrap 8 (ash a -8))) 0)
+        (let ((u (dev.net.c3705:c3705-attach a +kind-3705+)))
+          (declare (type u32 u))
+          (cond
+            ((= u dev.net.c3705:+c3705-none+)
+             (say 0 "s390: 3705 " (hex a 4) ": not attached (4 at most, or the address is taken)") 0)
+            ((= (dev.net.c3705:c3705-set-unitsz u usz) 0)
+             (say 0 "s390: 3705 " (hex a 4) ": unitsz " (udec usz) " is refused: 42 to 512") 0)
+            (t
+             (dev.net.c3705:c3705-set-subareas u loc rmt)
+             (unless (= ln 0) (dev.net.c3705:c3705-set-name u 0 lp ln))
+             (unless (= rn 0) (dev.net.c3705:c3705-set-name u 1 rp rn))
+             (dev.net.c3705:c3705-set-station u blk num)
+             (dev.net.c3705:c3705-set-ackspeed u ack)
+             (dev.net.c3705:c3705-set-listen u host port)
+             (setq *ncp-due* 0)
+             (say 1 "s390: 3705 " (hex a 4) ", subareas " (udec loc) " and " (udec rmt) ", port " (udec port))
+             1))))))
+
 (defun open-tok (i create)
   "token I as a host path, opened (CREATE 1: created for writing) -> its handle, or -1"
   (declare (type u32 i create))
@@ -223,6 +352,7 @@
            (if (< *ntok* 3)
                (say 0 "s390: DASD " (hex addr 4) " has no image")
                (dasd-attach a (aref *tok-at* 2) (aref *tok-len* 2) 0)))
+          ((tok-is 1 "3705") (conf-3705 a))
           (t
            (css-install (wrap 8 (ash a -8)))          ; its channel is there, the device not operational
            (when (say-once (tok-key 1))
