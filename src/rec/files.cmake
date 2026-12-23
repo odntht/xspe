@@ -113,21 +113,17 @@ endif()
 
 # a second host in the same kit, whose code goes to a memory of its own: XSPE_REC_SECOND its package, in place of REC,
 # XSPE_REC_SECOND_LISP the recompiler's files for it, XSPE_REC_SECOND_ISA and _ISEL what they need beside the kit's own
-# (cmake/kit.cmake). The machine asks for it by the name of the guest's glue there, XSPE_MACHINE_REC_SECOND (machine.cmake);
-# the one host of this kind is the Cell's SPU (spurun.lisp)
+# (cmake/kit.cmake). The one host of this kind is the Cell's SPU (spurun.lisp): the switch rec-spu, for the guest whose glue
+# there the machine names, XSPE_MACHINE_REC_SPU (machine.cmake)
 set(XSPE_REC_SECOND)
 set(XSPE_REC_SECOND_ISA)
 set(XSPE_REC_SECOND_ISEL)
 set(XSPE_REC_SECOND_LISP)
-if(XSPE_MACHINE_REC_SECOND)
-    if(XSPE_MACHINE_INTERP)
-        message(FATAL_ERROR "XSPE_MACHINE_REC_SECOND=${XSPE_MACHINE_REC_SECOND} (src/sys/${XSPE_MACHINE_PATH}/machine.cmake) writes blocks "
-            "with the recompiler, and this kit has none: XSPE_MACHINE_INTERP=${XSPE_MACHINE_INTERP}; give -DXSPE_MACHINE_INTERP=OFF")
-    endif()
+if(XSPE_REC_SPU)
     set(XSPE_REC_SECOND rec-spu)
     set(XSPE_REC_SECOND_ISA ${XSPE_SPU})
     set(XSPE_REC_SECOND_ISEL ${XSPE_ISEL_CELLVEC})
-    foreach(f package emitspu spuguest genspu regmap ${XSPE_MACHINE_REC_SECOND}m hosts emit spurun vec space gen spurungen ${XSPE_MACHINE_REC_SECOND})
+    foreach(f package emitspu spuguest genspu regmap ${XSPE_MACHINE_REC_SPU}m hosts emit spurun vec space gen spurungen ${XSPE_MACHINE_REC_SPU})
         list(APPEND XSPE_REC_SECOND_LISP ${CMAKE_CURRENT_LIST_DIR}/${f}.lisp)
     endforeach()
 endif()
