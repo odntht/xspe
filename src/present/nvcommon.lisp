@@ -1,7 +1,7 @@
 ;;;; nvcommon.lisp - OS-independent NVIDIA presenter packing, PRMT, texel-clamp and triangle edge helpers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Shared by XSPE_GPU=d3dkmt_nv (src/present/d3dkmtframe.lisp) and XSPE_GPU=nvrm (src/present/nvrmframe.lisp).
+;;;; Shared by XSPE_GPU=d3dkmt_nv and XSPE_GPU=nvrm (nvframe.lisp, nvgrv.lisp).
 
 (in-package :present)
 
@@ -267,18 +267,12 @@
 
 ;;; ---- Shared GRV compute-shader presenter bridge (d3dkmt_nv + nvrm) ------------------------------
 
-(defmacro define-nv-grv-presenter (&key prefix label dst-type kern-slot arg-clear arg-set32 write-chunk)
-  "Generate the shared GRV compile/upload/dispatch presenter bridge for an NVIDIA raw host transport.
-Code is for SM89 (128-bit words, SM75 and later) or for SM61 (Pascal), and CODE-SM says which."
-  (let* ((p (string-upcase (string prefix)))
-         (code-var (intern (format nil "*~A-GRV-CODE*" p) :present))
-         (bytes-var (intern (format nil "*~A-GRV-BYTES*" p) :present))
-         (gprs-var (intern (format nil "*~A-GRV-GPRS*" p) :present))
-         (why-var (intern (format nil "*~A-GRV-WHY*" p) :present))
-         (said-var (intern (format nil "*~A-GRV-SAID*" p) :present))
-         (upload-fn (intern (format nil "~A-GRV-UPLOAD" p) :present))
-         (runs-fn (intern (format nil "~A-GRV-RUNS-HERE" p) :present))
-         (compiler-mac (intern (format nil "DEFINE-~A-GRV-COMPILER" p) :present)))
+(defmacro define-nv-grv-presenter ()
+  "Generate the GRV compile/upload/dispatch bridge of the raw NVIDIA presenter (nvframe.lisp). An offset is one in the
+workspace. Code is for SM89 (128-bit words, SM75 and later) or for SM61 (Pascal), and CODE-SM says which."
+  (let ((code-var '*nv-grv-code*) (bytes-var '*nv-grv-bytes*) (gprs-var '*nv-grv-gprs*) (why-var '*nv-grv-why*)
+        (said-var '*nv-grv-said*) (upload-fn 'nv-grv-upload) (runs-fn 'nv-grv-runs-here)
+        (compiler-mac 'define-nv-grv-compiler) (dst-type 'u32) (kern-slot '(present-nv-kern-off)))
     `(progn
        (eval-when (:compile-toplevel :load-toplevel :execute)
          (export '(present-nv-compile-grv present-nv-compile-grv-at present-nv-dispatch-grv
@@ -303,7 +297,7 @@ Code is for SM89 (128-bit words, SM75 and later) or for SM61 (Pascal), and CODE-
                     (nw (ash (+ chunk 3) -2))
                     (w 0))
                (declare (type u32 rem chunk nw w))
-               (,arg-clear)
+               (words-clear 256)
                (loop while (< w nw) do
                  (let ((b0 (wrap 32 (+ off (* w 4)))) (dw 0) (k 0))
                    (declare (type u32 b0 dw k))
@@ -311,9 +305,9 @@ Code is for SM89 (128-bit words, SM75 and later) or for SM61 (Pascal), and CODE-
                      (when (< (+ b0 k) bytes)
                        (setq dw (logior dw (ash (aref ,code-var (+ b0 k)) (* 8 k)))))
                      (incf k))
-                   (,arg-set32 (* 4 w) dw))
+                   (words-set32 (* 4 w) dw))
                  (incf w))
-               (,write-chunk dst off chunk)
+               (nv-put-words (+ dst off) chunk)
                (setq off (wrap 32 (+ off chunk))))))
          bytes)
 
@@ -325,7 +319,7 @@ Code is for SM89 (128-bit words, SM75 and later) or for SM61 (Pascal), and CODE-
            (when (/= (if (< sm 75) 1 0) (if (< code-sm 75) 1 0))
              (when (= ,said-var 0)
                (setq ,said-var 1)
-               (host-write-string ,(format nil "present: ~A: a GRV kernel for " label))
+               (host-write-string "present: ") (host-write-string (nv-label)) (host-write-string ": a GRV kernel for ")
                (hostisa.nvrm:nvrm-say-sm code-sm)
                (host-write-string " refused on ")
                (hostisa.nvrm:nvrm-say-sm sm)
@@ -339,7 +333,7 @@ Code is for SM89 (128-bit words, SM75 and later) or for SM61 (Pascal), and CODE-
                (when (= (hostisa.nvrm:nvrm-sass-sm89-op-runs-p sm op) 0)
                  (when (= ,said-var 0)
                    (setq ,said-var 1)
-                   (host-write-string ,(format nil "present: ~A: GRVSM89 kernel refused on " label))
+                   (host-write-string "present: ") (host-write-string (nv-label)) (host-write-string ": GRVSM89 kernel refused on ")
                    (hostisa.nvrm:nvrm-say-sm sm)
                    (host-write-string ": its global atomic (opcode ")
                    (host-write-hex op 3)

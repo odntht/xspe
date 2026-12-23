@@ -1,4 +1,4 @@
-present: d3dkmt_nv: device 10DE:2684 (sm89) driver 62147 vram 24564 MiB compute ready
+present: d3dkmt_nv: device 10DE:2684 (sm89) driver 62147 compute C9C0 vram 24564 MiB ready
 sm89 open: 0
 sm89 fill: 1
   entry 0: 10026200 00004400

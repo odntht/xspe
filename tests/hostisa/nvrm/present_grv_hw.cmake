@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Compiles GRVSM89 shaders into nvrmgrv loaders, emits C with present_grv_hw.lisp,
+# Compiles GRVSM89 shaders into nvgrv loaders, emits C with present_grv_hw.lisp,
 # and verifies live Linux SM75/SM86/SM89 GPU execution via present-nv-dispatch-grv-bytes (skipping on Pascal
 # until its SASS encodings are described).
 cmake_minimum_required(VERSION 3.28)

@@ -2,9 +2,9 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :present
-  (:use :cl :core :hostisa.nvrm)
+  (:use :cl :core :gpucard :hostisa.nvrm)
   (:export
-    ;; the presenter (nvrmframe.lisp)
+    ;; the presenter (nvframe.lisp)
     #:present-open #:present-close #:present-poll #:present-video-mode
     #:present-pair-summary
     #:present-frame #:present-frame-end #:present-flush
@@ -20,11 +20,11 @@
     #:sw-in-attr #:sw-set-attr #:sw-vs-out #:sw-fs-in #:sw-fs-out #:sw-fs-x #:sw-fs-y #:sw-fs-z #:sw-fs-w
     #:sw-fs-facing #:sw-fs-set-depth #:*sw-varying-mask* #:*sw-varying-interp* #:*sw-fs-kills*
     #:*sw-fs-writes-depth* #:*sw-vp-pass-clip* #:sw-shade #:+sw-reason-count+ #:sw-refuse
-    ;; the card's own clears and draws of guest memory: tested, used by no machine (nvrmframe.lisp)
+    ;; the card's own clears and draws of guest memory: tested, used by no machine (nvframe.lisp)
     #:present-nv-clear #:present-nv-draw #:present-nv-skip
-    ;; direct Linux NVIDIA RM channel and SM75+ GPU compute & clear surface (nvrmframe.lisp + nvcommon.lisp)
-    #:present-nv-gpu #:present-nv-exec #:present-nv-sync
-    #:present-nv-buf-map #:present-nv-kern-off #:present-nv-cb0-off
+    ;; direct Linux NVIDIA RM channel and SM75+ GPU compute & clear surface (nvframe.lisp + nvcommon.lisp)
+    #:present-nv-gpu #:present-nv-sync
+    #:present-nv-buf #:present-nv-kern-off #:present-nv-cb0-off
     #:present-nv-buf-off #:present-nv-buf-gpu #:present-nv-buf-cap
     #:present-nv-fill-gpu #:present-nv-fill-guest
     #:present-nv-blit-gpu #:present-nv-blit-guest #:present-nv-draw-tri-gpu
@@ -33,10 +33,7 @@
     #:present-nv-pack-depth #:present-nv-pack-depth-mask
     #:present-nv-prmt-sel #:present-nv-prmt-alpha-or #:present-nv-prmt-compose
     #:define-nv-clear-pack
-    #:*nvrm-ctx* #:*nvrm-exec* #:*nvrm-exec-open*
-    #:*nvrm-gpu-clears* #:*nvrm-fallback-clears*
-    #:*nvrm-draws* #:*nvrm-gpu-draws* #:*nvrm-fallback-draws*
-    #:*nvrm-dispatches*
+    #:*nv-gpu-clears* #:*nv-fallback-clears* #:*nv-draws* #:*nv-gpu-draws* #:*nv-fallback-draws* #:*nv-dispatches*
     ;; pictures a machine makes itself
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
     #:present-show-guest #:present-shot
@@ -46,6 +43,6 @@
     #:present-raster-want-x #:present-raster-want-y #:present-raster-want-w #:present-raster-want-h
     ;; the platform's screen (vdhosts.lisp)
     #:host-scr-open #:host-scr-begin #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
-    ;; what the run layer's title reads (vdhosts.lisp + nvrmframe.lisp)
+    ;; what the run layer's title reads (vdhosts.lisp + nvframe.lisp)
     #:host-vkp-title #:host-vkp-title-fact #:present #:*present*
     #:pr-open #:pr-frames #:pr-draws #:pr-skipped #:pr-uploads))

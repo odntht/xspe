@@ -1,4 +1,4 @@
-present: d3dkmt_nv: device 10DE:2684 (sm89) driver 62147 vram 24564 MiB compute ready
+present: d3dkmt_nv: device 10DE:2684 (sm89) driver 62147 compute C9C0 vram 24564 MiB ready
 present: d3dkmt_nv: GRVSM89 kernel refused on sm75: its global atomic (opcode 9A8) has memory order [80:77] 0, .WEAK on SM89 but .CONSTANT before SM80
 present: d3dkmt_nv: gpu on, compute on, clears 0 (gpu 0, fallback 0), dispatches 1, draws skipped 0, frames 0
 d3dkmt_nv_present_grv: PASS

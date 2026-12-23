@@ -6,7 +6,7 @@
 ;;;; PRESENT-SW-GPU-* hooks is defined again here: the CPU owns every target all the time, the card none, and nothing is
 ;;;; copied between them. A clear on the card alone would need the surface sent there and back for the next draw.
 ;;;; So a machine without the device, or whose device is refused, draws the same pictures: only its compute is missing.
-;;;; The card's fill, blit and triangle programs (nvrmframe.lisp) are run by the tests alone. A card that is to draw
+;;;; The card's fill, blit and triangle programs (nvframe.lisp) are run by the tests alone. A card that is to draw
 ;;;; defines those hooks here, as a8raster.lisp does, and then has to say for each surface whose copy is the right one.
 
 (in-package :present)

@@ -1,4 +1,4 @@
-;;;; present_grv_hw_gen.lisp - Emit GRV machine code loaders for live Linux NVRM nvrmgrv verification.
+;;;; present_grv_hw_gen.lisp - Emit GRV machine code loaders for live Linux NVRM nvgrv verification.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isel)
@@ -8,7 +8,7 @@
   (format t "(defun ~A () ~D)~%" fn-gprs gprs)
   (format t "(defun ~A ()~%" fn-load)
   (dotimes (i len)
-    (format t "  (setf (aref *nvrm-grv-code* ~D) #x~2,'0X)~%" i (aref buf i)))
+    (format t "  (setf (aref *nv-grv-code* ~D) #x~2,'0X)~%" i (aref buf i)))
   (format t "  nil)~%~%"))
 
 (format t ";;;; Auto-generated GRV kernels for nvrm_present_grv_hw.~%(in-package :present)~%~%")

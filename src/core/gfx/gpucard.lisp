@@ -8,8 +8,10 @@
 ;;;; each GPU slot (docs/multigpu.md), and makes the calls below: CARD is the slot's number, and which way a call goes
 ;;;; is known when the build is made. With one card there is no test.
 ;;;;
-;;;;   (card-open card place)      1, or 0: CARD-SAY-REFUSAL prints why, as it does after CHANNEL-OPEN. PLACE is PCI-PLACE's number for where the card
-;;;;                               is on the bus; +ANY-PLACE+: the first one that this way finds
+;;;;   (card-open card place)      1, or 0. PLACE is PCI-PLACE's number for where the card is on the bus; +ANY-PLACE+: the first
+;;;;                               one that this way finds
+;;;;   (card-say-refusal card)     prints why the last of the three OPEN calls gave nothing, or not every kind of work
+;;;;   (card-say card)             prints what the card is
 ;;;;   (card-close card)           everything given back, whatever is open
 ;;;;   (card-chip card)            the chip's generation, a number that only its own description knows the meaning of
 ;;;;   (card-work card kind)       and one that says how it takes work of KIND; 0: not at all. The kinds are bits, so that a
@@ -27,8 +29,8 @@
 ;;;;   (block-read32 card b offset)  (block-write32 card b offset value)
 ;;;;   (block-write-words card b offset first count)
 ;;;;                               COUNT words from the word FIRST of the word buffer on, which is this program's own memory:
-;;;;                               (words-set32 at value) and (words-get32 at), AT in bytes, are what the descriptions of
-;;;;                               packets, descriptors and programs write with; (words-clear)
+;;;;                               (words-set32 at value) and (words-get32 at), AT in bytes, and WORDS-SET64 are what the descriptions of
+;;;;                               packets, descriptors and programs write with; (words-clear bytes)
 ;;;;   (fence-next card)           the value that ends the next work
 ;;;;   (fence-address card)        where the work has to release that value; 0: the system does it
 ;;;;   (submit card b offset bytes)  1 or 0. Everything written before it is there for the card
@@ -45,8 +47,8 @@
   (:use :cl :core)
   (:export
     #:+work-compute+ #:+work-3d+ #:+block-direct+ #:+wait-late+ #:+wait-passed+ #:+wait-dead+ #:+any-place+
-    #:pci-place #:define-cards #:lacks #:words-set32 #:words-get32 #:words-clear #:+words+ #:*words*
-    #:card-open #:card-close #:card-say-refusal #:card-work #:card-chip #:card-screen
+    #:pci-place #:define-cards #:lacks #:words-set32 #:words-set64 #:words-get32 #:words-clear #:+words+ #:*words*
+    #:card-open #:card-close #:card-say-refusal #:card-say #:card-work #:card-chip #:card-screen
     #:channel-open #:channel-room #:channel-stop
     #:block-open #:block-close #:block-address #:block-bytes #:block-read32 #:block-write32 #:block-write-words
     #:block-share #:block-take
@@ -72,7 +74,15 @@
 (defun words-get32 (at)
   (declare (type u32 at))
   (aref *words* (ash at -2)))
-(defun words-clear () (fill *words* 0) nil)
+(defun words-set64 (at value)
+  (declare (type u32 at) (type u64 value))
+  (words-set32 at (wrap 32 value))
+  (words-set32 (+ at 4) (wrap 32 (ash value -32)))
+  nil)
+(defun words-clear (bytes)
+  (declare (type u32 bytes))
+  (dotimes (i (ash bytes -2)) (setf (aref *words* i) 0))
+  nil)
 
 (defmacro pci-place (domain bus device function)
   "a place on the bus as one number, DDDD:BB:DD.F"
@@ -80,7 +90,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *card-calls*
-    '((card-open 0 (place u32)) (card-close nil) (card-say-refusal nil) (card-chip 0) (card-work 0 (kind u32)) (card-screen 0)
+    '((card-open 0 (place u32)) (card-close nil) (card-say-refusal nil) (card-say nil) (card-chip 0) (card-work 0 (kind u32)) (card-screen 0)
       (channel-open 0 (kinds u32) (bytes u32)) (channel-room 0) (channel-stop nil)
       (block-open 0 (bytes u32) (effect u32) (reads u32)) (block-close nil (b u32)) (block-address 0 (b u32))
       (block-bytes 0 (b u32)) (block-read32 0 (b u32) (offset u32)) (block-write32 nil (b u32) (offset u32) (value u32))

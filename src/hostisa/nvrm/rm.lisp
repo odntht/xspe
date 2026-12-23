@@ -356,7 +356,7 @@
 ;;; an SM ([MESATU] nouveau_device.c: Pascal GP100 64 KiB and GP10x 96 KiB, Turing 32 or 64 KiB, Ampere GA10x
 ;;; and Ada up to 100 KiB), SPA the SET_SPA_VERSION payload and 3D the 3D class ([OPENGPUDOC] classes/3d: its
 ;;; number; which chip has it is by the family's name *(unverified)*), whose method table cls3d.lisp names. A GPU
-;;; whose SM has no row is refused, named, once (src/present/nvrmframe.lisp).
+;;; whose SM has no row is refused, named, once (card.lisp).
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *nvrm-sms* nil "rows (SM CHIPS COMPUTE CHANNEL GPFIFO QMD SMEM-KIB SPA 3D) of the SMs xspe drives, in SM order")

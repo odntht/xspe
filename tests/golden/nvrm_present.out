@@ -3,7 +3,7 @@ present: nvrm: gpu on, compute on, clears 0 (gpu 0, fallback 0), dispatches 4, d
 present: nvrm: device 10DE:2489 (sm86) compute C7C0 vram 8192 MiB ready
 present: nvrm: a textured draw refused: only a rectangle list of 2 or more vertices with an untiled texture is drawn (topology 3, vertices 3, texture layout 0)
 present: nvrm: gpu on, compute on, clears 6 (gpu 5, fallback 1), dispatches 20, draws skipped 2, frames 1
-present: nvrm: program heap failed step=3 err=00000001
+present: nvrm: no block, step=3 err=00000001
 present: nvrm: gpu off, compute off, clears 0 (gpu 0, fallback 0), dispatches 0, draws skipped 0, frames 0
 present: nvrm: no 3D class C797: RM refused it, err=00000056; the compute class goes on alone
 present: nvrm: device 10DE:2489 (sm86) compute C7C0 vram 8192 MiB ready

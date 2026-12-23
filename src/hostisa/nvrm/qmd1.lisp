@@ -165,7 +165,7 @@ The lower 32 bits of PROG-GPU-VA go into PROGRAM_OFFSET; pair with SET_PROGRAM_R
   "Define <PREFIX>-BUILD-<KERNEL>-KERNEL for each kernel: it writes the words at a byte offset with SET32 -> its bytes."
   `(progn
      ,@(loop for (name var doc n) in (reverse *nvrm-sm61-kernels*)
-             collect `(defun ,(intern (format nil "~A-BUILD-~A-KERNEL" prefix name) :hostisa.nvrm) (arg-off)
+             collect `(defun ,(intern (format nil "~A-BUILD-~A-KERNEL" prefix name) *package*) (arg-off)
                         ,doc
                         (declare (type u32 arg-off))
                         (dotimes (i ,n)

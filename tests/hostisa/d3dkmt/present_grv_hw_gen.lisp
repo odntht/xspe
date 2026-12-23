@@ -1,4 +1,4 @@
-;;;; present_grv_hw_gen.lisp - Emit GRVSM89 machine code loaders for live RTX 4090 d3dkmtgrv verification.
+;;;; present_grv_hw_gen.lisp - Emit GRVSM89 machine code loaders for live RTX 4090 nvgrv verification.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isel)
@@ -8,7 +8,7 @@
   (format t "(defun ~A () ~D)~%" fn-gprs gprs)
   (format t "(defun ~A ()~%" fn-load)
   (dotimes (i len)
-    (format t "  (setf (aref *d3dkmt-grv-code* ~D) #x~2,'0X)~%" i (aref buf i)))
+    (format t "  (setf (aref *nv-grv-code* ~D) #x~2,'0X)~%" i (aref buf i)))
   (format t "  nil)~%~%"))
 
 (format t ";;;; Auto-generated GRVSM89 kernels for d3dkmt_nv_present_grv_hw.~%(in-package :present)~%~%")

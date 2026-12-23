@@ -1,4 +1,4 @@
-;;;; present_grv_hw.lisp - Live RTX 4090 C99 test of present-nv-dispatch-grv-bytes (d3dkmtgrv).
+;;;; present_grv_hw.lisp - Live RTX 4090 C99 test of present-nv-dispatch-grv-bytes (nvgrv).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :present)
@@ -15,7 +15,7 @@
       (host-write-string "SKIP: no NVIDIA WDDM adapter or NVC9C0 exec")
       (host-newline)
       (return-from main nil))
-    (let* ((out-cpu (+ (present-nv-buf-cpu) #x1000))
+    (let* ((out-cpu (+ (+ (hostisa.d3dkmt.nv::block-place gpucard::*card-0* (present-nv-buf)) (wrap 64 (present-nv-buf-off))) #x1000))
            (out-gpu (+ (present-nv-buf-gpu) #x1000))
            (ok 1)
            (tid 0))
@@ -28,7 +28,7 @@
       (host-d3dkmt-arg-set64 0 out-gpu)
       (host-d3dkmt-arg-set32 64 #x1000)
       (host-d3dkmt-arg-set32 68 #x10)
-      (host-d3dkmt-write-mem (present-nv-cb0-cpu) 0 256)
+      (host-d3dkmt-write-mem (+ (hostisa.d3dkmt.nv::block-place gpucard::*card-0* 1) (wrap 64 (present-nv-cb0-off))) 0 256)
       (unless (= (present-nv-dispatch-grv-bytes (present-grv-hw-k1-bytes) (present-grv-hw-k1-gprs)
                                                 1 1 1 8 1 1 256 0)
                  1)
@@ -48,7 +48,7 @@
       (host-d3dkmt-arg-set64 0 out-gpu)
       (host-d3dkmt-arg-set32 64 #x2050)
       (host-d3dkmt-arg-set32 68 7)
-      (host-d3dkmt-write-mem (present-nv-cb0-cpu) 0 256)
+      (host-d3dkmt-write-mem (+ (hostisa.d3dkmt.nv::block-place gpucard::*card-0* 1) (wrap 64 (present-nv-cb0-off))) 0 256)
       (unless (= (present-nv-dispatch-grv-bytes (present-grv-hw-k2-bytes) (present-grv-hw-k2-gprs)
                                                 1 1 1 8 1 1 256 0)
                  1)

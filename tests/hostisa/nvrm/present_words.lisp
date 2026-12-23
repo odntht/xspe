@@ -7,5 +7,5 @@
       do (hostisa.nvrm:nvrm-ref-enable :device device :arch arch :impl impl)
          (format t "~A open: ~D~%" name (present-open 64 64 2))
          (nvw-run name #'hostisa.nvrm::nvrm-ref-gpu-read-u32 hostisa.nvrm::*nvrm-ref-gp-va* 1024
-                  (lambda () hostisa.nvrm::*nvrm-ref-gp-put*) #'present-nv-clear #'present-nv-draw *nvrm-fill-gpu*)
+                  (lambda () hostisa.nvrm::*nvrm-ref-gp-put*) #'present-nv-clear #'present-nv-draw *nv-fill-gpu*)
          (present-close))

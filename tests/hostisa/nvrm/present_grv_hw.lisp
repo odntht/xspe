@@ -1,4 +1,4 @@
-;;;; present_grv_hw.lisp - Live Linux C99 test (Pascal, SM75, SM86, SM89) of present-nv-dispatch-grv-bytes (nvrmgrv).
+;;;; present_grv_hw.lisp - Live Linux C99 test (Pascal, SM75, SM86, SM89) of present-nv-dispatch-grv-bytes (nvgrv).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :present)
@@ -29,7 +29,7 @@
       (host-write-string "SKIP: no usable Linux NVIDIA RM GPU")
       (host-newline)
       (return-from main nil))
-    (let* ((bmap (present-nv-buf-map))
+    (let* ((bmap (hostisa.nvrm::block-map gpucard::*card-0* 1))
            (out-off (+ (present-nv-buf-off) #x1000))
            (out-gpu (+ (present-nv-buf-gpu) #x1000))
            (ok 1)
@@ -78,7 +78,7 @@
                    (= (present-nv-grv-why) 0))
         (setq ok 0))
       (present-close)
-      (setq free-st (nvrmx-free-err *nvrm-exec*))
+      (setq free-st (nvrmx-free-err (hostisa.nvrm::cd-chan gpucard::*card-0*)))
       (unless (= free-st 0) (setq ok 0))
       (if (= ok 1)
           (host-write-string "nvrm_present_grv_hw: PASS")

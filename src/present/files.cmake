@@ -158,27 +158,33 @@ set(XSPE_PRESENT_MTL
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp)
 set(XSPE_PRESENT_D3DKMT_NV
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../hostisa/d3dkmt/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvcommon.lisp
     ${CMAKE_CURRENT_LIST_DIR}/d3dkmtframe.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/d3dkmtgrv.lisp)
-set(XSPE_PRESENT_D3DKMT_GRV ${CMAKE_CURRENT_LIST_DIR}/d3dkmtgrv.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/nvframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
+set(XSPE_PRESENT_D3DKMT_GRV ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
 # on direct Linux NVIDIA RM (XSPE_GPU=nvrm): /dev/nvidiactl + /dev/nvidia* via tools/ctil/resolute/nvrm
-# and src/hostisa/nvrm/, sharing nvcommon.lisp with d3dkmt_nv and showing pictures on vdhosts.lisp. The machine's draws
+# and src/hostisa/nvrm/, sharing the presenter, nvframe.lisp, with d3dkmt_nv and showing pictures on vdhosts.lisp. The machine's draws
 # are the software rasterizer's (lib/texfmt/bc.lisp, swshade.lisp, swraster.lisp), all on the CPU (nvrmsw.lisp); the card
-# runs the compute programs (nvrmgrv.lisp)
+# runs the compute programs (nvgrv.lisp)
 set(XSPE_PRESENT_NVRM
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../hostisa/nvrm/card.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvrmpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvcommon.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvrmframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/nvframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swraster.lisp
     ${CMAKE_CURRENT_LIST_DIR}/nvrmsw.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/nvrmgrv.lisp)
-set(XSPE_PRESENT_NVRM_GRV ${CMAKE_CURRENT_LIST_DIR}/nvrmgrv.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
+set(XSPE_PRESENT_NVRM_GRV ${CMAKE_CURRENT_LIST_DIR}/nvgrv.lisp)
 if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "i915")

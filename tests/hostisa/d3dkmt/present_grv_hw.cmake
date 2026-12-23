@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Compiles GRVSM89 shaders into d3dkmtgrv loaders, emits C with present_grv_hw.lisp,
+# Compiles GRVSM89 shaders into nvgrv loaders, emits C with present_grv_hw.lisp,
 # and verifies live RTX 4090 GPU execution via present-nv-dispatch-grv-bytes.
 cmake_minimum_required(VERSION 3.28)
 if(CTIL_OPTS)

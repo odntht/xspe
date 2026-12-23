@@ -7,7 +7,7 @@
 (in-package :present)
 
 (defun check-card-idle ()
-  (unless (= 0 *nvrm-clears* *nvrm-draws* *nvrm-dispatches*)
+  (unless (= 0 *nv-clears* *nv-draws* *nv-dispatches*)
     (error "nvrm_present_draw: the card ran a clear or a draw")))
 
 (check-card-idle)
