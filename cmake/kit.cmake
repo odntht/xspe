@@ -512,11 +512,24 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     elseif(NOT XSPE_GPU MATCHES "^(voodoo|sgx|i915|sw|amdgpu|adreno|pica|dx8|mtl|d3dkmt_nv|nvrm)$")
         list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/vkbody.lisp)
     endif()
+    # a second host of the recompiler (src/rec/files.cmake): its ISA before the selector's files, and the recompiler's own
+    # files once more, under a package of their own
+    if(XSPE_REC_SECOND_LISP)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/package.lisp at)
+        list(INSERT kit_lisp ${at} ${XSPE_REC_SECOND_ISA})
+        list(APPEND kit_lisp ${XSPE_REC_SECOND_ISEL})
+        list(REMOVE_DUPLICATES kit_lisp)
+        set(kit_rsp_lisp ${kit_lisp} --package-alias rec=${XSPE_REC_SECOND} ${XSPE_REC_SECOND_LISP} --package-alias-clear ${xspe_host_layers})
+        list(APPEND kit_lisp ${XSPE_REC_SECOND_LISP})
+    endif()
     list(APPEND kit_lisp ${xspe_host_layers})   # last of the description (docs/ctil.md)
     list(REMOVE_DUPLICATES kit_lisp)
+    if(NOT XSPE_REC_SECOND_LISP)
+        set(kit_rsp_lisp ${kit_lisp})
+    endif()
     set(kit_rsp ${XSPE_GEN_DIR}/kit.rsp)
     include(${PROJECT_SOURCE_DIR}/cmake/rsp.cmake)
-    xspe_write_rsp(${kit_rsp} ${kit_lisp} ${XSPE_MAIN})
+    xspe_write_rsp(${kit_rsp} ${kit_rsp_lisp} ${XSPE_MAIN})
     set(XSPE_KIT_PARTS 0 CACHE STRING
         "parallel C translation units for the kit (0: auto up to 8 from XSPE_CTIL_WORKERS when cc + ThinLTO; 1: single kit.c)")
     set(XSPE_KIT_LTO "auto" CACHE STRING
