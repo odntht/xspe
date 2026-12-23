@@ -320,7 +320,7 @@
 ;; Starlet IOS IRQ handler: X1 doorbell reply (cmd ^ C0DE0000h) + X2 ack.
 (starlet-sram-write32 #x80 #xE59F0068)
 (starlet-sram-write32 #x84 #xE590400C)
-(starlet-sram-write32 #x88 #xE3140001)
+(starlet-sram-write32 #x88 #xE3140004)
 (starlet-sram-write32 #x8C #x0A00000A)
 (starlet-sram-write32 #x90 #xE5901000)
 (starlet-sram-write32 #x94 #xE5912000)
@@ -331,15 +331,15 @@
 (starlet-sram-write32 #xA8 #xE2822001)
 (starlet-sram-write32 #xAC #xE5812020)
 (starlet-sram-write32 #xB0 #xE5801008)
-(starlet-sram-write32 #xB4 #xE3A03037)
+(starlet-sram-write32 #xB4 #xE3A0303D)
 (starlet-sram-write32 #xB8 #xE580300C)
-(starlet-sram-write32 #xBC #xE3140008)
+(starlet-sram-write32 #xBC #xE3140002)
 (starlet-sram-write32 #xC0 #x0A000005)
 (starlet-sram-write32 #xC4 #xE5901008)
 (starlet-sram-write32 #xC8 #xE5912024)
 (starlet-sram-write32 #xCC #xE2822001)
 (starlet-sram-write32 #xD0 #xE5812024)
-(starlet-sram-write32 #xD4 #xE3A03038)
+(starlet-sram-write32 #xD4 #xE3A03032)
 (starlet-sram-write32 #xD8 #xE580300C)
 (starlet-sram-write32 #xDC #xE3A03102)
 (starlet-sram-write32 #xE0 #xE5803038)
@@ -397,7 +397,7 @@
     (b spin))
   #x80004000))
 
-(setf (sys.gc::ppu-pc sys.gc::*cpu*) #x80004000)
+(sys.gc::broadway-start-at #x80004000)
 
 (starlet-step-dual 4 1)
 (format t "handoff-pre: in-reset ~D done ~D~%"

@@ -47,7 +47,8 @@
                  #x90830008              ; stw r4, 8(r3)
                  #x4BFFFFF4)             ; b again
       for a from #x3000 by 4 do (gc-write32 a w))
-(setf (sys.gc::ppu-msr sys.gc::*cpu*) 0 (sys.gc::ppu-pc sys.gc::*cpu*) #x3000 (sys.gc::ppu-npc sys.gc::*cpu*) #x3000)
+(sys.gc::hw-write32 #x194 #xFFFFFFCF)   ; both of its resets
+(sys.gc::broadway-first-words #x3000)
 (sys.gc::hw-write32 #x194 #xFFFFFFFF)
 (turns 40)
 (left "both")

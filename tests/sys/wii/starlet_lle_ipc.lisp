@@ -28,9 +28,9 @@
 (starlet-sram-write32 #x1C #xEAFFFFFE)  ; FIQ   -> B .
 
 ;; Starlet reset handler at FFFF0040h:
-;;   enable HW_IPC_ARMCTRL.IY1 (#x10), HW_ARMIRQMASK = +hw-irq-arm-ipc+, clear CPSR.I, enter WFI loop
+;;   enable HW_IPC_ARMCTRL.IX1 (#x10), HW_ARMIRQMASK = +hw-irq-ipc+, clear CPSR.I, enter WFI loop
 (starlet-sram-write32 #x40 #xE59F0020)  ; LDR R0, [PC, #0x20]   ; -> 0D800000h
-(starlet-sram-write32 #x44 #xE3A01010)  ; MOV R1, #0x10         ; IY1
+(starlet-sram-write32 #x44 #xE3A01010)  ; MOV R1, #0x10         ; IX1
 (starlet-sram-write32 #x48 #xE580100C)  ; STR R1, [R0, #0x0C]   ; HW_IPC_ARMCTRL
 (starlet-sram-write32 #x4C #xE3A01102)  ; MOV R1, #0x80000000   ; +hw-irq-arm-ipc+
 (starlet-sram-write32 #x50 #xE580103C)  ; STR R1, [R0, #0x3C]   ; HW_ARMIRQMASK
@@ -42,7 +42,7 @@
 
 ;; Starlet IRQ handler at FFFF0080h:
 ;;   read req_pa = HW_IPC_PPCMSG, [req_pa+4] = [req_pa+0] ^ A5A50000h,
-;;   HW_IPC_ARMMSG = req_pa, HW_IPC_ARMCTRL = #x15 (IY1|Y1|X1), W1C HW_ARMIRQFLAG, SUBS PC, LR, #4
+;;   HW_IPC_ARMMSG = req_pa, HW_IPC_ARMCTRL = #x1D (IX1|Y2|X1|Y1: another word in Broadway's order), W1C HW_ARMIRQFLAG, SUBS PC, LR, #4
 (starlet-sram-write32 #x80 #xE59F0028)  ; LDR R0, [PC, #0x28]   ; -> 0D800000h
 (starlet-sram-write32 #x84 #xE5901000)  ; LDR R1, [R0, #0x00]   ; HW_IPC_PPCMSG
 (starlet-sram-write32 #x88 #xE5912000)  ; LDR R2, [R1, #0x00]   ; cmd
@@ -50,7 +50,7 @@
 (starlet-sram-write32 #x90 #xE0222003)  ; EOR R2, R2, R3
 (starlet-sram-write32 #x94 #xE5812004)  ; STR R2, [R1, #0x04]   ; reply
 (starlet-sram-write32 #x98 #xE5801008)  ; STR R1, [R0, #0x08]   ; HW_IPC_ARMMSG
-(starlet-sram-write32 #x9C #xE3A03015)  ; MOV R3, #0x15         ; IY1|Y1|X1
+(starlet-sram-write32 #x9C #xE3A0301D)  ; MOV R3, #0x1D         ; IX1|Y2|X1|Y1
 (starlet-sram-write32 #xA0 #xE580300C)  ; STR R3, [R0, #0x0C]   ; HW_IPC_ARMCTRL
 (starlet-sram-write32 #xA4 #xE3A03102)  ; MOV R3, #0x80000000   ; +hw-irq-arm-ipc+
 (starlet-sram-write32 #xA8 #xE5803038)  ; STR R3, [R0, #0x38]   ; W1C HW_ARMIRQFLAG
@@ -78,8 +78,10 @@
     (stw 12 #x10 11)                     ; save reply at 10004010h
     (li 9 1)
     (stw 9 #x14 11)                      ; done flag at 10004014h
-    (li 9 #x14)
-    (stw 9 #x04 10)                      ; HW_IPC_PPCCTRL = IY1|Y1 (ack Y1)
+    (lwz 9 #x04 10)
+    (stw 9 #x18 11)                      ; HW_IPC_PPCCTRL as Broadway finds it, at 10004018h
+    (li 9 #x16)
+    (stw 9 #x04 10)                      ; HW_IPC_PPCCTRL = IY1|Y1|Y2 (ack both)
     (lis 9 #x4000)
     (stw 9 #x30 10)                      ; W1C HW_PPCIRQFLAG (+hw-irq-ipc+)
     (lis 10 #x0C00) (ori 10 10 #x3000)
@@ -121,7 +123,8 @@
 (let ((halted-pre (arm-halted *starlet*)))
   ;; Run real dual-CPU interleaved execution.
   (starlet-step-dual 256 2)
-  (format t "dual-ipc: halted-pre ~D reply-mem2 ~8,'0X reply-irq ~8,'0X done ~D armirq ~8,'0X ppcirq ~8,'0X arm-unmap ~D gc-unmap ~D~%"
+  (format t "dual-ipc: ppcctrl ~2,'0X halted-pre ~D reply-mem2 ~8,'0X reply-irq ~8,'0X done ~D armirq ~8,'0X ppcirq ~8,'0X arm-unmap ~D gc-unmap ~D~%"
+          (sys.gc::gc-read32 #x10004018)
           halted-pre
           (sys.gc::gc-read32 #x10004004)
           (sys.gc::gc-read32 #x10004010)

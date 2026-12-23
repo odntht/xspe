@@ -31,7 +31,7 @@
 (starlet-sram-write32 #x1C #xEAFFFFFE) ; FIQ   -> B .
 
 ;; Starlet reset handler at FFFF0040h:
-;;   enable HW_IPC_ARMCTRL = IY1|IY2 (#x30), HW_ARMIRQMASK = +hw-irq-ipc+,
+;;   enable HW_IPC_ARMCTRL = IX1|IX2 (#x30), HW_ARMIRQMASK = +hw-irq-ipc+,
 ;;   clear CPSR.I, release Broadway via HW_RESETS (bits 4 & 5), then enter WFI loop.
 (starlet-sram-write32 #x40 #xE59F0028) ; LDR R0, =0D800000h (HW_BASE)
 (starlet-sram-write32 #x44 #xE3A01030) ; MOV R1, #0x30 (IY1|IY2)
@@ -49,10 +49,11 @@
 
 ;; Starlet IRQ handler at FFFF0080h:
 ;;   Handles X1 request (computes reply = cmd ^ C0DE0000h, count1++, ARMMSG = req_pa,
-;;   ARMCTRL = IY2|IY1|Y1|Y2|X1) and X2 reply-ack (count2++, ARMCTRL = IY2|IY1|X2).
+;;   ARMCTRL = IX2|IX1|Y2|X1|Y1) and X2 reply-ack (count2++, ARMCTRL = IX2|IX1|X2). Starlet has
+;;   the flags in an order of its own: Y1 (0), X2 (1), X1 (2), Y2 (3) ([MINI] ipc.c).
 (starlet-sram-write32 #x80 #xE59F0068) ; LDR R0, =0D800000h (HW_BASE)
 (starlet-sram-write32 #x84 #xE590400C) ; LDR R4, [R0, #0x0C] (HW_IPC_ARMCTRL)
-(starlet-sram-write32 #x88 #xE3140001) ; TST R4, #0x01 (X1 request?)
+(starlet-sram-write32 #x88 #xE3140004) ; TST R4, #0x04 (X1 request?)
 (starlet-sram-write32 #x8C #x0A00000A) ; BEQ check_x2
 (starlet-sram-write32 #x90 #xE5901000) ; LDR R1, [R0, #0x00] (HW_IPC_PPCMSG)
 (starlet-sram-write32 #x94 #xE5912000) ; LDR R2, [R1, #0x00] (cmd)
@@ -63,15 +64,15 @@
 (starlet-sram-write32 #xA8 #xE2822001) ; ADD R2, R2, #1
 (starlet-sram-write32 #xAC #xE5812020) ; STR R2, [R1, #0x20] (count1)
 (starlet-sram-write32 #xB0 #xE5801008) ; STR R1, [R0, #0x08] (HW_IPC_ARMMSG)
-(starlet-sram-write32 #xB4 #xE3A03037) ; MOV R3, #0x37 (IY2|IY1|Y1|Y2|X1)
+(starlet-sram-write32 #xB4 #xE3A0303D) ; MOV R3, #0x3D (IX2|IX1|Y2|X1|Y1)
 (starlet-sram-write32 #xB8 #xE580300C) ; STR R3, [R0, #0x0C] (HW_IPC_ARMCTRL)
-(starlet-sram-write32 #xBC #xE3140008) ; TST R4, #0x08 (X2 reply ack?)
+(starlet-sram-write32 #xBC #xE3140002) ; TST R4, #0x02 (X2 reply ack?)
 (starlet-sram-write32 #xC0 #x0A000005) ; BEQ irq_done
 (starlet-sram-write32 #xC4 #xE5901008) ; LDR R1, [R0, #0x08] (HW_IPC_ARMMSG)
 (starlet-sram-write32 #xC8 #xE5912024) ; LDR R2, [R1, #0x24] (count2)
 (starlet-sram-write32 #xCC #xE2822001) ; ADD R2, R2, #1
 (starlet-sram-write32 #xD0 #xE5812024) ; STR R2, [R1, #0x24] (count2)
-(starlet-sram-write32 #xD4 #xE3A03038) ; MOV R3, #0x38 (IY2|IY1|X2)
+(starlet-sram-write32 #xD4 #xE3A03032) ; MOV R3, #0x32 (IX2|IX1|X2)
 (starlet-sram-write32 #xD8 #xE580300C) ; STR R3, [R0, #0x0C] (HW_IPC_ARMCTRL)
 (starlet-sram-write32 #xDC #xE3A03102) ; MOV R3, #0x80000000 ; +hw-irq-arm-ipc+
 (starlet-sram-write32 #xE0 #xE5803038) ; STR R3, [R0, #0x38] (W1C HW_ARMIRQFLAG)
@@ -130,7 +131,7 @@
     (b spin))
   #x80004000))
 
-(setf (sys.gc::ppu-pc sys.gc::*cpu*) #x80004000)
+(sys.gc::broadway-start-at #x80004000)
 
 ;; 1. Verify Broadway stays in reset before Starlet writes HW_RESETS.
 (starlet-step-dual 4 1)

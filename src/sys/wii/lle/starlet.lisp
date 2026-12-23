@@ -218,47 +218,10 @@
   (sys.gc::hw-read32 (logand addr #xFFFFF)))
 
 (defun starlet-mmio-write32 (addr val)
-  "Starlet-side Hollywood MMIO write with bidirectional IPC control and ARM IRQ update."
+  "a register of the Hollywood written by Starlet"
   (declare (type u32 addr val))
-  (let ((off (logand addr #xFFFFF)))
-    (declare (type u32 off))
-    (cond
-      ((= off #x00C)
-       ;; HW_IPC_ARMCTRL:
-       ;;   bit 0 X1  (W1C by ARM) -> clears X1 in ARMCTRL/PPCCTRL
-       ;;   bit 1 Y2  (W1S by ARM) -> sets Y2 in ARMCTRL/PPCCTRL; IRQs PPC if PPCCTRL.IY2 (bit 5)
-       ;;   bit 2 Y1  (W1S by ARM) -> sets Y1 in ARMCTRL/PPCCTRL; IRQs PPC if PPCCTRL.IY1 (bit 4)
-       ;;   bit 3 X2  (W1C by ARM) -> clears X2 in ARMCTRL/PPCCTRL
-       ;;   bit 4 IY1 (R/W ARM IRQ enable on X1)
-       ;;   bit 5 IY2 (R/W ARM IRQ enable on X2)
-       (let* ((clr (logand val #x09))
-              (set (logand val #x06))
-              (arm-ctrl (logior (logandc2 (logand sys.gc::*ipc-armctrl* #x0F) clr)
-                                set
-                                (logand val #x30)))
-              (ppc-ctrl (logior (logandc2 (logand sys.gc::*ipc-ppcctrl* #x0F) clr)
-                                set
-                                (logand sys.gc::*ipc-ppcctrl* #x30))))
-         (declare (type u32 clr set arm-ctrl ppc-ctrl))
-         (setq sys.gc::*ipc-armctrl* arm-ctrl
-               sys.gc::*ipc-ppcctrl* ppc-ctrl)
-         (when (or (and (/= (logand set #x04) 0) (/= (logand ppc-ctrl #x10) 0))
-                   (and (/= (logand set #x02) 0) (/= (logand ppc-ctrl #x20) 0)))
-           (setq sys.gc::*hw-ppc-irq-flag*
-                 (logior sys.gc::*hw-ppc-irq-flag* sys.gc::+hw-irq-ipc+)))
-         (sys.gc::hw-update-irqs)
-         (starlet-update-irqs)))
-      ((= off #x038)
-       (setq sys.gc::*hw-arm-irq-flag* (logandc2 sys.gc::*hw-arm-irq-flag* val))
-       (starlet-update-irqs))
-      ((= off #x03C)
-       (setq sys.gc::*hw-arm-irq-mask* val)
-       (starlet-update-irqs))
-      ((= off #x040)
-       (setq sys.gc::*hw-arm-fiq-mask* val)
-       (starlet-update-irqs))
-      (t (sys.gc::hw-write32 off val)
-         (starlet-update-irqs))))
+  (sys.gc::hw-write32 (logand addr #xFFFFF) val)
+  (starlet-update-irqs)
   nil)
 
 (defun starlet-mem-p (addr)

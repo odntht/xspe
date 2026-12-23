@@ -16,7 +16,10 @@
 ;;;;       004  HW_IPC_PPCCTRL  X1 (0), Y2 (1, W1C), Y1 (2, W1C), X2 (3),
 ;;;;                            IY1 (4), IY2 (5)
 ;;;;       008  HW_IPC_ARMMSG   Starlet -> Broadway IPC reply physical address
-;;;;       00C  HW_IPC_ARMCTRL  Starlet-side control (read-only mirror)
+;;;;       00C  HW_IPC_ARMCTRL  Starlet's view of the same four flags, in another order: Y1 (0), X2 (1, W1C), X1 (2, W1C),
+;;;;                            Y2 (3), and its own enables IX1 (4), IX2 (5) ([MINI] ipc.c; [WIIBREW] Hardware/IPC). X1 and
+;;;;                            X2 are Broadway's to set and Starlet's to clear, Y1 and Y2 the other way round. A 0 written
+;;;;                            to a flag leaves it *([WIIBREW]: a CPU is free to clear its own as well)*
 ;;;;       010  HW_TIMER        free-running counter at 243 MHz / 128 (~1.898 MHz); write sets offset
 ;;;;       014  HW_ALARM        alarm compare register (kept as written)
 ;;;;       030  HW_PPCIRQFLAG   Hollywood IRQ flags to Broadway (W1C; bit 30 IPC)
@@ -168,6 +171,8 @@
 (defparameter *hw-pll-ai-ext* 0)
 (defparameter *hw-pll-ai* 0)
 (defparameter *hw-boot0* 0)
+(declaim (type (simple-array u32 (16)) *hw-boot-code*))
+(defparameter *hw-boot-code* (make-array 16 :element-type 'u32 :initial-element 0)) ; 0D806840h: what Broadway starts with
 (defparameter *hw-otp-cmd* 0)
 (defparameter *hw-otp-data* 0)
 (defparameter *hw-aes-ctrl* 0)
@@ -529,6 +534,48 @@
 (defun hw-ppc-in-reset-p ()
   "true if Broadway is held in reset via HW_RESETS active-low RSTB_CPU (bit 4) or SRSTB_CPU (bit 5)"
   (/= (logand *hw-resets* #x30) #x30))
+
+(defun hw-ipc-swap (flags)
+  "the four flags as one CPU has them, in the other's order: X1 Y2 Y1 X2 and Y1 X2 X1 Y2, from bit 0"
+  (declare (type u32 flags))
+  (logior (logand (ash flags -2) 3) (ash (logand flags 3) 2)))
+
+(defun hw-ipc-lines ()
+  "the two interrupts of the mailbox: levels, up while a flag stands whose enable is set"
+  (let ((c *ipc-ppcctrl*) (a *ipc-armctrl*))
+    (declare (type u32 c a))
+    (when (or (= (logand c #x14) #x14) (= (logand c #x22) #x22))
+      (setq *hw-ppc-irq-flag* (logior *hw-ppc-irq-flag* +hw-irq-ipc+)))
+    (when (and (/= *starlet-ipc-lle* 0)
+               (or (and (logbitp 0 c) (logbitp 4 a)) (and (logbitp 3 c) (logbitp 5 a))))
+      (setq *hw-arm-irq-flag* (logior *hw-arm-irq-flag* +hw-irq-arm-ipc+))))
+  nil)
+
+(defun hw-ipc-arm-write (v)
+  "Starlet writes HW_IPC_ARMCTRL"
+  (declare (type u32 v))
+  (let ((f (hw-ipc-swap (logand v #x0F))))      ; in Broadway's order: X1 and X2 cleared, Y1 and Y2 set
+    (declare (type u32 f))
+    (setq *ipc-ppcctrl* (logior (logandc2 *ipc-ppcctrl* (logand f #x09)) (logand f #x06))
+          *ipc-armctrl* (logand v #x30)))
+  (hw-ipc-lines)
+  (hw-update-irqs)
+  nil)
+
+(defun hw-ppc-start ()
+  "Broadway let go: as a hard reset leaves it, at the reset's vector with the vectors high. There it finds the 16 words that
+   Starlet put at 0D806840h ([WIIBREW] Hardware/External Interface: 40h bytes, FFF00100h to FFF00140h for Broadway;
+   [MINI] powerpc.c). *(A release of the soft reset alone is taken as this one.)*"
+  (cpu-reset *cpu*)
+  (setf (ppu-pc *cpu*) #xFFF00100 (ppu-msr *cpu*) #x40)
+  nil)
+
+(defun gc-fetch-other (pa)
+  "BUS.LISP's: the start code of Broadway at FFF00100h"
+  (declare (type u32 pa))
+  (if (and (>= pa #xFFF00100) (< pa #xFFF00140))
+      (the u64 (aref *hw-boot-code* (ash (- pa #xFFF00100) -2)))
+      (the u64 #x100000000)))
 
 (defun hw-reset ()
   "power-on state of Hollywood registers, IPC reply queue and IOS modules"
@@ -1174,7 +1221,7 @@
   (cond ((= off #x000) *ipc-ppcmsg*)
         ((= off #x004) *ipc-ppcctrl*)
         ((= off #x008) *ipc-armmsg*)
-        ((= off #x00C) *ipc-armctrl*)
+        ((= off #x00C) (if (= *starlet-ipc-lle* 0) *ipc-armctrl* (logior *ipc-armctrl* (hw-ipc-swap (logand *ipc-ppcctrl* #x0F)))))
         ((= off #x010) (hw-check-alarm) (hw-timer-now))
         ((= off #x014) *hw-alarm*)
         ((= off #x030) (hw-check-alarm) *hw-ppc-irq-flag*)
@@ -1219,6 +1266,7 @@
         ((and (>= off #x6400) (< off #x6500)) (si-read32 (- off #x6400)))
         ;; Hollywood EXI MMIO window (0D806800h-0D80683Fh / 0D006800h-0D00683Fh)
         ((and (>= off #x6800) (< off #x6840)) (exi-read32 (- off #x6800)))
+        ((and (>= off #x6840) (< off #x6880)) (aref *hw-boot-code* (ash (- off #x6840) -2)))
         ;; Hollywood AI MMIO window (0D806C00h-0D806C0Fh / 0D006C00h-0D006C0Fh)
         ((and (>= off #x6C00) (< off #x6C10)) (ai-read32 (- off #x6C00)))
         ;; the flash's controller (flash.lisp)
@@ -1293,15 +1341,9 @@
          (if (/= *starlet-ipc-lle* 0)
              ;; LLE IPC mode: real dual-CPU Hollywood doorbell (no HLE ios-dispatch).
              ;; Y2 (bit 1) and Y1 (bit 2) are W1C; X1 (bit 0) and X2 (bit 3) are W1S; IY1/IY2 (bits 4..5) are R/W.
-             (let ((ctrl (logior (logandc2 (logand *ipc-ppcctrl* #x0F) (logand v #x06))
-                                 (logand v #x09)
-                                 (logand v #x30))))
-               (declare (type u32 ctrl))
-               (setq *ipc-ppcctrl* ctrl
-                     *ipc-armctrl* (logior (logand *ipc-armctrl* #x30) (logand ctrl #x0F)))
-               (when (or (and (/= (logand v #x01) 0) (/= (logand *ipc-armctrl* #x10) 0))
-                         (and (/= (logand v #x08) 0) (/= (logand *ipc-armctrl* #x20) 0)))
-                 (setq *hw-arm-irq-flag* (logior *hw-arm-irq-flag* +hw-irq-arm-ipc+)))
+             (progn
+               (setq *ipc-ppcctrl* (logior (logandc2 (logand *ipc-ppcctrl* #x0F) (logand v #x06)) (logand v #x39)))
+               (hw-ipc-lines)
                (hw-update-irqs))
              ;; HLE IPC mode (default): IY1 (bit 4) and IY2 (bit 5) are R/W; Y2 (bit 1) and Y1 (bit 2) are W1C
              (let ((ctrl (logior (logandc2 (logand *ipc-ppcctrl* #x06) (logand v #x06))
@@ -1352,8 +1394,7 @@
                (hw-update-irqs))))
         ((= off #x008) (setq *ipc-armmsg* v))
         ((= off #x00C)
-         (when (= *starlet-ipc-lle* 0)
-           (setq *ipc-armctrl* v)))
+         (if (= *starlet-ipc-lle* 0) (setq *ipc-armctrl* v) (hw-ipc-arm-write v)))
         ((= off #x010)
          (setq *hw-timer-off* (wrap 32 (- v (ash (ppu-timebase) -5))))
          (hw-check-alarm))
@@ -1363,14 +1404,12 @@
          (hw-check-alarm))
         ((= off #x030)
          (setq *hw-ppc-irq-flag* (logandc2 *hw-ppc-irq-flag* v))
-         (when (or (and (/= (logand *ipc-ppcctrl* #x04) 0) (/= (logand *ipc-ppcctrl* #x10) 0))
-                   (and (/= (logand *ipc-ppcctrl* #x02) 0) (/= (logand *ipc-ppcctrl* #x20) 0)))
-           (setq *hw-ppc-irq-flag* (logior *hw-ppc-irq-flag* +hw-irq-ipc+)))
+         (hw-ipc-lines)
          (hw-update-irqs))
         ((= off #x034)
          (setq *hw-ppc-irq-mask* v)
          (hw-update-irqs))
-        ((= off #x038) (setq *hw-arm-irq-flag* (logandc2 *hw-arm-irq-flag* v)))
+        ((= off #x038) (setq *hw-arm-irq-flag* (logandc2 *hw-arm-irq-flag* v)) (hw-ipc-lines))
         ((= off #x03C) (setq *hw-arm-irq-mask* v))
         ((= off #x040) (setq *hw-arm-fiq-mask* v))
         ((= off #x044) (setq *hw-iop-int-sts* v))
@@ -1400,7 +1439,10 @@
         ((= off #x18C)                  ; HW_BOOT0: bit 12 (boot0 disable) is sticky-1
          (setq *hw-boot0* (logior v (logand *hw-boot0* #x1000))))
         ((= off #x190) (setq *hw-clocks* v))
-        ((= off #x194) (setq *hw-resets* v))
+        ((= off #x194)
+         (let ((held (hw-ppc-in-reset-p)))
+           (setq *hw-resets* v)
+           (when (and held (not (hw-ppc-in-reset-p))) (hw-ppc-start))))
         ((= off #x198) (setq *hw-compat* v))
         ((= off #x1CC) (setq *hw-pll-ai-ext* v)) ; HW_PLLAIEXT (UNVERIFIED live)
         ((= off #x1D0) (setq *hw-pll-ai* v))     ; HW_PLLAI (UNVERIFIED live)
@@ -1555,6 +1597,7 @@
         ((and (>= off #x6400) (< off #x6500)) (si-write32 (- off #x6400) v))
         ;; Hollywood EXI MMIO window (0D806800h-0D80683Fh / 0D006800h-0D00683Fh)
         ((and (>= off #x6800) (< off #x6840)) (exi-write32 (- off #x6800) v))
+        ((and (>= off #x6840) (< off #x6880)) (setf (aref *hw-boot-code* (ash (- off #x6840) -2)) v))
         ;; Hollywood AI MMIO window (0D806C00h-0D806C0Fh / 0D006C00h-0D006C0Fh)
         ((and (>= off #x6C00) (< off #x6C10)) (ai-write32 (- off #x6C00) v))
         ;; SDHC0 (0D070000h) / SDHC1 (0D080000h) MMIO windows (UNVERIFIED live)

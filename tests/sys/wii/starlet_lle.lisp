@@ -5,6 +5,7 @@
 
 (gc-reset)
 (starlet-reset)
+(starlet-set-ipc-lle 1)
 
 ;; 0. The core's two pins at reset: the high vectors (SCTLR.V, bit 13) and big-endian (SCTLR.B, bit 7).
 (let ((c (aref (arm-cp15 *starlet*) +cp15-control+)))
@@ -17,7 +18,7 @@
 ;;   FFFF0008: STR R1, [R0, #0]      ; MEM1[1000h] = CAFEBABEh, the word Broadway reads
 ;;   FFFF000C: LDR R2, [PC, #0x1C]   ; -> 0D800000h (Hollywood MMIO base)
 ;;   FFFF0010: STR R0, [R2, #8]      ; HW_IPC_ARMMSG = 00001000h
-;;   FFFF0014: MOV R3, #0x04         ; Y1 (bit 2)
+;;   FFFF0014: MOV R3, #0x01         ; Y1 (bit 0 of Starlet's register, bit 2 of Broadway's)
 ;;   FFFF0018: STR R3, [R2, #0x0C]   ; HW_IPC_ARMCTRL = Y1 -> raises PPC IPC IRQ
 ;;   FFFF001C: B .
 (starlet-sram-write32 #x00 #xE59F0020)
@@ -25,7 +26,7 @@
 (starlet-sram-write32 #x08 #xE5801000)
 (starlet-sram-write32 #x0C #xE59F201C)
 (starlet-sram-write32 #x10 #xE5820008)
-(starlet-sram-write32 #x14 #xE3A03004)
+(starlet-sram-write32 #x14 #xE3A03001)
 (starlet-sram-write32 #x18 #xE582300C)
 (starlet-sram-write32 #x1C #xEAFFFFFE)
 (starlet-sram-write32 #x28 #x00001000)
@@ -77,8 +78,6 @@
   (loop for a in '(#xFFFE0000 #xFFFE7FFC #xFFFEFFFC #xFFFF0000 #xFFFF7FFC #xFFFFFFFC) collect (arm-bus-read32 a)))
 (let ((n *starlet-unmapped*))
   (format t "srnprot-mirror: set~{ ~8,'0X~}~%" (mirror #x20))
-  ;; the bit clear: what the code does, and no source: *(unverified)*. [WIIBREW] says of the bit "Enables the SRAM mirror at
-  ;; 0xfffe0000 when set", by which the first three words here would be answered by nothing
   (format t "srnprot-mirror: clr~{ ~8,'0X~}~%" (mirror #x00))
   (sys.gc::hw-write32 #x060 #x20)
   (format t "srnprot-mirror: ~D of the 12 answered by nothing~%" (- *starlet-unmapped* n))

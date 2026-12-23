@@ -408,7 +408,13 @@
   (declare (type u32 a) (type u64 v))
   (let ((pa (data-pa a))) (unless (= pa +no-pa+) (gc-write64 pa v))) nil)
 
-;; a fetch: through the IBATs, from MEM1, MEM2 (on Wii) or the locked cache alone
+;; a machine's own memory that code is fetched from, beside the ones below: the word at PA, or 100000000h for none
+(declaim (notinline gc-fetch-other))
+(defun gc-fetch-other (pa)
+  (declare (type u32 pa) (ignore pa))
+  (the u64 #x100000000))
+
+;; a fetch: through the IBATs, from MEM1, MEM2 (on Wii), the locked cache or what GC-FETCH-OTHER has
 (defun ppc-bus-fetch32 (a)
   (declare (type u32 a))
   (let ((pa (ppc-translate *cpu* a 1)))
@@ -417,6 +423,7 @@
           ((mem1-p pa 32) (mem1-read 32 (wrap 32 pa)))
           ((mem2-p pa 32) (mem2-read 32 (wrap 32 pa)))
           ((lc-p pa 32) (lc-read 32 (wrap 32 pa)))
+          ((< (gc-fetch-other (wrap 32 pa)) #x100000000) (wrap 32 (gc-fetch-other (wrap 32 pa))))
           (t (when (= (logand *bat-said* 2) 0)
                (setq *bat-said* (logior *bat-said* 2))
                (say 0 "gc: a fetch at " (hex a 8) " reads physical " (hex pa 8)

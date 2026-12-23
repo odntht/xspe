@@ -1,4 +1,4 @@
-dual-ipc: halted-pre 1 reply-mem2 A5A50001 reply-irq A5A50001 done 1 armirq 00000000 ppcirq 00000000 arm-unmap 0 gc-unmap 0
+dual-ipc: ppcctrl 16 halted-pre 1 reply-mem2 A5A50001 reply-irq A5A50001 done 1 armirq 00000000 ppcirq 00000000 arm-unmap 0 gc-unmap 0
 svc-vec: r4 55 svc-mode 13 ret-cpsr D0 r6 77 pc FFFF0108
 hw-alarm: pre 0/0 hit 1/1 post 0/0
 [exit 0]

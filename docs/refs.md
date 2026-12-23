@@ -7817,12 +7817,18 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   `fc1234b22df95948d463203823d9ccda9833065a`, 2022-12-19), GPL-2.0-only:
   facts only, no code ported. The byte order and the memory map (`mini.ld`,
   `starlet.mk`, `memory.c`), the interrupts' bits (`irq.h`), the
-  registers' places (`hollywood.h`), the flash controller (`nand.c`) and the
-  form of a program for Starlet (`elfloader/stub.c`). src/sys/wii.
+  registers' places (`hollywood.h`), the flash controller (`nand.c`), the
+  form of a program for Starlet (`elfloader/stub.c`), Starlet's order of the
+  mailbox's flags (`ipc.c`: Y1 1, X2 2, X1 4, Y2 8, the enables 10h and 20h)
+  and the words that it leaves Broadway to start with (`powerpc.c`,
+  `EXI_BOOT_BASE`). src/sys/wii.
 - **[WIIBREW]** WiiBrew, the Wii homebrew community's wiki
   (`wiibrew.org/wiki/Hardware`, read 2026-12-23): facts only, no text
   taken. The table of the Hollywood's interrupts ("Hardware/Hollywood
-  IRQs": the drive interface is 18, Starlet's IPC 31). src/sys/wii.
+  IRQs": the drive interface is 18, Starlet's IPC 31). "Hardware/IPC": who
+  sets and who clears each of the mailbox's flags, and their interrupts.
+  "Hardware/External Interface": the 40h bytes at 0D806840h, which Broadway
+  reads at FFF00100h when it comes out of its reset. src/sys/wii.
 - **[WIIQT]** wiiqt, open tools for the Wii's flash (`github.com/martravi/
   wiiqt`, commit `5b6386e94ba368c8107ac11e6ac2a7afee664ba1`, 2022-11-08),
   whose tree names no licence for the whole: facts only, no code ported. The

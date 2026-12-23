@@ -114,7 +114,7 @@
     (b spin))
   #x80004000))
 (sys.gc::gc-write32 #x00001000 0)
-(setf (sys.gc::ppu-pc sys.gc::*cpu*) #x80004000)
+(sys.gc::broadway-start-at #x80004000)
 (sys.gc::hw-write32 #x194 (logandc2 #xFFFFFFFF #x30)) ; hold Broadway in reset (RSTB_CPU=0, SRSTB_CPU=0)
 
 ;; 4. Step 16 dual ticks: boot0 is running, Broadway must remain halted in reset.

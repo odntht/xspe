@@ -112,7 +112,7 @@
     (b spin))
   #x80004000))
 
-(setf (sys.gc::ppu-pc sys.gc::*cpu*) #x80004000)
+(sys.gc::broadway-start-at #x80004000)
 
 ;; 1. Verify Broadway stays in reset before Starlet writes HW_RESETS.
 (starlet-step-dual 4 1)
