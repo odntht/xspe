@@ -1,8 +1,8 @@
 a64: a hook of its own, 79 tiles with an immediate; not matched: 10 under either hook, 0 without the DEFINSN hosts'
-ppc: a hook of its own, 61 tiles with an immediate; not matched: 16 under either hook, 0 without the DEFINSN hosts'
+ppc: a hook of its own, 70 tiles with an immediate; not matched: 22 under either hook, 0 without the DEFINSN hosts'
 spu-vec: a hook of its own, 52 tiles with an immediate; not matched: 5 under either hook, 0 without the DEFINSN hosts'
 vmx: no hook, 9 tiles with an immediate; not matched: 6 under either hook, 0 without the DEFINSN hosts'
 x86: a hook of its own, 1646 tiles with an immediate; not matched: 121 under either hook, 9 without the DEFINSN hosts' isa.x86::vpshldw.xmm.xmm.xmm/m128.imm8 (:mem isa.x86::vpshldw.xmm.xmm.xmm/m128.imm8) (:smem isa.x86::vpshldw.xmm.xmm.xmm/m128.imm8) isa.x86::vpshldd.xmm.xmm.xmm/m128.imm8 (:mem isa.x86::vpshldd.xmm.xmm.xmm/m128.imm8) (:smem isa.x86::vpshldd.xmm.xmm.xmm/m128.imm8)
-ppc without its hook: no hook, 61 tiles with an immediate; not matched: 16 under either hook, 3 without the DEFINSN hosts' isa.ppc::srawi (:srwi) (:srdi)
+ppc without its hook: no hook, 70 tiles with an immediate; not matched: 22 under either hook, 3 without the DEFINSN hosts' isa.ppc::srawi (:srwi) (:srdi)
 every host whose tiles need a hook names one
 [exit 0]

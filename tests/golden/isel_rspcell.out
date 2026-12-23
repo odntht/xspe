@@ -1,0 +1,29 @@
+vmulf: SPU 18 + 7, VMX 18 + 8
+vmacf: SPU 23 + 6, VMX 23 + 7
+vmudl: SPU 4 + 3, VMX 4 + 3
+vmudm: SPU 9 + 4, VMX 9 + 3
+vmudn: SPU 9 + 4, VMX 9 + 3
+vmudh: SPU 10 + 7, VMX 10 + 6
+vmadl: SPU 14 + 3, VMX 14 + 4
+vmadm: SPU 21 + 6, VMX 21 + 5
+vmadn: SPU 21 + 4, VMX 21 + 4
+vmadh: SPU 14 + 6, VMX 14 + 5
+vadd: SPU 13 + 7, VMX 13 + 7
+vsub: SPU 13 + 7, VMX 13 + 7
+vaddc: SPU 5 + 2, VMX 12 + 8
+vsubc: SPU 7 + 2, VMX 14 + 9
+vabs: SPU 9 + 4, VMX 9 + 4
+vlt: SPU 11 + 5, VMX 18 + 10
+veq: SPU 9 + 5, VMX 16 + 11
+vge: SPU 11 + 5, VMX 18 + 10
+vcl: SPU 33 + 6, VMX 40 + 13
+vch: SPU 25 + 4, VMX 46 + 14
+vmrg: SPU 5 + 4, VMX 5 + 5
+vxor: SPU 2 + 1, VMX 2 + 1
+vmov: SPU 2 + 2, VMX 2 + 2
+vrcph: SPU 12 + 12, VMX 5 + 5
+PowerPC with VMX: 0 otherwise than VMX alone
+its scalar tiles: addu 2 + 0, sll 2 + 0, sltu 1 + 0, ori 1 + 0
+proved on ppc: vmudl vmrg vadd vlt
+proved on spu-vec: vmudl vmrg vadd vlt
+[exit 0]
