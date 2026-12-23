@@ -20,4 +20,20 @@ uwidth (- (WRAP 32 (:REG 1)) (* (TRUNCATE (WRAP 32 (:REG 1)) (WRAP 32 (:REG 2)))
 uwidth (- (WRAP 32 (:REG 1)) (* (WRAP 32 (:REG 2)) (TRUNCATE (WRAP 32 (:REG 1)) (WRAP 32 (:REG 2))))): 32
 the remainder's lemma at 8 bits: 131584 of 131584 hold
 uwidth of a difference with another divisor: NIL
+(if (>= (wrap 8 (:reg r)) 32) 0 (wrap 32 (ash (:reg x) (wrap 8 (:reg r)))))
+  -> (if (>= (wrap 8 (:reg r)) 32) 0 (wrap 32 (ash (:reg x) (wrap 5 (wrap 8 (:reg r)))))), proved
+(if (< (wrap 8 (:reg r)) 33) (ash (wrap 32 (:reg x)) (- (wrap 8 (:reg r)))) 0)
+  -> (if (< (wrap 8 (:reg r)) 33) (ash (wrap 32 (:reg x)) (- (wrap 6 (wrap 8 (:reg r))))) 0), proved
+(wrap 32 (ash (sext 32 (:reg x)) (- (min (wrap 8 (:reg r)) 32))))
+  -> (wrap 32 (ash (sext 32 (:reg x)) (- (wrap 6 (if (< (wrap 8 (:reg r)) 32) (wrap 8 (:reg r)) 32))))), proved
+(if (= (wrap 8 (:reg r)) 0) 1 (if (> (wrap 8 (:reg r)) 32) 0 (bit-at (:reg x) (- 32 (wrap 8 (:reg r))))))
+  -> (if (= (wrap 8 (:reg r)) 0) 1 (if (> (wrap 8 (:reg r)) 32) 0 (wrap 1 (ash (:reg x) (- (wrap 5 (- 32 (wrap 8 (:reg r))))))))), proved
+(wrap 32 (ash (:reg x) (wrap 8 (:reg r))))
+  as it is
+(if (>= (wrap 8 (:reg r)) 32) (wrap 32 (ash (:reg x) (wrap 8 (:reg r)))) 0)
+  as it is
+(if (< (sext 8 (:reg r)) 32) (wrap 32 (ash (:reg x) (sext 8 (:reg r)))) 0)
+  as it is
+(if (< (wrap 8 (:reg r)) 40) (bit-at (:reg x) (- 32 (wrap 8 (:reg r)))) 0)
+  as it is
 [exit 0]

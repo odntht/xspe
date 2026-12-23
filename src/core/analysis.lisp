@@ -213,6 +213,59 @@
                      (t nil)))))
           (t nil)))
 
+  (defun bounded-counts (x not-negative-p)
+    "X with the count of each shift that the tests around it hold in 0 .. 2^k - 1 (k at most 6) as its low k bits: in
+     (if (>= n 32) 0 (ash y n)) the shift is (ash y (wrap 5 n)), the same there, and what a host does that shifts by the
+     low bits of its count. A bit at such a place is a shift and the bit at 0, and a minimum the choice that it is: the
+     forms a cover may find tiles for. NOT-NEGATIVE-P says of a value that it is not below 0"
+    (let ((memo (make-hash-table :test 'eq)))
+      (labels ((range (n facts)
+                 (if (integerp n)
+                     (values n n)
+                     (let ((lo (and (consp n) (funcall not-negative-p n) 0)) (hi nil))
+                       (flet ((within (l h) (when l (setq lo (if lo (max lo l) l))) (when h (setq hi (if hi (min hi h) h)))))
+                         (loop for (e l . h) in facts when (equal e n) do (within l h))
+                         (when (and (consp n) (= (length n) 3) (member (car n) '(min -)))
+                           (multiple-value-bind (la ha) (range (second n) facts)
+                             (multiple-value-bind (lb hb) (range (third n) facts)
+                               (if (eq (car n) 'min)
+                                   (within (and la lb (min la lb)) (if (and ha hb) (min ha hb) (or ha hb)))
+                                   (within (and la hb (- la hb)) (and ha lb (- ha lb))))))))
+                       (values lo hi))))
+               (low (n facts)
+                 (multiple-value-bind (lo hi) (if (consp n) (range n facts) (values nil nil))
+                   (if (and lo hi (<= 0 lo hi 63)) (list 'wrap (max 1 (integer-length hi)) (walk n facts)) (walk n facts))))
+               (told (test truth)
+                 ;; a value that is not below 0 and is not 0 is 1 at the least
+                 (append (test-ranges test truth)
+                         (and (not truth) (consp test) (eq (car test) '=) (eql (third test) 0) (consp (second test))
+                              (funcall not-negative-p (second test))
+                              (list (list* (second test) 1 nil)))))
+               (walk (y facts)
+                 (if (or (atom y) (eq (car y) 'quote))
+                     y
+                     (let ((hit (assoc facts (gethash y memo) :test #'eq)))
+                       (if hit
+                           (cdr hit)
+                           (let ((r (walk-1 y facts))) (push (cons facts r) (gethash y memo)) r)))))
+               (walk-1 (y facts)
+                 (cond ((and (eq (car y) 'if) (= (length y) 4))
+                        (destructuring-bind (test a b) (cdr y)
+                          (list 'if (walk test facts) (walk a (append (told test t) facts))
+                                (walk b (append (told test nil) facts)))))
+                       ((and (eq (car y) 'ash) (= (length y) 3))
+                        (let ((n (third y)))
+                          (list 'ash (walk (second y) facts)
+                                (if (and (consp n) (eq (car n) '-) (= (length n) 2))
+                                    (list '- (low (second n) facts))
+                                    (low n facts)))))
+                       ((and (eq (car y) 'bit-at) (= (length y) 3) (consp (third y)) (>= (or (range (third y) facts) -1) 0))
+                        (list 'wrap 1 (list 'ash (walk (second y) facts) (list '- (low (third y) facts)))))
+                       ((and (eq (car y) 'min) (= (length y) 3))
+                        (let ((a (walk (second y) facts)) (b (walk (third y) facts))) (list 'if (list '< a b) a b)))
+                       (t (cons (car y) (mapcar (lambda (z) (walk z facts)) (cdr y)))))))
+        (walk x nil))))
+
   (defun decide-comparison-from-bounds (op l1 h1 l2 h2)
     "Decide comparison OP (< <= > >= = /=) between possibly one-sided bounds [L1, H1] and [L2, H2]; returns t, nil, or :unknown."
     (case op
