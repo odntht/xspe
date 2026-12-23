@@ -22,7 +22,7 @@
 
 (in-package :present-vd-test)
 
-(defvar *g* (let ((g (make-gpu))) (gpu-reset g) g))
+(defvar *g* (let ((g (make-prim))) (gpu-reset g) g))
 (defvar *fail* 0)
 (defvar *seed* #x2545F491)
 
@@ -35,7 +35,7 @@
   (setq *seed* (wrap 32 (+ (* *seed* 1664525) 1013904223)))
   (if (= n 0) 0 (mod (ash *seed* -8) n)))
 
-(defun gpu-drawn (gpu) (present-raster-draw (gpu-gfx gpu)) nil)
+(defun gpu-drawn (gpu command) (declare (ignore command)) (present-raster-draw (gpu-gfx gpu)) nil)
 (defun gpu-written (gpu x y w h) (declare (ignore gpu x y w h)) nil)
 (defun put (w) (gp0-write *g* w))
 (defun xy (x y) (logior (wrap 11 x) (ash (wrap 11 y) 16)))

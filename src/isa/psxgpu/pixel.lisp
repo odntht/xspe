@@ -5,8 +5,7 @@
 ;;;; colour, its texel's place, the texture window, the texel, the texture function, dithering, the narrowing to 5
 ;;;; bits, semi-transparency, the mask bits. Each is an instruction here, so that one text gives the processor's
 ;;;; code and a GPU's graph (docs/plan.md, "Every machine's graphics as grv graphs, both ways"). A graphics chip draws by
-;;;; them (src/present/pixeldraws.lisp); on the processor the reference rasterizer (raster.lisp) still does, and the tests
-;;;; psxgpu_pixel and present_ps1rules compare the two.
+;;;; them (src/present/pixeldraws.lisp) and so does the processor (draw.lisp, line.lisp).
 ;;;;
 ;;;; An instruction's word is the number of its stage (*PX-STAGES*, 8 bits) above a register of the machine, 32 bits
 ;;;; as the machine holds them. The register's bits choose the instruction and are its fields:
@@ -34,8 +33,7 @@
 ;;;; ALONG it gives.
 ;;;;
 ;;;; The CLUT is read when the primitive begins (PX-BIND-CLUT), into a table of its own as the GPU has a CLUT cache
-;;;; ([BEETLEPSX] charges its loads); the reference reads it from VRAM at each pixel. The two differ where a primitive
-;;;; draws over its own CLUT.
+;;;; ([BEETLEPSX] charges its loads): a primitive that draws over its own CLUT still has the old one.
 
 (in-package :isa.psxgpu)
 
@@ -75,6 +73,27 @@
   (semi :width 1 :slot pixel-semi)       ; 1: the pixel blends where its primitive is semi-transparent
   (bit15 :width 1 :slot pixel-bit15)     ; the mask bit it is written with
   (keep :width 1 :slot pixel-keep))      ; 0: it is not written
+
+;;; ---- what the instructions share ------------------------------------------------------------------
+
+(defmacro dither-offset (x y)
+  "the dither matrix at pixel (X, Y): -4..3 ([PSXSPX] \"Dithering\")"
+  `(- (logand (ash (if (logbitp 1 ,y) #x26374051 #x37265140) (- (logior (ash (logand ,y 1) 4) (ash (logand ,x 3) 2)))) 15) 4))
+
+(defmacro sat5 (v)
+  "an 8-bit channel value (maybe out of range) as 5 bits, saturated"
+  `(satu 5 (ash ,v -3)))
+
+(defmacro clamp31 (v) `(satu 5 ,v))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *psx-semi-modes*
+    '((source destination fixed destination 64)   ; 0 B/2 + F/2
+      (source zero fixed destination 128)          ; 1 B + F
+      (zero source fixed destination 128)          ; 2 B - F
+      (source zero fixed destination 32))          ; 3 B + F/4
+    "the semi-transparency modes as the combine equation ((A - B) * C >> 7) + D on 5-bit channels: (A B C D
+     FIXED), B the destination, F the source (docs/gfx.md, \"Combining\")"))
 
 ;;; ---- the instructions -----------------------------------------------------------------------------
 
@@ -210,13 +229,13 @@
 (defpx cover-span cover "-------- ------------------------"
   (:doc "a polygon's or a rectangle's pixel: one of its row's")
   (set-reg keep (if (and (>= (sext 32 (reg x)) (sext 32 (reg first))) (< (sext 32 (reg x)) (sext 32 (reg past)))) (reg keep) 0)))
-(defmacro stepped-to (from run) "where step ALONG of a line lies on an axis: from the pixel's middle, 16.16"
-  `(ash (sext 32 (wrap 32 (+ (ash (reg ,from) 16) 32768 (* (reg ,run) i)))) -16))
+(defmacro stepped-to (from run i) "where step I of a line lies on an axis: from the pixel's middle, 16.16"
+  `(ash (sext 32 (wrap 32 (+ (ash ,from 16) 32768 (* ,run ,i)))) -16))
 (defpx cover-line cover "010 ----- ------------------------"
   (:doc "a line's pixel: its longer axis moves by one pixel a step, so the pixel names the step, and is covered where that
          step's place is the pixel")
   (let* ((d (wrap 32 (if (= (reg steep) 1) (- (reg y) (reg y0)) (- (reg x) (reg x0))))) (i (if (logbitp 31 d) (wrap 32 (- d)) d))
-         (on (and (<= i (reg steps-of)) (= (stepped-to x0 run-x) (sext 32 (reg x))) (= (stepped-to y0 run-y) (sext 32 (reg y)))
+         (on (and (<= i (reg steps-of)) (= (stepped-to (reg x0) (reg run-x) i) (sext 32 (reg x))) (= (stepped-to (reg y0) (reg run-y) i) (sext 32 (reg y)))
                   (>= (sext 32 (reg x)) (sext 32 (reg first))) (< (sext 32 (reg x)) (sext 32 (reg past)))))
          (k (if on (reg keep) 0)))
     (set-reg along i) (set-reg keep k)))

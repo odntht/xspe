@@ -7,7 +7,7 @@
 
 (in-package :isa.psxgpu)
 
-(defvar *g* (make-gpu))
+(defvar *g* (make-prim))
 (defvar *seed* 20261207)
 (defun rnd (n)
   (setq *seed* (mod (+ (* *seed* 1103515245) 12345) 2147483648))

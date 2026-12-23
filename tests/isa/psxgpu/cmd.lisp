@@ -11,8 +11,8 @@
 
 (in-package :isa.psxgpu)
 
-(declaim (type gpu *cg*))
-(defvar *cg* (make-gpu))
+(declaim (type prim *cg*))
+(defvar *cg* (make-prim))
 
 (defun cmds (&rest words)
   (dolist (w words) (gp0-write *cg* w)))

@@ -22,7 +22,7 @@
 
 (in-package :present)
 
-(defvar *gpu* (isa.psxgpu:make-gpu))
+(defvar *gpu* (isa.psxgpu:make-prim))
 (defvar *seed* 20261206)
 (defun rnd (n)
   (setq *seed* (mod (+ (* *seed* 1103515245) 12345) 2147483648))
@@ -40,7 +40,8 @@
   (declare (ignore gpu))
   (when (and (> w 0) (> h 0)) (put-rect x y (min w (- 1024 x)) (min h (- 512 y)))))
 
-(defun isa.psxgpu:gpu-drawn (gpu)
+(defun isa.psxgpu:gpu-drawn (gpu command)
+  (declare (ignore command))
   (when (= (present-raster-draw (isa.psxgpu:gpu-gfx gpu)) 2)
     (isa.psxgpu:gpu-written gpu (present-raster-want-x) (present-raster-want-y)
                             (present-raster-want-w) (present-raster-want-h))))

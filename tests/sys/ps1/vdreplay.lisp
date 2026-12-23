@@ -15,7 +15,7 @@
 
 (defparameter *vr-dumps* '(500 1000 1500 2000 2500 3000))
 (defparameter *vr-dir* "/tmp/vdwork/replay")
-(defvar *vr-gpu* (isa.psxgpu::make-gpu))
+(defvar *vr-gpu* (isa.psxgpu::make-prim))
 (defvar *vr-on* nil)
 (defvar *vr-frame* 0)
 
@@ -44,7 +44,8 @@
       (when (and (> w1 0) (> h1 0)) (vr-upload gpu 0 0 w1 h1))))
   nil)
 
-(defun isa.psxgpu::gpu-drawn (gpu)
+(defun isa.psxgpu::gpu-drawn (gpu command)
+  (declare (ignore command))
   (when *vr-on*
     (when (= (present:present-raster-draw (isa.psxgpu::gpu-gfx gpu)) 2)
       (isa.psxgpu::gpu-written gpu (present:present-raster-want-x) (present:present-raster-want-y)

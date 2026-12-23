@@ -10,7 +10,7 @@
 
 (in-package :isa.psxgpu)
 
-(defisa gp1 :width 32 :endian :little :state gpu
+(defisa gp1 :width 32 :endian :little :state prim
   :doc "the PS1 GPU's GP1 commands, [PSXSPX] \"GPU Display Control Commands (GP1)\"")
 
 (defmacro defgp1 (name encoding &body body)
@@ -26,7 +26,7 @@
    ;display x1,x2 (x1=200h, x2=200h+256*10), GP1(07h) ;display y1,y2
    (y1=010h, y2=010h+240), GP1(08h) ;display mode 320x200 NTSC (0),
    GP0(E1h..E6h) ;rendering attributes (0)\"; GPUSTAT 14802000h"
-  (declare (type gpu gpu))
+  (declare (type prim gpu))
   (setf (gpu-count gpu) 0 (gpu-mode gpu) 0 (gpu-irq gpu) 0 (gpu-rd-n gpu) 0 (gpu-rd-i gpu) 0
         (gpu-disp-x gpu) 0 (gpu-disp-y gpu) 0
         (gpu-hr1 gpu) #x200 (gpu-hr2 gpu) (+ #x200 2560) (gpu-vr1 gpu) #x10 (gpu-vr2 gpu) (+ #x10 240)
@@ -98,13 +98,13 @@
     (8 (setf (gpu-latch cpu) 0))))
 
 (defun gp1-nop (cpu insn)
-  (declare (type gpu cpu) (type u32 insn) (ignore cpu insn))
+  (declare (type prim cpu) (type u32 insn) (ignore cpu insn))
   nil)
 
 (define-executor gp1-execute gp1 :illegal gp1-nop)
 
 (defun gp1-write (gpu w)
   "a word written to GP1 (1F801814h)"
-  (declare (type gpu gpu) (type u32 w))
+  (declare (type prim gpu) (type u32 w))
   (gp1-execute gpu w)
   nil)

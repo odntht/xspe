@@ -8,7 +8,7 @@ turn. A fault that no judge finds is printed with its place: either it changes n
 reads those; the tool does not know which it is.
 
   plant.py --inputs FILE --ctil C --cc CC --plant PATH:NAME,NAME ... [--out DIR -j N --all]
-  plant.py --build DIR --test lower_psxgpu_pixel --plant src/isa/psxgpu/raster.lisp:plot,texel,gpu-blend ...
+  plant.py --build DIR --test lower_psxgpu_pixel --plant tests/isa/psxgpu/before.lisp:plot,texel,gpu-blend ...
 
 --inputs    the Lisp files of the machine's lowered test in order, one a line, or
 --build     a configured build tree and --test the name of that test there: its files, ctil and compiler are taken

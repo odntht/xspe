@@ -10,8 +10,8 @@
 
 (in-package :isa.psxgpu)
 
-(declaim (type gpu *rd-gpu*))
-(defvar *rd-gpu* (make-gpu))
+(declaim (type prim *rd-gpu*))
+(defvar *rd-gpu* (make-prim))
 
 (define-entry main "main" ()
   (let ((g *rd-gpu*) (k 0) (bad 0))

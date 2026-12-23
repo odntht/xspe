@@ -21,7 +21,7 @@
 
 (in-package :isa.psxgpu)
 
-(defisa gp0 :width 32 :endian :little :state gpu
+(defisa gp0 :width 32 :endian :little :state prim
   :doc "the PS1 GPU's GP0 commands (first word), [PSXSPX] \"GPU Command Summary\"")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -60,5 +60,5 @@
      ,(decode-tree (isa-insn-list 'gp0) 0 (lambda (i) (insn-index i)) -1)))
 
 (defun gp0-nop (cpu insn)
-  (declare (type gpu cpu) (type u32 insn) (ignore cpu insn))
+  (declare (type prim cpu) (type u32 insn) (ignore cpu insn))
   nil)
