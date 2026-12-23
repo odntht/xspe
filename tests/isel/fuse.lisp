@@ -53,3 +53,18 @@
           (equal s4 '(if (< (+ (wrap 64 (:reg isa.ppc::ra)) 1) 5) (wrap 64 (+ (:reg isa.ppc::rb) 1)) 0)))
   (format t "simplify preserves-rshift-wrap: ~A~%"
           (equal s5 '(wrap 64 (ash (wrap 64 (:reg isa.ppc::ra)) -1)))))
+
+;; 2b. a left shift by a field or by a register's low bits, and a sign extension as a region of its own: each form,
+;;     what the pass makes of it, and SAT's word that the two are the same for every input. The last four keep all
+;;     they have: a right shift, a count of unknown sign, a bit above the region, a count that is a number
+(let ((*print-pretty* nil) (*field-widths* '((sh . 5) (isa.ppc::ra . 5) (isa.ppc::rb . 5)))
+      (*uwidth-leaf* (guest-uwidth-leaf-for 'isa.ppc::ppu))) ; a field's width, as a search has it
+  (dolist (e '((wrap 64 (sext 32 (ash (wrap 32 (:reg isa.ppc::ra)) sh)))
+               (wrap 32 (ash (wrap 32 (:reg isa.ppc::ra)) (wrap 5 (:reg isa.ppc::rb))))
+               (sext 16 (+ (wrap 16 (:reg isa.ppc::ra)) (ash (wrap 32 (:reg isa.ppc::rb)) sh)))
+               (wrap 32 (ash (wrap 32 (:reg isa.ppc::ra)) (- sh)))
+               (wrap 32 (ash (wrap 32 (:reg isa.ppc::ra)) (- 7 sh)))
+               (wrap 64 (ash (wrap 32 (:reg isa.ppc::ra)) sh))
+               (wrap 32 (ash (:reg isa.ppc::ra) (wrap 5 (ash (:reg isa.ppc::rb) -3))))))
+    (let ((d (fuse-simplify-demanded e)))
+      (format t "~(~S~)~%  ~:[-> ~(~S~), ~(~A~)~;kept~]~%" e (equal d e) d (car (prove-same e d :fields *field-widths*))))))

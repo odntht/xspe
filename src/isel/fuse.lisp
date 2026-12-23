@@ -671,6 +671,13 @@
                            (let ((a (build (second x) nil))
                                  (k (build (third x) nil)))
                              (add-node :shl a k -1 0 (if pin-p 1 0) 0 x :shl)))
+                          ;; left by a count known at translation or in a register, which is not negative (UWIDTH): a
+                          ;; product by a power of two, so a bit of it is of X's bits at or below that place. The count
+                          ;; is a number and no pattern of WIDTH bits: nothing of it is dropped
+                          ((and (eq (car x) 'ash) (= (length x) 3) (not (integerp (third x))) (uwidth (third x)))
+                           (let ((a (build (second x) nil)) (k (fuse-simplify-demanded (third x))))
+                             (add-node :mul a (add-node :none -1 -1 -1 0 1 0 k :leaf) -1 0
+                                       (if pin-p 1 0) 0 x :shl)))
                           (t
                            ;; Non-modular op: stop outer demanded-bit propagation here;
                            ;; children are simplified independently via FUSE-SIMPLIFY-DEMANDED.
@@ -727,9 +734,9 @@
                                         (fuse-simplify-demanded (third e))
                                         (fuse-simplify-demanded (fourth e))))
                                  (t
-                                  (if (member (car e) '(let let* lambda))
-                                      e
-                                      (cons (car e) (mapcar #'fuse-simplify-demanded (cdr e))))))))
+                                  (cond ((member (car e) '(let let* lambda)) e)
+                                        ((eq (car e) 'sext) (fuse-simplify-demanded e)) ; a region of its own
+                                        (t (cons (car e) (mapcar #'fuse-simplify-demanded (cdr e)))))))))
                          (setf (gethash id memo) res)
                          res)))
               (rebuild root)))))))
@@ -737,8 +744,9 @@
   (defun fuse-simplify-demanded (expr &optional (width 64))
     "Eliminate provably dead inner (wrap w x) and redundant (logand x mask)
      nodes inside explicit (wrap W ...) modular regions using backward
-     demanded-bit analysis (FUSE-DEMANDED). Never alters exact (unwrapped)
-     operations such as comparisons, shifts, or sext."
+     demanded-bit analysis (FUSE-DEMANDED); (sext W ...) is such a region
+     too. Never alters exact (unwrapped) operations such as comparisons or
+     right shifts."
     (declare (ignore width))
     (cond
       ((atom expr) expr)
@@ -753,6 +761,11 @@
       ((and (eq (car expr) 'wrap) (= (length expr) 3)
             (integerp (second expr)) (<= 1 (second expr) 64))
        (fuse-simplify-wrap expr))
+      ;; (sext W x) reads the W low bits of X, as (wrap W x) does
+      ((and (eq (car expr) 'sext) (= (length expr) 3) (consp (third expr))
+            (integerp (second expr)) (<= 1 (second expr) 64))
+       (let ((r (fuse-simplify-wrap (list 'wrap (second expr) (third expr)))))
+         (list 'sext (second expr) (if (and (consp r) (eq (car r) 'wrap) (eql (second r) (second expr))) (third r) r))))
       ((and (eq (car expr) 'lognot) (= (length expr) 2) (integerp (second expr)))
        (lognot (second expr)))
       (t

@@ -6,4 +6,18 @@ simplify lognot-mask: T
 simplify redundant-and-wrap: T
 simplify preserves-exact-cmp: T
 simplify preserves-rshift-wrap: T
+(wrap 64 (sext 32 (ash (wrap 32 (:reg isa.ppc::ra)) sh)))
+  -> (wrap 64 (sext 32 (ash (:reg isa.ppc::ra) sh))), proved
+(wrap 32 (ash (wrap 32 (:reg isa.ppc::ra)) (wrap 5 (:reg isa.ppc::rb))))
+  -> (wrap 32 (ash (:reg isa.ppc::ra) (wrap 5 (:reg isa.ppc::rb)))), proved
+(sext 16 (+ (wrap 16 (:reg isa.ppc::ra)) (ash (wrap 32 (:reg isa.ppc::rb)) sh)))
+  -> (sext 16 (+ (:reg isa.ppc::ra) (ash (:reg isa.ppc::rb) sh))), proved
+(wrap 32 (ash (wrap 32 (:reg isa.ppc::ra)) (- sh)))
+  kept
+(wrap 32 (ash (wrap 32 (:reg isa.ppc::ra)) (- 7 sh)))
+  kept
+(wrap 64 (ash (wrap 32 (:reg isa.ppc::ra)) sh))
+  kept
+(wrap 32 (ash (:reg isa.ppc::ra) (wrap 5 (ash (:reg isa.ppc::rb) -3))))
+  kept
 [exit 0]
