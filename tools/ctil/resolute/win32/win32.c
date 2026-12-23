@@ -5777,7 +5777,7 @@ uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
 	return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY) ? 1u : 0u;
 }
 
-/* Append one argument to a Win32 CreateProcessA command line with MSVCRT quoting -> 1 on fit, 0 on overflow */
+/* Append one argument to a Win32 command line with MSVCRT quoting -> 1 on fit, 0 on overflow */
 static int win32_append_arg(char *out, size_t cap, size_t *pos, const char *arg, int need_space)
 {
 	int quote = (*arg == 0);
@@ -5865,6 +5865,33 @@ static int exec_args(uint32_t ea, uint32_t len, char name[EXEC_BYTES], char line
 	return 1;
 }
 
+/* the program NAME started with the command line LINE and the handles of SI. Both are UTF-8, as each path here is: the
+ * child takes its words from GetCommandLineW (utf8argv.h), and CreateProcessA would have read ours in the code page */
+static BOOL win32_create_process(const char *name, char *line, DWORD flags, STARTUPINFOA *si, PROCESS_INFORMATION *pi)
+{
+#ifdef CTIL_WIN32_9X
+	return CreateProcessA(name, line, NULL, NULL, TRUE, flags, NULL, NULL, si, pi);
+#else
+	wchar_t stack[512], *heap = NULL, *wide;
+	const wchar_t *program = win32_wide_path(name, stack, sizeof stack / sizeof stack[0], &heap);
+	int n = win32_utf8_to_wide(line, NULL, 0);
+	STARTUPINFOW with;
+	BOOL ok = FALSE;
+	memset(&with, 0, sizeof with);
+	with.cb = (DWORD)sizeof with;
+	with.dwFlags = si->dwFlags;
+	with.hStdInput = si->hStdInput;
+	with.hStdOutput = si->hStdOutput;
+	with.hStdError = si->hStdError;
+	wide = n > 0 ? (wchar_t *)malloc((size_t)n * sizeof *wide) : NULL;
+	if (program && wide && win32_utf8_to_wide(line, wide, n) > 0)
+		ok = CreateProcessW(program, wide, NULL, NULL, TRUE, flags, NULL, NULL, &with, pi);
+	free(wide);
+	free(heap);
+	return ok;
+#endif
+}
+
 /* run the child program whose NUL-separated argv sits in LEN bytes at EA -> exit status (>= 0), or -1 on failure */
 int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 {
@@ -5880,7 +5907,7 @@ int32_t CTIL_N(host_exec_run)(uint32_t ea, uint32_t len)
 	memset(&si, 0, sizeof si);
 	si.cb = (DWORD)sizeof si;
 	memset(&pi, 0, sizeof pi);
-	if (!CreateProcessA(name, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
+	if (!win32_create_process(name, line, 0, &si, &pi))
 		return -1;
 	ended = WaitForSingleObject(pi.hProcess, INFINITE) == WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess, &code);
 	CloseHandle(pi.hThread);
@@ -5924,7 +5951,7 @@ int32_t CTIL_N(host_child_start)(uint32_t slot, uint32_t ea, uint32_t len)
 	memset(&pi, 0, sizeof pi);
 	fflush(stdout);
 	fflush(stderr);
-	ok = CreateProcessA(name, line, NULL, NULL, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+	ok = win32_create_process(name, line, CREATE_SUSPENDED | CREATE_NO_WINDOW, &si, &pi);
 	CloseHandle(out);
 	if (none != INVALID_HANDLE_VALUE)
 		CloseHandle(none);
@@ -6163,6 +6190,8 @@ void CTIL_N(main)(void);
 
 int main(int argc, char **argv)
 {
+	/* a drive with no disk in it answers with an error, and not with a box of the system's that waits for a press */
+	SetErrorMode(SEM_FAILCRITICALERRORS);
 	if (mem_map() != 0) {
 		fprintf(stderr, CTIL_NAME ": VirtualAlloc of guest memory failed (error %lu)\n",
 			(unsigned long)GetLastError());
