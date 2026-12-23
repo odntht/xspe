@@ -32,7 +32,7 @@ GPU_ISA_FAMILY = {
     'adreno': 'adreno', 'agx': 'agx', 'cuda': 'cuda', 'gcn': 'gcn', 'gs': 'gs', 'gx': 'gx', 'gxm': 'gxm',
     'i915': 'i915', 'mali': 'mali', 'mc6847': 'mc6847', 'mw8080': 'mw8080', 'nds2d': 'nds2d', 'ndsgx': 'ndsgx', 'nv2a': 'nv2a', 'nvmme': 'nvmme',
     'nvsass': 'nvsass', 'pica': 'pica', 'pm4': 'pm4', 'psxgpu': 'psxgpu', 'r700': 'r700', 'rdna': 'rdna',
-    'rdp': 'rdp', 'tms9918a': 'tms9918a', 'rogue': 'rogue', 'rsx': 'rsx', 'usse': 'usse', 'videocore': 'videocore', 'vivante': 'vivante',
+    'rdp': 'rdp', 'tms9918a': 'tms9918a', 'rogue': 'rogue', 'rsx': 'rsx', 'scanout': 'scanout', 'usse': 'usse', 'videocore': 'videocore', 'vivante': 'vivante',
     'voodoo': 'voodoo',
 }
 

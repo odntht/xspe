@@ -434,7 +434,7 @@ if(XSPE_DEVICES)
     endforeach()
 endif()
 # XSPE_MACHINE_BASE: areas a machine shares with others of its family, loaded
-# before the machine's own (src/os/orbis for the PS4 and the PS5)
+# before the machine's own and before its OS layer, which may use them (src/dev/video/fbpicture: iOS)
 # (on the Voodoo the presenter comes after isel: it plans with src/isel/vd.lisp's combine match,
 # and no pair of isel uses it; on the SGX it covers its programs with src/isel/usse.lisp;
 # on the PICA200 the presenter's vertex program is covered by src/isel/pica.lisp; on Direct3D 8 it plans
@@ -457,7 +457,7 @@ foreach(os_layer ${XSPE_MACHINE_OS})
     xspe_os_dir(_xspe_os_checked ${os_layer})
     list(APPEND xspe_machine_os_areas os/${os_layer})
 endforeach()
-list(APPEND xspe_areas ${xspe_present_isel} ${xspe_machine_os_areas} ${XSPE_MACHINE_BASE} ${xspe_device_shared} sys/${XSPE_MACHINE_PATH} ${xspe_machine_areas} rec run)
+list(APPEND xspe_areas ${xspe_present_isel} ${XSPE_MACHINE_BASE} ${xspe_machine_os_areas} ${xspe_device_shared} sys/${XSPE_MACHINE_PATH} ${xspe_machine_areas} rec run)
 foreach(area ${xspe_areas})
     get_filename_component(name ${area} NAME)
     string(TOUPPER ${name} AREA)
