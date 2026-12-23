@@ -993,7 +993,7 @@ native whichever way its test takes.
 | `rec_blkreuse_threads` | the same table with one host thread that writes it while three look blocks up: the blocks behind some that move from slot to slot, then blocks published into slots that held others |
 | `rec_lcode` | the table of code in a guest's own memory on SPU local stores (golden output): jobs over each other, writes told and not told, `rec-reset` |
 | `rec_recplans` | the plans `src/isel/recplans.lisp` keeps before the recompiler: each pair's variable holds them, and the recompiler's call gives that same list, with no second search (golden output) |
-| `rec_a64_x86` | A64 recompiled against its interpreter (below, "A64") |
+| `rec_a64_x86`, `rec_a64_a64` | A64 recompiled against its interpreter, on an x86-64 and on an AArch64 host (below, "A64") |
 | `rec_indbr` | the table probe ("The table probe"): returns to four call sites and a jump table, A64 on x86-64, against the interpreter whole and in small budgets; the warm loop one run from C; code written over and gone reached |
 
 ## Speed
@@ -1813,7 +1813,7 @@ run by Horizon's threads on host threads), with:
 
 | Part | Where |
 |---|---|
-| memory: the wide space (`defmem :space 39`). A block takes its base as membase (`host-code-run-wide`, `host-code-run-chain-wide`: the unix resolute's reservation, refused on a host of soft aliases), and a plan's `(:smem form)` is the form on `[membase + address]`, the address masked by the plan as the interpreter masks it | `define-rec-wide-space` (space.lisp) |
+| memory: the wide space (`defmem :space 39`). A block takes its base as membase (`host-code-run-wide`, `host-code-run-chain-wide`: the unix resolute's reservation, a host of soft aliases refuses once an alias of the wide space exists: `shm-alias` is off on macOS arm64), and a plan's `(:smem form)` is the form on `[membase + address]`, the address masked by the plan as the interpreter masks it | `define-rec-wide-space` (space.lisp) |
 | a native store calls no write hook: the wide space's is DEFMEM's, which does nothing | `rec-space-store-check` |
 | a state slot narrower than its storage (NZCV's 4 bits, a byte of the state) read with MOVZX, written at its storage's width with its bits above the slot cleared in place, as the interpreter keeps them | `rec-state-in`, `rec-state-out` (emit.lisp) |
 | the run: Horizon's `os-run` (src/os/horizon/kernel/thread.lisp: a thread's code up to an exception, a jump to 0 or the slice's budget) runs blocks, after it drops them all when code went (`os-code-gone`: ldr:ro's unload); a build without the kernel (the services switch off) is refused, as nothing would run them | `define-os-run`, `rec-run`, `rec-drop-stale` |
@@ -1887,7 +1887,7 @@ its glue `src/rec/a64.lisp`'s, as on x86-64. The wide space is the host's base-r
 (`a64-smem :wide`, src/isel/a64vec.lisp; `define-rec-wide-space`'s A64 hook, emita64.lisp). `isel_a64a64` proves
 a sample of its plans, wide-space accesses, lazy NZCV, and mutants (full-ISA coverage tracked in #2046).
 
-**Tests.** `rec_a64_x86`: 40 random programs of 48 instructions with
+**Tests.** `rec_a64_x86` and, with the same programs and golden file, `rec_a64_a64`: 40 random programs of 48 instructions with
 forward branches, each run whole, again through the cells its first run
 filled, and with small budgets, as x86-64 code: every run ends in the
 interpreter's state (X0-X30, the SP, V0-V31, NZCV, FPSR, the data) with as

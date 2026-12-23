@@ -5779,11 +5779,14 @@ uint32_t CTIL_N(host_code_run_spu)(uint32_t entry, void *cpu)
 
 /* the wide space's base for a block's membase (define-rec-wide-space, src/rec/space.lisp): a block reads the
  * space at [membase + address], so the space must be reserved and its pages the host's own (no 4 KiB
- * software page table of aliases, which only wmem_at reads) */
+ * software page table of aliases, which only wmem_at reads, so its presence stops the run) */
 static uint8_t *code_wide_base(const char *who)
 {
 #if CTIL_SOFT_ALIAS
-	CTIL_TRAP_HOST("recompiled code reads the wide space at its base, which a host of soft aliases (CTIL_SOFT_ALIAS) cannot give", who);
+	/* a block reads the base, not the table. A late stop for a wrong configuration: XSPE_SHM_ALIAS=OFF makes
+	 * no alias, and a thread already in a chain sees this only at its next entry */
+	if (__atomic_load_n(&CTIL_N(wmem_soft), __ATOMIC_ACQUIRE) != NULL)
+		CTIL_TRAP_HOST("recompiled code cannot read an aliased page of the wide space: build with -DXSPE_SHM_ALIAS=OFF", who);
 #endif
 	if (!CTIL_N(wmem))
 		CTIL_TRAP_HOST("a block of the wide space run before host_wmem_reserve", who);

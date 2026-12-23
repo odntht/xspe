@@ -507,6 +507,29 @@ xspe_eval_test(rec_spui386_ends ${rec_spu_i386_lisp} ${CMAKE_CURRENT_LIST_DIR}/s
 # Lowered IA-32 SPU declared-space call sequence (src/rec/space.lisp, rec-space-store-check)
 xspe_lower_run(rec_spui386_space rec_spui386_space NO_ECL ${rec_spu_i386_lisp}
     ${CMAKE_CURRENT_LIST_DIR}/spui386space.lisp)
+# A64 recompiled onto A64, rec_a64_x86's programs and golden lines on an AArch64 host: the blocks run and read the
+# wide space at its base
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND XSPE_HOST STREQUAL "a64")
+    set(rec_a64_a64_lisp ${XSPE_CORE} ${XSPE_A64_EL0} ${CMAKE_CURRENT_LIST_DIR}/a64hz.lisp ${XSPE_ISEL_CORE}
+        ${XSPE_ISEL_A64} ${XSPE_ISEL_A64A64} ${CMAKE_CURRENT_LIST_DIR}/a64names.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/a64a64pl.lisp)
+    foreach(f package regmap)
+        list(APPEND rec_a64_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    xspe_rec_auto_regmap(rec_a64_a64_lisp "${rec_auto_gen}" a64 a64)
+    foreach(f hosts emit emita64 vec space gen gena64 block lcode guest a64)
+        list(APPEND rec_a64_a64_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+    endforeach()
+    add_test(NAME rec_a64_a64
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_a64_a64.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_a64_a64_lisp};${CMAKE_CURRENT_LIST_DIR}/a64diff.lisp" -DNAME=rec_a64_a64
+            "-DONLY=^(return|other|eight|calls|prog) "
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_a64_x86.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(rec_a64_a64 PROPERTIES LABELS golden ${xspe_rec_props})
+    set_property(GLOBAL PROPERTY xspe_input_rec_a64_a64 "${rec_a64_a64_lisp};${CMAKE_CURRENT_LIST_DIR}/a64diff.lisp")
+    xspe_ctil_opts(TESTS rec_a64_a64 OPTS --workers ${xspe_rec_workers})
+endif()
 # A64 recompiled onto x86-64 (src/rec/a64.lisp, derived regmap) against its interpreter (a64diff.lisp), in any
 # build on an x86-64 machine: the blocks are x86-64 code reading the wide space; Horizon's part is
 # tests/rec/a64hz.lisp's
@@ -514,7 +537,8 @@ xspe_lower_run(rec_spui386_space rec_spui386_space NO_ECL ${rec_spu_i386_lisp}
 # building CPU
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND XSPE_REC_V4)
     set(rec_a64_x86_search_lisp ${XSPE_CORE} ${XSPE_A64_EL0} ${CMAKE_CURRENT_LIST_DIR}/a64hz.lisp ${XSPE_X86_V4}
-        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86} ${CMAKE_CURRENT_LIST_DIR}/a64plans.lisp)
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64X86} ${CMAKE_CURRENT_LIST_DIR}/a64names.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/a64plans.lisp)
     set(rec_a64_x86_lisp ${rec_a64_x86_search_lisp})
     foreach(f package regmap)
         list(APPEND rec_a64_x86_lisp ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)

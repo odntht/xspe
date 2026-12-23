@@ -895,7 +895,8 @@ xspe_switch(n64-gfx-check VAR XSPE_N64_GFX_CHECK
     DOC "each graphics task the HLE does also runs on the RSP first; their RDP commands are compared (src/sys/n64/gfx)")
 # Horizon's choices that differ by mode (the maintainer's answers of 2026-12-05): mle keeps what a
 # traditional emulator guarantees, hle does what is enough for a commercial game
-if(XSPE_ON_WINDOWS)
+# macOS on arm64 has 16 KiB pages: a 4 KiB alias goes into a software table that recompiled code does not read
+if(XSPE_ON_WINDOWS OR (CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND XSPE_HOST STREQUAL "a64"))
     set(xspe_shm_alias_hle OFF)
 else()
     set(xspe_shm_alias_hle ON)
