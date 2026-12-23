@@ -351,6 +351,9 @@
                 0
                 lib:host-file-enoent))))))
 
+;; LV2 renames over no file that is there: the menu writes its settings twice then (tools/gui/src/state.lisp)
+(defhost-body lib:host-file-replace (name len ea n) (progn name len ea n -3))
+
 ;; a console has no users' folders: the menu's settings are beside it
 (defhost-body lib:host-user-dir (which ea max) (progn which ea max -1))
 

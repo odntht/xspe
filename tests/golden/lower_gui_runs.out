@@ -567,6 +567,63 @@ bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Mess
   item Beta = .ISO
   item Games folders = 1 folder
 said: XPS H266 of the tests was stopped.
+== one changed, one added, one taken out
+-- the file after the save here
+| games.0=WORK/g1
+| jobs=5
+| ui.theme=Sunset
+| opt.ps1.hle.--bios=/a/bios.bin
+| ui.bg=flat
+1 folders, 2 games
+== the same one here and there: the last one that saves
+-- the file after the save here
+| games.0=WORK/g1
+| jobs=6
+| ui.theme=Sunset
+| opt.ps1.hle.--bios=/a/bios.bin
+| ui.bg=flat
+1 folders, 2 games
+== a folder of games, and one that was taken out here meanwhile
+-- the file after the save here
+| games.0=WORK/g1
+| jobs=6
+| ui.theme=Sunset
+| ui.bg=flat
+| games.1=WORK/g2
+2 folders, 4 games
+== nothing but what is here
+-- the file after the save here
+| games.0=WORK/g1
+| jobs=7
+| ui.theme=Sunset
+| ui.bg=flat
+| games.1=WORK/g2
+2 folders, 4 games
+== another folder there, and one more here
+-- the file after the save here
+| games.0=WORK/g1
+| jobs=7
+| games.1=WORK/g2
+| games.2=WORK/d
+| games.3=WORK/tree
+4 folders, 6 games
+== the first one out there, and the second one out here
+-- the file after the save here
+| games.0=WORK/d
+| jobs=7
+| games.1=WORK/tree
+2 folders, 2 games
+== one out here that is out there already
+This folder is not in the list any more: WORK/d
+-- the file after the save here
+| games.0=WORK/tree
+| jobs=7
+1 folders, 2 games
+== a link
+tree/real.cfg
+-rw-------
+jobs=8
+1
 == no settings yet
 1
 settings ~/.config/xspe/xmb.cfg

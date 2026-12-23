@@ -236,6 +236,9 @@ or `nofe.c` (no screen). The command line and
 [The Lisp UI](#the-lisp-ui)). Its choices go in `xmb.cfg`. They are written
 whole into `xmb.cfg.new`, which then takes its name, so a full disk or a
 crash leaves the old file. When that fails, the menu and Messages say why.
+The menu in Lisp (`src/`) has the same file, and two menus may be open: before a
+save the file is read again, and what somebody else changed in it stays, but for
+what was changed here too.
 
 ### The start
 

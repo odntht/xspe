@@ -187,6 +187,9 @@ typedef struct Fe {
 	Game *gv;
 	int ng, gsel, saveconf;
 	int conf_bad; /* the settings could not be written the last time */
+	int gdirs_moved; /* somebody else changed the folders of games in it: the list here is an older one */
+	int conf_hold; /* a start goes by pointers into the settings: nothing of others is taken over meanwhile */
+	char *conf_base; /* the text of the file as it was last read or written here */
 	char msg[1024];
 
 	/* the configuration: NAME=VALUE lines: games, gpu.<machine>, opt.<machine>.<mode>.<option> */

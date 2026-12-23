@@ -180,13 +180,7 @@
     (let ((i (config-index ui key)))
       (declare (type u32 i))
       (when (/= i 0)
-        (loop for k from i below (ui-keys ui) do
-          (macrolet ((down (slots)
-                       `(let ((from (slot-address ui (+ ,slots k))))
-                          (declare (type u32 from))
-                          (copy-text (slot-address ui (+ ,slots -1 k)) from (cstr-len from slot-size)))))
-            (down key-slots) (down value-slots)))
-        (setf (ui-keys ui) (- (ui-keys ui) 1))))
+        (key-drop ui (- i 1))))
     1))
 
 (defun save-reason ()
@@ -618,6 +612,12 @@
 (defun lists-make (ui)
   "both tables as things are now"
   (declare (type xmb ui))
+  ;; what another menu changed in the settings, and the last save here took over
+  (when (= *merged* 1)
+    (setq *merged* 0)
+    (folders-count ui)
+    (settings-load ui)
+    (scan-games ui))
   (make-items ui (cat-now ui))
   (when (/= 0 (ui-panel ui)) (make-rows ui))
   nil)
@@ -655,6 +655,20 @@
 
 (defun table-spare () "a slot's worth of room behind the rows' words" (+ (tb-at *rows*) (- rows-room slot-size)))
 
+(defun folder-again (ui i)
+  "the place of the folder I (from 0) after what others changed in the list meanwhile, or MAX-FOLDERS: it is there no more, which
+   is said"
+  (declare (type xmb ui) (type u32 i))
+  (let ((path (slot-address ui 769)) (at (folder-at ui (+ i 1))))
+    (declare (type u32 path at))
+    (when (= at 0) (return-from folder-again max-folders))
+    (copy-text path at (cstr-len at slot-size))
+    (config-again ui)
+    (dotimes (k (ui-folders ui)) (when (= 1 (same-text path (folder-at ui (+ k 1)))) (return-from folder-again k)))
+    (line-parts "This folder is not in the list any more: " (:text path))
+    (say-status ui))
+  max-folders)
+
 (defun folder-drop (ui i)
   "the folder I (from 0) goes out of the list, those behind it one place up"
   (declare (type xmb ui) (type u32 i))
@@ -686,8 +700,10 @@
   (let ((d (ui-dialog ui)) (k (ui-dialog-arg ui)))
     (declare (type u32 d k))
     (setf (ui-dialog ui) dialog-none)
+    (when (and (= d dialog-folder) (< i 3)) (setq k (folder-again ui k)))
     (cond ((= d dialog-quit) (when (= i 0) (setf (ui-quit ui) 1)))
           ((= d dialog-disk) (disk-press ui i))
+          ((= k max-folders) nil)
           ((and (= i 0) (> k 0)) (when (= 1 (folder-move ui k (- k 1))) (setf (ui-row ui) k)))
           ((and (= i 1) (< (+ k 1) (ui-folders ui)))
            (when (= 1 (folder-move ui k (+ k 1))) (setf (ui-row ui) (+ k 2))))

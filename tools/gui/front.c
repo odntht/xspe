@@ -989,6 +989,8 @@ void fe_find_games(Fe *a)
 }
 
 static int fe_conf_save(Fe *a);
+static void fe_conf_again(Fe *a);
+static int gdir_index(Fe *a, int i);
 
 /* the folders into the configuration: games.0, games.1 ... (the older games= taken out), written once */
 static void fe_gdir_save(Fe *a)
@@ -1020,6 +1022,7 @@ static void fe_gdir_push(Fe *a, const char *dir)
 
 int fe_gdir_add(Fe *a, const char *dir)
 {
+	fe_conf_again(a);
 	for (int i = 0; i < a->ngdir; i++)
 		if (!strcmp(a->gdirs[i], dir))
 			return -1;
@@ -1031,7 +1034,7 @@ int fe_gdir_add(Fe *a, const char *dir)
 
 void fe_gdir_remove(Fe *a, int i)
 {
-	if (i < 0 || i >= a->ngdir)
+	if ((i = gdir_index(a, i)) < 0)
 		return;
 	free(a->gdirs[i]);
 	memmove(a->gdirs + i, a->gdirs + i + 1, (size_t)(a->ngdir - i - 1) * sizeof *a->gdirs);
@@ -1042,8 +1045,8 @@ void fe_gdir_remove(Fe *a, int i)
 
 void fe_gdir_move(Fe *a, int i, int d)
 {
-	int j = i + d;
-	if (i < 0 || i >= a->ngdir || j < 0 || j >= a->ngdir || !d)
+	int j = (i = gdir_index(a, i)) + d;
+	if (i < 0 || j < 0 || j >= a->ngdir || !d)
 		return;
 	char *s = a->gdirs[i];
 	if (d > 0)
@@ -1092,9 +1095,106 @@ const char *fe_conf_get(const Fe *a, const char *key)
 /* the reason of a failure, which is one also where the C library gives none (a short write on MS-DOS) */
 #define CONF_ERR (errno ? errno : EIO)
 
+/* the text of the file P, or NULL */
+static char *conf_text(const char *p)
+{
+	FILE *f = fopen(p, "r");
+	size_t n = 0, cap = 4096, got;
+	char *s = f ? xmalloc(cap) : NULL;
+	while (f && (got = fread(s + n, 1, cap - n - 1, f)) > 0)
+		if ((n += got) + 1 == cap)
+			s = xrealloc(s, cap *= 2);
+	if (s)
+		s[n] = 0;
+	if (f)
+		fclose(f);
+	return s;
+}
+
+/* the settings as the file has them */
+static char *conf_compose(const Fe *a)
+{
+	size_t n = 1, at = 0;
+	for (int i = 0; i < a->nconf; i++)
+		n += strlen(a->ckey[i]) + strlen(a->cval[i]) + 2;
+	char *s = xmalloc(n);
+	for (int i = 0; i < a->nconf; i++)
+		at += (size_t)snprintf(s + at, n - at, "%s=%s\n", a->ckey[i], a->cval[i]);
+	s[at] = 0;
+	return s;
+}
+
+/* the value of KEY in the TEXT of a file into a new string, or NULL */
+static char *conf_value(const char *text, const char *key)
+{
+	size_t k = strlen(key);
+	for (const char *l = text; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL)
+		if (!strncmp(l, key, k) && l[k] == '=') {
+			size_t n = strcspn(l + k + 1, "\n");
+			char *v = xmalloc(n + 1);
+			memcpy(v, l + k + 1, n);
+			v[n] = 0;
+			return v;
+		}
+	return NULL;
+}
+
+static int fe_conf_index(const Fe *a, const char *key)
+{
+	int i = 0;
+	while (i < a->nconf && strcmp(a->ckey[i], key))
+		i++;
+	return i;
+}
+
+/* What somebody else changed in the file P since it was read or written here (a second menu, this one or the one in Lisp, or an
+   editor) is taken over, but for what was changed here too: each writes the whole file, and the last one would undo the other */
+static void conf_merge(Fe *a, const char *p)
+{
+	char *now = conf_text(p);
+	int save = a->saveconf;
+	if (!now || !a->conf_base || !strcmp(now, a->conf_base)) {
+		free(now);
+		return;
+	}
+	a->saveconf = 0;
+	for (char *l = now, *e; *l; l = e) {
+		e = l + strcspn(l, "\n");
+		char *eq = memchr(l, '=', (size_t)(e - l)), end = *e;
+		*e = 0;
+		if (eq) {
+			*eq = 0;
+			int i = fe_conf_index(a, l);
+			char *was = conf_value(a->conf_base, l);
+			/* new there; or changed there, and here as it was */
+			if (i == a->nconf ? !was : was && strcmp(was, eq + 1) && !strcmp(was, a->cval[i])) {
+				fe_conf_put(a, l, eq + 1);
+				a->gdirs_moved |= !strncmp(l, "games", 5);
+			}
+			free(was);
+			*eq = '=';
+		}
+		*e = end;
+		e += end != 0;
+	}
+	for (int i = a->nconf - 1; i >= 0; i--) {
+		char *was = conf_value(a->conf_base, a->ckey[i]), *is = conf_value(now, a->ckey[i]);
+		if (was && !is && !strcmp(was, a->cval[i])) {
+			char *key = xstrdup(a->ckey[i]);
+			a->gdirs_moved |= !strncmp(key, "games", 5);
+			fe_conf_put(a, key, NULL);
+			free(key);
+		}
+		free(was), free(is);
+	}
+	a->saveconf = save;
+	free(a->conf_base);
+	a->conf_base = now;
+}
+
 /* the settings into the file P: whole into one beside it first, which then takes its name, so that a full disk or a
    crash leaves the old file as it was -> 0, or errno */
-static int conf_write(const Fe *a, const char *p)
+static int conf_write(const char *p, const char *text)
 {
 	char real[PATH_MAX], tmp[PATH_MAX + 32];
 	struct stat st;
@@ -1118,9 +1218,8 @@ static int conf_write(const Fe *a, const char *p)
 	FILE *f = fopen(tmp, "w");
 	if (!f)
 		return CONF_ERR;
-	for (int i = 0; i < a->nconf && !e; i++)
-		if (fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]) < 0)
-			e = CONF_ERR;
+	if (fputs(text, f) < 0)
+		e = CONF_ERR;
 	/* (no fsync: the menu's window would stand still until a busy disk answers, which can take minutes) */
 	if (!e && fflush(f))
 		e = CONF_ERR;
@@ -1142,8 +1241,15 @@ static int fe_conf_save(Fe *a)
 	char p[PATH_MAX + 16], s[PATH_MAX + 200];
 	if (!a->saveconf || !fe_conf_path(a, p, sizeof p, 1))
 		return 1;
-	int e = conf_write(a, p);
-	if (e) {
+	if (!a->conf_hold)
+		conf_merge(a, p);
+	char *text = conf_compose(a);
+	int e = conf_write(p, text);
+	if (!e) {
+		free(a->conf_base);
+		a->conf_base = text;
+	} else {
+		free(text);
 		snprintf(s, sizeof s, "The settings are not saved: %s. They hold until the menu closes.", strerror(e));
 		a->say(a->ui, s, FE_SAY);
 		snprintf(s, sizeof s, "== %s could not be written (%s): it is as it was, and what is chosen now holds until "
@@ -1160,6 +1266,7 @@ const char *fe_owner(const Fe *a) { return a->owner[0] ? a->owner : a->cur >= 0 
 
 int fe_mine_save(Fe *a, int m, const char *title)
 {
+	fe_conf_again(a);
 	char k[64], from[96], to[96];
 	int n = 1;
 	for (;; n++) {
@@ -1243,24 +1350,9 @@ void fe_conf_move(Fe *a, const char *from, const char *to)
 	free(v);
 }
 
-static void fe_conf_load(Fe *a)
+/* the folders of games: games.0, games.1 ... in their order; else the one games= of an older file */
+static void gdirs_load(Fe *a)
 {
-	char p[PATH_MAX + 16], l[PATH_MAX + 300];
-	FILE *f = fe_conf_path(a, p, sizeof p, 0) ? fopen(p, "r") : NULL;
-	int save = a->saveconf;
-	a->saveconf = 0;
-	while (f && fgets(l, sizeof l, f)) {
-		l[strcspn(l, "\n")] = 0;
-		char *eq = strchr(l, '=');
-		if (!eq)
-			continue;
-		*eq = 0;
-		fe_conf_put(a, l, eq + 1);
-	}
-	if (f)
-		fclose(f);
-	a->saveconf = save;
-	/* the folders of games: games.0, games.1 ... in their order; else the one games= of an older file */
 	fe_gdir_clear(a);
 	char k[32];
 	for (int i = 0;; i++) {
@@ -1273,6 +1365,57 @@ static void fe_conf_load(Fe *a)
 	const char *g = fe_conf_get(a, "games");
 	if (!a->ngdir && g)
 		fe_gdir_push(a, g);
+	a->gdirs_moved = 0;
+}
+
+/* what others changed in the file, before something here goes by the whole of a list in it */
+static void fe_conf_again(Fe *a)
+{
+	char p[PATH_MAX + 16];
+	if (!a->saveconf || !fe_conf_path(a, p, sizeof p, 0))
+		return;
+	conf_merge(a, p);
+	if (a->gdirs_moved)
+		gdirs_load(a);
+}
+
+/* the place of the folder I of the list after that, or -1: it is not in the list any more */
+static int gdir_index(Fe *a, int i)
+{
+	if (i < 0 || i >= a->ngdir)
+		return -1;
+	char *dir = xstrdup(a->gdirs[i]);
+	fe_conf_again(a);
+	for (i = a->ngdir - 1; i >= 0 && strcmp(a->gdirs[i], dir); i--)
+		;
+	if (i < 0) {
+		a->say(a->ui, "This folder is not in the list any more.", FE_SAY);
+		fe_find_games(a);
+	}
+	free(dir);
+	return i;
+}
+
+static void fe_conf_load(Fe *a)
+{
+	char p[PATH_MAX + 16], l[PATH_MAX + 300];
+	FILE *f = fe_conf_path(a, p, sizeof p, 0) ? fopen(p, "r") : NULL;
+	int save = a->saveconf;
+	a->saveconf = 0;
+	free(a->conf_base);
+	a->conf_base = f ? conf_text(p) : NULL;
+	while (f && fgets(l, sizeof l, f)) {
+		l[strcspn(l, "\n")] = 0;
+		char *eq = strchr(l, '=');
+		if (!eq)
+			continue;
+		*eq = 0;
+		fe_conf_put(a, l, eq + 1);
+	}
+	if (f)
+		fclose(f);
+	a->saveconf = save;
+	gdirs_load(a);
 	/* the build's settings that a front end keeps: jobs=N, vk=device, cc=cc|xcc */
 	const char *j = fe_conf_get(a, "jobs"), *vk = fe_conf_get(a, "vk"), *cc = fe_conf_get(a, "cc");
 	if (j && atoi(j) >= 1 && atoi(j) <= 256)
@@ -1612,7 +1755,10 @@ void fe_game_start(Fe *a, int g, const char *kit, const char *console)
 	kit_machine(kit, km, sizeof km);
 	sscanf(km, "%31s %7s", mach, mode);
 	snprintf(pre, sizeof pre, "opt.%s.%s.", a->owner[0] ? a->owner : mach, mode);
+	/* (from here on ARGV points into the settings) */
+	fe_conf_again(a);
 	fe_disk_one(a, pre);
+	a->conf_hold = 1;
 	char **argv = xmalloc((size_t)(2 * a->nconf + 6) * sizeof *argv);
 	char **made = xmalloc((size_t)(a->nconf + 1) * sizeof *made); /* the option names cut at '#' */
 	int na = 0, nmade = 0;
@@ -1647,6 +1793,7 @@ void fe_game_start(Fe *a, int g, const char *kit, const char *console)
 	char err[256] = "";
 	a->r.fd = spawn_piped(argv, &a->r.pid, err, sizeof err);
 	free(argv);
+	a->conf_hold = 0;
 	while (nmade)
 		free(made[--nmade]);
 	free(made);
@@ -2179,6 +2326,12 @@ static void fe_child_line(Fe *a, int kind, const char *s)
 int fe_read_children(Fe *a)
 {
 	int got = 0;
+	if (a->gdirs_moved) {
+		/* the last save took over another list of folders */
+		gdirs_load(a);
+		fe_find_games(a);
+		got = 1;
+	}
 	Child *cs[4] = {&a->b, &a->r, &a->o, &a->s};
 	for (int k = 0; k < 4; k++) {
 		Child *ch = cs[k];

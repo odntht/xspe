@@ -179,6 +179,84 @@ sleep 59
         (wrap 32 n)
         0)))
 
+(defun two-menus (ui)
+  "the settings' file changed by another program while the menu is open: a save here keeps what the other one did"
+  (declare (type xmb ui))
+  (macrolet ((theirs (what text) `(progn (host-write-string ,(format nil "== ~a" what)) (host-newline) (file "WORK/case.cfg" ,text)))
+             (now () `(progn (write-file "the save here")
+                             (host-write-udec (ui-folders ui)) (host-write-string " folders, ") (host-write-udec (ui-games ui))
+                             (host-write-string " games") (host-newline))))
+    (case-to ("games.0=WORK/g1" "jobs=4" "ui.theme=Forest" "opt.ps1.hle.--bios=/a/bios.bin" "vk=device"))
+    (theirs "one changed, one added, one taken out" "games.0=WORK/g1
+jobs=4
+ui.theme=Sunset
+opt.ps1.hle.--bios=/a/bios.bin
+ui.bg=flat
+")
+    (keep-as ui "jobs" "5")
+    (lists-make ui)
+    (now)
+    (theirs "the same one here and there: the last one that saves" "games.0=WORK/g1
+jobs=9
+ui.theme=Sunset
+opt.ps1.hle.--bios=/a/bios.bin
+ui.bg=flat
+")
+    (keep-as ui "jobs" "6")
+    (now)
+    (theirs "a folder of games, and one that was taken out here meanwhile" "games.0=WORK/g1
+games.1=WORK/g2
+jobs=6
+ui.theme=Sunset
+opt.ps1.hle.--bios=/a/bios.bin
+ui.bg=flat
+")
+    (progn (label-at ui 3 "opt.ps1.hle.--bios") (setting-keep ui 0))
+    (lists-make ui)
+    (now)
+    (theirs "nothing but what is here" "games.0=WORK/g1
+games.1=WORK/g2
+jobs=6
+ui.theme=Sunset
+ui.bg=flat
+")
+    (keep-as ui "jobs" "7")
+    (now)
+    ;; the list of the folders is changed as a whole, so what is there is read first: one more here, and one out here
+    (theirs "another folder there, and one more here" "games.0=WORK/g1
+games.1=WORK/g2
+games.2=WORK/d
+jobs=7
+")
+    (copy-text (slot-address ui 2) #x1000 (put-literal #x1000 "WORK/tree")) (setf (ui-length ui) 9)
+    (select-folder ui)
+    (lists-make ui)
+    (now)
+    (theirs "the first one out there, and the second one out here" "games.0=WORK/g2
+games.1=WORK/d
+games.2=WORK/tree
+jobs=7
+")
+    (setf (ui-dialog ui) dialog-folder (ui-dialog-arg ui) 1)
+    (dialog-press ui 2)
+    (lists-make ui)
+    (now)
+    (theirs "one out here that is out there already" "games.0=WORK/tree
+jobs=7
+")
+    (setf (ui-dialog ui) dialog-folder (ui-dialog-arg ui) 0)
+    (dialog-press ui 2)
+    (write-text (slot-address ui 30)) (host-newline)
+    (now)
+    ;; a link to the settings stays one, and the file keeps its mode
+    (sh "mv WORK/case.cfg WORK/tree/real.cfg" "chmod 600 WORK/tree/real.cfg" "ln -s tree/real.cfg WORK/case.cfg")
+    (keep-as ui "jobs" "8")
+    (sh "{ readlink WORK/case.cfg; ls -l WORK/tree/real.cfg | cut -c1-10; grep jobs WORK/tree/real.cfg; ls WORK/tree | grep -c real; } > WORK/tree/kept"
+        "rm WORK/case.cfg WORK/tree/real.cfg")
+    (host-write-string "== a link") (host-newline)
+    (show-text (put-literal #x1000 "WORK/tree/kept")))
+  nil)
+
 (defun behind-home (at home)
   "the path at AT, with ~ for the HOME bytes of the test's home"
   (declare (type u32 at home))
@@ -240,5 +318,6 @@ echo \"kit: $*\"
   (host-write-string "system beside") (host-newline)
   (saves *menu*)
   (game-beside *menu*)
+  (two-menus *menu*)
   (starts *menu*)
   0)

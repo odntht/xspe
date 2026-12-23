@@ -123,7 +123,8 @@ jobs=4
     (keys key-esc) (dotimes (i 12) (xmb-event ui key-right))
     (keys key-home key-enter key-right key-enter) (tell)
     (setf (ui-writable ui) 1)
-    ;; no file can be made: every handle is in use. What is in memory stays, and the next save that works has all of it
+    ;; no file can be made: the settings' folder is gone for a while. What is in memory stays, and the next save that works has all
+    ;; of it
     (file "WORK/case.cfg" "games.0=WORK/g1
 games.1=WORK/g2
 jobs=4
@@ -131,16 +132,13 @@ ui.theme=Forest
 ")
     (start ui)
     (dotimes (i 12) (xmb-event ui key-right))
-    (let ((held 0))
-      (declare (type u32 held))
-      (put-literal #x3000 "WORK/case.cfg")
-      (dotimes (i 64) (if (>= (host-file-open #x3000 13) 0) (setq held (+ held 1)) (return)))
-      (keys key-enter key-right key-enter) (tell)
-      ;; a folder that would go, and one that would move
-      (dotimes (i 12) (xmb-event ui key-left))
-      (keys key-end key-enter key-enter key-right key-right key-enter)
-      (write-rows *rows* (ui-row ui) 1 0)
-      (dotimes (i held) (host-file-close i)))
+    (label-at ui 1 "WORK/gone/case.cfg")
+    (keys key-enter key-right key-enter) (tell)
+    ;; a folder that would go, and one that would move
+    (dotimes (i 12) (xmb-event ui key-left))
+    (keys key-end key-enter key-enter key-right key-right key-enter)
+    (write-rows *rows* (ui-row ui) 1 0)
+    (label-at ui 1 "WORK/case.cfg")
     (write-file "a save that failed")
     (keys key-esc) (dotimes (i 12) (xmb-event ui key-right))
     (keys key-enter key-right key-right key-enter) (tell))

@@ -169,6 +169,7 @@
 
 (defun select-folder (ui)
   (declare (type xmb ui))
+  (config-again ui)
   (let ((p (slot-address ui 2)) (n (ui-folders ui)) (old (ui-keys ui)))
     (declare (type u32 p n old))
     (dotimes (i n)

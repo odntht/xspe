@@ -507,6 +507,7 @@
 (defun mine-save (ui)
   "the choices of the open machine under a name of their own, and that one open in its place"
   (declare (type xmb ui))
+  (config-again ui)
   (let ((n 1) (was (ui-keys ui)) (m (ui-open ui)) (from-n 0) (ok 1))
     (declare (type u32 n was m from-n ok))
     (loop while (/= 0 (config-get ui (mine-key ui n 0))) do (setq n (+ n 1)))

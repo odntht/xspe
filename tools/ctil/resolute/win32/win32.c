@@ -2311,6 +2311,39 @@ int32_t CTIL_N(host_file_remove)(uint32_t path, uint32_t len)
 	return 0;
 }
 
+/* a file with the N bytes at EA in one step (src/lib/hosts.lisp): written beside it, then moved over it */
+int32_t CTIL_N(host_file_replace)(uint32_t path, uint32_t len, uint32_t ea, uint32_t n)
+{
+	static uint8_t buf[65536];
+	char name[4096], beside[4096 + 8];
+	uint32_t done = 0;
+	int r = 0;
+	HANDLE fh;
+	if (!guest_string(path, len, name, sizeof name))
+		return -1;
+	snprintf(beside, sizeof beside, "%s.new", name);
+	fh = win32_create_file(beside, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (fh == INVALID_HANDLE_VALUE)
+		return -1;
+	while (r == 0 && done < n) {
+		uint32_t chunk = n - done > sizeof buf ? (uint32_t)sizeof buf : n - done, i;
+		DWORD put = 0;
+		for (i = 0; i < chunk; i++)
+			buf[i] = *CTIL_N(mem_at)(ea + done + i);
+		if (!WriteFile(fh, buf, chunk, &put, NULL) || put != chunk)
+			r = -5;
+		done += chunk;
+	}
+	if (!CloseHandle(fh) && r == 0)
+		r = -5;
+	if (r == 0 && !win32_move_file_ex(beside, name, MOVEFILE_REPLACE_EXISTING))
+		r = -2;
+	if (r != 0)
+		win32_delete_file(beside);
+	dir_cache_bump();
+	return r;
+}
+
 /* the time of a file's last change in seconds since 1970, -1 when it is not there */
 int64_t CTIL_N(host_file_time)(uint32_t path, uint32_t len)
 {

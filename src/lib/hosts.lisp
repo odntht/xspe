@@ -144,6 +144,20 @@
         (progn (remhash name *ref-host-files*) (setq *ref-host-dir-cache* nil) 0)
         host-file-enoent)))
 
+;; the N bytes at EA as all that the host file named by the LEN bytes at PATH has, in one step for whoever reads it: they are
+;; written beside it, PATH.new, which then takes its name, so that a stop or a full disk leaves the old file. A link to the file
+;; stays a link, and its mode stays -> 0, or the old file is as it was: -1 no file can be made beside it, -2 it may not be
+;; changed, -3 this system has no such step (a console's), -5 there is no room
+(defhost host-file-replace ((path u32) (len u32) (ea u32) (n u32)) s32
+  (let* ((v (make-array n :element-type '(unsigned-byte 8) :initial-element 0)) (name (ref-host-string path len))
+         (slash (position #\/ name :from-end t)))
+    (cond ((and slash (null (ref-host-dir-list (subseq name 0 slash)))) -1) ; its folder is not there
+          (t (dotimes (i n) (setf (aref v i) (mem-read 8 (+ ea i))))
+             (setf (gethash name *ref-host-files*) v)
+             (remhash (concatenate 'string name ".new") *ref-host-files*)
+             (setq *ref-host-dir-cache* nil)
+             0))))
+
 ;; when the host file named by the LEN bytes at PATH was last changed, in seconds since 1970 -> it, or HOST-FILE-ENOENT
 ;; when it is not there. The reference's files were all changed at one time
 (defhost host-file-time ((path u32) (len u32)) s64

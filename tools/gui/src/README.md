@@ -16,7 +16,9 @@ it is there, else on the C menu's file, `$XDG_CONFIG_HOME/xspe/xmb.cfg` or
 `~/.config/xspe/xmb.cfg` (on Windows with no `HOME`, `%APPDATA%/xspe/xmb.cfg`), else on
 a new `xspe.conf`, where a system has no such folder, as a console. The browser starts
 in the user's own folder and goes up to the root of it all. Below, `xspe.conf` stands
-for that file. Left and right switch categories.
+for that file. A save writes it whole beside itself and renames it, and keeps what
+another menu or an editor changed in it meanwhile, but for what was changed here too.
+Left and right switch categories.
 Use up and down to select a row, Enter to open it, and Escape to return or
 quit. Activating a game row resolves its kit path (`kit.<machine>` in
 `xspe.conf`, else a sibling `kit.<machine>[.<model>][.<mode>]` executable), adds

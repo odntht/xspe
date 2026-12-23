@@ -1043,6 +1043,27 @@ list: XPS H266 of the tests (Ready)
   info Build folder = xpsh266.lle
 said: The settings are not saved: No space left on device. They hold until the menu closes.
 file: opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
+== other_changes
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+> item Alpha = .CUE
+    about: Disc image (.cue), in g1
+  item Beta = .ISO
+  item Epsilon = .GBA
+  item Games folders = 2 folders
+said: XPS H266 of the tests has stopped.
+file: games.0=WORK/g1 games.1=WORK/tree/d2 jobs=5 opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin ui.theme=Sunset 
+== other_same
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
+> item Jobs at once = 5
+    about: How many parts the build makes at once. Enter changes it.
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  item File picker = Built-in
+  item Look = Electric Blue
+  item Quit
+said: XPS H266 of the tests has stopped.
+file: jobs=5 opt.xpsh266.lle.--hda=WORK/d/data.img ui.picker=builtin 
 == mem_banks
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready
