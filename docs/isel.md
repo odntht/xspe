@@ -916,7 +916,14 @@ Only a value held in a register is shared (operands of kind `:i64` and
 where its first occurrence is computed on every path to the later one: not
 from inside a static choice's branch to outside it (`walk-shared`, the one
 rule the three share). The cover still chooses tile by tile on tree costs:
-it does not look for the tiling that shares most.
+it does not look for the tiling that shares most. What it leaves apart is
+joined after it where that is one operation in two forms: a 32-bit and a
+64-bit SUB cost the same, and the result took one while its flags took the
+other. Where two operations of a variant have the same operands, one form is
+written for both if the whole is cheaper so and each write that changes is
+proved the same (`writes-one-form`, `isel_oneform`). A load's or a store's
+address keeps all its 64 bits there: the model of the memory reads the low 32
+alone, the code the whole register.
 
 `isel_spux86` and `isel_a64x86` print the plans, check each on samples,
 prove each write and refute mutants. `isel_spux86`'s last lines count the
