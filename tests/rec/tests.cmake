@@ -731,7 +731,7 @@ xspe_eval_test(rec_spumem ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL
 # the RSP's own step and against genspu.lisp's program of the same words; then the writer lowered to C, whose bytes are
 # the evaluator's
 set(rec_spukit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${rec_spumem_rsp} ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp)
-foreach(f package emitspu spuguest genspu regmap)
+foreach(f package emitspu spujobs spuguest genspu regmap)
     list(APPEND rec_spukit ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
 endforeach()
 foreach(f rspspum hosts emit spurun vec space gen spurungen)
@@ -751,6 +751,11 @@ xspe_ctil_opts(TESTS rec_spuplans OPTS --workers ${XSPE_CTIL_WORKERS})
 # and programs with branches, which grow piece by piece (spuprog.lisp), the same two ways
 xspe_eval_test(rec_spuprog ${rec_spukit} ${CMAKE_CURRENT_LIST_DIR}/spuprog.lisp ${rec_spukit_judge} ${CMAKE_CURRENT_LIST_DIR}/spuprogrun.lisp)
 xspe_lower_run(rec_spuprogc rec_spuprogc NO_ECL ${rec_spukit} ${CMAKE_CURRENT_LIST_DIR}/spuprog.lisp)
+# the program that takes jobs on an SPU, written from their description (src/rec/spujobs.lisp): two devices' jobs, and the
+# RSP's programs through it as a kit runs them
+xspe_eval_test(rec_spujobs ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/emitspu.lisp ${PROJECT_SOURCE_DIR}/src/rec/spujobs.lisp ${CMAKE_CURRENT_LIST_DIR}/spujobs.lisp)
+xspe_eval_test(rec_spujobsrsp ${rec_spukit} ${CMAKE_CURRENT_LIST_DIR}/spukit.lisp ${rec_spukit_judge} ${CMAKE_CURRENT_LIST_DIR}/spujobsrsp.lisp)
 
 if(NOT "ppc" IN_LIST XSPE_GUESTS)
     return()

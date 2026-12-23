@@ -1179,16 +1179,7 @@
         (setq *spu-code* (spu-with-pool *spu-code*))
         (spu-number-registers)
         ;; the pool: each constant and address that a load names; an address stands for the guest's table there
-        (push '(:align 16) *spu-code*)
-        (let ((names nil))
-          (dolist (item (append *spu-code* (first parts)))
-            (dolist (o (cdr item)) (when (and (consp o) (consp (cdr o)) (eq (cadr o) :pool)) (pushnew (third o) names :test #'equal))))
-          (dolist (name names)
-            (push (list (list :pool name)) *spu-code*)
-            (push (cons :data (if (eq (car name) :constant)
-                                  (loop for k from 3 downto 0 collect (ldb (byte 32 (* 32 k)) (second name)))
-                                  (list (second name) 0 0 0)))
-                  *spu-code*)))
+        (spu-append-pool (spu-pool-names (append (list '(:align 16)) *spu-code* (first parts))))
         (loop for table in *spu-guest-tables*
               do (push '(:align 16) *spu-code*)
                  (push (list (list :table table)) *spu-code*)
