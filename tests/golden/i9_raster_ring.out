@@ -18,7 +18,7 @@ ok n2 post-settle ready==2 (2)
 ok n2 all 7 deferred taken (7)
 ok n2 all 8 hashes exact (0)
 ok n2 outputs shown (8)
-present: i915 raster: pipelines 1, dispatches 8, submissions 8 (early 0), uploads 0, reads 0, outputs 8, ring 2 slots, waits 6 (no slot free 4 in 8000 us, the processor's touch 0 in 0 us, to end all 2 in 4000 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 8, submissions 8 (early 0), uploads 0, reads 0, outputs 8, ring 2 slots, waits 6 (no slot free 4 in 8000 us, the processor's touch 0 in 0 us, to end all 2 in 4000 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 8
 --- Test 2: N=3 ring & i9r-poll-complete ---
 open /dev/dri/renderD128: fd 3
@@ -39,7 +39,7 @@ ok n3 f5 ready==1 (1)
 ok n3 all 6 deferred taken (6)
 ok n3 all 6 hashes exact (0)
 ok n3 outputs shown (6)
-present: i915 raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 0, outputs 6, ring 3 slots, waits 2 (no slot free 1 in 2000 us, the processor's touch 0 in 0 us, to end all 1 in 2000 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 0, outputs 6, ring 3 slots, waits 2 (no slot free 1 in 2000 us, the processor's touch 0 in 0 us, to end all 1 in 2000 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 6
 --- Test 3: 4 KiB dirty-chunk upload hash-skip & coalescing ---
 open /dev/dri/renderD128: fd 3
@@ -58,7 +58,7 @@ ok 4k reup uploads==4 (4)
 ok 4k reup hash-skips==0 (0)
 ok 4k post-gpu-write re-uploaded (uploads==5) (5)
 ok 4k post-gpu-write readback restored (0)
-present: i915 raster: pipelines 1, dispatches 1, submissions 1 (early 1), uploads 5, reads 4, outputs 0, ring 2 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 1, submissions 1 (early 1), uploads 5, reads 4, outputs 0, ring 2 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 0
 --- Test 4: per-submit dispatch cap ---
 open /dev/dri/renderD128: fd 3
@@ -68,7 +68,7 @@ ok cap early submits==2 (2)
 ok cap pending==1 (1)
 ok cap total submits==3 (3)
 ok cap all 7 dispatches exact (0)
-present: i915 raster: pipelines 1, dispatches 7, submissions 3 (early 2), uploads 0, reads 1, outputs 0, ring 2 slots, waits 2 (no slot free 1 in 2000 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 7, submissions 3 (early 2), uploads 0, reads 1, outputs 0, ring 2 slots, waits 2 (no slot free 1 in 2000 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 0
 --- Test 5: PR 3 backend (param-words shadow & row-hash drop on :host-wc) ---
 ok pr3 i915 param-words plan is shadow (1)
@@ -81,7 +81,7 @@ ok pr3 shadow h==1 (1)
 ok pr3 shadow p5==42 (42)
 ok pr3 shadow p6==99 (99)
 ok pr3 curbe came from shadow (apart==0) (0)
-present: i915 raster: pipelines 1, dispatches 1, submissions 1 (early 0), uploads 0, reads 1, outputs 0, ring 2 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 1, submissions 1 (early 0), uploads 0, reads 1, outputs 0, ring 2 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 0
 --- Test 6: PR 9 cache ops & PR 10 hazard barriers + pass-scoped invalidation ---
 ok pr10 barrier draws->picture is :visible (1)
@@ -110,7 +110,7 @@ ok pr10 draws->picture->draws wait barriers==1 (1)
 ok pr10 draws->picture->draws visible barriers==2 (1 mid + 1 end) (2)
 ok pr10 mixed pass hash exact (17327971551974959653)
 ok pr10 mixed pass add exact (30) (0)
-present: i915 raster: pipelines 2, dispatches 6, submissions 4 (early 0), uploads 0, reads 1, outputs 2, ring 2 slots, waits 4 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 4 in 8000 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 2, dispatches 6, submissions 4 (early 0), uploads 0, reads 1, outputs 2, ring 2 slots, waits 4 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 4 in 8000 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 2
 --- Test 7: each slot's own sync file, and the look that does not wait ---
 a kernel that gives a sync file with each batch
@@ -127,7 +127,7 @@ ok look the processor's touch waited (1)
 ok look no slot free waited (0)
 ok look nothing in flight, no file open (0)
 ok look all six shown (6)
-present: i915 raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 1, outputs 6, ring 3 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 4, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 1, outputs 6, ring 3 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 0 in 0 us), found done without one 4 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 6
 a kernel that gives none
 open /dev/dri/renderD128: fd 3
@@ -145,7 +145,7 @@ ok look the processor's touch waited (1)
 ok look no slot free waited (3)
 ok look nothing in flight, no file open (0)
 ok look all six shown (6)
-present: i915 raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 1, outputs 6, ring 3 slots, waits 4 (no slot free 3 in 3000 us, the processor's touch 1 in 1000 us, to end all 0 in 0 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 1, outputs 6, ring 3 slots, waits 4 (no slot free 3 in 3000 us, the processor's touch 1 in 1000 us, to end all 0 in 0 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 6
 ok total failures (0)
 [exit 0]

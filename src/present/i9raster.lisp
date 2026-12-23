@@ -104,7 +104,7 @@
 (declaim (type u8 *i9r-open* *i9r-gpu-wrote-vram* *i9r-last-pass*)
          (type s32 *i9r-bo-batch* *i9r-bo-state* *i9r-bo-data*)
          (type (simple-array s32 (3)) *i9r-bo-batches* *i9r-slot-file*)
-         (type (simple-array u64 (4)) *i9r-wait-n* *i9r-wait-ns*) (type u8 *i9r-wait-why*) (type u64 *i9r-looks*)
+         (type (simple-array u64 (4)) *i9r-wait-n* *i9r-wait-ns*) (type u8 *i9r-wait-why*) (type u64 *i9r-looks* *i9r-wake-looks*)
          (type (simple-array u8 (3)) *i9r-slot-hash-set* *i9r-slot-show-pending*)
          (type (simple-array u64 (3)) *i9r-slot-show-fence*)
          (type (simple-array u32 (3)) *i9r-slot-show-w* *i9r-slot-show-h*)
@@ -140,6 +140,7 @@
 (defvar *i9r-wait-ns*           (make-array 4 :element-type 'u64 :initial-element 0))
 (defparameter *i9r-wait-why* 0)
 (defparameter *i9r-looks* 0)       ; slots found done by a look, with no wait
+(defparameter *i9r-wake-looks* 0)  ; those of them found when the run loop's wait woke
 (defvar *i9r-slot-hash-set*     (make-array 3 :element-type 'u8  :initial-element 0))
 (defvar *i9r-slot-show-pending* (make-array 3 :element-type 'u8  :initial-element 0))
 (defvar *i9r-slot-show-fence*   (make-array 3 :element-type 'u64 :initial-element 0))
@@ -522,7 +523,12 @@
   nil)
 
 ;; what the run loop's wait calls when a batch it watches is done (HOST-DEV-WATCH)
-(define-entry present-look "present_look" () (i9r-look) nil)
+(define-entry present-look "present_look" ()
+  (let ((before *i9r-looks*))
+    (declare (type u64 before))
+    (i9r-look)
+    (setq *i9r-wake-looks* (+ *i9r-wake-looks* (- *i9r-looks* before))))
+  nil)
 
 (defun i9r-ensure-slot ()
   "acquire the active gputrack ring slot (waiting ONLY on the oldest slot when full) and reset its cursors -> 1 or 0"
@@ -591,7 +597,7 @@
   (declare (type u8 clear-bos))
   (i9r-files-close 1)
   (dotimes (k 4) (setf (aref *i9r-wait-n* k) 0 (aref *i9r-wait-ns* k) 0))
-  (setq *i9r-looks* 0)
+  (setq *i9r-looks* 0 *i9r-wake-looks* 0)
   (dotimes (s gputrack:+gputrack-max-slots+)
     (when (/= clear-bos 0)
       (setf (aref *i9r-bo-batches* s) -1))
@@ -1446,6 +1452,7 @@
       (waits " (no slot free " 0) (waits ", the processor's touch " 1) (waits ", to end all " 2)
       (when (> (aref *i9r-wait-n* 3) 0) (waits ", shaded fragments " 3)))
     (host-write-string "), found done without one ") (host-write-udec *i9r-looks*)
+    (host-write-string " (") (host-write-udec *i9r-wake-looks*) (host-write-string " when the frame's wait woke)")
     (host-write-string ", hash-skips ") (host-write-udec (gputrack:gt-hash-skips tr))
     (host-newline))
   nil)

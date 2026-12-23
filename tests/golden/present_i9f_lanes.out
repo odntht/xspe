@@ -6,21 +6,21 @@ present: RSX on the CPU: flips 1, shown from guest memory 0
 open /dev/dri/renderD128: fd 3
 present: on the i915 (freebsd-drm): device 3E98, context 1; the shared rasterizer, its fragment programs on the EU on gen 9
 1 slots: 13 submissions, at most 0 in flight before one more, waits for fragments 13
-present: i915 raster: pipelines 1, dispatches 13, submissions 13 (early 0), uploads 0, reads 0, outputs 0, ring 1 slots, waits 13 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 0 in 0 us, shaded fragments 13 in 26000 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 13, submissions 13 (early 0), uploads 0, reads 0, outputs 0, ring 1 slots, waits 13 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 0 in 0 us, shaded fragments 13 in 26000 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 1
 present: RSX on the CPU: flips 2, shown from guest memory 0
   pixels that differ from the processor's: 0 of 19200
 open /dev/dri/renderD128: fd 3
 present: on the i915 (freebsd-drm): device 3E98, context 1; the shared rasterizer, its fragment programs on the EU on gen 9
 3 slots: 13 submissions, at most 2 in flight before one more, waits for fragments 13
-present: i915 raster: pipelines 1, dispatches 13, submissions 13 (early 0), uploads 0, reads 0, outputs 0, ring 3 slots, waits 13 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 0 in 0 us, shaded fragments 13 in 26000 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 13, submissions 13 (early 0), uploads 0, reads 0, outputs 0, ring 3 slots, waits 13 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 0 in 0 us, shaded fragments 13 in 26000 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 1
 present: RSX on the CPU: flips 3, shown from guest memory 0
   pixels that differ from the processor's: 0 of 19200
 open /dev/dri/renderD128: fd 3
 present: on the i915 (freebsd-drm): device 3E98, context 1; the shared rasterizer, its fragment programs on the EU on gen 9
 3 slots, the GPU lost at submission 3: 3 submissions, at most 1 in flight before one more, waits for fragments 2
-present: i915 raster: pipelines 1, dispatches 3, submissions 3 (early 0), uploads 0, reads 0, outputs 0, ring 3 slots, waits 3 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 0 in 0 us, shaded fragments 2 in 4000 us), found done without one 0, hash-skips 0
+present: i915 raster: pipelines 1, dispatches 3, submissions 3 (early 0), uploads 0, reads 0, outputs 0, ring 3 slots, waits 3 (no slot free 0 in 0 us, the processor's touch 0 in 0 us, to end all 0 in 0 us, shaded fragments 2 in 4000 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: off, fills 0, batches 0, pixels 0, failed 0, frames shown 1
 present: RSX on the CPU: flips 4, shown from guest memory 0
   pixels that differ from the processor's: 0 of 19200

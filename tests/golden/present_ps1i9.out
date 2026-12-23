@@ -7,6 +7,6 @@ upload+fill: 0 halfwords apart
 draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 0)
 show 15-bit 32x16: 0 pixels apart
 show 24-bit 20x16: 0 pixels apart
-present: i915 raster: pipelines 5, dispatches 13, submissions 4 (early 0), uploads 2, reads 2, outputs 2, ring 2 slots, waits 3 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 2 in 4000 us), found done without one 1, hash-skips 0
+present: i915 raster: pipelines 5, dispatches 13, submissions 4 (early 0), uploads 2, reads 2, outputs 2, ring 2 slots, waits 3 (no slot free 0 in 0 us, the processor's touch 1 in 2000 us, to end all 2 in 4000 us), found done without one 1 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 2
 [exit 0]
