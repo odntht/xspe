@@ -10,6 +10,12 @@ A relaxation is a fact handed to the solver (the recompiler's value analysis and
 never a rule for one instruction sequence: a prologue, a thunk or a virtual call is simplified because the facts make
 its effect nil or its target constant, not because its shape was recognised.
 
+What an HLE build alone relaxes, against the exact way that MLE and LLE keep, has a name (`defweakening`,
+`src/core/weaken.lisp`), and the name's section here has a line **Weakening.** with it. Most have a condition that is
+checked, and where it does not hold the exact way is taken. One that says **always** after its name has none: it holds in
+every HLE build and in every run, and nothing falls back. A run's first lines name those that its build takes, the ones
+without a condition marked so.
+
 Status: **in place** (on main), or **in progress** with the branch that adds it. Update this page in the commit that
 adds, changes or drops a relaxation.
 

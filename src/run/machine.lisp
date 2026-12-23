@@ -342,7 +342,8 @@
    wrong picture can be traced to one by its name"
   (let ((names (core::weakenings-taken)))
     (when names
-      `(progn (host-write-string ,(format nil "~A~{~(~A~)~^, ~} (docs/relaxations.md)" before names)) (host-newline)))))
+      `(progn (host-write-string ,(format nil "~A~{~A~^, ~} (docs/relaxations.md)" before
+                                             (mapcar #'core::weakening-label names))) (host-newline)))))
 
 (defmacro rec-set-enabled ()
   "--interp to the recompiler: off for the run, the machine's CPU interpreted, and a second guest it recompiles (the
