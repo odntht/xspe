@@ -9,7 +9,8 @@
 #   *machine-drivers*    a bit for each graphics driver it is described for (XSPE_MACHINE_GPUS; none: vk)
 #   (mode-text K F)      a mode's title 0, what it is 1, what it leaves out 2; (driver-text K): a driver's words. Both are
 #                        the C menu's (tools/gui/front.c), read out of it as catalog.cmake reads its kinds of files
-# xspe_gui_options(OUT TREE CTIL...): OUT, the machines' own options (optiongen.lisp), by a rule that CTIL runs
+# xspe_gui_options(OUT TREE): the machines' own options (optiongen.lisp) as Lisp, OUT, made when the menu is built
+# xspe_gui_optiongen(OUT FILE...): the rule for OUT from the list <OUT>.txt, which names the machines' FILEs
 function(xspe_gui_machines out tree)
     get_filename_component(tree ${tree} ABSOLUTE)
     include(${tree}/cmake/kinds.cmake)
@@ -199,8 +200,6 @@ endfunction()
 
 function(xspe_gui_options out tree)
     get_filename_component(tree ${tree} ABSOLUTE)
-    set(src ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../..)
-    get_filename_component(src ${src} ABSOLUTE)
     file(GLOB files ${tree}/src/sys/*/machine.cmake)
     list(SORT files)
     set(list)
@@ -249,12 +248,18 @@ function(xspe_gui_options out tree)
         endif()
     endforeach()
     file(CONFIGURE OUTPUT ${out}.txt CONTENT "@list@" @ONLY)
+    xspe_gui_optiongen(${out} ${deps})
+endfunction()
+
+function(xspe_gui_optiongen out)
+    set(src ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../..)
+    get_filename_component(src ${src} ABSOLUTE)
     set(gen ${src}/tools/isagen/core/package.lisp ${src}/tools/isagen/core/text.lisp
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/optiongen.lisp)
     list(JOIN gen "|" in)
     add_custom_command(OUTPUT ${out}
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${in}" "-DSETS=list=${out}.txt" -DOUT=${out}
             -P ${src}/tools/isagen/buildgen.cmake
-        DEPENDS ctil ${gen} ${out}.txt ${deps} ${src}/tools/isagen/buildgen.cmake
+        DEPENDS ctil ${gen} ${out}.txt ${ARGN} ${src}/tools/isagen/buildgen.cmake
         COMMENT "tools/gui: the machines' own options for the menu" VERBATIM)
 endfunction()

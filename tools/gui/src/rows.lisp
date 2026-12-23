@@ -3,7 +3,7 @@
 ;;;;
 ;;;; There are two tables: the items of a category, and the rows of the open list. Each is made new when something
 ;;;; changed (lists.lisp), and the picture, the keys, a press and --dump all read it. ROW adds one:
-;;;;   (row TABLE (ACT ARG) SIGN TITLE VALUE ABOUT :state S :needs ABILITY, or several: the first that lacks says why)
+;;;;   (row TABLE (ACT ARG) SIGN TITLE VALUE ABOUT :state S :mark K :needs ABILITY, or several: the first that lacks says why)
 ;;;; TITLE, VALUE and ABOUT are lists of parts as LINE-OF takes them (look.lisp).
 (in-package :gui.xmb)
 
@@ -12,6 +12,11 @@
 (defconstant row-normal 0)
 (defconstant row-info 1)                ; words alone
 (defconstant row-grey 2)                ; this system cannot: ABOUT says why
+;;; how a row stands out, as in the C menu
+(defconstant mark-none 0)
+(defconstant mark-on 1)                 ; it is switched on or the one in use: a check behind its name
+(defconstant mark-good 2)               ; its value is good news
+(defconstant mark-needed 3)             ; its value is missing
 
 (defstruct (table (:conc-name tb-))
   (n 0 :type u32) (at 0 :type u32) (used 0 :type u32)
@@ -19,15 +24,17 @@
   (arg (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
   (sign (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
   (state (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
+  (mark (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
   (title (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
   (value (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
   (about (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512))))
 
 (defparameter *items* (make-table))
 (defparameter *rows* (make-table))
-(declaim (type table *items* *rows*) (type u32 *list-title* *list-status*))
+(declaim (type table *items* *rows*) (type u32 *list-title* *list-status* *list-mark*))
 (defparameter *list-title* 0)           ; the open list's name and its second words, in *ROWS*
 (defparameter *list-status* 0)
+(defparameter *list-mark* 0)            ; how the second words stand out
 
 (defun table-open (tb)
   (declare (type table tb))
@@ -47,12 +54,13 @@
     (setf (tb-used tb) (+ (tb-used tb) n 1))
     at))
 
-(defun table-row (tb act arg sign state title value about)
-  (declare (type table tb) (type u32 act arg sign state title value about))
+(defun table-row (tb act arg sign state mark title value about)
+  (declare (type table tb) (type u32 act arg sign state mark title value about))
   (let ((i (tb-n tb)))
     (declare (type u32 i))
     (when (>= i max-rows) (return-from table-row nil))
     (setf (aref (tb-act tb) i) act (aref (tb-arg tb) i) arg (aref (tb-sign tb) i) sign (aref (tb-state tb) i) state
+          (aref (tb-mark tb) i) mark
           (aref (tb-title tb) i) title (aref (tb-value tb) i) value (aref (tb-about tb) i) about (tb-n tb) (+ i 1)))
   nil)
 
@@ -66,16 +74,16 @@
                                 ((eq (car p) :code) `(add-code ,(second p)))
                                 (t p)))))
 
-(defmacro row (tb (act &optional (arg 0)) sign title &optional value about &key (state 'row-normal) needs)
+(defmacro row (tb (act &optional (arg 0)) sign title &optional value about &key (state 'row-normal) (mark 'mark-none) needs)
   (flet ((kept (parts) (if parts `(progn (line-parts ,@parts) (table-text ,tb)) `(tb-at ,tb))))
     (if needs
         `(let ((lacks (cond ,@(loop for n in (if (listp needs) needs (list needs))
                                     collect `((= 0 (able ,n)) ,n))
                             (t 99))))
            (declare (type u32 lacks))
-           (table-row ,tb ,act ,arg ,sign (if (= lacks 99) ,state row-grey) ,(kept title) ,(kept value)
+           (table-row ,tb ,act ,arg ,sign (if (= lacks 99) ,state row-grey) ,mark ,(kept title) ,(kept value)
                       (if (= lacks 99) ,(kept about) (progn (why-not lacks) (table-text ,tb)))))
-        `(table-row ,tb ,act ,arg ,sign ,state ,(kept title) ,(kept value) ,(kept about)))))
+        `(table-row ,tb ,act ,arg ,sign ,state ,mark ,(kept title) ,(kept value) ,(kept about)))))
 
 (defmacro add-kept (k &optional (all '*texts*) (where '*text-at*))
   "to the line: the K-th of the words in ALL, the catalogue's by themselves"

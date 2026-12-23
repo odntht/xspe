@@ -14,8 +14,9 @@ The two optional arguments are the browser root and config file. They default
 to the current directory and `xspe.conf`. Left and right switch categories.
 Use up and down to select a row, Enter to open it, and Escape to return or
 quit. Activating a game row resolves its kit path (`kit.<machine>` in
-`xspe.conf`, else a sibling `kit.<machine>{.hle,.lle,}` executable) and either
-launches it via `host-exec-run` or writes a cross-platform `machine`/`kit`/`game`
+`xspe.conf`, else a sibling `kit.<machine>[.<model>][.<mode>]` executable), adds
+the machine's options out of `xspe.conf` (`opt.<machine>.<mode>.<option>`, the C
+menu's keys) and either launches it via `host-exec-run` or writes a cross-platform `machine`/`kit`/`game`
 handoff file when `--launch-out PATH` (or `launch.out` in `xspe.conf`) is set.
 
 The raw RGBA touch controller overlay (`src/lib/touch.lisp`, shared by both the
@@ -40,6 +41,18 @@ opens a row and circle returns. A game starts its kit (`kit.gba`) in the place o
 the bar, and the kit's end, or L3 and R3 held for a second in it, starts the bar
 again (docs/ps3-host.md).
 
+## A machine's page
+
+A press on a machine opens its page: its modes, its emulator, its games, its
+graphics drivers, its own options and what it is. The menu names no machine and no
+option. The build reads them out of the machines' descriptions (`machine.cmake`,
+and the `DEFINE-MACHINE-OPTIONS` form in `main.lisp`) into tables of the program,
+so a system with none of xspe's sources shows the same page. A machine that gets an
+option gets its row with the next build.
+
+An option that only another build has is grey, and names the switch. One that a mode
+cannot do without stands first and says "Needed"; a game is not started without it.
+
 ## The look
 
 The bar looks as the C menu does (`tools/gui/xmb.c`): the same places, sizes,
@@ -53,10 +66,13 @@ same dot for dot, drawn with one set of letters.
 | `icons.lisp` | the signs, each drawn from those shapes |
 | `letters.lisp` | words in the machine's own fonts (`src/lib/truetype.lisp`), each glyph drawn once a size and kept |
 | `ground.lisp` | the colours from corner to corner, the wave, and the plain ground with two waves |
-| `machines.cmake` | the machines and their groups, out of the source tree at build time |
+| `machines.cmake` | the machines, their groups, modes and graphics drivers, out of each `machine.cmake` at build time |
+| `optiongen.lisp` | each machine's own options, out of its `DEFINE-MACHINE-OPTIONS` form at build time |
 | `system.lisp` | what each system has, and the sentence for a row without it |
 | `rows.lisp` | the table of rows that the picture, the keys, a press and the text cases read |
+| `kits.lisp` | the emulators that are here, and the options that each takes |
 | `lists.lisp` | what the lists hold, the settings, the look, the dialogs, what the keys do |
+| `machine.lisp` | a machine's page |
 | `words.lisp` | a line put together from parts |
 | `look.lisp` | the places, the motion, the bar, its column, an open list, a dialog |
 | `parts.lisp` | what a picture's time goes to, while the start measures |

@@ -18,6 +18,10 @@
 
 (defconstant ice (rgb #xB8DCFF))        ; the second words of an item
 (defconstant black (rgb #x000000))
+(defconstant mint (rgb #x8EF0B0))       ; ready, on
+(defconstant amber (rgb #xF8D878))      ; needed
+(defmacro mark-colour (mark)
+  `(let ((k ,mark)) (declare (type u32 k)) (cond ((= k mark-needed) amber) ((= k mark-none) ice) (t mint))))
 
 (declaim (type double-float *sf* *icon* *across* *down* *bar-x* *bar-y* *label-x* *at-focus* *at-under*)
          (type s32 *px1* *px2* *px3* *head* *foot* *shade* *margin*) (type u32 *upright*))
@@ -171,6 +175,47 @@
 
 (defconstant grey 105 "the opacity of a row that this system cannot do, of 255")
 
+(defun draw-check (x y r a)
+  "the mark of what is on: a check in a disc of the radius R around (X, Y)"
+  (declare (type double-float x y r) (type s32 a))
+  (let ((thick (truncate (max 2d0 (* r 0.28d0)))))
+    (declare (type s32 thick))
+    (disc x y (* r 1.35d0) mint (truncate (* a 55) 255))
+    (disc x y r mint a)
+    (macrolet ((at (v k) `(truncate (+ ,v (* r ,k)))))
+      (draw-line (at x -0.42d0) (at y 0.04d0) (at x -0.1d0) (at y 0.38d0) thick ink a)
+      (draw-line (at x -0.1d0) (at y 0.38d0) (at x 0.46d0) (at y -0.34d0) thick ink a)))
+  nil)
+
+(defun draw-machine-sign (m x y size a)
+  "a machine's sign: its short name in a box, with a point on it when its emulator is here"
+  (declare (type u32 m) (type double-float x y size) (type s32 a))
+  (when (or (<= a 0) (< size 2d0)) (return-from draw-machine-sign nil))
+  (let* ((refused (machine-refused m)) (a (if (= refused 1) (truncate (* a 55) 100) a))
+         (left (truncate (- x (/ size 2d0)))) (top (truncate (- y (* size 0.36d0)))) (w (truncate size)) (h (truncate (* size 0.72d0)))
+         ;; the letters have two sizes, of the chosen item and of the others, and not one for each step between
+         (full (if (> size (* *icon* 0.75d0)) *icon* (* *icon* 0.5d0)))
+         (most (- w (truncate (max 6d0 (* size 0.14d0))))) (px 0) (tw 0))
+    (declare (type u32 refused px) (type s32 a left top w h most tw) (type double-float full))
+    (setq *line-n* 0)
+    (machine-text m 0)
+    (let ((n (min 6 *line-n*)))
+      (declare (type u32 n))
+      (dotimes (i n) (let ((c (mem-read 8 (+ *line* i)))) (when (and (>= c 97) (<= c 122)) (mem-write 8 (+ *line* i) (- c 32)))))
+      (round-box left top w h (truncate (* size 0.14d0)) white a)
+      (setq px (truncate (max 8d0 (* full (if (> n 4) 0.2d0 0.27d0)))) tw (text-width *line* n face-bold px))
+      (loop while (and (> tw most) (> px 7)) do (setq px (- px 1) tw (text-width *line* n face-bold px)))
+      (text-fit (- (truncate x) (truncate tw 2)) (- (truncate y) (truncate (line-height face-bold px) 2)) (+ tw 2) *line* n
+                face-bold px ink a))
+    (when (and (= refused 0) (/= 0 (aref *kits* m)))
+      (let ((r (max 3.5d0 (* size 0.11d0))))
+        (declare (type double-float r))
+        (let ((dx (- (float (+ left w) 1d0) (* r 0.7d0))) (dy (- (float (+ top h) 1d0) (* r 0.7d0))))
+          (declare (type double-float dx dy))
+          (disc dx dy (+ r 1.5d0) ink a)
+          (disc dx dy r mint a)))))
+  nil)
+
 (defun draw-item (tb i x y near icon-a words-a right)
   "row I (from 0) of TB: its sign around (X, Y), its name and its value, and for the chosen one its second words"
   (declare (type table tb) (type u32 i) (type double-float x y near) (type s32 icon-a words-a right))
@@ -180,18 +225,27 @@
          (value-n (cstr-len value slot-size)) (about-n (cstr-len about slot-size))
          (chosen (> near 0.5d0)) (why-a (if (= row-grey (aref (tb-state tb) i)) (truncate (* words-a 255) grey) words-a))
          (lx (truncate (+ x *label-x*))) (lh (line-height face-regular *px1*))
-         (more (share words-a (* (- near 0.5d0) 2d0))) (used 0)
+         (more (share words-a (* (- near 0.5d0) 2d0))) (used 0) (mark (aref (tb-mark tb) i)) (on (if (= mark mark-on) 1 0))
+         (face (if (or chosen (= on 1)) face-bold face-regular))
          (ty (truncate (- y (/ (float lh 1d0) 2d0) (if (and chosen (> about-n 0)) (* (float *px2* 1d0) 0.3d0) 0d0)))))
-    (declare (type u32 name value about value-n about-n) (type s32 why-a lx lh more used ty))
-    (draw-icon (aref (tb-sign tb) i) x y (* *icon* (+ 0.5d0 (* 0.5d0 near)) 0.8d0) icon-a)
+    (declare (type u32 name value about value-n about-n mark on face) (type s32 why-a lx lh more used ty))
+    (if (= act-machine (aref (tb-act tb) i))
+        (draw-machine-sign (aref (tb-arg tb) i) x y (* *icon* (+ 0.5d0 (* 0.5d0 near))) icon-a)
+        (draw-icon-in (if (= on 1) mint white) (aref (tb-sign tb) i) x y (* *icon* (+ 0.5d0 (* 0.5d0 near)) 0.8d0) icon-a))
     (when (<= words-a 0) (return-from draw-item nil))
     (when (and chosen (= *upright* 0) (> value-n 0))
       (let* ((w (text-width value value-n face-bold *px2*)) (vx (- right w)))
         (declare (type s32 w vx))
         (when (> vx (+ lx (truncate (max (* 140d0 *sf*) (* (float *px1* 1d0) 5d0)))))
-          (words vx (+ ty (truncate (- lh (line-height face-bold *px2*)) 2)) (+ w 4) value value-n face-bold *px2* ice more)
+          (words vx (+ ty (truncate (- lh (line-height face-bold *px2*)) 2)) (+ w 4) value value-n face-bold *px2* (mark-colour mark) more)
           (setq used (+ w (truncate (max 18d0 (* 28d0 *sf*))))))))
-    (words lx ty (- right lx used) name (cstr-len name slot-size) (if chosen face-bold face-regular) *px1* white words-a)
+    (let* ((name-n (cstr-len name slot-size)) (r (max 6.5d0 (* (float lh 1d0) 0.34d0))) (gap (truncate (max 10d0 (* 14d0 *sf*))))
+           (room (- right lx used (if (= on 1) (+ gap 6 (truncate (* r 2d0))) 0))))
+      (declare (type u32 name-n) (type double-float r) (type s32 gap room))
+      (words lx ty room name name-n face *px1* white words-a)
+      (when (and (= on 1) (> room 0))
+        (draw-check (+ (float (+ lx (min room (text-width name name-n face *px1*)) gap) 1d0) r)
+                    (+ (float ty 1d0) (* (float lh 1d0) 0.52d0)) r words-a)))
     (when (and chosen (> about-n 0))
       (words lx (+ ty lh (truncate (max 2d0 (* 3d0 *sf*)))) (- right lx used) about about-n face-regular *px2* ice
              ;; why a grey row is grey is as light as any other row's words
@@ -230,17 +284,25 @@
   nil)
 
 (defun draw-title (ui a)
-  "the category's name and the open list's above, and how many games there are"
+  "the category's name and the open list's above; at the right how many games and emulators there are, or the list's second
+   words"
   (declare (type xmb ui) (type s32 a))
   (let ((used 0) (panel (ui-panel ui)))
     (declare (type s32 used) (type u32 panel))
-    (when (and (= panel 0) (= *upright* 0))
-      (line-of (:number (ui-games ui)) " game")
-      (when (/= (ui-games ui) 1) (add-code 115))
+    (when (= *upright* 0)
+      (setq *line-n* 0)
+      (if (= panel 0)
+          (let ((ready 0))
+            (declare (type u32 ready))
+            (dotimes (m machine-total) (when (/= 0 (aref *kits* m)) (setq ready (+ ready 1))))
+            (plural (ui-games ui) " game")
+            (add-code 32) (add-code 32) (add-code #xB7) (add-code 32) (add-code 32)
+            (add-number ready) (line-more " ready"))
+          (add-text *list-status*))
       (let ((w (text-width *line* *line-n* face-regular *px2*)))
         (declare (type s32 w))
         (words (- *cv-w* *margin* w) (truncate (- *head* (line-height face-regular *px2*)) 2) (+ w 2) *line* *line-n*
-               face-regular *px2* ice (truncate (* a 225) 255))
+               face-regular *px2* (if (= panel 0) ice (mark-colour *list-mark*)) (truncate (* a 225) 255))
         (setq used (+ w *margin*))))
     (setq *line-n* 0)
     (add-cat-name (cat-now ui))

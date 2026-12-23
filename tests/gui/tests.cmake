@@ -18,7 +18,26 @@ if(CMAKE_HOST_UNIX AND NOT CMAKE_CROSSCOMPILING)
 endif()
 # the menu with the C menu's tree of machines for its tests, which stays as it is when xspe gets another machine
 xspe_gui_machines(${CMAKE_CURRENT_BINARY_DIR}/gui-machines-test.lisp ${PROJECT_SOURCE_DIR}/tools/gui/tests/tree)
+xspe_gui_options(${CMAKE_CURRENT_BINARY_DIR}/gui-options-test.lisp ${PROJECT_SOURCE_DIR}/tools/gui/tests/tree)
 string(REPLACE "/gui-machines.lisp" "/gui-machines-test.lisp" gui_test_tree "${XSPE_GUI}")
+string(REPLACE "/gui-options.lisp" "/gui-options-test.lisp" gui_test_tree "${gui_test_tree}")
+# the options' generator on the description that the C menu's reader is tested with (tools/gui/tests/mopts.sh), by its text
+set(gui_t1 ${PROJECT_SOURCE_DIR}/tools/gui/tests/mopts/src/sys/t1/main.lisp)
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gui-options-t1.lisp.txt @ONLY CONTENT "mode hle hle
+mode hle services
+mode mle mle
+mode mle services
+mode lle lle
+mode lle devices
+machine t1
+file @gui_t1@
+")
+xspe_gui_optiongen(${CMAKE_CURRENT_BINARY_DIR}/gui-options-t1.lisp ${gui_t1})
+add_custom_target(gui_test_options ALL
+    DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/gui-options-test.lisp ${CMAKE_CURRENT_BINARY_DIR}/gui-options-t1.lisp)
+add_test(NAME gui_options_same
+    COMMAND ${CMAKE_COMMAND} -DGOT=${CMAKE_CURRENT_BINARY_DIR}/gui-options-t1.lisp
+        -DWANT=${PROJECT_SOURCE_DIR}/tools/gui/tests/mopts.txt -P ${CMAKE_CURRENT_LIST_DIR}/options.cmake)
 set(gui_choice_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/choice.lisp)
 xspe_eval_test(gui_choice ${gui_choice_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_test(gui_choice ${gui_choice_in})

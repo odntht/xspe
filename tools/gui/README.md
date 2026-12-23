@@ -93,11 +93,12 @@ compiler, which this system has not"), and a press on it changes nothing. No row
 is left out, and no system has a list of its own.
 
 In the Lisp menu a row names what it needs (`:needs can-build`, `src/lists.lisp`),
-and `src/system.lisp` alone says which systems have it. Two tests hold the rule:
-`gui_panels` makes each list and dialog on each system, holds its rows and their
-order against the first system's, and prints how many are grey;
+and `src/system.lisp` alone says which systems have it. Three tests hold the rule:
+`gui_panels` makes each list, dialog and machine's page on each system, holds its rows
+and their order against the first system's, and prints how many are grey;
 `gui_panels_same` wants the text cases of the C menu (`tests/xmb.txt`) from the Lisp
-menu, word for word.
+menu, word for word; `gui_options_same` wants the options that `mopts.c` reads
+(`tests/mopts.txt`).
 
 ## On MS-DOS
 
