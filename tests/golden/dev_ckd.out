@@ -7,6 +7,7 @@ ok track 1: R0's count: 01
 ok track 1: R1's key: 41
 ok track 1: R2's last data byte: 32
 ok track 2 (null, format 1): the end after R0: FFFFFFFF
+ok track 3 (null, format 0): R1's CCHHR: 301000000
 ok Sense ID: 0C
 ok Sense ID's bytes: FF383002335000
 ok Read IPL: 0C
@@ -78,6 +79,5 @@ ok 3390: Sense ID 16-23: 423E01A0433E0008
 ok 3390: Read Data with no seek: 0E
 ok 3390: command reject, format 2: 22
 ok 3390: Recalibrate: 0E
-ok 3350: attached: 01
 failures: 0
 [exit 0]

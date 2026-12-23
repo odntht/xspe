@@ -247,11 +247,11 @@
                (when (< count 1) (return-from op (reject u 3)))))
     +ok+))
 
-(defun compare (a n)
-  "the N bytes at flat A against the first N of *CKD-BUF*: 0 equal, 1 high (A's greater), 2 low"
-  (declare (type u32 a n))
+(defun compare (a from n)
+  "the N bytes at flat A against N of *CKD-BUF* from byte FROM: 0 equal, 1 high (A's greater), 2 low"
+  (declare (type u32 a from n))
   (dotimes (i n)
-    (let ((x (mem-read 8 (+ a i))) (y (get8 i)))
+    (let ((x (mem-read 8 (+ a i))) (y (get8 (+ from i))))
       (declare (type u32 x y))
       (cond ((> x y) (return-from compare 1))
             ((< x y) (return-from compare 2)))))
@@ -273,7 +273,7 @@
       (declare (type u32 n))
       (take count (uf kl u))
       (when (= (uf kl u) 0) (return-from op +ok+))
-      (let ((rc (compare *kpos* n)))
+      (let ((rc (compare *kpos* 0 n)))
         (declare (type u32 rc))
         (if (and (= rc 0) (= n (uf kl u)) (= (logand code #x7F) #x29)) (flag-set u +f-kyeq+) (flag-clear u +f-kyeq+))
         (matched code rc)))))
@@ -295,7 +295,7 @@
         (cond ((= n 0) (setq rc 0))
               ((> c0 (get8 0)) (setq rc 1))
               ((< c0 (get8 0)) (setq rc 2))
-              (t (setq rc (compare (+ at 1) (- n 1))))))
+              (t (setq rc (compare (+ at 1) 1 (- n 1))))))
       (if (and (= rc 0) (= n 5) (= (logand code #x7F) #x31)) (flag-set u +f-ideq+) (flag-clear u +f-ideq+))
       (matched code rc))))
 
@@ -307,7 +307,7 @@
     (when (in-domain u) (return-from op (reject u 2)))
     (when (logbitp 7 code) (try (mt-advance u)))
     (try (seek u (uf cyl u) (uf head u)))
-    (let* ((n (min count 4)) (rc (compare (tb u 1) n)))
+    (let* ((n (min count 4)) (rc (compare (tb u 1) 0 n)))
       (declare (type u32 n rc))
       (take count 4)
       (if (and (= rc 0) (= n 4)) (flag-set u +f-haeq+) (flag-clear u +f-haeq+))
