@@ -9,10 +9,24 @@
 
 (in-package :isel)
 
+(defun lo-outside (x)
+  "a part of X whose value may leave 128 bits, where C stops (a proof does not see it: what is above is masked later): a
+   shift up of a value that is not masked first, or a sum that is not cut; nil when there is none"
+  (labels ((width (y) (cond ((integerp y) (integer-length y)) ((and (consp y) (eq (car y) 'logand)) (reduce #'min (mapcar #'width (cdr y)))) (t 128)))
+           (walk (y cut)
+             (cond ((or (atom y) (eq (car y) 'declare)) nil)
+                   ((member (car y) '(let let*)) (or (some (lambda (b) (walk (second b) nil)) (second y)) (some (lambda (z) (walk z nil)) (cddr y))))
+                   ((or (and (eq (car y) 'ash) (> (third y) 0) (> (+ (width (second y)) (third y)) 128)) (and (member (car y) '(+ - lognot)) (not cut))) y)
+                   (t (some (lambda (z) (walk z (and (eq (car y) 'wrap) (eql (second y) 128)))) (cdr y))))))
+    (walk x nil)))
+
 (defun lo-same (w body)
-  "is BODY over the lanes of a, b and c the same at once as lane by lane? -> :proved, another status, or :none"
-  (let ((all (lanes-at-once w body '((a . (:reg a)) (b . (:reg b)) (c . (:reg c))))))
-    (if all (car (prove-same `(vmap ,w (lambda (a b c) ,body) (:reg a) (:reg b) (:reg c)) all :reg-width 128)) :none)))
+  "is BODY over the lanes of a, b and c the same at once as lane by lane, within 128 bits all the way? -> :proved, another
+   status, or :none"
+  (let* ((all (lanes-at-once w body '((a . (:reg a)) (b . (:reg b)) (c . (:reg c))))) (out (and all (lo-outside all))))
+    (cond ((null all) :none)
+          (out (list :leaves-128-bits out))
+          (t (car (prove-same `(vmap ,w (lambda (a b c) ,body) (:reg a) (:reg b) (:reg c)) all :reg-width 128))))))
 
 (defun lo-steps (w)
   "every form LANES-AT-ONCE has a step for, over lanes and constants"

@@ -113,7 +113,7 @@
                        (>= (flip (order (third x) (second x))))
                        (/= (differ (second x) (third x)))
                        (= (flip (differ (second x) (third x))))
-                       (logbitp (if (and (integerp (second x)) (<= 0 (second x) top)) (tops `(ash ,(lane (third x)) ,(- top (second x)))) (none)))
+                       (logbitp (if (and (integerp (second x)) (<= 0 (second x) top)) `(ash (logand ,(lane (third x)) ,(splat (ash 1 (second x)))) ,(- top (second x))) (none)))
                        (not (flip (test (second x))))
                        (and (if (cdr x) (cons 'logand (mapcar #'test (cdr x))) (none)))
                        (or (if (cdr x) (cons 'logior (mapcar #'test (cdr x))) (none)))
