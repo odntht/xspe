@@ -118,11 +118,12 @@
 (defspu nop :rr #x201 () nil)
 ;; SYNC and DSYNC end every load, store and channel access before any after them ([CBEHB] 20.1.3.1, 20.1.3.2): an order
 ;; for who else reads or writes this local store. SYNC's C bit (channels) and its fetch are no-ops; where the guest's
-;; threads never run at once both are
-(defmacro def-spu-barrier (name op)
-  `(defspu ,name :rr ,op () ,(and (build-has :threads-host) '(order-accesses :ll :ls :ss :sl))))
-(def-spu-barrier sync #x002)
-(def-spu-barrier dsync #x003)
+;; threads never run at once both are. :props :ends says what they end, as a fact: SYNC the instructions fetched before,
+;; too, so it stands before code that a store or a transfer brought ([SPUISA] p. 242, Table 13-3 p. 255)
+(defmacro def-spu-barrier (name op &rest ends)
+  `(defspu ,name :rr ,op () (:props :ends ,ends) ,(and (build-has :threads-host) '(order-accesses :ll :ls :ss :sl))))
+(def-spu-barrier sync #x002 :fetch :local :channels)
+(def-spu-barrier dsync #x003 :local :channels)
 ;; the SPU has no readable SPRs in this model: mfspr reads 0, mtspr is ignored
 (defspu mfspr :rr #x00c (rt ra) (set-reg gpr rt 0))
 (defspu mtspr :rr #x10c (ra rt) nil)

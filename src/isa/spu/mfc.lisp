@@ -38,24 +38,64 @@
 ;;;; interrupt instead).
 ;;;; TODO: asynchronous completion; PPU proxy queue.
 
-;; command opcodes (b = barrier +1, f = fence +2, s = start +8 on the base)
 
 (in-package :isa.spu)
 
-(defconstant +mfc-put+ #x20)
-(defconstant +mfc-putl+ #x24)
-(defconstant +mfc-putr+ #x30)
-(defconstant +mfc-putrl+ #x34)
-(defconstant +mfc-get+ #x40)
-(defconstant +mfc-getl+ #x44)
-(defconstant +mfc-sndsig+ #xA0)
-(defconstant +mfc-putlluc+ #xB0)
-(defconstant +mfc-putllc+ #xB4)
-(defconstant +mfc-putqlluc+ #xB8)
-(defconstant +mfc-barrier+ #xC0)
-(defconstant +mfc-eieio+ #xC8)
-(defconstant +mfc-sync+ #xCC)
-(defconstant +mfc-getllar+ #xD0)
+;;; ---- the commands, as facts --------------------------------------------------------------------------
+;;;
+;;; [CBEARCH] 1.02: Tables 7-2, 7-4 and 7-5 (p. 58 to 60) and each command's own page, the row's last number. A row is
+;;; (NAME OPCODE PAGE . facts); +NAME+ is its opcode. What a command takes is written to the channels that carry it
+;;; (chan.lisp, DEFINE-SPU-CHANNELS). The facts:
+;;;   :moves     (from to), each :main or :local
+;;;   :takes     what it wants to be told
+;;;   :most      the bytes of one command at most; :bytes how many it always moves. A number of bytes is 1, 2, 4, 8 or a
+;;;              multiple of 16, both addresses alike in their last four bits (Table 7-6, p. 61; MFC-SIZE-WHY)
+;;;   :may       the bits that may be added to its opcode, *SPU-COMMAND-BITS*
+;;;   :ends      how the SPU learns that it is done, *SPU-ENDS*
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *spu-commands* nil "DEFINE-SPU-COMMANDS's rows")
+  (defparameter *spu-command-bits*
+    '((:barrier 1 "it, and every later command of its tag, after every earlier one of its tag")
+      (:fence 2 "it after every earlier command of its tag"))
+    "(name bit order): the order holds in the local store and for who else reads main memory, there at least as strong as
+     lwsync between two stores (7.9, p. 73, 74)")
+  (defparameter *spu-ends*
+    '((:tag :select :tags :ask (:tags-when 2) :read mfc-rdtagstat :says (:local))
+      (:atomic :read mfc-rdatomicstat :says (:local)))
+    "(name . how): :select takes a bit for each tag asked for, :ask a value once all of them were issued (2: when all are
+     done), :read waits. :says: what is over then: :local, the local store may be read or written again. For main memory it
+     says nothing of a PUT to another processor (9.3, p. 126): that is a :fence's or a :barrier's. A load after the read
+     sees what came (10.3, p. 179), and a store before the command is in it: no DSYNC on this chip ([CBEHB] 20.1.3.2)")
+  (defun spu-command (name)
+    "the row of the command NAME"
+    (or (find (symbol-name name) *spu-commands* :key (lambda (r) (symbol-name (first r))) :test #'string=)
+        (error "the MFC has no command ~A" name)))
+  (defun spu-command-word (name &optional bit)
+    "the opcode of NAME with BIT, :fence or :barrier"
+    (let ((row (spu-command name)))
+      (when (and bit (not (member bit (getf (cdddr row) :may)))) (error "the MFC's ~A takes no ~(~A~)" name bit))
+      (logior (second row) (if bit (second (assoc bit *spu-command-bits*)) 0)))))
+
+(defmacro define-spu-commands (&rest rows)
+  `(progn (eval-when (:compile-toplevel :load-toplevel :execute) (setq *spu-commands* ',rows))
+          ,@(loop for (name code) in rows collect `(defconstant ,(intern (format nil "+~A+" name)) ,code))))
+
+(define-spu-commands
+  (mfc-put      #x20 65 :moves (:local :main) :takes (:local :main-high :main :bytes :tag) :most 16384 :may (:fence :barrier) :ends :tag)
+  (mfc-putl     #x24 66)
+  (mfc-putr     #x30 66 :moves (:local :main) :takes (:local :main-high :main :bytes :tag) :most 16384 :may (:fence :barrier) :ends :tag)
+  (mfc-putrl    #x34 66)
+  (mfc-get      #x40 64 :moves (:main :local) :takes (:local :main-high :main :bytes :tag) :most 16384 :may (:fence :barrier) :ends :tag)
+  (mfc-getl     #x44 64)
+  (mfc-sndsig   #xA0 60)
+  (mfc-putlluc  #xB0 72)
+  (mfc-putllc   #xB4 71)
+  (mfc-putqlluc #xB8 72)
+  (mfc-barrier  #xC0 60)
+  (mfc-eieio    #xC8 60)
+  (mfc-sync     #xCC 60)
+  (mfc-getllar  #xD0 70 :moves (:main :local) :takes (:local :main-high :main) :bytes 128 :ends :atomic))
 
 ;; MFC_RdAtomicStat values
 (defconstant +mfc-putllc-success+ 0)

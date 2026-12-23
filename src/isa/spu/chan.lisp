@@ -19,34 +19,62 @@
 
 (in-package :isa.spu)
 
-(defconstant +spu-rdeventstat+ 0)
-(defconstant +spu-wreventmask+ 1)
-(defconstant +spu-wreventack+ 2)
-(defconstant +spu-rdsignotify1+ 3)
-(defconstant +spu-rdsignotify2+ 4)
-(defconstant +spu-wrdec+ 7)
-(defconstant +spu-rddec+ 8)
-(defconstant +mfc-wrmssyncreq+ 9)
-(defconstant +spu-rdeventmask+ 11)
-(defconstant +mfc-rdtagmask+ 12)
-(defconstant +spu-rdmachstat+ 13)
-(defconstant +spu-wrsrr0+ 14)
-(defconstant +spu-rdsrr0+ 15)
-(defconstant +mfc-lsa+ 16)
-(defconstant +mfc-eah+ 17)
-(defconstant +mfc-eal+ 18)
-(defconstant +mfc-size+ 19)
-(defconstant +mfc-tagid+ 20)
-(defconstant +mfc-cmd+ 21)
-(defconstant +mfc-wrtagmask+ 22)
-(defconstant +mfc-wrtagupdate+ 23)
-(defconstant +mfc-rdtagstat+ 24)
-(defconstant +mfc-rdliststallstat+ 25)
-(defconstant +mfc-wrliststallack+ 26)
-(defconstant +mfc-rdatomicstat+ 27)
-(defconstant +spu-wroutmbox+ 28)
-(defconstant +spu-rdinmbox+ 29)
-(defconstant +spu-wroutintrmbox+ 30)
+;;; ---- the channels, as facts -------------------------------------------------------------------------
+;;;
+;;; [CBEARCH] 1.02, Table 9-2 (p. 114, 115), and each channel's own page, the row's last number. A row is
+;;; (NAME NUMBER ACCESS PAGE . facts); +NAME+ is its number. ACCESS :read or :write never waits, and its count is always
+;;; 1; :read-blocks and :write-blocks wait while the count is 0 (p. 113). The facts:
+;;;   :counts    what the count of one that blocks says
+;;;   :most      its highest count, where the architecture gives one
+;;;   :carries   what a command (mfc.lisp) or a wait takes there. A command's own are invalid once it is queued and are
+;;;              written again for the next, in any order, the command last (9.2, p. 125)
+;;;   :else      the value of one that is not written for a command (p. 125, note 1)
+;;;   :kept      it stays as written until it is written again
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *spu-channels* nil "DEFINE-SPU-CHANNELS's rows")
+  (defun spu-channel (name)
+    "the row of the channel NAME"
+    (or (find (symbol-name name) *spu-channels* :key (lambda (r) (symbol-name (first r))) :test #'string=)
+        (error "the SPU has no channel ~A" name)))
+  (defun spu-channel-for (what)
+    "the row of the channel that carries WHAT"
+    (or (find what *spu-channels* :key (lambda (r) (getf (cddddr r) :carries)))
+        (error "no channel of the SPU carries ~S" what))))
+
+(defmacro define-spu-channels (&rest rows)
+  `(progn (eval-when (:compile-toplevel :load-toplevel :execute) (setq *spu-channels* ',rows))
+          ,@(loop for (name number) in rows collect `(defconstant ,(intern (format nil "+~A+" name)) ,number))))
+
+(define-spu-channels
+  (spu-rdeventstat       0 :read-blocks  153 :counts (:event :pending) :most 1)
+  (spu-wreventmask       1 :write        157 :kept t)
+  (spu-wreventack        2 :write        161)
+  (spu-rdsignotify1      3 :read-blocks  143 :counts (:signal :unread) :most 1)
+  (spu-rdsignotify2      4 :read-blocks  144 :counts (:signal :unread) :most 1)
+  (spu-wrdec             7 :write        145)
+  (spu-rddec             8 :read         146)
+  (mfc-wrmssyncreq       9 :write-blocks 149 :counts (:request :free) :most 1)
+  (spu-rdeventmask      11 :read         159)
+  (mfc-rdtagmask        12 :read         131)
+  (spu-rdmachstat       13 :read         147)
+  (spu-wrsrr0           14 :write        148 :kept t)
+  (spu-rdsrr0           15 :read         148)
+  (mfc-lsa              16 :write        121 :carries :local)
+  (mfc-eah              17 :write        124 :carries :main-high :else 0)
+  (mfc-eal              18 :write        122 :carries :main)
+  (mfc-size             19 :write        120 :carries :bytes)
+  (mfc-tagid            20 :write        119 :carries :tag)
+  (mfc-cmd              21 :write-blocks 117 :carries :command :counts (:command :free))
+  (mfc-wrtagmask        22 :write        129 :carries :tags :kept t)
+  (mfc-wrtagupdate      23 :write-blocks 132 :carries :tags-when :counts (:request :free) :most 1)
+  (mfc-rdtagstat        24 :read-blocks  133 :counts (:tags :known) :most 1)
+  (mfc-rdliststallstat  25 :read-blocks  135 :counts (:list :stalled) :most 1)
+  (mfc-wrliststallack   26 :write        136)
+  (mfc-rdatomicstat     27 :read-blocks  137 :counts (:atomic :known) :most 1)
+  (spu-wroutmbox        28 :write-blocks 139 :counts (:mailbox :free))
+  (spu-rdinmbox         29 :read-blocks  141 :counts (:mailbox :unread))
+  (spu-wroutintrmbox    30 :write-blocks 140 :counts (:mailbox :free)))
 
 ;; SPU_RdEventStat's decrementer bit (the other bits: mfc.lisp)
 (defconstant +spu-event-tm+ #x20)
