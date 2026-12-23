@@ -30,6 +30,16 @@ Hollywood MMIO and minimal synchronous IOS HLE over IPC.
   `/dev/sha`, and `/dev/aes`; unimplemented devices return `IPC_ENOENT` (`-6`) and unimplemented ioctls return
   `IPC_EINVAL` (`-1017`), logged once.
 
+## The titles
+
+`--titles DIR` names the folder of the console's titles: the system menu, the system versions, the channels, each in
+`DIR/TITLE/VERSION` with its metadata (`tmd`), its ticket (`tik`) and its contents, decrypted (`.app`) or as they were
+sent, which needs the common key (below). They are the user's own, from his console, and are read in place
+(`title.lisp`). `/dev/es` then answers from them (`es_titles.lisp`): the lists of titles and tickets, a title's
+metadata, its ticket's view, its contents, and the contents that titles share. Without the folder it knows one title,
+the running one, with made-up metadata. A title that is started has to be the image that is given: `/dev/es` does not
+start another one yet.
+
 ## The common key
 
 A disc's partitions are encrypted, each with a title key that lies in its ticket, itself encrypted with the

@@ -27,7 +27,7 @@
          (type (simple-array u8 (520)) *es-tmd*)
          (type (simple-array u8 (256)) *es-content-data*)
          (type (simple-array u8 (16)) *es-cfd-open*)
-         (type (simple-array u32 (16)) *es-cfd-pos* *es-cfd-size* *es-cfd-idx*))
+         (type (simple-array u32 (16)) *es-cfd-pos* *es-cfd-size* *es-cfd-idx* *es-cfd-hi* *es-cfd-lo*))
 
 (defparameter *es-device-id* #x04000001)
 (defparameter *es-title-id-hi* #x00010000)
@@ -38,6 +38,8 @@
 (defparameter *es-cfd-pos* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *es-cfd-size* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *es-cfd-idx* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *es-cfd-hi* (make-array 16 :element-type 'u32 :initial-element 0)) ; its title where the user's folder has it, else 0
+(defparameter *es-cfd-lo* (make-array 16 :element-type 'u32 :initial-element 0))
 
 (defun es-tmd-put16 (off v)
   (declare (type u32 off) (type u16 v))
@@ -150,7 +152,8 @@
         (setf (aref *es-cfd-open* i) 1
               (aref *es-cfd-pos* i) 0
               (aref *es-cfd-size* i) +es-content-size+
-              (aref *es-cfd-idx* i) idx)
+              (aref *es-cfd-idx* i) idx
+              (aref *es-cfd-hi* i) 0)
         (setq found i)))
     (if (= found #xFFFFFFFF) +ipc-einval+ found)))
 

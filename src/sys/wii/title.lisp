@@ -500,3 +500,12 @@
                 (setq n (+ n 1))))))))
     (setq *title-shared-n* n)
     +title-none+))
+
+(defun wii-files-load (titles titles-n)
+  "DI.LISP's: the titles' folder. One without a title in it is refused, as it was given for nothing"
+  (declare (type u32 titles titles-n))
+  (cond ((= titles-n 0) 0)
+        ((/= (titles-open titles titles-n) 0) 0)
+        (t (say 0 "wii: --titles " (text titles titles-n) " has no title: a folder named by 16 hex digits, with its tmd in it or in"
+                " a folder of its version")
+           -1)))

@@ -1,0 +1,19 @@
+no folder: 0 titles 1
+wii: titles: 2 in t
+titles: 0 2, 0 0000000100000A01 0000000100000B02
+tickets: 0 1, 0 0000000100000A01, past it 5A
+0000000100000A01: contents 0 2, 0 00000010 0000001F; views 0 1, view 0 8C, metadata 0 592
+0000000100000B02: contents 0 2, 0 00000001 00000002; views 0 0, view 0 7C, metadata 0 556
+0000000100000C03: contents -106 1515870810, -106 5A5A5A5A 5A5A5A5A; views 0 0, view -106 5A5A5A5A, metadata -106 1515870810
+metadata: 0 T, too short -1017
+ticket view: 0 T
+metadata view: 0 T
+shared: 0 2, 0 T
+open: 0
+read: 33000 T
+on: 7000 T, past it 5A
+seek: 10, read 5 T
+close: 0, again -1017, read -1017
+no such index: -1017, its file lacks: -106, no such title: -106
+running title: 33 T
+[exit 0]

@@ -476,6 +476,13 @@
 
 (defconstant +wii-keys-max+ #x100000)   ; a keys file is a few KiB: past 1 MiB it is not one
 
+;; the user's files beside IMAGE; the Wii's src/sys/wii/title.lisp defines it again
+(declaim (notinline wii-files-load))
+(defun wii-files-load (titles titles-n)
+  "each by the address of its path and its length, 0 where it is not given -> 0, or -1 with the reason said"
+  (declare (type u32 titles titles-n) (ignore titles titles-n))
+  0)
+
 (defun wii-keys-load (path len)
   "the common key from the host file named by the LEN bytes staged at PATH (LEN 0: none was named) -> 1, or 0, with why
    said when the file has none. The file's text is zeroed, and no key is ever said"

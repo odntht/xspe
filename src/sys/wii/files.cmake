@@ -7,6 +7,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/title.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ios_fs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ios_es.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/es_titles.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ios_bt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ios_crypto.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ios_net.lisp
