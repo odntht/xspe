@@ -371,7 +371,7 @@
   "pixel (X, Y) of a 1- or 2-cycle primitive, its attributes in PX-FR, its coverage MASK"
   (declare (type rdp rdp) (type s32 x y) (type u8 mask))
   (let* ((px (rdp-px rdp)) (cc (px-cc px)) (bl (px-bl px)) (fr (px-fr px)) (seq (px-seq px))
-         (two (= (px-cycle px) +cycle-2+)) (noise (pixel-noise seq x y))
+         (two (= (px-cycle px) +cycle-2+)) (noise (if (on (px-noisy px)) (pixel-noise seq x y) 0))
          (cvg (aref *cvg-count* mask)) (cvbit (logbitp 7 mask))
          (sz (correct-attributes rdp mask cvg)))
     (declare (type u32 sz) (type u8 cvg))

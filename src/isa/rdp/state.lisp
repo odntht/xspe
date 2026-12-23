@@ -123,6 +123,7 @@
   (image-read 0 :type u8) (key 0 :type u8) (z-cmp 0 :type u8) (z-upd 0 :type u8) (z-prim 0 :type u8)
   (z-mode 0 :type u8) (cvg-dest 0 :type u8) (rgb-dither 0 :type u8) (alpha-dither 0 :type u8)
   (partial-reject 0 :type u8)
+  (noisy 0 :type u8)                       ; 1: something of the primitive reads the noise
   ;; the target
   (fb-addr 0 :type u32) (fb-width 0 :type u32) (fb-size 0 :type u8) (fb-format 0 :type u8)
   (z-addr 0 :type u32)
