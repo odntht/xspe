@@ -2,11 +2,12 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; bodysteps.lisp writes a body as steps on 32 bits, a row of its tables each. What a search has to do for it comes in
-;;;; as three functions, given by who loads this after one:
+;;;; as functions, given by who loads this after one:
 ;;;;
 ;;;;   *BODY-RANGE*     the range of a form (isel's CONST-RANGE)
 ;;;;   *BODY-COVER*     the cover of steps by grv's kinds (isel's GRV-OP-PLAN)
 ;;;;   *BODY-PROVER*    the proof that two forms are one (isel's OP-PROVE-PLAN-EQ)
+;;;;   *BODY-NODES*     a plan as the form that makes its nodes (isel's GRV-OP-FORM), for grvpixel.lisp
 ;;;;
 ;;;;   (body-plan x ranges)  the proved plan of BODY-STEPS of X, or nil (*BODY-WHY*)
 ;;;;   (body-prove)          every row proved, on all of an operand's values in the range the row asks for
@@ -14,9 +15,10 @@
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(body-plan body-prove body-prove-row *body-cover* *body-prover*))
+  (export '(body-plan body-prove body-prove-row *body-cover* *body-prover* *body-nodes*))
 
   (defvar *body-cover* nil "(lambda-form kinds) -> the plan of the steps LAMBDA-FORM on grv's kinds, its operands of KINDS, or nil")
+  (defvar *body-nodes* nil "(plan leafmap) -> the form of the plan's result, and the bindings ((var form) ...) of its nodes")
   (defvar *body-prover* nil "(a b fields assume width) -> (:proved ...) when A and B are one on every value of FIELDS where ASSUME holds")
 
   (defun body-names (x names)

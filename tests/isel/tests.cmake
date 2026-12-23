@@ -517,6 +517,12 @@ xspe_eval_test(isel_grv64 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.li
 xspe_eval_test(isel_grvbody ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvbody.lisp)
+# a pixel's instructions as grv nodes (src/core/bodycut.lisp, grvpixel.lisp): the graph (GRVRUN-WAVE) against the executor made
+# from the same bodies, on random programs, registers and memories; the bodies that are refused
+xspe_eval_test(isel_grvpixel ${XSPE_CORE} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bodycut.lisp ${PROJECT_SOURCE_DIR}/src/core/grvpixel.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvpixel.lisp)
 # RSX fragment programs as grv graphs (src/isel/rsxgrv.lisp): FP-RUN against GRVRUN bit for bit, on random and
 # structured programs; the cover's identities proved
 xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}

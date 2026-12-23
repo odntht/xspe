@@ -1,0 +1,61 @@
+LOOK, of %AT1
+   (VALUE %AT2 (LOGAND %AT1 63))
+   (READ %MEM3 MEM %AT2 NIL)
+   (VALUE %AT4 (LOGAND (ASH %MEM3 (- (ASH S 2))) 15))
+   (READ %LUT5 LUT %AT4 NIL)
+   (WRITE (C) %LUT5)
+MIX, of %AT1 %PART4
+   (VALUE %AT2 (LOGAND %AT1 63))
+   (READ %TARGET3 TARGET %AT2 NIL)
+   (VALUE %R5 (MIN 511 (ASH (+ (* %PART4 A) (* (LOGAND %TARGET3 255) (- 16 A))) -3)))
+   (WRITE (PART . 0) %R5)
+PUT, of %C1 %AT2 %KEEP4
+   (VALUE %P3 (LOGAND %AT2 63))
+   (VALUE %WHEN5 (IF (= %KEEP4 1) 1 0))
+   (STORE TARGET %P3 %C1 %WHEN5)
+PUT-LOW, of %AT1 %C4
+   (VALUE %P2 (LOGAND (+ %AT1 N) 63))
+   (READ %SECOND3 SECOND %P2 NIL)
+   (VALUE %W5 (LOGIOR (LOGAND %SECOND3 65280) (LOGAND %C4 255)))
+   (STORE SECOND %P2 %W5 NIL)
+FAR, of %AT1
+   (VALUE %I2 (LOGAND (ASH %AT1 -3) 255))
+   (READ %MEM3 MEM %I2 (< %I2 64))
+   (VALUE %V4 (IF (< %I2 64) %MEM3 7))
+   (WRITE (C) %V4)
+LOOK: 40 of 40 words as the executor
+LOOK-FIRST: 40 of 40 words as the executor
+SPLIT: 40 of 40 words as the executor
+MIX: 40 of 40 words as the executor
+JOIN: 40 of 40 words as the executor
+TEST: 40 of 40 words as the executor
+PUT: 40 of 40 words as the executor
+PUT-LOW: 40 of 40 words as the executor
+AGAIN: 40 of 40 words as the executor
+FAR: 40 of 40 words as the executor
+MARK: 40 of 40 words as the executor
+STEP: 40 of 40 words as the executor
+OWN: 40 of 40 words as the executor
+random programs: 275 of 300 as the executor, 25 that are no graph, 0 wrong
+a store read back by the other name, and by its own: T
+with an instruction left out of the graph: seen
+a read after a write, by the other name: (a read after a write of the same memory MEM (LOGAND %AT2 63))
+the same by one name: (a read after a write of the same memory MEM (LOGAND %AT2 63))
+two files of one slot: (two files of one :slot, the second should be a view (:alias) TWIN SPARE)
+a view of a part of a word: (a view of a part of a word LOW MEM)
+a place outside: (a place that can leave its memory: from, to, the memory's words 0 127 MEM 64)
+a place outside, held by a test of another: (a place that can leave its memory: from, to, the memory's words 0 127 MEM 64)
+a write wider than its register: (a write wider than its register: from, to, the register's bits 0 65535 PART 9)
+a call that writes nobody knows what: (neither a value nor a write (GO-ON))
+a value that has no plan: (no plan for a value, and the form that has none (INTEGER-LENGTH %C1) ((INTEGER-LENGTH (WRAP 32 %C1))))
+a write inside a value: (a value of more than one form (LET ((V (REG AT))) (SET-REG KEEP 1) (LOGAND V 255)))
+one inside a WHEN that is a value: (a value of more than one form (WHEN (= (REG KEEP) 1) (SET-REG KEEP 0) 5))
+one inside a CASE: (a value of more than one form (CASE (REG KEEP) (0 (SET-REG KEEP 1) 5) (T 6)))
+drawn, and read back: a graph
+read, and drawn: a graph
+the place stepped between the two: no graph, a second place
+the neighbour's word first: no graph, a second place
+one place by the same field: a graph
+two places by one name: no graph, a second place
+a neighbour's word by a view's name: a graph
+[exit 0]

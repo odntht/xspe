@@ -25,7 +25,7 @@
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(body-steps body-expand body-value body-widths body-row-operands *body-rules* *body-words* *body-why* *body-range*))
+  (export '(body-steps body-bounds body-expand body-value body-widths body-row-operands *body-rules* *body-words* *body-why* *body-range*))
 
   (defparameter *body-words*
     '(((1+ a) (+ a 1)) ((1- a) (- a 1))
@@ -311,11 +311,18 @@
                    (if (eq d :unknown) (body-step x) d)))))
             (t (body-refuse x)))))
 
+  (defun body-on-ranges (x ranges f)
+    "F of the body X, its operands the numbers that their 32 bits are, with what RANGES says of them as facts"
+    (let* ((values (loop for (p lo) in ranges collect (cons p (if (< lo 0) `(sext 32 ,p) `(wrap 32 ,p)))))
+           (whole (sublis-shared values (body-expand x)))
+           (*body-facts* (loop for (nil . v) in values for (nil lo hi) in ranges collect (list* v lo hi))))
+      (with-body-facts (append (body-division-facts whole) *body-facts*) (funcall f whole))))
+
   (defun body-steps (x ranges)
     "the low 32 bits of the body X as steps on 32 bits; RANGES ((operand lo hi) ...); nil when a step has no rule"
     (setq *body-why* nil)
-    (catch 'body-steps
-      (let* ((values (loop for (p lo) in ranges collect (cons p (if (< lo 0) `(sext 32 ,p) `(wrap 32 ,p)))))
-             (whole (sublis-shared values (body-expand x)))
-             (*body-facts* (loop for (nil . v) in values for (nil lo hi) in ranges collect (list* v lo hi))))
-        (with-body-facts (append (body-division-facts whole) *body-facts*) (body-bits whole))))))
+    (catch 'body-steps (body-on-ranges x ranges #'body-bits)))
+
+  (defun body-bounds (x ranges)
+    "-> lo, hi of the whole number that the body X is; nil when the caller's ranges do not say"
+    (catch 'body-steps (body-on-ranges x ranges #'body-range))))

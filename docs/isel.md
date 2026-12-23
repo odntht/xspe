@@ -230,6 +230,11 @@ one front-end per pair:
   sum is cut, which shift keeps a sign, which comparison is signed. Each
   step is a row of a table with the range its operands need, taken from
   `const-range`; every row is proved by SAT (`isel_grvbody`);
+* `src/core/grvpixel.lisp` makes the graph of a pixel from the instructions that a machine's pixel is
+  written in, the bodies that its executor runs (`define-pixel-nodes`): `src/core/bodycut.lisp` cuts each
+  body at its memory reads, a value between two reads is a plan of the pass above, and a read is the
+  host's, by the memory's name. A body that a graph could get wrong stops the build with its reason
+  (`isel_grvpixel`);
 * a host operation undefined for some operands, a tile body
   `(if GUARD (undefined w) DEFINED)` (the SPIR-V shifts at a shift of the
   width or more), covers a guest form that DEFINED matches when GUARD under
