@@ -2286,6 +2286,14 @@ int32_t CTIL_N(host_file_remove)(uint32_t path, uint32_t len)
 	return 0;
 }
 
+/* the time of a file's last change in seconds since 1970, -1 when it is not there */
+int64_t CTIL_N(host_file_time)(uint32_t path, uint32_t len)
+{
+	char name[4096];
+	struct _stat64 st;
+	return guest_string(path, len, name, sizeof name) && win32_stat(name, &st) == 0 ? (int64_t)st.st_mtime : -1;
+}
+
 int32_t CTIL_N(host_file_mkdir)(uint32_t path, uint32_t len)
 {
 	char name[4096];

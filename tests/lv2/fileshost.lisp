@@ -12,6 +12,7 @@
 (define-entry files-exec-p "host_file_exec_p" (path len) (declare (type u32 path len)) (host-file-exec-p path len))
 (define-entry files-dirent "host_file_dirent" (path len index name max) (declare (type u32 path len index name max))
   (host-file-dirent path len index name max))
+(define-entry files-time "host_file_time" (path len) (declare (type u32 path len)) (host-file-time path len))
 (define-entry files-mkdir "host_file_mkdir" (path len) (declare (type u32 path len)) (host-file-mkdir path len))
 (define-entry files-child-start "host_child_start" (slot ea len) (declare (type u32 slot ea len)) (host-child-start slot ea len))
 (define-entry files-exec-run "host_exec_run" (ea len) (declare (type u32 ea len)) (host-exec-run ea len))

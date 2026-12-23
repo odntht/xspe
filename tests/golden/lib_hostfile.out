@@ -6,6 +6,7 @@ size: 16
 read 16 at 0: 16
   [hello XYrld...!!]
 close: 0
+the time, after 2020: 1
 write, closed: -4
 open: 0
 size: 16
@@ -20,6 +21,7 @@ read 16 at 0: 16
   [XYllo XYrld...!!]
 remove: 0
 open, removed: -1
+the time, removed: -1
 open read-write, removed: -1
 remove, removed: -1
 write, never opened: -4

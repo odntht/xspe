@@ -328,6 +328,15 @@
        (host-dev-arg-set64 (* 4 (- n (logand n 1))) (if (logbitp 0 n) (wrap 64 (ash half 32)) 0))
        (host-lv2-start path (host-dev-arg-addr 0))))))
 
+;; LV2 says a file's times in seconds since 1970, as its clock is
+(defhost-body lib:host-file-time (name len)
+  (let ((path (host-lv2-file-path name len)))
+    (declare (type u32 path))
+    (if (= path 0)
+        lib:host-file-enoent
+        (multiple-value-bind (r sb) (lv2-call ("sys_fs_stat" nil +lv2-enoent+) path)
+          (if (/= r 0) lib:host-file-enoent (the s64 (host-dev-arg-get64 (+ sb (guest-offset cell-fs-stat mtime)))))))))
+
 ;; a folder that is there already is as good as made; a file of that name is not
 (defhost-body lib:host-file-mkdir (name len)
   (let ((path (host-lv2-file-path name len)))

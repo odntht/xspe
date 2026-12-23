@@ -54,6 +54,7 @@ int64_t CTIL_N(host_file_write)(uint32_t h, uint64_t off, uint32_t ea, uint32_t 
 int32_t CTIL_N(host_file_mkdir)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_file_open_rw)(uint32_t path, uint32_t len);
 int32_t CTIL_N(host_file_remove)(uint32_t path, uint32_t len);
+int64_t CTIL_N(host_file_time)(uint32_t path, uint32_t len);
 /* the C bitcode's system calls (src/isa/cbc/sys.lisp): its numbering, its error numbers */
 int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                              uint64_t a5);

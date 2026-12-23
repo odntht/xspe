@@ -121,6 +121,10 @@ static void more_files(void)
 	h = CTIL_N(host_file_create)(NAME, guest_put(NAME, "fs/u/new/x"));
 	CHECK(h >= 0, h);
 	CHECK(CTIL_N(host_file_close)((uint32_t)h) == 0, h);
+	/* the time of a file, of this year or later, and of none */
+	w = CTIL_N(host_file_time)(NAME, guest_put(NAME, "fs/u/new/x"));
+	CHECK(w > 1766000000, w);
+	CHECK(CTIL_N(host_file_time)(NAME, guest_put(NAME, "fs/u/new/y")) == -1, 0);
 	CHECK(CTIL_N(host_child_start)(0, NAME, 4) == -3, 0);
 	r = CTIL_N(host_self_dir)(BUF, 100);
 	CTIL_N(host_mem_get)((uint8_t *)got, BUF, 9);

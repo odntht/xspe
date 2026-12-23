@@ -144,6 +144,11 @@
         (progn (remhash name *ref-host-files*) (setq *ref-host-dir-cache* nil) 0)
         host-file-enoent)))
 
+;; when the host file named by the LEN bytes at PATH was last changed, in seconds since 1970 -> it, or HOST-FILE-ENOENT
+;; when it is not there. The reference's files were all changed at one time
+(defhost host-file-time ((path u32) (len u32)) s64
+  (if (gethash (ref-host-string path len) *ref-host-files*) 1700000000 host-file-enoent))
+
 ;; make the host directory named by the LEN bytes at PATH (0 when made or already a directory, HOST-FILE-ENOENT
 ;; when it cannot be made or names an existing file)
 (defhost host-file-mkdir ((path u32) (len u32)) s32
