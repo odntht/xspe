@@ -12,6 +12,7 @@ maxwell: a stencil operation 0x0009 is no value the class header names: using ze
 state to methods to state; the class cannot say: 0, differ: 0, words that class C797 has otherwise: 0
 a stencil test of one side in 191 of them; words: 25 to 33, in all 8372
 a reference of 256: 0, of 255: 1, a constant as the depth: 0
-COLOUR: 85 methods, 0 of them act
-TESTS: 24 methods, 0 of them act
+act by themselves: NIL
+SET-BLEND-COLOR-OP made to act: ((COLOUR SET-BLEND-COLOR-OP PLANTED))
+SET-DEPTH-FUNC made to act: ((TESTS SET-DEPTH-FUNC PLANTED))
 [exit 0]

@@ -13,6 +13,7 @@
 
 (in-package :dev.gpu.nvgpu)
 
+(mx-state-only-stores)
 (define-mx-dispatch :3d mx-3d-dispatch #x1000 mx-r3d)
 (define-mx-dispatch :compute mx-compute-method #x1000 mx-rcomp)
 (define-mx-dispatch :i2m mx-i2m-method #x80 mx-ri2m)

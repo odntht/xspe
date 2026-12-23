@@ -31,7 +31,8 @@
 ;;;; of the RSX's own.
 ;;;;
 ;;;; The order of the methods. Each writes a register of its own, and nothing reads one before the draw, so any order
-;;;; gives the same state. They go by their numbers, which makes the fewest headers.
+;;;; gives the same state. They go by their numbers, which makes the fewest headers. A method that acts by itself has no
+;;;; clause here: MX-STATE-ONLY-STORES stops the build at one, as its place in the order would be its effect's to say.
 ;;;;
 ;;;; This file needs mxcls.lisp and core alone, so that a host back end can load it without the guest's engines.
 
@@ -383,6 +384,25 @@
                                                   (butlast envs))
                                         (t ,@(under places (car (last envs)))))))))
            nil)))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mx-state-acting ()
+    "((group method the acting method's name) ...): the clauses' methods, and the held ones, that act by themselves"
+    (let ((out nil))
+      (dolist (g (append *mx-state* *mx-state-held*) (reverse out))
+        (dolist (m (rest g))
+          (let ((stride (if (second m) (first (second (mx-method-find :3d (first m)))) 0)))
+            (dotimes (i (or (second m) 1))
+              (let* ((k (+ (mx-method-index :3d (first m)) (* i stride)))
+                     (e (find-if (lambda (e) (and (>= k (mxm-base e)) (< k (+ (mxm-base e) (mxm-count e)))))
+                                 (mx-engine-methods :3d))))
+                (when e (pushnew (list (first g) (first m) (mxm-name e)) out :test #'equal))))))))))
+
+(defmacro mx-state-only-stores ()
+  "stop at a clause's method that acts by itself: after the last DEFMETHOD-MX and DEFINE-MX-UNRUN"
+  (let ((acting (mx-state-acting)))
+    (when acting (error "a clause's method acts by itself, so its number does not say when a host sends it: ~S" acting))
+    nil))
 
 (defmacro mx-state-known-p (group engine gfx n)
   "1 when the class ENGINE can say GROUP's state in GFX, elements 0 to N - 1; a field that no method gives must be as
