@@ -1291,7 +1291,9 @@
           (let ((lane-exact nil)
                 (stat-leaf (and best (null leaves) (member kind '(:i64 :k64)) *static-p* (funcall *static-p* expr))))
             (when (and *lane-cover* (not stat-leaf) (consp expr)
-                       (member (car expr) (if (member kind '(:i64 :k64)) '(logior wrap gather-bits)
+                       (member (car expr) (if (member kind '(:i64 :k64)) (if (and (eq kind :i64) (getf *isel-host* :word-place) (null (getf *isel-host* :word-role)))
+                                                                             (list (car expr)) ; its numbers live in vector registers
+                                                                             '(logior wrap gather-bits))
                                               '(vmap vsplat logand logior logxor wrap bswap dpb ash ldb bit-field rotl))))
               (multiple-value-bind (c plan exact) (funcall *lane-cover* expr kind leaves memo)
                 (when exact (setq lane-exact t))
