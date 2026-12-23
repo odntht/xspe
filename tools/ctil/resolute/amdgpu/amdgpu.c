@@ -361,6 +361,22 @@ void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, u
     memcpy(CTIL_MEM_PTR(ea), (unsigned char *)maps[map - 1].p + off, n);
 }
 
+void CTIL_N(host_amdgpu_map_from_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
+{
+    if (n == 0)
+        return;
+    if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
+        maps[map - 1].size - off < n) {
+        CTIL_TRAP_HOST("a map access outside its mapping", "amdgpu");
+        return;
+    }
+    if ((uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
+        CTIL_TRAP_HOST("a copy from guest memory past its top", "amdgpu");
+        return;
+    }
+    memcpy((unsigned char *)maps[map - 1].p + off, CTIL_MEM_PTR(ea), n);
+}
+
 /* a pixel's R and B bytes exchanged (R G B X and B G R X are each other's) */
 #define AMDGPU_SWAP_RB(c) (((c) & 0xFF00FF00u) | ((c) & 0xFFu) << 16 | ((c) >> 16 & 0xFFu))
 
@@ -572,6 +588,14 @@ void CTIL_N(host_amdgpu_map_get_span)(uint32_t map, uint64_t off, uint32_t *word
 }
 uint64_t CTIL_N(host_amdgpu_pages_addr)(const uint32_t *words) { return (uint64_t)(uintptr_t)words; }
 void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
+{
+    (void)map;
+    (void)off;
+    (void)ea;
+    (void)n;
+    CTIL_TRAP_HOST("no mapping here", "amdgpu");
+}
+void CTIL_N(host_amdgpu_map_from_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
 {
     (void)map;
     (void)off;

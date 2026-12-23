@@ -4,11 +4,11 @@
 ;;;; The names and what they promise. What the words in the memory mean is the card's own affair and is written above
 ;;;; these calls, once for every system. A WAY to a card is the package that defines them for one system and one kind
 ;;;; of card: hostisa/nvrm/card.lisp (NVIDIA on Linux), hostisa/d3dkmt/card.lisp (NVIDIA on Windows),
-;;;; hostisa/amdgpu/card.lisp (AMD on Linux). It keeps nothing
-;;;; in a variable: its functions take a CARD structure of its own. DEFINE-CARDS says which cards a build has, one for
-;;;; each GPU slot (docs/multigpu.md). In the calls below CARD is the slot's number. A constant one goes straight to its
-;;;; way, and one that the build has not stops the build; any other is looked up at every call, also in a build with one
-;;;; card, and a card that is not there does nothing and answers 0 (WAIT: +WAIT-DEAD+).
+;;;; hostisa/amdgpu/card.lisp (AMD on Linux). It keeps nothing in a variable: its functions take a CARD structure of its
+;;;; own. DEFINE-CARDS says which cards a build has, one for each GPU slot (docs/multigpu.md). In the calls below CARD is
+;;;; the slot's number. A constant one goes straight to its way, and one that the build has not stops the build; any other
+;;;; is looked up at every call, also in a build with one card, and a card that is not there does nothing and answers 0
+;;;; (WAIT: +WAIT-DEAD+).
 ;;;;
 ;;;;   (card-open card place)      1, or 0. PLACE is PCI-PLACE's number for where the card is on the bus; +ANY-PLACE+: the
 ;;;;                               first one that this way finds, and all that a card without such a bus can be asked for
@@ -27,8 +27,12 @@
 ;;;;                               closed; 0: this way can only close the card as a whole
 ;;;;   (block-open card bytes effect reads)
 ;;;;                               a block, or 0. EFFECT +BLOCK-DIRECT+: the processor writes it in place; +BLOCK-UPLOAD+: what
-;;;;                               it writes is brought there by the next SUBMIT (no way has it yet, and refuses it).
-;;;;                               READS 1: the processor reads it back, so it may not be memory that is slow to read
+;;;;                               it writes is brought there by the next SUBMIT (no way has it yet, and refuses it);
+;;;;                               +BLOCK-CARD+: the card's own memory, which the processor does not reach: only the card's work
+;;;;                               fills and reads it, BLOCK-READ32 answers 0 and a write does nothing. A way without such
+;;;;                               memory refuses it, and the caller takes +BLOCK-DIRECT+.
+;;;;                               READS 1: the processor reads it back, so it may not be memory that is slow to read. 0: it may,
+;;;;                               where the card then reads faster what the processor wrote
 ;;;;   (block-close card b)        not before all work that was submitted has passed, or the channel is stopped
 ;;;;   (block-address card b)      its address for the card. The processor's is never given out
 ;;;;   (block-bytes card b)
@@ -57,20 +61,22 @@
 ;;;;                               ends here any more, and (wait-reason card) is the system's number for it. A way that is not
 ;;;;                               told so (NVIDIA on Linux) says +WAIT-LATE+ of a hung card
 ;;;;
-;;;; These have their place, and no way has them yet: each is refused by name (LACKS) and answers 0.
+;;;; These have their place, and most ways have them not yet: each is refused by name (LACKS) and answers 0. AMD's has
+;;;; BLOCK-FROM-GUEST and BLOCK-TO-GUEST.
 ;;;;   (block-share card b)        a number by which another card of this program takes the block
 ;;;;   (block-take card shared bytes)  that block here; 0: these two cannot share, and the caller copies it
 ;;;;   (fence-share card kind)     the same for the fence, so that the other card waits and not the processor
 ;;;;   (card-screen card)          1: a screen hangs on this card
 ;;;;   (block-from-guest card b offset ea bytes)  (block-to-guest card b offset ea bytes)
-;;;;                               many bytes at once from the guest's memory into the block, and back -> 1
+;;;;                               many bytes at once from the guest's memory into the block, and back -> 1; 0 where they do
+;;;;                               not lie in the block
 ;;;;   (block-of-guest card ea bytes)
 ;;;;                               the guest's own memory as a block, without a copy: for a chip that shares its memory
 
 (defpackage :gpucard
   (:use :cl :core)
   (:export
-    #:+work-compute+ #:+work-3d+ #:+block-direct+ #:+block-upload+ #:+wait-late+ #:+wait-passed+ #:+wait-dead+ #:+any-place+
+    #:+work-compute+ #:+work-3d+ #:+block-direct+ #:+block-upload+ #:+block-card+ #:+wait-late+ #:+wait-passed+ #:+wait-dead+ #:+any-place+
     #:pci-place #:define-cards #:lacks #:define-words #:+words+
     #:card-open #:card-close #:card-say-refusal #:card-say #:card-work #:card-chip #:card-screen
     #:channel-open #:channel-room #:channel-stop #:work-align
@@ -86,6 +92,7 @@
 (defconstant +work-3d+ 2)
 (defconstant +block-direct+ 1)
 (defconstant +block-upload+ 2)
+(defconstant +block-card+ 3)
 (defconstant +wait-late+ 0)
 (defconstant +wait-passed+ 1)
 (defconstant +wait-dead+ 2)
@@ -141,6 +148,7 @@
 (defconstant +refused-upload+ 102)
 (defconstant +refused-kind+ 103)
 (defconstant +refused-place+ 104)
+(defconstant +refused-card+ 105)
 (defun say-refused (why detail)
   "1 when WHY is one of these, and it is printed; 0 for a way's own"
   (declare (type u32 why detail))
@@ -149,6 +157,7 @@
     (100 (host-write-string "no room for one more block than ") (host-write-udec detail))
     (101 (host-write-string "no such effect of a block: ") (host-write-udec detail))
     (102 (host-write-string "no block with an upload yet"))
+    (105 (host-write-string "no block in the card's own memory yet"))
     (103 (host-write-string "no channel takes work of the kind ") (host-write-udec detail))
     (104 (host-write-string "work has to lie in block 1, and not in ") (host-write-udec detail))
     (t (return-from say-refused 0)))
@@ -156,7 +165,8 @@
 (defun effect-refusal (effect)
   "the reason to refuse a block of EFFECT, or 0, for a way that has +BLOCK-DIRECT+ alone"
   (declare (type u32 effect))
-  (cond ((= effect +block-direct+) 0) ((= effect +block-upload+) +refused-upload+) (t +refused-effect+)))
+  (cond ((= effect +block-direct+) 0) ((= effect +block-upload+) +refused-upload+) ((= effect +block-card+) +refused-card+)
+        (t +refused-effect+)))
 
 (defmacro pci-place (domain bus device function)
   "a place on the bus as one number, DDDD:BB:DD.F"

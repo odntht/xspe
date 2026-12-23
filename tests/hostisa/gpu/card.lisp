@@ -23,6 +23,7 @@
       (format t "~A: 3D ~4,'0X~%" name (card-work card +work-3d+))
       (check "an unknown effect" (block-open card 4096 7 0) 0) (why)
       (check "an upload" (block-open card 4096 +block-upload+ 0) 0) (why)
+      (check "the card's own memory" (block-open card 4096 +block-card+ 0) 0) (why)
       (let ((a (block-open card 8192 +block-direct+ 1)) (b (block-open card 4096 +block-direct+ 0)))
         (check "two blocks" (and (/= a 0) (/= b 0) (/= (block-address card a) (block-address card b))) t)
         (check "no third" (block-open card 4096 +block-direct+ 0) 0) (why)

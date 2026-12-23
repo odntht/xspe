@@ -4,6 +4,7 @@ gpucard: NVIDIA on Windows has no card-screen yet
 sm89: 3D 0000
   refused: no such effect of a block: 7
   refused: no block with an upload yet
+  refused: no block in the card's own memory yet
   refused: no room for one more block than 3
   refused: work has to lie in block 1, and not in 2
   refused: no channel takes work of the kind 4

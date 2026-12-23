@@ -2,8 +2,11 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The kernel has a queue for each kind of work and counts each by itself, so that a value is the kernel's own and the
-;;;; work writes none. Block B is the kernel layer's buffer B - 1; the workspace is the first that the channel makes. All
-;;;; blocks are system memory that the processor keeps in its caches and the card looks into.
+;;;; work writes none. Block B is the kernel layer's buffer B - 1; the workspace is the first that the channel makes.
+;;;;
+;;;; The memory: a block that the processor reads back, and the workspace, are system memory that it keeps in its caches
+;;;; and the card looks into. One that it only writes is written past its caches (USWC), so that the card need not look
+;;;; there. +BLOCK-CARD+ is the card's own (VRAM), which has no address for the processor at all.
 ;;;;
 ;;;; Measured on a Radeon Vega (gfx 9.1, a laptop's Ryzen; Linux 7.3.9): a submission to the compute queue costs 1 to 2 ms
 ;;;; and one to the 3D queue 25 to 85 us, whatever is in it: 100 works in one submission end in 2.4 ms, and in 100 of
@@ -75,11 +78,15 @@
         (logior (ash (ldb (byte 8 0) (amdgpu-gc-major g)) 8) (ldb (byte 8 0) (amdgpu-gc-minor g)))
         0)))
 
-(defun memory-open (c bytes)
+(defun memory-open (c bytes effect reads)
   "a buffer of the kernel layer, as a block's number, or 0"
-  (declare (type card c) (type u32 bytes))
-  (let ((slot (amdgpu-bo-alloc (cd-g c) (wrap 64 bytes) (amdgpu-const "AMDGPU_GEM_DOMAIN_GTT")
-                               (logior (amdgpu-const "AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED") (amdgpu-const "AMDGPU_GEM_CREATE_COHERENT"))
+  (declare (type card c) (type u32 bytes effect reads))
+  (let ((slot (amdgpu-bo-alloc (cd-g c) (wrap 64 bytes)
+                               (if (= effect gpucard:+block-card+) (amdgpu-const "AMDGPU_GEM_DOMAIN_VRAM") (amdgpu-const "AMDGPU_GEM_DOMAIN_GTT"))
+                               (cond ((= effect gpucard:+block-card+) (amdgpu-const "AMDGPU_GEM_CREATE_NO_CPU_ACCESS"))
+                                     ((= reads 0) (logior (amdgpu-const "AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED")
+                                                          (amdgpu-const "AMDGPU_GEM_CREATE_CPU_GTT_USWC")))
+                                     (t (logior (amdgpu-const "AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED") (amdgpu-const "AMDGPU_GEM_CREATE_COHERENT"))))
                                (logior (amdgpu-const "AMDGPU_VM_PAGE_READABLE") (amdgpu-const "AMDGPU_VM_PAGE_WRITEABLE")
                                        (amdgpu-const "AMDGPU_VM_PAGE_EXECUTABLE")))))
     (declare (type s32 slot))
@@ -97,7 +104,7 @@
           (cd-refusal c) (if (= takes 0) gpucard:+refused-kind+ 0) (cd-detail c) kinds)
     (when (= takes 0) (return-from channel-open 0))
     (when (= (amdgpu-ctx-create (cd-g c)) 0) (setf (cd-refusal c) 4) (return-from channel-open 0))
-    (when (/= (memory-open c bytes) 1) (setf (cd-refusal c) 6 (cd-detail c) bytes) (amdgpu-ctx-destroy (cd-g c)) (return-from channel-open 0))
+    (when (/= (memory-open c bytes gpucard:+block-direct+ 1) 1) (setf (cd-refusal c) 6 (cd-detail c) bytes) (amdgpu-ctx-destroy (cd-g c)) (return-from channel-open 0))
     (setf (cd-kinds c) takes)
     takes))
 (defun channel-room (c)
@@ -123,8 +130,8 @@
   1)
 
 (defun block-open (c bytes effect reads)
-  (declare (type card c) (type u32 bytes effect reads) (ignore reads))         ; system memory, which the processor reads at its speed
-  (setf (cd-refusal c) (gpucard:effect-refusal effect) (cd-detail c) effect)
+  (declare (type card c) (type u32 bytes effect reads))
+  (setf (cd-refusal c) (if (= effect gpucard:+block-card+) 0 (gpucard:effect-refusal effect)) (cd-detail c) effect)
   (when (/= (cd-refusal c) 0) (return-from block-open 0))
   (when (= (cd-kinds c) 0) (setf (cd-refusal c) 5) (return-from block-open 0))
   (let ((open 0))
@@ -133,7 +140,7 @@
     (when (= open +amdgpu-max-bos+)
       (setf (cd-refusal c) gpucard:+refused-blocks+ (cd-detail c) +amdgpu-max-bos+)
       (return-from block-open 0)))
-  (let ((b (memory-open c bytes)))
+  (let ((b (memory-open c bytes effect reads)))
     (declare (type u32 b))
     (when (= b 0) (setf (cd-refusal c) 6 (cd-detail c) bytes))
     b))
@@ -148,22 +155,42 @@
   (declare (type card c) (type u32 b))
   (if (= (open-p c b) 1) (wrap 32 (aref (amdgpu-bo-bytes (cd-g c)) (- b 1))) 0))
 (defun block-map (c b)
+  "0 for no block and for one of the card's own memory"
   (declare (type card c) (type u32 b))
   (if (= (open-p c b) 1) (aref (amdgpu-bo-map (cd-g c)) (- b 1)) 0))
 (defun block-read32 (c b offset)
   (declare (type card c) (type u32 b offset))
-  (host-amdgpu-map-read32 (block-map c b) (wrap 64 offset)))
+  (let ((map (block-map c b)))
+    (declare (type u32 map))
+    (if (= map 0) 0 (host-amdgpu-map-read32 map (wrap 64 offset)))))
 (defun block-write32 (c b offset value)
   (declare (type card c) (type u32 b offset value))
-  (host-amdgpu-map-write32 (block-map c b) (wrap 64 offset) value)
+  (let ((map (block-map c b)))
+    (declare (type u32 map))
+    (unless (= map 0) (host-amdgpu-map-write32 map (wrap 64 offset) value)))
   nil)
 (defun block-write-words (c b offset words first count)
   (declare (type card c) (type u32 b offset first count) (type (simple-array u32 (4096)) words))
   (let ((map (block-map c b)))
     (declare (type u32 map))
-    (dotimes (i count)
-      (host-amdgpu-map-write32 map (wrap 64 (+ offset (* i 4))) (aref words (+ first i)))))
+    (unless (= map 0)
+      (dotimes (i count)
+        (host-amdgpu-map-write32 map (wrap 64 (+ offset (* i 4))) (aref words (+ first i))))))
   nil)
+(defun block-from-guest (c b offset ea bytes)
+  (declare (type card c) (type u32 b offset ea bytes))
+  (let ((map (block-map c b)))
+    (declare (type u32 map))
+    (when (or (= map 0) (> (+ (wrap 64 offset) (wrap 64 bytes)) (wrap 64 (block-bytes c b)))) (return-from block-from-guest 0))
+    (host-amdgpu-map-from-guest map (wrap 64 offset) ea bytes)
+    1))
+(defun block-to-guest (c b offset ea bytes)
+  (declare (type card c) (type u32 b offset ea bytes))
+  (let ((map (block-map c b)))
+    (declare (type u32 map))
+    (when (or (= map 0) (> (+ (wrap 64 offset) (wrap 64 bytes)) (wrap 64 (block-bytes c b)))) (return-from block-to-guest 0))
+    (host-amdgpu-map-to-guest map (wrap 64 offset) ea bytes)
+    1))
 
 (defun fence-next (c kind)
   "the kernel counts"
@@ -194,4 +221,4 @@
 (defun wait-reason (c)
   (declare (type card c)) (cd-reason c))
 
-(gpucard:lacks "AMD on Linux" block-share block-take fence-share card-screen block-from-guest block-to-guest block-of-guest)
+(gpucard:lacks "AMD on Linux" block-share block-take fence-share card-screen block-of-guest)
