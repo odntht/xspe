@@ -1404,6 +1404,9 @@ xspe_lower_run(lower_wmem_guard wmem_guard NO_ECL ${XSPE_CORE} ${CMAKE_CURRENT_S
 xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
 # simple-vector globals: the element type from the value, no declaim needed (lower_gvec)
 xspe_lower_test(gvec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gvec.lisp)
+# a place inside a global named by a macro, one array by two names in a loop (lower_gplace); by a second global the
+# same is refused (tests/reject/gshare*.lisp)
+xspe_lower_test(gplace ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gplace.lisp)
 # a trap runs the program's entry on_trap once before its abort; one inside it aborts at once (resolute/unix/unix.c)
 if(UNIX)
     xspe_lower_test(ontrap ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ontrap.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/ontrap.c)

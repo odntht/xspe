@@ -12347,6 +12347,103 @@ static void emit_gvars_block(FILE *out, sbuf *ginit, const char *storage, int em
 	}
 }
 
+/* Every structure and array that the globals' values hold, each with the place that holds it. A global is storage of
+ * its own in C, and so is a slot and an array's element, so one object in two places would be two there, where eval
+ * has one: a write by one name would not be seen by the other. arrays_disjoint, the recognised loops and the GPU's
+ * kernels take two globals, and a global and a slot, for two storages, so the second name cannot be made another
+ * name of the first one's place either. */
+typedef struct {
+	L obj;
+	L name;	   /* the global's or the slot's; NIL for an array's element */
+	size_t up; /* the place that holds this one + 1; 0: the global's own value */
+	size_t at; /* this place's number, or the element's index in the array that holds it */
+	int is_struct;
+} gplace;
+
+static gplace *gplaces;
+static size_t gplaces_n, gplaces_cap;
+
+static void gplace_note(L v, lt *t, L name, size_t up, size_t at)
+{
+	size_t i, me, n;
+	if (t->k == LT_STRUCT ? KIND(v) != K_STRUCT : t->k != LT_ARRAY || (!arrp(v) && KIND(v) != K_STR))
+		return;
+	n = t->k == LT_STRUCT ? 0 : arrp(v) ? arr_n(v) : STR_N(v);
+	if (t->k == LT_ARRAY && n == 0)
+		return; /* nothing in it to write */
+	if (gplaces_n == gplaces_cap) {
+		gplaces_cap = gplaces_cap ? gplaces_cap * 2 : 1024;
+		gplaces = realloc(gplaces, gplaces_cap * sizeof *gplaces);
+		if (!gplaces) {
+			fputs("ctil: out of memory\n", stderr);
+			exit(2);
+		}
+	}
+	me = gplaces_n++;
+	gplaces[me] = (gplace){v, name, up, at, t->k == LT_STRUCT};
+	if (t->k == LT_STRUCT) {
+		slayout *ly = get_slayout(t->sname);
+		L s = struct_slots(t->sname);
+		for (i = 0; i < (size_t)ly->nslots; i++, s = CDR(s))
+			gplace_note(STRUCT_SLOTS(v)[i], ly->slots[i].t, car(CAR(s)), me + 1, 0);
+	} else if (KIND(v) == K_VEC && (t->elem->k == LT_STRUCT || t->elem->k == LT_ARRAY))
+		for (i = 0; i < n; i++)
+			gplace_note(VEC_P(v)[i], t->elem, NIL, me + 1, i);
+}
+
+/* *O*.I, *V*[3].X */
+static void gplace_path(sbuf *b, const gplace *p)
+{
+	if (p->up)
+		gplace_path(b, &gplaces[p->up - 1]);
+	if (p->name == NIL)
+		sb_printf(b, "[%zu]", p->at);
+	else
+		sb_printf(b, "%s%s", p->up ? "." : "", SYM_NAME(p->name));
+}
+
+static int gplace_cmp(const void *x, const void *y)
+{
+	const gplace *a = &gplaces[*(const size_t *)x], *b = &gplaces[*(const size_t *)y];
+	return a->obj != b->obj ? ((uintptr_t)a->obj < (uintptr_t)b->obj ? -1 : 1) : a < b ? -1 : a > b;
+}
+
+/* refuse one structure or array in two places of the globals: the first such pair, in the globals' order */
+static void refuse_shared_places(void)
+{
+	gvar *g;
+	size_t *by, i, first = 0, second = 0;
+	gplaces_n = 0;
+	for (g = gvars; g; g = g->next)
+		if (!g->is_host_var)
+			gplace_note(SYM_VALUE(g->sym), g->t, g->sym, 0, 0);
+	if (gplaces_n < 2)
+		return;
+	by = ctil_alloc(gplaces_n * sizeof *by);
+	for (i = 0; i < gplaces_n; i++)
+		by[i] = i;
+	qsort(by, gplaces_n, sizeof *by, gplace_cmp);
+	for (i = 1; i < gplaces_n; i++)
+		if (gplaces[by[i]].obj == gplaces[by[i - 1]].obj && (!second || by[i] < second))
+			first = by[i - 1], second = by[i];
+	if (second) {
+		sbuf a = {0, 0, 0}, b = {0, 0, 0};
+		const char *what = gplaces[first].is_struct ? "structure" : "array";
+		L form;
+		/* a global that is the whole of it comes first: it is the one to name otherwise */
+		if (gplaces[first].up && !gplaces[second].up)
+			i = first, first = second, second = i;
+		gplace_path(&a, &gplaces[first]);
+		gplace_path(&b, &gplaces[second]);
+		for (i = first; gplaces[i].up;)
+			i = gplaces[i].up - 1;
+		form = gplaces[i].name;
+		ctil_error(form, "%s and %s are one %s, and would be two in the C, where a write to one is not seen in the "
+				 "other: name the place by a macro, or give each %s of its own",
+			   a.p, b.p, what, gplaces[first].is_struct ? "a structure" : "an array");
+	}
+}
+
 void lower_program(FILE *out, const char *resolutes, const char *engine)
 {
 	lower_syms_init();
@@ -12423,6 +12520,7 @@ void lower_program(FILE *out, const char *resolutes, const char *engine)
 			}
 		}
 	}
+	refuse_shared_places();
 	if (!out) {
 		addr_entries = NIL;
 		return;

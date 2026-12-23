@@ -1,0 +1,2 @@
+ctil: *GS-ALL*[1].V and *GS-ONE*.V are one array, and would be two in the C, where a write to one is not seen in the other: name the place by a macro, or give each an array of its own: CORE::*GS-ALL*
+[exit 1]

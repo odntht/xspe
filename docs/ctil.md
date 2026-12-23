@@ -609,6 +609,11 @@ package `CORE` (or `CL-USER`).
   A declaimed `(simple-vector N)` takes the element type from the value
   too. A struct element is stored in the array: a vector that holds one
   struct twice is refused (`tests/lower/gvec.lisp`, `tests/reject/svtwice.lisp`).
+* One struct or array in two places of the globals is refused, by the names of both: two globals that are one
+  object, a global that is a slot of another's struct, one array in two slots. `--eval` has one object there and
+  the C would have two storages, so that a write to one would not be seen in the other. A macro that names the
+  place is the way to write it: `(defmacro the-inner () '(outer-i *o*))` (`tests/reject/gshare*.lisp`,
+  `tests/lower/gplace.lisp`).
 * The types of `let` variables and `block` results grow to a fixpoint. A
   variable that keeps growing is widened to 64 (or 128) bits and frozen.
   Expansions are memoised per form, so each pass sees the same forms.

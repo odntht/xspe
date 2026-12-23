@@ -54,7 +54,7 @@
   (c 0 :type (unsigned-byte 8))
   (d 0 :type single-float))
 
-(defparameter *z-empty-vec* (make-array 8 :element-type 'z-nest :initial-element (make-z-nest)))
+(defparameter *z-empty-vec* (make-array 8 :element-type 'z-nest :initial-contents (loop repeat 8 collect (make-z-nest))))
 (declaim (type (simple-array z-nest (8)) *z-empty-vec*))
 
 (defparameter *z-bool* (make-array 4 :element-type 'boolean :initial-contents (list 0 0)))
