@@ -820,8 +820,68 @@
   (set-slope-scale-depth-bias () ((depth-bias slope) (float v)))
   (set-depth-bias-clamp () ((depth-bias clamp) (float v))))
 (define-mx-state-prefer raster
-  (set-viewport-clip-control (geometry-clip frustum-xyz-clip frustum-xy-clip) (pixel-min-z clamp) (pixel-max-z clamp))
+  (set-viewport-clip-control (geometry-clip frustum-xyz-clip frustum-xy-clip) (pixel-min-z clip) (pixel-max-z clip))
   (set-window-origin (flip-y false))
   (set-anti-aliased-line (enable false)))
 (define-mx-state-free raster
   ((depth-bias constant slope clamp) (depth-bias enable 0)))
+;;; ---- the viewports and the scissors, for a host ---------------------------------------------------------------------
+
+;; A viewport is a corner and a size in the state and a centre and half a size in the class, so the two ways are
+;; functions: MX-DERIVE-VIEWPORTS (draw.lisp) gives the state from a guest's registers, and this the methods from a state.
+;; The window begins at the upper left (the rasterizer's SET_WINDOW_ORIGIN) and the transform is on. A pixel outside the
+;; viewport's own rectangle is not drawn either (SET_VIEWPORT_CLIP), whatever the guard band lets through
+(defun mx-window-edge (v up)
+  "V, or the next whole number up with UP 1, as a window coordinate of 16 bits"
+  (declare (type f32 v) (type (unsigned-byte 32) up))
+  (cond ((not (> v 0.0)) 0)
+        ((>= v 65535.0) 65535)
+        (t (let ((n (truncate v)))
+             (declare (type (unsigned-byte 32) n))
+             (if (and (= up 1) (< (float n 1.0) v)) (+ n 1) n)))))
+
+(defmacro mx-viewport-methods ((engine gfx n) head word)
+  "the methods of the class ENGINE that give GFX's viewports and scissors 0 to N - 1: as MX-STATE-METHODS"
+  (flet ((at (m &optional (i 0)) (mx-method-index engine m i)) (stride (m) (first (second (mx-method-find engine m)))))
+    ;; the runs that go under one header
+    (loop for (first-one . names) in '((set-viewport-scale-x set-viewport-scale-y set-viewport-scale-z set-viewport-offset-x
+                                        set-viewport-offset-y set-viewport-offset-z set-viewport-coordinate-swizzle)
+                                       (set-viewport-clip-horizontal set-viewport-clip-vertical set-viewport-clip-min-z
+                                        set-viewport-clip-max-z)
+                                       (set-scissor-enable set-scissor-horizontal set-scissor-vertical))
+          do (loop for m in names for k from 1
+                   unless (= (at m) (+ (at first-one) k)) do (error "~A does not follow ~A" m first-one)))
+    `(progn
+       (,head ,(mx-method-index engine 'set-viewport-scale-offset) 1)
+       (,word (mxw ,engine set-viewport-scale-offset (enable true)))
+       (dotimes (mx-i ,n)
+         (let* ((x (gfx-ref ,gfx viewport mx-i x)) (w (gfx-ref ,gfx viewport mx-i width))
+                (y (gfx-ref ,gfx viewport mx-i y)) (h (gfx-ref ,gfx viewport mx-i height))
+                (near (gfx-ref ,gfx viewport mx-i min-depth)) (far (gfx-ref ,gfx viewport mx-i max-depth))
+                (half (= (gfx-ref ,gfx raster depth-negative-one) 1))
+                (x0 (mx-window-edge (min x (+ x w)) 0)) (x1 (mx-window-edge (max x (+ x w)) 1))
+                (y0 (mx-window-edge (min y (+ y h)) 0)) (y1 (mx-window-edge (max y (+ y h)) 1)))
+           (declare (type f32 x w y h near far) (type (unsigned-byte 32) x0 x1 y0 y1))
+           (,head (+ ,(at 'set-viewport-scale-x) (* mx-i ,(stride 'set-viewport-scale-x))) 7)
+           (,word (f32-bits (* 0.5 w)))
+           (,word (f32-bits (* 0.5 h)))
+           (,word (f32-bits (if half (* 0.5 (- far near)) (- far near))))
+           (,word (f32-bits (+ x (* 0.5 w))))
+           (,word (f32-bits (+ y (* 0.5 h))))
+           (,word (f32-bits (if half (* 0.5 (+ far near)) near)))
+           (,word (mxw ,engine set-viewport-coordinate-swizzle (x pos-x) (y pos-y) (z pos-z) (w pos-w)))
+           (,head (+ ,(at 'set-viewport-clip-horizontal) (* mx-i ,(stride 'set-viewport-clip-horizontal))) 4)
+           (,word (logior x0 (ash (- x1 x0) 16)))
+           (,word (logior y0 (ash (- y1 y0) 16)))
+           (,word (f32-bits (min near far)))
+           (,word (f32-bits (max near far))))
+         (let* ((x0 (max 0 (gfx-ref ,gfx scissor mx-i x))) (y0 (max 0 (gfx-ref ,gfx scissor mx-i y)))
+                (x1 (max 0 (+ (gfx-ref ,gfx scissor mx-i x) (gfx-ref ,gfx scissor mx-i width))))
+                (y1 (max 0 (+ (gfx-ref ,gfx scissor mx-i y) (gfx-ref ,gfx scissor mx-i height)))))
+           (declare (type (signed-byte 32) x0 y0) (type (signed-byte 64) x1 y1))
+           (,head (+ ,(at 'set-scissor-enable) (* mx-i ,(stride 'set-scissor-enable))) 3)
+           (,word (mxw ,engine set-scissor-enable (v true)))
+           ;; the end is not in it; a rectangle that ends before the window has no pixels
+           (,word (logior (min x0 65535) (ash (min 65535 x1) 16)))
+           (,word (logior (min y0 65535) (ash (min 65535 y1) 16)))))
+       nil)))

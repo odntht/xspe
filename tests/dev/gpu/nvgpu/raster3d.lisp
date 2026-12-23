@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; REF-RASTER is MX-DERIVE-RASTER as it was before the clauses, without the multisampling, which has none. As
-;;;; state3d.lisp, whose helpers it uses, does for the colour output.
+;;;; state3d.lisp, whose helpers it uses, does for the colour output. The viewports and scissors go from a state to the
+;;;; methods and back by MX-DERIVE-VIEWPORTS.
 
 (in-package :dev.gpu.nvgpu)
 
@@ -161,3 +162,39 @@
     (host-write-string "a stippled line: ") (host-write-udec (mx-state-known-p raster :3d *is* 1)) (host-newline)
     (setf (gfx-ref *is* raster line-stipple) 0)
     (+ forward unknown back other switched)))
+
+(defun quarter (low high)
+  "a multiple of 1/4 from LOW up to HIGH"
+  (declare (type (signed-byte 32) low high))
+  (* 0.25 (float (+ (* 4 low) (dice (* 4 (- high low)))) 1.0)))
+(defun viewport-states-test (states)
+  (declare (type (unsigned-byte 32) states))
+  (let ((unlike 0) (outside 0) (m 0))
+    (declare (type (unsigned-byte 32) unlike outside m))
+    (dotimes (s states)
+      (dotimes (j 16)
+        (setf (gfx-ref *is* viewport j x) (quarter -64 4096) (gfx-ref *is* viewport j y) (quarter -64 4096)
+              (gfx-ref *is* viewport j width) (quarter 0 4096) (gfx-ref *is* viewport j height) (quarter -4096 4096)
+              (gfx-ref *is* viewport j min-depth) (* 0.25 (float (dice 5) 1.0)) (gfx-ref *is* viewport j max-depth) (* 0.25 (float (dice 5) 1.0))
+              (gfx-ref *is* scissor j x) (dice 8192) (gfx-ref *is* scissor j y) (dice 8192)
+              (gfx-ref *is* scissor j width) (dice 8192) (gfx-ref *is* scissor j height) (dice 8192)))
+      (setf (gfx-ref *is* raster depth-negative-one) (dice 2)
+            (reg-3d 0 set-viewport-z-clip) (logxor 1 (gfx-ref *is* raster depth-negative-one)))
+      (macrolet ((head (number count) `(setq m ,number))
+                 (word (v) `(progn (setf (mx-r3d 0 m) ,v) (setq m (+ m 1)))))
+        (mx-viewport-methods (:3d *is* 16) head word))
+      (mx-derive-viewports 0 *back*)
+      (dotimes (j 16)
+        (unless (and (same-places *is* *back* (viewport j x) (viewport j y) (viewport j width) (viewport j height)
+                                  (viewport j min-depth) (viewport j max-depth))
+                     (or (= (gfx-ref *is* scissor j width) 0) (same-places *is* *back* (scissor j x) (scissor j width)))
+                     (or (= (gfx-ref *is* scissor j height) 0) (same-places *is* *back* (scissor j y) (scissor j height)))
+                     (eq (= (gfx-ref *is* scissor j width) 0) (= (gfx-ref *back* scissor j width) 0)))
+          (setq unlike (+ unlike 1)))
+        ;; the clip rectangle holds every pixel whose middle the viewport has
+        (when (< (float (mxf :3d set-viewport-clip-horizontal width (mx-r3d 0 (+ (mxr :3d set-viewport-clip-horizontal 0) (* 4 j)))) 1.0)
+                 (- (gfx-ref *is* viewport j width) (max 0.0 (- 0.0 (gfx-ref *is* viewport j x)))))
+          (setq outside (+ outside 1)))))
+    (host-write-udec (* 16 states)) (host-write-string " viewports and scissors to methods and back; differ: ") (host-write-udec unlike)
+    (host-write-string ", with too small a clip rectangle: ") (host-write-udec outside) (host-newline)
+    (+ unlike outside)))

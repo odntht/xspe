@@ -21,5 +21,6 @@ a stippled line: 0
 65536 clip controls; differ: 0
 clamp 0, clip 0: 0818
 clamp 1, clip 0: 1018
-clamp 0, clip 1: 1818
-clamp 1, clip 1: 1008
+clamp 0, clip 1: 1800
+clamp 1, clip 1: 1000
+960000 viewports and scissors to methods and back; differ: 0, with too small a clip rectangle: 0
