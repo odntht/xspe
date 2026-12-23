@@ -333,7 +333,8 @@ translated from [AETHER64]'s src/rsp (rsp_core.c, rsp_vu.c) with
   it) and `rsp-run` returns. The machine clears `mips-exc` before it runs
   the RSP again.
 * **Vector unit** (`rspvu.lisp`): the 32 registers (`mips-rspvr`, u128,
-  lane 0 most significant), the 48-bit accumulators (`mips-rspacc`), VCO,
+  lane 0 most significant), the 48-bit accumulators, one register a slice
+  (`mips-rspacch`, `mips-rspaccm`, `mips-rspaccl`), VCO,
   VCC, VCE, DivIn/DivOut/DPH; all 64 function codes (the reserved ones
   write vs + vt to the accumulator's low slice and zero to vd); the
   reciprocal and inverse square root ROMs built at load time from their
