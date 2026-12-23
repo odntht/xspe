@@ -86,6 +86,17 @@
        #x62 #xF3 #x0D #x20 #x38 #xDF #x01)
 (emits "vextracti32x4 xmm20, ymm21, 1" vextracti32x4.xmm/m128.ymm.imm8 21 20 0 1 #x62 #xA3 #x7D #x28 #x39 #xEC #x01)
 (emits "vextracti64x2 xmm4, ymm25, 1" vextracti64x2.xmm/m128.ymm.imm8 25 4 0 1 #x62 #x63 #xFD #x28 #x39 #xCC #x01)
+;; the EVEX.256 operations on lanes (the bytes are llvm-mc's), and a narrowing move, whose ymm is in ModRM.reg
+(emits "vpternlogd ymm1, ymm2, ymm3, 0xca" vpternlogd.ymm.ymm.ymm/m256.imm8 1 3 2 #xCA #x62 #xF3 #x6D #x28 #x25 #xCB #xCA)
+(emits "vpternlogq ymm17, ymm18, ymm19, 0x96" vpternlogq.ymm.ymm.ymm/m256.imm8 17 19 18 #x96
+       #x62 #xA3 #xED #x20 #x25 #xCB #x96)
+(emits "vpsraq ymm1, ymm2, xmm3" vpsraq.ymm.ymm.xmm/m128 1 3 2 0 #x62 #xF1 #xED #x28 #xE2 #xCB)
+(emits "vpsraq ymm4, ymm21, 7" vpsraq.ymm.ymm/m256.imm8 0 21 4 7 #x62 #xB1 #xDD #x28 #x72 #xE5 #x07)
+(emits "vpshldvq ymm5, ymm6, ymm30" vpshldvq.ymm.ymm.ymm/m256 5 30 6 0 #x62 #x92 #xCD #x28 #x71 #xEE)
+(emits "vprolvd ymm7, ymm8, ymm9" vprolvd.ymm.ymm.ymm/m256 7 9 8 0 #x62 #xD2 #x3D #x28 #x15 #xF9)
+(emits "vpmovqd xmm1, ymm2" vpmovqd.xmm/m128.ymm 2 1 0 0 #x62 #xF2 #x7E #x28 #x35 #xD1)
+(emits "vpmovqd xmm20, ymm9" vpmovqd.xmm/m128.ymm 9 20 0 0 #x62 #x32 #x7E #x28 #x35 #xCC)
+(emits "vpmovwb xmm3, ymm18" vpmovwb.xmm/m128.ymm 18 3 0 0 #x62 #xE2 #x7E #x28 #x30 #xD3)
 ;; EVEX.512 lane moves (EVEX.L'L 10)
 (emits "vextracti32x4 xmm20, zmm21, 2" vextracti32x4.xmm/m128.zmm.imm8 21 20 0 2 #x62 #xA3 #x7D #x48 #x39 #xEC #x02)
 (emits "vinserti32x4 zmm17, zmm18, xmm19, 2" vinserti32x4.zmm.zmm.xmm/m128.imm8 17 19 18 2

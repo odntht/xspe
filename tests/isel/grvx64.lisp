@@ -53,6 +53,10 @@
   (declare (type u32 x))
   (if (logbitp 31 x) (- #x80000000 (logand x #x7FFFFFFF)) (+ #x80000000 x)))
 
+(defmacro gxt-has-vplzcnt ()
+  "1 on a build processor with VPLZCNTD of xmm or ymm registers, else 0"
+  (if (subsetp '(:avx512cd :avx512vl) (isa.x86:x86-host-features)) 1 0))
+
 (defun gxt-check (k n bools rbool ub approx)
   "kind K of N operands (BOOLS: a bit an operand that is a bool; RBOOL 1: its value is a bool; UB 1: it is
    undefined from operand 1 = 32, a shift's count, which is then the lane's input 1 mod 32), lowered and run
@@ -111,7 +115,10 @@
         (host-write-string " ok")
         (progn (host-write-string " wrong in ") (host-write-udec bad) (host-write-string " lanes")
                (setq *gxt-bad* (+ *gxt-bad* 1))))
-    (host-write-string (if (= (gx-has-plan k) 1) "" " (a call out)"))
+    ;; (clz's form is AVX-512's, on the build's processor or not: one golden for both)
+    (host-write-string (cond ((and (= k (grv-kind "clz")) (= (gx-has-plan k) (gxt-has-vplzcnt))) " (a call out without AVX-512)")
+                             ((= (gx-has-plan k) 1) "")
+                             (t " (a call out)")))
     (host-newline)))
 
 (defmacro gxt-every-kind ()

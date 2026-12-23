@@ -385,6 +385,30 @@
 (x86-run vpaddd.ymm.ymm.ymm/m256 3 1 2)
 (check "vpaddd ymm (VEX.256) zeroes zmmh" (aref (x86-zmmh *cpu*) 3) 0)
 
+;;; the EVEX.256 operations on lanes, on registers from 16 up: every lane, the upper half's too, and a narrowing move
+;;; clears the rest of its destination
+(setq *cpu* (make-x86))
+(set-xmm 17 (lanes 64 #xF0 #xF0 #xF0 #xF0))
+(set-xmm 18 (lanes 64 #xCC #x1CC #x2CC #x3CC))
+(set-xmm 19 (lanes 64 #xAA #x1AA #x2AA #x3AA))
+(x86-run vpternlogd.ymm.ymm.ymm/m256.imm8 17 18 19 #x96)
+(check "vpternlogd ymm17, ymm18, ymm19, 0x96: the xor of the three" (ymm 17) (lanes 64 #x96 #x96 #x96 #x96))
+(set-xmm 20 (lanes 64 -1 5 #x-8000000000000000 -7))
+(set-xmm 21 (lanes 64 1 -5 3 2))
+(x86-run vpabsq.ymm.ymm/m256 22 20)
+(check "vpabsq ymm22, ymm20" (ymm 22) (lanes 64 1 5 #x8000000000000000 7))
+(x86-run vpminuq.ymm.ymm.ymm/m256 22 20 21)
+(check "vpminuq ymm22, ymm20, ymm21" (ymm 22) (lanes 64 1 5 3 2))
+(x86-run vpsraq.ymm.ymm/m256.imm8 22 20 2)
+(check "vpsraq ymm22, ymm20, 2" (ymm 22) (lanes 64 -1 1 #x-2000000000000000 -2))
+(set-xmm 23 (lanes 64 64 9))
+(x86-run vpsraq.ymm.ymm.xmm/m128 22 20 23)
+(check "vpsraq ymm22, ymm20, xmm23: one count for every lane, above 63 the sign alone" (ymm 22) (lanes 64 -1 0 -1 -1))
+(set-xmm 24 (lanes 64 #x100000001 #x200000002 #x300000003 #x400000004))
+(set-xmm 25 (lanes 64 -1 -1 -1 -1))
+(x86-run vpmovqd.xmm/m128.ymm 25 24)
+(check "vpmovqd xmm25, ymm24" (ymm 25) (lanes 32 1 2 3 4 0 0 0 0))
+
 ;;; EVEX.512 lane extract/insert forms on zmm0..31
 (setq *cpu* (make-x86))
 (set-zmm 21 (lanes 64 1 2 3 4 5 6 7 8))

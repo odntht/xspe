@@ -19,7 +19,7 @@ ule ok
 slt ok
 sle ok
 popcnt ok (a call out)
-clz ok (a call out)
+clz ok (a call out without AVX-512)
 select ok
 band ok
 bor ok

@@ -316,8 +316,8 @@ L-*n* found here.
 | L-72 | PTEST, VPTEST | each version ends with prose (`DEST (unmodified)`) and clears four flags in one chained assignment; its IFs have no FI; `SRC[127:0] BITWISE AND DEST[127:0] = 0` leaves the AND's precedence to the reader | the AND in parentheses, each flag on its own | `PTEST.sdm` |
 | L-73 | VTESTPS, VTESTPD | prose (`DEST (unmodified)`); the sign bits compared in a chain (`TEMP[31] = TEMP[63] = ... = 0`); VTESTPS's VEX.256 version names `TEMP[160]` and `TEMP[224]`; OF, AF, PF and SF cleared only in Flags Affected | the sign bits ORed, `TEMP[159]` and `TEMP[223]`, the four flags cleared | `VTESTPD_VTESTPS.sdm` |
 | L-74 | SHUFPD | the immediate named `IMM0`; the legacy version's operands `SRC1` and `SRC2` | `imm8`; `DEST` and `SRC` | `SHUFPD.sdm` |
-| L-75 | PMINUD | the legacy and VEX sections begin with a line read as a heading of their own (`PMINUD instruction for 128-bit operands:`), which leaves each empty; the middle dwords in a comment | every dword per form, the EVEX.128 forms too | `PMINUD_PMINUQ.sdm` |
-| L-76 | PABSB, PABSW, PABSD | each element assigned to `Unsigned DEST[..]`, the middle ones in a line of prose (`Repeat operation for 2nd through 7th 16-bit words`) | every element per form, its low bits written | `PABSB_PABSW_PABSD_PABSQ.sdm` |
+| L-75 | PMINUD | the legacy and VEX sections begin with a line read as a heading of their own (`PMINUD instruction for 128-bit operands:`), which leaves each empty; the middle dwords in a comment | every dword per form, the EVEX.128 forms and VPMINUQ's EVEX.256 too | `PMINUD_PMINUQ.sdm` |
+| L-76 | PABSB, PABSW, PABSD, VPABSQ | each element assigned to `Unsigned DEST[..]`, the middle ones in a line of prose (`Repeat operation for 2nd through 7th 16-bit words`) | every element per form, its low bits written | `PABSB_PABSW_PABSD_PABSQ.sdm` |
 | L-77 | PSADBW | the sums written `SUM(TEMP0:TEMP7)`, the middle differences left out; the VEX.256 version zeroes `DEST[223:208]` | every difference, each sum written out, each group's 48 high bits: `DEST[255:208]` | `PSADBW.sdm` |
 | L-78 | VPERM2F128 | (pdftotext) the row's Op/En, `RVMI`, broken over two lines; `IF (imm8[7]) DEST[MAXVL-1:128] := 0`, read as the bits past the vector length | the row whole; `DEST[255:128]` | `VPERM2F128.sdm` |
 | L-79 | VPMAXUQ | the register case compares `SRC1[i+31:i] > SRC2[i+31:i]`, the low dword of each quadword it moves whole | `SRC1[i+63:i] > SRC2[i+63:i]`, as its broadcast case and VPMINUQ compare | `PMAXUD_PMAXUQ.sdm` |
@@ -383,9 +383,14 @@ concatenated flag and destination after computing the full sum.
 `gen/*.lisp` ends with its counts; `*x86-unread*` lists the rest. Of EVEX
 (AVX-512), the scalar forms with embedded rounding and the unmasked
 `EVEX.128` vector forms without broadcast or embedded rounding are read, and
-of `EVEX.256` the lane moves VINSERTI32X4, VINSERTI64X2, VEXTRACTI32X4 and
-VEXTRACTI64X2 (`forms.c`'s `k_evex256`, unmasked); the other `EVEX.256` and
-most `EVEX.512` vector forms, masks, MMX, x87, system and segment operands, VSIB, far
+of `EVEX.256` the unmasked forms no VEX.256 form does the work of
+(`forms.c`'s `k_evex256`): the lane moves VINSERTI32X4, VINSERTI64X2,
+VEXTRACTI32X4 and VEXTRACTI64X2, the integer operations on lanes that AVX-512
+brought (VPTERNLOGD/Q, the 16-bit variable shifts, VPSRAQ, VPSRAVQ, the double
+shifts, the rotates, VPLZCNTD/Q, VPMULLQ, VPABSQ, VPMINSQ, VPMINUQ, VPMAXSQ,
+VPMAXUQ) and the narrowing moves VPMOVQD, VPMOVDW and VPMOVWB; the other
+`EVEX.256` (those a VEX.256 form repeats, the permutes across lanes, the
+floating-point ones) and most `EVEX.512` vector forms, masks, MMX, x87, system and segment operands, VSIB, far
 pointers and branches (`rel`: control flow is the recompiler's, not a
 semantics) are rows not read as forms. Next:
 

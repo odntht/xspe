@@ -3,7 +3,7 @@
 # instruction for 128-bit operands:'), which leaves each section empty, and they show the first and the last dword
 # with the others in a comment ('(* Repeat operation for 2nd through 7th words ... *)'; a 128-bit operand has four
 # dwords). The same per form with every dword, under 'FORM <its Lisp name>'; the EVEX.128 forms, which the
-# page's loops gave before (their masks are not modelled), with every element too.
+# page's loops gave before (their masks are not modelled), and VPMINUQ's EVEX.256 form, with every element too.
 @operation
 FORM pminud.xmm.xmm/m128
 IF DEST[31:0] < SRC[31:0]
@@ -76,3 +76,16 @@ IF SRC1[63:0] < SRC2[63:0]
 IF SRC1[127:64] < SRC2[127:64]
     THEN DEST[127:64] := SRC1[127:64];
     ELSE DEST[127:64] := SRC2[127:64]; FI;
+FORM vpminuq.ymm.ymm.ymm/m256
+IF SRC1[63:0] < SRC2[63:0]
+    THEN DEST[63:0] := SRC1[63:0];
+    ELSE DEST[63:0] := SRC2[63:0]; FI;
+IF SRC1[127:64] < SRC2[127:64]
+    THEN DEST[127:64] := SRC1[127:64];
+    ELSE DEST[127:64] := SRC2[127:64]; FI;
+IF SRC1[191:128] < SRC2[191:128]
+    THEN DEST[191:128] := SRC1[191:128];
+    ELSE DEST[191:128] := SRC2[191:128]; FI;
+IF SRC1[255:192] < SRC2[255:192]
+    THEN DEST[255:192] := SRC1[255:192];
+    ELSE DEST[255:192] := SRC2[255:192]; FI;
