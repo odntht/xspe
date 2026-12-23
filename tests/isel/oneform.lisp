@@ -43,4 +43,14 @@
     ;; though the model of the memory reads the same bytes from it
     (one-show "a load that moves its base"
               (list :op '(:mem isa.x86::mov.r32.r/m32) :i64 '(:i64) (one-op2 'isa.x86::add.r/m32.r32 (one-reg 5) (one-reg 6)))
-              (one-op2 'isa.x86::add.r/m64.r64 (one-reg 5) (one-reg 6)))))
+              (one-op2 'isa.x86::add.r/m64.r64 (one-reg 5) (one-reg 6)))
+    ;; a product and a sum of the same doubles: to the prover each is a function it knows nothing of, so it is not asked
+    (let ((asked 0) (prove (fdefinition 'prove-same)))
+      (setf (fdefinition 'prove-same) (lambda (&rest a) (incf asked) (apply prove a)))
+      (one-show "a product and a sum of doubles" (one-op2 '(:xmm isa.x86::mulsd.xmm.xmm/m64) (one-reg 5) (one-reg 6))
+                (one-op2 '(:xmm isa.x86::addsd.xmm.xmm/m64) (one-reg 5) (one-reg 6)))
+      (format t "questions to the prover: ~D~%" asked)
+      (one-show "a sum and a difference" (one-op2 'isa.x86::add.r/m64.r64 (one-reg 5) (one-reg 6))
+                (one-op2 'isa.x86::sub.r/m64.r64 (one-reg 5) (one-reg 6)))
+      (format t "questions to the prover: ~D~%" asked)
+      (setf (fdefinition 'prove-same) prove))))
