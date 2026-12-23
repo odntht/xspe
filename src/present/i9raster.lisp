@@ -25,8 +25,8 @@
 ;;;;   - End of frame (PRESENT-FRAME-END) and mid-frame early flushes submit asynchronously via i915-drm-exec-file
 ;;;;     without a wait, rotating across N disjoint batch/CURBE/upload/picture-output slices. The slot keeps the
 ;;;;     sync file of its own batch.
-;;;;   - I9R-LOOK asks the oldest slots' files whether they are done, at each frame's end and before a slot is taken,
-;;;;     and retires those: their deferred RGB picture hashes and screen shows come in strict FIFO frame order. It
+;;;;   - I9R-LOOK asks the oldest slots' files whether they are done, at each frame's end, before a slot is taken and
+;;;;     when the run loop's wait wakes for one (HOST-DEV-WATCH), and retires those: their deferred RGB picture hashes and screen shows come in strict FIFO frame order. It
 ;;;;     never waits. GPUTRACK-SLOT-ACQUIRE waits only when all N slots are still running, for the oldest.
 ;;;;   - Each wait that blocks is counted by its reason with its time (*I9R-WAIT-N*, PRESENT-RASTER-STATUS).
 ;;;;   - Explicit CPU readbacks (PRESENT-RASTER-READ, PRESENT-RASTER-HASH-RGB, PRESENT-RASTER-FLUSH,
@@ -440,6 +440,7 @@
   (dotimes (s gputrack:+gputrack-max-slots+)
     (when (and (>= (aref *i9r-slot-file* s) 0)
                (or (= all 1) (/= (aref (gputrack:gt-slot-state gputrack:*gputrack*) s) 2)))
+      (host-dev-unwatch (aref *i9r-slot-file* s))
       (host-dev-close (aref *i9r-slot-file* s))
       (setf (aref *i9r-slot-file* s) -1)))
   nil)
@@ -513,6 +514,9 @@
       (incf *i9r-looks* done)
       (i9r-drain-retired-shows)))
   nil)
+
+;; what the run loop's wait calls when a batch it watches is done (HOST-DEV-WATCH)
+(define-entry present-look "present_look" () (i9r-look) nil)
 
 (defun i9r-ensure-slot ()
   "acquire the active gputrack ring slot (waiting ONLY on the oldest slot when full) and reset its cursors -> 1 or 0"
@@ -818,7 +822,7 @@
     (setq *i9r-submits* (+ *i9r-submits* 1)
           *i9r-pending* 0
           *i9r-batch-pos* 0)
-    (when (>= (aref *i9r-slot-file* s) 0) (host-dev-close (aref *i9r-slot-file* s)))
+    (i9r-files-close 0)
     (setf (aref *i9r-slot-file* s) (i915-drm-exec-file *i9* (wrap 8 *i9r-bo-batch*) ndw (i915-kmd-const "I915_EXEC_RENDER")))
     (when (= (aref *i9r-slot-file* s) -1)
       (setf (aref *i9r-slot-hash-set* s) 0
@@ -829,6 +833,8 @@
     (let ((f (gputrack:gputrack-slot-submit gputrack:*gputrack*)))
       (declare (type u64 f))
       (setq *i9r-last-dispatch-fence* f)
+      ;; the run loop's wait between two frames wakes at its end, and looks
+      (when (>= (aref *i9r-slot-file* s) 0) (host-dev-watch (aref *i9r-slot-file* s)))
       f)))
 
 (defun present-raster-flush ()
