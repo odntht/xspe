@@ -1,4 +1,4 @@
-/* rsxprobe.h - what the programs that give a console's RSX lists of their own have in common (draw.c, whole.c): the
+/* rsxprobe.h - what the programs that give a console's RSX lists of their own have in common (draw.c, whole.c, texture.c): the
  * window's context, mapped memory and command slots (tools/ctil/resolute/window/lv2rsx.c, taken in here), a list run
  * between two flips, and a time after which the program ends. The includer says how many bytes of picture come back to
  * main memory (PICTURE_BYTES), and its generated header the reference counter's method (DRAW_REFERENCE).

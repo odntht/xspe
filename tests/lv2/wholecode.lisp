@@ -78,7 +78,7 @@
       (let ((numbers (reverse *whole-numbers*)))
         (dotimes (i *grx-npatches*) (setf (aref *grx-code* (aref *grx-patch-at* i)) (nth (aref *grx-patch-from* i) numbers))))
       (draw-c (format nil "whole_fragment_~D" k) (draw-words n #'grvrsx-fp-memory-word))
-      (draw-state (format nil "whole_state_~D" k) vertex inputs outputs at (logior (ash (max 2 *grx-registers*) 24) #x400 #x40)))
+      (draw-state (format nil "whole_state_~D" k) vertex inputs outputs at (draw-control)))
     (push (format nil "{ \"~A\", 0x~X, WORDS(whole_fragment_~D, whole_state_~D, ~A), {~{ \"~A\",~} }, {~{ 0x~8,'0Xu,~} }, {~{ ~D,~} }, {~{ ~D,~} } },"
                   group at k k triangle texts wants base axis)
           *whole-table*)
