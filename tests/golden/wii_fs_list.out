@@ -1,0 +1,7 @@
+create /tmp/a.bin: 0
+/tmp: count 0, 1; names 0, 1
+/tmp/a.bin: count -101, 77; names -101, 77
+/shared2/sys/SYSCONF: count -101, 77; names -101, 77
+/tmp/none: count -106, 77; names -106, 77
+/none/a.bin: count -106, 77; names -106, 77
+[exit 0]

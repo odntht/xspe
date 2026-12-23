@@ -714,7 +714,9 @@
                       (slot (nand-find-a)))
                  (declare (type u32 dir-len slot))
                  (if (or (= slot #xFFFFFFFF) (/= (aref *nand-kind* slot) +nand-kind-dir+))
-                     +fs-enoent+
+                     ;; a file is there and is no directory: -101, by which the SDK's NAND library tells the two apart
+                     ;; ([DOLPHIN] IOS/FS/HostBackend/FS.cpp ReadDirectory); -106 only where nothing is
+                     (if (= slot #xFFFFFFFF) +fs-enoent+ +fs-einval+)
                      (if (and (= in-cnt 1) (= out-cnt 1))
                          ;; Count-only form
                          (let ((cnt 0)
