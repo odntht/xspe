@@ -162,8 +162,9 @@ check_hosts(dos-native
     "-DTEST_SYS=Linux;-DTEST_CPU=i386;-DTEST_GPU=sw;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DXSPE_PLATFORM=dos;${no_sdl}"
     "HOSTS: win=none in=dos aud=pcm med=none net=none file=int21 wait=native")
 
-# the PS3's GameOS: its own files and waits, its window through cellGcmSys, its pads and its sound
-set(lv2 "-DTEST_SYS=Linux;-DTEST_CPU=ppc;-DTEST_GPU=sw;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DXSPE_PLATFORM=lv2;${no_sdl}")
+# the PS3's GameOS: its own files and waits, its window through cellGcmSys, its pads and its sound. A machine says there
+# which memory it uses (cmake/lv2mem.cmake)
+set(lv2 "-DTEST_SYS=Linux;-DTEST_CPU=ppc;-DTEST_GPU=sw;-DTEST_MODEL=native;-DTEST_WIN_MODEL=native;-DXSPE_PLATFORM=lv2;-DXSPE_MACHINE_MEM_WINDOW=1073741824;-DXSPE_MACHINE_MEM_PARTS=0x00000000+8;${no_sdl}")
 check_hosts(lv2-native "${lv2}"
     "HOSTS: win=lv2_rsx in=lv2_pad aud=lv2_audio med=lisp net=none file=lv2_fs wait=native")
 check_refused(lv2-threads "${lv2};-DXSPE_THREADS_HOST=ON" "XSPE_PLATFORM=lv2 has no host threads yet")
