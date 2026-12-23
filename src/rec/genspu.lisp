@@ -661,16 +661,6 @@
 
   (defparameter *spu-temporaries-most* 36 "the temporaries that a block may have, so that the constants keep some registers")
 
-  (defun spu-guest-tidy-piece (piece hint)
-    "PIECE through SPU-TIDY, the first way that needs no more than *SPU-TEMPORARIES-MOST*"
-    (let ((cold *spu-cold*))
-      (dolist (way '((40 t) (28 t) (28 nil) (16 nil) (nil nil)))
-        (setq *spu-cold* cold)
-        (multiple-value-bind (items where temps)
-            (spu-tidy piece (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
-                      :hint hint :read-only '(taken) :most (first way) :share (second way))
-          (when (or (<= temps *spu-temporaries-most*) (equal way '(nil nil))) (return (values items where)))))))
-
   (defun spu-guest-tidy (code hints)
     "CODE, a block's items, last first, each straight piece of it through SPU-TIDY -> the same order; with HINTS, its
      last branch has one where SPU-GUEST-HINT says"
@@ -683,7 +673,8 @@
                  ;; (the label of the block, too, stands at a pair's begin)
                  (setq out (if (and out (null (cdr (first out)))) (list* (first out) '(:even 8) (rest out)) (cons '(:even 8) out)))
                  (multiple-value-bind (items where)
-                     (spu-guest-tidy-piece (reverse piece) (and last hint))
+                     (spu-tidy (reverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
+                               *spu-temporaries-most* :hint (and last hint) :read-only '(taken))
                    (setq elsewhere where)
                    (dolist (i items) (push i out))))
                (setq piece nil)))

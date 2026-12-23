@@ -98,14 +98,21 @@
                (and read (eql (second read) 128)
                     (spu-access-effect '(:load :load-at :load-abs :load-rel) (second (car (first writes))) (third read))))))))
 
+  (defvar *spu-effects* nil "((effect insn field ...) ...): each effect of SPU-INSN-EFFECT, the cheapest instruction with it and its fields")
+
   (defun spu-effect-insn (effect)
     "-> the cheapest instruction with EFFECT, and its fields"
-    (let ((best nil))
-      (dolist (insn (isa-insn-list 'isa.spu::spu) (if best (values (second best) (third best)) (error "no SPU instruction does ~S" effect)))
-        (let ((e (spu-insn-effect insn)))
-          (when (eq (car e) effect)
-            (let ((cost (isa.spu:spu-insn-cost-units insn)))
-              (when (or (null best) (< cost (first best))) (setq best (list cost (insn-name insn) (cdr e))))))))))
+    (unless *spu-effects*
+      (let ((costs nil))
+        (dolist (insn (isa-insn-list 'isa.spu::spu))
+          (let ((e (spu-insn-effect insn)))
+            (when e
+              (let ((cost (isa.spu:spu-insn-cost-units insn)) (old (assoc (car e) costs)))
+                (when (or (null old) (< cost (cdr old)))
+                  (setq costs (acons (car e) cost costs) *spu-effects* (acons (car e) (cons (insn-name insn) (cdr e)) *spu-effects*)))))))))
+    (let ((e (cdr (assoc effect *spu-effects*))))
+      (unless e (error "no SPU instruction does ~S" effect))
+      (values (car e) (cdr e))))
 
   (defvar *spu-may-refuse* nil "T: a value that no SPU instruction gives is thrown to SPU-REFUSED, as text; else an error")
 
@@ -117,6 +124,28 @@
     "why BODY cannot be written, or nil: it was"
     `(catch 'spu-refused (let ((*spu-may-refuse* t)) ,@body nil)))
 
+  (defun spu-signed-fields (insn)
+    "the fields of INSN that its body reads as signed numbers"
+    (let ((out nil))
+      (labels ((walk (x) (when (consp x)
+                           (when (and (eq (car x) 'sext) (= (length x) 3) (assoc (third x) (insn-fields insn))) (pushnew (third x) out))
+                           (walk (car x)) (walk (cdr x)))))
+        (walk (guest-writes insn (guest-assumptions insn))))
+      out))
+
+  (defvar *spu-signed* (make-hash-table :test 'eq) "an instruction's name -> (t . SPU-SIGNED-FIELDS)")
+
+  (defun spu-signed-p (name field)
+    (member field (cdr (or (gethash name *spu-signed*)
+                           (setf (gethash name *spu-signed*) (cons t (spu-signed-fields (find-insn 'isa.spu::spu name))))))))
+
+  (defun spu-field-bits (name field v)
+    "the bits of FIELD of the instruction NAME for the number V, which is refused when the field does not hold it"
+    (let* ((width (third (assoc field (insn-fields (find-insn 'isa.spu::spu name))))) (signed (spu-signed-p name field))
+           (least (if signed (- (ash 1 (1- width))) 0)) (most (1- (ash 1 (if signed (1- width) width)))))
+      (unless (<= least v most) (spu-refuse "~A of ~A holds ~D to ~D, not ~D" field name least most v))
+      (ldb (byte width 0) v)))
+
   ;;; ---- a program: (label) and (insn (field . value) ...), a value a register's name or an integer --------
 
   (defvar *spu-code* nil "the program, last instruction first")
@@ -124,7 +153,8 @@
 
   (defun spu-register (name)
     (or (cdr (assoc name *spu-registers* :test #'equal))
-        (let ((n (1+ (spu-program-top))))
+        (let ((n (1+ (spu-program-top))) (most (1- (core::rf-count (core::regs-file 'isa.spu::spu 'isa.spu::gpr)))))
+          (when (> n most) (spu-refuse "~S wants register ~D: the SPU's last is ~D" name n most))
           (push (cons name n) *spu-registers*)
           n)))
 
@@ -146,6 +176,7 @@
   (defun spu-do (effect &rest operands)
     "append the instruction with EFFECT, its fields OPERANDS"
     (multiple-value-bind (name fields) (spu-effect-insn effect)
+      (loop for f in fields for o in operands when (integerp o) do (spu-field-bits name f o))
       (push (cons name (mapcar #'cons fields operands)) *spu-code*)))
 
   (defun spu-constant (v)
@@ -452,7 +483,12 @@
       (dolist (item (reverse *spu-code*) (nreverse words))
         (case (car item)
           (:align (dotimes (k (floor (spu-item-bytes item here) 4)) (push 0 words)))
-          (:data (dolist (w (cdr item)) (push (if (integerp w) w (gethash w labels 0)) words)))
+          (:data (dolist (w (cdr item)) (push (cond ((integerp w) w)
+                                                        ((gethash w labels))
+                                                        ;; the table of the guest's addresses: 0 where no code is
+                                                        ((eq (car w) :at) 0)
+                                                        (t (spu-refuse "data names ~S, which is no label of the program" w)))
+                                                  words)))
           (:even (unless (= (spu-item-bytes item here) 0) (push (isa-encode 'isa.spu::spu (spu-idle-insn :odd)) words)))
           (:idle (push (isa-encode 'isa.spu::spu (spu-idle-insn (second item))) words))
           ;; (:hint branch target): two labels
@@ -465,15 +501,12 @@
                (let ((insn (find-insn 'isa.spu::spu (car item))))
                  (push (apply #'isa-encode 'isa.spu::spu (car item)
                               (loop for (field . v) in (remove :tied (cdr item) :key #'car)
-                                    for width = (third (assoc field (insn-fields insn)))
                                     append (list (intern (symbol-name field) :keyword)
-                                                 (ldb (byte width 0)
-                                                      (cond ((integerp v) v)
-                                                            ;; a label: words from this instruction
-                                                            ((gethash v labels) (ash (- (gethash v labels) here) -2))
-                                                            (t (let ((n (spu-register v)))
-                                                                 (if (< n (ash 1 width)) n
-                                                                     (error "the program wants a register ~D: the SPU has ~D" n (ash 1 width))))))))))
+                                                 (cond ((integerp v) (ldb (byte (third (assoc field (insn-fields insn))) 0) v))
+                                                       ;; a label: words from this instruction
+                                                       ((gethash v labels) (spu-field-bits (car item) field (ash (- (gethash v labels) here) -2)))
+                                                       ((spu-label-p v) (spu-refuse "~A goes to ~S, which is no label of the program" (car item) v))
+                                                       (t (spu-register v))))))
                        words)))))
         (incf here (spu-item-bytes item here)))))
 
@@ -607,8 +640,8 @@
     "HOT, the instructions for an address that is a multiple of BYTES; COLD, out of line, for any other"
     `(let ((away (spu-label)) (back (spu-label)))
        (when (> ,bytes 1)
-         (spu-let 'odd `(vmap 32 (lambda (x) (logand x ,(1- ,bytes))) (:reg ,,address)))
-         (spu-do :branch-if-nonzero 'odd away))
+         (spu-let 'window-odd `(vmap 32 (lambda (x) (logand x ,(1- ,bytes))) (:reg ,,address)))
+         (spu-do :branch-if-nonzero 'window-odd away))
        ,@hot
        (when (> ,bytes 1)
          (push (list back) *spu-code*)
@@ -617,10 +650,10 @@
   (defun spu-two-quads (address)
     "q and q2: the quadword of ADDRESS and the one its 15th next byte is in (the same for a multiple of 16); in: the
      bytes of q before ADDRESS; next: q2's address"
-    (spu-window-address 'next address 15)
-    (spu-do :load-at 'q address 0)
-    (spu-do :load-at 'q2 'next 0)
-    (spu-let 'in `(vmap 32 (lambda (x) (logand x 15)) (:reg ,address))))
+    (spu-window-address 'window-next address 15)
+    (spu-do :load-at 'window-q address 0)
+    (spu-do :load-at 'window-q2 'window-next 0)
+    (spu-let 'window-in `(vmap 32 (lambda (x) (logand x 15)) (:reg ,address))))
 
   (defun spu-shift-up (x by) `(wrap 128 (ash (:reg ,x) (* 8 (bit-field ,(spu-word by) 0 5)))))
   (defun spu-shift-down (x by) `(ash (:reg ,x) (- (* 8 (wrap 5 (- ,(spu-word by)))))))
@@ -634,19 +667,19 @@
                  (spu-let to (if signed
                                  `(vmap 32 (lambda (x) (wrap 32 (ash (sext 32 x) ,down))) (:reg ,from))
                                  `(vmap 32 (lambda (x) (ash x ,down)) (:reg ,from))))))))
-      (let ((front (if (< bytes 4) 'front to)))
+      (let ((front (if (< bytes 4) 'window-front to)))
         (spu-unless-aligned (bytes address)
             (progn (spu-two-quads address)
-                   (spu-let 'q (spu-shift-up 'q 'in))
+                   (spu-let 'window-q (spu-shift-up 'window-q 'window-in))
                    ;; the bytes from q2 come down by 16 less IN; SPU-SHIFT-DOWN takes a count's negative
-                   (spu-let 'rest `(vmap 32 (lambda (x) (wrap 32 (+ x ,(ldb (byte 32 0) -16)))) (:reg in)))
-                   (spu-let 'q2 (spu-shift-down 'q2 'rest))
-                   (spu-let front '(logior (:reg q) (:reg q2)))
+                   (spu-let 'window-rest `(vmap 32 (lambda (x) (wrap 32 (+ x ,(ldb (byte 32 0) -16)))) (:reg window-in)))
+                   (spu-let 'window-q2 (spu-shift-down 'window-q2 'window-rest))
+                   (spu-let front '(logior (:reg window-q) (:reg window-q2)))
                    (down front))
           (if (= bytes 16)
               (spu-do :load-at to address 0)
-              (progn (spu-do :load-at 'q address 0)
-                     (spu-let front `(rotl 128 (:reg q) (* 8 (bit-field ,(spu-word address) 0 4))))
+              (progn (spu-do :load-at 'window-q address 0)
+                     (spu-let front `(rotl 128 (:reg window-q) (* 8 (bit-field ,(spu-word address) 0 4))))
                      (down front)))))))
 
   (defun spu-window-store (value bytes address)
@@ -656,31 +689,37 @@
         (spu-unless-aligned (bytes address)
             (let ((front value))
               (when (< bytes 4)
-                (spu-let (setq front 'front) `(vmap 32 (lambda (x) (wrap 32 (ash x ,(- 32 (* 8 bytes))))) (:reg ,value))))
+                (spu-let (setq front 'window-front) `(vmap 32 (lambda (x) (wrap 32 (ash x ,(- 32 (* 8 bytes))))) (:reg ,value))))
               (spu-two-quads address)
-              (spu-let 'over '(vmap 32 (lambda (x) (wrap 32 (- 16 x))) (:reg in)))
-              (spu-let 'less '(vmap 32 (lambda (x) (wrap 32 (- 0 x))) (:reg in)))
-              (spu-let 'bits (spu-shift-up front 'over))
-              (spu-let 'mask (spu-shift-up ones 'over))
-              (spu-let 'q2 (merge 'q2 'bits 'mask))
+              (spu-let 'window-over '(vmap 32 (lambda (x) (wrap 32 (- 16 x))) (:reg window-in)))
+              (spu-let 'window-less '(vmap 32 (lambda (x) (wrap 32 (- 0 x))) (:reg window-in)))
+              (spu-let 'window-bits (spu-shift-up front 'window-over))
+              (spu-let 'window-mask (spu-shift-up ones 'window-over))
+              (spu-let 'window-q2 (merge 'window-q2 'window-bits 'window-mask))
               ;; first the second quadword: at a multiple of 16 it is the first one, unchanged
-              (spu-do :store-at 'q2 'next 0)
-              (spu-let 'bits (spu-shift-down front 'less))
-              (spu-let 'mask (spu-shift-down ones 'less))
-              (spu-let 'q (merge 'q 'bits 'mask))
-              (spu-do :store-at 'q address 0))
+              (spu-do :store-at 'window-q2 'window-next 0)
+              (spu-let 'window-bits (spu-shift-down front 'window-less))
+              (spu-let 'window-mask (spu-shift-down ones 'window-less))
+              (spu-let 'window-q (merge 'window-q 'window-bits 'window-mask))
+              (spu-do :store-at 'window-q address 0))
           (if (= bytes 16)
               (spu-do :store-at value address 0)
               (let ((plan (spu-store-plan bytes)))
-                (spu-do :load-at 'q address 0)
-                (spu-emit-plan (sublis `(((:reg v) . (:reg ,value)) ((:reg a) . (:reg ,address))) plan :test #'equal) 'merged)
-                (spu-do :store-at 'merged address 0)))))))
+                (spu-do :load-at 'window-q address 0)
+                (spu-emit-plan (sublis `(((:reg v) . (:reg ,value)) ((:reg q) . (:reg window-q)) ((:reg a) . (:reg ,address))) plan :test #'equal) 'window-merged)
+                (spu-do :store-at 'window-merged address 0)))))))
 
   ;;; ---- a straight piece of a program, its work done once ----------------------------------------------------------
   ;;;
   ;;; SPU-TIDY takes instructions with no label among them and gives them again with each value computed once and none
-  ;;; that nobody reads. A value is an instruction and the values it reads; a register's name says which value it holds
-  ;;; at a point. The names in KEPT hold theirs at the end, and at each way out in between: there the part out of line
+  ;;; that nobody reads, in the order that waits least. In three parts:
+  ;;;
+  ;;;   SPU-VALUES     each instruction over values: a value is an instruction and the values it reads, and a register's
+  ;;;                  name says which one it holds at a point. Then what is one gather, and what nobody reads goes;
+  ;;;   SPU-ORDERED    the order, by the rules of issue;
+  ;;;   SPU-REGISTERS  a register for each value, by where it is read last.
+  ;;;
+  ;;; Some names are kept: they hold their value at the end, and at each way out in between; there the part out of line
   ;;; puts them in their registers first, so that the piece itself need not.
 
   (defvar *spu-facts* (make-hash-table :test 'eq) "an instruction's name -> (effect . destination field)")
@@ -699,6 +738,8 @@
 
   ;;; A few instructions that together only move bytes of two registers are one gather (SPU-GATHER-PLAN), which the odd
   ;;; pipe does while the even one computes: the halves of two registers of words packed into one, for one.
+
+  (defun spu-facts-effect (name) (car (spu-facts name)))
 
   (defvar *spu-tiles-by-op* (make-hash-table :test 'eq))
 
@@ -763,167 +804,70 @@
                  (setf (gethash tree *spu-gathers*) (spu-kept (list :gather tree) (lambda () (spu-find-gather tree)))))))
       (and (integerp c) c)))
 
-  (defun spu-regather (v items-of constant)
-    "-> (a b control) when one gather of the values A and B gives the value V of ITEMS-OF, now made by two instructions or
-     more; else nil. CONSTANT: the 128 bits of a value that is one, or nil"
+  (defun spu-regather (v p)
+    "-> (a b control) when one gather of the values A and B gives the value V of the piece P, now made by two instructions
+     or more; else nil"
     (let ((best nil) (best-size 1) (seen nil))
       (labels ((node (o)
                  ;; an operand: a number, a constant's bits, or a value
-                 (cond ((not (and (consp o) (eq (car o) :value))) o)
-                       ((funcall constant (second o)))
-                       (t o)))
+                 (let ((x (and (consp o) (eq (car o) :value) (aref (sp-items p) (second o)))))
+                   (if (and x (eq (car x) :in) (consp (second x)) (eq (car (second x)) :constant)) (second (second x)) o)))
                (open-item (v)
-                 (let ((x (aref items-of v)))
+                 (let ((x (aref (sp-items p) v)))
                    (and (not (keywordp (car x))) (null (assoc :tied (cdr x))) (null (spu-facts-effect (car x))) (not (eq (spu-tile (car x)) :none))
                         (cons (car x) (loop for (f . o) in (cdr x) collect (cons f (node o)))))))
                (leaves (tree) (let ((out nil))
                                 (labels ((walk (x) (cond ((atom x) nil) ((eq (car x) :value) (pushnew (second x) out)) (t (dolist (e (cdr x)) (walk (cdr e)))))))
                                   (walk tree))
                                 (nreverse out)))
-               (size (tree) (if (or (atom tree) (eq (car tree) :value)) 0 (1+ (loop for e in (cdr tree) sum (size (cdr e))))))
-               (try (tree)
-                 (unless (or (member tree seen :test #'equal) (> (length seen) 24))
+               (try (tree n)
+                 (unless (or (> (length seen) 16) (member tree seen :test #'equal))
                    (push tree seen)
-                   (let ((ls (leaves tree)) (n (size tree)))
+                   (let ((ls (leaves tree)))
                      (when (and (<= 1 (length ls) 2) (> n best-size))
                        (let ((c (spu-tree-gather (sublis (loop for l in ls for i from 0 collect (cons (list :value l) (list :leaf i))) tree :test #'equal))))
                          (when c (setq best (list (first ls) (or (second ls) (first ls)) c) best-size n))))
-                     (when (< n 5)
-                       (dolist (l ls) (let ((x (open-item l))) (when x (try (subst x (list :value l) tree :test #'equal))))))))))
-        (let ((x (open-item v))) (when x (try x))))
+                     (when (and (< n 5) (<= (length ls) 3))
+                       (dolist (l ls) (let ((x (open-item l))) (when x (try (subst x (list :value l) tree :test #'equal) (1+ n))))))))))
+        (let ((x (open-item v))) (when x (try x 1))))
       best))
 
-  (defun spu-window-access-p (item)
-    "may ITEM, a load, read what a store of the piece writes: any but a table's or a constant's"
-    (notany (lambda (o) (and (consp (cdr o)) (or (eq (cadr o) :pool) (eq (cadr o) :table)))) (cdr item)))
+  (defstruct (spu-piece (:conc-name sp-))
+    "instructions over values. A step is (:let value), (:do item), a store, (:leave item ((name . value) ...)), a way out
+     and what the kept names hold there, (:hint item), or (:idle pipe). An item is (insn (field . operand) ...), an
+     operand a number, a label, or (:value n)"
+    steps                       ; in order
+    items                       ; a vector: a value -> its item, or (:in name), what a register holds at the begin
+    (count 0)                   ; the values
+    final                       ; ((name . value) ...): what the kept names that change hold at the end
+    firsts)                     ; a table: a name -> its value (:in name)
 
-  (defun spu-ordered (steps items-of names finals most)
-    "STEPS of SPU-TIDY, in order, those of ITEMS-OF's values among them, in an order that waits less, with (:idle pipe)
-     where one keeps a pair aligned. The first stands at a multiple of 8. As the SPU issues them: one after the other,
-     two at once when the first of an aligned pair is of the even pipe and the second of the odd one ([CBEPH] 1.11,
-     B.1.3.2). At each cycle the ready one of each pipe goes that has the longest way to the end behind it, a way out
-     and what it reads before all others: until then the registers keep their old values. So one of FINALS, the values
-     that a register ends with, waits for the ways out before it, which spares a copy. While MOST values are
-     alive, only what ends as many as it makes goes, or else the first of the old order. NAMES says of a value whether
-     it is a table's address"
-    (let* ((n (length steps)) (step (coerce steps 'vector)) (maker (make-hash-table)) (after (make-array n :initial-element nil))
-           (waits (make-array n :initial-element 0)) (from (make-array n :initial-element 0)) (height (make-array n :initial-element 0))
-           (uses (make-hash-table)) (alive 0) (pipes (make-array n :initial-element :odd)) (cycles (make-array n :initial-element 1)) (store nil) (loads nil) (leave nil))
-      (labels ((item (s) (if (eq (car s) :let) (aref items-of (second s)) (second s)))
-               (tie (a b c) (push (cons b c) (aref after a)) (incf (aref waits b)))
-               (reads (s) (remove-duplicates (loop for (nil . o) in (cdr (item s)) when (and (consp o) (eq (car o) :value)) collect (second o)))))
-        (dotimes (i n)
-          (let ((s (aref step i)))
-            (unless (eq (car s) :hint)
-              (setf (aref pipes i) (isa.spu:spu-insn-pipe (car (item s))) (aref cycles i) (floor (spu-latency (car (item s)))))
-              (dolist (v (reads s)) (let ((m (gethash v maker))) (when m (tie m i (aref cycles m)))))
-              (ecase (car s)
-                (:let (when (spu-facts-effect (car (item s)))
-                        (when (and store (notany (lambda (v) (funcall names v)) (reads s)) (spu-window-access-p (item s))) (tie store i 1))
-                        (push i loads))
-                      (when (and leave (member (second s) finals)) (tie leave i 0))
-                      (setf (gethash (second s) maker) i))
-                (:do (when store (tie store i 1))
-                     (when leave (tie leave i 1))
-                     (dolist (l loads) (tie l i 0))
-                     (setq store i loads nil))
-                (:leave (dolist (e (third s)) (let ((m (gethash (cdr e) maker))) (when m (tie m i 1))))
-                        (when store (tie store i 0))
-                        (when leave (tie leave i 1))
-                        (setq leave i))))))
-        (loop for i from (1- n) downto 0
-              do (setf (aref height i) (reduce #'max (mapcar (lambda (e) (+ (max 1 (cdr e)) (aref height (car e)))) (aref after i))
-                                               :initial-value (case (car (aref step i)) (:hint 100000) (:leave 10000) (t (aref cycles i))))))
-        (dotimes (i n)
-          (let ((s (aref step i)))
-            (unless (eq (car s) :hint)
-              (dolist (v (reads s)) (incf (gethash v uses 0)))
-              (when (eq (car s) :leave) (dolist (e (third s)) (incf (gethash (cdr e) uses 0)))))))
-        (dolist (v finals) (incf (gethash v uses 0)))
-        (let ((ready (loop for i below n when (= (aref waits i) 0) collect i)) (now 0) (out nil) (count 0))
-          (labels ((ends (i)
-                   ;; how many values more are alive after I
-                   (let ((s (aref step i)))
-                     (if (eq (car s) :hint)
-                         0
-                         (- (if (and (eq (car s) :let) (not (member (second s) finals))) 1 0)
-                            (loop for v in (reads s) count (and (gethash v maker) (eql (gethash v uses) 1) (not (member v finals))))))))
-                 (best (pipe)
-                   (let ((b nil))
-                     (dolist (i ready b)
-                       (when (and (eq (aref pipes i) pipe) (<= (aref from i) now)
-                                  (or (< alive most) (<= (ends i) 0))
-                                  ;; a hint reaches so far and no farther
-                                  (or (not (eq (car (aref step i)) :hint)) (<= (- n count) 200))
-                                  (or (null b) (> (aref height i) (aref height b)) (and (= (aref height i) (aref height b)) (< i b))))
-                         (setq b i)))))
-                 (put (i)
-                   (incf alive (ends i))
-                   (let ((s (aref step i)))
-                     (unless (eq (car s) :hint)
-                       (dolist (v (reads s)) (decf (gethash v uses)))
-                       (when (eq (car s) :leave) (dolist (e (third s)) (decf (gethash (cdr e) uses))))))
-                   (push (aref step i) out) (incf count)
-                   (setq ready (remove i ready))
-                   (loop for (j . c) in (aref after i)
-                         do (setf (aref from j) (max (aref from j) (+ now c)))
-                            (when (= (decf (aref waits j)) 0) (push j ready)))))
-            (loop while ready
-                  do (let ((e (best :even)) (o (best :odd)))
-                       (when (and (not (or e o)) (>= alive most))
-                         ;; nothing ends a value: on in the old order
-                         (let ((i (reduce #'min ready)))
-                           (setq now (max now (aref from i)))
-                           (if (eq (aref pipes i) :even) (setq e i) (setq o i))))
-                       (cond ((and e o)
-                              ;; the pair needs an even place
-                              (when (oddp count)
-                                (let ((last (first out)))
-                                  (if (eq (cond ((eq (car last) :idle) (second last)) ((eq (car last) :hint) :odd) (t (isa.spu:spu-insn-pipe (car (item last))))) :even)
-                                      (push '(:idle :odd) out)
-                                      (setq out (list* last '(:idle :even) (rest out)))))
-                                (incf count))
-                              (put e) (put o))
-                             (e (put e))
-                             (o (put o)))
-                       (setq now (if (or e o) (1+ now)
-                                     (max (1+ now) (reduce #'min (or (mapcar (lambda (i) (aref from i)) ready) (list 0))))))))
-            (nreverse out))))))
+  (defun sp-new (p x)
+    (let ((n (sp-count p)))
+      (when (= n (length (sp-items p)))
+        (let ((v (make-array (* 2 n) :initial-element nil))) (dotimes (i n) (setf (aref v i) (aref (sp-items p) i))) (setf (sp-items p) v)))
+      (setf (aref (sp-items p) n) x (sp-count p) (1+ n))
+      n))
 
-  (defun spu-facts-effect (name) (car (spu-facts name)))
+  (defun sp-first (p name) (or (gethash name (sp-firsts p)) (setf (gethash name (sp-firsts p)) (sp-new p (list :in name)))))
 
-  (defvar *spu-lend* t)
+  (defun spu-reads (item) "the values that ITEM reads, each once"
+    (let ((out nil)) (loop for (nil . o) in (cdr item) when (and (consp o) (eq (car o) :value)) do (pushnew (second o) out)) out))
 
-  (defun spu-tidy (items kept &key hint read-only (most 40) (share t))
-    "ITEMS, instructions in order, as fewer that leave the same in the registers for which KEPT holds, in memory and at
-     each way out -> the items in order (SPU-ORDERED), with HINT, an item, among them; the parts out of line (*SPU-COLD*)
-     get the moves of their way out. For the kept names READ-ONLY, that nothing but the instruction after ITEMS reads,
-     no copy is made: the second value says which register has each, ((name . register) ...). The third is the
-     number of temporaries. MOST: SPU-ORDERED's, nil to leave the instructions in
-     their order. Without SHARE each use of a constant from the pool has a load of its own"
-    (let ((n 0) (items-of (make-array (+ (* 5 (length items)) 256) :initial-element nil)) ; a value: (:in name), or its item
-          (now (make-hash-table :test 'equal)) (firsts (make-hash-table :test 'equal)) (known (make-hash-table :test 'equal)) (tested nil)
-          (steps nil) (late nil) (copy (second (spu-move-plan))))
-      (labels ((new (x) (setf (aref items-of n) x) (prog1 n (incf n)))
-               (first-of (name) (or (gethash name firsts) (setf (gethash name firsts) (new (list :in name)))))
-               (held (name)
-                 (cond ((not (spu-pooled-p name)) (or (gethash name now) (setf (gethash name now) (first-of name))))
-                       ;; one load for all, at the begin, or one for each use, before it
-                       ((and share (gethash name now)))
-                       (t (let ((v (new (spu-pool-load name)))) (if share (push (list :let v) late) (push (list :let v) steps)) (setf (gethash name now) v)))))
-               (constant-of (v)
-                 (let* ((x (aref items-of v)) (name (if (eq (car x) :in) (second x) (spu-pooled x))))
-                   (and (consp name) (eq (car name) :constant) (second name))))
+  (defun sp-step-item (p step) (if (eq (car step) :let) (aref (sp-items p) (second step)) (second step)))
+
+  (defun spu-values (items kept)
+    "ITEMS, instructions in order, as a SPU-PIECE; KEPT says of a name whether it is kept"
+    (let* ((p (make-spu-piece :items (make-array (+ 64 (* 3 (length items))) :initial-element nil) :firsts (make-hash-table :test 'equal)))
+           (now (make-hash-table :test 'equal)) (known (make-hash-table :test 'equal)) (tested nil) (steps nil) (copy (second (spu-move-plan))))
+      (labels ((held (name) (or (gethash name now) (setf (gethash name now) (sp-first p name))))
                (changed ()
                  (let ((out nil))
-                   (maphash (lambda (name v)
-                              (when (and (funcall kept name) (not (equal (aref items-of v) (list :in name)))) (push (cons name v) out)))
-                            now)
+                   (maphash (lambda (name v) (when (and (funcall kept name) (/= v (sp-first p name))) (push (cons name v) out))) now)
                    out))
                (operands (item dest)
                  (loop for (f . v) in (cdr item)
                        unless (eq f dest) collect (cons f (if (or (integerp v) (spu-label-p v)) v (list :value (held v)))))))
-        ;; forwards: each item over values
         (dolist (item items)
           (destructuring-bind (effect . dest) (spu-facts (car item))
             (case (car effect)
@@ -935,136 +879,245 @@
                    (push x tested)
                    (push (list :leave x (changed)) steps))))
               ((:branch :jump) (error "SPU-TIDY: ~S ends a piece" item))
-              (t (let* ((ops (operands item dest)) (key (cons (car item) ops)) (to (cdr (assoc dest (cdr item)))) (vals (mapcar #'cdr ops))
+              (t (let* ((ops (operands item dest)) (key (cons (car item) ops)) (vals (mapcar #'cdr ops))
                         (v (cond ((and (eq (car item) copy) (= (length vals) 2) (equal (first vals) (second vals))) (second (first vals)))
                                  ((and (null effect) (gethash key known)))
-                                 (t (let ((v (new key))) (unless effect (setf (gethash key known) v)) (push (list :let v) steps) v)))))
-                   (setf (gethash to now) v))))))
-        (loop for (name . nil) in (changed) do (first-of name))
-        ;; what is one gather of two registers, the last first
-        (let* ((plan (spu-gather-plan)) (dests (mapcar (lambda (l) (second (second l))) (nthcdr 4 plan))) (params (getf (spu-tile (second plan)) :params)))
-          (let ((before nil))                ; ((step load ...) ...)
-            (dolist (step steps)
-              (when (eq (car step) :let)
-                (let ((g (spu-regather (second step) items-of #'constant-of)))
-                  (when g
-                    (destructuring-bind (a b control) g
-                      (setf (aref items-of (second step))
-                            (cons (second plan)
-                                  (loop for p in params for d in dests
-                                        collect (cons p (list :value
-                                                          (ecase d
-                                                            (a a) (b b)
-                                                            (c (let ((name (spu-constant control)))
-                                                                 (if (or share (not (spu-pooled-p name)))
-                                                                     (held name)
-                                                                     (let ((v (new (spu-pool-load name)))) (push (list step (list :let v)) before) v)))))))))))))))
-            (when before
-              ;; (STEPS is last first: what goes before a step stands behind it)
-              (setq steps (loop for step in steps append (cons step (rest (assoc step before :test #'eq))))))))
-        (setq steps (append steps late))
-        ;; what is read at all, then in the best order
-        (let ((read (make-array n :initial-element nil)))
-          (flet ((mark (x) (loop for (nil . o) in (cdr x) when (and (consp o) (eq (car o) :value)) do (setf (aref read (second o)) t))))
-            (loop for (nil . v) in (changed) do (setf (aref read v) t))
-            (dolist (step steps)
-              (ecase (first step)
-                (:let (when (aref read (second step)) (mark (aref items-of (second step)))))
-                (:do (mark (second step)))
-                (:leave (mark (second step)) (loop for (nil . v) in (third step) do (setf (aref read v) t))))))
-          (setq steps (remove-if (lambda (s) (and (eq (first s) :let) (not (aref read (second s))))) steps)))
-        (setq steps (append (and hint (list (list :hint hint))) (reverse steps)))
-        (when most
-          (setq steps (spu-ordered steps items-of
-                                   (lambda (v) (let* ((x (aref items-of v)) (name (if (eq (car x) :in) (second x) (spu-pooled x)))) (and (consp name) (eq (car name) :place-of))))
-                                   (mapcar #'cdr (changed)) most)))
-        (setq steps (reverse steps))
-        ;; backwards: what is read, and where last
-        (let* ((end (length steps)) (last (make-array n :initial-element -1)) (final (changed)) (at end) (code nil)
-               (lent nil) (reg (make-array n :initial-element nil)) (made (make-array n :initial-element -1)) (free nil) (temps 0))
-          (labels ((need (v p) (setf (aref last v) (max p (aref last v))))
-                   (need-operands (x p) (loop for (nil . o) in (cdr x) when (and (consp o) (eq (car o) :value)) do (need (second o) p))))
-            (loop for (nil . v) in final do (need v end))
-            (dolist (step steps)
-              (decf at)
-              (ecase (first step)
-                (:let (let ((v (second step))) (when (>= (aref last v) 0) (setf (aref made v) at) (need-operands (aref items-of v) at))))
-                ((:idle :hint) nil)
-                (:do (need-operands (second step) at))
-                (:leave (need-operands (second step) at)
-                        ;; a register that has not changed yet here has its old value where the way out goes
-                        (loop for (name . nil) in final do (need (or (cdr (assoc name (third step) :test #'equal)) (first-of name)) at)))))
-            ;; a value that a kept register ends with is made in it, unless its old value is still read later
-            (dotimes (v n) (when (eq (car (aref items-of v)) :in) (setf (aref reg v) (second (aref items-of v)))))
-            (loop for (name . v) in final
-                  do (let ((old (find-if (lambda (o) (equal (aref items-of o) (list :in name))) (loop for o below n collect o))))
-                       (when (and (null (aref reg v)) (or (null old) (<= (aref last old) (aref made v)))) (setf (aref reg v) name))))
-            ;; forwards again: registers by last use
-            (setq at -1)
-            (let ((held nil) (*spu-code* nil) (elsewhere nil) (holds (make-hash-table :test 'equal)))
-              (labels ((check (v)
-                         ;; the code as it is written, held to what it is written from
-                         (let ((r (aref reg v)))
-                           (unless (eql (gethash r holds (and (eq (car (aref items-of v)) :in) v)) v)
-                             (error "SPU-TIDY: ~S should hold value ~D, ~S, and holds ~S" r v (aref items-of v) (gethash r holds)))))
-                       (check-all (x) (loop for (nil . o) in (cdr x) when (and (consp o) (eq (car o) :value)) do (check (second o))))
-                       (name (o) (if (and (consp o) (eq (car o) :value)) (aref reg (second o)) o))
-                       (item (x) (cons (car x) (loop for (f . o) in (cdr x) collect (cons f (name o)))))
-                       (let-go ()
-                         (setq held (remove-if (lambda (v) (when (<= (aref last v) at)
-                                                             (if (member (aref reg v) lent :test #'equal)
-                                                                 (setq lent (remove (aref reg v) lent :test #'equal))
-                                                                 (push (aref reg v) free))
-                                                             t))
-                                               held)))
-                       (lend (v)
-                         ;; a kept register whose old value nobody reads any more, and whose new one is made only after V's end
-                         (loop for (name . f) in final
-                               do (let ((old (gethash name firsts)))
-                                    (when (and (equal (aref reg f) name) (< (aref last old) at) (>= (aref made f) (aref last v)) (/= f v)
-                                               (not (member name lent :test #'equal)))
-                                      (push name lent)
-                                      (return name)))))
-                       (moves (map) (loop for (name . v) in map unless (equal (aref reg v) name) collect (cons name (aref reg v)))))
-                (dolist (step (reverse steps))
-                  (incf at)
-                  (ecase (first step)
-                    (:let (let ((v (second step)))
-                            (when (>= (aref last v) 0)
-                              (check-all (aref items-of v))
-                              (let-go)
-                              (unless (aref reg v)
-                                (setf (aref reg v) (or (pop free) (and *spu-lend* (lend v)) (prog1 (list :temp temps) (incf temps))))
-                                (push v held))
-                              (let* ((x (item (aref items-of v))) (tied (assoc :tied (cdr x))))
-                                (when (and tied (not (equal (cdr tied) (aref reg v))))
-                                  (spu-move (aref reg v) (cdr tied))
-                                  (setf (cdr tied) (aref reg v)))
-                                (setf (gethash (aref reg v) holds) v)
-                                (push (list* (car x) (cons (cdr (spu-facts (car x))) (aref reg v)) (cdr x)) *spu-code*)))))
-                    (:idle (push step *spu-code*))
-                    (:hint (push (second step) *spu-code*))
-                    (:do (check-all (second step)) (push (item (second step)) *spu-code*))
-                    (:leave
-                     (check-all (second step))
-                     (loop for (name . nil) in final do (check (or (cdr (assoc name (third step) :test #'equal)) (first-of name))))
-                     (let* ((x (item (second step))) (label (cdr (find-if #'spu-label-p (cdr x) :key #'cdr))) (map (moves (third step))))
-                       (push x *spu-code*)
-                       (when map
-                         (let ((part (or (find label *spu-cold* :key (lambda (c) (car (car (last c)))) :test #'equal)
-                                         (error "SPU-TIDY: no part out of line at ~S" label)))
-                               (extra (let ((*spu-code* nil)) (spu-moves map) *spu-code*)))
-                           (setf *spu-cold* (substitute (append (butlast part) extra (last part)) part *spu-cold* :test #'eq))))))))
-                (loop for (nil . v) in final do (check v))
-                (let ((moves (moves final)))
-                  (flet ((read-only-p (m) (member (car m) read-only)))
-                    (setq elsewhere (remove-if-not #'read-only-p moves))
-                    (let ((moves (remove-if #'read-only-p moves)))
-                      (spu-moves moves)
-                      ;; a register that one of those moves has just written has it under its new name
-                      (setq elsewhere (mapcar (lambda (e) (cons (car e) (or (car (rassoc (cdr e) moves :test #'equal)) (cdr e)))) elsewhere)))))
-                (setq code (reverse *spu-code*)))
-              (values code elsewhere temps)))))))
+                                 (t (let ((v (sp-new p key))) (unless effect (setf (gethash key known) v)) (push (list :let v) steps) v)))))
+                   (setf (gethash (cdr (assoc dest (cdr item))) now) v))))))
+        (setf (sp-final p) (changed)))
+      (loop for (name . nil) in (sp-final p) do (sp-first p name))
+      ;; what is one gather of two registers, the last first
+      (let* ((plan (spu-gather-plan)) (dests (mapcar (lambda (l) (second (second l))) (nthcdr 4 plan))) (params (getf (spu-tile (second plan)) :params)))
+        (dolist (step steps)
+          (when (eq (car step) :let)
+            (let ((g (spu-regather (second step) p)))
+              (when g
+                (destructuring-bind (a b control) g
+                  (setf (aref (sp-items p) (second step))
+                        (cons (second plan)
+                              (loop for f in params for d in dests
+                                    collect (cons f (list :value (ecase d (a a) (b b) (c (sp-first p (spu-constant control)))))))))))))))
+      ;; what is read at all; STEPS is last first
+      (let ((read (make-array (sp-count p) :initial-element nil)))
+        (loop for (nil . v) in (sp-final p) do (setf (aref read v) t))
+        (dolist (step steps)
+          (when (or (not (eq (car step) :let)) (aref read (second step)))
+            (dolist (v (spu-reads (sp-step-item p step))) (setf (aref read v) t))
+            (when (eq (car step) :leave) (loop for (nil . v) in (third step) do (setf (aref read v) t)))
+            (push step (sp-steps p)))))
+      p))
+
+  (defun spu-pool-loads (p window)
+    "a copy of the piece P in which each constant that no register holds (SPU-POOLED-P) is loaded from the pool before
+     its first reader, and again before one that stands more than WINDOW steps after its last load"
+    (let ((q (make-spu-piece :items (copy-seq (sp-items p)) :count (sp-count p) :final (sp-final p) :firsts (sp-firsts p)))
+          (loaded (make-hash-table)) (at 0) (out nil))
+      (flet ((operand (o)
+               (let ((x (and (consp o) (eq (car o) :value) (aref (sp-items p) (second o)))))
+                 (if (and x (eq (car x) :in) (spu-pooled-p (second x)))
+                     (let ((l (gethash (second o) loaded)))
+                       (when (or (null l) (> (- at (car l)) window))
+                         (setq l (cons at (sp-new q (spu-pool-load (second x)))))
+                         (setf (gethash (second o) loaded) l)
+                         (push (list :let (cdr l)) out))
+                       (list :value (cdr l)))
+                     o))))
+        (dolist (step (sp-steps p))
+          (incf at)
+          (let* ((item (sp-step-item p step)) (new (cons (car item) (loop for (f . o) in (cdr item) collect (cons f (operand o))))))
+            (if (eq (car step) :let)
+                (progn (setf (aref (sp-items q) (second step)) new) (push step out))
+                (push (list* (first step) new (cddr step)) out)))))
+      (setf (sp-steps q) (nreverse out))
+      q))
+
+  (defun sp-address-p (p v)
+    "is the value V of P a table's address"
+    (let* ((x (aref (sp-items p) v)) (name (if (eq (car x) :in) (second x) (spu-pooled x))))
+      (and (consp name) (eq (car name) :place-of))))
+
+  (defun spu-ordered (p most)
+    "the steps of P in an order that waits less, with (:idle pipe) where one keeps a pair aligned; the first stands at a
+     multiple of 8. As the SPU issues them: one after the other, two at once when the first of an aligned pair is of the
+     even pipe and the second of the odd one ([CBEPH] 1.11, B.1.3.2). At each cycle the ready one of each pipe goes that
+     has the longest way to the end behind it, a way out and what it reads before all others: until then the registers
+     keep their old values. So a value that a kept name ends with waits for the ways out before it, which spares a copy.
+     While MOST values are alive, only what ends as many as it makes goes, or else the first of the old order"
+    (let* ((step (coerce (sp-steps p) 'vector)) (n (length step)) (values (sp-count p))
+           (maker (make-array values :initial-element nil)) (uses (make-array values :initial-element 0)) (final (make-array values :initial-element nil))
+           (reads (make-array n :initial-element nil)) (after (make-array n :initial-element nil))
+           (waits (make-array n :initial-element 0)) (from (make-array n :initial-element 0)) (height (make-array n :initial-element 0))
+           (pipes (make-array n :initial-element :odd)) (cycles (make-array n :initial-element 1)) (alive 0) (store nil) (loads nil) (leave nil))
+      (flet ((tie (a b c) (push (cons b c) (aref after a)) (incf (aref waits b))))
+        (loop for (nil . v) in (sp-final p) do (setf (aref final v) t))
+        (dotimes (i n)
+          (let* ((s (aref step i)) (item (and (not (eq (car s) :hint)) (sp-step-item p s))))
+            (when item
+              (setf (aref pipes i) (isa.spu:spu-insn-pipe (car item)) (aref cycles i) (floor (spu-latency (car item)))
+                    (aref reads i) (spu-reads item))
+              (dolist (v (aref reads i)) (incf (aref uses v)) (let ((m (aref maker v))) (when m (tie m i (aref cycles m)))))
+              (ecase (car s)
+                (:let (when (spu-facts-effect (car item))
+                        (unless (or (spu-pooled item) (some (lambda (v) (sp-address-p p v)) (aref reads i)))
+                          (when store (tie store i 1))
+                          (push i loads)))
+                      (when (and leave (aref final (second s))) (tie leave i 0))
+                      (setf (aref maker (second s)) i))
+                (:do (when store (tie store i 1))
+                     (when leave (tie leave i 1))
+                     (dolist (l loads) (tie l i 0))
+                     (setq store i loads nil))
+                (:leave (loop for (nil . v) in (third s) do (incf (aref uses v)) (let ((m (aref maker v))) (when m (tie m i 1))))
+                        (when store (tie store i 0))
+                        (when leave (tie leave i 1))
+                        (setq leave i))))))
+        (loop for i from (1- n) downto 0
+              do (let ((h (case (car (aref step i)) (:hint 100000) (:leave 10000) (t (aref cycles i)))))
+                   (loop for (j . c) in (aref after i) do (setq h (max h (+ (max 1 c) (aref height j)))))
+                   (setf (aref height i) h))))
+      (let ((ready (loop for i below n when (= (aref waits i) 0) collect i)) (now 0) (out nil) (count 0))
+        (labels ((ends (i)
+                   ;; how many values more are alive after I
+                   (let ((s (aref step i)))
+                     (- (if (and (eq (car s) :let) (not (aref final (second s)))) 1 0)
+                        (loop for v in (aref reads i) count (and (aref maker v) (= (aref uses v) 1) (not (aref final v)))))))
+                 (best (pipe)
+                   (let ((b nil))
+                     (dolist (i ready b)
+                       (when (and (eq (aref pipes i) pipe) (<= (aref from i) now)
+                                  (or (null b) (> (aref height i) (aref height b)) (and (= (aref height i) (aref height b)) (< i b)))
+                                  (or (< alive most) (<= (ends i) 0))
+                                  ;; a hint reaches so far and no farther
+                                  (or (not (eq (car (aref step i)) :hint)) (<= (- n count) 200)))
+                         (setq b i)))))
+                 (put (i)
+                   (incf alive (ends i))
+                   (dolist (v (aref reads i)) (decf (aref uses v)))
+                   (when (eq (car (aref step i)) :leave) (loop for (nil . v) in (third (aref step i)) do (decf (aref uses v))))
+                   (push (aref step i) out) (incf count)
+                   (setq ready (remove i ready))
+                   (loop for (j . c) in (aref after i)
+                         do (setf (aref from j) (max (aref from j) (+ now c)))
+                            (when (= (decf (aref waits j)) 0) (push j ready))))
+                 (pipe-of (s) (case (car s) (:idle (second s)) (:hint :odd) (t (isa.spu:spu-insn-pipe (car (sp-step-item p s)))))))
+          (loop while ready
+                do (let ((e (best :even)) (o (best :odd)))
+                     (when (and (not (or e o)) (>= alive most))
+                       ;; nothing ends a value: on in the old order
+                       (let ((i (reduce #'min ready)))
+                         (setq now (max now (aref from i)))
+                         (if (eq (aref pipes i) :even) (setq e i) (setq o i))))
+                     (cond ((and e o)
+                            ;; the pair needs an even place
+                            (when (oddp count)
+                              (if (eq (pipe-of (first out)) :even)
+                                  (push '(:idle :odd) out)
+                                  (setq out (list* (first out) '(:idle :even) (rest out))))
+                              (incf count))
+                            (put e) (put o))
+                           (e (put e))
+                           (o (put o)))
+                     (setq now (if (or e o) (1+ now) (max (1+ now) (reduce #'min (mapcar (lambda (i) (aref from i)) ready)))))))
+          (nreverse out)))))
+
+  (defvar *spu-lend* t "a register of the guest's serves as a temporary between its old value's end and its new one")
+
+  (defun spu-registers (p read-only)
+    "the steps of P, in order, as instructions over registers -> the items in order; ((name . register) ...), for the kept
+     names READ-ONLY, that nothing but the instruction after them reads, where each is, in place of a copy; and the
+     number of temporaries. The parts out of line (*SPU-COLD*) get the moves of their way out"
+    (let* ((n (sp-count p)) (items (sp-items p)) (steps (sp-steps p)) (final (sp-final p)) (end (length steps)) (at 0)
+           (last (make-array n :initial-element -1)) (made (make-array n :initial-element -1)) (reg (make-array n :initial-element nil))
+           (free nil) (temps 0) (held nil) (lent nil) (holds (make-hash-table :test 'equal)) (elsewhere nil) (*spu-code* nil))
+      (labels ((first-of (name) (gethash name (sp-firsts p)))
+               (there (name step) (or (cdr (assoc name (third step) :test #'equal)) (first-of name))))
+        ;; where each value is made and read last. A register that has not changed yet at a way out has its old value there
+        (dolist (step steps)
+          (unless (member (car step) '(:idle :hint))
+            (dolist (v (spu-reads (sp-step-item p step))) (setf (aref last v) at))
+            (case (car step)
+              (:let (setf (aref made (second step)) at))
+              (:leave (loop for (name . nil) in final do (setf (aref last (there name step)) at)))))
+          (incf at))
+        (loop for (nil . v) in final do (setf (aref last v) end))
+        (dotimes (v n) (when (eq (car (aref items v)) :in) (setf (aref reg v) (second (aref items v)))))
+        ;; a value that a kept name ends with is made in its register, unless the old one is still read later
+        (loop for (name . v) in final
+              do (when (and (null (aref reg v)) (<= (aref last (first-of name)) (aref made v))) (setf (aref reg v) name)))
+        (setq at -1)
+        (labels ((check (v)
+                   ;; the code as it is written, held to what it is written from
+                   (let ((r (aref reg v)))
+                     (unless (eql (gethash r holds (and (eq (car (aref items v)) :in) v)) v)
+                       (error "SPU-REGISTERS: ~S should hold value ~D, ~S, and holds ~S" r v (aref items v) (gethash r holds)))))
+                 (over-registers (x) (cons (car x) (loop for (f . o) in (cdr x) collect (cons f (if (and (consp o) (eq (car o) :value)) (aref reg (second o)) o)))))
+                 (let-go ()
+                   (setq held (remove-if (lambda (v)
+                                           (when (<= (aref last v) at)
+                                             (if (member (aref reg v) lent :test #'equal)
+                                                 (setq lent (remove (aref reg v) lent :test #'equal))
+                                                 (push (aref reg v) free))
+                                             t))
+                                         held)))
+                 (lend (v)
+                   (loop for (name . f) in final
+                         do (when (and (/= f v) (equal (aref reg f) name) (< (aref last (first-of name)) at) (>= (aref made f) (aref last v))
+                                       (not (member name lent :test #'equal)))
+                              (push name lent)
+                              (return name))))
+                 (moves (map) (loop for (name . v) in map unless (equal (aref reg v) name) collect (cons name (aref reg v)))))
+          (dolist (step steps)
+            (incf at)
+            (unless (member (car step) '(:idle :hint)) (mapc #'check (spu-reads (sp-step-item p step))))
+            (ecase (car step)
+              (:idle (push step *spu-code*))
+              (:hint (push (second step) *spu-code*))
+              (:do (push (over-registers (second step)) *spu-code*))
+              (:let (let ((v (second step)))
+                      (let-go)
+                      (unless (aref reg v)
+                        (setf (aref reg v) (or (pop free) (and *spu-lend* (lend v)) (prog1 (list :temp temps) (incf temps))))
+                        (push v held))
+                      (let* ((x (over-registers (aref items v))) (tied (assoc :tied (cdr x))))
+                        (when (and tied (not (equal (cdr tied) (aref reg v))))
+                          (spu-move (aref reg v) (cdr tied))
+                          (setf (cdr tied) (aref reg v)))
+                        (setf (gethash (aref reg v) holds) v)
+                        (push (list* (car x) (cons (cdr (spu-facts (car x))) (aref reg v)) (cdr x)) *spu-code*))))
+              (:leave
+               (loop for (name . nil) in final do (check (there name step)))
+               (let* ((x (over-registers (second step))) (label (cdr (find-if #'spu-label-p (cdr x) :key #'cdr))) (map (moves (third step))))
+                 (push x *spu-code*)
+                 (when map
+                   (let ((part (or (find label *spu-cold* :key (lambda (c) (car (car (last c)))) :test #'equal)
+                                   (error "SPU-REGISTERS: no part out of line at ~S" label)))
+                         (extra (let ((*spu-code* nil)) (spu-moves map) *spu-code*)))
+                     (setf *spu-cold* (substitute (append (butlast part) extra (last part)) part *spu-cold* :test #'eq))))))))
+          (loop for (nil . v) in final do (check v))
+          (flet ((read-only-p (m) (member (car m) read-only)))
+            (let* ((all (moves final)) (moves (remove-if #'read-only-p all)))
+              (spu-moves moves)
+              ;; a register that one of those moves has just written has it under its new name
+              (setq elsewhere (mapcar (lambda (e) (cons (car e) (or (car (rassoc (cdr e) moves :test #'equal)) (cdr e))))
+                                      (remove-if-not #'read-only-p all)))))))
+      (values (reverse *spu-code*) elsewhere temps)))
+
+  (defparameter *spu-ways* '((40 1000000) (40 120) (28 60) (28 20) (16 20) (nil 20) (nil 0))
+    "how SPU-TIDY tries to need fewer temporaries, one after the other: SPU-ORDERED's MOST, nil for the old order, and
+     SPU-POOL-LOADS's WINDOW")
+
+  (defun spu-tidy (items kept most &key hint read-only)
+    "ITEMS, instructions in order, as fewer that leave the same in the registers for which KEPT holds, in memory and at
+     each way out, with HINT, an item, among them: SPU-REGISTERS's values, for the first of *SPU-WAYS* that needs no more
+     than MOST temporaries"
+    (let ((p (spu-values items kept)) (cold *spu-cold*))
+      (loop for ((alive window) . more) on *spu-ways*
+            do (let ((q (spu-pool-loads p window)))
+                 (setq *spu-cold* cold)
+                 (when hint (push (list :hint hint) (sp-steps q)))
+                 (when alive (setf (sp-steps q) (spu-ordered q alive)))
+                 (multiple-value-bind (code elsewhere temps) (spu-registers q read-only)
+                   (when (or (<= temps most) (null more)) (return (values code elsewhere temps))))))))
 
   (defun spu-hinted (items)
     "ITEMS, the instructions of a piece in order, with a hint for the branch to a label that ends it: before it by
