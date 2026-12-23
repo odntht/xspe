@@ -174,3 +174,19 @@
         (multiple-value-bind (c p) (cover expr :i64 nil (make-hash-table :test 'equal))
           (unless (and c p (null (plan-static-guards p)))
             (error "cover under preexisting one-sided fact failed or kept bogus static guard: ~S ~S" c p)))))))
+
+;; a count that the tests around a shift bound is read as its low bits (core's BOUNDED-COUNTS, which COVER-STRATEGY asks
+;; where nothing covers): ARM's shifts by a register's low 8 bits, their carry, ASR's MIN. Each form, what comes of it,
+;; and SAT's word that both are the same for every input. The last four stay: no test bounds the count, the bound is
+;; the other arm's, the count can be below 0, the bit's place can be
+(let ((*print-pretty* nil) (*uwidth-leaf* (lambda (x) (and (consp x) (eq (car x) :reg) 64))))
+  (dolist (e '((if (>= (wrap 8 (:reg r)) 32) 0 (wrap 32 (ash (:reg x) (wrap 8 (:reg r)))))
+               (if (< (wrap 8 (:reg r)) 33) (ash (wrap 32 (:reg x)) (- (wrap 8 (:reg r)))) 0)
+               (wrap 32 (ash (sext 32 (:reg x)) (- (min (wrap 8 (:reg r)) 32))))
+               (if (= (wrap 8 (:reg r)) 0) 1 (if (> (wrap 8 (:reg r)) 32) 0 (bit-at (:reg x) (- 32 (wrap 8 (:reg r))))))
+               (wrap 32 (ash (:reg x) (wrap 8 (:reg r))))
+               (if (>= (wrap 8 (:reg r)) 32) (wrap 32 (ash (:reg x) (wrap 8 (:reg r)))) 0)
+               (if (< (sext 8 (:reg r)) 32) (wrap 32 (ash (:reg x) (sext 8 (:reg r)))) 0)
+               (if (< (wrap 8 (:reg r)) 40) (bit-at (:reg x) (- 32 (wrap 8 (:reg r)))) 0)))
+    (let ((b (core:bounded-counts e #'uwidth)))
+      (format t "~(~S~)~%  ~:[-> ~(~S~), ~(~A~)~;as it is~]~%" e (equal b e) b (car (prove-same e b))))))

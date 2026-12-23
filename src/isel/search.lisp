@@ -364,8 +364,9 @@
                                                    kind nil memo))
                                   (cover-whole (static-split lx) kind nil memo)
                                   (values c p))))))
-                    ;; no cover: the same value with its and-nots as masks (MASK-AND-NOT), the SPU's branch targets
-                    (let* ((m (and (null c) (mask-and-not expr)))
+                    ;; no cover: the same value with its and-nots as masks (MASK-AND-NOT), the SPU's branch targets, and a
+                    ;; shift's count as its low bits where a test bounds it (BOUNDED-COUNTS), ARM's shifts by a register
+                    (let* ((m (and (null c) (mask-and-not (bounded-counts expr #'uwidth))))
                            (alt (and m (not (equal m expr)) (static-split (simp m)))))
                       (multiple-value-bind (c p) (if (and alt (not (equal alt expr))) (cover alt kind nil memo) (values c p))
                         ;; no cover: the value at the host's register width, which SIMP drops where the value
