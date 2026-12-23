@@ -50,7 +50,19 @@
 (defvar *pixel-own-use* (make-array 16 :element-type 'u32 :initial-element 0) "bit 0 the program stores by that name, bit 1 it has two places")
 (defparameter *pixel-store-n* 0)
 (defparameter *pixel-why* 0 "0, or why a program is no graph: 1 a word of no instruction, 2 too many stores, 3 a memory that it stores
- to has a second place under the same name, 4 no host reads its memories")
+ to has a second place under the same name, 4 no host reads its memories, 5 it reads
+ a register that has no value, *PIXEL-UNSET*")
+(defconstant +pixel-unset+ #xFFFFFFFF "what NODES has for a register without a value, where the caller wants that seen")
+(declaim (type u32 *pixel-unset*))
+(defparameter *pixel-unset* 0 "the number (PIXEL-REGISTER) of the register that was read without a value")
+
+(defun pixel-given (node number)
+  "NODE, the register NUMBER's; a register without a value is said by *PIXEL-WHY* 5"
+  (declare (type u32 node number))
+  (if (/= node +pixel-unset+)
+      node
+      (progn (when (= *pixel-why* 0) (setq *pixel-why* 5 *pixel-unset* number))
+             (grv "const" :imm 0))))
 
 (defun pixel-begin ()
   "a new pixel's program: no stores yet"
@@ -116,7 +128,7 @@
              (pixel-const (- (ash 1 width) 1))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(define-pixel-nodes pixel-register pixel-registers pixel-storage *pixel-store-storage* pixel-begin pixel-const pixel-word pixel-buffer-word *pixel-store-n*
+  (export '(define-pixel-nodes pixel-register pixel-registers pixel-storage *pixel-store-storage* pixel-begin pixel-const pixel-word pixel-given +pixel-unset+ *pixel-unset* pixel-buffer-word *pixel-store-n*
             *pixel-store-place* *pixel-store-value* *pixel-store-when* *pixel-why*))
 
   (defvar *pixel-programs* nil "((name isa ((file . number) ...) (storage ...)) ...): DEFINE-PIXEL-NODES's")
@@ -173,7 +185,7 @@
              (named (multiple-value-list (pixel-word-fields steps))) (steps (second named)) (fields (append (insn-fields insn) (first named)))
              (ranges (append (loop for ((file) . v) in operands collect (list v 0 (1- (ash 1 (pixel-width key file)))))
                              (loop for (f nil w) in fields collect (list f 0 (1- (ash 1 w))))))
-             (binds (append (loop for (r . v) in operands collect (list v `(aref nodes ,(position r registers :test #'equal))))
+             (binds (append (loop for (r . v) in operands collect (let ((n (position r registers :test #'equal))) (list v `(pixel-given (aref nodes ,n) ,n))))
                             (loop for (f at w) in fields collect (list f `(pixel-const (ldb (byte ,w ,at) insn))))))
              (writes nil))
         (labels ((in-p (v x) (if (consp x) (some (lambda (y) (in-p v y)) x) (eq v x)))

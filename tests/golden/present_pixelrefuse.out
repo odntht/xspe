@@ -1,0 +1,16 @@
+a cell and the tone: made
+present: dot-picture's program stores to a memory 1 times, a picture takes 0: the processor makes it
+a program that stores: the processor's
+present: dot-picture's program reads the register SPARE, which nothing gives: the processor makes the picture
+a register that nothing gives: the processor's
+a tone of 8 bits: made
+present: dot-picture's register TONE holds 000000FF at most and is given 00000100: the processor makes the picture
+a tone of 9: the processor's
+the same once more: the processor's
+cells up to 255: made
+present: dot-picture's memory CELLS holds 000000FF at most and is given 00000100: the processor makes the picture
+cells up to 256: the processor's
+a cell and the tone: made
+16 cells: NIL
+15 cells: define-pixel-picture DOT-PICTURE: the memory CELLS has 16 words, 15 are given
+[exit 0]

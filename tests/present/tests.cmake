@@ -1082,6 +1082,12 @@ xspe_eval_test(sw_raster_ring ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/packag
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_PRESENT_SW}
     ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/swgrvraster.lisp
     ${present_t}/swring.lisp)
+# what a picture from a machine's rules refuses (pixelpicture.lisp): a store, a register that nothing gives, a value or a
+# memory's word too wide, a memory too small (no GPU needed)
+xspe_eval_test(present_pixelrefuse ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_PRESENT_SW}
+    ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/swgrvraster.lisp
+    ${XSPE_PIXEL_SEARCH} ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp ${present_t}/pixelrefuse.lisp)
 # Step 6: full PS2 GS compute rasterizer (guest-gs.lisp + src/sys/ps2/gsqueue.lisp) over sxgrv + grvrdna + amraster + rdnaexec (no GPU needed)
 xspe_eval_test(present_gsam ${XSPE_CORE} ${XSPE_GS} ${XSPE_RDNA_GFX1036}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
