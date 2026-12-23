@@ -109,7 +109,7 @@ static const uint8_t ctil_ebcdic_to_ascii[256] = {
 
 #endif /* CTIL_EXEC_EBCDIC || CTIL_KIT_EBCDIC */
 
-/* Convert an ASCII byte (from Lisp char-code / text-put-int / %text-byte)
+/* Convert an ASCII byte (from Lisp char-code / %text-byte / %text-code)
  * into this translation unit's execution character set. */
 #if CTIL_EXEC_EBCDIC
 #define CTIL_EXEC_BYTE(b) (ctil_ascii_to_ebcdic[(uint8_t)(b)])
