@@ -91,6 +91,6 @@
     (format t "static const uint32_t rsp_seen[][2] = {{0, 4096}~{, {~{~D, ~D~}}~}};~%"
             (mapcar (lambda (p) (list (+ 4096 (car p)) (+ 4096 (cdr p)))) isa.mips::*rsp-state-seen*))))
 
-(print-rsp-job (list (cons "no hint" (rsp-program isa.mips::*rsp-mix* :hints nil))
-                     (cons "hinted" (rsp-program isa.mips::*rsp-mix*)))
+(print-rsp-job (list (cons "ordered, no hint" (rsp-program isa.mips::*rsp-mix* :hints nil))
+                     (cons "ordered, hinted" (rsp-program isa.mips::*rsp-mix*)))
                #'isa.mips::rsp-mix-state)
