@@ -294,6 +294,13 @@
          ", fst " (hex fst-off 8) " (" (udec fst-size) " bytes), entry " (hex *dol-entry* 8))
     0))
 
+(declaim (notinline dol-load-other))
+(defun dol-load-other (h size hdr)
+  "a file DOL-LOAD does not know by its disc's magic: H open, SIZE bytes, its first 32 at HDR -> 1 taken by another CPU
+   of the machine, 0 not (it is read as a DOL), else an error, said (src/sys/wii/lle/run.lisp defines it again)"
+  (declare (type u32 h hdr) (type u64 size) (ignore h size hdr))
+  0)
+
 (defun dol-load (path-arg)
   "the DOL or GameCube disc image (.iso/.gcm/.rvz/.wia) named by command-line argument PATH-ARG into RAM -> 0, or an error (said)"
   (declare (type u32 path-arg))
@@ -331,6 +338,12 @@
                    (return-from dol-load (gcm-load-handle h (the u64 size))))
                  (when (= w1c +gcm-magic+)
                    (return-from dol-load (gcm-load-handle h (the u64 size))))))
+             (when (>= size #x20)
+               (let ((other (dol-load-other hu (the u64 size) *di-hdr-buf*)))
+                 (declare (type s32 other))
+                 (when (/= other 0)
+                   (host-file-close hu)
+                   (return-from dol-load (if (= other 1) 0 other)))))
              (let ((max (if (= +gc-wii+ 1) (+ +mem1-size+ +mem2-size+) +mem1-size+)))
                (declare (type u32 max))
                (cond ((or (< size #x100) (> size (the s64 max)))
@@ -414,4 +427,10 @@
     (mem-write 32 #x800 #x4C000064)
     (mem-write 32 #xC00 #x4C000064))
   (dol-boot-more)
+  nil)
+
+(declaim (notinline image-boot))
+(defun image-boot ()
+  "the CPU where IMAGE starts (src/sys/wii/lle/run.lisp defines it again)"
+  (dol-boot)
   nil)

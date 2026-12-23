@@ -150,7 +150,7 @@
       (and (= (ldb (byte 1 15) (ppu-msr cpu)) 1) (or (pi-pending-p) (= *dec-pending* 1)))
       (>= (+ *now* (* left *cpi*)) *next-event*)))
 
-(defun gc-run ()
+(defun gc-run-alone ()
   "run the machine until a field ends, a limit is reached, or a fault stops it"
   (let ((cpu *cpu*) (cpi *cpi*))
     (declare (type u32 cpi))
@@ -160,4 +160,14 @@
               (gc-steps cpu cpi)
               (setq *now* (+ *now* cpi)))
           (when (and (= *gc-stop* 0) (>= *now* *next-event*)) (run-events)))))
+  nil)
+
+(declaim (notinline gc-run gc-say-other))
+(defun gc-run ()
+  "GC-RUN-ALONE; a machine whose other CPU runs beside this one defines it again (src/sys/wii/lle/run.lisp)"
+  (gc-run-alone)
+  nil)
+
+(defun gc-say-other ()
+  "the summary's line of the machine's other CPU: none here"
   nil)

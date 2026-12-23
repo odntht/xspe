@@ -38,8 +38,9 @@
 ;; the machine's state, for save states: the Gekko, the devices, MEM1, ARAM and locked cache in guest memory; what is the
 ;; run's own of them, state.lisp says. Version 1 puts ARAM at 02000000h and the locked cache at 03000000h; version 2 has the
 ;; addresses of the disc's reader with the memory they are of, and where the stage ended.
-(define-state :packages (:sys.gc) :variables (*state-version*))
-(defconstant gc-state-version 2)
+;; Version 3 has the Wii's other CPU, Starlet, in the lle kit (no other build has that package), and what it leaves Broadway.
+(define-state :packages (:sys.gc :sys.wii.lle) :variables (*state-version*))
+(defconstant gc-state-version 3)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -90,7 +91,7 @@
       (declare (type u32 titles titles-n))
       (when (/= (wii-files-load titles titles-n) 0) (return-from machine-boot fmt-e-io))))
   (let ((r (dol-load *opt-image*)))
-    (when (= r 0) (dol-boot))
+    (when (= r 0) (image-boot))
     r))
 
 
@@ -115,6 +116,7 @@
     (say-run-times virtual real-us *frames* *insns*)
     (rec-say-summary)
     (cpu-block-say)
+    (gc-say-other)
     ;; GX: what the transform of its vertices cost the host, a frame (the CPU's side: src/isa/gx/vtx.lisp)
     (let ((g *gx*))
       (say 0 "run: gx vertices " (udec (isa.gx:fl-vertices g)) ", transformed in " (udec (isa.gx:fl-xform-usec g))

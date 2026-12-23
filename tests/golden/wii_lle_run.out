@@ -1,0 +1,14 @@
+wii: IMAGE is a program for Starlet, 136 bytes; Broadway waits in reset
+load 0, Starlet's 1
+starts at 11000010, resets FFFFFFCF, boot0 00001000, SRAM 20, Broadway in reset T
+alone: turns 183, timer 10, Broadway's count 0 as Starlet saw it 0, cycles 3840, Starlet's instructions 1280
+both: turns 366, timer 20, Broadway's count 959 as Starlet saw it 959, cycles 7680, Starlet's instructions 2560
+run: Starlet: instructions 2560, pc 11000024, unmapped accesses 0, MMU faults 0
+run: Broadway was let go
+a line of its log
+after it: pc FFFF0008, stop 0
+wii: IMAGE has the form of a program for Starlet, but its ELF file is not a 32-bit big-endian one: not run
+little-endian: 1
+dol: the DOL cut.bin is 100 bytes, outside 256 to 92274688
+cut short: Starlet's 0
+[exit 0]
