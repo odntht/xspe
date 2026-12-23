@@ -30,6 +30,15 @@ Hollywood MMIO and minimal synchronous IOS HLE over IPC.
   `/dev/sha`, and `/dev/aes`; unimplemented devices return `IPC_ENOENT` (`-6`) and unimplemented ioctls return
   `IPC_EINVAL` (`-1017`), logged once.
 
+## A program for Starlet
+
+In the `lle` kit (`XSPE_MODE=lle`) `IMAGE` may be a program for the console's other CPU: its second boot stage, or an
+open firmware such as mini, in the form in which the first boot stage takes it (`lle/run.lisp`). The user gives it by
+its path, from his own console or built from source. It starts as the first stage would leave it, with Broadway in
+reset until it lets it go; the two CPUs then share the time, 729 to 243 MHz. `--log 2` shows the program's own log,
+and the summary says where Starlet stands. Any other `IMAGE` runs as in `hle`: Broadway alone, over the high-level
+services.
+
 ## The titles
 
 `--titles DIR` names the folder of the console's titles: the system menu, the system versions, the channels, each in
@@ -58,8 +67,8 @@ and the file's text is zeroed once it is read.
 - NAND filesystem backing, Bluetooth/USB/Wi-Fi resource managers and hardware AES/SHA engines are not
   described yet.
 - `lle`: Starlet (`lle/`, `src/isa/arm/a32`, model `arm926ej`) is described for the evaluator tests: its CPU,
-  big-endian, its MMU, its memory map and part of its devices. The `lle` kit has no way in for a Starlet
-  program yet: it runs Broadway over the same services as `hle`.
+  big-endian, its MMU, its memory map and part of its devices. The console's own firmware needs a flash with its
+  file system, and devices that are not described yet.
 - The flash (`flash.lisp`): the controller and its error correction are described, after an open firmware
   ([MINI]); behind it is one erased block of 64 pages, and no image of a console's flash can be given yet.
 

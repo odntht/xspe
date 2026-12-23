@@ -35,8 +35,9 @@
   (:path "--keys" *opt-keys* "FILE" "the Wii's common key, from your own console, for an encrypted disc: a line wii_common_key = 32 hex digits, or the key's 16 bytes alone (default: none, and such a disc is refused)")
   (:path "--titles" *opt-titles* "DIR" "the Wii's titles, from your own console: a folder for each, DIR/TITLE/VERSION, with its tmd, its tik and its contents (.app)"))
 
-;; the machine's state, for save states: the Gekko, the devices, MEM1 and ARAM in guest memory
-(define-state :packages (:sys.gc) :except (*di-fh* *di-size* *di-buf* *di-hdr-buf*
+;; the machine's state, for save states: the Gekko, the devices, MEM1 and ARAM in guest memory; and the Wii's other CPU,
+;; Starlet, in the lle kit (no other build has that package)
+(define-state :packages (:sys.gc :sys.wii.lle) :except (*di-fh* *di-size* *di-buf* *di-hdr-buf*
                                          *di-sec-buf* *di-sec-cache* *wii-common-key* *wii-key-read*
                                          *wbfs-active* *wbfs-sec-shift* *wbfs-n-blocks*
                                          *wbfs-file-size* *wbfs-wlba*
@@ -88,7 +89,7 @@
       (declare (type u32 titles titles-n))
       (when (/= (wii-files-load titles titles-n) 0) (return-from machine-boot fmt-e-io))))
   (let ((r (dol-load *opt-image*)))
-    (when (= r 0) (dol-boot))
+    (when (= r 0) (image-boot))
     r))
 
 
@@ -113,6 +114,7 @@
     (say-run-times virtual real-us *frames* *insns*)
     (rec-say-summary)
     (cpu-block-say)
+    (gc-say-other)
     ;; GX: what the transform of its vertices cost the host, a frame (the CPU's side: src/isa/gx/vtx.lisp)
     (let ((g *gx*))
       (say 0 "run: gx vertices " (udec (isa.gx:fl-vertices g)) ", transformed in " (udec (isa.gx:fl-xform-usec g))

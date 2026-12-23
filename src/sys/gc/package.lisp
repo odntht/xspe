@@ -17,7 +17,7 @@
     ;; memory (bus.lisp)
     #:+mem1-size+ #:+mem2-base+ #:+mem2-size+ #:gc-read32 #:gc-write32 #:gc-read16 #:gc-write16 #:*gc-unmapped*
     ;; the boot (dol.lisp)
-    #:dol-load #:dol-boot #:*dol-entry*
+    #:dol-load #:dol-boot #:image-boot #:gc-say-other #:*dol-entry*
     ;; the disc interface (di.lisp)
     #:*di-fh* #:*di-size* #:*di-buf* #:*di-hdr-buf* #:*di-sec-buf* #:*di-sec-cache*
     #:*wii-common-key* #:*wii-key-read* #:wii-keys-load #:wii-files-load
