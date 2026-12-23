@@ -1,0 +1,12 @@
+load   1 byte         3 instructions in line,  0 out of line, 0 constants; runs  3 aligned,  3 not: 0 of 4096 addresses wrong
+load+  1 byte         3 instructions in line,  0 out of line, 0 constants; runs  3 aligned,  3 not: 0 of 4096 addresses wrong
+load   2 bytes        5 instructions in line, 11 out of line, 2 constants; runs  5 aligned, 13 not: 0 of 4096 addresses wrong
+load+  2 bytes        5 instructions in line, 11 out of line, 2 constants; runs  5 aligned, 13 not: 0 of 4096 addresses wrong
+load   4 bytes        4 instructions in line, 10 out of line, 2 constants; runs  4 aligned, 12 not: 0 of 4096 addresses wrong
+load   8 bytes        4 instructions in line, 10 out of line, 2 constants; runs  4 aligned, 12 not: 0 of 4096 addresses wrong
+load  16 bytes        3 instructions in line, 10 out of line, 2 constants; runs  3 aligned, 12 not: 0 of 4096 addresses wrong
+store  1 byte         4 instructions in line,  0 out of line, 0 constants; runs  4 aligned,  4 not: 0 of 4096 addresses wrong
+store  2 bytes        6 instructions in line, 17 out of line, 2 constants; runs  6 aligned, 19 not: 0 of 4096 addresses wrong
+store  4 bytes        6 instructions in line, 16 out of line, 2 constants; runs  6 aligned, 18 not: 0 of 4096 addresses wrong
+store  8 bytes        6 instructions in line, 16 out of line, 2 constants; runs  6 aligned, 18 not: 0 of 4096 addresses wrong
+store 16 bytes        3 instructions in line, 16 out of line, 2 constants; runs  3 aligned, 18 not: 0 of 4096 addresses wrong
