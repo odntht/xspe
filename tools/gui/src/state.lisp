@@ -43,6 +43,7 @@
   (name (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257)))
   (status 0 :type u32) (said 0 :type u64) (writable 0 :type u32) ; since when the message stands
   (previous 0 :type u32) (touch 0 :type u32) (quit 0 :type u32)
+  (press-x 0 :type u32) (press-y 0 :type u32) (drag 0 :type u32) (dragged 0 :type s32) ; a pointer that is down (main.lisp)
   (pad (make-array 6 :element-type 'u32 :initial-element 0) :type (simple-array u32 (6)))
   (launch-pending 0 :type u32) (launch-game 0 :type u32) (launch-machine 0 :type u32)
   (launch-argv-len 0 :type u32) (launch-exec 0 :type u32) (launch-code 0 :type s32))

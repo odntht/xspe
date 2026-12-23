@@ -96,12 +96,43 @@
                       (xmb-event ui key-enter)))))))
   (ui-quit ui))
 
+(define-numbers drag-none drag-down drag-along)
+
+(defun drag-to (ui x y)
+  "a pointer that is down has come to (X, Y): the list follows it a row for each row's height, the bar a category for each one's
+   width. A question and a setting that changes are not dragged"
+  (declare (type xmb ui) (type u32 x y))
+  (let ((dx (/ (* (- (float x 1d0) (float (ui-press-x ui) 1d0)) (float *cv-w* 1d0)) 1000d0))
+        (dy (/ (* (- (float y 1d0) (float (ui-press-y ui) 1d0)) (float *cv-h* 1d0)) 1000d0)))
+    (declare (type double-float dx dy))
+    (when (or (/= 0 (ui-dialog ui)) (/= 0 (ui-ed-act ui))) (return-from drag-to nil))
+    (when (= drag-none (ui-drag ui))
+      (when (< (+ (* dx dx) (* dy dy)) (* 225d0 *sf* *sf*)) (return-from drag-to nil))
+      (setf (ui-drag ui) (if (and (> (abs dx) (abs dy)) (= 0 (ui-panel ui))) drag-along drag-down) (ui-dragged ui) 0))
+    ;; against the finger: what is under it stays under it
+    (let* ((down (= drag-down (ui-drag ui))) (want (whole-below (+ 0.5d0 (/ (if down (- dy) (- dx)) (if down *down* *across*))))))
+      (declare (type s32 want))
+      (loop while (/= want (ui-dragged ui)) do
+        (let ((more (> want (ui-dragged ui))))
+          (xmb-event ui (if down (if more key-down key-up) (if more key-right key-left)))
+          (setf (ui-dragged ui) (+ (ui-dragged ui) (if more 1 -1)))))))
+  nil)
+
+(defun press-or-drag (ui down x y)
+  "a pointer beside the overlay's buttons: a press counts when it is let go where it began, as in the C menu; one that moves drags"
+  (declare (type xmb ui) (type u32 down x y))
+  (cond ((and (= down 1) (= (ui-touch ui) 0)) (setf (ui-press-x ui) x (ui-press-y ui) y (ui-drag ui) drag-none))
+        ((= down 1) (drag-to ui x y))
+        ((and (= (ui-touch ui) 1) (= drag-none (ui-drag ui))) (tap ui (ui-press-x ui) (ui-press-y ui))))
+  nil)
+
 (defun xmb-pointer (ui down x y)
-  "Route pointer/touch input (DOWN 0/1, logical X/Y 0..1000) through touch overlay then tap."
+  "Route pointer/touch input (DOWN 0/1, logical X/Y 0..1000) through the touch overlay, then to the lists."
   (declare (type xmb ui) (type u32 down x y))
   (let ((pad (ui-pad ui)))
     (if (/= 0 (tp-mode pad))
-        (progn
+        (let ((was (tp-active pad)))
+          (declare (type u32 was))
           (touch-update pad down x y)
           (cond ((/= 0 (tp-pressed pad))
                  (if (/= 0 (logand touch-menu-bit (tp-pressed pad)))
@@ -110,10 +141,8 @@
                      (let ((k (touch-button-key (tp-active pad))))
                        (declare (type u32 k))
                        (when (/= k 0) (xmb-event ui k)))))
-                ((and (= down 1) (= (ui-touch ui) 0) (= 0 (tp-active pad)))
-                 (tap ui x y))))
-        (when (and (= down 1) (= (ui-touch ui) 0))
-          (tap ui x y))))
+                ((and (= 0 (tp-active pad)) (= 0 was)) (press-or-drag ui down x y))))
+        (press-or-drag ui down x y)))
   (setf (ui-touch ui) down)
   (ui-quit ui))
 

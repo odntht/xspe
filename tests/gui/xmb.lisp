@@ -32,6 +32,45 @@
   (tap ui 500 (truncate (/ (* 1000d0 (item-y (- (float row 1d0) (float (row-now ui) 1d0)) (if (= 0 (ui-panel ui)) 0 1)))
                            (float *cv-h* 1d0)))))
 
+(defun finger (ui x0 y0 x1 y1)
+  "a finger comes down at the first place, goes to the second in five steps and leaves, places in dots of 1280 by 720"
+  (declare (type xmb ui) (type s32 x0 y0 x1 y1))
+  (dotimes (i 6)
+    (xmb-pointer ui 1 (truncate (* 1000 (+ x0 (truncate (* (- x1 x0) i) 5))) 1280)
+                 (truncate (* 1000 (+ y0 (truncate (* (- y1 y0) i) 5))) 720)))
+  (xmb-pointer ui 0 0 0)
+  (step-state ui))
+
+(defun fingers (ui)
+  "what a finger does to the bar, a column and an open list: a press counts when it leaves where it came, a drag moves"
+  (declare (type xmb ui))
+  (let ((down (truncate *down*)) (across (truncate *across*)))
+    (declare (type s32 down across))
+    (setf (ui-category ui) *bar-n* (ui-panel ui) 0)
+    (lists-make ui)
+    (look-step ui 400d0) (look-step ui 500d0)
+    (host-write-string "fingers") (host-newline)
+    (finger ui 600 600 600 (- 600 (* 3 down)))          ; three items up
+    (finger ui 600 300 600 (+ 300 (* 2 down)))          ; two back
+    (finger ui 600 500 (+ 600 (* 2 across)) 505)        ; the bar, two places to the right
+    (finger ui 600 500 (- 600 across) 505)              ; and one to the left
+    (setf (ui-category ui) *bar-n*)
+    (xmb-event ui key-end) (xmb-event ui key-up) (xmb-event ui key-enter)
+    (step-state ui)
+    (finger ui 600 600 600 (- 600 (* 4 down)))          ; an open list
+    (finger ui 600 300 700 303)                         ; along it: nothing, and no press either
+    (finger ui 600 300 603 304)                         ; a press that shakes is a press
+    (xmb-event ui key-esc) (xmb-event ui key-esc)
+    (setf (ui-panel ui) 0)
+    ;; a finger that stands still opens nothing until it leaves
+    (xmb-event ui key-home)
+    (look-step ui 600d0) (look-step ui 700d0)
+    (xmb-pointer ui 1 500 420) (step-state ui)
+    (host-write-udec (ui-ed-act ui)) (host-newline)
+    (xmb-pointer ui 1 500 420)
+    (xmb-pointer ui 0 0 0)
+    (host-write-udec (ui-ed-act ui)) (host-newline)))
+
 (defun make-fixture (p n)
   (declare (type u32 p n))
   (let ((h (host-file-create p n)))
@@ -88,6 +127,7 @@
                                  1280d0))
          (truncate (/ (* 1000d0 *bar-y*) 720d0)))
     (step-state *first-ui*)
+    (fingers *first-ui*)
     (xmb-init *next-ui* root 11 conf 21)
     (show-text (config-get *next-ui* key))
     (host-write-udec (ui-folders *next-ui*)) (host-write-char 32)
