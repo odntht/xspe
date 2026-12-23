@@ -50,6 +50,21 @@ and the `DEFINE-MACHINE-OPTIONS` form in `main.lisp`) into tables of the program
 so a system with none of xspe's sources shows the same page. A machine that gets an
 option gets its row with the next build.
 
+"Make it" runs xspe's own builder beside the menu (`making.lisp`): the C menu's, as
+the program `xmbtools`, which CMake builds into the menu's folder on a computer that
+can make programs for itself. The menu looks for it there, then in the sources'
+`tools/gui`, or takes `builder=FILE` from `xspe.conf`. The sources are the working
+folder or one above it, the menu's own folder or one above it, or `src=FOLDER`. The
+build goes to `<sources>/build-kit/<machine>.<mode>`, where both menus find each
+other's emulators, and its `gui/log.txt` has every line that Messages shows. One
+emulator is made at a time, and the menu stays in use meanwhile. Where there is no
+compiler, no sources or no builder, the row is grey and says so.
+
+A computer's memory, cards and disks are rows too (`own.lisp`), and a copy of all
+choices can be kept as a machine of the user's own, `mine.N`. The keys are the C
+menu's. A disk marked to be committed is committed by the next run only while it has
+the image that it had when it was marked.
+
 An option that only another build has is grey, and names the switch. A build says its
 switches in `gen/build.lisp` beside the emulator, as for the C menu; one that says
 nothing counts as having none. A value that such a row has in the settings already is
@@ -74,7 +89,9 @@ same dot for dot, drawn with one set of letters.
 | `system.lisp` | what each system has, and the sentence for a row without it |
 | `rows.lisp` | the table of rows that the picture, the keys, a press and the text cases read |
 | `kits.lisp` | the emulators that are here, and the options that each takes |
+| `making.lisp` | the builder beside the menu, the messages |
 | `lists.lisp` | what the lists hold, the settings, the look, the dialogs, what the keys do |
+| `own.lisp` | a machine's memory, cards and disks, and the user's own machines |
 | `machine.lisp` | a machine's page |
 | `words.lisp` | a line put together from parts |
 | `look.lisp` | the places, the motion, the bar, its column, an open list, a dialog |

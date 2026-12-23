@@ -89,7 +89,7 @@
   (can-build ("unix" "windows")
     "Needs a compiler, which this system has not: its emulators come ready made.")
   (can-make ("unix" "windows")
-    "Needs xspe's sources and its builder, xmbtools: src=FOLDER and builder=FILE in the settings say where they are."
+    "Needs xspe's sources and its builder, xmbtools: src=FOLDER and builder=FILE in xspe.conf say where they are."
     (= 1 *builder-here*))
   (can-fetch ()
     "This menu cannot fetch xspe's sources yet: on a computer the C menu does.")

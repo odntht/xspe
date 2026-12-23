@@ -382,6 +382,13 @@ opt.gba.hle.--by-hand=7
       (go-on "disk_marked_in_place" key-right key-enter)
       (go-on "disk_other_image" key-enter key-enter key-down key-enter key-down key-enter)
       (write-file "the disks")
+      ;; a mark for another image, which came into the settings from outside, commits nothing and goes
+      (label-at ui 3 "commit.xpsh266.lle.hda") (line-parts "WORK/d/win.img") (setting-keep ui *line-n*)
+      (label-at ui 3 "commit.xpsh266.lle.hdb") (line-parts "1") (setting-keep ui *line-n*)
+      (to act-boot 0)
+      (go-on "disk_mark_of_another" key-enter) (started)
+      (write-file "the start")
+      (dotimes (i (log-kept)) (host-write-string "  log ") (write-text (log-row i)) (host-newline))
       (to act-disk (+ hda 1))
       (go-on "disk_taken_out" key-enter key-right key-right key-enter)
       ;; nothing can be written: each says so, and the lists stay as they are

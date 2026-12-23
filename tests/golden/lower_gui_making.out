@@ -98,7 +98,7 @@ Making PlayStation of the tests was stopped.
   row Balanced (MLE)
   row Accurate (LLE)
 > off Make it again = Rebuild
-    about: Needs xspe's sources and its builder, xmbtools: src=FOLDER and builder=FILE in the settings say where they are.
+    about: Needs xspe's sources and its builder, xmbtools: src=FOLDER and builder=FILE in xspe.conf say where they are.
   row Play a game = Games
   info Graphics driver = Vulkan
   row start the game with no logo = Off

@@ -5,7 +5,7 @@
 ;;;; machines. What there is to choose from is in each machine's description (optiongen.lisp): the sizes of a memory, with the
 ;;;; board's table of its banks where it has one, the cards, the disks' letters.
 ;;;;   opt.<owner>.<mode>.-m=MIB, .-device#CARD=CARD, .--hdX=IMAGE, .--hdX-rw=IMAGE (written in place)
-;;;;   commit.<owner>.<mode>.hdX=1    the next run writes the overlay's changes into the image
+;;;;   commit.<owner>.<mode>.hdX=IMAGE    the next run writes the overlay's changes into this image, while the disk still has it
 ;;;;   mine.N=<machine>, mine.N.name=NAME    the user's own machine, whose OWNER is <machine>~N
 (in-package :gui.xmb)
 
@@ -159,6 +159,12 @@
   (copy-text (slot-address ui 3) *line* *line-n*)
   (slot-address ui 3))
 
+(defun commit-marked (ui o k image)
+  "1 when the disk is marked to be committed with the IMAGE that it has now: the mark names the one it was made for, as a commit
+   cannot be undone"
+  (declare (type xmb ui) (type u32 o k image))
+  (let ((at (config-get ui (commit-key ui o k)))) (declare (type u32 at)) (if (or (= at 0) (= image 0)) 0 (same-text at image))))
+
 (defmacro disk-image (ui o k in-place) `(config-get ,ui (disk-key ,ui ,o ,k ,in-place)))
 
 (defconstant overlay-none 0) (defconstant overlay-other 1) (defconstant overlay-empty 2) (defconstant overlay-changed 3)
@@ -194,7 +200,7 @@
         (declare (type u32 rw image arg))
         (if (= image 0)
             (setq free (min free k))
-            (let ((state (overlay-of ui image)) (commit (config-get ui (commit-key ui o k))))
+            (let ((state (overlay-of ui image)) (commit (commit-marked ui o k image)))
               (declare (type u32 state commit))
               (setq shown (+ shown 1))
               (row *rows* (act-disk arg) icon-disc ("Disk " (add-disk-name o k 1)) ((add-last-name image))
@@ -212,7 +218,7 @@
                        (add-last-name image)
                        (line-more ".xov is not its overlay: the run leaves it, and the writes last the run only."))
                       (t (line-more "No changes: the image is never written, only ") (add-last-name image) (line-more ".xov.")))
-                    (when (and (/= commit 0) (or (/= rw 0) (= state overlay-changed)))
+                    (when (and (= commit 1) (or (/= rw 0) (= state overlay-changed)))
                       (line-more " The next run commits them.")))
                    :mark mark-on)))))
     (when (< free 99)
@@ -244,8 +250,7 @@
   (declare (type xmb ui) (type u32 i))
   (let ((b (disk-button ui i)) (o (ash (ui-dialog-arg ui) -5)) (k (logand 31 (ui-dialog-arg ui))))
     (declare (type u32 b o k))
-    (let ((commit (if (= b disk-commit) (config-get ui (commit-key ui o k)) 0))
-          (rw (if (= b disk-in-place) (disk-image ui o k 1) 0)))
+    (let* ((rw (disk-image ui o k 1)) (commit (commit-marked ui o k (if (= rw 0) (disk-image ui o k 0) rw))))
       (declare (type u32 commit rw))
       (setq *line-n* 0)
       (cond ((= b disk-choose) (line-more "Choose another image"))
@@ -263,10 +268,11 @@
     (cond
       ((= b disk-choose) (disk-key ui o k rw) (pick-start ui act-disk (ui-dialog-arg ui) 0))
       ((= b disk-commit)
-       (let ((on (config-get ui (commit-key ui o k))))
-         (declare (type u32 on))
-         (line-parts "1")
-         (setting-keep ui (if (= on 0) 1 0))))
+       (let* ((image (disk-image ui o k rw)) (on (commit-marked ui o k image)))
+         (declare (type u32 image on))
+         (commit-key ui o k)
+         (line-parts (:text image))
+         (setting-keep ui (if (= on 0) *line-n* 0))))
       ((= b disk-in-place)
        ;; the same image under the other key; the first stays until the second is kept
        (let ((image (disk-image ui o k rw)))
@@ -284,21 +290,39 @@
     (row-to ui act-disk (ui-dialog-arg ui)))
   nil)
 
+(defun disk-named (ui m mode name)
+  "the image that the disk NAME, hdX, has in the settings of the machine M in MODE, 0: none"
+  (declare (type xmb ui) (type u32 m mode name))
+  (macrolet ((image (&rest more) `(config-get ui (key-of ui m mode "--" (:text name) ,@more))))
+    (let ((at (image)))
+      (declare (type u32 at))
+      (if (= at 0) (image "-rw") at))))
+
 (defun commit-take (ui m mode)
   "one disk that the next run commits, taken out of the settings: its name on the line -> 1, or 0: there is none. One at a time:
-   --commit NAME names one disk"
+   --commit NAME names one disk. A mark for another image than the disk has now is taken out too, and said among the messages"
   (declare (type xmb ui) (type u32 m mode))
-  (line-parts "commit." (add-owner ui m) "." (add-mode-name mode) ".")
-  (let ((n *line-n*))
-    (declare (type u32 n))
-    (dotimes (i (ui-keys ui) 0)
-      (let ((key (slot-address ui (+ key-slots i))))
-        (declare (type u32 key))
-        (when (dotimes (k n t) (when (/= (mem-read 8 (+ key k)) (mem-read 8 (+ *line* k))) (return nil)))
-          (copy-text (slot-address ui 3) key (cstr-len key slot-size))
-          (when (= 0 (setting-keep ui 0)) (return 0))
-          (line-parts (:text (+ (slot-address ui 3) n)))
-          (return 1))))))
+  (let ((i 0) (n 0) (name (slot-address ui 10)))
+    (declare (type u32 i n name))
+    (loop while (< i (ui-keys ui)) do
+      (line-parts "commit." (add-owner ui m) "." (add-mode-name mode) ".")
+      (setq n *line-n*)
+      (let ((key (slot-address ui (+ key-slots i))) (value (slot-address ui (+ value-slots i))))
+        (declare (type u32 key value))
+        (if (dotimes (k n t) (when (/= (mem-read 8 (+ key k)) (mem-read 8 (+ *line* k))) (return nil)))
+            (let ((image 0) (same 0))
+              (declare (type u32 image same))
+              (copy-text name (+ key n) (cstr-len (+ key n) slot-size))
+              (setq image (disk-named ui m mode name) same (if (= image 0) 0 (same-text image value)))
+              (when (= same 0)
+                (line-parts "== " (:text name) " was marked to be committed with another image: the mark is taken out")
+                (log-add *line* *line-n*))
+              (copy-text (slot-address ui 3) key (cstr-len key slot-size))
+              ;; (a mark that stays in the file would be there for the next run again)
+              (when (= 0 (setting-keep ui 0)) (return-from commit-take 0))
+              (when (= same 1) (line-parts (:text name)) (return-from commit-take 1)))
+            (setq i (+ i 1)))))
+    0))
 
 ;;; ---- the user's own machines -----------------------------------------------------------------------
 

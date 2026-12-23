@@ -1268,6 +1268,23 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
 | games.0=WORK/g1
 | opt.xpsh266.lle.--hdb=WORK/d/data.img
 | opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+== disk_mark_of_another
+  Disk hda = bad.img: hda · Written in place (--hda-rw).
+  Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
+  Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
+  Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
+  start 1
+  arg kit.xpsh266
+  arg --hdb
+  arg WORK/d/data.img
+  arg --hda-rw
+  arg WORK/d/bad.img
+-- the file after the start
+| games.0=WORK/g1
+| opt.xpsh266.lle.--hdb=WORK/d/data.img
+| opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+  log == hda was marked to be committed with another image: the mark is taken out
+  log == hdb was marked to be committed with another image: the mark is taken out
 == disk_taken_out
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
