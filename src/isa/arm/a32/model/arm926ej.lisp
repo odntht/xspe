@@ -12,7 +12,7 @@
 ;;;;
 ;;;; Unlike the ARM946E-S (MPU), the ARM926EJ-S has an ARMv5 MMU: its CP15
 ;;;; (:cp15, cp15.lisp) holds MIDR #x41069265, control (c1, V high vectors,
-;;;; big-endian refused), TTBR (c2), DACR (c3), DFSR/IFSR (c5), FAR (c6),
+;;;; B as the reset left it), TTBR (c2), DACR (c3), DFSR/IFSR (c5), FAR (c6),
 ;;;; cache maintenance and test-and-clean / WFI (c7), TLB maintenance (c8),
 ;;;; cache lockdown and TCM regions (c9), TLB lockdown (c10), and FCSE PID /
 ;;;; context ID (c13), reporting each write to the machine's hook
