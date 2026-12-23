@@ -77,12 +77,25 @@
      (:load-at value a quads) and (:store-at value a quads), at a register and an immediate count of 16 bytes;
      (:load-abs value words) and (:store-abs value words), at an address in the instruction; (:load-rel value words),
      at a distance from it; (:branch-if-nonzero test target), (:branch-if-zero test target), (:branch target),
-     (:jump target), the last to a register's address: with their fields; nil when it is none of them"
+     (:jump target), the last to a register's address; (:call target link), the same with the way back in a register;
+     (:channel-write channel value) and (:channel-read value channel); (:fetch-again), after which no instruction runs that
+     was fetched before; (:stop code): with their fields; nil when it is none of them"
     (let* ((writes (remove-if (lambda (w) (equal (cdr w) (list (second (car w)) 'cpu))) ; a read of the state, no write
                               (guest-writes insn (guest-assumptions insn))))
            (store (cdr (assoc '(:effect smem-write) writes :test #'equal)))
            (npc (spu-npc-write writes)))
       (cond ((getf (getf (core::insn-props insn) :hint) :register) (list :aim (getf (getf (core::insn-props insn) :hint) :register)))
+            ((member :fetch (getf (core::insn-props insn) :ends)) (list :fetch-again))
+            ((assoc '(:effect isa.spu:spu-chan-write) writes :test #'equal)
+             (let ((w (cdr (assoc '(:effect isa.spu:spu-chan-write) writes :test #'equal))))
+               (and (symbolp (third w)) (spu-word-field (fourth w)) (list :channel-write (third w) (spu-word-field (fourth w))))))
+            ((assoc '(:effect isa.spu:spu-chan-read) writes :test #'equal)
+             (let ((to (find :reg writes :key #'caar)))
+               (and to (list :channel-read (second (car to)) (third (cdr (assoc '(:effect isa.spu:spu-chan-read) writes :test #'equal)))))))
+            ((assoc '(:place (isa.spu::spu-stop-code cpu)) writes :test #'equal)
+             (let ((code (cdr (assoc '(:place (isa.spu::spu-stop-code cpu)) writes :test #'equal)))) (and (symbolp code) (list :stop code))))
+            ((and npc (find :reg writes :key #'caar) (spu-word-field (spu-subform 'lane-le npc)))
+             (list :call (spu-word-field (spu-subform 'lane-le npc)) (second (car (find :reg writes :key #'caar)))))
             (store
              (let ((v (spu-subform :reg (fourth store))))
                (and v (eql (second store) 128) (spu-access-effect '(:store :store-at :store-abs nil) (second v) (third store)))))
@@ -177,8 +190,12 @@
   (defun spu-do (effect &rest operands)
     "append the instruction with EFFECT, its fields OPERANDS"
     (multiple-value-bind (name fields) (spu-effect-insn effect)
+      ;; an address in the instruction is signed and wraps where the local store does
+      (when (and (member effect '(:load-abs :store-abs)) (integerp (second operands)))
+        (setq operands (list (first operands) (sext (third (assoc (second fields) (insn-fields (find-insn 'isa.spu::spu name)))) (second operands)))))
       (loop for f in fields for o in operands when (integerp o) do (spu-field-bits name f o))
-      (push (cons name (mapcar #'cons fields operands)) *spu-code*)))
+      ;; (an item with nothing after its name is a label: one without operands says so)
+      (push (cons name (or (mapcar #'cons fields operands) (list (cons :tied 0)))) *spu-code*)))
 
   (defun spu-constant (v)
     "the register that holds the 128 bits V for the whole run (SPU-PROGRAM-CONSTANTS)"
@@ -1239,6 +1256,22 @@
           items
           (let* ((label (spu-label)) (start (or (position-if #'cdr items) 0)) (from (max start (- at (spu-hint-lead)))))
             (append (subseq items 0 from) (list (list :hint label target)) (subseq items from at) (list (list label)) (nthcdr at items))))))
+
+  (defun spu-append-pool (names)
+    "the pool: a quadword for each of NAMES, constants and addresses that a load names; an address stands for its label's place"
+    (push '(:align 16) *spu-code*)
+    (dolist (name names)
+      (push (list (list :pool name)) *spu-code*)
+      (push (cons :data (if (eq (car name) :constant)
+                            (loop for k from 3 downto 0 collect (ldb (byte 32 (* 32 k)) (second name)))
+                            (list (second name) 0 0 0)))
+            *spu-code*)))
+
+  (defun spu-pool-names (code)
+    "what CODE's loads name in the pool, each once"
+    (let ((names nil))
+      (dolist (item code names)
+        (dolist (o (cdr item)) (when (and (consp o) (consp (cdr o)) (eq (cadr o) :pool)) (pushnew (third o) names :test #'equal))))))
 
   (defun spu-program-end ()
     "the parts out of line after the program"

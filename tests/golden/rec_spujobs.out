@@ -1,0 +1,16 @@
+144 words for 3 kinds
+with no job it waits: yes
+a copy of 16 bytes to 5000: 50 instructions, 0 bytes wrong
+a copy of 16384 bytes to 3000: 50 instructions, 0 bytes wrong
+a copy of 73472 bytes to 2C000: 150 instructions, 0 bytes wrong
+a copy of 50000 bytes to 3010: 100 instructions, 0 bytes wrong
+a run: 250 instructions, data right, state right
+a run: 250 instructions, data right, state right
+a run's commands: wait 40 40 wait sync 20 20 22
+a kind that is none gets no mark: yes
+and the next job is taken: yes
+the end: 37 instructions, stopped with 102
+112 words for 1 kinds
+with no job it waits: yes
+another device's job: 250 instructions, put right, its table right
+[exit 0]
