@@ -69,7 +69,7 @@
   (let ((size (window-size)) (clock 10d0) (a 0) (b 0) (c 0) (copy 0) (all 0) (parts 0) (last #xFFFFFFFF))
     (declare (type u32 size a b c copy all parts last) (type double-float clock))
     (screen-size (ldb (byte 16 0) size) (ldb (byte 16 16) size))
-    (setq *starting* 0)
+    (setq *starting* 0 *measured* (if (= *ground* ground-auto) ground-wave *ground*))
     (look-step ui 0d0)
     (macrolet ((draw ()
                  `(let ((t0 (run:host-real-usec)))
@@ -132,6 +132,7 @@
       (when (and (> n 0) (= 0 (choice-keep ui w h commit n)))
         (say 0 "xmb: the choice could not be kept: the next start measures again"))
       (start-over ui 2))
+    (setq *measured* *ground*)
     (say-on 0 "xmb: the ground is ")
     (ground-word *ground* (say-on 0 :word))
     (say-on 0 " and the picture " (udec *scale*) "% of the window each way, ")
@@ -171,13 +172,13 @@
         (setq again 2))
       ;; drawn again when something of it is another: once for each of the screen's two pictures
       (let ((now (run:host-real-usec))
-            (state (logior (ui-row ui) (ash (ui-panel ui) 12) (ash (ui-category ui) 16) (ash (ui-status ui) 20)
+            (state (logior (logand #xFFFFF (ui-changes ui)) (ash (ui-status ui) 20)
                            (ash (logand 255 (aref (ui-pad ui) 1)) 32)
                            (ash (logand #xFFFF (host-win-get 0 win-head)) 40))))
         (declare (type u64 now state))
         (when (or (/= state seen) (= *moving* 1)) (setq again 2 seen state))
         ;; what moves by itself: 30 pictures a second, each second turn of 16 ms
-        (when (or (> again 0) (and (= 1 (screen-alive)) (>= (- now shown) 31000)))
+        (when (or (> again 0) (and (= 1 (screen-alive ui)) (>= (- now shown) 31000)))
           (when (= 0 (show-frame ui (/ (float now 1d0) 1000000d0))) (setf status 1) (return))
           (setq shown now)
           (when (> again 0) (setq again (- again 1))))
@@ -197,6 +198,8 @@
     (present:present-close)
     (- 1 r)))
 
+(defmacro this-system () `(system-number ,(macroexpand-1 '(program-system))))
+
 (defun start-menu ()
   (let* ((root (stage-alloc slot-size))
          (config (stage-alloc slot-size)) (lout (stage-alloc slot-size))
@@ -204,6 +207,7 @@
     (declare (type u32 root config lout arg))
     (when (or (= root 0) (= config 0) (= lout 0) (= arg 0))
       (return-from start-menu (menu-refused "no memory for its texts")))
+    (setq *system* (this-system))       ; what of the lists is grey (system.lisp)
     (let ((i 0) (once 0) (force-touch 0) (lout-len 0))
       (declare (type u32 i once force-touch lout-len))
       ;; Parse optional leading flags: --headless, --touch-overlay, --launch-out PATH.

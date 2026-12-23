@@ -72,5 +72,5 @@
     (when (= 0 (config-save ui))
       (setf (ui-keys ui) old (ui-status ui) 18)
       (return-from select-folder 0))
-    (setf (ui-folders ui) (+ n 1) (ui-panel ui) 1 (ui-row ui) (+ n 2) (ui-status ui) 0)
+    (setf (ui-folders ui) (+ n 1) (ui-panel ui) panel-folders (ui-row ui) (+ n 1) (ui-status ui) 0)
     1))

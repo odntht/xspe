@@ -53,7 +53,12 @@ same dot for dot, drawn with one set of letters.
 | `icons.lisp` | the signs, each drawn from those shapes |
 | `letters.lisp` | words in the machine's own fonts (`src/lib/truetype.lisp`), each glyph drawn once a size and kept |
 | `ground.lisp` | the colours from corner to corner, the wave, and the plain ground with two waves |
-| `look.lisp` | the places, the motion, the bar, its column, an open list |
+| `machines.cmake` | the machines and their groups, out of the source tree at build time |
+| `system.lisp` | what each system has, and the sentence for a row without it |
+| `rows.lisp` | the table of rows that the picture, the keys, a press and the text cases read |
+| `lists.lisp` | what the lists hold, the settings, the look, the dialogs, what the keys do |
+| `words.lisp` | a line put together from parts |
+| `look.lisp` | the places, the motion, the bar, its column, an open list, a dialog |
 | `parts.lisp` | what a picture's time goes to, while the start measures |
 | `splash.lisp` | the mark of the start, which stands for a second |
 | `screen.lisp` | the picture as a whole: size, fonts, ground, the choice of the start |

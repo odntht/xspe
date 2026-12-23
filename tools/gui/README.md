@@ -83,6 +83,22 @@ process.
 Lisp files in their order, the kit's C sources and the ctil command. You
 can compare that output with a real `cmake` configure.
 
+
+## Every menu has every row
+
+One list of rows serves every system: PC, console, telephone, and MS-DOS when its
+turn comes. A row that a system cannot do is there all the same, in its place, and
+grey. It can be reached and read; the line under it says why it is grey ("Needs a
+compiler, which this system has not"), and a press on it changes nothing. No row
+is left out, and no system has a list of its own.
+
+In the Lisp menu a row names what it needs (`:needs can-build`, `src/lists.lisp`),
+and `src/system.lisp` alone says which systems have it. Two tests hold the rule:
+`gui_panels` makes each list on each system and prints the rows' number, a sum of
+their words in order, and how many are grey, so a missing row is seen;
+`gui_panels_same` wants the text cases of the C menu (`tests/xmb.txt`) from the Lisp
+menu, word for word.
+
 ## On MS-DOS
 
 `xmb` runs on MS-DOS with its own back end, `dosfe.c` (`xplat.h`), for a

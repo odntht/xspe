@@ -16,6 +16,14 @@
 ;;;; how many bands are over a dot: each dot is written once.
 (in-package :gui.xmb)
 
+(defconstant ground-auto 0)
+(defconstant ground-wave 1)
+(defconstant ground-waves 2)
+(defconstant ground-gradient 3)
+(defconstant ground-flat 4)
+(declaim (type u32 *measured*))
+(defparameter *measured* 1)             ; the ground that the start found for this machine, where the settings name none
+
 (defconstant strip 64 "the wave's points, along it and across it")
 (defconstant widest 4096 "the columns of the widest picture")
 

@@ -79,21 +79,22 @@
 ;;; ---- the motion: each value follows its aim in a sixth of a second -----------------------
 
 (defconstant move-bar 0)                ; which category is under the chosen place
-(defconstant move-items 0)              ; + a category (1 to 5): which of its items is
-(defconstant move-rows 6)               ; the open list's
-(defconstant move-list 7)               ; how far a list is open
-(defconstant move-in 8)                 ; how far the bar has come in, at the start
-(defconstant move-light 9)              ; the ground's light, before that
+(defconstant move-items 0)              ; + a category's number + 1 (1 to 16): which of its items is
+(defconstant move-rows 17)              ; the open list's
+(defconstant move-list 18)              ; how far a list is open
+(defconstant move-in 19)                ; how far the bar has come in, at the start
+(defconstant move-light 20)             ; the ground's light, before that
+(defconstant move-dialog 21)            ; how far a dialog is there
 (defconstant delay 0.16666667d0)
 (defconstant mark-stands 1d0 "the seconds from the start's first picture until the bar comes in and the mark goes")
 
-(declaim (type (simple-array double-float (10)) *move-from* *move-to* *move-at* *move*)
-         (type (simple-array u8 (10)) *moves*) (type double-float *now* *start-at*) (type u32 *moving* *starting*))
-(defparameter *move-from* (make-array 10 :element-type 'double-float :initial-element 0d0))
-(defparameter *move-to* (make-array 10 :element-type 'double-float :initial-element 0d0))
-(defparameter *move-at* (make-array 10 :element-type 'double-float :initial-element 0d0))
-(defparameter *move* (make-array 10 :element-type 'double-float :initial-element 0d0)) ; the values
-(defparameter *moves* (make-array 10 :element-type 'u8 :initial-element 0)) ; 1: it has had an aim
+(declaim (type (simple-array double-float (22)) *move-from* *move-to* *move-at* *move*)
+         (type (simple-array u8 (22)) *moves*) (type double-float *now* *start-at*) (type u32 *moving* *starting*))
+(defparameter *move-from* (make-array 22 :element-type 'double-float :initial-element 0d0))
+(defparameter *move-to* (make-array 22 :element-type 'double-float :initial-element 0d0))
+(defparameter *move-at* (make-array 22 :element-type 'double-float :initial-element 0d0))
+(defparameter *move* (make-array 22 :element-type 'double-float :initial-element 0d0)) ; the values
+(defparameter *moves* (make-array 22 :element-type 'u8 :initial-element 0)) ; 1: it has had an aim
 (defparameter *now* 0d0)                ; the picture's time, in seconds
 (defparameter *moving* 0)               ; 1: a value is on its way, so the next picture is another
 (defparameter *starting* 0)             ; 1: the ground gets its light and the mark is there; 2: as 1, and the mark was
@@ -104,7 +105,7 @@
 (defun start-over (ui how)
   "the start from the first picture on: the bar comes in from two categories to the right, with HOW for *STARTING*"
   (declare (type xmb ui) (type u32 how))
-  (dotimes (i 10) (setf (aref *moves* i) 0 (aref *move* i) 0d0))
+  (dotimes (i 22) (setf (aref *moves* i) 0 (aref *move* i) 0d0))
   (setf (aref *move* move-bar) (float (+ (ui-category ui) 1) 1d0))
   (setq *starting* how *start-at* -1d0)
   nil)
@@ -136,53 +137,6 @@
   (setf (aref *move* i) aim (aref *move-to* i) aim (aref *move-from* i) aim (aref *move-at* i) -1d9 (aref *moves* i) 1)
   nil)
 
-;;; ---- the words ---------------------------------------------------------------------------
-
-(declaim (type u32 *line* *line-n*))
-(defparameter *line* 0)                 ; a line put together from parts, SLOT-SIZE bytes at most
-(defparameter *line-n* 0)
-
-(defun add-code (c)
-  "the character C (below U+10000) at the line's end, as UTF-8"
-  (declare (type u32 c))
-  (when (< (+ *line-n* 4) slot-size)
-    (macrolet ((put (v) `(progn (mem-write 8 (+ *line* *line-n*) ,v) (setq *line-n* (+ *line-n* 1)))))
-      (cond ((< c #x80) (put c))
-            ((< c #x800) (put (logior #xC0 (ash c -6))) (put (logior #x80 (logand c 63))))
-            (t (put (logior #xE0 (logand 15 (ash c -12)))) (put (logior #x80 (logand (ash c -6) 63)))
-               (put (logior #x80 (logand c 63)))))))
-  nil)
-
-(defun add-bytes (at n upper)
-  "N bytes at AT; UPPER 1: a to z as capitals"
-  (declare (type u32 at n upper))
-  (dotimes (i (min n (- slot-size (min slot-size (+ *line-n* 1)))))
-    (let ((c (mem-read 8 (+ at i))))
-      (mem-write 8 (+ *line* *line-n*) (if (and (= upper 1) (>= c 97) (<= c 122)) (- c 32) c))
-      (setq *line-n* (+ *line-n* 1))))
-  nil)
-
-(defun add-text (at)
-  (declare (type u32 at))
-  (add-bytes at (cstr-len at slot-size) 0))
-
-(defun add-number (v)
-  (declare (type u32 v))
-  (let ((unit 1))
-    (declare (type u32 unit))
-    (loop while (>= (floor v unit) 10) do (setq unit (* unit 10)))
-    (loop while (> unit 0) do (add-code (+ 48 (mod (floor v unit) 10))) (setq unit (floor unit 10))))
-  nil)
-
-(defmacro line-of (&rest parts)
-  "a new line of PARTS: a string, (:text AT), (:number V) or (:code C)"
-  `(progn (setq *line-n* 0)
-          ,@(loop for p in parts
-                  collect (cond ((stringp p) `(setq *line-n* (+ *line-n* (put-literal (+ *line* *line-n*) ,p))))
-                                ((eq (car p) :text) `(add-text ,(second p)))
-                                ((eq (car p) :number) `(add-number ,(second p)))
-                                (t `(add-code ,(second p)))))))
-
 (defun words (x y w s n face px col a)
   "a line with its shadow, cut to the width W"
   (declare (type s32 x y w a) (type u32 s n face px col))
@@ -190,74 +144,6 @@
     (text-fit (+ x *shade*) (+ y *shade*) w s n face px black (truncate (* a 125) 255))
     (text-fit x y w s n face px col a))
   nil)
-
-;;; ---- what the lists hold -----------------------------------------------------------------
-
-(defun list-size (ui panel cat)
-  "the items of the category CAT, or the rows of the open list PANEL"
-  (declare (type xmb ui) (type u32 panel cat))
-  (cond ((= panel 2) (+ 2 (ui-entries ui)))
-        ((= panel 1) (+ 1 (ui-folders ui)))
-        ((= panel 3) (filtered-game ui 0))
-        ((= cat 1) (+ 1 (ui-games ui)))
-        ((= cat 2) (max 1 (logcount (ui-machines ui))))
-        ((= cat 5) 2)
-        (t 1)))
-
-(defun row-count (ui) (declare (type xmb ui)) (list-size ui (ui-panel ui) (ui-category ui)))
-
-(defun game-of (ui panel cat row)
-  "the game in this row, 0 when it is none"
-  (declare (type xmb ui) (type u32 panel cat row))
-  (cond ((= panel 3) (filtered-game ui row))
-        ((and (= panel 0) (= cat 1) (<= row (ui-games ui))) row)
-        (t 0)))
-
-(defun name-of (ui panel cat row)
-  "the words of a row that is no game"
-  (declare (type xmb ui) (type u32 panel cat row))
-  (cond ((= panel 2) (slot-address ui (if (<= row 2) (+ 12 row) (+ 29 row))))
-        ((= panel 1) (if (= row 1) (slot-address ui 12) (folder-at ui (- row 1))))
-        ((= cat 1) (slot-address ui 9))
-        ((= cat 5) (slot-address ui (if (= row 1) 9 15)))
-        ((and (= cat 2) (> (ui-machines ui) 0)) (slot-address ui (+ 735 (machine-index ui row))))
-        (t (slot-address ui (+ 17 cat)))))
-
-(defun row-label (ui row)
-  "the words of this row of what is open now: a game's file, else the row's own"
-  (declare (type xmb ui) (type u32 row))
-  (let ((game (game-of ui (ui-panel ui) (ui-category ui) row)))
-    (declare (type u32 game))
-    (if (> game 0) (aref (ui-name ui) game) (name-of ui (ui-panel ui) (ui-category ui) row))))
-
-(defun ending (p n)
-  "where the last point of a file's name is, N for none"
-  (declare (type u32 p n))
-  (dotimes (i n n)
-    (when (= 46 (mem-read 8 (+ p (- n i 1)))) (return (- n i 1)))))
-
-(defconstant kind-disc 0)
-(defconstant kind-package 1)
-(defconstant kind-cartridge 2)
-(defconstant kind-program 3)
-
-(defun kind-of (ui p n)
-  "a game's kind, by the ending P of N bytes"
-  (declare (type xmb ui) (type u32 p n))
-  (dotimes (j format-count kind-program)
-    (let ((e (slot-address ui (+ 672 j))))
-      (when (and (= n (cstr-len e slot-size)) (bytes-equal-ci e p n)) (return (aref *format-kinds* j))))))
-
-(defun icon-of (ui panel cat row)
-  "the sign of a row that is no game"
-  (declare (type xmb ui) (type u32 panel cat row))
-  (cond ((= panel 2) (cond ((= row 1) icon-check) ((= row 2) icon-back) (t icon-folder)))
-        ((= panel 1) (if (= row 1) icon-more icon-folder))
-        ((= cat 1) icon-folder)
-        ((= cat 2) (if (= 0 (ui-machines ui)) icon-info icon-consoles))
-        ((= cat 3) icon-make)
-        ((= cat 4) icon-page)
-        (t (if (= row 1) icon-folder icon-quit))))
 
 ;;; ---- the picture -------------------------------------------------------------------------
 
@@ -271,7 +157,7 @@
   (declare (type xmb ui) (type s32 a))
   (let* ((open (aref *move* move-list)) (others (share a (- 1d0 (out-circle open)))) (shift (list-shift)))
     (declare (type double-float open shift) (type s32 others))
-    (dotimes (k 5)
+    (dotimes (k *bar-n*)
       (let* ((d (- (float k 1d0) (aref *move* move-bar))) (x (+ *bar-x* (* d *across*) shift))
              (near (- 1d0 (min 1d0 (abs d))))
              (al (if (and (= (+ k 1) (ui-category ui)) (> open 0d0) (= *upright* 0))
@@ -279,63 +165,55 @@
                      (share others (+ 0.72d0 (* 0.28d0 near))))))
         (declare (type double-float d x near) (type s32 al))
         (when (and (>= x (- *across*)) (<= x (+ (float *cv-w* 1d0) *across*)))
-          (draw-icon (cond ((= k 0) icon-games) ((= k 1) icon-consoles) ((= k 2) icon-make) ((= k 3) icon-messages)
-                           (t icon-settings))
+          (draw-icon (cat-sign (aref *bar* k))
                      x *bar-y* (* *icon* (+ 0.5d0 (* 0.5d0 near)) 0.78d0) al)))))
   nil)
 
-(defun draw-item (ui panel cat row x y near icon-a words-a right)
-  "one row of a list: its sign around (X, Y), its name, and for the chosen one its second words"
-  (declare (type xmb ui) (type u32 panel cat row) (type double-float x y near) (type s32 icon-a words-a right))
-  (let* ((game (game-of ui panel cat row)) (name (if (> game 0) (aref (ui-name ui) game) (name-of ui panel cat row)))
-         (n (cstr-len name slot-size)) (end (if (> game 0) (ending name n) n)) (tail (+ name end 1))
-         (tail-n (if (< end n) (- n end 1) 0)) (kind (if (> game 0) (kind-of ui tail tail-n) 0))
-         (chosen (> near 0.5d0)) (lx (truncate (+ x *label-x*))) (lh (line-height face-regular *px1*))
+(defconstant grey 105 "the opacity of a row that this system cannot do, of 255")
+
+(defun draw-item (tb i x y near icon-a words-a right)
+  "row I (from 0) of TB: its sign around (X, Y), its name and its value, and for the chosen one its second words"
+  (declare (type table tb) (type u32 i) (type double-float x y near) (type s32 icon-a words-a right))
+  (when (= row-grey (aref (tb-state tb) i))
+    (setq icon-a (truncate (* icon-a grey) 255) words-a (truncate (* words-a grey) 255)))
+  (let* ((name (aref (tb-title tb) i)) (value (aref (tb-value tb) i)) (about (aref (tb-about tb) i))
+         (value-n (cstr-len value slot-size)) (about-n (cstr-len about slot-size))
+         (chosen (> near 0.5d0)) (why-a (if (= row-grey (aref (tb-state tb) i)) (truncate (* words-a 255) grey) words-a))
+         (lx (truncate (+ x *label-x*))) (lh (line-height face-regular *px1*))
          (more (share words-a (* (- near 0.5d0) 2d0))) (used 0)
-         (ty (truncate (- y (/ (float lh 1d0) 2d0) (if (and chosen (> game 0)) (* (float *px2* 1d0) 0.3d0) 0d0)))))
-    (declare (type u32 game name n end tail tail-n kind) (type s32 lx lh more used ty))
-    (draw-icon (cond ((= game 0) (icon-of ui panel cat row))
-                     ((= kind kind-disc) icon-disc) ((= kind kind-package) icon-box)
-                     ((= kind kind-cartridge) icon-cart) (t icon-window))
-               x y (* *icon* (+ 0.5d0 (* 0.5d0 near)) 0.8d0) icon-a)
+         (ty (truncate (- y (/ (float lh 1d0) 2d0) (if (and chosen (> about-n 0)) (* (float *px2* 1d0) 0.3d0) 0d0)))))
+    (declare (type u32 name value about value-n about-n) (type s32 why-a lx lh more used ty))
+    (draw-icon (aref (tb-sign tb) i) x y (* *icon* (+ 0.5d0 (* 0.5d0 near)) 0.8d0) icon-a)
     (when (<= words-a 0) (return-from draw-item nil))
-    (when (and chosen (= *upright* 0))
-      (line-of)
-      (cond ((> game 0) (add-code 46) (add-bytes tail tail-n 1))
-            ((and (= panel 0) (= cat 1))
-             (line-of (:number (ui-folders ui)) " folder")
-             (when (/= (ui-folders ui) 1) (add-code 115))))
-      (when (> *line-n* 0)
-        (let* ((w (text-width *line* *line-n* face-bold *px2*)) (vx (- right w)))
-          (declare (type s32 w vx))
-          (when (> vx (+ lx (truncate (max (* 140d0 *sf*) (* (float *px1* 1d0) 5d0)))))
-            (words vx (+ ty (truncate (- lh (line-height face-bold *px2*)) 2)) (+ w 4) *line* *line-n* face-bold *px2*
-                   ice more)
-            (setq used (+ w (truncate (max 18d0 (* 28d0 *sf*)))))))))
-    (words lx ty (- right lx used) name end (if chosen face-bold face-regular) *px1* white words-a)
-    (when (and chosen (> game 0))
-      (cond ((= kind kind-disc) (line-of "Disc image (.")) ((= kind kind-package) (line-of "Package (."))
-            ((= kind kind-cartridge) (line-of "Cartridge (.")) (t (line-of "Program (.")))
-      (add-bytes tail tail-n 0)
-      (add-code 41)
-      (words lx (+ ty lh (truncate (max 2d0 (* 3d0 *sf*)))) (- right lx used) *line* *line-n* face-regular *px2* ice
-             (share words-a (* (- near 0.5d0) 2d0 0.88d0)))))
+    (when (and chosen (= *upright* 0) (> value-n 0))
+      (let* ((w (text-width value value-n face-bold *px2*)) (vx (- right w)))
+        (declare (type s32 w vx))
+        (when (> vx (+ lx (truncate (max (* 140d0 *sf*) (* (float *px1* 1d0) 5d0)))))
+          (words vx (+ ty (truncate (- lh (line-height face-bold *px2*)) 2)) (+ w 4) value value-n face-bold *px2* ice more)
+          (setq used (+ w (truncate (max 18d0 (* 28d0 *sf*))))))))
+    (words lx ty (- right lx used) name (cstr-len name slot-size) (if chosen face-bold face-regular) *px1* white words-a)
+    (when (and chosen (> about-n 0))
+      (words lx (+ ty lh (truncate (max 2d0 (* 3d0 *sf*)))) (- right lx used) about about-n face-regular *px2* ice
+             ;; why a grey row is grey is as light as any other row's words
+             (share why-a (* (- near 0.5d0) 2d0 0.88d0)))))
   nil)
 
 (defun draw-column (ui panel cat a)
-  "the items of CAT, or the rows of the open list PANEL"
+  "the items of the category at the place CAT of the bar (from 1), or the rows of the open list PANEL"
   (declare (type xmb ui) (type u32 panel cat) (type s32 a))
   (let* ((open (aref *move* move-list)) (shut (- 1d0 (out-circle open))) (list (if (= panel 0) 0 1))
-         (pos (aref *move* (if (= panel 0) (+ move-items cat) move-rows)))
+         (c (aref *bar* (- cat 1))) (pos (aref *move* (if (= panel 0) (+ move-items c 1) move-rows)))
+         (tb (if (= panel 0) *items* *rows*))
          (x (if (= panel 0)
                 ;; along with the bar
                 (+ *bar-x* (* (- (float cat 1d0) 1d0 (aref *move* move-bar)) *across*) (list-shift))
                 (+ (if (= *upright* 1) (* *icon* 0.7d0) *bar-x*) (* *icon* 2d0 (- 1d0 (out-quad open))))))
          (right (- *cv-w* (truncate (max (if (= panel 0) 24d0 20d0) (* 48d0 *sf*)))))
-         (chosen (if (= panel 0) (aref (ui-cursor ui) cat) 0)) (words-a (share a shut)))
-    (declare (type double-float open shut pos x) (type u32 list chosen) (type s32 right words-a))
-    (canvas-clip 0 *head* *cv-w* (- *cv-h* *head* (if (or (/= panel 0) (= cat 5)) *foot* 12)))
-    (dotimes (i (list-size ui panel cat))
+         (chosen (if (= panel 0) (aref (ui-cursor ui) (+ c 1)) 0)) (words-a (share a shut)))
+    (declare (type double-float open shut pos x) (type u32 list chosen c) (type s32 right words-a) (type table tb))
+    (when (and (= panel 0) (/= c *items-of*)) (make-items ui c))
+    (canvas-clip 0 *head* *cv-w* (- *cv-h* *head* (if (or (/= panel 0) (= c cat-settings)) *foot* 12)))
+    (dotimes (i (tb-n tb))
       (let* ((d (- (float i 1d0) pos)) (y (item-y d list)) (near (- 1d0 (min 1d0 (abs d)))))
         (declare (type double-float d y near))
         (when (and (>= y (- (float *clip-y0* 1d0) *icon*)) (<= y (+ (float *clip-y1* 1d0) *icon*)))
@@ -343,11 +221,11 @@
               ;; the chosen item's sign stays beside an open list
               (let ((sign (if (and (= (+ i 1) chosen) (= *upright* 0)) a words-a)))
                 (declare (type s32 sign))
-                (draw-item ui 0 cat (+ i 1) x y near (share sign (+ 0.72d0 (* 0.28d0 near)))
+                (draw-item tb i x y near (share sign (+ 0.72d0 (* 0.28d0 near)))
                            (truncate (* words-a (truncate (+ 183.6d0 (* 71.4d0 near)))) 255) right))
               (let ((al (share a (+ 0.68d0 (* 0.32d0 near)))))
                 (declare (type s32 al))
-                (draw-item ui panel cat (+ i 1) x y near al al right))))))
+                (draw-item tb i x y near al al right))))))
     (canvas-noclip))
   nil)
 
@@ -364,11 +242,11 @@
         (words (- *cv-w* *margin* w) (truncate (- *head* (line-height face-regular *px2*)) 2) (+ w 2) *line* *line-n*
                face-regular *px2* ice (truncate (* a 225) 255))
         (setq used (+ w *margin*))))
-    (line-of (:text (slot-address ui (+ 3 (ui-category ui)))))
+    (setq *line-n* 0)
+    (add-cat-name (cat-now ui))
     (when (/= panel 0)
       (add-code 32) (add-code 32) (add-code #x203A) (add-code 32) (add-code 32)
-      (add-text (slot-address ui (cond ((= panel 1) 9) ((= panel 2) 2)
-                                       (t (+ 735 (machine-index ui (aref (ui-cursor ui) 2))))))))
+      (add-text *list-title*))
     (words *margin* (truncate (- *head* (line-height face-regular *px1*)) 2) (- *cv-w* (* 2 *margin*) used) *line*
            *line-n* face-regular *px1* white a))
   nil)
@@ -385,7 +263,7 @@
       (round-box x y w h (truncate h 2) black (truncate (* a 135) 255))
       (text-fit (+ x *px2*) (+ y (truncate (- h (line-height face-regular *px2*)) 2)) (- w (* 2 *px2*)) s n face-regular
                 *px2* white a)))
-  (when (or (/= 0 (ui-panel ui)) (= 5 (ui-category ui)))
+  (when (or (/= 0 (ui-panel ui)) (= cat-settings (cat-now ui)))
     (let ((s (slot-address ui 25)))
       (declare (type u32 s))
       (words *margin* (+ (- *cv-h* *foot*) (truncate (- *foot* (line-height face-regular *px3*)) 2))
@@ -399,7 +277,6 @@
   (setq *now* seconds *moving* 0)
   (let ((cat (ui-category ui)))
     (declare (type u32 cat))
-    (when (= 0 (ui-panel ui)) (setf (aref (ui-cursor ui) cat) (ui-row ui)))
     ;; first the ground gets its light under the mark, then the bar comes to its category. The C menu's bar comes at
     ;; once; on a PS3 the mark got lost that way
     (let ((in 1))
@@ -410,12 +287,73 @@
                (when (< seconds (+ *start-at* mark-stands)) (setq in 0 *moving* 1))))
       (when (= in 1) (follow move-bar (float (- cat 1) 1d0) delay 0))
       (follow move-in (float in 1d0) (* 4d0 delay) 1))
-    (loop for i from 1 to 5 do
+    (loop for i from 1 to cat-count do
       (follow (+ move-items i) (float (- (aref (ui-cursor ui) i) 1) 1d0) delay 0))
     (when (/= 0 (ui-panel ui)) (follow move-rows (float (- (ui-row ui) 1) 1d0) delay 0))
     (follow move-list (if (= 0 (ui-panel ui)) 0d0 1d0) delay 1)
+    (follow move-dialog (if (= 0 (ui-dialog ui)) 0d0 1d0) delay 1)
     (when (>= (aref *move* move-in) 1d0) (setq *starting* 0)))
   *moving*)
+
+;;; ---- a question over the menu -------------------------------------------------------------
+
+(defun button-width (ui i)
+  (declare (type xmb ui) (type u32 i))
+  (setq *line-n* 0)
+  (add-button ui i)
+  (+ (text-width *line* *line-n* face-bold *px2*) (* 3 *px2*)))
+
+(defmacro do-buttons ((ui i x w y h) &body body)
+  "BODY for each button of the dialog: its number I and its box, all in one line in the middle"
+  `(let ((all 0) (,h (truncate (* (float *px2* 1d0) 2.4d0))) (,y (truncate (* (float *cv-h* 1d0) 0.6d0))) (,x 0))
+     (declare (type s32 all ,h ,y ,x))
+     (dotimes (k (dialog-buttons ,ui)) (setq all (+ all (button-width ,ui k) *px2*)))
+     (setq ,x (truncate (- *cv-w* (- all *px2*)) 2))
+     (dotimes (,i (dialog-buttons ,ui))
+       (let ((,w (button-width ,ui ,i)))
+         (declare (type s32 ,w))
+         ,@body
+         (setq ,x (+ ,x ,w *px2*))))))
+
+(defun button-at (ui px py)
+  "the button at (PX, PY), 99: none"
+  (declare (type xmb ui) (type double-float px py))
+  (do-buttons (ui i x w y h)
+    (when (and (>= px (float x 1d0)) (< px (float (+ x w) 1d0)) (>= py (float y 1d0)) (< py (float (+ y h) 1d0)))
+      (return-from button-at i)))
+  99)
+
+(defun middle-line (y face px col a)
+  "the line in the middle of the picture, its top at Y"
+  (declare (type s32 y a) (type u32 face px col))
+  (let ((w (min (text-width *line* *line-n* face px) (- *cv-w* (* 2 *margin*)))))
+    (declare (type s32 w))
+    (words (truncate (- *cv-w* w) 2) y (+ w 2) *line* *line-n* face px col a))
+  nil)
+
+(defun draw-dialog (ui k)
+  "the question, K of the way there: the picture under it dark, its words and its buttons"
+  (declare (type xmb ui) (type double-float k))
+  (fill-box 0 0 *cv-w* *cv-h* black (share 188 k))
+  (when (= 0 (ui-dialog ui)) (return-from draw-dialog nil))
+  (let ((a (share 255 k)) (y (truncate (* (float *cv-h* 1d0) 0.38d0))))
+    (declare (type s32 a y))
+    (cond ((= (ui-dialog ui) dialog-quit)
+           (line-of "Quit xspe?") (middle-line y face-bold *px1* white a)
+           (line-of "Your choices are kept for the next time.") (middle-line (+ y (* 2 *px1*)) face-regular *px2* ice a))
+          (t (line-of "This games folder") (middle-line y face-bold *px1* white a)
+             (line-of (:text (folder-at ui (+ (ui-dialog-arg ui) 1)))) (middle-line (+ y (* 2 *px1*)) face-regular *px2* ice a)
+             (line-of "Remove takes it out of the list only: its files stay.")
+             (middle-line (+ y (* 2 *px1*) (* 2 *px2*)) face-regular *px3* ice a)))
+    (do-buttons (ui i x w y h)
+      (let ((on (if (= i (ui-dialog-row ui)) 1 0)))
+        (round-box x y w h (truncate h 2) white (truncate (* a (if (= on 1) 235 45)) 255))
+        (setq *line-n* 0)
+        (add-button ui i)
+        (text (+ x (truncate (- w (text-width *line* *line-n* face-bold *px2*)) 2))
+              (+ y (truncate (- h (line-height face-bold *px2*)) 2)) *line* *line-n* face-bold *px2*
+              (if (= on 1) black white) a))))
+  nil)
 
 (defun draw-look (ui)
   "the menu over the ground, on the canvas"
@@ -425,7 +363,7 @@
     (declare (type s32 a k) (type double-float at away))
     (draw-bar ui a)
     ;; the column of the category that is nearest to the chosen place fades in as it comes there
-    (when (and (<= away 1d0) (>= k 0) (< k 5))
+    (when (and (<= away 1d0) (>= k 0) (< k *bar-n*))
       (draw-column ui 0 (+ k 1) (share a (out-circle (- 1d0 away)))))
     (when (and (/= 0 (ui-panel ui)) (> (aref *move* move-list) 0.001d0))
       (let ((shown (share 255 (out-circle (aref *move* move-list)))))
@@ -435,5 +373,6 @@
                      (float (truncate (max 18d0 (* *icon* 0.28d0))) 1d0) (truncate (* shown 185) 255)))
         (draw-column ui (ui-panel ui) (ui-category ui) shown)))
     (draw-title ui a)
+    (when (> (aref *move* move-dialog) 0.001d0) (draw-dialog ui (out-circle (aref *move* move-dialog))))
     (draw-notes ui a))
   nil)

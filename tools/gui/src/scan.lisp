@@ -53,38 +53,52 @@
                   (let ((dst (slot-address ui (+ 896 (ui-games ui)))))
                     (copy-text dst tmp (+ at len))
                     (incf (ui-games ui))
-                    (setf (aref (ui-name ui) (ui-games ui)) (+ dst at)
+                    (setf (aref (ui-from ui) (ui-games ui)) (ui-queue-of ui)
+                          (aref (ui-name ui) (ui-games ui)) (+ dst at)
                           (aref (ui-mask ui) (ui-games ui)) bits
                           (ui-machines ui) (logior bits (ui-machines ui))))))))))))
 
+(defun name-before (a b)
+  "1 when the name at A comes before the one at B, capitals as small letters"
+  (declare (type u32 a b))
+  (dotimes (i slot-size 0)
+    (let ((x (mem-read 8 (+ a i))) (y (mem-read 8 (+ b i))))
+      (declare (type u32 x y))
+      (when (and (>= x 65) (<= x 90)) (setq x (+ x 32)))
+      (when (and (>= y 65) (<= y 90)) (setq y (+ y 32)))
+      (cond ((< x y) (return 1)) ((or (> x y) (= x 0)) (return 0))))))
+
+(defun sort-games (ui from)
+  "the games behind the first FROM ones, by their names"
+  (declare (type xmb ui) (type u32 from))
+  (loop for i from (+ from 1) below (ui-games ui) do
+    (let ((least i))
+      (declare (type u32 least))
+      (loop for k from (+ i 1) to (ui-games ui) do
+        (when (= 1 (name-before (aref (ui-name ui) k) (aref (ui-name ui) least))) (setq least k)))
+      (when (/= least i)
+        (let ((a (slot-address ui (+ 895 i))) (b (slot-address ui (+ 895 least))) (tmp (slot-address ui 3))
+              (na (aref (ui-name ui) i)) (nb (aref (ui-name ui) least)) (m (aref (ui-mask ui) i)))
+          (declare (type u32 a b tmp na nb m))
+          (guest-move tmp a slot-size) (guest-move a b slot-size) (guest-move b tmp slot-size)
+          (setf (aref (ui-name ui) i) (+ a (- nb b)) (aref (ui-name ui) least) (+ b (- na a))
+                (aref (ui-mask ui) i) (aref (ui-mask ui) least) (aref (ui-mask ui) least) m)))))
+  nil)
+
 (defun scan-games (ui)
+  "the games of each folder of the list, in the folders' order, and in one by their names"
   (declare (type xmb ui))
-  (setf (ui-games ui) 0 (ui-machines ui) 0 (ui-queued ui) 0
-        (aref (ui-cursor ui) 1) 1 (aref (ui-cursor ui) 2) 1)
-  (dotimes (i (ui-folders ui)) (queue-folder ui (folder-at ui (+ i 1)) 0))
+  (setf (ui-games ui) 0 (ui-machines ui) 0 (ui-queued ui) 0)
   (let ((budget 8192) (i 0))
     (declare (type u32 budget i))
-    (loop while (and (< i (ui-queued ui)) (> budget 0)) do
-      (incf i)
-      (setf budget (scan-folder ui i budget)))
+    (dotimes (f (ui-folders ui))
+      (let ((from (ui-games ui)))
+        (declare (type u32 from))
+        (setf (ui-queue-of ui) (+ f 1))
+        (queue-folder ui (folder-at ui (+ f 1)) 0)
+        (loop while (and (< i (ui-queued ui)) (> budget 0)) do
+          (incf i)
+          (setf budget (scan-folder ui i budget)))
+        (sort-games ui from)))
     (when (= budget 0) (setf (ui-status ui) 17)))
   (ui-games ui))
-
-(defun machine-index (ui row)
-  (declare (type xmb ui) (type u32 row))
-  (dotimes (i machine-count 0)
-    (when (logbitp i (ui-machines ui))
-      (decf row)
-      (when (= 0 row) (return (+ i 1))))))
-
-(defun filtered-game (ui row)
-  "Row zero counts matches. Other rows return the corresponding game index."
-  (declare (type xmb ui) (type u32 row))
-  (let ((machine (machine-index ui (aref (ui-cursor ui) 2))) (matches 0))
-    (declare (type u32 machine matches))
-    (when (> machine 0)
-      (dotimes (i (ui-games ui))
-        (when (logbitp (- machine 1) (aref (ui-mask ui) (+ i 1)))
-          (incf matches)
-          (when (= matches row) (return-from filtered-game (+ i 1))))))
-    matches))

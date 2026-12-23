@@ -1,12 +1,12 @@
-5 0 2 Quit
-5 1 1 Add folder
+9 0 1 Jobs at once
+1 1 1 old
 gui-fixture
-5 2 3 Library
+1 2 3 Library
 gui-fixture/Library/Disc
-5 1 3 gui-fixture/Library
+1 1 2 Library
 duplicate 16
-5 0 1 Games folders
-3 0 1 No active builds
+1 0 1 Games folders
+3 0 1 Game Boy Advance of the tests
 settings=first
 2 old
 gui-fixture/Library

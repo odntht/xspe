@@ -3,7 +3,12 @@
 block(PROPAGATE gui_catalog)
     include(${CMAKE_CURRENT_LIST_DIR}/catalog.cmake)
 endblock()
+include(${CMAKE_CURRENT_LIST_DIR}/machines.cmake)
+set(gui_machines ${CMAKE_CURRENT_BINARY_DIR}/gui-machines.lisp)
+xspe_gui_machines(${gui_machines} ${CMAKE_CURRENT_LIST_DIR}/../../..)
 set(XSPE_GUI
+    ${CMAKE_CURRENT_LIST_DIR}/../ui/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../ui/edit.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${gui_catalog}
@@ -15,6 +20,11 @@ set(XSPE_GUI
     ${CMAKE_CURRENT_LIST_DIR}/icons.lisp
     ${CMAKE_CURRENT_LIST_DIR}/letters.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ground.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/words.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/system.lisp
+    ${gui_machines}
+    ${CMAKE_CURRENT_LIST_DIR}/rows.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/lists.lisp
     ${CMAKE_CURRENT_LIST_DIR}/look.lisp
     ${CMAKE_CURRENT_LIST_DIR}/splash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/screen.lisp
@@ -27,7 +37,7 @@ function(xspe_gui_program out)
     endif()
     set(files ${CMAKE_CURRENT_BINARY_DIR}/commit.lisp ${CMAKE_CURRENT_BINARY_DIR}/mark.lisp)
     add_custom_target(xspe_xmb_program
-        COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DGPU=${XSPE_GPU} "-DRSVG=$<$<BOOL:${XSPE_RSVG_CONVERT}>:${XSPE_RSVG_CONVERT}>"
+        COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DGPU=${XSPE_GPU} -DPLATFORM=${XSPE_PLATFORM} "-DRSVG=$<$<BOOL:${XSPE_RSVG_CONVERT}>:${XSPE_RSVG_CONVERT}>"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${PROJECT_SOURCE_DIR}/tools/gui/src/program.cmake
         BYPRODUCTS ${files} VERBATIM)
     set(${out} ${files} PARENT_SCOPE)

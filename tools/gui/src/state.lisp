@@ -17,9 +17,12 @@
 (defstruct (xmb (:conc-name ui-))
   (base 0 :type u32) (root 0 :type u32) (length 0 :type u32)
   (category 1 :type u32) (panel 0 :type u32) (row 1 :type u32)
-  (cursor (make-array 6 :element-type 'u32 :initial-element 1) :type (simple-array u32 (6)))
+  (cursor (make-array 17 :element-type 'u32 :initial-element 1) :type (simple-array u32 (17))) ; by the category's number + 1
+  (open 0 :type u32) (dialog 0 :type u32) (dialog-row 0 :type u32) (dialog-arg 0 :type u32) (changes 0 :type u32)
+  (ed-act 0 :type u32) (ed-arg 0 :type u32) (ed-val 0 :type s32)
+  (from (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257))) ; the folder of a game
   (entries 0 :type u32) (folders 0 :type u32) (keys 0 :type u32)
-  (games 0 :type u32) (machines 0 :type u32) (queued 0 :type u32)
+  (games 0 :type u32) (machines 0 :type u32) (queued 0 :type u32) (queue-of 0 :type u32)
   (formats (make-array 65 :element-type 'u32 :initial-element 0) :type (simple-array u32 (65)))
   (depth (make-array 129 :element-type 'u32 :initial-element 0) :type (simple-array u32 (129)))
   (mask (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257)))

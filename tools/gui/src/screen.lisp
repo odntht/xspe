@@ -11,11 +11,6 @@
 ;;;; ui.rscale (100, 75, 50), as the C menu's does.
 (in-package :gui.xmb)
 
-(defconstant ground-auto 0)
-(defconstant ground-wave 1)
-(defconstant ground-waves 2)
-(defconstant ground-gradient 3)
-(defconstant ground-flat 4)
 (defconstant room-dots (if (eq (build-value :input-host :none) :lv2_pad) 921600 2304000)
   "the largest picture: 1920 by 1200, or on the PS3, whose menu has 16 MiB for all, 1280 by 720")
 (defconstant frame-usec 16667 "a frame of a 60 Hz screen")
@@ -171,12 +166,12 @@
   "the picture at the time SECONDS"
   (declare (type xmb ui) (type double-float seconds))
   (look-step ui seconds)
-  (let ((g (if (= *ground* ground-auto) ground-wave *ground*)) (light (aref *move* move-light)))
-    (declare (type u32 g) (type double-float light))
+  (let ((g (ground-shown ui)) (light (aref *move* move-light)) (theme (edited ui act-theme set-theme)))
+    (declare (type u32 g theme) (type double-float light))
     (cond ((= g ground-waves) (waves seconds light))
-          ((= g ground-flat) (part part-ground (fill-box 0 0 *cv-w* *cv-h* (dim (flat-colour 0) light) 255)))
+          ((= g ground-flat) (part part-ground (fill-box 0 0 *cv-w* *cv-h* (dim (flat-colour theme) light) 255)))
           (t (when (= g ground-wave) (part part-waves (wave-spans (* seconds 0.6d0))))
-             (part part-ground (ground 0 (if (= g ground-wave) 1 0) light))))
+             (part part-ground (ground theme (if (= g ground-wave) 1 0) light))))
     (when (/= *starting* 0)
       (draw-mark (* (if (= *starting* 2) 1d0 light) (- 1d0 (out-circle (aref *move* move-in)))))))
   (draw-look ui)
@@ -189,9 +184,16 @@
   (draw-mark light)
   nil)
 
-(defun screen-alive ()
+(defun screen-alive (ui)
   "1 when the ground moves by itself"
-  (if (or (= *ground* ground-gradient) (= *ground* ground-flat)) 0 1))
+  (declare (type xmb ui))
+  (let ((g (ground-shown ui))) (if (or (= g ground-gradient) (= g ground-flat)) 0 1)))
+
+(defun scale-apply (v)
+  "Settings: Render scale is its V-th value now"
+  (declare (type s32 v))
+  (when (> v 0) (setq *scale* (cond ((= v 1) 100) ((= v 2) 75) (t 50)) *win-w* 0))
+  nil)
 
 (defun screen-choice (usec)
   "a picture takes USEC microseconds as the ground and the scale are now: what it says of them -> 1 when they stay, 0
@@ -226,8 +228,6 @@
     (setq *notes-n* (+ *notes-n* *line-n* 1))
     (mem-write 8 (+ *notes* *notes-n* -1) 10))
   nil)
-
-(defmacro line-more (text) `(setq *line-n* (+ *line-n* (put-literal (+ *line* *line-n*) ,text))))
 
 (defun choice-line (w h commit n)
   "the line up to the choice: the window, the program (N bytes at COMMIT) and what the configuration asks for"

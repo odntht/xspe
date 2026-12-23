@@ -1,11 +1,14 @@
-sub 1412 2043443252
+sub 1610 2643553009
+sub 1501 1328692119
 2 2
-A.ISO 983 2180833660
-B.gba 1291 3258050141
-ps2 1390 299069197
-gba 1876 1028413014
-B.gba 1266 1390452261
-1 7
+A 983 2180833660
+B 1291 3258050141
+Nintendo 64 of the tests 1458 468403645
+Game Boy Advance of the tests 1575 3208716071
+B.gba 1688 3657901943
+1 0
+Jobs at once 1323 708482575
+Jobs at once 57600 1750610343
 xmb: the window of 3840x2160 gets a picture of 1996x1123, 52% of it each way and not 100%: a picture has at most 2304000 dots and 2048 columns
 2
 [exit 0]
