@@ -17,14 +17,15 @@
 (defun imem-words ()
   (let ((v (make-array 1024))) (dotimes (i 1024 v) (setf (aref v i) (mem-read 32 (+ isa.mips::+rsp-imem+ (* 4 i)))))))
 
-(defun task-program (pc)
-  "the program of what is in IMEM now, entered at PC"
+(defun task-program (pc again)
+  "the program of what is in IMEM now, made for a start at PC; AGAIN: the one that is there has no code for PC"
   (let* ((imem (imem-words)) (known (assoc imem *task-programs* :test #'equalp)))
-    (or (and known (member pc (second known)) (third known))
+    (if (and known (not again))
+        (third known)
         (let ((entries (cons pc (second known))))
-          (format t "  new code: a program from ~{~3,'0X~^ ~}~%" entries) (finish-output)
           (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem entries :cells *rsp-cells*)
             (let ((p (list (coerce code 'list) table entry)))
+              (format t "  new code, from~{ ~3,'0X~}: ~D bytes of the local store~%" entries (* 4 (length code))) (finish-output)
               (setq *task-programs* (cons (list imem entries p) (remove known *task-programs*)))
               p))))))
 
@@ -44,7 +45,7 @@
 (defun task-judge (task)
   "TASK on both sides -> T when the SPU's side made the same accesses and ends as the kit's RSP did"
   (destructuring-bind (number kind n start end events) task
-    (let ((cpu (piece-put (isa.mips::make-mips) start)) (want (isa.mips::make-mips)) (ran 0) (native 0) (cost 0) (stops 0) (steps nil)
+    (let ((cpu (piece-put (isa.mips::make-mips) start)) (want (isa.mips::make-mips)) (ran 0) (native 0) (cost 0) (stops 0) (steps nil) (again nil)
           (cells (make-array 16 :initial-element 0)) (bad nil))
       (flet ((fail (what &rest args) (push (apply #'format nil what args) bad)))
         (loop until (or bad (>= ran n)) do
@@ -52,25 +53,27 @@
           (loop for e in events until (event-caller-p e)
                 do (when (= (third e) 0) (setf (aref cells (fourth e)) (fifth e))))
           (multiple-value-bind (state dmem why k spent)
-              (rsp-on-spu cpu (task-program (isa.mips::mips-pc cpu)) (- n ran)
+              (rsp-on-spu cpu (task-program (isa.mips::mips-pc cpu) again) (- n ran)
                           (lambda (ls) (dotimes (r 16) (dotimes (b 4) (setf (aref ls (+ #x2F00 (* 4 r) b)) (ldb (byte 8 (* 8 (- 3 b))) (aref cells r)))))))
             (piece-take cpu state dmem)
             (incf ran k) (incf native k) (incf cost spent) (incf stops)
+            (when (and again (= why 3) (= k 0)) (fail "no code for ~3,'0X, though it was asked for" (isa.mips::mips-pc cpu)))
+            (setq again (= why 3))
             (dotimes (r 16) (setf (aref cells r) (let ((v 0)) (dotimes (b 4 v) (setq v (logior (ash v 8) (aref state (+ #xF00 (* 4 r) b))))))))
             ;; what the SPU answered itself
             (loop while (and events (< (first (first events)) ran)) do (pop events))
-            (when (< ran n)
+            (when (and (< ran n) (not again) (not bad))
               (let* ((e (first events)) (pc (isa.mips::mips-pc cpu)) (word (mem-read 32 (+ isa.mips::+rsp-imem+ pc)))
                      (rt (ldb (byte 5 16) word)) (cop0 (= (ash word -26) 16)))
                 (cond ((not (and (= why 2) cop0))
-                       ;; no way of its own on the SPU, or no code there: the RSP's own executor
-                       (let* ((name (if (= why 3) "no code" (piece-name word))) (s (assoc name steps :test #'string=)))
+                       ;; no way of its own on the SPU: the RSP's own executor
+                       (let* ((name (piece-name word)) (s (assoc name steps :test #'string=)))
                          (if s (incf (cdr s)) (push (cons name 1) steps))
                          ;; an access in a branch's slot is among them
                          (loop do (isa.mips::rsp-step cpu)
                                   (when (and events (= (first (first events)) ran)) (event-done cpu (pop events)))
                                   (incf ran)
-                               until (= (isa.mips::mips-bd cpu) 0))))
+                               until (or (>= ran n) (= (isa.mips::mips-bd cpu) 0)))))
                       ((or (null e) (/= (first e) ran) (/= (second e) pc))
                        (fail "after ~D at ~3,'0X it stops for ~8,'0X, and the RSP's next access is ~S" ran pc word (and e (subseq e 0 5))))
                       (t
