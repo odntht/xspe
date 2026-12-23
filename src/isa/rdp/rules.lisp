@@ -49,13 +49,15 @@
   (at 0 :type u32) (z 0 :type u32) (cvg 0 :type u32)
   (shade (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (scaled (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
-  (rel (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
+  (cell (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
+  (part (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
   (past (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
   (last (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
   (frac (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
   (tu (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
   (tv (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
   (raw (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
+  (high (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (taps (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (16)))
   (tex0 (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (tex (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
@@ -113,20 +115,22 @@
   (z :width 18 :storage 32 :doc "its depth") (cvg :width 4 :storage 32 :doc "the samples it covers, 0 to 8")
   (shade :count 4 :width 8 :storage 32)
   (scaled :count 2 :width 16 :storage 32 :doc "S and T by the tile's shifts, signed")
-  (rel :count 2 :width 17 :storage 32 :doc "S and T from the tile's corner, signed")
+  (cell :count 2 :width 12 :storage 32 :doc "S and T from the tile's corner: the texel, signed")
+  (part :count 2 :width 5 :storage 32 :doc "and how far into it, in 1/32")
   (past :count 2 :width 1 :storage 32 :doc "1: past the tile's other corner")
   (last :count 2 :width 10 :storage 32 :doc "the tile's last texel")
   (frac :count 2 :width 5 :storage 32 :doc "how far the point lies from its texel to the next, in 1/32")
   (tu :count 2 :width 13 :storage 32 :doc "the column of its texel, and of the next")
   (tv :count 2 :width 9 :storage 32 :doc "the row modulo 256, and the next")
-  (raw :count 4 :width 32 :storage 32 :doc "the four texels as TMEM has them, or their numbers in the palette")
+  (raw :count 4 :width 16 :storage 32 :doc "the four texels as TMEM has them, or their numbers in the palette; of 32 bits the half in TMEM's upper half")
+  (high :count 4 :width 16 :storage 32 :doc "and the half in its lower one: R and G, or U and V")
   (taps :count 16 :width 8 :storage 32
    :doc "the four texels, R G B A each: its own, the next, the one below, that one's next. A YUV one is U V Y Y")
   (tex :count 4 :width 9 :storage 32 :doc "the texel, R G B A; in 2-cycle mode the second tile's")
   (tex0 :count 4 :width 9 :storage 32 :doc "in 2-cycle mode the first tile's")
   (grain :width 12 :storage 32 :doc "the pixel's noise")
   (prev :count 4 :width 9 :storage 32 :doc "the first cycle's result, COMBINED")
-  (sum :count 4 :width 17 :storage 32 :doc "the combiner's sums: R G B with 8 fraction bits, A without")
+  (sum :count 4 :width 9 :storage 32 :doc "the combiner's sums, R G B A")
   (c :count 3 :width 8 :storage 32 :doc "the colour")
   (alpha :width 9 :storage 32 :doc "its alpha: 100h for a full one, until ALPHA")
   (first-alpha :width 8 :storage 32 :doc "the first cycle's alpha, for the alpha test") (key-alpha :width 8 :storage 32)
@@ -234,30 +238,32 @@
          (c (if (< w2 8192) 2 0)) (w3 (ash w2 c)) (d (if (< w3 16384) 1 0)) (n (logand (ash w3 d) #x3FFF))
          (up (min 14 (+ a b c d)))
          (p (reg reciprocal (ash n -8))) (next (reg reciprocal (+ (ash n -8) 1)))
-         (by (- p (ash (+ (* (- p next) (logand n 255)) 255) -8))))
+         (by (wrap 15 (- p (ash (+ (* (- p next) (logand n 255)) 255) -8)))))
     (set-regs ((st i 2) (if (= none 1)
                             #x7FFF
                             (wrap 16 (max -32768 (min 32767 (ash (* 2 (sext 16 (reg st i)) by) (- (- 14 up)))))))))))
 
 (defmacro tile-shifted (c n)
   "a tile's shift: right by up to ten bits, or left by sixteen less the amount"
-  `(let ((c (sext 16 ,c))) (wrap 16 (if (< ,n 11) (ash c (- ,n)) (ash c (- 16 ,n))))))
+  `(let ((c (sext 16 ,c))) (wrap 16 (if (< ,n 11) (ash c (- ,n)) (ash c (logand (- 16 ,n) 7))))))
 (defrdpixel shift shift (set-tile)
     "the tile's scale of S and T"
   (set-regs ((scaled 0) (tile-shifted (reg st 0) shifts)) ((scaled 1) (tile-shifted (reg st 1) shiftt))))
 
 (defrdpixel origin origin (set-tile-size)
     "S and T from the tile's corner, and whether they are past the other"
-  (let* ((s (sext 16 (reg scaled 0))) (v (sext 16 (reg scaled 1))))
-    (set-regs ((rel 0) (wrap 17 (- s (ash sl 3)))) ((rel 1) (wrap 17 (- v (ash tl 3))))
+  ;; the corner is in quarters of a texel, S and T in eighths of those
+  (let* ((s (sext 16 (reg scaled 0))) (v (sext 16 (reg scaled 1))) (qs (- (ash s -3) sl)) (qv (- (ash v -3) tl)))
+    (set-regs ((cell 0) (wrap 12 (ash qs -2))) ((cell 1) (wrap 12 (ash qv -2)))
+              ((part 0) (logior (ash (logand qs 3) 3) (logand s 7))) ((part 1) (logior (ash (logand qv 3) 3) (logand v 7)))
               ((past 0) (if (>= (ash s -3) sh) 1 0)) ((past 1) (if (>= (ash v -3) th) 1 0))
               ((last 0) (wrap 10 (- (ash sh -2) (ash sl -2)))) ((last 1) (wrap 10 (- (ash th -2) (ash tl -2)))))))
 
 (defmacro set-wrapped (k file clamp mirror mask row)
   "coordinate K held to the tile where it clamps, then repeated or mirrored every 2^MASK texels: its texel and the next
    one's in FILE. At a mirror's seam the next one is itself; where it repeats, the first. ROW: TMEM's rows count modulo 256"
-  `(let* ((held (if (or (= ,clamp 1) (= ,mask 0)) 1 0)) (low (if (logbitp 16 (reg rel ,k)) 1 0))
-          (n (ash (sext 17 (reg rel ,k)) -5))
+  `(let* ((held (if (or (= ,clamp 1) (= ,mask 0)) 1 0)) (low (if (logbitp 11 (reg cell ,k)) 1 0))
+          (n (sext 12 (reg cell ,k)))
           (c (if (= held 0) n (if (= (reg past ,k) 1) (reg last ,k) (if (= low 1) 0 n))))
           (ones (- (ash 1 (min ,mask 10)) 1))
           (odd (if (= ,mirror 1) (logand (ash c (- (min ,mask 10))) 1) 0))
@@ -269,7 +275,7 @@
                    ((= seam 0) (- (+ from 1) (* 2 odd)))
                    ((= ,mirror 1) from)
                    (t 0))))
-     (set-regs ((frac ,k) (if (and (= held 1) (or (= (reg past ,k) 1) (= low 1))) 0 (logand (reg rel ,k) 31)))
+     (set-regs ((frac ,k) (if (and (= held 1) (or (= (reg past ,k) 1) (= low 1))) 0 (reg part ,k)))
                ((,file 0) ,(if row 'from '(wrap 12 a))) ((,file 1) (wrap ,(if row 9 12) b)))))
 (defrdpixel wrap wrap (set-tile)
     "S and T clamped, repeated or mirrored: the texel, the next one, and how far the point lies between them"
@@ -285,7 +291,7 @@
 (defmacro define-rdp-taps (stage name (command &rest fixed) doc binds &rest values)
   "NAME0 to NAME3 at the stages STAGE0 to STAGE3, one for each of the four texels: K is its number, and in a Set Tile
    its column is U, its row's first word BASE, and ODD is 1 on the rows whose halves are swapped. VALUES is what RAW
-   takes, or the texel's R G B A"
+   takes, or RAW and HIGH, or the texel's R G B A"
   `(progn
      ,@(loop for k below 4
              collect (subst k 'k
@@ -297,9 +303,9 @@
                                             (base (+ (* line v) tmem))))
                                       ,@binds)
                                  (declare (ignorable ,@(when (eq command 'set-tile) '(u odd base))))
-                                 (set-regs ,@(if (rest values)
+                                 (set-regs ,@(if (cddr values)
                                                  (loop for v in values for i from (* 4 k) collect `((taps ,i) ,v))
-                                                 `(((raw ,k) ,(first values)))))))))))
+                                                 `(((raw ,k) ,(first values)) ,@(when (rest values) `(((high ,k) ,(second values)))))))))))))
 
 (defmacro tmem-half (n) "TMEM's 16-bit word N" `(let ((n ,n)) (logior (ash (reg tmem (* 2 n)) 8) (reg tmem (+ (* 2 n) 1)))))
 (defmacro tmem-nibble (mask)
@@ -318,22 +324,22 @@
   (tmem-half (half-place #x7FF)))
 (define-rdp-taps stored stored-32 (set-tile (format "000") (size "11"))
   "an RGBA texel of 32 bits: R and G in TMEM's lower half, B and A in the upper" ((n (half-place #x3FF)))
-  (logior (ash (tmem-half n) 16) (tmem-half (+ n 1024))))
+  (tmem-half (+ n 1024)) (tmem-half n))
 
 (define-rdp-taps stored stored-yuv (set-tile (format "001") (size "10"))
   "a YUV texel: U and V of a pair of texels in TMEM's lower half, each texel's Y in the upper. To the right the next pair's
    U and V count, a step further out" ((far (+ (ash base 3) (if (= (logand k 1) 1) (- (* 2 u) (reg tu 0)) u))))
-  (logior (ash (tmem-half (logand (logxor (ash far -1) (* 2 odd)) #x3FF)) 16)
-          (reg tmem (+ 2048 (logand (logxor (+ (ash base 3) u) (* 4 odd)) #x7FF)))))
+  (reg tmem (+ 2048 (logand (logxor (+ (ash base 3) u) (* 4 odd)) #x7FF)))
+  (tmem-half (logand (logxor (ash far -1) (* 2 odd)) #x3FF)))
 
 (defmacro expanded5 (h lsb) "five bits of H as eight" `(let ((f (ldb (byte 5 ,lsb) ,h))) (logior (ash f 3) (ash f -2))))
 (defmacro byte-of (x n) `(ldb (byte 8 ,(* 8 n)) ,x))
 (defmacro nibble-of (x n) "a digit of X as eight bits" `(* 17 (ldb (byte 4 ,(* 4 n)) ,x)))
 
 (define-rdp-taps texel rgba (set-tile (format "000"))
-  "RGBA: 8 8 8 8, 5 5 5 1; with fewer bits an intensity in all four" ((h (reg raw k)))
-  (case size (0 (nibble-of h 0)) (1 (byte-of h 0)) (2 (expanded5 h 11)) (t (byte-of h 3)))
-  (case size (0 (nibble-of h 0)) (1 (byte-of h 0)) (2 (expanded5 h 6)) (t (byte-of h 2)))
+  "RGBA: 8 8 8 8, 5 5 5 1; with fewer bits an intensity in all four" ((h (reg raw k)) (g (reg high k)))
+  (case size (0 (nibble-of h 0)) (1 (byte-of h 0)) (2 (expanded5 h 11)) (t (byte-of g 1)))
+  (case size (0 (nibble-of h 0)) (1 (byte-of h 0)) (2 (expanded5 h 6)) (t (byte-of g 0)))
   (case size (0 (nibble-of h 0)) (1 (byte-of h 0)) (2 (expanded5 h 1)) (t (byte-of h 1)))
   (case size (0 (nibble-of h 0)) (1 (byte-of h 0)) (2 (if (logbitp 0 h) 255 0)) (t (byte-of h 0))))
 (define-rdp-taps texel ci (set-tile (format "010"))
@@ -354,8 +360,8 @@
   top n top n)
 
 (define-rdp-taps texel yuv (set-tile (format "001") (size "10"))
-  "YUV: U and V are 80h too high until the filter's end, which their differences do not see" ((h (reg raw k)))
-  (byte-of h 3) (byte-of h 2) (byte-of h 0) (byte-of h 0))
+  "YUV: U and V are 80h too high until the filter's end, which their differences do not see" ((h (reg raw k)) (g (reg high k)))
+  (byte-of g 1) (byte-of g 0) (byte-of h 0) (byte-of h 0))
 
 (define-rdp-taps number number-4 (set-tile (format "!001") (size "00"))
   "a texel's entry in the palettes, the tile's palette above it; TMEM's lower half holds the texels" ()
@@ -401,7 +407,7 @@
    the very middle of the four"
   (of-channel yuv i
     `(- (cond ((= middle 1)
-               (+ (tap 3 ,i) (ash (+ (* 64 (+ (tap 1 ,i) (tap 2 ,i))) (* -128 (tap 3 ,i)) (* 64 (- (tap 0 ,i) (tap 3 ,i) 1)) #xC0) -8)))
+               (+ (tap 3 ,i) (ash (+ (tap 0 ,i) (tap 1 ,i) (tap 2 ,i) (* -3 (tap 3 ,i)) 2) -2)))
               ((= upper 1)
                (+ (tap 3 ,i) (ash (+ (* (- 32 s) (- (tap 2 ,i) (tap 3 ,i))) (* (- 32 v) (- (tap 1 ,i) (tap 3 ,i))) 16) -5)))
               (t (+ (tap 0 ,i) (ash (+ (* s (- (tap 1 ,i) (tap 0 ,i))) (* v (- (tap 2 ,i) (tap 0 ,i))) 16) -5))))
@@ -506,13 +512,20 @@
 (defmacro combiner-factor (cycle selector) "the alpha's C: it has no COMBINED and no one"
   `(case ,selector (0 0) (6 (reg prim-lod)) (t (combiner-alpha ,cycle ,selector))))
 (defmacro wide9 (v) "A, B or D: nine bits, below 0 from 180h on" `(let ((n (logand ,v #x1FF))) (if (>= n #x180) (- n #x200) n)))
-(defmacro combined (a b c d) `(+ (* (- (wide9 ,a) (wide9 ,b)) (sext 9 ,c)) (* 256 (wide9 ,d)) #x80))
+(defmacro with-combined ((a b c d) &body body)
+  "BODY with COMBINED, (A - B) C + D and a half, C in 1/256, and COMBINED-BELOW, the 8 bits below it. The product is made
+   of two: by C's upper bits and by its lower four, so that no number in it has more than 16"
+  `(let* ((x (- (wide9 ,a) (wide9 ,b))) (c (sext 9 ,c)) (p (* x (ash c -4))) (q (+ (* x (logand c 15)) #x80))
+          (combined (+ (ash (+ p (ash q -4)) -4) (wide9 ,d))) (combined-below (logand (+ (* 16 p) q) 255)))
+     (declare (ignorable combined-below))
+     ,@body))
 (defmacro set-combined (cycle a b c d aa ab ac ad)
-  `(set-regs ((sum i 3) (wrap 17 (combined (combiner-in ,cycle :a i ,a) (combiner-in ,cycle :b i ,b) (combiner-in ,cycle :c i ,c)
-                                           (combiner-in ,cycle :d i ,d))))
-             ((sum 3) (wrap 9 (ash (combined (combiner-alpha ,cycle ,aa) (combiner-alpha ,cycle ,ab) (combiner-factor ,cycle ,ac)
-                                             (combiner-alpha ,cycle ,ad))
-                                   -8)))))
+  `(set-regs ((sum i 3) (with-combined ((combiner-in ,cycle :a i ,a) (combiner-in ,cycle :b i ,b) (combiner-in ,cycle :c i ,c)
+                                        (combiner-in ,cycle :d i ,d))
+                          (wrap 9 combined)))
+             ((sum 3) (with-combined ((combiner-alpha ,cycle ,aa) (combiner-alpha ,cycle ,ab) (combiner-factor ,cycle ,ac)
+                                      (combiner-alpha ,cycle ,ad))
+                        (wrap 9 combined)))))
 
 (defrdpixel combine combine (set-combine)
     "1-cycle mode: (A - B) C + D, on the second cycle's selectors; the LOD fraction is 0 (+GAP-LOD+)"
@@ -522,7 +535,7 @@
   (set-combined :first a0 b0 c0 d0 aa0 ab0 ac0 ad0))
 (defrdpixel between between (set-other-modes (cycle "01"))
     "the first cycle's result, for the second"
-  (set-regs ((prev i 3) (ash (reg sum i) -8)) ((prev 3) (wrap 9 (reg sum 3)))))
+  (set-regs ((prev i 4) (reg sum i))))
 (defrdpixel combine-second combine-second (set-combine)
     "the second"
   (set-combined :second a1 b1 c1 d1 aa1 ab1 ac1 ad1))
@@ -530,20 +543,23 @@
 (defrdpixel clamp clamp (set-other-modes)
     "the sums as a colour and an alpha; a full alpha is 100h"
   (let ((a (clamped9 (reg sum 3))))
-    (set-regs ((c i 3) (clamped9 (ash (reg sum i) -8)))
+    (set-regs ((c i 3) (clamped9 (reg sum i)))
               (alpha (if (= a 255) #x100 a)))))
 
-(defmacro inside-key (i)
-  "how far channel I of the combiner's sum lies inside the key, from the width down"
-  `(let ((n (sext 17 (reg sum ,i)))) (+ (* 16 (reg key-width ,i)) (if (> n 0) (if (= (logand n 15) 8) (- 16 n) (- n)) n))))
-(defmacro define-rdp-keys (&rest cycles)
-  "the chroma key after the last cycle: its alpha is the least of the three channels', its colour the combiner's input A"
-  `(progn ,@(loop for (name stage cycle) in cycles
-                  collect `(defrdpixel ,name ,stage (set-combine)
-                               "the chroma key"
-                             (set-regs (key-alpha (max 0 (min 255 (inside-key 0) (inside-key 1) (inside-key 2))))
-                                       ((c i 3) (clamped9 (combiner-in ,cycle :a i a1))))))))
-(define-rdp-keys (keyed keyed :one) (keyed-second keyed-second :second))
+(defmacro set-keyed (cycle)
+  "the chroma key after the last cycle: its alpha is how far the channels of the combiner's sum, with the bits below them,
+   lie inside the key at least, from the width down; its colour is the combiner's input A"
+  (flet ((n (i) (intern (format nil "N~D" i) :isa.rdp)) (in (i) (intern (format nil "IN~D" i) :isa.rdp)))
+    `(let* (,@(loop for i below 3
+                    collect `(,(n i) (with-combined ((combiner-in ,cycle :a ,i a1) (combiner-in ,cycle :b ,i b1) (combiner-in ,cycle :c ,i c1)
+                                                     (combiner-in ,cycle :d ,i d1))
+                                       (+ (* 256 (sext 9 combined)) combined-below)))
+                    collect `(,(in i) (+ (* 16 (reg key-width ,i))
+                                         (if (> ,(n i) 0) (if (= (logand ,(n i) 15) 8) (- 16 ,(n i)) (- ,(n i))) ,(n i))))))
+       (set-regs (key-alpha (max 0 (min 255 ,@(loop for i below 3 collect (in i)))))
+                 ((c i 3) (clamped9 (combiner-in ,cycle :a i a1)))))))
+(defrdpixel keyed keyed (set-combine) "the chroma key" (set-keyed :one))
+(defrdpixel keyed-second keyed-second (set-combine) "the same in 2-cycle mode" (set-keyed :second))
 
 (defmacro dither-of (rows)
   "the pixel's entry of a matrix whose four rows are ROWS, a digit a pixel from the right"
@@ -812,8 +828,8 @@
 (defmacro set-run (column)
   "the texel in COLUMN of the tile's row, repeated or mirrored but never held; COLUMN of S, the first texel of the step.
    There is no way between two texels"
-  `(let* ((s (ash (sext 17 (reg rel 0)) -5)) (v (ash (sext 17 (reg rel 1)) -5)))
-     (set-regs ((tu 0) (wrap 13 (repeated ,column ms masks))) ((tv 0) (logand (repeated v mt maskt) 255)) ((frac i 2) 0))))
+  `(let* ((s (sext 12 (reg cell 0))) (v (sext 12 (reg cell 1))) (u ,column))
+     (set-regs ((tu 0) (wrap 13 (repeated u ms masks))) ((tv 0) (logand (repeated v mt maskt) 255)) ((frac i 2) 0))))
 (defmacro repeated (c mirror mask)
   "the texel C of a row that repeats every 2^MASK texels, every other time backwards where MIRROR is"
   `(let* ((c ,c) (n (min ,mask 10)) (odd (if (= ,mirror 1) (logand (ash c (- n)) 1) 0)))
@@ -823,7 +839,7 @@
   (set-run (+ s (reg step))))
 (defrdpixel run-bytes run-bytes (set-tile (format "!001") (size "01"))
     "of 8 bits without a palette: that and the third one's, then the even texels of two words"
-  (set-run (case (reg step) (0 s) (1 (+ s 2)) (2 (logand (+ s 2) -2)) (t (logand (+ s 3) -2)))))
+  (set-run (case (reg step) (0 s) (1 (+ s 2)) (2 (* 2 (ash (+ s 2) -1))) (t (* 2 (ash (+ s 3) -1))))))
 
 (defrdpixel copy-test copy-test (set-other-modes (cycle "10") (acmp "1"))
     "with alpha compare a texel of alpha 0 is not written"
