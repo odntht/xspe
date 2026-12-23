@@ -283,7 +283,7 @@
 (defun other-cases ()
   (ckd-start 0)
   (chk "Recalibrate" (ckd-ccw 0 #x13 0 0) #x0C)
-  (chk "No-operation" (ckd-ccw 0 #x03 0 1) #x0C)
+  (chk "No-operation: immediate" (ckd-ccw 0 #x03 0 1) #x200000C)
   (chk "Space Count: refused" (ckd-ccw 0 #x0F 5 1) #x0E)
   (chk "Read Device Characteristics of a 3350" (ckd-ccw 0 #x64 64 0) #x0E)
   (ckd-start 0)

@@ -51,7 +51,7 @@ ok its bytes: 54
 ok R3's count: 3000010
 ok R3's data: 33
 ok Recalibrate: 0C
-ok No-operation: 0C
+ok No-operation: immediate: 200000C
 ckd: Space Count (0Fh) is not described (no source of its facts): command reject
 ok Space Count: refused: 0E
 ok Read Device Characteristics of a 3350: 0E

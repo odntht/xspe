@@ -494,7 +494,8 @@
 (defun ckd-ccw (u code count chained)
   "the channel command CODE of COUNT bytes on unit U, CHAINED 1 when command-chained from the previous command of its
    channel program (0: its first) -> bits 0-7 the unit status (80h attention, 40h status modifier, 20h control unit
-   end, 10h busy, 08h channel end, 04h device end, 02h unit check, 01h unit exception), bits 8-23 the residual count.
+   end, 10h busy, 08h channel end, 04h device end, 02h unit check, 01h unit exception), bits 8-23 the residual count,
+   bit 25 a one for an immediate command (NOP, channel end at initiation: [S370POP] 13-55, [HYPERION] channel.c).
    The data is in *CKD-BUF*: the channel's COUNT bytes for a write, the device's (CKD-AVAIL) for a read or sense"
   (declare (type u32 u code count chained))
   (setq *res* 0 *took* 0)
@@ -523,4 +524,5 @@
         ;; data transfer")
         (when (and (/= (logand st 2) 0) (= *took* 0) (= (logand (sense-get u 0) #x80) 0))   ; 02h unit check
           (setq *res* n))
-        (logior st (ash (min *res* #xFFFF) 8)))))
+        (logior st (ash (min *res* #xFFFF) 8)
+                (if (and (= c #x03) (= (logand st 2) 0)) #x2000000 0)))))
