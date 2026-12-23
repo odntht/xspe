@@ -56,6 +56,7 @@
   (when (or (/= m (ui-open ui)) (not (logbitp (ui-mode ui) (aref *machine-modes* m))))
     (setf (ui-mode ui) (usual-mode m)))
   (setf (ui-open ui) m (ui-mine ui) mine)
+  (kits-again ui)
   (kit-name-keep ui)
   (open-list ui panel-machine)
   (row-to ui act-make 0)

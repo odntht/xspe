@@ -114,7 +114,7 @@
    beside the menu or in the sources' tools/gui"
   (declare (type xmb ui))
   (setq *builder-here* 0)
-  (when (or (= 0 (tree-find ui)) (= 0 (able can-build))) (return-from builder-find 0))
+  (when (or (= 0 (able can-build)) (= 0 (tree-find ui))) (return-from builder-find 0))
   (let ((dst (slot-address ui 4)) (tree (slot-address ui 5)) (own (slot-address ui 13)) (said (setting-of ui "builder"))
         (n 0))
     (declare (type u32 dst tree own said n))

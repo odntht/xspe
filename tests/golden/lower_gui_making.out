@@ -51,6 +51,10 @@ a line in [2/9] of its own
 == made
 == the next menu finds it
 1
+== the page asks again: gone, and there once more
+Not made yet
+Not made yet
+Ready
 == fails
 Making PlayStation of the tests did not work.
 > item PlayStation of the tests emulator = Failed

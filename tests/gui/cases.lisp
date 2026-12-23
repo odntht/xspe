@@ -16,6 +16,7 @@
   "a menu of its own on the settings in WORK/case.cfg"
   (declare (type xmb ui))
   (stage-reset)
+  (setq *log-at* 0)                     ; (it was in what is given back)
   (setf (tb-at *items*) 0 (tb-at *rows*) 0 (ui-panel ui) 0 (ui-dialog ui) 0 (ui-ed-act ui) 0 (ui-keys ui) 0 (ui-folders ui) 0
         (ui-quit ui) 0 (ui-row ui) 1 (ui-status ui) 0)
   (dotimes (i 17) (setf (aref (ui-cursor ui) i) 1))
@@ -26,7 +27,7 @@
   (xmb-init ui #x2000 4 #x3000 13)
   ;; the emulators that xmb.sh makes
   (dotimes (m machine-total) (setf (aref *kits* m) 0))
-  (setq *builder-here* 1)
+  (setq *builder-here* 1 *kits-asked* 0)
   (label-at ui 5 "WORK/tree")
   (setf (aref *kits* (machine-of "ps1")) 1 (aref *kits* (machine-of "xpsh266")) 4)
   (lists-make ui)

@@ -140,6 +140,17 @@
            (when (and (/= ,k no-kit) (/= ,k kits-end)) ,@body))
          (setq ,place (+ ,place 1) ,n (kit-folder ,ui ,place))))))
 
+(declaim (type u32 *kits-asked*))
+(defparameter *kits-asked* 1)           ; 0: a test says itself which emulators there are
+
+(defun kits-again (ui)
+  "asked again when a machine's page opens: one may have been made meanwhile, here or in the C menu, or be gone"
+  (declare (type xmb ui))
+  (when (= 1 *kits-asked*)
+    (builder-find ui)
+    (kits-find ui))
+  nil)
+
 (defun kits-find (ui)
   "which machines have an emulator here, and in which modes"
   (declare (type xmb ui))
