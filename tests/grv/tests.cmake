@@ -8,6 +8,16 @@ xspe_eval_test(grv_judge_faults ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/pack
     ${grv_t}/faults.lisp ${grv_t}/run.lisp)
 xspe_lower_test(grv_judge_faults ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${grv_judge}
     ${grv_t}/faults.lisp)
+# what a judge cannot see (plant.py): faults planted in the small machine of planted.lisp, one rule of which no state reaches
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    add_test(NAME grv_judge_plant
+        COMMAND ${CMAKE_COMMAND} -DPYTHON=${Python3_EXECUTABLE} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG}
+            "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/isel/package.lisp;${grv_judge};${grv_t}/planted.lisp"
+            -DPLANT=tests/grv/planted.lisp:planted-pixel,halved,planted-even-p -DOUT=${CMAKE_CURRENT_BINARY_DIR}/grv_judge_plant
+            -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/grv_judge_plant.out -DACCEPT=${XSPE_ACCEPT}
+            -DBIN=${PROJECT_BINARY_DIR} -DSRC=${PROJECT_SOURCE_DIR} -P ${grv_t}/plant.cmake)
+endif()
 # the same on RDNA (onrdna.lisp): each graph lowered by src/isel/grvrdna.lisp with the build's plans of it and run by the
 # executor of src/isa/rdna; what it refuses is said, and the undefined shift that GRVRUN reads as 0 is seen to differ
 if(rdna_grvplans)

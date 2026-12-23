@@ -39,6 +39,9 @@
 ;;;; compared. The two last are given the machine's memory whole, in one buffer: a machine that uses JUDGE-LOAD or
 ;;;; JUDGE-BYTE says in :STATE where it lies, (setq *JUDGE-MEMORY-AT* A *JUDGE-MEMORY-BYTES* N).
 ;;;;
+;;;; No difference says little where no state reaches a rule: plant.py plants a fault at each choice of the code named, and
+;;;; prints those that the machine's judges do not find.
+;;;;
 ;;;; The seed said with a pixel makes its state again: *JUDGE-SEED* set to it, and :STATES 1.
 
 (in-package :isel)
@@ -49,7 +52,7 @@
 (declaim (type (simple-array u32 (8192)) *judge-frame*) (type (simple-array u32 (4096)) *judge-banks* *judge-line* *judge-again*)
          (type (simple-array u32 (16384)) *judge-inputs*) (type (simple-array u32 (8)) *judge-words*)
          (type (simple-array u32 (4)) *judge-nodes*) (type u64 *judge-seed* *judge-pixels*)
-         (type u32 *judge-stage* *judge-block* *judge-memory-at* *judge-memory-bytes* *judge-into* *judge-drawn* *judge-left-out* *judge-undefined* *judge-undefined-kind* *judge-refused*))
+         (type u32 *judge-stage* *judge-block* *judge-memory-at* *judge-memory-bytes* *judge-short* *judge-into* *judge-drawn* *judge-left-out* *judge-undefined* *judge-undefined-kind* *judge-refused*))
 (defvar *judge-frame* (make-array 8192 :element-type 'u32 :initial-element 0))
 (defvar *judge-banks* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defvar *judge-line* (make-array 4096 :element-type 'u32 :initial-element 0) "the line by the graph: word K of pixel X at K * 1024 + X")
@@ -61,6 +64,7 @@
 (defparameter *judge-block* 0 "stage 2: the dwords of the line's invocations, 256 each, before the tables and the memory")
 (defparameter *judge-memory-at* 0 "the machine's memory: its first byte, a multiple of 4")
 (defparameter *judge-memory-bytes* 0 "and its size, 0 when the machine does not say it")
+(defparameter *judge-short* 0 "1: a judge ends with the first state that differs, 2: one has (plant.py)")
 (defparameter *judge-into* 0 "where in *JUDGE-WORDS* JUDGE-GIVE writes: 0, or 4 for the instructions")
 (defparameter *judge-left-out* +judge-none+ "the instruction that the program leaves out")
 (defparameter *judge-seed* #x9E3779B97F4A7C15)
@@ -86,6 +90,17 @@
 (defun judge-give-node (k node) (declare (type u32 k node)) (setf (aref *judge-nodes* (logand k 3)) node) nil)
 (defun judge-drawn () (setq *judge-drawn* 1) nil)
 (defun judge-left-out-p (k) (declare (type u32 k)) (= k *judge-left-out*))
+
+(defun judge-short ()
+  "the program's first argument, a planted fault's number (plant.py), 0 without one; with one, only whether a pixel
+   differs is asked: the judges end there, and leave out no instruction"
+  (let ((v 0) (k 0))
+    (declare (type u32 v k))
+    (loop
+      (let ((b (host-arg-byte 0 k)))
+        (declare (type s32 b))
+        (when (< b 0) (return v))
+        (setq v (wrap 32 (+ (* 10 v) (- (logand b 255) 48))) k (+ k 1) *judge-short* 1)))))
 
 ;;; ---- the graph, and a line of it on GRVRUN ---------------------------------------------------------------------
 
@@ -300,6 +315,7 @@
                       (ignorable first-seed))
              (setq *judge-pixels* 0 *judge-undefined* 0 *judge-undefined-kind* 0 *judge-refused* 0 *judge-left-out* +judge-none+)
              (dotimes (n ,states)
+               (when (= *judge-short* 2) (return nil))
                (let ((seed *judge-seed*) (places 0))
                  (declare (type u64 seed places) (ignorable seed))
                  ,@state
@@ -342,9 +358,11 @@
                                                when (getf facts :later)
                                                  collect `(when (and (= pass ,i) (= ready 1))
                                                             (setq ready (,(getf facts :line) ,text n y ,w ,words) ,kept (+ ,kept 1)))))))
-                     (when (= ready 0) (setq unrun (+ unrun 1)))))))
+                     (when (= ready 0) (setq unrun (+ unrun 1)))))
+                 (when (and (= *judge-short* 1) (/= (+ bad-graph bad-optimized bad-made unrun ,@bad-hosts) 0))
+                   (setq *judge-short* 2))))
              ,@(when without
-                 `((dotimes (left-out ,without)
+                 `((dotimes (left-out (if (= *judge-short* 0) ,without 0))
                      (setq *judge-seed* first-seed *judge-left-out* left-out)
                      (let ((seen 0))
                        (declare (type u32 seen))
