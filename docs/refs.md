@@ -3632,6 +3632,11 @@ they belong to.
   3033, 16 MiB, the devices and their addresses) and its IPL script
   (`scripts/ipl.rc`: IPL from 148, the reply to IEA101A) say what the
   machine must have to boot it.
+- **[CP037]** The Unicode Consortium. *cp037_IBMUSCanada to Unicode*,
+  `MAPPINGS/VENDORS/MICSFT/EBCDIC/CP037.TXT`, as Python 3.14.10's
+  `encodings/cp037.py` (generated from it with `gencodec.py`) gives it.
+  The EBCDIC code page 037 to Latin-1 tables of `src/lib/ebcdic.lisp`,
+  generated from that codec.
 
 ### DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)
 
