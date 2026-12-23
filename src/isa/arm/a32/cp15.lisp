@@ -53,8 +53,10 @@
 ;;;;   c0, c0, 1     cache type        read #x1D112152 (Harvard 16 KiB I / 8 KiB D, 4-way, 32 B)
 ;;;;   c0, c0, 2     TCM status        read #x00000000 (no TCM present by default)
 ;;;;   c1, c0, 0     control           bits #x0005F387 written, #x78 read as 1:
-;;;;                                   0 MMU, 1 A, 2 data cache, 7 big-endian (refused:
-;;;;                                   :unpredictable), 8 S, 9 R, 12 instruction cache,
+;;;;                                   0 MMU, 1 A, 2 data cache, 7 big-endian (B: as
+;;;;                                   the reset left it, the pin BIGENDINIT, which is
+;;;;                                   the machine's, as its bus's byte order is; a
+;;;;                                   write that changes it is refused: :unpredictable), 8 S, 9 R, 12 instruction cache,
 ;;;;                                   13 V (the high vectors), 14 round-robin, 15 L4,
 ;;;;                                   16 DTCM enable, 18 ITCM enable
 ;;;;   c2, c0, 0     TTBR              mask #xFFFFC000 (16 KiB-aligned L1 table base)
@@ -339,10 +341,11 @@
     (:arm11 (if (= index +cp15-control+) #x00050078 0))
     (:a9sys (if (= index +cp15-control+) #x00C50078 0))
     (t 0)))
-;; the control register's bits that ask for big-endian data (refused)
-(defun-each-model arm-cp15-big-endian (:cp15) (v)
-  (declare (type (unsigned-byte 32) v))
+;; does V, written where the control register holds NOW, ask for data in the other byte order? (refused)
+(defun-each-model arm-cp15-big-endian (:cp15) (v now)
+  (declare (type (unsigned-byte 32) v now) (ignorable now))
   (model-case
+    (:arm926ej (/= (logand (logxor v now) #x80) 0))
     (:arm11 (/= (logand v #x02000080) 0))
     (:a9sys (/= (logand v #x02000080) 0))
     (t (/= (logand v #x80) 0))))
@@ -438,7 +441,7 @@
                  (arm-cp15-written cpu key value))))
           ((and (>= i 0) (/= (of-model arm-cp15-mask i) 0))
            (let ((v (logior (logand value (of-model arm-cp15-mask i)) (of-model arm-cp15-ones i))))
-             (if (and (= i +cp15-control+) (of-model arm-cp15-big-endian v))
+             (if (and (= i +cp15-control+) (of-model arm-cp15-big-endian v (aref (arm-cp15 cpu) i)))
                  (raise :unpredictable)          ; big-endian data: refused (the header)
                  (progn
                    (setf (aref (arm-cp15 cpu) i) v)

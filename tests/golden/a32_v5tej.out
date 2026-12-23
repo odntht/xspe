@@ -33,6 +33,11 @@ mcr ... c1, c0, 0: hook key                  0000000000000100
   V: high vectors                            00000000FFFF0000
 mrc ... c1, c0, 0: readback                  000000000000307D
 mcr ... c1, c0, 0 with B: refused            0000000000000002
+B at the reset: mrc ... c1, c0, 0            00000000000000F8
+  mcr with B still set: no exception         0000000000000000
+  the register                               00000000000030FD
+  mcr that clears B: refused                 0000000000000002
+  the register as it was                     00000000000030FD
 mcr, mrc ... c2, c0, 0: TTBR masked          0000000012344000
 mcr, mrc ... c3, c0, 0: DACR                 0000000055555555
 mcr, mrc ... c5, c0, 0: DFSR                 000000000000000F
