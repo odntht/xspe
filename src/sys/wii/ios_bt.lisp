@@ -22,6 +22,7 @@
 (defconstant +bt-cid-ctrl+ #x0040)
 (defconstant +bt-cid-intr+ #x0041)
 (defconstant +wm-eeprom-size+ #x1800)
+(defconstant +wm-link-key+ #xA0)        ; each byte of our remote's link key: ours, no radio checks it
 
 (declaim (notinline ios-bt-notify-acl ios-bt-notify-intr))
 (defun ios-bt-notify-acl () nil)
@@ -580,6 +581,29 @@
                  (aref *bt-tmp* 5) #x02 ; LMP version
                  (aref *bt-tmp* 6) #x0F (aref *bt-tmp* 7) #x00 ; Broadcom
                  (aref *bt-tmp* 8) #x09 (aref *bt-tmp* 9) #x03) ; subver
+           (bt-evt-push 10)))
+        ((= opcode #x0C0D)              ; HCI_Read_Stored_Link_Key: the adapter keeps one key, the remote's
+         ;; The program's stack takes a remote it finds no key for as a stranger and refuses its channels
+         ;; ([DOLPHIN] USB/Bluetooth/BTEmu.cpp CommandReadStoredLinkKey)
+         (let ((n (if (and (>= cmd-len 10) (= (gc-read8 (+ cmd-pa 9)) 1)) 1 0))) ; 1: all keys, not one address's
+           (declare (type u8 n))
+           (when (= n 1)
+             (setf (aref *bt-tmp* 0) #x15 ; Return Link Keys: one address and its 16-byte key
+                   (aref *bt-tmp* 1) 23
+                   (aref *bt-tmp* 2) 1)
+             (bt-write-wiimote-addr 3)
+             (dotimes (i 16) (setf (aref *bt-tmp* (+ 9 i)) +wm-link-key+))
+             (bt-evt-push 25))
+           (setf (aref *bt-tmp* 0) #x0E
+                 (aref *bt-tmp* 1) 8
+                 (aref *bt-tmp* 2) 1
+                 (aref *bt-tmp* 3) #x0D
+                 (aref *bt-tmp* 4) #x0C
+                 (aref *bt-tmp* 5) 0    ; status = OK
+                 (aref *bt-tmp* 6) 255  ; the most keys it holds
+                 (aref *bt-tmp* 7) 0
+                 (aref *bt-tmp* 8) n    ; the keys read
+                 (aref *bt-tmp* 9) 0)
            (bt-evt-push 10)))
         (t                              ; Generic HCI config command -> Command Complete OK
          (bt-push-cmd-complete opcode 0)))))
