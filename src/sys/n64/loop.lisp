@@ -181,9 +181,9 @@
 
 (defun rsp-thread-start ()
   "at the boot: in a run on host threads without a GPU-paired RDP, start the RSP's host thread (parked until its
-   first window). When the RDP draws through a GPU presenter (rdp-pair = 1), keep the RSP in step on the CPU thread
-   so GPU submissions and scanout stay single-threaded without cross-core cache/futex overhead. Where there is no
-   host thread for it, the RSP takes turns with the CPU (*RSP-TURNS*)."
+   first window). When the RDP draws through a GPU presenter (rdp-pair = 1), such a run keeps the RSP in step on the
+   CPU thread so GPU submissions and scanout stay single-threaded without cross-core cache/futex overhead. Where there
+   is no host thread for it, whatever draws, the RSP takes turns with the CPU (*RSP-TURNS*)."
   (setq *rsp-thread* (if (= *rsp-turns* 1) 2 0) *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
   (build-case
    (:threads-host

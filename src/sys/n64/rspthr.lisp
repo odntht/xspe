@@ -25,7 +25,8 @@
 ;;;; interrupt up to two windows after the RSP raised it. The RDP runs
 ;;;; where DPC_END is written (dp.lisp): on the RSP's thread for a list the
 ;;;; RSP's microcode sends. A read of DPC_CLOCK there gives the RSP's
-;;;; window's start.
+;;;; window's start; in turns (below) it gives the window's end, which the
+;;;; CPU has reached.
 ;;;;
 ;;;; A run is the same each time unless the game has the CPU and the RSP
 ;;;; race on RDRAM inside a window (the CPU writes what the RSP's DMA or the
