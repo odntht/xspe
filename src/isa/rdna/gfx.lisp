@@ -189,7 +189,7 @@
                  (setq pc (rdna-gfx-emit-sopp code pc (rdna-gfx-enc s_endpgm) 0))
                  (setq *rdna-gfx-last-vgprs* 4 *rdna-gfx-last-sgprs* 8)
                  pc)
-              `(progn (declare (ignore code)) 0)))
+              `(progn code 0)))
 
        (defun rdna-build-gfx-clear-ps32 (code)
          "build wave32 32_ABGR clear Pixel Shader exporting uncompressed f32 s[0:3] RGBA to MRT0 -> dword count"
@@ -206,7 +206,7 @@
                  (setq pc (rdna-gfx-emit-sopp code pc (rdna-gfx-enc s_endpgm) 0))
                  (setq *rdna-gfx-last-vgprs* 4 *rdna-gfx-last-sgprs* 8)
                  pc)
-              `(progn (declare (ignore code)) 0)))
+              `(progn code 0)))
 
        (defun rdna-build-gfx-resolve-ps (code)
          "build wave32 32_R TMU resolve PS sampling (v2,v3)=pos_xy via T#/S# at s[0:1] -> dword count"
@@ -229,7 +229,7 @@
                    (setq pc (rdna-gfx-emit-sopp code pc (rdna-gfx-enc s_endpgm) 0))
                    (setq *rdna-gfx-last-vgprs* 8 *rdna-gfx-last-sgprs* 24)
                    pc))
-              `(progn (declare (ignore code)) 0)))
+              `(progn code 0)))
 
        (defun rdna-build-gfx-clear-vs (code)
          "build wave32 1-triangle fullscreen clear VS (GFX10 Legacy VS; GFX11 NGG HW_GS passthrough) -> dword count"
@@ -286,7 +286,7 @@
                 (setq pc (rdna-gfx-emit-sopp code pc (rdna-gfx-enc s_endpgm) 0))
                 (setq *rdna-gfx-last-vgprs* 8 *rdna-gfx-last-sgprs* 20)
                 pc))
-            (t `(progn (declare (ignore code)) 0))))
+            (t `(progn code 0))))
 
        (defun rdna-build-gfx-vs (code nvary)
          "build wave32 passthrough VS fetching POS0 + NVARY (0..15) vec4s (GFX10 Legacy VS; GFX11 NGG HW_GS
@@ -378,6 +378,6 @@
                 (setq pc (rdna-gfx-emit-sopp code pc (rdna-gfx-enc s_endpgm) 0))
                 (setq *rdna-gfx-last-vgprs* maxv *rdna-gfx-last-sgprs* 24)
                 pc))
-            (t `(progn (declare (ignore code nvary)) 0)))))))
+            (t `(progn code nvary 0)))))))
 
 (rdna-define-gfx-shader-builders)

@@ -1175,6 +1175,23 @@ if(present_rsx)
         ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
         ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp
         ${present_t}/rsxscene.lisp ${present_t}/ps3am.lisp)
+    # the clears alone, on this machine's Vega: one, then two (am3dclear.lisp)
+    foreach(step 1 2)
+        file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/am3dclear-${step}.lisp "(in-package :present)\n(defconstant +am3dclear-step+ ${step})\n")
+        set(am3dclear_in ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_RDNA_GFX902_KIT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+            ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
+            ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
+            ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
+            ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
+            ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp ${CMAKE_CURRENT_BINARY_DIR}/am3dclear-${step}.lisp ${present_t}/am3dclear.lisp)
+        add_test(NAME amdgpu_clear_hw_gfx902_${step}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/amdgpu_clear_hw_gfx902_${step}.rsp ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DNAME=amdgpu_clear_hw "-DRES=amdgpu;screen" "-DINPUT=${am3dclear_in}"
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/amdgpu_clear_hw_${step} -P ${PROJECT_SOURCE_DIR}/tests/hostisa/gpu/hw.cmake)
+        set_tests_properties(amdgpu_clear_hw_gfx902_${step} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    endforeach()
     # RDNA 3D presenter (am3d.lisp) wired to core:gpustate (:rdna state-shadow, PM4/GTT dedup,
     # disjoint-bbox parallelism, fast-clear gpumeta, single fused IB, 0-pixel-diff parity)
     xspe_eval_test(present_am3d_gpustate ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_RDNA_GFX1036}
