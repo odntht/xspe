@@ -40,7 +40,7 @@
 #  if defined(__sun)
 #    include <sys/filio.h>
 #  endif
-#  if defined(__linux__)
+#  if defined(__linux__) && !defined(__xspe_cc__)
 #    include <sys/syscall.h>
 #    include <sys/mman.h>
 #  endif
@@ -66,11 +66,18 @@
 #  define XNONSTRING
 #endif
 
+/* a linked probe (XSPE_PROBE_MAIN) keeps the records though nothing reads them */
+#if defined(XSPE_PROBE_MAIN)
+#  define XUSED __attribute__((used))
+#else
+#  define XUSED
+#endif
+
 #define XABIU(id, name, val) \
 	struct { \
 		char head[sizeof("@XABI:" name ":") - 1] XNONSTRING; \
 		char body[19]; \
-	} xspe_u_##id = { \
+	} xspe_u_##id XUSED = { \
 		"@XABI:" name ":", \
 		{ 'P', XHEX16((unsigned long long)(val)), '!', '\0' } \
 	}
@@ -79,7 +86,7 @@
 	struct { \
 		char head[sizeof("@XABI:" name ":") - 1] XNONSTRING; \
 		char body[19]; \
-	} xspe_s_##id = { \
+	} xspe_s_##id XUSED = { \
 		"@XABI:" name ":", \
 		{ ((long long)(val) < 0 ? 'M' : 'P'), \
 		  XHEX16((long long)(val) < 0 ? (0ULL - (unsigned long long)(long long)(val)) : (unsigned long long)(long long)(val)), \
@@ -535,7 +542,9 @@ XERR(edquot, 122, EDQUOT);
 XERR(ecanceled, 125, ECANCELED);
 #endif
 
-#if defined(__linux__)
+/* The kernel's own calls. Not for a program by xcc alone (tools/xcc): its library asks the system, and has no syscall();
+ * without these numbers src/hostisa/netbody.lisp calls the library's functions, as on any other Unix. */
+#if defined(__linux__) && !defined(__xspe_cc__)
 XABIS(at_fdcwd, "at-fdcwd", AT_FDCWD);
 XABIU(prot_rw, "prot-rw", PROT_READ | PROT_WRITE);
 XABIU(map_shared_pop, "map-shared-pop", MAP_SHARED | MAP_POPULATE);
@@ -594,3 +603,7 @@ XABIU(ur_cqe_res,     "ur-cqe-res",     offsetof(struct io_uring_cqe, res));
 #endif /* __linux__ */
 
 #endif /* _WIN32 */
+
+#if defined(XSPE_PROBE_MAIN)
+int main(void) { return 0; }
+#endif
