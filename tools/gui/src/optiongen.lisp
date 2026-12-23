@@ -13,10 +13,13 @@
 ;;;; whose builds have it, or the switch that a build needs for it: so the menu can say why an option is not to be had.
 ;;;;
 ;;;; What it writes is DEFINE-OPTIONS (machine.lisp): a list for each machine, and in it for each option
-;;;;   (NAME WHAT KIND NEEDS MODES SWITCH)
+;;;;   (NAME WHAT KIND NEEDS MODES SWITCH MORE NUMBER...)
 ;;;; KIND file, folder, either, flag, memory, device or disks; NEEDS and MODES a bit for each mode (hle 0, mle 1, lle 2): those
 ;;;; that cannot do without it, or are the only ones to take it, and those whose build has it; SWITCH "" or the switch's name.
-;;;; A :device is a row for each card, its name -device#CARD as the C menu keeps it.
+;;;; A :device is a row for each card, its name -device#CARD as the C menu keeps it, WHAT the card's words and MORE the option's
+;;;; own ("" elsewhere). The NUMBERs are a memory's least and most MiB (0: no most), and with a board's table its SIMMs
+;;;; a bank, their bits, its banks, and a line of the table for each size: the MiB, and each bank's depth in M words; the
+;;;; disks' are how many there are and 1 where one can be written in place.
 (defpackage :gui.optiongen (:use :cl) (:import-from :isagen #:need-setting #:file-string #:file-lines #:split #:die))
 (in-package :gui.optiongen)
 
@@ -254,18 +257,30 @@
 (defun bits (modes) (loop for m in *modes* for b in '(1 2 4) when (member m modes :test #'string=) sum b))
 
 (defun rows-of (r)
-  "the option R as the menu's rows, but for its modes: (NAME WHAT KIND NEEDS), none for a kind that no menu shows"
+  "the option R as the menu's rows, but for its modes: (NAME WHAT KIND NEEDS MORE NUMBER...), none for a kind that no menu shows"
   (destructuring-bind (name kind meta what needs asks shape) r
     (declare (ignore asks))
     (let ((n (bits needs)))
-      (cond ((eq kind :flag) (list (list name what 'flag n)))
+      (cond ((eq kind :flag) (list (list name what 'flag n "")))
             ((eq kind :path)
-             (list (list name what (if (search "DIR" meta) (if (search "FILE" meta) 'either 'folder) 'file) n)))
+             (list (list name what (if (search "DIR" meta) (if (search "FILE" meta) 'either 'folder) 'file) n "")))
             ((null shape) nil)
-            ((eq (first shape) :disks) (list (list name what 'disks n)))
-            ((eq (first shape) :memory) (list (list name what 'memory n)))
+            ((eq (first shape) :disks)
+             (let* ((to (second shape)) (from (char-code (char name (- (length name) 1)))))
+               (list (list name what 'disks n "" (max 1 (min 26 (+ 1 (- (char-code (char to (- (length to) 1))) from))))
+                           (third shape)))))
+            ((eq (first shape) :memory)
+             (destructuring-bind (low high banks) (rest shape)
+               (list (append (list name what 'memory n "" low high)
+                             (when banks
+                               (destructuring-bind (simms bits table) banks
+                                 (let ((k (- (length (first table)) 1)))
+                                   (unless (every (lambda (r) (= (length r) (+ k 1))) table)
+                                     (die "~A: a line of the board's table with other banks than the first" *machine*))
+                                   (append (list simms bits k) (apply #'append table)))))))))
             (t (loop for (card words) in (rest shape)
-                     collect (list (concatenate 'string name "#" card) (if (string= words "") card words) 'device n)))))))
+                     collect (list (concatenate 'string name "#" card)
+                                   (if (string= words "") card words) 'device n what)))))))
 
 (defun menu-rows ()
   "*ROWS* as the menu has them, each name once"
@@ -278,7 +293,7 @@
               (cond ((eq in t) (push m modes)) (in (setq switch in)))))
           (if old
               (setf (fifth old) (logior (fifth old) (bits modes)))
-              (push (append o (list (bits modes) switch)) out)))))))
+              (push (append (subseq o 0 4) (list (bits modes) switch) (nthcdr 4 o)) out)))))))
 
 (defun main ()
   (let ((machines nil) (now nil))
@@ -297,8 +312,8 @@
       (format t "~% (~S" (first m))
       (dolist (r (menu-rows))
         ;; (one with no switch where a mode has it anyway)
-        (format t "~%  (~S ~S ~(~A~) ~D ~D ~S)" (first r) (second r) (third r) (fourth r) (fifth r)
-                (if (= 0 (fifth r)) (sixth r) "")))
+        (format t "~%  (~S ~S ~(~A~) ~D ~D ~S ~S~{ ~D~})" (first r) (second r) (third r) (fourth r) (fifth r)
+                (if (= 0 (fifth r)) (sixth r) "") (seventh r) (nthcdr 7 r)))
       (format t ")"))
     (format t ")~%")))
 (main)

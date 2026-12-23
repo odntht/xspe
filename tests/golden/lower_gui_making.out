@@ -13,7 +13,7 @@ Being made
   info Graphics driver = Vulkan
   row start the game with no logo = Off
   row a log of each call = Off
-  off Save as my own machine
+  row Save as my own machine
   info Accuracy = Fast (HLE)
   info Short name = ps1 (hle mode)
   info Emulator file = (not known)
@@ -36,7 +36,7 @@ PlayStation of the tests is ready.
   info Graphics driver = Vulkan
   row start the game with no logo = Off
   row a log of each call = Off
-  off Save as my own machine
+  row Save as my own machine
   info Accuracy = Fast (HLE)
   info Short name = ps1 (hle mode)
   info Emulator file = kit.ps1.r3000.hle
@@ -66,7 +66,7 @@ Making PlayStation of the tests did not work.
   row the cartridge's save memory in a file = Off
   off a part that some builds have = Off
   off what that part reads = Not chosen
-  off Save as my own machine
+  row Save as my own machine
   info Accuracy = Fast (HLE)
   info Short name = gba (hle mode)
   info Emulator file = (not known)
@@ -103,7 +103,7 @@ Making PlayStation of the tests was stopped.
   info Graphics driver = Vulkan
   row start the game with no logo = Off
   row a log of each call = Off
-  off Save as my own machine
+  row Save as my own machine
   info Accuracy = Fast (HLE)
   info Short name = ps1 (hle mode)
   info Emulator file = kit.ps1.r3000.hle

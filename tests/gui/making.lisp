@@ -45,7 +45,7 @@
 
 (defmacro make-of (mode-keys)
   "the page of the machine ps1 in the mode that MODE-KEYS presses go to, and Make it"
-  `(progn (machine-open ui (machine-of "ps1"))
+  `(progn (machine-open ui (machine-of "ps1") 0)
           (dotimes (i (- 3 ,mode-keys)) (xmb-event ui key-up))
           (xmb-event ui key-enter)
           (row-to ui act-make 0)
@@ -112,7 +112,7 @@ gpu.ps1=sw
     (say-line "== is stopped")
     (make-of 2)
     (take-words ui making-steps)
-    (machine-open ui (machine-of "gba"))
+    (machine-open ui (machine-of "gba") 0)
     (write-rows *rows* (ui-row ui) 1 0)
     (make-stop)
     (take-words ui making-none)
@@ -127,6 +127,6 @@ gpu.ps1=sw
 builder=MAKE/none
 ")
     (start ui)
-    (machine-open ui (machine-of "ps1"))
+    (machine-open ui (machine-of "ps1") 0)
     (write-rows *rows* (ui-row ui) 1 0))
   0)

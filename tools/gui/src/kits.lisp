@@ -171,8 +171,9 @@
 ;;; ---- a machine's options -------------------------------------------------------------------
 
 (defmacro option-text (o f)
-  "to the line: the option O's name (F 0), what it is (1), or the switch that a build needs for it (2)"
-  `(add-kept (+ (* 3 ,o) ,f) *option-texts* *option-at*))
+  "to the line: the option O's name (F 0), what it is (1), the switch that a build needs for it (2), a card's option (3)"
+  `(add-kept (+ (* 4 ,o) ,f) *option-texts* *option-at*))
+(defmacro option-number (o i) "the I-th of the option O's numbers" `(aref *option-numbers* (+ (aref *option-first* ,o) ,i)))
 
 (defun option-shown (o mode)
   "1 when the option O is one of a build's in MODE, or of no build without a switch"
@@ -221,7 +222,7 @@
   "the emulator has the switch whose name begins at AT: the machine M's options that need it are open"
   (declare (type u32 at m))
   (loop for o from (aref *option-from* m) below (aref *option-from* (+ m 1)) do
-    (let* ((from (aref *option-at* (+ (* 3 o) 2))) (n (- (aref *option-at* (+ (* 3 o) 3)) from)))
+    (let* ((from (aref *option-at* (+ (* 4 o) 2))) (n (- (aref *option-at* (+ (* 4 o) 3)) from)))
       (declare (type u32 from n))
       (when (and (> n 0) (dotimes (i n t) (when (/= (mem-read 8 (+ at i)) (aref *option-texts* (+ from i))) (return nil))))
         (let ((c (mem-read 8 (+ at n)))) (when (or (<= c 32) (= c 41)) (setf (aref *option-open* o) 1))))))
@@ -237,19 +238,30 @@
    end at once with \"unknown option\". One that no description names is the user's own affair and not held back"
   (declare (type u32 m mode at n))
   (loop for o from (aref *option-from* m) below (aref *option-from* (+ m 1)) do
-    (let ((from (aref *option-at* (* 3 o))))
+    (let ((from (aref *option-at* (* 4 o))))
       (declare (type u32 from))
-      (when (and (= n (- (aref *option-at* (+ (* 3 o) 1)) from))
+      (when (and (= n (- (aref *option-at* (+ (* 4 o) 1)) from))
                  (dotimes (i n t) (when (/= (mem-read 8 (+ at i)) (aref *option-texts* (+ from i))) (return nil))))
         (return-from option-held (- 1 (option-here o mode))))))
   0)
 
+(defun add-owner (ui m)
+  "to the line: whose choices these are, the machine M, or the user's own that is open, as M~N"
+  (declare (type xmb ui) (type u32 m))
+  (machine-text m 0)
+  (when (> (ui-mine ui) 0) (add-code 126) (add-number (ui-mine ui)))
+  nil)
+
+(defmacro key-of (ui m mode &rest parts)
+  "the settings' key opt.<owner>.<mode>.PARTS, in slot 3"
+  `(progn (line-parts "opt." (add-owner ,ui ,m) "." (add-mode-name ,mode) "." ,@parts)
+          (copy-text (slot-address ,ui 3) *line* *line-n*)
+          (slot-address ,ui 3)))
+
 (defun option-key (ui m mode o)
   "the settings' key of the machine M's option O in MODE, in slot 3"
   (declare (type xmb ui) (type u32 m mode o))
-  (line-parts "opt." (machine-text m 0) "." (add-mode-name mode) "." (option-text o 0))
-  (copy-text (slot-address ui 3) *line* *line-n*)
-  (slot-address ui 3))
+  (key-of ui m mode (option-text o 0)))
 
 (defun option-value (ui o)
   "the chosen value of the open machine's option O in the chosen mode, 0: none"

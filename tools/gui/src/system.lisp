@@ -34,19 +34,24 @@
 
 (defmacro define-options (&rest machines)
   "the machines' own options as arrays, out of what optiongen.lisp wrote: those of the machine M are from (aref *option-from* M)
-   to the next machine's; the K-th has three texts from 3 K, its kind, and the modes that need it and that have it as bits"
-  (let ((texts nil) (from nil) (kinds nil) (needs nil) (modes nil) (n 0))
+   to the next machine's; the K-th has four texts from 4 K, its kind, the modes that need it and that have it as bits, and
+   its numbers from (aref *option-first* K)"
+  (let ((texts nil) (from nil) (kinds nil) (needs nil) (modes nil) (numbers nil) (firsts nil) (k 0) (n 0))
     (dolist (m machines)
       (push n from)
       (dolist (o (rest m))
-        (destructuring-bind (name what kind need in switch) o
-          (push name texts) (push what texts) (push switch texts) (push need needs) (push in modes)
+        (destructuring-bind (name what kind need in switch more &rest own) o
+          (push k firsts)
+          (dolist (x own) (push x numbers) (incf k))
+          (push name texts) (push what texts) (push switch texts) (push more texts) (push need needs) (push in modes)
           (push (or (position kind '(file folder either flag memory device disks)) (error "~s: the kind ~s" name kind)) kinds)
           (incf n))))
     (push n from)
+    (push k firsts)
     `(progn (defconstant option-total ,n)
             (define-texts (*option-texts* *option-at*) ,@(reverse texts))
             (define-array u16 *option-from* ,@(reverse from)) (define-array u8 *option-kind* ,@(reverse kinds))
+            (define-array u32 *option-numbers* ,@(reverse numbers)) (define-array u16 *option-first* ,@(reverse firsts))
             (define-array u8 *option-needs* ,@(reverse needs)) (define-array u8 *option-modes* ,@(reverse modes)))))
 
 (declaim (type u32 *builder-here*))
@@ -88,8 +93,6 @@
     (= 1 *builder-here*))
   (can-fetch ()
     "This menu cannot fetch xspe's sources yet: on a computer the C menu does.")
-  (can-fit ()
-    "This menu does not change memory, cards, disks and own machines yet: the C menu does.")
   (can-ask ()
     "This menu has its own list of folders on every system, and no other one."))
 

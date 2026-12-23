@@ -30,6 +30,7 @@ set(XSPE_GUI
     ${CMAKE_CURRENT_LIST_DIR}/launch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/making.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lists.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/own.lisp
     ${CMAKE_CURRENT_LIST_DIR}/machine.lisp
     ${CMAKE_CURRENT_LIST_DIR}/look.lisp
     ${CMAKE_CURRENT_LIST_DIR}/splash.lisp
