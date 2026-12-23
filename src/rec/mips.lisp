@@ -85,6 +85,12 @@
       (error "MIPS: missing carried place ~S" place))
     `(slot-offset isa.mips::mips ,(state-slot 'isa.mips::mips (car place)))))
 
+;; Does the PS1's step charge the instruction word W for the multiplier (a multiply, a divide, MFHI, MFLO: timing3k.lisp)?
+;; No other machine does, and most have no R3000A: there the answer is NIL, with no call of the R3000A's timing in it.
+(defmacro rec-ps1-timed-p (w)
+  (when (find-package :sys.ps1)
+    `(let ((w ,w)) (or (/= (isa.mips::r3k-muldiv-cycles w 0) 0) (/= (isa.mips::r3k-reads-hilo w) 0)))))
+
 (defmacro rec-with-load-delay (&body forms)
   (when (mips-load-delay (rec-mips-isa)) `(progn ,@forms)))
 
@@ -672,10 +678,7 @@
                                  (some (lambda (w) (and (eq (caar w) :rf) (core::same-name-p (second (car w)) 'cop0)))
                                        (third v)))
                                (cdr r))
-                         (and (find-package :sys.ps1)
-                              (let ((w (insn-match i)))
-                                (or (/= (isa.mips::r3k-muldiv-cycles w 0) 0)
-                                    (/= (isa.mips::r3k-reads-hilo w) 0)))))))
+                         (rec-ps1-timed-p (insn-match i)))))
            (let ((raw (mips-auto-native-variants r)))
              (and raw (variants-static-split raw))))))
 
