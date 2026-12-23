@@ -245,6 +245,39 @@ struct ctil_state_var {
 #endif
 #include "charset.h"
 
+/* Direct host OS / ABI call convention (core:defos-call): __stdcall on 32-bit Windows, empty elsewhere. */
+#if defined(_WIN32) && !defined(_WIN64)
+#define CTIL_OS_STDCALL __stdcall
+#else
+#define CTIL_OS_STDCALL
+#endif
+
+/* Raw host memory & atomic primitives for Lisp host layers (core:host-peek*, core:host-poke*, core:host-atomic-*). */
+CTIL_INLINE uint8_t ctil_peek8(uint64_t a) { uint8_t v; memcpy(&v, (const void *)(uintptr_t)a, 1); return v; }
+CTIL_INLINE uint16_t ctil_peek16(uint64_t a) { uint16_t v; memcpy(&v, (const void *)(uintptr_t)a, 2); return v; }
+CTIL_INLINE uint32_t ctil_peek32(uint64_t a) { uint32_t v; memcpy(&v, (const void *)(uintptr_t)a, 4); return v; }
+CTIL_INLINE uint64_t ctil_peek64(uint64_t a) { uint64_t v; memcpy(&v, (const void *)(uintptr_t)a, 8); return v; }
+CTIL_INLINE void ctil_poke8(uint64_t a, uint8_t v) { memcpy((void *)(uintptr_t)a, &v, 1); }
+CTIL_INLINE void ctil_poke16(uint64_t a, uint16_t v) { memcpy((void *)(uintptr_t)a, &v, 2); }
+CTIL_INLINE void ctil_poke32(uint64_t a, uint32_t v) { memcpy((void *)(uintptr_t)a, &v, 4); }
+CTIL_INLINE void ctil_poke64(uint64_t a, uint64_t v) { memcpy((void *)(uintptr_t)a, &v, 8); }
+CTIL_INLINE uint32_t ctil_atomic_load32(uint64_t a)
+{
+#if defined(__GNUC__) || defined(__clang__) || defined(__xspe_cc__)
+	return __atomic_load_n((const uint32_t *)(uintptr_t)a, __ATOMIC_ACQUIRE);
+#else
+	return *(const volatile uint32_t *)(uintptr_t)a;
+#endif
+}
+CTIL_INLINE void ctil_atomic_store32(uint64_t a, uint32_t v)
+{
+#if defined(__GNUC__) || defined(__clang__) || defined(__xspe_cc__)
+	__atomic_store_n((uint32_t *)(uintptr_t)a, v, __ATOMIC_RELEASE);
+#else
+	*(volatile uint32_t *)(uintptr_t)a = v;
+#endif
+}
+
 /* the part of an accessor a fast path rarely takes (a word across the memory's top or an aliased page): out of
    line and cold, so that only the fast path is inlined where the accessor is used */
 #if defined(__GNUC__)

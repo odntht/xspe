@@ -78,7 +78,8 @@
       (error "defhost-bodies: no DEFHOST of this build has a name that starts with ~{~A~^ or ~}" prefixes))
     `(progn
        ,@(mapcar (lambda (h)
-                   (destructuring-bind (name params result) h
+                   (destructuring-bind (name params result &optional meta) h
+                     (declare (ignore meta))
                      `(defhost-body ,name ,(mapcar #'first params)
                         ,@(cond ((null result) nil)
                                 ((typep -1 result) (list signed))
