@@ -20,7 +20,7 @@
 | Category | Scope |
 | --- | --- |
 | `audio/` | PSGs, shared FM core (`fm`) and FM synthesizers, wavetable / ADPCM / speech chips, sound cards, SPUs |
-| `bus/` | System and serial buses and bridges (`i2c`, `isa`, `pci`, `spi`) |
+| `bus/` | System and serial buses and bridges (`css`, `i2c`, `isa`, `pci`, `spi`) |
 | `coproc/` | Shared coprocessors and DSP blocks |
 | `crypto/` | Cryptographic engines and security accelerators |
 | `gpu/` | Shared discrete or integrated GPU device blocks |
