@@ -45,7 +45,7 @@ function(lv2_kit_target kit_c kit_host_h)
         DEPENDS ctil ${nums_in} ${PROJECT_SOURCE_DIR}/tools/isagen/buildgen.cmake
         COMMENT "tools/lv2: LV2's syscall numbers and NIDs"
         VERBATIM)
-    set(srcs ${rt}/lv2/start.c ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${rt}/lv2/scrlv2.c)
+    set(srcs ${rt}/lv2/start.c ${rt}/lv2/lv2.c ${rt}/lv2/lv2rt.c ${rt}/lv2/mathlv2.c ${rt}/lv2/scrlv2.c)
     # the audio, input and window hosts' files (cmake/switch.cmake refuses one that is not written)
     if(XSPE_AUDIO_HOST_IS STREQUAL "lv2_audio")
         list(APPEND srcs ${rt}/lv2/audlv2.c)
@@ -86,7 +86,7 @@ function(lv2_program_target t prefix name kit_c lisp_host)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
     get_property(srcs GLOBAL PROPERTY XSPE_LV2_HOST_SRCS)
     add_executable(${t} ${kit_c} ${srcs})
-    set_source_files_properties(${rt}/lv2/lv2rt.c PROPERTIES COMPILE_OPTIONS -fno-builtin)
+    set_source_files_properties(${rt}/lv2/lv2rt.c ${rt}/lv2/mathlv2.c PROPERTIES COMPILE_OPTIONS -fno-builtin)
     # assembly that includes lv2nums.h, through the C compiler: no language of its own for one file
     set_source_files_properties(${XSPE_GEN_DIR}/lv2imp.S PROPERTIES LANGUAGE C COMPILE_OPTIONS "-x;assembler-with-cpp"
         OBJECT_DEPENDS ${XSPE_GEN_DIR}/lv2nums.h)

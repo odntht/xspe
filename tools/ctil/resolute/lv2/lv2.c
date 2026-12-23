@@ -979,6 +979,22 @@ uint32_t CTIL_N(host_n64_rdp_recorded)(uint32_t frame)
 }
 void CTIL_N(host_n64_rdp_record)(uint32_t kind, uint32_t a, uint32_t b) { (void)kind, (void)a, (void)b; }
 
+/* nor the words that a PS1's program gives its GPU (--gpu-record) */
+void CTIL_N(host_ps1_gpu_record)(uint32_t port, uint32_t w)
+{
+	static uint8_t said;
+	const char *path = said ? NULL : CTIL_N(setting)("PS1_GPU_RECORD");
+	(void)port, (void)w;
+	said = 1;
+	if (path && *path)
+		lv2_puts(CTIL_NAME ": --gpu-record: LV2 records none\n");
+}
+
+/* no library routine has machine code of its own here (src/os/lv2/host.lisp), so none has to be made again */
+#ifndef CTIL_HOST_BODY_HOST_CODE_EPOCH_KERN
+uint32_t CTIL_N(host_code_epoch_kern)(void) { return 0; }
+#endif
+
 /* a fresh, empty directory for a setting: LV2 has no temporary directory that is emptied, so the run asks for
  * --fs-root */
 int32_t CTIL_N(host_setting_fresh_dir)(const char *name)

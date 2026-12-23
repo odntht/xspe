@@ -12,7 +12,7 @@
 #include <string.h>
 
 #include "lv2core.h"
-#define PLAINC_NO_LOG /* no log2, exp2 or scalbn here: a kit that calls powf or ldexp does not link */
+#define PLAINC_NO_LOG /* log2, exp2, scalbn, ldexp and powf are mathlv2.c's */
 #define CTIL_UDIVTI3
 #include "plainc.h"
 

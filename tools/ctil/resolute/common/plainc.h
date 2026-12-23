@@ -210,7 +210,7 @@ float powf(float x, float y)
 int bcmp(const void *x, const void *y, size_t n) { return memcmp(x, y, n); }
 #endif
 
-/* the compiler's unsigned 128-bit division, for a host that links no compiler-rt (CTIL_UDIVTI3): a bit of the
+/* the compiler's unsigned 128-bit division and remainder, for a host that links no compiler-rt (CTIL_UDIVTI3): a bit of the
  * quotient a step, from the first that can be 1 */
 #ifdef CTIL_UDIVTI3
 __extension__ typedef unsigned __int128 plainc_u128;
@@ -234,6 +234,8 @@ plainc_u128 __udivti3(plainc_u128 a, plainc_u128 b)
 	}
 	return q;
 }
+plainc_u128 __umodti3(plainc_u128 a, plainc_u128 b);
+plainc_u128 __umodti3(plainc_u128 a, plainc_u128 b) { return a - __udivti3(a, b) * b; }
 #endif
 
 #endif

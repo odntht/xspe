@@ -51,7 +51,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
     if(XSPE_MODE STREQUAL "mle")
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
-            lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_pads_lisp lv2_port lv2_sound lv2_blocks
+            lv2_memory lv2_clock lv2_math lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_pads_lisp lv2_port lv2_sound lv2_blocks
             lv2_ahead lv2_round lv2_rename lv2_rename_cut lv2_spus lv2_fault lv2_fault_turns lv2_newcode lv2_code lv2_show lv2_draw lv2_whole)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
@@ -74,7 +74,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # fault_turns: the same on the deterministic scheduler, whose other threads run inside the access
         set(lv2_core_args ${lv2_ctil} -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
             -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH})
-        foreach(t memory clock round threads files args trap pads port sound blocks ahead rename rename_cut fault fault_turns
+        foreach(t memory clock math round threads files args trap pads port sound blocks ahead rename rename_cut fault fault_turns
                 newcode code)
             set(name ${t})
             set(want "${t}: PASS")
@@ -84,6 +84,9 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             set(more)
             if(t STREQUAL "ahead")
                 set(want "audio: a stereo port at 48000 Hz\naudio: the ring was full [^\n]+\nahead: PASS")
+            endif()
+            if(t STREQUAL "math")
+                set(more -DMORE=lv2/mathlv2.c)
             endif()
             if(t STREQUAL "args")
                 set(txt "# a comment\n--fs-root  /dev_hdd0/my saves  \r\n\n  a game.gba\n--saves\n")
