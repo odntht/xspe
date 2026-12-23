@@ -8,4 +8,5 @@ dag-cover: tree over 50000 forms, a plan (NIL), 24 covers, 48 host ops
 dag-plan-fill: a shared plan stays shared
 dag-replace: at most 400 conses, the form is gone, more (MORE), 49 forms asked
   a form not there: NIL
+cond-as-if: (IF (= A 1) 2 3), a clause of its test alone (IF (= A 1) (= A 1) (= B 2))
 [exit 0]

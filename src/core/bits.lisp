@@ -299,16 +299,18 @@
           (t (equal a b))))
 
   (defun cond-as-if (x)
-    "X with each COND a chain of IFs"
+    "X with each COND a chain of IFs. A clause that is its test alone gives what the test gives; one of several forms is
+     no value: what the others do would be lost"
     (cond ((atom x) x)
           ((eq (car x) 'quote) x)
           ((eq (car x) 'cond)
            (let ((clauses (cdr x)))
              (if (null clauses) 0
-                 (let ((c (first clauses)))
+                 (let* ((c (first clauses)) (v (if (rest c) (second c) (first c))))
+                   (when (cddr c) (error "a COND's clause of more than one form is no value: ~S" c))
                    (if (eq (first c) t)
-                       (cond-as-if (second c))
-                       (let ((then (cond-as-if (second c))) (else (cond-as-if (cons 'cond (rest clauses)))))
+                       (cond-as-if v)
+                       (let ((then (cond-as-if v)) (else (cond-as-if (cons 'cond (rest clauses)))))
                          (if (equal then else) then `(if ,(cond-as-if (first c)) ,then ,else))))))))
           (t (cons (cond-as-if (car x)) (mapcar #'cond-as-if (cdr x))))))
 
