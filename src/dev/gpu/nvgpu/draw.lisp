@@ -55,8 +55,8 @@
 ;;;;
 ;;;; Encodings. A compare function, a stencil operation, a blend factor and
 ;;;; a blend operation each come in the header's two numberings, OGL_* and
-;;;; D3D_*, both taken (MX-VALUE-CASE, and MX-NAMES-FUNCTION for blending: by
-;;;; the names of the header's values).
+;;;; D3D_*, both taken (MX-NAMES-FUNCTION, by the names of the header's
+;;;; values).
 ;;;; A value the header does not name is counted in *MX-ODD-VALUES* and
 ;;;; said once with both the value given and the fallback in effect
 ;;;; (always, zero, one, add, triangle-list, or BEGIN's topology).
@@ -301,34 +301,8 @@
 
 ;;; ---- the encodings ----------------------------------------------------------------------------------------------
 
-(defun mx-compare (v)
-  "a compare function, either numbering, as the canonical COMPARE-OP"
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-depth-func v v
-    ((ogl-never d3d-never) (gfx-code compare-op never))
-    ((ogl-less d3d-less) (gfx-code compare-op less))
-    ((ogl-equal d3d-equal) (gfx-code compare-op equal))
-    ((ogl-lequal d3d-lessequal) (gfx-code compare-op less-or-equal))
-    ((ogl-greater d3d-greater) (gfx-code compare-op greater))
-    ((ogl-notequal d3d-notequal) (gfx-code compare-op not-equal))
-    ((ogl-gequal d3d-greaterequal) (gfx-code compare-op greater-or-equal))
-    ((ogl-always d3d-always) (gfx-code compare-op always))
-    (otherwise (mx-odd-value 0 v 0) (gfx-code compare-op always))))
-
-(defun mx-stencil-op (v)
-  "a stencil operation, either numbering, as the canonical STENCIL-OP"
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-stencil-op-fail v v
-    ((ogl-keep d3d-keep) (gfx-code stencil-op keep))
-    ((ogl-zero d3d-zero) (gfx-code stencil-op zero))
-    ((ogl-replace d3d-replace) (gfx-code stencil-op replace))
-    ((ogl-incrsat d3d-incrsat) (gfx-code stencil-op increment-and-clamp))
-    ((ogl-decrsat d3d-decrsat) (gfx-code stencil-op decrement-and-clamp))
-    ((ogl-invert d3d-invert) (gfx-code stencil-op invert))
-    ((ogl-incr d3d-incr) (gfx-code stencil-op increment-and-wrap))
-    ((ogl-decr d3d-decr) (gfx-code stencil-op decrement-and-wrap))
-    (otherwise (mx-odd-value 1 v 0) (gfx-code stencil-op zero))))
-
+(mx-names-function compare-op "a compare function, either numbering, as the canonical COMPARE-OP")
+(mx-names-function stencil-op "a stencil operation, either numbering, as the canonical STENCIL-OP")
 (mx-names-function blend-factor "a blend factor, either numbering, as the canonical BLEND-FACTOR")
 (mx-names-function blend-op "a blend operation, either numbering, as the canonical BLEND-OP")
 
@@ -583,43 +557,10 @@
   nil)
 
 (defun mx-derive-tests (ch gfx)
-  "the depth, stencil and alpha tests"
+  "the depth, stencil and alpha tests (state3d.lisp)"
   (declare (type (unsigned-byte 32) ch) (type gfx gfx))
-  (let ((two (= (mxf :3d set-two-sided-stencil-test enable (reg-3d ch set-two-sided-stencil-test)) 1)))
-    (setf (gs depth test) (mxf :3d set-depth-test enable (reg-3d ch set-depth-test))
-          (gs depth write) (mxf :3d set-depth-write enable (reg-3d ch set-depth-write))
-          (gs depth compare) (mx-compare (reg-3d ch set-depth-func))
-          (gs depth bounds-test) (mxf :3d set-depth-bounds-test enable (reg-3d ch set-depth-bounds-test))
-          (gs depth bounds-min) (mx-f32 (reg-3d ch set-depth-bounds-min))
-          (gs depth bounds-max) (mx-f32 (reg-3d ch set-depth-bounds-max))
-          (gs stencil test) (mxf :3d set-stencil-test enable (reg-3d ch set-stencil-test))
-          (gs stencil-face 0 fail-op) (mx-stencil-op (reg-3d ch set-stencil-op-fail))
-          (gs stencil-face 0 depth-fail-op) (mx-stencil-op (reg-3d ch set-stencil-op-zfail))
-          (gs stencil-face 0 pass-op) (mx-stencil-op (reg-3d ch set-stencil-op-zpass))
-          (gs stencil-face 0 compare) (mx-compare (reg-3d ch set-stencil-func))
-          (gs stencil-face 0 reference) (mxf :3d set-stencil-func-ref v (reg-3d ch set-stencil-func-ref))
-          (gs stencil-face 0 compare-mask) (mxf :3d set-stencil-func-mask v (reg-3d ch set-stencil-func-mask))
-          (gs stencil-face 0 write-mask) (mxf :3d set-stencil-mask v (reg-3d ch set-stencil-mask)))
-    (if two
-        (setf (gs stencil-face 1 fail-op) (mx-stencil-op (reg-3d ch set-back-stencil-op-fail))
-              (gs stencil-face 1 depth-fail-op) (mx-stencil-op (reg-3d ch set-back-stencil-op-zfail))
-              (gs stencil-face 1 pass-op) (mx-stencil-op (reg-3d ch set-back-stencil-op-zpass))
-              (gs stencil-face 1 compare) (mx-compare (reg-3d ch set-back-stencil-func))
-              (gs stencil-face 1 reference) (mxf :3d set-back-stencil-func-ref v (reg-3d ch set-back-stencil-func-ref))
-              (gs stencil-face 1 compare-mask)
-              (mxf :3d set-back-stencil-func-mask v (reg-3d ch set-back-stencil-func-mask))
-              (gs stencil-face 1 write-mask) (mxf :3d set-back-stencil-mask v (reg-3d ch set-back-stencil-mask)))
-        (setf (gs stencil-face 1 fail-op) (gs stencil-face 0 fail-op)
-              (gs stencil-face 1 depth-fail-op) (gs stencil-face 0 depth-fail-op)
-              (gs stencil-face 1 pass-op) (gs stencil-face 0 pass-op)
-              (gs stencil-face 1 compare) (gs stencil-face 0 compare)
-              (gs stencil-face 1 reference) (gs stencil-face 0 reference)
-              (gs stencil-face 1 compare-mask) (gs stencil-face 0 compare-mask)
-              (gs stencil-face 1 write-mask) (gs stencil-face 0 write-mask)))
-    (setf (gs alpha-test enable) (mxf :3d set-alpha-test enable (reg-3d ch set-alpha-test))
-          (gs alpha-test compare) (mx-compare (reg-3d ch set-alpha-func))
-          (gs alpha-test reference) (mx-f32 (reg-3d ch set-alpha-ref))
-          (gs alpha-test fail) (gfx-code alpha-fail keep)))
+  (mx-state-derive tests ch gfx)
+  (setf (gs alpha-test fail) (gfx-code alpha-fail keep))
   nil)
 
 (defun mx-derive-blend (ch gfx)

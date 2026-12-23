@@ -108,6 +108,7 @@
 (defmacro roll (&rest methods)
   `(progn ,@(loop for (m n kind) in methods
                   for value = (cond ((eq kind 'name) `(one-of-names ,m)) ((eq kind 'mask) '(logand (dice 65536) #x1111))
+                                    ((eq kind 'byte) '(dice 256))
                                     ((eq kind 'float) '(logior #x3F000000 (dice 65536)))
                                     ((eq kind 'logic) '(+ #x1500 (dice 16)))
                                     (t '(dice 2)))

@@ -9,7 +9,7 @@
 ;;;;       ((blend :all color-op) (name blend-op v) (is set-blend-state-per-target enable false))) ...)
 ;;;;
 ;;;; A clause is a place of the state (src/core/gfx/gfx.lisp), the value that the method gives it, and the tests under
-;;;; which it does. A place's element is the method's own (I), or :ALL, every element. Values:
+;;;; which it does. A place's element is the method's own (I), :ALL, every element, or a number. Values:
 ;;;;
 ;;;;   (field F)          the field as it is
 ;;;;   (bits F ...)       one-bit fields, the first the lowest bit
@@ -26,8 +26,9 @@
 ;;;; Read backward it is the host's: MX-STATE-METHODS gives the methods that put a card in a state. A register that is
 ;;;; only tested is a switch. For each setting of the switches the build picks one clause for each place, and at run
 ;;;; time the shortest setting that can say the state is taken: one equation for all targets when they are equal, one
-;;;; for each when not. MX-STATE-KNOWN-P is 0 for a state that the class cannot say, as one with an operation of the
-;;;; RSX's own.
+;;;; for each when not. A method that gives two places one value (a one-sided stencil's back face is the front's) can
+;;;; say them when they are equal. MX-STATE-KNOWN-P is 0 for a state that the class cannot say, as one with an operation
+;;;; of the RSX's own.
 ;;;;
 ;;;; The order of the methods. Each writes a register of its own, and nothing reads one before the draw, so any order
 ;;;; gives the same state. They go by their numbers, which makes the fewest headers.
@@ -70,7 +71,10 @@
   (defun mx-state-count (group method)
     "the elements of METHOD in GROUP, nil when it is no array"
     (second (mx-named method (mx-state-group group))))
-  (defun mx-place-key (place) (list (symbol-name (first place)) (symbol-name (car (last place)))))
+  (defun mx-place-key (place)
+    "(group field), and the element when it is a number: what names a place"
+    (list* (symbol-name (first place)) (symbol-name (car (last place)))
+           (and (integerp (second place)) (list (second place)))))
   (defun mx-state-places (group)
     "((key (method clause) ...) ...): each place's writers"
     (let ((out nil))
@@ -81,10 +85,12 @@
                 (setf (cdr at) (append (cdr at) (list (list m c))))
                 (push (list key (list m c)) out)))))))
   (defun mx-place-field (key) (gfx-find-field (intern (first key) :core) (intern (second key) :core)))
-  (defun mx-array-p (key) "the elements of KEY's place, nil when it is no array" (core::gff-index (mx-place-field key)))
+  (defun mx-array-p (key) "the elements of KEY's place, nil for one place"
+    (and (null (third key)) (core::gff-index (mx-place-field key))))
   (defun mx-place-form (gfx key element)
     "the place of KEY in the form GFX, at ELEMENT of an array"
-    `(gfx-ref ,gfx ,(intern (first key) :core) ,@(and (core::gff-index (mx-place-field key)) (list element))
+    `(gfx-ref ,gfx ,(intern (first key) :core)
+              ,@(cond ((third key) (list (third key))) ((mx-array-p key) (list element)))
               ,(intern (second key) :core)))
 
   ;; what is tested
@@ -159,13 +165,18 @@
                      (t nil)))
              tests)))
   (defun mx-choose (engine group places env used)
-    "((key method clause) ...), no field of a method twice; :none when there is no such choice"
+    "((key method clause) ...), a field of a method twice only for one value; :none when there is no such choice"
     (if (null places)
         nil
         (dolist (w (rest (first places)) :none)
-          (let ((mine (mapcar (lambda (f) (list (symbol-name (first (first w))) (symbol-name f)))
+          (let ((mine (mapcar (lambda (f) (list (symbol-name (first (first w))) (symbol-name f) (second (second w))))
                               (mx-value-fields (second (second w))))))
-            (when (and (mx-usable engine group w env) (notany (lambda (x) (member x used :test #'equal)) mine))
+            (when (and (mx-usable engine group w env)
+                       (notany (lambda (x) (some (lambda (u) (and (equal (first x) (first u))
+                                                                  (equal (second x) (second u))
+                                                                  (not (equal (third x) (third u)))))
+                                                 used))
+                               mine))
               (let ((others (mx-choose engine group (rest places) env (append mine used))))
                 (unless (eq others :none) (return (cons (list* (first (first places)) w) others)))))))))
   (defun mx-field-forms (engine method value p)
@@ -189,7 +200,8 @@
                                        `(ash ,(second f) ,(third (mx-field-find engine method (first f))))))
                        fields)))
   (defun mx-setting (engine group env gfx)
-    "the methods under ENV: (shared-places runs), RUNS as MX-RUNS gives them; nil when a place has no clause"
+    "the methods under ENV: (conditions runs), RUNS as MX-RUNS gives them; nil when a place has no clause. A condition:
+     (key), its place equal in all elements, or (key other), equal to that of OTHER"
     (let ((choice (mx-choose engine group (mx-state-places group) env nil)) (sent nil) (shared nil))
       (unless (eq choice :none)
         (dolist (c choice)
@@ -198,9 +210,15 @@
             (let* ((all (and (= (length place) 3) (mx-is-word (second place) "ALL")))
                    (each (and (second m) (not all)))
                    (fields (mx-field-forms engine (first m) value (mx-place-form gfx key (if each 'mx-i 0))))
-                   (at (find-if (lambda (s) (mx-same-name (first s) (first m))) sent)))
-              (when all (push key shared))
-              (if at (setf (third at) (append (third at) fields)) (push (list (first m) each fields) sent)))))
+                   (at (find-if (lambda (s) (mx-same-name (first s) (first m))) sent))
+                   ;; the place that this method gives the same value already
+                   (twin (find-if (lambda (o) (and (eq (second o) m) (not (equal (first o) key))
+                                                   (equal (second (third o)) value)))
+                                  (subseq choice 0 (position c choice)))))
+              (when all (push (list key) shared))
+              (cond (twin (push (list key (first twin)) shared))
+                    (at (setf (third at) (append (third at) fields)))
+                    (t (push (list (first m) each fields) sent))))))
         (dolist (e env)
           (let ((name (intern (first (car e)) :dev.gpu.nvgpu)))
             (push (list name nil (list (list (intern (second (car e)) :dev.gpu.nvgpu) (cdr e)))) sent)))
@@ -231,7 +249,7 @@
                             (case (first r) ((nil) n) (1 9) (t (* 8 n)))))
                         runs)))
   (defun mx-needed-by (place settings)
-    "for each of SETTINGS, must PLACE be equal in all elements?"
+    "for each of SETTINGS, does the condition PLACE have to hold?"
     (mapcar (lambda (s) (and (member place (first s) :test #'equal) t)) settings))
   (defun mx-settings (engine group gfx)
     "(shared runs) of each setting of the switches, the shortest first"
@@ -278,7 +296,7 @@
   (let* ((switches (remove-if-not (lambda (w) (mx-switch-p group (first w))) (mx-state-tests group)))
          (switch-vars (loop for w in switches for k from 0
                             collect (list (intern (format nil "MX-SWITCH-~D" k) :dev.gpu.nvgpu) w)))
-         (names 0))
+         (names 0) (stored nil))                          ; STORED: ((writer key) ...), places that have theirs
     (labels ((field (m f element) `(mxf :3d ,m ,f ,(mx-reg-form :3d group m ch element)))
              (all-p (w) (or (null (second (first w))) (mx-is-word (second (first (second w))) "ALL")))
              (switches-of (p)
@@ -288,11 +306,15 @@
              (test (x)
                `(,(if (mx-is-word (first x) "IS") '= '/=) ,(field (second x) (third x) 'mx-i)
                  ,(mx-number-of :3d (second x) (third x) (fourth x))))
+             (same-value (w rows)
+               "the row of ROWS, ((writer ...) ...), whose writer gives what W does"
+               (find-if (lambda (k) (and (eq (first (first k)) (first w)) (eq (all-p (first k)) (all-p w))
+                                         (equal (second (second (first k))) (second (second w)))))
+                        rows))
              (value (w known)
                ;; KNOWN: ((writer variable) ...), the values that there are already
-               (or (second (find-if (lambda (k) (and (eq (first (first k)) (first w)) (eq (all-p (first k)) (all-p w))
-                                                     (equal (second (second (first k))) (second (second w)))))
-                                    known))
+               (or (second (same-value w known))
+                   (let ((at (same-value w stored))) (and at (mx-place-form gfx (second at) 0)))
                    (mx-value-form (second (second w)) (lambda (f) (field (first (first w)) f (if (all-p w) 0 'mx-i))))))
              (var () (intern (format nil "MX-VALUE-~D" (incf names)) :dev.gpu.nvgpu))
              (bound (vars body)
@@ -352,7 +374,10 @@
            (declare (type (unsigned-byte 32) ,@(mapcar #'first switch-vars)))
            ,@(loop for (w . places) in (reverse parts)
                    append (if (null w)
-                              (under places nil)
+                              (prog1 (under places nil)
+                                (dolist (p places)
+                                  (unless (or (rest (rest p)) (mx-array-p (first p)))
+                                    (push (list (second p) (first p)) stored))))
                               (let ((envs (mx-environments :3d group w)))
                                 `((cond ,@(mapcar (lambda (e) `((and ,@(switch-tests e)) ,@(under places e)))
                                                   (butlast envs))
@@ -371,15 +396,23 @@
           (pushnew (first key) seen :test #'string=)
           (cond ((string= k "NAME")
                  (need key `(case ,form (,(mapcar #'first (mx-names-codes engine (second value))) t) (otherwise nil))))
-                ((string= k "LOW") (need key `(< ,form ,(ash 1 (second value))))))))
+                ((string= k "LOW") (need key `(< ,form ,(ash 1 (second value)))))
+                ;; a place wider than the field
+                ((string= k "FIELD")
+                 (let* ((f (mx-field-find engine (first (first (second p))) (second value)))
+                        (w (+ 1 (- (second f) (third f)))))
+                   (when (< w (core::gfx-type-width (core::gff-type (mx-place-field key))))
+                     (need key `(< ,form ,(ash 1 w)))))))))
       (dolist (f core::*gfx-fields*)
         (let ((key (list (symbol-name (core::gff-group f)) (symbol-name (core::gff-name f)))))
           (when (and (member (first key) seen :test #'string=) (not (core::gff-count f))
-                     (not (assoc key (mx-state-places group) :test #'equal)))
+                     (notany (lambda (p) (and (string= (first key) (first (first p)))
+                                              (string= (second key) (second (first p)))))
+                             (mx-state-places group)))
             (need key `(= ,(mx-place-form gfx key 'mx-i) ,(or (core::gff-default f) 0)))))))
     `(let ((known 1))
        (declare (type (unsigned-byte 8) known))
-       (dotimes (mx-i ,n) (unless (and ,@(reverse each)) (setq known 0)))
+       ,@(and each `((dotimes (mx-i ,n) (unless (and ,@(reverse each)) (setq known 0)))))
        (unless (and ,@(reverse one)) (setq known 0))
        known)))
 
@@ -401,13 +434,20 @@
       (when (first (car (last settings))) (error "no methods of ~A give each element its own state" group))
       `(let ,(mapcar (lambda (v) (list (cdr v) 1)) vars)
          (declare (type (unsigned-byte 8) ,@(mapcar #'cdr vars)))
-         (dotimes (mx-i ,n)
-           ,@(mapcar (lambda (v)
-                       `(unless (and ,@(loop for p in places
-                                             when (equal (mx-needed-by p settings) (car v))
-                                               collect `(= ,(mx-place-form gfx p 'mx-i) ,(mx-place-form gfx p 0))))
-                          (setq ,(cdr v) 0)))
-                     vars))
+         ,@(loop for v in vars
+                 for mine = (remove-if-not (lambda (p) (equal (mx-needed-by p settings) (car v))) places)
+                 for all = (remove-if #'second mine) for pairs = (remove-if-not #'second mine)
+                 when all
+                   collect `(dotimes (mx-i ,n)
+                              (unless (and ,@(mapcar (lambda (p) `(= ,(mx-place-form gfx (first p) 'mx-i)
+                                                                     ,(mx-place-form gfx (first p) 0)))
+                                                     all))
+                                (setq ,(cdr v) 0)))
+                 when pairs
+                   collect `(unless (and ,@(mapcar (lambda (p) `(= ,(mx-place-form gfx (first p) 0)
+                                                                   ,(mx-place-form gfx (second p) 0)))
+                                                   pairs))
+                              (setq ,(cdr v) 0)))
          (cond ,@(loop for s in settings for i from 0
                        collect `(,(if (first s)
                                       `(and ,@(loop for v in vars when (nth i (car v)) collect `(= ,(cdr v) 1)))
@@ -473,3 +513,42 @@
 (define-mx-state-held colour
   (set-blend-separate-for-alpha () enable true (is set-blend-state-per-target enable false))
   (set-blend-per-target-separate-for-alpha (i 8) enable true (is set-blend-state-per-target enable true)))
+
+;;; ---- the tests: depth, stencil, alpha ------------------------------------------------------------------------------
+
+(define-mx-names compare-op (mx-compare set-depth-func v 0 always)
+  (never ogl-never d3d-never) (less ogl-less d3d-less) (equal ogl-equal d3d-equal)
+  (less-or-equal ogl-lequal d3d-lessequal) (greater ogl-greater d3d-greater) (not-equal ogl-notequal d3d-notequal)
+  (greater-or-equal ogl-gequal d3d-greaterequal) (always ogl-always d3d-always))
+(define-mx-names stencil-op (mx-stencil-op set-stencil-op-fail v 1 zero)
+  (keep ogl-keep d3d-keep) (zero ogl-zero d3d-zero) (replace ogl-replace d3d-replace)
+  (increment-and-clamp ogl-incrsat d3d-incrsat) (decrement-and-clamp ogl-decrsat d3d-decrsat)
+  (invert ogl-invert d3d-invert) (increment-and-wrap ogl-incr d3d-incr) (decrement-and-wrap ogl-decr d3d-decr))
+
+(define-mx-state tests
+  (set-depth-test () ((depth test) (field enable)))
+  (set-depth-write () ((depth write) (field enable)))
+  (set-depth-func () ((depth compare) (name compare-op v)))
+  (set-depth-bounds-test () ((depth bounds-test) (field enable)))
+  (set-depth-bounds-min () ((depth bounds-min) (float v)))
+  (set-depth-bounds-max () ((depth bounds-max) (float v)))
+  (set-stencil-test () ((stencil test) (field enable)))
+  (set-alpha-test () ((alpha-test enable) (field enable)))
+  (set-alpha-func () ((alpha-test compare) (name compare-op v)))
+  (set-alpha-ref () ((alpha-test reference) (float v))))
+;; a stencil test of one side is the front's on both faces
+(macrolet ((faces (&rest rows)
+             `(define-mx-state tests
+                ,@(loop for (place front back . value) in rows
+                        collect `(,front () ((stencil-face 0 ,place) ,value)
+                                            ((stencil-face 1 ,place) ,value
+                                             (is set-two-sided-stencil-test enable false)))
+                        collect `(,back () ((stencil-face 1 ,place) ,value
+                                            (is set-two-sided-stencil-test enable true)))))))
+  (faces (fail-op set-stencil-op-fail set-back-stencil-op-fail name stencil-op v)
+         (depth-fail-op set-stencil-op-zfail set-back-stencil-op-zfail name stencil-op v)
+         (pass-op set-stencil-op-zpass set-back-stencil-op-zpass name stencil-op v)
+         (compare set-stencil-func set-back-stencil-func name compare-op v)
+         (reference set-stencil-func-ref set-back-stencil-func-ref field v)
+         (compare-mask set-stencil-func-mask set-back-stencil-func-mask field v)
+         (write-mask set-stencil-mask set-back-stencil-mask field v)))

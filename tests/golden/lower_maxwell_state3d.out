@@ -5,3 +5,10 @@ maxwell: a blend operation 0x0000 is no value the class header names: using add
 state to methods to state; the class cannot say: 0, differ: 0, words that class C797 has otherwise: 0
 one equation for all targets in 563142 of them; words: 25 to 94, in all 43769164
 a signed operation on target 1: 1 for 1 target, 0 for 2
+maxwell: a compare function 0x0000 is no value the class header names: using always
+maxwell: a stencil operation 0x0009 is no value the class header names: using zero
+65536 numbers as a compare function and as a stencil operation; differ: 0
+1000000 states of the tests; differ from the functions before: 0, in how many odd values count: 0
+state to methods to state; the class cannot say: 0, differ: 0, words that class C797 has otherwise: 0
+a stencil test of one side in 624858 of them; words: 25 to 33, in all 28001136
+a reference of 256: 0, of 255: 1, a constant as the depth: 0
