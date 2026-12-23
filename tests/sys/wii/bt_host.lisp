@@ -23,3 +23,32 @@
 (events "keys, all:")
 (hci #x0D #x0C 7 1 0 0 #xAB #x17 0 0)
 (events "keys, one:")
+
+;; The remote opens its two channels, and the host answers as its stack does: the connection's response, its own
+;; configuration request, a response to ours. One configuration request of ours a channel
+(defun packet (cid &rest bytes)
+  (let ((n (length bytes)))
+    (bt-handle-acl-out +cmd+ (put-bytes +cmd+ (list* #x0B #x20 (+ n 4) 0 n 0 (logand cid #xFF) (ash cid -8) bytes)))))
+(defvar *signals* nil "the signals (code, first word of its data) the remote sent, oldest first")
+(defun signals ()
+  (loop while (> *bt-acl-count* 0)
+        do (let ((b (get-bytes (bt-acl-pop-to-guest +in+ 384))))
+             (when (= (nth 6 b) 1) (setq *signals* (append *signals* (list (list (nth 8 b) (nth 12 b)))))))))
+(hci #x09 #x04 7 1 0 0 #xAB #x17 0 0)
+(signals)
+(packet 1 3 2 8 0 #x60 0 #x40 0 0 0 0 0)          ; the control channel is 60h on the host's side
+(packet 1 4 1 4 0 #x40 0 0 0)
+(signals)
+(packet 1 3 4 8 0 #x61 0 #x41 0 0 0 0 0)          ; the interrupt channel 61h
+(packet 1 4 2 4 0 #x41 0 0 0)
+(signals)
+(format t "signals: ~{~{~2,'0X/~2,'0X~}~^ ~}~%" *signals*)
+(dolist (c '(#x60 #x61))
+  (format t "configuration requests to ~2,'0X: ~D~%" c (count (list 4 c) *signals* :test #'equal)))
+;; opened again, the channel is configured again
+(packet 1 6 9 4 0 #x40 0 #x60 0)
+(packet 1 2 10 4 0 #x11 0 #x62 0)
+(packet 1 4 11 4 0 #x40 0 0 0)
+(setq *signals* nil)
+(signals)
+(format t "after a second opening, to 62: ~D~%" (count (list 4 #x62) *signals* :test #'equal))

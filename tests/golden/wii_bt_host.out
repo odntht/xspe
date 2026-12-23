@@ -1,4 +1,8 @@
 keys, all: 15 17 01 01 00 00 AB 17 00 A0 A0 A0 A0 A0 A0 A0 A0 A0 A0 A0 A0 A0 A0 A0 A0
 keys, all: 0E 08 01 0D 0C 00 FF 00 01 00
 keys, one: 0E 08 01 0D 0C 00 FF 00 00 00
+signals: 02/11 04/60 02/13 05/60 04/61 05/61
+configuration requests to 60: 1
+configuration requests to 61: 1
+after a second opening, to 62: 1
 [exit 0]

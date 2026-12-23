@@ -82,6 +82,8 @@
 (defparameter *bt-acl-pend-tail* 0)
 (defparameter *bt-acl-pend-count* 0)
 (defparameter *bt-connected* 0)
+(declaim (type u8 *bt-cfg-sent*))
+(defparameter *bt-cfg-sent* 0)          ; the channels our configuration request went out for: bit 0 control, 1 interrupt
 (defparameter *bt-ctrl-scid* 0)
 (defparameter *bt-intr-scid* 0)
 (defparameter *bt-l2cap-ident* 1)
@@ -146,7 +148,7 @@
 
 (defun bt-reset-wm-link ()
   "reset L2CAP channels and Wiimote HID session state"
-  (setq *bt-ctrl-scid* 0 *bt-intr-scid* 0 *bt-l2cap-ident* 1
+  (setq *bt-ctrl-scid* 0 *bt-intr-scid* 0 *bt-l2cap-ident* 1 *bt-cfg-sent* 0
         *wm-rumble* 0 *wm-leds* 0 *wm-cont* 0 *wm-mode* #x30
         *wm-ir-en* 0 *wm-spk-en* 0 *wm-spk-mute* 1 *wm-spk-bytes* 0
         *wm-buttons* 0 *wm-ext-init* 0 *wm-mp-active* 0)
@@ -665,6 +667,7 @@
 (defun bt-l2cap-send-conn-req (psm scid)
   "send an outbound L2CAP Connection Request (0x02) for PSM and local SCID on CID 0x0001"
   (declare (type u16 psm scid))
+  (setq *bt-cfg-sent* (logand *bt-cfg-sent* (if (= scid +bt-cid-intr+) 1 2))) ; a new channel, not configured yet
   (setq *bt-l2cap-ident* (if (= *bt-l2cap-ident* 255) 1 (+ *bt-l2cap-ident* 1)))
   (setf (aref *bt-acl-tmp* 8) #x02
         (aref *bt-acl-tmp* 9) *bt-l2cap-ident*
@@ -677,9 +680,14 @@
   (bt-acl-send-l2cap #x0001 8)
   nil)
 
-(defun bt-l2cap-send-cfg-req (dcid)
-  "send an outbound L2CAP Configuration Request (0x04) with MTU=185 to host DCID"
-  (declare (type u16 dcid))
+(defun bt-l2cap-send-cfg-req (dcid cid)
+  "send an outbound L2CAP Configuration Request (0x04) with MTU=185 to host DCID for our channel CID, once a channel: a
+   second one takes the host's end of an open channel back into configuration, where what the host writes waits for ever"
+  (declare (type u16 dcid cid))
+  (let ((bit (if (= cid +bt-cid-intr+) 2 1)))
+    (declare (type u8 bit))
+    (when (/= (logand *bt-cfg-sent* bit) 0) (return-from bt-l2cap-send-cfg-req nil))
+    (setq *bt-cfg-sent* (logior *bt-cfg-sent* bit)))
   (setq *bt-l2cap-ident* (if (= *bt-l2cap-ident* 255) 1 (+ *bt-l2cap-ident* 1)))
   (setf (aref *bt-acl-tmp* 8) #x04
         (aref *bt-acl-tmp* 9) *bt-l2cap-ident*
@@ -1201,8 +1209,8 @@
                   (res 2))
              (declare (type u16 psm scid dcid res))
              (cond
-               ((= psm #x0011) (setq dcid +bt-cid-ctrl+ *bt-ctrl-scid* scid res 0))
-               ((= psm #x0013) (setq dcid +bt-cid-intr+ *bt-intr-scid* scid res 0))
+               ((= psm #x0011) (setq dcid +bt-cid-ctrl+ *bt-ctrl-scid* scid res 0 *bt-cfg-sent* (logand *bt-cfg-sent* 2)))
+               ((= psm #x0013) (setq dcid +bt-cid-intr+ *bt-intr-scid* scid res 0 *bt-cfg-sent* (logand *bt-cfg-sent* 1)))
                (t nil))
              (setf (aref *bt-acl-tmp* 8) #x03
                    (aref *bt-acl-tmp* 9) ident
@@ -1227,11 +1235,11 @@
                (cond
                  ((= scid +bt-cid-ctrl+)
                   (setq *bt-ctrl-scid* dcid)
-                  (bt-l2cap-send-cfg-req dcid)
+                  (bt-l2cap-send-cfg-req dcid scid)
                   (bt-l2cap-send-conn-req #x0013 +bt-cid-intr+))
                  ((= scid +bt-cid-intr+)
                   (setq *bt-intr-scid* dcid)
-                  (bt-l2cap-send-cfg-req dcid))
+                  (bt-l2cap-send-cfg-req dcid scid))
                  (t nil))))))
         ((= code #x04)                  ; Configuration Request
          (when (>= pay-len 8)
@@ -1252,8 +1260,8 @@
                    (aref *bt-acl-tmp* 16) 0
                    (aref *bt-acl-tmp* 17) 0)
              (bt-acl-send-l2cap #x0001 10)
-             ;; 2. Our own Configuration Request to host (MTU = 185)
-             (bt-l2cap-send-cfg-req scid))))
+             ;; 2. Our own Configuration Request to host (MTU = 185), where the host opened the channel
+             (bt-l2cap-send-cfg-req scid dcid))))
         ((= code #x05)                  ; Configuration Response
          (when (>= pay-len 6)
            (let ((scid (logior (gc-read8 (+ pay-pa 4)) (ash (gc-read8 (+ pay-pa 5)) 8))))
@@ -1279,8 +1287,8 @@
            (let ((dcid (logior (gc-read8 (+ pay-pa 4)) (ash (gc-read8 (+ pay-pa 5)) 8)))
                  (scid (logior (gc-read8 (+ pay-pa 6)) (ash (gc-read8 (+ pay-pa 7)) 8))))
              (declare (type u16 dcid scid))
-             (when (= dcid +bt-cid-ctrl+) (setq *bt-ctrl-scid* 0))
-             (when (= dcid +bt-cid-intr+) (setq *bt-intr-scid* 0))
+             (when (= dcid +bt-cid-ctrl+) (setq *bt-ctrl-scid* 0 *bt-cfg-sent* (logand *bt-cfg-sent* 2)))
+             (when (= dcid +bt-cid-intr+) (setq *bt-intr-scid* 0 *bt-cfg-sent* (logand *bt-cfg-sent* 1)))
              (setf (aref *bt-acl-tmp* 8) #x07
                    (aref *bt-acl-tmp* 9) ident
                    (aref *bt-acl-tmp* 10) 4
