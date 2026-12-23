@@ -700,9 +700,9 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             list(APPEND xspe_os_rt ${xspe_rt}/android/app.c ${xspe_rt}/android/state.c)
         endif()
     endif()
-    # a cc build with tools/xcc, where tools/cbcaot builds: the kit's twin beside it, kit.c by xcc (below)
+    # a cc build with the tests and tools/xcc, where tools/cbcaot builds: the kit's twin, kit.c by xcc (below)
     set(kit_twin OFF)
-    if(XSPE_KIT_CC STREQUAL "cc" AND XSPE_BUILD_XCC AND xspe_kit_cc_aot_here AND NOT CMAKE_C_COMPILER_ID STREQUAL "XCC")
+    if(XSPE_ENABLE_TESTING AND XSPE_KIT_CC STREQUAL "cc" AND XSPE_BUILD_XCC AND xspe_kit_cc_aot_here AND NOT CMAKE_C_COMPILER_ID STREQUAL "XCC")
         set(kit_twin ON)
     endif()
     if(XSPE_KIT_CC STREQUAL "xcc" OR kit_twin)
@@ -1015,13 +1015,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     endif()
     # The twin (docs/run.md, "The kit's compiler"): ${XSPE_PREFIX}_xcc, <binary>.xcc, the kit with kit.c's
     # object made by xcc and cbcaot, every other source, definition, include directory, option, library and
-    # dependency the kit's own; xcc_kit_twin runs both and wants the same answers
+    # dependency the kit's own; xcc_kit_twin runs both and wants the same answers. Only the tests want it, so it is no part
+    # of all
     if(kit_twin)
         get_target_property(kit_srcs ${XSPE_PREFIX} SOURCES)
         foreach(_kp IN LISTS kit_c_srcs)
             list(REMOVE_ITEM kit_srcs ${_kp})
         endforeach()
-        add_executable(${XSPE_PREFIX}_xcc ${kit_aot} ${kit_srcs})
+        add_executable(${XSPE_PREFIX}_xcc EXCLUDE_FROM_ALL ${kit_aot} ${kit_srcs})
         set_target_properties(${XSPE_PREFIX}_xcc PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME}.xcc)
         foreach(p COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_OPTIONS LINK_LIBRARIES
                 MANUALLY_ADDED_DEPENDENCIES)

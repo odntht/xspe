@@ -133,7 +133,7 @@ two modes can be in one folder. The CMake target is always `kit`
 
 An option that changes the model (`-DXSPE_PPC_MODEL`, `-DXSPE_A32_MODELS`)
 changes the name too. On MS-DOS the binary has the same name and no `.elf`
-([MS-DOS](#ms-dos)). A build with `-DXSPE_BUILD_XCC=ON` has the kit's twin
+([MS-DOS](#ms-dos)). A build with the tests can make the kit's twin
 beside it, `<name>.xcc` (`kit.ps3.cell.hle.xcc`, target `kit_xcc`; [The
 kit's compiler](#the-kits-compiler)).
 
@@ -170,15 +170,16 @@ XSPE_PLATFORM=unix` (`kit_cc_*` in `tests/xcc/kitcc.cmake`).
 cmake -S . -B build-xcc -G Ninja -DXSPE_BUILD_XCC=ON -DXSPE_KIT_CC=xcc && cmake --build build-xcc --target kit
 ```
 
-A build with `-DXSPE_BUILD_XCC=ON` and `cc`, where `tools/cbcaot` builds,
-also makes the kit's twin, `<name>.xcc` beside the binary (target
-`kit_xcc`): the same binary but for kit.c's object, which xcc and cbcaot
+A build with the tests (`-DXSPE_ENABLE_TESTING=ON`), `-DXSPE_BUILD_XCC=ON`
+and `cc`, where `tools/cbcaot` builds, also has the target `kit_xcc`. It
+makes the kit's twin, `<name>.xcc` beside the binary: the same binary but for kit.c's object, which xcc and cbcaot
 make. `xcc_kit_twin` runs both on the command lines `kit_options` and the
 network refusals use, and wants the same exit status and output, so a
 machine whose kit no longer builds or answers with xcc shows in its own
 tree; in a JVM build `xcc_kit_state` also saves a state on each and loads
-each one's in the other ([Save states](#save-states)). The twin costs such
-a build xcc, cbcaot and a second link.
+each one's in the other ([Save states](#save-states)). `all` does not
+build the twin, for it costs xcc, cbcaot and a second link. `run-tests.py`
+builds it for its tests.
 
 In a build with `-DXSPE_BUILD_XCC=ON`, `--target kit_cc_report` compiles
 the tree's kit.c with xcc (and cbcaot), clang -O2 and gcc -O2 and compares
