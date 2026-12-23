@@ -87,6 +87,7 @@
                  ,@(reverse outs))))))
 
 (defconstant +lv2-enoent+ #x80010006)
+(defconstant +lv2-estat+ #x8001000F)
 (defconstant +lv2-enodev+ #x8001002D)
 (defconstant +lv2-enotmounted+ #x8001003A)
 

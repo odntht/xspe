@@ -1,31 +1,44 @@
 32 emitters of 377 forms: 189 steps, 253 constants, 287 tables
 open: 0
-by itself: an SPU, more than 80 % of 5231 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+by itself: an SPU, more than 80 % of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
 the thread ended with 102
 open with a comparison: 0
-compared: an SPU, more than 80 % of 5231 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+compared: an SPU, more than 80 % of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
 all of them compared, 0 jobs differ
 the thread ended with 102
 rsp: LV2 gives it no SPU: the PPU runs it
 LV2 refuses 169: open 0, its calls (169)
-and then: the PPU, none of 5231 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+and then: the PPU, none of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
 rsp: LV2 gives it no SPU: the PPU runs it
 LV2 refuses 170: open 0, its calls (169 170)
-and then: the PPU, none of 5231 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+and then: the PPU, none of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
 rsp: LV2 gives it no SPU: the PPU runs it
 LV2 refuses 172: open 0, its calls (169 170 172 171)
-and then: the PPU, none of 5231 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+and then: the PPU, none of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
 rsp: LV2 gives it no SPU: the PPU runs it
 with a comparison asked for: open -1
-rsp: the SPU gave no answer to job 35, 0000008D, in two seconds
+rsp: the SPU gave no answer to job 36, 00000091, in two seconds
 rsp: the job had written nothing: the PPU runs the RSP from its start on
 its calls (177 178 171), the run goes on
-an SPU that LV2 holds back from the seventh window to the tenth: the PPU, some of 5231 instructions the SPU's; 15 windows, halted; as the RSP's own steps
-rsp: the SPU gave no answer to job 35, 0000008D, in two seconds
+an SPU that LV2 holds back from the seventh window to the tenth: the PPU, some of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+rsp: the SPU gave no answer to job 36, 00000091, in two seconds
 rsp: the job was done all the same: the PPU runs the RSP from its end on
 its calls (177 178 171), the run goes on
-an SPU that LV2 holds back from the seventh window to the tenth: the PPU, some of 5231 instructions the SPU's; 15 windows, halted; as the RSP's own steps
-rsp: the SPU gave no answer to job 35, 0000008D, in two seconds
+an SPU that LV2 holds back from the seventh window to the tenth: the PPU, some of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+rsp: the SPU gave no answer to job 36, 00000091, in two seconds
 rsp: the job may have written a part of the RSP's memory: the run ends
 its calls (177 178 171), the run ends
+rsp: the SPU gave no answer to job 36, 00000091, in two seconds
+rsp: the job had written nothing: the PPU runs the RSP from its start on
+its calls (177 178 171), the run goes on
+an SPU that LV2 holds back from the seventh window to the tenth: the PPU, some of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
+rsp: the SPU gave no answer to job 36, 00000091, in two seconds
+rsp: and LV2 did not end its thread
+rsp: the job may have written a part of the RSP's memory: the run ends
+its calls (177), the run ends
+the thread ended with 0
+rsp: the SPU gave no answer to job 4, 00000010, in two seconds
+rsp: the job was done all the same: the PPU runs the RSP from its end on
+its calls (177 178 171), the run goes on
+an SPU that LV2 holds back in a copy: the PPU, some of 5234 instructions the SPU's; 15 windows, halted; as the RSP's own steps
 [exit 0]

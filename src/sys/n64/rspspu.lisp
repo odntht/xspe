@@ -153,8 +153,10 @@
   "the thread's end, whatever it does -> 1 when LV2 says that it is gone, so that it writes nothing any more; else 0 (said)"
   (let ((a (+ +spu-args+ 136)) (r 0))
     (declare (type u32 a) (type s64 r))
-    (os.lv2::lv2-call ("sys_spu_thread_group_terminate" "the RSP's SPU") *spu-group* 0)
-    (setq r (os.lv2::lv2-call ("sys_spu_thread_group_join" "the RSP's SPU") *spu-group* (spu-addr a 4) (spu-addr (+ a 4) 4)))
+    (setq r (os.lv2::lv2-call ("sys_spu_thread_group_terminate" "the RSP's SPU" os.lv2::+lv2-estat+) *spu-group* 0))
+    ;; the join waits until the thread is gone, so only for one that is ended here or had ended by itself (CELL_ESTAT)
+    (when (or (= r 0) (= (wrap 32 r) os.lv2::+lv2-estat+))
+      (setq r (os.lv2::lv2-call ("sys_spu_thread_group_join" "the RSP's SPU") *spu-group* (spu-addr a 4) (spu-addr (+ a 4) 4))))
     (os.lv2::host-lv2-sync)
     (setq *spu-ready* 0 *rsp-runner* 0)
     (if (= r 0)
@@ -183,6 +185,7 @@
 (defun spu-job (word a b c)
   "the job WORD (SPU-GIVE) with its three words -> 1 when it was done, 0 when the SPU is lost (SPU-LOST)"
   (declare (type u32 word a b c))
+  (when (= *spu-ready* 0) (return-from spu-job 0))         ; lost with the job before this one
   (let ((end (+ (run:host-real-usec) 2000000)))
     (declare (type u64 end))
     (mem-write 32 (+ +spu-line+ 4) a) (mem-write 32 (+ +spu-line+ 8) b) (mem-write 32 (+ +spu-line+ 12) c)
