@@ -52,7 +52,8 @@
           (s390-msize cpu) (wrap 32 *mainsize*)
           (s390-cpuid cpu) (logior (ash (logand *cpuver* #xFF) 56) (ash (logand *cpuserial* #xFFFFFF) 32)
                                    (ash (logand *cpumodel* #xFFFF) 16))
-          (s390-cpuad cpu) 0 (s390-iopend cpu) 0 (s390-extpend cpu) 0))
+          (s390-cpuad cpu) 0 (s390-iopend cpu) 0 (s390-extpend cpu) 0
+          (s390-chanset cpu) 0))
   (setq *itimer-acc* 0 *insns* 0)
   nil)
 

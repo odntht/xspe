@@ -173,7 +173,7 @@
            (when (s370-ec-p cpu) (s370-real-write cpu 134 16 x))
            (s370-swap cpu +psw-old-ext+ +psw-new-ext+ x 0)
            1)
-          ((/= (s390-iopend cpu) 0)
+          ((and (/= (s390-iopend cpu) 0) (= (s390-chanset cpu) 0))   ; a disconnected channel set's wait (4-43)
            (let ((m (s370-io-mask cpu)))
              (declare (type (unsigned-byte 32) m))
              (if (= m 0)

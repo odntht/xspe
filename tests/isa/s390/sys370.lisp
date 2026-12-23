@@ -212,6 +212,27 @@
   (s3-check 'stnsm-mask (bit-field (s390-psw-hi cpu) 56 8) #x0F)
   (s3-check 'stck (s390-load 64 #x3510) #x123456789A))
 
+;; ---- CONNECT and DISCONNECT CHANNEL SET (10-4, 10-6): one channel set, address 0, connected after
+;; reset; another address is not operational (cc 3) and CONCS to it still disconnects the set ----
+(let ((cpu (s3-cpu)))
+  (setf (aref (s390-g cpu) 15) #xFFFFFFFF)
+  (s3-run cpu '((concs :b1 15 :d1 0) (svc :i2 0)))
+  (s3-check 'concs-ffff-cc (s390-cc cpu) 3)
+  (s3-check 'concs-ffff-disconnected (s390-chanset cpu) #xFFFF)
+  (s3-run cpu '((concs :b1 0 :d1 0) (svc :i2 0)))
+  (s3-check 'concs-0-cc (s390-cc cpu) 0)
+  (s3-check 'concs-0-connected (s390-chanset cpu) 0)
+  (s3-run cpu '((concs :b1 0 :d1 0) (svc :i2 0)))
+  (s3-check 'concs-again-cc (s390-cc cpu) 0)
+  (s3-run cpu '((discs :b1 0 :d1 5) (svc :i2 0)))
+  (s3-check 'discs-5-cc (s390-cc cpu) 3)
+  (s3-check 'discs-5-kept (s390-chanset cpu) 0)
+  (s3-run cpu '((discs :b1 0 :d1 0) (svc :i2 0)))
+  (s3-check 'discs-0-cc (s390-cc cpu) 0)
+  (s3-check 'discs-0-disconnected (s390-chanset cpu) #xFFFF)
+  (s3-run cpu '((discs :b1 0 :d1 0) (svc :i2 0)))
+  (s3-check 'discs-none-cc (s390-cc cpu) 0))
+
 ;; ---- an external interruption: the clock comparator in the EC mode (6-12, 4-25) ----
 (let ((cpu (s3-cpu)))
   (s390-store 64 88 #x0008000000006000)                       ; external new PSW

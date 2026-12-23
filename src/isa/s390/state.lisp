@@ -26,6 +26,8 @@
 ;;;;   iopend  1 when the channels hold an I/O interruption (the machine sets it, io.lisp)
 ;;;;   extpend the external interruptions held pending: 1 the interrupt key, 2 the interval timer, 4 an emergency
 ;;;;           signal, 8 an external call
+;;;;   chanset the channel set connected to the CPU, #xFFFF none ([S370POP] 4-43; io.lisp): the CPU's one
+;;;;           channel set, address 0, after a reset
 
 (in-package :isa.s390)
 
@@ -63,7 +65,8 @@
   (cpuid 0 :type (unsigned-byte 64))
   (cpuad 0 :type (unsigned-byte 16))
   (iopend 0 :type (unsigned-byte 8))
-  (extpend 0 :type (unsigned-byte 8)))
+  (extpend 0 :type (unsigned-byte 8))
+  (chanset 0 :type (unsigned-byte 16)))
 
 ;;; Program interruption codes (Principles of Operation, ch. 6) and control codes
 (defconstant +exc-none+ 0)
