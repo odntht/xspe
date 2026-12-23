@@ -13,6 +13,7 @@
 * [Who can test on what](#who-can-test-on-what)
 * [Discs: Amberlith](#discs-amberlith)
 * [Game runs](#game-runs)
+* [A round on GitHub's machines is a part of the tests](#a-round-on-githubs-machines-is-a-part-of-the-tests)
 * [Continuous integration](#continuous-integration)
 * [The tests a change reaches](#the-tests-a-change-reaches)
 * [The run cache's check](#the-run-caches-check)
@@ -425,6 +426,21 @@ alone. The game runs stay for real games. Each is a build target, `gamerun_<name
   `mkps5.c` writes an executable of ours (an ELF, and the same in a SELF
   with the PS5's magic), which the binary loads, links and stops at the
   entry point of.
+
+## A round on GitHub's machines is a part of the tests
+
+A round that is run on GitHub's machines by hand, outside the workflows below, takes the tests that are ctil
+on the tree's own files (`tests/golden.cmake`): nothing that the build generates, no kit, no GPU. In a PS3 tree
+that is about 1,500 of 3,400 tests. A green round says nothing of the others; its report names them as not run:
+
+* about 630 load a Lisp file that the build writes (`gen/texdecspv.lisp`, `gen/grvspvpl.lisp`,
+  `gen/vkformats.lisp`, the limits' files, the plans of a pair). Nearly every golden of a shader back end is
+  among them (`isel_grvdxil`, `isel_spvdxil`, most of `present_`)
+* about 450 compile C (`lower_`)
+* about 420 are a program or a script
+* the rest need the kit, a compiled test or the searches of a pair
+
+A change to what they read needs them run on a machine with a build tree, by name.
 
 ## Continuous integration
 
