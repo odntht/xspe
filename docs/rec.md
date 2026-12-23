@@ -455,6 +455,13 @@ by the emitter (IA-32's table reaches `[base + d]` only as an address in the for
 copy is a leaf of every cover). The build proves each against its goal once, when it expands the
 emitter.
 
+An EVEX form is written as its VEX word where it has one (`rec-short-form` in `emitx86.lisp`): when every
+register it names is below 16, VEX's prefix says the same instruction in one or two bytes less, and a
+constant or a state slot near its base in three more. Which forms are the same instruction is no list by
+hand: `x86-short-words` (`src/isa/x86/shortwords.lisp`) pairs those with one opcode, one length and the same
+operands, and the build proves each pair once. A plan's price still counts the EVEX word's length
+(`plan-bytes` in `src/isel/tile.lisp`): it does not know the registers yet.
+
 The block's control flow comes from the table too: a jump by a 32-bit displacement, a jump to or a call
 of a register, the return, a push and a pop (`rec-glue :jump`, `:jump-reg`, `:call-reg`, `:return`,
 `:push`, `:pop`; space.lisp's write hook likewise). No tile has a jump for its result, so these goals are

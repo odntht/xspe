@@ -1,0 +1,14 @@
+216 pairs, 214 of 128-bit vectors alone
+  30 left: it is longer than 256 bits
+  204 left: its rounding is in the word
+  6 left: its semantics cannot be compared
+  145 left: no VEX form has its opcode
+  12 left: the VEX form asks for a CPU feature of its own
+  1 left: the VEX form has other operands
+  7 left: the VEX form is another instruction
+20 with an immediate, 187 that read memory, 14 that write it
+EVEX words 13080 bytes, written 10548
+branch not taken: right
+branch taken: right
+VPANDQ in bytes: xmm1 to 3 4, r/m xmm9 5, xmm16 as each operand 6 6 6, without AVX2 6
+failures 0

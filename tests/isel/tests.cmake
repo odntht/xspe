@@ -1237,6 +1237,7 @@ xspe_rec_auto_regmap(isel_a32cond_rec "${CMAKE_CURRENT_BINARY_DIR}/gen/rec" a32 
 list(APPEND isel_a32cond_rec
     ${PROJECT_SOURCE_DIR}/src/rec/hosts.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/emit.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/shortwords.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/emitx86.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/vec.lisp
     ${PROJECT_SOURCE_DIR}/src/rec/space.lisp

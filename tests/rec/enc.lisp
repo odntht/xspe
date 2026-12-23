@@ -19,6 +19,17 @@
                                            collect (x86f-name (or (x86-form-named (cdr k))
                                                                   (error "rec_enc: the move ~S is no x86 form"
                                                                          (cdr k))))))))
+;; an EVEX form is written as its VEX word where its registers allow (REC-SHORT-FORM): both sides of a comparison take
+;; the VEX form's name, that of the first form with its encoding, which is what the decoder finds
+(defvar *words* (let ((first-of (make-hash-table :test 'eql)) (words (make-hash-table :test 'eq)))
+                  (dolist (f (x86-form-list))
+                    (unless (gethash (x86f-enc f) first-of) (setf (gethash (x86f-enc f) first-of) (x86f-name f))))
+                  (dolist (p (isel:x86-short-words) words)
+                    (setf (gethash (first p) words)
+                          (gethash (x86f-enc (x86-form-named (second p))) first-of)))))
+
+(defun word-name (name) (gethash name *words* name))
+
 (defvar *fails* 0)
 
 (defun decoded (start end)
@@ -126,7 +137,7 @@
    static choice: some of them in order, those of the branches taken; a
    seeded variant: its seed's test and jump first, its interpreter's way
    after)"
-  (let ((want (plan-forms name)) (got (mapcar #'first forms)) (static (static-plans-p name)) (seeded (seeded-p name))
+  (let ((want (mapcar #'word-name (plan-forms name))) (got (mapcar (lambda (f) (word-name (first f))) forms)) (static (static-plans-p name)) (seeded (seeded-p name))
         (trap (trap-p name)) (div (div-p name)) (call (call-p name)))
     (when (and call (/= (count 'isa.x86::call.r/m64 got) 1)) (return-from check-plan nil))
     (when seeded

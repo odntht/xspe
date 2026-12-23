@@ -113,23 +113,90 @@
   "an emitter's index for none"
   (if (rec-i386-p) 8 16))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *rec-x86-feature-bits*
+    '(:sse3 :pclmulqdq :ssse3 :fma :sse4-1 :sse4-2 :movbe :popcnt :aes :xsave
+      :avx :f16c :rdrand :bmi1 :avx2 :bmi2
+      :avx512f :avx512dq :rdseed :adx :clwb :avx512cd :sha :avx512bw :avx512vl
+      :avx512vbmi :avx512vbmi2 :gfni :vaes :vpclmulqdq
+      :hle :rtm :rdpid :cldemote :movdiri :serialize
+      :avx-vnni :avx-ifma :avx-vnni-int8 :avx-vnni-int16
+      :avx512bitalg :avx512vpopcntdq :sahf :lzcnt :prefetchw
+      :avx512vnni :avx512bf16 :avx512fp16 :avx512ifma)
+    "optional x86-64 CPUID feature keywords beyond baseline (:sse, :sse2), bit-indexed 0..48 for *rec-host-features*")
+
+  (defun rec-x86-feature-bit (kw)
+    "bit index in *REC-HOST-FEATURES* for x86 CPUID feature KW, nil for x86-64 baseline, 63 for unknown optional"
+    (let ((k (case kw
+               (:avx1 :avx)
+               (:avx512 :avx512f)
+               (t kw))))
+      (cond ((member k '(:sse :sse2 :mmx :fxsr :cpuid)) nil)
+            ((position k *rec-x86-feature-bits*))
+            (t 63))))
+
+  (defun rec-short-word-table ()
+    "each x86-64 form's shorter word (src/isa/x86/shortwords.lisp, X86-SHORT-WORDS), by its index: the VEX form's
+     index of an EVEX form that has one, with bit 15 where that takes no memory; every other form's own"
+    (let ((tab (make-array isa.x86::+x86-forms+ :element-type '(unsigned-byte 16))))
+      (dotimes (i isa.x86::+x86-forms+) (setf (aref tab i) i))
+      (loop for (evex vex . operands) in (isel:x86-short-words)
+            for v = (isa.x86:x86f-index (isa.x86::x86-form-named vex))
+            do (unless (< v #x8000) (error "rec-short-word-table: form ~D (~A) does not fit in 15 bits" v vex))
+               (setf (aref tab (isa.x86:x86f-index (isa.x86::x86-form-named evex)))
+                     (if (eq operands :all) v (logior v #x8000))))
+      tab)))
+
+(defmacro define-rec-short-words ()
+  "*REC-SHORT-WORDS*, on x86-64 (IA-32's forms have no EVEX word)"
+  (unless (rec-i386-p)
+    `(progn
+       (declaim (type (simple-array (unsigned-byte 16) (,isa.x86::+x86-forms+)) *rec-short-words*))
+       (defparameter *rec-short-words*
+         (make-array ,isa.x86::+x86-forms+ :element-type '(unsigned-byte 16) :initial-contents ',(coerce (rec-short-word-table) 'list))
+         "a form's index -> the index of the form to write where its registers are all below 16 (REC-SHORT-WORD-TABLE)"))))
+
+(define-rec-short-words)
+
+(defmacro rec-short-form (form mem &rest regs)
+  "the form to write for FORM with the registers REGS: its shorter word where none of them needs EVEX's fifth bit
+   and the CPU has the shorter words' features; MEM true for a memory operand. The length written is all that is
+   ever counted: every patch and every pool fixup is placed from *REC-POS* after the form"
+  (if (rec-i386-p)
+      form
+      (let ((f (gensym "F")) (w (gensym "W")))
+        `(let* ((,f ,form) (,w (aref *rec-short-words* ,f)))
+           (declare (type u32 ,f ,w))
+           (if (and (/= ,w ,f) (< (logior ,@regs) 16) ,@(when mem `((< ,w #x8000)))
+                    (rec-host-features-allow-p
+                     ,(reduce #'logior (mapcar (lambda (k) (ash 1 (rec-x86-feature-bit k))) isel:*x86-short-word-features*))))
+               (logand ,w #x7FFF)
+               ,f)))))
+
 (defmacro rec-emit-r (form reg rm vvvv imm)
   (if (rec-i386-p)
       `(progn (,(i386-sym "I386-NO-VVVV") ,form ,vvvv)
               (setq *rec-pos* (,(i386-sym "I386-EMIT") *rec-code* *rec-pos* ,form ,reg ,rm ,imm)))
-      `(setq *rec-pos* (x86-emit *rec-code* *rec-pos* ,form ,reg ,rm ,vvvv ,imm))))
+      (let ((r (gensym "R")) (m (gensym "M")) (v (gensym "V")))
+        `(let ((,r ,reg) (,m ,rm) (,v ,vvvv))
+           (declare (type u8 ,r ,m ,v))
+           (setq *rec-pos* (x86-emit *rec-code* *rec-pos* (rec-short-form ,form nil ,r ,m ,v) ,r ,m ,v ,imm))))))
 
 (defmacro rec-emit-m (form reg base index scale disp vvvv imm)
   (if (rec-i386-p)
       `(progn (,(i386-sym "I386-NO-VVVV") ,form ,vvvv)
               (setq *rec-pos* (,(i386-sym "I386-EMIT-MEM") *rec-code* *rec-pos* ,form ,reg ,base ,index ,scale
                                                            ,disp ,imm)))
-      (let ((mem `(x86-emit-mem *rec-code* *rec-pos* ,form ,reg ,base ,index ,scale ,disp ,vvvv ,imm)))
+      (let* ((r (gensym "R")) (v (gensym "V"))
+             (mem `(let ((,r ,reg) (,v ,vvvv))
+                     (declare (type u8 ,r ,v))
+                     (setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* (rec-short-form ,form t ,r ,v) ,r ,base ,index
+                                                   ,scale ,disp ,v ,imm)))))
         (if (equal base '(rec-reg :membase))
             `(if (= *rec-mem-flat* 1)
                  (rec-emit-flat ,form ,reg ,index ,scale ,disp ,vvvv ,imm)
-                 (setq *rec-pos* ,mem))
-            `(setq *rec-pos* ,mem)))))
+                 ,mem)
+            mem))))
 
 (defun rec-emit-flat (form reg index scale disp vvvv imm)
   "form FORM with guest memory at [INDEX * SCALE + DISP], its base 0 and so left out: a register alone is the base.
@@ -2701,27 +2768,6 @@
    VEX, legacy SSE; a build takes the first tier whose forms its CPU runs")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *rec-x86-feature-bits*
-    '(:sse3 :pclmulqdq :ssse3 :fma :sse4-1 :sse4-2 :movbe :popcnt :aes :xsave
-      :avx :f16c :rdrand :bmi1 :avx2 :bmi2
-      :avx512f :avx512dq :rdseed :adx :clwb :avx512cd :sha :avx512bw :avx512vl
-      :avx512vbmi :avx512vbmi2 :gfni :vaes :vpclmulqdq
-      :hle :rtm :rdpid :cldemote :movdiri :serialize
-      :avx-vnni :avx-ifma :avx-vnni-int8 :avx-vnni-int16
-      :avx512bitalg :avx512vpopcntdq :sahf :lzcnt :prefetchw
-      :avx512vnni :avx512bf16 :avx512fp16 :avx512ifma)
-    "optional x86-64 CPUID feature keywords beyond baseline (:sse, :sse2), bit-indexed 0..48 for *rec-host-features*")
-
-  (defun rec-x86-feature-bit (kw)
-    "bit index in *REC-HOST-FEATURES* for x86 CPUID feature KW, nil for x86-64 baseline, 63 for unknown optional"
-    (let ((k (case kw
-               (:avx1 :avx)
-               (:avx512 :avx512f)
-               (t kw))))
-      (cond ((member k '(:sse :sse2 :mmx :fxsr :cpuid)) nil)
-            ((position k *rec-x86-feature-bits*))
-            (t 63))))
-
   (defun rec-x86-build-features ()
     "the *REC-HOST-FEATURES* of the build's CPU (model HOST): a feature of *REC-X86-FEATURE-BITS* it lacks is off, so
      that a form found by its name (X86-FORM-NAMED finds one the CPU cannot run too) is refused like a plan's; an
@@ -2847,7 +2893,7 @@
         (declare (type u32 form) (type u8 reg vvvv imm-bytes) (type u64 hi lo imm))
         ;; IA-32 has no rip-relative operand, and no plan of its reads the pool (rec-vform)
         (rec-host-case
-          :x86-64 ((setq *rec-pos* (x86-emit-mem *rec-code* *rec-pos* form reg 16 16 1 0 vvvv imm))))
+          :x86-64 ((rec-emit-m form reg 16 (rec-no-index) 1 0 vvvv imm)))
         (rec-pool-read hi lo imm-bytes))
 
       (defun rec-vconst-cheap-p (hi lo)
