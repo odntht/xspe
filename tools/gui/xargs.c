@@ -53,7 +53,7 @@ static void usage(FILE *f, const char *prog, const char *screens, const char *di
 		"The source tree is --src (auto-cloned when libgit2 is built in and there is none).\n"
 		"The games folder is --games, else the ones chosen last time.\n"
 		"The choices are kept in --conf FILE, else $XDG_CONFIG_HOME/xspe/%s.cfg (~/.config/xspe/%s.cfg).\n"
-		"--shot reads them only from --conf, and never writes them.\n"
+		"--shot reads them only from --conf, and writes them there only with --save.\n"
 		"The tools without a window:\n",
 		prog, xp_name, prog, screens, dialogs, prog, prog);
 	cli_usage(f, prog);
@@ -80,6 +80,8 @@ int xp_args(int argc, char **argv, const char *prog, const char *screens, const 
 			o->src = argv[++i];
 		} else if (!strcmp(s, "--conf") && more_args) {
 			o->conf = argv[++i];
+		} else if (!strcmp(s, "--save")) {
+			o->save = 1;
 		} else if (!strcmp(s, "--games") && more_args) {
 			o->games = argv[++i];
 		} else if (!strcmp(s, "--font") && more_args) {

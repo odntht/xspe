@@ -33,7 +33,7 @@ run() {
 	name=$1
 	shift
 	echo "== $name"
-	SDL_VIDEODRIVER=offscreen "$XMB" --src "$tree" --conf "$work/$name.cfg" --dump "$work/$name.txt" \
+	SDL_VIDEODRIVER=offscreen "$XMB" --src "$tree" --conf "${conf:-$work/$name.cfg}" --dump "$work/$name.txt" \
 		--wait 0 "$@" 2>&1 | sed "s|$work|WORK|g"
 	# the sources' items say whether this program has libgit2 (Sources branch is there only with it): not the same
 	# on each computer
@@ -137,6 +137,21 @@ two_n=disk_two_order; two "$RW" "$RO" "$CO/win.img"; run disk_two_order $T --key
 two_n=disk_two_marked; two "$RW" "$RO" "$CO/data.img"; run disk_two_marked $T --key up $R
 two_n=disk_two_overlay; two "$RO" "$RW"; run disk_two_overlay $T --key enter --key right --key enter
 two_n=disk_two_remove; two "$RO" "$RW" "$CO/data.img"; run disk_two_remove $T --key enter --key right --key right --key enter --key up $R
+
+# the settings in their file (--save): kept, "Write in place" with one key of the disk, and what a file that can't be written
+# does: it stays as it was, and a marked disk is not committed, for its mark would stay and commit it again. A file and a
+# folder that can't be written, and the menu opened again; a full disk (the file beside the settings is /dev/full, which goes with the first try, so that the
+# second start commits)
+kept() { echo "file: $(sed "s|$work|WORK|g" "${conf:-$work/$1.cfg}" | sort | tr '\n' ' ')"; ls "$(dirname "${conf:-$work/$1.cfg}")" | grep "$1.*new" || :; }
+one save_mark win ''; run save_mark $T --save --key enter --key right --key enter; kept save_mark
+one save_rw win ''; run save_rw $T --save --key enter --key right --key right --key enter; kept save_rw
+mkdir "$work/tree/ro"; one tree/ro/save_ro win "$CO/win.img
+"; conf=$work/tree/ro/save_ro.cfg; chmod 444 "$conf"; chmod 555 "$work/tree/ro"
+run save_ro $T --save --key up $R; run save_ro_again $T --save --key up $G; kept save_ro; conf=; chmod 755 "$work/tree/ro"
+one save_full win "$CO/win.img
+"; ln -s /dev/full "$work/save_full.cfg.new"; run save_full $T --save --key up $R; kept save_full
+one save_full_set win ''; ln -s /dev/full "$work/save_full_set.cfg.new"
+run save_full_set $T --save --key enter --key right --key enter; kept save_full_set
 
 # the RAM from the board's table (its banks in the row's words) and the cards: changed after ENTER, given to the run
 mem() { printf 'opt.xpsh266.lle.-m=24\n' > "$work/$1.cfg"; }

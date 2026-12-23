@@ -794,6 +794,124 @@ list: Messages (7 lines)
   log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle
   log kit: 
 said: XPS H266 of the tests has stopped.
+== save_mark
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Unavailable
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+    about: hda · 12 blocks changed, in win.img.xov, not committed. The next run commits them.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+file: commit.xpsh266.lle.hda=WORK/d/win.img opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
+== save_rw
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Unavailable
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+    about: hda · Written in place (--hda-rw). Its old overlay has changes: the run writes nothing until they are committed.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+file: opt.xpsh266.lle.--hda-rw=WORK/d/win.img ui.picker=builtin 
+== save_ro
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 9 lines
+  item Clear messages
+list: Messages (9 lines)
+  log == WORK/tree/ro/save_ro.cfg could not be written (Permission denied): it is as it was, and what is chosen now holds until the menu closes
+  log == hda is not committed: its mark could not be taken out of the settings, and a later run would commit it again. It stays marked
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log == hda is not committed: its mark could not be taken out of the settings, and a later run would commit it again. It stays marked
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+said: XPS H266 of the tests has stopped.
+== save_ro_again
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 5 lines
+  item Clear messages
+list: Messages (5 lines)
+  log == WORK/tree/ro/save_ro.cfg could not be written (Permission denied): it is as it was, and what is chosen now holds until the menu closes
+  log == hda is not committed: its mark could not be taken out of the settings, and a later run would commit it again. It stays marked
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+said: XPS H266 of the tests has stopped.
+file: commit.xpsh266.lle.hda=WORK/d/win.img opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
+== save_full
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 8 lines
+  item Clear messages
+list: Messages (8 lines)
+  log == WORK/save_full.cfg could not be written (No space left on device): it is as it was, and what is chosen now holds until the menu closes
+  log == hda is not committed: its mark could not be taken out of the settings, and a later run would commit it again. It stays marked
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img --commit hda
+  log kit: --hda WORK/d/win.img --commit hda
+said: XPS H266 of the tests has stopped.
+file: opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
+== save_full_set
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Unavailable
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+    about: hda · 12 blocks changed, in win.img.xov, not committed. The next run commits them.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+said: The settings are not saved: No space left on device. They hold until the menu closes.
+file: opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
 == mem_banks
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready

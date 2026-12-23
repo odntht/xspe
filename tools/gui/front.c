@@ -988,7 +988,7 @@ void fe_find_games(Fe *a)
 	snprintf(a->games, sizeof a->games, "%s", a->ngdir ? a->gdirs[0] : "");
 }
 
-static void fe_conf_save(Fe *a);
+static int fe_conf_save(Fe *a);
 
 /* the folders into the configuration: games.0, games.1 ... (the older games= taken out), written once */
 static void fe_gdir_save(Fe *a)
@@ -1089,16 +1089,69 @@ const char *fe_conf_get(const Fe *a, const char *key)
 	return NULL;
 }
 
-static void fe_conf_save(Fe *a)
+/* the reason of a failure, which is one also where the C library gives none (a short write on MS-DOS) */
+#define CONF_ERR (errno ? errno : EIO)
+
+/* the settings into the file P: whole into one beside it first, which then takes its name, so that a full disk or a
+   crash leaves the old file as it was -> 0, or errno */
+static int conf_write(const Fe *a, const char *p)
 {
-	char p[PATH_MAX + 16];
+	char real[PATH_MAX], tmp[PATH_MAX + 32];
+	struct stat st;
+	int old = !stat(p, &st), e = 0;
+	errno = 0;
+	/* (a link to the file stays a link) */
+	if (old && realpath(p, real))
+		p = real;
+	if (old && access(p, W_OK))
+		return CONF_ERR;
+	snprintf(tmp, sizeof tmp, "%s", p);
+#ifdef __DJGPP__
+	/* a name of DOS has one extension: x.cfg.new would be x.cfg itself */
+	char *dot = strrchr(tmp, '.');
+	if (dot && !strpbrk(dot, "/\\"))
+		*dot = 0;
+	strcat(tmp, ".$$$");
+#else
+	strcat(tmp, ".new");
+#endif
+	FILE *f = fopen(tmp, "w");
+	if (!f)
+		return CONF_ERR;
+	for (int i = 0; i < a->nconf && !e; i++)
+		if (fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]) < 0)
+			e = CONF_ERR;
+	if (!e && fflush(f))
+		e = CONF_ERR;
+	if (fclose(f) && !e)
+		e = CONF_ERR;
+	if (!e && old && chmod(tmp, st.st_mode & 0777))
+		e = CONF_ERR;
+	if (!e && rename(tmp, p))
+		e = CONF_ERR;
+	if (e)
+		remove(tmp);
+	return e;
+}
+
+/* -> 1, or 0: the settings have a file and it could not be written. That is said, once in the messages until a save
+   works again, and the file is as it was. (Without a file, a scripted run or no home folder, there is nothing to fail) */
+static int fe_conf_save(Fe *a)
+{
+	char p[PATH_MAX + 16], s[PATH_MAX + 200];
 	if (!a->saveconf || !fe_conf_path(a, p, sizeof p, 1))
-		return;
-	FILE *f = fopen(p, "w");
-	for (int i = 0; f && i < a->nconf; i++)
-		fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]);
-	if (f)
-		fclose(f);
+		return 1;
+	int e = conf_write(a, p);
+	if (e) {
+		snprintf(s, sizeof s, "The settings are not saved: %s. They hold until the menu closes.", strerror(e));
+		a->say(a->ui, s, FE_SAY);
+		snprintf(s, sizeof s, "== %s could not be written (%s): it is as it was, and what is chosen now holds until "
+			 "the menu closes", p, strerror(e));
+		if (!a->conf_bad)
+			fe_log_add(a, s);
+	}
+	a->conf_bad = e != 0;
+	return !e;
 }
 
 /* KEY set to VALUE (NULL or "": taken out), and the file written again */
@@ -1154,7 +1207,7 @@ void fe_mine_remove(Fe *a, int n)
 		a->owner[0] = 0;
 }
 
-void fe_conf_put(Fe *a, const char *key, const char *value)
+int fe_conf_put(Fe *a, const char *key, const char *value)
 {
 	int i = 0;
 	while (i < a->nconf && strcmp(a->ckey[i], key))
@@ -1173,7 +1226,7 @@ void fe_conf_put(Fe *a, const char *key, const char *value)
 		a->cval = xrealloc(a->cval, (size_t)(a->nconf + 1) * sizeof *a->cval);
 		a->ckey[a->nconf] = xstrdup(key), a->cval[a->nconf++] = xstrdup(value);
 	}
-	fe_conf_save(a);
+	return fe_conf_save(a);
 }
 
 void fe_conf_move(Fe *a, const char *from, const char *to)
@@ -1479,7 +1532,8 @@ static void fe_commit_drop(Fe *a, const char *pre)
 
 /* the disks to commit for MACH in MODE (commit.<machine>.<mode>.hdX, Disks in xmb): the first one's name into
    OUT, its key taken out -> 1, or 0 when none. One at a time: --commit NAME names one disk, and --commit alone
-   would commit the disks that the user keeps too */
+   would commit the disks that the user keeps too. A mark that stays in the file, which could not be written, would
+   commit the disk again at a later run: then this one commits nothing, and the mark stays */
 static int fe_commit_next(Fe *a, const char *mach, const char *mode, char *out, size_t size)
 {
 	char pre[96];
@@ -1488,10 +1542,19 @@ static int fe_commit_next(Fe *a, const char *mach, const char *mode, char *out, 
 	for (int i = 0; i < a->nconf; i++)
 		if (!strncmp(a->ckey[i], pre, strlen(pre))) {
 			snprintf(out, size, "%s", a->ckey[i] + strlen(pre));
-			char k[160];
+			char k[160], s[300], image[PATH_MAX];
 			snprintf(k, sizeof k, "%s", a->ckey[i]);
-			fe_conf_put(a, k, NULL);
-			return 1;
+			snprintf(image, sizeof image, "%s", a->cval[i]);
+			if (fe_conf_put(a, k, NULL))
+				return 1;
+			int save = a->saveconf;
+			a->saveconf = 0;
+			fe_conf_put(a, k, image);
+			a->saveconf = save;
+			snprintf(s, sizeof s, "== %s is not committed: its mark could not be taken out of the settings, and a "
+				 "later run would commit it again. It stays marked", out);
+			fe_log_add(a, s);
+			return 0;
 		}
 	return 0;
 }

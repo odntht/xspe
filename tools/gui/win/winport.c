@@ -56,6 +56,15 @@ char *strndup(const char *s, size_t n)
 	return r;
 }
 
+int win_rename(const char *from, const char *to)
+{
+	if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING))
+		return 0;
+	DWORD e = GetLastError();
+	errno = e == ERROR_DISK_FULL ? ENOSPC : e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? ENOENT : EACCES;
+	return -1;
+}
+
 int symlink(const char *target, const char *path)
 {
 	(void)target, (void)path;

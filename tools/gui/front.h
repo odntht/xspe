@@ -186,6 +186,7 @@ typedef struct Fe {
 	int pick_add;         /* the folder that the dialog gives is added to them (else it replaces them) */
 	Game *gv;
 	int ng, gsel, saveconf;
+	int conf_bad; /* the settings could not be written the last time */
 	char msg[1024];
 
 	/* the configuration: NAME=VALUE lines: games, gpu.<machine>, opt.<machine>.<mode>.<option> */
@@ -298,7 +299,8 @@ const char *fe_owner(const Fe *a);
    (M its base) -> N; or taken out with its choices */
 int fe_mine_save(Fe *a, int m, const char *title);
 void fe_mine_remove(Fe *a, int n);
-void fe_conf_put(Fe *a, const char *key, const char *value);
+/* KEY set to VALUE (NULL or "": taken out), and the file written -> 1, or 0: it could not be, which is said */
+int fe_conf_put(Fe *a, const char *key, const char *value);
 /* the value of FROM under the name TO, FROM taken out: one save, so that no file has both */
 void fe_conf_move(Fe *a, const char *from, const char *to);
 /* the disks of PRE, "opt.<machine>.<mode>.", with one image each: a --hdX beside a --hdX-rw is taken out, and said */
