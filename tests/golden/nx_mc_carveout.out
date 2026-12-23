@@ -1,6 +1,7 @@
 ok MC_SECURITY_CFG0/1/3 rw
 ok initial carveout config
 ok VIDEO_PROTECT sticky lock isolates IRAM
+ok EMEM_CFG_ACCESS_CTRL does not lock IRAM_BOM
 ok IRAM sticky lock isolates SEC_CARVEOUT
 ok SEC_CARVEOUT sticky lock isolates MTS_CARVEOUT
 ok MTS_CARVEOUT sticky lock

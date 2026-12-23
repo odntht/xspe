@@ -79,6 +79,19 @@
         ((= off #xAAC) (logior (dev-read m off) #x80000000))
         (t (dev-read m off))))
 
+;; The carve-outs' locks: a REG_CTRL whose bit 0 set disables the writes to its registers ([HEKATE] bdk/mem/mc_t210.h and
+;; [AMS] tegra_mc.hpp: the offsets and WRITE_ACCESS; that a set one stays set until the reset is *unverified*).
+;; EMEM_CFG_ACCESS_CTRL (664h) is no lock of these; what it stops is not described
+(defun tmc-lock-of (off)
+  "the REG_CTRL that locks the MC register at OFF, or 0: VIDEO_PROTECT's, IRAM_BOM and _TOM's, SEC_CARVEOUT's, MTS_CARVEOUT's"
+  (declare (type u32 off))
+  (case off
+    ((#x648 #x64C #x978 #x650) #x650)
+    ((#x65C #x660 #x964) #x964)
+    ((#x670 #x674 #x9D4 #x678) #x678)
+    ((#x9A0 #x9A4 #x9A8 #x9AC) #x9AC)
+    (t 0)))
+
 (defun tmc-write-ns (m off v mask ns)
   (declare (type tegra-mc m) (type u32 off v mask ns))
   (cond ((= off #x00) (dev-w1c m off v mask) (tmc-update-irq m))
@@ -91,18 +104,10 @@
         ((or (= off #x34) (= off #x9B8))
          (dev-store m off v mask)
          (setf (tmc-ptc-flushes m) (wrap 32 (+ (tmc-ptc-flushes m) 1))))
-        ;; MC_SECURITY_CFG0/1/3 (TZDRAM): block non-secure writes; CFG3 bit 0 is sticky-1 lock until reset (UNVERIFIED).
-        ((or (= off #x070) (= off #x074) (= off #x9BC))
-         (unless (or (/= ns 0) (logbitp 0 (dev-reg m #x9BC))) (dev-store m off v mask)))
-        ;; Security carveouts: REG_CTRL bit 0 (WRITE_ACCESS_DISABLED) is sticky-1 until reset (UNVERIFIED).
-        ((or (= off #x648) (= off #x64C) (= off #x650) (= off #x978))
-         (unless (logbitp 0 (dev-reg m #x650)) (dev-store m off v mask)))
-        ((or (= off #x65C) (= off #x660) (= off #x664))
-         (unless (logbitp 0 (dev-reg m #x664)) (dev-store m off v mask)))
-        ((or (= off #x670) (= off #x674) (= off #x678) (= off #x9D4))
-         (unless (logbitp 0 (dev-reg m #x678)) (dev-store m off v mask)))
-        ((or (= off #x9A0) (= off #x9A4) (= off #x9A8) (= off #x9AC))
-         (unless (logbitp 0 (dev-reg m #x9A8)) (dev-store m off v mask)))
+        ;; TZDRAM: its base (SECURITY_CFG0, bits 31-20), size (CFG1) and base above 4 GiB (CFG3), the secure world's to write
+        ((or (= off #x070) (= off #x074) (= off #x9BC)) (when (= ns 0) (dev-store m off v mask)))
+        ;; a carve-out whose lock is set takes no write, its lock neither
+        ((and (/= (tmc-lock-of off) 0) (logbitp 0 (dev-reg m (tmc-lock-of off)))) nil)
         (t (dev-store m off v mask)))
   nil)
 
@@ -110,11 +115,12 @@
   (declare (type tegra-mc m) (type u32 off v mask))
   (tmc-write-ns m off v mask 0))
 
-(defun tmc-dram-region-hit-p (pa base size-mb)
-  (declare (type u64 pa) (type u32 base size-mb))
-  (let ((mb (ldb (byte 12 0) size-mb)))
+(defun tmc-dram-region-hit-p (pa base hi size-mb)
+  "true if PA is in the SIZE-MB MiB from BASE (bits 31-20), HI the base's bits 33-32"
+  (declare (type u64 pa) (type u32 base hi size-mb))
+  (let ((mb (ldb (byte 13 0) size-mb)))
     (and (> mb 0)
-         (let ((start (logand base #xFFF00000)))
+         (let ((start (logior (ash (ldb (byte 2 0) hi) 32) (logand base #xFFF00000))))
            (and (>= pa start)
                 (< (- pa start) (ash mb 20)))))))
 
@@ -122,11 +128,11 @@
   "true if non-secure access (NS /= 0) to physical DRAM address PA falls in TZDRAM or a locked carveout (UNVERIFIED)"
   (declare (type tegra-mc m) (type u64 pa) (type u32 ns))
   (and (/= ns 0)
-       (or (tmc-dram-region-hit-p pa (dev-reg m #x070) (dev-reg m #x074))
+       (or (tmc-dram-region-hit-p pa (dev-reg m #x070) (dev-reg m #x9BC) (dev-reg m #x074))
            (and (logbitp 0 (dev-reg m #x678))
-                (tmc-dram-region-hit-p pa (dev-reg m #x670) (dev-reg m #x674)))
-           (and (logbitp 0 (dev-reg m #x9A8))
-                (tmc-dram-region-hit-p pa (dev-reg m #x9A0) (dev-reg m #x9A4))))))
+                (tmc-dram-region-hit-p pa (dev-reg m #x670) (dev-reg m #x9D4) (dev-reg m #x674)))
+           (and (logbitp 0 (dev-reg m #x9AC))
+                (tmc-dram-region-hit-p pa (dev-reg m #x9A0) (dev-reg m #x9A8) (dev-reg m #x9A4))))))
 
 ;;; ---- the SMMU ([AMS] libmesosphere kern_k_device_page_table.cpp, the way
 ;;; Horizon's kernel builds its tables; the T210 TRM "SMMU" not read:

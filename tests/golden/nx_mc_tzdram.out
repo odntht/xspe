@@ -4,7 +4,7 @@ ok NS TZDRAM RAZ/WI and outside RW
 ok Secure TZDRAM retains sentinel
 ok NS locked MC_SEC_CARVEOUT RAZ/WI
 ok Secure MC_SEC_CARVEOUT retains sentinel
-ok MC_SECURITY_CFG3 sticky-1 lock
+ok MC_SECURITY_CFG3 moves TZDRAM above 4 GiB, and locks nothing
 ok zero unmapped accesses
 nx_mc_tzdram: all passed
 [exit 0]

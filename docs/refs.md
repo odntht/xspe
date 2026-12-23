@@ -8214,7 +8214,9 @@ code is never translated or copied. Cite the file and the commit.
   written as ~flags), include/exosphere/se/se_common.hpp (AllLockKek) and
   exosphere/program/source/boot/secmon_boot_setup.cpp (KEYUSE cleared on
   the slots that it goes on using): src/dev/soc/tegra/se.lisp and
-  src/sys/nx/soc.
+  src/sys/nx/soc. Also tegra_mc.hpp (the memory controller's
+  carve-outs and their REG_CTRLs, SECURITY_BOM_HI):
+  src/dev/soc/tegra/mc.lisp.
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
@@ -8239,7 +8241,8 @@ code is never translated or copied. Cite the file and the commit.
   7:0, ENABLE 8). Used by
   src/dev/soc/tegra (host1x.lisp) and src/sys/nx/soc.
   Read 2026-12-22 at v6.5.5: bdk/soc/pmc_t210.h (the PMC's scratch
-  registers and SEC_DISABLE: the offsets). Used by src/sys/nx/soc.
+  registers and SEC_DISABLE: the offsets) and bdk/mem/mc_t210.h (the
+  carve-outs' registers). Used by src/sys/nx/soc and src/dev/soc/tegra.
 
 - **[GICV2]** Arm Limited. *ARM Generic Interrupt Controller Architecture
   Specification, GIC architecture version 1.0 and 2.0*, ARM IHI 0048B.b,

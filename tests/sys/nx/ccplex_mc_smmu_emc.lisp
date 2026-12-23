@@ -101,7 +101,7 @@
   ;; IRAM carveout + sticky lock
   (emit-w32 #x65C #x40010000)
   (emit-w32 #x660 #x40040000)
-  (emit-w32 #x664 1)
+  (emit-w32 #x964 1)
   (emit-w32 #x65C #x33333333)
   ;; SEC_CARVEOUT + sticky lock
   (emit-w32 #x670 #x80300000)

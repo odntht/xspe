@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Verifies RAZ/WI non-secure DRAM enforcement for MC_SECURITY_CFG0/1 (TZDRAM),
-;;;; MC_SEC_CARVEOUT, and MC_MTS_CARVEOUT, plus NS write blocking and CFG3 sticky lock
+;;;; MC_SEC_CARVEOUT, and MC_MTS_CARVEOUT, plus NS write blocking and the base above 4 GiB in CFG3
 ;;;; (UNVERIFIED against live hardware).
 
 (in-package :sys.nx.soc)
@@ -67,13 +67,17 @@
   (setf *soc-ns* 0)
   (check "Secure MC_SEC_CARVEOUT retains sentinel" (soc-read32 #x80300000) #x13579BDF)
 
-  ;; 6. Verify MC_SECURITY_CFG3 sticky-1 lock
+  ;; 6. MC_SECURITY_CFG3 holds the base's bits 33-32 ([AMS] tegra_mc.hpp, SECURITY_BOM_HI) and locks nothing: with 1 there
+  ;; the region is at 1_8010_0000h, and the DRAM below 4 GiB is the non-secure world's again
   (w32 #x9BC 1)
-  (w32 #x9BC 0)
-  (w32 #x070 #x80800000)
-  (check "MC_SECURITY_CFG3 sticky-1 lock"
-         (list (r32 #x9BC) (r32 #x070))
-         '(1 #x80100000))
+  (setf *soc-ns* 1)
+  (let ((low (soc-read32 #x80100000)))
+    (setf *soc-ns* 0)
+    (w32 #x9BC 0)
+    (w32 #x070 #x80800000)
+    (check "MC_SECURITY_CFG3 moves TZDRAM above 4 GiB, and locks nothing"
+           (list low (r32 #x9BC) (r32 #x070))
+           '(#xDEADBEEF 0 #x80800000)))
 
   ;; 7. Zero unmapped accesses
   (check "zero unmapped accesses" *soc-unmapped* 0))
