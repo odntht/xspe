@@ -40,8 +40,10 @@ if(xspe_rec_pairs)
     # forms
     # (the host's fact, src/isa/<host>/cpuhost.cmake: read for XSPE_HOST here, as a caller may set another
     # host than the build's, tests/rec/tests.cmake's pinned x86-64 files)
+    # (on FreeBSD a PowerPC alone, as src/isa/ppc/cpuhost.cmake has it)
     if(XSPE_HOST STREQUAL "ppc" AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64le|PPC64LE|powerpc64le|POWERPC64LE)$"
-            OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD"))
+            OR (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD"
+                AND CMAKE_SYSTEM_PROCESSOR MATCHES "${XSPE_CPU_HOST_PROCESSORS_ppc}")))
         message(FATAL_ERROR "XSPE_HOST=ppc: src/rec/emitppc.lisp stores big-endian instruction words, and its calls "
             "were run on Linux and the PS3 alone: ${CMAKE_SYSTEM_PROCESSOR} on ${CMAKE_SYSTEM_NAME} has no host layer")
     endif()

@@ -33,8 +33,9 @@ if(CMAKE_C_COMPILER_LOADED AND CMAKE_SYSTEM_PROCESSOR MATCHES "${XSPE_CPU_HOST_P
         set(xspe_ppc_elfv2 ON)
     endif()
 endif()
-if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64le|PPC64LE|powerpc64le|POWERPC64LE)$"
-        AND NOT CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+# (another CPU has it too, on FreeBSD as well: tests/rec/tests.cmake runs its words in src/isa/ppc's executor)
+if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64le|PPC64LE|powerpc64le|POWERPC64LE)$" AND NOT (CMAKE_SYSTEM_NAME
+        STREQUAL "FreeBSD" AND CMAKE_SYSTEM_PROCESSOR MATCHES "${XSPE_CPU_HOST_PROCESSORS_ppc}"))
     set(XSPE_CPU_HOST_REC_FAMILY_ppc ppc)
 endif()
 set(XSPE_CPU_HOST_REC_ON_REQUEST_ppc "a recompiled kit runs more host instructions than an interpreted one yet")
