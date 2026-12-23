@@ -17,9 +17,10 @@
  * thread that is not ctil's: the iteration ends there, the iterations not started are not run, and the
  * loop's caller signals the first trap when every worker is back.
  *
- * On Windows the pool is the same, on the system's threads, locks and condition variables (Vista and
- * later, as the win32 resolute's pool), with setjmp in place of sigsetjmp: its size is the processors
- * of GetSystemInfo over the processes that share them. Where there are no threads (MS-DOS, the xcc
+ * On Windows the pool is an older one, on the system's threads, locks and condition variables (Vista and
+ * later, as the win32 resolute's pool), with setjmp in place of sigsetjmp: one loop at a time, and a loop met
+ * inside an iteration runs there as a C loop, where ctilpool.h's shares it with the free threads. The results
+ * are the same. Its size is the processors of GetSystemInfo over the processes that share them. Where there are no threads (MS-DOS, the xcc
  * build: CTIL_NO_POOL), a loop is a C loop.
  */
 #if !defined(__FreeBSD__)
