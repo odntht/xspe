@@ -69,7 +69,7 @@
          ((lm) `(lm :r1 ,(b3-random 16) :r2 ,(b3-random 16) :b1 1 :d1 0))
          ((stm) `(stm :r1 ,(b3-random 16) :r2 ,(b3-random 16) :b1 1 :d1 0))
          ((lctl stctl) `(,name :r1 4 :r2 ,(+ 4 (b3-random 9)) :b1 1 :d1 0))
-         ((stcm) `(stcm :r1 3 :m2 ,(b3-random 16) :b1 1 :d1 0))
+         ((stcm clm icm) `(,name :r1 3 :m2 ,(b3-random 16) :b1 1 :d1 0))
          ((mvc nc oc xc mvn mvz) (ss :l (- n 1)))
          ((tr) (when (= (b3-random 2) 0)                       ; a table over the page's end, some of it never used
                  (setf (nth 2 r) (- #xB000 128))
@@ -113,7 +113,7 @@
         (setf (s390-exc cpu) 0)))
     (list faults (b3-registers cpu) (b3-storage) (s390-exc cpu))))
 
-(dolist (name '(lm stm lctl stctl stcm mvc nc oc xc mvn mvz tr mvo pack unpk ed edmk ap sp zap cp mp dp srp mvcl clcl))
+(dolist (name '(lm stm lctl stctl stcm clm icm mvc nc oc xc mvn mvz tr mvo pack unpk ed edmk ap sp zap cp mp dp srp mvcl clcl))
   (let ((faults 0) (raised 0))
     (dotimes (k 24)
       (setq *b3-seed* (+ 1 (* 1000 k)))

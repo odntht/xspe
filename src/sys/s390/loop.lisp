@@ -28,9 +28,10 @@
   "the current PSW, after WHAT"
   (declare (type u32 what))
   (let ((cpu *cpu*))
-    (say 0 "s390: " (if (= what 1) "disabled wait" (if (= what 2) "stopped" "PSW")) ", PSW "
-         (hex (s370-psw-image cpu 0 0) 16) " ("
-         (if (s370-ec-p cpu) "EC" "BC") ")"))
+    (host-write-string (case what (1 "s390: disabled wait, PSW ") (2 "s390: stopped, PSW ") (t "s390: PSW ")))
+    (host-write-hex (s370-psw-image cpu 0 0) 16)
+    (host-write-string (if (s370-ec-p cpu) " (EC)" " (BC)"))
+    (host-newline))
   nil)
 
 (defun s390-ipl (addr)

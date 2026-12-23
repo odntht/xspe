@@ -3,6 +3,8 @@ stm: 24 cases, 38 page faults, 0 ended by another exception
 lctl: 24 cases, 37 page faults, 0 ended by another exception
 stctl: 24 cases, 37 page faults, 0 ended by another exception
 stcm: 24 cases, 24 page faults, 0 ended by another exception
+clm: 24 cases, 24 page faults, 0 ended by another exception
+icm: 24 cases, 24 page faults, 0 ended by another exception
 mvc: 24 cases, 66 page faults, 0 ended by another exception
 nc: 24 cases, 66 page faults, 0 ended by another exception
 oc: 24 cases, 66 page faults, 0 ended by another exception
