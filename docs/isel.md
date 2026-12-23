@@ -240,7 +240,8 @@ one front-end per pair:
   a loop over a line of up to 64 pixels, written as steps on 32 bits, or on 16 where its values fit, that every C
   compiler makes vectors of. A program is
   loaded once, which works out all that is the same for its pixels, and then run line by line; one that a line would get
-  wrong is refused when it is loaded (`isel_pixelloops`, `lower_isel_pixelloops`);
+  wrong is refused when it is loaded (`isel_pixelloops`, `lower_isel_pixelloops`; rules drawn from the grammar:
+  `isel_looprules`, `lower_isel_looprules`);
 * `src/core/grvwhole.lisp` gives a host without integers such a graph: each whole number held in a float
   that is it exactly, as long as `grv-p-bounds` shows that it stays within the limit (2^24 for a float of
   32 bits); what can lie past it is refused by name, never rounded (`isel_grvwhole`);

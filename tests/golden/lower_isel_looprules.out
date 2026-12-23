@@ -1,0 +1,7 @@
+rules 240, in 16 bits 121, in 32 bits 119; refused 60
+  30: a value of more than 32 bits, from, to
+  25: no steps for a value, and the form that has none
+  3: a number past what it is for: from, to, what, its size
+  2: a number that the file does not have
+rules that differ alone: 0; words that differ, by lines: 0 0 0
+programs 480, refused 55, differ 0

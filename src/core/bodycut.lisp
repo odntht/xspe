@@ -21,6 +21,7 @@
 ;;;;     Bodies take all their values before they write;
 ;;;;   - two files of one :slot: what one name writes, the other would not see. The second is to be a view;
 ;;;;   - a view of a part of a word, or of two: a write by it would change the other name's word in part;
+;;;;   - a register by a number that its file does not have, also under a test that never holds: an operand is read always;
 ;;;;   - a form that is no value and no write.
 
 (in-package :core)
@@ -57,6 +58,7 @@
           ((name (prefix) (intern (format nil "%~A~D" prefix (incf n)) :core))
            (register (file number)
              "the register's value where the body stands: what it wrote, or an operand"
+             (unless (or (null number) (< -1 number (or (rf-count (regs-file key file)) 1))) (body-cut-refuse "a number that the file does not have" file number))
              (let ((k (cons file number)))
                (or (cdr (assoc k now :test #'equal)) (cdr (assoc k operands :test #'equal))
                    (let ((v (name (symbol-name file)))) (setq operands (append operands (list (cons k v)))) v))))

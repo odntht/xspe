@@ -44,6 +44,8 @@
 ;;;; Some hundred lines are in use at once. 64 pixels of each fit a first-level cache of 32 KiB together; lines of 1024
 ;;;; values, each 4 KiB from the next, put one another out of it (3 times slower on a Zen core).
 ;;;;
+;;;; The program that is loaded, the lines and the values held are one set for each NAME: one thread at a time may use it.
+;;;;
 ;;;; The executor runs a pixel's whole program before the next pixel's. The loops give the same where no pixel reads a word
 ;;;; that another pixel of the line stores. NAME-load sees to one half of that: it gives 0 for a program in which an
 ;;;; instruction reads a memory, by the storage behind its name, that an earlier one stores into. The other half is the
@@ -106,7 +108,7 @@
   (defun loops-low (x lane)
     "the body X, where each field out of a number's low LANE bits is a field of those bits alone: more of it need not fit"
     (cond ((atom x) x)
-          ((and (eq (car x) 'ldb) (every #'integerp (cdr (second x))) (<= (reduce #'+ (cdr (second x))) lane) (not (eq (car (list* (third x) nil)) 'wrap)))
+          ((and (eq (car x) 'ldb) (every #'integerp (cdr (second x))) (<= (reduce #'+ (cdr (second x))) lane))
            `(ldb ,(second x) (wrap ,lane ,(loops-low (third x) lane))))
           (t (cons (car x) (mapcar (lambda (y) (loops-low y lane)) (cdr x))))))
 
@@ -116,6 +118,16 @@
       (let ((form (body-steps (if (< lane 32) (loops-low x lane) x) (used x) lane)))
         (unless form (body-cut-refuse "no steps for a value, and the form that has none" x *body-why*))
         (multiple-value-bind (lo hi) (pixel-bounds as (used as)) (values (loops-choices form (lp-ranges lp) lane) lo hi)))))
+
+  (defun loops-same (lp x)
+    "the value X, the same for all the pixels, as a name that NAME-load gives it, in steps on 32 bits; nil where it has none"
+    (if (atom x) x
+        (or (car (find x (lp-whole lp) :key #'cdr :test #'equal))
+            (multiple-value-bind (form lo hi) (catch 'body-cut (loops-form lp x x 32))
+              (when form
+                (let ((v (loops-new lp "SAME")))
+                  (push (list v lo hi) (lp-ranges lp)) (push v (lp-alike lp)) (push (list v form) (lp-made lp)) (push (cons v x) (lp-whole lp))
+                  v))))))
 
   (defun loops-alone (lp x)
     "the body X with each part that is the same for all the pixels, and more than a name, as a name that NAME-load gives a
@@ -131,14 +143,7 @@
                                            (t y))))
                    (count (third x)))))
           ((and (member (car x) '(+ - * ash logand logior logxor lognot min max wrap sext ldb if case)) (loops-alike-p lp x))
-           (let ((old (find x (lp-whole lp) :key #'cdr :test #'equal)))
-             (if old
-                 (car old)
-                 (multiple-value-bind (form lo hi) (catch 'body-cut (loops-form lp x x 32))
-                   (cond (form (let ((v (loops-new lp "SAME")))
-                                 (push (list v lo hi) (lp-ranges lp)) (push v (lp-alike lp)) (push (list v form) (lp-made lp)) (push (cons v x) (lp-whole lp))
-                                 v))
-                         (t x))))))
+           (or (loops-same lp x) x))
           ((eq (car x) 'case)
            (list* 'case (loops-alone lp (second x)) (mapcar (lambda (c) (list (first c) (loops-alone lp (second c)))) (cddr x))))
           ((member (car x) '(ldb byte quote)) (if (eq (car x) 'ldb) (list 'ldb (second x) (loops-alone lp (third x))) x))
@@ -154,7 +159,9 @@
   (defun loops-pick (lp x put)
     "the body X with a CASE by a value that is the same for all the pixels as a name whose line NAME-load takes. That is
      cheaper than a choice of bits where the arms are registers or the same for all the pixels as well; one arm may be
-     something to work out for each pixel, which is given to PUT and so has a line before the CASE is read"
+     something to work out for each pixel, which is given to PUT, with the bits that its line has to have, and so has a line
+     before the CASE is read. PUT is nil where no loop comes before: a CASE of more than the lines
+     of registers stays a choice of bits there"
     (labels ((walk (x)
                (cond ((atom x) x)
                      ((and (eq (car x) 'case) (loops-alike-p lp (second x)) (not (loops-alike-p lp x))) (pick (cons 'case (mapcar #'walk (cdr x)))))
@@ -163,13 +170,17 @@
              (range (arm) (cond ((integerp arm) (list arm arm)) ((assoc arm (lp-ranges lp)) (cdr (assoc arm (lp-ranges lp))))
                                 (t (cdr (multiple-value-list (loops-form lp arm))))))
              (pick (x)
+               ;; NAME-load works out steps alone, never a form of the rule's: what is the same for all the pixels is a name here
+               (let ((on (loops-same lp (second x))) (arms (mapcar (lambda (c) (if (alike (second c)) (loops-same lp (second c)) (second c))) (cddr x))))
+                 (if (and on (notany #'null arms)) (take (list* 'case on (mapcar (lambda (c a) (list (first c) a)) (cddr x) arms))) x)))
+             (take (x)
                (let* ((arms (mapcar #'second (cddr x))) (work (remove-duplicates (remove-if (lambda (a) (or (atom a) (alike a))) arms) :test #'equal))
                       (ranges (mapcar #'range arms)) (lo (reduce #'min ranges :key #'first)) (hi (reduce #'max ranges :key #'second))
                       (kinds (remove-duplicates (loop for a in arms when (and (symbolp a) (not (alike a))) collect (loops-bits lp a)))) (bits (first kinds)))
                  ;; a line says no sign, and the lines that are chosen among have values of one size
-                 (if (or (cdr work) (< lo 0) (/= (length kinds) 1) (>= hi (ash 1 bits)))
+                 (if (or (cdr work) (and (null put) (or work (some (lambda (a) (and (symbolp a) (not (alike a)) (not (assoc a (lp-lines lp))))) arms))) (< lo 0) (/= (length kinds) 1) (>= hi (ash 1 bits)))
                      x
-                     (let* ((arms (loop for (keys arm) in (cddr x) collect (cons keys (if (member arm work :test #'equal) (funcall put arm) arm))))
+                     (let* ((arms (loop for (keys arm) in (cddr x) collect (cons keys (if (member arm work :test #'equal) (funcall put arm bits) arm))))
                             (old (find-if (lambda (p) (and (equal (second p) (list (second x) bits)) (equal (cddr p) arms))) (lp-picks lp))))
                        (if old
                            (first old)
@@ -182,26 +193,36 @@
   (defun loops-items (lp steps)
     "what the instruction of STEPS does, in groups that are a loop each: ((v form) ...) values or reads, (:store memory
      place v when) and (:write register v)"
-    (let ((groups nil) (stores nil) (writes nil) (read nil) (arms nil) (key (lp-key lp)))
+    (let* ((groups nil) (stores nil) (writes nil) (arms nil) (key (lp-key lp))
+           (read (loop for s in steps when (eq (car s) :read) collect (body-storage key (third s))))
+           ;; what reads the memory that it stores into sees the pixel before it: one loop, a pixel at a time
+           (alone (some (lambda (s) (and (eq (car s) :store) (member (body-storage key (second s)) read))) steps)))
       (labels ((range (v) (if (integerp v) (list v v) (cdr (assoc v (lp-ranges lp)))))
-               (put (kind item) (if (eq kind (car (first groups))) (push item (cdr (first groups))) (push (list kind item) groups)))
+               (made-here (v)
+                 "does the open loop make V, or an arm of the CASE V? A loop reads the lines of its CASEs before it makes anything"
+                 (or (find v (cdr (first groups)) :key #'first)
+                     (some (lambda (a) (made-here (cdr a))) (cddr (assoc v (lp-picks lp))))))
+               (put (kind item)
+                 (if (and (eq kind (car (first groups))) (notany #'made-here (loops-names item (mapcar #'first (lp-picks lp)))))
+                     (push item (cdr (first groups)))
+                     (push (list kind item) groups)))
                (whole (x)
                  "the form X with the forms of the steps that it names"
                  (if (consp x) (cons (car x) (mapcar #'whole (cdr x)))
                      (let ((s (find-if (lambda (s) (and (eq (car s) :value) (eq (second s) x))) steps))) (if (and x s) (whole (third s)) x))))
                (value (v x)
-                 (let* ((as x) (x (loops-pick lp (loops-alone lp x) #'arm)))
+                 (let* ((as x) (x (loops-pick lp (loops-alone lp x) (if alone nil #'arm))))
                    (multiple-value-bind (form lo hi) (loops-form lp x as)
                      (cond ((loops-alike-p lp as) (push v (lp-alike lp)) (push (list v (loops-form lp as as 32)) (lp-made lp)))
                            (t (put :values (list v form))))
                      (push (list v lo hi) (lp-ranges lp))))
                  v)
-               (arm (x)
-                 "a value for a CASE: in a loop before the one that reads it"
-                 (or (cdr (assoc x arms :test #'equal))
+               (arm (x bits)
+                 "a value for a CASE, in a loop before the one that reads it, with a line of BITS as the CASE's other arms have"
+                 (or (cdr (assoc (list bits x) arms :test #'equal))
                      (let ((v (loops-new lp "ARM")))
                        (multiple-value-bind (form lo hi) (loops-form lp x)
-                         (put :arms (list v form)) (push (list v lo hi) (lp-ranges lp)) (push (cons x v) arms))
+                         (put :arms (list v form)) (push (list v lo hi) (lp-ranges lp)) (push (cons v bits) (lp-lines lp)) (push (cons (list bits x) v) arms))
                        v)))
                (held (what v n)
                  (destructuring-bind (lo hi) (range v)
@@ -220,7 +241,6 @@
                        (setq place (value (loops-new lp "HELD") `(if ,(whole when) ,(whole place) 0))))
                      (inside memory place)
                      (narrow place) (narrow-bits (rf-width (regs-file key memory)))
-                     (push (body-storage key memory) read)
                      (push (list v 0 (1- (regs-limit key (body-storage key memory)))) (lp-ranges lp))
                      (put :reads (list v `(reg ,memory ,place)))))
             (:write (held (second s) (third s) (ash 1 (pixel-width key (car (second s))))) (narrow (third s)) (push s writes))
@@ -232,8 +252,7 @@
         (dolist (s (reverse stores)) (put :stores s))
         (dolist (w (reverse writes)) (put :values w))
         (setq groups (mapcar (lambda (g) (reverse (cdr g))) (reverse groups)))
-        ;; what reads the memory that it stores into sees the pixel before it: a pixel at a time
-        (if (some (lambda (s) (member (body-storage key (second s)) read)) stores) (list (reduce #'append groups)) groups))))
+        (if alone (list (reduce #'append groups)) groups))))
 
   (defparameter *loops-whole* '(wrap b2i ldb logand logior logxor loops-choice)
     "the steps whose value is a number of 32 bits without a sign, whatever stands around them")
@@ -255,8 +274,8 @@
             (t (cons (car x) (mapcar (lambda (y) (loops-keep lp y)) (cdr x)))))))
 
   (defun loops-insn (cut key line)
-    "the instruction of CUT (PIXEL-CUTS) -> what LOOPS-CODE writes of it; LINE (register) -> the register's line, or nil.
-     In 16 bits where all of its values have room there"
+    "the instruction of CUT (PIXEL-CUTS) -> what LOOPS-CODE writes of it, or nil where it is refused (*BODY-CUT-WHY*); LINE
+     (register) -> the register's line, or nil. In 16 bits where all of its values have room there"
     (destructuring-bind (insn steps operands) cut
       (let* ((named (multiple-value-list (pixel-word-fields steps))) (fields (append (insn-fields insn) (first named)))
              (lp nil) (groups nil) (past nil))
@@ -268,7 +287,7 @@
                                :alike (append (loop for (r . v) in operands unless (funcall line r) collect v) (mapcar #'first fields)))
                 groups (catch 'body-cut (loops-items lp (second named))))
           (when groups (return)))
-        (unless groups (error "~S has no loops: ~S" (insn-name insn) *body-cut-why*))
+        (unless groups (return-from loops-insn nil))
         ;; a value past a cut: its line's bits, and its number among those
         (let ((n (list (cons 16 -1) (cons 32 -1))))
           (setq past (loop for (g . later) on groups
@@ -346,18 +365,23 @@
       (declare (ignore groups))
       (let* ((all (append still (reverse (lp-made lp)))) (own (cdr (assoc (lp-lane lp) kinds))) (picks (reverse (lp-picks lp))) (nkept (length (lp-kept lp))))
         (labels ((place (k) `(aref ,from (logand (+ p ,k) ,(1- +loops-places+))))
-                 (line (l) (* span (cdr l)))
+                 (of-size (bits l) "L's number, which is one among the lines of BITS"
+                   (unless (= bits (car l)) (error "a CASE of ~S reads lines of ~D bits, an arm's has ~D" (insn-name (first entry)) bits (car l)))
+                   (if (consp (cdr l)) (cadr l) (cdr l)))
+                 (cut (x) "the step X on operands of a lane, as its proof has them: here they are held in 32 bits, with their sign"
+                   (cond ((and (symbolp x) (assoc x all)) `(wrap ,(lp-lane lp) ,x)) ((atom x) x) (t (cons (car x) (mapcar #'cut (cdr x))))))
+                 (key (k) (cond ((integerp k) (ldb (byte 32 0) k)) ((consp k) (mapcar #'key k)) (t k)))
                  (arm (arm bits)
-                   (cond ((assoc arm lines-of) (line (cdr (assoc arm lines-of))))
-                         ((assoc arm past) (* span (+ (loops-registers bits kinds) (third (assoc arm past)))))
+                   (cond ((assoc arm lines-of) (* span (of-size bits (cdr (assoc arm lines-of)))))
+                         ((assoc arm past) (* span (+ (loops-registers bits kinds) (of-size bits (cdr (assoc arm past))))))
                          ;; a CASE in a CASE: the inner one is taken before
                          ((assoc arm picks) (place (+ nkept (position arm picks :key #'first))))
                          (t `(,(ll-hold (cdr (assoc bits kinds))) (wrap ,bits ,arm))))))
           `(let* ,all
              (declare (type u32 ,@(mapcar #'first all)) (ignorable ,@(mapcar #'first all)))
-             ,@(loop for x in (reverse (lp-kept lp)) for k from 0 collect `(setf ,(place k) (,(ll-keep own) (wrap ,(lp-lane lp) ,x))))
+             ,@(loop for x in (reverse (lp-kept lp)) for k from 0 collect `(setf ,(place k) (,(ll-keep own) (wrap ,(lp-lane lp) ,(if (< (lp-lane lp) 32) (cut x) x)))))
              ,@(loop for (nil (selector bits) . arms) in picks for k from nkept
-                     collect `(setf ,(place k) (case ,selector ,@(loop for (keys . a) in arms collect (list keys (arm a bits))))))
+                     collect `(setf ,(place k) (case ,selector ,@(loop for (keys . a) in arms collect (list (key keys) (arm a bits))))))
              nil)))))
 
   (defvar *loops-registers* nil "((bits . how many registers have lines of them) ...) of the ISA being made")
@@ -435,7 +459,9 @@
                         collect (let ((bits (if (or (> (pixel-width key (car r)) 16) (member (car r) wide :test #'same-name-p)) 32 16))) (prog1 (list* r bits (cdr (assoc bits n))) (incf (cdr (assoc bits n)))))))
          (*loops-registers* n)
          (line (lambda (r) (cdr (assoc r line-of :test #'equal))))
-         (insns (loop for c in cuts collect (list* (first c) (multiple-value-list (loops-insn c key line)))))
+         (insns (loop for c in cuts
+                      collect (list* (first c) (let ((l (multiple-value-list (loops-insn c key line))))
+                                                 (if (first l) l (error "~S has no loops: ~S" (insn-name (first c)) *body-cut-why*))))))
          (code (loops-symbol "*~A-code*" name)) (from (loops-symbol "*~A-from*" name)) (length (loops-symbol "*~A-length*" name)) (full (loops-symbol "*~A-full*" name))
          (load (loops-symbol "~A-load-once" name))
          (kinds (loop for bits in '(16 32)
