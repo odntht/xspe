@@ -9394,6 +9394,14 @@ static cv lw_text_prim(fctx *c, L form, const char *n, nview nv, int *handled)
 		emit(c, "(%s)[%s] = CTIL_EXEC_BYTE(%s);", b.e, at.e, to_dom(x, 0, form));
 		return CV(fmt("((uint32_t)(%s + 1))", at.e), lt_int(0, 32));
 	}
+	if (NV_EQ(nv, NV(pct_TEXT_CODE))) {
+		/* an ASCII byte as the kit's own text has it: a value, which an ordinary store writes at an index it checks */
+		cv x = lw(c, car(a), 1);
+		need_int(x, form);
+		if (x.t->k != LT_INT || x.t->sgn || x.t->bits > 8)
+			ctil_error(form, "%%TEXT-CODE needs an unsigned byte");
+		return CV(fmt("CTIL_EXEC_BYTE(%s)", x.e), lt_int(0, 8));
+	}
 	if (NV_EQ(nv, NV(pct_TEXT_FRESH))) {
 		cv b = lw(c, car(a), 1), at = lw(c, car(CDR(a)), 1);
 		char *r = newtmp(c, "ta");

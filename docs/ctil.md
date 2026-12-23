@@ -1013,10 +1013,11 @@ form:
 * **Execution character set** (`-DXSPE_KIT_CHARSET=ebcdic`, `resolute/common/charset.h`):
   guest memory and Lisp integer character codes remain ASCII/UTF-8, while generated C
   literals (`kit.c`) may use IBM-1047 EBCDIC (either via `-fexec-charset=IBM1047` on an
-  ASCII host or on a native EBCDIC host such as s390/z/OS). `%text-byte` lowers through
-  `CTIL_EXEC_BYTE`, `%text-fresh` uses `(uint8_t)'\n'`, and resolutes translate only at
-  boundaries whose character sets differ (zero overhead when kit and host share an encoding,
-  whether native UTF-8, UTF-16, MS-DOS code pages or native EBCDIC).
+  ASCII host or on a native EBCDIC host such as s390/z/OS). `%text-byte`, and `%text-code`
+  for a byte on its own, lower through `CTIL_EXEC_BYTE`, `%text-fresh` uses `(uint8_t)'\n'`,
+  and resolutes translate only at boundaries whose character sets differ (zero overhead when
+  kit and host share an encoding, whether native UTF-8, UTF-16, MS-DOS code pages or
+  native EBCDIC).
 
 Tests: `lower_text`, `lower_text_ecl`, `lower_text_ebcdic`, `lower_ebcdic`.
 
