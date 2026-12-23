@@ -10,6 +10,7 @@
  * isync, the last for this thread alone: the one that runs blocks here (CTIL_ONE_THREAD). A link between blocks changes
  * data only. The PC's cache, whose rules these functions keep, is unix.c's.
  */
+#include "chainrec.h"
 #include "lv2.h"
 
 enum {
@@ -90,7 +91,7 @@ static struct {
 	uint32_t pending_gen, probed, inst, unused;
 	uint64_t stamps;
 } chain = { .pending_cell = CODE_FULL };
-_Static_assert(__builtin_offsetof(__typeof__(chain), probed) == 36, "the table probe counts at 36");
+CTIL_CHAIN_LAYOUT(__typeof__(chain));
 
 uint64_t CTIL_N(host_code_link_at)(uint32_t cell)
 {

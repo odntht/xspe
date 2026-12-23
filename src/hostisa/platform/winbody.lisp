@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Declares state shared with tools/ctil/resolute/win32/win32.c once in Lisp via DEFINE-HOST-VAR
-;;;; (sched_held, code_chain, control_arg, audio_played) and folds Win32 constants and no-ops
+;;;; (sched_held, code_chain, control_arg) and folds Win32 constants and no-ops
 ;;;; directly into the lowered kit.
 
 (in-package :core)

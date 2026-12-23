@@ -25,7 +25,8 @@
 
 ;; Shared chain-execution record passed to recompiled blocks (src/rec/hosts.lisp, emitx86/emita64/emitppc/emitrv64).
 ;; Declared once in Lisp; ctil emits the matching C struct layout via DEFINE-HOST-VAR / --emit-host-h.
-;; Offsets: total=0 left=4 last=8 native=16 pending_cell=20 pending_pc=24 pending_gen=32 probed=36 inst=40 unused2=44 stamps=48.
+;; Offsets: total=0 left=4 last=8 native=16 pending_cell=20 pending_pc=24 pending_gen=32 probed=36 inst=40 unused2=44 stamps=48
+;; (each host's C checks them: tools/ctil/resolute/common/chainrec.h).
 (defstruct (host-code-chain (:conc-name host-code-chain-))
   (total        0          :type u32)
   (left         0          :type u32)
