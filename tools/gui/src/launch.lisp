@@ -54,9 +54,11 @@
           (let ((o (+ key n)) (len 0) (v (cstr-len value slot-size)))
             (declare (type u32 o len v))
             (loop while (and (/= 0 (mem-read 8 (+ o len))) (/= 35 (mem-read 8 (+ o len)))) do (setq len (+ len 1)))
-            (when (or (= 0 (argv-add ui o len))
-                      (and (not (and (= v 1) (= 49 (mem-read 8 value)))) (= 0 (argv-add ui value v))))
-              (return 0))))))))
+            ;; one that is grey on the page is not given: the emulator does not know it
+            (when (= 0 (option-held m mode o (cstr-len o slot-size)))
+              (when (or (= 0 (argv-add ui o len))
+                        (and (not (and (= v 1) (= 49 (mem-read 8 value)))) (= 0 (argv-add ui value v))))
+                (return 0)))))))))
 
 (defun xmb-set-launch-out (ui path n)
   "Configure the optional launch handoff file path in slot 1154."
@@ -78,6 +80,7 @@
            (gpath (slot-address ui (+ 895 game))) (glen (cstr-len gpath slot-size))
            (lacks (if (= c machine-total) option-total (option-lacking ui c mode))))
       (declare (type u32 klen c mode gpath glen lacks))
+      (when (< c machine-total) (switches-read ui c 1))
       (when (< lacks option-total)
         (line-parts "It needs a file first: " (option-text lacks 1) ". Choose it in " (machine-text c 1) ", "
                     (mode-text mode 0) ".")

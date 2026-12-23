@@ -50,7 +50,10 @@ and the `DEFINE-MACHINE-OPTIONS` form in `main.lisp`) into tables of the program
 so a system with none of xspe's sources shows the same page. A machine that gets an
 option gets its row with the next build.
 
-An option that only another build has is grey, and names the switch. One that a mode
+An option that only another build has is grey, and names the switch. A build says its
+switches in `gen/build.lisp` beside the emulator, as for the C menu; one that says
+nothing counts as having none. A value that such a row has in the settings already is
+not given to the emulator, which would end at once, and it can be cleared. One that a mode
 cannot do without stands first and says "Needed"; a game is not started without it.
 
 ## The look

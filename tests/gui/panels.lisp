@@ -231,6 +231,66 @@ jobs=7
   (kit-names "kit.ps1" "kit.ps1.hle" "kit.ps1.r3000.lle" "kit.ps1.r3000.mle.exe" "kit.gba.arm7tdmi.hle.self" "kit.ps1.log"
              "kit.ps" "kit.ps11.hle" "kit." "menu"))
 
+(defun switched (ui)
+  "options that only a build with a switch has, their values already in the settings: an emulator that does not say its switches,
+   one that was built with the switch, one that was built without it. What is grey is not handed over, and can be cleared"
+  (declare (type xmb ui))
+  (macrolet ((page (name)
+               `(progn (host-write-string "== ") (host-write-string ,name) (host-newline)
+                       (start ui)
+                       (setf (ui-all ui) 1 (ui-category ui) 3)
+                       (lists-make ui)
+                       (machine-open ui (machine-of "gba"))
+                       (lists-make ui)
+                       (options)
+                       (setf (ui-launch-mode ui) any-mode)
+                       (host-write-string "start: ") (host-write-udec (xmb-select-game ui 1 (gba-number ui))) (host-newline)
+                       (show-argv ui)
+                       (setf (ui-launch-pending ui) 0)))
+             (options ()
+               `(dotimes (i (tb-n *rows*))
+                  (let ((act (aref (tb-act *rows*) i)))
+                    (declare (type u32 act))
+                    (when (or (= act act-flag) (= act act-path) (= act act-path-clear))
+                      (host-write-string (if (= row-grey (aref (tb-state *rows*) i)) "  off " "  row "))
+                      (write-text (aref (tb-title *rows*) i)) (host-write-string " = ") (write-text (aref (tb-value *rows*) i))
+                      (host-write-string ": ") (write-text (aref (tb-about *rows*) i)) (host-newline))))))
+    (folder "WORK/g2/sub/gen")
+    (host-file-remove #x1000 (put-literal #x1000 "WORK/g2/sub/gen/build.lisp"))
+    (file "WORK/case.cfg" "games.0=WORK/g1
+kit.gba=WORK/g2/sub/kit.gba.arm7tdmi.hle
+opt.gba.hle.--saves=1
+opt.gba.hle.--extra=1
+opt.gba.hle.--extra-file=WORK/d
+opt.gba.hle.--by-hand=7
+")
+    (page "switch_not_said")
+    (file "WORK/g2/sub/gen/build.lisp" ";;;; a comment with :features (:extra) in it
+(build :machine :gba :features (:hle :services :extra) :rest 1)
+")
+    (page "switch_here")
+    (file "WORK/g2/sub/gen/build.lisp" ";;;; extra (XSPE_EXTRA) off
+(build :machine :gba :features (:hle :extra-more :services) :rest (:extra))
+")
+    (page "switch_missing")
+    ;; Enter on the grey row changes nothing; the row under it takes the value away, and so for the file
+    (row-to ui act-flag (extra-option)) (lists-make ui)
+    (xmb-event ui key-enter) (xmb-event ui key-right) (xmb-event ui key-enter)
+    (options)
+    (row-to ui act-path-clear (extra-option)) (lists-make ui)
+    (xmb-event ui key-enter)
+    (row-to ui act-path-clear (+ 1 (extra-option))) (lists-make ui)
+    (xmb-event ui key-enter)
+    (options)
+    (write-file "both are cleared"))
+  nil)
+
+(defun gba-number (ui)
+  "the number that the games' formats have for the machine gba"
+  (declare (type xmb ui))
+  (machine-number ui (machine-of "gba")))
+(defun extra-option () (+ 1 (aref *option-from* (machine-of "gba"))))
+
 (defun list-sum (tb)
   "the titles of TB's rows and their order as a number"
   (declare (type table tb))
@@ -322,6 +382,7 @@ jobs=7
   (case-of "hidden_by_the_c_menu" ("games=WORK/g1" "ui.hide=program" "ui.order=chip,arcade"))
   (refusals *menu*)
   (pages *menu*)
+  (switched *menu*)
   (systems *menu*)
   0)
 

@@ -146,6 +146,69 @@
            (or (= 0 (aref *option-modes* o)) (logbitp mode (aref *option-modes* o))))
       1 0))
 
+(declaim (type (simple-array u8 (1024)) *option-open*))
+(defparameter *option-open* (make-array 1024 :element-type 'u8 :initial-element 0)) ; 1: the emulator has the option's switch
+
+(defun switches-read (ui m here)
+  "which of the machine M's options that need a switch the emulator in slot 1152 was built with, none of them when HERE is 0. A
+   build says its switches in gen/build.lisp beside the emulator, (build :features (:hle ...)), which the C menu reads too; one
+   that is somewhere else does not say, and counts as having none"
+  (declare (type xmb ui) (type u32 m here))
+  (loop for o from (aref *option-from* m) below (aref *option-from* (+ m 1)) do (setf (aref *option-open* o) 0))
+  (when (= here 0) (return-from switches-read nil))
+  (let* ((path (slot-address ui 1152)) (from (last-name path (cstr-len path slot-size))) (name (slot-address ui 10))
+         (text (slot-address ui file-slots)) (n 0) (at 0))
+    (declare (type u32 path from name text n at))
+    (when (>= (+ from 16) slot-size) (return-from switches-read nil))
+    (guest-move name path from)
+    (let ((h (host-file-open name (+ from (put-literal (+ name from) "gen/build.lisp")))))
+      (declare (type s32 h))
+      (when (< h 0) (return-from switches-read nil))
+      (let ((got (host-file-read (wrap 32 h) 0 text (- config-limit 1))))
+        (declare (type s64 got))
+        (host-file-close (wrap 32 h))
+        (setq n (wrap 32 (max 0 got)))
+        (mem-write 8 (+ text n) 0)))
+    ;; the list, in a line that is no comment
+    (loop while (< at n) do
+      (let ((comment (= 59 (mem-read 8 (+ text at)))) (word 0))
+        (declare (type u32 word))
+        (loop while (and (< at n) (/= 10 (mem-read 8 (+ text at)))) do
+          (when (and (not comment) (= word 0) (= 58 (mem-read 8 (+ text at))) (bytes= (+ text at) ":features (")) (setq word 1 at (+ at 10)))
+          (when (= word 1)
+            (cond ((= 41 (mem-read 8 (+ text at))) (setq word 2))
+                  ((= 58 (mem-read 8 (+ text at))) (switch-here (+ text at 1) m))))
+          (setq at (+ at 1)))
+        (setq at (+ at 1)))))
+  nil)
+
+(defun switch-here (at m)
+  "the emulator has the switch whose name begins at AT: the machine M's options that need it are open"
+  (declare (type u32 at m))
+  (loop for o from (aref *option-from* m) below (aref *option-from* (+ m 1)) do
+    (let* ((from (aref *option-at* (+ (* 3 o) 2))) (n (- (aref *option-at* (+ (* 3 o) 3)) from)))
+      (declare (type u32 from n))
+      (when (and (> n 0) (dotimes (i n t) (when (/= (mem-read 8 (+ at i)) (aref *option-texts* (+ from i))) (return nil))))
+        (let ((c (mem-read 8 (+ at n)))) (when (or (<= c 32) (= c 41)) (setf (aref *option-open* o) 1))))))
+  nil)
+
+(defun option-here (o mode)
+  "1 when an emulator in MODE takes the option O: its build has it, or it was built with the switch for it"
+  (declare (type u32 o mode))
+  (if (or (logbitp mode (aref *option-modes* o)) (and (= 0 (aref *option-modes* o)) (= 1 (aref *option-open* o)))) 1 0))
+
+(defun option-held (m mode at n)
+  "1 when the option whose name is the N bytes at AT is one of the machine M that its emulator in MODE does not take: it would
+   end at once with \"unknown option\". One that no description names is the user's own affair and not held back"
+  (declare (type u32 m mode at n))
+  (loop for o from (aref *option-from* m) below (aref *option-from* (+ m 1)) do
+    (let ((from (aref *option-at* (* 3 o))))
+      (declare (type u32 from))
+      (when (and (= n (- (aref *option-at* (+ (* 3 o) 1)) from))
+                 (dotimes (i n t) (when (/= (mem-read 8 (+ at i)) (aref *option-texts* (+ from i))) (return nil))))
+        (return-from option-held (- 1 (option-here o mode))))))
+  0)
+
 (defun option-key (ui m mode o)
   "the settings' key of the machine M's option O in MODE, in slot 3"
   (declare (type xmb ui) (type u32 m mode o))
