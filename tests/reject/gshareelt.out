@@ -1,0 +1,2 @@
+ctil: *GS-SECOND* and *GS-ALL*[1] are one structure, and would be two in the C, where a write to one is not seen in the other: name the place by a macro, or give each a structure of its own: CORE::*GS-SECOND*
+[exit 1]
