@@ -1078,7 +1078,7 @@ xspe_eval_test(present_ps1rules ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PSXGPU} ${XSPE_I
     ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp ${PROJECT_SOURCE_DIR}/src/present/swgrvraster.lisp
     ${XSPE_PIXEL_SEARCH}
     ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp ${PROJECT_SOURCE_DIR}/src/present/pixeldraws.lisp ${present_t}/ps1draws.lisp
-    ${present_t}/ps1few.lisp ${present_t}/ps1rules.lisp)
+    ${PROJECT_SOURCE_DIR}/tests/isa/psxgpu/any.lisp ${present_t}/ps1few.lisp ${present_t}/ps1rules.lisp)
 # full PS2 GS compute rasterizer (guest-gs.lisp + src/sys/ps2/gsqueue.lisp) over sxgrv + grvrun + swgrvraster (no GPU needed)
 xspe_eval_test(present_gssw ${XSPE_CORE} ${XSPE_GS} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${XSPE_PRESENT_SW}

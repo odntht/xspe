@@ -9,6 +9,7 @@
 
 (in-package :present-ps1sw-test)
 
+(defvar *g* (make-prim))
 (defparameter *seed* #x13572468)
 
 (defun rnd (n)
@@ -19,7 +20,7 @@
   (let ((at (present-raster-upload-begin w h)) (o 0))
     (dotimes (j h)
       (dotimes (i w)
-        (present-raster-put16 (+ at o) (vram-ref *drawn-on* (+ x i) (+ y j)))
+        (present-raster-put16 (+ at o) (vram-ref *g* (+ x i) (+ y j)))
         (incf o 2)))
     (present-raster-upload x y w h at)))
 
@@ -35,7 +36,7 @@
       (when (and (> w1 0) (> h1 0)) (upload-rect 0 0 w1 h1))))
   nil)
 
-(defun put (w) (gp0-write *drawn-on* w))
+(defun put (w) (gp0-write *g* w))
 (defun xy (x y) (logior (wrap 11 x) (ash (wrap 11 y) 16)))
 
 (defun compare-rect (x0 y0 w h)
@@ -45,7 +46,7 @@
     (dotimes (j h)
       (dotimes (i w)
         (let ((got (present-raster-get (* 2 (+ (* j w) i)) 2))
-              (ref (vram-ref *drawn-on* (+ x0 i) (+ y0 j))))
+              (ref (vram-ref *g* (+ x0 i) (+ y0 j))))
           (unless (= got ref) (incf apart)))))
     apart))
 
@@ -60,14 +61,14 @@
                (ref
                  (if (= wide 1)
                      (let* ((byte (* 3 x))
-                            (w0 (vram-ref *drawn-on* (+ ox (ash byte -1)) (+ oy y)))
-                            (w1 (vram-ref *drawn-on* (+ ox (ash byte -1) 1) (+ oy y)))
+                            (w0 (vram-ref *g* (+ ox (ash byte -1)) (+ oy y)))
+                            (w1 (vram-ref *g* (+ ox (ash byte -1) 1) (+ oy y)))
                             (odd (/= (logand byte 1) 0))
                             (r (if odd (ash w0 -8) (logand w0 255)))
                             (g (if odd (logand w1 255) (ash w0 -8)))
                             (b (if odd (ash w1 -8) (logand w1 255))))
                        (logior r (ash g 8) (ash b 16) #xFF000000))
-                     (let* ((hv (vram-ref *drawn-on* (+ ox x) (+ oy y)))
+                     (let* ((hv (vram-ref *g* (+ ox x) (+ oy y)))
                             (r (ash (logand hv 31) 3))
                             (g (ash (logand (ash hv -5) 31) 3))
                             (b (ash (logand (ash hv -10) 31) 3)))
@@ -77,7 +78,7 @@
 
 (present-open 64 32 2)
 (format t "raster-open: ~D, pipelines ~D~%" (present-raster-open 1024 512) present::*swg-npipes*)
-(gpu-reset *drawn-on*)
+(gpu-reset *g*)
 
 ;; 1. Upload initial draw area (0..63 x 0..31) and texture/CLUT rows (0..127 x 256..271)
 (put #x02201008) (put (logior 0 (ash 0 16))) (put (logior 64 (ash 32 16)))

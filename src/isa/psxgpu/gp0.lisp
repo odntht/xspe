@@ -5,24 +5,14 @@
 ;;;; "GPU Render Rectangle Commands", "GPU Rendering Attributes", "GPU
 ;;;; Memory Transfer Commands", "GPU Other Commands". The environment
 ;;;; commands (E1h-E6h) are effects on the abstract graphics state; the
-;;;; drawing commands rasterize at once into VRAM (raster.lisp), the
-;;;; reference a presenter keeps to.
+;;;; drawing commands draw at once into VRAM, by the rules (draw.lisp).
 
 (in-package :isa.psxgpu)
 
 ;;; ---- the drawing environment -----------------------------------------------------------
 ;;; Every environment command is its effect on the abstract graphics state
 ;;; (src/core/gfx.lisp, docs/gfx.md); the drawing commands then say the
-;;; primitive there (GPU-PRIMITIVE) and the reference rasterizer reads it.
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *psx-semi-modes*
-    '((source destination fixed destination 64)   ; 0 B/2 + F/2
-      (source zero fixed destination 128)          ; 1 B + F
-      (zero source fixed destination 128)          ; 2 B - F
-      (source zero fixed destination 32))          ; 3 B + F/4
-    "the semi-transparency modes as the combine equation ((A - B) * C >> 7) + D on 5-bit channels: (A B C D
-     FIXED), B the destination, F the source (docs/gfx.md, \"Combining\")"))
+;;; primitive there (GPU-PRIMITIVE), and GPU-DRAW reads it.
 
 (defmacro define-psx-semi ()
   `(progn
@@ -107,7 +97,7 @@
           (gs raster rules) (gfx-code raster-rules psx-spans) (gs mask-bit pass) 0)
     (dotimes (y 4)
       (dotimes (x 4)
-        (setf (gs dither-matrix (+ x (* 4 y)) value) (gpu-dither x y))))
+        (setf (gs dither-matrix (+ x (* 4 y)) value) (dither-offset x y))))
     nil))
 
 (defun gpu-primitive (gpu topology n textured raw shaded semi dither)
@@ -217,13 +207,7 @@
                    tme tge iip abe (if (or (= iip 1) (and (= tme 1) (= tge 0))) 1 0))
     ;; a triangle's setup: 82 units, 46 for a quad's second, and more for its shading and texture
     (let ((extra (cond ((and (= iip 1) (= tme 1)) 450) ((= iip 1) 288) ((= tme 1) 180) (t 0))))
-      (gpu-charge cpu (+ 82 extra))
-      (gpu-drawing cpu insn)
-      (raster-triangle cpu 0 1 2)
-      (when (= n 4)
-        (gpu-charge cpu (+ 46 extra))
-        (raster-triangle cpu 1 2 3)))
-    (gpu-drawn cpu)))
+      (gpu-draw cpu insn (+ 82 extra) (if (= n 4) (+ 46 extra) 0)))))
 
 ;;; ---- lines ------------------------------------------------------------------------------
 
@@ -240,17 +224,14 @@
         (vertex-xy 0 (word 1))
         (vertex-xy 1 (word (+ 2 iip)))
         (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip abe iip)
-        (gpu-charge cpu 16)
-        (gpu-drawing cpu insn)
-        (raster-line cpu)
-        (gpu-drawn cpu))))
+        (gpu-draw cpu insn 16 0))))
 
 (defun gpu-polyline-word (cpu w)
   "word W of a polyline after its first vertex: a colour (Gouraud), a
    vertex (a segment from the last one), or the terminator 5xxx5xxxh, which
    [PSXSPX] says comes \"on the first word of the vertex (i.e. the color word
    if it's a gouraud shaded)\""
-  (declare (type gpu cpu) (type u32 w))
+  (declare (type prim cpu) (type u32 w))
   (let* ((gfx (gpu-gfx cpu)) (cmd (gpu-line-cmd cpu)) (iip (bit-at cmd 28)))
     (cond ((and (= (gpu-line-have-color cpu) 0) (= (logand w #xF000F000) #x50005000))
            (setf (gpu-mode cpu) 0))
@@ -263,10 +244,7 @@
            (vertex-xy 1 w)
            ;; each segment its own line: a strip's shared vertex is drawn by both
            (gpu-primitive cpu (gfx-code topology line-list) 2 0 0 iip (bit-at cmd 25) iip)
-           (gpu-charge cpu 16)
-           (gpu-drawing cpu cmd)
-           (raster-line cpu)
-           (gpu-drawn cpu)
+           (gpu-draw cpu cmd 16 0)
            (setf (gpu-line-xy cpu) w (gpu-line-have-color cpu) 0)
            (when (= iip 1)
              (setf (gpu-line-color cpu) (gpu-line-color-next cpu)))))
@@ -293,10 +271,7 @@
       (gpu-set-clut cpu (ldb (byte 16 16) uvc)))
     ;; through GPUSTAT's page (texture 0 already); never dithered
     (gpu-primitive cpu (gfx-code topology rectangle-list) 2 tme tge 0 abe 0)
-    (gpu-charge cpu 16)
-    (gpu-drawing cpu insn)
-    (raster-rect cpu)
-    (gpu-drawn cpu)))
+    (gpu-draw cpu insn 16 0)))
 
 ;;; ---- VRAM transfers ---------------------------------------------------------------------
 
@@ -342,7 +317,7 @@
 
 (defun gp0-write (gpu w)
   "a word written to GP0 (1F801810h, or DMA channel 2)"
-  (declare (type gpu gpu) (type u32 w))
+  (declare (type prim gpu) (type u32 w))
   (case (gpu-mode gpu)
     (2 (gpu-upload-pixel gpu (ldb (byte 16 0) w))
        (when (< (gpu-xfer-i gpu) (gpu-xfer-n gpu))

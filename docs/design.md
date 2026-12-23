@@ -419,7 +419,7 @@ src/isa/f8        the Fairchild F8: the 3850 CPU with the 3851 PSU or a 3852/385
                   models of one description; a guest and a host (src/isel/f8.lisp), the CPU only
 src/isa/avm1      ActionScript 1/2 (AVM1): SWF 3..8+ ActionRecord bytecode, tagged stack, registers, heap objects
 src/isa/avm2      ActionScript 3 (AVM2): ABC v46.16 bytecode, tagged frame/scope stacks, multiname boundary
-src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, its reference rasterizer
+src/isa/psxgpu    the PS1's GPU: GP0/GP1 commands on the abstract graphics state and VRAM, the rules of what it draws
 src/isa/mc6847    Motorola's MC6847: a pixel of its picture as instructions, the CoCo's and the MC-10's; no letters yet
 src/isa/tms9918a  Texas Instruments' TMS9918A: a pixel of its picture as instructions, for MSX1, ColecoVision, SG-1000, TI-99
 src/isa/mw8080    the picture of Midway's 8080 boards: a pixel of their 7 KiB of bits as instructions

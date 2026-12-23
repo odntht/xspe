@@ -1,4 +1,4 @@
-;;;; pixel.lisp - the instructions of a PS1 primitive and of its pixels (src/isa/psxgpu: prim.lisp, pixel.lisp) against the reference rasterizer.
+;;;; pixel.lisp - the instructions of a PS1 primitive and of its pixels (src/isa/psxgpu: prim.lisp, pixel.lisp) against the same drawn by hand.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Four judges (tests/grv/judge.lisp), each state a drawing command and a GPUSTAT, texture window and CLUT that
@@ -9,7 +9,7 @@
 ;;;;   psx-rectangle  a rectangle, against RASTER-RECT
 ;;;;   psx-line       a line, against RASTER-LINE
 ;;;;
-;;;; For the last three the reference draws the command into *TODAY*. Over *MADE*, the same VRAM without it, the set-up
+;;;; These four are before.lisp's, called the reference here. For the last three it draws the command into *TODAY*. Over *MADE*, the same VRAM without it, the set-up
 ;;;; and the row's instructions run once a row, and the pixel's program at every pixel of the corner, covered or not:
 ;;;; COVER says which are. Each instruction is left out in turn, which must be missed: in the first judge the pixel's
 ;;;; own rules, in each other one those of its primitive. The vertices are the reference's, as GP0 decoded them. The page
@@ -26,9 +26,9 @@
   (import '(isel::define-judge isel::judge-random isel::judge-below isel::judge-in isel::judge-left-out-p
             isel::judge-drawn)))
 
-(declaim (type gpu *today*) (type prim *made*) (type u32 *command* *clut*)
+(declaim (type prim *today* *made*) (type u32 *command* *clut*)
          (type (simple-array u32 (38)) *rows*) (type u8 *triangles* *part*))
-(defvar *today* (make-gpu))
+(defvar *today* (make-prim))
 (defvar *made* (make-prim))
 (defparameter *command* 0 "the drawing command's first word")
 (defparameter *clut* 0 "its CLUT attribute")
@@ -341,6 +341,7 @@
     bad))
 
 (define-entry main "main" ()
+  (setq *by-hand* 1)
   (fill-vram)
   (let ((bad (+ (shared-rules) (psx-pixel))))
     (declare (type u32 bad))

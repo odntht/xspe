@@ -163,16 +163,10 @@
 ;;; a primitive the abstract state holds was drawn; VRAM's rectangle changed otherwise (a fill,
 ;;; a copy, a transfer from the CPU: X, Y may wrap, W and H at most 1024 and 512).
 
-(declaim (notinline gpu-drawing gpu-drawn gpu-written))
-(defun gpu-drawing (gpu command)
-  "a primitive whose first word is COMMAND is about to be drawn, its vertices in the abstract state: hosts that draw it by
-   its rules read here what it reads (its CLUT). They define it again"
-  (declare (type gpu gpu) (type u32 command) (ignore gpu command))
-  nil)
-
-(defun gpu-drawn (gpu)
-  "a primitive was drawn: (gpu-gfx gpu) holds it"
-  (declare (type gpu gpu) (ignorable gpu))
+(declaim (notinline gpu-drawn gpu-written))
+(defun gpu-drawn (gpu command)
+  "a primitive whose first word is COMMAND was drawn: (gpu-gfx gpu) holds it, and GPU, a PRIM, what PX-TAKE took"
+  (declare (type gpu gpu) (type u32 command) (ignorable gpu command))
   nil)
 
 (defun gpu-written (gpu x y w h)

@@ -1,0 +1,3 @@
+400 primitives, 200 with their texture where they draw: 0 differ; pixels 36965, drawn 384, time 187535
+a rectangle over its own colour table, pixels of 256 with the colours from before it: by hand 128, by the rules 256
+[exit 0]

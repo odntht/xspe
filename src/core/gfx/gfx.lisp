@@ -237,7 +237,7 @@
 ;; how primitives cover pixels and attributes interpolate: Vulkan's (pixel centres, the top-left
 ;; rule, perspective-correct); the PS1's (spans stepped by a 16.16 DDA from the top vertex, pixels
 ;; whose top-left corner is inside, attributes in 20.12 from the first vertex:
-;; src/isa/psxgpu/raster.lisp); the GS's (pixel corners in 12.4, the top-left rule: src/isa/gs/draw.lisp)
+;; src/isa/psxgpu/prim.lisp); the GS's (pixel corners in 12.4, the top-left rule: src/isa/gs/draw.lisp)
 ;; the Voodoo's: pixel centres in 12.4, the top-left rule, every attribute stepped by whole pixels from
 ;; the pixel of vertex A by its d/dx and d/dy (src/isa/voodoo/raster.lisp)
 (defgfxenum raster-rules vulkan psx-spans gs-corners voodoo
@@ -1740,8 +1740,8 @@
     (values v (nreverse refused))))
 
 ;;; ---- the coverage of raster-rules psx-spans, as functions of the vertices ----------------------
-;;; Spans stepped by a 16.16 DDA from the top vertex (the PS1 reference's loop, src/isa/psxgpu/raster.lisp's
-;;; RASTER-TRIANGLE, is these stepped), for a host that must say where its own rule gives the same pixels
+;;; Spans stepped by a 16.16 DDA from the top vertex (the PS1's edges, src/isa/psxgpu/prim.lisp's
+;;; ROW-POLYGON, are these), for a host that must say where its own rule gives the same pixels
 ;;; (src/present/pcraster.lisp) and for the reference's test (tests/isa/psxgpu/spans.lisp).
 
 (defun raster-spans-edge-x16 (xa ya xb yb y)

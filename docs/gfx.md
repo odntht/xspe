@@ -19,7 +19,7 @@ formats and layouts of `texfmt.lisp` and the programmable stages of
 (the RSX, the PS1's GPU, the PS2's GS) and the host's (Vulkan, whose
 commands are described by their effect on it, `src/isa/vk`). A guest's
 command says what it means there; whoever consumes the state draws it: a
-guest's reference rasterizer (the PS1's reads it, `src/isa/psxgpu/raster.lisp`),
+guest's own drawing (the PS1's reads it, `src/isa/psxgpu/draw.lisp`),
 the one presenter on Vulkan (`src/present`). Nothing in it names a GPU:
 a concept is named by what it does, and its documentation says which GPUs
 have it.

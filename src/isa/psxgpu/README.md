@@ -15,11 +15,13 @@ Package `ISA.PSXGPU` (uses `CL` and `CORE`). Pair name: `psxgpu`.
 | `package.lisp` | the package and its exports |
 | `state.lisp` | the machine (`gpu`): VRAM, GPUSTAT, the command FIFO, transfers, the display registers; `gpu-status`, the display's size and format, `display-rgb`, `gpu-vram-hash` |
 | `defgpu.lisp` | `defisa gp0`, `defgp0` (a command's first-word encoding and the number of words it takes), the generated `gp0-words` |
-| `raster.lisp` | the reference rasterizer: triangles, lines, rectangles, fills, copies, pixel by pixel into VRAM |
+| `raster.lisp` | fills and copies |
 | `gp0.lisp` | the GP0 commands, `gp0-execute`, the GP0 port (`gp0-write`, polylines, CPU-to-VRAM data), GPUREAD (`gpu-read`) |
 | `gp1.lisp` | `defisa gp1`, the GP1 commands, `gpu-reset`, `gp1-write` |
 | `pixel.lisp` | `defisa px`, `defpx`: the rules of a pixel as instructions, and the program a primitive's registers give |
 | `prim.lisp` | `defisa px-setup`, `defisa px-row`: what is worked out once for a primitive, and once for each of its rows |
+| `draw.lisp` | `gpu-draw`: a primitive into VRAM by those rules, and the time it takes |
+| `loops.lisp`, `line.lisp` | the pixel's rules as loops over lines of 64 pixels, and `px-draw-part` through them, for a kit |
 
 ## The command form
 
@@ -45,8 +47,8 @@ terminator; each data word stores two pixels.
 
 Every command says what it means in the core's abstract graphics state
 ([docs/gfx.md](../../../docs/gfx.md), `src/core/gfx/gfx.lisp`), the one model
-of rasterization the RSX and the GS write too; the reference rasterizer
-draws what the state says, and so does a presenter (`src/present`):
+of rasterization the RSX and the GS write too; `gpu-draw` draws what the
+state says, and so does a presenter (`src/present`):
 
 | PS1 | Abstract state |
 |---|---|
@@ -66,20 +68,22 @@ what never changes. GPUSTAT keeps the bits that are not drawing state
 (drawing to the display area, texture disable); GP1(10h) reads the texture
 window back as written (`gpu-window`).
 
-## The reference rasterizer (`raster.lisp`)
+## Drawing (`draw.lisp`, `line.lisp`, `raster.lisp`)
 
-Every drawing command draws at once into VRAM, by the rules of [PSXSPX]
-"GPU Render Polygon/Line/Rectangle Commands" and "GPU Rendering
-Attributes": top-left fill (right and bottom edges excluded), no draw past
-1023x511 extents, quads as triangles 1-2-3 and 2-3-4, nearest texels
-through the texture window and the 4/8-bit CLUT or 15-bit direct, texel
-0000h transparent, modulation texel x colour / 128, the 4x4 dither matrix
-on shaded and modulated pixels, the four semi-transparency modes on 5-bit
-channels (textured pixels only with bit 15), the mask bits, lines with
-both ends. Colours and texture coordinates are interpolated over the
-triangle's plane in 20.12 fixed point, as [XPS1EMU]'s gpu_raster.c does:
-the two compare exactly (test `psxgpu_rastdiff`). The hardware's own
-interpolator differs from both in the last bit at places (not modelled).
+Every drawing command draws at once into VRAM (`gpu-draw`), by the
+instructions of the next two sections: the set-up once, a row's covered
+pixels, then each pixel's program, in the GPU's order. A machine's kit has
+the program as loops over lines of 64 pixels (`loops.lisp`, written out
+once a build; `line.lisp`); a primitive that can read texels which it draws
+itself (`px-reach`) goes a pixel at a time there too. `px-row-time` gives
+the drawing time from a row's width.
+
+The rules are those of [PSXSPX] "GPU Render Polygon/Line/Rectangle
+Commands" and "GPU Rendering Attributes". Colours and texture coordinates
+are interpolated over the triangle's plane in 20.12 fixed point, as
+[XPS1EMU]'s gpu_raster.c does: the two compare exactly (test
+`psxgpu_rastdiff`). The hardware's own interpolator differs from both in
+the last bit at places (not modelled).
 
 Fills ignore the drawing area, offset and mask; copies and CPU-to-VRAM
 transfers honour the mask bits and wrap at VRAM's edges ("Wrapping",
@@ -90,11 +94,9 @@ avoids those cases.
 ## A pixel as instructions (`pixel.lisp`)
 
 What the GPU does to one pixel is a chain of rules, and each is an
-instruction of the ISA `px`: 23 of them in 12 stages. They are the text
-from which the processor's code and a GPU's graph are to be generated
-(docs/plan.md, "Every machine's graphics as grv graphs, both ways");
-today `raster.lisp` draws, and the test `psxgpu_pixel` holds the two
-equal. The word is the stage's number above a register of the machine, as
+instruction of the ISA `px`, in 12 stages. They are the text from which
+the processor's code and a GPU's graph are made (docs/plan.md, "Every
+machine's graphics as grv graphs, both ways"). The word is the stage's number above a register of the machine, as
 the machine holds it:
 
 | Stage | Register | Instructions |
@@ -143,8 +145,8 @@ not share the PS2's exact plane.
 `psxgpu_pixel` draws random triangles, rectangles and lines both ways and
 compares every pixel around them.
 
-Not instructions yet: fills, copies and transfers; the drawing time, which
-is to come from `past` - `first`; the display's reading of VRAM.
+Not instructions yet: fills, copies and transfers; the display's reading
+of VRAM.
 
 ## GPUSTAT and GP1
 
@@ -162,12 +164,12 @@ window, drawing area, offset) and 7 (version 2).
 | Test | What |
 |---|---|
 | `psxgpu_cmd` | hand-made cases: transfers (wrapping, the download's packing), fills (masking, rounding), copies with the mask bits, GPUSTAT's bits, GP1(10h), display modes, IRQ1, the words of every command |
-| `psxgpu_pixel`, `lower_psxgpu_pixel` | the instructions of a pixel against the reference on random states: pixels alone against `plot`, with each of the 18 instructions left out in turn (which must be missed), then polygons, rectangles and lines; and what the instructions share with the reference (the dither matrix, the blends' table, the narrowing) against the manual's values. Not in it: a primitive that draws over its own texels or CLUT |
+| `psxgpu_pixel`, `lower_psxgpu_pixel` | the instructions of a pixel against the same drawn by hand (`before.lisp`, the text that drew before them) on random states: pixels alone against `plot`, with each of the 18 instructions left out in turn (which must be missed), then polygons, rectangles and lines; and what the instructions share with that text (the dither matrix, the blends' table, the narrowing) against the manual's values. Not in it: a primitive that draws over its own texels or CLUT |
+| `psxgpu_draw`, `lower_psxgpu_draw`, `lower_psxgpu_lines` | 400 random primitives drawn by `gpu-draw` and by hand, half of them with their texture where they draw: VRAM, the counters and the drawing time are the same. A pixel at a time, compiled, and in lines. A colour table under its own primitive is the one thing in which the two are meant to differ, and has its case |
 | `psxgpu_rastdiff`, `lower_psxgpu_rastdiff` | random command streams (every polygon, line and rectangle flag; environment commands; fills; copies) from `rastdiff.c`, run on xps1emu's GPU built on the host from `XSPE_XPS1EMU_DIR` and through `gp0-write`; all of VRAM compared at checkpoints. Larger runs: `rastdiff N SEED EVERY` (2000 commands over five seeds, a checkpoint after each, match) |
 
 ## Not described yet
 
-The GPU's timing (commands take no time; GPUSTAT's busy bits are never
-set), the texture cache (GP0(01h) does nothing, so self-modifying textures
+The texture cache (GP0(01h) does nothing, so self-modifying textures
 show at once), interlaced drawing (GP1(08h) bit 5 does not skip lines),
 24-bit drawing, the v2 GPU's 2 MiB VRAM and texture flips.

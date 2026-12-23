@@ -6,13 +6,21 @@
 # copies, VRAM compared at checkpoints).
 set(psxgpu_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(psxgpu_cmd ${XSPE_CORE} ${XSPE_PSXGPU} ${psxgpu_t}/cmd.lisp)
-# the span rule as a function (GPU-COVERS) against the reference's triangles
+# the span rule as a function (GPU-COVERS) against the triangles that are drawn
 xspe_eval_test(psxgpu_spans ${XSPE_CORE} ${XSPE_PSXGPU} ${psxgpu_t}/spans.lisp)
-# a pixel's instructions (pixel.lisp) against the reference on random states: pixels alone, polygons, rectangles, lines
+# a pixel's instructions (pixel.lisp) against the same drawn by hand (before.lisp) on random states: pixels alone, polygons,
+# rectangles, lines
 set(psxgpu_judge ${XSPE_CORE} ${XSPE_PSXGPU} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
-    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${psxgpu_t}/pixel.lisp)
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${psxgpu_t}/before.lisp ${psxgpu_t}/pixel.lisp)
 xspe_eval_test(psxgpu_pixel ${psxgpu_judge} ${psxgpu_t}/run.lisp)
 xspe_lower_test(psxgpu_pixel ${psxgpu_judge})
+# the machine's drawing by those rules (draw.lisp) against the same by hand on random commands: a pixel at a time, and in lines of
+# pixels (loops.lisp, line.lisp)
+set(psxgpu_draws ${psxgpu_t}/before.lisp ${psxgpu_t}/any.lisp ${psxgpu_t}/draw.lisp)
+xspe_eval_test(psxgpu_draw ${XSPE_CORE} ${XSPE_PSXGPU} ${psxgpu_draws} ${psxgpu_t}/run.lisp)
+xspe_lower_test(psxgpu_draw ${XSPE_CORE} ${XSPE_PSXGPU} ${psxgpu_draws})
+xspe_lower_test(psxgpu_lines ${XSPE_CORE} ${XSPE_PSXGPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} ${XSPE_PIXEL_LOOPS}
+    ${PROJECT_SOURCE_DIR}/src/isa/psxgpu/loops.lisp ${PROJECT_SOURCE_DIR}/src/isa/psxgpu/line.lisp ${psxgpu_draws})
 
 # rastdiff.c builds against xps1emu's gpu.c, gpu_raster.c and gpu_defer.c
 # (XSPE_XPS1EMU_DIR, tests/isa/mips/tests.cmake) and writes the cases
