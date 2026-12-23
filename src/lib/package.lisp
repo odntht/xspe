@@ -156,6 +156,9 @@
     #:chd-crc16 #:chd-ecc-generate #:chd-probe-handle #:chd-open-handle #:chd-read-bytes #:chd-read-cd-frame
     #:chd-track-count #:chd-track-type #:chd-track-frames #:chd-track-pregap #:chd-track-chd-frame
     #:chd-track-lba-start #:chd-track-lba-index0 #:chd-track-pg-in-file
+    ;; Hercules CKD images (cckd.lisp)
+    #:+cckd-images+ #:+cckd-raw+ #:+cckd-comp+ #:+cckd-first+ #:cckd-open #:cckd-read-track #:cckd-null-track
+    #:cckd-heads #:cckd-cyls #:cckd-trksize #:cckd-devtype #:cckd-kind #:cckd-tracks
     #:keyfile-stage #:keyfile-find #:keyfile-find-name #:keyfile-hex #:*keyfile-len* #:*keyfile-size* #:*keyfile-state*
     ;; PNG (png.lisp)
     #:png-parse #:png-raw-size #:png-decode #:png-crc #:*png-width* #:*png-height* #:*png-depth*
