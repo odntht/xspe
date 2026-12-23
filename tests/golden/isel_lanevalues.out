@@ -1,0 +1,30 @@
+16 (wrap 16 (* (wrap 16 (ash (sext 16 x) -8)) (wrap 16 (ash (sext 16 y) -8)))): 1
+16 (wrap 16 (* (wrap 16 (ash (sext 16 (wrap 16 (ash x 8))) -8)) (logand y 255))): 2
+16 (wrap 16 (* (ash y -8) (wrap 16 (ash (sext 16 x) -8)))): 2
+16 (wrap 16 (* (sext 8 x) (wrap 8 y))): 1
+16 (wrap 16 (* (sext 8 (bit-field x 0 8)) (bit-field y 0 8))): 2
+16 (wrap 16 (+ x 65532)): 1
+16 (wrap 16 (+ x 32768)): 1
+16 (if (> (sext 8 x) (sext 16 y)) x y): 1
+16 (if (< (sext 8 x) -3) x y): 1
+16 (if (> (+ x y) 65535) 65535 0): 1
+16 (wrap 16 (* x y)): NIL
+16 (wrap 16 (+ x 4)): NIL
+16 (if (> x y) x y): NIL
+16 (if (> (+ x y) 65534) 65535 0): NIL
+32 (wrap 32 (* (wrap 32 (ash (sext 32 x) -16)) (wrap 32 (ash (sext 32 y) -16)))): 1
+32 (wrap 32 (* (wrap 32 (ash (sext 32 (wrap 32 (ash x 16))) -16)) (logand y 65535))): 2
+32 (wrap 32 (* (ash y -16) (wrap 32 (ash (sext 32 x) -16)))): 2
+32 (wrap 32 (* (sext 16 x) (wrap 16 y))): 1
+32 (wrap 32 (* (sext 16 (bit-field x 0 16)) (bit-field y 0 16))): 2
+32 (wrap 32 (+ x 4294967292)): 1
+32 (wrap 32 (+ x 2147483648)): 1
+32 (if (> (sext 16 x) (sext 32 y)) x y): 1
+32 (if (< (sext 16 x) -3) x y): 1
+32 (if (> (+ x y) 4294967295) 4294967295 0): 1
+32 (wrap 32 (* x y)): NIL
+32 (wrap 32 (+ x 4)): NIL
+32 (if (> x y) x y): NIL
+32 (if (> (+ x y) 4294967294) 4294967295 0): NIL
+26 spellings, 0 not proved
+[exit 0]

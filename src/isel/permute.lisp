@@ -754,6 +754,118 @@
             (when oc
               (perm-best-one tiles map oplan oc (perm-cover-operand (list operand) leaves memo))))))))
 
+  ;; ---- a gather of two registers by a control in a third (the SPU's SHUFB, VMX's VPERM) --------------------
+
+  (defvar *perm-two-tables* (make-hash-table :test 'eq) "tiles -> (tile datas control bytes . table) of their two-register gather, or :none")
+
+  (defun perm-map-byte (parts k vecs)
+    "result byte K of the lane map PARTS, (w params body args), over the vectors VECS, simplified: an index vector's
+     lane as the number it is there; throws NOT-LANES as LANE-FIELD does"
+    (destructuring-bind (w params body args) parts
+      (let* ((l (floor (* 8 k) w)) (*lane-field-memo* nil)
+             (e (dag-sublis (mapcar (lambda (p a) (cons p (if (integerp a) (ldb (byte w (* w l)) a) `(bit-field ,a ,(* w l) ,w)))) params args)
+                            body)))
+        (simp (perm-fold (lane-field (perm-fold (perm-lane-fields e)) (- (* 8 k) (* w l)) 8 vecs nil))))))
+
+  (defun perm-two-table (tiles)
+    "the first tile of TILES whose result bytes are bytes of two :v128 operands at places that a third gives, as
+     (tile datas control bytes . table), TABLE ((k . code) -> control byte) filled as it is asked; nil for none"
+    (let* ((ct (canonical-tiles tiles)) (hit (gethash ct *perm-two-tables*)))
+      (unless hit
+        (setq hit (perm-uncounted
+                   (lambda ()
+                     (or (loop for tl in ct
+                               for m = (and (equal (getf tl :okinds) '(:v128 :v128 :v128)) (eq (getf tl :rkind) :v128) (vmap-parts (getf tl :body)))
+                               for bytes = (and m (setq m (list (first m) (second m) (lane-normal (third m)) (fourth m)))
+                                                (catch 'not-lanes (loop for k below 16 collect (perm-map-byte m k (getf tl :params)))))
+                               for ps = (and bytes (remove-if-not (lambda (p) (some (lambda (b) (perm-moves-p b p)) bytes)) (getf tl :params)))
+                               when (= (length ps) 2)
+                                 return (list* tl ps (first (set-difference (getf tl :params) ps)) bytes (make-hash-table :test 'equal)))
+                         :none))))
+        (setf (gethash ct *perm-two-tables*) hit))
+      (and (consp hit) hit)))
+
+  (defun perm-two-control (form map)
+    "the control of FORM (PERM-TWO-TABLE) that gives MAP, 16 codes (PERM-MOVE-CODE); nil when a byte has none"
+    (destructuring-bind (tl datas control bytes . table) form
+      (declare (ignore tl))
+      (let ((c 0))
+        (loop for want in map for k from 0 for b in bytes
+              do (multiple-value-bind (v found) (gethash (cons k want) table)
+                   (unless found
+                     (setq v (loop for v below 256
+                                   when (eql want (perm-move-code (catch 'not-lanes
+                                                                    (let ((*lane-field-memo* nil))
+                                                                      (simp (lane-field (dag-subst (ash v (* 8 k)) control b) 0 8 datas nil))))
+                                                                  datas))
+                                     return v))
+                     (setf (gethash (cons k want) table) v))
+                   (unless v (return-from perm-two-control nil))
+                   (setq c (logior c (ash v (* 8 k))))))
+        c)))
+
+  (defun perm-two-goal (parts)
+    "PARTS, (w params body args), as a gather -> its map, 16 codes (PERM-MOVE-CODE), and its one or two operands:
+     a map of whole lanes read at places its index vectors give, or one whose lanes are put together from bytes of
+     one or two values computed in the same lane, each then a lane map of its own, and the vectors both of these read;
+     nil for neither"
+    (destructuring-bind (w params body args) parts
+      (let ((body (lane-normal body)) (regs nil))
+        (if (every #'integerp args)
+            (let* ((e (dag-rewrite (lambda (x walk)
+                                     (cond ((and (eq (car x) 'lane-le) (= (length x) 4) (not (free-mention-p (third x) params)))
+                                            (values (list 'lane-le (second x)
+                                                          (if (integerp (third x)) (third x)
+                                                              (let ((i (or (position (third x) regs :test #'equal)
+                                                                           (progn (setq regs (append regs (list (third x)))) (1- (length regs))))))
+                                                                (if (< i 2) (perm-opaque-name i) (return-from perm-two-goal nil))))
+                                                          (funcall walk (fourth x)))
+                                                    t))
+                                           (t (values nil nil))))
+                                   body))
+                   (vecs (loop for nil in regs for i from 0 collect (perm-opaque-name i)))
+                   (map (and regs (catch 'not-lanes
+                                    (loop for k below 16 for c = (perm-move-code (perm-map-byte (list w params e args) k vecs) vecs)
+                                          unless c do (return nil) collect c)))))
+              (and map (values map regs)))
+            (let* ((n (floor w 8)) (memo (make-hash-table :test 'eq))
+                   (found (and (consp body) (eq (car body) 'logior) (perm-opaque-operands body memo))))
+              (when (and (consp found) (> n 1) (notany (lambda (o) (or (atom o) (eq (car o) 'sext))) found))
+                (let* ((pairs (loop for o in found for i from 0 collect (cons o (perm-opaque-name i)))) (ops (mapcar #'cdr pairs))
+                       (e (perm-opaque-form body pairs memo))
+                       (lane (catch 'not-lanes
+                               (let ((*lane-field-memo* nil))
+                                 (loop for k below n for c = (perm-move-code (lane-no-zeros (simp (lane-field e (* 8 k) 8 ops nil))) ops)
+                                       unless (and c (or (= c +perm-move-zero+) (< (mod c 16) n))) do (return nil) collect c)))))
+                  (when lane
+                    (values (loop for l below (floor 16 n)
+                                  append (mapcar (lambda (c) (if (= c +perm-move-zero+) c (+ c (* l n)))) lane))
+                            (mapcar (lambda (o) `(vmap ,w (lambda ,params (wrap ,w ,o)) ,@args)) found)
+                            ;; what both of them read is computed once
+                            (and (cdr found) (loop for p in params for a in args when (every (lambda (o) (mentions-p o (list p))) found) collect a)))))))))))
+
+  (defun perm-two-cover (tiles parts leaves memo)
+    "-> cost and plan of the lane map PARTS as one gather of one or two registers (PERM-TWO-GOAL, PERM-TWO-TABLE)"
+    (let ((form (perm-two-table tiles)))
+      (when form
+        (multiple-value-bind (map ops shared) (perm-two-goal parts)
+          (when (equal map *perm-identity*) (return-from perm-two-cover (cover (first ops) :v128 leaves memo)))
+          ;; a gather with no code for a byte 0 (VMX's) takes it from a register of 0 beside the one it reads
+          (let ((ctl (and map (or (perm-two-control form map)
+                                  (and (null (cdr ops)) (member +perm-move-zero+ map)
+                                       (progn (setq ops (list (first ops) 0)) (perm-two-control form (substitute 16 +perm-move-zero+ map))))))))
+            (when ctl
+              (let ((args (mapcar (lambda (o) (multiple-value-list (cover o :v128 leaves memo))) (list (first ops) (or (second ops) (first ops)))))
+                    (tl (first form)))
+                (when (every #'first args)
+                  (let ((cand (list* :op (getf tl :op) :v128 (getf tl :okinds)
+                                     (mapcar (lambda (p) (let ((i (position p (second form)))) (if i (second (nth i args)) (list :leaf ctl))))
+                                             (getf tl :params)))))
+                    (values (perm-price (list tl) cand (- (+ (first (first args)) (if (second ops) (first (second args)) 0))
+                                                            (loop for a in shared sum (or (cover a :v128 leaves memo) 0)))
+                                        (perm-leaf-cost ctl))
+                            cand))))))))))
+
   (defvar *perm-split* nil "true while the halves of a two-value gather are covered (no split again)")
 
   (defun perm-split-cover (tiles expr leaves memo)
