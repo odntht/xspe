@@ -76,9 +76,19 @@
     (loop for (k v) on (cdr item) by #'cddr
           unless (member k '(:stall :wr-bar :rd-bar :wait)) append (list k v)))
 
+  (defun sm53-card-check (item)
+    "why a card draws nothing by ITEM, with no error, or nil: an IPA that names a register in a field that it does not
+use. RB is W in mode 1 alone, RC an offset that no program here has (seen on a GTX 1050: either one is enough)"
+    (when (string= (symbol-name (car item)) "IPA")
+      (let ((f (cdr item)))
+        (cond ((/= (getf f :rc 0) 255) "IPA's RC has to be 255 for a card")
+              ((and (/= (getf f :mode 0) 1) (/= (getf f :rb 0) 255)) "IPA's RB has to be 255 for a card but in mode 1")))))
+
   (defun sm53-program (items &key (code 0) (region 0) sched)
     "ITEMS laid out at CODE (see the header): the words and the labels"
     (when sched
+      (dolist (it items)
+        (let ((why (and (consp it) (sm53-card-check it)))) (when why (error "sm53-program: ~A: ~S" why it))))
       (setq items (append items (loop repeat (mod (- (count-if #'consp items)) 3) collect (list 'nop)))))
     (let ((labels nil) (insns nil) (n 0))
       (dolist (it items)

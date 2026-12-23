@@ -30,5 +30,9 @@ F0F800000007000F sync pred=7 cc-test=15
 E2400FFFFD87000F bra target=16777176 pred=7 cc-test=15
 E30000000007000F exit pred=7 cc-test=15
 E30000000007000F exit pred=7 cc-test=15
+ipa mode 0 rb 255 rc 255: taken
+ipa mode 0 rb 0 rc 255: IPA's RB has to be 255 for a card but in mode 1
+ipa mode 2 rb 255: IPA's RC has to be 255 for a card
+ipa mode 1 rb 4 rc 255: taken
 PASS
 [exit 0]

@@ -6,8 +6,8 @@
 ;;;; their headers and SM53 words as they lie in guest memory. Triangle, viewport, scissor, culling, blending and colour
 ;;;; are by the dice. The target is 16 by 16 pixels, A8B8G8R8.
 ;;;;
-;;;; The guest's programs have to be such as a card takes: a varying that the header calls constant is read by IPA's
-;;;; mode 2, and registers that it does not use are 255. With mode 0 and register 0 the card drew nothing, the processor all.
+;;;; The guest's programs have to be such as a card takes: a register field that IPA does not use is 255 (SM53-CARD-CHECK).
+;;;; With register 0 there the card draws nothing and says nothing, while the processor draws all.
 
 (defpackage :nxcard3d
   (:use :cl :core :lib :dev.gpu.nvgpu :isa.nvsass)

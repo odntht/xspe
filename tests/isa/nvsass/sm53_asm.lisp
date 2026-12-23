@@ -45,4 +45,10 @@
   (want-word "bra top from #x1028" (aref words 5) (sm53-assemble 'bra :target (ldb (byte 24 0) -40)))
   (dotimes (i (length words)) (format t "~A~%" (sm53-disassemble (aref words i)))))
 
+;; a program for a card, with its schedule: IPA's fields that are not used have to be 255
+(loop for (want . fields) in '((t :mode 0 :rb 255 :rc 255) (nil :mode 0 :rb 0 :rc 255) (nil :mode 2 :rb 255) (t :mode 1 :rb 4 :rc 255))
+      do (let ((why (sm53-card-check (list* 'ipa fields))))
+           (format t "ipa~{ ~(~A~) ~A~}: ~:[taken~;~:*~A~]~%" fields why)
+           (unless (eq (null why) want) (incf *fails*))))
+
 (format t "~:[FAIL~;PASS~]~%" (= *fails* 0))
