@@ -151,13 +151,14 @@
       (return-from submit 0)))
   (d3dnvx-progress-id (cd-chan c)))    ; 64 bits from 1 on: never 0
 (defun wait (c kind value ms)
-  "the queue's fence is all ones once the device is lost"
+  "the queue's fence is all ones once the device is lost, and the wait itself may still say that all is well: the reason is
+   then FFFFFFFF, the fence's own, and not 0"
   (declare (type card c))
   (declare (type u32 kind) (type u64 value) (type u32 ms) (ignore kind))
   (let ((status (d3dkmt-wait-from-cpu-timeout (d3dnv-adapter (cd-dev c)) (d3dnvx-hhw-fence (cd-chan c)) value 0 ms))
         (now (host-d3dkmt-read-u64 (d3dnvx-hw-fence-cpu-va (cd-chan c)))))
     (declare (type s32 status) (type u64 now))
-    (setf (cd-status c) (wrap 32 status))
+    (setf (cd-status c) (if (and (= status 0) (= now #xFFFFFFFFFFFFFFFF)) #xFFFFFFFF (wrap 32 status)))
     (cond ((= now #xFFFFFFFFFFFFFFFF) gpucard:+wait-dead+)
           ((and (= status 0) (>= now value)) gpucard:+wait-passed+)
           (t gpucard:+wait-late+))))
