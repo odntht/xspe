@@ -14,7 +14,7 @@
     ;; the guest role (exec.lisp)
     #:a32-execute #:t32-execute #:t16-execute #:a32-decode #:t32-decode #:t16-decode
     #:a32-uncond-execute #:a32-uncond-decode
-    #:arm-step #:arm-run #:it-advance #:arm-step-of #:arm-handle-exception #:define-arm-swi-hooks
+    #:arm-step #:arm-run #:it-advance #:arm-step-of #:arm-take-exception-of #:arm-handle-exception #:define-arm-swi-hooks
     ;; the privileged state of a model with :privileged (mode.lisp)
     #:arm-bank #:arm-spsr #:arm-irq-line #:arm-fiq-line #:arm-vbase #:arm-halted
     ;; CP15 of a model with :cp15 (cp15.lisp)

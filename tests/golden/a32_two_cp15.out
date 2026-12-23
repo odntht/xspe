@@ -1,0 +1,22 @@
+models arm11 arm946e
+arm11 mrc c0, c0, 0: its main ID                     410FB025
+arm946e mrc c0, c0, 0: its main ID                   41059461
+arm946e mcr c9, c1, 0: no exception                  00000000
+arm946e mrc c9, c1, 0: the region, its mask          FFF0000A
+arm11 mcr c9, c1, 0: undefined                       00000001
+arm946e mcr c1, c0, 0: control                       00052078
+  V: the high vectors                                FFFF0000
+arm11 mcr c1, c0, 0: control                         00452078
+arm11 mrc c0, c0, 5: the CPU ID                      00000001
+arm946e mrc c0, c0, 5: undefined                     00000001
+arm946e, taken                                       00000001
+  CPSR                                               000000DB
+arm946e bkpt, taken                                  00000001
+  CPSR: no A                                         000000D7
+arm11 bkpt, taken                                    00000001
+  CPSR: A                                            000001D7
+arm946e IRQ: CPSR, no A                              00000092
+  pc                                                 FFFF0018
+arm11 IRQ: CPSR, A                                   00000192
+0 wrong
+[exit 0]
