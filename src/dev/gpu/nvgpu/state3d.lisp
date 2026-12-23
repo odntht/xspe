@@ -27,9 +27,9 @@
 ;;;; only tested is a switch. For each setting of the switches the build picks one clause for each place, and at run
 ;;;; time the shortest setting that can say the state is taken: one equation for all targets when they are equal, one
 ;;;; for each when not. A method that gives two places one value (a one-sided stencil's back face is the front's) can
-;;;; say them when they are equal. A place that shows nothing in this state is free (DEFINE-MX-STATE-FREE): the equation of
-;;;; a target that does not blend need not be equal to the others', nor one that the class has. MX-STATE-KNOWN-P is 0 for a state that the class cannot say, as one with an operation
-;;;; of the RSX's own.
+;;;; say them when they are equal. A place that shows nothing in this state is free (DEFINE-MX-STATE-FREE): the equation
+;;;; of a target that does not blend need not be equal to the others', nor one that the class has. MX-STATE-KNOWN-P is 0
+;;;; for a state that the class cannot say, as one with an operation of the RSX's own.
 ;;;;
 ;;;; The order of the methods. Each writes a register of its own, and nothing reads one before the draw, so any order
 ;;;; gives the same state. They go by their numbers, which makes the fewest headers. A method that acts by itself has no
@@ -43,7 +43,6 @@
 
   (defvar *mx-names* nil "((kind function (method field) (what fallback) (canonical name...) ...) ...)")
   (defvar *mx-state* nil "((group (method count clause...) ...) ...); a clause (place value test...)")
-  (defvar *mx-state-held* nil "((group (method count field name test...) ...) ...): what a host sends beside")
 
   (defvar *mx-state-free* nil "((group ((group field...) (group field value)...) ...) ...): when places show nothing")
   (defvar *mx-state-gates* nil "((group (group field gate) ...) ...): a place that is 0 where the field GATE is 0")
@@ -177,8 +176,12 @@
           (unless (= n 1) (error "~D clauses give ~S where ~S" n (first p) env))))))
 
   ;; forward
+  (defun mx-array-method-p (engine method) (and (second (mx-method-find engine method)) t))
   (defun mx-reg-form (engine group method ch element)
-    `(mx-r3d ,ch (mxr ,engine ,method ,@(and (mx-state-count group method) (list element)))))
+    `(mx-r3d ,ch (mxr ,engine ,method
+                      ,@(and (or (mx-state-count group method)
+                                 (and (mx-switch-p group method) (mx-array-method-p engine method)))
+                             (list element)))))
   (defun mx-value-form (value field)
     "a clause's VALUE, FIELD a function from a field's name to its form"
     (let ((k (symbol-name (first value))) (f (rest value)))
@@ -191,6 +194,9 @@
 
   ;; backward: which clause gives each place under a setting of the switches
   (defun mx-switch-p (group method) (null (cddr (mx-named method (mx-state-group group)))))
+  (defun mx-asked-once-p (group method)
+    "a switch for all elements, and not one that each element has its own of"
+    (and (mx-switch-p group method) (not (mx-array-method-p :3d method))))
   (defun mx-value-fields (value)
     (let ((k (symbol-name (first value))))
       (cond ((string= k "BITS") (rest value)) ((string= k "NAME") (list (third value)))
@@ -226,7 +232,10 @@
   (defun mx-field-forms (engine method value p)
     "((field form) ...): the fields of METHOD that give VALUE where the place's form is P"
     (let ((k (symbol-name (first value))) (f (rest value)))
-      (cond ((string= k "FIELD") (list (list (first f) p)))
+      (cond ((string= k "FIELD")
+             ;; a free place may hold more than the field has bits for: they stay out of the word's other fields
+             (let ((x (mx-field-find engine method (first f))))
+               (list (list (first f) `(ldb (byte ,(+ 1 (- (second x) (third x))) 0) ,p)))))
             ((string= k "BITS") (loop for x in f for n from 0 collect (list x `(ldb (byte 1 ,n) ,p))))
             ((string= k "NAME")
              (list (list (second f) `(case ,p
@@ -268,11 +277,9 @@
                     (t (push (list (first m) each fields) sent))))))
         (dolist (e env)
           (let ((name (intern (first (car e)) :dev.gpu.nvgpu)))
-            (push (list name nil (list (list (intern (second (car e)) :dev.gpu.nvgpu) (cdr e)))) sent)))
-        (dolist (h (rest (mx-named group *mx-state-held*)))
-          (destructuring-bind (name count field value &rest tests) h
-            (when (every (lambda (x) (mx-test-holds engine x env)) tests)
-              (push (list name (and count t) (list (list field (mx-number-of engine name field value)))) sent))))
+            ;; an array's switch is held the same in all elements
+            (push (list name (mx-array-method-p engine name) (list (list (intern (second (car e)) :dev.gpu.nvgpu) (cdr e))))
+                  sent)))
         (let ((methods (mapcar (lambda (s)
                                  (destructuring-bind (name each fields) s
                                    (list (mx-method-index engine name)
@@ -330,12 +337,6 @@
        (setq *mx-state* (cons (cons ',group (append (remove-if (lambda (m) (mx-named (first m) new)) (rest had)) new))
                               (remove had *mx-state*))))))
 
-(defmacro define-mx-state-held (group &rest methods)
-  "what a host sends with GROUP that the guest's engine does not read: (METHOD () or (I count) field value test...)"
-  `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (setq *mx-state-held* (cons '(,group ,@(mapcar #'mx-method-row methods))
-                                 (remove ',group *mx-state-held* :key #'first :test #'mx-same-name)))))
-
 (defmacro define-mx-state-free (group &rest rows)
   "places of GROUP that show nothing in some states: ((group field ...) (group field value) ...), the fields, all of the
    group's when none is named, where any of the tests holds, for an array's place at its own element"
@@ -352,7 +353,7 @@
    gives all elements is worked out once, and so is a value that two places take"
   (mx-state-check :3d group)
   (mx-values-check :3d group)
-  (let* ((switches (remove-if-not (lambda (w) (mx-switch-p group (first w))) (mx-state-tests group)))
+  (let* ((switches (remove-if-not (lambda (w) (mx-asked-once-p group (first w))) (mx-state-tests group)))
          (switch-vars (loop for w in switches for k from 0
                             collect (list (intern (format nil "MX-SWITCH-~D" k) :dev.gpu.nvgpu) w)))
          (names 0) (stored nil))                          ; STORED: ((writer key) ...), places that have theirs
@@ -361,7 +362,7 @@
              (switches-of (p)
                (let ((tested (loop for x in (rest p) append (mapcar #'mx-test-key (cddr (second x))))))
                  (remove-if-not (lambda (w) (member (mapcar #'symbol-name w) tested :test #'equal)) switches)))
-             (own-tests (w) (remove-if (lambda (x) (mx-switch-p group (second x))) (cddr (second w))))
+             (own-tests (w) (remove-if (lambda (x) (mx-asked-once-p group (second x))) (cddr (second w))))
              (test (x)
                `(,(if (mx-is-word (first x) "IS") '= '/=) ,(field (second x) (third x) 'mx-i)
                  ,(mx-number-of :3d (second x) (third x) (fourth x))))
@@ -404,7 +405,7 @@
                    (let ((left (mapcar (lambda (p)
                                          (list p (remove-if-not
                                                   (lambda (w)
-                                                    (every (lambda (x) (or (not (mx-switch-p group (second x)))
+                                                    (every (lambda (x) (or (not (mx-asked-once-p group (second x)))
                                                                            (mx-test-holds :3d x env)))
                                                            (cddr (second w))))
                                                   (rest p))))
@@ -445,9 +446,9 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun mx-state-acting ()
-    "((group method the acting method's name) ...): the clauses' methods, and the held ones, that act by themselves"
+    "((group method the acting method's name) ...): the clauses' methods that act by themselves"
     (let ((out nil))
-      (dolist (g (append *mx-state* *mx-state-held*) (reverse out))
+      (dolist (g *mx-state* (reverse out))
         (dolist (m (rest g))
           (let ((stride (if (second m) (first (second (mx-method-find :3d (first m)))) 0)))
             (dotimes (i (or (second m) 1))
@@ -507,7 +508,11 @@
          (vars (loop for k in kinds for i from 0
                      collect (cons k (intern (format nil "MX-EQUAL-~D" i) :dev.gpu.nvgpu))))
          ;; an array's place that one method gives all elements, and that some of them do not show
-         (free (first (find-if (lambda (p) (and (null (second p)) (mx-free-form group gfx (first p) 0))) places))))
+         (free-ones (remove-if-not (lambda (p) (and (null (second p)) (mx-free-form group gfx (first p) 0))) places))
+         (free (first (first free-ones))))
+    ;; MX-USED is one element for all of them
+    (when (rest (remove-duplicates (mapcar (lambda (p) (mx-free-form group gfx (first p) 0)) free-ones) :test #'equal))
+      (error "~A's shared places show nothing by different rules (DEFINE-MX-STATE-FREE): ~S" group (mapcar #'first free-ones)))
     (labels ((run (r)
                (destructuring-bind (stride number &rest words) r
                  (cond ((null stride) `((,head ,number ,(length words)) ,@(mapcar (lambda (w) (list word w)) words)))
@@ -535,14 +540,18 @@
                                                                  ,(mx-said-form group gfx (first p) 0)))))
                                                      all))
                                 (setq ,(cdr v) 0)))
-                 when pairs
-                   collect `(unless (and ,@(mapcar (lambda (p)
-                                                     (let ((is-free (mx-free-form group gfx (first p) 0))
-                                                           (same `(= ,(mx-place-form gfx (first p) 0)
-                                                                     ,(mx-place-form gfx (second p) 0))))
-                                                       (if is-free `(or ,is-free ,same) same)))
-                                                   pairs))
-                              (setq ,(cdr v) 0)))
+                 ;; two places that one method gives: of an array in each element, else once
+                 append (loop for (in-each of-kind) in (list (list t (remove-if-not (lambda (p) (mx-array-p (first p))) pairs))
+                                                             (list nil (remove-if (lambda (p) (mx-array-p (first p))) pairs)))
+                              for at = (if in-each 'mx-i 0)
+                              for test = `(unless (and ,@(mapcar (lambda (p)
+                                                                   (let ((is-free (mx-free-form group gfx (first p) at))
+                                                                         (same `(= ,(mx-place-form gfx (first p) at)
+                                                                                   ,(mx-place-form gfx (second p) at))))
+                                                                     (if is-free `(or ,is-free ,same) same)))
+                                                                 of-kind))
+                                            (setq ,(cdr v) 0))
+                              when of-kind collect (if in-each `(dotimes (mx-i ,n) ,test) test)))
          (cond ,@(loop for s in settings for i from 0
                        collect `(,(if (first s)
                                       `(and ,@(loop for v in vars when (nth i (car v)) collect `(= ,(cdr v) 1)))
@@ -571,9 +580,9 @@
   (add ogl-func-add d3d-add) (subtract ogl-func-subtract d3d-subtract)
   (reverse-subtract ogl-func-reverse-subtract d3d-revsubtract) (min ogl-min d3d-min) (max ogl-max d3d-max))
 
-;; the blend equation, for all targets or for each. The alpha equation's fields are used when they are not 0, also
-;; without SET_BLEND_SEPARATE_FOR_ALPHA, as ScarletNX has it ("as on hardware")
-(macrolet ((equation (own elements at op source dest alpha-op alpha-source alpha-dest)
+;; the blend equation, for all targets or for each. Without SET_BLEND_SEPARATE_FOR_ALPHA the alpha's is the colour's, on
+;; the alpha, whatever the alpha's own methods hold (measured on a GTX 1050: tests/hostisa/nvrm/blend3d.lisp)
+(macrolet ((equation (own separate elements at op source dest alpha-op alpha-source alpha-dest)
              `(define-mx-state colour
                 ,@(loop for (method alpha kind place alpha-place)
                           in `((,op ,alpha-op blend-op color-op alpha-op)
@@ -582,14 +591,14 @@
                         collect `(,method ,elements
                                    ((blend ,at ,place) (name ,kind v) (is set-blend-state-per-target enable ,own))
                                    ((blend ,at ,alpha-place) (name ,kind v) (is set-blend-state-per-target enable ,own)
-                                                                            (is ,alpha v 0)))
+                                                                            (is ,separate enable false)))
                         collect `(,alpha ,elements
                                    ((blend ,at ,alpha-place) (name ,kind v) (is set-blend-state-per-target enable ,own)
-                                                                            (is-not ,alpha v 0)))))))
-  (equation true (i 8) i set-blend-per-target-color-op set-blend-per-target-color-source-coeff
+                                                                            (is ,separate enable true)))))))
+  (equation true set-blend-per-target-separate-for-alpha (i 8) i set-blend-per-target-color-op set-blend-per-target-color-source-coeff
             set-blend-per-target-color-dest-coeff set-blend-per-target-alpha-op set-blend-per-target-alpha-source-coeff
             set-blend-per-target-alpha-dest-coeff)
-  (equation false () :all set-blend-color-op set-blend-color-source-coeff set-blend-color-dest-coeff
+  (equation false set-blend-separate-for-alpha () :all set-blend-color-op set-blend-color-source-coeff set-blend-color-dest-coeff
             set-blend-alpha-op set-blend-alpha-source-coeff set-blend-alpha-dest-coeff))
 (define-mx-state colour
   (set-blend (i 8) ((blend i enable) (field enable)))
@@ -604,10 +613,6 @@
   (set-logic-op () ((logic-op enable) (field enable)))
   ;; the values are OpenGL's, CLEAR to SET, in the canonical order
   (set-logic-op-func () ((logic-op op) (low 4 v clear))))
-;; a host's alpha equation is always its own, so the card is told so
-(define-mx-state-held colour
-  (set-blend-separate-for-alpha () enable true (is set-blend-state-per-target enable false))
-  (set-blend-per-target-separate-for-alpha (i 8) enable true (is set-blend-state-per-target enable true)))
 
 ;; the equation shows nothing on a target that does not blend or does not write, the operation when it is off
 (define-mx-state-free colour

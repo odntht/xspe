@@ -30,6 +30,13 @@ add_test(NAME nvrm_clear3d_hw
         "-DINPUT=${XSPE_CORE};${XSPE_HOSTISA_NVRM};${nvrm_t}/clear3d.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/nvrm_clear3d_hw -P ${nvrm_t}/clear3d.cmake)
 set_tests_properties(nvrm_clear3d_hw PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+# blending by the 3D class on a Pascal card: what the alpha gets with "separate alpha" off
+add_test(NAME nvrm_blend3d_hw
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/nvrm_blend3d_hw.rsp ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+        "-DINPUT=${XSPE_CORE};${XSPE_HOSTISA_NVRM};${nvrm_t}/blend3d.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/nvrm_blend3d_hw -P ${nvrm_t}/blend3d.cmake)
+set_tests_properties(nvrm_blend3d_hw PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 set(nvrm_gen ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvnv.lisp ${grvnv_plans} ${nvrm_t}/grvgen.lisp)
 add_test(NAME nvrm_exec_hw
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches}

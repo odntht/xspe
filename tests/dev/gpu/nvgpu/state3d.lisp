@@ -46,8 +46,8 @@
     (otherwise (mx-odd-value 3 v 0) (gfx-code blend-op add))))
 
 (defun ref-blend (ch gfx)
-  "each target's blend and write mask, the blend constant, the logic operation. The alpha equation's fields are
-   used when they are not 0, also without separate alpha, as ScarletNX has it (\"as on hardware\")"
+  "each target's blend and write mask, the blend constant, the logic operation. The alpha equation is
+   the colour's without separate alpha, as a card has it (tests/hostisa/nvrm/blend3d.lisp)"
   (declare (type (unsigned-byte 32) ch) (type gfx gfx))
   (let ((own (= (mxf :3d set-blend-state-per-target enable (reg-3d ch set-blend-state-per-target)) 1))
         (single (= (mxf :3d set-single-ct-write-control enable (reg-3d ch set-single-ct-write-control)) 1)))
@@ -62,13 +62,19 @@
                      (reg-3d ch set-blend-alpha-source-coeff)))
              (da (if own (reg-3d ch set-blend-per-target-alpha-dest-coeff i) (reg-3d ch set-blend-alpha-dest-coeff))))
         (declare (type (unsigned-byte 32) cm cop sc dc eqa sa da))
+        (when (= (if own
+                     (mxf :3d set-blend-per-target-separate-for-alpha enable
+                          (reg-3d ch set-blend-per-target-separate-for-alpha i))
+                     (mxf :3d set-blend-separate-for-alpha enable (reg-3d ch set-blend-separate-for-alpha)))
+                 0)
+          (setq eqa cop sa sc da dc))
         (setf (gs blend i enable) (mxf :3d set-blend enable (reg-3d ch set-blend i))
               (gs blend i color-op) (ref-blend-op cop)
               (gs blend i src-color) (ref-blend-factor sc)
               (gs blend i dst-color) (ref-blend-factor dc)
-              (gs blend i alpha-op) (ref-blend-op (if (= eqa 0) cop eqa))
-              (gs blend i src-alpha) (ref-blend-factor (if (= sa 0) sc sa))
-              (gs blend i dst-alpha) (ref-blend-factor (if (= da 0) dc da))
+              (gs blend i alpha-op) (ref-blend-op eqa)
+              (gs blend i src-alpha) (ref-blend-factor sa)
+              (gs blend i dst-alpha) (ref-blend-factor da)
               (gs blend i write-mask) (logior (mxf :3d set-ct-write r-enable cm)
                                               (ash (mxf :3d set-ct-write g-enable cm) 1)
                                               (ash (mxf :3d set-ct-write b-enable cm) 2)
@@ -114,7 +120,8 @@
                                     (t '(dice 2)))
                   collect (if n `(dotimes (i ,n) (setf (reg-3d 0 ,m i) ,value)) `(setf (reg-3d 0 ,m) ,value)))))
 (defun some-registers ()
-  (roll (set-blend 8) (set-ct-write 8 mask) (set-single-ct-write-control) (set-blend-state-per-target)
+  (roll (set-blend-separate-for-alpha) (set-blend-per-target-separate-for-alpha 8)
+        (set-blend 8) (set-ct-write 8 mask) (set-single-ct-write-control) (set-blend-state-per-target)
         (set-blend-color-op nil name) (set-blend-color-source-coeff nil name) (set-blend-color-dest-coeff nil name)
         (set-blend-alpha-op nil name) (set-blend-alpha-source-coeff nil name) (set-blend-alpha-dest-coeff nil name)
         (set-blend-per-target-color-op 8 name) (set-blend-per-target-color-source-coeff 8 name)
