@@ -151,11 +151,23 @@ bits: a value is the exact quotient by twice the triangle's area, guessed in
 20 bits of fraction and put right by the sign of its remainder
 (`isel_gsplane` has the solver prove it, for every area and every place in a
 row). That holds up to an area of 2^31 in square sixteenths, about 2900
-pixels each way. A larger triangle has `wide` 1 and no rows, and whoever runs
-the programs gives it to `gs-triangle`.
+pixels each way.
 
-Not described yet: sprites, lines, points, and a triangle's fog and texture
-coordinates.
+A triangle that the programs do not describe is refused: `refused` says why, and
+it has no rows, so nothing is drawn of it. `gs-triangle-refusal` names the reason:
+
+| `refused` | The triangle has |
+| --- | --- |
+| 1 | an area of 2^31 or more |
+| 2 | a texture, whose coordinates are not described yet |
+| 3 | fog, which is not described yet |
+
+Whoever runs the programs gives such a triangle to what draws today: on the
+processor `gs-triangle`, on a GPU the shader `gs-triangle-frag`
+(`src/isel/guest-gs.lisp`), which has the area in 64 bits and takes every
+triangle. So that shader can only go once no triangle is refused.
+
+Not described yet: sprites, lines and points.
 
 ## What a presenter is told
 

@@ -53,7 +53,7 @@
   (first 0 :type (unsigned-byte 32)) (past 0 :type (unsigned-byte 32))
   (aq (gs-words 5) :type (simple-array (unsigned-byte 32) (5))) (ar (gs-words 5) :type (simple-array (unsigned-byte 32) (5)))
   (af (gs-words 5) :type (simple-array (unsigned-byte 32) (5)))
-  (i1 1 :type (unsigned-byte 32)) (i2 2 :type (unsigned-byte 32)) (area 1 :type (unsigned-byte 32)) (wide 0 :type (unsigned-byte 32))
+  (i1 1 :type (unsigned-byte 32)) (i2 2 :type (unsigned-byte 32)) (area 1 :type (unsigned-byte 32)) (refused 0 :type (unsigned-byte 32))
   (y0 0 :type (unsigned-byte 32)) (y1 0 :type (unsigned-byte 32))
   (side (gs-words 3) :type (simple-array (unsigned-byte 32) (3)))
   (eq (gs-words 3) :type (simple-array (unsigned-byte 32) (3))) (eqy (gs-words 3) :type (simple-array (unsigned-byte 32) (3)))
@@ -97,7 +97,7 @@
   ;; the primitive's, which GS-SETUP's write
   (aqx :count 5 :width 32) (arx :count 5 :width 31 :storage 32) (afx :count 5 :width 21 :storage 32)
   (area :width 31 :storage 32 :doc "twice the triangle's area in square sixteenths of a pixel; 1 where it has none")
-  (wide :width 1 :storage 32 :doc "1: AREA would need more than 31 bits, and the programs draw nothing of it")
+  (refused :width 2 :storage 32 :doc "why the programs draw nothing of it: 0 they do, 1 AREA would need more than 31 bits, 2 a texture, 3 fog")
   (y0 :width 32 :doc "the first row it may cover, signed, and the one past the last") (y1 :width 32)
   (vx :count 4 :width 32 :slot gsm-vx :doc "the vertices' places in sixteenths, signed, their depths and colours") (vy :count 4 :width 32 :slot gsm-vy)
   (vz :count 4 :width 32 :slot gsm-vz) (vc :count 4 :width 32 :slot gsm-vc)
