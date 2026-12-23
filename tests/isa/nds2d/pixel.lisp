@@ -2,12 +2,13 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The judge (tests/grv/judge.lisp): E2D-LINE makes a line of an engine whose registers, palette, OAM and VRAM are random,
-;;;; and leaves each background's dots and the objects' behind it. From these the program makes the pixel again, run by
+;;;; and leaves the objects' dots and each background's behind it. From these, but for the text backgrounds', which it makes
+;;;; itself, the program makes the pixel again, run by
 ;;;; P2-STEP and as a graph (DEFINE-PIXEL-NODES), and gives what the engine showed. Each instruction is left out in turn,
-;;;; which must be missed. The priorities are a few that meet, and a window or an effect is on in about half of the
-;;;; states. Engine A has the 3D picture as background 0 in half of its states.
+;;;; which must be missed. A window is on in about half of the
+;;;; states, and half are in mode 0. Engine A has the 3D picture as background 0 in half of its states.
 ;;;;
-;;;; Not in it: how a background's or an object's dot is made, the display modes, the capture and the master brightness.
+;;;; Not in it: how an object's dot or a rotated background's is made, the display modes, the capture and the master brightness.
 
 (in-package :isa.nds2d)
 
@@ -29,11 +30,14 @@
 
 (defmacro engine () '(if (= *engine* 0) *a* *b*))
 
-;;; the board's memories: five spaces of 128 KiB (+sp-...+), the palettes, OAM, and a 3D picture that is a hash of its place
+;;; the board's memories: the VRAM (engine B has 128 KiB for its backgrounds), the palettes, OAM, and a 3D picture that is a hash of its place
 
 (defun e2d-vram (e width space offset)
-  (declare (type e2d e) (type u8 width space) (type u32 offset) (ignore e))
-  (let ((at (+ (* space 131072) (logand offset #x1FFFF))))
+  (declare (type e2d e) (type u8 width space) (type u32 offset))
+  (let ((at (cond ((= space +sp-bg+) offset) ((= space +sp-obj+) (+ #x80000 (logand offset #x1FFFF)))
+                  (t (+ #x80000 (logand (+ (* space #x8000) offset) #x1FFFF))))))
+    (declare (type u32 at))
+    (when (and (= space +sp-bg+) (>= offset (if (= (e2d-id e) 0) #x80000 #x20000))) (return-from e2d-vram 0))
     (if (= width 8) (aref *vr* at) (logior (aref *vr* at) (ash (aref *vr* (logior at 1)) 8)))))
 (defun e2d-pal (e width offset)
   (declare (type e2d e) (type u8 width) (type u32 offset) (ignore e width))
@@ -68,9 +72,14 @@
         (e2d-io-write e 32 at (logior (+ #xC0 (judge-below 128)) (ash (judge-below 64) 16)))
         (e2d-io-write e 32 (+ at 4) (logior (judge-below 64) (ash (+ #xC0 (judge-below 128)) 16)))
         (e2d-io-write e 32 (+ at 8) (judge-below #x8000)) (e2d-io-write e 32 (+ at 12) (judge-below #x8000))))
-    (e2d-io-write e 32 0 (logior #x10000 (logand (judge-random) (if (= (judge-below 2) 0) #xFC78FF7F #xFC781F7F))
-                                 (if (= (judge-below 32) 0) #x80 0)))
+    ;; mode 0, whose four backgrounds are all text, in half of the states
+    (e2d-io-write e 32 0 (logior #x10000 (logand (judge-random) (if (= (judge-below 2) 0) #xFFFFFFFF #xFFFFFFF8)
+                                                 (if (= (judge-below 2) 0) #xFC78FF7F #xFC781F7F))
+                                 (if (= (judge-below 32) 0) #x80 0)
+                                 ;; the extended palettes, in three states of four
+                                 (if (= (judge-below 2) 0) #x40000000 0)))
     (e2d-io-write e 16 #x6C 0)
+    (p2-bind *p2* e)
     (p2-assemble *p2* e 0))
   nil)
 
@@ -81,7 +90,8 @@
     (declare (type e2d e))
     (e2d-line e y)
     (dotimes (x 256)
-      (dotimes (n 4) (setf (judge-in n x) (bgl n x)))
+      ;; a text background's dot is the program's to make: what the engine made is not given
+      (dotimes (n 4) (setf (judge-in n x) (if (p2-text-p e n) 0 (bgl n x))))
       (setf (judge-in 4 x) (aref (e2d-o-col e) x) (judge-in 5 x) (aref (e2d-o-prio e) x) (judge-in 6 x) (aref (e2d-o-kind e) x)
             (judge-in 7 x) (aref (e2d-o-alpha e) x) (judge-in 8 x) (aref (e2d-o-win e) x)
             (judge-in 9 x) y (judge-in 10 x) (bit-field (e2d-dispcnt e) 8 4)
@@ -110,8 +120,26 @@
 
 ;;; ---- the graph --------------------------------------------------------------------------------------
 
-(defmacro no-memory (memory place) (declare (ignore place)) (error "these rules read no memory: ~S" memory))
-(define-pixel-nodes p2-nodes p2 :read no-memory)
+;; the graph's memory: the program's VRAM from 0, the extended palettes from 80000h, the palettes from 88000h
+(defun isel::judge-memory (addr)
+  (declare (type u32 addr))
+  (let ((i (logand (ash addr -1) (lognot 1))) (p *p2*))
+    (declare (type u32 i))
+    (cond ((< i #x40000) (logior (aref (p2-vram p) i) (ash (aref (p2-vram p) (+ i 1)) 16)))
+          ((< i #x44000) (logior (aref (p2-extended p) (- i #x40000)) (ash (aref (p2-extended p) (- i #x3FFFF)) 16)))
+          ((< i #x44400) (logior (aref (p2-palette p) (- i #x44000)) (ash (aref (p2-palette p) (- i #x43FFF)) 16)))
+          (t 0))))
+(defun halfword-node (from place)
+  (declare (type u32 from place))
+  (let ((at (grv "add" (grv "const" :imm from) (grv "shl" place (grv "const" :imm 1)))))
+    (declare (type u32 at))
+    (grv "and" (grv "shr" (isel::judge-load at) (grv "shl" (grv "and" at (grv "const" :imm 2)) (grv "const" :imm 3)))
+         (grv "const" :imm 65535))))
+(defmacro p2-word (memory place)
+  `(halfword-node ,(cond ((core::same-name-p memory 'vram) 0) ((core::same-name-p memory 'extended) #x80000)
+                         ((core::same-name-p memory 'palette) #x88000) (t (error "no memory ~S" memory)))
+                  ,place))
+(define-pixel-nodes p2-nodes p2 :read p2-word)
 (defvar *p2-nodes* (make-array (pixel-registers p2-nodes) :element-type 'u32 :initial-element 0))
 (defmacro set-nodes (&rest pairs)
   "(REGISTER [NUMBER] NODE) ..."
@@ -125,6 +153,13 @@
                (o-col (judge-input 4)) (o-prio (judge-input 5)) (o-kind (judge-input 6)) (o-alpha (judge-input 7)) (o-win (judge-input 8))
                (y (judge-input 9)) (on (judge-input 10)) (backdrop (judge-input 11)) (evy (pixel-const (p2-evy p)))
                (winin (pixel-const (p2-winin p))) (winout (pixel-const (p2-winout p)))
+               (mosaic-w (pixel-const (p2-mosaic-w p))) (mosaic-h (pixel-const (p2-mosaic-h p)))
+               (tiles-at (pixel-const (p2-tiles-at p))) (maps-at (pixel-const (p2-maps-at p)))
+               (engine-b (pixel-const (p2-engine-b p)))
+               (hofs 0 (pixel-const (aref (p2-hofs p) 0))) (hofs 1 (pixel-const (aref (p2-hofs p) 1)))
+               (hofs 2 (pixel-const (aref (p2-hofs p) 2))) (hofs 3 (pixel-const (aref (p2-hofs p) 3)))
+               (vofs 0 (pixel-const (aref (p2-vofs p) 0))) (vofs 1 (pixel-const (aref (p2-vofs p) 1)))
+               (vofs 2 (pixel-const (aref (p2-vofs p) 2))) (vofs 3 (pixel-const (aref (p2-vofs p) 3)))
                (win-h 0 (pixel-const (aref (p2-win-h p) 0))) (win-h 1 (pixel-const (aref (p2-win-h p) 1)))
                (win-v 0 (pixel-const (aref (p2-win-v p) 0))) (win-v 1 (pixel-const (aref (p2-win-v p) 1))))
     (dotimes (k (p2-steps p)) (p2-nodes (aref (p2-program p) k) *p2-nodes*))
