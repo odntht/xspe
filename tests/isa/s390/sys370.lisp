@@ -55,6 +55,9 @@
   (setf (s390-psw-hi cpu) (logior (ash 9 52) (ash 1 48)))        ; the problem state, no extraction authority
   (s3-run cpu '((ipk)) :steps 1)
   (s3-check 'ipk-problem (s390-exc cpu) +exc-privileged+)
+  (setf (s390-exc cpu) 0 (aref (s390-cr cpu) 0) #x08000000 (aref (s390-g cpu) 2) 0)     ; with it
+  (s3-run cpu '((ipk)) :steps 1)
+  (s3-check 'ipk-authorised (aref (s390-g cpu) 2) #x90)
   (setf (s390-exc cpu) 0 (s390-psw-hi cpu) 0)
   (s390-store 32 #x1000 #xB22C0012)                             ; TEST BLOCK: a facility this CPU has not
   (s370-start cpu #x1000)
