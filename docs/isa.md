@@ -608,7 +608,9 @@ before its pairs and recompiler exist) names no guest with glue onto the
 host in `XSPE_MACHINE_REC` (its `machine.cmake`), and the `interp` switch,
 `XSPE_MACHINE_INTERP`, is then on by default (docs/design.md, "Build
 switches"); its binary then needs no isel pair and no recompiler onto
-the CPU host, only prices for its forms.
+the CPU host, only prices for its forms. A machine that has a recompiler and
+leaves it out of one mode unsets `XSPE_MACHINE_REC` there and says why in
+`XSPE_MACHINE_NO_REC_WHY`, which the configuration prints.
 
 Such a build registers 178 tests instead of 201: no rec tests, no binary.
 The ISA tests, including x86's and the PPU → x86 isel tests, still pass

@@ -25,7 +25,9 @@ cases leave out. The pair's plans take a search of minutes, so sample-plans.lisp
 a few instructions and proves none: enough for each macro of the recompiler to
 expand. Such a case also walks the functions as --names does, since no
 entry reaches much of a recompiler, and it says how many of the sampled instructions
-had a plan. It does not say that a kit's own plans fit: a kit's build does.
+had a plan. It does not say that a kit's own plans fit: a kit's build does. +default
+is +rec where the machine's build has a recompiler in that mode, and the interpreter
+where it has none (the N64's lle).
 
 A run of the default cases starts with check-reads.py: every Lisp file of the tree
 through ctil's reader. --unloaded lists the files that no default case loads.
@@ -112,9 +114,18 @@ DEFAULT_CASES = (
     ('md', 'sw+rec', ()),
     ('sms', 'sw+rec', ()),
     ('ps3', 'sw+rec-a64', ()),
+    # a mode that is not the machine's default, recompiled or interpreted as its build is
+    ('n64', 'sw+lle+default', ()),
+    ('vita', 'vk+lle+default', ()),
     ('gba', 'sw+lv2+rec', ()),
 )
 REC_TIMES = 4  # a case with its recompiler may take so many times --timeout
+
+
+def may_recompile(gpu: str) -> bool:
+    """whether a case may load a recompiler: +rec asks for it, +default takes what the machine's build has"""
+    return '+rec' in gpu or '+default' in gpu
+
 
 # the last files of a kit whose presenter's API has no driver (cmake/kit.cmake, xspe_gpu_none)
 NO_DRIVER = ('src/hostisa/body.lisp', 'src/hostisa/gpu/none.lisp')
@@ -132,7 +143,8 @@ set(CMAKE_DISABLE_FIND_PACKAGE_PkgConfig TRUE)
 set(XSPE_GEN_DIR "${BIN}/gen")
 file(MAKE_DIRECTORY "${XSPE_GEN_DIR}")
 set(XSPE_MACHINE "${MACHINE}")
-# GPU[+OPTION...]: none, a platform, lisp (the LV2 host's functions in Lisp), or rec[-HOST], the recompiler onto HOST (x86)
+# GPU[+OPTION...]: none, a platform, lisp (the LV2 host's functions in Lisp), a mode (hle, mle or lle; without one the
+# machine's default), or rec[-HOST], the recompiler onto HOST (x86)
 set(host_layers)
 set(XSPE_HOST "x86")
 set(XSPE_MACHINE_INTERP ON)
@@ -144,11 +156,15 @@ foreach(option ${options})
     elseif(option STREQUAL "lisp")
         include("${SRC}/tools/lv2/lv2prog.cmake")
         xspe_lv2_lisp_host(host_layers "${SRC}")
+    elseif(option MATCHES "^(hle|mle|lle)$")
+        set(XSPE_MODE "${option}")
     elseif(option MATCHES "^rec(-(.+))?$")
         set(XSPE_MACHINE_INTERP OFF)
         if(CMAKE_MATCH_2)
             set(XSPE_HOST "${CMAKE_MATCH_2}")
         endif()
+    elseif(option STREQUAL "default")
+        unset(XSPE_MACHINE_INTERP) # recompiled or interpreted, as a build of the machine in this mode is
     else()
         set(XSPE_PLATFORM "${option}")
     endif()
@@ -494,7 +510,7 @@ def run_case(
         bad += [f'a macro refuses its form in {f}: {why}' for f, why in refused if ('-', f) not in ok]
         return (machine, gpu, not bad, len(files), t1 - t0, time.monotonic() - t1, '\n'.join(bad))
 
-    rec = '+rec' in gpu
+    rec = may_recompile(gpu)
     walk = []
     if rec:
         # the recompiler's functions that no entry reaches are not lowered: the walk of --names after the same load
@@ -595,7 +611,7 @@ def main() -> int:
 
     cases = tuple(parse_case_arg(c) for c in args.cases) if args.cases else DEFAULT_CASES
     if not args.cases and args.which != 'all':
-        cases = tuple(c for c in cases if ('+rec' in c[1]) == (args.which == 'rec'))
+        cases = tuple(c for c in cases if may_recompile(c[1]) == (args.which == 'rec'))
     jobs = max(1, min(args.jobs, len(cases)))
 
     tmp_ctx = None
@@ -642,7 +658,7 @@ def main() -> int:
                     exclude=ex,
                     cache=args.cache,
                     cache_max=args.cache_max,
-                    timeout=args.timeout * (REC_TIMES if '+rec' in g else 1),
+                    timeout=args.timeout * (REC_TIMES if may_recompile(g) else 1),
                     names=names,
                 )
                 for m, g, ex in cases

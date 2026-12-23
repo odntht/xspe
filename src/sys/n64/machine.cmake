@@ -23,6 +23,12 @@ set(XSPE_MACHINE_REC mips)
 # (src/sys/n64/README.md, "HLE and LLE"). The HLE's own area: the graphics
 # microcode in HLE (src/sys/n64/gfx, the n64-gfx switch).
 set(XSPE_MACHINE_MODES hle lle)
+if(XSPE_MODE STREQUAL "lle")
+    set(XSPE_MACHINE_REC)
+    set(XSPE_MACHINE_NO_REC_WHY "in lle the VR4300 loads, stores and fetches through its caches and has a pc of 64 bits "
+        "(src/isa/mips/cache4k.lisp, state.lisp), while a block reads RDRAM itself and its pc has 32 bits")
+    list(JOIN XSPE_MACHINE_NO_REC_WHY "" XSPE_MACHINE_NO_REC_WHY)
+endif()
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the VR4300
 set(XSPE_MACHINE_CPU vr4300)
 set(XSPE_MACHINE_AREAS sys/n64/gfx)

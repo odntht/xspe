@@ -134,6 +134,7 @@ xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT
 # is a pair of it (cmake/recpairs.cmake). A machine with such a pair runs it by default, but where its machine.cmake
 # says why it is only for a build that asks (XSPE_MACHINE_REC_ON_REQUEST_<host>, a reason: the measurement in which the
 # interpreter was the faster one, or that there is none yet); one with no pair interprets, and is refused the switch off.
+# A machine that has a recompiler and leaves it out of a mode says why in XSPE_MACHINE_NO_REC_WHY.
 include(${CMAKE_CURRENT_LIST_DIR}/recpairs.cmake)
 foreach(guest ${XSPE_MACHINE_REC})
     if(NOT guest IN_LIST XSPE_GUESTS
@@ -175,6 +176,8 @@ if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
         string(REPLACE ";" " " xspe_rec_names "${XSPE_MACHINE_REC}")
         string(CONCAT xspe_rec_why "none of its recompiled guests (${xspe_rec_names}) has a register map onto it for "
             "its CPU (${XSPE_MACHINE_CPU}), src/rec/<guest>${XSPE_HOST}m.lisp and cmake/recpairs.cmake")
+    elseif(XSPE_MACHINE_NO_REC_WHY)
+        set(xspe_rec_why "${XSPE_MACHINE_NO_REC_WHY}")
     else()
         set(xspe_rec_why "its machine.cmake names no guest with a recompiler (XSPE_MACHINE_REC)")
     endif()
@@ -2002,6 +2005,9 @@ if(NOT xspe_switches_reported)
         set(xspe_cpu_is "recompiled by ${xspe_cpu_pairs}")
     elseif(NOT XSPE_MACHINE_REC_PAIRS)
         set(xspe_cpu_is "interpreted: no recompiler onto ${XSPE_HOST}")
+        if(XSPE_MACHINE_NO_REC_WHY)
+            string(APPEND xspe_cpu_is ", for ${XSPE_MACHINE_NO_REC_WHY}")
+        endif()
     elseif(XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST})
         set(xspe_cpu_is "interpreted: ${xspe_cpu_pairs} only with -DXSPE_MACHINE_INTERP=OFF: ${XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST}}")
     else()

@@ -1303,7 +1303,11 @@ and how xspe describes them:
 
 Status: not complete. The N64's build for x86-64 has this recompiler by
 default (`XSPE_MACHINE_REC mips`); `--interp`, or a build with
-`-DXSPE_MACHINE_INTERP=ON`, interprets.
+`-DXSPE_MACHINE_INTERP=ON`, interprets. An lle build always does, on every
+host: there the VR4300 loads, stores and fetches through its caches and its
+pc has 64 bits, while a block reads RDRAM itself and has a pc of 32 bits. Its
+`machine.cmake` leaves the recompiler out and says so
+(`XSPE_MACHINE_NO_REC_WHY`).
 
 Both hosts share the glue: `src/rec/mips.lisp`, every MIPS model's (the
 emitters made from the host's plans for the build's CPU model, blocks with

@@ -58,7 +58,7 @@
 (defparameter *hle-unknown-calls* 0)
 (defparameter *cpu-pc-set* 0)        ; 1 when an HLE call set the pc itself: the thunk's return is not done
 (declaim (notinline hle-call hle-tick thread-returned hle-say-summary cpu-set-tpidruro cpu-main-thread hle-kit-thunk
-                    cpu-code-changed))
+                    cpu-code-changed vnet-reset ad-loaded))
 (defun hle-call (cpu index)
   "the guest called HLE function INDEX's thunk"
   (declare (type arm cpu) (type u32 index) (ignorable cpu index))
@@ -73,6 +73,12 @@
   nil)
 (defun hle-say-summary ()
   "at a run's end: the HLE's threads and counts"
+  nil)
+(defun vnet-reset ()
+  "at each boot, after the staging area's reset: the HLE's network state (hle/net.lisp)"
+  nil)
+(defun ad-loaded ()
+  "a state was loaded: the HLE's audio decoders (hle/audiodec.lisp)"
   nil)
 (defun cpu-code-changed ()
   "the HLE changed guest code between the CPU's runs (a module loaded and its imports bound, or unloaded): a
