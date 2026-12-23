@@ -8,10 +8,9 @@ nx ccplex: core 0 starts at EL3 at 007C010000
 ok SE SHA-256 over 64-byte ramp matches FIPS 180-4 digest
 nx soc: CCPLEX core 0 out of reset at 007C010000
 nx ccplex: core 0 starts at EL3 at 007C010000
-tegra se: keyslot KEYUSE disabled (UNVERIFIED)
 ok SE ALG_RNG emits 2 distinct advancing counter blocks
 ok SE keyslot 2 sticky lock blocks read and overwrite
-ok SE keyslot 3 KEYUSE clear faults AES op with ERR_STAT
+ok SE keyslot 3 with KEYUSE clear still serves EL3
 ok no unmapped SoC accesses
 nx_ccplex_se_keyslot_sha_rng: all passed
 [exit 0]

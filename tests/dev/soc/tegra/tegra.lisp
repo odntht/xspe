@@ -613,11 +613,14 @@
       (check "se SHA-1 \"abc\""
              (format nil "~{~(~8,'0x~)~}" (loop for i below 8 collect (tse-read s (+ #x30 (* 4 i)))))
              "a9993e364706816aba3e25717850c26c9cd0d89d000000000000000000000000"))
-    ;; KEYUSE disabled on slot 3 refuses AES with ERR_STAT
+    ;; KEYUSE clear on slot 3: the secure world's operation runs, as the secure monitor's own do on its slots 8 to 15
+    ;; ([AMS] secmon_setup.cpp, ExpectedSeStickyBits); a non-secure one is refused by name
     (tse-write s (+ #x284 (* 4 3)) #xFFFFFFBF +all+)
-    (check "se KEYUSE off refuses AES with ERR_STAT"
+    (check "se KEYUSE off: a secure AES operation runs"
            (logand (se-run s enc (logior (ash 3 24) (ash 1 8)) (octets "00112233445566778899aabbccddeeff")) #x10000)
-           #x10000)
+           0)
+    (tse-write-ns s #x08 1 +all+ 1)
+    (check "se KEYUSE off: a non-secure AES operation is refused with ERR_STAT" (logand (tse-read s #x10) #x10000) #x10000)
     ;; tse-reset wipes registers and hash state
     (tse-reset s)
     (check "se reset: status and hash zeroed" (list (tse-read s #x800) (tse-read s #x010)) '(0 0))))

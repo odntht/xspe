@@ -137,8 +137,9 @@ tegra se: RSA modulus is zero (UNVERIFIED)
 ok se RSA: refused, ERR_STAT
 ok se SHA-256 of 0 bytes
 ok se SHA-1 "abc"
-tegra se: keyslot KEYUSE disabled (UNVERIFIED)
-ok se KEYUSE off refuses AES with ERR_STAT
+ok se KEYUSE off: a secure AES operation runs
+tegra se: a non-secure AES operation with keyslot 3, its KEYUSE clear: what the SE does is not known
+ok se KEYUSE off: a non-secure AES operation is refused with ERR_STAT
 ok se reset: status and hash zeroed
 ok tsec DMA: 256 bytes into IMEM at 100h
 ok tsec DMA: idle

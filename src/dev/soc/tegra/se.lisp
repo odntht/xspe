@@ -23,7 +23,8 @@
 ;;;; allowed: KEYREAD (0: else the key reads 0), KEYUPDATE (1: else a write
 ;;;; to the key is dropped), OIVREAD (2), OIVUPDATE (3), UIVREAD (4),
 ;;;; UIVUPDATE (5) the same for the IVs, KEYUSE (6) ([HEKATE] se_t210.h
-;;;; SE_KEY_TBL_DIS_*, written as ~flags; KEYUSE not looked at here).
+;;;; SE_KEY_TBL_DIS_*, written as ~flags). KEYUSE clear does not stop the
+;;;; secure world (TSE-AES, TSE-RSA); a non-secure operation is refused by name.
 ;;;;
 ;;;; The security registers are sticky: a write can clear their bits, not
 ;;;; set them, until the next reset ([AMS] libexosphere se_suspend.cpp
@@ -312,8 +313,11 @@
            (tse-fail s))
           ((and (/= ns 0) (= dst 2) (not (tse-key-ns-p s (ldb (byte 4 8) (tse-r s #x330)))))
            (tse-fail s))
-          ((and (= rng 0) (not (tse-right s slot 6)))
-           (dev-refuse s 6 "tegra se: keyslot KEYUSE disabled (UNVERIFIED)")
+          ;; KEYUSE clear does not stop the secure world: the secure monitor clears it on its key-encryption slots
+          ;; and goes on decrypting with them ([AMS] secmon_boot_setup.cpp, InitializeKeys; se_common.hpp, AllLockKek).
+          ;; What it stops is not known: refused for the non-secure world alone
+          ((and (/= ns 0) (= rng 0) (not (tse-right s slot 6)))
+           (dev-refuse s 6 "tegra se: a non-secure AES operation with keyslot " (udec slot) ", its KEYUSE clear: what the SE does is not known")
            (tse-fail s))
           (t
            (when (= rng 0) (tse-load-key s slot bits))
@@ -763,8 +767,10 @@
         (when (or (and (= i 0) (> w 1)) (and (> i 0) (/= w 0))) (setq mod-gt1 1))))
     (cond ((and (/= ns 0) (not (tse-rsa-ns-p s slot)))
            (tse-fail s))
-          ((not (tse-rsa-right s slot 2))
-           (dev-refuse s 6 "tegra se: RSA keyslot KEYUSE disabled (UNVERIFIED)")
+          ;; KEYUSE clear: as for the AES slots, the secure world goes on using its own ([AMS] se_rsa.cpp LockRsaKeySlot,
+          ;; secmon_boot_setup.cpp InitializeKeys, then secmon_boot_rsa.cpp and secmon_smc_rsa.cpp)
+          ((and (/= ns 0) (not (tse-rsa-right s slot 2)))
+           (dev-refuse s 6 "tegra se: a non-secure RSA operation with keyslot " (udec slot) ", its KEYUSE clear: what the SE does is not known")
            (tse-fail s))
           ((= nonzero 0)
            (dev-refuse s 4 "tegra se: RSA modulus is zero (UNVERIFIED)")

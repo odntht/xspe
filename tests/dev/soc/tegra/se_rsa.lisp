@@ -94,12 +94,18 @@
                (list (logand (tse-read s #x10) #x10010) (sersa-get-hex #x80031000 64))
                (list #x10 m-hex))
 
-  ;; 5. KEYUSE disabled (clear bit 2 on slot 1) refuses RSA with ERR_STAT (#x10010)
+  ;; 5. KEYUSE clear (bit 2 of slot 1): the secure world's operation runs, as the secure monitor's own do ([AMS]
+  ;; secmon_boot_setup.cpp, InitializeKeys, then secmon_boot_rsa.cpp); a non-secure one is refused with ERR_STAT (#x10010)
   (tse-write s #x10 #xFFFFFFFF +all+)
   (tse-write s #x804 #xFFFFFFFF +all+)
   (tse-write s #x414 #x03 +all+)
   (tse-write s #x08 1 +all+)
-  (sersa-check "rsa KEYUSE off refuses with ERR_STAT"
+  (sersa-check "rsa KEYUSE off: a secure operation runs"
+               (list (logand (tse-read s #x10) #x10010) (sersa-get-hex #x80031000 64))
+               (list #x10 m-hex))
+  (tse-write s #x10 #xFFFFFFFF +all+)
+  (tse-write-ns s #x08 1 +all+ 1)
+  (sersa-check "rsa KEYUSE off: a non-secure operation is refused with ERR_STAT"
                (list (logand (tse-read s #x10) #x10010) (/= (tse-read s #x804) 0) (/= (dev-refused s) 0))
                '(#x10010 t t)))
 

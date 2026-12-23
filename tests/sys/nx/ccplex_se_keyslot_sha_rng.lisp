@@ -1,6 +1,6 @@
 ;;;; ccplex_se_keyslot_sha_rng.lisp - T210 CCPLEX A57 Security Engine (0x70012000) extended test:
 ;;;; 4-block AES-128 CBC linked-list DMA round-trip, full 64-byte SHA-256 digest verification,
-;;;; ALG_RNG multi-block entropy output, and keyslot sticky read-protect + KEYUSE enforcement.
+;;;; ALG_RNG multi-block entropy output, keyslot sticky read-protect, and an operation with a slot whose KEYUSE is clear.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; UNVERIFIED live boot.
 
@@ -184,7 +184,7 @@
   (emit-se-key-w 2 0 #x99887766)      ; ignored while KEYUPDATE cleared
   (emit-se-write #x28C #x7F)          ; sticky: cannot re-enable
   (emit-se-key-r 4 2 0)               ; x4 = 0 still locked
-  ;; Keyslot 3 KEYUSE enforcement (#x290)
+  ;; Keyslot 3 with KEYUSE clear (#x290): EL3 goes on using it ([AMS] secmon_setup.cpp, ExpectedSeStickyBits)
   (emit-se-write #x010 #x1001A)        ; W1C INT_STATUS
   (emit-se-write #x804 #x4)           ; W1C ERR_STATUS
   (emit-se-write #x290 #x3F)          ; clear KEYUSE (bit 6)
@@ -192,8 +192,8 @@
   (emit-se-write #x304 (logior (ash 3 24) (ash 1 8))) ; slot=3, enc, ECB
   (emit-se-write #x318 0)
   (emit-se-write #x008 1)
-  (emit-se-read 5 #x010)              ; x5 = INT_STATUS (bit 16 ERR_STAT set)
-  (emit-se-read 6 #x804)              ; x6 = ERR_STATUS (bit 2 set)
+  (emit-se-read 5 #x010)              ; x5 = INT_STATUS (bit 16 ERR_STAT clear)
+  (emit-se-read 6 #x804)              ; x6 = ERR_STATUS (bit 2 clear)
   (emit-run-a64)
   (let ((b0 (read-words #x80100700 4))
         (b1 (read-words #x80100710 4))
@@ -204,10 +204,10 @@
     (check "SE keyslot 2 sticky lock blocks read and overwrite"
            (list (aref (a64-x c0) 2) (aref (a64-x c0) 3) (aref (a64-x c0) 4))
            '(#x11223344 0 0))
-    (check "SE keyslot 3 KEYUSE clear faults AES op with ERR_STAT"
+    (check "SE keyslot 3 with KEYUSE clear still serves EL3"
            (list (ldb (byte 1 16) (aref (a64-x c0) 5))
                  (ldb (byte 1 2) (aref (a64-x c0) 6)))
-           '(1 1)))
+           '(0 0)))
   (check "no unmapped SoC accesses" *soc-unmapped* 0))
 
 (test-se-multiblock-cbc)

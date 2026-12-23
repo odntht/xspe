@@ -2,6 +2,7 @@ ok rsa keytable permissions (rw, lock update, lock read sticky)
 ok rsa512 encrypt DST=4 (SE_RSA_OUTPUT)
 ok rsa512 encrypt DST=0 (OUT_LL)
 ok rsa512 decrypt round-trip
-tegra se: RSA keyslot KEYUSE disabled (UNVERIFIED)
-ok rsa KEYUSE off refuses with ERR_STAT
+ok rsa KEYUSE off: a secure operation runs
+tegra se: a non-secure RSA operation with keyslot 1, its KEYUSE clear: what the SE does is not known
+ok rsa KEYUSE off: a non-secure operation is refused with ERR_STAT
 [exit 0]
