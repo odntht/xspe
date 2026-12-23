@@ -150,6 +150,11 @@ function(xspe_write_hostos out_path net_host_val)
             endif()
             set(_saved_tc_type "${CMAKE_TRY_COMPILE_TARGET_TYPE}")
             set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+            if(CMAKE_C_COMPILER_ID STREQUAL "XCC")
+                # an object by xcc is its source after the preprocessor: the values are in what it links
+                set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
+                list(APPEND _defs "-DXSPE_PROBE_MAIN")
+            endif()
             try_compile(_probe_ok "${_probe_dir}"
                 SOURCES "${_XSPE_HOSTOS_DIR}/hostos_probe.c"
                 COMPILE_DEFINITIONS ${_defs}
