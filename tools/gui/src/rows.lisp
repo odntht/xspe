@@ -7,7 +7,7 @@
 ;;;; TITLE, VALUE and ABOUT are lists of parts as LINE-OF takes them (look.lisp).
 (in-package :gui.xmb)
 
-(defconstant max-rows 512)
+(defconstant max-rows 8704 "the browser's names and what stands around them")
 (defconstant rows-room #x20000 "the bytes for a table's words")
 (defconstant row-normal 0)
 (defconstant row-info 1)                ; words alone
@@ -35,14 +35,14 @@
 
 (defstruct (table (:conc-name tb-))
   (n 0 :type u32) (at 0 :type u32) (used 0 :type u32)
-  (act (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
-  (arg (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
-  (sign (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
-  (state (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
-  (mark (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
-  (title (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
-  (value (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512)))
-  (about (make-array 512 :element-type 'u32 :initial-element 0) :type (simple-array u32 (512))))
+  (act (make-array 8704 :element-type 'u8 :initial-element 0) :type (simple-array u8 (8704)))
+  (arg (make-array 8704 :element-type 'u32 :initial-element 0) :type (simple-array u32 (8704)))
+  (sign (make-array 8704 :element-type 'u8 :initial-element 0) :type (simple-array u8 (8704)))
+  (state (make-array 8704 :element-type 'u8 :initial-element 0) :type (simple-array u8 (8704)))
+  (mark (make-array 8704 :element-type 'u8 :initial-element 0) :type (simple-array u8 (8704)))
+  (title (make-array 8704 :element-type 'u32 :initial-element 0) :type (simple-array u32 (8704)))
+  (value (make-array 8704 :element-type 'u32 :initial-element 0) :type (simple-array u32 (8704)))
+  (about (make-array 8704 :element-type 'u32 :initial-element 0) :type (simple-array u32 (8704))))
 
 (defparameter *items* (make-table))
 (defparameter *rows* (make-table))

@@ -6,13 +6,13 @@
 ;; and the line it is in; 9 and 10: scratch of making.lisp. 11 and 12: a setting's new and old value. 13: the menu's own folder,
 ;; 14: the file name of the open machine's emulator, 15: the key that the browser chooses a value for. 16..29: labels.
 ;; 30: a message put together, 31: the name of the file beside the config.
-;; 32..159: directory names. 160..671: the arguments of a start, one behind the other.
+;; 160..671: the arguments of a start, one behind the other.
 ;; 672..735 formats, 736..767 machines, 768..895 scan queue, 896..1151 game paths.
 ;; 1152: resolved kit path, 1153: the name of its machine, 1154: launch handoff path, 1155: launch handoff payload.
 ;; KEY-SLOTS and VALUE-SLOTS: the settings. FILE-SLOTS: the file of them (MAX-ENTRIES pairs of at most two slots each).
 (defconstant slot-size 1024)
 (defconstant max-entries 256)
-(defconstant max-names 128 "a folder's names in the browser")
+(defconstant max-names 8192 "a folder's names in the browser, as in the C menu")
 (defconstant argv-slot 160)
 (defconstant argv-room #x80000)
 (defconstant key-slots 1156)

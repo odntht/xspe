@@ -14,30 +14,45 @@
   (dotimes (i n 1)
     (when (separator (mem-read 8 (+ p i))) (return 0))))
 
-(declaim (type (simple-array u8 (128)) *entry-file*))
-(defparameter *entry-file* (make-array 128 :element-type 'u8 :initial-element 0)) ; 1: the name is a file's
+;;; the names of the browser's folder, packed one behind the other, and for each where it begins times two, 1 more for a file's
+(defconstant names-room #x80000)
+(declaim (type (simple-array u32 (8192)) *entry-at* *entry-more*) (type u32 *names-at* *names-n*))
+(defparameter *entry-at* (make-array 8192 :element-type 'u32 :initial-element 0))
+(defparameter *entry-more* (make-array 8192 :element-type 'u32 :initial-element 0)) ; for the sort
+(defparameter *names-at* 0)
+(defparameter *names-n* 0)
+(defmacro entry-name (i) `(+ *names-at* (ash (aref *entry-at* ,i) -1)))
+(defmacro entry-file-p (i) `(= 1 (logand 1 (aref *entry-at* ,i))))
 (defconstant pick-games 0 "the browser chooses a folder of games")
 (defconstant pick-option-file 1)
 (defconstant pick-option-folder 2)
 
+(defun entry-before (a b)
+  "whether the entry A comes before B: a folder before a file, and else by their names"
+  (declare (type u32 a b))
+  (let ((fa (logand a 1)) (fb (logand b 1)))
+    (declare (type u32 fa fb))
+    (or (< fa fb) (and (= fa fb) (= 1 (name-before (+ *names-at* (ash a -1)) (+ *names-at* (ash b -1))))))))
+
 (defun sort-entries (ui)
-  "folders first, and by their names"
+  "folders first, and by their names: runs of one, two, four entries are merged until there is one run"
   (declare (type xmb ui))
-  (let ((tmp (slot-address ui 3)) (n (ui-entries ui)))
-    (declare (type u32 tmp n))
-    (dotimes (i n)
-      (let ((least i))
-        (declare (type u32 least))
-        (loop for k from (+ i 1) below n do
-          (let ((fk (aref *entry-file* k)) (fl (aref *entry-file* least)))
-            (declare (type u32 fk fl))
-            (when (or (< fk fl) (and (= fk fl) (= 1 (name-before (slot-address ui (+ 32 k)) (slot-address ui (+ 32 least))))))
-              (setq least k))))
-        (when (/= least i)
-          (let ((a (slot-address ui (+ 32 i))) (b (slot-address ui (+ 32 least))) (f (aref *entry-file* i)))
-            (declare (type u32 a b f))
-            (guest-move tmp a slot-size) (guest-move a b slot-size) (guest-move b tmp slot-size)
-            (setf (aref *entry-file* i) (aref *entry-file* least) (aref *entry-file* least) f))))))
+  (let ((n (ui-entries ui)) (run 1))
+    (declare (type u32 n run))
+    (loop while (< run n) do
+      (let ((from 0))
+        (declare (type u32 from))
+        (loop while (< from n) do
+          (let* ((mid (min n (+ from run))) (end (min n (+ mid run))) (a from) (b mid))
+            (declare (type u32 mid end a b))
+            (loop for k from from below end do
+              (setf (aref *entry-more* k)
+                    (if (or (>= b end) (and (< a mid) (not (entry-before (aref *entry-at* b) (aref *entry-at* a)))))
+                        (progn (setq a (+ a 1)) (aref *entry-at* (- a 1)))
+                        (progn (setq b (+ b 1)) (aref *entry-at* (- b 1))))))
+            (setq from end))))
+      (dotimes (k n) (setf (aref *entry-at* k) (aref *entry-more* k)))
+      (setq run (* 2 run))))
   nil)
 
 (defun list-folders (ui)
@@ -50,8 +65,11 @@
 (defun list-names (ui)
   (declare (type xmb ui))
   (setf (ui-entries ui) 0 (ui-row ui) 1 (ui-status ui) 0)
-  ;; Include ordinary files in the scan bound. Never accept a truncated component.
-  (dotimes (i 4096 (setf (ui-status ui) 17))
+  (setq *names-n* 0)
+  (when (= 0 *names-at*) (setq *names-at* (stage-alloc names-room)))
+  (when (= 0 *names-at*) (setf (ui-status ui) 17) (return-from list-names 0))
+  ;; Never accept a truncated component.
+  (dotimes (i #x10000 (setf (ui-status ui) 17))
     (let* ((p (slot-address ui 3))
            (r (host-file-dirent (slot-address ui 2) (ui-length ui) i p slot-size)))
       (declare (type u32 p) (type (signed-byte 32) r))
@@ -59,11 +77,28 @@
         (when (/= r host-file-enoent) (setf (ui-status ui) 18))
         (return 0))
       (let ((n (ldb (byte 16 0) r)))
+        (declare (type u32 n))
         (when (and (or (logbitp 16 r) (= (ui-pick ui) pick-option-file)) (= 1 (child-name p n)) (/= 46 (mem-read 8 p)))
-          (when (>= (ui-entries ui) max-names) (setf (ui-status ui) 17) (return 0))
-          (copy-text (slot-address ui (+ 32 (ui-entries ui))) p n)
-          (setf (aref *entry-file* (ui-entries ui)) (if (logbitp 16 r) 0 1))
+          (when (or (>= (ui-entries ui) max-names) (>= (+ *names-n* n 1) names-room))
+            (line-parts "This folder has more names than the " (:number (ui-entries ui)) " that this list has room for")
+            (say-status ui)
+            (return 0))
+          (copy-text (+ *names-at* *names-n*) p n)
+          (setf (aref *entry-at* (ui-entries ui)) (+ (* 2 *names-n*) (if (logbitp 16 r) 0 1)))
+          (setq *names-n* (+ *names-n* n 1))
           (incf (ui-entries ui)))))))
+
+(defun path-too-long (ui i what)
+  "1 when the browser's folder and its entry I make a path that no slot takes, which is said by the name; WHAT 0: not opened, 1:
+   not chosen"
+  (declare (type xmb ui) (type u32 i what))
+  (let ((n (+ (ui-length ui) 1 (cstr-len (entry-name i) slot-size))))
+    (declare (type u32 n))
+    (when (< n slot-size) (return-from path-too-long 0))
+    (line-parts (if (= what 0) (line-more "Not opened: ") (line-more "Not chosen: "))
+                "its path would have " (:number n) " bytes, and this menu takes " (:number (- slot-size 1)) ": " (:text (entry-name i)))
+    (say-status ui)
+    1))
 
 (defun browse-from (ui chosen)
   "the browser's folder: that of the file CHOSEN, or the folder itself, else the first folder of games. One that cannot be read
@@ -105,6 +140,8 @@
     (loop while (and (> n root) (not (separator (mem-read 8 (+ p (- n 1))))))
           do (setq n (- n 1)))
     (when (> n root) (setq n (- n 1)))
+    ;; above a folder that has its name alone, as games beside the menu, is the one that the browser began with
+    (when (= n 0) (setq n (ui-root ui)) (copy-text p (slot-address ui root-slot) n))
     (mem-write 8 (+ p n) 0)
     (setf (ui-length ui) n)
     (list-folders ui)))
@@ -112,7 +149,8 @@
 (defun enter-folder (ui row)
   (declare (type xmb ui) (type u32 row))
   (when (and (>= row 3) (<= row (+ 2 (ui-entries ui))))
-    (let* ((p (slot-address ui 2)) (n (ui-length ui)) (child (slot-address ui (+ 29 row)))
+    (when (= 1 (path-too-long ui (- row 3) 0)) (return-from enter-folder nil))
+    (let* ((p (slot-address ui 2)) (n (ui-length ui)) (child (entry-name (- row 3)))
            (m (cstr-len child slot-size))
            (at (if (separator (mem-read 8 (+ p (- n 1)))) n (+ n 1))))
       (declare (type u32 p n child m at))

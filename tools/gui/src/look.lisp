@@ -334,7 +334,8 @@
     (when (and (= panel 0) (/= c *items-of*)) (make-items ui c))
     (when (= panel panel-log) (draw-log ui a) (return-from draw-column nil))
     (canvas-clip 0 *head* *cv-w* (- *cv-h* *head* (if (or (/= panel 0) (= c cat-settings)) *foot* 12)))
-    (dotimes (i (tb-n tb))
+    ;; those that can be in the picture: a list may have thousands
+    (loop for i from (wrap 32 (max 0 (- (whole-below pos) 64))) below (min (tb-n tb) (wrap 32 (max 0 (+ (whole-below pos) 66)))) do
       (let* ((d (- (float i 1d0) pos)) (y (item-y d list)) (near (- 1d0 (min 1d0 (abs d)))))
         (declare (type double-float d y near))
         (when (and (>= y (- (float *clip-y0* 1d0) *icon*)) (<= y (+ (float *clip-y1* 1d0) *icon*)))
