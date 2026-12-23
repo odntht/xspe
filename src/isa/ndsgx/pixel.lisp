@@ -146,7 +146,7 @@
     `(progn ,(insn 'clamp clamp "held at the texture's border" '(max 0 (min (- n 1) c)))
             ,(insn 'repeat repeat "repeated" '(logand c (- n 1)))
             ,(insn 'mirror mirror "repeated, every other time mirrored"
-                   '(if (= (logand c n) 0) (logand c (- n 1)) (- (- n 1) (logand c (- n 1))))))))
+                   '(if (= (logand c n) 0) (logand c (- n 1)) (logand (lognot c) (- n 1)))))))
 (define-px-places s tex-s texel-s "--------- size:3 --- 0 ----------------" "--------- size:3 - 0 - 1 ----------------"
   "--------- size:3 - 1 - 1 ----------------")
 (define-px-places t tex-t texel-t "------ size:3 ----- 0 -----------------" "------ size:3 --- 0 - 1 -----------------"
@@ -223,7 +223,7 @@
      (cond ((= ta 0) (reg ,file)) ((= ta 31) c) (t (ash (+ (* c ta) (* (reg ,file) (- 31 ta))) -5)))))
 (defpx decal function "-------------------------- 01 ----"
   (:doc "the texel over the colour; the polygon's alpha stays")
-  (let* ((ta (reg texel-a)) (r1 (laid-over r 0)) (g1 (laid-over g 1)) (b1 (laid-over b 2)))
+  (let* ((ta (reg texel-a)) (r1 (wrap 6 (laid-over r 0))) (g1 (wrap 6 (laid-over g 1))) (b1 (wrap 6 (laid-over b 2))))
     (set-rgb r1 g1 b1)))
 
 (defpx highlight light "------------------------------ 1 -"
