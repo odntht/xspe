@@ -534,7 +534,7 @@ set(isel_pixelloops ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/cor
     ${CMAKE_CURRENT_LIST_DIR}/pixelloops.lisp)
 xspe_eval_test(isel_pixelloops ${isel_pixelloops} ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
 xspe_lower_test(isel_pixelloops ${isel_pixelloops})
-# rules drawn from the grammar of a pixel's rules, by the loops against the executor: 60 evaluated, and 240 others lowered
+# rules drawn from the grammar of a pixel's rules, by the loops against the executor: 60 evaluated, 240 others lowered, 6 written out in both
 list(REMOVE_ITEM isel_pixelloops ${CMAKE_CURRENT_LIST_DIR}/pixelloops.lisp)
 xspe_eval_test(isel_looprules ${isel_pixelloops} ${CMAKE_CURRENT_LIST_DIR}/looprules.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
 xspe_lower_test(isel_looprules ${isel_pixelloops} ${CMAKE_CURRENT_LIST_DIR}/looprulesmany.lisp ${CMAKE_CURRENT_LIST_DIR}/looprules.lisp)

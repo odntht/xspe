@@ -2,8 +2,9 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A machine's own rules show only the shapes that this machine has. Here the test writes the rules: each is a random body of
-;;;; the words that a rule may use, on registers of 1 to 20 bits, fields with and without a sign, tables, a memory that it may read
-;;;; and store in one instruction, and CASEs whose arms are registers, constants or worked out. The range of each value is kept,
+;;;; the words that a rule may use, on registers of 1 to 32 bits, fields with and without a sign, tables, up to four memories that it
+;;;; may read and store in one instruction, and CASEs whose arms are registers, constants or worked out. A few rules are written out
+;;;; (*LR-GIVEN*): shapes that a random one seldom has. The range of each value is kept,
 ;;;; so that every rule is a legal one. What the loops refuse is counted and another rule drawn; what they take has to give what
 ;;;; the executor gives, for each of three sets of lines: 16 bits where that will do, and some registers in 32 (:wide), one
 ;;;; way and the other.
@@ -17,13 +18,19 @@
   (mem (make-array 64 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (64)))
   (lut (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (16)))
   (deep (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (8)))
+  (bits (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (64)))
+  (other (make-array 64 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (64)))
+  (last (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (64)))
+  (huge 0 :type u32)
+  (full (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (8)))
   (tone 0 :type u32) (mode 0 :type u32) (tint 0 :type u32) (base 0 :type u32)
   (at 0 :type u32) (c 0 :type u32) (d 0 :type u32) (e 0 :type u32) (g 0 :type u32) (keep 0 :type u32)
   (part (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (3)))
   (words (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (64))))
 (defregs lr
   (mem :count 64 :width 16) (view :count 64 :width 16 :alias (mem 0)) (lut :count 16 :width 8) (deep :count 8 :width 20 :storage 32)
-  (tone :width 9 :storage 32 :doc "TONE to BASE are the same for all the pixels") (mode :width 3 :storage 32) (tint :width 16 :storage 32) (base :width 20 :storage 32)
+  (tone :width 9 :storage 32 :doc "TONE to HUGE are the same for all the pixels") (mode :width 3 :storage 32) (tint :width 16 :storage 32) (base :width 20 :storage 32)
+  (huge :width 32 :storage 32) (full :count 8 :width 32) (bits :count 64 :width 2) (other :count 64 :width 16) (last :count 64 :width 8)
   (at :width 6 :storage 32 :doc "the pixel's own word of MEM") (c :width 16 :storage 32) (d :width 20 :storage 32) (e :width 4 :storage 32)
   (g :width 12 :storage 32) (keep :width 1 :storage 32) (part :count 3 :width 9 :storage 32))
 (defisa lris :width 32 :endian :big :state lr :doc "the rules that are taken")
@@ -50,15 +57,18 @@
       (0 '((reg tone) 0 511)) (1 '((reg mode) 0 7)) (2 '((reg tint) 0 65535)) (3 '((reg base) 0 1048575))
       (4 (lr-of '((sext 3 k) -4 3) '((sext 4 s) -8 7) '((sext 8 u) -128 127) '((sext 9 (reg tone)) -256 255) '((sext 16 (reg tint)) -32768 32767) '((sext 3 (reg mode)) -4 3)))
       (t (lr-field))))
+  (defun lr-of-huge () (let* ((w (lr-of 1 5 8 12)) (p (lr-of 0 3 8 16 19 20 24 31)) (p (min p (- 32 w)))) (list (list 'ldb (list 'byte w p) '(reg huge)) 0 (1- (ash 1 w)))))
   (defun lr-pixel () "one of the pixel's registers, or its word"
     (case (if *lr-narrow* (+ 2 (lr-any 7)) (lr-any 9))
       (0 '((reg c) 0 65535)) (1 '((reg d) 0 1048575)) (2 '((reg e) 0 15)) (3 '((reg g) 0 4095)) (4 '((reg keep) 0 1))
-      (5 (if *lr-own* (list (list 'reg (lr-of 'mem 'view) *lr-own*) 0 65535) '((reg c) 0 65535)))
+      (5 (if *lr-own* (case (lr-any 4)
+                         (0 (list (list 'reg (lr-of 'mem 'view) *lr-own*) 0 65535)) (1 (list (list 'reg 'bits *lr-own*) 0 3))
+                         (2 (list (list 'reg 'last *lr-own*) 0 255)) (t (list (list 'reg 'other *lr-own*) 0 65535))) '((reg c) 0 65535)))
       (t (list (list 'reg 'part (lr-any 3)) 0 511))))
   (defun lr-number () (let ((v (if *lr-narrow* (lr-of 0 1 2 3 7 8 15 16 31 128 255 256 511 -1 -1 -1 -2 -3 -4 -8 -100 -256) (lr-of 0 1 2 3 4 5 7 8 15 16 31 100 128 255 256 511 1000 4095 32767 32768 65535 65536 -1 -1 -2 -3 -4 -8 -100 -256 -32768)))) (list v v v)))
   (defun lr-leaf ()
     (case (lr-any 10)
-      ((0 1) (lr-number)) ((2 3) (lr-same))
+      ((0 1) (case (lr-any 6) (0 (lr-of-huge)) (1 (list (list 'ldb (list 'byte 8 (lr-of 0 5 16 24)) (list 'reg 'full '(ldb (byte 3 0) (reg c)))) 0 255)) (t (lr-number)))) ((2 3) (lr-same))
       (4 (if *lr-narrow* (lr-of '((sext 9 (reg part 0)) -256 255) '((sext 4 (reg e)) -8 7) '((sext 12 (reg g)) -2048 2047)) (lr-of '((sext 9 (reg part 0)) -256 255) '((sext 16 (reg c)) -32768 32767) '((sext 12 (reg g)) -2048 2047) '((sext 20 (reg d)) -524288 524287) '((sext 4 (reg e)) -8 7))))
       ((5 6) (if *lr-names* (nth (lr-any (length *lr-names*)) *lr-names*) (lr-pixel)))
       (t (lr-pixel))))
@@ -72,7 +82,7 @@
 
   (defun lr-test (d)
     (case (lr-any 7)
-      (0 (list (lr-of 'and 'or) (lr-test (1- d)) (lr-test (1- d)))) (1 (list 'not (lr-test (1- d))))
+      (0 (if (= (lr-any 2) 0) (list (lr-of 'and 'or) (lr-test (1- d)) (lr-test (1- d))) (list (lr-of 'and 'or) (lr-test (1- d)) (lr-test (1- d)) (lr-test (1- d))))) (1 (list 'not (lr-test (1- d))))
       (2 (let ((x (lr-small (lr-value (1- d))))) (list 'logbitp (lr-of 0 1 3 7) (first x))))
       (t (if (<= d 0) (list (lr-of '= '/= '< '>) (first (lr-pixel)) (first (lr-same)))
              (list (lr-of '= '= '/= '< '<= '> '>=) (first (lr-value (1- d))) (first (if (= (lr-any 2) 0) (lr-number) (lr-value (1- d)))))))))
@@ -95,7 +105,25 @@
   (defun lr-value (d)
     (if (<= d 0) (lr-leaf)
         (let ((a (lr-value (1- d))) (e (1- d)))
-          (or (case (lr-any 26)
+          (or (case (lr-any 37)
+                (33 (let* ((b (lr-leaf)) (c (lr-leaf)))
+                      (destructuring-bind (lo hi) (lr-ends #'* a b) (destructuring-bind (lo hi) (lr-ends #'* (list nil lo hi) c) (lr-fits `(* ,(first a) ,(first b) ,(first c)) lo hi)))))
+                (34 (let ((n (lr-of 'n 's '(reg e)))) (lr-fits `(ash ,(first a) (min ,n 4)) (min (second a) (ash (second a) 4)) (max (third a) (ash (third a) 4)))))
+                ;; bits of the word that are no field, and a number of 32 bits as it is
+                (35 (if (= (lr-any 2) 0) (list `(ldb (byte 9 ,(lr-any 8)) insn) 0 511)
+                        (if (>= (second a) 0) (list `(wrap 32 ,(first a)) (second a) (third a)) (list `(sext 32 ,(first a)) (second a) (third a)))))
+                ;; the GS's memory: a pixel's place in its blocks
+                (36 (let ((bp `(ldb (byte 14 ,(lr-any 6)) (reg base))) (bw '(ldb (byte 6 0) u)) (x (first (lr-small a))) (y (first (lr-small (lr-leaf)))))
+                      (case (lr-any 4)
+                        (0 (list `(texfmt-gs-addr32 ,bp ,bw ,x ,y ,(lr-any 2)) 0 1048575)) (1 (list `(texfmt-gs-addr16 ,bp ,bw ,x ,y ,(lr-any 2) ,(lr-any 2)) 0 2097151))
+                        (2 (list `(texfmt-gs-addr8 ,bp ,bw ,x ,y) 0 4194303)) (t (list `(texfmt-gs-addr4 ,bp ,bw ,x ,y) 0 8388607)))))
+                (26 (let ((b (lr-value e)) (c (lr-leaf))) (lr-fits `(+ ,(first a) ,(first b) ,(first c)) (+ (second a) (second b) (second c)) (+ (third a) (third b) (third c)))))
+                (27 (let ((b (lr-value e)) (c (lr-leaf))) (lr-fits `(- ,(first a) ,(first b) ,(first c)) (- (second a) (third b) (third c)) (- (third a) (second b) (second c)))))
+                (28 (let ((b (lr-value e)) (c (lr-leaf))) (list `(min ,(first a) ,(first b) ,(first c)) (min (second a) (second b) (second c)) (min (third a) (third b) (third c)))))
+                (29 (let ((n (lr-of 'n 's '(reg e)))) (lr-fits `(ash ,(first a) (- (min ,n 10))) (min (second a) 0) (max (third a) (if (< (third a) 0) -1 0)))))
+                (30 (let ((r (+ 1 (lr-any 5))) (l (lr-any 4))) (lr-fits `(ash ,(first a) (if ,(lr-test e) (- ,r) ,l)) (min (ash (second a) l) (ash (second a) (- r))) (max (ash (third a) l) (ash (third a) (- r))))))
+                (31 (let ((a (lr-small a))) (list `(ldb (byte 4 (* 4 (logand ,(lr-of 'u 'k '(reg e)) 3))) ,(first a)) 0 15)))
+                (32 (let ((a (lr-small a)) (b (lr-small (lr-leaf))) (c (lr-small (lr-leaf)))) (list `(,(lr-of 'logior 'logxor) ,(first a) ,(first b) ,(first c)) 0 (1- (ash 1 (integer-length (max (third a) (third b) (third c))))))))
                 (20 (let ((w (lr-of 4 8 9 12))) (list `(satu ,w ,(first a)) 0 (1- (ash 1 w)))))
                 (21 (let ((w (lr-of 4 8 9 12))) (list `(sats ,w ,(first a)) (- (ash 1 (1- w))) (1- (ash 1 (1- w))))))
                 (22 (if (= (lr-any 2) 0) (lr-fits `(lognot ,(first a)) (lognot (third a)) (lognot (second a))) (lr-fits `(abs ,(first a)) 0 (max (abs (second a)) (abs (third a))))))
@@ -141,7 +169,7 @@
     (let ((names (loop for v in '(v1 v2 v3) repeat (lr-any 4)
                        collect (let ((x (lr-value (+ 1 (lr-any 2))))) (push (list v (second x) (third x)) *lr-names*) (list v (first x)))))
           (sets (loop for (register w) in (let ((all '(((c) 16) ((d) 20) ((e) 4) ((g) 12) ((keep) 1) ((part 0) 9) ((part 1) 9) ((part 2) 9))))
-                                            (remove-duplicates (loop repeat (+ 1 (lr-any 3)) collect (nth (lr-any 8) all)) :test #'equal))
+                                            (remove-duplicates (loop repeat (+ 1 (lr-of 0 1 2 5 9)) collect (nth (lr-any 8) all)) :test #'equal))
                       collect `(set-reg ,@register ,(lr-held (lr-value (+ 1 (lr-any 3))) w)))))
       ;; its values are all taken before it stores
       (when (and *lr-own* (or (consp (third *lr-own*)) (consp (second *lr-own*)) (= (lr-any 2) 0)))
@@ -151,10 +179,21 @@
                                                             `(if (= (logand (reg at) 1) 0) (dpb ,(first (lr-value 2)) (byte 8 8) (reg mem ,*lr-own*))
                                                                  (dpb ,(first (lr-value 2)) (byte 8 0) (reg mem ,*lr-own*)))))
                                           (list 'drawn `(if ,(lr-test 1) 1 0))))
-                sets (append sets (list (if (= (lr-any 2) 0) put `(when (= drawn 1) ,put)))))))
+                sets (append sets (list (if (= (lr-any 2) 0) put `(when (= drawn 1) ,put)))))
+          (when (eq (first *lr-own*) 'reg)
+            (when (> (lr-any 3) 0)
+              (setq names (append names (list (list 'stored2 (lr-held (lr-value 1) 2)) (list 'drawn2 `(if ,(lr-test 1) 1 0))))
+                    sets (append sets (list (let ((p `(set-reg bits ,*lr-own* stored2))) (if (= (lr-any 2) 0) p `(when (and (= drawn 1) (= drawn2 1)) ,p)))))))
+            (when (> (lr-any 3) 0)
+              (setq names (append names (list (list 'stored3 (lr-held (lr-value 1) 16)) (list 'drawn3 `(if ,(lr-test 1) 1 0))))
+                    sets (append sets (list (let ((p `(set-reg other ,*lr-own* stored3))) (if (= (lr-any 2) 0) p `(when (= drawn3 1) ,p)))))))
+            (when (> (lr-any 3) 0)
+              (setq names (append names (list (list 'stored4 (lr-held (lr-value 1) 8)))) sets (append sets (list `(set-reg last ,*lr-own* stored4))))))
+          ;; one in four only stores
+          (when (= (lr-any 4) 0) (setq sets (remove-if (lambda (s) (and (eq (car s) 'set-reg) (not (member (second s) '(mem bits other last))))) sets)))))
       `(let* ,names (declare (ignorable ,@(mapcar #'first names))) ,@sets)))
 
-  (defun lr-line (register) (unless (member (car register) '(tone mode tint base)) (cons 16 0)))
+  (defun lr-line (register) (unless (member (car register) '(tone mode tint base huge)) (cons 16 0)))
 
   (defparameter *lr-why* nil "((the reason . how many) ...) of the rules that were refused")
   (defparameter *lr-rules* nil "the bodies that are taken")
@@ -168,11 +207,23 @@
               (when lp (let ((e (assoc (lp-lane lp) *lr-lanes*))) (if e (incf (cdr e)) (push (cons (lp-lane lp) 1) *lr-lanes*))) t))
             (let* ((why (first *body-cut-why*)) (e (assoc why *lr-why* :test #'equal))) (if e (incf (cdr e)) (push (cons why 1) *lr-why*)) nil))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; 16 bits of a wide register, in 16 bits: what is cut has to be cut where it is read. And a sum of all that a pixel has
+  (defparameter *lr-given*
+    '((set-reg keep (if (< (wrap 16 (reg d)) 30000) 1 0)) (set-reg c (max 7 (wrap 16 (reg d)))) (set-reg g (if (< (sext 16 (reg d)) 0) 1 2))
+      (set-reg c (ash (ldb (byte 16 0) (reg d)) -3)) (set-reg e (if (= (wrap 16 (reg d)) 65535) 1 (case k (0 (reg e)) (t 2))))
+      (set-reg part 0 (logand 511 (+ (reg at) (reg c) (reg g) (reg keep) (reg part 1) (reg part 2) (reg part 0)))))))
+
 (defmacro lr-define-rules ()
   (let ((taken 0) (tried 0))
-    (loop while (and (< taken *lr-count*) (< tried 1000))
-          do (let ((body (lr-body))) (when (lr-taken-p body tried)
-                                                (push body *lr-rules*) (push (cond ((null *lr-own*) 0) ((eq (first *lr-own*) 'reg) 1) (t 2)) *lr-touch*) (incf taken)) (incf tried)))
+    (dolist (body *lr-given*)
+      (unless (lr-taken-p body tried) (error "a rule that is given is refused: ~S, ~S" body *body-cut-why*))
+      (push body *lr-rules*) (push 0 *lr-touch*) (incf taken) (incf tried))
+    (loop while (and (< taken (+ *lr-count* (length *lr-given*))) (< tried 1000))
+          do (let ((body (lr-body)))
+               (when (lr-taken-p body tried)
+                 (push body *lr-rules*) (push (cond ((null *lr-own*) 0) ((eq (first *lr-own*) 'reg) 1) (t 2)) *lr-touch*) (incf taken))
+               (incf tried)))
     (setq *lr-rules* (reverse *lr-rules*) *lr-touch* (reverse *lr-touch*))
     `(progn ,@(loop for body in *lr-rules* for k from 0
                     collect `(definsn lris ,(intern (format nil "RULE~D" k) :core) ,(format nil "~10,'0B k:3 s:4 n:4 j:1 u:8 --" k) (:doc "drawn") ,body)))))
@@ -220,7 +271,8 @@
   (dotimes (i 64) (setf (aref *lr-mem* i) (lr-of-width 16)))
   (dotimes (i 16) (let ((v (lr-roll 256))) (setf (aref (lr-lut *lx*) i) v (aref (lr-lut *ly*) i) v)))
   (dotimes (i 8) (let ((v (lr-of-width 20))) (setf (aref (lr-deep *lx*) i) v (aref (lr-deep *ly*) i) v)))
-  (lr-both lr-tone (lr-of-width 9)) (lr-both lr-mode (lr-of-width 3)) (lr-both lr-tint (lr-of-width 16)) (lr-both lr-base (lr-of-width 20))
+  (dotimes (i 8) (let ((v (logior (ash (lr-roll 65536) 16) (lr-roll 65536)))) (declare (type u32 v)) (setf (aref (lr-full *lx*) i) v (aref (lr-full *ly*) i) v)))
+  (lr-both lr-tone (lr-of-width 9)) (lr-both lr-mode (lr-of-width 3)) (lr-both lr-tint (lr-of-width 16)) (lr-both lr-base (lr-of-width 20)) (lr-both lr-huge (logior (ash (lr-roll 65536) 16) (lr-roll 65536)))
   (let ((turn (lr-roll 64)) (step (logior (lr-roll 64) 1)))
     (declare (type u32 turn step))
     (dotimes (i 64)
@@ -233,7 +285,7 @@
   "the STEPS words of both machines, a pixel after the other"
   (declare (type (integer 0 64) steps))
   (let ((y *ly*))
-    (dotimes (i 64) (setf (aref (lr-mem y) i) (aref *lr-mem* i)))
+    (dotimes (i 64) (setf (aref (lr-mem y) i) (aref *lr-mem* i) (aref (lr-bits y) i) (logand 3 (aref *lr-mem* i)) (aref (lr-other y) i) (logxor #x5A5A (aref *lr-mem* i)) (aref (lr-last y) i) (wrap 8 (aref *lr-mem* i))))
     (dotimes (i 64)
       (setf (lr-at y) (aref *lr-in* i) (lr-c y) (aref *lr-in* (+ 64 i)) (lr-d y) (aref *lr-in* (+ 128 i)) (lr-e y) (aref *lr-in* (+ 192 i))
             (lr-g y) (aref *lr-in* (+ 256 i)) (lr-keep y) (aref *lr-in* (+ 320 i)))
@@ -252,7 +304,8 @@
          (declare (type (integer 0 64) steps))
          (let ((bad 0))
            (declare (type u32 bad))
-           (dotimes (i 64) (setf (aref (lr-mem *lx*) i) (aref *lr-mem* i)))
+           (dotimes (i 64) (setf (aref (lr-mem *lx*) i) (aref *lr-mem* i) (aref (lr-bits *lx*) i) (logand 3 (aref *lr-mem* i)) (aref (lr-other *lx*) i) (logxor #x5A5A (aref *lr-mem* i))
+                                    (aref (lr-last *lx*) i) (wrap 8 (aref *lr-mem* i))))
            (when (= (,(sym 'load) *lx* (lr-words *lx*) steps) 0) (return-from ,name 2))
            (dotimes (b ,(floor 64 span))
              (dotimes (i ,span)
@@ -260,7 +313,8 @@
              (,(sym 'run) *lx* ,span)
              (dotimes (i ,span)
                (unless (and ,@(loop for p in places for k from 0 collect `(= (,(sym 'at) i ,@p) (aref *lr-out* (+ ,(* 64 k) (* ,span b) i))))) (setq bad 1))))
-           (dotimes (i 64) (unless (= (aref (lr-mem *lx*) i) (aref (lr-mem *ly*) i)) (setq bad 1)))
+           (dotimes (i 64) (unless (and (= (aref (lr-mem *lx*) i) (aref (lr-mem *ly*) i)) (= (aref (lr-bits *lx*) i) (aref (lr-bits *ly*) i)) (= (aref (lr-other *lx*) i) (aref (lr-other *ly*) i))
+                                     (= (aref (lr-last *lx*) i) (aref (lr-last *ly*) i))) (setq bad 1)))
            bad)))))
 (lr-define-by lr-by-a la 64)
 (lr-define-by lr-by-b lb 64)
