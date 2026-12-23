@@ -149,13 +149,6 @@
 
 ;;; ---- gather bits / form select masks ------------------------------------------
 
-(defmacro gather-bits (w v)
-  "the low bits of the w-bit lanes of v, lane 0 most significant: one term per lane, as orx's, so the
-   translator reads it as a value of the lanes"
-  (let ((x (gensym "X")) (n (floor 128 w)))
-    `(let ((,x ,v))
-       (logior ,@(loop for i below n collect `(ash (bit-at (lane-be ,w ,x ,i) 0) ,(- n 1 i)))))))
-
 (defspu gb :rr #x1b0 (rt ra) (set-reg gpr rt (pref32 (gather-bits 32 (reg gpr ra)))))
 (defspu gbh :rr #x1b1 (rt ra) (set-reg gpr rt (pref32 (gather-bits 16 (reg gpr ra)))))
 (defspu gbb :rr #x1b2 (rt ra) (set-reg gpr rt (pref32 (gather-bits 8 (reg gpr ra)))))

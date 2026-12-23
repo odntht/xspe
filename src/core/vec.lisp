@@ -181,6 +181,13 @@
   (let ((n (floor total w)) (k (gensym "K")))
     `(vlanes-le ,w ,n (,k) (let ((,i (- ,(1- n) ,k))) (declare (ignorable ,i)) ,expr))))
 
+(defmacro gather-bits (w v)
+  "the low bits of the W-bit lanes of V as one number, element 0 (big-endian numbering) its top bit: one term a
+   lane, so that a translator reads it as a value of the lanes"
+  (let ((x (gensym "X")) (n (floor 128 w)))
+    `(let ((,x ,v))
+       (logior ,@(loop for i below n collect `(ash (bit-at (lane-be ,w ,x ,i) 0) ,(- n 1 i)))))))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun vext-form (kind v w x h)
     "Expression widening the 128/W lanes of width V from slice H of X to width W (KIND :z or :s)."
