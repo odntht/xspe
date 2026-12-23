@@ -1129,6 +1129,9 @@ xspe_eval_test(core_sigdecode ${XSPE_CORE} ${XSPE_A64_EL0} ${xspe_tests}/core/si
 # the register families and lanes the descriptions' views give (REGS-FAMILY, REGS-LANES): where a 128-bit value
 # can live on x86-64 with AVX-512 and on A64, and which register and lane names each place
 xspe_eval_test(core_reglanes ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${xspe_tests}/core/reglanes.lisp)
+# DEFINSN :atomic facts and derived atomic-strategy across A64 (v8.0, LSE, LSE2), RV64G and PPC64
+xspe_rv64_files(core_atomic_rv64 rv64g)
+xspe_eval_test(core_atomic ${XSPE_CORE} ${XSPE_PPC} ${XSPE_A64_A78C} ${core_atomic_rv64} ${xspe_tests}/core/atomic.lisp)
 # can the compiler build and run a 32-bit i486 program (the lower_*_i486 tests below, rec_vr4300_i486)?
 include(CheckCSourceRuns)
 set(CMAKE_REQUIRED_FLAGS "-m32 -march=i486")

@@ -118,27 +118,35 @@
   (set-reg gpr rd (xsign32 (mem 32 (xaddr (+ (reg gpr rs1) (i-imm)))))))
 
 (defrv lbu (:asm "lbu" rd (simm imm12) rs1) (:doc "Load Byte Unsigned")
+  (:atomic :op :load :width 8 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-reg gpr rd (mem 8 (xaddr (+ (reg gpr rs1) (i-imm))))))
 
 (defrv lhu (:asm "lhu" rd (simm imm12) rs1) (:doc "Load Halfword Unsigned")
+  (:atomic :op :load :width 16 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-reg gpr rd (mem 16 (xaddr (+ (reg gpr rs1) (i-imm))))))
 
 (defrv lwu (:asm "lwu" rd (simm imm12) rs1) (:doc "Load Word Unsigned")
+  (:atomic :op :load :width 32 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-reg gpr rd (mem 32 (xaddr (+ (reg gpr rs1) (i-imm))))))
 
 (defrv ld (:asm "ld" rd (simm imm12) rs1) (:doc "Load Doubleword")
+  (:atomic :op :load :width 64 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-reg gpr rd (xsign64 (mem 64 (xaddr (+ (reg gpr rs1) (i-imm)))))))
 
 (defrv sb (:asm "sb" rs2 (s-off imm12hi imm12lo) rs1) (:doc "Store Byte")
+  (:atomic :op :store :width 8 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-mem 8 (xaddr (+ (reg gpr rs1) (s-imm))) (wrap 8 (reg gpr rs2))))
 
 (defrv sh (:asm "sh" rs2 (s-off imm12hi imm12lo) rs1) (:doc "Store Halfword")
+  (:atomic :op :store :width 16 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-mem 16 (xaddr (+ (reg gpr rs1) (s-imm))) (wrap 16 (reg gpr rs2))))
 
 (defrv sw (:asm "sw" rs2 (s-off imm12hi imm12lo) rs1) (:doc "Store Word")
+  (:atomic :op :store :width 32 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-mem 32 (xaddr (+ (reg gpr rs1) (s-imm))) (wrap 32 (reg gpr rs2))))
 
 (defrv sd (:asm "sd" rs2 (s-off imm12hi imm12lo) rs1) (:doc "Store Doubleword")
+  (:atomic :op :store :width 64 :order :relaxed :ref "[RVUNPRIV] 14.1")
   (set-mem 64 (xaddr (+ (reg gpr rs1) (s-imm))) (wrap 64 (reg gpr rs2))))
 
 ;;; ---- jumps and conditional branches ([RVUNPRIV] 2.5) ----------------------

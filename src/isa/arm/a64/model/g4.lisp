@@ -72,7 +72,7 @@
                  (:crypto-round 2 0.5 1 ("V0" "V1"))
                  (:branch 1 0.5 1 ("B"))
                  (:serialize 20 20 8 ("I" "M") :serializing t))
-  :features (:fp16 :lse :rdm :jscvt :rcpc :rcpc2 :dotprod :flagm :frintts :pauth :bti :dgh :bf16
+  :features (:fp16 :lse :lse2 :rdm :jscvt :rcpc :rcpc2 :dotprod :flagm :frintts :pauth :bti :dgh :bf16
                   :sve :sve2 :i8mm :mte)
   :hwcap #xefffffff
   :hwcap2 #x805ef3ff

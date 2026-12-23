@@ -68,13 +68,18 @@
 ;; parse comma-separated --features=LIST at EA (N bytes) into *rec-host-features* -> 0 ok, 1 unknown feature
 (defmacro aot-parse-features (ea n)
   (let* ((is-x86 (and (boundp '*rec-x86-feature-bits*) (not (rec-i386-p))))
+         (is-a64 (boundp '*rec-a64-feature-bits*))
          (base-names (if is-x86
                          '("mmx" "fxsr" "sse" "sse2" "sse4a" "3dnow" "3dnow-a" "crc32" "cx16" "lahf-lm")
                          '("armv8-a" "neon" "fp" "asimd" "rv64g" "rv64gc")))
-         (opt-pairs (when is-x86
-                      (append (loop for kw in *rec-x86-feature-bits* for bit from 0
-                                    collect (cons (string-downcase (symbol-name kw)) (ash 1 bit)))
-                              (list (cons "bmi" (ash 1 (rec-x86-feature-bit :bmi1))))))))
+         (opt-pairs (cond (is-x86
+                           (append (loop for kw in *rec-x86-feature-bits* for bit from 0
+                                         collect (cons (string-downcase (symbol-name kw)) (ash 1 bit)))
+                                   (list (cons "bmi" (ash 1 (rec-x86-feature-bit :bmi1))))))
+                          (is-a64
+                           (loop for kw in *rec-a64-feature-bits* for bit from 0
+                                 collect (cons (string-downcase (symbol-name kw)) (ash 1 bit))))
+                          (t nil))))
     `(let ((mask 0) (start 0) (bad 0))
        (declare (type u64 mask) (type u32 start) (type u8 bad))
        (dotimes (i (+ ,n 1))
@@ -102,21 +107,30 @@
 ;; resolve standalone --march=NAME at EA (N bytes): sets *aot-march-mask* and *aot-march-known*
 (defmacro aot-parse-march (ea n)
   (let* ((is-x86 (and (boundp '*rec-x86-feature-bits*) (not (rec-i386-p))))
+         (is-a64 (boundp '*rec-a64-feature-bits*))
          (v2 '(:sse3 :ssse3 :sse4-1 :sse4-2 :popcnt :sahf))
          (v3 (append v2 '(:avx :avx2 :bmi1 :bmi2 :f16c :fma :lzcnt :movbe :xsave)))
          (v4 (append v3 '(:avx512f :avx512bw :avx512cd :avx512dq :avx512vl))))
-    (if is-x86
-        `(cond ((aot-tok-is ,ea ,n "native")
-                (setq *aot-march-mask* ,(rec-x86-build-features) *aot-march-known* 1))
-               ((aot-tok-is ,ea ,n "x86-64") (setq *aot-march-mask* 0 *aot-march-known* 1))
-               ((aot-tok-is ,ea ,n "k8-sse3") (setq *aot-march-mask* ,(aot-x86-mask-of '(:sse3)) *aot-march-known* 1))
-               ((aot-tok-is ,ea ,n "x86-64-v2") (setq *aot-march-mask* ,(aot-x86-mask-of v2) *aot-march-known* 1))
-               ((aot-tok-is ,ea ,n "x86-64-v3") (setq *aot-march-mask* ,(aot-x86-mask-of v3) *aot-march-known* 1))
-               ((aot-tok-is ,ea ,n "x86-64-v4") (setq *aot-march-mask* ,(aot-x86-mask-of v4) *aot-march-known* 1))
-               (t (setq *aot-march-known* 0)))
-        `(cond ((or (aot-tok-is ,ea ,n "native") (aot-tok-is ,ea ,n "armv8-a"))
-                (setq *aot-march-mask* #xFFFFFFFFFFFFFFFF *aot-march-known* 1))
-               (t (setq *aot-march-known* 0))))))
+    (cond (is-x86
+           `(cond ((aot-tok-is ,ea ,n "native")
+                   (setq *aot-march-mask* ,(rec-x86-build-features) *aot-march-known* 1))
+                  ((aot-tok-is ,ea ,n "x86-64") (setq *aot-march-mask* 0 *aot-march-known* 1))
+                  ((aot-tok-is ,ea ,n "k8-sse3") (setq *aot-march-mask* ,(aot-x86-mask-of '(:sse3)) *aot-march-known* 1))
+                  ((aot-tok-is ,ea ,n "x86-64-v2") (setq *aot-march-mask* ,(aot-x86-mask-of v2) *aot-march-known* 1))
+                  ((aot-tok-is ,ea ,n "x86-64-v3") (setq *aot-march-mask* ,(aot-x86-mask-of v3) *aot-march-known* 1))
+                  ((aot-tok-is ,ea ,n "x86-64-v4") (setq *aot-march-mask* ,(aot-x86-mask-of v4) *aot-march-known* 1))
+                  (t (setq *aot-march-known* 0))))
+          (is-a64
+           `(cond ((or (aot-tok-is ,ea ,n "native") (aot-tok-is ,ea ,n "armv8-a"))
+                   (setq *aot-march-mask* 0 *aot-march-known* 1))
+                  ,@(when (rec-a64-feature-bit :lse)
+                      `(((or (aot-tok-is ,ea ,n "armv8.1-a") (aot-tok-is ,ea ,n "armv8.2-a"))
+                         (setq *aot-march-mask* ,(ash 1 (rec-a64-feature-bit :lse)) *aot-march-known* 1))))
+                  (t (setq *aot-march-known* 0))))
+          (t
+           `(cond ((or (aot-tok-is ,ea ,n "native") (aot-tok-is ,ea ,n "armv8-a"))
+                   (setq *aot-march-mask* #xFFFFFFFFFFFFFFFF *aot-march-known* 1))
+                  (t (setq *aot-march-known* 0)))))))
 
 (declaim (type u64 *aot-march-mask*) (type u8 *aot-march-known*))
 (defparameter *aot-march-mask* 0 "feature bitmask derived from standalone --march=; without one the baseline's")

@@ -21,6 +21,10 @@
 ;;;; of its own for the other threads (order.lisp). Its function has a barrier
 ;;;; of those pairs before and after the body, in a build whose guest threads
 ;;;; run at once; the body as a tool reads it is the access alone.
+;;;; (:atomic :op OP :width N [:align B] [:order ORD] [:fields ...] [:rcsc T]
+;;;; [:when FEAT] [:cost C] [:ref "..."]): the instruction's architectural
+;;;; single-copy atomicity or RMW guarantee (atomic.lisp), read by host
+;;;; selection without altering the instruction's body.
 ;;;;
 ;;;; A variable-length ISA (x86's prefixes, ModRM and immediates) describes
 ;;;; its instructions over a normalised word: (defisa x :width 8 :word 64
@@ -500,7 +504,7 @@
                    (length options-and-body))))
         (return-from definsn
           (funcall definer name encoding (subseq options-and-body 0 n) (nthcdr n options-and-body))))))
-  (let ((asm nil) (doc nil) (features nil) (operands nil) (props nil) (order nil) (body options-and-body))
+  (let ((asm nil) (doc nil) (features nil) (operands nil) (props nil) (order nil) (atomic nil) (body options-and-body))
     (loop while (and (consp (car body)) (keywordp (caar body)))
           do (let ((opt (pop body)))
                (ecase (car opt)
@@ -509,16 +513,20 @@
                  (:operands (setq operands (cdr opt)))
                  (:props (setq props (cdr opt)))
                  (:order (setq order (cdr opt)))
+                 (:atomic (setq atomic (cdr opt)))
                  ;; the instruction exists only when the ISA's model has these (model.lisp)
                  (:feature (setq features (append features (cdr opt)))))))
     (when (and features (not (model-has-all (isa-model isa) features)))
       (return-from definsn `',name))
     (let* ((info (find-isa isa))
            (fields (nth-value 2 (parse-encoding encoding (isa-word-bits info))))
-           (fn (insn-fn-name isa name)))
+           (fn (insn-fn-name isa name))
+           (full-props (append (when order (list :order order))
+                               (when atomic (list :atomic atomic))
+                               props)))
       `(progn
          (eval-when (:compile-toplevel :load-toplevel :execute)
-           (register-insn ',isa ',name ,encoding ',asm ,doc ',body ',operands ',(if order (list* :order order props) props)))
+           (register-insn ',isa ',name ,encoding ',asm ,doc ',body ',operands ',full-props))
          (defun ,fn (cpu insn)
            (declare (type ,(isa-state info) cpu)
                     (type (unsigned-byte ,(isa-word-bits info)) insn)

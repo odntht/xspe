@@ -1082,9 +1082,23 @@
 
 (define-rec-fixed-frame-aot +ppc-ip1+)
 
+(defmacro ppc-atomic-ll-word (width rt rb)
+  "emit the LL instruction for WIDTH derived from core:atomic-strategy on isa.ppc::ppu"
+  (let* ((st (atomic-strategy 'isa.ppc::ppu :op :cas :width width :order :seq-cst))
+         (ll (getf st :ll)))
+    (unless ll (error "emitppc: no atomic LL strategy for width ~D" width))
+    `(rec-ppc (ppcw ,(insn-name ll) :rt ,rt :ra 0 :rb ,rb))))
+
+(defmacro ppc-atomic-sc-word (width rs rb)
+  "emit the SC instruction for WIDTH derived from core:atomic-strategy on isa.ppc::ppu"
+  (let* ((st (atomic-strategy 'isa.ppc::ppu :op :cas :width width :order :seq-cst))
+         (sc (getf st :sc)))
+    (unless sc (error "emitppc: no atomic SC strategy for width ~D" width))
+    `(rec-ppc (ppcw ,(insn-name sc) :rs ,rs :ra 0 :rb ,rb))))
+
 (defun rec-ppc-aot-atomic-subword (op wc rd)
-  "8-bit (WC 0) or 16-bit (WC 1) big-endian atomic RMW/CAS via 32-bit aligned lwarx/stwcx. loop;
-   byte address in +ppc-ip0+ (r11), rb value in r4"
+  "8-bit (WC 0) or 16-bit (WC 1) big-endian atomic RMW/CAS via 32-bit container LL/SC derived from
+   core:atomic-strategy; byte address in +ppc-ip0+ (r11), rb value in r4"
   (declare (type u8 op wc rd))
   (let ((bits (if (= wc 0) 8 16))
         (mask (if (= wc 0) #xFF #xFFFF))
@@ -1109,7 +1123,7 @@
     (rec-ppc (ppcw sync))
     (let ((again *rec-pos*) (differ 0))
       (declare (type u32 again differ))
-      (rec-ppc (ppcw lwarx :rt +ppc-ip1+ :ra 0 :rb 5))
+      (ppc-atomic-ll-word 8 +ppc-ip1+ 5)
       ;; r3 = old lane bits (shifted)
       (rec-ppc (ppcw and :rs +ppc-ip1+ :ra +ppc-a0+ :rb 7))
       (when (= op #x24)
@@ -1132,7 +1146,7 @@
              (rec-ppc (ppcw or  :rs +ppc-ip1+ :ra +ppc-ip0+ :rb 8)))
             (t
              (rec-ppc (ppcw xor :rs +ppc-ip1+ :ra +ppc-ip0+ :rb 8))))
-      (rec-ppc (ppcw stwcx. :rs +ppc-ip0+ :ra 0 :rb 5))
+      (ppc-atomic-sc-word 8 +ppc-ip0+ 5)
       (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ (wrap 64 (- again *rec-pos*)))
       (when (= op #x24) (rec-patch-rel32 differ)))
     (rec-ppc (ppcw isync))
@@ -1142,7 +1156,7 @@
   nil)
 
 (defun rec-aot-emit-atomic (op wc rd ra rb)
-  "emit PPC64 sequentially-consistent atomic (cas/amoadd/amoand/amoor/amoxor/amoxchg/fence) with state flushed"
+  "emit PPC64 sequentially-consistent atomic derived from core:atomic-strategy with state flushed"
   (declare (type u8 op wc rd ra rb))
   (if (= op #x2A)
       (when (/= wc 3) (rec-ppc (ppcw sync)))          ; every kind but the compiler's own
@@ -1159,9 +1173,9 @@
               (rec-ppc (ppcw sync))
               (let ((again *rec-pos*) (differ 0))
                 (declare (type u32 again differ))
-                (rec-ppc (if (= wc 2)
-                             (ppcw lwarx :rt +ppc-ip1+ :ra 0 :rb +ppc-ip0+)
-                             (ppcw ldarx :rt +ppc-ip1+ :ra 0 :rb +ppc-ip0+)))
+                (if (= wc 2)
+                    (ppc-atomic-ll-word 32 +ppc-ip1+ +ppc-ip0+)
+                    (ppc-atomic-ll-word 64 +ppc-ip1+ +ppc-ip0+))
                 (cond ((= op #x24)
                        (rec-ppc (ppcw cmp :bf 0 :l 1 :ra +ppc-ip1+ :rb 5))
                        (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
@@ -1172,9 +1186,9 @@
                       ((= op #x27) (rec-ppc (ppcw or  :rs +ppc-ip1+ :ra 6 :rb 4)))
                       ((= op #x28) (rec-ppc (ppcw xor :rs +ppc-ip1+ :ra 6 :rb 4)))
                       (t (rec-mov 6 4)))
-                (rec-ppc (if (= wc 2)
-                             (ppcw stwcx. :rs 6 :ra 0 :rb +ppc-ip0+)
-                             (ppcw stdcx. :rs 6 :ra 0 :rb +ppc-ip0+)))
+                (if (= wc 2)
+                    (ppc-atomic-sc-word 32 6 +ppc-ip0+)
+                    (ppc-atomic-sc-word 64 6 +ppc-ip0+))
                 (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ (wrap 64 (- again *rec-pos*)))
                 (when (= op #x24) (rec-patch-rel32 differ)))
               (rec-ppc (ppcw isync))

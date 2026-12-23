@@ -123,4 +123,5 @@ D2A00210
 D63F0200
 B5FFFF6A
 table probe stub in isa.a64: 9 cases, 5 probed, 0 differ from the table's rule
+el0 aot atomics (no :lse): 48 op/width cases emit ARMv8.0 LL/SC + DMB ISH
 [exit 0]

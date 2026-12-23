@@ -142,6 +142,7 @@
     #:host-mem-cas32 #:host-mem-cas64 #:host-wmem-cas8 #:host-wmem-cas16 #:host-wmem-cas32 #:host-wmem-cas64
     #:host-wmem-cas128 #:mem-cas #:wmem-cas #:wmem-cas128 #:cas-mem #:cas-mem128
     #:order-mask #:order-cover #:order-accesses #:insn-ordering #:*guests-at-once* #:host-barrier
+    #:insn-atomic #:atomic-order-fields #:isa-atomic-insns #:choose-atomic-insn #:atomic-strategy
     #:host-wmem-rmw8 #:host-wmem-rmw16 #:host-wmem-rmw32 #:host-wmem-rmw64 #:host-wmem-cmpxchg128 #:rmw-mem #:rmw-op
     #:host-line-lock #:host-line-unlock #:line-locked #:line-stored
     ;; page tables (pt.lisp)

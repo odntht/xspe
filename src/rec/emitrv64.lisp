@@ -774,8 +774,34 @@
   (rec-emit-epilogue)
   nil)
 
+(defmacro rv64-atomic-ll (width rd rs1)
+  "emit the LL instruction and ordering fields for WIDTH derived from core:atomic-strategy on isa.rv64::rv64"
+  (let* ((st (atomic-strategy 'isa.rv64::rv64 :op :cas :width width :order :seq-cst))
+         (ll (getf st :ll)) (f (getf st :ll-fields)))
+    (unless ll (error "emitrv64: no atomic LL strategy for width ~D" width))
+    `(rec-rv64 (rv64w ,(insn-name ll) ,@f :rs1 ,rs1 :rd ,rd))))
+
+(defmacro rv64-atomic-sc (width rd rs2 rs1)
+  "emit the SC instruction and ordering fields for WIDTH derived from core:atomic-strategy on isa.rv64::rv64"
+  (let* ((st (atomic-strategy 'isa.rv64::rv64 :op :cas :width width :order :seq-cst))
+         (sc (getf st :sc)) (f (getf st :sc-fields)))
+    (unless sc (error "emitrv64: no atomic SC strategy for width ~D" width))
+    `(rec-rv64 (rv64w ,(insn-name sc) ,@f :rs2 ,rs2 :rs1 ,rs1 :rd ,rd))))
+
+(defmacro rv64-atomic-amo-dispatch (op-var width rs2 rs1 rd)
+  "dispatch direct AMO opcodes (#x25..#x29) for WIDTH from core:atomic-strategy on isa.rv64::rv64"
+  `(case ,op-var
+     ,@(loop for (code kw) in '((#x25 :add) (#x26 :and) (#x27 :or) (#x28 :xor) (t :swap))
+             for st = (atomic-strategy 'isa.rv64::rv64 :op kw :width width :order :seq-cst)
+             for insn = (getf st :insn)
+             for f = (getf st :fields)
+             do (unless (and (eq (getf st :kind) :direct) insn)
+                  (error "emitrv64: no direct atomic ~S at width ~D" kw width))
+             collect `(,code (rec-rv64 (rv64w ,(insn-name insn) ,@f :rs2 ,rs2 :rs1 ,rs1 :rd ,rd))))))
+
 (defun rec-rv64-aot-atomic-subword (op wc rd)
-  "8-bit (WC 0) or 16-bit (WC 1) atomic RMW/CAS via 32-bit aligned LR.W/SC.W loop; addr in ip0, rb in a4"
+  "8-bit (WC 0) or 16-bit (WC 1) atomic RMW/CAS via 32-bit container LL/SC derived from
+   core:atomic-strategy; addr in ip0, rb in a4"
   (declare (type u8 op wc rd))
   (let ((bits (if (= wc 0) 8 16))
         (mask (if (= wc 0) #xFF #xFFFF)))
@@ -796,7 +822,7 @@
     (rec-rv64 (rv64w xori :rd 16 :rs1 13 :imm12 (ldb (byte 12 0) -1)))
     (let ((again *rec-pos*) (differ 0))
       (declare (type u32 again differ))
-      (rec-rv64 (rv64w lr.w :aq 1 :rl 1 :rs1 11 :rd +rv64-ip1+))
+      (rv64-atomic-ll 8 +rv64-ip1+ 11)
       ;; a7 (x17) = old lane bits (shifted)
       (rec-rv64 (rv64w and :rd 17 :rs1 +rv64-ip1+ :rs2 13))
       (when (= op #x24)
@@ -818,7 +844,7 @@
              (rec-rv64 (rv64w or  :rd 7 :rs1 +rv64-ip1+ :rs2 14)))
             (t
              (rec-rv64 (rv64w xor :rd 7 :rs1 +rv64-ip1+ :rs2 14))))
-      (rec-rv64 (rv64w sc.w :aq 1 :rl 1 :rs2 7 :rs1 11 :rd +rv64-a0+))
+      (rv64-atomic-sc 8 +rv64-a0+ 7 11)
       (rec-rv64 (rv64-branch bne +rv64-a0+ +rv64-zr+ (wrap 64 (- again *rec-pos*))))
       (when (= op #x24) (rec-patch-rel32 differ)))
     (rec-rv64 (rv64w srl :rd +rv64-ip1+ :rs1 17 :rs2 12))
@@ -837,7 +863,7 @@
              ((:ll :ls :ss :sl) 3 (rec-rv64 (rv64w fence :fm 0 :pred 3 :succ 3 :rs1 0 :rd 0)))))
 
 (defun rec-aot-emit-atomic (op wc rd ra rb)
-  "emit RV64A sequentially-consistent atomic (cas/amoadd/amoand/amoor/amoxor/amoxchg/fence) with state flushed"
+  "emit RV64A sequentially-consistent atomic derived from core:atomic-strategy with state flushed"
   (declare (type u8 op wc rd ra rb))
   (if (= op #x2A)
       (when (/= wc 3) (rec-rv64 (rv64w fence :fm 0 :pred 3 :succ 3 :rs1 0 :rd 0)))   ; every kind but the compiler's own
@@ -853,30 +879,18 @@
                      (when (= wc 2) (rec-rv64 (rv64w addiw :rd 15 :rs1 15 :imm12 0)))
                      (let ((again *rec-pos*) (differ 0))
                        (declare (type u32 again differ))
-                       (rec-rv64 (if (= wc 2)
-                                     (rv64w lr.w :aq 1 :rl 1 :rs1 +rv64-ip0+ :rd +rv64-ip1+)
-                                     (rv64w lr.d :aq 1 :rl 1 :rs1 +rv64-ip0+ :rd +rv64-ip1+)))
+                       (if (= wc 2)
+                           (rv64-atomic-ll 32 +rv64-ip1+ +rv64-ip0+)
+                           (rv64-atomic-ll 64 +rv64-ip1+ +rv64-ip0+))
                        (rec-rv64 (rv64-branch bne +rv64-ip1+ 15 0))
                        (setq differ *rec-pos*)
-                       (rec-rv64 (if (= wc 2)
-                                     (rv64w sc.w :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-a0+)
-                                     (rv64w sc.d :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-a0+)))
+                       (if (= wc 2)
+                           (rv64-atomic-sc 32 +rv64-a0+ 14 +rv64-ip0+)
+                           (rv64-atomic-sc 64 +rv64-a0+ 14 +rv64-ip0+))
                        (rec-rv64 (rv64-branch bne +rv64-a0+ +rv64-zr+ (wrap 64 (- again *rec-pos*))))
                        (rec-patch-rel32 differ)))
-                    ((= wc 2)
-                     (rec-rv64 (case op
-                                 (#x25 (rv64w amoadd.w  :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (#x26 (rv64w amoand.w  :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (#x27 (rv64w amoor.w   :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (#x28 (rv64w amoxor.w  :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (t    (rv64w amoswap.w :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+)))))
-                    (t
-                     (rec-rv64 (case op
-                                 (#x25 (rv64w amoadd.d  :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (#x26 (rv64w amoand.d  :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (#x27 (rv64w amoor.d   :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (#x28 (rv64w amoxor.d  :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))
-                                 (t    (rv64w amoswap.d :aq 1 :rl 1 :rs2 14 :rs1 +rv64-ip0+ :rd +rv64-ip1+))))))
+                    ((= wc 2) (rv64-atomic-amo-dispatch op 32 14 +rv64-ip0+ +rv64-ip1+))
+                    (t (rv64-atomic-amo-dispatch op 64 14 +rv64-ip0+ +rv64-ip1+)))
               (when (= wc 2) (rv64-narrow +rv64-ip1+ +rv64-ip1+ 32))
               (rec-store-gpr rd +rv64-ip1+)))))
   nil)
