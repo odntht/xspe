@@ -76,28 +76,20 @@
                                    :body `(shade-quad-bcast x ,idx)))))))
 
   (defun grv-gpu-window-tiles ()
-    "Host-neutral 32-bit word-aligned global memory window load/store tiles."
+    "Host-neutral 32-bit word-aligned global and per-invocation local memory window load/store tiles."
     (or *grv-gpu-window-tiles*
         (setq *grv-gpu-window-tiles*
-              (list (list :op '(:window :load) :rkind :u32 :params '(addr) :okinds '(:u32) :lanes 1
-                          :body '(le-mem 32 (logand (wrap 32 addr) #xFFFFFFFC)))
-                    (list :op '(:window :store) :rkind :effect :params '(addr value) :okinds '(:u32 :u32) :lanes 1
-                          :body '(le-store 32 (logand (wrap 32 addr) #xFFFFFFFC) (wrap 32 value)))))))
+              (list (list :op '(:window :load) :rkind :u32 :params '(addr) :okinds '(:u32) :lanes 1 :body '(le-mem 32 (logand (wrap 32 addr) #xFFFFFFFC)))
+                    (list :op '(:window :store) :rkind :effect :params '(addr value) :okinds '(:u32 :u32) :lanes 1 :body '(le-store 32 (logand (wrap 32 addr) #xFFFFFFFC) (wrap 32 value)))
+                    (list :op '(:window :local-load) :rkind :u32 :params '(addr) :okinds '(:u32) :lanes 1 :body '(smem-read 32 (logand (wrap 32 addr) #xFFFFFFFC) 14))
+                    (list :op '(:window :local-store) :rkind :effect :params '(addr value) :okinds '(:u32 :u32) :lanes 1 :body '(smem-write 32 (logand (wrap 32 addr) #xFFFFFFFC) (wrap 32 value) 14))))))
 
   (defun grv-gpu-window64-tiles ()
     "Host-neutral 64-bit word-aligned global memory window load/store tiles (split 32-bit lo/hi + signed offset)."
     (or *grv-gpu-window64-tiles*
         (setq *grv-gpu-window64-tiles*
-              (list (list :op '(:window :load64) :rkind :u32 :params '(lo hi off) :okinds '(:u32 :u32 :u32) :lanes 1
-                          :body '(le-mem 32 (logand (wrap 64 (+ (logior (wrap 32 lo) (ash (wrap 32 hi) 32))
-                                                                 (sext 32 off)))
-                                                    #xFFFFFFFFFFFFFFFC)))
-                    (list :op '(:window :store64) :rkind :effect :params '(lo hi off value)
-                          :okinds '(:u32 :u32 :u32 :u32) :lanes 1
-                          :body '(le-store 32 (logand (wrap 64 (+ (logior (wrap 32 lo) (ash (wrap 32 hi) 32))
-                                                                   (sext 32 off)))
-                                                      #xFFFFFFFFFFFFFFFC)
-                                           (wrap 32 value)))))))
+              (list (list :op '(:window :load64) :rkind :u32 :params '(lo hi off) :okinds '(:u32 :u32 :u32) :lanes 1 :body '(le-mem 32 (logand (wrap 64 (+ (logior (wrap 32 lo) (ash (wrap 32 hi) 32)) (sext 32 off))) #xFFFFFFFFFFFFFFFC)))
+                    (list :op '(:window :store64) :rkind :effect :params '(lo hi off value) :okinds '(:u32 :u32 :u32 :u32) :lanes 1 :body '(le-store 32 (logand (wrap 64 (+ (logior (wrap 32 lo) (ash (wrap 32 hi) 32)) (sext 32 off))) #xFFFFFFFFFFFFFFFC) (wrap 32 value)))))))
 
   (defun grv-gpu-mem-tiles ()
     "32-bit integer core:grv tiles plus global window load/store tiles."
@@ -402,13 +394,17 @@
           ((and (eq (car expr) 'fnan-p) (eq (second expr) :f32) (= (length expr) 3)
                 (consp (third expr)) (eq (car (third expr)) 'fdaz) (= (length (third expr)) 3))
            (push `(fnan-p :f32 ,(third (third expr))) base))
-          ;; 64-bit word-aligned global memory accesses -> split (lo hi off32) window tile form
+          ;; 64-bit word-aligned global and 32-bit local memory accesses -> window/local tile forms
           ((and (eq (car expr) 'le-mem) (eql (second expr) 32) (= (length expr) 3))
-           (let ((a64 (grvxl-aligned-word64 (third expr))))
-             (when a64 (push `(le-mem 32 ,a64) base))))
+           (let ((a64 (grvxl-aligned-word64 (third expr)))) (when a64 (push `(le-mem 32 ,a64) base))))
           ((and (eq (car expr) 'le-store) (eql (second expr) 32) (= (length expr) 4))
-           (let ((a64 (grvxl-aligned-word64 (third expr))))
-             (when a64 (push `(le-store 32 ,a64 (wrap 32 ,(fourth expr))) base))))
+           (let ((a64 (grvxl-aligned-word64 (third expr)))) (when a64 (push `(le-store 32 ,a64 (wrap 32 ,(fourth expr))) base))))
+          ((and (eq (car expr) 'smem-read) (eql (second expr) 32) (= (length expr) 4))
+           (let ((a32 (gpu-scalar-aligned-word (if (and (consp (third expr)) (eq (car (third expr)) 'wrap)) (third expr) (list 'wrap 32 (third expr)))))) (when (and a32 (not (equal a32 (third expr)))) (push `(smem-read 32 ,a32 ,(fourth expr)) base))))
+          ((and (eq (car expr) 'smem-write) (eql (second expr) 32) (= (length expr) 5))
+           (let ((a32 (or (gpu-scalar-aligned-word (if (and (consp (third expr)) (eq (car (third expr)) 'wrap)) (third expr) (list 'wrap 32 (third expr)))) (third expr)))
+                 (v32 (if (and (consp (fourth expr)) (eq (car (fourth expr)) 'wrap) (eql (second (fourth expr)) 32)) (fourth expr) `(wrap 32 ,(fourth expr)))))
+             (when (or (not (equal a32 (third expr))) (not (equal v32 (fourth expr)))) (push `(smem-write 32 ,a32 ,v32 ,(fifth expr)) base))))
           ;; UB-guarded fcvt-to-int -> core:grv's saturating f2u / f2i (never strip real clamp branches!)
           ((and (eq kind :u32) (eq (car expr) 'if) (= (length expr) 4)
                 (or (equal (third expr) '(undefined-behavior))
@@ -670,10 +666,10 @@
                         (+ 1 (grv ,(if (eq (second op) :swap) "quad-swap" "quad-bcast") (- a 1) :imm ,(third op)))))
                   ((and (consp op) (eq (car op) :window))
                    (case (second op)
-                     (:load `(,(s "WINDOW-LOAD") x a))
-                     (:load64 `(,(s "WINDOW-LOAD64") x a b c))
-                     (:store `(,(s "WINDOW-STORE") x a b))
-                     (otherwise `(,(s "WINDOW-STORE64") x a b c d))))
+                     (:load `(,(s "WINDOW-LOAD") x a)) (:load64 `(,(s "WINDOW-LOAD64") x a b c))
+                     (:store `(,(s "WINDOW-STORE") x a b)) (:store64 `(,(s "WINDOW-STORE64") x a b c d))
+                     (:local-load `(if (= (,(s "DRY") x) 1) 1 (let* ((ld (grv "local-load" (,(s "MEM") x) (- a 1))) (nl (,(s "NWIN-LD") x))) (declare (type u32 ld nl)) (when (>= nl 64) (,(s "FLUSH-WIN-LDS") x) (setq nl 0)) (setf (aref (,(s "WIN-LDS") x) nl) ld (,(s "NWIN-LD") x) (+ nl 1)) (+ 1 ld))))
+                     (otherwise `(if (= (,(s "DRY") x) 1) 1 (progn (,(s "FLUSH-WIN-LDS") x) (setf (,(s "MEM") x) (grvxl-guarded-local-store (,(s "MEM") x) (,(s "GUARD-NODE") x) (- a 1) (- b 1))) 1)))))
                   ((and (consp op) (eq (car op) :array))
                    (let ((k (position (second op) *gpuxl-arrays* :key #'car)))
                      (unless k (error "define-grv-translator ~S: undeclared array ~S" name (second op)))
