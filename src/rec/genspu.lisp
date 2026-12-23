@@ -107,6 +107,8 @@
      the guest makes when it runs"
     (cond ((and (consp x) (eq (car x) 'quote) (integerp (second x))) (second x))
           ((or (atom x) (member (car x) '(quote :reg))) x)
+          ((eq (car x) 'the) (spu-fold (third x)))
+          ((eq (car x) 'declare) x)
           ((and (eq (car x) 'case) (integerp (spu-fold (second x))))
            (let* ((v (spu-fold (second x)))
                   (c (find-if (lambda (c) (if (listp (car c)) (member v (car c)) (or (member (car c) '(t otherwise)) (eql v (car c))))) (cddr x))))
@@ -202,6 +204,9 @@
             ((atom x) x)
             ((and (eq (car x) 'wrap) (integerp (second x)) (<= (second x) 4) (eq (third x) a)) (ldb (byte (second x) 0) k))
             ((and (eq (car x) 'logand) (eq (second x) a) (integerp (third x)) (<= 0 (third x) 15)) (logand k (third x)))
+            ;; the window's quadword that the address is in
+            ((and (eq (car x) 'logand) (low (second x)) (eql (third x) (logandc2 +spu-window-mask+ 15)))
+             `(wrap ,(integer-length +spu-window-mask+) (+ (wrap 32 (:reg :at)) ,(logandc2 (low (second x)) 15))))
             ((and (eq (car x) '+) (= (length x) 3) (low (second x)))
              `(+ (wrap 32 (:reg :at)) (+ ,(low (second x)) ,(spu-at-place (third x) a k))))
             (t (cons (spu-at-place (car x) a k) (spu-at-place (cdr x) a k))))))
@@ -222,6 +227,38 @@
            (at '(wrap 32 (:reg :at))) (in (and (consp y) (eq (car y) 'wrap) (eql (second y) 12) (third y))))
       (cond ((equal in at) 0)
             ((and (consp in) (eq (car in) '+) (= (length in) 3) (equal (second in) at)) (third in)))))
+
+  (defun spu-bytewise (w)
+    "the writes that W, one of an instruction's, is with each access to the window of more than a byte as its bytes, the
+     guest's order being the highest first. Such an access may stay in one aligned quadword, or stand where a test says
+     that it ends before the window does; anywhere else it is left as it is, and nobody traces it"
+    (labels ((plain (x)
+               ;; the distance that the sum X is, not cut to the window
+               (let ((x (spu-fold x)) (at '(wrap 32 (:reg :at)))) (cond ((equal x at) 0) ((and (consp x) (eq (car x) '+) (= (length x) 3) (equal (second x) at) (integerp (third x))) (third x)))))
+             (distance (address free)
+               ;; one that is not cut is as good where a test says that it is in the window
+               (let ((d (spu-window-distance address))) (if (integerp d) d (and free (consp (spu-fold address)) (plain (third (spu-fold address)))))))
+             (byte-at (address n free) `(+ ,(second (spu-fold address)) (wrap ,(integer-length +spu-window-mask+) (+ (wrap 32 (:reg :at)) ,(+ (distance address free) n)))))
+             (inside-p (address bytes free)
+               ;; FREE (distance . bytes): from that distance on so many bytes are known to be in the window
+               (let ((d (distance address free)))
+                 (and (integerp d) (or (<= (+ (mod d 16) bytes) 16) (and free (<= (car free) d) (<= (+ d bytes) (+ (car free) (cdr free))))))))
+             (reads (x free)
+               (cond ((atom x) x)
+                     ((and (eq (car x) 'mem-read) (integerp (second x)) (> (second x) 8) (inside-p (third x) (floor (second x) 8) free))
+                      `(logior ,@(loop for i below (floor (second x) 8) collect `(ash (mem-read 8 ,(byte-at (third x) i free)) ,(- (second x) 8 (* 8 i))))))
+                     ;; (if (<= address n) wide bytes): the same value twice, says the prover
+                     ((and (eq (car x) 'if) (= (length x) 4) (consp (second x)) (eq (car (second x)) '<=) (integerp (third (second x)))
+                           (or (integerp (spu-window-distance `(+ 0 ,(second (second x))))) (plain (second (second x)))))
+                      (let* ((d (let ((d (spu-window-distance `(+ 0 ,(second (second x)))))) (if (integerp d) d (plain (second (second x))))))
+                             (a (reads (third x) (cons d (- (1+ +spu-window-mask+) (third (second x)))))) (b (reads (fourth x) free)) (named (spu-named b nil)))
+                        (if (and named (null (remove :at (spu-registers-in (list 'progn a b)))) (spu-trace-proved-p a named nil)) a (list 'if (second x) a b))))
+                     (t (cons (reads (car x) free) (reads (cdr x) free))))))
+      (let ((v (reads (cdr w) nil)))
+        (if (and (equal (car w) '(:effect mem-write)) (integerp (second v)) (> (second v) 8) (inside-p (third v) (floor (second v) 8) nil))
+            (loop for i below (floor (second v) 8)
+                  collect (list (car w) 'mem-write 8 (byte-at (third v) i nil) `(bit-field ,(fourth v) ,(- (second v) 8 (* 8 i)) 8)))
+            (list (cons (car w) v))))))
 
   (defun spu-window-offset (x)
     "SPU-WINDOW-DISTANCE where it is a number from 0 to 31, or nil"
@@ -367,8 +404,8 @@
       (destructuring-bind (a address body) form
         (dotimes (k 16)
           (let* ((code (spu-write-out (spu-fold (spu-at-place (sublis fields body) a k))))
-                 (writes (mapcar (lambda (w) (cons (spu-place (spu-fold (car w))) (spu-guest-names (spu-fold (cdr w)))))
-                                 (isel::drop-place-reads (guest-writes insn (guest-assumptions insn) :canon (list code))))))
+                 (writes (loop for w in (isel::drop-place-reads (guest-writes insn (guest-assumptions insn) :canon (list code)))
+                               append (spu-bytewise (cons (spu-place (spu-fold (car w))) (spu-guest-names (spu-fold (cdr w))))))))
             (push writes all)
             (dolist (n (spu-registers-in (list* 'progn (mapcar #'cdr writes)))) (unless (eq n :at) (pushnew n names :test #'equal)))
             (dolist (w writes) (when (eq (car (car w)) :reg) (pushnew (second (car w)) names :test #'equal)))))
