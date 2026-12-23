@@ -767,7 +767,7 @@
 ;;;;
 ;;;; LLE only: nothing.
 
-(defdevice ai :size #x20 :rest (ai-remaining))
+(defdevice ai :size #x20 :rest (ai-remaining) :rest-moves t)
 (defdevreg ai dram #x00 :access :wo :keep #x00FFFFF8)
 (defdevreg ai len #x04 :access :wo :keep 0 :write ((ai-queue (logand v #x0003FFF8))))
 (defdevreg ai control #x08 :access :wo :keep 1)

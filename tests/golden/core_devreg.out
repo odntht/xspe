@@ -41,6 +41,7 @@ a read that takes: 0 1
 a read changes something: T NIL NIL
 an address past the window: 1234CC78
 reset: 5 100 0 0 0
+the value moves: T NIL NIL NIL
 one index: 1 0 AB00
 plain stores: (*BOX-PLAIN* 4294967295) (*BOX-KEPT* 16711934) NIL NIL NIL (*BOX-SECRET* 4294967295) NIL ((AREF *BOX-TIMING* 1) 15) NIL NIL
 the control of each: F1 FF1

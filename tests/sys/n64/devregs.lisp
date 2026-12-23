@@ -42,6 +42,24 @@
 
 (defun vr4300-cause-of-lines () (logand (aref (isa.mips::mips-cop0 *cpu*) 13) #xFF00))
 
+(defun still-registers ()
+  "((name read offset) ...): every offset whose value is not said to move, and whose read may be tried"
+  (flet ((of (name read size)
+           (loop for a below size by 4
+                 unless (or (devreg-moves-p name a) (devreg-read-changes-p name a)) collect (list name read a))))
+    (append (of 'mi #'mi-read 16) (of 'pi #'pi-read 64) (of 'si #'si-read 32) (of 'vi #'vi-read 64) (of 'ai #'ai-read 32)
+            (of 'ri #'ri-read 32) (of 'sp #'sp-read 32) (of 'dpc #'dpc-read 32))))
+(defvar *still* (still-registers))
+(defvar *moved* nil "the registers that time alone moved though nothing says so")
+
+(defun time-alone ()
+  "PClocks pass and no event runs"
+  (let ((before (mapcar (lambda (r) (funcall (second r) (third r))) *still*)) (now *now*))
+    (setq *now* (+ now 700))
+    (loop for r in *still* for b in before
+          unless (= b (funcall (second r) (third r))) do (pushnew (list (first r) (third r)) *moved* :test #'equal))
+    (setq *now* now)))
+
 (defun random-run (steps)
   (registers-fresh)
   (let ((sum 14695981039346656037) (writes (make-array 8 :initial-element 0)))
@@ -65,7 +83,9 @@
       (when (= 0 (mod n 11)) (setq *sp-status* (logior *sp-status* sp-broke)))        ; the RSP's BREAK
       (setq *now* (+ *now* (mod (next-random) 5000)))
       (when (= 0 (mod n 7)) (run-events))
+      (when (= 0 (mod n 5)) (time-alone))
       (setq sum (mix-registers sum))
       (when (= 0 (mod (+ n 1) 500)) (format t "~D writes ~S: ~16,'0X~%" (+ n 1) writes sum)))))
 
 (random-run 5000)
+(format t "~D offsets stand still while no event runs; moved: ~S~%" (length *still*) *moved*)

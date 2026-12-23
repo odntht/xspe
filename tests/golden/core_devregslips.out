@@ -37,7 +37,7 @@
 (devreg box length)
   BOX's register LENGTH keeps nothing: it is no place
 (devreg box nothing)
-  the device BOX has no register NOTHING; it has PLAIN, KEPT, STATUS, MASK, LENGTH, SECRET, COUNT, TIMING, PAIR, PAIRS, TAKEN
+  the device BOX has no register NOTHING; it has PLAIN, KEPT, STATUS, MASK, LENGTH, SECRET, COUNT, TICKS, TIMING, PAIR, PAIRS, TAKEN
 (devreg box plain 1)
   BOX's register PLAIN is one, and an index is given: 1
 (devreg box timing)
@@ -58,3 +58,7 @@
   defdevreg BOX OTHER: the field A is changed by the bits from 31 of a word of 32
 (defdevreg box other #x34 :read-acts t)
   defdevreg BOX OTHER: :read-acts, and no :read says what a read does
+(defdevreg box other #x34 :moves t)
+  defdevreg BOX OTHER: :moves, and nothing computes what a read gives
+(defdevreg box other #x34 :access :wo :moves t)
+  defdevreg BOX OTHER: :moves, and nothing computes what a read gives

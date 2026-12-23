@@ -112,4 +112,5 @@ si: a DMA at 00800020 outside RDRAM
 4500 writes #(554 560 546 562 564 569 573 572): D5BD278A9A103E11
 si: a DMA at 0087CAE0 outside RDRAM
 5000 writes #(613 621 609 631 627 633 643 623): 0415ABF4C2ED3C37
+67 offsets stand still while no event runs; moved: NIL
 [exit 0]

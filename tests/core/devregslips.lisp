@@ -30,3 +30,5 @@
 (defdevreg box other #x34 :fields ((a 0 1 :ro nil :keep)))
 (defdevreg box other #x34 :fields ((a 0 2 :clear-by 31)))
 (defdevreg box other #x34 :read-acts t)
+(defdevreg box other #x34 :moves t)
+(defdevreg box other #x34 :access :wo :moves t)

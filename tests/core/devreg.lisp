@@ -54,6 +54,7 @@
 (box-registers-reset)
 (show "reset" *box-plain* *box-status* *box-mask* *box-secret* (aref *box-timing* 1))
 
+(show "the value moves" (devreg-moves-p 'box #x1C) (devreg-moves-p 'box #x08) (devreg-moves-p 'box #x14) (devreg-moves-p 'box #x34))
 ;; an index is worked out once
 (let ((n 0))
   (set-devfield bank word half #xAB (progn (setq n (+ n 1)) n))

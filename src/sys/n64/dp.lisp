@@ -67,7 +67,7 @@
            (clear-tmem 6 1 :act ((setf (devreg dpc tmem) 0))) (clear-pipebusy 7 1 :act ((setf (devreg dpc pipebusy) 0)))
            (clear-bufbusy 8 1 :act ((setf (devreg dpc bufbusy) 0))) (clear-clock 9 1 :act ((setq *dpc-clock-zero* (rcp-cycles)))))
   :write ((when (logbitp 2 v) (dp-process))))                    ; unfreezing resumes a list
-(defdevreg dpc clock #x10 :access :ro :read (logand (- (rcp-cycles) *dpc-clock-zero*) #xFFFFFF))
+(defdevreg dpc clock #x10 :access :ro :read (logand (- (rcp-cycles) *dpc-clock-zero*) #xFFFFFF) :moves t)
 (defdevreg dpc bufbusy #x14 :access :ro)
 (defdevreg dpc pipebusy #x18 :access :ro)
 (defdevreg dpc tmem #x1C :access :ro)

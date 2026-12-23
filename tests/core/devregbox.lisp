@@ -17,6 +17,8 @@
 (defdevreg box length #x10 :keep 0 :read #x7F :write ((push (list :length v) *said*)))
 (defdevreg box secret #x14 :access :wo)
 (defdevreg box count #x18 :access :ro :write ((push (list :count v old) *said*)))
+(defvar *ticks* 0)
+(defdevreg box ticks #x1C :access :ro :read *ticks* :moves t)
 (defdevreg box timing (#x20 :count 3 :stride 8) :keep #xF)
 (defdevreg box pair (#x24 :count 2 :stride 8) :access :wo :keep 0 :write ((push (list :pair i v) *said*)))
 (defdevreg box pairs #x38 :fields ((kept 0 4 :clear-set 0 :keep) (cleared 8 2 :clear-by 30) (open 4 1 :clear-set 16)))

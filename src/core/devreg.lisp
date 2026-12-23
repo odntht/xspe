@@ -10,7 +10,8 @@
 ;;;;     :lanes t                 ; a write has a mask of the bits written (nil: it is always the whole word)
 ;;;;     :state (STRUCT VAR)      ; the registers are slots of STRUCT, VAR the instance in the bodies; without it: globals
 ;;;;     :include DEVICE          ; a derived device (it needs :state): DEVICE's registers and its own
-;;;;     :rest FORM)              ; what an offset with no register, and a :wo register, read (0)
+;;;;     :rest FORM               ; what an offset with no register, and a :wo register, read (0)
+;;;;     :rest-moves t)           ; and that moves with time (:moves, below)
 ;;;;
 ;;;;   (defdevreg DEVICE NAME OFFSET     ; or (OFFSET :count N :stride BYTES): NAME takes an index, I in the bodies
 ;;;;     :reset V
@@ -20,6 +21,8 @@
 ;;;;     :fields ((NAME LOW [WIDTH [KIND ...]]) ...)
 ;;;;     :read FORM               ; the value read, in place of the stored one
 ;;;;     :read-acts t             ; a read changes something (a semaphore, a FIFO). Without it a read is taken to change nothing
+;;;;     :moves t                 ; what is read moves with time alone, with no access and no event between (a clock, the bytes
+;;;;                              ; left of a sound). Without it the value stands still until one of the two
 ;;;;     :write (FORM ...)        ; what a write does, after the value is stored
 ;;;;     :replaces t)             ; the register of this name that the included device has
 ;;;;
@@ -50,14 +53,15 @@
 ;;;;
 ;;;; (DEVICE-REGISTERS 'NAME) is the table at compile time, for a test (tests/core/devsweep.lisp), a trace, or a recompiler,
 ;;;; which stores into a register itself where DEVREG-PLAIN-STORE says that a write does nothing else. DEVREG-READ-CHANGES-P
-;;;; says whether a read does something: where it does not, a loop that only waits for a register may wait for the next event.
+;;;; says whether a read does something, DEVREG-MOVES-P whether the value moves with time: where neither is so, a loop that only
+;;;; waits for a register may wait for the next event, and a copy of it made before stays right until then.
 ;;;;
 ;;;; Not built: a register narrower or wider than the bus's word.
 
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(defdevice defdevreg define-device-access devreg devfield set-devfield device-registers devreg-plain-store devreg-read-changes-p devreg-place))
+  (export '(defdevice defdevreg define-device-access devreg devfield set-devfield device-registers devreg-plain-store devreg-read-changes-p devreg-moves-p devreg-place))
 
   (defvar *devices* nil "((NAME . plist) ...): DEFDEVICE's options, :REGS the registers in offset order")
 
@@ -75,7 +79,7 @@
                (mapcar (lambda (r) (getf r :name)) (device-registers device)))))
 
   (defun device-declare (name options)
-    (destructuring-bind (&key size (width 32) lanes state include (rest 0)) options
+    (destructuring-bind (&key size (width 32) lanes state include (rest 0) rest-moves) options
       (unless (and (integerp size) (= (logcount size) 1)) (error "defdevice ~A: :size ~X is no power of two" name size))
       (unless (= width 32) (error "defdevice ~A: :width ~S, and only 32 is built" name width))
       (unless (or (null state) (and (= (length state) 2) (every #'symbolp state)))
@@ -88,7 +92,7 @@
             (error "defdevice ~A: its bodies call the instance ~A, and ~A's call it ~A" name (second state) include
                    (second (getf base :state))))))
       (setq *devices*
-            (cons (list name :package (package-name *package*) :size size :lanes lanes :state state :include include :rest rest
+            (cons (list name :package (package-name *package*) :size size :lanes lanes :state state :include include :rest rest :rest-moves rest-moves
                         :regs (when include (copy-list (device-registers include))))
                   (remove name *devices* :key #'car :test #'same-name-p)))
       name))
@@ -155,7 +159,7 @@
         (and (eq (getf r :access) :ro) (null (getf r :read)) (null (getf r :fields)))))
 
   (defun device-add-register (device name offset options)
-    (destructuring-bind (&key (reset 0) keep (access :rw) slot fields (read nil read-p) read-acts write replaces) options
+    (destructuring-bind (&key (reset 0) keep (access :rw) slot fields (read nil read-p) read-acts moves write replaces) options
       (let* ((d (device-entry device)) (where (format nil "defdevreg ~A ~A" device name))
              (at (if (consp offset) offset (list offset))) (regs (getf (cdr d) :regs)))
         (destructuring-bind (base &key (count 1) (stride 4)) at
@@ -166,10 +170,12 @@
           (when (and keep fields) (error "~A: :keep and :fields both say what a write stores" where))
           (when (and keep (eq access :ro)) (error "~A: :keep ~X, and a write to a :ro register stores nothing" where keep))
           (when (and read-acts (not read-p)) (error "~A: :read-acts, and no :read says what a read does" where))
+          (when (and moves (or (eq access :wo) (not (or read-p (find :is fields :key #'fourth)))))
+            (error "~A: :moves, and nothing computes what a read gives" where))
           (when (and read-p (eq access :wo)) (error "~A: a :wo register reads the device's :rest, and here is :read" where))
           (let* ((fs (mapcar (lambda (f) (parse-field where f)) fields))
                  (r (list :name name :owner (first d) :offset base :count count :indexed (consp offset) :stride stride
-                          :reset reset :keep keep :access access :fields fs :read (when read-p (list read)) :read-acts read-acts :write write
+                          :reset reset :keep keep :access access :fields fs :read (when read-p (list read)) :read-acts read-acts :moves moves :write write
                           :slot slot
                           :given (list offset options)))
                  (old (find name regs :key (lambda (x) (getf x :name)) :test #'same-name-p)))
@@ -312,6 +318,11 @@
     "does a read at OFFSET change anything (:read-acts)?"
     (let ((r (find-if (lambda (x) (member offset (reg-offsets x))) (device-registers device))))
       (and r (getf r :read-acts) t)))
+
+  (defun devreg-moves-p (device offset)
+    "does what a read at OFFSET gives move with time alone (:moves, :rest-moves)?"
+    (let ((r (find-if (lambda (x) (member offset (reg-offsets x))) (device-registers device))))
+      (and (if (and r (not (eq (getf r :access) :wo))) (getf r :moves) (getf (cdr (device-entry device)) :rest-moves)) t)))
 
   (defun devreg-plain-store (device offset)
     "what a write of a whole word at OFFSET does when it does no more than keep bits: the place and the bits, (PLACE MASK);
