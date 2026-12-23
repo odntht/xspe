@@ -1,13 +1,13 @@
 maxwell: a compare function 0x0000 is no value the class header names: using always
 maxwell: the program at 0x0000301000 (stage 0) is not translated: reason 1 at word 7
 maxwell: a draw is not drawn: a program of it is not translated to SPIR-V (counted by reason)
-maxwell: a texture or sampler index past its pool's largest is refused (counted)
+maxwell: an access at GPU address 0x0000000000, which is not mapped
 maxwell: the program at 0x0000301C00 (stage 0) is not translated: reason 255, the header's output word at 0x2E0 has no place
 maxwell draws 7
-drawn 4
-presenter draws 4
-unshaded 3
-textures made 1
+drawn 5
+presenter draws 5
+unshaded 2
+textures made 2
 refused, reason 0: 0
 refused, reason 1: 1
 refused, reason 2: 1
@@ -15,11 +15,12 @@ refused, reason 3: 0
 refused, reason 4: 0
 refused, reason 5: 0
 refused, reason 6: 0
-refused, reason 7: 1
+refused, reason 7: 0
 refused, reason 8: 0
 presenter's last skip 0
-skipped 3
+skipped 2
 present: programs 7 of 512, made 5, failed 2, hits 5, written over 0, taken over 0
 corner (1,1), draw 3 80000000
 middle (32,16), draw 1 FF8040FF
 far corner (62,30), draw 5 C08040FF
+near corner (62,1), draw 6 00000000

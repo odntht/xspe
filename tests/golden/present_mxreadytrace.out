@@ -34,12 +34,33 @@ vkp format-features 181
 vkp format-features 183
 vkp query-clear
 vkp frame-begin
+vkp put-wmem 64 68719738880 16384
 vkp compute-pipeline
 vkp compute-dispatch 0 0 40 1 1
 vkp texture 64 40 1 1 1 37 4
 vkp image-use 1 3
 vkp texture-copy 1 0 0 64 40 1 16448
 vkp image-use 1 1
+vkp put-wmem 26880 68720001024 50
+vkp put-wmem 26930 68720001088 50
+vkp put-wmem 26980 68720001152 50
+vkp put-wmem 27030 68720001216 50
+vkp put-wmem 27080 68720001280 50
+vkp put-wmem 27130 68720001344 50
+vkp put-wmem 27180 68720001408 50
+vkp put-wmem 27230 68720001472 50
+vkp put-wmem 27280 68720001536 50
+vkp put-wmem 27330 68720001600 50
+vkp put-wmem 27380 68720001664 50
+vkp put-wmem 27430 68720001728 50
+vkp put-wmem 27480 68720001792 50
+vkp put-wmem 27530 68720001856 50
+vkp put-wmem 27580 68720001920 50
+vkp put-wmem 27630 68720001984 50
+vkp put-wmem 27680 68720002048 50
+vkp put-wmem 27730 68720002112 50
+vkp put-wmem 27780 68720002176 50
+vkp put-wmem 27830 68720002240 50
 vkp texture 50 20 1 1 1 9 0
 vkp image-use 2 3
 vkp texture-copy 2 0 0 50 20 1 26880
@@ -49,9 +70,10 @@ vkp flush
 vkp frame-begin
 again: same image 1
 made 2
-vkp compute-dispatch 0 0 40 1 1
+vkp put-wmem 64 68719738880 8192
+vkp compute-dispatch 0 0 32 1 1
 vkp image-use 1 3
-vkp texture-copy 1 0 0 64 40 1 16448
+vkp texture-copy 1 0 0 64 32 1 8256
 vkp image-use 1 1
 written: same image 1
 made 3
@@ -62,7 +84,7 @@ maxwell: a draw is not drawn: a program of it is not translated to SPIR-V (count
 unshaded 1
 inputs staged 0
 textures refused 0
-present: textures 2 of 256, uploads 3, hits 1, written over 1, taken over 0
+present: textures 2 of 2048, uploads 3, hits 1, written over 1, taken over 0
 vkp frame-end 0
 vkp close
 [exit 0]

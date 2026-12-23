@@ -11,4 +11,4 @@ maxwell: a draw is not drawn: a program of it is not translated to SPIR-V (count
 unshaded 1
 inputs staged 0
 textures refused 0
-present: textures 2 of 256, uploads 3, hits 1, written over 1, taken over 0
+present: textures 2 of 2048, uploads 3, hits 1, written over 1, taken over 0
