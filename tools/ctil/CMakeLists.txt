@@ -721,18 +721,20 @@ if(XSPE_ENABLE_TESTING)
         set(stages_opts)
     elseif(XSPE_CTIL_GPU_CAL)
         set(stages_ref 4)
-        set(stages_opts "-DOPTS=--gpu-cal\\;${XSPE_CTIL_GPU_CAL}")
+        set(stages_opts --gpu-cal ${XSPE_CTIL_GPU_CAL})
     else()
         set(stages_ref 4)
-        set(stages_opts "-DOPTS=--multi-target")
+        set(stages_opts --multi-target)
     endif()
     # (no run cache: the fixed point is a lowering that runs, not one kept from an earlier ctil's run)
     foreach(engine ${ctil_engines})
+        # the stage's options and the engine's own (plancore's thread count), as ctil_stage gives them
+        set(opts ${stages_opts} ${ctil_engine_opts_${engine}})
         add_test(NAME ctil_stages_${engine}
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF -DENGINE=${engine}
                 -DPREFIX=${ctil_engine_prefix_${engine}}
                 "-DINPUT=${ctil_engine_lisp_${engine}}" -DREF=${CMAKE_CURRENT_BINARY_DIR}/engine-${engine}-${stages_ref}.c
-                ${stages_opts} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/stages/engine-${engine}-next.c
+                "-DOPTS=${opts}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/stages/engine-${engine}-next.c
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/stages.cmake)
     endforeach()
 
