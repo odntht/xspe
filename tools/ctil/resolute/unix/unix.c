@@ -5552,6 +5552,17 @@ static int anon_fd(const char *tag)
  * from a page another thread runs (as an mprotect of it would) */
 static pthread_once_t code_map_once = PTHREAD_ONCE_INIT;
 
+/* the view code runs from. macOS refuses PROT_EXEC in the mmap of a file, but takes it from mprotect */
+static void *map_rx(int fd, size_t n)
+{
+	void *p = mmap(NULL, n, PROT_READ, MAP_SHARED, fd, 0);
+	if (p != MAP_FAILED && mprotect(p, n, PROT_READ | PROT_EXEC) != 0) {
+		munmap(p, n);
+		return MAP_FAILED;
+	}
+	return p;
+}
+
 static void code_map_do(void)
 {
 	int fd = anon_fd("xspe-code");
@@ -5561,7 +5572,7 @@ static void code_map_do(void)
 	if (ftruncate(fd, (off_t)CODE_SIZE) != 0)
 		CTIL_TRAP_HOST("ftruncate of the code cache failed", "code_map");
 	rw = mmap(NULL, CODE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	rx = mmap(NULL, CODE_SIZE, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
+	rx = map_rx(fd, CODE_SIZE);
 	if (rw == MAP_FAILED || rx == MAP_FAILED)
 		CTIL_TRAP_HOST("mmap of the code cache failed", "code_map");
 	close(fd);
@@ -5592,7 +5603,7 @@ uint64_t CTIL_N(host_code_stub)(const uint8_t *buf, uint32_t len)
 		if (ftruncate(fd, (off_t)CODE_STUB_SIZE) != 0)
 			CTIL_TRAP_HOST("ftruncate of the code stubs failed", "host_code_stub");
 		rw = mmap(NULL, CODE_STUB_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-		rx = mmap(NULL, CODE_STUB_SIZE, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
+		rx = map_rx(fd, CODE_STUB_SIZE);
 		if (rw == MAP_FAILED || rx == MAP_FAILED)
 			CTIL_TRAP_HOST("mmap of the code stubs failed", "host_code_stub");
 		close(fd);
