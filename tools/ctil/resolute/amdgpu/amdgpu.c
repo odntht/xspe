@@ -191,6 +191,19 @@ int32_t CTIL_N(host_amdgpu_open_env)(void)
     return amdgpu_open_host(p, -1);
 }
 
+int32_t CTIL_N(host_amdgpu_open_place)(uint32_t place)
+{
+    char name[96];
+    for (int n = 128; n < 192; n++) {
+        snprintf(name, sizeof name, "/sys/bus/pci/devices/%04x:%02x:%02x.%x/drm/renderD%d", (unsigned)(place >> 16),
+                 (unsigned)(place >> 8 & 0xFF), (unsigned)(place >> 3 & 31), (unsigned)(place & 7), n);
+        if (access(name, F_OK) == 0)
+            return amdgpu_open_host("/dev/dri/renderD", n);
+    }
+    last_errno = ENODEV;
+    return -ENODEV;
+}
+
 void CTIL_N(host_amdgpu_close)(int32_t fd)
 {
 #ifdef CTIL_URING_COMPLETIONS

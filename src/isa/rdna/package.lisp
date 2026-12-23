@@ -44,26 +44,26 @@
     #:defrdnasem #:defrdnasem-hand #:find-rdna-sem #:rdna-sem-list #:rdnas-name #:rdnas-width #:rdnas-body
     #:rdnas-hand #:rdna-int-valu #:rdna-float-valu #:rdna-forms-named
     ;; amdgpu DRM kernel interface (kmd.lisp) and GFX10 compute/graphics PM4 builder (pm4.lisp)
-    #:amdgpu #:make-amdgpu #:amdgpu-open #:amdgpu-query-info #:amdgpu-query-memory #:amdgpu-vram-visible-p #:amdgpu-query-gfx-info
+    #:amdgpu #:make-amdgpu #:amdgpu-open #:amdgpu-open-place #:amdgpu-query-info #:amdgpu-query-memory #:amdgpu-vram-visible-p #:amdgpu-query-gfx-info
     #:amdgpu-ctx-create #:amdgpu-ctx-destroy
     #:amdgpu-syncobj-create #:amdgpu-syncobj-destroy #:amdgpu-bo-alloc #:amdgpu-bo-userptr #:amdgpu-bo-free
     #:amdgpu-bo-export-dmabuf #:amdgpu-bo-import-dmabuf
-    #:amdgpu-submit #:amdgpu-submit-at #:amdgpu-submit-fenced #:amdgpu-fence-take #:amdgpu-fence-give #:amdgpu-wait-cs #:amdgpu-wait-cs-seq #:amdgpu-wait-syncobj #:amdgpu-close
+    #:amdgpu-submit #:amdgpu-submit-at #:amdgpu-submit-fenced #:amdgpu-fence-take #:amdgpu-fence-give #:amdgpu-wait-cs #:amdgpu-wait-cs-seq #:amdgpu-cs-status #:amdgpu-wait-syncobj #:amdgpu-close
     #:amdgpu-fd #:amdgpu-ctx #:amdgpu-device-id #:amdgpu-family #:amdgpu-cu-count
     #:amdgpu-ids-flags #:amdgpu-pcie-gen #:amdgpu-pcie-num-lanes #:amdgpu-vram-total #:amdgpu-vram-visible
     #:amdgpu-gpu-counter-freq #:amdgpu-wave-size #:amdgpu-gc-major #:amdgpu-gc-minor
-    #:amdgpu-ib-size-align #:amdgpu-compute-rings #:amdgpu-gfx-rings #:amdgpu-gfx-ib-start-align #:amdgpu-gfx-ib-size-align
+    #:amdgpu-ib-start-align #:amdgpu-ib-size-align #:amdgpu-ip-disc-ver #:amdgpu-compute-rings #:amdgpu-gfx-rings #:amdgpu-gfx-ib-start-align #:amdgpu-gfx-ib-size-align
     #:amdgpu-seq
     #:amdgpu-bo-va #:amdgpu-bo-map #:amdgpu-bo-handle #:amdgpu-bo-bytes #:amdgpu-bo-userptr-addr
     #:amdgpu-bo-always-valid #:amdgpu-last-cs-nbos #:amdgpu-cs-userptr
-    #:host-amdgpu-close
+    #:amdgpu-bo-alive #:+amdgpu-max-bos+ #:host-amdgpu-close #:host-amdgpu-errno #:host-amdgpu-say-errno
     #:host-amdgpu-map-write32 #:host-amdgpu-map-write64 #:host-amdgpu-map-read32 #:host-amdgpu-map-read64
     #:host-amdgpu-map-put-span #:host-amdgpu-map-put-pages #:host-amdgpu-map-put-span64 #:host-amdgpu-map-get-span
     #:host-amdgpu-pages-addr #:host-amdgpu-is-ref
     #:host-amdgpu-now-ns #:host-amdgpu-map-to-guest #:host-amdgpu-map-to-guest-rgba32 #:host-amdgpu-map-to-host #:amdgpu-const
     ;; the encoder (encode.lisp): a kernel of our own written at build time (src/present/amframe.lisp)
     #:rdna-encode #:rdna-encode-vop3 #:rdna-inline-operand #:rdna-vgpr-operand
-    #:rdna-ib #:make-rdna-ib #:rdna-ib-base #:rdna-ib-pos #:rdna-ib-reset #:rdna-ib-reset-at #:rdna-ib-emit #:rdna-ib-write-data32
+    #:rdna-ib #:make-rdna-ib #:rdna-ib-base #:rdna-ib-pos #:rdna-ib-reset #:rdna-ib-reset-at #:rdna-ib-emit #:rdna-cp-body #:rdna-cp-dispatch-body #:+pm4-nop-1dw+ #:rdna-ib-write-data32
     #:rdna-ib-cs-flush #:rdna-ib-acquire-mem #:rdna-ib-acquire-mem-range #:rdna-ib-acquire-mem-discard
     #:rdna-ib-release-ts #:rdna-ib-wait-reg-mem-eq #:rdna-ib-wait-reg-mem-ge
     #:rdna-ib-indirect-buffer #:rdna-ib-cond-exec #:rdna-ib-pad

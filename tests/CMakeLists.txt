@@ -1305,6 +1305,10 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/hostisa/tests.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/hostisa/d3dkmt/tests.cmake)
 # Shared NVIDIA RM / Linux /dev/nvidia* hostisa's
 include(${CMAKE_CURRENT_SOURCE_DIR}/hostisa/nvrm/tests.cmake)
+# AMD on Linux (its models are those of tests/isa/rdna)
+if(DEFINED XSPE_RDNA_GFX902)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/hostisa/amdgpu/tests.cmake)
+endif()
 # Direct3D 8 hostisa
 include(${CMAKE_CURRENT_SOURCE_DIR}/hostisa/d3d8/tests.cmake)
 # D3D12 resolute C99 test when src/isa/dx12 is not yet in XSPE_ISAS
