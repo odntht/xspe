@@ -60,3 +60,29 @@
          end
          (isa.spu::wrch 28 23) (isa.spu::stop #x102)
          (:align 16))))))
+
+(defun print-words (name words)
+  (format t "static const uint32_t ~A[] __attribute__((aligned(16), section(\".rodata.spu\"))) = {~%" name)
+  (dolist (w words) (format t "0x~8,'0Xu,~%" w))
+  (format t "};~%"))
+
+(defun print-pages (name &rest pages)
+  (format t "static const uint8_t ~A[~D] = {" name (* 4096 (length pages)))
+  (dolist (p pages) (dotimes (i 4096) (when (= (mod i 32) 0) (terpri)) (format t "~D," (aref p i))))
+  (format t "~%};~%"))
+
+(defun print-rsp-job (words entry constants make)
+  "the header of spursp.c: WORDS for 4000h, a run from ENTRY with CONSTANTS, and MAKE's start and what it must end with"
+  (let* ((cpu (isa.mips::make-mips)) (dmem nil) (state nil))
+    (funcall make cpu)
+    (setq dmem (isa.mips::rsp-dmem-page) state (isa.mips::rsp-state-page cpu))
+    (loop for (nil . v) in constants for at from #xC00 by 16
+          do (dotimes (i 16) (setf (aref state (+ at i)) (ldb (byte 8 (* 8 (- 15 i))) v))))
+    (format t "/* made by tests/lv2/spurspcode.lisp */~%")
+    (print-words "spu_jobs" (coerce (spu-job-program entry constants) 'list))
+    (print-words "spu_code" (append words (loop repeat (mod (- (length words)) 4) collect 0)))
+    (print-pages "rsp_start" dmem state)
+    (format t "#define RSP_INSNS ~Du~%" (isa.mips::rsp-mix-run cpu))
+    (print-pages "rsp_want" (isa.mips::rsp-dmem-page) (isa.mips::rsp-state-page cpu))
+    (format t "static const uint32_t rsp_seen[][2] = {{0, 4096}~{, {~{~D, ~D~}}~}};~%"
+            (mapcar (lambda (p) (list (+ 4096 (car p)) (+ 4096 (cdr p)))) isa.mips::*rsp-state-seen*))))
