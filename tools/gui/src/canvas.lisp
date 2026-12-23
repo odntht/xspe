@@ -57,10 +57,12 @@
       (loop for row from y0 below y1 do
         (let ((at (dot-at x0 row)))
           (declare (type u32 at))
-          (if (>= a 255)
-              (dotimes (i (- x1 x0)) (mem-write 32 (+ at (* 4 i)) col :le))
-              (dotimes (i (- x1 x0))
-                (mem-write 32 (+ at (* 4 i)) (mix (mem-read 32 (+ at (* 4 i)) :le) col a) :le)))))))
+          (cond ((< a 255)
+                 (dotimes (i (- x1 x0))
+                   (mem-write 32 (+ at (* 4 i)) (mix (mem-read 32 (+ at (* 4 i)) :le) col a) :le)))
+                ;; the rows under the first one are its copies, where a row is worth a call
+                ((and (> row y0) (>= (- x1 x0) 16)) (guest-move at (dot-at x0 y0) (* 4 (- x1 x0))))
+                (t (dotimes (i (- x1 x0)) (mem-write 32 (+ at (* 4 i)) col :le))))))))
   nil)
 
 (defun dot (x y col a)

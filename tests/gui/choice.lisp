@@ -131,7 +131,7 @@ games.0=/data/x
                                                  (percent (aref *move* move-in))
                                                  (host-write-udec *moving*) (host-write-char 32)
                                                  (host-write-udec *starting*) (host-newline))))))
-      (steps 0d0 0.1d0 0.33d0 0.34d0 0.5d0 0.9d0 1.2d0))
+      (steps 0d0 0.1d0 0.33d0 0.34d0 0.99d0 1d0 1.1d0 1.5d0 1.7d0))
     ;; a mark of 2 by 2 dots, one of them clear: on black, and on the ground as the bar comes in
     (mem-write 32 dots #xFF0000FF :le) (mem-write 32 (+ dots 4) #xFF00FF00 :le)
     (mem-write 32 (+ dots 8) #x80FF0000 :le) (mem-write 32 (+ dots 12) 0 :le)
@@ -141,7 +141,7 @@ games.0=/data/x
     (start-over ui 2)
     (screen-draw ui 0d0) (hash-picture)
     (screen-draw ui 0.2d0) (hash-picture)
-    (screen-draw ui 0.5d0) (hash-picture)
+    (screen-draw ui 1d0) (screen-draw ui 1.2d0) (hash-picture)
     (screen-draw ui 5d0) (screen-draw ui 9d0) (hash-picture)
     (setq *mark* 0)
     (screen-draw ui 9d0) (hash-picture)

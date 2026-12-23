@@ -55,7 +55,7 @@ same dot for dot, drawn with one set of letters.
 | `ground.lisp` | the colours from corner to corner, the wave, and the plain ground with two waves |
 | `look.lisp` | the places, the motion, the bar, its column, an open list |
 | `parts.lisp` | what a picture's time goes to, while the start measures |
-| `splash.lisp` | the mark of the start |
+| `splash.lisp` | the mark of the start, which stands for a second |
 | `screen.lisp` | the picture as a whole: size, fonts, ground, the choice of the start |
 
 The picture has the window's own dots. Where one with the wave takes longer

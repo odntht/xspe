@@ -208,11 +208,18 @@
    a wave"
   (declare (type double-float seconds light))
   (let ((tick (logand 511 (truncate (* 60d0 seconds)))) (w *cv-w*) (h *cv-h*) (row 0) (dx 0))
-    (declare (type u32 tick row dx) (type (unsigned-byte 13) w h))
+    (declare (type u32 tick dx) (type (unsigned-byte 13) w h) (type (unsigned-byte 8) row))
     (part part-ground
-      (dotimes (y h)
-        (setq row (floor (* y 45) h))   ; 45 steps of blue from the top to the foot
-        (fill-box 0 y w 1 (dim (logior #xFF000009 (ash (+ #x16 row) 8) (ash (+ #x33 (* 2 row)) 16)) light) 255)))
+      ;; 45 steps of blue from the top to the foot, each a box as wide as the picture
+      (let ((y 0))
+        (declare (type (unsigned-byte 13) y))
+        (loop while (< y h) do
+          (setq row (floor (* y 45) h))
+          (let ((next (min h (ceiling (* (+ row 1) h) 45))))
+            (declare (type (unsigned-byte 13) next))
+            (fill-box 0 y w (- next y) (dim (logior #xFF000009 (ash (+ #x16 row) 8) (ash (+ #x33 (* 2 row)) 16)) light)
+                      255)
+            (setq y next)))))
     (part part-waves (dotimes (x w)
         (setq dx (floor (* x 320) w))
         (macrolet ((stripe (top thick col)

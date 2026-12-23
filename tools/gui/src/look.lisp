@@ -85,9 +85,10 @@
 (defconstant move-in 8)                 ; how far the bar has come in, at the start
 (defconstant move-light 9)              ; the ground's light, before that
 (defconstant delay 0.16666667d0)
+(defconstant mark-stands 1d0 "the seconds from the start's first picture until the bar comes in and the mark goes")
 
 (declaim (type (simple-array double-float (10)) *move-from* *move-to* *move-at* *move*)
-         (type (simple-array u8 (10)) *moves*) (type double-float *now*) (type u32 *moving* *starting*))
+         (type (simple-array u8 (10)) *moves*) (type double-float *now* *start-at*) (type u32 *moving* *starting*))
 (defparameter *move-from* (make-array 10 :element-type 'double-float :initial-element 0d0))
 (defparameter *move-to* (make-array 10 :element-type 'double-float :initial-element 0d0))
 (defparameter *move-at* (make-array 10 :element-type 'double-float :initial-element 0d0))
@@ -98,12 +99,14 @@
 (defparameter *starting* 0)             ; 1: the ground gets its light and the mark is there; 2: as 1, and the mark was
                                         ; there before the ground
 
+(defparameter *start-at* -1d0)          ; when the start had its first picture, below 0: it has had none
+
 (defun start-over (ui how)
   "the start from the first picture on: the bar comes in from two categories to the right, with HOW for *STARTING*"
   (declare (type xmb ui) (type u32 how))
   (dotimes (i 10) (setf (aref *moves* i) 0 (aref *move* i) 0d0))
   (setf (aref *move* move-bar) (float (+ (ui-category ui) 1) 1d0))
-  (setq *starting* how)
+  (setq *starting* how *start-at* -1d0)
   nil)
 
 (defun out-quad (k)
@@ -397,14 +400,20 @@
   (let ((cat (ui-category ui)))
     (declare (type u32 cat))
     (when (= 0 (ui-panel ui)) (setf (aref (ui-cursor ui) cat) (ui-row ui)))
-    ;; first the ground gets its light, then the bar comes to its category
-    (if (/= *starting* 0) (follow move-light 1d0 (* 2d0 delay) 1) (setf (aref *move* move-light) 1d0))
-    (when (>= (aref *move* move-light) 1d0) (follow move-bar (float (- cat 1) 1d0) delay 0))
+    ;; first the ground gets its light under the mark, then the bar comes to its category. The C menu's bar comes at
+    ;; once; on a PS3 the mark got lost that way
+    (let ((in 1))
+      (declare (type u32 in))
+      (cond ((= *starting* 0) (setf (aref *move* move-light) 1d0))
+            (t (when (< *start-at* 0d0) (setq *start-at* seconds))
+               (follow move-light 1d0 (* 2d0 delay) 1)
+               (when (< seconds (+ *start-at* mark-stands)) (setq in 0 *moving* 1))))
+      (when (= in 1) (follow move-bar (float (- cat 1) 1d0) delay 0))
+      (follow move-in (float in 1d0) (* 4d0 delay) 1))
     (loop for i from 1 to 5 do
       (follow (+ move-items i) (float (- (aref (ui-cursor ui) i) 1) 1d0) delay 0))
     (when (/= 0 (ui-panel ui)) (follow move-rows (float (- (ui-row ui) 1) 1d0) delay 0))
     (follow move-list (if (= 0 (ui-panel ui)) 0d0 1d0) delay 1)
-    (follow move-in (if (>= (aref *move* move-light) 1d0) 1d0 0d0) (* 4d0 delay) 1)
     (when (>= (aref *move* move-in) 1d0) (setq *starting* 0)))
   *moving*)
 
