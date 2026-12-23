@@ -1270,6 +1270,22 @@
       (and u (or (< w u 129)
                  (and (= u w) (consp x) (eq (car x) 'ash) (> (or (funcall uwidth-fn (second x)) 0) 64))))))
 
+  (defun low-bits-only-p (x p w &optional (low t))
+    "does the integer form X, of which its low W bits count (LOW) or its whole value, read no more of the variable P than
+     P's low W bits? Sums, products and the bitwise words keep to them, and so does a shift up; a WRAP, a SEXT or a mask
+     of at most W bits asks no more of what is in it; a comparison, a shift down or a division reads P whole"
+    (flet ((all (xs low) (every (lambda (y) (low-bits-only-p y p w low)) xs)))
+      (cond ((atom x) (or low (not (eq x p))))
+            ((eq (car x) 'quote) t)
+            ((and (member (car x) '(wrap sext)) (integerp (second x))) (all (cddr x) (or low (<= (second x) w))))
+            ((and (eq (car x) 'logand) (some (lambda (m) (and (integerp m) (<= 0 m (1- (ash 1 w))))) (cdr x))) (all (cdr x) t))
+            ((not low) (all (cdr x) nil))
+            ((member (car x) '(+ - * logand logior logxor lognot)) (all (cdr x) t))
+            ((and (eq (car x) 'ash) (if (consp (third x)) (not (eq (car (third x)) '-)) (or (symbolp (third x)) (>= (third x) 0))))
+             (and (all (list (second x)) t) (all (cddr x) nil)))
+            ((eq (car x) 'if) (and (all (list (second x)) nil) (all (cddr x) t)))
+            (t (all (cdr x) nil)))))
+
   (defun wrap-mask-redundant-p (expr w)
     "True when EXPR is a binary LOGAND with the all-ones W-bit mask (2^W - 1)."
     (and (consp expr) (eq (car expr) 'logand) (= (length expr) 3)

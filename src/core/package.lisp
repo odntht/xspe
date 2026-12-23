@@ -225,7 +225,7 @@
     #:tree-unfolds-past-p #:mentions-name-p #:bool-expr-p
     #:bitgather-flatten-logior #:bitgather-source #:bitgather-term #:bitgather-match
     #:make-hcons #:hcons-key #:hcons-record #:hcons-clear
-    #:lognot-expr-p #:commute-pair-needed-p #:narrow-wrap-form #:wrap-mask-redundant-p #:wrap-as-mask-p
+    #:lognot-expr-p #:commute-pair-needed-p #:narrow-wrap-form #:low-bits-only-p #:wrap-mask-redundant-p #:wrap-as-mask-p
     #:unwrap-wide-target #:funnel-shift-forms #:crc32-le-forms
     ;; memory and byte order (mem.lisp): docs/norm.md, topic 8
     #:*mem-layout* #:defmem #:find-mem #:mem #:set-mem #:ea #:mem-order
