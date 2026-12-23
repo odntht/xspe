@@ -74,6 +74,17 @@ benchmarks live in `.claude/rules/`.
     user data or hang a machine.
   - After a rebase without a conflict, run no test again. After a conflict, run the tests of the files in conflict.
   - `docs/tests.md`, "Who can test on what", tells whom to ask for hardware. Do not build the same kit two times.
+- **Put changes to searched files into a plan group.** A plan search reads `src/isel/`, most of `src/core/`, the
+  descriptions in `src/isa/` and ctil itself. If one of these files changes, the searches of its machines run again for
+  all of us. A changed comment is sufficient.
+  - `gen/*.bulk` in a build tree lists the files that the searches of that machine read.
+  - Write "for a plan group" in the PR body. The coordinator merges all these PRs together, with one search for all of
+    them.
+  - A group closes at a time that the coordinator gives. A PR without its review or its tests at that time goes into
+    the next group.
+  - A group merges when its checks are green. Its closing time is not a date for the merge.
+  - Do not change a searched file in a PR that does not need it.
+  - A PR that changes no searched file does not wait for a group.
 - **Every fix needs a test that fails without it.** Assemble or generate the test program. Never copy game content.
 - **Refuse, count or name what the kit cannot do, one time.** A silent wrong result is a bug (PRs #25, #30, #48, #53).
 - **Golden tests use Vulkan `spec` limits (`xspe_vk_test_limits`).** Test optional features in a separate test with
