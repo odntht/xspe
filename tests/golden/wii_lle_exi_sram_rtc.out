@@ -1,8 +1,8 @@
 exi: the IPL ROM is not loaded (no image is described): its bytes from 000000 read 0
-exi-imm: rom 00000000 rtc 00000000 sram 002CFFD0 csr 010C
+exi-imm: rom 00000000 rtc 30E87580 sram 002CFFD0 csr 010C
 exi-dma: cr 02 csr 010C/0004 hdr 002CFFD0 flags 2C
 exi-irq: ch1 000C ch2 000C pi 1/1/0
 exi-mem2: hdr 002CFFD0 flags 2C byte A5 pi 1/0
-exi-rtc: t1 00000003 pi 0
+exi-rtc: t1 30E87583 pi 0
 err: starlet-unmapped 0 gc-unmapped 0 unknown 0
 [exit 0]

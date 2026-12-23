@@ -7,7 +7,7 @@
     ;; model (model.lisp)
     #:+gc-wii+
     ;; the machine and its clock (sched.lisp, loop.lisp)
-    #:*cpu* #:*now* #:*insns* #:*frames* #:*cpi* #:*gc-stop* #:*frame-limit* #:*insn-limit* #:+cpu-hz+
+    #:*cpu* #:*now* #:*insns* #:*frames* #:*cpi* #:*gc-deterministic* #:*gc-stop* #:*frame-limit* #:*insn-limit* #:+cpu-hz+
     #:gc-reset #:gc-run #:run-events
     ;; the recompiler's blocks (loop.lisp, bus.lisp; src/rec/ppcx86.lisp)
     #:cpu-block #:cpu-block-say #:cpu-block-fits #:cpu-block-budget #:cpu-block-clock #:cpu-loop-acts-p #:cpu-exception

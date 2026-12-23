@@ -8,5 +8,5 @@ si-w1c: csr 60010302 sr 00000000 pi 0
 exi-sram-imm: hdr 002CFFD0 tcint 1 pi 1
 exi-w1c: csr 00000004 pi 0
 exi-sram-dma: hdr 002CFFD0 flags 2C tcint 1 pi 1
-exi-rtc: t0 0 t1 5
+exi-rtc: t0 820540800 t1 820540805
 [exit 0]

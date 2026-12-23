@@ -4,7 +4,7 @@ vi: after 10 half-lines the beam's line 6, half-line 10
 vi: DI1 90080001 at half-line 14, PI cause 00010100; cleared: DI1 10080001 PI cause 00010000
 vi: 1050 half-lines: 2 fields; picture 640 x 480, interlaced yes, XFB 00100000 and 00100500
 xfb: FFFFFFFF FFFFFFFF FF0000FF 00FF01FF 0000FFFF, line 1 FF0000FF
-exi: SRAM 002CFFD0, RTC 00000000, CSR 0000010C, PI cause 00010010
+exi: SRAM 002CFFD0, RTC 30E87580, CSR 0000010C, PI cause 00010010
 exi uart: hi
 exi: after the UART, CSR 00000008, slot A's EXT 0, UART bytes 3
 exi uart: one line

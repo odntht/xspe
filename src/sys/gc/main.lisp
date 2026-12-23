@@ -42,7 +42,7 @@
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
-  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*)
+  (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi* *gc-deterministic* (if (= *opt-deterministic* 1) 1 0))
   (gc-gpu-set-raster-check *opt-raster-check*))
 
 (defun machine-options-check ()

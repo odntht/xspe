@@ -71,7 +71,7 @@
         (xfb-pixel 2 0) (xfb-pixel 4 0) (xfb-pixel 6 0) (xfb-pixel 0 1))
 
 ;; EXI: the IPL device (channel 0, CS bit 8). The SRAM's first word, its checksums: 002C and FFD0;
-;; the RTC at time 0 reads 0; TCINT set, its line with TCINTMASK; the UART prints a line
+;; the RTC at time 0 reads 2026-01-01, 30E87580h s after 2000; TCINT set, its line with TCINTMASK; the UART prints a line
 (defun exi-imm (data len rw)
   "an immediate transfer on channel 0 -> DATA after it"
   (w32 #x0C006810 data)
