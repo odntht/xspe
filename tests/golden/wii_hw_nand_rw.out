@@ -13,6 +13,7 @@ nand-flip: bit 1605 named 1605, halves FFF
 nand-xor: spare at 50h, ECC at 10h 0 wrong, at 90h 5A5A5A5A, before 5A after 5A
 wii: the flash command 10 without 80 right before it: nothing is done
 nand-alone: page 6 0 not ones, page 5 0 differ; 80h at 7 and 10h at 6: page 6 0 not ones, page 7 0 differ
+nand-85: page 0 spare 0 differ; from byte 2032: 0 and 0 differ, past the page's end 5A
 nand-and: 00
 nand-block: 0 not ones
 wii: the flash's page 00000040 is past the 64 kept here: it reads as erased and takes nothing

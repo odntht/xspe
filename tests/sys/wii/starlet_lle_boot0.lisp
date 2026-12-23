@@ -118,6 +118,7 @@
 (sys.gc::hw-write32 #x194 (logandc2 #xFFFFFFFF #x30)) ; hold Broadway in reset (RSTB_CPU=0, SRSTB_CPU=0)
 
 ;; 4. Step 16 dual ticks: boot0 is running, Broadway must remain halted in reset.
+(sys.gc::hw-write32 #x10000 #x9F000000) ; start | 5 address bytes | 00h: the page that the program's 30h reads
 (starlet-step-dual 16 1)
 (format t "pre-reset: in-reset ~D ppc-pc ~8,'0X mem1 ~8,'0X boot0-reg ~8,'0X boot0-w0 ~8,'0X~%"
         (if (sys.gc::hw-ppc-in-reset-p) 1 0)

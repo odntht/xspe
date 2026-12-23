@@ -39,6 +39,16 @@ reset until it lets it go; the two CPUs then share the time, 729 to 243 MHz. `--
 and the summary says where Starlet stands. Any other `IMAGE` runs as in `hle`: Broadway alone, over the high-level
 services.
 
+## The flash
+
+The console's own firmware reads its file system from a 512 MiB flash. In the `lle` kit `--nand FILE` gives it one:
+`FILE` is the flash as it is stored, 40000h pages of 2048 bytes and 64 spare ones, with the console's keys at its end
+or not. What the machine writes goes to `FILE.xov` beside it, or into it with `--nand-rw` (docs/run.md, "Disks").
+
+`--make-nand FILE` makes one from the titles of `--titles` (`lle/sffs.lisp`), for the console whose one-time memory
+the run has: a made-up one, or the user's with `--otp FILE`. It takes the titles as a whole or makes nothing, never
+goes over a file that is there, and needs 528 MiB. A file that a stopped run left is shorter, and is refused by name.
+
 ## The titles
 
 `--titles DIR` names the folder of the console's titles: the system menu, the system versions, the channels, each in
@@ -69,8 +79,8 @@ and the file's text is zeroed once it is read.
 - `lle`: Starlet (`lle/`, `src/isa/arm/a32`, model `arm926ej`) is described for the evaluator tests: its CPU,
   big-endian, its MMU, its memory map and part of its devices. The console's own firmware needs a flash with its
   file system, and devices that are not described yet.
-- The flash (`flash.lisp`): the controller and its error correction are described, after an open firmware
-  ([MINI]); behind it is one erased block of 64 pages, and no image of a console's flash can be given yet.
+- The flash (`flash.lisp`, `lle/nand.lisp`): what a command takes in time is not described, nor a block that goes bad.
+  An image made here has no certificates (`/sys/cert.sys`), no console settings and none of the first two boot stages.
 
 ## Tests
 

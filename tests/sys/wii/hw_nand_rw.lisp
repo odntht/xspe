@@ -139,6 +139,28 @@
   (format t ", page 7 ~D differ~%" (count-mismatch src dst 2048))
   (clear-nand-irqs)
 
+  ;; 85h: the spare bytes brought alone, from DATABUF, to the byte 2048 of the page 80h came with (as the console's own second
+  ;; boot stage writes them); then a read from the middle of the page: DATABUF has the transfer's first bytes, not the page's
+  (page-at 9)
+  (buffers src 0)
+  (send #x80 #x1F +wr+ #x800)
+  (w32 #x0D010008 2048)
+  (buffers sp 0)
+  (send #x85 3 +wr+ #x40)
+  (send #x10 0 (logior +irq+ +wait+) 0)
+  (read-page 9 dst dsp)
+  (format t "nand-85: page ~D spare ~D differ" (count-mismatch src dst 2048) (count-mismatch sp dsp 64))
+  (dotimes (i 256) (w8 (+ dst i) #x5A))
+  (w32 #x0D010008 2032) (w32 #x0D01000C 9)
+  (send #x00 #x1F 0 0)
+  (page-at 6)
+  (buffers dst dsp)
+  (send #x30 0 (logior +irq+ +wait+ +rd+) #x100)
+  (format t "; from byte 2032: ~D and ~D differ, past the page's end ~2,'0X~%" (count-mismatch (+ src 2032) dst 16)
+          (count-mismatch sp (+ dst 16) 64) (r8 (+ dst 80)))
+  (send #x30 0 (logior +irq+ +wait+ +rd+) #x100)
+  (clear-nand-irqs)
+
   ;; A 0 stays until the block is erased; the erase takes the whole block and no page more is there
   (dotimes (i 2048) (w8 (+ src i) #xF0))
   (write-page 5 src sp)
