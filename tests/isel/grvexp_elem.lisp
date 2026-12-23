@@ -86,6 +86,11 @@
     (error "grvexp_elem: expected RCP :ulp 10 to unwrap"))
   (unless (null (grv-fapprox-exact-form '(fapprox :f32 :ulp 1 (fexp2 :f32 x))))
     (error "grvexp_elem: expected EX2 :ulp 1 to be refused"))
+  ;; the bound in tenths of an ULP: the first that is met, and the one below it
+  (dolist (c '(((fexp2 :f32 x) 11) ((flog2 :f32 x) 18) ((fdiv :f32 :rne #x3F800000 (fsqrt :f32 :rne x)) 15)))
+    (unless (and (equal (grv-fapprox-exact-form `(fapprox :f32 :ulp ,(second c) ,(first c))) (first c))
+                 (null (grv-fapprox-exact-form `(fapprox :f32 :ulp ,(- (second c) 1) ,(first c)))))
+      (error "grvexp_elem: ~A is not taken from :ulp ~D on" (first (first c)) (second c))))
   (unless (null (grv-fapprox-exact-form '(fapprox :f32 :abs -250 (fsin :f32 x))))
     (error "grvexp_elem: expected SIN :abs -250 to be refused"))
   (unless (equal (grv-fapprox-exact-form
