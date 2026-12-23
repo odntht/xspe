@@ -147,5 +147,28 @@ ok look nothing in flight, no file open (0)
 ok look all six shown (6)
 present: i915 raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 1, outputs 6, ring 3 slots, waits 4 (no slot free 3 in 3000 us, the processor's touch 1 in 1000 us, to end all 0 in 0 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 6
+--- Test 8: upload, draw, read, upload over it, read: by one map or by two ---
+open /dev/dri/renderD128: fd 3
+present: on the i915 (freebsd-drm): device 3E98, context 1; the shared rasterizer, its fragment programs on the EU on gen 9
+ok map open (0)
+ok map upload read back, apart (0)
+ok map drawn over it, apart (0)
+ok map uploaded over that, apart (0)
+ok map read through the map that is written (1)
+ok map cached maps (1)
+ok map write-combined maps (3)
+present: i915 raster: pipelines 1, dispatches 1, submissions 1 (early 0), uploads 2, reads 3, outputs 0, ring 2 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 1000 us, to end all 0 in 0 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
+present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 0
+open /dev/dri/renderD128: fd 3
+present: on the i915 (freebsd-drm): device 3E98, context 1; the shared rasterizer, its fragment programs on the EU on gen 9
+ok map open (0)
+ok map upload read back, apart (0)
+ok map drawn over it, apart (0)
+ok map uploaded over that, apart (0)
+ok map read through the map that is written (0)
+ok map cached maps (1)
+ok map write-combined maps (4)
+present: i915 raster: pipelines 1, dispatches 1, submissions 1 (early 0), uploads 2, reads 3, outputs 0, ring 2 slots, waits 1 (no slot free 0 in 0 us, the processor's touch 1 in 1000 us, to end all 0 in 0 us), found done without one 0 (0 when the frame's wait woke), hash-skips 0
+present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 0
 ok total failures (0)
 [exit 0]

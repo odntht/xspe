@@ -20,7 +20,7 @@
     #:*i915-ioctls* #:*i915-kmd-constants* #:i915-ioctl-number #:i915-ioctl #:i915-kmd-const
     ;; the freebsd-drm host (drm.lisp)
     #:i915-drm #:make-i915-drm #:i915-drm-open #:i915-drm-check-chip #:i915-drm-context #:i915-drm-alloc
-    #:i915-drm-alloc-wb #:i915-drm-sync-cache
+    #:i915-drm-alloc-wb #:i915-drm-alloc-rw #:i915-drm-sync-cache
     #:i915-drm-exec #:i915-drm-wait #:i915-drm-close #:drm-map #:drm-gpu #:drm-handle #:drm-nbos #:drm-fd #:drm-ctx #:drm-chip
     #:drm-subslices #:drm-eus #:drm-llc
     #:i915-drm-import-user #:i915-drm-alloc-shared #:i915-drm-export #:i915-drm-import #:i915-drm-exec-fenced

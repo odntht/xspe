@@ -62,7 +62,9 @@
 (defparameter *i9r-max-submit-dispatches* 256 "maximum dispatches per batch submission to prevent i915 hangcheck")
 
 ;;; ---- buffer facts, coherence ops (PR 9) and passes/barriers (PR 10) (src/core/bufplan.lisp) ------
-;;; *I9R-BO-DATA* upload slices are mapped write-combined (:host-wc), so in-place CPU reads break a fact:
+;;; The plan takes *I9R-BO-DATA* for write-combined (:host-wc), as it is where the GPU does not share the last-level
+;;; cache and on xe; an i915 that shares it has the buffer cached (I915-DRM-ALLOC-RW), and what follows is right there
+;;; too. In-place CPU reads of the upload slices break a fact in the plan:
 ;;; the solver forces :shadow for :param-words (CURBE r1.1..r1.7 filled from *I9R-PARAM-SHADOW*) and :drop
 ;;; for :row-hash. GPU-written outputs read back by the CPU (out) move to :host-wb with :inv-before-cpu-read
 ;;; (DRM_IOCTL_I915_GEM_SET_DOMAIN CPU) on non-coherent hosts (:llc-coherent 0) and to :host-cached with zero
@@ -340,8 +342,8 @@
   nil)
 
 (defun i9r-read-map ()
-  "the map of *I9R-BO-DATA* that the processor reads what the GPU wrote through: the cached one, never the write-combined
-   one it writes through"
+  "the map of *I9R-BO-DATA* that the processor reads what the GPU wrote through: the cached one, which is the one it
+   writes through as well where I915-DRM-ALLOC-RW gives one for both"
   (i915-drm-read-map *i9* (wrap 8 *i9r-bo-data*)))
 
 (defun i9r-sync-data-for-gpu ()
@@ -620,13 +622,14 @@
   (i9r-param-shadow-clear)
   nil)
 
-(defun i9r-ensure-bo (old size)
-  "reuse BO OLD if still valid on *I9* with at least SIZE bytes, else allocate a new BO -> index or -1"
-  (declare (type s32 old) (type u32 size))
+(defun i9r-ensure-bo (old size read)
+  "reuse BO OLD if still valid on *I9* with at least SIZE bytes, else allocate a new BO, READ 1 for one that the
+   processor reads as well as writes -> index or -1"
+  (declare (type s32 old) (type u32 size) (type u8 read))
   (let ((d *i9*))
     (if (and (>= old 0) (< old (drm-nbos d)) (>= (aref (isa.i915::drm-bytes d) old) size))
         old
-        (i915-drm-alloc d size))))
+        (if (= read 1) (i915-drm-alloc-rw d size) (i915-drm-alloc d size)))))
 
 (defun present-raster-int64-p ()
   "0: gen 9 grvi915 is 32-bit; guest-gs.lisp takes its 32-bit path"
@@ -678,13 +681,13 @@
             (gputrack:gtb-upload-ring-bytes *i9r-budget*) (wrap 64 up-total))
       (gputrack:gputrack-apply-budget gputrack:*gputrack* 0 *i9r-budget*)
       (dotimes (s n-slots)
-        (let ((b (i9r-ensure-bo (aref *i9r-bo-batches* s) batch-slot)))
+        (let ((b (i9r-ensure-bo (aref *i9r-bo-batches* s) batch-slot 0)))
           (declare (type s32 b))
           (setf (aref *i9r-bo-batches* s) b)
           (when (< b 0) (setq bo-ok 0))))
       (setq *i9r-bo-batch* (aref *i9r-bo-batches* 0)
-            *i9r-bo-state* (i9r-ensure-bo *i9r-bo-state* state-total)
-            *i9r-bo-data*  (i9r-ensure-bo *i9r-bo-data* data-total))
+            *i9r-bo-state* (i9r-ensure-bo *i9r-bo-state* state-total 0)
+            *i9r-bo-data*  (i9r-ensure-bo *i9r-bo-data* data-total 1))
       (when (or (= bo-ok 0) (< *i9r-bo-batch* 0) (< *i9r-bo-state* 0) (< *i9r-bo-data* 0))
         (i9r-reset-state 0)
         (return-from present-raster-memory -2))

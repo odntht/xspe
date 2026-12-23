@@ -476,5 +476,41 @@
   (present-close))
 (setq isa.i915::*drm-ref-no-file* nil)
 
+;;; ---- Test 8: one cached map for what the processor writes and reads, where the last-level cache is shared --------
+
+(format t "--- Test 8: upload, draw, read, upload over it, read: by one map or by two ---~%")
+(defun map-upload (x y w h seed)
+  "W x H 16-bit pixels from SEED on at (X, Y), by the element as a machine's upload does it"
+  (let ((at (present-raster-upload-begin w h)))
+    (dotimes (i (* w h)) (present-raster-put16 (+ at (* 2 i)) (logand (+ seed i) #xFFFF)))
+    (present-raster-upload x y w h at)))
+(defun map-apart (x y w h seed)
+  "how many pixels at (X, Y, W, H) are not SEED's"
+  (present-raster-read x y w h)
+  (count-if-not (lambda (i) (= (present-raster-get (* 2 i) 2) (logand (+ seed i) #xFFFF)))
+                (loop for i below (* w h) collect i)))
+(dolist (llc '(1 0))
+  (setq *i9r-ring-slots* 2 isa.i915::*drm-ref-llc* llc)
+  (present-open 32 16 2)
+  (setq isa.i915::*drm-ref-alloc-wb* 0 isa.i915::*drm-ref-alloc-wc* 0)   ; the raster's own from here
+  (ring-check "map open" (present-raster-memory 64 16 16) 0)
+  (build-vram-add-shader)
+  (let ((pipe (present-raster-module-pipeline)))
+    (map-upload 5 3 17 6 #x1230)
+    (ring-check "map upload read back, apart" (map-apart 5 3 17 6 #x1230) 0)
+    (let ((blk (present-raster-block)))
+      (present-raster-put32 (+ blk 20) #x4000)
+      (present-raster-dispatch pipe blk 64 16))
+    (ring-check "map drawn over it, apart" (map-apart 5 3 17 6 #x5230) 0)
+    (map-upload 5 3 17 6 #x0777)
+    (ring-check "map uploaded over that, apart" (map-apart 5 3 17 6 #x0777) 0)
+    (ring-check "map read through the map that is written"
+                (if (= (i9r-read-map) (aref (drm-map *i9*) *i9r-bo-data*)) 1 0) llc)
+    (ring-check "map cached maps" isa.i915::*drm-ref-alloc-wb* 1)
+    ;; the two batches and the state, and the picture memory where the cache is not shared
+    (ring-check "map write-combined maps" isa.i915::*drm-ref-alloc-wc* (- 4 llc)))
+  (present-close))
+(setq isa.i915::*drm-ref-llc* nil)
+
 (ring-check "total failures" *ring-fail* 0)
 (when (/= *ring-fail* 0) (error "i9_raster_ring: ~D checks failed" *ring-fail*))

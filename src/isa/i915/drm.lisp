@@ -23,9 +23,12 @@
 ;;;;   (i915-drm-alloc d size)     a buffer (GEM_CREATE), mapped write-combined (GEM_MMAP_OFFSET, mmap), at a
 ;;;;                               GPU address of its own (xe: VM_BIND there, the model's :pat-wc, waited for):
 ;;;;                               its number from 0, or -1
-;;;;   (i915-drm-read-map d bo)    the map to read through what the GPU wrote: a second one of the buffer, which the
-;;;;                               processor caches. A word through the write-combined one takes about 100 ns, for the
-;;;;                               processor caches none of it (a Kaby Lake: 65,536 words in 6 ms, and in 0.06 cached)
+;;;;   (i915-drm-alloc-rw d size)  the same for a buffer that the processor writes and reads: where an i915 shares its
+;;;;                               last-level cache, one map for both, which the processor caches
+;;;;   (i915-drm-read-map d bo)    the map to read through what the GPU wrote: the buffer's own where that is cached, else
+;;;;                               a second one of the buffer, which the processor caches. A word read through a
+;;;;                               write-combined map takes about 100 ns, for the processor caches none of it (a Kaby
+;;;;                               Lake: 65,536 words in 6 ms, and in 0.06 cached)
 ;;;;   (i915-drm-uses-none d) (i915-drm-uses d bo mode)   what the next batches do with each buffer: +DRM-UNUSED+
 ;;;;                               (not given to them: an address in it is refused), +DRM-READ+ or +DRM-WRITTEN+, a
 ;;;;                               new buffer's. The driver orders two batches only where one writes what the
@@ -461,6 +464,7 @@
                  (if (= m 0)
                      (progn (drm-say-failed "its mapping" (host-dev-errno)) -1)
                      (progn (drm-take d (aref (drm-handle d) i) size m 0)
+                            (when (= wb 1) (setf (aref (drm-rmap d) i) m))   ; it is read through its own map
                             (if (and (= (drm-driver d) +drm-xe+) (= (drm-xe-bind d i) 0)) -1 i)))))))))
 
 (defun i915-drm-alloc (d size)
@@ -473,11 +477,22 @@
   (declare (type i915-drm d) (type (unsigned-byte 64) size))
   (i915-drm-alloc-mode d size 1))
 
+(defun i915-drm-alloc-rw (d size)
+  "a buffer of SIZE bytes that the processor both writes and reads: its number (from 0), or -1. Where an i915 shares the
+   processor's last-level cache (DRM-LLC 1) its one map is cached: the GPU sees what is written there, and no page has
+   two memory types, which Intel does not support (the software developer's manual, volume 3, Programming the PAT: a
+   write-combined page must never be aliased to a cacheable one, since such writes may not check the caches). Else as
+   I915-DRM-ALLOC, and I915-DRM-READ-MAP. xe too: DRM-XE-BIND's PAT index is write-combined, and xe_drm.h has the kernel
+   refuse that for a cached buffer"
+  (declare (type i915-drm d) (type (unsigned-byte 64) size))
+  (i915-drm-alloc-mode d size (if (and (= (drm-driver d) +drm-i915+) (= (drm-llc d) 1)) 1 0)))
+
 (defun i915-drm-read-map (d bo)
   "the map of buffer BO for the processor's reading: cached, made when it is first asked for; the buffer's own where
-   there is no other (xe, whose buffers have one kind of map; a kernel that refuses it, which is said once). What the
-   processor writes goes through the buffer's own map. Where the GPU does not share the processor's last-level cache
-   (DRM-LLC 0), I915-DRM-SYNC-CACHE with 2 comes before each reading"
+   that is cached (I915-DRM-ALLOC-RW, I915-DRM-ALLOC-WB) or there is no other (xe, whose buffers have one kind of
+   map; a kernel that refuses it, which is said once). What the processor writes goes through the buffer's own map.
+   Where the GPU does not share the processor's last-level cache (DRM-LLC 0), I915-DRM-SYNC-CACHE with 2 comes before
+   each reading"
   (declare (type i915-drm d) (type (unsigned-byte 8) bo))
   (when (/= (aref (drm-rmap d) bo) 0) (return-from i915-drm-read-map (aref (drm-rmap d) bo)))
   (let ((m (aref (drm-map d) bo)))
