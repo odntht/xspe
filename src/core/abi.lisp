@@ -47,6 +47,11 @@
 ;;;;                             caller's save slot from the stack pointer; :descriptor (:entry OFF :toc OFF) a
 ;;;;                             pointer is a descriptor's address, or :entry-reg REG it is the code's, and the
 ;;;;                             callee wants it in REG
+;;;;     :frame PLIST            stack-frame layout facts read by ABI-FRAME-LAYOUT and the host emitters:
+;;;;                             :linkage N (bytes reserved at SP), :param-save N (parameter save area above
+;;;;                             linkage), :lr-caller-off OFF (where a callee saves LR in its caller's frame),
+;;;;                             :toc-save OFF (TOC save slot from SP), :fp-pair T (FP and link paired at frame
+;;;;                             base)
 ;;;;
 ;;;;     :c-model PLIST          C data model facts read by tools/xcc (:char-signed T|NIL, :ldouble N,
 ;;;;                             :max-align N, optional :long N when LLP64 differs from :word-bits / 8)
@@ -199,6 +204,75 @@
     "the register ABI NAME reserves for ROLE (:toc :tls :gp :platform ...), nil for none"
     (second (assoc role (abi name :reserved))))
 
+  (defun abi-frame (name key)
+    "the frame fact KEY of ABI NAME (:linkage :param-save :lr-caller-off :toc-save :fp-pair), nil for none"
+    (getf (abi name :frame) key))
+
+  (defun abi-arg-numbers (name &optional (class :int))
+    "encoding numbers of ABI NAME's argument registers of CLASS, in order"
+    (mapcar (lambda (r) (abi-reg-number name r)) (abi-args name class)))
+
+  (defun abi-result-numbers (name &optional (class :int))
+    "encoding numbers of ABI NAME's result registers of CLASS, in order"
+    (mapcar (lambda (r) (abi-reg-number name r)) (abi-results name class)))
+
+  (defun abi-callee-saved-numbers (name)
+    "encoding numbers of ABI NAME's integer callee-saved registers, in order"
+    (mapcar (lambda (r) (abi-reg-number name r)) (abi name :callee-saved)))
+
+  (defun abi-align-up (n align)
+    "smallest multiple of ALIGN >= N"
+    (if (and align (> align 1))
+        (* (ceiling n align) align)
+        n))
+
+  (defun abi-frame-layout (name &key (extra-slots 0) (save-regs :all) (with-link t))
+    "derive an aligned block frame layout from DEFABI NAME alone:
+     (:size :linkage :param-save :call-area :slot-bytes :align :lr-caller-off :lr-off :fp-off
+      :toc-save :save-base :save-regs :extra-base)"
+    (let* ((slot-bytes (ash (or (abi name :word-bits) 64) -3))
+           (align (or (abi name :align) slot-bytes))
+           (linkage (or (abi-frame name :linkage) 0))
+           (param-save (or (abi-frame name :param-save) 0))
+           (call-area (+ linkage param-save))
+           (lr-caller (abi-frame name :lr-caller-off))
+           (fp-pair (abi-frame name :fp-pair))
+           (toc-save (or (abi-frame name :toc-save) (getf (abi name :host-call) :toc-save)))
+           (regs (if (eq save-regs :all) (abi-callee-saved-numbers name) save-regs))
+           (nregs (length regs))
+           (fp-off nil) (lr-off nil) (extra-base 0) (save-base 0) (size 0))
+      (cond
+        (lr-caller
+         (setq extra-base call-area
+               save-base (+ extra-base (* extra-slots slot-bytes))
+               size (abi-align-up (+ save-base (* nregs slot-bytes)) align)
+               lr-off (and with-link (+ size lr-caller))))
+        (fp-pair
+         (setq fp-off (and with-link call-area)
+               lr-off (and with-link (+ call-area slot-bytes))
+               save-base (+ call-area (if with-link (* 2 slot-bytes) 0))
+               extra-base (+ save-base (* nregs slot-bytes))
+               size (abi-align-up (+ extra-base (* extra-slots slot-bytes)) align)))
+        (t
+         (let ((link-slot (and with-link (stringp (abi name :link)))))
+           (setq lr-off (and link-slot call-area)
+                 save-base (+ call-area (if link-slot slot-bytes 0))
+                 extra-base (+ save-base (* nregs slot-bytes))
+                 size (abi-align-up (+ extra-base (* extra-slots slot-bytes)) align)))))
+      (list :size size :linkage linkage :param-save param-save :call-area call-area
+            :slot-bytes slot-bytes :align align :lr-caller-off lr-caller :lr-off lr-off
+            :fp-off fp-off :toc-save toc-save :save-base save-base :save-regs regs
+            :extra-base extra-base)))
+
+  (defun abi-call-frame-layout (name n-save-slots)
+    "derive an aligned temporary call-argument save frame for N-SAVE-SLOTS words from DEFABI NAME:
+     (:size :save-base :slot-bytes :align :call-area)"
+    (let* ((slot-bytes (ash (or (abi name :word-bits) 64) -3))
+           (align (or (abi name :align) slot-bytes))
+           (call-area (+ (or (abi-frame name :linkage) 0) (or (abi-frame name :param-save) 0)))
+           (size (abi-align-up (+ call-area (* n-save-slots slot-bytes)) align)))
+      (list :size size :save-base call-area :slot-bytes slot-bytes :align align :call-area call-area)))
+
   (defun abi-callee-saved-slots (name state)
     "-> ((unit lsb width) ...): the bits of STATE's units (REGS-UNITS) ABI NAME's :callee-saved-bits keep"
     (loop for (file first last lsb width) in (abi name :callee-saved-bits)
@@ -266,6 +340,10 @@
 (defmacro abi-number (name reg)
   "the encoding number of REG of ABI NAME (a constant)"
   (abi-reg-number name (if (keywordp reg) (abi name reg) reg)))
+
+(defmacro abi-reserved-number (name role)
+  "the encoding number of the register reserved for ROLE in ABI NAME (a constant)"
+  (abi-reg-number name (abi-reserved name role)))
 
 (defmacro abi-dwarf (name reg)
   "the DWARF number of REG of ABI NAME (a constant)"
@@ -349,6 +427,7 @@
 ;; System V AMD64: the PS4/PS5 (orbis) guest, and the x86-64 host on unix
 (defabi sysv-x86-64 :isa x86-64 :ref "[X86PSABI] \"Function Calling Sequence\""
   :host t
+  :frame (:linkage 0 :param-save 0)
   :word-bits 64
   :sp "RSP" :grows :down :align 16 :red-zone 128
   :fp "RBP" :fp-optional t :link :stack
@@ -384,6 +463,7 @@
 ;; bytes of home space above the return address (the hook layout's :win64, src/core/hook.lisp); no
 ;; red zone. XMM6-XMM15 are callee-saved as well (:callee-saved-bits)
 (defabi win64 :isa x86-64 :ref "[MSX64ABI] \"x64 calling convention\" *(unverified: from memory)*"
+  :frame (:linkage 32 :param-save 0)
   :word-bits 64
   :sp "RSP" :grows :down :align 16 :red-zone 0
   :fp "RBP" :fp-optional t :link :stack
@@ -417,6 +497,7 @@
 ;; System V i386 (cdecl): the IA-32 host
 (defabi sysv-i386 :isa i386 :ref "[I386PSABI] \"Function Calling Sequence\""
   :host t
+  :frame (:linkage 0 :param-save 0)
   :word-bits 32
   :sp "ESP" :grows :down :align 16 :red-zone 0
   :fp "EBP" :fp-optional t :link :stack
@@ -479,6 +560,7 @@
 ;; frame's, kept by its record, not by a callee as a value); X16/X17 a veneer's; X18 the platform's
 (defabi aapcs64 :isa a64 :ref "[AAPCS64] 6.1, 6.4"
   :host t
+  :frame (:linkage 0 :param-save 0 :fp-pair t)
   :word-bits 64
   :sp "SP" :grows :down :align 16 :red-zone 0
   :fp "X29" :fp-optional t :link "X30"
@@ -569,6 +651,7 @@
 ;; and the TOC's save slot is at 24
 (defabi ppc64-elfv2 :isa ppc :ref "[PPC64ELFV2] 2.2 (the registers, the stack frame), 2.3.2 (the entries)"
   :host :ppc-elfv2 :host-call (:toc-save 24 :entry-reg "R12")
+  :frame (:linkage 32 :param-save 0 :lr-caller-off 16 :toc-save 24)
   :word-bits 64
   :sp "R1" :grows :down :align 16 :red-zone 288
   :fp nil :link :lr
@@ -589,6 +672,7 @@
 ;; the link is LR, a special register, and VMX arguments/results use V2-V13 / V2 (V20-V31 callee-saved)
 (defabi ppc64-elf :isa ppc :ref "[PPC64ELF], the calling convention"
   :host t :host-call (:toc-save 40 :descriptor (:entry 0 :toc 8))
+  :frame (:linkage 48 :param-save 64 :lr-caller-off 16 :toc-save 40)
   :word-bits 64
   :sp "R1" :grows :down :align 16 :red-zone 288
   :fp nil :link :lr
@@ -669,6 +753,7 @@
 ;; *(unverified: from memory, [RVPSABI] not pinned)*
 (defabi lp64d :isa rv64 :ref "[RVPSABI] \"Integer Calling Convention\", \"Hardware Floating-point Calling Convention\""
   :host t
+  :frame (:linkage 0 :param-save 0)
   :word-bits 64
   :sp "X2" :grows :down :align 16 :red-zone 0
   :fp "X8" :fp-optional t :link "X1"

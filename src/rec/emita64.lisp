@@ -51,9 +51,37 @@
   (setq *rec-pos* (+ *rec-pos* 4))
   nil)
 
-(defconstant +a64-zr+ 31 "the zero register's number in a data form (SP's in an address)")
-(defconstant +a64-ip0+ 16 "X16: the emitter's own register")
-(defconstant +a64-ip1+ 17 "X17: the emitter's second")
+;; calling-convention registers and frame geometry derived from DEFABI (aapcs64)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a64-abi () (abi-of-host :a64))
+  (defun a64-frame () (abi-frame-layout (a64-abi) :extra-slots 1))
+  (defun a64-call-frame () (abi-call-frame-layout (a64-abi) 5)))
+
+(defmacro a64-abi-val (kind &optional arg)
+  (ecase kind
+    (:reg          (abi-reg-number (a64-abi) (abi (a64-abi) arg)))
+    (:arg          (nth arg (abi-arg-numbers (a64-abi))))
+    (:result       (nth arg (abi-result-numbers (a64-abi))))
+    (:frame        (getf (a64-frame) arg))
+    (:frame-slots  (ash (getf (a64-frame) :size) -3))
+    (:chain-idx    (ash (getf (a64-frame) :extra-base) -3))
+    (:cframe       (getf (a64-call-frame) arg))
+    (:cframe-idx   (ash (getf (a64-call-frame) :save-base) -3))))
+
+(defconstant +a64-zr+             (a64-abi-val :reg :sp) "SP / XZR (DEFABI :sp)")
+(defconstant +a64-fp+             (a64-abi-val :reg :fp) "frame pointer (DEFABI :fp)")
+(defconstant +a64-lr+             (a64-abi-val :reg :link) "link register (DEFABI :link)")
+(defconstant +a64-a0+             (a64-abi-val :arg 0) "arg0 (DEFABI :args)")
+(defconstant +a64-a1+             (a64-abi-val :arg 1) "arg1 (DEFABI :args)")
+(defconstant +a64-a2+             (a64-abi-val :arg 2) "arg2 (DEFABI :args)")
+(defconstant +a64-ret0+           (a64-abi-val :result 0) "return register (DEFABI :results)")
+(defconstant +a64-ip0+            16 "X16: the emitter's own register")
+(defconstant +a64-ip1+            17 "X17: the emitter's second")
+(defconstant +a64-frame-size+     (a64-abi-val :frame :size))
+(defconstant +a64-frame-slots+    (a64-abi-val :frame-slots))
+(defconstant +a64-chain-slot-idx+ (a64-abi-val :chain-idx))
+(defconstant +a64-arg-frame-size+ (a64-abi-val :cframe :size))
+(defconstant +a64-arg-save-idx+   (a64-abi-val :cframe-idx))
 
 ;;; ---- scalar glue plans   --------------------------------------------------------------------------
 
@@ -289,16 +317,31 @@
   (rec-a64 (a64w b-cond :cond cond :imm19 0))
   *rec-pos*)
 
-;;; ---- the frame ---------------------------------------------------------------------------------------
+;;; ---- the frame (derived from DEFABI via ABI-FRAME-LAYOUT) -------------------------------------------
+
+(defmacro rec-a64-emit-callee-saves (store-p)
+  "emit STP (STORE-P true, ascending) or LDP (descending) pairs for every callee-saved register in DEFABI"
+  (let* ((lay (a64-frame))
+         (base (getf lay :save-base))
+         (step (getf lay :slot-bytes))
+         (regs (getf lay :save-regs))
+         (pairs (loop for tail on regs by #'cddr
+                      for off from base by (* 2 step)
+                      collect (list (first tail) (second tail) (ash off -3)))))
+    `(progn
+       ,@(loop for (r1 r2 idx) in (if store-p pairs (reverse pairs))
+               collect (if r2
+                           (if store-p
+                               `(rec-a64 (a64w stp-64-off :rt ,r1 :rt2 ,r2 :rn +a64-zr+ :imm7 ,idx))
+                               `(rec-a64 (a64w ldp-64-off :rt ,r1 :rt2 ,r2 :rn +a64-zr+ :imm7 ,idx)))
+                           (if store-p
+                               `(rec-a64 (a64w str-64-uimm :rt ,r1 :rn +a64-zr+ :imm12 ,idx))
+                               `(rec-a64 (a64w ldr-64-uimm :rt ,r1 :rn +a64-zr+ :imm12 ,idx))))))))
 
 (defun rec-emit-pops ()
-  "undo the entry's frame: the callee-saved registers and X29, X30 back"
-  (rec-a64 (a64w ldp-64-off :rt 27 :rt2 28 :rn +a64-zr+ :imm7 10))
-  (rec-a64 (a64w ldp-64-off :rt 25 :rt2 26 :rn +a64-zr+ :imm7 8))
-  (rec-a64 (a64w ldp-64-off :rt 23 :rt2 24 :rn +a64-zr+ :imm7 6))
-  (rec-a64 (a64w ldp-64-off :rt 21 :rt2 22 :rn +a64-zr+ :imm7 4))
-  (rec-a64 (a64w ldp-64-off :rt 19 :rt2 20 :rn +a64-zr+ :imm7 2))
-  (rec-a64 (a64w ldp-64-post :rt 29 :rt2 30 :rn +a64-zr+ :imm7 14))
+  "undo the entry's frame: restore callee-saved registers and FP/LR pair"
+  (rec-a64-emit-callee-saves nil)
+  (rec-a64 (a64w ldp-64-post :rt +a64-fp+ :rt2 +a64-lr+ :rn +a64-zr+ :imm7 +a64-frame-slots+))
   nil)
 
 (defun rec-fp-reset-word ()
@@ -316,13 +359,13 @@
 (defun rec-emit-epilogue ()
   ;; a linked block returns the instructions of the blocks the chain ran before it too (W0 += the record's total)
   (when (= *rec-chain* 1)
-    (rec-a64 (a64w ldr-64-uimm :rt +a64-ip0+ :rn +a64-zr+ :imm12 12))
+    (rec-a64 (a64w ldr-64-uimm :rt +a64-ip0+ :rn +a64-zr+ :imm12 +a64-chain-slot-idx+))
     (rec-a64 (a64w ldr-32-uimm :rt +a64-ip1+ :rn +a64-ip0+ :imm12 0))
-    (rec-a64 (a64w add-addsub-shift-32 :rd 0 :rn 0 :rm +a64-ip1+ :shift 0 :imm6 0)))
+    (rec-a64 (a64w add-addsub-shift-32 :rd +a64-ret0+ :rn +a64-ret0+ :rm +a64-ip1+ :shift 0 :imm6 0)))
   (when (and (= *rec-aot* 0) (/= *rec-fp-chain-word* +rec-fp-reset+))
     (rec-fp-mode-load (rec-fp-reset-word)))
   (rec-emit-pops)
-  (rec-a64 (a64w ret :rn 30)))
+  (rec-a64 (a64w ret :rn +a64-lr+)))
 
 (defun rec-emit-prologue ()
   "-> the entry offset. The exit sequence comes first, so that early exits branch back to a known place"
@@ -334,16 +377,11 @@
       (return-from rec-emit-prologue entry)))
   (let ((entry (rec-prologue-begin)))
     (declare (type u32 entry))
-    ;; stp x29, x30, [sp, #-112]!: imm7 is the offset / 8, signed
-    (rec-a64 (a64w stp-64-pre :rt 29 :rt2 30 :rn +a64-zr+ :imm7 (wrap 7 -14)))
-    (when (= *rec-chain* 1) (rec-a64 (a64w str-64-uimm :rt 2 :rn +a64-zr+ :imm12 12)))   ; x2: the chain record
-    (rec-a64 (a64w stp-64-off :rt 19 :rt2 20 :rn +a64-zr+ :imm7 2))
-    (rec-a64 (a64w stp-64-off :rt 21 :rt2 22 :rn +a64-zr+ :imm7 4))
-    (rec-a64 (a64w stp-64-off :rt 23 :rt2 24 :rn +a64-zr+ :imm7 6))
-    (rec-a64 (a64w stp-64-off :rt 25 :rt2 26 :rn +a64-zr+ :imm7 8))
-    (rec-a64 (a64w stp-64-off :rt 27 :rt2 28 :rn +a64-zr+ :imm7 10))
-    (rec-mov (rec-reg :context) 0)                        ; x0: the state
-    (rec-mov (rec-reg :membase) 1)                        ; x1: guest memory
+    (rec-a64 (a64w stp-64-pre :rt +a64-fp+ :rt2 +a64-lr+ :rn +a64-zr+ :imm7 (wrap 7 (- +a64-frame-slots+))))
+    (when (= *rec-chain* 1) (rec-a64 (a64w str-64-uimm :rt +a64-a2+ :rn +a64-zr+ :imm12 +a64-chain-slot-idx+)))
+    (rec-a64-emit-callee-saves t)
+    (rec-mov (rec-reg :context) +a64-a0+)
+    (rec-mov (rec-reg :membase) +a64-a1+)
     (when (= *rec-aot* 1)
       (setq *rec-aot-save-k* (- *rec-pos* entry)))
     (when (and (= *rec-aot* 0) (/= *rec-fp-chain-word* +rec-fp-reset+))
@@ -590,7 +628,7 @@
 (defun rec-emit-chain-add-native (delta)
   (declare (type u32 delta))
   ;; Early exits bypass rec-emit-link, so reload the saved chain pointer here too.
-  (rec-a64 (a64w ldr-64-uimm :rt 15 :rn +a64-zr+ :imm12 12))
+  (rec-a64 (a64w ldr-64-uimm :rt 15 :rn +a64-zr+ :imm12 +a64-chain-slot-idx+))
   (rec-a64-record-add 16 delta 0))
 
 (defun rec-guard-scratch-mask ()
@@ -717,13 +755,15 @@
      (a64-branch-if :ltu 64 11 13)))
 
 (defmacro rec-a64-chain-entry-off ()
-  "exact byte offset from a chained A64 block's C entry to its post-prologue chain entry
-   (7 frame/save words plus optional MOV ctx, x0 and MOV membase, x1)"
-  (let ((ctx (first (regmap-numbers :context)))
-        (mem (first (regmap-numbers-opt :membase))))
-    (+ 28
-       (if (eql ctx 0) 0 4)
-       (if (or (null mem) (eql mem 1)) 0 4))))
+  "exact byte offset from a chained A64 block's C entry to its post-prologue chain entry"
+  (let* ((abi (a64-abi))
+         (args (abi-arg-numbers abi))
+         (nwords (+ 2 (ceiling (length (getf (a64-frame) :save-regs)) 2)))
+         (ctx (first (regmap-numbers :context)))
+         (mem (first (regmap-numbers-opt :membase))))
+    (+ (* 4 nwords)
+       (if (eql ctx (first args)) 0 4)
+       (if (or (null mem) (eql mem (second args))) 0 4))))
 
 (defun rec-emit-link (n cost)
   "a linked block's normal end, its pc stored: N added to the chain's total and COST taken from what is left;
@@ -732,7 +772,7 @@
   (declare (type u32 n cost))
   (emit-rec-two-way-link
     :begin (progn
-             (rec-a64 (a64w ldr-64-uimm :rt 15 :rn +a64-zr+ :imm12 12))
+             (rec-a64 (a64w ldr-64-uimm :rt 15 :rn +a64-zr+ :imm12 +a64-chain-slot-idx+))
              (rec-a64-record-add 0 n 0)
              (rec-a64-record-add 4 cost 1)
              (rec-a64-record-add 16 *rec-native-before* 0))
@@ -994,22 +1034,21 @@
 
 (defun rec-a64-save-args (nargs a0 a1 a2 a3 a4)
   (declare (type u8 nargs a0 a1 a2 a3 a4))
-  ;; sub sp, sp, #48; the arguments at [sp, 8k]
-  (rec-a64 (a64-add-word 64 +a64-zr+ +a64-zr+ 48 t))
+  (rec-a64 (a64-add-word 64 +a64-zr+ +a64-zr+ +a64-arg-frame-size+ t))
   (dotimes (k nargs)
-    (rec-a64 (a64w str-64-uimm :rt (rec-call-arg-reg k a0 a1 a2 a3 a4) :rn +a64-zr+ :imm12 k)))
+    (rec-a64 (a64w str-64-uimm :rt (rec-call-arg-reg k a0 a1 a2 a3 a4) :rn +a64-zr+ :imm12 (+ +a64-arg-save-idx+ k))))
   nil)
 
 (defun rec-a64-restore-args (nargs)
   (declare (type u8 nargs))
   (dotimes (k nargs)
-    (rec-a64 (a64w ldr-64-uimm :rt (+ k 1) :rn +a64-zr+ :imm12 k)))
-  (rec-a64 (a64-add-word 64 +a64-zr+ +a64-zr+ 48))
+    (rec-a64 (a64w ldr-64-uimm :rt (+ +a64-a1+ k) :rn +a64-zr+ :imm12 (+ +a64-arg-save-idx+ k))))
+  (rec-a64 (a64-add-word 64 +a64-zr+ +a64-zr+ +a64-arg-frame-size+))
   nil)
 
 (defun rec-a64-step-continues ()
   ;; the result is a C bool in w0's low byte: TST W0, #0xFF (ANDS WZR, W0, #0xFF: N 0, immr 0, imms 7)
-  (rec-a64 (a64w ands-log-imm-32 :rd +a64-zr+ :rn 0 :n 0 :immr 0 :imms 7))
+  (rec-a64 (a64w ands-log-imm-32 :rd +a64-zr+ :rn +a64-ret0+ :n 0 :immr 0 :imms 7))
   (rec-a64-bcond 0))
 
 (defun rec-a64-mask-clear (exit-off exit-mask)
@@ -1021,12 +1060,12 @@
 
 (defun rec-a64-chain-pos (r i)
   (declare (type u8 r) (type u32 i))
-  (rec-a64 (a64w ldr-64-uimm :rt r :rn +a64-zr+ :imm12 12))
+  (rec-a64 (a64w ldr-64-uimm :rt r :rn +a64-zr+ :imm12 +a64-chain-slot-idx+))
   (rec-a64 (a64w ldr-32-uimm :rt r :rn r :imm12 0))
   (unless (= i 0) (rec-a64 (a64-add-word 32 r r i)))
   nil)
 
-(define-rec-scalar-calls 0 1 2 0 rec-a64-save-args rec-a64-restore-args rec-a64-step-continues rec-a64-mask-clear
+(define-rec-scalar-calls +a64-a0+ +a64-a1+ +a64-a2+ +a64-ret0+ rec-a64-save-args rec-a64-restore-args rec-a64-step-continues rec-a64-mask-clear
   :chain-pos rec-a64-chain-pos)
 
 ;;; ---- scheduled-frame blocks (state X19 + base cycle X20 + 32-byte scratch [sp + 0..31]) ---------------

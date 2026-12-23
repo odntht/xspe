@@ -38,4 +38,11 @@ none: sp NIL, fp NIL, link NIL, args NIL, results NIL, callee-saved NIL, fixed N
 a build model that names no ABI: none
 float results: sysv-i386 ST0; ppc32-eabi F1; sh-elf FR0 FR1
 a TLS (deftls): pointer TP, 6 slots of 8 bytes; self 0, errno at 16, canary at 40
+frame lp64d: size 112, call-area 0, lr 0, save-base 8 (12 regs), extra 104, toc NIL; call5 size 48 base 0
+frame ppc64-elf: size 272, call-area 112, lr 288, save-base 120 (18 regs), extra 112, toc 40; call5 size 160 base 112
+frame ppc64-elfv2: size 192, call-area 32, lr 208, save-base 40 (18 regs), extra 32, toc 24; call5 size 80 base 32
+frame aapcs64: size 112, call-area 0, lr 8, save-base 16 (10 regs), extra 96, toc NIL; call5 size 48 base 0
+frame sysv-x86-64: size 64, call-area 0, lr NIL, save-base 0 (6 regs), extra 48, toc NIL; call5 size 48 base 0
+frame win64: size 112, call-area 32, lr NIL, save-base 32 (8 regs), extra 96, toc NIL; call5 size 80 base 32
+frame sysv-i386: size 32, call-area 0, lr NIL, save-base 0 (4 regs), extra 16, toc NIL; call5 size 32 base 0
 [exit 0]

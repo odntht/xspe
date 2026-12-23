@@ -46,14 +46,35 @@
   (setq *rec-pos* (+ *rec-pos* 4))
   nil)
 
-(defconstant +rv64-zr+ 0 "x0 (zero)")
-(defconstant +rv64-ra+ 1 "x1 (ra)")
-(defconstant +rv64-sp+ 2 "x2 (sp)")
-(defconstant +rv64-ip0+ 5 "x5 (t0): emitter scratch 0")
-(defconstant +rv64-ip1+ 6 "x6 (t1): emitter scratch 1")
-(defconstant +rv64-a0+ 10 "x10 (a0): first integer argument and return register")
-(defconstant +rv64-a1+ 11 "x11 (a1): second integer argument register")
-(defconstant +rv64-a2+ 12 "x12 (a2): third integer argument register")
+;; calling-convention registers and frame geometry derived from DEFABI (src/core/abi.lisp)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rv64-abi () (abi-of-host :rv64))
+  (defun rv64-frame () (abi-frame-layout (rv64-abi) :extra-slots 1))
+  (defun rv64-call-frame () (abi-call-frame-layout (rv64-abi) 5)))
+
+(defmacro rv64-abi-val (kind &optional arg)
+  (ecase kind
+    (:reg      (abi-reg-number (rv64-abi) (abi (rv64-abi) arg)))
+    (:reserved (abi-reg-number (rv64-abi) (abi-reserved (rv64-abi) arg)))
+    (:arg      (nth arg (abi-arg-numbers (rv64-abi))))
+    (:result   (nth arg (abi-result-numbers (rv64-abi))))
+    (:frame    (getf (rv64-frame) arg))
+    (:cframe   (getf (rv64-call-frame) arg))))
+
+(defconstant +rv64-zr+   (rv64-abi-val :reserved :zero) "zero register (DEFABI :reserved :zero)")
+(defconstant +rv64-ra+   (rv64-abi-val :reg :link) "link register (DEFABI :link)")
+(defconstant +rv64-sp+   (rv64-abi-val :reg :sp) "stack pointer (DEFABI :sp)")
+(defconstant +rv64-ip0+  5 "x5 (t0): emitter scratch 0")
+(defconstant +rv64-ip1+  6 "x6 (t1): emitter scratch 1")
+(defconstant +rv64-a0+   (rv64-abi-val :arg 0) "first integer argument register (DEFABI :args)")
+(defconstant +rv64-a1+   (rv64-abi-val :arg 1) "second integer argument register (DEFABI :args)")
+(defconstant +rv64-a2+   (rv64-abi-val :arg 2) "third integer argument register (DEFABI :args)")
+(defconstant +rv64-ret0+ (rv64-abi-val :result 0) "integer return register (DEFABI :results)")
+(defconstant +rv64-frame-size+     (rv64-abi-val :frame :size))
+(defconstant +rv64-lr-off+         (rv64-abi-val :frame :lr-off))
+(defconstant +rv64-chain-slot+     (rv64-abi-val :frame :extra-base))
+(defconstant +rv64-arg-frame-size+ (rv64-abi-val :cframe :size))
+(defconstant +rv64-arg-save-base+  (rv64-abi-val :cframe :save-base))
 
 ;;; ---- RISC-V S-type, B-type and J-type immediate packing ([RVUNPRIV] Fig 2.4) ------------------------
 
@@ -251,35 +272,47 @@
 
 (defmacro rv64-skip () '(rec-rv64-jal +rv64-zr+ 0))
 
-;;; ---- the frame (LP64D, 16-byte aligned 112-byte frame saving ra + s0..s11) --------------------------
+;;; ---- the frame (derived from DEFABI via ABI-FRAME-LAYOUT) -------------------------------------------
+
+(defmacro rec-rv64-emit-callee-saves (store-p)
+  "emit SD (STORE-P true) or LD for every callee-saved register in DEFABI at its derived frame offset"
+  (let* ((lay (rv64-frame))
+         (base (getf lay :save-base))
+         (step (getf lay :slot-bytes))
+         (regs (getf lay :save-regs)))
+    `(progn
+       ,@(loop for r in regs
+               for off from base by step
+               collect (if store-p
+                           `(rec-rv64 (rv64-store sd ,r +rv64-sp+ ,off))
+                           `(rec-rv64 (rv64w ld :rd ,r :rs1 +rv64-sp+ :imm12 ,off)))))))
 
 (defun rec-emit-pops ()
-  "restore ra and s0..s11 and release the 112-byte stack frame"
-  (rec-rv64 (rv64w ld :rd 1  :rs1 +rv64-sp+ :imm12 0))
-  (rec-rv64 (rv64w ld :rd 8  :rs1 +rv64-sp+ :imm12 8))
-  (rec-rv64 (rv64w ld :rd 9  :rs1 +rv64-sp+ :imm12 16))
-  (dotimes (k 10)
-    (rec-rv64 (rv64w ld :rd (+ 18 k) :rs1 +rv64-sp+ :imm12 (+ 24 (* 8 k)))))
-  (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 112))
+  "restore link and callee-saved registers and release the ABI frame"
+  (rec-rv64 (rv64w ld :rd +rv64-ra+ :rs1 +rv64-sp+ :imm12 +rv64-lr-off+))
+  (rec-rv64-emit-callee-saves nil)
+  (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 +rv64-frame-size+))
   nil)
 
 (defun rec-emit-epilogue ()
   (when (= *rec-chain* 1)
-    (rec-rv64 (rv64w ld :rd +rv64-ip0+ :rs1 +rv64-sp+ :imm12 104))
+    (rec-rv64 (rv64w ld :rd +rv64-ip0+ :rs1 +rv64-sp+ :imm12 +rv64-chain-slot+))
     (rec-rv64 (rv64w lwu :rd +rv64-ip1+ :rs1 +rv64-ip0+ :imm12 0))
-    (rec-rv64 (rv64w addw :rd +rv64-a0+ :rs1 +rv64-a0+ :rs2 +rv64-ip1+)))
+    (rec-rv64 (rv64w addw :rd +rv64-ret0+ :rs1 +rv64-ret0+ :rs2 +rv64-ip1+)))
   (rec-emit-pops)
   (rec-rv64 (rv64w jalr :rd +rv64-zr+ :rs1 +rv64-ra+ :imm12 0))
   nil)
 
 (defmacro rec-rv64-chain-entry-off ()
-  "exact byte offset from a chained RV64 block's C entry to its post-prologue chain entry
-   (15 frame/save words including [sp+104]=a2 plus optional MOV ctx, a0 and MOV membase, a1)"
-  (let ((ctx (first (regmap-numbers :context)))
-        (mem (first (regmap-numbers-opt :membase))))
-    (+ 60
-       (if (eql ctx 10) 0 4)
-       (if (or (null mem) (eql mem 11)) 0 4))))
+  "exact byte offset from a chained RV64 block's C entry to its post-prologue chain entry"
+  (let* ((abi (rv64-abi))
+         (args (abi-arg-numbers abi))
+         (nwords (+ 3 (length (getf (rv64-frame) :save-regs))))
+         (ctx (first (regmap-numbers :context)))
+         (mem (first (regmap-numbers-opt :membase))))
+    (+ (* 4 nwords)
+       (if (eql ctx (first args)) 0 4)
+       (if (or (null mem) (eql mem (second args))) 0 4))))
 
 (defun rec-emit-prologue ()
   "-> the entry offset. Exit epilogue is placed at offset 0 so early exits jump to *rec-exit*."
@@ -291,14 +324,11 @@
       (return-from rec-emit-prologue entry)))
   (let ((entry (rec-prologue-begin)))
     (declare (type u32 entry))
-    (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 (ldb (byte 12 0) -112)))
-    (rec-rv64 (rv64-store sd 1  +rv64-sp+ 0))
-    (rec-rv64 (rv64-store sd 8  +rv64-sp+ 8))
-    (rec-rv64 (rv64-store sd 9  +rv64-sp+ 16))
-    (dotimes (k 10)
-      (rec-rv64 (rv64-store sd (+ 18 k) +rv64-sp+ (+ 24 (* 8 k)))))
+    (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 (ldb (byte 12 0) (- +rv64-frame-size+))))
+    (rec-rv64 (rv64-store sd +rv64-ra+ +rv64-sp+ +rv64-lr-off+))
+    (rec-rv64-emit-callee-saves t)
     (when (= *rec-chain* 1)
-      (rec-rv64 (rv64-store sd +rv64-a2+ +rv64-sp+ 104)))
+      (rec-rv64 (rv64-store sd +rv64-a2+ +rv64-sp+ +rv64-chain-slot+)))
     (rec-mov (rec-reg :context) +rv64-a0+)
     (rec-mov (rec-reg :membase) +rv64-a1+)
     (when (= *rec-aot* 1)
@@ -355,7 +385,7 @@
 (defun rec-emit-chain-add-native (delta)
   "credit DELTA native instructions to the chain record on an early exit"
   (declare (type u32 delta))
-  (rec-rv64 (rv64w ld :rd 7 :rs1 +rv64-sp+ :imm12 104))
+  (rec-rv64 (rv64w ld :rd 7 :rs1 +rv64-sp+ :imm12 +rv64-chain-slot+))
   (rec-rv64-record-add 7 16 delta 0))
 
 (defmacro rv64-link-epoch-page (off)
@@ -451,7 +481,7 @@
   (declare (type u32 n cost))
   (emit-rec-two-way-link
     :begin (progn
-             (rec-rv64 (rv64w ld :rd 7 :rs1 +rv64-sp+ :imm12 104))
+             (rec-rv64 (rv64w ld :rd 7 :rs1 +rv64-sp+ :imm12 +rv64-chain-slot+))
              (rec-rv64-record-add 7 0 n 0)
              (rec-rv64-record-add 7 4 cost 1)
              (rec-rv64-record-add 7 16 *rec-native-before* 0))
@@ -557,21 +587,21 @@
 
 (defun rec-rv64-save-args (nargs a0 a1 a2 a3 a4)
   (declare (type u8 nargs a0 a1 a2 a3 a4))
-  (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 (ldb (byte 12 0) -48)))
+  (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 (ldb (byte 12 0) (- +rv64-arg-frame-size+))))
   (dotimes (k nargs)
-    (rec-rv64 (rv64-store sd (rec-call-arg-reg k a0 a1 a2 a3 a4) +rv64-sp+ (* 8 k))))
+    (rec-rv64 (rv64-store sd (rec-call-arg-reg k a0 a1 a2 a3 a4) +rv64-sp+ (+ +rv64-arg-save-base+ (* 8 k)))))
   nil)
 
 (defun rec-rv64-restore-args (nargs)
   (declare (type u8 nargs))
   (dotimes (k nargs)
-    (rec-rv64 (rv64w ld :rd (+ +rv64-a1+ k) :rs1 +rv64-sp+ :imm12 (* 8 k))))
-  (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 48))
+    (rec-rv64 (rv64w ld :rd (+ +rv64-a1+ k) :rs1 +rv64-sp+ :imm12 (+ +rv64-arg-save-base+ (* 8 k)))))
+  (rec-rv64 (rv64w addi :rd +rv64-sp+ :rs1 +rv64-sp+ :imm12 +rv64-arg-frame-size+))
   nil)
 
 (defun rec-rv64-step-continues ()
   "branch past early exit if C bool return in a0 (low byte) is 0 -> patch pos"
-  (rec-rv64 (rv64w andi :rd +rv64-ip0+ :rs1 +rv64-a0+ :imm12 #xFF))
+  (rec-rv64 (rv64w andi :rd +rv64-ip0+ :rs1 +rv64-ret0+ :imm12 #xFF))
   (rec-rv64 (rv64-branch beq +rv64-ip0+ +rv64-zr+ 0))
   *rec-pos*)
 
@@ -585,12 +615,12 @@
 
 (defun rec-rv64-chain-pos (r i)
   (declare (type u8 r) (type u32 i))
-  (rec-rv64 (rv64w ld :rd r :rs1 +rv64-sp+ :imm12 104))
+  (rec-rv64 (rv64w ld :rd r :rs1 +rv64-sp+ :imm12 +rv64-chain-slot+))
   (rec-rv64 (rv64w lwu :rd r :rs1 r :imm12 0))
   (unless (= i 0) (rec-rv64 (rv64w addiw :rd r :rs1 r :imm12 i)))
   nil)
 
-(define-rec-scalar-calls 10 11 12 10 rec-rv64-save-args rec-rv64-restore-args rec-rv64-step-continues rec-rv64-mask-clear
+(define-rec-scalar-calls +rv64-a0+ +rv64-a1+ +rv64-a2+ +rv64-ret0+ rec-rv64-save-args rec-rv64-restore-args rec-rv64-step-continues rec-rv64-mask-clear
   :fallback-chain t :call-chain t :chain-pos rec-rv64-chain-pos)
 
 ;;; ---- ahead-of-time host hooks (aot.lisp) ------------------------------------------------------------
