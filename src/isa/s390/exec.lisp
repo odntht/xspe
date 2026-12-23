@@ -62,11 +62,13 @@
          (declare (type s390 cpu))
          (with-isa (,i32)
            (when (and (= (s390-stop cpu) 0) (= (s390-exc cpu) 0))
-             ;; an access exception in the fetch: ILC 0, the instruction's address (psw.lisp)
-             (setf (s390-ilc cpu) 0)
+             ;; an exception in the fetch: an ILC of 1, 2 or 3 as the CPU likes ([S370POP] 6-8); 0 is a wrong PSW's alone
+             (setf (s390-ilc cpu) 1)
              (let* ((pc (s390-mask-addr cpu (s390-pc cpu)))
-                    (hw0 (s390-fetch16 pc))
+                    (odd (logand pc 1))                   ; not a halfword's address: specification (6-26)
+                    (hw0 (if (= odd 0) (s390-fetch16 pc) 0))
                     (top2 (bit-field hw0 14 2)))
+               (when (= odd 1) (setf (s390-exc cpu) +exc-specification+))
                (cond
                  ((/= (s390-exc cpu) 0) nil)
                  ((= top2 0)

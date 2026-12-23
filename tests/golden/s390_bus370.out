@@ -1,0 +1,28 @@
+lm: 24 cases, 38 page faults, 0 ended by another exception
+stm: 24 cases, 38 page faults, 0 ended by another exception
+lctl: 24 cases, 37 page faults, 0 ended by another exception
+stctl: 24 cases, 37 page faults, 0 ended by another exception
+stcm: 24 cases, 24 page faults, 0 ended by another exception
+mvc: 24 cases, 66 page faults, 0 ended by another exception
+nc: 24 cases, 66 page faults, 0 ended by another exception
+oc: 24 cases, 66 page faults, 0 ended by another exception
+xc: 24 cases, 66 page faults, 0 ended by another exception
+mvn: 24 cases, 66 page faults, 0 ended by another exception
+mvz: 24 cases, 66 page faults, 0 ended by another exception
+tr: 24 cases, 69 page faults, 0 ended by another exception
+mvo: 24 cases, 49 page faults, 0 ended by another exception
+pack: 24 cases, 50 page faults, 0 ended by another exception
+unpk: 24 cases, 49 page faults, 0 ended by another exception
+ed: 24 cases, 58 page faults, 9 ended by another exception
+edmk: 24 cases, 58 page faults, 9 ended by another exception
+ap: 24 cases, 51 page faults, 9 ended by another exception
+sp: 24 cases, 51 page faults, 9 ended by another exception
+zap: 24 cases, 51 page faults, 0 ended by another exception
+cp: 24 cases, 51 page faults, 9 ended by another exception
+mp: 24 cases, 48 page faults, 8 ended by another exception
+dp: 24 cases, 48 page faults, 8 ended by another exception
+srp: 24 cases, 31 page faults, 0 ended by another exception
+mvcl: 24 cases, 60 page faults, 0 ended by another exception
+clcl: 24 cases, 46 page faults, 0 ended by another exception
+PASS s390_bus370
+[exit 0]

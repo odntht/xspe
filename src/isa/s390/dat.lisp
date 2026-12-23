@@ -285,14 +285,48 @@
         (declare (type (unsigned-byte 64) p end))
         (loop
           (when (= (s370-access cpu (logand p #xFFFFFF) acc) +no-addr+) (return-from s370-probe 1))
-          (when (= (ash p -11) (ash end -11)) (return-from s370-probe 0))
+          (when (= (ash p -11) (ash end -11)) (return))
           (setq p (wrap 64 (logand (+ p #x800) (lognot #x7FF))))
-          (when (> p end) (setq p end))))))
+          (when (> p end) (setq p end)))
+        0)))
 
-(defmacro probe-store (a len)
-  "in an instruction's body, before it stores an operand of LEN bytes (1 to 4096) at logical address A
-   in more than one access: leave the instruction with the exception when any of it may not be
-   stored (S370-PROBE). Without a machine's bus (the ISA's tests) every access is allowed"
+;;; An instruction that an access exception ends must have changed nothing: a segment- or page-translation
+;;; exception nullifies it, and it runs again from its start ([S370POP] 5-9 to 5-12). One whose operands each lie in
+;;; one 2K block finds every exception at its first bytes, before it changes anything. The forms below are for the
+;;; others, before the first change. Without a machine's bus (the ISA's tests) every access is allowed, and they are
+;;; nothing.
+
+(defmacro crosses-block-p (a len)
+  "true when the LEN bytes at logical address A are not in one 2K block"
+  `(> (+ (logand ,a #x7FF) ,len) #x800))
+
+(defmacro probe-operand (a len acc)
+  "leave the instruction with the exception when an operand of LEN bytes (0 to 4096) at A that crosses a 2K block may
+   not be accessed whole"
   (if *s390-bus-on*
-      `(unless (= (s370-probe cpu ,a ,len +acc-store+) 0) (return-from s390-sem 0))
+      (let ((av (gensym "A")) (n (gensym "N")))
+        `(let ((,av ,a) (,n ,len))
+           (when (and (crosses-block-p ,av ,n) (/= (s370-probe cpu ,av ,n ,acc) 0)) (return-from s390-sem 0))))
       nil))
+
+(defmacro probe-store (a len) "PROBE-OPERAND of an operand that is stored" `(probe-operand ,a ,len +acc-store+))
+(defmacro probe-fetch (a len) "PROBE-OPERAND of an operand that is fetched" `(probe-operand ,a ,len +acc-fetch+))
+
+(defmacro try-fetch (a)
+  "in a trial execution ([S370POP] 5-12): leave the instruction with the exception when byte A may not be fetched"
+  (if *s390-bus-on*
+      `(when (= (s370-access cpu ,a +acc-fetch+) +no-addr+) (return-from s390-sem 0))
+      nil))
+
+(defmacro try-unit (started (a1 acc1 more1) (a2 acc2 more2) &body save)
+  "in an interruptible instruction (MVCL, CLCL), before each byte of the operands at A1 and A2: at the first (STARTED
+   0) and at a new 2K block of either, leave the instruction when one that has bytes left (MORE1, MORE2) may not be
+   accessed (ACC1, ACC2), with SAVE's registers at the byte reached, where it then goes on ([S370POP] 5-10, 7-25)"
+  (if *s390-bus-on*
+      `(when (or (= (logand ,a1 #x7FF) 0) (= (logand ,a2 #x7FF) 0) (= ,started 0))
+         (setq ,started 1)
+         (when (or (and ,more2 (= (s370-access cpu ,a2 ,acc2) +no-addr+))
+                   (and ,more1 (= (s370-access cpu ,a1 ,acc1) +no-addr+)))
+           ,@save
+           (return-from s390-sem 0)))
+      `(setq ,started 1)))

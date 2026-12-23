@@ -25,7 +25,9 @@
 ;;;; The old PSW's address is the next instruction's, but for the nullifying
 ;;;; exceptions, segment and page translation, whose instruction runs again
 ;;;; (6-11, "Types of Instruction Ending"). An exception found when fetching the
-;;;; instruction has ILC 0 and its address.
+;;;; instruction has ILC 1 (6-8, "ILC on Instruction-Fetching Exceptions": 1, 2 or
+;;;; 3, as the CPU likes, and the address moved on by as much, but for the two that
+;;;; nullify). ILC 0 is only a wrong PSW's, which is not described here.
 
 (in-package :isa.s390)
 

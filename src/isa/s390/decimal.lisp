@@ -33,6 +33,14 @@
 
 ;;; ---- Helpers ---------------------------------------------------------------
 
+;; before the first store of a move that goes right to left (MVO, PACK, UNPK): the first operand's N1 bytes at A1, and
+;; of the second operand's N2 bytes at A2 the rightmost, at most USED, that the first has room for
+(defmacro probe-move (a1 n1 a2 n2 used)
+  (let ((n (gensym "N")))
+    `(let ((,n (min ,n2 ,used)))
+       (probe-fetch (dec-addr ,a2 (- ,n2 ,n)) ,n)
+       (probe-store ,a1 ,n1))))
+
 ;; the address K bytes after A, in the addressing mode
 (defmacro dec-addr (a k) `(s390-mask-addr cpu (wrap 64 (+ ,a ,k))))
 
@@ -50,6 +58,7 @@
   (let ((vv (gensym "V")) (k (gensym "K")) (av (gensym "A")) (nv (gensym "N")))
     `(let ((,vv ,v) (,av ,a) (,nv ,n))
        (declare (type (unsigned-byte 128) ,vv) (type (unsigned-byte 64) ,av))
+       (probe-store ,av ,nv)
        (dotimes (,k ,nv)
          (set-mem 8 (dec-addr ,av (- ,nv 1 ,k)) (wrap 8 ,vv))
          (setq ,vv (ash ,vv -8))))))
@@ -248,6 +257,8 @@
 ;; into the first operand, left to right, each byte stored after its fetches
 (defs390 mvn (:since :s360) (:doc "Move Numerics [S370POP] 7-27")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n (+ l 1)))
+    (probe-fetch a2 n)
+    (probe-store a1 n)
     (dotimes (k n)
       (let* ((p1 (dec-addr a1 k))
              (x2 (mem 8 (dec-addr a2 k)))
@@ -257,6 +268,8 @@
 ;; [S370POP] 7-28: as MVN for the zone (left) four bits
 (defs390 mvz (:since :s360) (:doc "Move Zones [S370POP] 7-28")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n (+ l 1)))
+    (probe-fetch a2 n)
+    (probe-store a1 n)
     (dotimes (k n)
       (let* ((p1 (dec-addr a1 k))
              (x2 (mem 8 (dec-addr a2 k)))
@@ -270,6 +283,7 @@
 (defs390 mvo (:since :s360) (:doc "Move with Offset [S370POP] 7-27")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n1 (+ l1 1)) (carry 0))
     (declare (type (unsigned-byte 4) carry))
+    (probe-move a1 n1 a2 (+ l2 1) n1)
     (dotimes (j n1)
       (let ((p1 (dec-addr a1 (- l1 j)))
             (x2 (if (<= j l2) (mem 8 (dec-addr a2 (- l2 j))) 0)))
@@ -283,6 +297,7 @@
 ;; bits of two second-operand bytes, stored after their fetches
 (defs390 pack (:since :s360) (:doc "Pack [S370POP] 7-30")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n1 (+ l1 1)))
+    (probe-move a1 n1 a2 (+ l2 1) (+ (* 2 l1) 1))
     (dotimes (j n1)
       (let ((p1 (dec-addr a1 (- l1 j))))
         (if (= j 0)
@@ -299,6 +314,7 @@
 (defs390 unpk (:since :s360) (:doc "Unpack [S370POP] 7-40")
   (let* ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2))
          (x0 (mem 8 (dec-addr a2 l2))))
+    (probe-move a1 (+ l1 1) a2 (+ l2 1) (+ 1 (ash (+ l1 1) -1)))
     (set-mem 8 (dec-addr a1 l1) (logior (ash (logand x0 15) 4) (ash x0 -4)))
     (let ((k 1) (j 1))
       (loop while (<= j l1) do
@@ -320,6 +336,22 @@
 ;; 1 nonzero with the indicator on, 2 nonzero with it off. With MARK, GR1
 ;; gets the address of the rightmost digit made significant while the
 ;; indicator was off (bits 8-31 in the 24-bit mode).
+;; The source bytes used depend on the pattern and on the signs met, so a source of up to N bytes that crosses a 2K
+;; block is gone through once without a store ([S370POP] 5-12, "Trial Execution for Editing Instructions").
+(defmacro dec-edit-trial ()
+  (if *s390-bus-on*
+      '(when (crosses-block-p (ea-bd b2 d2) (+ l 1))
+         (let ((s (ea-bd b2 d2)) (half 0))
+           (declare (type (unsigned-byte 64) s) (type (unsigned-byte 1) half))
+           (dotimes (k (+ l 1))
+             (let ((pb (mem 8 (dec-addr (ea-bd b1 d1) k))))
+               (when (or (= pb #x20) (= pb #x21))
+                 (if (= half 1)
+                     (setq half 0)
+                     (progn (setq half (if (> (logand (mem 8 s) 15) 9) 0 1))
+                            (setq s (dec-addr s 1)))))))))
+      nil))
+
 (defmacro dec-edit (mark)
   `(let* ((a1 (ea-bd b1 d1)) (src (ea-bd b2 d2)) (n (+ l 1))
           (fb (mem 8 a1)) (si 0) (nz 0) (right 0) (cur 0)
@@ -327,6 +359,8 @@
      (declare (type (unsigned-byte 64) src) (type (unsigned-byte 8) cur)
               (type (unsigned-byte 1) si nz right)
               ,@(when mark '((type (unsigned-byte 64) mk) (type (unsigned-byte 1) marked))))
+     (probe-store a1 n)
+     (dec-edit-trial)
      (dotimes (k n)
        (let* ((p (dec-addr a1 k)) (pb (mem 8 p)))
          (cond

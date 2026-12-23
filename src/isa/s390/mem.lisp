@@ -73,6 +73,7 @@
 (defs390 stcy (:since :zarch) (:doc "Store Character (long disp)") (set-mem 8 (ea-xby x2 b1 dl dh) (wrap 8 (g32 r1))))
 
 (defs390 stcm (:since :s370) (:doc "Store Characters under Mask")
+  (probe-store (ea-bd b1 d1) (+ (bit-at m2 0) (bit-at m2 1) (bit-at m2 2) (bit-at m2 3)))
   (let ((addr (ea-bd b1 d1)) (v (g32 r1)) (off 0))
     (dotimes (k 4)
       (when (/= (logand m2 (ash 8 (- k))) 0)
@@ -104,6 +105,8 @@
     (if (= (s390-amode cpu) 64) (set-g64 r1 a) (set-g32 r1 a))))
 
 (defs390 lm (:since :s360) (:doc "Load Multiple (32)")
+  ;; the base register may be one that is loaded: none is before all can be
+  (probe-fetch (ea-bd b1 d1) (* 4 (+ (logand (- r2 r1) 15) 1)))
   (let ((addr (ea-bd b1 d1)) (r r1))
     (loop
       (set-g32 r (mem 32 addr))
@@ -126,6 +129,7 @@
       (setq r (logand (+ r 1) 15)))))
 
 (defs390 stm (:since :s360) (:doc "Store Multiple (32)")
+  (probe-store (ea-bd b1 d1) (* 4 (+ (logand (- r2 r1) 15) 1)))
   (let ((addr (ea-bd b1 d1)) (r r1))
     (loop
       (set-mem 32 addr (g32 r))
@@ -157,6 +161,8 @@
 
 (defs390 mvc (:since :s360) (:doc "Move Characters (SS)")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n (+ l 1)))
+    (probe-fetch a2 n)
+    (probe-store a1 n)
     (dotimes (k n)
       (set-mem 8 (s390-mask-addr cpu (wrap 64 (+ a1 k)))
                (mem 8 (s390-mask-addr cpu (wrap 64 (+ a2 k))))))))
@@ -172,6 +178,8 @@
 
 (defs390 nc (:since :s360) (:doc "AND Characters (SS)")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n (+ l 1)) (nz 0))
+    (probe-fetch a2 n)
+    (probe-store a1 n)
     (dotimes (k n)
       (let* ((p1 (s390-mask-addr cpu (wrap 64 (+ a1 k))))
              (r (logand (mem 8 p1) (mem 8 (s390-mask-addr cpu (wrap 64 (+ a2 k)))))))
@@ -181,6 +189,8 @@
 
 (defs390 oc (:since :s360) (:doc "OR Characters (SS)")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n (+ l 1)) (nz 0))
+    (probe-fetch a2 n)
+    (probe-store a1 n)
     (dotimes (k n)
       (let* ((p1 (s390-mask-addr cpu (wrap 64 (+ a1 k))))
              (r (logior (mem 8 p1) (mem 8 (s390-mask-addr cpu (wrap 64 (+ a2 k)))))))
@@ -190,12 +200,23 @@
 
 (defs390 xc (:since :s360) (:doc "XOR Characters (SS)")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n (+ l 1)) (nz 0))
+    (probe-fetch a2 n)
+    (probe-store a1 n)
     (dotimes (k n)
       (let* ((p1 (s390-mask-addr cpu (wrap 64 (+ a1 k))))
              (r (logxor (mem 8 p1) (mem 8 (s390-mask-addr cpu (wrap 64 (+ a2 k)))))))
         (set-mem 8 p1 r)
         (when (/= r 0) (setq nz 1))))
     (set-cc nz)))
+
+(defmacro long-operands-save ()
+  "MVCL's and CLCL's registers at the bytes reached: the addresses A1 and A2, the lengths L1 and L2 left"
+  '(progn
+     (if (= (s390-amode cpu) 64)
+         (progn (set-g64 r1 a1) (set-g64 r2 a2))
+         (progn (set-g32 r1 a1) (set-g32 r2 a2)))
+     (set-g32 (logior r1 1) (logior (logand (g32 (logior r1 1)) #xFF000000) l1))
+     (set-g32 (logior r2 1) (logior (logand (g32 (logior r2 1)) #xFF000000) l2))))
 
 (defs390 mvcl (:since :s370) (:doc "Move Long")
   (check-even-reg r1)
@@ -205,8 +226,17 @@
          (a2 (s390-mask-addr cpu (g64 r2)))
          (l2 (logand (g32 (logior r2 1)) #x00FFFFFF))
          (pad (bit-field (g32 (logior r2 1)) 24 8))
-         (cc (cond ((= l1 l2) 0) ((< l1 l2) 1) (t 2))))
+         (cc (cond ((= l1 l2) 0) ((< l1 l2) 1) (t 2)))
+         (gap (s390-mask-addr cpu (wrap 64 (- a1 a2))))
+         (started 0))
+    ;; the first operand starts at a byte of the second that is still to be moved: destructive overlap, nothing is
+    ;; moved ([S370POP] 7-25)
+    (when (and (> gap 0) (< gap (min l1 l2)))
+      (long-operands-save)
+      (set-cc 3)
+      (return-from s390-sem 0))
     (loop while (> l1 0) do
+      (try-unit started (a1 +acc-store+ t) (a2 +acc-fetch+ (> l2 0)) (long-operands-save))
       (let ((b (if (> l2 0)
                    (prog1 (mem 8 a2)
                      (setq a2 (s390-mask-addr cpu (wrap 64 (+ a2 1))))
@@ -215,11 +245,7 @@
         (set-mem 8 a1 b)
         (setq a1 (s390-mask-addr cpu (wrap 64 (+ a1 1))))
         (decf l1)))
-    (if (= (s390-amode cpu) 64)
-        (progn (set-g64 r1 a1) (set-g64 r2 a2))
-        (progn (set-g32 r1 a1) (set-g32 r2 a2)))
-    (set-g32 (logior r1 1) (logior (logand (g32 (logior r1 1)) #xFF000000) l1))
-    (set-g32 (logior r2 1) (logior (logand (g32 (logior r2 1)) #xFF000000) l2))
+    (long-operands-save)
     (set-cc cc)))
 
 (defs390 clcl (:since :s370) (:doc "Compare Logical Long")
@@ -230,23 +256,26 @@
          (a2 (s390-mask-addr cpu (g64 r2)))
          (l2 (logand (g32 (logior r2 1)) #x00FFFFFF))
          (pad (bit-field (g32 (logior r2 1)) 24 8))
-         (cc 0))
+         (cc 0)
+         (started 0))
     (loop while (and (= cc 0) (or (> l1 0) (> l2 0))) do
+      (try-unit started (a1 +acc-fetch+ (> l1 0)) (a2 +acc-fetch+ (> l2 0)) (long-operands-save))
       (let ((b1v (if (> l1 0) (mem 8 a1) pad))
             (b2v (if (> l2 0) (mem 8 a2) pad)))
         (cond ((< b1v b2v) (setq cc 1))
               ((> b1v b2v) (setq cc 2))
               (t (when (> l1 0) (setq a1 (s390-mask-addr cpu (wrap 64 (+ a1 1)))) (decf l1))
                  (when (> l2 0) (setq a2 (s390-mask-addr cpu (wrap 64 (+ a2 1)))) (decf l2))))))
-    (if (= (s390-amode cpu) 64)
-        (progn (set-g64 r1 a1) (set-g64 r2 a2))
-        (progn (set-g32 r1 a1) (set-g32 r2 a2)))
-    (set-g32 (logior r1 1) (logior (logand (g32 (logior r1 1)) #xFF000000) l1))
-    (set-g32 (logior r2 1) (logior (logand (g32 (logior r2 1)) #xFF000000) l2))
+    (long-operands-save)
     (set-cc cc)))
 
 (defs390 tr (:since :s360) (:doc "Translate (SS)")
   (let ((a1 (ea-bd b1 d1)) (a2 (ea-bd b2 d2)) (n (+ l 1)))
+    (probe-store a1 n)
+    ;; of a table over two 2K blocks only the bytes used are accessed (7-39): they are tried first
+    (when (crosses-block-p a2 256)
+      (dotimes (k n)
+        (try-fetch (s390-mask-addr cpu (wrap 64 (+ a2 (mem 8 (s390-mask-addr cpu (wrap 64 (+ a1 k))))))))))
     (dotimes (k n)
       (let* ((p (s390-mask-addr cpu (wrap 64 (+ a1 k))))
              (idx (mem 8 p)))

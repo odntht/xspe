@@ -13,7 +13,7 @@ One description for the IBM System/360 through z/Architecture lineage (package `
 | `defs390.lisp` | `defs390enc` (with `:archs`, the levels that have an encoding) and `defs390` (with `:since` and `:until`) per-model instruction definer |
 | `gen/opcodes.lisp` | Generated canonical encodings from GNU binutils `opcodes/s390-opc.txt` and `opcodes/s390-opc.c` (`tools/isagen/s390.lisp`, target `s390-regen`) |
 | `s370enc.lisp` | The S/370 instructions binutils lacks (SIO, SIOF, TIO, CLRIO, HIO, HDV, TCH, CLRCH, STIDC, SSK, ISK, RRB), from [S370POP] appendix B, kept to the S/360 and S/370 models (`:archs`) |
-| `dat.lisp` | S/370 storage: DAT (2K/4K pages, 64K/1M segments), prefixing, the main storage's size, key-controlled and low-address protection, the R and C bits (`s370-access`, `s370-vread`, `s370-vwrite`, `probe-store`), `privileged` |
+| `dat.lisp` | S/370 storage: DAT (2K/4K pages, 64K/1M segments), prefixing, the main storage's size, key-controlled and low-address protection, the R and C bits (`s370-access`, `s370-vread`, `s370-vwrite`), what an instruction tries before it changes anything (`probe-fetch`, `probe-store`, `try-fetch`, `try-unit`), `privileged` |
 | `bus.lisp` | Only with `XSPE_S390_BUS` (the s390 machine): every `mem`/`set-mem` of an instruction through `dat.lisp`, an access exception ending the instruction |
 | `psw.lisp` | The S/370 BC- and EC-mode PSW, the program, SVC, external (clock comparator, CPU timer, interval timer, interrupt key) and I/O interruptions with their assigned storage locations |
 | `io.lisp` | The S/370 channel I/O instructions over the machine's channels (`s390-io-start` and the others, notinline: no channels here, CC 3) |

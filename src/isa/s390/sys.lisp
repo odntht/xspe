@@ -51,6 +51,7 @@
 
 (defs390 lctl (:since :s370) (:doc "Load Control (32)")
   (privileged)
+  (probe-fetch (ea-bd b1 d1) (* 4 (+ (logand (- r2 r1) 15) 1)))
   (let ((addr (ea-bd b1 d1)) (r r1))
     (loop
       (let ((hi (logand (reg cr r) #xFFFFFFFF00000000)))
