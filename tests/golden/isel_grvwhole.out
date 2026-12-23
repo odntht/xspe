@@ -1,0 +1,31 @@
+random graphs: 521 the same number, 0 different; refused: 24 kind 27 range 28 sign
+a sum of 2^24: :same
+a sum of 2^24 + 1: (:range "add")
+a difference down to -2^24: :same
+a product of 2^24: :same
+a product past it: (:range "mul")
+a product past it, of which a shift would leave little: (:range "mul")
+an average that keeps its sign: :same
+the sign bit of a number: :same
+a number below zero shifted down without its sign, 8 bits left: :same
+31 bits left: (:sign "shr")
+31 bits left, of which 8 are taken: :same
+the low bits of a number below zero: :same
+all but the low bits of it: :same
+the highest bit alone, in its byte: :same
+a table of 8 entries in a constant: :same
+below without a sign, a number below zero: :same
+both below zero: :same
+a mask by a number: :same
+one of more than 8 bits: (:kind "and")
+turned by a number of two bits: :same
+a number below zero, turned by one bit of another: :same
+two words with four bits in common: :same
+turned by a choice of constants: :same
+a mask by a choice of constants: :same
+a bit set above a number that never reaches it: :same
+two halves with no bit in common: :same
+a float's bits as a number: (:kind "fadd")
+a test of a float of a number: :same
+that float is made of: const fmul fsub input
+[exit 0]

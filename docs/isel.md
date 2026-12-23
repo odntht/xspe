@@ -235,6 +235,9 @@ one front-end per pair:
   body at its memory reads, a value between two reads is a plan of the pass above, and a read is the
   host's, by the memory's name. A body that a graph could get wrong stops the build with its reason
   (`isel_grvpixel`);
+* `src/core/grvwhole.lisp` gives a host without integers such a graph: each whole number held in a float
+  that is it exactly, as long as `grv-p-bounds` shows that it stays within the limit (2^24 for a float of
+  32 bits); what can lie past it is refused by name, never rounded (`isel_grvwhole`);
 * a host operation undefined for some operands, a tile body
   `(if GUARD (undefined w) DEFINED)` (the SPIR-V shifts at a shift of the
   width or more), covers a guest form that DEFINED matches when GUARD under
