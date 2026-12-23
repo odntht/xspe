@@ -433,12 +433,9 @@ Tests: `rdna_fill` (the presenter's fill on the reference kernel: the
 node, the two kernels' words read back by the decoder, the buffers'
 domains, the frame's indirect buffer, one submission a frame and the
 early ones, the regions of whole rows, the copy back, the refusals);
-`rdna_filldev` (target, not a ctest: the fill on the device, every pixel
-read back):
-
-```sh
-cmake --build build --target rdna_filldev && build/tests/rdna_filldev
-```
+`rdna_fill_hw_gfx902`, `_gfx1033` and `_gfx1036` (the fill and a guest's
+programs on this machine's card, every pixel read back; skipped where the
+card is of another model).
 
 ### Direct3D 12 on the raw AMD host
 

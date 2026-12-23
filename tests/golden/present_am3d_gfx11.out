@@ -1,5 +1,5 @@
 gfx11 codegen: cvs=33(prim=1,pos=1,bad=0) cps=7/7 vs0=27(prim=1,pos=1,bad=0) vs4=62(stores=4,bad=0) ps=33(wqm=2,lds=2,vint=2,dpp=1,mrt=1/1/0) tmu=37(used=1,mimg=1)
-present: on the amdgpu (its render node): device 15BF, family 148, 12 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:15BF (gfx 0B0001) 12 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 gfx11 hw-gfx: on=1 draws=12 clears=12 submits=4 dispatches=12 cpu_frags=0
 gfx11 pm4: submits=4 ctx_ctrl=4 clear_state=0 draw_auto=24 dma=4 attr=(base=4,size=4,vdesc=4) ngg=(stages=4,inst=4,outprim=4,es=24) db256=8 cb=(u8=4,f16=4,f32=4) forbidden=0 slots=(0 1 2 0)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 4 (in place 0)

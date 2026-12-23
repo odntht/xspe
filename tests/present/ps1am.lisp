@@ -48,7 +48,7 @@
 (defun present::amr-on-submit (ib-dwords)
   "execute every PKT3_DISPATCH_DIRECT in the submitted PM4 IB on rdnaexec.lisp against *AM*'s BOs"
   (declare (type u32 ib-dwords))
-  (let* ((g present::*am*)
+  (let* ((g (present::am-device))
          (ib-m (aref (amdgpu-bo-map g) present::*amr-bo-ib*))
          (ib-base (rdna-ib-base present::*amr-ib*))
          (sh-m (aref (amdgpu-bo-map g) present::*amr-bo-sh*))
@@ -196,7 +196,7 @@
 
 (defun check-show (ox oy w h wide)
   (let ((rc (present-raster-show ox oy w h wide))
-        (out-m (aref (amdgpu-bo-map present::*am*) present::*amr-bo-out*))
+        (out-m (aref (amdgpu-bo-map (present::am-device)) present::*amr-bo-out*))
         (apart 0))
     (unless (= rc 0)
       (error "present_ps1am: present-raster-show failed (~D)" rc))

@@ -47,7 +47,7 @@
 (defun present::am3d-on-submit (ib-dwords)
   "parse and verify every GFX10.3 PM4 packet emitted into the active async ring slot IB"
   (declare (type u32 ib-dwords))
-  (let* ((g present::*am*)
+  (let* ((g (present::am-device))
          (ib-m (aref (amdgpu-bo-map g) present::*am3d-bo-ib*))
          (cur present::*am3d-ring-cur*)
          (ib-base (* cur present::*am3d-ring-ib-slot*))

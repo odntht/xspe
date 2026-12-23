@@ -1122,7 +1122,7 @@ xspe_eval_test(present_gsam ${XSPE_CORE} ${XSPE_GS} ${XSPE_RDNA_GFX1036}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
     ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${XSPE_GS_RASTER} ${present_t}/gsam.lisp)
@@ -1132,7 +1132,7 @@ xspe_eval_test(present_ps1am ${XSPE_CORE} ${XSPE_PSXGPU} ${XSPE_RDNA_GFX1036}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
     ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${PROJECT_SOURCE_DIR}/src/present/sxspr.lisp ${present_t}/ps1am.lisp)
@@ -1142,7 +1142,7 @@ xspe_eval_test(am_raster_ring ${XSPE_CORE} ${XSPE_RDNA_GFX1036}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
     ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${present_t}/amring.lisp)
@@ -1152,7 +1152,7 @@ if(present_rsx)
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
         ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
-        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
         ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
         ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
@@ -1165,7 +1165,7 @@ if(present_rsx)
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
         ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
-        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
         ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
         ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
@@ -1178,7 +1178,7 @@ if(present_rsx)
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
         ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
-        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
         ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
         ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
@@ -1195,7 +1195,7 @@ if(present_rsx)
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
         ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
-        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
         ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
         ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
@@ -1208,7 +1208,7 @@ if(present_rsx)
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
         ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
-        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
         ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
         ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
@@ -1222,7 +1222,7 @@ if(present_rsx)
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
         ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
-        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
         ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
         ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
         ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp

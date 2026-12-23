@@ -1,5 +1,5 @@
 ;;;; refcp.lisp - the command processor of the reference kernel's cards: the packets of steps.lisp, on the blocks that a
-;;;; submission names.
+;;;; submission names, and on those of its context's card that are always valid.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isa.rdna)
@@ -18,12 +18,14 @@
       (setf (cdr (last *amdgpu-ref-maps*)) (list (cons n (make-array bytes :element-type '(unsigned-byte 8) :initial-element 0)))))
     n))
 (defun cp-listed (cards)
-  "the memory of the buffers whose handles the submission's list has"
-  (let ((handles (loop for i below (amdgpu-ref-get (+ 320 (first (amdgpu-field "drm_amdgpu_bo_list_in" "bo_number"))) 4)
+  "the memory of the buffers whose handles the submission's list has, and of its own card's that need no list"
+  (let ((context (amdgpu-ref-get (first (amdgpu-field "drm_amdgpu_cs_in" "ctx_id")) 4))
+        (handles (loop for i below (amdgpu-ref-get (+ 320 (first (amdgpu-field "drm_amdgpu_bo_list_in" "bo_number"))) 4)
                        collect (amdgpu-ref-get (+ 512 (* 8 i)) 4))))
     (loop for g in cards
           append (loop for i below +amdgpu-max-bos+
-                       when (and (= (aref (amdgpu-bo-alive g) i) 1) (member (aref (amdgpu-bo-handle g) i) handles))
+                       when (and (= (aref (amdgpu-bo-alive g) i) 1) (or (member (aref (amdgpu-bo-handle g) i) handles)
+                                      (and (= (amdgpu-ctx g) context) (= (aref (amdgpu-bo-always-valid g) i) 1))))
                          collect (list (aref (amdgpu-bo-va g) i) (aref (amdgpu-bo-bytes g) i)
                                        (if (= (aref (amdgpu-bo-map g) i) 0)
                                            (cp-card-memory (aref (amdgpu-bo-handle g) i) (aref (amdgpu-bo-bytes g) i))

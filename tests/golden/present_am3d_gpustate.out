@@ -1,4 +1,4 @@
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 commands 60, submits 1, dispatches 12
 gpustate: writes_saved 342 writes_emitted 58 rolls_saved 8 rolls_emitted 2
 am3d: pm4_dw_saved 281 up_bytes_saved 5280 barriers_saved 7
@@ -8,148 +8,148 @@ present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by
 present: sw: draws 10, skipped 0, clears 4, triangles 10, fragments 0, flips 1, written back 1
 present: RSX on the CPU: flips 1, shown from guest memory 0
 present: amdgpu 3D: 10 draws, 4 clears, 12 dispatches, 1 submissions; programs 1 compiled, 0 refused; CPU: none
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 cpu hash FE7FFC7C, pixels apart 0 of 768
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 2, shown from guest memory 0
 present: amdgpu 3D: 10 draws, 4 clears, 12 dispatches, 1 submissions; programs 1 compiled, 0 refused; CPU: off 10
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 30, skipped 0, clears 12, triangles 30, fragments 347, flips 3, written back 4
 present: RSX on the CPU: flips 3, shown from guest memory 0
 present: amdgpu 3D: 20 draws, 8 clears, 25 dispatches, 3 submissions; programs 2 compiled, 0 refused; CPU: off 10
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 32, skipped 0, clears 14, triangles 32, fragments 347, flips 4, written back 5
 present: RSX on the CPU: flips 4, shown from guest memory 0
 present: amdgpu 3D: 22 draws, 10 clears, 30 dispatches, 4 submissions; programs 3 compiled, 0 refused; CPU: off 10
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 stencil+logic hash 21CA50F2, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 5, shown from guest memory 0
 present: amdgpu 3D: 22 draws, 10 clears, 30 dispatches, 4 submissions; programs 3 compiled, 0 refused; CPU: off 12
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 36, skipped 0, clears 18, triangles 36, fragments 500, flips 6, written back 7
 present: RSX on the CPU: flips 6, shown from guest memory 0
 present: amdgpu 3D: 24 draws, 12 clears, 34 dispatches, 5 submissions; programs 4 compiled, 0 refused; CPU: off 12
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 fp16 hash F6D0542D, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 7, shown from guest memory 0
 present: amdgpu 3D: 24 draws, 12 clears, 34 dispatches, 5 submissions; programs 4 compiled, 0 refused; CPU: off 14
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 40, skipped 0, clears 22, triangles 40, fragments 653, flips 8, written back 9
 present: RSX on the CPU: flips 8, shown from guest memory 0
 present: amdgpu 3D: 26 draws, 14 clears, 38 dispatches, 6 submissions; programs 5 compiled, 0 refused; CPU: off 14
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 fp32 hash 1B26A340, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 9, shown from guest memory 0
 present: amdgpu 3D: 26 draws, 14 clears, 38 dispatches, 6 submissions; programs 5 compiled, 0 refused; CPU: off 16
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 43, skipped 0, clears 25, triangles 302, fragments 806, flips 10, written back 11
 present: RSX on the CPU: flips 10, shown from guest memory 0
 present: amdgpu 3D: 27 draws, 15 clears, 41 dispatches, 7 submissions; programs 6 compiled, 0 refused; CPU: off 16
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ddx+tex9+260tri hash 6E5BE865, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 11, shown from guest memory 0
 present: amdgpu 3D: 27 draws, 15 clears, 41 dispatches, 7 submissions; programs 6 compiled, 0 refused; CPU: off 17
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 46, skipped 0, clears 31, triangles 564, fragments 2270, flips 12, written back 16
 present: RSX on the CPU: flips 12, shown from guest memory 0
 present: amdgpu 3D: 29 draws, 20 clears, 52 dispatches, 12 submissions; programs 7 compiled, 0 refused; CPU: off 17
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 mrt4 hash F2E9A005, pixels apart 0 of 3072, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 13, shown from guest memory 0
 present: amdgpu 3D: 29 draws, 20 clears, 52 dispatches, 12 submissions; programs 7 compiled, 0 refused; CPU: off 19
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 52, skipped 0, clears 40, triangles 570, fragments 2423, flips 14, written back 22
 present: RSX on the CPU: flips 14, shown from guest memory 0
 present: amdgpu 3D: 33 draws, 24 clears, 65 dispatches, 15 submissions; programs 9 compiled, 0 refused; CPU: off 19
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 rtt+depth hash E08F34DD, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 15, shown from guest memory 0
 present: amdgpu 3D: 33 draws, 24 clears, 65 dispatches, 15 submissions; programs 9 compiled, 0 refused; CPU: off 23
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 2 (in place 0)
 present: sw: draws 58, skipped 0, clears 46, triangles 576, fragments 2680, flips 17, written back 28
 present: RSX on the CPU: flips 17, shown from guest memory 0
 present: amdgpu 3D: 35 draws, 26 clears, 71 dispatches, 17 submissions; programs 10 compiled, 0 refused; CPU: off 23
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 texsig hash 24FABEA5, kept 1, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 18, shown from guest memory 0
 present: amdgpu 3D: 35 draws, 26 clears, 71 dispatches, 17 submissions; programs 10 compiled, 0 refused; CPU: off 24
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 61, skipped 0, clears 49, triangles 579, fragments 2760, flips 19, written back 31
 present: RSX on the CPU: flips 19, shown from guest memory 0
 present: amdgpu 3D: 37 draws, 28 clears, 77 dispatches, 19 submissions; programs 12 compiled, 0 refused; CPU: off 24
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 evict-wb hash 24FABEA5, nonblack 80, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 20, shown from guest memory 0
 present: amdgpu 3D: 37 draws, 28 clears, 77 dispatches, 19 submissions; programs 12 compiled, 0 refused; CPU: off 26
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 64, skipped 0, clears 53, triangles 582, fragments 2920, flips 21, written back 35
 present: RSX on the CPU: flips 21, shown from guest memory 0
 present: amdgpu 3D: 38 draws, 30 clears, 84 dispatches, 23 submissions; programs 13 compiled, 0 refused; CPU: off 26
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 alias-cd hash 5369ED85, nonblack 80, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 22, shown from guest memory 0
 present: amdgpu 3D: 38 draws, 30 clears, 84 dispatches, 23 submissions; programs 13 compiled, 0 refused; CPU: off 27
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 66, skipped 0, clears 56, triangles 584, fragments 3000, flips 23, written back 39
 present: RSX on the CPU: flips 23, shown from guest memory 0
 present: amdgpu 3D: 39 draws, 31 clears, 87 dispatches, 24 submissions; programs 14 compiled, 0 refused; CPU: off 27
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 hdr-tex hash C7BBA455, nonblack 80, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 24, shown from guest memory 0
 present: amdgpu 3D: 39 draws, 31 clears, 87 dispatches, 24 submissions; programs 14 compiled, 0 refused; CPU: off 28
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 69, skipped 0, clears 60, triangles 587, fragments 3080, flips 25, written back 41
 present: RSX on the CPU: flips 25, shown from guest memory 0
 present: amdgpu 3D: 41 draws, 34 clears, 95 dispatches, 25 submissions; programs 16 compiled, 0 refused; CPU: off 28
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 rtt-gpu hash 718BC8C5, nonblack 80, wb 1, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 26, shown from guest memory 0
 present: amdgpu 3D: 41 draws, 34 clears, 95 dispatches, 25 submissions; programs 16 compiled, 0 refused; CPU: off 30
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 rtt-hybrid wb 0, cpu frags 0, tex-reuse 1
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 2 (in place 0)
 present: sw: draws 75, skipped 0, clears 67, triangles 593, fragments 3192, flips 28, written back 44
 present: RSX on the CPU: flips 28, shown from guest memory 0
 present: amdgpu 3D: 45 draws, 38 clears, 108 dispatches, 28 submissions; programs 18 compiled, 0 refused; CPU: off 30
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 78, skipped 0, clears 72, triangles 596, fragments 3192, flips 29, written back 48
 present: RSX on the CPU: flips 29, shown from guest memory 0
 present: amdgpu 3D: 48 draws, 43 clears, 120 dispatches, 32 submissions; programs 20 compiled, 0 refused; CPU: off 30
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 vram-wrap hash 24FABEA5, nonblack 80, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 30, shown from guest memory 0
 present: amdgpu 3D: 48 draws, 43 clears, 120 dispatches, 32 submissions; programs 20 compiled, 0 refused; CPU: off 33
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 82, skipped 0, clears 78, triangles 607, fragments 3432, flips 31, written back 51
 present: RSX on the CPU: flips 31, shown from guest memory 0
 present: amdgpu 3D: 49 draws, 44 clears, 123 dispatches, 33 submissions; programs 21 compiled, 0 refused; CPU: off 33
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 cube+3d hash 93513F49, nonblack 146, dim-refuse 0, pixels apart 0 of 768, cpu frags 0
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 32, shown from guest memory 0

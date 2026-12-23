@@ -7,7 +7,7 @@
 ;;;; picture on the platform's screen (vdhosts.lisp).
 
 (defpackage :present
-  (:use :cl :core :isa.rdna)
+  (:use :cl :core :gpucard :isa.rdna)
   (:export
     ;; the presenter (amframe.lisp)
     #:present #:present-open #:present-close #:present-poll #:present-video-mode #:present-frame-end

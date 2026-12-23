@@ -26,7 +26,7 @@
 
 (defun present::am3d-on-submit (ib-dwords)
   (declare (type u32 ib-dwords))
-  (let* ((g present::*am*)
+  (let* ((g (present::am-device))
          (ib-m (aref (amdgpu-bo-map g) present::*am3d-bo-ib*))
          (up-m (aref (amdgpu-bo-map g) present::*am3d-bo-up*))
          (up-va (aref (amdgpu-bo-va g) present::*am3d-bo-up*))
@@ -335,7 +335,7 @@
       (error "present_am3d_opt: hoisted active-mask vertex fetcher mismatch (~D)" mism)))
 
   ;; Check 3: BC1/BC2/BC3 fast block decode in *am3d-bo-tex* matches sw-texel-3d bit-for-bit
-  (let ((tm (aref (amdgpu-bo-map present::*am*) present::*am3d-bo-tex*))
+  (let ((tm (aref (amdgpu-bo-map (present::am-device)) present::*am3d-bo-tex*))
         (bc-mism 0))
     (dolist (spec `((#x30000 #xA6 8 1 #x60A)   ; BC1 with BGRA swizzle
                     (#x30100 #xA7 16 2 #x360)  ; BC2 with (R, 0, 1, G) swizzle

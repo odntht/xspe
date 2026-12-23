@@ -1,6 +1,6 @@
 builtin copy32: 28 dwords, decode bad 0
 builtin copy16: 28 dwords, decode bad 0
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 refuse non-pow2: -2, bad bits: -2
 open 64x64x32: 0
 domains: ib=2 sh=2 ka=2 mem=4 up=2 out=2 rb=2
@@ -17,7 +17,7 @@ present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by
 present: amdgpu raster: pipelines 1, dispatches 6, submissions 3 (early 1), uploads 1, reads 0, outputs 1, ring 2 slots, waits 3, hash-skips 0
 pair summary
 amdgpu: no render node of the amdgpu driver among /dev/dri/renderD128 to renderD191 is of the model's family 149
-present: no amdgpu device of the model: clears are not drawn
+present: clears are not drawn: no AMD card of this build's model
 no-gpu raster open: -1, pipe: 0
 present: amdgpu: off, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 0 (in place 0)
 pair summary

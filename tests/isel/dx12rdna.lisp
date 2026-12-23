@@ -43,8 +43,8 @@
 (dx12-stream-set-guest-target 0 #x4000 64 8 4 (fmt "DXGI_FORMAT_R8G8B8A8_UNORM"))
 (dx12-stream-clear-rtv 0 0.25 0.5 0.75 1.0 2 1 3 2) (flush-dx12-am)
 (format t "the clear's arguments: ~X ~8,'0X; clears ~D, refused ~D~%"
-        (present::host-amdgpu-map-read64 (aref (present::amdgpu-bo-map present::*am*) 2) 0)
-        (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map present::*am*) 2) 8)
+        (present::host-amdgpu-map-read64 (aref (present::amdgpu-bo-map (present::am-device)) 2) 0)
+        (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map (present::am-device)) 2) 8)
         *am-gfx-clears* *am-gfx-clears-refused*)
 ;; the whole target (W and H 0), cut to it; a rectangle outside it: nothing
 (dx12-stream-clear-rtv 0 1.0 0.0 0.0 1.0 0 0 0 0) (flush-dx12-am)
@@ -73,12 +73,12 @@
         *am-gfx-dispatches*)
 (format t "the kernel in buffer 1 at 1024 (~D dwords):~{ ~8,'0X~}~%" +k-n+
         (loop for i below +k-n+
-              collect (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map present::*am*) 1) (+ 1024 (* 4 i)))))
+              collect (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map (present::am-device)) 1) (+ 1024 (* 4 i)))))
 (format t "its io words at 3584:~{ ~8,'0X~}~%"
         (loop for i below 3
-              collect (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map present::*am*) 2) (+ 3584 (* 4 i)))))
-(let ((ib (loop for k below (present::rdna-ib-pos present::*am-ib*)
-                collect (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map present::*am*) 0) (* 4 k)))))
+              collect (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map (present::am-device)) 2) (+ 3584 (* 4 i)))))
+(let ((ib (loop for k below (ash present::*am-job-bytes* -2)
+                collect (present::host-amdgpu-map-read32 (aref (present::amdgpu-bo-map (present::am-device)) 0) (* 4 k)))))
   (format t "the IB (~D dwords):~{ ~8,'0X~}~%" (length ib) ib))
 (present-am-submit) (present-close)
 (format t "close 0~%")

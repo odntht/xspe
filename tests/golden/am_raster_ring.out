@@ -1,5 +1,5 @@
 --- Test 1: N=2 ring & deferred FIFO RGB hashing ---
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok n2 open (0)
 ok n2 slot-count (2)
 ok n2 single ib ring BO (1)
@@ -20,7 +20,7 @@ ok n2 outputs shown (8)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 8 (in place 0)
 present: amdgpu raster: pipelines 1, dispatches 8, submissions 8 (early 0), uploads 0, reads 0, outputs 8, ring 2 slots, waits 6, hash-skips 0
 --- Test 2: N=3 ring & amr-poll-complete ---
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok n3 open (0)
 ok n3 slot-count (3)
 ok n3 single ib ring BO (1)
@@ -40,7 +40,7 @@ ok n3 outputs shown (6)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 6 (in place 0)
 present: amdgpu raster: pipelines 1, dispatches 6, submissions 6 (early 0), uploads 0, reads 0, outputs 6, ring 3 slots, waits 2, hash-skips 0
 --- Test 3: 4 KiB dirty-chunk upload hash-skip & coalescing ---
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok 4k open 1024x16x32 (0)
 ok 4k cold uploads==1 (1)
 ok 4k cold hash-skips==0 (0)
@@ -58,7 +58,7 @@ ok 4k post-gpu-write readback restored (0)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 0 (in place 0)
 present: amdgpu raster: pipelines 1, dispatches 1, submissions 4 (early 0), uploads 5, reads 4, outputs 0, ring 2 slots, waits 4, hash-skips 0
 --- Test 4: Per-submit dispatch & work caps ---
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok cap open 64x64x32 (0)
 ok cap compile pipes (2)
 ok cap d0 at-in-slot (1)
@@ -89,7 +89,7 @@ ok work B row 12 exact (0)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: amdgpu raster: pipelines 2, dispatches 10, submissions 7 (early 3), uploads 0, reads 2, outputs 1, ring 2 slots, waits 4, hash-skips 0
 --- Test 5: Edge-case theta loops (0-trip, divergent, nested, partial wave) ---
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok theta open 64x64x32 (0)
 ok theta compile ok (1)
 ok theta 0-trip + partial wave apart (0)
@@ -97,7 +97,7 @@ ok theta divergent nested + partial wave apart (0)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 0 (in place 0)
 present: amdgpu raster: pipelines 1, dispatches 2, submissions 2 (early 0), uploads 0, reads 2, outputs 0, ring 2 slots, waits 2, hash-skips 0
 --- Test 6: B G R X window, hash fused into the show ---
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok bgrx open (0)
 ok bgrx out slice order of the reference screen (0)
 ok bgrx class at open (no hashes asked) (0)
@@ -119,9 +119,9 @@ ok bgrx picture array not written (512)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 7 (in place 0)
 present: amdgpu raster: pipelines 1, dispatches 7, submissions 7 (early 0), uploads 0, reads 0, outputs 7, ring 2 slots, waits 6, hash-skips 0
 --- Test 7: PR 2 backend (honest VRAM, elided fills, span copies, counters) ---
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
-ok pr2 fill-target elided at open (-1)
-ok pr2 fill-out elided at open (-1)
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
+ok pr2 fill-target elided at open (0)
+ok pr2 fill-out elided at open (0)
 ok pr2 open 64x64x32 (0)
 ok pr2 vram bo-map is 0 (NO_CPU_ACCESS) (0)
 ok pr2 read 64x4 (0)
@@ -138,7 +138,7 @@ present: amdgpu raster: pipelines 0, dispatches 0, submissions 1 (early 0), uplo
 ok pr3 amdgpu upload memory (no rebar) is host-cached (1)
 ok pr3 amdgpu param-words plan is in-place (1)
 ok pr3 amdgpu row-hash plan is drop (1)
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok pr3 open 64x64x32 (0)
 ok pr3 am-wc-bo alloc ok (1)
 ok pr3 shadow matches upload 7 words (0)
@@ -156,7 +156,7 @@ ok pr4 gs-pages-back older-pages-only obliged (1)
 ok pr4 gs-pages-back inv-before-cpu-read not obliged (snooped) (0)
 ok pr4 gs-pages-up 64 KiB selects :in-place (1)
 ok pr4 gs-pages-back 64 KiB selects :in-place (1)
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok pr4 open 1024x16x32 (0)
 ok pr4 import gsm-mem via userptr (1)
 ok pr4 userptr bo allocated (1)
@@ -176,7 +176,7 @@ ok pr5 ib ring-fences == 24 (24)
 ok pr5 ib ring-size == 786432 (786432)
 ok pr5 kernarg ring-size == 196608 (196608)
 ok pr5 upload ring-size == 6291456 (6291456)
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok pr5 open 64x64x32 (0)
 ok pr5 sub-cap == 24 (24)
 ok pr5 7 mid-frame early flushes (7)
@@ -198,7 +198,7 @@ ok pr6 gs-xrec-up selects :in-place (1)
 ok pr6 gs-xrow-up selects :in-place (1)
 ok pr6 gs-recs-up selects :in-place (1)
 ok pr6 gs-states-up selects :in-place (1)
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 12288 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok pr6 dgpu rebar open ok (0)
 ok pr6 amdgpu-vram-visible-p on dgpu rebar (1)
 ok pr6 upload BO domain is VRAM (4) (4)
@@ -212,7 +212,7 @@ present: amdgpu raster: pipelines 0, dispatches 0, submissions 0 (early 0), uplo
 ok pr8 screen with scanout-buffers (no hashes) is :scanout-linear (1)
 ok pr8 screen with window-dmabuf (no scanout) is :dmabuf (1)
 ok pr8 screen with frame-hashes keeps CPU-readable path (not scanout) (1)
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok pr8 open ok (0)
 ok pr8 prime handle-to-fd ok (1)
 ok pr8 prime fd-to-handle + vm map ok (1)
@@ -233,7 +233,7 @@ ok pr10 always-valid ib is T (1)
 ok pr10 always-valid upload is T (1)
 ok pr10 always-valid out (exported) is NIL (0)
 ok pr10 always-valid gsm-userptr (imported) is NIL (0)
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 ok pr10 open ok (0)
 ok pr10 mem BO always-valid (1)
 ok pr10 ib BO always-valid (1)

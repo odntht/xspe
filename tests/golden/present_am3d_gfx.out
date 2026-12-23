@@ -1,6 +1,6 @@
 grvrdna gfx: cvs=15(pos=1) cps=7(fp16_mrt0=1) vs0=9(pos=1) vs4=26(pos=1,p3=1) ps=21(mrt0=1,mrtz=1,null=1)
 grvrdna gfx p2: cps32=7(exp32=1) mrt4=50(m0=1,m1=1,m2=1,m3_32=1) tmu=25(used=1,mimg=1)
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 hw-gfx: draws=40 clears=4 submits=4 dispatches=40 cpu_frags=0
 pm4: submits=4 ctx_ctrl=4 clear_state=4 ucfg_idx=4 set_ctx=716 set_sh=208 draw_auto=44 dma=4
 rb+: seen=4 blend_on=4 blend_off=8 rop3_bug=0

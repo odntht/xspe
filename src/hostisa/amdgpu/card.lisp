@@ -6,7 +6,8 @@
 ;;;;
 ;;;; The memory: a block that the processor reads back, and the workspace, are system memory that it keeps in its caches
 ;;;; and the card looks into. One that it only writes is written past its caches (USWC), so that the card need not look
-;;;; there. +BLOCK-CARD+ is the card's own (VRAM), which has no address for the processor at all.
+;;;; there. +BLOCK-CARD+ is the card's own (VRAM), which has no address for the processor at all. No block leaves this
+;;;; program, so each is AMDGPU_GEM_CREATE_VM_ALWAYS_VALID: the kernel has them all for every submission, without a list.
 ;;;;
 ;;;; Measured on a Radeon Vega (gfx 9.1, a laptop's Ryzen; Linux 7.3.9): a submission to the compute queue costs 1 to 2 ms
 ;;;; and one to the 3D queue 25 to 85 us, whatever is in it: 100 works in one submission end in 2.4 ms, and in 100 of
@@ -84,10 +85,12 @@
   (declare (type card c) (type u32 bytes effect reads))
   (let ((slot (amdgpu-bo-alloc (cd-g c) (wrap 64 bytes)
                                (if (= effect gpucard:+block-card+) (amdgpu-const "AMDGPU_GEM_DOMAIN_VRAM") (amdgpu-const "AMDGPU_GEM_DOMAIN_GTT"))
-                               (cond ((= effect gpucard:+block-card+) (amdgpu-const "AMDGPU_GEM_CREATE_NO_CPU_ACCESS"))
-                                     ((= reads 0) (logior (amdgpu-const "AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED")
-                                                          (amdgpu-const "AMDGPU_GEM_CREATE_CPU_GTT_USWC")))
-                                     (t (logior (amdgpu-const "AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED") (amdgpu-const "AMDGPU_GEM_CREATE_COHERENT"))))
+                               (logior (amdgpu-const "AMDGPU_GEM_CREATE_VM_ALWAYS_VALID")
+                                       (cond ((= effect gpucard:+block-card+) (amdgpu-const "AMDGPU_GEM_CREATE_NO_CPU_ACCESS"))
+                                             ((= reads 0) (logior (amdgpu-const "AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED")
+                                                                  (amdgpu-const "AMDGPU_GEM_CREATE_CPU_GTT_USWC")))
+                                             (t (logior (amdgpu-const "AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED")
+                                                        (amdgpu-const "AMDGPU_GEM_CREATE_COHERENT")))))
                                (logior (amdgpu-const "AMDGPU_VM_PAGE_READABLE") (amdgpu-const "AMDGPU_VM_PAGE_WRITEABLE")
                                        (amdgpu-const "AMDGPU_VM_PAGE_EXECUTABLE")))))
     (declare (type s32 slot))

@@ -57,7 +57,7 @@
 (defun present::am3d-on-submit (ib-dwords)
   "validate bindings/bounds and execute every PKT3_DISPATCH_DIRECT in the 3D PM4 IB on rdnaexec.lisp"
   (declare (type u32 ib-dwords))
-  (let* ((g present::*am*)
+  (let* ((g (present::am-device))
          (ib-m (aref (amdgpu-bo-map g) present::*am3d-bo-ib*))
          (sh-m (aref (amdgpu-bo-map g) present::*am3d-bo-sh*))
          (sh-base (aref (amdgpu-bo-va g) present::*am3d-bo-sh*))

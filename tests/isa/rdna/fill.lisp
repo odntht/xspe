@@ -7,7 +7,7 @@
 ;;;; the decoder (rdna-decode), the frame's indirect buffer (its clears' fill dispatches, the flush, the one
 ;;;; copy), one submission a frame and the early ones, the regions of whole rows a clear is cut into, and the
 ;;;; rows written back to guest memory at their pitch at the frame's end. What the kernel writes on the device is
-;;;; rdna_filldev's (tests.cmake), each value read back.
+;;;; rdna_fill_hw_gfx*'s (tests.cmake), each value read back.
 
 (in-package :present)
 
@@ -40,15 +40,15 @@
              (terpri)
              (setq i (+ i n)))))
 (defun say-ib (what)
-  (format t "~A (~D dwords):~{ ~8,'0X~}~%" what (rdna-ib-pos *am-ib*)
-          (loop for k below (rdna-ib-pos *am-ib*) collect (host-amdgpu-map-read32 (aref (amdgpu-bo-map *am*) 0) (* 4 k)))))
+  (format t "~A (~D dwords):~{ ~8,'0X~}~%" what (ash *am-job-bytes* -2)
+          (loop for k below (ash *am-job-bytes* -2) collect (host-amdgpu-map-read32 (aref (amdgpu-bo-map (am-device)) 0) (* 4 k)))))
 (defun say-rows (at rows cols pitch)
   (dotimes (y rows)
     (format t "~4,'0X:~{ ~8,'0X~}~%" (+ at (* y pitch))
             (loop for x below cols collect (mem-read 32 (+ at (* y pitch) (* 4 x)) :le)))))
 ;; the reference does not run the kernels: the readback's pixels (buffer 4) are set here as the device's copy
 ;; would leave them, before the frame's end writes them to guest memory
-(defun ref-readback (at n v) (dotimes (k n) (host-amdgpu-map-write32 (aref (amdgpu-bo-map *am*) 4) (* 4 (+ at k)) v)))
+(defun ref-readback (at n v) (dotimes (k n) (host-amdgpu-map-write32 (aref (amdgpu-bo-map (am-device)) 4) (* 4 (+ at k)) v)))
 (setq isa.rdna::*amdgpu-ref-trace* nil)
 ;; one frame, two clears: 5 x 3 at guest 1004h (rows 32 bytes apart), 3 x 2 at 1104h; recorded, nothing submitted
 (let ((j *am-jobs*))
@@ -57,10 +57,10 @@
 (format t "the regions: ~D at ~D, ~D at ~D; the target's pixels taken ~D~%" (* 5 3) (aref *am-b-at* 0)
         (* 3 2) (aref *am-b-at* 1) *am-batch-px*)
 (format t "the clears' arguments: ~X ~8,'0X, ~X ~8,'0X; the copy's: ~X -> ~X~%"
-        (host-amdgpu-map-read64 (aref (amdgpu-bo-map *am*) 2) 0) (host-amdgpu-map-read32 (aref (amdgpu-bo-map *am*) 2) 8)
-        (host-amdgpu-map-read64 (aref (amdgpu-bo-map *am*) 2) 16) (host-amdgpu-map-read32 (aref (amdgpu-bo-map *am*) 2) 24)
-        (host-amdgpu-map-read64 (aref (amdgpu-bo-map *am*) 2) +am-copy-args+)
-        (host-amdgpu-map-read64 (aref (amdgpu-bo-map *am*) 2) (+ +am-copy-args+ 8)))
+        (host-amdgpu-map-read64 (aref (amdgpu-bo-map (am-device)) 2) 0) (host-amdgpu-map-read32 (aref (amdgpu-bo-map (am-device)) 2) 8)
+        (host-amdgpu-map-read64 (aref (amdgpu-bo-map (am-device)) 2) 16) (host-amdgpu-map-read32 (aref (amdgpu-bo-map (am-device)) 2) 24)
+        (host-amdgpu-map-read64 (aref (amdgpu-bo-map (am-device)) 2) +am-copy-args+)
+        (host-amdgpu-map-read64 (aref (amdgpu-bo-map (am-device)) 2) (+ +am-copy-args+ 8)))
 ;; buffer 3 is handle 4, buffer 4 handle 5 (the reference counts handles from 1): VRAM is 4, GTT 2
 (format t "the target: domains ~D; the readback: domains ~D~%" (isa.rdna::amdgpu-ref-bo-domain 4)
         (isa.rdna::amdgpu-ref-bo-domain 5))

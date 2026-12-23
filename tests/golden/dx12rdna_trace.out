@@ -23,13 +23,14 @@ ioctl DRM_IOCTL_VERSION (C0406400) on fd 5: version_major=0 version_minor=0 vers
 ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 5: return_pointer=7F0000000100 return_size=1C0 query=16 arg0=0 arg1=0 arg2=0 arg3=0
 ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 5: return_pointer=7F0000000100 return_size=1C0 query=16 arg0=0 arg1=0 arg2=0 arg3=0
 ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 5: return_pointer=7F0000000100 return_size=28 query=2 arg0=1 arg1=0 arg2=0 arg3=0
+ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 5: return_pointer=7F0000000100 return_size=60 query=19 arg0=0 arg1=0 arg2=0 arg3=0
+ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 5: return_pointer=7F0000000100 return_size=28 query=2 arg0=0 arg1=0 arg2=0 arg3=0
 ioctl DRM_IOCTL_AMDGPU_CTX (C0106442) on fd 5: op=1 flags=0 ctx_id=0 priority=FFFFFE00
-ioctl DRM_IOCTL_SYNCOBJ_CREATE (C00864BF) on fd 5: handle=0 flags=0
 ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=10000 alignment=1000 domains=2 domain_flags=2041
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=1 _pad=0
 mmap at 10000, 65536 bytes
 ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=1 _pad=0 operation=1 flags=E va_address=10000000 offset_in_bo=0 map_size=10000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
-ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000 alignment=1000 domains=2 domain_flags=2041
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000 alignment=1000 domains=2 domain_flags=45
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=2 _pad=0
 mmap at 20000, 4096 bytes
 ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=2 _pad=0 operation=1 flags=E va_address=10010000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
@@ -37,20 +38,20 @@ ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000 alignment=100
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=3 _pad=0
 mmap at 30000, 4096 bytes
 ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=3 _pad=0 operation=1 flags=E va_address=10020000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
-ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000000 alignment=1000 domains=4 domain_flags=2
-ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=4 _pad=0 operation=1 flags=6 va_address=10030000 offset_in_bo=0 map_size=1000000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
-ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000000 alignment=1000 domains=2 domain_flags=2001
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000000 alignment=1000 domains=4 domain_flags=42
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=4 _pad=0 operation=1 flags=E va_address=10030000 offset_in_bo=0 map_size=1000000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000000 alignment=1000 domains=2 domain_flags=2041
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=5 _pad=0
 mmap at 50000, 16777216 bytes
 ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=5 _pad=0 operation=1 flags=E va_address=11030000 offset_in_bo=0 map_size=1000000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 open 0, gpu 1
 the clear's arguments: 10030000 FFBF8040; clears 1, refused 0
 the whole target, then outside it: clears 2, the batch's pixels 128
 dx12rdna: a clear of a format that is not 4 bytes of UNORM channels (sRGB, float, integer, depth): its conversion is not described yet; refused, counted
 dx12rdna: a draw: the amdgpu host has no graphics ring yet (compute only); refused, counted
 refused: clears 2, draws 2; clears done 2
-ioctl DRM_IOCTL_AMDGPU_CS (C0186444) on fd 5: ctx_id=1 bo_list_handle=0 num_chunks=3 flags=0 chunks=7F0000000040
+ioctl DRM_IOCTL_AMDGPU_CS (C0186444) on fd 5: ctx_id=1 bo_list_handle=0 num_chunks=1 flags=0 chunks=7F0000000040
 ioctl DRM_IOCTL_AMDGPU_WAIT_CS (C0206449) on fd 5: handle=1 timeout=77359400 ip_type=1 ip_instance=0 ring=0 ctx_id=1
 the frame's end: 1
 dispatch: 1, dispatches 1

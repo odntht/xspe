@@ -1,4 +1,4 @@
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 raster-open: 0, pipelines 4
 upload+fill: 0 halfwords apart
 draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 0)

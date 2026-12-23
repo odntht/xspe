@@ -440,7 +440,9 @@ no Vulkan; its pictures go to the screen resolute (a window, or offscreen for `-
 ## On an AMD GPU (`-DXSPE_GPU=amdgpu`: `ampkg.lisp`, `amframe.lisp`, `amraster.lisp`, `am3d.lisp`)
 
 The raw AMD host: the GPU's render node through Linux's amdgpu driver (`src/isa/rdna/kmd.lisp`, the
-amdgpu resolute's system calls), with no Mesa, libdrm, ROCm or Vulkan. It provides:
+amdgpu resolute's system calls), with no Mesa, libdrm, ROCm or Vulkan. `amframe.lisp` reaches the card through
+`src/core/gfx/gpucard.lisp` alone, as the raw NVIDIA presenter does; `amraster.lisp` and `am3d.lisp` still call the
+driver themselves, on the device that it opened. It provides:
 
 - Guest-memory fills and compute kernels (`amframe.lisp`, wave32 kernels on the compute ring),
   and flips shown on the platform's screen (a window, or offscreen with `--headless`, `--shot`

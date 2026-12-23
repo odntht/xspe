@@ -258,11 +258,9 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_igpurun.c
 add_custom_target(rdna_igpurun DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/rdna_igpurun.c)
 # the amdgpu presenter's fill (src/present/amframe.lisp, XSPE_GPU=amdgpu) against the reference kernel: the node
 # of the model's family, the fill kernel's words, a job's indirect buffer, the jobs of whole rows, the copy back
-set(rdna_present ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp
+set(rdna_present ${XSPE_PRESENT_AMPKG} ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp)
 xspe_eval_test(rdna_fill ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_present} ${rdna_t}/fill.lisp)
-# the same fill on the device, in growing steps (not a ctest): build the target rdna_filldev, run
-# build/tests/rdna_filldev (src/isa/rdna/README.md, "The raw AMD host")
 set(rdna_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
 if(WIN32)
     set(rdna_plat_res win32)
@@ -298,17 +296,15 @@ if(UNIX AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME amdgpu_threads COMMAND amdgpu_threads)
     set_tests_properties(amdgpu_threads PROPERTIES TIMEOUT 60 PROCESSORS 6)
 endif()
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c
-    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c --prefix ${XSPE_PREFIX} -R ${rdna_plat_res},amdgpu,screen
-        ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_present} ${rdna_t}/filldev.lisp
-    DEPENDS ctil ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_present} ${rdna_t}/filldev.lisp
-    COMMENT "the amdgpu fill run's C")
-add_executable(rdna_filldev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c ${rdna_plat_src}
-    ${rdna_rt}/amdgpu/amdgpu.c ${rdna_rt}/screen/screen.c)
-target_include_directories(rdna_filldev PRIVATE ${rdna_plat_inc})
-target_compile_definitions(rdna_filldev PRIVATE ${rdna_plat_defs})
-target_compile_options(rdna_filldev PRIVATE -w)
-target_link_libraries(rdna_filldev PRIVATE ${rdna_plat_libs})
+# the same on this machine's card, every pixel read back; skipped where it is of another model (filldev.lisp)
+foreach(m GFX902 GFX1033 GFX1036)
+    string(TOLOWER ${m} n)
+    add_test(NAME rdna_fill_hw_${n}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/rdna_fill_hw_${n}.rsp ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
+            -DRT=${rdna_rt} -DNAME=rdna_fill_hw "-DRES=amdgpu;screen" "-DINPUT=${XSPE_CORE};${XSPE_RDNA_${m}};${rdna_present};${rdna_t}/filldev.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rdna_fill_hw_${n} -P ${PROJECT_SOURCE_DIR}/tests/hostisa/gpu/hw.cmake)
+    set_tests_properties(rdna_fill_hw_${n} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+endforeach()
 # grv on RDNA 2 (src/isel/grvrdna.lisp): SAT-proved plans and fusions on gfx1036's forms (cmake/grvrdna.lisp)
 set(rdna_grvplans ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp)
 set(rdna_grvplans_in ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${XSPE_ISEL_CORE}
@@ -326,7 +322,7 @@ add_custom_command(OUTPUT ${rdna_grvplans}
 add_custom_target(rdna_grvplans ALL DEPENDS ${rdna_grvplans})
 set(rdna_grv_base ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
-    ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
+    ${XSPE_PRESENT_AMPKG} ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp)
 xspe_eval_test(isel_grvrdna ${rdna_grv_base} ${rdna_t}/grvk.lisp)
 xspe_eval_test(rdna_grvtheta ${rdna_grv_base} ${rdna_t}/grvtheta.lisp)
@@ -350,7 +346,7 @@ xspe_eval_test(grvrdna_exec ${rdna_grv_gs} ${rdna_t}/grvgs.lisp)
 set(rdna_am_raster ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp)
 xspe_eval_test(am_raster_inval ${rdna_am_raster} ${rdna_t}/am_inval.lisp)
@@ -371,7 +367,7 @@ target_link_libraries(am_raster_dev PRIVATE ${rdna_plat_libs})
 set(rdna_gfx11_base ${XSPE_CORE} ${XSPE_RDNA_GFX1103_COMPUTE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp)
@@ -380,20 +376,20 @@ xspe_eval_test(rdna_gfx11 ${rdna_gfx11_base} ${rdna_t}/gfx11.lisp)
 set(rdna_gfx12_base ${XSPE_CORE} ${XSPE_RDNA_GFX1201_COMPUTE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp)
 xspe_eval_test(rdna_gfx12 ${rdna_gfx12_base} ${rdna_t}/gfx12.lisp)
 xspe_lower_test(grvrdna_gfx1201 ${XSPE_CORE} ${XSPE_RDNA_GFX1201_COMPUTE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
     ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
-    ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
+    ${XSPE_PRESENT_AMPKG} ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp ${rdna_t}/grvlow.lisp)
 set(rdna_gfx12_gs ${XSPE_CORE} ${XSPE_GS} ${XSPE_RDNA_GFX1201_COMPUTE}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/guest-gs.lisp ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp)
@@ -407,20 +403,20 @@ set_tests_properties(isel_grvrdna_llvm_gfx1201 PROPERTIES SKIP_REGULAR_EXPRESSIO
 set(rdna_gfx9_base ${XSPE_CORE} ${XSPE_RDNA_GFX90C} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp)
 xspe_eval_test(rdna_gfx9_grv ${rdna_gfx9_base} ${rdna_t}/grv9.lisp)
 xspe_lower_test(grvrdna_gfx90c ${XSPE_CORE} ${XSPE_RDNA_GFX90C} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
     ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
-    ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
+    ${XSPE_PRESENT_AMPKG} ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp ${rdna_t}/grvlow.lisp)
 set(rdna_gfx9_gs ${XSPE_CORE} ${XSPE_GS} ${XSPE_RDNA_GFX90C}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
     ${PROJECT_SOURCE_DIR}/src/core/gfx/bufplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
     ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp ${PROJECT_SOURCE_DIR}/src/present/amraster.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/guest-gs.lisp ${PROJECT_SOURCE_DIR}/tests/grv/kernels.lisp)

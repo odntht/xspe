@@ -370,11 +370,11 @@
         (dispatch-direct :x ,gx :y ,gy :z 1 :initiator +rdna-dispatch-init+)))))
 (defmacro rdna-emit-dispatch-body (ib &rest dispatch)
   `(rdna-dispatch-packets (rdna-ib-cp ,ib :compute) ,@dispatch))
-(defmacro rdna-cp-dispatch-body (set32 at shader-va kernarg-va vgprs sgprs groups local-x)
-  "GROUPS groups of LOCAL-X threads, s[0:1] the arguments' address, s2 the group, v0 the thread, and the wait for their end
-   -> bytes, as RDNA-CP-BODY's"
+(defmacro rdna-cp-dispatch-body (set32 at shader-va kernarg-va vgprs sgprs groups local-x &optional (float-mode #xC0))
+  "GROUPS groups of LOCAL-X threads, s[0:1] the arguments' address, s2 the group, v0 the thread, FLOAT-MODE the program's
+   (C0h: f32 denormals flushed), and the wait for their end -> bytes, as RDNA-CP-BODY's"
   `(rdna-dispatch-packets (rdna-cp-with ,set32 ,at (event-write :event 7 :index 4)) ,shader-va ,kernarg-va ,vgprs ,sgprs
-                          ,groups 1 ,local-x #xC0 #x00000084))
+                          ,groups 1 ,local-x ,float-mode #x00000084))
 (defmacro rdna-cp-with (set32 at last &rest packets)
   `(rdna-cp-body ,set32 ,at :compute ,@packets ,last))
 

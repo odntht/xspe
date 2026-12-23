@@ -508,7 +508,7 @@
     (return-from amr-hash-rgb-at 0))
   (let* ((bytes (wrap 64 (* (wrap 64 w) (wrap 64 h) 4)))
          (t0 (host-amdgpu-now-ns))
-         (h (host-amdgpu-map-to-host (aref (amdgpu-bo-map *am*) *amr-bo-out*) pic-off 0 (* w h)
+         (h (host-amdgpu-map-to-host (aref (amdgpu-bo-map (am-device)) *amr-bo-out*) pic-off 0 (* w h)
                                      *amr-out-bgrx* *amr-out-bgrx* 1))
          (t1 (host-amdgpu-now-ns)))
     (declare (type u64 bytes t0 h t1))
@@ -527,7 +527,7 @@
   (declare (type u64 fence))
   (when (or (= *amr-open* 0) (= *am-gpu* 0))
     (return-from gputrack:gputrack-wait-fence 0))
-  (let ((g *am*)
+  (let ((g (am-device))
         (tr gputrack:*gputrack*)
         (kseq 0))
     (declare (type u64 kseq))
@@ -582,7 +582,7 @@
 (defun amr-show-shm (pic-off w h fuse)
   "copy W x H out slice at PIC-OFF into the window's SHM picture memory -> fused hash (or 0)"
   (declare (type u32 pic-off w h fuse))
-  (let ((m (aref (amdgpu-bo-map *am*) *amr-bo-out*))
+  (let ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-out*))
         (n (* w h))
         (hash 0)
         (t0 (host-amdgpu-now-ns)))
@@ -607,7 +607,7 @@
   "export *AMR-BO-OUT* as PRIME dma-buf and show slot S slice via win_dmabuf_import/show -> 1 ok, 0 fallback"
   (declare (type u32 s pic-off w h))
   (when (and (< *amr-out-dmabuf-fd* 0) (>= *amr-bo-out* 0))
-    (setq *amr-out-dmabuf-fd* (amdgpu-bo-export-dmabuf *am* *amr-bo-out*)))
+    (setq *amr-out-dmabuf-fd* (amdgpu-bo-export-dmabuf (am-device) *amr-bo-out*)))
   (when (< *amr-out-dmabuf-fd* 0)
     (return-from amr-show-dmabuf 0))
   (unless (and (= (aref *amr-dmabuf-w* s) w) (= (aref *amr-dmabuf-h* s) h))
@@ -624,7 +624,7 @@
     (declare (type u64 hash) (type u32 shown))
     (when (and (= *amr-open* 1) (>= *amr-bo-out* 0) (> w 0) (> h 0) (<= (+ pic-off (* w h 4)) *amr-out-total*)
                (= (present-picture w h) 1))
-      (let ((m (aref (amdgpu-bo-map *am*) *amr-bo-out*))
+      (let ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-out*))
             (n (* w h))
             (fuse (bufplan-case (:amdgpu gs-picture :hash)
                     (:fused want)       ; the copy's read makes the hash
@@ -720,7 +720,7 @@
     (when (= off #xFFFFFFFF)
       (return-from amr-ensure-ib (am-gpu-failed)))
     (amr-drain-retired-shows)
-    (rdna-ib-reset-at *amr-ib* (aref (amdgpu-bo-map *am*) *amr-bo-ib*) off)
+    (rdna-ib-reset-at *amr-ib* (aref (amdgpu-bo-map (am-device)) *amr-bo-ib*) off)
     (setq *amr-ib-cur-off* off
           *amr-ib-open* 1
           *amr-ib-uses-userptr* 0
@@ -771,7 +771,7 @@
                (aref *amr-slot-show-fence* s) 0)
          (setq *amr-slot* s
                *amr-bo-ib* (aref *amr-bo-ibs* s))
-         (rdna-ib-reset *amr-ib* (aref (amdgpu-bo-map *am*) *amr-bo-ib*))
+         (rdna-ib-reset *amr-ib* (aref (amdgpu-bo-map (am-device)) *amr-bo-ib*))
          (setq *amr-ka-pos* 0 *amr-up-pos* 0 *amr-pending* 0 *amr-last-pass* 0 *amr-slot-work* 0
                *amr-slot-up-bytes* 0 *amr-slot-up-only* 1)
          1)))
@@ -817,7 +817,7 @@
 (defun am-userptr-bo (addr size)
   "import page-aligned host memory [ADDR, ADDR+SIZE) via DRM_IOCTL_AMDGPU_GEM_USERPTR -> BO slot, or -1"
   (declare (type u64 addr size))
-  (amdgpu-bo-userptr *am* addr size
+  (amdgpu-bo-userptr (am-device) addr size
                      (logior (amdgpu-const "AMDGPU_GEM_USERPTR_ANONONLY")
                              (amdgpu-const "AMDGPU_GEM_USERPTR_VALIDATE")
                              (amdgpu-const "AMDGPU_GEM_USERPTR_REGISTER"))
@@ -836,7 +836,7 @@
           (return-from amr-ensure-userptr 1))
         (when (>= *amr-bo-userptr* 0)
           (amr-wait-all)
-          (amdgpu-bo-free *am* *amr-bo-userptr*)
+          (amdgpu-bo-free (am-device) *amr-bo-userptr*)
           (setq *amr-bo-userptr* -1 *amr-userptr-host* 0 *amr-userptr-va* 0))
         (let* ((page-off (logand raw 4095))
                (page-base (- raw page-off))
@@ -847,7 +847,7 @@
             (return-from amr-ensure-userptr 0))
           (setq *amr-bo-userptr* bo
                 *amr-userptr-host* raw
-                *amr-userptr-va* (+ (aref (amdgpu-bo-va *am*) bo) page-off))
+                *amr-userptr-va* (+ (aref (amdgpu-bo-va (am-device)) bo) page-off))
           1))
       0))
 
@@ -888,10 +888,10 @@
           (sb (aref *amr-scanout-bo* s)))
       (declare (type s32 b sb))
       (when (>= b 0)
-        (amdgpu-bo-free *am* b)
+        (amdgpu-bo-free (am-device) b)
         (setf (aref *amr-bo-ibs* s) -1))
       (when (>= sb 0)
-        (amdgpu-bo-free *am* sb)
+        (amdgpu-bo-free (am-device) sb)
         (setf (aref *amr-scanout-bo* s) -1)))
     (setf (aref *amr-scanout-fd* s) -1
           (aref *amr-scanout-off* s) 0
@@ -915,16 +915,16 @@
   (dotimes (i 512)
     (setf (aref *amr-page-up-fence* i) 0))
   (when (>= *amr-bo-ib* 0)
-    (amdgpu-bo-free *am* *amr-bo-ib*)
+    (amdgpu-bo-free (am-device) *amr-bo-ib*)
     (setq *amr-bo-ib* -1))
-  (when (>= *amr-bo-sh*   0) (amdgpu-bo-free *am* *amr-bo-sh*)   (setq *amr-bo-sh*   -1))
-  (when (>= *amr-bo-ka*   0) (amdgpu-bo-free *am* *amr-bo-ka*)   (setq *amr-bo-ka*   -1))
-  (when (>= *amr-bo-mem*  0) (amdgpu-bo-free *am* *amr-bo-mem*)  (setq *amr-bo-mem*  -1))
-  (when (>= *amr-bo-up*   0) (amdgpu-bo-free *am* *amr-bo-up*)   (setq *amr-bo-up*   -1))
-  (when (>= *amr-bo-recs* 0) (amdgpu-bo-free *am* *amr-bo-recs*) (setq *amr-bo-recs* -1))
-  (when (>= *amr-bo-out*  0) (amdgpu-bo-free *am* *amr-bo-out*)  (setq *amr-bo-out*  -1))
-  (when (>= *amr-bo-rb*   0) (amdgpu-bo-free *am* *amr-bo-rb*)   (setq *amr-bo-rb*   -1))
-  (when (>= *amr-bo-userptr* 0) (amdgpu-bo-free *am* *amr-bo-userptr*) (setq *amr-bo-userptr* -1))
+  (when (>= *amr-bo-sh*   0) (amdgpu-bo-free (am-device) *amr-bo-sh*)   (setq *amr-bo-sh*   -1))
+  (when (>= *amr-bo-ka*   0) (amdgpu-bo-free (am-device) *amr-bo-ka*)   (setq *amr-bo-ka*   -1))
+  (when (>= *amr-bo-mem*  0) (amdgpu-bo-free (am-device) *amr-bo-mem*)  (setq *amr-bo-mem*  -1))
+  (when (>= *amr-bo-up*   0) (amdgpu-bo-free (am-device) *amr-bo-up*)   (setq *amr-bo-up*   -1))
+  (when (>= *amr-bo-recs* 0) (amdgpu-bo-free (am-device) *amr-bo-recs*) (setq *amr-bo-recs* -1))
+  (when (>= *amr-bo-out*  0) (amdgpu-bo-free (am-device) *amr-bo-out*)  (setq *amr-bo-out*  -1))
+  (when (>= *amr-bo-rb*   0) (amdgpu-bo-free (am-device) *amr-bo-rb*)   (setq *amr-bo-rb*   -1))
+  (when (>= *amr-bo-userptr* 0) (amdgpu-bo-free (am-device) *amr-bo-userptr*) (setq *amr-bo-userptr* -1))
   (gputrack:gputrack-reset gputrack:*gputrack*)
   (setq *amr-open* 0 *amr-ib-open* 0 *amr-ib-uses-userptr* 0 *amr-up-in-place* 0 *amr-npipes* 0 *amr-sh-next* 0
         *amr-pending* 0 *amr-last-pass* 0 *amr-slot-work* 0
@@ -1012,8 +1012,8 @@
                (aref *amr-bo-ibs* 2) -1)
          (when (< *amr-bo-ib* 0) (setq ib-ok 0))))
       ;; PR 6: query VRAM visibility (Mesa radv_amdgpu_cs_domain rule) BEFORE placing upload & recs BOs
-      (amdgpu-query-memory *am*)
-      (bufplan-set-class :amdgpu :vram-visible (amdgpu-vram-visible-p *am*))
+      (amdgpu-query-memory (am-device))
+      (bufplan-set-class :amdgpu :vram-visible (amdgpu-vram-visible-p (am-device)))
       (let* ((recs-slot (amr-slot-slice *amr-recs-bytes* n-slots))
              (recs-total (* n-slots recs-slot))
              (recs-a (logand (floor (* recs-slot 3) 4) #xFFFFFFFC)))
@@ -1051,7 +1051,7 @@
               *amr-recs-b-pos* (if (>= *amr-bo-recs* 0) recs-a 0)
               *amr-recs-b-end* (if (>= *amr-bo-recs* 0) recs-slot 0)))
       ;; Upload built-in 32-bit and 16-bit upload/readback rect-copy wave32 kernels into shaders BO
-      (let ((sm (aref (amdgpu-bo-map *am*) *amr-bo-sh*)))
+      (let ((sm (aref (amdgpu-bo-map (am-device)) *amr-bo-sh*)))
         (declare (type u32 sm))
         (dotimes (i (amr-copy32-len))
           (host-amdgpu-map-write32 sm (+ +amr-copy32-off+ (* i 4)) (aref *amr-copy32* i)))
@@ -1092,7 +1092,7 @@
             (declare (type s32 sfd))
             (if (and (>= sfd 0) (= (host-scr-scanout-info 0 2) 0))
                 (setq has-scanout 1)
-                (let ((efd (amdgpu-bo-export-dmabuf *am* *amr-bo-out*)))
+                (let ((efd (amdgpu-bo-export-dmabuf (am-device) *amr-bo-out*)))
                   (declare (type s32 efd))
                   (when (>= efd 0)
                     (setq *amr-out-dmabuf-fd* efd)
@@ -1159,12 +1159,12 @@
       (when (> (+ off bytes) *amr-shader-bytes*)
         (host-write-string "present: amdgpu shaders BO full") (host-newline)
         (return-from present-raster-module-pipeline 0))
-      (let ((sm (aref (amdgpu-bo-map *am*) *amr-bo-sh*))
+      (let ((sm (aref (amdgpu-bo-map (am-device)) *amr-bo-sh*))
             (idx *amr-npipes*))
         (declare (type u32 sm idx))
         (dotimes (i ndw)
           (host-amdgpu-map-write32 sm (+ off (* i 4)) (aref isel::*rd-code* i)))
-        (setf (aref *amr-pipe-va* idx) (+ (aref (amdgpu-bo-va *am*) *amr-bo-sh*) off)
+        (setf (aref *amr-pipe-va* idx) (+ (aref (amdgpu-bo-va (am-device)) *amr-bo-sh*) off)
               (aref *amr-pipe-ndw* idx) ndw
               (aref *amr-pipe-vgprs* idx) isel::*grvrdna-vgprs*
               (aref *amr-pipe-sgprs* idx) isel::*grvrdna-sgprs*
@@ -1192,7 +1192,7 @@
     (return-from amr-submit-async-range 0))
   (when (= *amr-pending* 0)
     (return-from amr-submit-async-range 0))
-  (let* ((g *am*)
+  (let* ((g (am-device))
          (tr gputrack:*gputrack*)
          (ib *amr-ib*)
          (s *amr-slot*)
@@ -1460,7 +1460,7 @@
 (defun present-raster-put32 (at v)
   (declare (type u32 at v))
   (when (and (= *amr-open* 1) (<= (+ at 4) *amr-up-total*))
-    (host-amdgpu-map-write32 (aref (amdgpu-bo-map *am*) *amr-bo-up*) at v)
+    (host-amdgpu-map-write32 (aref (amdgpu-bo-map (am-device)) *amr-bo-up*) at v)
     (let ((blk *amr-last-block-at*))
       (declare (type u32 blk))
       (when (and (/= blk #xFFFFFFFF) (>= at blk) (< (- at blk) 28))
@@ -1471,14 +1471,14 @@
   "write 64-bit little-endian word V into *AMR-BO-UP* at byte offset AT (PR 6 written-in-place transfer words)"
   (declare (type u32 at) (type u64 v))
   (when (and (= *amr-open* 1) (<= (+ at 8) *amr-up-total*))
-    (host-amdgpu-map-write64 (aref (amdgpu-bo-map *am*) *amr-bo-up*) at v))
+    (host-amdgpu-map-write64 (aref (amdgpu-bo-map (am-device)) *amr-bo-up*) at v))
   nil)
 
 (defun present-raster-up-get64 (at)
   "read 64-bit little-endian word from *AMR-BO-UP* at byte offset AT (only under :in-place :tail-word)"
   (declare (type u32 at))
   (if (and (= *amr-open* 1) (<= (+ at 8) *amr-up-total*))
-      (let* ((m (aref (amdgpu-bo-map *am*) *amr-bo-up*))
+      (let* ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-up*))
              (lo (host-amdgpu-map-read32 m at))
              (hi (host-amdgpu-map-read32 m (+ at 4))))
         (declare (type u32 m lo hi))
@@ -1641,7 +1641,7 @@
   "write u32 V into *AMR-BO-RECS* at byte offset AT"
   (declare (type u32 at v))
   (when (and (= *amr-open* 1) (>= *amr-bo-recs* 0) (<= (+ at 4) *amr-recs-total*))
-    (host-amdgpu-map-write32 (aref (amdgpu-bo-map *am*) *amr-bo-recs*) at v))
+    (host-amdgpu-map-write32 (aref (amdgpu-bo-map (am-device)) *amr-bo-recs*) at v))
   nil)
 
 (defun present-raster-recs-word (at)
@@ -1652,7 +1652,7 @@
 (defun present-raster-put16 (at v)
   (declare (type u32 at v))
   (when (and (= *amr-open* 1) (<= (+ at 2) *amr-up-total*))
-    (let* ((m (aref (amdgpu-bo-map *am*) *amr-bo-up*))
+    (let* ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-up*))
            (aligned (logand at #xFFFFFFFC))
            (old (host-amdgpu-map-read32 m aligned))
            (val (if (= (logand at 2) 0)
@@ -1665,7 +1665,7 @@
 (defun present-raster-put-words (at words from count)
   (declare (type u32 at from count) (type (simple-array u32 (256)) words))
   (when (= *amr-open* 1)
-    (let ((m (aref (amdgpu-bo-map *am*) *amr-bo-up*))
+    (let ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-up*))
           (blk *amr-last-block-at*))
       (declare (type u32 m blk))
       (dotimes (i count)
@@ -1683,7 +1683,7 @@
   "copy COUNT 32-bit words from WORDS[FROM..] into the upload ring at AT, via the plan of gs-pages-up"
   (declare (type u32 at from count) (type (simple-array u32 (262144)) words))
   (when (and (= *amr-open* 1) (> count 0))
-    (let* ((m (aref (amdgpu-bo-map *am*) *amr-bo-up*))
+    (let* ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-up*))
            (bytes (wrap 64 (* (wrap 64 count) 4))))
       (declare (type u32 m) (type u64 bytes))
       (when (<= (+ (wrap 64 at) bytes) *amr-up-total*)
@@ -1715,7 +1715,7 @@
   (declare (type u32 at from count) (type (simple-array u32 (1048576)) words))
   (setq *amr-up-in-place* 0)
   (when (and (= *amr-open* 1) (> count 0))
-    (let* ((m (aref (amdgpu-bo-map *am*) *amr-bo-up*))
+    (let* ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-up*))
            (bytes (wrap 64 (* (wrap 64 count) 4))))
       (declare (type u32 m) (type u64 bytes))
       (let ((t0 (host-amdgpu-now-ns)))
@@ -1764,7 +1764,7 @@
   "copy COUNT 64-bit words from WORDS[FROM..] into the upload ring at AT, via the plan of gs-pages-up"
   (declare (type u32 at from count) (type (simple-array u64 (524288)) words))
   (when (and (= *amr-open* 1) (> count 0))
-    (let* ((m (aref (amdgpu-bo-map *am*) *amr-bo-up*))
+    (let* ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-up*))
            (bytes (wrap 64 (* (wrap 64 count) 8))))
       (declare (type u32 m) (type u64 bytes))
       (when (<= (+ (wrap 64 at) bytes) *amr-up-total*)
@@ -1877,7 +1877,7 @@
     (return-from amr-dispatch-with-b3 0))
   (let* ((idx (wrap 32 (- pipeline 1)))
          (pass (aref *amr-pipe-pass* idx))
-         (g *am*)
+         (g (am-device))
          (tr gputrack:*gputrack*)
          (s *amr-slot*)
          (up-m (aref (amdgpu-bo-map g) *amr-bo-up*))
@@ -1952,14 +1952,14 @@
   (declare (type u64 pipeline) (type u32 at w h))
   (if (or (= *amr-open* 0) (< *amr-bo-up* 0))
       0
-      (amr-dispatch-with-b3 pipeline at w h (aref (amdgpu-bo-va *am*) *amr-bo-up*))))
+      (amr-dispatch-with-b3 pipeline at w h (aref (amdgpu-bo-va (am-device)) *amr-bo-up*))))
 
 (defun present-raster-dispatch-recs (pipeline at w h)
   "record a 2D wave32 compute dispatch with binding 3 = dedicated *AMR-BO-RECS* VA (PR 6)"
   (declare (type u64 pipeline) (type u32 at w h))
   (if (or (= *amr-open* 0) (< *amr-bo-recs* 0))
       (present-raster-dispatch pipeline at w h)
-      (let ((ok (amr-dispatch-with-b3 pipeline at w h (aref (amdgpu-bo-va *am*) *amr-bo-recs*))))
+      (let ((ok (amr-dispatch-with-b3 pipeline at w h (aref (amdgpu-bo-va (am-device)) *amr-bo-recs*))))
         (declare (type u32 ok))
         (when (= ok 1)
           (setf (aref *amr-recs-slot-fence* *amr-recs-cur-slot*) (gputrack:gt-next-fence gputrack:*gputrack*)))
@@ -1973,7 +1973,7 @@
            (type u8 pass disjoint))
   (when (= (amr-ensure-room 64 +amr-kernarg-stride+ 0 0) 0)
     (return-from amr-record-rect-copy-k 0))
-  (let* ((g *am*)
+  (let* ((g (am-device))
          (ka-m (aref (amdgpu-bo-map g) *amr-bo-ka*))
          (ka-off (amr-alloc-ka +amr-kernarg-stride+))
          (ka-va (+ (aref (amdgpu-bo-va g) *amr-bo-ka*) ka-off))
@@ -2057,7 +2057,7 @@
   (when (= (amr-ensure-slot) 0)
     (return-from present-raster-upload nil))
   (amr-flush-gpu-vram-writes)
-  (let* ((g *am*)
+  (let* ((g (am-device))
          (tr gputrack:*gputrack*)
          (in-place (if (and (= *amr-up-in-place* 1) (= at *amr-up-in-place-at*)) 1 0))
          (src-base-va (if (= in-place 1)
@@ -2200,7 +2200,7 @@
     (when (= (amr-ensure-slot) 0)
       (return-from present-raster-read -1))
     (amr-flush-gpu-vram-writes)
-    (let* ((g *am*)
+    (let* ((g (am-device))
            (tr gputrack:*gputrack*)
            (vram-addr (wrap 64 (* (+ (* y *amr-mem-w*) x) 4)))
            (vram-end (wrap 64 (* (+ (* (+ y (- h 1)) *amr-mem-w*) x w) 4)))
@@ -2261,7 +2261,7 @@
              (when (= (amr-ensure-slot) 0)
                (return-from present-raster-read-pages -1))
              (amr-flush-gpu-vram-writes)
-             (let* ((g *am*)
+             (let* ((g (am-device))
                     (tr gputrack:*gputrack*)
                     (vram-addr (ash (wrap 64 first) 13))
                     (dst-va (+ *amr-userptr-va* vram-addr)))
@@ -2317,7 +2317,7 @@
                (= (amr-ensure-userptr words) 1))
           ;; Batched in-place readback of ONLY wanted & CPU-older runs in one GPU submission
           (let ((t0 (host-amdgpu-now-ns))
-                (g *am*)
+                (g (am-device))
                 (tr gputrack:*gputrack*)
                 (p 0)
                 (min-va 0)
@@ -2413,7 +2413,7 @@
   (declare (type u32 at bytes))
   (when (or (= *amr-open* 0) (> (+ at bytes) *amr-rb-bytes*))
     (return-from present-raster-get 0))
-  (let ((m (aref (amdgpu-bo-map *am*) *amr-bo-rb*)))
+  (let ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-rb*)))
     (declare (type u32 m))
     (if (= bytes 2)
         (let ((w (host-amdgpu-map-read32 m (logand at #xFFFFFFFC))))
@@ -2425,7 +2425,7 @@
   "copy COUNT 32-bit words from GTT readback BO at byte offset AT into WORDS[FROM..], via the plan of gs-pages-back"
   (declare (type u32 at from count) (type (simple-array u32 (1048576)) words))
   (when (and (= *amr-open* 1) (> count 0))
-    (let* ((m (aref (amdgpu-bo-map *am*) *amr-bo-rb*))
+    (let* ((m (aref (amdgpu-bo-map (am-device)) *amr-bo-rb*))
            (bytes (wrap 64 (* (wrap 64 count) 4))))
       (declare (type u32 m) (type u64 bytes))
       (when (<= (+ (wrap 64 at) bytes) *amr-rb-bytes*)
@@ -2474,9 +2474,9 @@
                    (= (aref *amr-scanout-h* s) h))
         (when (>= (aref *amr-scanout-bo* s) 0)
           (amr-wait-all)
-          (amdgpu-bo-free *am* (aref *amr-scanout-bo* s))
+          (amdgpu-bo-free (am-device) (aref *amr-scanout-bo* s))
           (setf (aref *amr-scanout-bo* s) -1 (aref *amr-scanout-fd* s) -1))
-        (let ((bo (amdgpu-bo-import-dmabuf *am* fd sz
+        (let ((bo (amdgpu-bo-import-dmabuf (am-device) fd sz
                                            (logior (amdgpu-const "AMDGPU_VM_PAGE_READABLE")
                                                    (amdgpu-const "AMDGPU_VM_PAGE_WRITEABLE")))))
           (declare (type s32 bo))
@@ -2487,7 +2487,7 @@
                 (aref *amr-scanout-off* s) off
                 (aref *amr-scanout-w* s) w
                 (aref *amr-scanout-h* s) h)))
-      (+ (aref (amdgpu-bo-va *am*) (aref *amr-scanout-bo* s)) (aref *amr-scanout-off* s)))))
+      (+ (aref (amdgpu-bo-va (am-device)) (aref *amr-scanout-bo* s)) (aref *amr-scanout-off* s)))))
 
 (defun present-raster-output (w h)
   "prepare the active frame output slice's W x H linear RGBA8 BO (or imported scanout target VA under PR 8
@@ -2499,7 +2499,7 @@
     (return-from present-raster-output 0))
   (let* ((s *amr-slot*)
          (pic-off (gputrack:gputrack-slot-pic-off gputrack:*gputrack* s))
-         (fallback-va (+ (aref (amdgpu-bo-va *am*) *amr-bo-out*) pic-off))
+         (fallback-va (+ (aref (amdgpu-bo-va (am-device)) *amr-bo-out*) pic-off))
          (target-va 0))
     (declare (type u32 s pic-off) (type u64 fallback-va target-va))
     (setf (aref *amr-slot-scanout* s) 0)
@@ -2529,7 +2529,7 @@
     (when (> *amr-pending* 0)
       (setq pic-off (gputrack:gputrack-slot-pic-off gputrack:*gputrack* *amr-slot*))
       (let ((f (amr-submit-async-range +gcr-gl2-wb-inv+
-                                       (+ (aref (amdgpu-bo-va *am*) *amr-bo-out*) pic-off)
+                                       (+ (aref (amdgpu-bo-va (am-device)) *amr-bo-out*) pic-off)
                                        (wrap 64 (* w h 4)))))
         (declare (type u64 f))
         (when (= f 0)
@@ -2538,7 +2538,7 @@
           (:slots nil)
           (:bytes
            (when (/= (gputrack:gt-slot-acquired gputrack:*gputrack*) 0)
-             (setf (aref *amr-slot-seq* *amr-slot*) (amdgpu-seq *am*))
+             (setf (aref *amr-slot-seq* *amr-slot*) (amdgpu-seq (am-device)))
              (gputrack:gputrack-frame-bind-fence gputrack:*gputrack* *amr-slot* f))))))
     (when (= (amr-wait-all) 0)
       (return-from present-raster-hash-rgb 0))
@@ -2579,7 +2579,7 @@
           (:slots nil)
           (:bytes
            (when (and (/= f 0) (/= (gputrack:gt-slot-acquired gputrack:*gputrack*) 0))
-             (setf (aref *amr-slot-seq* *amr-slot*) (amdgpu-seq *am*))
+             (setf (aref *amr-slot-seq* *amr-slot*) (amdgpu-seq (am-device)))
              (gputrack:gputrack-frame-bind-fence gputrack:*gputrack* *amr-slot* f))))))
     (gputrack:gputrack-hashes-settle gputrack:*gputrack*)
     (amr-drain-retired-shows))
@@ -2612,7 +2612,7 @@
                      (present-show-black)
                      (return-from present-frame-end nil))
                    (setq s *amr-slot*))
-                 (setf (aref *amr-slot-seq* s) (amdgpu-seq *am*))
+                 (setf (aref *amr-slot-seq* s) (amdgpu-seq (am-device)))
                  (gputrack:gputrack-frame-bind-fence gputrack:*gputrack* s f)))
               (setq *amr-last-out-off* (gputrack:gputrack-slot-pic-off gputrack:*gputrack* s))
               (setf (aref *amr-slot-show-pending* s) (if (= has-img 1) 1 2)

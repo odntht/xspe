@@ -1,4 +1,4 @@
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 0 (in place 0)
 present: amdgpu raster: pipelines 1, dispatches 2, submissions 3 (early 0), uploads 0, reads 1, outputs 0, ring 2 slots, waits 3, hash-skips 0
 am_inval summary

@@ -2,30 +2,30 @@ dag rdna-tiny-host: vp=cpu fp=cpu
 dag rdna-big: vp=gpu fp=gpu
 dag rdna-gpu-res: vp=gpu fp=gpu
 dag phoenix-med: vp=gpu fp=gpu
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 vp-gpu: draws=4 compiled=2 refused=0 routed=4 cpu_tris=0 cpu_frags=0
 vp-pm4: dispatches=4 draw_auto=2 draw_idx2=3 idx32=3 maxsize_ok=3 pgm_lo=2 cs_init=1 user0=4 cull=(ccw=1,cw=1)
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 4, skipped 0, clears 1, triangles 0, fragments 0, flips 1, written back 1
 present: RSX on the CPU: flips 1, shown from guest memory 0
 present: amdgpu 3D: 4 draws, 1 clears, 4 dispatches, 1 submissions [hw-gfx: 4 draws, 1 clears, 1 submits] [vp-gpu: 4 draws, 2 compiled]; programs 1 compiled, 0 refused; CPU: none
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: sw: draws 5, skipped 0, clears 2, triangles 0, fragments 0, flips 2, written back 2
 present: RSX on the CPU: flips 2, shown from guest memory 0
 present: amdgpu 3D: 5 draws, 2 clears, 5 dispatches, 2 submissions [hw-gfx: 1 draws, 1 clears, 1 submits] [vp-gpu: 1 draws, 1 compiled]; programs 2 compiled, 0 refused; CPU: none
 win-viewport gpu: vport_ok=1 pos_ok=1
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 3, shown from guest memory 0
 present: amdgpu 3D: 5 draws, 2 clears, 5 dispatches, 2 submissions [hw-gfx: 1 draws, 1 clears, 1 submits] [vp-gpu: 1 draws, 1 compiled]; programs 2 compiled, 0 refused; CPU: none
 win-viewport cpu: covered=4096/4096
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
 present: RSX on the CPU: flips 4, shown from guest memory 0
 present: amdgpu 3D: 5 draws, 2 clears, 5 dispatches, 2 submissions [hw-gfx: 1 draws, 1 clears, 1 submits] [vp-gpu: 1 draws, 1 compiled]; programs 2 compiled, 0 refused; CPU: none
 offset-clip cpu: covered=3072/3072
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 shader-pool reclaim: gen_delta=1 vp_draws=1 vp_refused=0
 present: am3d: dynamic shader buffer full; falling back to CPU
 shader-pool full: res=#xFFFFFFFF warned=1 retry=0

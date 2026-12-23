@@ -1,5 +1,5 @@
 tmu10-codegen: ndw=25 uses_tmu=1
-present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
+present: on the amdgpu (its render node): 1002:13C0 (gfx 0A0301) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
 serials: prog=12 const=4 vp_hash_eq=1
 vp-inputs-fast: mismatches=0
 bc-parity: mismatches=0

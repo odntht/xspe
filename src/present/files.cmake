@@ -111,10 +111,13 @@ set(XSPE_PRESENT_I9
 # N-in-flight ring (../core/gfx/gputrack.lisp), software vertex/setup front-end (lib/texfmt/bc.lisp, swshade.lisp, swraster.lisp),
 # pictures to the platform's screen (vdhosts.lisp's); the picture's flow to the screen derived by core's zero-copy
 # solver (../core/gfx/bufplan.lisp, the facts in amraster.lisp)
+set(XSPE_PRESENT_AMPKG ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gpucard.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../hostisa/amdgpu/package.lisp ${CMAKE_CURRENT_LIST_DIR}/../hostisa/amdgpu/card.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ampkg.lisp)
 set(XSPE_PRESENT_AM
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/gputrack.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/ampkg.lisp
+    ${XSPE_PRESENT_AMPKG}
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/amframe.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../lib/texfmt/bc.lisp

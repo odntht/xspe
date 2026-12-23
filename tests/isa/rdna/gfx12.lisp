@@ -140,9 +140,9 @@
 (format t "amframe open (152): gpu=~D~%" (present-am-gpu))
 (present-am-fill-guest #x1004 32 5 3 #x44332211)
 (present-am-submit)
-(format t "amframe gfx12 IB (~D dwords):~{ ~8,'0X~}~%" (rdna-ib-pos *am-ib*)
-        (loop for k below (rdna-ib-pos *am-ib*)
-              collect (host-amdgpu-map-read32 (aref (amdgpu-bo-map *am*) 0) (* 4 k))))
+(format t "amframe gfx12 IB (~D dwords):~{ ~8,'0X~}~%" (ash *am-job-bytes* -2)
+        (loop for k below (ash *am-job-bytes* -2)
+              collect (host-amdgpu-map-read32 (aref (amdgpu-bo-map (am-device)) 0) (* 4 k))))
 (present-close)
 
 ;;; ---- 3. grvrdna on GFX12: compile, decode, and execute grvk1/2/4/5 + 64-bit/float/barrier -------

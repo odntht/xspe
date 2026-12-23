@@ -1,11 +1,10 @@
 ;;;; filldev.lisp - the amdgpu presenter's fill on the device, in steps of growing size, each timed and read back.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Not a ctest (it needs the device): the target rdna_filldev builds it, src/isa/rdna/README.md says how to
-;;;; run it. Each step is run only when the one before it held its value: 5 x 3 pixels (one group), 512 x 512
+;;;; rdna_fill_hw_gfx* (tests.cmake): skipped where the card is not of the test's model. Each step is run only when the one before it held its value: 5 x 3 pixels (one group), 512 x 512
 ;;;; (one submission), 1280 x 720 (one submission), 4096 x 2048 (two, of 1024 rows: the target's size), then a
-;;;; frame of 16 clears of 64 x 64 at their own places in one submission. Each step checks every pixel it
-;;;; wrote and the pixel past the last.
+;;;; frame of 16 clears of 64 x 64 at their own places in one submission, then a guest's own programs between clears.
+;;;; Each step checks every pixel it wrote and the pixel past the last.
 
 (in-package :present)
 
@@ -51,11 +50,64 @@
       (host-newline))
     (if (= bad 0) 1 0)))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun filldev-product ()
+    "the program: the arguments' first address, the io words' (two inputs, then the result), and the inputs' product"
+    (flet ((load2 (to from)
+             (cond ((>= (rdna-gfx) 11) (error "filldev: no program for this model"))
+                   ((< (rdna-gfx) 10) (am-enc 's_load_dwordx2 :sdata to :sbase (ash from -1) :offset 0 :imm 1))
+                   (t (am-enc 's_load_dwordx2 :sdata to :sbase (ash from -1) :offset 0 :soffset +src-null+))))
+           (settle () (am-enc 's_waitcnt :simm16 0)))
+      (append (load2 4 0) (settle) (load2 6 4) (settle)
+              (am-enc 's_mul_i32 :sdst 8 :ssrc0 6 :ssrc1 7)
+              (am-enc 'v_mov_b32 :vdst 1 :src0 8) (am-enc 'v_mov_b32 :vdst 2 :src0 (rdna-inline-operand 0))
+              (am-enc 'global_store_dword :addr 2 :data 1 :saddr 4 :offset 8) (settle) (am-enc 's_endpgm)))))
+(declaim (type (simple-array u32 (768)) *filldev-code*) (type (simple-array u32 (8)) *filldev-in*))
+(defvar *filldev-in* (make-array 8 :element-type 'u32 :initial-element 0))
+(defmacro filldev-code ()
+  (let ((w (filldev-product)))
+    `(progn (defconstant +filldev-code+ ,(length w))
+            (defvar *filldev-code* (make-array 768 :element-type 'u32 :initial-contents ',(append w (loop repeat (- 768 (length w)) collect 0)))))))
+(filldev-code)
+(defun filldev-compute ()
+  "a guest's own program, 32 times, each behind a clear of the same frame that covers its result: the guest's order"
+  (let ((bad 0) (t0 (host-time-usec 0)))
+    (declare (type u32 bad) (type u64 t0))
+    (dotimes (i 32)
+      (setf (aref *filldev-in* 0) (+ i 3) (aref *filldev-in* 1) (+ 1000 (* 7 i)))
+      (unless (and (= (present-am-fill-guest #x18000 64 16 1 #xEEEEEEEE) 1)
+                   (= (present-am-compute *filldev-code* +filldev-code+ 4 #xC0 *filldev-in* 2 (wrap 32 (+ #x18000 (* 4 (logand i 15))))) 1))
+        (setq bad (+ bad 1)))
+      (dotimes (k 16)
+        (unless (= (mem-read 32 (+ #x18000 (* 4 k)) :le) (if (= k (logand i 15)) (* (+ i 3) (+ 1000 (* 7 i))) #xEEEEEEEE))
+          (setq bad (+ bad 1)))))
+    (host-write-string "32 programs of a guest, each behind a clear: ") (host-write-udec (- (host-time-usec 0) t0))
+    (host-write-string " us, wrong ") (host-write-udec bad) (host-newline)
+    (if (= bad 0) 1 0)))
+
+(defun filldev-device ()
+  "a buffer and work of the presenter's other files, which go to the driver by themselves: on the same open device"
+  (let* ((g (am-device)) (b (am-bo 65536)) (ok 0) (t0 (host-time-usec 0)))
+    (declare (type s32 b) (type u32 ok) (type u64 t0))
+    (when (>= b 0)
+      (dotimes (i 64) (host-amdgpu-map-write32 (aref (amdgpu-bo-map g) b) (wrap 64 (* 4 i)) +pm4-nop-1dw+))
+      (setq ok (if (and (= (amdgpu-submit g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 b 64 (amdgpu-const "AMDGPU_IB_FLAG_EMIT_MEM_SYNC")) 1)
+                        (= (amdgpu-wait-cs g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 1000) 1) (/= (amdgpu-seq (am-device)) 0))
+                   1 0))
+      (amdgpu-bo-free g b))
+    (host-write-string "work by the driver's own calls on the same device: ") (host-write-udec ok)
+    (host-write-string ", ") (host-write-udec (- (host-time-usec 0) t0)) (host-write-string " us") (host-newline)
+    ;; and the card's calls go on after it
+    (if (and (= ok 1) (= (filldev-step 64 64 #x13579BDF) 1)) 1 0)))
+
 (define-entry main "main" ()
-  (when (= (present-open 64 64 2) 0)
-    (when (and (= (present-am-gpu) 1) (= (filldev-step 5 3 #x44332211) 1) (= (filldev-step 512 512 #x55667788) 1)
-               (= (filldev-step 1280 720 #x99AABBCC) 1))
-      (when (= (filldev-step 4096 2048 #x0F1E2D3C) 1)
-        (filldev-frame)))
-    (present-am-status)
-    (amdgpu-close *am*)))
+  (when (/= (present-open 64 64 2) 0) (host-write-string "no screen: rdna_fill_hw: FAIL") (host-newline) (return-from main nil))
+  (when (= (present-am-gpu) 0) (host-write-string "SKIP: the card is not of this model") (host-newline) (present-close) (return-from main nil))
+  (let ((good (if (and (= (filldev-step 5 3 #x44332211) 1) (= (filldev-step 512 512 #x55667788) 1)
+                       (= (filldev-step 1280 720 #x99AABBCC) 1) (= (filldev-step 4096 2048 #x0F1E2D3C) 1)
+                       (= (filldev-frame) 1) (= (filldev-compute) 1) (= (filldev-device) 1))
+                  1 0)))
+    (declare (type u32 good))
+    (present-close)
+    (host-write-string (if (= good 1) "rdna_fill_hw: PASS" "rdna_fill_hw: FAIL")) (host-newline))
+  nil)

@@ -76,7 +76,7 @@
 (defvar *vp-cap-pos* (make-array 16 :element-type 'u32 :initial-element 0))
 
 (defun run-captured-vp-on-rdna (sh-va d-ka-va gx)
-  (let* ((g present::*am*)
+  (let* ((g (present::am-device))
          (sh-m (aref (amdgpu-bo-map g) present::*am3d-bo-sh*))
          (sh-base (aref (amdgpu-bo-va g) present::*am3d-bo-sh*))
          (ka-m (aref (amdgpu-bo-map g) present::*am3d-bo-ka*))
@@ -117,7 +117,7 @@
                 (rdna-exec-mem-read32 (+ up-va vout-off (* v 32) (* c 4)))))))))
 
 (defun present::am3d-on-submit (ib-dwords)
-  (let* ((g present::*am*)
+  (let* ((g (present::am-device))
          (m (aref (amdgpu-bo-map g) present::*am3d-bo-ib*))
          (base (* present::*am3d-ring-cur* present::*am3d-ring-ib-slot*))
          (pgm-lo 0) (pgm-hi 0) (ka-lo 0) (ka-hi 0)
