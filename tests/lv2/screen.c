@@ -300,5 +300,7 @@ void CTIL_N(main)(void)
 	CHECK(r == 0 && wrong == 0, wrong);
 	if (r)
 		probe_end();
+	else
+		CTIL_N(host_scr_close)();
 	check_end("screen");
 }
