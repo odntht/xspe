@@ -7,13 +7,14 @@
 ;; 14: the file name of the open machine's emulator, 15: the key that the browser chooses a value for. 16..29: labels.
 ;; 30: a message put together, 31: the name of the file beside the config.
 ;; 160..671: the arguments of a start, one behind the other.
-;; 672..735 formats, 736..767 machines, 768..895 scan queue, 896..1151 game paths.
+;; 672..735 formats, 736..767 machines, 768 the path of the game that starts. (769..1151 are free: the games are in scan.lisp.)
 ;; 1152: resolved kit path, 1153: the name of its machine, 1154: launch handoff path, 1155: launch handoff payload.
 ;; KEY-SLOTS and VALUE-SLOTS: the settings. FILE-SLOTS: the file of them (MAX-ENTRIES pairs of at most two slots each).
 (defconstant slot-size 1024)
 (defconstant max-entries 256)
 (defconstant max-names 8192 "a folder's names in the browser, as in the C menu")
 (defconstant argv-slot 160)
+(defconstant start-path-slot 768 "the path of the game that starts, which is also said")
 (defconstant argv-room #x80000)
 (defconstant key-slots 1156)
 (defconstant value-slots 1412)
@@ -34,13 +35,9 @@
   (all 0 :type u32)                     ; 1: a group shows every machine, 0: those whose games the library lists
   (mode 0 :type u32) (mine 0 :type u32) ; the open machine's mode, and N when it is the user's own mine.N
   (pick 0 :type u32) (pick-act 0 :type u32) (pick-arg 0 :type u32) (launch-mode 3 :type u32)
-  (from (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257))) ; the folder of a game
   (entries 0 :type u32) (folders 0 :type u32) (keys 0 :type u32)
-  (games 0 :type u32) (machines 0 :type u32) (queued 0 :type u32) (queue-of 0 :type u32)
+  (games 0 :type u32) (machines 0 :type u32)
   (formats (make-array 65 :element-type 'u32 :initial-element 0) :type (simple-array u32 (65)))
-  (depth (make-array 129 :element-type 'u32 :initial-element 0) :type (simple-array u32 (129)))
-  (mask (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257)))
-  (name (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257)))
   (status 0 :type u32) (said 0 :type u64) (writable 0 :type u32) ; since when the message stands
   (previous 0 :type u32) (touch 0 :type u32) (quit 0 :type u32)
   (press-x 0 :type u32) (press-y 0 :type u32) (drag 0 :type u32) (dragged 0 :type s32) ; a pointer that is down (main.lisp)

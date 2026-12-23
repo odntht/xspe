@@ -15,7 +15,6 @@ set(XSPE_GUI
     ${CMAKE_CURRENT_LIST_DIR}/state.lisp
     ${gui_catalog}
     ${CMAKE_CURRENT_LIST_DIR}/browser.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/scan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/parts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/canvas.lisp
     ${CMAKE_CURRENT_LIST_DIR}/icons.lisp
@@ -26,6 +25,7 @@ set(XSPE_GUI
     ${gui_machines}
     ${gui_options}
     ${CMAKE_CURRENT_LIST_DIR}/rows.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/scan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kits.lisp
     ${CMAKE_CURRENT_LIST_DIR}/launch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/making.lisp

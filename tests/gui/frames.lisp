@@ -76,7 +76,7 @@
     (row-to ui act-make 0)
     (xmb-event ui key-down) (xmb-event ui key-enter) (snapshot ui)
     (xmb-event ui key-enter)
-    (host-write-udec (same-text (slot-address ui (ui-status ui)) (slot-address ui 897)))
+    (host-write-udec (same-text (slot-address ui (ui-status ui)) (game-path 2)))
     (host-write-char 32)
     (xmb-event ui key-esc) (host-write-udec (ui-panel ui)) (host-newline)
     (snapshot ui)

@@ -34,32 +34,37 @@
     (declare (type u32 fa fb))
     (or (< fa fb) (and (= fa fb) (= 1 (name-before (+ *names-at* (ash a -1)) (+ *names-at* (ash b -1))))))))
 
-(defun sort-entries (ui)
-  "folders first, and by their names: runs of one, two, four entries are merged until there is one run"
-  (declare (type xmb ui))
-  (let ((n (ui-entries ui)) (run 1))
-    (declare (type u32 n run))
-    (loop while (< run n) do
-      (let ((from 0))
-        (declare (type u32 from))
-        (loop while (< from n) do
-          (let* ((mid (min n (+ from run))) (end (min n (+ mid run))) (a from) (b mid))
-            (declare (type u32 mid end a b))
-            (loop for k from from below end do
-              (setf (aref *entry-more* k)
-                    (if (or (>= b end) (and (< a mid) (not (entry-before (aref *entry-at* b) (aref *entry-at* a)))))
-                        (progn (setq a (+ a 1)) (aref *entry-at* (- a 1)))
-                        (progn (setq b (+ b 1)) (aref *entry-at* (- b 1))))))
-            (setq from end))))
-      (dotimes (k n) (setf (aref *entry-at* k) (aref *entry-more* k)))
-      (setq run (* 2 run))))
-  nil)
+(defmacro define-sort (name array more (a b) before)
+  "a function NAME of FROM and END that puts ARRAY's entries from FROM below END in order, BEFORE saying whether A comes before B:
+   runs of one, two, four are merged by way of MORE until there is one run, and equal ones stay as they were"
+  `(defun ,name (from end)
+     (declare (type u32 from end))
+     (let ((run 1) (n (if (> end from) (- end from) 0)))
+       (declare (type u32 run n))
+       (loop while (< run n) do
+         (let ((start from))
+           (declare (type u32 start))
+           (loop while (< start end) do
+             (let* ((mid (min end (+ start run))) (stop (min end (+ mid run))) (i start) (j mid))
+               (declare (type u32 mid stop i j))
+               (loop for k from start below stop do
+                 (setf (aref ,more k)
+                       (if (or (>= j stop)
+                               (and (< i mid) (not (let ((,a (aref ,array j)) (,b (aref ,array i))) (declare (type u32 ,a ,b)) ,before))))
+                           (progn (setq i (+ i 1)) (aref ,array (- i 1)))
+                           (progn (setq j (+ j 1)) (aref ,array (- j 1))))))
+               (setq start stop))))
+         (loop for k from from below end do (setf (aref ,array k) (aref ,more k)))
+         (setq run (* 2 run))))
+     nil))
+
+(define-sort sort-entries *entry-at* *entry-more* (a b) (entry-before a b))
 
 (defun list-folders (ui)
   "what the browser shows of its folder: the folders in it, and the files when it chooses one"
   (declare (type xmb ui))
   (list-names ui)
-  (sort-entries ui)
+  (sort-entries 0 (ui-entries ui))
   0)
 
 (defun list-names (ui)

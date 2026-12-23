@@ -61,10 +61,3 @@
 (defconstant kind-package 1)
 (defconstant kind-cartridge 2)
 (defconstant kind-program 3)
-
-(defun kind-of (ui p n)
-  "a game's kind, by the ending P of N bytes"
-  (declare (type xmb ui) (type u32 p n))
-  (dotimes (j format-count kind-program)
-    (let ((e (slot-address ui (+ 672 j))))
-      (when (and (= n (cstr-len e slot-size)) (bytes-equal-ci e p n)) (return (aref *format-kinds* j))))))
