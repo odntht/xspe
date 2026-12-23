@@ -1142,6 +1142,7 @@ foreach(area
         dev/bus/isa
         dev/bus/pci
         dev/bus/spi
+        dev/bus/virtio
         dev/gpu/nvgpu
         dev/input/ps2
         dev/io/i8255

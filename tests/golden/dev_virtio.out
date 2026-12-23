@@ -1,0 +1,106 @@
+ok 4.1.2.1 vendor 1AF4h, device 1040h + 4: 10441AF4
+ok 4.1.2.1 revision 1, the class code: FF000001
+ok 4.1.2.1 subsystem 40h + 4 (this description's): 441AF4
+ok the capability list at 40h, MSI-X then 4Ch: 404C11
+ok 4.1.4.3 COMMON_CFG, next 5Ch, 16 bytes: 1105C09
+ok 4.1.4.3 in BAR 4 at 0, 40h bytes in 1.3: 40040
+ok 4.1.4.4 NOTIFY_CFG, next 70h, 20 bytes: 2147009
+ok 4.1.4.4 notify_off_multiplier: 04
+ok 4.1.4.5 ISR_CFG, next 80h: 3108009
+ok 4.1.4.6 DEVICE_CFG, next 90h, the space's 6 bytes: 410900906
+ok 4.1.4.9 PCI_CFG, the last: 5140009
+ok 6 features 0-31: INDIRECT_DESC, EVENT_IDX (no legacy bit): 30000000
+ok 6 features 32-63: VERSION_1, RING_PACKED, NOTIFICATION_DATA, NOTIF_CONFIG_DATA, RING_RESET: 1C5
+ok 4.1.4.3 num_queues: 01
+virtio 4: the driver did not accept VERSION_1 and the device has no legacy interface: FEATURES_OK not set
+ok 2.2.2, 6.2 no VERSION_1: FEATURES_OK not set: 03
+ok 2.2.2 a bit not offered (41): FEATURES_OK not set: 03
+ok 4.1.4.9 PCI_CFG data: device_status through the window: 01
+ok 3.1.1 DRIVER_OK: 0F
+ok 2.7.8 used idx: 01
+ok 2.7.8 used id and len: 04
+ok the echo: 64636261
+ok 4.1.5.3 STS.IS with INTx: 01
+ok 4.1.4.5 ISR bit 0: 01
+ok 4.1.4.5 the read cleared it, INTx down: 00
+ok 2.7.7 NO_INTERRUPT: used, no interrupt: 20
+ok 2.7.10 used_event 0 passed: notified: 01
+ok 2.7.10 avail_event: the device's position: 01
+ok 2.7.10 used_event 5 not passed: not notified: 20
+ok 2.7.13 avail idx FFFFh to 0: the chain taken, used idx 0: 00
+ok 2.7.8 used slot FFFFh mod 16: 04
+ok 2.7.10 used_event FFFFh passed going to 0 (u16): notified: 01
+ok 2.7.5.3 an indirect table of 2: used: 104
+ok 2.7.5.3 the echo: 64636261
+virtio 4: an indirect descriptor without INDIRECT_DESC: DEVICE_NEEDS_RESET
+ok 2.7.5.3.2 INDIRECT without INDIRECT_DESC: DEVICE_NEEDS_RESET: 4F
+ok 2.1.2 the configuration change: ISR bit 1: 02
+ok 2.7.4.2 a readable buffer after a writable one: DEVICE_NEEDS_RESET, nothing used: 4F0
+ok 4.1.5.1.2 queue_msix_vector 1, config_msix_vector 0: 01
+ok 2.8.6 used: AVAIL, USED, WRITE; buffer ID 7 of the last descriptor; 4 bytes: 808200070004
+ok the echo: 64636261
+ok 4.1.5.3 MSI-X: the queue's vector's message: 141
+ok 2.8.6 used at slot 2: 808200080004
+ok 2.8.10 DESC, the event in the lap before: notified: 02
+ok 2.8.1 the avail wrap counter flipped: taken; the used one: AVAIL, USED 0: 200090004
+ok 2.8.10 DESC at slot 0 of this lap: notified: 03
+ok 2.8.10 DISABLE: used, not notified: 2000A000403
+ok 4.1.5.4 the configuration change: vector 0's message, ISR bit 1: 4402
+ok 2.5.1 the new value, the generation moved: 5566778801
+ok [VIRTIO095] 2.1 vendor 1AF4h, device 1005h: 10051AF4
+ok [VIRTIO095] 2.1 revision 0: FF000000
+ok [VIRTIO095] 2.1 subsystem 4: 41AF4
+ok BAR 0 in I/O space: 01
+ok 4.1.4.10 device features: NOTIFY_ON_EMPTY, ANY_LAYOUT, INDIRECT_DESC, EVENT_IDX: 39000000
+ok 2.5.3 the 32-bit field at 20, the guest's order: 44332211
+ok 2.5.3 the 16-bit field at 24: 6655
+ok 4.1.4.10 queue 0's size: 10
+ok 3.1.2 used before DRIVER_OK; 2.7.2 the used ring at 11000h, big-endian: 104
+ok the echo: 64636261
+ok 4.1.4.10 the ISR at 19, read clears it: 10
+ok 4.2.4 MagicValue: 74726976
+ok 4.2.4 Version 1, DeviceID, VendorID: 1000400001AF4
+ok 4.2.4 legacy features: 39000000
+ok 4.2.4 the configuration space at 100h: 11223344
+ok 4.2.4 QueueNumMax: 10
+ok 4.2.4 QueuePFN 10h: used at 11000h: 104
+ok 4.2.3.4 InterruptStatus bit 0, the line up: 11
+ok 4.2.2 InterruptACK: clear, the line down: 00
+ok 4.2.2 Version 2; features 32-63: VERSION_1, RING_PACKED, NOTIFICATION_DATA, RING_RESET: 20145
+ok 4.2.2 ConfigGeneration: 00
+ok the new value: 55667788
+ok 2.5.1 the generation moved: 01
+virtio 4: the driver wrote register 070 of virtio-mmio with lanes 0000FFFF ([VIRTIO13] 4.2.2.2: 32-bit accesses only): ignored
+ok 4.2.2.2 a 16-bit write of Status: ignored: 00
+ok 3.1.1 FEATURES_OK: 0B
+ok 4.2.2 used, InterruptStatus: 11
+ok 2.6.1 QueueReset: QueueReady 0, the positions 0: 00
+ok 4.2.2 no shared memory region: SHMLen all ones: FFFFFFFF
+ok 4.3.1 SENSE ID: channel end, device end: 0C
+ok 4.3.1 FFh, control unit 3832h, model 4: FF383204
+virtio 4: the virtio-ccw command 12 is rejected (unit check, command reject)
+ok 4.3.2.1.3 a virtio command before SET_VIRTIO_REV, not transitional: rejected: 50E
+ok 4.3.2.1 SET_VIRTIO_REV 2: 0C
+ok 4.3.2.1 a second one: rejected: 40E
+ok 4.3.2.4 READ_FEAT 1: VERSION_1, RING_PACKED, NOTIFICATION_DATA (no RING_RESET on CCW): 45
+ok 4.3.1.3 WRITE_FEAT of 4 bytes: unit check: 40E
+ok BASIC SENSE: command reject: C80
+ok 4.3.2.3 WRITE_STATUS FEATURES_OK: 0C
+ok 4.3.2.3 READ_STATUS (revision 2): 0B
+ok 4.3.2.2 READ_VQ_CONF: queue 0's maximum: 10
+ok 4.3.2.6.3 SET_IND_ADAPTER: 0C
+ok 4.3.2.6.1 SET_IND after adapter indicators: rejected: 80E
+ok 4.3.2.2 SET_VQ of 40 bytes: a residual of 8: 80C
+ok 4.3.3.2 notified: used: 104
+ok 4.3.2.6.3 indicator bit_nr 3 + queue 0 (MSB-0), the summary 01h: 1001
+ok 4.3.3.1.2.1 one adapter interruption, ISC 2: 12
+ok 4.3.3.1.2.1 the summary still set: no second interruption: 21
+ok 4.3.3.1.1 configuration indicator bit 0, an interruption: 11
+ok 4.3.2.1.3 no SET_VIRTIO_REV, transitional: revision 0: 00
+ok READ_FEAT 0 of revision 0: the legacy bits: 39000000
+ok 4.3.2.2 SET_VQ, the legacy block: 0C
+ok 2.7.2 used at 11000h, big-endian: 104
+ok 4.3.3.1.1 classic indicator bit 0, an interruption: 11
+ok 4.3.2.5 READ_CONF of revision 0: the guest's order: 112233445566
+PASS
+[exit 0]
