@@ -147,6 +147,24 @@ games.0=/data/x
     (screen-draw ui 9d0) (hash-picture)
     ;; the waves are as thick as the picture is high: 20 and 7 rows of 360, less where they cross
     (wave-rows 180) (wave-rows 360) (wave-rows 720) (wave-rows 1080)
+    ;; the big wave: the same dots with the gradient kept from picture to picture and with no room for it, in another
+    ;; theme, in half its light and at a width that is no multiple of four
+    (macrolet ((wave (w h theme light time)
+                 `(progn (screen-size ,w ,h)
+                         (let ((room *kept-at*) (sum 0))
+                           (declare (type u32 room sum))
+                           (dotimes (k 3)
+                             (setq *kept-at* (if (= k 1) 0 room))
+                             (wave-spans ,time) (ground ,theme 1 ,light)
+                             (let ((hash 0))
+                               (declare (type u32 hash))
+                               (dotimes (i (* *cv-w* *cv-h*))
+                                 (setq hash (wrap 32 (+ (* 33 hash) (mem-read 32 (+ *cv-at* (* i 4)) :le)))))
+                               (when (= k 0) (setq sum hash) (host-write-udec hash))
+                               (host-write-char 32) (host-write-udec (if (= sum hash) 1 0))))
+                           (setq *kept-at* room)
+                           (host-newline)))))
+      (wave 320 180 0 1d0 1.5d0) (wave 320 180 3 1d0 8d0) (wave 211 119 1 0.5d0 20d0))
     ;; what is no PNG is no mark
     (mark-open dots 16)
     (host-write-udec *mark*) (host-newline))

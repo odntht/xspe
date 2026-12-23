@@ -124,6 +124,8 @@
     (when (or (= glyphs 0) (= *picture* 0) (= *ends* 0) (= *line* 0) (= *notes* 0)) (return-from screen-open 0))
     (letters-room glyphs))
   (when (= fonts 1) (open-fonts ui))
+  ;; last, since a menu with no room for it is only slower
+  (setq *kept-at* (stage-alloc (* 4 room-dots)) *kept-w* 0)
   (macrolet ((setting (key &rest cases)
                `(progn (label-at ui 3 ,key)
                        (let ((v (config-get ui (slot-address ui 3))))
