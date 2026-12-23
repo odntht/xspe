@@ -840,7 +840,7 @@
          (ctl (if (= *rg-key-mode* 1) (aref (rsk-tex-control *rg-key*) unit) 0))
          (lod (gfx-code shade-lod implicit))
          (flags (if (= *rg-key-mode* 1)
-                    (logior (rg-kind-flags (aref (rsk-tex-kind *rg-key*) unit)) (if (logbitp 12 ctl) 8 0))
+                    (logior (rg-kind-flags (aref (rsk-tex-kind *rg-key*) unit)) (if (logbitp 12 ctl) +shade-sample-texels+ 0))
                     0))
          (n 4))
     (declare (type u32 unit dim ctl lod flags n))

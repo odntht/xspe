@@ -6,6 +6,10 @@
 ;;;; if not the four colours (R0, R2, R3, R4) and the depth (R1.z), are the same bits. The programs: each operation alone,
 ;;;; and random ones of several instructions with swizzles, negations, absolute values, precisions, half registers, masks,
 ;;;; saturation, scales, conditions and kills. They are made when the test is built, everything else runs lowered.
+;;;; Programs with texture samples come after them (a coordinate is what the unit's state would read: s, t, and q where the
+;;;; instruction divides by it); the sampler here gives a texel worked out of the unit, the coordinates, the level and the flags.
+;;;; Samples that no program of the RSX asks for are graphs made here: the sampler has to see each coordinate that the texture
+;;;; reads, and a layer, a fetch, a gather and a size are refused.
 ;;;; What the back end refuses is counted by the kind that has no form, and the counts are part of the test's text. Two
 ;;;; programs of our own are said as the words that the chip reads: one constant colour, one colour from a varying.
 
@@ -44,12 +48,24 @@
      (append (loop for r below 6 collect (isa.rsx::fp-assemble 'isa.rsx::mov :dst r :attr (+ 4 r) :src0 (isa.rsx::fp-src-bits :input 0)))
              insns
              (list (isa.rsx::fp-assemble 'isa.rsx::mov :dst 5 :src0 (isa.rsx::fp-src-bits :temp 5) :end t)))))
+  (defun gf-sample (coords)
+    "a sample of a random unit at COORDS, a source; its level the x of another source"
+    (isa.rsx::fp-assemble (gf-one-of '(isa.rsx::tex isa.rsx::tex isa.rsx::txp isa.rsx::txl isa.rsx::txb)) :dst (gf-rand 6) :tex (gf-rand 16)
+                          :attr (gf-rand 15) :src0 coords :src1 (gf-src (gf-one-of '(:temp :input)) t) :mask (gf-one-of '("xyzw" "xyzw" "x" "yz" "w"))
+                          :abs0 (= (gf-rand 8) 0) :sat (= (gf-rand 6) 0) :bx2 (= (gf-rand 6) 0)))
   (defun gf-programs ()
-    "((tag words) ...): TAG 0 an operation alone, 1 random"
+    "((tag words) ...): TAG 0 an operation alone, 1 random, 2 with samples: one at an input as it is, and among others"
     (append (loop for op in *rsxgrv-fp-planned* append (loop repeat 8 collect (list 0 (gf-program (gf-insn op t)))))
             (loop repeat 600
                   collect (list 1 (gf-program (loop repeat (1+ (gf-rand 8))
-                                                    append (if (= (gf-rand 12) 0) (gf-kill) (gf-insn (gf-one-of *rsxgrv-fp-planned*) nil)))))))))
+                                                    append (if (= (gf-rand 12) 0) (gf-kill) (gf-insn (gf-one-of *rsxgrv-fp-planned*) nil))))))
+            (loop repeat 24 collect (list 2 (gf-program (list (gf-sample (isa.rsx::fp-src-bits :input 0))))))
+            (loop repeat 300
+                  collect (list 2 (gf-program (loop repeat (1+ (gf-rand 5))
+                                                    append (case (gf-rand 6)
+                                                             (0 (gf-kill))
+                                                             ((1 2) (gf-insn (gf-one-of '(isa.rsx::mov isa.rsx::mul isa.rsx::add isa.rsx::mad isa.rsx::slt)) t))
+                                                             (t (list (gf-sample (gf-src (gf-one-of '(:temp :input)) t))))))))))))
 
 (defmacro define-gf-programs ()
   (let ((ps (gf-programs)) (off 0) (meta nil))
@@ -86,6 +102,19 @@
 (defparameter *gf-other* 0 "programs refused for another reason")
 (defparameter *gf-kills* 0 "fragments killed")
 (defparameter *gf-runs* 0 "fragments")
+
+;; the sampler of this test: each component a float out of all that it is asked, the coordinate Q only where it is read
+(defvar *gf-seen* (make-array 4 :element-type 'u32 :initial-element 0) "the coordinates that it was given last")
+(declaim (type (simple-array u32 (4)) *gf-seen*))
+(defun gf-mix (h x) (declare (type u32 h x)) (the u32 (wrap 32 (+ (* (wrap 32 (logxor h x)) #x9E3779B1) (ash h -15)))))
+(defun shade-sample (sh unit dim coords lod-kind lod dx dy flags)
+  (declare (type shade sh) (type u8 unit dim lod-kind flags) (type vec4 coords dx dy) (type u32 lod) (ignorable sh dx dy))
+  (let* ((h (gf-mix (gf-mix (+ unit (ash dim 8) (ash lod-kind 12) (ash flags 16)) (vec4-ref coords 0)) (vec4-ref coords 1)))
+         (q (gf-mix (if (/= (logand flags +shade-sample-project+) 0) (gf-mix h (vec4-ref coords 3)) h) lod)))
+    (declare (type u32 h q))
+    (dotimes (k 4) (setf (aref *gf-seen* k) (vec4-ref coords k)))
+    (macrolet ((component (k) `(logior #x43000000 (logand (gf-mix q ,k) #x807FFFFF))))
+      (vec4-bits (component 1) (component 2) (component 3) (component 4)))))
 
 (defun gf-random ()
   (let ((x *gf-x*))
@@ -181,10 +210,48 @@
     (host-newline))
   nil)
 
+(defun gf-ask (imm)
+  "a plain graph of one sample of immediate IMM: what comes of it, said -> 1 when its coordinates arrive or it is refused"
+  (declare (type u32 imm))
+  (grv-reset)
+  (let ((s (grv "state0" :imm 0)) (x 0) (n 0) (reads (grv-sample-reads imm)) (ok 1))
+    (declare (type u32 s x n reads ok))
+    ;; each coordinate from another input
+    (dotimes (k 4) (grv-stage k (grv "input" :imm (+ 16 (* 5 k)))))
+    (setq x (grv-sample (logand imm 255) (logand (ash imm -8) 15) (logand (ash imm -12) 15) (ash imm -16) 4))
+    (dotimes (c 4) (setq s (grv "output" s (grv-out x c +grv-u32+) :imm c)))
+    (grv-root s)
+    (setq n (grvrsx-fp-compile 1))
+    (when (= n 0)
+      (host-write-string " refused, reason ") (host-write-udec *grx-why*) (host-write-char 58) (host-write-char 32) (gf-say-kind *grx-why-kind*) (host-newline)
+      (return-from gf-ask (if (= *grx-why* 1) 1 0)))
+    (dotimes (k (* 4 n)) (mem-write 32 (+ +gf-back+ (* 4 k)) (grvrsx-fp-memory-word k)))
+    (dotimes (k 60) (setf (aref *gf-in* k) (gf-value)))
+    (gf-run +gf-back+)
+    (dotimes (k 4)
+      (when (logbitp k reads)
+        (host-write-char 32) (host-write-char (case k (0 115) (1 116) (2 114) (otherwise 113)))
+        (when (/= (aref *gf-seen* k) (aref *gf-in* (+ 16 (* 5 k)))) (setq ok 0) (host-write-string " WRONG"))))
+    (host-write-string ", ") (host-write-udec n) (host-write-string " slots") (host-newline)
+    ok))
+(defun gf-questions ()
+  (let ((ok 1))
+    (declare (type u32 ok))
+    (macrolet ((ask (name dim flags &optional (what 0))
+                 `(progn (host-write-string ,name)
+                         (setq ok (min ok (gf-ask (logior 3 (ash (gfx-code shade-dim ,dim) 8) (ash (logior ,@flags) 16) (ash ,what 24))))))))
+      (ask "a flat texture:" dim-2d (0)) (ask "divided:" dim-2d (+shade-sample-project+))
+      (ask "in texels:" dim-2d (+shade-sample-texels+)) (ask "compared:" dim-2d (+shade-sample-shadow+))
+      (ask "a deep one:" dim-3d (0)) (ask "a cube:" dim-cube (0)) (ask "a cube compared:" dim-cube (+shade-sample-shadow+))
+      (ask "a layer:" dim-2d (+shade-sample-array+))
+      ;; grvxl.lisp's numbers of what is no plain sample
+      (ask "a fetch:" dim-2d (0) 1) (ask "a gather:" dim-2d (0) 2) (ask "a size:" dim-2d (0) 3) (ask "a level's number:" dim-2d (0) 5))
+    ok))
+
 (define-entry main "main" ()
   (gf-colour 0)
   (gf-colour 1)
-  (dotimes (tag 2)
+  (dotimes (tag 3)
     (let ((tried 0) (same 0))
       (declare (type u32 tried same))
       (setq *gf-from* 0 *gf-to* 0 *gf-kills* 0 *gf-runs* 0)
@@ -192,11 +259,12 @@
         (when (= (aref *gf-meta* (* 3 p)) tag)
           (incf tried)
           (setq same (+ same (gf-try p)))))
-      (host-write-string (if (= tag 0) "each operation alone: " "random: "))
+      (host-write-string (case tag (0 "each operation alone: ") (1 "random: ") (otherwise "with samples: ")))
       (host-write-udec same) (host-write-string " programs of ") (host-write-udec tried) (host-write-string " came back the same; ")
       (host-write-udec *gf-from*) (host-write-string " slots as ") (host-write-udec *gf-to*) (host-write-string "; ")
       (host-write-udec *gf-kills*) (host-write-string " of ") (host-write-udec *gf-runs*) (host-write-string " fragments killed") (host-newline)))
   (dotimes (k 256)
     (when (/= (aref *gf-refused* k) 0)
       (host-write-udec (aref *gf-refused* k)) (host-write-string " refused: no form of ") (gf-say-kind k) (host-newline)))
+  (when (= (gf-questions) 0) (setq *gf-bad* (+ *gf-bad* 1)))
   (if (and (= *gf-bad* 0) (= *gf-other* 0)) 0 1))

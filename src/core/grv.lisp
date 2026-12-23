@@ -1102,6 +1102,17 @@
   (grv-make-n (grv-kind "sample") +grv-tuple+
               (logior (logand unit 255) (ash (logand dim 15) 8) (ash (logand lod-kind 15) 12) (ash flags 16)) n))
 
+(defun grv-sample-reads (imm)
+  "the coordinates that a plain sample of immediate IMM reads, bit 0 s to bit 3 q: as many as the texture has dimensions, the
+   layer behind them, the one that its texel is compared with (the third, a cube's the fourth), q where it divides"
+  (declare (type u32 imm))
+  (let* ((flags (ash imm -16)) (dim (logand (ash imm -8) 15))
+         (n (+ (cond ((= dim (gfx-code shade-dim dim-1d)) 1) ((= dim (gfx-code shade-dim dim-2d)) 2) (t 3))
+               (if (logtest flags +shade-sample-array+) 1 0))))
+    (declare (type u32 flags dim n))
+    (the u32 (logior (- (ash 1 n) 1) (if (logtest flags +shade-sample-shadow+) (ash 1 (max n 2)) 0)
+                     (if (logtest flags +shade-sample-project+) 8 0)))))
+
 (defun grv-barrier (n)
   "the work group's barrier on the N states staged (of bindings 0 .. N - 1) -> its node (out k: state k)"
   (declare (type u32 n))
@@ -1687,7 +1698,7 @@
                 grv-hash grv-same-p grv-make grv-const-p grv-imm-of grv-imm64-of grv-const64 grv-arg-of grv-rule
                 grv-arm grv-node grv grv-root grv-stage grv-make-n grv-region-open grv-region-close grv-result
                 +grv-dropped+ grv-region-into grv-gamma grv-theta-open grv-arg grv-theta grv-out grv-image-store
-                grv-join grv-sample grv-barrier grv-atomic-add grv-atomic-and grv-atomic-or grv-live-mark
+                grv-join grv-sample grv-sample-reads grv-barrier grv-atomic-add grv-atomic-and grv-atomic-or grv-live-mark
                 grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node
                 grvxl-aligned-word64 grvxl-ubfe32 grvxl-ibfe32 grvxl-bfi grvxl-umulhi grvxl-smulhi grvxl-flush-f32
