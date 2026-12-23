@@ -11,6 +11,7 @@
 (declaim (type u8 *gs-mode*)
          (type u64 *gs-checks* *gs-check-words* *gs-check-pictures* *gs-check-far* *gs-pulls*))
 (defparameter *gs-mode* 0)
+(define-run-variables *gs-mode* *pic-cpu*)   ; the run's, as in show.lisp: a loaded state leaves them
 (defparameter *gs-check-far* 0)
 (defparameter *gs-pulls* 0)
 (defparameter *gs-checks* 0)

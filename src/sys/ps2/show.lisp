@@ -83,6 +83,9 @@
 (defvar *gs-hash-sizes* (make-array 8 :element-type 'u32 :initial-element 0))
 (defparameter *gs-hash-head* 0)
 (defparameter *gs-hash-n* 0)
+;; the run's, not the machine's: a loaded state leaves the --gs in effect, who makes the picture (present.lisp) and
+;; this run's own image as they are
+(define-run-variables *gs-mode* *pic-cpu* *gs-image*)
 
 (defun gs-loaded ()
   "a save state was loaded: mark all GS pages newer on the CPU so they re-upload to the device"

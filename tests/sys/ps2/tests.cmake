@@ -116,6 +116,7 @@ if(TARGET ${XSPE_PREFIX} AND XSPE_GPU_HAS_VK)
         add_test(NAME ps2_gpu_state COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DASM=${ps2_t}/gpustate.s
             -DTRIPLE=mipsel-unknown-unknown -DMCPU=mips3 "-DDREW=gs on the GPU: [1-9]"
+            "-DOTHER=--gs cpu|last picture hash;--gs check|gs check: [1-9][0-9]* pictures, 0 words"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps2_gpustate -P ${PROJECT_SOURCE_DIR}/tests/run/gpustate.cmake)
         set_tests_properties(ps2_gpu_state PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE TIMEOUT 600)
     endif()

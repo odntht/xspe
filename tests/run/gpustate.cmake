@@ -3,9 +3,10 @@
 # through the machine's graphics processor and loops; a run with the GPU presenter shows it and saves a state
 # (--control), a run from the state (--load-state) shows the same picture. What the save leaves on the device
 # is lost at the load. DREW is a line of the first run's summary that says the device held it. DEVICE is the
-# presenter's line for a device it opened (default: Vulkan's); prints "SKIP: ..." without one.
+# presenter's line for a device it opened (default: Vulkan's); prints "SKIP: ..." without one. OTHER: options that a
+# run from the same state is given besides, a list of "OPTIONS|REGEX": the same picture again, and REGEX in its output.
 # cmake -DKIT=<kit> -DMC=<llvm-mc> -DOBJCOPY=<llvm-objcopy> -DASM=<file.s> -DTRIPLE=<triple> [-DMCPU=<cpu>]
-#       -DDREW=<regex> [-DDEVICE=<regex>] -DOUT=dir -P gpustate.cmake
+#       -DDREW=<regex> [-DDEVICE=<regex>] [-DOTHER=<options|regex>;...] -DOUT=dir -P gpustate.cmake
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT}/data)
@@ -44,10 +45,18 @@ endif()
 if(NOT before MATCHES "${DREW}")
     message(FATAL_ERROR "the device did not hold the picture (no line \"${DREW}\"):\n${before}")
 endif()
-session(after "run 1\nshot\nquit\n" --load-state a.state)
-execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/before.ppm ${OUT}/after.ppm RESULT_VARIABLE differ)
-if(differ)
-    message(FATAL_ERROR "the picture after the load is not the one before the save: ${OUT}/before.ppm, after.ppm\n"
-        "${before}\n${after}")
-endif()
-message(STATUS "the same picture before the save and after the load")
+foreach(o "|" ${OTHER})
+    string(REGEX MATCH "^([^|]*)[|](.*)$" o "${o}")
+    set(says "${CMAKE_MATCH_2}")
+    separate_arguments(options UNIX_COMMAND "${CMAKE_MATCH_1}")
+    session(after "run 1\nshot\nquit\n" --load-state a.state ${options})
+    execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/before.ppm ${OUT}/after.ppm RESULT_VARIABLE differ)
+    if(differ)
+        message(FATAL_ERROR "the picture after the load (${options}) is not the one before the save: ${OUT}/before.ppm, "
+            "after.ppm\n${before}\n${after}")
+    endif()
+    if(NOT after MATCHES "${says}")
+        message(FATAL_ERROR "the run from the state does not follow its options (${options}: no \"${says}\"):\n${after}")
+    endif()
+    message(STATUS "the same picture before the save and after the load: ${options}")
+endforeach()
