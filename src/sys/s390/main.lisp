@@ -100,8 +100,9 @@
              (if (= (s390-ipl (wrap 16 *opt-ipl*)) 1) fmt-ok fmt-e-io)))))))
 
 (defun machine-run (until)
-  (declare (type u64 until) (ignore until))
-  (s390-run-slice +slice+)
+  (declare (type u64 until))
+  ;; UNTIL is virtual microseconds (src/run/pace.lisp), all ones in a run that is not paced
+  (s390-run-slice +slice+ (if (< until (ash 1 51)) (wrap 64 (+ *tod0* (ash until 12))) #xFFFFFFFFFFFFFFFF))
   (setq *slices* (+ *slices* 1))
   (cond ((= *stop-why* +stop-none+) +run-go+)
         ((= *stop-why* +stop-wait+) (s390-say-psw 1) (s390-say-ring) +run-exit+)

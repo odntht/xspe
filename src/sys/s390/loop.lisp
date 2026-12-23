@@ -9,9 +9,11 @@
 ;;;; The run: an instruction (src/isa/s390, s370-step) and its time; its program or
 ;;;; SVC interruption; then an enabled external or I/O interruption that is pending
 ;;;; (s370-interrupts). In the wait state (PSW bit 14) the time moves on to the next
-;;;; timer event, I/O ending or poll of a 3705 (chan.lisp, ncp-tick). A wait with the external and I/O interruptions
-;;;; disabled ends the run: it is how MVS stops (its wait code is in the PSW's
-;;;; address). An instruction the model refuses ends it too, said.
+;;;; timer event, I/O ending or poll of a 3705 (chan.lisp, ncp-tick), and not past
+;;;; the time to which the run lets it go (src/run/pace.lisp). A wait with the
+;;;; external and I/O interruptions disabled ends the run: it is how MVS stops (its
+;;;; wait code is in the PSW's address). An instruction the model refuses ends it
+;;;; too, said.
 
 (in-package :sys.s390)
 
@@ -87,8 +89,10 @@
   (let ((cpu *cpu*))
     (and (= (bit-at (s390-psw-hi cpu) (- 63 7)) 0) (= (s370-io-mask cpu) 0))))
 
-(defun s390-wait ()
-  "the CPU waits: an interruption taken, else the time to the next event -> nil, or t for a disabled wait"
+(defun s390-wait (until)
+  "the CPU waits: an interruption taken, else the time to the next event, to UNTIL at most (the TOD clock)
+   -> nil, or t for a disabled wait"
+  (declare (type u64 until))
   (let ((cpu *cpu*))
     (io-pending)
     (cond ((= (s370-interrupts cpu) 1) nil)
@@ -97,29 +101,31 @@
            (let ((dt (s390-next-timer)))
              (declare (type u64 dt))
              (when (and (css-pending-p) (> dt *css-latency*)) (setq dt *css-latency*))
-             ;; a 3705's next poll
-             (let ((now (s390-tod cpu)))
-               (declare (type u64 now))
-               (when (< *ncp-due* #xFFFFFFFFFFFFFFFF)
-                 (setq dt (min dt (if (> *ncp-due* now) (- *ncp-due* now) 0)))))
+             ;; a 3705's next poll, and the end of the slice
+             (let ((now (s390-tod cpu)) (e (min *ncp-due* until)))
+               (declare (type u64 now e))
+               (when (< e #xFFFFFFFFFFFFFFFF)
+                 (setq dt (min dt (if (> e now) (- e now) 0)))))
              (s390-advance dt)
              (setq *waits* (+ *waits* dt))
              (s370-interrupts cpu)
              nil)))))
 
-(defun s390-run-slice (n)
-  "at most N instructions -> the instructions run; *stop-why* says why the run ended early"
-  (declare (type u32 n))
+(defun s390-run-slice (n until)
+  "at most N instructions and waits, to UNTIL on the TOD clock (all ones: no end) -> those run; *stop-why*
+   says why the run ended early. A waiting CPU passes no host time: without UNTIL one slice of an idle system
+   is a million waits of up to 1/300 s, which a paced run would then sleep off with nobody served"
+  (declare (type u32 n) (type u64 until))
   (let ((cpu *cpu*) (k 0))
     (declare (type u32 k))
     (con-poll)
     (css-go-on)
     (io-pending)
-    (loop while (and (< k n) (= *stop-why* +stop-none+))
+    (loop while (and (< k n) (= *stop-why* +stop-none+) (< (s390-tod cpu) until))
           do (when (>= (s390-tod cpu) *ncp-due*) (ncp-tick))
              (if (s370-wait-p cpu)
                  (progn
-                   (when (s390-wait) (setq *stop-why* +stop-wait+))
+                   (when (s390-wait until) (setq *stop-why* +stop-wait+))
                    (setq k (+ k 1)))
                  (progn
                    (setf (aref *ring-pc* *ring-at*) (wrap 32 (s390-pc cpu))
