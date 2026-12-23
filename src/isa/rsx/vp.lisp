@@ -383,6 +383,10 @@
       (logior (ecase type (:none 0) (:temp 1) (:input 2) (:const 3))
               (ash index 2) (ash w 8) (ash z 10) (ash y 12) (ash x 14) (if neg (ash 1 16) 0))))
 
+  (defparameter *vp-unread-source* (vp-src-bits :input 0)
+    "what a source holds that its operation does not read: an input, in each of the 30 of the programs in
+     tests/isa/rsx/gameprogs.lisp. No program seen has type 0 there, so whether a console takes it is not known")
+
   (defun vp-assemble (&key (vec 'vnop) (sca 'snop) (dtmp 63) (stmp 63) (dst 31) vres (vmask "xyzw")
                         (smask "") (src0 (vp-src-bits :temp 0)) (src1 (vp-src-bits :temp 0))
                         (src2 (vp-src-bits :temp 0)) (isrc 0) (csrc 0) sat abs0 abs1 abs2 cct (cond 7) (ccs 0)

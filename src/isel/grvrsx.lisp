@@ -119,14 +119,26 @@
                    (= (funcall (grx-operand-lane prog 1 1) v) (logior v *grx-sign*)))
         (error "grvrsx: ~S's negation and absolute value are not the sign bit's xor and and at ~X" prog v))))
 
+  (defun grx-reads-p (x k)
+    "does body X read source K?"
+    (cond ((atom x) nil)
+          ((and (eql (second x) k) (some (lambda (h) (rsxgrv-head-p x h)) '("FP-SRC" "FP-SRCX" "VP-SRC" "VP-SRCX"))) t)
+          (t (some (lambda (y) (grx-reads-p y k)) x))))
+  (defun grx-unread (insn bits)
+    "an assembler's sources of INSN: 0 for one it reads, BITS for another"
+    (loop for key in '(:src0 :src1 :src2) for k from 0 append (list key (if (grx-reads-p (insn-body insn) k) 0 bits))))
+
   (defun grx-template (prog name)
-    "-> the four words of PROG's instruction NAME with no source and no result, and whether it is of the scalar slot"
+    "-> the four words of PROG's instruction NAME with no result, 0 for each source that it reads, and whether it is of the
+     scalar slot"
     (let ((sym (intern name :isa.rsx)))
       (if (eq prog :rsx-fp)
-          (let ((w (isa.rsx::fp-assemble sym :mask "" :src0 0 :src1 0 :src2 0)))
+          (let ((w (apply #'isa.rsx::fp-assemble sym :mask "" (grx-unread (find-insn 'isa.rsx::rsx-fp sym) isa.rsx::*fp-unread-source*))))
             (values (loop for at in '(96 64 32 0) collect (ldb (byte 32 at) w)) 0))
           (let ((vec (find sym (isa-insn-list 'isa.rsx::rsx-vpv) :key #'insn-name)))
-            (values (isa.rsx::vp-encode-words (isa.rsx::vp-assemble (if vec :vec :sca) sym :vmask "" :smask "" :src0 0 :src1 0 :src2 0))
+            (values (isa.rsx::vp-encode-words
+                     (apply #'isa.rsx::vp-assemble (if vec :vec :sca) sym :vmask "" :smask ""
+                            (grx-unread (find sym (rsxfp-insns prog) :key #'insn-name) isa.rsx::*vp-unread-source*)))
                     (if vec 0 1))))))
 
   (defun grx-source-form (j spec bind args)
@@ -378,7 +390,9 @@
   (let ((in 0) (co 0))
     (declare (type u32 in co))
     (dotimes (j 3)
-      (when (= (aref *grx-st* j) (grx-type :input)) (setq in (aref *grx-si* j)))
+      (when (= (aref *grx-st* j) (grx-type :input))
+        (setq in (aref *grx-si* j))
+        (grx-set nil isa.rsx::+fp-areg-input+ "AREG"))
       (when (= (aref *grx-st* j) (grx-type :const)) (setq co (aref *grx-si* j))))
     (grx-put "ISRC" in "ATTR")
     (grx-put "CSRC" co nil))
@@ -586,7 +600,7 @@
   (when (/= *grx-why* 0) (return-from grx-compile 0))
   ;; a program of nothing is one instruction that does nothing
   (macrolet ((nothing (prog) `(grx-begin ,@(if (eq prog :rsx-fp) (grx-template prog "NOP")
-                                               (isa.rsx::vp-encode-words (isa.rsx::vp-assemble :vmask "" :src0 0 :src1 0 :src2 0))))))
+                                               (grx-template prog "VNOP")))))
     (when (= *grx-n* 0) (grx-by (nothing :rsx-vp) (nothing :rsx-fp)) (grx-end)))
   (let ((at (* 4 *grx-last*)))
     (declare (type u32 at))

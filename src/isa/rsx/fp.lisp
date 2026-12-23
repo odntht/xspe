@@ -602,6 +602,10 @@
       (logior (ecase type (:temp 0) (:input 1) (:const 2)) (ash index 2) (if half (ash 1 8) 0)
               (ash x 9) (ash y 11) (ash z 13) (ash w 15) (if neg (ash 1 17) 0))))
 
+  (defparameter *fp-unread-source* (fp-src-bits :temp 0)
+    "what a source holds that its operation does not read, in each of the 15 of the programs in tests/isa/rsx/gameprogs.lisp")
+  (defconstant +fp-areg-input+ #x7FC "AREG in each of their 6 instructions that read an input; 0 in the 6 others")
+
   (defun fp-assemble (op &key (dst 0) half (mask "xyzw") (src0 (fp-src-bits :temp 0)) (src1 (fp-src-bits :temp 0))
                            (src2 (fp-src-bits :temp 0)) (attr 0) (tex 0) sat nodst (prec 0) setcc (ccm 0)
                            (ccr 0) (cond "lt eq gt") (csw "xyzw") abs0 abs1 abs2 (scale 0) (p0 0) (p1 0) (p2 0)
