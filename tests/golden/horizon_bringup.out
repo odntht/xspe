@@ -26,6 +26,8 @@ OpenFile: 0 handles 30005
 ok writable save OpenFile /ro.dat RW
 Write: 0
 ok writable save IFile Write
+Commit: 0
+ok writable save Commit
 OpenReadOnlySaveDataFileSystem: 0 handles 38004
 OpenFile R: 0 handles 40005
 ok read-only save OpenFile mode=1 succeeds

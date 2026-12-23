@@ -96,6 +96,9 @@
       (request 4 1 '(0 0 0 0 4 0) :a (list (list (+ +buf+ #x600) 4)))
       (check-eq "writable save IFile Write" (ask fh "Write" 0) 0)
       (handle-close fh))
+    ;; the read-only save shows the last commit (files.lisp, fss-commit), so the file is committed first
+    (request 4 10 '())
+    (check-eq "writable save Commit" (ask rw "Commit" 0) 0)
     (handle-close rw))
   ;; Open read-only device save (cmd 53)
   (request 4 53 attr-words)

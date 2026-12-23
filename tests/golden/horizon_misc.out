@@ -361,12 +361,12 @@ EnablePower: 0
 GetModuleState: 0 00010001 0C28CB00 00B71B00
 ok: clkrst GetModuleState restored
 ok: set-list-languages null buffer returns 0
+ok: spl-random-bytes null buffer with size > 0 -> InvalidArgument
 pctl GetPinCodeChangedEvent: 0 handles 25804A
 pctl GetSynchronizationEvent: 0 handles 26004B
 pctl GetPlayTimerEventToRequestSuspension: 0 handles 26804C
 pctl GetExtendedPlayTimerEvent: 0 handles 27004D
 pctl GetErrorContextChangedEvent: 0 handles 27804E
 ok: pctl event handles non-zero
-ok: spl-random-bytes null buffer with size > 0 -> InvalidArgument
 requests with no body here: 0, to undeclared commands: 0
 [exit 0]
