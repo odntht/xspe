@@ -835,9 +835,10 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
         file(GLOB cc_ctil_aot_lib ${PROJECT_SOURCE_DIR}/tools/xcc/libc/*.c)
         # cbcaot_exe places its runtime at 0x70000000, so the AOT ctil image must stay below ~1.72 GiB
         # (default CTIL_MAX_CONS=(3u<<24) reaches 0x72EBA000 for nx/hle headroom under native cc's 2 GiB model)
+        # with room for the solver's tables (src/core/satfraig.lisp, 93 MB), which are in it whether a run asks it or not
         set(cc_ctil_aot_defs "CTIL_PRELUDE=\"${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp\""
             "CTIL_CLSYMS=\"${PROJECT_SOURCE_DIR}/tools/ctil/lisp/clsyms.lisp\""
-            "CTIL_MAX_CONS=33554432")
+            "CTIL_MAX_CONS=25165824")
         if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
             list(APPEND cc_ctil_aot_defs NDEBUG)
         endif()

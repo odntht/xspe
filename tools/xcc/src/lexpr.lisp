@@ -1336,6 +1336,26 @@
 
 ;;; ---- calls ----------------------------------------------------------------------------------------------
 
+;; An integer or a pointer goes to a variable argument as to a named one in every ABI here but Apple's AArch64, which has
+;; the variable ones on its stack
+(defun host-vararg-type (n ft)
+  "the type FT of the host function that the call N calls, which takes variable arguments, with this call's as named ones.
+   FT itself, which the host table refuses, when one of them is neither an integer nor a pointer"
+  (declare (type (unsigned-byte 32) n ft))
+  (let ((na (ca c n)) (nf (ct nf ft)) (ty 0))
+    (declare (type (unsigned-byte 32) na nf ty))
+    (when (or (< na nf) (= (lw tg) +tg-aarch64-darwin+)) (return-from host-vararg-type ft))
+    (loop for i from nf below na
+          do (let ((u (ca ty (ca lst (+ (ca b n) i)))))
+               (declare (type (unsigned-byte 32) u))
+               (when (or (isagg u) (isflt u)) (return-from host-vararg-type ft))))
+    (setq ty (ct-new +ct-func+))
+    (setf (ct base ty) (ct base ft) (ct fst ty) (ct nfl))
+    (dotimes (i na)
+      (ct-field 0 (if (< i nf) (ct fty (+ (ct fst ft) i)) (argpromote (ca ty (ca lst (+ (ca b n) i))))) 0))
+    (setf (ct nf ty) na)
+    ty))
+
 (defun call (n d)
   (declare (type (unsigned-byte 32) n d))
   (when (or (= (va-area n d) 1) (= (sys-call n d) 1) (= (jmp-call n d) 1) (= (sqrt-call n d) 1)
@@ -1354,6 +1374,7 @@
     (setq direct-call (and (= (ca kind callee) +ca-id+) (= (sy kind (ca iv callee)) +cs-func+))
           host-call (and direct-call (= (lw host) 1) (= (lw fnlab (ca iv callee)) 0)
                          (= (logand (sy attr (ca iv callee)) +cs-attr-weak+) 0)))
+    (when (and host-call (= (ct variadic ft) 1)) (setq ft (host-vararg-type n ft)))
     ;; the first MAXARG named arguments in registers; the other named ones, then the variable ones, in an
     ;; area of the frame whose address is in R_VA
     (setq named (if (and (= (ct variadic ft) 1) (< (ct nf ft) na)) (ct nf ft) na)

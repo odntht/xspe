@@ -375,7 +375,7 @@
     (unless (lw-ok) (return-from host-index 0))
     (cond ((= why 1)
            (lrefuse "a call of the host function " (:name name)
-                   ", which takes variable arguments: their classes are not in its type"))
+                   ", which takes variable arguments and is given one that is no integer or pointer"))
           ((= why 2)
            (lrefuse "a call of the host function " (:name name) " with " (:udec (ct nf ft))
                    " arguments: a host call takes " (:udec (host-arg-limit))))
