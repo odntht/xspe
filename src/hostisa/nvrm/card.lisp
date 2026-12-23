@@ -9,7 +9,10 @@
   (b2 (make-nvrm-linux-mem) :type nvrm-linux-mem)
   (b3 (make-nvrm-linux-mem) :type nvrm-linux-mem)
   (refusal 0 :type u32)                ; 1 no device, 2 RM's objects, 3 no compute class for the chip, 4 none at the place, 5 no channel,
-                                       ; 6 no 3D class on it, 7 no block, with its step and error
+                                       ; 6 no 3D class on it, 7 no block, with its step and error, 8 work
+                                       ; that the channel did not take; from 100 on GPUCARD:SAY-REFUSED's
+  (detail 0 :type u32)
+  (kinds 0 :type u32)                  ; of work that the open channel takes
   (step 0 :type u32)
   (err 0 :type u32)
   (fence 0 :type u64))
@@ -20,6 +23,7 @@
   (when (/= (nvrmm-hmem (cd-b2 c)) 0) (nvrm-linux-mem-free (cd-b2 c) (cd-dev c)))
   (when (/= (nvrmm-hmem (cd-b3 c)) 0) (nvrm-linux-mem-free (cd-b3 c) (cd-dev c)))
   (nvrm-linux-exec-close (cd-chan c) (cd-dev c))
+  (setf (cd-kinds c) 0)
   (nvrm-linux-close (cd-dev c))
   nil)
 (defun card-open (c place)
@@ -37,8 +41,8 @@
   1)
 (defun card-say-refusal (c)
   (declare (type card c))
+  (when (= (gpucard:say-refused (cd-refusal c) (cd-detail c)) 1) (return-from card-say-refusal nil))
   (case (cd-refusal c)
-    (0 (host-write-string "no reason"))
     (1 (host-write-string "/dev/nvidia* unavailable (errno ") (host-write-udec (wrap 32 (host-nvrm-errno)))
        (host-write-string ": ") (host-nvrm-say-errno (host-nvrm-errno)) (host-write-string ")"))
     (2 (host-write-string "RM device init failed"))
@@ -53,6 +57,8 @@
        (host-write-hex (wrap 32 (nvrmx-err-3d (cd-chan c))) 8))
     (7 (host-write-string "no block, step=") (host-write-udec (cd-step c))
        (host-write-string " err=") (host-write-hex (cd-err c) 8))
+    (8 (host-write-string "the channel is not open, or ") (host-write-udec (cd-detail c))
+       (host-write-string " bytes of work do not lie in the workspace"))
     (t (host-write-string "unsupported GPU (") (nvrm-say-sm (nvrml-sm (cd-dev c)))
        (host-write-string "); only ") (nvrm-say-supported-sms) (host-write-string " supported")))
   nil)
@@ -75,17 +81,21 @@
 
 (defun channel-open (c kinds bytes)
   (declare (type card c) (type u32 kinds bytes))
-  (when (= (logand kinds gpucard:+work-compute+) 0) (return-from channel-open 0))      ; the compute class is always there
+  (setf (cd-kinds c) 0)
+  (when (= (logand kinds gpucard:+work-compute+) 0)      ; the compute class is always there
+    (setf (cd-refusal c) gpucard:+refused-kind+ (cd-detail c) kinds)
+    (return-from channel-open 0))
   (setf (cd-fence c) 1)                ; the channel's own first work released 1
   (if (= (nvrm-linux-exec-open (cd-chan c) (cd-dev c) bytes) 0)
       (progn (setf (cd-refusal c) 5) 0)
       (let ((has-3d (/= (nvrmx-h3d (cd-chan c)) 0)))
         (setf (cd-refusal c) (if has-3d 0 6))
-        (logand kinds (logior gpucard:+work-compute+ (if has-3d gpucard:+work-3d+ 0))))))
+        (setf (cd-kinds c) (logand kinds (logior gpucard:+work-compute+ (if has-3d gpucard:+work-3d+ 0))))
+        (cd-kinds c))))
 (defun channel-room (c)
   (declare (type card c)) (nvrmx-cmd-base (cd-chan c)))
 (defun channel-stop (c)
-  (declare (type card c)) (nvrm-linux-exec-stop (cd-chan c) (cd-dev c)) nil)
+  (declare (type card c)) (nvrm-linux-exec-stop (cd-chan c) (cd-dev c)) (setf (cd-kinds c) 0) 1)
 
 (defmacro with-block ((var b) workspace &body body)
   "WORKSPACE for block 1, or BODY with VAR the buffer of block B"
@@ -95,12 +105,11 @@
 (defun block-open (c bytes effect reads)
   (declare (type card c))
   (declare (type u32 bytes effect reads) (ignore reads))         ; system memory, which the processor reads at its speed
-  (unless (= effect gpucard:+block-direct+)
-    (host-write-string "gpucard: no such effect of a block: ") (host-write-udec effect) (host-newline)
-    (return-from block-open 0))
+  (setf (cd-refusal c) (gpucard:effect-refusal effect) (cd-detail c) effect)
+  (when (/= (cd-refusal c) 0) (return-from block-open 0))
   (let ((b (cond ((= (nvrmm-hmem (cd-b2 c)) 0) 2) ((= (nvrmm-hmem (cd-b3 c)) 0) 3) (t 0))))
     (declare (type u32 b))
-    (when (= b 0) (return-from block-open 0))
+    (when (= b 0) (setf (cd-refusal c) gpucard:+refused-blocks+ (cd-detail c) 3) (return-from block-open 0))
     (when (= (with-block (m b) 0 (nvrm-linux-mem-alloc m (cd-chan c) (cd-dev c) (wrap 64 bytes) 0 1)) 1)
       (return-from block-open b))
     (setf (cd-refusal c) 7
@@ -133,31 +142,40 @@
   (declare (type u32 b offset value))
   (host-nvrm-map-write32 (block-map c b) (wrap 64 offset) value)
   nil)
-(defun block-write-words (c b offset first count)
+(defun block-write-words (c b offset words first count)
   (declare (type card c))
-  (declare (type u32 b offset first count))
+  (declare (type u32 b offset first count) (type (simple-array u32 (4096)) words))
   (let ((map (block-map c b)))
     (declare (type u32 map))
     (dotimes (i count)
-      (host-nvrm-map-write32 map (wrap 64 (+ offset (* i 4))) (aref gpucard:*words* (+ first i)))))
+      (host-nvrm-map-write32 map (wrap 64 (+ offset (* i 4))) (aref words (+ first i)))))
   nil)
 
-(defun fence-next (c)
-  (declare (type card c)) (wrap 64 (+ (cd-fence c) 1)))
-(defun fence-address (c)
-  (declare (type card c)) (+ (nvrmx-buf-gpu-va (cd-chan c)) (wrap 64 (nvrmx-sem-off (cd-chan c)))))
-(defun submit (c b offset bytes)
+(defun fence-next (c kind)
+  "one queue takes every kind of work here, and counts them together"
+  (declare (type card c) (type u32 kind) (ignore kind)) (wrap 64 (+ (cd-fence c) 1)))
+(defun fence-address (c kind)
+  (declare (type card c) (type u32 kind) (ignore kind)) (+ (nvrmx-buf-gpu-va (cd-chan c)) (wrap 64 (nvrmx-sem-off (cd-chan c)))))
+(defun submit (c kind b offset bytes)
   (declare (type card c))
-  (declare (type u32 b offset bytes))
-  (cond ((/= b 1) 0)                   ; the channel's entries point into the workspace
-        ((/= (nvrm-linux-exec-submit-pb (cd-chan c) offset bytes) 0) 0)
-        (t (setf (cd-fence c) (wrap 64 (+ (cd-fence c) 1))) 1)))
-(defun wait (c value ms)
+  (declare (type u32 kind b offset bytes))
+  (setf (cd-refusal c) (cond ((or (= kind 0) (/= (logand kind (cd-kinds c)) kind)) gpucard:+refused-kind+)
+                             ((/= b 1) gpucard:+refused-place+)      ; the channel's entries point into the workspace
+                             (t 0))
+        (cd-detail c) (if (= (cd-refusal c) gpucard:+refused-kind+) kind b))
+  (when (/= (cd-refusal c) 0) (return-from submit 0))
+  (when (/= (nvrm-linux-exec-submit-pb (cd-chan c) offset bytes) 0)
+    (setf (cd-refusal c) 8 (cd-detail c) bytes)
+    (return-from submit 0))
+  (setf (cd-fence c) (wrap 64 (+ (cd-fence c) 1)))       ; 64 bits from 1 on: never 0
+  (cd-fence c))
+(defun wait (c kind value ms)
   "never +WAIT-DEAD+: nothing here reads the channel's error"
   (declare (type card c))
-  (declare (type u64 value) (type u32 ms))
+  (declare (type u32 kind) (type u64 value) (type u32 ms) (ignore kind))
   (if (= (nvrm-linux-exec-wait-sem (cd-chan c) (wrap 32 value) ms) 1) gpucard:+wait-passed+ gpucard:+wait-late+))
 (defun wait-reason (c)
   (declare (type card c)) 0)
 
-(gpucard:lacks "NVIDIA on Linux" block-share block-take fence-share card-screen)
+(gpucard:lacks "NVIDIA on Linux" block-share block-take fence-share card-screen block-from-guest block-to-guest
+               block-of-guest)

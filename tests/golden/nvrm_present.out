@@ -11,5 +11,8 @@ present: nvrm: gpu on, compute on, clears 0 (gpu 0, fallback 0), dispatches 1, d
 present: nvrm: no 3D class C797: the channel stopped at its bind, err=FFFFFF92; the compute class goes on alone
 present: nvrm: device 10DE:2489 (sm86) compute C7C0 vram 8192 MiB ready
 present: nvrm: gpu on, compute on, clears 0 (gpu 0, fallback 0), dispatches 1, draws skipped 0, frames 0
+present: nvrm: device 10DE:2489 (sm86) compute C7C0 vram 8192 MiB ready
+present: nvrm: work 3 did not end in 3000 ms; the card is not used any more
+present: nvrm: gpu on, compute off, clears 0 (gpu 0, fallback 0), dispatches 1, draws skipped 0, frames 0
 nvrm_present: PASS
 [exit 0]

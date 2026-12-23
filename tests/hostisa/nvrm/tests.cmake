@@ -51,6 +51,12 @@ xspe_eval_test(nvrm_present ${XSPE_CORE} ${XSPE_NVSASS_SM61} ${XSPE_HOSTISA_NVRM
 # the calls that a raw presenter stands on (src/core/gfx/gpucard.lisp), the same steps on both systems
 xspe_eval_test(nvrm_card ${XSPE_CORE} ${XSPE_HOSTISA_NVRM} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpucard.lisp
     ${PROJECT_SOURCE_DIR}/src/hostisa/nvrm/card.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/gpu/card.lisp ${nvrm_t}/card.lisp)
+# a constant number of a card that the build has not stops it
+add_test(NAME nvrm_card_err
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/nvrm_card_err.rsp --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${XSPE_HOSTISA_NVRM}
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gpucard.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/nvrm/card.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/gpu/carderr.lisp)
+set_tests_properties(nvrm_card_err PROPERTIES WILL_FAIL FALSE
+    PASS_REGULAR_EXPRESSION "gpucard: BLOCK-WRITE32 of card 1, which this build has not")
 add_test(NAME nvrm_card_hw
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/nvrm_card_hw.rsp ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute

@@ -15,4 +15,5 @@
 (card-close 1)
 (format t "at an empty place: ~D, " (card-open 1 (pci-place 0 #x27 0 0)))
 (card-say-refusal 1)
-(format t "~%a slot that the build has not: ~D~%" (card-open 3 +any-place+))
+(let ((three 3))
+  (format t "~%a slot that the build has not, known at the run: ~D, a wait ~D~%" (card-open three +any-place+) (wait three 1 1 0)))

@@ -1,8 +1,18 @@
 sm89: chip 89, compute C9C0
 gpucard: NVIDIA on Windows has no card-screen yet
+  refused: no channel takes work of the kind 2
 sm89: 3D 0000
-gpucard: no such effect of a block: 7
+  refused: no such effect of a block: 7
+  refused: no block with an upload yet
+  refused: no room for one more block than 3
+  refused: work has to lie in block 1, and not in 2
+  refused: no channel takes work of the kind 4
+  refused: the queue did not take the work (status C000000D)
+gpucard: the word buffer test ends at 16384 bytes, and more was asked of it
+sm89: stopped alone: 0
 sm89: PASS
 left: 0 allocations, 0 queues
+slot 1: 0
+a block too large: 0, a block has at most 65536 bytes here, and not 65537
 by its place: 0, an adapter is not chosen by its place on the bus yet
 [exit 0]
