@@ -46,6 +46,11 @@
 ;;;;                               batches that touch one buffer (its implicit fences) is not taken for shared ones: the
 ;;;;                               sync file is the order (a GPU with no shared last-level cache keeps it, for the CPU's
 ;;;;                               cache is flushed with it)
+;;;;   (i915-drm-exec-file d bo dwords engine)   as I915-DRM-EXEC, and the sync file of its end for the CPU alone (the caller
+;;;;                               closes it): i915's by the batch, xe's from the syncobj right after it, so that each batch
+;;;;                               has its own. -1: the batch does not run. -2: it runs and the kernel gives no file, which
+;;;;                               is said once, and the wait is I915-DRM-WAIT's
+;;;;   (i915-drm-fence-ready fence)         is it signalled? 1, 0 not yet, or -errno; no wait
 ;;;;   (i915-drm-fence-wait fence)          the CPU waits for a sync file, any driver's, one second at most: 1, or 0 said
 ;;;; A way a unit does not have is refused with its reason, never done by a copy here: the planner prices the copy.
 ;;;;
@@ -121,6 +126,7 @@
   ;; 1: the batch checked last ends with writes still in the data cache (bcheck.lisp)
   (unflushed 0 :type (unsigned-byte 8))
   (size-said 0 :type (unsigned-byte 8))        ; 1: said that the system gives no dma-buf's size
+  (no-file 0 :type (unsigned-byte 8))          ; 1: the kernel refused a batch's sync file, and that is said
   (use (make-array 32 :element-type '(unsigned-byte 8) :initial-element +drm-written+)
    :type (simple-array (unsigned-byte 8) (32)))
   (handle (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (32)))
@@ -577,6 +583,46 @@
          -1)
         (t (drm-exec d bo dwords engine fence-in 1))))
 
+(defun drm-no-sync-file (d)
+  "the kernel gives no sync file: said once -> -2"
+  (declare (type i915-drm d))
+  (when (= (drm-no-file d) 0)
+    (setf (drm-no-file d) 1)
+    (host-write-string "i915: no sync file of a batch from this kernel: its end is waited for in the driver")
+    (host-newline))
+  -2)
+
+(defun drm-xe-sync-file (d)
+  "xe: what the syncobj stands for now, the batch given last, as a sync file of its own (SYNCOBJ_HANDLE_TO_FD), or -2"
+  (declare (type i915-drm d))
+  (when (= (drm-no-file d) 1) (return-from drm-xe-sync-file -2))
+  (host-dev-arg-clear)
+  (drm-put 0 "drm_syncobj_handle" "handle" (drm-sync d))
+  (drm-put 0 "drm_syncobj_handle" "flags" (i915-kmd-const "DRM_SYNCOBJ_HANDLE_TO_FD_FLAGS_EXPORT_SYNC_FILE"))
+  (let ((rc (host-dev-ioctl (drm-fd d) (drm-ioctl "DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD"))))
+    (declare (type (signed-byte 32) rc))
+    (cond ((< rc 0) (drm-say-failed "a batch's sync file" (- rc)) (drm-no-sync-file d))
+          (t (sext 32 (drm-get 0 "drm_syncobj_handle" "fd"))))))
+
+(defun i915-drm-exec-file (d bo dwords engine)
+  "DWORDS of buffer BO run as I915-DRM-EXEC does -> the sync file of the batch's end (the caller closes it), -1 when the
+   batch does not run, and why, or -2 when it runs and there is no file (I915-DRM-WAIT then)"
+  (declare (type i915-drm d) (type (unsigned-byte 8) bo) (type (unsigned-byte 32) dwords engine))
+  (cond ((= (i915-batch-check d bo dwords) 0) -1)
+        ((= (drm-driver d) +drm-xe+) (if (= (drm-xe-exec d bo) 0) -1 (drm-xe-sync-file d)))
+        ((= (drm-no-file d) 1) (if (< (drm-exec d bo dwords engine -1 0) 0) -1 -2))
+        (t (let ((fence (drm-exec d bo dwords engine -1 1)))
+             (declare (type (signed-byte 32) fence))
+             ;; refused with the file asked for: the batch alone says which of the two it was
+             (cond ((>= fence 0) fence)
+                   ((< (drm-exec d bo dwords engine -1 0) 0) -1)
+                   (t (drm-no-sync-file d)))))))
+
+(defun i915-drm-fence-ready (fence)
+  "is the sync file FENCE signalled? 1, 0 not yet, or -errno; it does not wait"
+  (declare (type (signed-byte 32) fence))
+  (host-dev-fence-wait fence 0))
+
 (defun i915-drm-fence-wait (fence)
   "the CPU waits for the sync file FENCE, any driver's, one second at most: 1, or 0 and why"
   (declare (type (signed-byte 32) fence))
@@ -766,6 +812,7 @@
 (defvar *drm-ref-user* nil "((handle address . size) ...): the buffers that are guest memory's own pages")
 (defvar *drm-ref-same* nil "((handle . another's) ...): the buffers imported from a dma-buf")
 (defvar *drm-ref-files* nil "((handle . fd) ...): the buffers that live, each in the open file it was made for")
+(defvar *drm-ref-no-file* nil "true: the reference kernel gives no sync file with a batch or of a syncobj")
 (defvar *drm-ref-no-size* nil "true: the reference system gives no dma-buf's size")
 (defvar *drm-ref-fds* nil "((fd . handle) ...) the dma-bufs, ((fd . :fence) ...) the sync files, given so far")
 (defvar *drm-ref-binds* nil "xe: ((address . handle) ...), the VM's binds")
@@ -949,6 +996,8 @@
                      (loop for k below n for at = (+ base (* k (kmd-sizeof "drm_i915_gem_exec_object2")))
                            collect (cons (dev-ref-get at 4)
                                          (dev-ref-get (+ at (first (kmd-field "drm_i915_gem_exec_object2" "flags"))) 8))))
+               (when (and *drm-ref-no-file* (logtest flags (i915-kmd-constant "I915_EXEC_FENCE_OUT")))
+                 (return-from dev-ref-ioctl -22))
                ;; a buffer listed twice: EINVAL
                (unless (= (length *drm-ref-objects*) (length (remove-duplicates *drm-ref-objects* :key #'car)))
                  (return-from dev-ref-ioctl -22))
@@ -982,6 +1031,10 @@
                  (error "a queue on engine class ~D" (dev-ref-get inst 2)))
                (put "exec_queue_id" 1)))
             ((string= name "DRM_IOCTL_SYNCOBJ_CREATE") (put "handle" 7))
+            ((string= name "DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD")
+             (unless (= (dev-ref-get (first (kmd-field struct "flags")) 4) 1) (error "a syncobj given as itself, not as a sync file"))
+             (when *drm-ref-no-file* (return-from dev-ref-ioctl -22))
+             (put "fd" (drm-ref-fd :fence)))
             ((string= name "DRM_IOCTL_XE_GEM_CREATE") (put "handle" (drm-ref-new-handle fd)))
             ((string= name "DRM_IOCTL_XE_GEM_MMAP_OFFSET") (put "offset" (* (dev-ref-get 8 4) #x100000)))
             ((string= name "DRM_IOCTL_XE_VM_BIND")

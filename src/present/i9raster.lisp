@@ -22,10 +22,13 @@
 ;;;;   - Multiple dispatches batch into the active slot's batch BO with MEDIA_STATE_FLUSH + DC-flush
 ;;;;     PIPE_CONTROL between dispatches, bounded by *I9R-MAX-SUBMIT-DISPATCHES* (default 256) so heavy
 ;;;;     batches never trip i915 hangcheck.
-;;;;   - End of frame (PRESENT-FRAME-END) and mid-frame early flushes submit asynchronously via i915-drm-exec
-;;;;     WITHOUT calling i915-drm-wait, rotating across N disjoint batch/CURBE/upload/picture-output slices.
-;;;;     GPUTRACK-SLOT-ACQUIRE waits ONLY on the oldest slot's batch BO when all N slots are busy, retiring
-;;;;     deferred RGB picture hashes and screen shows in strict FIFO frame order.
+;;;;   - End of frame (PRESENT-FRAME-END) and mid-frame early flushes submit asynchronously via i915-drm-exec-file
+;;;;     without a wait, rotating across N disjoint batch/CURBE/upload/picture-output slices. The slot keeps the
+;;;;     sync file of its own batch.
+;;;;   - I9R-LOOK asks the oldest slots' files whether they are done, at each frame's end and before a slot is taken,
+;;;;     and retires those: their deferred RGB picture hashes and screen shows come in strict FIFO frame order. It
+;;;;     never waits. GPUTRACK-SLOT-ACQUIRE waits only when all N slots are still running, for the oldest.
+;;;;   - Each wait that blocks is counted by its reason with its time (*I9R-WAIT-N*, PRESENT-RASTER-STATUS).
 ;;;;   - Explicit CPU readbacks (PRESENT-RASTER-READ, PRESENT-RASTER-HASH-RGB, PRESENT-RASTER-FLUSH,
 ;;;;     PRESENT-RASTER-HASHES-SETTLE) and dirty CPU uploads sync through GPUTRACK-WAIT-FOR-FENCE / -WAIT-ALL.
 
@@ -100,7 +103,8 @@
 
 (declaim (type u8 *i9r-open* *i9r-gpu-wrote-vram* *i9r-last-pass*)
          (type s32 *i9r-bo-batch* *i9r-bo-state* *i9r-bo-data*)
-         (type (simple-array s32 (3)) *i9r-bo-batches*)
+         (type (simple-array s32 (3)) *i9r-bo-batches* *i9r-slot-file*)
+         (type (simple-array u64 (3)) *i9r-wait-n* *i9r-wait-ns*) (type u8 *i9r-wait-why*) (type u64 *i9r-looks*)
          (type (simple-array u8 (3)) *i9r-slot-hash-set* *i9r-slot-show-pending*)
          (type (simple-array u64 (3)) *i9r-slot-show-fence*)
          (type (simple-array u32 (3)) *i9r-slot-show-w* *i9r-slot-show-h*)
@@ -128,6 +132,13 @@
 (defparameter *i9r-bo-state* -1)
 (defparameter *i9r-bo-data* -1)
 (defvar *i9r-bo-batches*        (make-array 3 :element-type 's32 :initial-element -1))
+(defvar *i9r-slot-file*         (make-array 3 :element-type 's32 :initial-element -1)
+  "the sync file of each slot's batch, -1 none: its own, so that the oldest one's end is not the newest one's")
+;; the waits that block, by their reason: 0 no slot is free, 1 the processor touches the picture memory, 2 all has to end
+(defvar *i9r-wait-n*            (make-array 3 :element-type 'u64 :initial-element 0))
+(defvar *i9r-wait-ns*           (make-array 3 :element-type 'u64 :initial-element 0))
+(defparameter *i9r-wait-why* 0)
+(defparameter *i9r-looks* 0)       ; slots found done by a look, with no wait
 (defvar *i9r-slot-hash-set*     (make-array 3 :element-type 'u8  :initial-element 0))
 (defvar *i9r-slot-show-pending* (make-array 3 :element-type 'u8  :initial-element 0))
 (defvar *i9r-slot-show-fence*   (make-array 3 :element-type 'u64 :initial-element 0))
@@ -379,7 +390,7 @@
   (setq *i9r-batch-pos* *i9r-emit-at*)
   (ash *i9r-emit-at* -2))
 
-;;; ---- gputrack backend hooks (i915 GEM_WAIT / xe SYNCOBJ_WAIT & deferred FNV-1a RGB hashing) ------
+;;; ---- gputrack backend hooks (the slot's sync file, else GEM_WAIT / SYNCOBJ_WAIT; deferred FNV-1a RGB hashing) ------
 
 (defun i9r-hash-rgb-at (pic-off w h)
   "compute 64-bit FNV-1a RGB hash of W x H RGBA8 pixels in *I9R-BO-DATA* at *I9R-OUT-OFF* + PIC-OFF"
@@ -402,22 +413,36 @@
     hash))
 
 (defun gputrack:gputrack-wait-fence (fence)
-  "gputrack backend hook: block via i915-drm-wait on the batch BO owning FENCE -> 1 ok, 0 fail/timeout"
+  "gputrack backend hook: block until the batch of FENCE ends, by its slot's sync file, or by I915-DRM-WAIT on its buffer
+   where there is none; counted by *I9R-WAIT-WHY* -> 1 ok, 0 fail/timeout"
   (declare (type u64 fence))
   (when (or (= *i9r-open* 0) (= *i9-gpu* 0))
     (return-from gputrack:gputrack-wait-fence 0))
   (let ((tr gputrack:*gputrack*)
-        (bo -1))
-    (declare (type s32 bo))
+        (bo -1) (file -1) (t0 (host-dev-now-ns)) (ok 0))
+    (declare (type s32 bo file) (type u64 t0) (type u8 ok))
     (dotimes (s gputrack:+gputrack-max-slots+)
       (when (= (aref (gputrack:gt-slot-fence tr) s) fence)
-        (setq bo (aref *i9r-bo-batches* s))
+        (setq bo (aref *i9r-bo-batches* s) file (aref *i9r-slot-file* s))
         (return)))
     (when (< bo 0)
       (setq bo *i9r-bo-batch*))
     (when (< bo 0)
       (return-from gputrack:gputrack-wait-fence 1))
-    (i915-drm-wait *i9* (wrap 8 bo))))
+    (setq ok (if (>= file 0) (i915-drm-fence-wait file) (i915-drm-wait *i9* (wrap 8 bo))))
+    (incf (aref *i9r-wait-n* *i9r-wait-why*))
+    (incf (aref *i9r-wait-ns* *i9r-wait-why*) (- (host-dev-now-ns) t0))
+    ok))
+
+(defun i9r-files-close (all)
+  "close the sync files of the slots that are no longer in flight; ALL 1: every one"
+  (declare (type u8 all))
+  (dotimes (s gputrack:+gputrack-max-slots+)
+    (when (and (>= (aref *i9r-slot-file* s) 0)
+               (or (= all 1) (/= (aref (gputrack:gt-slot-state gputrack:*gputrack*) s) 2)))
+      (host-dev-close (aref *i9r-slot-file* s))
+      (setf (aref *i9r-slot-file* s) -1)))
+  nil)
 
 (defun gputrack:gputrack-slot-hash-rgb (slot pic-off width height)
   "gputrack backend hook: compute deferred FNV-1a RGB picture hash for retired SLOT at PIC-OFF"
@@ -454,7 +479,8 @@
   nil)
 
 (defun i9r-drain-retired-shows ()
-  "present all completed slot pictures (show-fence <= completed-fence) in strict FIFO fence order"
+  "present all completed slot pictures (show-fence <= completed-fence) in strict FIFO fence order, and close their files"
+  (i9r-files-close 0)
   (let ((done (gputrack:gt-completed-fence gputrack:*gputrack*)))
     (declare (type u64 done))
     (dotimes (iter gputrack:+gputrack-max-slots+)
@@ -471,6 +497,23 @@
             (i9r-show-slot-picture best)))))
   nil)
 
+(defun i9r-look ()
+  "retire the slots whose batches are done, the oldest first, and show their pictures: it never waits. A slot with no
+   sync file ends the look: only a wait can tell"
+  (when (or (= *i9r-open* 0) (= *i9-gpu* 0)) (return-from i9r-look nil))
+  (let ((tr gputrack:*gputrack*) (done 0))
+    (declare (type u32 done))
+    (loop while (> (gputrack:gt-slot-in-flight tr) 0)
+          do (let* ((s (gputrack:gt-slot-tail tr)) (file (aref *i9r-slot-file* s)))
+               (declare (type u32 s) (type s32 file))
+               (unless (and (>= file 0) (= (i915-drm-fence-ready file) 1)) (return))
+               (gputrack:gputrack-poll-complete tr (aref (gputrack:gt-slot-fence tr) s))
+               (incf done)))
+    (when (> done 0)
+      (incf *i9r-looks* done)
+      (i9r-drain-retired-shows)))
+  nil)
+
 (defun i9r-ensure-slot ()
   "acquire the active gputrack ring slot (waiting ONLY on the oldest slot when full) and reset its cursors -> 1 or 0"
   (when (or (= *i9r-open* 0) (= *i9-gpu* 0))
@@ -478,6 +521,8 @@
   (let ((tr gputrack:*gputrack*))
     (when (/= (gputrack:gt-slot-acquired tr) 0)
       (return-from i9r-ensure-slot 1))
+    (i9r-look)
+    (setq *i9r-wait-why* 0)
     (let ((s (gputrack:gputrack-slot-acquire tr)))
       (declare (type u32 s))
       (when (= s #xFFFFFFFF)
@@ -499,6 +544,7 @@
   "wait for every in-flight ring slot to finish in FIFO order and drain retired shows -> 1 or 0"
   (when (or (= *i9r-open* 0) (= *i9-gpu* 0))
     (return-from i9r-wait-all 0))
+  (setq *i9r-wait-why* 2)
   (let ((ok (gputrack:gputrack-wait-all gputrack:*gputrack*)))
     (declare (type u32 ok))
     (when (= ok 0)
@@ -533,6 +579,9 @@
 
 (defun i9r-reset-state (clear-bos)
   (declare (type u8 clear-bos))
+  (i9r-files-close 1)
+  (dotimes (k 3) (setf (aref *i9r-wait-n* k) 0 (aref *i9r-wait-ns* k) 0))
+  (setq *i9r-looks* 0)
   (dotimes (s gputrack:+gputrack-max-slots+)
     (when (/= clear-bos 0)
       (setf (aref *i9r-bo-batches* s) -1))
@@ -769,7 +818,9 @@
     (setq *i9r-submits* (+ *i9r-submits* 1)
           *i9r-pending* 0
           *i9r-batch-pos* 0)
-    (unless (= (i915-drm-exec *i9* (wrap 8 *i9r-bo-batch*) ndw (i915-kmd-const "I915_EXEC_RENDER")) 1)
+    (when (>= (aref *i9r-slot-file* s) 0) (host-dev-close (aref *i9r-slot-file* s)))
+    (setf (aref *i9r-slot-file* s) (i915-drm-exec-file *i9* (wrap 8 *i9r-bo-batch*) ndw (i915-kmd-const "I915_EXEC_RENDER")))
+    (when (= (aref *i9r-slot-file* s) -1)
       (setf (aref *i9r-slot-hash-set* s) 0
             (aref *i9r-slot-show-pending* s) 0
             (aref *i9r-slot-show-fence* s) 0)
@@ -1012,6 +1063,7 @@
     (when (= (i9r-submit-async) 0)
       (return-from i9r-sync-vram-for-cpu 0)))
   (when (> *i9r-last-dispatch-fence* 0)
+    (setq *i9r-wait-why* 1)
     (when (= (gputrack:gputrack-wait-for-fence gputrack:*gputrack* *i9r-last-dispatch-fence*) 0)
       (return-from i9r-sync-vram-for-cpu (i9-gpu-failed)))
     (i9r-drain-retired-shows))
@@ -1314,6 +1366,7 @@
   (when (= *i9r-open* 1)
     (when (> *i9r-pending* 0)
       (i9r-submit-async))
+    (setq *i9r-wait-why* 2)
     (gputrack:gputrack-hashes-settle gputrack:*gputrack*)
     (i9r-drain-retired-shows))
   nil)
@@ -1326,6 +1379,7 @@
     (present-show-black)
     (return-from present-frame-end nil))
   (gputrack:gputrack-next-epoch gputrack:*gputrack*)
+  (i9r-look)
   (if (> *i9r-pending* 0)
       (let* ((s *i9r-slot*)
              (has-img (if (and (/= image 0) (> *i9r-out-w* 0) (> *i9r-out-h* 0)) 1 0))
@@ -1373,6 +1427,11 @@
     (host-write-string ", outputs ") (host-write-udec *i9r-outputs*)
     (host-write-string ", ring ") (host-write-udec (gputrack:gt-slot-count tr))
     (host-write-string " slots, waits ") (host-write-udec (gputrack:gt-waits tr))
+    (macrolet ((waits (what k)
+                 `(progn (host-write-string ,what) (host-write-udec (aref *i9r-wait-n* ,k)) (host-write-string " in ")
+                         (host-write-udec (floor (aref *i9r-wait-ns* ,k) 1000)) (host-write-string " us"))))
+      (waits " (no slot free " 0) (waits ", the processor's touch " 1) (waits ", to end all " 2))
+    (host-write-string "), found done without one ") (host-write-udec *i9r-looks*)
     (host-write-string ", hash-skips ") (host-write-udec (gputrack:gt-hash-skips tr))
     (host-newline))
   nil)
