@@ -608,11 +608,19 @@ A machine is named as `check-machines.py` takes it; its file list comes from the
 compiled, and a recompiler has a few sampled plans. The mode is an option too (`+hle`, `+mle`, `+lle`).
 
 A checked access carries the place of its form in the C (`"si.lisp:42"`), so the C of a moved file is never the same
-byte for byte. The places are masked. What is left is `SAME`; `ORDER`, when every type, variable and function is there
-and only their order, a function's number or its section is another; or `DIFFERS`, with the first difference: its form in
-both trees and the first line of C. The exit status is 1 for `DIFFERS` alone. A longer file name alone can move a function
-out of the hot section, for `ctil` reckons the section's size from the letters of the C, places and all.
+byte for byte. The places are masked. What is left has one of three answers, each with its exit status:
+
+| Answer | Exit | |
+|---|---|---|
+| `SAME` | 0 | the C is the same but for the places |
+| `ORDER` | 3 | every type, variable and function is there, and what is another is named: their order, a number that `ctil` gave, a section, a part |
+| `DIFFERS` | 1 | the first difference with its form in both trees and the first line of C; also whatever the script cannot name |
+
+Exit 2 is for what could not be compared: a kit that `ctil` does not make, an empty or broken C, a folder with a
+`kit.c` and parts, two commits with the same `src`, `cmake` and `tools`. A longer file name alone can move a function out
+of the hot section, for `ctil` reckons the section's size from the letters of the C, places and all: that is `ORDER`.
+A case of `check-machines.py` that leaves files out names them in the answer.
 
 | Test | |
 |---|---|
-| `ci_kit_c_compare` | the script itself (`tools/ci/test-kit-c-compare.py`): small texts of C with one change each, and a tiny machine in a git repository, whose files are merged, whose entries change places and whose code is changed |
+| `ci_kit_c_compare` | the script itself (`tools/ci/test-kit-c-compare.py`): small texts of C with one change each, folders in parts, and a tiny machine in a git repository, whose files are merged, whose entries change places and whose code is changed |
