@@ -185,6 +185,16 @@
         (when (and (= (guest-ref elf64-phdr type ph) pt-load) (/= memsz 0) (< vaddr limit))
           (setq high (max high (wrap 32 (+ vaddr memsz -1)))))))))
 
+(defun elf-bar-segments (elf)
+  "the segments of the executable at ELF that no SPU may read, to the SPU threads (src/sys/ps3/lv2/sputhr.lisp)"
+  (declare (type u32 elf))
+  (setq *spu-barred-count* 0)
+  (dotimes (i (guest-ref elf64-ehdr phnum elf) nil)
+    (let* ((ph (elf-phdr elf i)) (vaddr (wrap 32 (guest-ref elf64-phdr vaddr ph))) (memsz (guest-ref elf64-phdr memsz ph)))
+      (when (and (= (guest-ref elf64-phdr type ph) pt-load) (/= memsz 0)
+                 (= (logand (guest-ref elf64-phdr flags ph) elf-spu-read) 0))
+        (spu-bar-segment vaddr (wrap 32 (+ vaddr memsz -1)))))))
+
 (defun ldr-load-elf (elf size)
   "load the executable of SIZE bytes at ELF and bind its imports -> 0 or an error"
   (declare (type u32 elf size))
@@ -196,6 +206,7 @@
     (return-from ldr-load-elf ldr-e-unsupported))
   (let ((r (elf-load-segments elf size)))
     (when (< r 0) (return-from ldr-load-elf r)))
+  (elf-bar-segments elf)
   (prx-arena-place (elf-high-below elf prx-arena-end))   ; the PRX modules go above the executable's text
   (setq *elf-entry* (wrap 32 (guest-ref elf64-ehdr entry elf)))
   (let ((prx (elf-read-params elf size)))

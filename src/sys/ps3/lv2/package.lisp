@@ -25,6 +25,8 @@
     #:audio-update #:audio-say-forgotten #:hle-set-game-sfo #:hle-set-game-dir
     #:*process-sdk-version* #:*process-authid* #:*process-ctrl-flags* #:user-arena-set-size
     ;; PRX modules (prx.lisp): the table the loader fills (src/sys/ps3/loader/prx.lisp)
+    ;; the executable's segments that no SPU may read (sputhr.lisp)
+    #:spu-bar-segment #:*spu-barred-count* #:elf-spu-read
     #:prx-load-image #:prx-arena-place #:prx-arena-end #:*prx-arena* #:*prx-seg* #:*prx-seg-size*
     #:*prx-seg-filesz* #:*prx-seg-type* #:*prx-seg-count* #:prx-seg-max #:*prx-toc*
     #:*prx-exports* #:*prx-exports-end* #:*prx-imports* #:*prx-imports-end* #:*prx-start* #:*prx-stop*

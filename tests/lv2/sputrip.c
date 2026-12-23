@@ -1,7 +1,8 @@
 /* sputrip.c - an SPU that takes jobs from the PPU: 4 KiB in by DMA, eight lanes of 16 bits added, 4 KiB back, and what a
  * trip there and back costs by each way a job can come (sputripcode.lisp): the mailbox, a signal, a line of main memory.
  * The PPU waits by reading the SPU's line, for two seconds at most: then the group is ended and the program says where it
- * was. The times are the host's: only a console's say something about a console.
+ * was. The times are the host's: only a console's say something about a console. Last, the same program from a segment of
+ * the executable that no SPU may read: what a PS3 of 4.92 does with it (2026-12-22).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "check.h"
 #include "sputripcode.h"
@@ -143,6 +144,34 @@ static void one_way(uint32_t way)
 	LV2_CALL(0, ways[way], sys_spu_thread_group_destroy, group);
 }
 
+/* LV2 takes every call; the thread has no exit status, as it never begins; the group ends when it is told to */
+static void from_barred(void)
+{
+	uint32_t cause = 0, status = 0, got = 0;
+	uint64_t start = lv2_ticks();
+	int64_t r;
+
+	segment.size = sizeof barred_code;
+	segment.from = lv2_ptr(barred_code);
+	r = LV2_CALL(0, "barred", sys_spu_thread_group_create, lv2_ptr(&group), 1, 100, lv2_ptr(group_attr));
+	CHECK(r == 0, r);
+	r = LV2_CALL(0, "barred", sys_spu_thread_initialize, lv2_ptr(&thread), group, 0, lv2_ptr(&image), lv2_ptr(thread_attr),
+		     lv2_ptr(args));
+	CHECK(r == 0, r);
+	r = LV2_CALL(0, "barred", sys_spu_thread_group_start, group);
+	CHECK(r == 0, r);
+	do
+		r = LV2_SC(sys_spu_thread_get_exit_status, thread, lv2_ptr(&got));
+	while (r && lv2_ticks() - start < lv2_tick_hz / 10);
+	CHECK((uint32_t)r == 0x8001000F, r); /* ESTAT */
+	r = LV2_CALL(0, "barred", sys_spu_thread_group_terminate, group, 1);
+	CHECK(r == 0, r);
+	r = LV2_CALL(0, "barred", sys_spu_thread_group_join, group, lv2_ptr(&cause), lv2_ptr(&status));
+	CHECK(r == 0 && cause == 4 && status == 1, cause);
+	r = LV2_CALL(0, "barred", sys_spu_thread_group_destroy, group);
+	CHECK(r == 0, r);
+}
+
 void CTIL_N(main)(void)
 {
 	uint32_t way;
@@ -158,8 +187,10 @@ void CTIL_N(main)(void)
 	thread_attr[1] = 5;
 	if (LV2_CALL(0, "one SPU", sys_spu_initialize, 1, 0))
 		check_failed++;
-	else
+	else {
 		for (way = 0; way < 3; way++)
 			one_way(way);
+		from_barred();
+	}
 	check_end("sputrip");
 }

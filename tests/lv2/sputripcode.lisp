@@ -56,6 +56,11 @@
          (bi 0)
          (:align 16))))))                                       ; LV2 copies a segment by 16 bytes
 
-(format t "/* made by tests/lv2/sputripcode.lisp */~%static const uint32_t spu_code[] __attribute__((aligned(16))) = {~%")
-(dolist (w (coerce *sputrip-code* 'list)) (format t "0x~8,'0Xu,~%" w))
-(format t "};~%")
+;; a program that ends at once: it lies in the executable's first data, whose segment has no right for an SPU (lv2.ld)
+(defparameter *barred-code* (spu-assemble '((il 3 1) (wrch 28 3) (stop #x102) (:align 16))))
+
+(format t "/* made by tests/lv2/sputripcode.lisp */~%")
+(dolist (x (list (list "spu_code" ".rodata.spu" *sputrip-code*) (list "barred_code" ".data.rel.ro.spu" *barred-code*)))
+  (format t "static const uint32_t ~A[] __attribute__((aligned(16), section(\"~A\"))) = {~%" (first x) (second x))
+  (dolist (w (coerce (third x) 'list)) (format t "0x~8,'0Xu,~%" w))
+  (format t "};~%"))

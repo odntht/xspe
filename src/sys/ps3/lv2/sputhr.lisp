@@ -633,6 +633,39 @@
               (t (return-from spu-segs-error cell_einval)))))
     (if (= copy 1) cell_ok cell_einval)))
 
+;; LV2 lets the SPU fetch its image itself: a loader of its own in the local store reads each COPY segment by DMA. An
+;; executable says for each of its segments whether an SPU may read it (SPU_READ in its header's flags). From one that says
+;; no, a PS3 of 4.92 starts the thread, which then never begins its program: it counts as running, has no exit status, and
+;; its group ends when it is terminated (cause 4) (tests/lv2/sputrip.c).
+(defconstant spu-barred-max 16)
+(defconstant elf-spu-read #x00400000)      ; a program header's flag
+(declaim (type (simple-array (unsigned-byte 32) (16)) *spu-barred-from* *spu-barred-last*)
+         (type (unsigned-byte 32) *spu-barred-count*))
+(defparameter *spu-barred-from* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
+  "the executable's segments that no SPU may read: the first byte of each")
+(defparameter *spu-barred-last* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0) "and the last")
+(defparameter *spu-barred-count* 0)
+
+(defun spu-bar-segment (from last)
+  "the executable's bytes FROM to LAST are in a segment that no SPU may read (the loader's word)"
+  (declare (type (unsigned-byte 32) from last))
+  (if (< *spu-barred-count* spu-barred-max)
+      (setf (aref *spu-barred-from* *spu-barred-count*) from (aref *spu-barred-last* *spu-barred-count*) last
+            *spu-barred-count* (+ *spu-barred-count* 1))
+      (lib:say 1 "spu: the segment at " (hex from 8) " that no SPU may read is not looked at: "
+               (udec spu-barred-max) " are"))
+  nil)
+
+(defun spt-barred (t1)
+  "the address of a byte of thread T1's image that no SPU may read, or 0"
+  (declare (type (unsigned-byte 32) t1))
+  (dotimes (i (aref *spt-nsegs* t1) 0)
+    (let* ((s (+ (aref *spt-segs* t1) (* i spu-segment-size))) (from (mem-read 32 (+ s 16))) (size (mem-read 32 (+ s 8))))
+      (when (= (mem-read 32 s) sys_spu_segment_type_copy)
+        (dotimes (k *spu-barred-count*)
+          (when (and (<= from (aref *spu-barred-last* k)) (> (+ from size) (aref *spu-barred-from* k)))
+            (return-from spt-barred (max from (aref *spu-barred-from* k)))))))))
+
 (defun spt-deploy (t1 slot)
   "thread T1's image into the cleared LS of SLOT"
   (declare (type (unsigned-byte 32) t1 slot))
@@ -659,8 +692,8 @@
     (dotimes (i (aref *spug-num* g))
       (let ((t1 (+ (* g spug-thr-max) i)))
         (when (= (aref *spt-state* t1) spt-ready)
-          (let ((slot (spu-alloc spu-owner-thread t1)))
-            (spt-deploy t1 slot)
+          (let ((slot (spu-alloc spu-owner-thread t1)) (barred (spt-barred t1)))
+            (when (= barred 0) (spt-deploy t1 slot))
             (dotimes (r 4)
               (spu-set-reg slot (+ r 3) (ash (aref *spt-args* (+ (* t1 4) r)) 64)))
             (setf (aref *spt-state* t1) spt-running (aref *spt-slot* t1) slot (aref *spt-begun* t1) 0
@@ -669,7 +702,12 @@
             (spt-sent-put t1)
             (lib:say 2 "spu: thread " (hex (spt-id t1) 8) " of group " (hex (spug-id g) 8) " starts on SPU "
                      (udec slot) " at " (hex (aref *spt-entry* t1) 5))
-            (spu-go slot (aref *spt-entry* t1))))))
+            (if (= barred 0)
+                (spu-go slot (aref *spt-entry* t1))
+                (progn
+                  (lib:say 0 "spu: thread " (hex (spt-id t1) 8) " never begins its program: its image at "
+                           (hex barred 8) " is in a segment of the executable that no SPU may read")
+                  (spt-begin t1)))))))
     t))
 
 (defun spt-spuq-find (t1 spuq-num)

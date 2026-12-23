@@ -36,6 +36,6 @@
            (wrch 28 6) (stop #x102)                  ; sys_spu_thread_exit
            (:align 16)))))))                         ; LV2 copies a segment by 16 bytes
 
-(format t "/* made by tests/lv2/spucode.lisp */~%static const uint32_t spu_code[] __attribute__((aligned(16))) = {~%")
+(format t "/* made by tests/lv2/spucode.lisp */~%static const uint32_t spu_code[] __attribute__((aligned(16), section(\".rodata.spu\"))) = {~%")
 (dolist (w (coerce *spus-code* 'list)) (format t "0x~8,'0Xu,~%" w))
 (format t "};~%")
