@@ -22,6 +22,13 @@ following `src/isa/spirv/` and `src/isa/cuda/`.
 - `src/isel/dxil.lisp`: DXIL host layer (`:dxil-scalar`, `:dxil-gpu`, `dxil-scalar-float-host`, `dxil-gpu-float-host`, `dxil-emit-plan`)
 - `src/isel/grvop.lisp`: DXIL and SPIR-V as guests of grv: each operation covered by grv's kinds, proved by SAT; `src/isel/grvspv.lisp` lowers the graph to SPIR-V, `src/isel/grvdxil.lisp` to DXIL
 
+## `grvdxil.lisp` lowering notes
+
+- Mirrors `src/isel/grvspv.lisp` on top of `src/isel/dxil.lisp` and `src/isa/dxil/emit.lisp`: build-time `:dxil-grv` proves each grv node kind's DXIL plan and two-node fusions (`cmake/grvdxil.lisp` -> `DEFINE-GRVDXIL-PLANS`); run-time `GRVDXIL-COMPILE` runs `GRV-EXPAND-GRAPH` (`+GRVDXIL-EXPAND-SLOT+`), `GRV-DEAD`, `GRV-P-OUTS`, and `GRV-P-FUSE`, pre-creates UAV/CBV handles and alloca slots in entry block 0, and walks each region in node order with single-pass basic-block backpatching.
+- Values: `u32` is DXIL `i32`, `bool` is `i1`; `f32` is stored/passed in `*GD-ID*` as an `i32` of its bits (bitcast to/from `float` around DXIL float forms, with quiet-NaN canonicalization `#x7FC00000` in exact float builds).
+- Control-flow merges (`gamma`/`theta`) use entry-block `i32` allocas rather than `Phi` instructions so single-pass emission produces valid LLVM 3.7 bitcode without Phi fixups.
+- SM 6.0 quad/wave ops: `quad-swap` and `quad-bcast` are restricted to pixel and compute stages (refused with reason `2` elsewhere); `lane-id` (`waveGetLaneIndex`) is allowed everywhere. Relying on `waveGetLaneIndex % 4` for pixel-shader quad-lane ordering (used by `FSWZADD` lowering) works on current drivers, though quad-lane ordering is only formally guaranteed for compute shaders in the DXIL spec.
+
 ## Tests (`tests/isa/dxil`, `tests/isel`)
 
 - `dxil_sem`: opcode tables, semantics, scalar/vector evaluation, cost model
