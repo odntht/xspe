@@ -94,6 +94,8 @@
         (cd-kinds c))))
 (defun channel-room (c)
   (declare (type card c)) (nvrmx-cmd-base (cd-chan c)))
+(defun work-align (c)
+  (declare (type card c) (ignore c)) 4)
 (defun channel-stop (c)
   (declare (type card c)) (nvrm-linux-exec-stop (cd-chan c) (cd-dev c)) (setf (cd-kinds c) 0) 1)
 

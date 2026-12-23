@@ -15,6 +15,9 @@
 
 /* open PATH (followed by N in decimal when N >= 0) read-write, close-on-exec: an fd, or -errno */
 int32_t CTIL_N(host_amdgpu_open)(const char *path, int32_t n);
+/* open the render node of the card at PLACE on the PCI bus (domain << 16 | bus << 8 | device << 3 | function): an fd or
+ * -errno, -ENODEV when no card with a render node is there */
+int32_t CTIL_N(host_amdgpu_open_place)(uint32_t place);
 /* 1 when the setting AMDGPU_DEVICE names a node; say_env writes that name */
 uint32_t CTIL_N(host_amdgpu_env_given)(void);
 void CTIL_N(host_amdgpu_say_env)(void);

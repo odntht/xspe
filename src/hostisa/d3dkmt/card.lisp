@@ -72,6 +72,8 @@
         (t (setf (cd-refusal c) 0 (cd-kinds c) gpucard:+work-compute+) gpucard:+work-compute+)))
 (defun channel-room (c)
   (declare (type card c)) 0)
+(defun work-align (c)
+  (declare (type card c) (ignore c)) 4)
 (defun channel-stop (c)
   "the queue and its blocks go together here (CARD-CLOSE)"
   (declare (type card c) (ignore c))

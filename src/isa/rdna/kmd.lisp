@@ -10,6 +10,7 @@
 ;;;; calls over an 8 KiB argument block:
 ;;;;
 ;;;;   (host-amdgpu-open path n)          open PATH (and N when N >= 0): fd or -errno
+;;;;   (host-amdgpu-open-place place)     open the render node of the card at PLACE on the PCI bus: fd or -errno
 ;;;;   (host-amdgpu-env-given)            1 when --amdgpu-device names a node
 ;;;;   (host-amdgpu-say-env)              write that name
 ;;;;   (host-amdgpu-open-env)             open --amdgpu-device's node, or -ENOENT
@@ -306,6 +307,8 @@
 (defvar *amdgpu-ref-trace* t "print each reference ioctl")
 (defvar *amdgpu-ref-nodes* '((144 #x1435))
   "the reference's amdgpu render nodes from renderD128 on, (family device-id) each; its fd is 4 + the node's number")
+(defvar *amdgpu-ref-run* nil "a function of (ip-type address bytes) that runs a submission's indirect buffer, or nil")
+(defvar *amdgpu-ref-wait* nil "what WAIT_CS says: nil done, true busy, (errno) refused")
 (defvar *amdgpu-ref-force-rebar* nil
   "when non-nil, reference kernel reports a discrete ReBAR GPU (ids_flags=0, PCIe Gen4 x16, 12 GiB visible VRAM)")
 (defparameter +amdgpu-ref-arg-base+ #x7f0000000000)
@@ -450,9 +453,15 @@
          (let ((waits (amdgpu-ref-cs-waits)))
            (when waits (format t "  waits for the sync files~{ ~A~}~%" waits)))
          (incf *amdgpu-ref-seq*)
+         (when *amdgpu-ref-run*
+           (flet ((ib (field) (let ((f (amdgpu-field "drm_amdgpu_cs_chunk_ib" field))) (amdgpu-ref-get (+ 256 (first f)) (second f)))))
+             (funcall *amdgpu-ref-run* (ib "ip_type") (ib "va_start") (ib "ib_bytes"))))
          (put "drm_amdgpu_cs_out" 0 "handle" *amdgpu-ref-seq*))
         ((string= name "DRM_IOCTL_AMDGPU_WAIT_CS")
-         (put "drm_amdgpu_wait_cs_out" 0 "status" 0))
+         (when (consp *amdgpu-ref-wait*)          ; an errno: the context's work was lost
+           (return-from amdgpu-ref-ioctl (- (setq *amdgpu-ref-errno* (first *amdgpu-ref-wait*)))))
+         (put "drm_amdgpu_wait_cs_out" 0 "status"
+              (if (or *amdgpu-ref-wait* (> (amdgpu-ref-get (first (amdgpu-field "drm_amdgpu_wait_cs_in" "handle")) 8) *amdgpu-ref-seq*)) 1 0)))
         ((string= name "DRM_IOCTL_SYNCOBJ_CREATE")
          (push (cons (+ 1 (length *amdgpu-ref-syncobjs*)) nil) *amdgpu-ref-syncobjs*)
          (put "drm_syncobj_create" 0 "handle" (length *amdgpu-ref-syncobjs*)))
@@ -486,6 +495,9 @@
   (if (and (member *amdgpu-ref-mode* '(:amdgpu :sgpu)) (<= 128 n) (< (- n 128) (length *amdgpu-ref-nodes*)))
       (+ 4 (- n 128))
       -2))
+(defvar *amdgpu-ref-places* nil "((place node) ...): where the reference kernel's render nodes are on the bus")
+(defhost host-amdgpu-open-place ((place u32)) s32
+  (let ((node (second (assoc place *amdgpu-ref-places*)))) (if node (+ 4 node) (- (setq *amdgpu-ref-errno* 19)))))
 (defvar *amdgpu-ref-env* nil "(node . what its open gives, an fd or -errno): --amdgpu-device in the reference kernel, nil: not given")
 (defhost host-amdgpu-env-given () u32 (if *amdgpu-ref-env* 1 0))
 (defhost host-amdgpu-say-env () nil (host-write-string (car *amdgpu-ref-env*)) nil)
@@ -764,6 +776,16 @@
         (host-write-udec +amdgpu-model-family+))
       (host-newline))
     found))
+
+(defun amdgpu-open-place (g place)
+  "the card at PLACE on the PCI bus (DDDD:BB:DD.F as src/core/gfx/gpucard.lisp's PCI-PLACE) and no other -> 1; 0: none
+   there; 2: one that is not amdgpu's or not of the model's family"
+  (declare (type amdgpu g) (type u32 place))
+  (let ((fd (host-amdgpu-open-place place)))
+    (declare (type (signed-byte 32) fd))
+    (cond ((< fd 0) 0)
+          ((= (amdgpu-node-is-model fd) 1) (setf (amdgpu-fd g) fd) 1)
+          (t (host-amdgpu-close fd) 2))))
 
 (defun amdgpu-query-info (g)
   "query AMDGPU_INFO_DEV_INFO and AMDGPU_INFO_HW_IP_INFO (compute) -> 1 or 0"
@@ -1284,10 +1306,10 @@
              (declare (type (signed-byte 32) fence))
              (if (< fence 0) -2 fence)))))
 
-(defun amdgpu-wait-cs-seq (g ip-type ring seq timeout-ms)
-  "wait for submission fence SEQ on IP-TYPE/RING via DRM_IOCTL_AMDGPU_WAIT_CS (TIMEOUT-MS ms) -> 1 done, 0 failed/busy"
+(defun amdgpu-cs-status (g ip-type ring seq timeout-ms)
+  "wait for submission fence SEQ on IP-TYPE/RING via DRM_IOCTL_AMDGPU_WAIT_CS (TIMEOUT-MS ms) -> 0 done, 1 busy, or
+   -errno; nothing is printed"
   (declare (type amdgpu g) (type u32 ip-type ring) (type u64 seq timeout-ms))
-  (when (= seq 0) (return-from amdgpu-wait-cs-seq 1))
   (host-amdgpu-arg-clear)
   (amdgpu-put 0 "drm_amdgpu_wait_cs_in" "handle" seq)
   ;; amdgpu_gem_timeout() takes an absolute CLOCK_MONOTONIC timestamp in nanoseconds
@@ -1298,8 +1320,16 @@
   (amdgpu-put 0 "drm_amdgpu_wait_cs_in" "ctx_id" (amdgpu-ctx g))
   (let ((rc (host-amdgpu-ioctl (amdgpu-fd g) (amdgpu-ioctl "DRM_IOCTL_AMDGPU_WAIT_CS"))))
     (declare (type (signed-byte 32) rc))
-    (cond ((< rc 0) (amdgpu-say-failed "WAIT_CS" (- rc)) 0)
-          ((/= (amdgpu-get 0 "drm_amdgpu_wait_cs_out" "status") 0)
+    (cond ((< rc 0) rc) ((/= (amdgpu-get 0 "drm_amdgpu_wait_cs_out" "status") 0) 1) (t 0))))
+
+(defun amdgpu-wait-cs-seq (g ip-type ring seq timeout-ms)
+  "AMDGPU-CS-STATUS with why -> 1 done, 0 failed/busy"
+  (declare (type amdgpu g) (type u32 ip-type ring) (type u64 seq timeout-ms))
+  (when (= seq 0) (return-from amdgpu-wait-cs-seq 1))
+  (let ((status (amdgpu-cs-status g ip-type ring seq timeout-ms)))
+    (declare (type (signed-byte 32) status))
+    (cond ((< status 0) (amdgpu-say-failed "WAIT_CS" (- status)) 0)
+          ((= status 1)
            (host-write-string "amdgpu: WAIT_CS timed out (still busy)") (host-newline) 0)
           (t 1))))
 
