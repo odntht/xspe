@@ -1176,6 +1176,19 @@ void fe_conf_put(Fe *a, const char *key, const char *value)
 	fe_conf_save(a);
 }
 
+void fe_conf_move(Fe *a, const char *from, const char *to)
+{
+	const char *old = fe_conf_get(a, from);
+	char *v = xstrdup(old ? old : "");
+	int save = a->saveconf;
+	a->saveconf = 0;
+	fe_conf_put(a, from, NULL);
+	fe_conf_put(a, to, v);
+	a->saveconf = save;
+	fe_conf_save(a);
+	free(v);
+}
+
 static void fe_conf_load(Fe *a)
 {
 	char p[PATH_MAX + 16], l[PATH_MAX + 300];
@@ -1395,6 +1408,32 @@ int fe_overlay(const char *image, long long *blocks)
 	return 1;
 }
 
+/* A disk has one image: --hdX-rw's when the settings have that key, else --hdX's. The page shows that one, a mark is for
+   that one, and a run gets that one alone, for a kit takes the later of the two on its command line. KEY,
+   opt.<machine>.<mode>.--hdX, with a --hdX-rw beside it (written by hand, or by another menu)
+   counts for nothing -> 1 */
+static int fe_disk_hidden(const Fe *a, const char *key)
+{
+	char k[PATH_MAX];
+	int n = snprintf(k, sizeof k, "%s-rw", key);
+	return !strncmp(key, "opt.", 4) && n < (int)sizeof k && fe_conf_get(a, k);
+}
+
+void fe_disk_one(Fe *a, const char *pre)
+{
+	for (int i = a->nconf - 1; i >= 0; i--) {
+		if (i >= a->nconf || strncmp(a->ckey[i], pre, strlen(pre)) || !fe_disk_hidden(a, a->ckey[i]))
+			continue;
+		char k[PATH_MAX], s[3 * PATH_MAX];
+		snprintf(k, sizeof k, "%s", a->ckey[i]);
+		const char *opt = k + strlen(pre), *img = a->cval[i];
+		snprintf(s, sizeof s, "== %s=%s is taken out of the settings: the disk has %s-rw too, whose image is the one "
+			 "that its row shows", opt, img, opt);
+		fe_log_add(a, s);
+		fe_conf_put(a, k, NULL);
+	}
+}
+
 /* A mark to commit a disk at the next run, commit.<machine>.<mode>.hdX=IMAGE, is for the image that it names: the run
    writes the overlay's changes into that file, which cannot be undone. The disk's image in the settings
    (opt.<machine>.<mode>.--hdX, or .--hdX-rw) may be another one by now: chosen in this menu or in another, or written
@@ -1411,7 +1450,8 @@ int fe_commit_marked(const Fe *a, const char *key)
 			continue;
 		for (k += 5 + who; *k == '-';)
 			k++;
-		if (!strncmp(k, name, n) && (!k[n] || !strcmp(k + n, "-rw")) && !strcmp(a->cval[i], image))
+		if (!strncmp(k, name, n) && (!k[n] || !strcmp(k + n, "-rw")) && !strcmp(a->cval[i], image) &&
+		    !fe_disk_hidden(a, a->ckey[i]))
 			return 1;
 	}
 	return 0;
@@ -1472,6 +1512,7 @@ void fe_game_start(Fe *a, int g, const char *kit, const char *console)
 	kit_machine(kit, km, sizeof km);
 	sscanf(km, "%31s %7s", mach, mode);
 	snprintf(pre, sizeof pre, "opt.%s.%s.", a->owner[0] ? a->owner : mach, mode);
+	fe_disk_one(a, pre);
 	char **argv = xmalloc((size_t)(2 * a->nconf + 6) * sizeof *argv);
 	char **made = xmalloc((size_t)(a->nconf + 1) * sizeof *made); /* the option names cut at '#' */
 	int na = 0, nmade = 0;

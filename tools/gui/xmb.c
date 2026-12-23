@@ -1599,8 +1599,10 @@ static void disk_press(App *a, int db)
 	Fe *f = &a->f;
 	const MOpt *o = &f->mo.v[DISK_OPT(a->dlg_arg)];
 	int k = DISK_K(a->dlg_arg), rw;
-	const char *img = disk_image(a, o, k, &rw);
 	char key[200], other[200], ck[200], keep[PATH_MAX];
+	snprintf(key, sizeof key, "opt.%s.%s.", fe_owner(f), cur_mode(a));
+	fe_disk_one(f, key);
+	const char *img = disk_image(a, o, k, &rw);
 	disk_key(a, o, k, rw, key, sizeof key);
 	disk_key(a, o, k, !rw, other, sizeof other);
 	commit_key(a, o, k, ck, sizeof ck);
@@ -1615,8 +1617,7 @@ static void disk_press(App *a, int db)
 		fe_conf_put(f, ck, fe_commit_marked(f, ck) ? NULL : keep);
 		break;
 	case DB_RW:
-		fe_conf_put(f, key, NULL);
-		fe_conf_put(f, other, keep);
+		fe_conf_move(f, key, other);
 		break;
 	case DB_REMOVE:
 		fe_conf_put(f, key, NULL);

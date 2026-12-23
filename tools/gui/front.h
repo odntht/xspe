@@ -299,6 +299,10 @@ const char *fe_owner(const Fe *a);
 int fe_mine_save(Fe *a, int m, const char *title);
 void fe_mine_remove(Fe *a, int n);
 void fe_conf_put(Fe *a, const char *key, const char *value);
+/* the value of FROM under the name TO, FROM taken out: one save, so that no file has both */
+void fe_conf_move(Fe *a, const char *from, const char *to);
+/* the disks of PRE, "opt.<machine>.<mode>.", with one image each: a --hdX beside a --hdX-rw is taken out, and said */
+void fe_disk_one(Fe *a, const char *pre);
 void fe_build_start(Fe *a);
 void fe_build_stop(Fe *a);
 /* a run of KIT with the game G (-1: none, the machine boots its own disks), the options of the configuration, and

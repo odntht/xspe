@@ -127,6 +127,17 @@ one disk_mark_outside data "commit.xpsh266.lle.hda=$work/d/win.img
 one disk_mark_old win 'commit.xpsh266.lle.hda=1
 '; run disk_mark_old $T --key up $R
 
+# a disk with both keys and two images (by hand, or by another menu), in both orders: the row, the
+# mark and the run have --hda-rw's, and the other key goes, with a word in Messages
+two() { printf '%s\n' "ui.picker=builtin" "$@" > "$work/$two_n.cfg"; }
+RW="opt.xpsh266.lle.--hda-rw=$work/d/data.img"; RO="opt.xpsh266.lle.--hda=$work/d/win.img"; CO="commit.xpsh266.lle.hda=$work/d"
+two_n=disk_two_page; two "$RO" "$RW" "$CO/win.img"; run disk_two_page $T
+two_n=disk_two_run; two "$RO" "$RW" "$CO/win.img"; run disk_two_run $T --key up $R
+two_n=disk_two_order; two "$RW" "$RO" "$CO/win.img"; run disk_two_order $T --key up $R
+two_n=disk_two_marked; two "$RW" "$RO" "$CO/data.img"; run disk_two_marked $T --key up $R
+two_n=disk_two_overlay; two "$RO" "$RW"; run disk_two_overlay $T --key enter --key right --key enter
+two_n=disk_two_remove; two "$RO" "$RW" "$CO/data.img"; run disk_two_remove $T --key enter --key right --key right --key enter --key up $R
+
 # the RAM from the board's table (its banks in the row's words) and the cards: changed after ENTER, given to the run
 mem() { printf 'opt.xpsh266.lle.-m=24\n' > "$work/$1.cfg"; }
 M4="$D --key down --key down --key down --key down"

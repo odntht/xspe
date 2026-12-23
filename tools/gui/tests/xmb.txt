@@ -692,6 +692,108 @@ list: Messages (7 lines)
   log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
   log kit: --hda WORK/d/win.img
 said: XPS H266 of the tests has stopped.
+== disk_two_page
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Unavailable
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Written in place (--hda-rw).
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_two_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 8 lines
+  item Clear messages
+list: Messages (8 lines)
+  log == --hda=WORK/d/win.img is taken out of the settings: the disk has --hda-rw too, whose image is the one that its row shows
+  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda-rw WORK/d/data.img
+  log kit: --hda-rw WORK/d/data.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda-rw WORK/d/data.img
+  log kit: --hda-rw WORK/d/data.img
+said: XPS H266 of the tests has stopped.
+== disk_two_order
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 8 lines
+  item Clear messages
+list: Messages (8 lines)
+  log == --hda=WORK/d/win.img is taken out of the settings: the disk has --hda-rw too, whose image is the one that its row shows
+  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda-rw WORK/d/data.img
+  log kit: --hda-rw WORK/d/data.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda-rw WORK/d/data.img
+  log kit: --hda-rw WORK/d/data.img
+said: XPS H266 of the tests has stopped.
+== disk_two_marked
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == --hda=WORK/d/win.img is taken out of the settings: the disk has --hda-rw too, whose image is the one that its row shows
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda-rw WORK/d/data.img --commit hda
+  log kit: --hda-rw WORK/d/data.img --commit hda
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda-rw WORK/d/data.img
+  log kit: --hda-rw WORK/d/data.img
+said: XPS H266 of the tests has stopped.
+== disk_two_overlay
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Unavailable
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Its overlay data.img.xov has no changes.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_two_remove
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == --hda=WORK/d/win.img is taken out of the settings: the disk has --hda-rw too, whose image is the one that its row shows
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle
+  log kit: 
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle
+  log kit: 
+said: XPS H266 of the tests has stopped.
 == mem_banks
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready

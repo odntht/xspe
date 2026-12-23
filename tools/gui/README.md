@@ -303,7 +303,9 @@ The disks are kept as the options of the run
 (`opt.<machine>.<mode>.--hdX` or `.--hdX-rw`). A mark to commit is
 `commit.<machine>.<mode>.hdX=<image>`, for that image alone. The next run gives
 `--commit hdX` after IMAGE, and the mark goes. When the disk has another image by
-then, however it came to that, nothing is committed and the mark goes too. The kit takes one NAME after `--commit`, so
+then, however it came to that, nothing is committed and the mark goes too. A disk with both keys has the image of
+`.--hdX-rw`, in its row, for its mark and for the run; the other key is taken out of the settings, and Messages says
+so. The kit takes one NAME after `--commit`, so
 two marked disks take two runs. A commit cannot be undone: the dialog
 says so.
 
