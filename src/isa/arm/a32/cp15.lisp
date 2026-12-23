@@ -92,6 +92,14 @@
 ;;;;   c10, c2, 0-1  PRRR, NMRR
 ;;;;   c13, c0, 0-4  FCSE PID, context ID, TPIDRURW (User mode reads and
 ;;;;                 writes), TPIDRURO (User mode reads), TPIDRPRW
+;;;;   c15, c12, 0-3 the performance monitor ([LIBN3DS] performance_monitor.h,
+;;;;                 after [ARM11MPTRM]): its control register (0 the three
+;;;;                 counters on, 1 the count registers := 0, 2 the cycle
+;;;;                 counter := 0, 3 divide by 64, 4-6 the interrupts, 8-10
+;;;;                 the overflow flags, 12-19 and 20-27 the events), the
+;;;;                 cycle counter, count registers 0 and 1. Off, they keep
+;;;;                 what is written; a write that turns them on is refused
+;;;;                 (:unpredictable), since nothing here counts cycles
 ;;;;
 ;;;; ---- the Cortex-A9 at PL1 (a9sys: [A9TRM] 4.2-4.3, the ARMv7 VMSA's
 ;;;; registers [ARMARM7] B4.1; the IDs and the cache geometry as [A9TRM]
@@ -167,6 +175,11 @@
 (defconstant +cp15-contextid+ 14)
 (defconstant +cp15-tpidrprw+ 15)
 (defconstant +cp15-mpidr+ 16)
+;; the arm11's performance monitor
+(defconstant +cp15-pmnc+ 17)
+(defconstant +cp15-ccnt+ 18)
+(defconstant +cp15-pmn0+ 19)
+(defconstant +cp15-pmn1+ 20)
 ;; the a9sys's (+cp15-wfar+ is its IFAR)
 (defconstant +cp15-vbar+ 17)
 (defconstant +cp15-scr+ 18)
@@ -263,6 +276,7 @@
              ((= key #x0D00) +cp15-fcse+)
              ((= key #x0D01) +cp15-contextid+)
              ((= key #x0D04) +cp15-tpidrprw+)
+             ((= (logand key #xFFFC) #x0FC0) (+ +cp15-pmnc+ op2))
              (t -1)))
       (:a9sys
        (cond ((= key #x0005) +cp15-mpidr+)
@@ -413,6 +427,15 @@
           ((= key #x0D03) (model-case (:arm11 (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
                                       (:a9sys (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
                                       (t (raise :illegal))))
+          ;; the arm11's performance monitor: the counters cleared, never on (the header)
+          ((model-case (:arm11 (= key #x0FC0)) (t nil))
+           (if (logbitp 0 value)
+               (raise :unpredictable)
+               (let ((c (arm-cp15 cpu)))
+                 (when (logbitp 1 value) (setf (aref c +cp15-pmn0+) 0 (aref c +cp15-pmn1+) 0))
+                 (when (logbitp 2 value) (setf (aref c +cp15-ccnt+) 0))
+                 (setf (aref c +cp15-pmnc+) (logand value #x0FFFF078))
+                 (arm-cp15-written cpu key value))))
           ((and (>= i 0) (/= (of-model arm-cp15-mask i) 0))
            (let ((v (logior (logand value (of-model arm-cp15-mask i)) (of-model arm-cp15-ones i))))
              (if (and (= i +cp15-control+) (of-model arm-cp15-big-endian v))
