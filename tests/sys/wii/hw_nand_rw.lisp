@@ -109,6 +109,36 @@
            (even (logior (ash s -24) (logand (ash s -8) #xF00))) (odd (logior (logand (ash s 8) #xF00) (logand (ash s -8) #xFF))))
       (format t "nand-flip: bit ~D named ~D, halves ~3,'0X~%" at odd (logxor even odd))))
 
+  ;; The spare bytes' buffer at a multiple of 16 and not of 80h: the ECC goes to its address XOR 40h ([WIIBREW] Hardware/NAND
+  ;; Interface), here before the buffer, and nothing lies 40h after its start's 40h bytes
+  (dotimes (i 256) (w8 (+ dsp i) #x5A))
+  (read-page 5 dst (+ dsp #x50))
+  (clear-nand-irqs)
+  (let ((wrong 0))
+    (dotimes (q 4)
+      (let ((want (ecc-by-lines (+ dst (* 512 q)))))
+        (dotimes (k 4) (when (/= (r8 (+ dsp #x10 (* 4 q) k)) (nth k want)) (setq wrong (+ wrong 1))))))
+    (format t "nand-xor: spare at 50h, ECC at 10h ~D wrong, at 90h ~8,'0X, before ~2,'0X after ~2,'0X~%" wrong (r32 (+ dsp #x90))
+            (r8 (+ dsp #xF)) (r8 (+ dsp #x20))))
+
+  ;; The second half of a command alone does nothing; with its first half it takes the page that one came with
+  (dotimes (i 2048) (w8 (+ dst i) 0))
+  (buffers src sp)
+  (page-at 6)
+  (send #x10 0 (logior +irq+ +wait+) 0)
+  (send #xD0 0 (logior +irq+ +wait+) 0)
+  (send #x80 #x1F +wr+ #x840) (send #xFF 0 (logior +irq+ +wait+) 0) (send #x10 0 (logior +irq+ +wait+) 0)
+  (read-page 6 dst dsp)
+  (format t "nand-alone: page 6 ~D not ones" (count-ne-byte dst 2048 #xFF))
+  (read-page 5 dst dsp)
+  (format t ", page 5 ~D differ" (count-mismatch src dst 2048))
+  (page-at 7) (buffers src sp) (send #x80 #x1F +wr+ #x840) (page-at 6) (send #x10 0 (logior +irq+ +wait+) 0)
+  (read-page 6 dst dsp)
+  (format t "; 80h at 7 and 10h at 6: page 6 ~D not ones" (count-ne-byte dst 2048 #xFF))
+  (read-page 7 dst dsp)
+  (format t ", page 7 ~D differ~%" (count-mismatch src dst 2048))
+  (clear-nand-irqs)
+
   ;; A 0 stays until the block is erased; the erase takes the whole block and no page more is there
   (dotimes (i 2048) (w8 (+ src i) #xF0))
   (write-page 5 src sp)

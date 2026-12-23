@@ -9,11 +9,13 @@
 ;;;;                         11-0 how many bytes. Bits 30 and 29 stay as a status until a 1 is written to them
 ;;;;                         (irq.c writes 7FFFFFFFh "to shut it up")
 ;;;;   ADDR0 008h, ADDR1 00Ch   the byte in the page, the page
-;;;;   DATABUF 010h, ECCBUF 014h   where a page's 2048 bytes are, and where its 64 spare bytes are; the ECC that the
-;;;;                         controller works out from the data lies 40h after the spare bytes' start
+;;;;   DATABUF 010h, ECCBUF 014h   where a page's 2048 bytes are, and where its 64 spare bytes are, both at a multiple of
+;;;;                         16; the ECC that the controller works out from the data goes to ECCBUF XOR 40h ([WIIBREW]
+;;;;                         Hardware/NAND Interface), which is ECCBUF + 40h where the buffer is at a multiple of 80h
 ;;;;
 ;;;; A page is read by 00h with its address and 30h with the transfer, written by 80h with the address and the
 ;;;; transfer and 10h, a block of 64 pages erased by 60h with the page and D0h. Every transfer is done at once.
+;;;; 10h and D0h take the page that 80h and 60h came with, and do nothing without them, said once.
 ;;;;
 ;;;; The ECC of 512 bytes is a word: from the error's address that [MINI] nand_correct takes out of two such words
 ;;;; (the bit's address in one half, its complement in the other), the word is, over the addresses of all bits that
@@ -31,12 +33,14 @@
 (declaim (type (simple-array u8 (131072)) *hw-nand-data*)
          (type (simple-array u8 (4096)) *hw-nand-spare*)
          (type (simple-array u8 (2112)) *flash-row*)
-         (type u8 *flash-said*)
-         (type u32 *hw-nand-ctrl* *hw-nand-conf* *hw-nand-addr0* *hw-nand-addr1* *hw-nand-databuf* *hw-nand-eccbuf*))
+         (type u8 *flash-said* *flash-first*)
+         (type u32 *flash-target* *hw-nand-ctrl* *hw-nand-conf* *hw-nand-addr0* *hw-nand-addr1* *hw-nand-databuf* *hw-nand-eccbuf*))
 (defparameter *hw-nand-data* (make-array 131072 :element-type 'u8 :initial-element #xFF))
 (defparameter *hw-nand-spare* (make-array 4096 :element-type 'u8 :initial-element #xFF))
 (defparameter *flash-row* (make-array 2112 :element-type 'u8 :initial-element #xFF)) ; the chip's own page register
-(defparameter *flash-said* 0)           ; what was said once: bit 0 a page past the block, 1 a command
+(defparameter *flash-said* 0)           ; what was said once: bit 0 a page past the block, 1 a command, 2 a second half alone
+(defparameter *flash-first* 0)          ; the command that waits for its second half, 80h or 60h; 0 none
+(defparameter *flash-target* 0)         ; the page it came with
 (defparameter *hw-nand-ctrl* 0)
 (defparameter *hw-nand-conf* 0)
 (defparameter *hw-nand-addr0* 0)
@@ -112,7 +116,8 @@
   nil)
 
 (defun flash-to-memory (len ecc)
-  "LEN bytes of the page register: the page's to DATABUF, its spare bytes to ECCBUF; ECC 1: the four ECC words after them"
+  "LEN bytes of the page register: the page's to DATABUF, its spare bytes to ECCBUF; ECC 1: the four ECC words to
+   ECCBUF XOR 40h"
   (declare (type u32 len ecc))
   (dotimes (i (min len +flash-row+))
     (flash-store8 (wrap 32 (if (< i +flash-page+) (+ *hw-nand-databuf* i) (+ *hw-nand-eccbuf* (- i +flash-page+))))
@@ -122,7 +127,7 @@
       (let ((w (flash-ecc q)))
         (declare (type u32 w))
         (dotimes (k 4)
-          (flash-store8 (wrap 32 (+ *hw-nand-eccbuf* #x40 (* 4 q) k)) (logand (ash w (- (* 8 k) 24)) #xFF))))))
+          (flash-store8 (wrap 32 (+ (logxor *hw-nand-eccbuf* #x40) (* 4 q) k)) (logand (ash w (- (* 8 k) 24)) #xFF))))))
   nil)
 
 (defun flash-from-memory (len)
@@ -141,20 +146,30 @@
     (flash-store8 (wrap 32 (+ *hw-nand-databuf* i)) (case i (0 b0) (1 b1) (2 b2) (3 b3) (t 0))))
   nil)
 
+(defun flash-alone (cmd first)
+  "the second half CMD came without FIRST: nothing is done, said once"
+  (declare (type u32 cmd first))
+  (when (= (logand *flash-said* 4) 0)
+    (setq *flash-said* (logior *flash-said* 4))
+    (say 1 "wii: the flash command " (hex cmd 2) " without " (hex first 2) " right before it: nothing is done"))
+  nil)
+
 (defun flash-start (v)
   "NAND_CTRL written with its start bit"
   (declare (type u32 v))
   (let ((cmd (logand (ash v -16) #xFF)) (len (logand v #xFFF)) (in (logbitp 13 v)) (out (logbitp 14 v))
-        (ecc (if (logbitp 12 v) 1 0)))
-    (declare (type u32 cmd len ecc))
+        (ecc (if (logbitp 12 v) 1 0)) (first *flash-first*))
+    (declare (type u32 cmd len ecc) (type u8 first))
+    (when (/= cmd #x70) (setq *flash-first* 0))
     (case cmd
       (#x90 (when in (flash-answer len #xEC #xDC #x10 #x95))) ; its maker and kind: a 512 MiB chip *(unverified)*
       (#x70 (when in (flash-answer len #xE0 0 0 0))) ; ready, not write-protected, no error *(unverified)*
-      ((#x00 #x60 #xFF) nil)                         ; an address, or a reset: nothing to move
+      ((#x00 #xFF) nil)                              ; an address, or a reset: nothing to move
+      (#x60 (setq *flash-first* #x60 *flash-target* *hw-nand-addr1*))
       (#x30 (flash-load *hw-nand-addr1*) (when in (flash-to-memory len ecc)))
-      (#x80 (when out (flash-from-memory len)))
-      (#x10 (flash-program *hw-nand-addr1*))
-      (#xD0 (flash-erase *hw-nand-addr1*))
+      (#x80 (flash-from-memory (if out len 0)) (setq *flash-first* #x80 *flash-target* *hw-nand-addr1*))
+      (#x10 (if (= first #x80) (flash-program *flash-target*) (flash-alone cmd #x80)))
+      (#xD0 (if (= first #x60) (flash-erase *flash-target*) (flash-alone cmd #x60)))
       (t (when (= (logand *flash-said* 2) 0)
            (setq *flash-said* (logior *flash-said* 2))
            (say 1 "wii: the flash command " (hex cmd 2) " (NAND_CTRL " (hex v 8) ") is not described: nothing is done")))))
@@ -173,7 +188,7 @@
 (defun flash-reset ()
   "the controller as power leaves it, the chip erased"
   (setq *hw-nand-ctrl* 0 *hw-nand-conf* 0 *hw-nand-addr0* 0 *hw-nand-addr1* 0 *hw-nand-databuf* 0 *hw-nand-eccbuf* 0
-        *flash-said* 0)
+        *flash-said* 0 *flash-first* 0 *flash-target* 0)
   (dotimes (i +flash-row+) (setf (aref *flash-row* i) #xFF))
   (flash-erase 0)
   nil)
