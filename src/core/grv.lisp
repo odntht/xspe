@@ -328,6 +328,19 @@
 (defgrv-kind "image-load4" (s u v) :tuple :uniform :never :fold nil :cse nil 0) ; IMM = slot | fmt<<8; out 0..3 = rgba
 (defgrv-kind "image-store4" () :state :effect t :fold nil :cse nil 0)           ; operands s u v r g b a; IMM = slot | fmt<<8
 
+;; a program's functions (a front end such as tools/cbcaot/graph.lisp's): one flat memory, what comes in, calls and the ends.
+;; An ENTRY's IMM is its register, above it (from bit 8) the bits its type has, 0 for 64: the others are 0
+(defgrv-kind "entry" () :u64 :uniform :always :fold nil :hoist t 0)
+(defgrv-kind "flat-load" (s a) :u64 :fold nil :okinds (:state :u64) 0)          ; 8 << IMM bits at A, zeros above them
+(defgrv-kind "flat-store" (s a v) :state :effect t :fold nil :okinds (:state :u64 :u64) 0) ; V's low 8 << IMM bits
+;; a call: the state, then its arguments; out 0 the result (its IMM the result's bits from bit 8 on, as an ENTRY's), out 1 the
+;; state after it. IMM the function; CALL-AT's address is the operand after the state; CALL-HOST keeps the registers
+(defgrv-kind "call" () :tuple :uniform :never :effect t :fold nil :cse nil 0)
+(defgrv-kind "call-at" () :tuple :uniform :never :effect t :fold nil :cse nil 0)
+(defgrv-kind "call-host" () :tuple :uniform :never :effect t :fold nil :cse nil 0)
+(defgrv-kind "return" (s a) :state :effect t :fold nil :okinds (:state :u64) 0)
+(defgrv-kind "halt" (s) :state :effect t :fold nil :okinds (:state) 0)
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun grv-kind-prop (name key) (getf (rest (gethash name *grv-kinds-by-name*)) key))
   (defun grv-kind-table (fn)
@@ -772,8 +785,17 @@
   (declare (type u32 kind) (type u64 a b c))
   (grv-fold64-case kind a b c))
 
+(declaim (type u8 *grv-flat*) (notinline grv-flat-rule grv-flat-reset))
+(defparameter *grv-flat* 0 "1: a program's functions are read: GRV-FLAT-RULE is asked for each node, GRV-FLAT-RESET told of each empty graph (grvflat.lisp)")
+(defun grv-flat-rule (kind type imm a b c n)
+  "the node + 1 that takes the place of the one about to be made, or 0"
+  (declare (type u32 kind type a b c n) (type u64 imm) (ignore kind type imm a b c n))
+  0)
+(defun grv-flat-reset () "the graph is empty again" nil)
+
 (defun grv-reset ()
   "an empty graph: the arena and the table cleared"
+  (when (= *grv-flat* 1) (grv-flat-reset))
   (dotimes (k +grv-table+) (setf (aref *grv-table* k) 0))
   (setq *grv-n* 0 *grv-nargs-used* 0 *grv-nroots* 0 *grv-full* 0 *grv-cse* 0 *grv-folded* 0 *grv-ruled* 0
         *grv-nregions* 1 *grv-cur* 0)
@@ -890,6 +912,12 @@
             (and (/= *grv-expand-slot* 0)
                  (= (aref *grv-kind-expand-bank* (+ (ash *grv-expand-slot* 8) kind)) 1)))
     (return-from grv-node (grv-expand kind a b c)))
+  (when (= *grv-flat* 1)
+    (let ((r (grv-flat-rule kind type imm a b c n)))
+      (declare (type u32 r))
+      (when (/= r 0)
+        (setq *grv-ruled* (+ *grv-ruled* 1))
+        (return-from grv-node (- r 1)))))
   (grv-make kind type imm a b c n))
 
 (defmacro grv (name &rest operands)
@@ -1013,6 +1041,13 @@
           (declare (type u32 drop))
           (when (/= drop 0) (setf (aref *grv-rg-owner* drop) +grv-dropped+)))))
     g))
+
+(defun grv-gamma-unlikely (g arms)
+  "the decision G seldom goes into its then (bit 0 of ARMS) or its else (bit 1): bits 32 and 33 of its IMM, for who lays code out"
+  (declare (type u32 g arms))
+  (when (= (aref *grv-kind* g) (grv-kind "gamma"))
+    (setf (aref *grv-imm* g) (logior (aref *grv-imm* g) (ash (logand arms 3) 32))))
+  nil)
 
 (defun grv-theta-open (n)
   "a loop's body of N values carried, open -> its region"
@@ -1682,7 +1717,7 @@
                 grv-fold-case grv-defined grv-fold grv-defined64 grv-fold64-case grv-fold64 grv-reset grv-visible-p
                 grv-hash grv-same-p grv-make grv-const-p grv-imm-of grv-imm64-of grv-const64 grv-arg-of grv-rule
                 grv-arm grv-node grv grv-root grv-stage grv-make-n grv-region-open grv-region-close grv-result
-                +grv-dropped+ grv-region-into grv-gamma grv-theta-open grv-arg grv-theta grv-out grv-image-store
+                +grv-dropped+ grv-region-into grv-gamma grv-gamma-unlikely *grv-flat* grv-flat-rule grv-flat-reset grv-theta-open grv-arg grv-theta grv-out grv-image-store
                 grv-join grv-sample grv-barrier grv-atomic-add grv-atomic-and grv-atomic-or grv-live-mark
                 grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node
