@@ -5,6 +5,9 @@
 # installed: the window, input, audio). The target is named after the C
 # prefix (XSPE_PREFIX, default kit); the binary is XSPE_KIT_NAME below.
 include(${PROJECT_SOURCE_DIR}/src/files.cmake)
+# the kit's plans taken from a set that another machine searched, each proved here (XSPE_PLAN_SET): after the files above,
+# which give the mode (cmake/switch.cmake), a part of a set's name
+include(${CMAKE_CURRENT_LIST_DIR}/planset.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/adlerhw.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/decomphw.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/aesctr.cmake)
