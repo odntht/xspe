@@ -86,7 +86,10 @@
     (mx-before-read #x100000 #x4000)
     (assert (not (some (lambda (e) (and (consp e) (equal (car e) "read-image-rect")))
                        present:*present-dx12-trace*)))
-    ;; CPU write to cached pitch texture re-uploads without mx-wrote
+    ;; CPU write to cached pitch texture re-uploads without mx-wrote. The CPU waits for a signal of the GPU before it
+    ;; writes what was drawn with; a semaphore's release and a syncpoint call mx-flush-targets, and the bytes are hashed
+    ;; again after that, in a new job (the end of this test) and in a new frame, not at each draw
+    (mx-flush-targets)
     (wmem-write 32 (+ #x2000000000 #x82004) #xFF112233)
     (mxdx12-set-programs #xFFFFFFFF 0 #x1400)
     (mxdx12-draw-direct)
@@ -375,6 +378,14 @@
       (mxdx12-draw-direct)
       (let ((vs-neg (core:gfx-ref mxdx12::*mx-dx12-gfx* program 0 identity)))
         (assert (and (/= vs-pos 0) (/= vs-neg 0) (/= vs-pos vs-neg)))))
+    ;; a CPU write between two jobs, with no signal in them: the texture is uploaded again
+    (mxdx12-set-programs #xFFFFFFFF 0 #x1400)
+    (mxdx12-draw-direct)
+    (let ((made mxdx12:*mx-dx12-tex-made*))
+      (wmem-write 32 (+ #x2000000000 #x82004) #xFF112244)
+      (setq *mx-jobs* (+ *mx-jobs* 1))
+      (mxdx12-draw-direct)
+      (assert (= mxdx12:*mx-dx12-tex-made* (+ made 1))))
     (present:present-close)
     (assert (= mxdx12:*mx-dx12-root-sig* 0))
     (assert (= present:*present-dx12-shader-double-freed* 0))

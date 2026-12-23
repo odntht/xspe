@@ -16,7 +16,9 @@
 ;;           (2, of the pixel group: bound at #x383000, word 0 #xFFFFFFFF and word 1 TIC 0 | TSC 1 << 20). Header 0:
 ;;           pitch A8B8G8R8, 2 x 1, at #x382000: texel 0 (#x10 #x20 #x30 #xFF), texel 1 (#xC0 #x80 #x40 #xFF).
 ;;           Sampler 1: clamp to edge, nearest. Its pixels are texel 1: C08040FF
-;;   draw 6  the same with handle word 0 (#xFFFFFFFF: header #xFFFFF, past the pool's last): refused, reason 7
+;;   draw 6  the same with handle word 0 (#xFFFFFFFF: header #xFFFFF, past the pool's last), a triangle over the
+;;           lower half of draw 5's part (0.5 -4) (3 0) (0.5 0): a 1 x 1 texture of zeros (src/dev/gpu/nvgpu/tic.lisp),
+;;           which is read at address 0, and that is said. Its pixels are 00000000
 ;;   draw 7  VertexB (#x301C00) whose header also writes the first clip distance (OMAP_CLIP_DISTANCE0, a word with
 ;;           no place yet): its header is refused (reason 1), and the message names the word, not a word of code
 ;;
@@ -232,6 +234,7 @@
         (vertices 0.5 -1.0 3.0 -1.0 0.5 3.0)
         (draw) (present:present-flush p)
         (programs #xFFFFFFFF 0 #x1800)
+        (vertices 0.5 -4.0 3.0 0.0 0.5 0.0)
         (draw)
         (programs #xFFFFFFFF #x1C00)
         (draw)
@@ -249,4 +252,5 @@
         (show "corner (1,1), draw 3" (present:host-vkp-pixel 1 1))
         (show "middle (32,16), draw 1" (present:host-vkp-pixel 32 16))
         (show "far corner (62,30), draw 5" (present:host-vkp-pixel 62 30))
+        (show "near corner (62,1), draw 6" (present:host-vkp-pixel 62 1))
         (present:present-close))))
