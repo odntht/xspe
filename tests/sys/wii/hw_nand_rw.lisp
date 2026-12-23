@@ -161,6 +161,26 @@
   (send #x30 0 (logior +irq+ +wait+ +rd+) #x100)
   (clear-nand-irqs)
 
+  ;; The ECC of a page that is written: asked for with 80h, it is the page's own and not what the last read left there. The
+  ;; console's programs put it among the spare bytes that they bring with 85h
+  (page-at 11)
+  (buffers src sp)
+  (dotimes (i 16) (w8 (+ (logxor sp #x40) i) #x5A))
+  (send #x80 #x1F (logior +wr+ +ecc+) #x800)
+  (let ((wrong 0))
+    (dotimes (q 4)
+      (loop for want in (ecc-by-lines (+ src (* 512 q))) for i from 0
+            do (when (/= want (r8 (+ (logxor sp #x40) (* 4 q) i))) (incf wrong))))
+    (dotimes (i 16) (w8 (+ sp 48 i) (r8 (+ (logxor sp #x40) i))))
+    (w32 #x0D010008 2048)
+    (buffers sp 0)
+    (send #x85 3 +wr+ #x40)
+    (send #x10 0 (logior +irq+ +wait+) 0)
+    (read-page 11 dst dsp)
+    (format t "nand-ecc-written: ~D wrong; read back, the page ~D and its ECC ~D differ~%" wrong (count-mismatch src dst 2048)
+            (count-mismatch (+ dsp 48) (logxor dsp #x40) 16)))
+  (clear-nand-irqs)
+
   ;; A 0 stays until the block is erased; the erase takes the whole block and no page more is there
   (dotimes (i 2048) (w8 (+ src i) #xF0))
   (write-page 5 src sp)

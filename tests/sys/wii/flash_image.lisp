@@ -151,3 +151,28 @@
 (format t "again: ~D~%" (make "flash.bin"))
 (file "t/0000000100000B02/00000003.app" (cons 0 (cdr *plain*)))
 (format t "a wrong content: ~D, there ~D~%" (make "new.bin") (there-p "new.bin"))
+
+;; A console's settings file, in the system menu's data folder: its area is the menu's, by the low five bits of its version
+;; ([WIIBREW] System Menu). Read back by the page's rule: each byte with the lowest 8 bits of 73B5DBFAh, turned left a bit a byte
+(defun setting-of (version)
+  "an image of the menu of VERSION alone, its settings file's lines"
+  (file "m/0000000100000002/title.tmd" (tmd #x0000000100000002 version (list (list 1 0 1 *plain*))))
+  (file "m/0000000100000002/00000001.app" *plain*)
+  (open-titles "m")
+  (setq *files* nil)
+  (let ((r (make (format nil "m~D.bin" version))) (key #x73B5DBFA))
+    (if (/= r 0)
+        r
+        (progn
+          (setq *super* (coerce (loop for i below 16 append (read-cluster (+ #x7F10 i))) 'vector))
+          (walk 0 "")
+          (let ((data (cdr (assoc "///title/00000001/00000002/data/setting.txt" *files* :test #'string=))))
+            (list (length data)
+                  (loop for b in data for c = (logxor b (logand key 255)) until (= b 0)
+                        do (setq key (logior (logand (ash key 1) #xFFFFFFFF) (ash key -31)))
+                        collect (case c (13 #\;) (10 #\space) (t (code-char c))))))))))
+(dolist (version '(513 514 3))
+  (let ((r (setting-of version)))
+    (if (listp r)
+        (format t "menu ~D: ~D bytes, ~A~%" version (first r) (coerce (second r) 'string))
+        (format t "menu ~D: ~D~%" version r))))

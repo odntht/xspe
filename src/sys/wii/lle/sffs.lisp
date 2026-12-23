@@ -19,6 +19,12 @@
 ;;;; (IOS/ES/ES.cpp s_directories_to_create, NandUtils.cpp, Formats.cpp UIDSys and SharedContentMap). The word at 8 is 10h
 ;;;; after [WIIBREW]; [WIIQT] saw 0.
 ;;;;
+;;;; A console has one file from its factory, setting.txt in the system menu's data folder: its area, model and serial number,
+;;;; a line each, 256 bytes in all, each byte with the lowest 8 bits of a word that starts as 73B5DBFAh and turns left by one
+;;;; bit a byte ([WIIBREW] setting.txt). The area has to be the installed menu's, so it is taken from the low five bits of the
+;;;; menu's version ([WIIBREW] System Menu: 0, 1, 2 and 6). *The serial number is made up, all zeros but its last digit.* The
+;;;; lines are [DOLPHIN]'s (Boot_BS2Emu.cpp, SettingsHandler.cpp).
+;;;;
 ;;;; The keys are the made-up console's, from its one-time memory (*HW-OTP*, or --otp's). The file never goes over one that is
 ;;;; there. It is written from its start to its end and removed when that fails; one that a stopped run left is shorter, and
 ;;;; --nand refuses it by its size (nand.lisp).
@@ -219,6 +225,39 @@
           (when (= (title-content-read rec at (+ *fs-plain* #x40) n) 0) (fs-fail)))))
   nil)
 
+(defmacro setting-lines (at &rest lines)
+  "the LINES, each a string, with their ends at AT -> the length"
+  `(title-put ,at ,@(loop for l in lines collect (concatenate 'string l (string (code-char 13)) (string (code-char 10))))))
+
+(defun fs-setting (dir)
+  "setting.txt in DIR, the data folder of the loaded title, which is the system menu"
+  (declare (type u32 dir))
+  (let* ((version (mem-read 16 (+ *title-tmd* #x1DC))) (area (logand version 31)) (b (stage-alloc 256)) (n 0) (key #x73B5DBFA))
+    (declare (type u32 version area b n key))
+    (dotimes (i 64) (mem-write 32 (+ b (* 4 i)) 0))
+    (macrolet ((lines (area video game code)
+                 `(setting-lines b ,(concatenate 'string "AREA=" area) ,(concatenate 'string "MODEL=RVL-001(" area ")") "DVD=0"
+                                 "MPCH=0x7FFE" ,(concatenate 'string "CODE=" code) "SERNO=000000001"
+                                 ,(concatenate 'string "VIDEO=" video) ,(concatenate 'string "GAME=" game))))
+      (setq n (case area
+                (0 (lines "JPN" "NTSC" "JP" "LJH"))
+                (1 (lines "USA" "NTSC" "US" "LU"))
+                (2 (lines "EUR" "PAL" "EU" "LEH"))
+                (6 (lines "KOR" "NTSC" "KR" "LKH"))
+                (t 0))))
+    (when (= n 0)
+      (say 0 "wii: --make-nand: the system menu's version " (udec version) " names no area that is known (its low five bits "
+           (udec area) ", known: 0, 1, 2, 6)")
+      (fs-fail)
+      (return-from fs-setting nil))
+    (dotimes (i n)
+      (mem-write 8 (+ b i) (logand (logxor (mem-read 8 (+ b i)) key) #xFF))
+      (setq key (wrap 32 (logior (ash key 1) (ash key -31)))))
+    (let ((node (fs-file (dir 256 at k "setting.txt") (fs-copy (+ b (wrap 32 at)) k))))
+      (declare (type u32 node))
+      (mem-write 8 (+ (node-ea node) 12) #xD5)))     ; everybody reads it *(inferred: more than one of the firmware's parts does)*
+  nil)
+
 (defun fs-titles (letters)
   "every title's ticket, metadata, own contents and empty data folder; LETTERS room for a number's eight"
   (declare (type u32 letters))
@@ -238,7 +277,9 @@
           (setq dir (fs-dir titles +fs-dir-seen+ 0 0 (letters 8)))
           (setq dir (fs-dir dir +fs-dir-seen+ 0 0 (lo 8)))
           (setq content (fs-dir dir +fs-dir+ 0 0 "content"))
-          (fs-dir dir +fs-dir-own+ (+ +fs-first-uid+ s) gid "data")
+          (let ((data (fs-dir dir +fs-dir-own+ (+ +fs-first-uid+ s) gid "data")))
+            (declare (type u32 data))
+            (when (and (= (aref *titles-hi* s) 1) (= (aref *titles-lo* s) 2)) (fs-setting data)))
           (fs-file (content *title-tmd-len* at n "title.tmd") (fs-copy (+ *title-tmd* (wrap 32 at)) n))
           (dotimes (i (title-count))
             (when (not (title-content-shared-p i))

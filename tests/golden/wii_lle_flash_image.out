@@ -51,4 +51,53 @@ wii: titles: t/0000000100000B02: its content 00000003 has the SHA-1 D782DFA7.., 
 wii: --make-nand: the content 00000003 of the title 0000000100000B02 cannot be read, or is not what the title's metadata says it is
 wii: --make-nand: no image is made
 a wrong content: -1, there 0
+wii: titles: 1 in m
+wii: --make-nand: the title 0000000100000002 has no ticket in the folder, and gets none
+wii: --make-nand: 1 titles, 18 nodes, 4 clusters of 16 KiB in m513.bin
+  /// 16 owner 0 group 0
+  ///sys/ F2 owner 0 group 0
+  ///sys/uid.sys F1 12 bytes
+  ///ticket/ F2 owner 0 group 0
+  ///title/ F6 owner 0 group 0
+  ///title/00000001/ F6 owner 0 group 0
+  ///title/00000001/00000002/ F6 owner 0 group 0
+  ///title/00000001/00000002/content/ F2 owner 0 group 0
+  ///title/00000001/00000002/content/title.tmd F1 520 bytes
+  ///title/00000001/00000002/content/00000001.app F1 33 bytes
+  ///title/00000001/00000002/data/ C2 owner 1000 group 0
+  ///title/00000001/00000002/data/setting.txt D5 256 bytes
+  ///shared1/ F2 owner 0 group 0
+  ///shared1/content.map F1 0 bytes
+  ///shared2/ FE owner 0 group 0
+  ///tmp/ FE owner 0 group 0
+  ///import/ F2 owner 0 group 0
+  ///meta/ FE owner 1000 group 1
+menu 513: 256 bytes, AREA=USA; MODEL=RVL-001(USA); DVD=0; MPCH=0x7FFE; CODE=LU; SERNO=000000001; VIDEO=NTSC; GAME=US; 
+wii: titles: 1 in m
+wii: --make-nand: the title 0000000100000002 has no ticket in the folder, and gets none
+wii: --make-nand: 1 titles, 18 nodes, 4 clusters of 16 KiB in m514.bin
+  /// 16 owner 0 group 0
+  ///sys/ F2 owner 0 group 0
+  ///sys/uid.sys F1 12 bytes
+  ///ticket/ F2 owner 0 group 0
+  ///title/ F6 owner 0 group 0
+  ///title/00000001/ F6 owner 0 group 0
+  ///title/00000001/00000002/ F6 owner 0 group 0
+  ///title/00000001/00000002/content/ F2 owner 0 group 0
+  ///title/00000001/00000002/content/title.tmd F1 520 bytes
+  ///title/00000001/00000002/content/00000001.app F1 33 bytes
+  ///title/00000001/00000002/data/ C2 owner 1000 group 0
+  ///title/00000001/00000002/data/setting.txt D5 256 bytes
+  ///shared1/ F2 owner 0 group 0
+  ///shared1/content.map F1 0 bytes
+  ///shared2/ FE owner 0 group 0
+  ///tmp/ FE owner 0 group 0
+  ///import/ F2 owner 0 group 0
+  ///meta/ FE owner 1000 group 1
+menu 514: 256 bytes, AREA=EUR; MODEL=RVL-001(EUR); DVD=0; MPCH=0x7FFE; CODE=LEH; SERNO=000000001; VIDEO=PAL; GAME=EU; 
+wii: titles: 1 in m
+wii: --make-nand: the title 0000000100000002 has no ticket in the folder, and gets none
+wii: --make-nand: the system menu's version 3 names no area that is known (its low five bits 3, known: 0, 1, 2, 6)
+wii: --make-nand: no image is made
+menu 3: -1
 [exit 0]

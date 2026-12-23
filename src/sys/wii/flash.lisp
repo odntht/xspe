@@ -10,7 +10,8 @@
 ;;;;                         (irq.c writes 7FFFFFFFh "to shut it up")
 ;;;;   ADDR0 008h, ADDR1 00Ch   the byte in the page, the page; the chip has them from the command they come with
 ;;;;   DATABUF 010h, ECCBUF 014h   where a page's 2048 bytes are, and where its 64 spare bytes are, both at a multiple of
-;;;;                         16; the ECC that the controller works out from the data goes to ECCBUF XOR 40h ([WIIBREW]
+;;;;                         16; the ECC that the controller works out from the data, of a page read and of one
+;;;;                         that is written (80h), goes to ECCBUF XOR 40h ([WIIBREW]
 ;;;;                         Hardware/NAND Interface), which is ECCBUF + 40h where the buffer is at a multiple of 80h
 ;;;;
 ;;;; A page is read by 00h with its address and 30h with the transfer, written by 80h with the address and the
@@ -142,17 +143,20 @@
   (declare (type u32 i))
   (wrap 32 (if (< i +flash-page+) (+ *hw-nand-databuf* i) (+ *hw-nand-eccbuf* (- i +flash-page+)))))
 
-(defun flash-to-memory (len ecc)
-  "LEN bytes of the page register from the byte that the address named; ECC 1: the page's four ECC words to ECCBUF XOR 40h"
-  (declare (type u32 len ecc))
+(defun flash-ecc-to-memory ()
+  "the four ECC words of the page register to ECCBUF XOR 40h"
+  (dotimes (q 4)
+    (let ((w (flash-ecc q)))
+      (declare (type u32 w))
+      (dotimes (k 4)
+        (flash-store8 (wrap 32 (+ (logxor *hw-nand-eccbuf* #x40) (* 4 q) k)) (logand (ash w (- (* 8 k) 24)) #xFF)))))
+  nil)
+
+(defun flash-to-memory (len)
+  "LEN bytes of the page register from the byte that the address named"
+  (declare (type u32 len))
   (dotimes (i (min len (- +flash-row+ *flash-column*)))
     (flash-store8 (flash-buffer i) (aref *flash-row* (+ *flash-column* i))))
-  (when (= ecc 1)
-    (dotimes (q 4)
-      (let ((w (flash-ecc q)))
-        (declare (type u32 w))
-        (dotimes (k 4)
-          (flash-store8 (wrap 32 (+ (logxor *hw-nand-eccbuf* #x40) (* 4 q) k)) (logand (ash w (- (* 8 k) 24)) #xFF))))))
   nil)
 
 (defun flash-from-memory (len)
@@ -190,8 +194,8 @@
   "NAND_CTRL written with its start bit"
   (declare (type u32 v))
   (let ((cmd (logand (ash v -16) #xFF)) (len (logand v #xFFF)) (in (logbitp 13 v)) (out (logbitp 14 v))
-        (ecc (if (logbitp 12 v) 1 0)) (first *flash-first*))
-    (declare (type u32 cmd len ecc) (type u8 first))
+        (ecc (logbitp 12 v)) (first *flash-first*))
+    (declare (type u32 cmd len) (type u8 first))
     (when (/= cmd #x70) (setq *flash-first* 0))
     (case cmd
       (#x90 (when in (flash-answer len #xEC #xDC #x10 #x95))) ; its maker and kind: a 512 MiB chip *(unverified)*
@@ -201,12 +205,12 @@
       ((#x00 #x60) (flash-address cmd))
       (#x80 (flash-address cmd)
             (dotimes (i +flash-row+) (setf (aref *flash-row* i) #xFF))
-            (when out (flash-from-memory len)))
+            (when out (flash-from-memory len) (when ecc (flash-ecc-to-memory))))
       (#x85 (if (= first #x81)          ; more data for the page of 80h, to another byte of it
                 (progn (setq *flash-first* first *flash-column* (min *hw-nand-addr0* +flash-row+)) (when out (flash-from-memory len)))
                 (flash-alone cmd #x80)))
       (#x30 (if (= first #x01)
-                (progn (flash-load *flash-target*) (when in (flash-to-memory len ecc)))
+                (progn (flash-load *flash-target*) (when in (flash-to-memory len) (when ecc (flash-ecc-to-memory))))
                 (flash-alone cmd #x00)))
       (#x10 (if (= first #x81) (flash-program *flash-target*) (flash-alone cmd #x80)))
       (#xD0 (if (= first #x61) (flash-erase *flash-target*) (flash-alone cmd #x60)))
