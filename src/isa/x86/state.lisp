@@ -332,3 +332,19 @@
 (defun x86-zf (cpu) (x86-flag cpu 'zf))
 (defun x86-sf (cpu) (x86-flag cpu 'sf))
 (defun x86-of (cpu) (x86-flag cpu 'of))
+
+;;; ---- ABI relocation facts (src/core/reloc.lisp) ---------------------------
+
+(defabi-relocs sysv-x86-64
+  :isa x86-64
+  :ref "[X86PSABI] 4.4 (Relocation)"
+  :elf (:machine 62 :abs64 1 :call-reloc 4 :call-addend -4
+        :addr-reloc 2 :addr-addend -4 :addr-lo-reloc nil :addr-lo-pcrel nil :pad-byte #xCC)
+  :entries nil)
+
+(defabi-relocs win64
+  :isa x86-64
+  :ref "[MSX64ABI], [X86PSABI] 4.4"
+  :elf (:machine 62 :abs64 1 :call-reloc 4 :call-addend -4
+        :addr-reloc 2 :addr-addend -4 :addr-lo-reloc nil :addr-lo-pcrel nil :pad-byte #xCC)
+  :entries nil)
