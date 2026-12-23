@@ -24,6 +24,32 @@ the header and tables). The other tables are fixed: 16 file systems, 32
 files and 16 directories open; a full table refuses the next open with
 OutOfHandles, said once.
 
+### A save's commit
+
+A save's folder holds `0/`, the last commit, `1/`, the working copy that
+the program sees, and `.journaled`. An open makes `1/` a copy of `0/`. A
+commit copies `1/` to `syncing/`, renames `0/` to `_/` and `syncing/` to
+`0/`, then removes `_/`. No file of `0/` is removed while it has that
+name, so a kit that dies at any moment leaves the last commit whole or
+the new one: with `0/` there, `syncing/` and `_/` are leftovers, which
+the next open removes; with none, it died between the two renames, and
+the open finishes the commit from `1/`. A rename that the host refuses
+(on Windows, while a file in `0/` is open through a read-only mount)
+fails the commit, and `0/` stays what it was. A save whose working copy
+cannot be made whole (a full disk) is not opened, since the program would
+commit what is missing. A deleted save leaves by one rename as well, to
+`_` beside it. `_/` is the name ScarletNX uses.
+
+Nothing is synced to the disk. A rename is one step for every program,
+but what a power cut leaves is the file system's order: ZFS keeps the
+order of the changes, others can lose the new files' bytes and keep the
+renames. A sync of each file and the folders before `_/` goes would
+close that, and it is a stall. Measured on 2026-12-23 on this project's
+workstation (ZFS on an SSD, other work running), a commit without and
+with it: 3 files of 4 KiB 0.4 and 16 ms, 3 of 1 MiB 1.0 and 14 ms, 20 of
+64 KiB 1.6 and 110 ms (medians of 30), the longest 270 ms, while the
+guest's threads wait.
+
 The save folders' names fit the host: `host-fs-name-max` tells the
 longest name. On a host with 8.3 names (MS-DOS), each 16-digit id is two
 folders of 8 digits, and a user's save is `user/` and four folders of 8
@@ -61,7 +87,9 @@ as they are, also on an 8.3 host. The maintainer chose this for now (PR
 #119, answer 8). A map of them, with a map file in each save, is open
 work: issue #156.
 
-Tests: `horizon_fs` and `horizon_fs_run` (tests/os/horizon,
+Tests: `horizon_save_kill`, a save when the kit dies, or the host refuses,
+at each change that a commit, an open or a delete makes; `horizon_fs` and
+`horizon_fs_run` (tests/os/horizon,
 src/os/horizon/service/README.md); `horizon_fs_big`, a RomFS of 4201
 files, checked by a reader in the test; `kit_nx_game`, the binary on a game
 folder (its RomFS mounted, its temporary storage emptied); `horizon_kern_fs_ldr_batch` covers explicit `SaveDataAttribute` id resolution.

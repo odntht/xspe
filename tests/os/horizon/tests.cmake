@@ -474,6 +474,12 @@ xspe_eval_test(horizon_fs_path_cache ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${
 # save delete/exists, NACP SaveDataOwnerId fallback, and custom save root override
 xspe_eval_test(horizon_save_journal ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${XSPE_LISP} ${hz_t}/save_journal.lisp)
+# a save when the kit dies, or the host refuses, at each change that a commit, an open or a delete makes to its files
+xspe_eval_test(horizon_save_kill ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
+    ${hz_t}/save_kill.lisp)
+# ... and its renames of whole folders as the host makes them, below a root of the test's own
+xspe_lower_run(lower_horizon_save_host horizon_save_host ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
+    ${hz_kernel_ipc} ${hz_t}/save_host.lisp NO_ECL ARGS --fs-root ${CMAKE_CURRENT_BINARY_DIR}/save_host_fs)
 xspe_eval_test(horizon_nn_ro_time ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel}
     ${XSPE_LISP} ${hz_t}/nnrotime.lisp)
 xspe_eval_test(horizon_nn_skyline ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}

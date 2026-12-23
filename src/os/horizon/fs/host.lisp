@@ -99,6 +99,19 @@
 (defun ref-nx-handle (h)
   (and (< h 64) (aref *ref-nx-handles* h)))
 
+(defvar *ref-nx-changes* 0 "Reference only (tests): the changes of the file system asked for so far")
+(defvar *ref-nx-stop* nil
+  "Reference only (tests): nil, or the change the host refuses, counted from 1: (:from N) it and every one after it,
+   which leaves the files as a kit that died there does; (:only N) that one alone")
+
+(defun ref-nx-refused-p ()
+  "Reference only: count a change that a host function is about to make -> T when the host refuses it"
+  (setq *ref-nx-changes* (+ *ref-nx-changes* 1))
+  (and *ref-nx-stop*
+       (if (eq (first *ref-nx-stop*) :from)
+           (>= *ref-nx-changes* (second *ref-nx-stop*))
+           (= *ref-nx-changes* (second *ref-nx-stop*)))))
+
 ;;; ---- the host interfaces ----------------------------------------------------------------
 
 ;; open the file PATH with FLAGS (Linux's: the access mode in bits 0-1, O_CREAT
@@ -111,6 +124,7 @@
       ((and (not (eq k :file)) (not (logtest flags #o100))) k)
       ((and (not (eq k :file)) (not (eq (ref-nx-lookup (ref-nx-parent p)) :dir)))
        (let ((pk (ref-nx-lookup (ref-nx-parent p)))) (if (eq pk :file) host-fs-enotdir pk)))
+      ((and (or (not (eq k :file)) (logtest flags #o1000)) (ref-nx-refused-p)) host-fs-eio)
       (t (let ((h (position nil *ref-nx-handles*)))
            (cond ((null h) host-fs-emfile)
                  (t (when (or (not (eq k :file)) (logtest flags #o1000))
@@ -119,8 +133,10 @@
                     h)))))))
 
 (defhost host-fs-close ((h u32)) s32
-  (cond ((ref-nx-handle h) (setf (aref *ref-nx-handles* h) nil) 0)
-        (t host-fs-ebadf)))
+  (let ((e (ref-nx-handle h)))
+    (cond ((null e) host-fs-ebadf)
+          (t (setf (aref *ref-nx-handles* h) nil)
+             (if (and (/= (logand (aref e 2) 3) 0) (ref-nx-refused-p)) host-fs-eio 0)))))
 
 ;; N bytes at the handle's position into flat EA -> the bytes read
 (defhost host-fs-read ((h u32) (ea u32) (n u64)) s64
@@ -137,8 +153,10 @@
 ;; reach it -> the bytes written
 (defhost host-fs-write ((h u32) (ea u32) (n u64)) s64
   (let ((e (ref-nx-handle h)))
-    (if (or (null e) (= (logand (aref e 2) 3) 0))
-        host-fs-ebadf
+    (cond
+      ((or (null e) (= (logand (aref e 2) 3) 0)) host-fs-ebadf)
+      ((ref-nx-refused-p) host-fs-eio)
+      (t
         (let* ((data (gethash (aref e 0) *ref-nx-files*)) (pos (aref e 1)) (end (+ pos n)))
           (when (> end (length data))
             (let ((v (make-array end :element-type '(unsigned-byte 8) :initial-element 0)))
@@ -147,7 +165,7 @@
               (setf (gethash (aref e 0) *ref-nx-files*) v)))
           (dotimes (i n) (setf (aref data (+ pos i)) (mem-read 8 (+ ea i))))
           (setf (aref e 1) end)
-          n))))
+          n)))))
 
 ;; WHENCE 0 from the start, 1 from the position, 2 from the end -> the new position
 (defhost host-fs-seek ((h u32) (off s64) (whence u32)) s64
@@ -172,12 +190,13 @@
     (cond ((member k '(:file :dir)) host-fs-eexist)
           ((eq pk :file) host-fs-enotdir)
           ((not (eq pk :dir)) pk)
+          ((ref-nx-refused-p) host-fs-eio)
           (t (setf (gethash p *ref-nx-dirs*) t) 0))))
 
 ;; remove the file PATH -> 0 or an error
 (defhost host-fs-unlink ((path u32) (len u32)) s32
   (let* ((p (ref-nx-path path len)) (k (ref-nx-lookup p)))
-    (case k (:dir host-fs-eisdir) (:file (remhash p *ref-nx-files*) 0) (t k))))
+    (case k (:dir host-fs-eisdir) (:file (cond ((ref-nx-refused-p) host-fs-eio) (t (remhash p *ref-nx-files*) 0))) (t k))))
 
 ;; remove the empty directory PATH -> 0 or an error
 (defhost host-fs-rmdir ((path u32) (len u32)) s32
@@ -185,6 +204,7 @@
     (cond ((eq k :file) host-fs-enotdir)
           ((not (eq k :dir)) k)
           ((ref-nx-children p) host-fs-enotempty)
+          ((ref-nx-refused-p) host-fs-eio)
           (t (remhash p *ref-nx-dirs*) 0))))
 
 ;; rename FROM to TO, a directory with what it holds -> 0 or an error (the
@@ -195,6 +215,7 @@
       ((not (member k '(:file :dir))) k)
       ((not (eq (ref-nx-lookup (ref-nx-parent d)) :dir)) host-fs-enoent)
       ((member (ref-nx-lookup d) '(:file :dir)) host-fs-eexist)
+      ((ref-nx-refused-p) host-fs-eio)
       (t (let ((pre (concatenate 'string f "/")) (moves nil))
            (dolist (table (list *ref-nx-files* *ref-nx-dirs*))
              (maphash (lambda (key v)
@@ -225,8 +246,8 @@
 ;; cut or extend with zeros the file H, open for writing, to SIZE bytes -> 0 or an error
 (defhost host-fs-ftruncate ((h u32) (size u64)) s32
   (let ((e (ref-nx-handle h)))
-    (if (or (null e) (= (logand (aref e 2) 3) 0))
-        host-fs-ebadf
+    (if (or (null e) (= (logand (aref e 2) 3) 0) (ref-nx-refused-p))
+        (if (or (null e) (= (logand (aref e 2) 3) 0)) host-fs-ebadf host-fs-eio)
         (let ((v (make-array size :element-type '(unsigned-byte 8) :initial-element 0))
               (old (gethash (aref e 0) *ref-nx-files*)))
           (replace v old)

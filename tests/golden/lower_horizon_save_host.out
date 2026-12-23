@@ -1,0 +1,26 @@
+a save of an earlier run deleted: ok
+the first commit: ok
+  /nx/save/01000000000ab000/bcat/0/a.bin: first
+  /nx/save/01000000000ab000/bcat/0/d/b.bin: deep
+  /nx/save/01000000000ab000/bcat/1/a.bin: first
+  /nx/save/01000000000ab000/bcat/1/d/b.bin: deep
+  /nx/save/01000000000ab000/bcat/syncing: none
+  /nx/save/01000000000ab000/bcat/_: none
+the second commit, over a leftover: ok
+  /nx/save/01000000000ab000/bcat/0/a.bin: second
+  /nx/save/01000000000ab000/bcat/0/d/b.bin: none
+  /nx/save/01000000000ab000/bcat/1/a.bin: second
+  /nx/save/01000000000ab000/bcat/1/d/b.bin: none
+  /nx/save/01000000000ab000/bcat/syncing: none
+  /nx/save/01000000000ab000/bcat/_: none
+0/ renamed to _/: ok
+the open that finishes the third commit: ok
+  /nx/save/01000000000ab000/bcat/0/a.bin: third
+  /nx/save/01000000000ab000/bcat/0/d/b.bin: none
+  /nx/save/01000000000ab000/bcat/1/a.bin: third
+  /nx/save/01000000000ab000/bcat/1/d/b.bin: none
+  /nx/save/01000000000ab000/bcat/syncing: none
+  /nx/save/01000000000ab000/bcat/_: none
+the delete: ok
+  /nx/save/01000000000ab000/bcat: none
+  /nx/save/01000000000ab000/_: none

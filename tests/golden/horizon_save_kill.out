@@ -1,0 +1,16 @@
+fs: a save is not opened, its working copy could not be made (00000202): what was committed stays as it is
+fs: a save's old files could not all be removed (00000202): the next open tries again
+a leftover that stayed is gone at the next open: old
+the kit dies in a commit, 18 changes
+   1 to 12: old
+  13 to 18: new
+the kit dies in a commit and again in the next open: 308 cases, 0 wrong
+the host refuses one change of a commit, 18 changes
+   1 to 13: refused, 0/ is the old; a second commit is done; after a restart the new
+  14 to 18: done, 0/ is the new; after a restart the new
+the host refuses one change of an open, 11 changes
+   1 to 11: not opened; after a restart the old
+the kit dies in a delete, 8 changes
+   1 to  1: old
+   2 to  8: empty
+[exit 0]

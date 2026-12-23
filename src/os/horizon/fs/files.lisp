@@ -106,7 +106,7 @@
 (defparameter *fs-save-root-len* 0)       ; 0 = default "/nx/save"
 (defparameter *fs-out* 0)                 ; an operation's second answer (a type, a slot, a count)
 (defparameter *fs-path-len* 0)            ; FS-STAGE-PATH's length
-(defparameter *fs-full* 0)                ; the tables that were full, said once: bit 0 fss, 1 files, 2 dirs
+(defparameter *fs-full* 0)                ; said once: a table is full, bit 0 fss, 1 files, 2 dirs; bit 3 a save not opened, 4 old files left
 
 (defun fs-set-save-root (buf len)
   "override the save data root prefix from LEN bytes at flat BUF (0 resets to /nx/save)"
@@ -403,7 +403,7 @@
 ;;; ---- journaled saves, deletion, existence, size -------------------------------------------
 
 (defun fs-path-sub (dst base blen which)
-  "write <base>/<sub-name> into flat DST -> length; WHICH: 0='0', 1='1', 2='syncing', 3='.journaled'"
+  "write <base>/<sub-name> into flat DST -> length; WHICH: 0='0', 1='1', 2='syncing', 3='.journaled', 4='_'"
   (declare (type u32 dst base blen which))
   (dotimes (i blen) (mem-write 8 (+ dst i) (mem-read 8 (+ base i))))
   (mem-write 8 (+ dst blen) 47)
@@ -412,6 +412,7 @@
        (0 (put-literal (+ dst blen 1) "0"))
        (1 (put-literal (+ dst blen 1) "1"))
        (2 (put-literal (+ dst blen 1) "syncing"))
+       (4 (put-literal (+ dst blen 1) "_"))
        (t (put-literal (+ dst blen 1) ".journaled")))))
 
 (defun fs-copy-file (src slen dst dlen)
@@ -436,7 +437,8 @@
                           ((/= (host-fs-write out buf (wrap 64 got)) got)
                            (setq r rc-fs-usable-space-not-enough more 0)))))
                 (setq *stage-top* top)
-                (host-fs-close out)))
+                ;; a network folder or a quota may say only here that the bytes had no room
+                (when (and (< (host-fs-close out) 0) (= r rc-ok)) (setq r rc-fs-usable-space-not-enough))))
           (host-fs-close in)))
     r))
 
@@ -505,6 +507,43 @@
             (setq r (fs-copy-tree src slen dst dlen)))))
     (setq *stage-top* top)
     r))
+
+(defun fs-drop-tree (p len old olen)
+  "the folder at the LEN-byte flat path P gone from its name by one rename, to the OLEN-byte path OLD beside it, then
+   removed from there: whoever finds the kit dead half way through finds the folder whole or not at all, never a part
+   of it. What an earlier drop left at OLD goes first. A folder that the host does not rename (Windows: a file in it
+   is open) stays as it is -> a result, RC-OK as soon as the name is free"
+  (declare (type u32 p len old olen))
+  (let ((r (if (= (fs-kind old olen) 2) (fs-remove-tree old olen 0) rc-ok)))
+    (declare (type u32 r))
+    (when (= r rc-ok)
+      (let ((e (host-fs-rename p len old olen)))
+        (declare (type (signed-byte 32) e))
+        (if (< e 0)
+            (setq r (fs-rc e))
+            (fs-drop-rest old olen))))
+    r))
+
+(defun fs-drop-rest (old olen)
+  "what a rename took from its name (FS-DROP-TREE), or a kit that died left of it, removed from the OLEN-byte path OLD,
+   when something is there. Files that stay are said, once: the next open of the save tries again"
+  (declare (type u32 old olen))
+  (when (= (fs-kind old olen) 2)
+    (let ((r (fs-remove-tree old olen 0)))
+      (declare (type u32 r))
+      (unless (or (= r rc-ok) (/= (logand *fs-full* 16) 0))
+        (setq *fs-full* (logior *fs-full* 16))
+        (say 0 "fs: a save's old files could not all be removed (" (hex r 8) "): the next open tries again"))))
+  nil)
+
+(defun fs-path-beside (dst p len)
+  "write the path of _ in the folder that holds the LEN-byte flat path P into flat DST -> its length"
+  (declare (type u32 dst p len))
+  (let ((n (+ (fs-parent-len p len) 1)))
+    (declare (type u32 n))
+    (dotimes (i n) (mem-write 8 (+ dst i) (mem-read 8 (+ p i))))
+    (mem-write 8 (+ dst n) 95)
+    (+ n 1)))
 
 (defun fs-dir-bytes (p len)
   "total file bytes recursively under directory P (LEN bytes, room for DIR-PATH-MAX) -> u64"
@@ -602,8 +641,11 @@
              (blen (fss-save-path base kind attr (save-short)))
              (tmp (stage-alloc dir-path-max))
              (mark-len 0)
-             (journaled 0))
-        (declare (type u32 top base blen tmp mark-len journaled))
+             (journaled 0)
+             (made rc-ok))
+        (declare (type u32 top base blen tmp mark-len journaled made))
+        ;; what a delete of a save beside this one, or of this one, left when the kit died in it
+        (fs-drop-rest tmp (fs-path-beside tmp base blen))
         (fs-mkdirs base blen)
         (when (/= kind 4)
           (setq mark-len (fs-path-sub tmp base blen 3))
@@ -620,8 +662,10 @@
                   (p1 (stage-alloc dir-path-max))
                   (len1 0)
                   (ps (stage-alloc dir-path-max))
-                  (lens 0))
-              (declare (type u32 p0 len0 p1 len1 ps lens))
+                  (lens 0)
+                  (po (stage-alloc dir-path-max))
+                  (leno 0))
+              (declare (type u32 p0 len0 p1 len1 ps lens po leno))
               (dotimes (i blen) (setf (aref *fss-base* (+ (* r root-max) i)) (mem-read 8 (+ base i))))
               (setf (aref *fss-base-len* r) blen
                     (aref *fss-journaled* r) 1
@@ -634,7 +678,8 @@
                   (when (>= mh 0) (host-fs-close mh))))
               (setq len0 (fs-path-sub p0 base blen 0)
                     len1 (fs-path-sub p1 base blen 1)
-                    lens (fs-path-sub ps base blen 2))
+                    lens (fs-path-sub ps base blen 2)
+                    leno (fs-path-sub po base blen 4))
               (let ((has0 (= (fs-kind p0 len0) 2))
                     (has1 (= (fs-kind p1 len1) 2)))
                 (cond
@@ -642,18 +687,32 @@
                    (host-fs-mkdir p0 len0)
                    (host-fs-mkdir p1 len1))
                   ((and (not has0) has1)
-                   ;; crash recovery: promote 1/ -> syncing/ -> 0/
-                   (when (= (fs-sync-sub base blen 2 1) rc-ok)
-                     (host-fs-rename ps lens p0 len0)))
+                   ;; the kit died in a commit, between its two renames: 1/ is what was committed, and _/, the
+                   ;; commit before, stays until 0/ is there again
+                   (setq made (fs-sync-sub base blen 2 1))
+                   (when (= made rc-ok)
+                     (let ((e (host-fs-rename ps lens p0 len0)))
+                       (declare (type (signed-byte 32) e))
+                       (if (< e 0) (setq made (fs-rc e)) (fs-drop-rest po leno)))))
                   (t
-                   ;; 0/ exists: clean any stray syncing/, and for RW mirror 0/ -> 1/
-                   (when (= (fs-kind ps lens) 2)
-                     (fs-remove-tree ps lens 0))
+                   ;; 0/ exists: a stray syncing/ or _/ is a commit's that was cut short, before or after its
+                   ;; renames; then for RW mirror 0/ -> 1/
+                   (fs-drop-rest ps lens)
+                   (fs-drop-rest po leno)
                    (when (and (= ro 0) (not (fss-base-open-rw-p r base blen)))
-                     (fs-sync-sub base blen 1 0)))))
-              (if (= ro 1)
-                  (fss-finish r p0 len0)
-                  (fss-finish r p1 len1))))
+                     (setq made (fs-sync-sub base blen 1 0))))))
+              ;; a working copy that lacks files is given to no program, which would commit it over 0/; nor is a
+              ;; 0/ that is not there made empty, which the next open would mirror over 1/
+              (cond
+                ((/= made rc-ok)
+                 (when (= (logand *fs-full* 8) 0)
+                   (setq *fs-full* (logior *fs-full* 8))
+                   (say 0 "fs: a save is not opened, its working copy could not be made (" (hex made 8)
+                        "): what was committed stays as it is"))
+                 (fss-close r)
+                 (setq r fs-none))
+                ((= ro 1) (fss-finish r p0 len0))
+                (t (fss-finish r p1 len1)))))
         (setq *stage-top* top)))
     r))
 
@@ -670,7 +729,10 @@
 
 (defun fss-commit (fss)
   "commit journaled save FSS: refuse if any write-mode file is open, else
-   mirror 1/ -> syncing/, remove old 0/, rename syncing/ -> 0/ -> a result"
+   mirror 1/ -> syncing/, rename 0/ -> _/, rename syncing/ -> 0/, remove _/ -> a result.
+   No file of 0/ is removed while it has that name, so a kit that dies in here leaves 0/ whole, the old or the new, or
+   none and 1/ whole (the open's to finish). When the second rename fails, 0/ has its name back and the commit has
+   not happened. Nothing is synced to the disk: README.md, \"A save's commit\""
   (declare (type u32 fss))
   (cond
     ((or (>= fss fss-max) (= (aref *fss-used* fss) 0)) rc-fs-path-not-found)
@@ -682,20 +744,28 @@
               (base (stage-alloc root-max))
               (p0 (stage-alloc dir-path-max))
               (ps (stage-alloc dir-path-max))
+              (po (stage-alloc dir-path-max))
               (r rc-ok))
-         (declare (type u32 top blen base p0 ps r))
+         (declare (type u32 top blen base p0 ps po r))
          (dotimes (i blen) (mem-write 8 (+ base i) (aref *fss-base* (+ (* fss root-max) i))))
          (setq r (fs-sync-sub base blen 2 1))
          (when (= r rc-ok)
            (let ((len0 (fs-path-sub p0 base blen 0))
-                 (lens (fs-path-sub ps base blen 2)))
-             (declare (type u32 len0 lens))
+                 (lens (fs-path-sub ps base blen 2))
+                 (leno (fs-path-sub po base blen 4))
+                 (e 0))
+             (declare (type u32 len0 lens leno) (type (signed-byte 32) e))
              (when (= (fs-kind p0 len0) 2)
-               (setq r (fs-remove-tree p0 len0 0)))
-             (when (= r rc-ok)
-               (let ((e (host-fs-rename ps lens p0 len0)))
-                 (declare (type (signed-byte 32) e))
-                 (when (< e 0) (setq r (fs-rc e)))))))
+               (when (= (fs-kind po leno) 2)
+                 (setq r (fs-remove-tree po leno 0)))
+               (when (= r rc-ok)
+                 (setq e (host-fs-rename p0 len0 po leno))))
+             (when (and (= r rc-ok) (>= e 0))
+               (setq e (host-fs-rename ps lens p0 len0))
+               (if (>= e 0)
+                   (fs-drop-rest po leno)
+                   (host-fs-rename po leno p0 len0)))
+             (when (< e 0) (setq r (fs-rc e)))))
          (setq *stage-top* top)
          r))))
 
@@ -708,7 +778,9 @@
          (r rc-ok))
     (declare (type u32 top p len r))
     (when (= (fs-kind p len) 2)
-      (setq r (fs-remove-tree p len 0)))
+      (let ((old (stage-alloc dir-path-max)))
+        (declare (type u32 old))
+        (setq r (fs-drop-tree p len old (fs-path-beside old p len)))))
     (setq *stage-top* top)
     r))
 
@@ -727,7 +799,9 @@
     (setq len (+ len 1))
     (setq len (+ len (put-literal (+ p len) "system")))
     (when (= (fs-kind p len) 2)
-      (setq r (fs-remove-tree p len 0)))
+      (let ((old (stage-alloc dir-path-max)))
+        (declare (type u32 old))
+        (setq r (fs-drop-tree p len old (fs-path-beside old p len)))))
     (setq *stage-top* top)
     r))
 
