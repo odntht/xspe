@@ -91,21 +91,21 @@ CTIL_POOL_FN void ctil_pool_for(ctil_pool_fn fn, void *ctx, uint32_t n, uint32_t
 	uint32_t i;
 	if (n == 0)
 		return;
-	if (ctil_pool_inside || n == 1) {
-		uint32_t was = ctil_pool_inside;
+	if (ctil_pool_inside) {
+		for (i = 0; i < n; i++)
+			fn(ctx, i);
+		return;
+	}
+	/* Every outside caller runs as worker 0, so hold ctil_pool_lock across n == 1 and 1-worker loops too (#4242). */
+	pthread_mutex_lock(&ctil_pool_lock);
+	if (n > 1 && ctil_pool_workers == 0)
+		ctil_pool_make(w < 1 ? 1 : w);
+	if (n == 1 || ctil_pool_workers == 1) {
 		ctil_pool_inside = 1;
 		for (i = 0; i < n; i++)
 			fn(ctx, i);
-		ctil_pool_inside = was;
-		return;
-	}
-	pthread_mutex_lock(&ctil_pool_lock);
-	if (ctil_pool_workers == 0)
-		ctil_pool_make(w < 1 ? 1 : w);
-	if (ctil_pool_workers == 1) {
+		ctil_pool_inside = 0;
 		pthread_mutex_unlock(&ctil_pool_lock);
-		ctil_pool_next = 0;
-		ctil_pool_run(fn, ctx, n);
 		return;
 	}
 	pthread_mutex_lock(&ctil_pool_mu);
