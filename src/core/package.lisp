@@ -255,6 +255,8 @@
     ;; ABI relocation facts and DEFINSN-derived patching (reloc.lisp)
     #:defabi-relocs #:abi-relocs #:abi-reloc #:abi-reloc-elf #:abi-live-patchable-p
     #:reloc-resolve #:reloc-reach #:reloc-patch-word-form #:reloc-dispatch-form
+    ;; parallel-move solver and two-ABI call/thunk bridge (pmove.lisp)
+    #:plan-parallel-move #:abi-float-reg-number #:plan-thunk-frame
     #:host-model #:host-dynamic-p #:host-model-case #:host-model-of
     ;; the host locks and the sections that run without one (lock.lisp)
     #:deflock #:weak-section #:strongly #:weak-globals #:lock-free-hosts

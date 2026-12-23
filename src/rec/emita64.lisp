@@ -1523,24 +1523,41 @@
     (5 (rec-a64 (a64w orr-log-shift-32 :rd 0 :rn +a64-zr+ :rm 0 :shift 0 :imm6 0))))
   nil)
 
-(defun rec-aot-emit-thunk ()
-  "emit the A64 C-to-CBC thunk into *rec-code* (saves x0..x5 and d0..d7, calls cbc_aot_call)"
-  (setq *rec-pos* 0 *rec-aot-nrel* 0)
-  (rec-a64 (a64w stp-64-pre :rt 29 :rt2 30 :rn +a64-zr+ :imm7 (wrap 7 -16)))
-  (dotimes (k 3) (rec-a64 (a64w stp-64-off :rt (* 2 k) :rt2 (+ (* 2 k) 1) :rn +a64-zr+ :imm7 (+ 2 (* 2 k)))))
-  (dotimes (k 4)
-    (rec-a64 (a64w stp-fpsimd-simdfp-offset :opc 1 :rt (* 2 k) :rt2 (+ (* 2 k) 1) :rn +a64-zr+
-                   :imm7 (+ 8 (* 2 k)))))
-  (rec-a64 (a64w adrp :rd 0 :immlo 0 :immhi 0))
-  (rec-aot-note 0 4)
-  (rec-a64 (a64w add-addsub-imm-64 :rd 0 :rn 0 :sh 0 :imm12 0))
-  (rec-a64 (a64w add-addsub-imm-64 :rd 1 :rn +a64-zr+ :sh 0 :imm12 16))
-  (rec-a64 (a64w bl :imm26 0))
-  (rec-aot-note 0 0)
-  (rec-a64 (a64w fmov-float-gen-x2d :ftype 1 :rd 0 :rn 0))
-  (rec-a64 (a64w ldp-64-post :rt 29 :rt2 30 :rn +a64-zr+ :imm7 16))
-  (rec-a64 (a64w ret :rn 30))
-  nil)
+(defmacro define-a64-aot-thunk ()
+  "derive REC-AOT-EMIT-THUNK from DEFABI via core:plan-thunk-frame (no hardcoded arg register lists or offsets)"
+  (let* ((tf (plan-thunk-frame (abi-of-host :a64) :max-int 6 :max-float 8 :save-base 16))
+         (fp (getf tf :fp))
+         (lr (getf tf :link))
+         (fwords (ash (getf tf :frame-bytes) -3))
+         (a0 (getf tf :call-arg0))
+         (a1 (getf tf :call-arg1))
+         (ri (getf tf :ret-int))
+         (rf (getf tf :ret-float))
+         (sbase (getf tf :save-base)))
+    `(defun rec-aot-emit-thunk ()
+       "emit the A64 C-to-CBC thunk into *rec-code* derived from core:plan-thunk-frame"
+       (setq *rec-pos* 0 *rec-aot-nrel* 0)
+       (rec-a64 (a64w stp-64-pre :rt ,fp :rt2 ,lr :rn +a64-zr+ :imm7 (wrap 7 ,(- fwords))))
+       ,@(loop for (r1 r2 off) in (getf tf :int-pairs)
+               collect (if r2
+                           `(rec-a64 (a64w stp-64-off :rt ,r1 :rt2 ,r2 :rn +a64-zr+ :imm7 ,(ash off -3)))
+                           `(rec-a64 (a64w str-64-uimm :rt ,r1 :rn +a64-zr+ :imm12 ,(ash off -3)))))
+       ,@(loop for (r1 r2 off) in (getf tf :float-pairs)
+               collect (if r2
+                           `(rec-a64 (a64w stp-fpsimd-simdfp-offset :opc 1 :rt ,r1 :rt2 ,r2 :rn +a64-zr+
+                                           :imm7 ,(ash off -3)))
+                           `(rec-a64 (a64w str-v-bhsd-uimm :size 3 :rt ,r1 :rn +a64-zr+ :imm12 ,(ash off -3)))))
+       (rec-a64 (a64w adrp :rd ,a0 :immlo 0 :immhi 0))
+       (rec-aot-note 0 4)
+       (rec-a64 (a64w add-addsub-imm-64 :rd ,a0 :rn ,a0 :sh 0 :imm12 0))
+       (rec-a64 (a64w add-addsub-imm-64 :rd ,a1 :rn +a64-zr+ :sh 0 :imm12 ,sbase))
+       (rec-a64 (a64w bl :imm26 0))
+       (rec-aot-note 0 0)
+       (rec-a64 (a64w fmov-float-gen-x2d :ftype 1 :rd ,rf :rn ,ri))
+       (rec-a64 (a64w ldp-64-post :rt ,fp :rt2 ,lr :rn +a64-zr+ :imm7 ,fwords))
+       (rec-a64 (a64w ret :rn ,lr))
+       nil)))
+(define-a64-aot-thunk)
 
 ;;; ---- a guest's declared space: space.lisp's hooks, the host's forms of DEFINE-REC-SPACE's expansion -------
 ;;;
