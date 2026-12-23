@@ -34,6 +34,9 @@ the same, exclusive: :same
 0 times a number below zero, which as a float is +0: :same
 the same of a number that has no bit left: :same
 a float's bits as a number: (:kind "fadd")
+divisions by a constant: 702 of 702 the same number
+a number below zero divided without its sign: (:sign "udiv")
+a division by a number: (:kind "udiv")
 a test of a float of a number: :same
 that float is made of: const fmul fsub input
 [exit 0]
