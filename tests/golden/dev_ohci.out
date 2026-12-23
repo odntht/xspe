@@ -149,4 +149,17 @@ ok hid-kbd SET_ADDRESS(2) + SET_CONFIGURATION(1): addr=2, cfg=1
 ok hid-kbd EP1 IN initial report: retired with CC=0 and 8 zero bytes
 ok hid-kbd EP1 IN unchanged input: NAK leaves TD on ED
 ok hid-kbd EP1 IN D-pad Up: retired with HID key 0x52 in byte 2
+ok own device: the time a port needs after its power is on; CCS|PPS|CSC on port 1 from the reset on
+ok own device: its port reset: CCS|PES|PPS|PRSC
+ok own device: GET_DESCRIPTOR(Device): 5 bytes described of the 18 asked for, the buffer's place after them
+ok own device: a descriptor that it has not: STALL, and the endpoint halted
+ok own device: SET_ADDRESS: not before the status stage
+ok own device: and then it is 7
+ok own device: a class's request with its bytes
+ok own device: EP1 IN with nothing to say: NAK, the TD stays
+ok own device: EP1 IN: 10 bytes, the toggle turned once
+ok own device: EP2 OUT: 130 bytes in three packets, the toggle turned three times
+ok own device: EP3 IN with nothing to say: the TD stays, BulkListFilled too
+ok own device: EP3 IN: 7 bytes in the frame in which it has them
+ok own device: and with no TD more the list is empty
 [exit 0]

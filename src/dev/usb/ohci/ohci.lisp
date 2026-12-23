@@ -178,16 +178,21 @@
 (defconstant +p-prsc+ #x100000)
 (defconstant +p-changes+ #x1F0000)       ; CSC, PESC, PSSC, OCIC, PRSC
 ;; condition codes ([OHCI] table 4-7)
+(defconstant +cc-stall+ 4)
 (defconstant +cc-not-responding+ 5)
 (defconstant +cc-data-overrun+ 8)
 
 (defstruct (ohci (:include usb-hc) (:conc-name ohci-))
   (ports 1 :type u32)                     ; NDP, the root hub's downstream ports
+  (power-good 0 :type u32)                ; POTPGT, the time a port needs after its power is on, in 2 ms
   (done-count 7 :type u32)                ; the done queue's interrupt counter
   (ratio 1 :type u32)                     ; control EDs still to get a transaction before a bulk ED
   (fno 0 :type u32)                       ; 1: FrameNumber's bit 15 changed since HccaFrameNumber was written
   (kbd-port 15 :type u32)                 ; root-hub port carrying a USB HID boot keyboard (15: none)
-  (kbd (make-usb-hid-kbd) :type usb-hid-kbd))
+  (kbd (make-usb-hid-kbd) :type usb-hid-kbd)
+  (dev-port 15 :type u32)                 ; the port with a device that the machine describes (15: none)
+  (device (make-usb-dev) :type usb-dev)
+  (waiting 0 :type u32))                  ; the lists' Filled bits where a device had nothing yet, for the next frame
 
 (defmacro ohci-r (o off) `(dev-reg ,o ,off))
 
@@ -204,10 +209,24 @@
   (setf (ohci-ports o) n)
   nil)
 
+(defun ohci-set-power-good (o n)
+  "the root hub's ports need N x 2 ms after their power is on ([OHCI] 7.4.1's POTPGT, which each controller has its own of);
+   the next OHCI-RESET shows it"
+  (declare (type ohci o) (type u32 n))
+  (setf (ohci-power-good o) n)
+  nil)
+
 (defun ohci-attach-hid-kbd (o port)
   "attach a USB 1.1 HID Boot Keyboard to root-hub PORT (0..NDP-1, or 15 to detach); effective on next OHCI-RESET"
   (declare (type ohci o) (type u32 port))
   (setf (ohci-kbd-port o) port)
+  nil)
+
+(defun ohci-attach-dev (o port)
+  "the machine's own device (OHCI-DEVICE, src/dev/usb/core/usbdev.lisp) on PORT, or 15 for none; there from the next OHCI-RESET
+   on, as a part that is built in: a driver may ask the devices only once, when it first looks at the ports"
+  (declare (type ohci o) (type u32 port))
+  (setf (ohci-dev-port o) port)
   nil)
 
 ;;; ---- memory, as the controller masters it: little-endian words ------------------------------
@@ -254,11 +273,14 @@
 (defun hub-reset (o)
   "the root hub at its reset values: NoPowerSwitching with NDP ports, plus any attached device"
   (declare (type ohci o))
-  (setf (ohci-r o +r-rha+) (logior +rha-nps+ (ohci-ports o)) (ohci-r o +r-rhb+) 0 (ohci-r o +r-rhs+) 0)
+  (setf (ohci-r o +r-rha+) (logior +rha-nps+ (ohci-ports o) (ash (ohci-power-good o) 24)) (ohci-r o +r-rhb+) 0 (ohci-r o +r-rhs+) 0)
   (dotimes (i 15) (setf (ohci-r o (+ +r-port+ (* 4 i))) 0))
   (when (< (ohci-kbd-port o) (ohci-ports o))
     (usb-hid-kbd-reset (ohci-kbd o))
     (setf (ohci-r o (+ +r-port+ (* 4 (ohci-kbd-port o)))) (logior +p-ccs+ +p-csc+)))
+  (when (< (ohci-dev-port o) (ohci-ports o))
+    (usb-dev-reset (ohci-device o))
+    (setf (ohci-r o (+ +r-port+ (* 4 (ohci-dev-port o)))) (logior +p-ccs+ +p-csc+)))
   nil)
 
 (defun soft-reset (o)
@@ -328,14 +350,14 @@
   (declare (type ohci o) (type u32 i v))
   (let* ((off (+ +r-port+ (* 4 i))) (old (ohci-r o off)) (p (logand old (lognot (logand v +p-changes+)))))
     (declare (type u32 off old p))
-    (if (= i (ohci-kbd-port o))
+    (if (or (= i (ohci-kbd-port o)) (= i (ohci-dev-port o)))
         (progn
           (when (logbitp 0 v) (setq p (logand p (lognot +p-pes+))))        ; ClearPortEnable
           (when (logbitp 1 v) (setq p (logior p +p-pes+)))                 ; SetPortEnable
           (when (logbitp 2 v) (setq p (logior p +p-pss+)))                 ; SetPortSuspend
           (when (logbitp 3 v) (setq p (logand p (lognot +p-pss+))))        ; ClearSuspendStatus
           (when (logbitp 4 v)                                              ; SetPortReset
-            (usb-hid-kbd-reset (ohci-kbd o))
+            (if (= i (ohci-kbd-port o)) (usb-hid-kbd-reset (ohci-kbd o)) (usb-dev-reset (ohci-device o)))
             (setq p (logior (logand p (lognot +p-prs+)) +p-ccs+ +p-pes+ +p-prsc+)))
           (setq p (logior p +p-ccs+)))
         ;; SetPortEnable, SetPortSuspend, SetPortReset: nothing is connected
@@ -445,6 +467,15 @@
   (wr32 o (+ td 4) ncbp)
   (retire o ed td (ash (logand next-tog 1) 1) 0))
 
+(defun rd32-any (o a)
+  "the little-endian word at the bus address A, which need not be a multiple of 4"
+  (declare (type ohci o) (type u32 a))
+  (logior (rd8 o a) (ash (rd8 o (+ a 1)) 8) (ash (rd8 o (+ a 2)) 16) (ash (rd8 o (+ a 3)) 24)))
+(defun packets (n mps)
+  "how many packets of MPS bytes N bytes take, its lowest bit: what they do to the toggle"
+  (declare (type u32 n mps))
+  (logand (max 1 (ceiling n mps)) 1))
+
 (defun service-hid-kbd (o ed flags head periodic)
   "attempt to serve ED's first TD on the attached HID boot keyboard -> 0 NAK, 1 retired, 2 no matching device"
   (declare (type ohci o) (type u32 ed flags head periodic))
@@ -509,11 +540,60 @@
             ((= periodic 1) 0)
             (t 2))))))
 
+(defun retire-stall (o ed td w)
+  "TD ends with STALL and its endpoint halts ([OHCI] table 4-7, 6.4.4)"
+  (declare (type ohci o) (type u32 ed td w))
+  (wr32 o td (dpb +cc-stall+ (byte 4 28) w))
+  (retire o ed td (logior 1 (logand (rd32 o (+ ed 8)) 2)) 1))
+
+(defun service-dev (o ed flags head periodic)
+  "ED's first TD on the machine's own device -> 0 NAK, 1 retired, 2 it is not that device's. A TD moves at once, whatever
+   packets it takes; the toggle counts them"
+  (declare (type ohci o) (type u32 ed flags head periodic) (ignore periodic))
+  (let ((p (ohci-dev-port o)) (d (ohci-device o)))
+    (declare (type u32 p) (type usb-dev d))
+    (if (or (>= p (ohci-ports o)) (not (logbitp 1 (ohci-r o (+ +r-port+ (* 4 p))))) (/= (logand flags #x7F) (usb-dev-addr d)))
+        2
+        (let* ((td (logand head #xFFFFFFF0)) (w (rd32 o td)) (cbp (rd32 o (+ td 4))) (be (rd32 o (+ td 12)))
+               (en (ldb (byte 4 7) flags)) (edir (ldb (byte 2 11) flags)) (dp (if (or (= edir 1) (= edir 2)) edir (ldb (byte 2 19) w)))
+               (len (td-len cbp be)) (mps (max 1 (ldb (byte 11 16) flags))) (tg (ldb (byte 2 24) w))
+               (tog (if (>= tg 2) (logand tg 1) (ldb (byte 1 1) head))))
+          (declare (type u32 td w cbp be en edir dp len mps tg tog))
+          (cond
+            ((and (/= len 0) (/= (wrap 32 (+ cbp (- len 1))) be))
+             (dev-refuse o 3 "ohci: a buffer in two pages that are not neighbours is not described for the machine's own device: its TD waits")
+             0)
+            ((= en 0)
+             (cond ((= dp 0)
+                    (when (>= len 8) (usb-dev-setup d (rd32-any o cbp) (rd32-any o (+ cbp 4))))
+                    (retire-ok o ed td w 0 1)
+                    1)
+                   ((= (usb-dev-stall d) 1) (retire-stall o ed td w) 1)
+                   ((= dp 2)
+                    (let ((n (min len (usb-dev-ep0-left d))))
+                      (declare (type u32 n))
+                      (dotimes (i n) (wr8 o (+ cbp i) (usb-dev-ep0-take d)))
+                      (when (= len 0) (usb-dev-ep0-done d))
+                      (retire-ok o ed td w (if (< n len) (+ cbp n) 0) (logxor tog (packets n mps)))
+                      1))
+                   (t (when (/= len 0) (usb-dev-told d (usb-dev-lo d) (usb-dev-hi d) cbp len))
+                      (retire-ok o ed td w 0 (logxor tog (packets len mps)))
+                      1)))
+            ((= dp 2)
+             (let ((n (usb-dev-in d en cbp len)))
+               (declare (type u32 n))
+               (if (= n +usb-nak+)
+                   0
+                   (progn (retire-ok o ed td w (if (< n len) (+ cbp n) 0) (logxor tog (packets n mps))) 1))))
+            ((= (usb-dev-out d en cbp len) 1) (retire-ok o ed td w 0 (logxor tog (packets len mps))) 1)
+            (t 0))))))
+
 (defun service-general (o ed flags head periodic)
   "the transaction of ED's first general TD: routed to any attached device, else DEVICENOTRESPONDING ([OHCI] 4.3.1.3.6.1)"
   (declare (type ohci o) (type u32 ed flags head periodic))
   (let ((r (service-hid-kbd o ed flags head periodic)))
     (declare (type u32 r))
+    (when (= r 2) (setq r (service-dev o ed flags head periodic)))
     (if (/= r 2)
         r
         (let* ((td (logand head #xFFFFFFF0)) (w (rd32 o td)) (ec (ldb (byte 2 26) w)))
@@ -582,7 +662,8 @@
                         (service-iso o ed flags head tail))
                  (let ((r (service-general o ed flags head (if (= filled 0) 1 0))))
                    (declare (type u32 r))
-                   (unless (= r 0) (dev-set-bits o +r-status+ filled))
+                   ;; a TD is on the list, so it stays filled ([OHCI] 7.1.3); one that a device put off is for the next frame
+                   (if (= r 0) (setf (ohci-waiting o) (logior (ohci-waiting o) filled)) (dev-set-bits o +r-status+ filled))
                    r))))))
 
 (defun visit-p (o)
@@ -627,6 +708,8 @@
           (progn
             (when (= (nonperiodic-step o 1) 0) (setq bulk 0))
             (setf (ohci-ratio o) (+ (logand (ohci-r o +r-control+) 3) 1))))))
+  (dev-set-bits o +r-status+ (ohci-waiting o))
+  (setf (ohci-waiting o) 0)
   nil)
 
 (defun service-periodic (o)

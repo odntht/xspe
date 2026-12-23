@@ -4,6 +4,7 @@
 (in-package :sys.wii.lle)
 
 (gc-reset)
+(sys.gc::usb-reset)
 (starlet-reset)
 
 ;; Disable boot0 ROM so FFFF0000h exposes Starlet SRAM offset 0.
@@ -56,7 +57,7 @@
 (starlet-sram-write32 #x98 #xE3A00002) ; MOV R0, #2
 (starlet-sram-write32 #x9C #xE58C0014) ; STR R0, [R12, #0x14] (OHCI0 HcInterruptDisable W1C)
 (starlet-sram-write32 #xA0 #xE59C7010) ; LDR R7, [R12, #0x10] (OHCI0 HcInterruptEnable -> 80000004)
-(starlet-sram-write32 #xA4 #xE59C0048) ; LDR R0, [R12, #0x48] (OHCI0 HcRhDescriptorA -> 2)
+(starlet-sram-write32 #xA4 #xE59C0048) ; LDR R0, [R12, #0x48] (OHCI0 HcRhDescriptorA -> 01000202: 2 ports, always powered, good after 2 ms)
 (starlet-sram-write32 #xA8 #xE58D0000) ; STR R0, [R13, #0x00]
 (starlet-sram-write32 #xAC #xE5998000) ; LDR R8, [R9, #0x00] (OHCI1 HcRevision -> 0x10)
 (starlet-sram-write32 #xB0 #xE3A00001) ; MOV R0, #1 (HCR)
@@ -93,31 +94,35 @@
         (aref (arm-r *starlet*) 7)
         (starlet-sram-read32 #x400))
 
-;; Verify OHCI0 (+hw-irq-ohci0+ = bit 5) assertion and W1C ack on Starlet IRQ line.
-(setf (aref sys.gc::*hw-ohci-intsts* 0) #x00000004)
-(starlet-phys-write32 #x0D050010 #x00000000) ; refresh IRQ
-(let ((f0 (starlet-phys-read32 #x0D800038))
-      (l0 (arm-irq-line *starlet*)))
-  (starlet-phys-write32 #x0D85000C #x00000004) ; W1C ack via mirror
-  (format t "ohci0-irq: flag ~8,'0X line ~D ack ~8,'0X line ~D~%"
-          f0 l0
-          (starlet-phys-read32 #x0D800038)
-          (arm-irq-line *starlet*)))
+;; The interrupt of a controller: a frame's start (HcInterruptStatus bit 2, [OHCI] 6.5.3) once it runs. The Hollywood's flag is
+;; the controller's line: cleared alone it comes back, and goes when the controller's own status is cleared.
+(defun frame-irq (name base bit)
+  (starlet-phys-write32 (+ base #x18) #x00002000)     ; HcHCCA
+  (starlet-phys-write32 (+ base #x34) #x27782EDF)     ; HcFmInterval, 1 ms
+  (starlet-phys-write32 (+ base #x14) #x7FFFFFFF)
+  (starlet-phys-write32 (+ base #x10) #x80000004)     ; MIE, SF
+  (starlet-phys-write32 (+ base #x04) #x00000080)     ; USBOPERATIONAL
+  (setq sys.gc::*now* (+ sys.gc::*now* 800000))       ; 1.1 ms of Broadway's 729 MHz
+  (flet ((flag () (logand (starlet-phys-read32 #x0D800038) bit)))
+    (let ((before (flag)) (status (starlet-phys-read32 (+ base #x0C))))
+      (starlet-phys-write32 #x0D800038 bit)
+      (let ((again (flag)) (line (arm-irq-line *starlet*)))
+        (starlet-phys-write32 (+ base #x04) #x000000C0) ; USBSUSPEND: no frame more
+        (starlet-phys-write32 (+ base #x0C) #x00000004)
+        (starlet-phys-write32 #x0D800038 bit)
+        (format t "~A-irq: before the time is seen ~2,'0X, status ~8,'0X, flag cleared alone ~2,'0X line ~D, both ~2,'0X line ~D~%"
+                name before (logand status 4) again line (flag) (arm-irq-line *starlet*))))))
+(frame-irq "ohci0" #x0D850000 #x20)
 
 (format t "ohci1: rev ~8,'0X ena ~8,'0X~%"
         (aref (arm-r *starlet*) 8)
         (starlet-phys-read32 #x0D860010))
 
-;; Verify OHCI1 (+hw-irq-ohci1+ = bit 6) assertion and W1C ack on Starlet IRQ line.
-(setf (aref sys.gc::*hw-ohci-intsts* 1) #x00000040)
-(starlet-phys-write32 #x0D060010 #x00000000) ; refresh IRQ
-(let ((f1 (starlet-phys-read32 #x0D800038))
-      (l1 (arm-irq-line *starlet*)))
-  (starlet-phys-write32 #x0D86000C #x00000040) ; W1C ack via mirror
-  (format t "ohci1-irq: flag ~8,'0X line ~D ack ~8,'0X line ~D~%"
-          f1 l1
-          (starlet-phys-read32 #x0D800038)
-          (arm-irq-line *starlet*)))
+(frame-irq "ohci1" #x0D860000 #x40)
+
+;; The Bluetooth module on the second one's first port, there from the reset on; nothing on the others
+(format t "ports: ~8,'0X ~8,'0X, ~8,'0X ~8,'0X~%" (starlet-phys-read32 #x0D850054) (starlet-phys-read32 #x0D850058)
+        (starlet-phys-read32 #x0D860054) (starlet-phys-read32 #x0D860058))
 
 (format t "err: starlet-unmapped ~D gc-unmapped ~D unknown ~D~%"
         *starlet-unmapped* sys.gc::*gc-unmapped* sys.gc::*io-unknown-count*)

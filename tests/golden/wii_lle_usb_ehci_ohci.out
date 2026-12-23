@@ -1,7 +1,8 @@
 ehci: ver 01000010 hcs 00001114 rst 00000000 sts 00000000 cf 00000001 fr 00001234 p0 00001005
-ohci0: rev 00000010 hcr 00000000 ena 80000004 rha 00000002
-ohci0-irq: flag 00000020 line 1 ack 00000000 line 0
+ohci0: rev 00000010 hcr 00000000 ena 80000004 rha 01000202
+ohci0-irq: before the time is seen 00, status 00000004, flag cleared alone 20 line 1, both 00 line 0
 ohci1: rev 00000010 ena 80000040
-ohci1-irq: flag 00000040 line 1 ack 00000000 line 0
+ohci1-irq: before the time is seen 00, status 00000004, flag cleared alone 40 line 1, both 00 line 0
+ports: 00000100 00000100, 00010101 00000100
 err: starlet-unmapped 0 gc-unmapped 0 unknown 0
 [exit 0]

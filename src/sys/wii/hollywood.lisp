@@ -256,6 +256,72 @@
   (hw-update-irqs)
   nil)
 
+;; a flag cleared while its device still asks comes back at once: the lle kit defines it for the devices whose line it has
+(declaim (notinline hw-lines-again))
+(defun hw-lines-again ()
+  "the flags whose device's line is up set again"
+  nil)
+
+;; the two full-speed USB controllers; the lle kit has the shared OHCI in their place (lle/usb.lisp)
+(declaim (notinline hw-ohci-read hw-ohci-write))
+(defun hw-ohci-read (off)
+  "minimal OHCI registers (UNVERIFIED live)"
+  (declare (type u32 off))
+  (let ((i (if (< off #x60000) 0 1))
+        (r (logand off #xFFFF)))
+    (declare (type u32 i r))
+    (cond ((= r #x00) #x00000010) ; HcRevision 1.0
+          ((= r #x04) (aref *hw-ohci-ctrl* i))
+          ((= r #x08) (aref *hw-ohci-cmdsts* i))
+          ((= r #x0C) (aref *hw-ohci-intsts* i))
+          ((or (= r #x10) (= r #x14)) (aref *hw-ohci-intena* i))
+          ((= r #x18) (aref *hw-ohci-hcca* i))
+          ((= r #x34) (aref *hw-ohci-fminterval* i))
+          ((= r #x48) #x00000002) ; HcRhDescriptorA (2 ports)
+          ((= r #x50) (aref *hw-ohci-rhstatus* i))
+          ((or (= r #x54) (= r #x58))
+           (aref *hw-ohci-rhport* (+ (ash i 1) (ash (- r #x54) -2))))
+          (t (io-unknown +dev-hw+ off 32 0 0) 0))))
+
+(defun hw-ohci-write (off v)
+  "minimal OHCI registers (UNVERIFIED live)"
+  (declare (type u32 off v))
+  (let ((i (if (< off #x60000) 0 1))
+        (r (logand off #xFFFF)))
+    (declare (type u32 i r))
+    (cond ((= r #x00) nil)       ; HcRevision is read-only
+          ((= r #x04) (setf (aref *hw-ohci-ctrl* i) v))
+          ((= r #x08)
+           (cond ((/= (logand v 1) 0) ; HCR self-clears and resets controller state
+                  (setf (aref *hw-ohci-ctrl* i) 0
+                        (aref *hw-ohci-cmdsts* i) 0
+                        (aref *hw-ohci-intsts* i) 0
+                        (aref *hw-ohci-intena* i) 0
+                        (aref *hw-ohci-hcca* i) 0
+                        (aref *hw-ohci-fminterval* i) 0
+                        (aref *hw-ohci-rhstatus* i) 0
+                        (aref *hw-ohci-rhport* (ash i 1)) 0
+                        (aref *hw-ohci-rhport* (+ (ash i 1) 1)) 0)
+                  (hw-ohci-update-irq i))
+                 (t (setf (aref *hw-ohci-cmdsts* i) v))))
+          ((= r #x0C)            ; HcInterruptStatus is W1C
+           (setf (aref *hw-ohci-intsts* i) (logandc2 (aref *hw-ohci-intsts* i) v))
+           (hw-ohci-update-irq i))
+          ((= r #x10)            ; HcInterruptEnable is W1S
+           (setf (aref *hw-ohci-intena* i) (logior (aref *hw-ohci-intena* i) v))
+           (hw-ohci-update-irq i))
+          ((= r #x14)            ; HcInterruptDisable is W1C on enable mask
+           (setf (aref *hw-ohci-intena* i) (logandc2 (aref *hw-ohci-intena* i) v))
+           (hw-ohci-update-irq i))
+          ((= r #x18) (setf (aref *hw-ohci-hcca* i) v))
+          ((= r #x34) (setf (aref *hw-ohci-fminterval* i) v))
+          ((= r #x48) nil)       ; HcRhDescriptorA is read-only
+          ((= r #x50) (setf (aref *hw-ohci-rhstatus* i) v))
+          ((or (= r #x54) (= r #x58))
+           (setf (aref *hw-ohci-rhport* (+ (ash i 1) (ash (- r #x54) -2))) v))
+          (t (io-unknown +dev-hw+ off 32 1 v))))
+  nil)
+
 (defun hw-di-irq (on)
   "assert +HW-IRQ-DI+ (bit 2) in *HW-ARM-IRQ-FLAG* when DI raises an interrupt (UNVERIFIED live)"
   (declare (type u8 on))
@@ -1302,23 +1368,8 @@
         ((= off #x40050) *hw-ehci-cfgflag*)
         ((and (>= off #x40054) (<= off #x40060) (= (logand off 3) 0))
          (aref *hw-ehci-portsc* (ash (- off #x40054) -2)))
-        ;; Minimal USB OHCI0/OHCI1 MMIO windows (0D050000h/0D060000h; UNVERIFIED live)
-        ((and (>= off #x50000) (< off #x70000))
-         (let ((i (if (< off #x60000) 0 1))
-               (r (logand off #xFFFF)))
-           (declare (type u32 i r))
-           (cond ((= r #x00) #x00000010) ; HcRevision 1.0
-                 ((= r #x04) (aref *hw-ohci-ctrl* i))
-                 ((= r #x08) (aref *hw-ohci-cmdsts* i))
-                 ((= r #x0C) (aref *hw-ohci-intsts* i))
-                 ((or (= r #x10) (= r #x14)) (aref *hw-ohci-intena* i))
-                 ((= r #x18) (aref *hw-ohci-hcca* i))
-                 ((= r #x34) (aref *hw-ohci-fminterval* i))
-                 ((= r #x48) #x00000002) ; HcRhDescriptorA (2 ports)
-                 ((= r #x50) (aref *hw-ohci-rhstatus* i))
-                 ((or (= r #x54) (= r #x58))
-                  (aref *hw-ohci-rhport* (+ (ash i 1) (ash (- r #x54) -2))))
-                 (t (io-unknown +dev-hw+ off 32 0 0) 0))))
+        ;; the two full-speed USB controllers, 0D050000h and 0D060000h
+        ((and (>= off #x50000) (< off #x70000)) (hw-ohci-read off))
         ;; SDHC0 (0D070000h) / SDHC1 (0D080000h) MMIO windows (UNVERIFIED live)
         ((and (>= off #x70000) (< off #x71000)) (hw-sdhc-read32 0 (logand off #xFFC)))
         ((and (>= off #x80000) (< off #x81000)) (hw-sdhc-read32 1 (logand off #xFFC)))
@@ -1405,11 +1456,12 @@
         ((= off #x030)
          (setq *hw-ppc-irq-flag* (logandc2 *hw-ppc-irq-flag* v))
          (hw-ipc-lines)
+         (hw-lines-again)
          (hw-update-irqs))
         ((= off #x034)
          (setq *hw-ppc-irq-mask* v)
          (hw-update-irqs))
-        ((= off #x038) (setq *hw-arm-irq-flag* (logandc2 *hw-arm-irq-flag* v)) (hw-ipc-lines))
+        ((= off #x038) (setq *hw-arm-irq-flag* (logandc2 *hw-arm-irq-flag* v)) (hw-ipc-lines) (hw-lines-again))
         ((= off #x03C) (setq *hw-arm-irq-mask* v))
         ((= off #x040) (setq *hw-arm-fiq-mask* v))
         ((= off #x044) (setq *hw-iop-int-sts* v))
@@ -1555,42 +1607,8 @@
         ((= off #x40050) (setq *hw-ehci-cfgflag* v))
         ((and (>= off #x40054) (<= off #x40060) (= (logand off 3) 0))
          (setf (aref *hw-ehci-portsc* (ash (- off #x40054) -2)) v))
-        ;; Minimal USB OHCI0/OHCI1 MMIO windows (0D050000h/0D060000h; UNVERIFIED live)
-        ((and (>= off #x50000) (< off #x70000))
-         (let ((i (if (< off #x60000) 0 1))
-               (r (logand off #xFFFF)))
-           (declare (type u32 i r))
-           (cond ((= r #x00) nil)       ; HcRevision is read-only
-                 ((= r #x04) (setf (aref *hw-ohci-ctrl* i) v))
-                 ((= r #x08)
-                  (cond ((/= (logand v 1) 0) ; HCR self-clears and resets controller state
-                         (setf (aref *hw-ohci-ctrl* i) 0
-                               (aref *hw-ohci-cmdsts* i) 0
-                               (aref *hw-ohci-intsts* i) 0
-                               (aref *hw-ohci-intena* i) 0
-                               (aref *hw-ohci-hcca* i) 0
-                               (aref *hw-ohci-fminterval* i) 0
-                               (aref *hw-ohci-rhstatus* i) 0
-                               (aref *hw-ohci-rhport* (ash i 1)) 0
-                               (aref *hw-ohci-rhport* (+ (ash i 1) 1)) 0)
-                         (hw-ohci-update-irq i))
-                        (t (setf (aref *hw-ohci-cmdsts* i) v))))
-                 ((= r #x0C)            ; HcInterruptStatus is W1C
-                  (setf (aref *hw-ohci-intsts* i) (logandc2 (aref *hw-ohci-intsts* i) v))
-                  (hw-ohci-update-irq i))
-                 ((= r #x10)            ; HcInterruptEnable is W1S
-                  (setf (aref *hw-ohci-intena* i) (logior (aref *hw-ohci-intena* i) v))
-                  (hw-ohci-update-irq i))
-                 ((= r #x14)            ; HcInterruptDisable is W1C on enable mask
-                  (setf (aref *hw-ohci-intena* i) (logandc2 (aref *hw-ohci-intena* i) v))
-                  (hw-ohci-update-irq i))
-                 ((= r #x18) (setf (aref *hw-ohci-hcca* i) v))
-                 ((= r #x34) (setf (aref *hw-ohci-fminterval* i) v))
-                 ((= r #x48) nil)       ; HcRhDescriptorA is read-only
-                 ((= r #x50) (setf (aref *hw-ohci-rhstatus* i) v))
-                 ((or (= r #x54) (= r #x58))
-                  (setf (aref *hw-ohci-rhport* (+ (ash i 1) (ash (- r #x54) -2))) v))
-                 (t (io-unknown +dev-hw+ off 32 1 v)))))
+        ;; the two full-speed USB controllers, 0D050000h and 0D060000h
+        ((and (>= off #x50000) (< off #x70000)) (hw-ohci-write off v))
         ;; Hollywood DI MMIO window (0D806000h-0D80603Fh / 0D006000h-0D00603Fh)
         ((and (>= off #x6000) (< off #x6040)) (di-write32 (- off #x6000) v))
         ;; Hollywood SI MMIO window (0D806400h-0D8064FFh / 0D006400h-0D0064FFh)

@@ -29,4 +29,8 @@
     #:usb-hid-kbd-addr #:usb-hid-kbd-cfg #:usb-hid-kbd-reports
     #:usb-hid-kbd-reset #:usb-hid-kbd-setup
     #:usb-hid-kbd-ep0-rem #:usb-hid-kbd-ep0-take #:usb-hid-kbd-ep0-status-in
-    #:usb-hid-kbd-poll #:usb-hid-kbd-report-byte))
+    #:usb-hid-kbd-poll #:usb-hid-kbd-report-byte
+    ;; a device that a machine describes (usbdev.lisp)
+    #:usb-dev #:make-usb-dev #:usb-dev-addr #:usb-dev-cfg #:usb-dev-lo #:usb-dev-hi #:usb-dev-stall #:+usb-nak+
+    #:usb-dev-describe #:usb-dev-asked #:usb-dev-told #:usb-dev-in #:usb-dev-out
+    #:usb-dev-put #:usb-dev-reset #:usb-dev-setup #:usb-dev-ep0-left #:usb-dev-ep0-take #:usb-dev-ep0-done))

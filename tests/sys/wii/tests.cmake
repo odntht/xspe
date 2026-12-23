@@ -92,6 +92,16 @@ if(XSPE_MACHINE STREQUAL "wii")
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/package.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/mmu.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/starlet.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/dev/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/dev/dev.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/usb/core/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/usb/core/core.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/usb/core/hidkbd.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/usb/core/usbdev.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/usb/ohci/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/usb/ohci/ohci.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/btusb.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/usb.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/run.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/sffs.lisp)
         xspe_eval_test(wii_lle_starlet ${wii_lle_lisp} ${wii_t}/starlet_lle.lisp)

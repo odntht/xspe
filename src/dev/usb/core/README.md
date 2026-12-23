@@ -16,3 +16,6 @@ Shared Data-Oriented USB host controller base (`:dev.usb.core`) reused by OpenHC
   standard request codes, and SETUP packet field accessors.
 - **USB 1.1 HID Boot Keyboard (`hidkbd.lisp`):** shared peripheral (`usb-hid-kbd`, [USB20],
   [HID111]) fed by abstract `host-hid-key` and `host-hid-sample 0`.
+- **A device that a machine describes (`usbdev.lisp`):** `usb-dev` has the control endpoint's standard requests; the machine
+  gives its descriptors, its class's requests and its other endpoints by five hooks. OpenHCI serves it on a port
+  (`ohci-attach-dev`); EHCI and xHCI do not yet.

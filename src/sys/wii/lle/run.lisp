@@ -63,6 +63,7 @@
 (defun starlet-boot ()
   "the machine as the first boot stage leaves it, Starlet at the program's loader"
   (starlet-reset)
+  (sys.gc::usb-reset)
   (starlet-set-ipc-lle 1)
   (sys.gc::hw-write32 #x18C #x1000)
   (sys.gc::hw-write32 #x060 (logior sys.gc::*hw-srnprot* #x20))
@@ -130,6 +131,7 @@
         (run-until-frame-end (sys.gc::*gc-stop* sys.gc::*frame-done* sys.gc::*insns* sys.gc::*insn-limit*
                               sys.gc::*frames* sys.gc::*frame-limit*)
             (progn (broadway-slice cpu (+ sys.gc::*now* +slice+))
+                   (when (>= sys.gc::*now* sys.gc::*usb-event*) (sys.gc::usb-sync))
                    (starlet-run (floor +slice+ 3))))))
   nil)
 
