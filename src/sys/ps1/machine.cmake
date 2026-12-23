@@ -33,6 +33,10 @@ set(XSPE_MACHINE_HLE_AREAS sys/ps1/bios)
 # the presenter's planner, src/present/vd*.lisp), and the 3DS's PICA200 (src/present/pc*.lisp)
 set(XSPE_MACHINE_GPUS vk mtl voodoo pica)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# for a host that gives guest memory a window of addresses and puts RAM behind the parts the machine uses alone
+# (cmake/lv2plat.cmake), 0xOFFSET+MIB each: the RAM and its mirrors, the scratchpad and the registers, the BIOS's,
+# staging's start (src/lib/util.lisp). The GPU's memory is no part of guest memory
+set(XSPE_MACHINE_MEM_PARTS 0x00000000+8 0x1F800000+1 0x1FC00000+1 0x20000000+8)
 # the calling convention its programs are compiled to (src/core/abi.lisp: the HLE's arguments, the stack's facts)
 set(XSPE_MACHINE_ABI mips-o32)
 # the RAM a well-behaved stack lives in, mapped directly: RAM's first 2 MiB through KUSEG, KSEG0 and KSEG1
