@@ -940,7 +940,7 @@ xspe_eval_test(isel_hostcodes_refused ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CUR
 # its table without the hook, which must be found), the Cell's vectors; IA-32 by itself, isel_hosthook_i386 below
 # (tests/isel/hosthook.lisp)
 xspe_eval_test(isel_hosthook ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${isel_ppc_cell} ${XSPE_SPU}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64} ${XSPE_ISEL_CELLVEC}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64}
     ${CMAKE_CURRENT_LIST_DIR}/hosthook.lisp)
 # a host's DEFREGS :join view in the cover: the UNIVAC 1219's A from AU and AL (tests/isel/joincover.lisp)
 xspe_u1219_files(isel_u1219_l "u1219")
@@ -969,17 +969,17 @@ xspe_ctil_opts(TESTS isel_core2_znver5 OPTS --workers ${XSPE_CTIL_WORKERS})
 # Generic 128-bit SIMD host-tile lane cover for Cell SPU & PPU VMX (src/isel/cellvec.lisp):
 # DEFINSN-derived SPU & VMX tiles, SAT self-checks, x86 SSE/AVX -> Cell, A64 NEON -> Cell, and VMX <-> SPU
 xspe_eval_test(isel_cellvec ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${isel_ppc_cell} ${XSPE_SPU}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64} ${XSPE_ISEL_CELLVEC}
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_X86} ${XSPE_ISEL_A64}
     ${CMAKE_CURRENT_LIST_DIR}/cellvec.lisp)
 set_tests_properties(isel_cellvec PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_cellvec OPTS --workers ${XSPE_CTIL_WORKERS})
 # a lane map done on all lanes at once (core's VMAP): each step of it proved against the map lane by lane
-xspe_eval_test(isel_lanesatonce ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_CELLVEC}
+xspe_eval_test(isel_lanesatonce ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
     ${CMAKE_CURRENT_LIST_DIR}/lanesatonce.lisp)
 # core's spellings of a lane's value, each proved
 xspe_eval_test(isel_lanevalues ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/lanevalues.lisp)
 # every vector tile and lane view of the SPU and of VMX run as its instruction by the ISA's own executor
-xspe_eval_test(isel_celltiles ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_CELLVEC}
+xspe_eval_test(isel_celltiles ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
     ${CMAKE_CURRENT_LIST_DIR}/celltiles.lisp)
 # Arbitrary cross-ISA automatic isel matrix with zero pair files and zero hand-written host tiles,
 # plus neutral host-core hook checks (*never-static*, register-host-space-memory, :call-cost)
@@ -1033,7 +1033,7 @@ set_tests_properties(isel_rspa64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_rspa64 OPTS --workers ${XSPE_CTIL_WORKERS})
 # and its vector instructions -> the Cell's vector hosts: the SPU, VMX, and PowerPC with VMX's tiles beside its own
 xspe_eval_test(isel_rspcell ${XSPE_CORE} ${isel_rsp} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}
-    ${XSPE_ISEL_CELLVEC} ${CMAKE_CURRENT_LIST_DIR}/rspcell.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/rspcell.lisp)
 set_tests_properties(isel_rspcell PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_rspcell OPTS --workers ${XSPE_CTIL_WORKERS})
 # The Allegrex (the PSP's CPU, a 32-bit MIPS with no load delay) -> IA-32 (i686), the R3000A's pair on its

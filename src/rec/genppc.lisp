@@ -16,8 +16,8 @@
     "the PPC64 DEFPPU tile OP (derived from src/isa/ppc via isel:ppc-tiles)"
     (unless *ppc-tile-table*
       (let ((ht (make-hash-table :test 'equal)))
-        (dolist (tl (isel:ppc-tiles 'isa.ppc::ppu))
-          (setf (gethash (getf tl :op) ht) tl))
+        (dolist (tl (funcall (isel::host-entry (isel::isel-host :ppc) :tiles))) ; VMX's among them
+          (unless (eq (getf tl :op) :word) (setf (gethash (getf tl :op) ht) tl))) ; no instruction
         (setq *ppc-tile-table* ht)))
     (gethash op *ppc-tile-table*))
 

@@ -12,6 +12,7 @@
 # A host layer comes after what the layers of its family share, when they
 # share something (host-<family>.lisp; the family is the ISA's own name
 # unless its files.cmake sets XSPE_ISEL_FAMILY_<isa>: IA-32's is x86).
+# A host whose vector lanes are in another layer's file names it: XSPE_ISEL_VEC_<isa> (PowerPC's VMX: cellvec).
 #
 # A guest of a family (XSPE_ISEL_GUEST_FAMILY_<isa>: GCN's and RDNA's is
 # amd) has its pairs between what its family's pairs onto that host share:
@@ -227,6 +228,9 @@ foreach(host ${xspe_isel_hosts})
                 list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${h}${xspe_suf}.lisp)
             endif()
         endforeach()
+        if(DEFINED XSPE_ISEL_VEC_${host})
+            list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/${XSPE_ISEL_VEC_${host}}.lisp)
+        endif()
         if("${h}xl.lisp" IN_LIST xspe_isel_all_lisp)
             list(APPEND XSPE_ISEL_${name} ${CMAKE_CURRENT_LIST_DIR}/struct.lisp)
             if(NOT family STREQUAL h AND "${family}xl.lisp" IN_LIST xspe_isel_all_lisp)

@@ -5,6 +5,8 @@ file(GLOB xspe_ppc_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRE
 list(TRANSFORM xspe_ppc_models REPLACE "\\.lisp$" "")
 set(XSPE_PPC_MODEL cell CACHE STRING "PowerPC CPU model: src/isa/ppc/model/<model>.lisp")
 set_property(CACHE XSPE_PPC_MODEL PROPERTY STRINGS ${xspe_ppc_models})
+# its vector lanes as a host (VMX) are in the file of the Cell's two vector units (src/isel/files.cmake)
+set(XSPE_ISEL_VEC_ppc cellvec)
 if(NOT XSPE_PPC_MODEL IN_LIST xspe_ppc_models)
     message(FATAL_ERROR "XSPE_PPC_MODEL=${XSPE_PPC_MODEL}: no such model (${xspe_ppc_models})")
 endif()
