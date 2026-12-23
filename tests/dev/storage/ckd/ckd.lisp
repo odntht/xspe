@@ -9,8 +9,9 @@
 ;;;;  - ckd-z.cckd, a compressed 3390 of 1114 cylinders whose tracks are all null;
 ;;;;  - ckd-t.cckd again, one track of 128 bytes whose table names a null track of format 2, 49277 bytes.
 ;;;; Each channel program is CKD-START, then CKD-CCW for each command, the first not chained. The status words below
-;;;; are the residual count (bits 8-23) and the unit status (0Ch channel end and device end, 4Ch with status
-;;;; modifier, 0Eh with unit check, 0Dh with unit exception).
+;;;; are the residual count (bits 8-23), 2000000h for a command that ends at its start (a no-operation, a rejected one)
+;;;; and the unit status (0Ch channel end and device end, 4Ch with status modifier, 0Eh with unit check, 0Dh with unit
+;;;; exception).
 
 (in-package :dev.storage.ckd)
 
@@ -245,7 +246,7 @@
   ;; a write before its search: command reject
   (ckd-start 0)
   (seek-to 0 0 0)
-  (chk "Write Data before a search" (ckd-ccw 0 #x05 24 1) #x0E)
+  (chk "Write Data before a search" (ckd-ccw 0 #x05 24 1) #x200180E)
   (chk "Sense: command reject, the sequence" (sense8 0) #x8000000080000002)
   ;; with an overlay: written, and read again from the medium
   (ckd-set-overlay 0 #x1000000000)
@@ -266,7 +267,7 @@
   (chk "Seek" (seek-to 0 0 1) #x0C)
   (dotimes (i 2) (id #x31 0 0 2))
   (chk "Search ID R2" (id #x31 0 0 2) #x4C)
-  (chk "Write CKD, writes inhibited: a command reject" (ckd-ccw 0 #x1D 24 1) #x0E)
+  (chk "Write CKD, writes inhibited: a command reject" (ckd-ccw 0 #x1D 24 1) #x200180E)
   ;; Write CKD of R3 after R2, then the records of the track
   (search-r 2)
   (buf-fill 0 24 #x33)
@@ -284,18 +285,18 @@
   (ckd-start 0)
   (chk "Recalibrate" (ckd-ccw 0 #x13 0 0) #x0C)
   (chk "No-operation: immediate" (ckd-ccw 0 #x03 0 1) #x200000C)
-  (chk "Space Count: refused" (ckd-ccw 0 #x0F 5 1) #x0E)
-  (chk "Read Device Characteristics of a 3350" (ckd-ccw 0 #x64 64 0) #x0E)
+  (chk "Space Count: refused" (ckd-ccw 0 #x0F 5 1) #x200050E)
+  (chk "Read Device Characteristics of a 3350" (ckd-ccw 0 #x64 64 0) #x200400E)
   (ckd-start 0)
   (chk "Device Reserve" (ckd-ccw 0 #xB4 24 0) #x0C)
-  (chk "no disk" (ckd-ccw 5 #x04 24 0) #x0E)
+  (chk "no disk" (ckd-ccw 5 #x04 24 0) #x200180E)
   (chk "no disk: intervention required" (ckd-sense-byte 5 0) #x40)
   ;; the 2314
   (chk "2314: attached" (ckd-attach 2 *np* 9) 1)
   (chk "2314: type" (ckd-devtype 2) #x2314)
   (chk "2314: cylinders" (ckd-cyls 2) 1)
   (ckd-start 2)
-  (chk "2314: Sense ID" (ckd-ccw 2 #xE4 7 0) #x0E)
+  (chk "2314: Sense ID" (ckd-ccw 2 #xE4 7 0) #x200070E)
   (ckd-start 2)
   (chk "2314: Sense" (ckd-ccw 2 #x04 6 0) #x0C)
   (chk "2314: its 6 bytes" (bytes 0 6) #x800000400000)
@@ -316,10 +317,10 @@
   (chk "3390: Sense ID 8-15" (bytes 8 8) #x40FA010041270004)
   (chk "3390: Sense ID 16-23" (bytes 16 8) #x423E01A0433E0008)
   (ckd-start 3)
-  (chk "3390: Read Data with no seek" (ckd-ccw 3 #x06 8 0) #x0E)
+  (chk "3390: Read Data with no seek" (ckd-ccw 3 #x06 8 0) #x200080E)
   (chk "3390: command reject, format 2" (ckd-sense-byte 3 7) #x22)
   (ckd-start 3)
-  (chk "3390: Recalibrate" (ckd-ccw 3 #x13 0 0) #x0E)
+  (chk "3390: Recalibrate" (ckd-ccw 3 #x13 0 0) #x200000E)
   nil)
 
 (define-entry main "main" ()

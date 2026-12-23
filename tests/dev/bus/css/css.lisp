@@ -61,6 +61,7 @@
         ((= cmd #x0B) (if (= *ready* 0) +css-wait+ (logior #x0C (ash (- count 1) 8))))
         ((= cmd #x13) #x4C)
         ((= cmd #x07) (logior #x0C +css-immed+))              ; an immediate command
+        ((= cmd #x16) (logior #x0E +css-immed+))              ; a command rejected at its start
         ((= cmd #x06) (dotimes (i 8) (setf (aref *css-buf* i) #xEE)) #x0E)
         ((= cmd #x17) (setq *ready* (css-attention #x191)) #x0C)
         (t #x0C)))
@@ -149,6 +150,20 @@
   (chk "SIOF, an immediate command with CD" (css-sio #x191 1) 0)
   (settle) (css-take #x40000000)
   (chk "its CSW: its own count, no incorrect length" (csw) #x000010080C000004)
+  ;; a rejected command (13-29, situation 6): START I/O stores the status and leaves no interruption; chained to, its
+  ;; own CCW's count is left, with no incorrect length (13-77, 13-70)
+  (ccw #x1000 #x16 #x3000 #x00 9)
+  (csw-mark)
+  (caw 0 #x1000)
+  (chk "SIO, a rejected command" (css-sio #x191 0) 1)
+  (chk "its status" (csw) #x112233440E007788)
+  (chk "nothing left of it" (css-tio #x191) 0)
+  (ccw #x1000 #x01 #x2000 #x40 3)
+  (ccw #x1008 #x16 #x3000 #x00 9)
+  (caw 0 #x1000)
+  (chk "SIO, a write and a rejected command" (css-sio #x191 0) 0)
+  (settle) (css-take #x40000000)
+  (chk "the rejected command's CSW" (csw) #x000010100E000009)
   ;; a first CCW that is a TIC: the CSW stored by START I/O; TIC; a TIC after a TIC; a count of zero
   (ccw #x1000 #x08 #x1100 0 0)
   (caw 0 #x1000)
@@ -299,7 +314,7 @@
   (chk "IPL data" (mem-read 64 0 :be) #x0102030405060708)
   (chk "IPL leaves nothing pending" (css-tio #x191) 0)
   (chk "IPL to no device" (css-ipl #x192) #xFFFFFFFFFFFFFFFF)
-  (chk "programs" *css-programs* 32)
+  (chk "programs" *css-programs* 34)
   (host-write-string (if (= *fails* 0) "PASS" "FAILED")) (host-newline))
 
 (define-entry css-main "main" () (main))

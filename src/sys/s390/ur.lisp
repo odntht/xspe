@@ -40,6 +40,7 @@
 (defconstant +ok+ #x0C)                 ; channel end and device end
 (defconstant +uc+ #x0E)                 ; with unit check
 (defconstant +ue+ #x0D)                 ; with unit exception
+(defconstant +not-ready+ (logior #x0E +css-immed+))     ; unit check at the command's start ([S370POP] 13-29, 6)
 (defconstant +imm+ (logior #x0C +css-immed+))   ; an immediate command: no data ([S370POP] 13-55)
 (defconstant +sense-cr+ #x80)           ; command reject
 (defconstant +sense-ir+ #x40)           ; intervention required
@@ -112,7 +113,7 @@
   (declare (type u32 u))
   (setf (aref *ur-sense* u) +sense-cr+)
   (setq *ur-rejects* (+ *ur-rejects* 1))
-  +uc+)
+  (logior +uc+ +css-immed+))               ; at the command's start, as an immediate one ends ([S370POP] 13-29)
 
 (defun ur-give (n count)
   "the answer of a command that gives N bytes of *css-buf* for COUNT"
@@ -318,11 +319,11 @@
          (let ((off (aref *ur-off* u)) (size (aref *ur-size* u)))
            (declare (type u64 off size))
            (cond ((= (logand (aref *ur-flags* u) +ur-flag-deck+) 0)
-                  (setf (aref *ur-sense* u) +sense-ir+) +uc+)
+                  (setf (aref *ur-sense* u) +sense-ir+) +not-ready+)
                  ((>= off size)
                   (if (/= (logand (aref *ur-flags* u) +ur-flag-eof+) 0)
                       (logior +ue+ (ash count 8))     ; no card: nothing of the count is given
-                      (progn (setf (aref *ur-sense* u) +sense-ir+) +uc+)))
+                      (progn (setf (aref *ur-sense* u) +sense-ir+) +not-ready+)))
                  (t
                   ;; the next line of the deck
                   (let* ((h (wrap 32 (aref *ur-file* u)))
@@ -344,7 +345,7 @@
         ((= (logand (aref *ur-flags* u) +ur-flag-deck+) 0)
          (logior (if (/= (logand (aref *ur-flags* u) +ur-flag-eof+) 0)
                      +ue+
-                     (progn (setf (aref *ur-sense* u) +sense-ir+) +uc+))
+                     (progn (setf (aref *ur-sense* u) +sense-ir+) +not-ready+))
                  (if (= cmd #x03) +css-immed+ 0)))
         ((= cmd #x03) +imm+)
         ((= (logand cmd 3) 3) +ok+)

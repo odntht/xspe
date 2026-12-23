@@ -32,8 +32,8 @@
                               unless (member (first e) have)
                                 collect (list isa (first e) (second e))))))
     `(progn
-       ;; The S/370 model is a CPU without the optional facilities that are not described (dual address space, branch and
-       ;; save, move inverse ...), and the encodings of later architectures are no instructions of it or the S/360: an
+       ;; The S/370 model is a CPU without the optional facilities that are not described (dual address space, move
+       ;; inverse, test block ...), and the encodings of later architectures are no instructions of it or the S/360: an
        ;; operation exception ([S370POP] 6-23), by which a control program finds out what its CPU has.
        ,@(mapcar (lambda (x)
                    (if (member (s390-model-prop m :arch) '(:s360 :s370))

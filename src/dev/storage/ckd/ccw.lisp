@@ -495,13 +495,15 @@
   "the channel command CODE of COUNT bytes on unit U, CHAINED 1 when command-chained from the previous command of its
    channel program (0: its first) -> bits 0-7 the unit status (80h attention, 40h status modifier, 20h control unit
    end, 10h busy, 08h channel end, 04h device end, 02h unit check, 01h unit exception), bits 8-23 the residual count,
-   bit 25 a one for an immediate command (NOP, channel end at initiation: [S370POP] 13-55, [HYPERION] channel.c).
+   bit 25 a one for an immediate command (NOP, channel end at initiation: [S370POP] 13-55, [HYPERION] channel.c)
+   and for one that is rejected at its start.
    The data is in *CKD-BUF*: the channel's COUNT bytes for a write, the device's (CKD-AVAIL) for a read or sense"
   (declare (type u32 u code count chained))
   (setq *res* 0 *took* 0)
   (if (not (ckd-present-p u))
       (if (< u +ckd-units+)
-          (progn (build-sense u +s0-ir+ 0 0 0 0) +check+)    ; no image: intervention required
+          (progn (build-sense u +s0-ir+ 0 0 0 0)             ; no image: intervention required, at the start
+                 (logior +check+ (ash (min count #xFFFF) 8) #x2000000))
           +check+)
       (let ((st 0) (c (logand code #xFF)) (n (min count #xFFFF)))
         (declare (type u32 st c n))
@@ -519,10 +521,11 @@
         (when (in-domain u) (setf (uf lcount u) (- (uf lcount u) 1)))
         (setf (uf prev u) c)
         (flush u)
-        ;; a unit check before the command gave or took data: nothing moved, the whole count is left; but a
-        ;; command reject (sense byte 0 bit 80h) leaves none ([HYPERION] channel.c, "command reject with no
-        ;; data transfer")
-        (when (and (/= (logand st 2) 0) (= *took* 0) (= (logand (sense-get u 0) #x80) 0))   ; 02h unit check
-          (setq *res* n))
-        (logior st (ash (min *res* #xFFFF) 8)
-                (if (and (= c #x03) (= (logand st 2) 0)) #x2000000 0)))))
+        ;; a unit check before the command gave or took data: nothing moved, the whole count is left. A command
+        ;; reject (sense byte 0 bit 80h) is one at the command's start: it leaves the count too ([S370POP] 13-77,
+        ;; "Termination on command chaining by ... unit check: the original count"), and the channel takes it as it
+        ;; takes an immediate command (13-29, 6; 13-70: no incorrect length)
+        (let* ((check (/= (logand st 2) 0)) (rejected (and check (/= (logand (sense-get u 0) #x80) 0))))
+          (when (and check (or rejected (= *took* 0))) (setq *res* n))
+          (logior st (ash (min *res* #xFFFF) 8)
+                  (if (or rejected (and (= c #x03) (not check))) #x2000000 0))))))

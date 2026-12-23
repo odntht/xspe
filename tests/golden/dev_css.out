@@ -26,6 +26,11 @@ ok SIO, an immediate command chained: 0000000000000000
 ok the chain's CSW: 000010100C000000
 ok SIOF, an immediate command with CD: 0000000000000000
 ok its CSW: its own count, no incorrect length: 000010080C000004
+ok SIO, a rejected command: 0000000000000001
+ok its status: 112233440E007788
+ok nothing left of it: 0000000000000000
+ok SIO, a write and a rejected command: 0000000000000000
+ok the rejected command's CSW: 000010100E000009
 ok SIO first TIC: 0000000000000001
 ok first TIC, the status alone: 1122334400207788
 ok TIC: 000011080C000000
@@ -84,6 +89,6 @@ ok IPL: 000000100C000000
 ok IPL data: 0102030405060708
 ok IPL leaves nothing pending: 0000000000000000
 ok IPL to no device: FFFFFFFFFFFFFFFF
-ok programs: 0000000000000020
+ok programs: 0000000000000022
 PASS
 [exit 0]

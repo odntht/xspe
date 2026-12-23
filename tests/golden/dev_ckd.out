@@ -33,7 +33,7 @@ ok Read HA: 0C
 ok Read HA's bytes: 01
 ok Write Data, no overlay: 0E
 ok Sense: equipment check, write inhibited: 1002000080000010
-ok Write Data before a search: 0E
+ok Write Data before a search: 200180E
 ok Sense: command reject, the sequence: 8000000080000002
 ok Search ID R1: 4C
 ok Write Data: 0C
@@ -44,7 +44,7 @@ ok R2's data, as it was: 52
 ok Set File Mask 40h: 0C
 ok Seek: 0C
 ok Search ID R2: 4C
-ok Write CKD, writes inhibited: a command reject: 0E
+ok Write CKD, writes inhibited: a command reject: 200180E
 ok Write CKD R3: 0C
 ok Read Multiple CKD: 740C
 ok its bytes: 54
@@ -53,15 +53,15 @@ ok R3's data: 33
 ok Recalibrate: 0C
 ok No-operation: immediate: 200000C
 ckd: Space Count (0Fh) is not described (no source of its facts): command reject
-ok Space Count: refused: 0E
-ok Read Device Characteristics of a 3350: 0E
+ok Space Count: refused: 200050E
+ok Read Device Characteristics of a 3350: 200400E
 ok Device Reserve: 0C
-ok no disk: 0E
+ok no disk: 200180E
 ok no disk: intervention required: 40
 ok 2314: attached: 01
 ok 2314: type: 2314
 ok 2314: cylinders: 01
-ok 2314: Sense ID: 0E
+ok 2314: Sense ID: 200070E
 ok 2314: Sense: 0C
 ok 2314: its 6 bytes: 800000400000
 ok 2314: Read R0: 0C
@@ -76,9 +76,9 @@ ok 3390: Sense ID: 0C
 ok 3390: Sense ID 0-7: FF2107E833900200
 ok 3390: Sense ID 8-15: 40FA010041270004
 ok 3390: Sense ID 16-23: 423E01A0433E0008
-ok 3390: Read Data with no seek: 0E
+ok 3390: Read Data with no seek: 200080E
 ok 3390: command reject, format 2: 22
-ok 3390: Recalibrate: 0E
+ok 3390: Recalibrate: 200000E
 ok small track: not given: 00
 ok small track: bytes written past it: 00
 failures: 0
