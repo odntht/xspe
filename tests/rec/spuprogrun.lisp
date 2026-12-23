@@ -29,7 +29,7 @@
     (unless (= 1 (rsp-spu-program +spu-prog-at+ room)) (error "no room for a program: ~D" room))
     (dotimes (i (floor tables 4)) (isa.spu::spu-ls-store spu (+ +rsp-spu-tables+ (* 4 i)) 4 (mem-read 32 (+ #x00300000 (* 4 i)))))
     (spu-prog-ls spu +spu-program+ (mem-read 32 (+ +spu-prog-at+ +rsp-spu-used+)))
-    (flet ((give () (let ((s (isa.mips::rsp-state-page cpu)) (w (isa.mips::rsp-dmem-page))) (dotimes (i 4096) (setf (aref ls i) (aref w i) (aref ls (+ +spu-state+ i)) (aref s i)))))
+    (flet ((give () (let ((s (spu-kit-cop0-in (isa.mips::rsp-state-page cpu))) (w (isa.mips::rsp-dmem-page))) (dotimes (i 4096) (setf (aref ls i) (aref w i) (aref ls (+ +spu-state+ i)) (aref s i)))))
            (step-once () (isa.mips::rsp-step cpu) (incf total) (incf stepped)))
       (give)
       (loop
@@ -44,7 +44,7 @@
           (let ((why (isa.spu::spu-ls-load spu (+ +spu-line+ 4) 4)) (ran (isa.spu::spu-ls-load spu (+ +spu-line+ 8) 4)))
             (incf (nth why reasons)) (incf total ran)
             (dotimes (i ran) (isa.mips::rsp-step cpu))
-            (let ((f (spu-kit-fields (subseq ls +spu-state+ (+ +spu-state+ 4096)) (isa.mips::rsp-state-page cpu))) (w (spu-kit-window-p (subseq ls 0 4096) (isa.mips::rsp-dmem-page))))
+            (let ((f (append (spu-kit-fields (subseq ls +spu-state+ (+ +spu-state+ 4096)) (isa.mips::rsp-state-page cpu)) (spu-kit-cop0-wrong (subseq ls +spu-state+ (+ +spu-state+ 4096))))) (w (spu-kit-window-p (subseq ls 0 4096) (isa.mips::rsp-dmem-page))))
               (when (or f w (> ran left)) (setq bad (list :at pc :given left :ran ran :why why :fields f :window w))))
             (unless bad
               (case why

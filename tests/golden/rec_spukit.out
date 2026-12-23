@@ -1,18 +1,19 @@
 32 emitters of 377 forms: 189 steps, 253 constants, 287 tables
-4 instructions: 912 bytes, digest D6FD76B66375ADC5
-4 instructions: 992 bytes, digest 54D063D9E976A46E
-4 instructions: 880 bytes, digest 111C6FD3144B0D70
-4 instructions: 1296 bytes, digest 002A463BB22C9D50
-16 instructions: 2400 bytes, digest 078560FFCBAF1C72
-16 instructions: 2576 bytes, digest 332375571FE87132
-16 instructions: 3888 bytes, digest 8D05E391761EE0A2
-16 instructions: 3024 bytes, digest 9BF5BEAC45220994
-48 instructions: 7248 bytes, digest 428A4069CBDA5883
-48 instructions: 5792 bytes, digest 1EB752D3CE85CE93
-48 instructions: 4704 bytes, digest 4D16E9D4781DFEFF
-48 instructions: 5024 bytes, digest 6B299C9B61CB094D
-617 instructions in 357 blocks: 152192 bytes, digest 2B63BC19B587AE88; other words behind the block change 0 of them
-357 blocks of 115 different instructions, 617 of the RSP's in 20421 of the SPU's: 0 wrong
+4 instructions: 880 bytes, digest 671C718451587C33
+4 instructions: 480 bytes, digest 1FDEA712A7B600BD
+4 instructions: 448 bytes, digest 344F770A3DE8AE7F
+4 instructions: 448 bytes, digest 6CA93C706729593D
+16 instructions: 1056 bytes, digest 185138D9C72009A0
+16 instructions: 2240 bytes, digest 2128762EC905BEE6
+16 instructions: 2224 bytes, digest FC125FF14F462911
+16 instructions: 3136 bytes, digest 097B71AC5981CF52
+48 instructions: 5792 bytes, digest C6282C0A2BD04B5A
+48 instructions: 7168 bytes, digest DC7D15E7B052BCB7
+48 instructions: 5184 bytes, digest 0F91290B2DFA0869
+48 instructions: 6496 bytes, digest 08282388F579ED95
+10 instructions: 448 bytes, digest E82F7A5378F2D9A8
+633 instructions in 364 blocks: 150704 bytes, digest 8122F4D454905D7A; other words behind the block change 0 of them
+364 blocks of 117 different instructions, 633 of the RSP's in 20637 of the SPU's: 0 wrong
 8 of them beside genspu.lisp's program of the same words: 0 differ
-no emitter: beq bne blez bgtz bltz bgez j jr break mfc0 mtc0 jal jalr bltzal bgezal vrndp vrndn vrcp vrcpl vrsq vrsql ctc2 ltv stv
+no emitter: beq bne blez bgtz bltz bgez j jr break jal jalr bltzal bgezal vrndp vrndn vrcp vrcpl vrsq vrsql ctc2 ltv stv
 [exit 0]
