@@ -57,6 +57,14 @@ blx r1 (Thumb): pc                           0000000000002000
   A32                                        0000000000000000
 pop {r0, pc} (0x5000): pc                    0000000000005000
   interworks to A32                          0000000000000000
+stmib r1, {r0-r14}^ in System mode: no exception 0000000000000000
+  r0 at r1 + 4                               0000000000001010
+  r1, the base                               0000000000002600
+  sp                                         0000000000002222
+  lr                                         0000000000003333
+  r1 as it was                               0000000000002600
+ldmib r1, {r0-r14}^ in System mode: refused  0000000000000002
+stmib r1, {r0-r14}^ in User mode: refused    0000000000000002
 477 A32 encodings, 136 with semantics
 462 T32 encodings, 0 with semantics
 81 T16 encodings, 69 with semantics

@@ -151,6 +151,8 @@
 (want "  r0 written back" (rr 0) #x2538)
 ;;; ---- Thumb: BLX (immediate) as two halves
 (run #xE321F01F 'msr-i-a1)
+(run #xE8C06002 'stm-u-a1)
+(want "stmia r0, {r1, sp, lr}^ in System mode: refused" (exc) +exc-unpredictable+)
 (run-h '(#xF002 #xE800) 2)
 (want "blx #0x2000 (Thumb halves): pc" (arm-pc *cpu*) #x3004)
 (want "  A32" (tbit) 0)

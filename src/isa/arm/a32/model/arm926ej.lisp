@@ -17,9 +17,16 @@
 ;;;; cache lockdown and TCM regions (c9), TLB lockdown (c10), and FCSE PID /
 ;;;; context ID (c13), reporting each write to the machine's hook
 ;;;; ARM-CP15-WRITTEN. It runs every processor mode (:privileged, mode.lisp).
+;;;;
+;;;; :user-store-in-sys: STM of the User registers (^) works in System mode,
+;;;; whose registers they are. [ARMARM5] A4.1.98 calls it UNPREDICTABLE; the
+;;;; start code of a console with this core saves a thread's registers so
+;;;; (STMIB r1, {r0-r14}^, CPSR DFh), reads them back at the next switch and
+;;;; goes on (2026-12-23, src/sys/wii/lle). It never loads so: LDM with ^
+;;;; there stays refused.
 
 (in-package :isa.a32)
 
 (defmodel arm926ej :family a32 :isa (a32 t32 t16)
   :doc "ARM926EJ-S: ARMv5TEJ, ARM and Thumb-1, DSP additions, BXJ, ARMv5 MMU CP15, no VFP"
-  :features (:armv3m :armv4 :armv4t :armv5t :armv5te :jazelle :privileged :cp15 :swp :bl-halves))
+  :features (:armv3m :armv4 :armv4t :armv5t :armv5te :jazelle :privileged :cp15 :swp :bl-halves :user-store-in-sys))

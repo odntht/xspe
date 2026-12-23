@@ -52,6 +52,7 @@ stmib r0!, {r2-r14}^: r2 at r0 + 4           0000000000000022
 ldmia r0!, {r2-r14}^: User's sp              0000000000001300
   sp_irq kept                                0000000000004444
   r0 written back                            0000000000002538
+stmia r0, {r1, sp, lr}^ in System mode: refused 0000000000000002
 blx #0x2000 (Thumb halves): pc               0000000000003004
   A32                                        0000000000000000
   lr                                         0000000000001005

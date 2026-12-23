@@ -9,7 +9,8 @@
 ;;;; SETEND) and [ARMARM5] (A4.1.21-A4.1.23, A4.1.98 ...). In User and System
 ;;;; modes, which have no SPSR, LDM's exception return, the ^ forms and SRS
 ;;;; are UNPREDICTABLE (:unpredictable), as RFE is in User mode; CPS does
-;;;; nothing in User mode.
+;;;; nothing in User mode. On the arm926ej STM with ^ works in System mode
+;;;; (its file, :user-store-in-sys).
 ;;;; MRS and MSR of the CPSR and the SPSR are sys.lisp's, the exception
 ;;;; return of MOVS and SUBS pc int.lisp's (DP-WRITE) and thumb-int.lisp's
 ;;;; (SUB-I-T5).
@@ -60,6 +61,9 @@
                              (setq ,addr (wrap 32 (+ ,addr 4)))))))
 
 (defmacro in-user-or-system () `(= (arm-bank-of (reg cpsr)) 0))
+;; where STM with ^ is refused: User and System modes, or User mode alone (a model with :user-store-in-sys)
+(defmacro no-user-store (&environment env)
+  (if (a32-has-in env :user-store-in-sys) `(= (logand (reg cpsr) 31) +mode-usr+) `(in-user-or-system)))
 
 ;;; ---- LDM and STM of the User bank, LDM's exception return ([ARMARM5] A4.1.21-22, A4.1.98) ----
 ;; LDM (exception return): the list's registers of the current mode, the
@@ -104,7 +108,7 @@
 
 ;; STM (User registers): R0-R14 of User mode, and the pc
 (defa32 stm-u-a1 (:feature :privileged)
-  (if (or (user-w-unpredictable) (= rn 15) (= register_list 0) (in-user-or-system))
+  (if (or (user-w-unpredictable) (= rn 15) (= register_list 0) (no-user-store))
       (raise :unpredictable)
       (let* ((base (r rn)) (count (popcnt 16 register_list)))
         (pu-mode-case p u count base
