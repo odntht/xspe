@@ -20,6 +20,13 @@ xspe_eval_test(rdp_gaps ${XSPE_CORE} ${XSPE_RDP} ${rdp_t}/asm.lisp ${rdp_t}/draw
     ${rdp_t}/run.lisp)
 xspe_lower_test(rdp_gaps ${XSPE_CORE} ${XSPE_RDP} ${rdp_t}/asm.lisp ${rdp_t}/draw.lisp ${rdp_t}/gaps.lisp)
 
+# A pixel's rules as instructions (src/isa/rdp/rules.lisp) against the reference (pixel.lisp) on random states, and
+# each one left out in turn (tests/grv/judge.lisp); no GPU
+set(rdp_pixel ${XSPE_CORE} ${XSPE_RDP} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp)
+xspe_eval_test(rdp_pixel ${rdp_pixel} ${rdp_t}/pixel.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
+xspe_lower_test(rdp_pixel ${rdp_pixel} ${rdp_t}/pixelall.lisp ${rdp_t}/pixel.lisp)
+
 # The RDP wired onto the guest-agnostic Voodoo2 presenter (src/present/vdgfx.lisp,
 # src/sys/n64/rdppair.lisp) in an hle build: draw.lisp's lists drawn into the reference Voodoo
 # and by the rasteriser, compared, with counts of what mapped, approximated and refused (vd_rdp).

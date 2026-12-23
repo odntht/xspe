@@ -22,6 +22,7 @@ Package `ISA.RDP` (uses `CL` and `CORE`). Pair name: `rdp`.
 | `raster.lisp` | the rasteriser: the edge walker (quarter rows, the chip's bit tests), coverage, attribute setup and correction, spans; triangles, fill and texture rectangles, fill and copy mode; the fill-mode triangle queue (LLE) |
 | `cmd.lisp` | `defisa rdp`, `defrdp` (an encoding plus the words the command takes), every command |
 | `exec.lisp` | `rdp-words`, `rdp-execute`, `rdp-run`, `rdp-process`, `rdp-sync-full`, `rdp-flush`; the tail (LLE) |
+| `rules.lisp` | the pixel's rules as an ISA (`defisa rdp-pixel`): one instruction a rule, its word the command that rules it; `rdp-pixel-program`, a primitive's words. Nothing draws with it yet |
 
 ## The command form
 
@@ -116,6 +117,47 @@ What commercial games use is in both modes. These parts are LLE only
 The shade of a triangle without a shade block (every shade word reads as
 the command's first) is in both modes: it costs nothing.
 
+## The pixel as instructions (`rules.lisp`)
+
+What a pixel goes through is described a second time, as instructions of
+the ISA `rdp-pixel`, from which a GPU's graph and the processor's code are
+to be made (docs/plan.md, "Every machine's graphics as grv graphs, both
+ways"); until then `shade-pixel` draws, and is the judge. The form:
+
+```lisp
+(defrdpixel unread unread (set-other-modes (imread "0"))
+    "without image read the coverage there counts as full"
+  (set-regs (mcvg 7)))
+```
+
+The word is the 64-bit command that set the state, with the stage's number
+in the place of its opcode (the top byte). Its fields are the command's
+own, by the names that `cmd.lisp` gives them, and those written with bits
+choose the instruction. `set-regs` makes all values before it writes one.
+
+| Command | Stages |
+|---|---|
+| Set Other Modes | `attributes`, `divide`, `filter`, `noise`, `clamp`, `dither`, `alpha`, `unread`, `overflow`, `depth-test`, `alpha-test`, `covered`, `pass`, `round`, `coverage` |
+| Set Combine | `combine` |
+| Set Tile | `shift`, `wrap`, `tap0` to `tap3` (the four texels) |
+| Set Tile Size | `origin` |
+| Set Color Image | `index`, `target`, `put-colour` |
+| Set Z Image | `stored-depth`, `put-depth` |
+| Set Prim Depth | `prim-depth` |
+
+A register says the bits it holds, a signed one in two's complement. The
+memories are register files: `tmem`, and RDRAM as `rdram` (halfwords) and
+`hidden` (their two ninth bits); the colour image and the Z image are views
+of both, since a machine may put the two at one place. A place past
+`rdp-rdram-size` reads 0 and is not written.
+
+Described: 1-cycle mode; RGBA texels of 16 bits and IA of 8; point sampling
+and the three-tap filter; a 16-bit RGBA image; Z modes 0 and 1. Not yet:
+2-cycle mode, the other texel and image formats, palettes, the convert
+unit, the key, antialiasing and blending, Z modes 2 and 3, copy and fill
+mode. A state with one of those has a word that is no instruction:
+`rdp-pixel-step` counts it (`rdpx-refused`) and says the first.
+
 ## Not described: the gaps
 
 What the description does not do has a name, `+gap-...+` (state.lisp).
@@ -155,6 +197,12 @@ derived by hand from [N64BREW] and against [AETHER64]'s tests/test_rdp.c
 `rdp_hle` and `lower_rdp_hle` do the same in a build with `:hle`.
 `gaps.lisp` (`rdp_gaps`, `lower_rdp_gaps`) meets each gap with its own
 list and checks its count and its one console line.
+`pixel.lisp` (`rdp_pixel`, `lower_rdp_pixel`) holds the instructions of
+`rules.lisp` against `shade-pixel` on random states of 64 pixels
+(tests/grv/judge.lisp; 1000 of them evaluated, 100000 compiled), the two
+images' halfwords with their hidden bits compared; then with each
+instruction left out, which some pixel must show. States that are not
+described yet must be refused.
 `vd_rdp` sends the same lists through the Voodoo2 presenter
 (src/present/vdgfx.lisp, src/sys/n64/rdppair.lisp) into the reference Voodoo. It compares the result
 with the rasteriser, case by case (src/isa/voodoo/README.md, "The Voodoo2 fixed-function presenter").

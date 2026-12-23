@@ -130,9 +130,12 @@
   (:doc "Set Prim Depth (2Eh): Z and its range for Z source primitive")
   (setf (rdp-prim-z cpu) z (rdp-prim-dz cpu) dz))
 
-(defrdp set-other-modes "..101111 modes:56" ()
-  (:doc "Set Other Modes (2Fh): state.lisp lists the bits")
-  (setf (rdp-other-modes cpu) modes))
+(defrdp set-other-modes
+    "..101111 atomic:1 . cycle:2 persp:1 lod:3 tlut:2 quad:1 mid:1 bilerp0:1 bilerp1:1 convert1:1 key:1 rgbdither:2
+     alphadither:2 .... p0:2 p1:2 a0:2 a1:2 m0:2 m1:2 b0:2 b1:2 . force:1 alphacvg:1 cvgalpha:1 zmode:2 cvgdest:2
+     oncvg:1 imread:1 zupd:1 zcmp:1 aa:1 zprim:1 noisecmp:1 acmp:1" ()
+  (:doc "Set Other Modes (2Fh): state.lisp lists the bits; the fields are for the pixel's rules (rules.lisp)")
+  (setf (rdp-other-modes cpu) (ldb (byte 56 0) insn)))
 
 (defrdp set-tile-size "..110010 sl:12 tl:12 ..... tile:3 sh:12 th:12" ()
   (:doc "Set Tile Size (32h): the tile's corners, 10.2")
@@ -173,9 +176,11 @@
   ;; LLE: a fill rectangle just before it, without a Sync Pipe, takes it in its last pixels
   (build-case (:hle nil) (t (rdp-tail-take cpu))))
 
-(defrdp set-combine "..111100 mux:56" ()
-  (:doc "Set Combine Mode (3Ch): the combiner's selectors of both cycles (raster.lisp, PX-INIT)")
-  (setf (rdp-combine cpu) mux))
+(defrdp set-combine
+    "..111100 a0:4 c0:5 aa0:3 ac0:3 a1:4 c1:5 b0:4 b1:4 aa1:3 ac1:3 d0:3 ab0:3 ad0:3 d1:3 ab1:3 ad1:3" ()
+  (:doc "Set Combine Mode (3Ch): the combiner's selectors A B C D of both cycles, the alpha's with an A before them
+         (raster.lisp, PX-INIT)")
+  (setf (rdp-combine cpu) (ldb (byte 56 0) insn)))
 
 (defrdp set-texture-image "..111101 format:3 size:2 ......... width:10 ........ addr:24" ()
   (:doc "Set Texture Image (3Dh): the image the loads read; width - 1")
