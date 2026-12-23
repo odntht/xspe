@@ -142,6 +142,13 @@
           (t (say 0 "as the settings ask"))))
   1)
 
+(defun window-open ()
+  "the menu's window, with its name -> 0, or another number: none opens"
+  (let ((r (present:present-open 1280 720 1)))
+    (when (= r 0) (macrolet ((name (s) `(progn ,@(loop for c across s collect `(present:host-vkp-title ,(char-code c))) (present:host-vkp-title 0))))
+                    (name "xspe")))
+    r))
+
 (defun launch (ui)
   "the chosen game's kit in the menu's place, or beside it and then the menu again -> 1, or 0: no window opens again"
   (declare (type xmb ui))
@@ -152,12 +159,12 @@
   (let ((code (xmb-dispatch-launch ui)))
     (declare (type s32 code))
     (when (= (ui-status ui) 26) (setf (ui-status ui) (if (< code 0) 29 0))))
-  (if (= 0 (present:present-open 1280 720 1)) 1 0))
+  (if (= 0 (window-open)) 1 0))
 
 (defun show-menu (ui)
   "the menu in its window until it ends -> the exit status"
   (declare (type xmb ui))
-  (when (/= 0 (present:present-open 1280 720 1)) (return-from show-menu (menu-refused "no window opens")))
+  (when (/= 0 (window-open)) (return-from show-menu (menu-refused "no window opens")))
   (let ((status 0) (again 2) (seen 0) (shown 0))
     (declare (type u32 status again) (type u64 seen shown))
     (present:present-poll)

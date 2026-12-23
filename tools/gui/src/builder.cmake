@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# xspe_gui_builder(TARGET): the C menu's builder as a program with no window, xmbtools, in the folder of the caller. Its
-# sources are those that tools/gui/Makefile makes xmbtools of, read out of its lists.
-function(xspe_gui_builder target)
+# xspe_gui_builder_files(OUT DIR): the C menu's builder with no window: its C files, and its logic in Lisp (ui/) lowered to
+# DIR/builder-ui.c. They are those that tools/gui/Makefile makes xmbtools of, read out of its lists
+function(xspe_gui_builder_files out dir)
     get_filename_component(gui ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.. ABSOLUTE)
-    set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${gui}/Makefile)
     file(STRINGS ${gui}/Makefile lists REGEX "^(CORE|CLIOBJS|XMBCORE|XMBTOBJS) = ")
     string(REGEX MATCHALL "[a-z0-9]+[.]o" objects "${lists}")
@@ -13,19 +12,33 @@ function(xspe_gui_builder target)
         message(FATAL_ERROR "tools/gui/Makefile: xmbtools is made of ${objects}, read out of CORE, CLIOBJS, XMBCORE and XMBTOBJS")
     endif()
     list(TRANSFORM objects REPLACE "^(.*)[.]o$" "${gui}/\\1.c")
-    # its logic in Lisp (ui/), as the Makefile lowers it
-    set(ui ${CMAKE_CURRENT_BINARY_DIR}/builder-ui.c)
     set(lisp ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/types.lisp
         ${PROJECT_SOURCE_DIR}/src/core/bits.lisp ${PROJECT_SOURCE_DIR}/src/core/host.lisp ${gui}/ui/package.lisp ${gui}/ui/edit.lisp)
-    add_custom_command(OUTPUT ${ui}
-        COMMAND $<TARGET_FILE:ctil> --emit ${ui} --prefix gui -R ui/xmbhost ${lisp}
+    add_custom_command(OUTPUT ${dir}/builder-ui.c
+        COMMAND $<TARGET_FILE:ctil> --emit ${dir}/builder-ui.c --prefix gui -R ui/xmbhost ${lisp}
         WORKING_DIRECTORY ${gui} DEPENDS ctil ${gui}/ui/xmbhost.h ${lisp} VERBATIM)
-    add_executable(${target} ${objects} ${ui})
+    set(${out} ${objects} ${dir}/builder-ui.c PARENT_SCOPE)
+endfunction()
+
+# xspe_gui_builder(TARGET): that as a program of this build, xmbtools, in the folder of the caller
+function(xspe_gui_builder target)
+    get_filename_component(gui ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.. ABSOLUTE)
+    set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common)
+    set(ui ${CMAKE_CURRENT_BINARY_DIR}/builder-ui.c)
+    xspe_gui_builder_files(files ${CMAKE_CURRENT_BINARY_DIR})
+    add_executable(${target} ${files})
     set_source_files_properties(${ui} PROPERTIES COMPILE_OPTIONS -w)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME xmbtools C_STANDARD 99 C_EXTENSIONS OFF)
     target_compile_definitions(${target} PRIVATE GUI_SRC="${PROJECT_SOURCE_DIR}" GUI_VERSION="cmake")
     target_include_directories(${target} PRIVATE ${gui} ${rt})
-    target_link_libraries(${target} PRIVATE m)
+    if(XSPE_ON_WINDOWS)
+        # (the POSIX names that Windows has not, as in the Makefile's WINCORE)
+        target_sources(${target} PRIVATE ${gui}/win/winport.c)
+        target_include_directories(${target} PRIVATE ${gui}/win)
+        target_link_libraries(${target} PRIVATE ws2_32)
+    else()
+        target_link_libraries(${target} PRIVATE m)
+    endif()
     # the update of the sources (sync.c), where libgit2 is here, as in the Makefile
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)

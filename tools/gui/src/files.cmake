@@ -38,16 +38,31 @@ set(XSPE_GUI
     ${CMAKE_CURRENT_LIST_DIR}/splash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/screen.lisp
     ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
-# what only the program has, before present.lisp: its commit and the mark, looked up at each build (program.cmake)
+# xspe_gui_program(OUT [SYSTEM s] [WINDOW w] [PRESENTER p] [DIR d] [TARGET t]): what only the program has, before present.lisp: its
+# commit and the mark, looked up at each build (program.cmake). Without the words it is the program of this build; a release
+# (release.cmake) is for another system
 function(xspe_gui_program out)
+    cmake_parse_arguments(PARSE_ARGV 1 p "" "SYSTEM;WINDOW;PRESENTER;DIR;TARGET" "")
     find_program(XSPE_RSVG_CONVERT rsvg-convert)
     if(NOT XSPE_RSVG_CONVERT)
         message(STATUS "The Lisp menu has no mark at its start: rsvg-convert (librsvg) is not here to draw dist/mascot.svg")
     endif()
-    set(files ${CMAKE_CURRENT_BINARY_DIR}/commit.lisp ${CMAKE_CURRENT_BINARY_DIR}/mark.lisp)
-    add_custom_target(xspe_xmb_program
-        COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DGPU=${XSPE_GPU} -DPLATFORM=${XSPE_PLATFORM} -DWINDOW=${XSPE_WINDOW_HOST_IS} "-DRSVG=$<$<BOOL:${XSPE_RSVG_CONVERT}>:${XSPE_RSVG_CONVERT}>"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${PROJECT_SOURCE_DIR}/tools/gui/src/program.cmake
+    # which of system.lisp's systems this is (a kit that is built on Windows has XSPE_PLATFORM=unix)
+    if(NOT p_SYSTEM AND XSPE_ON_WINDOWS)
+        set(p_SYSTEM windows)
+    endif()
+    foreach(v "SYSTEM|${XSPE_PLATFORM}" "WINDOW|${XSPE_WINDOW_HOST_IS}" "PRESENTER|${XSPE_GPU}" "DIR|${CMAKE_CURRENT_BINARY_DIR}"
+            "TARGET|xspe_xmb_program")
+        string(REPLACE "|" ";" v "${v}")
+        list(POP_FRONT v name)
+        if(NOT p_${name})
+            set(p_${name} ${v})
+        endif()
+    endforeach()
+    set(files ${p_DIR}/commit.lisp ${p_DIR}/mark.lisp)
+    add_custom_target(${p_TARGET}
+        COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DGPU=${p_PRESENTER} -DPLATFORM=${p_SYSTEM} -DWINDOW=${p_WINDOW}
+            "-DRSVG=$<$<BOOL:${XSPE_RSVG_CONVERT}>:${XSPE_RSVG_CONVERT}>" -DOUT=${p_DIR} -P ${PROJECT_SOURCE_DIR}/tools/gui/src/program.cmake
         BYPRODUCTS ${files} VERBATIM)
     set(${out} ${files} PARENT_SCOPE)
 endfunction()
