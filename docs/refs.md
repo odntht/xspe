@@ -186,7 +186,12 @@ they belong to.
   Version 1.02, October 11, 2007 (`CBEA_v1.02_11Oct2007_pub.pdf`, PDF SHA-256
   `01650b0822955b83e214ec4702941fc4ab9f869162cbc73f3560665bfb1e543e`, the
   user's local copy). The Cell's interrupt vectors beyond Book III and the
-  PPE's implementation notes.
+  PPE's implementation notes. The SPU's channels and the MFC's commands with
+  their pages (src/isa/spu/chan.lisp, mfc.lisp) are read from another copy of
+  the same version, PDF SHA-256
+  `7665c0081a0440a2a94a218c6e46c63537823b15979f542ccbc0f7ab2ede26db`
+  (http://cell.scei.co.jp/pdf/CBE_Architecture_v102.pdf, as the Internet
+  Archive has it of 2016-03-11).
 - **[CBEHB]** IBM, Sony, Toshiba. *Cell Broadband Engine Programming
   Handbook*, Version 1.12, April 3, 2009
   (`CellBE_Handbook_v1.12_3Apr09_pub.pdf`, PDF SHA-256

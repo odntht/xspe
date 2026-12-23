@@ -1,0 +1,19 @@
+28 channels, 16 that never wait; each number once yes, each thing carried once yes
+one that waits says what it counts, the others nothing: yes
+fresh: never wait (1); to read (SPU-RDEVENTSTAT SPU-RDSIGNOTIFY1 SPU-RDSIGNOTIFY2 MFC-RDTAGSTAT MFC-RDLISTSTALLSTAT MFC-RDATOMICSTAT SPU-RDINMBOX) (0 0 0 0 0 0 0); to write (MFC-WRMSSYNCREQ MFC-CMD MFC-WRTAGUPDATE SPU-WROUTMBOX SPU-WROUTINTRMBOX) (1 16 1 1 1)
+both outbound mailboxes written, the inbound one and signal 1 too: never wait (1); to read (0 1 0 0 0 0 1); to write (1 16 1 0 0)
+mfc-put, 20: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-put with a fence, 22: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-put with a barrier, 21: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-put of 16400 bytes: refused; the cost model's most is the same
+mfc-putr, 30: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-putr with a fence, 32: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-putr with a barrier, 31: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-putr of 16400 bytes: refused; the cost model's most is the same
+mfc-get, 40: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-get with a fence, 42: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-get with a barrier, 41: 16384 bytes right, the next as before; its end counts 1, read 0
+mfc-get of 16400 bytes: refused; the cost model's most is the same
+mfc-getllar, D0: 128 bytes right, the next as before; its end counts 1, read 0
+sync ends fetch local channels; dsync local channels
+[exit 0]
