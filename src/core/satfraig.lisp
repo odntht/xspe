@@ -37,11 +37,13 @@
   (fsim2 +fraig-nodes+ (unsigned-byte 64)) (fsim3 +fraig-nodes+ (unsigned-byte 64))
   (fsim4 +fraig-nodes+ (unsigned-byte 64))
   (fseed nil (unsigned-byte 64)) (fcexs)
-  ;; topological cone order, canonical literal map, primary inputs, kept canonical gates
+  ;; topological cone order, canonical literal map, primary inputs, kept canonical gates,
+  ;; and node-number-independent canonical visit ranks (FRANK) for swept-cone clause ordering
   (fmap +fraig-nodes+) (fmark +fraig-nodes+ (unsigned-byte 8))
   (ford +fraig-nodes+) (fnord)
   (fpin +fraig-nodes+) (fnpin)
   (fkept +fraig-nodes+) (fnkept)
+  (frank +fraig-nodes+) (frank-at +fraig-nodes+) (fnrank)
   ;; polarity-canonical simulation class hash table (generation-stamped)
   (fht +fraig-table+) (fht-at +fraig-table+) (fstamp)
   (fnext +fraig-nodes+) (fclass-seen +fraig-nodes+)
@@ -82,7 +84,7 @@
   "advance the fraiging table generation stamp for O(1) table clearing"
   (when (= (satfg fstamp) #xFFFFFFFF)
     (dotimes (i +fraig-table+) (setf (satfg fht-at i) 0))
-    (dotimes (i +fraig-nodes+) (setf (satfg fclass-seen i) 0))
+    (dotimes (i +fraig-nodes+) (setf (satfg fclass-seen i) 0 (satfg frank-at i) 0))
     (setf (satfg fstamp) 0))
   (setf (satfg fstamp) (+ (satfg fstamp) 1))
   0)
@@ -141,7 +143,8 @@
     (let ((satg (s "SATG")) (satx (s "SATX")) (sat-inst (s "SAT-INST"))
           (with-sat-bases (s "WITH-SAT-BASES"))
           (satk-lval (s "SATK-LVAL")) (satk-assign (s "SATK-ASSIGN"))
-          (satk-clause (s "SATK-CLAUSE")) (satk-propagate (s "SATK-PROPAGATE"))
+          (satk-clause (s "SATK-CLAUSE")) (satk-clause-of (s "SATK-CLAUSE-OF"))
+          (satk-propagate (s "SATK-PROPAGATE"))
           (satk-backtrack (s "SATK-BACKTRACK")) (satk-analyze (s "SATK-ANALYZE"))
           (satk-lbd (s "SATK-LBD")) (satk-reduce (s "SATK-REDUCE"))
           (satk-red-limits (s "SATK-RED-LIMITS")) (satk-hpush (s "SATK-HPUSH"))
@@ -156,7 +159,8 @@
           (+sat-clauses+ (s "+SAT-CLAUSES+"))
           (+sat-arena+ (s "+SAT-ARENA+")) (+sat-nodes+ (s "+SAT-NODES+"))
           (satk-grow-nv (s "SATK-GROW-NV")) (satk-add-clause-inc (s "SATK-ADD-CLAUSE-INC"))
-          (satk-ensure-cone (s "SATK-ENSURE-CONE")) (satk-solve-assump (s "SATK-SOLVE-ASSUMP"))
+          (satk-ensure-cone (s "SATK-ENSURE-CONE")) (satk-fraig-cone (s "SATK-FRAIG-CONE"))
+          (satk-solve-assump (s "SATK-SOLVE-ASSUMP"))
           (satk-fraig-record-cex (s "SATK-FRAIG-RECORD-CEX"))
           (satk-fraig-collect (s "SATK-FRAIG-COLLECT"))
           (satk-fraig-sim-screen (s "SATK-FRAIG-SIM-SCREEN"))
@@ -229,6 +233,8 @@
                               (declare (type u32 v a b))
                               (,satk-hpush si v)
                               (unless (and (= a 0) (= b 0))
+                                (when (> (satfg frank (ash a -1)) (satfg frank (ash b -1)))
+                                  (let ((tmp a)) (declare (type u32 tmp)) (setq a b b tmp)))
                                 (let ((o (* 2 v)))
                                   (declare (type u32 o))
                                   (,satk-add-clause-inc si (logxor o 1) a 0 2)
@@ -241,6 +247,35 @@
                                   (when (and (/= vb 0) (= (,satx si ,(s "IN") vb) 0))
                                     (setf (,satx si ,(s "IN") vb) 1 (,satx si ,(s "STACK") top) vb top (+ top 1))))))))))
              0))
+
+         (defun ,satk-fraig-cone (si goal)
+           "the Tseitin clauses of swept GOAL's cone, its variables on the heap, then GOAL as a unit clause,
+            with each gate's operands ordered by canonical FRANK from the sweep rather than raw node numbers"
+           (declare (type ,sat-inst si) (type u32 goal))
+           (,with-sat-bases (si)
+             (let ((top 0))
+               (declare (type u32 top))
+               (,satk-clause-of si 1 0 0 1)
+               (setf (,satx si ,(s "STACK") 0) (ash goal -1) (,satx si ,(s "IN") (ash goal -1)) 1 top 1)
+               (loop while (> top 0)
+                     do (setq top (- top 1))
+                        (let* ((v (,satx si ,(s "STACK") top)) (a (,satg ,(s "F0") v)) (b (,satg ,(s "F1") v)))
+                          (declare (type u32 v a b))
+                          (when (/= v 0)
+                            (,satk-hpush si v)
+                            (unless (and (= a 0) (= b 0))
+                              (when (> (satfg frank (ash a -1)) (satfg frank (ash b -1)))
+                                (let ((tmp a)) (declare (type u32 tmp)) (setq a b b tmp)))
+                              (let ((o (* 2 v)))
+                                (declare (type u32 o))
+                                (,satk-clause-of si (logxor o 1) a 0 2)
+                                (,satk-clause-of si (logxor o 1) b 0 2)
+                                (,satk-clause-of si o (logxor a 1) (logxor b 1) 3))
+                              (when (= (,satx si ,(s "IN") (ash a -1)) 0)
+                                (setf (,satx si ,(s "IN") (ash a -1)) 1 (,satx si ,(s "STACK") top) (ash a -1) top (+ top 1)))
+                              (when (= (,satx si ,(s "IN") (ash b -1)) 0)
+                                (setf (,satx si ,(s "IN") (ash b -1)) 1 (,satx si ,(s "STACK") top) (ash b -1) top (+ top 1)))))))
+               (,satk-clause-of si goal 0 0 1))))
 
          (defun ,satk-solve-assump (si a1 a2 budget)
            "incremental CDCL under up to two assumption literals A1, A2 (#xFFFFFFFF: absent)"
@@ -522,7 +557,8 @@
                   (satk-fraig-new-stamp)
                   (setf (satfg fmap 0) 0
                         (satfg fsim0 0) 0 (satfg fsim1 0) 0 (satfg fsim2 0) 0 (satfg fsim3 0) 0 (satfg fsim4 0) 0
-                        (satfg fseed) #x243F6A8885A308D3 (satfg fcexs) 0 (satfg fnkept) 0)
+                        (satfg fseed) #x243F6A8885A308D3 (satfg fcexs) 0 (satfg fnkept) 0
+                        (satfg fnrank) 0 (satfg frank 0) 0 (satfg frank-at 0) (satfg fstamp))
                   (,satk-start 0 (,satg ,(s "N")))
                   (setf (,satx 0 ,(s "MODEL")) 0 (,satx 0 ,(s "NVAL")) 0)
                   (,satk-add-clause-inc 0 1 0 0 1)
@@ -541,7 +577,10 @@
                                       (satfg fsim2 v) (satk-splitmix64)
                                       (satfg fsim3 v) (satk-splitmix64)
                                       (satfg fsim4 v) 0
-                                      (satfg fmap v) (* 2 v))
+                                      (satfg fmap v) (* 2 v)
+                                      (satfg fnrank) (+ (satfg fnrank) 1)
+                                      (satfg frank v) (satfg fnrank)
+                                      (satfg frank-at v) st)
                                 (satk-fraig-ht-insert v))
                               (let* ((na (logxor (satfg fmap (ash a -1)) (logand a 1)))
                                      (nb (logxor (satfg fmap (ash b -1)) (logand b 1)))
@@ -566,6 +605,10 @@
                                                             (< (satfg fconfl) +fraig-max-confl+)
                                                             (= (,satx 0 ,(s "UNSAT")) 0))))
                                          (declare (type u32 nd res-lit))
+                                         (when (/= (satfg frank-at nd) st)
+                                           (setf (satfg fnrank) (+ (satfg fnrank) 1)
+                                                 (satfg frank nd) (satfg fnrank)
+                                                 (satfg frank-at nd) st))
                                          (satk-fraig-sim-gate nd na nb)
                                          (let* ((pol (logand (satfg fsim0 nd) 1))
                                                 (pm (if (= pol 1) #xFFFFFFFFFFFFFFFF 0))
@@ -641,6 +684,7 @@
                                                                 (setq cur (satfg fnext rep))))))))
                                              (setf (satfg fmap v) res-lit)
                                              (unless merged
+                                               (setf (satfg fclass-seen nd) st)
                                                (when non-zero (satk-fraig-ht-insert nd))
                                                (setf (satfg fkept (satfg fnkept)) nd
                                                      (satfg fnkept) (+ (satfg fnkept) 1)))))))))))))
@@ -654,7 +698,8 @@
            "shrink-gated, split-budget CDCL on instance 0: check cone size before solving so large cones run
             untouched CDCL; on eligible cones (<= +FRAIG-MAX-NORIG+ clauses) that exceed +FRAIG-PROBE+ conflicts,
             fraig GOAL, solve the reduced cone if it shrank by >= 2% (capped at +FRAIG-SOLVE-CAP+ conflicts),
-            and fall back to GOAL with any remaining budget so fraiging never creates new :unknown regressions"
+            and fall back to GOAL with any remaining budget (a proof near its budget can still become :unknown
+            because the probe and swept-cone solve spend conflicts before falling back)"
            (declare (type u32 goal) (type u64 budget))
            (cond ((or (/= (,satg ,(s "FAILED")) 0) (= (,satk-lit-ok goal) 0) (= goal 0)
                       (/= (,satg ,(s "LIM-CL")) 0) (/= (,satg ,(s "LIM-AR")) 0)
@@ -728,7 +773,7 @@
                                                    (let ((use-l2 nil))
                                                      (when (> (satfg fmerges) 0)
                                                        (,satk-start 0 (,satg ,(s "N")))
-                                                       (,satk-cone 0 l2)
+                                                       (,satk-fraig-cone 0 l2)
                                                        (let ((norig2 (,satx 0 ,(s "NCL"))))
                                                          (declare (type u32 norig2))
                                                          (setf (,satx 0 ,(s "NORIG")) norig2
