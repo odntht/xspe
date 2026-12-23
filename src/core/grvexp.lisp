@@ -417,6 +417,138 @@
 (defgrv-expand "frsq" (a) (grvx-fdiv (gx #x3F800000) (grv "fsqrt" a)))
 (defgrv-expand "funpack-unorm8" (a) (grvx-fdiv (grv "u2f" (grv "and" a (gx 255))) (gx #x437F0000)))
 
+;;; ---- fused multiply-add
+
+(defun grvx-ffma (a b c)
+  "A * B + C, binary32, single rounding to nearest even, of u32 integer kinds"
+  (declare (type u32 a b c))
+  (let* ((sa (grv "and" a (gx #x80000000))) (sb (grv "and" b (gx #x80000000))) (sc (grv "and" c (gx #x80000000)))
+         (sp (grv "xor" sa sb))
+         (aa (grv "and" a (gx #x7FFFFFFF))) (ab (grv "and" b (gx #x7FFFFFFF))) (ac (grv "and" c (gx #x7FFFFFFF)))
+         (nan-a (grv "ult" (gx #x7F800000) aa)) (nan-b (grv "ult" (gx #x7F800000) ab)) (nan-c (grv "ult" (gx #x7F800000) ac))
+         (inf-a (grv "eq" aa (gx #x7F800000))) (inf-b (grv "eq" ab (gx #x7F800000))) (inf-c (grv "eq" ac (gx #x7F800000)))
+         (zero-a (grv "eq" aa (gx 0))) (zero-b (grv "eq" ab (gx 0))) (zero-c (grv "eq" ac (gx 0)))
+         (inf-p (grv "bor" inf-a inf-b)) (zero-p (grv "bor" zero-a zero-b))
+         (nan (grv "bor" (grv "bor" (grv "bor" nan-a nan-b) nan-c)
+                   (grv "bor" (grv "bor" (grv "band" inf-a zero-b) (grv "band" zero-a inf-b))
+                        (grv "band" (grv "band" inf-p inf-c) (grv "ne" sp sc)))))
+         (inf (grv "bor" inf-p inf-c))
+         (inf-s (grvx-sel inf-p sp sc))
+         ;; normalize finite nonzero significands to [2^23, 2^24)
+         (ma (grvx-norm aa)) (ea *grvx-e*)
+         (mb (grvx-norm ab)) (eb *grvx-e*)
+         (mc-raw (grvx-norm ac)) (ec-raw *grvx-e*)
+         (mc (grvx-sel zero-c (gx 0) mc-raw))
+         ;; exact 24x24 -> 48-bit product via 12-bit split (zero umulhi needed)
+         (a0 (grv "and" ma (gx #xFFF))) (a1 (grv "shr" ma (gx 12)))
+         (b0 (grv "and" mb (gx #xFFF))) (b1 (grv "shr" mb (gx 12)))
+         (p0 (grv "mul" a0 b0))
+         (pm (grv "add" (grv "mul" a0 b1) (grv "mul" a1 b0)))
+         (p2 (grv "mul" a1 b1))
+         (t0 (grv "add" p0 (grv "shl" (grv "and" pm (gx #xFFF)) (gx 12))))
+         (lo24 (grv "and" t0 (gx #xFFFFFF)))
+         (hi24 (grv "add" (grv "add" p2 (grv "shr" pm (gx 12))) (grv "shr" t0 (gx 24))))
+         ;; normalize product into 63-bit fixed point with MSB at bit 62 (bit 63 = 0)
+         (p-big (grv "ule" (gx #x800000) hi24))
+         (ep (grv "add" (grv "sub" (grv "add" ea eb) (gx 127)) (grvx-sel p-big (gx 1) (gx 0))))
+         (p-hi (grvx-sel p-big
+                         (grv "or" (grv "shl" hi24 (gx 7)) (grv "shr" lo24 (gx 17)))
+                         (grv "or" (grv "shl" hi24 (gx 8)) (grv "shr" lo24 (gx 16)))))
+         (p-lo (grvx-sel p-big (grv "shl" lo24 (gx 15)) (grv "shl" lo24 (gx 16))))
+         ;; place c in the same 63-bit format (MSB at bit 62)
+         (c-hi (grv "shl" mc (gx 7)))
+         (c-lo (gx 0))
+         (ec (grvx-sel zero-c ep ec-raw))
+         ;; order (big, small) by magnitude so diff >= 0 and big - small >= 0
+         (ep-gt (grv "slt" ec ep))
+         (ep-eq (grv "eq" ep ec))
+         (hi-gt (grv "ult" c-hi p-hi))
+         (hi-eq (grv "eq" p-hi c-hi))
+         (p-ge-c (grv "bor" zero-c (grv "bor" ep-gt (grv "band" ep-eq (grv "bor" hi-gt (grv "band" hi-eq (grv "ule" c-lo p-lo)))))))
+         (b-hi (grvx-sel p-ge-c p-hi c-hi)) (b-lo (grvx-sel p-ge-c p-lo c-lo))
+         (l-hi (grvx-sel p-ge-c c-hi p-hi)) (l-lo (grvx-sel p-ge-c c-lo p-lo))
+         (e-top (grvx-sel p-ge-c ep ec)) (e-bot (grvx-sel p-ge-c ec ep))
+         (s-top (grvx-sel p-ge-c sp sc))
+         (same-s (grv "bor" zero-c (grv "eq" sp sc)))
+         ;; right-shift small by diff = e-top - e-bot with exact sticky bit (all shift counts in 0..31)
+         (diff (grv "sub" e-top e-bot))
+         (d0 (grv "eq" diff (gx 0)))
+         (d-lt32 (grv "ult" diff (gx 32)))
+         (d-lt64 (grv "ult" diff (gx 64)))
+         (k1 (grvx-sel (grv "band" (grv "bnot" d0) d-lt32) diff (gx 1)))
+         (rk1 (grv "sub" (gx 32) k1))
+         (k2 (grvx-sel (grv "band" (grv "bnot" d-lt32) d-lt64) (grv "sub" diff (gx 32)) (gx 0)))
+         (k2-nz (grv "ne" k2 (gx 0)))
+         (rk2 (grvx-sel k2-nz (grv "sub" (gx 32) k2) (gx 1)))
+         (s-hi (grvx-sel d0 l-hi (grvx-sel d-lt32 (grv "shr" l-hi k1) (gx 0))))
+         (s-lo (grvx-sel d0 l-lo
+                         (grvx-sel d-lt32
+                                   (grv "or" (grv "shr" l-lo k1) (grv "shl" l-hi rk1))
+                                   (grvx-sel d-lt64 (grv "shr" l-hi k2) (gx 0)))))
+         (st-mid (grv "bor" (grv "ne" l-lo (gx 0)) (grv "band" k2-nz (grv "ne" (grv "shl" l-hi rk2) (gx 0)))))
+         (st (grvx-sel d0 (grv "ne" (gx 0) (gx 0))
+                       (grvx-sel d-lt32 (grv "ne" (grv "shl" l-lo rk1) (gx 0))
+                                 (grvx-sel d-lt64 st-mid (grv "bor" (grv "ne" l-hi (gx 0)) (grv "ne" l-lo (gx 0)))))))
+         ;; 64-bit add or subtract (with sticky borrow on subtract)
+         (add-lo (grv "add" b-lo s-lo))
+         (add-hi (grv "add" (grv "add" b-hi s-hi) (grvx-sel (grv "ult" add-lo b-lo) (gx 1) (gx 0))))
+         (st-u (grvx-sel st (gx 1) (gx 0)))
+         (sub-lo1 (grv "sub" b-lo s-lo))
+         (sub-lo (grv "sub" sub-lo1 st-u))
+         (sub-hi (grv "sub" (grv "sub" (grv "sub" b-hi s-hi) (grvx-sel (grv "ult" b-lo s-lo) (gx 1) (gx 0)))
+                      (grvx-sel (grv "ult" sub-lo1 st-u) (gx 1) (gx 0))))
+         (r-hi (grvx-sel same-s add-hi sub-hi))
+         (r-lo (grvx-sel same-s add-lo sub-lo))
+         (res-zero (grv "band" (grv "band" (grv "eq" r-hi (gx 0)) (grv "eq" r-lo (gx 0))) (grv "bnot" st)))
+         ;; normalize 64-bit (r-hi, r-lo) so MSB is at bit 62
+         (ovf1 (grv "ule" (gx #x80000000) r-hi))
+         (r-hi-z (grv "eq" r-hi (gx 0)))
+         (lsh (grvx-sel r-hi-z (grv "add" (gx 31) (grv "clz" r-lo)) (grv "sub" (grv "clz" r-hi) (gx 1))))
+         (lsh0 (grv "eq" lsh (gx 0)))
+         (lsh-lt32 (grv "ult" lsh (gx 32)))
+         (ls1 (grvx-sel (grv "band" (grv "bnot" lsh0) lsh-lt32) lsh (gx 1)))
+         (rls1 (grv "sub" (gx 32) ls1))
+         (ls2 (grvx-sel lsh-lt32 (gx 0) (grv "sub" lsh (gx 32))))
+         (n-hi-l (grvx-sel lsh0 r-hi
+                           (grvx-sel lsh-lt32 (grv "or" (grv "shl" r-hi ls1) (grv "shr" r-lo rls1))
+                                     (grv "shl" r-lo ls2))))
+         (n-lo-l (grvx-sel lsh0 r-lo (grvx-sel lsh-lt32 (grv "shl" r-lo ls1) (gx 0))))
+         (n-hi (grvx-sel ovf1 (grv "shr" r-hi (gx 1)) n-hi-l))
+         (n-lo (grvx-sel ovf1 (grv "or" (grv "shr" r-lo (gx 1)) (grv "shl" r-hi (gx 31))) n-lo-l))
+         (n-st (grvx-sel ovf1 (grv "bor" st (grv "ne" (grv "and" r-lo (gx 1)) (gx 0))) st))
+         (ne (grvx-sel ovf1 (grv "add" e-top (gx 1)) (grv "sub" e-top lsh)))
+         ;; extract 26-bit [2^25, 2^26) + sticky and round to nearest even (same as grvx-fdiv)
+         (m26 (grv "shr" n-hi (gx 5)))
+         (st-low (grv "bor" n-st (grv "bor" (grv "ne" (grv "and" n-hi (gx #x1F)) (gx 0)) (grv "ne" n-lo (gx 0)))))
+         (tiny (grv "slt" ne (gx 1)))
+         (shn (grv "sub" (gx 1) ne))
+         (sh (grvx-sel tiny (grvx-sel (grv "slt" shn (gx 31)) shn (gx 31)) (gx 0)))
+         (lost (grv "and" m26 (grv "sub" (grv "shl" (gx 1) sh) (gx 1))))
+         (st1 (grv "bor" st-low (grv "ne" lost (gx 0))))
+         (m2 (grv "shr" m26 sh))
+         (mant (grv "shr" m2 (gx 2)))
+         (rb (grv "ne" (grv "and" m2 (gx 2)) (gx 0)))
+         (st2 (grv "bor" st1 (grv "ne" (grv "and" m2 (gx 1)) (gx 0))))
+         (up (grv "band" rb (grv "bor" st2 (grv "ne" (grv "and" mant (gx 1)) (gx 0)))))
+         (mr (grv "add" mant (grvx-sel up (gx 1) (gx 0))))
+         (bits (grv "add" (grv "shl" (grvx-sel tiny (gx 0) (grv "sub" ne (gx 1))) (gx 23)) mr))
+         (ovf (grv "bor" (grv "band" (grv "bnot" tiny) (grv "slt" (gx 254) ne))
+                   (grv "ule" (gx #x7F800000) bits)))
+         (fin (grv "or" s-top (grvx-sel ovf (gx #x7F800000) bits))))
+    (declare (type u32 sa sb sc sp aa ab ac nan-a nan-b nan-c inf-a inf-b inf-c zero-a zero-b zero-c
+                   inf-p zero-p nan inf inf-s ma ea mb eb mc-raw ec-raw mc a0 a1 b0 b1 p0 pm p2 t0 lo24 hi24
+                   p-big ep p-hi p-lo c-hi c-lo ec ep-gt ep-eq hi-gt hi-eq p-ge-c b-hi b-lo l-hi l-lo
+                   e-top e-bot s-top same-s diff d0 d-lt32 d-lt64 k1 rk1 k2 k2-nz rk2 s-hi s-lo st-mid st
+                   add-lo add-hi st-u sub-lo1 sub-lo sub-hi r-hi r-lo res-zero ovf1 r-hi-z lsh lsh0 lsh-lt32
+                   ls1 rls1 ls2 n-hi-l n-lo-l n-hi n-lo n-st ne m26 st-low tiny shn sh lost st1 m2 mant
+                   rb st2 up mr bits ovf fin))
+    (grvx-sel nan (gx #x7FC00000)
+              (grvx-sel inf (grv "or" inf-s (gx #x7F800000))
+                        (grvx-sel zero-p (grvx-sel zero-c (grv "and" sp sc) c)
+                                  (grvx-sel res-zero (gx 0) fin))))))
+
+(defgrv-expand-bounded "ffma" (a b c) (grvx-ffma a b c))
+
 ;;; ---- square root
 
 (defun grvx-isqrt-step (h x)
@@ -631,14 +763,15 @@
 (declaim (type (simple-array (unsigned-byte 8) (256)) *grv-exact-expand-buf*))
 (defvar *grv-exact-expand-buf* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0))
 
-(defun grv-exact-expand-fill (base)
-  "Copy BASE expand table into *GRV-EXACT-EXPAND-BUF* and enable exact/bounded div, sqrt, and elementary expansions."
-  (declare (type (simple-array (unsigned-byte 8) (256)) base))
+(defun grv-exact-expand-fill (base &optional (fused 0))
+  "Copy BASE expand table into *GRV-EXACT-EXPAND-BUF* and enable exact/bounded div, sqrt, ffma (when FUSED=0), and elementary expansions."
+  (declare (type (simple-array (unsigned-byte 8) (256)) base) (type u32 fused))
   (dotimes (i 256) (setf (aref *grv-exact-expand-buf* i) (aref base i)))
   (setf (aref *grv-exact-expand-buf* (grv-kind "fdiv")) 1
         (aref *grv-exact-expand-buf* (grv-kind "frcp")) 1
         (aref *grv-exact-expand-buf* (grv-kind "fsqrt")) 1
         (aref *grv-exact-expand-buf* (grv-kind "frsq")) 1
+        (aref *grv-exact-expand-buf* (grv-kind "ffma")) (- 1 fused)
         (aref *grv-exact-expand-buf* (grv-kind "fex2")) 1
         (aref *grv-exact-expand-buf* (grv-kind "flg2")) 1
         (aref *grv-exact-expand-buf* (grv-kind "fsin")) 1
@@ -832,7 +965,7 @@
   (let ((syms '(*grv-expansions* *grv-bounded-expansions* grv-expansion-kinds grv-all-expansion-kinds
                 defgrv-expand defgrv-expand-bounded grvx-minmax grvx-minmax64 *grvx-q* grvx-udivrem
                 grvx-abs grvx-pow2-shift grvx-udivrem64 grvx-abs64 grvx-pow2-shift64 grvx-swap *grvx-e* *grvx-r*
-                grvx-sel grvx-norm grvx-div-step grvx-fdiv grvx-isqrt-step grvx-fsqrt grvx-u2f
+                grvx-sel grvx-norm grvx-div-step grvx-fdiv grvx-ffma grvx-isqrt-step grvx-fsqrt grvx-u2f
                 grvx-fex2 grvx-flg2 grvx-ftrig *grv-exact-expand-buf* grv-exact-expand-fill
                 grv-fapprox-exact-ok-p grv-fapprox-exact-form grv-flush-fapprox-form grv-expand-case grv-expand
                 grv-build-expand-table grv-make-expand-table grv-register-expand grv-define-expand-table

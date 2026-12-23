@@ -1415,7 +1415,7 @@
   "Lower the active grv graph for DXIL STAGE (cs/vs/ps) -> DXBC/DXIL bytes in (dxm-out *gd-m*), or 0."
   (declare (type u32 stage))
   (setq *grvdxil-why* 0 *grvdxil-why-kind* 0 *gd-bytes* 0)
-  (grv-expand-graph *grvdxil-expanded* +grvdxil-expand-slot+)
+  (if (= *gd-relaxed* 1) (grv-expand-graph *grvdxil-expanded* +grvdxil-expand-slot+) (grv-expand-graph (grv-exact-expand-fill *grvdxil-expanded*) 0))
   (when (/= *grv-full* 0) (gd-refuse 4 0) (return-from grvdxil-compile-stage 0))
   (grv-dead)
   (when (= (grv-p-outs 1 1 1) 1) (gd-refuse 4 0) (return-from grvdxil-compile-stage 0))
