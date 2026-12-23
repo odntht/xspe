@@ -167,15 +167,26 @@
     (when (= has 1) (rsp-take)))
   nil)
 
+(defun rsp-turn ()
+  "the RSP's turn on the CPU's thread: it runs the PClocks since its last one, up to *NOW*"
+  (let ((from *rsp-given*))
+    (declare (type u64 from))
+    (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
+    (when (and (> *now* from) (= (logand *sp-status* sp-halt) 0))
+      (setq *rsp-windows* (+ *rsp-windows* 1))
+      (rsp-run-cycles (wrap 32 (- *now* from)))))
+  nil)
+
 (defun rsp-thread-start ()
   "at the boot: in a run on host threads without a GPU-paired RDP, start the RSP's host thread (parked until its
    first window). When the RDP draws through a GPU presenter (rdp-pair = 1), keep the RSP in step on the CPU thread
-   so GPU submissions and scanout stay single-threaded without cross-core cache/futex overhead."
-  (setq *rsp-thread* 0)
+   so GPU submissions and scanout stay single-threaded without cross-core cache/futex overhead. Where there is no
+   host thread for it, the RSP takes turns with the CPU (*RSP-TURNS*)."
+  (setq *rsp-thread* (if (= *rsp-turns* 1) 2 0) *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
   (build-case
    (:threads-host
     (when (and (sched:sched-host-mode-p) (= (isa.rdp::rdp-pair *rdp*) 0))
-      (setq sched:*sched-stop* sched:sched-stop-running *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
+      (setq sched:*sched-stop* sched:sched-stop-running)
       (sched:sched-lock-enter sched:+sched-lc-unit-sync+)
       (setq *rsp-thread* (cond ((= (aref sched:*unit-host* +rsp-unit+) 1) 1)
                                ((>= (sched::host-sched-start (sched::unit-who +rsp-unit+)) 0)
@@ -184,7 +195,7 @@
                                (t 2)))
       (sched:sched-lock-leave)
       (when (= *rsp-thread* 2)
-        (say 0 "n64: the host started no thread for the RSP: it runs in step on the CPU's thread"))))
+        (say 0 "n64: the host started no thread for the RSP: it takes turns with the CPU on the CPU's thread"))))
    (t nil))
   nil)
 
@@ -277,7 +288,7 @@
          (idle-at 0))
     (declare (type u32 limit sr cause cmp spst ran pc-before pc-this idle-pc idle-at) (type u64 start-cyc cur-cyc ev))
     ;; When the RSP runs in step on the CPU's thread and is active, keep 1-step granularity.
-    (when (and (not (rsp-threaded-p)) (= (logand spst sp-halt) 0))
+    (when (and (not (rsp-windowed-p)) (= (logand spst sp-halt) 0))
       (setq limit 1))
     (loop
       (setq pc-before pc-this pc-this (mips-pc cpu))
@@ -302,7 +313,7 @@
                 (/= *next-event* ev)
                 (/= *sp-status* spst)
                 (sys.n64.libultra:ultra-site-pending-p cpu))
-        (when (and (not (rsp-threaded-p)) (> ran 1) (/= *sp-status* spst)
+        (when (and (not (rsp-windowed-p)) (> ran 1) (/= *sp-status* spst)
                    (= (logand *sp-status* sp-halt) 0))
           (setq *cpu-rsp-one* 1))
         (setf (mips-cycles cpu) start-cyc)
@@ -354,8 +365,8 @@
     (when (/= *insn-limit* 0)
       (setq n (min n (if (> *insn-limit* *insns*) (- *insn-limit* *insns*) 1))))
     (when (/= *trace-left* 0) (setq n 1))
-    ;; the RSP on its own thread: only clamp to the next edge when the RSP is active or has in-flight work
-    (when (and (rsp-threaded-p)
+    ;; the RSP in windows: only clamp to the next edge when the RSP is active or has in-flight work
+    (when (and (rsp-windowed-p)
                (or (= *rsp-in-flight* 1) (= (logand *sp-status* sp-halt) 0)))
       (let ((c (if (> *rsp-edge* *now*) (- *rsp-edge* *now*) 1)))
         (declare (type u64 c))
@@ -375,20 +386,21 @@
         (if (vr4300-interrupt-p cpu)
             (vr4300-take-interrupt cpu)
             (setq n (cpu-steps cpu cpi)))
-        ;; the time the N instructions took: Count, the RSP in step (or at the edges, on its own thread),
+        ;; the time the N instructions took: Count, the RSP in step (or at the edges, in windows),
         ;; the events
         (when (= *cpu-counted* 0) (vr4300-count cpu (* n cpi)))
-        (unless (rsp-threaded-p) (rsp-advance (if (= *cpu-rsp-one* 1) cpi (* n cpi))))
+        (unless (rsp-windowed-p) (rsp-advance (if (= *cpu-rsp-one* 1) cpi (* n cpi))))
         (setq *now* (+ *now* (* n cpi)) *insns* (+ *insns* n)))
-      (when (and (rsp-threaded-p) (>= *now* *rsp-edge*)
+      (when (and (rsp-windowed-p) (>= *now* *rsp-edge*)
                  (or (= *rsp-in-flight* 1) (= (logand *sp-status* sp-halt) 0)))
-        (rsp-edge))
+        (if (rsp-threaded-p) (rsp-edge) (rsp-turn)))
       (when (>= *now* *next-event*)
         (run-events)
         (n64-limits))
       (when (and (/= *insn-limit* 0) (>= *insns* *insn-limit*)) (n64-limits))))
   ;; the RSP caught up with the CPU, what it left taken: the run's caller sees the machine at one time
-  (when (rsp-threaded-p)
-    (rsp-edge)
-    (rsp-wait))
+  (when (rsp-windowed-p)
+    (if (rsp-threaded-p)
+        (progn (rsp-edge) (rsp-wait))
+        (rsp-turn)))
   nil)

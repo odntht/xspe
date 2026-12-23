@@ -1,6 +1,8 @@
 in step: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
-n64: the host started no thread for the RSP: it runs in step on the CPU's thread
+n64: the host started no thread for the RSP: it takes turns with the CPU on the CPU's thread
 its thread: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
-the RSP ran in step: no thread, no window
+the RSP took turns: no thread, windows
+in turns: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
+the RSP took 8 turns
 the same state
 [exit 0]

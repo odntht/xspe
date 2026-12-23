@@ -214,8 +214,8 @@
     (clear-set v 7 8 sp-intr-break)
     (dotimes (k 8)
       (clear-set v (+ 9 (* 2 k)) (+ 10 (* 2 k)) (ash #x80 k)))
-    ;; when the CPU starts the RSP on a host thread, begin its window from *NOW* rather than halted idle time
-    (when (and start (rsp-threaded-p) (not (rsp-side-p)))
+    ;; when the CPU starts an RSP that runs in windows, begin its window from *NOW* rather than halted idle time
+    (when (and start (rsp-windowed-p) (not (rsp-side-p)))
       (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+)))
     ;; the CPU started the RSP: a task the HLE does takes its place
     (build-case (:n64-gfx (when (and start (/= *rsp-hle* 1)) (rsp-hle-start)))
