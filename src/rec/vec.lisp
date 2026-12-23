@@ -60,16 +60,20 @@
 
 (defconstant +rec-vslot-max+ 16 "max distinct vector-aliased non-GPR state slots tracked per block")
 (defconstant +rec-vban-max+ 32 "max distinct state slot offsets banned from vector aliasing per block")
+(defconstant +rec-vconst-max+ 32 "max distinct 128-bit constants tracked per block for constant aliasing")
 
 (declaim (type u32 *rec-vfree* *rec-npool* *rec-nfix* *rec-insn-index*
                *rec-valias-slots* *rec-valias-mask* *rec-vdirty*)
-         (type u8 *rec-vtemps-max* *rec-valias-n* *rec-kfree* *rec-kpinned* *rec-vrp-n* *rec-vslot-n* *rec-vban-n*)
+         (type u8 *rec-vtemps-max* *rec-valias-n* *rec-kfree* *rec-kpinned* *rec-vrp-n*
+               *rec-vslot-n* *rec-vban-n* *rec-vconst-n*)
          (type u16 *rec-vloop-scale* *rec-vcalls* *rec-vuclobs*)
          (type (simple-array u8 (128)) *rec-vuses* *rec-vfirst* *rec-valias* *rec-valias-slot*)
          (type (simple-array u16 (128)) *rec-vreads* *rec-vwrites*)
          (type (simple-array u8 (64)) *rec-vrp-gpr*)
-         (type (simple-array u8 (32)) *rec-valias-gpr* *rec-valias-xmm* *rec-valias-first* *rec-valias-width*)
+         (type (simple-array u8 (32)) *rec-valias-gpr* *rec-valias-xmm* *rec-valias-first* *rec-valias-width*
+               *rec-vconst-uses* *rec-vconst-reg*)
          (type (simple-array u32 (32)) *rec-valias-off* *rec-vban-off*)
+         (type (simple-array u64 (32)) *rec-vconst-hi* *rec-vconst-lo*)
          (type (simple-array u32 (16)) *rec-vslot-off*)
          (type (simple-array u8 (16)) *rec-vslot-uses* *rec-vslot-first* *rec-vslot-ban* *rec-vslot-reg*
                *rec-vslot-slot* *rec-vslot-width*)
@@ -82,6 +86,7 @@
             *rec-vslot-n* *rec-vslot-off* *rec-vslot-uses* *rec-vslot-first*
             *rec-vslot-ban* *rec-vslot-reg* *rec-vslot-slot* *rec-vslot-width*
             *rec-vban-n* *rec-vban-off*
+            *rec-vconst-n* *rec-vconst-hi* *rec-vconst-lo* *rec-vconst-uses* *rec-vconst-reg*
             *rec-valias-n* *rec-valias-slots* *rec-valias-mask* *rec-vdirty*
             *rec-pool* *rec-npool* *rec-nfix* *rec-insn-index*)
 (defparameter *rec-vfree* 0 "bitmask of free *rec-vscratch* indices for the current instruction")
@@ -134,6 +139,15 @@
 (defparameter *rec-vban-n* 0 "distinct state slot offsets banned from vector aliasing in pass 1")
 (defparameter *rec-vban-off* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
   "state slot offsets accessed as non-vector in this block (never consume *rec-vslot-off* entries)")
+(defparameter *rec-vconst-n* 0 "distinct 128-bit constants seen in pass 1 for constant aliasing")
+(defparameter *rec-vconst-hi* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+  "tracked 128-bit constant -> high 64 bits")
+(defparameter *rec-vconst-lo* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+  "tracked 128-bit constant -> low 64 bits")
+(defparameter *rec-vconst-uses* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)
+  "tracked 128-bit constant -> pass-1 use count")
+(defparameter *rec-vconst-reg* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 255)
+  "tracked 128-bit constant -> assigned host vector alias, or 255")
 (defparameter *rec-valias-n* 0 "active vector aliases in this block")
 (defparameter *rec-valias-slots* 0 "bitmask of *rec-vscratch* indices reserved for vector aliases")
 (defparameter *rec-valias-mask* 0 "bitmask of host vector register numbers reserved for vector aliases")
@@ -145,9 +159,9 @@
 (defparameter *rec-insn-index* 0 "index of the instruction being translated in its block")
 
 (defun rec-vbegin-block ()
-  "reset per-block 128-bit register and state-slot use counts and vector scratch peak"
+  "reset per-block 128-bit register, state-slot, and constant use counts and vector scratch peak"
   (setq *rec-vtemps-max* 0 *rec-vcalls* 0 *rec-vuclobs* 0 *rec-vloop-scale* 1 *rec-vrp-n* 0
-        *rec-vslot-n* 0 *rec-vban-n* 0)
+        *rec-vslot-n* 0 *rec-vban-n* 0 *rec-vconst-n* 0)
   (when (= *rec-gpr-bytes* 16)
     (dotimes (g (min *rec-vgprs* 128))
       (setf (aref *rec-vuses* g) 0
@@ -349,7 +363,8 @@
 
 (defun rec-choose-vhot ()
   "assign extra vector alias registers and vector scratch left free by this block's scratch peak to the hottest
-   128-bit guest GPRs and non-banned 128-bit state slots (touched >= 2 times)"
+   128-bit guest GPRs and non-banned state slots (touched >= 2 times), then any remaining free aliases to hot
+   128-bit constants (used >= 2 times, never evicting guest registers or state slots)"
   (dotimes (k *rec-valias-n*)
     (let ((g (aref *rec-valias-gpr* k)))
       (declare (type u8 g))
@@ -357,13 +372,16 @@
         (setf (aref *rec-valias* g) +no-reg+))))
   (dotimes (s *rec-vslot-n*)
     (setf (aref *rec-vslot-reg* s) +no-reg+))
+  (dotimes (c *rec-vconst-n*)
+    (setf (aref *rec-vconst-reg* c) +no-reg+))
   (setq *rec-valias-n* 0 *rec-valias-slots* 0 *rec-valias-mask* 0 *rec-vdirty* 0)
-  (when (or (= *rec-gpr-bytes* 16) (> *rec-vslot-n* 0))
+  (when (or (= *rec-gpr-bytes* 16) (> *rec-vslot-n* 0) (> *rec-vconst-n* 0))
     (let* ((savail (if (< *rec-vtemps-max* +rec-nvscratch+) (- +rec-nvscratch+ *rec-vtemps-max*) 0))
            (avail (min 32 (+ +rec-nvalias-extra+ savail)))
            (ng (if (= *rec-gpr-bytes* 16) (min *rec-vgprs* 128) 0))
-           (ns *rec-vslot-n*))
-      (declare (type u8 savail avail ng ns))
+           (ns *rec-vslot-n*)
+           (nc *rec-vconst-n*))
+      (declare (type u8 savail avail ng ns nc))
       (dotimes (k avail)
         (let ((best 255) (best-slot 0) (most 1))
           (declare (type u8 best best-slot most))
@@ -376,23 +394,36 @@
                        (> (aref *rec-vslot-uses* s) most)
                        (= (aref *rec-vslot-reg* s) +no-reg+))
               (setq best s best-slot 1 most (aref *rec-vslot-uses* s))))
+          ;; only allocate remaining unused aliases to repeated 128-bit constants after all hot regs/slots
+          (when (= best 255)
+            (dotimes (c nc)
+              (when (and (> (aref *rec-vconst-uses* c) most) (= (aref *rec-vconst-reg* c) +no-reg+))
+                (setq best c best-slot 2 most (aref *rec-vconst-uses* c)))))
           (when (/= best 255)
             (with-rec-vec-alias-pick (extra idx vreg) k savail
               (let ((slot *rec-valias-n*))
                 (declare (type u8 slot))
-                (if (= best-slot 0)
-                    (setf (aref *rec-valias* best) vreg
-                          (aref *rec-valias-slot* best) slot
-                          (aref *rec-valias-gpr* slot) best
-                          (aref *rec-valias-off* slot) (rec-gpr-off best)
-                          (aref *rec-valias-first* slot) (aref *rec-vfirst* best)
-                          (aref *rec-valias-width* slot) 128)
-                    (setf (aref *rec-vslot-reg* best) vreg
-                          (aref *rec-vslot-slot* best) slot
-                          (aref *rec-valias-gpr* slot) (+ 128 best)
-                          (aref *rec-valias-off* slot) (aref *rec-vslot-off* best)
-                          (aref *rec-valias-first* slot) (aref *rec-vslot-first* best)
-                          (aref *rec-valias-width* slot) (aref *rec-vslot-width* best)))
+                (cond
+                  ((= best-slot 0)
+                   (setf (aref *rec-valias* best) vreg
+                         (aref *rec-valias-slot* best) slot
+                         (aref *rec-valias-gpr* slot) best
+                         (aref *rec-valias-off* slot) (rec-gpr-off best)
+                         (aref *rec-valias-first* slot) (aref *rec-vfirst* best)
+                         (aref *rec-valias-width* slot) 128))
+                  ((= best-slot 1)
+                   (setf (aref *rec-vslot-reg* best) vreg
+                         (aref *rec-vslot-slot* best) slot
+                         (aref *rec-valias-gpr* slot) (+ 128 best)
+                         (aref *rec-valias-off* slot) (aref *rec-vslot-off* best)
+                         (aref *rec-valias-first* slot) (aref *rec-vslot-first* best)
+                         (aref *rec-valias-width* slot) (aref *rec-vslot-width* best)))
+                  (t
+                   (setf (aref *rec-vconst-reg* best) vreg
+                         (aref *rec-valias-gpr* slot) 255
+                         (aref *rec-valias-off* slot) best
+                         (aref *rec-valias-first* slot) 1
+                         (aref *rec-valias-width* slot) 0)))
                 (setf (aref *rec-valias-xmm* slot) vreg)
                 (unless extra
                   (setq *rec-valias-slots* (logior *rec-valias-slots* (ash 1 idx))))
@@ -412,38 +443,15 @@
 
 (define-rec-vctx-word0-defaults)
 
-(defun rec-vload-hot ()
-  "load active vector aliases from the guest state"
-  (dotimes (k *rec-valias-n*)
-    (let ((w (aref *rec-valias-width* k)))
-      (declare (type u8 w))
-      (if (= w 128)
-          (rec-vctx-load (aref *rec-valias-xmm* k) (aref *rec-valias-off* k))
-          (rec-vctx-load-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w))))
-  (setq *rec-vdirty* 0)
-  nil)
-
-(defun rec-vload-entry ()
-  "load active vector aliases at block entry, skipping aliases killed before any read"
-  (dotimes (k *rec-valias-n*)
-    (unless (= (aref *rec-valias-first* k) 2)
-      (let ((w (aref *rec-valias-width* k)))
-        (declare (type u8 w))
-        (if (= w 128)
-            (rec-vctx-load (aref *rec-valias-xmm* k) (aref *rec-valias-off* k))
-            (rec-vctx-load-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w)))))
-  (setq *rec-vdirty* 0)
-  nil)
-
 (defun rec-vflush-dirty ()
-  "store dirty vector aliases back to the guest state"
+  "store dirty vector aliases back to the guest state (skipping read-only constant aliases with width 0)"
   (dotimes (k *rec-valias-n*)
     (when (logbitp k *rec-vdirty*)
       (let ((w (aref *rec-valias-width* k)))
         (declare (type u8 w))
-        (if (= w 128)
-            (rec-vctx-store (aref *rec-valias-xmm* k) (aref *rec-valias-off* k))
-            (rec-vctx-store-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w)))))
+        (cond ((= w 0) nil)
+              ((= w 128) (rec-vctx-store (aref *rec-valias-xmm* k) (aref *rec-valias-off* k)))
+              (t (rec-vctx-store-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w))))))
   (setq *rec-vdirty* 0)
   nil)
 
@@ -454,9 +462,9 @@
     (when (logbitp k vdmask)
       (let ((w (aref *rec-valias-width* k)))
         (declare (type u8 w))
-        (if (= w 128)
-            (rec-vctx-store (aref *rec-valias-xmm* k) (aref *rec-valias-off* k))
-            (rec-vctx-store-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w)))))
+        (cond ((= w 0) nil)
+              ((= w 128) (rec-vctx-store (aref *rec-valias-xmm* k) (aref *rec-valias-off* k)))
+              (t (rec-vctx-store-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w))))))
   (setq *rec-vdirty* (logand *rec-vdirty* (lognot vdmask)))
   nil)
 
@@ -712,9 +720,73 @@
 
 (define-rec-vec-host-extras)
 
-(defun rec-vconst-in (hi lo)
-  "a vector temporary holding the 128-bit constant HI:LO, loaded from the block's pool"
+(defmacro define-rec-vconst-cheap-default ()
+  (unless (fboundp 'rec-vconst-cheap-p)
+    '(defun rec-vconst-cheap-p (hi lo)
+       (declare (type u64 hi lo) (ignore hi lo))
+       nil)))
+
+(define-rec-vconst-cheap-default)
+
+(defun rec-vconst-count (hi lo)
+  "record a pass-1 use of 128-bit constant HI:LO for per-block constant aliasing (skipping 1-insn cheap constants)"
   (declare (type u64 hi lo))
+  (when (and (= *rec-counting* 1) (not (rec-vconst-cheap-p hi lo)))
+    (let ((n *rec-vconst-n*))
+      (declare (type u8 n))
+      (dotimes (i n)
+        (when (and (= (aref *rec-vconst-hi* i) hi) (= (aref *rec-vconst-lo* i) lo))
+          (when (< (aref *rec-vconst-uses* i) 255)
+            (setf (aref *rec-vconst-uses* i) (+ (aref *rec-vconst-uses* i) 1)))
+          (return-from rec-vconst-count nil)))
+      (when (< n +rec-vconst-max+)
+        (setf (aref *rec-vconst-hi* n) hi
+              (aref *rec-vconst-lo* n) lo
+              (aref *rec-vconst-uses* n) 1
+              (aref *rec-vconst-reg* n) +no-reg+
+              *rec-vconst-n* (+ n 1)))))
+  nil)
+
+(defun rec-vload-hot ()
+  "load active vector aliases (guest state and read-only constant aliases) after a call/fallback"
+  (dotimes (k *rec-valias-n*)
+    (let ((w (aref *rec-valias-width* k)))
+      (declare (type u8 w))
+      (cond ((= w 0)
+             (let ((ci (aref *rec-valias-off* k)))
+               (declare (type u32 ci))
+               (rec-vconst-emit (aref *rec-valias-xmm* k) (aref *rec-vconst-hi* ci) (aref *rec-vconst-lo* ci))))
+            ((= w 128) (rec-vctx-load (aref *rec-valias-xmm* k) (aref *rec-valias-off* k)))
+            (t (rec-vctx-load-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w)))))
+  (setq *rec-vdirty* 0)
+  nil)
+
+(defun rec-vload-entry ()
+  "load active vector aliases at block entry, skipping guest slots unconditionally written before any read"
+  (dotimes (k *rec-valias-n*)
+    (unless (= (aref *rec-valias-first* k) 2)
+      (let ((w (aref *rec-valias-width* k)))
+        (declare (type u8 w))
+        (cond ((= w 0)
+               (let ((ci (aref *rec-valias-off* k)))
+                 (declare (type u32 ci))
+                 (rec-vconst-emit (aref *rec-valias-xmm* k) (aref *rec-vconst-hi* ci) (aref *rec-vconst-lo* ci))))
+              ((= w 128) (rec-vctx-load (aref *rec-valias-xmm* k) (aref *rec-valias-off* k)))
+              (t (rec-vctx-load-word0 (aref *rec-valias-xmm* k) (aref *rec-valias-off* k) w))))))
+  (setq *rec-vdirty* 0)
+  nil)
+
+(defun rec-vconst-in (hi lo)
+  "a vector register holding the 128-bit constant HI:LO: its block alias (0 instructions), or a temp from the pool"
+  (declare (type u64 hi lo))
+  (let ((n *rec-vconst-n*))
+    (declare (type u8 n))
+    (dotimes (i n)
+      (when (and (= (aref *rec-vconst-hi* i) hi) (= (aref *rec-vconst-lo* i) lo))
+        (let ((a (aref *rec-vconst-reg* i)))
+          (declare (type u8 a))
+          (when (/= a +no-reg+)
+            (return-from rec-vconst-in a))))))
   (let ((r (rec-vtemp)))
     (rec-vconst-emit r hi lo)
     r))

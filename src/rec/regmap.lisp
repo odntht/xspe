@@ -176,7 +176,7 @@
       ;; R0 volatile/LR temp (RA=0 reads literal 0), R3 call arg0/result, R11/R12 emitter scratch (emitppc.lisp)
       (:ppc :name "PPC64" :word-bits 64 :cmake-host :ppc :isel-host :ppc :layer "emitppc.lisp" :membase t :bulk-mem nil :lcode-chain nil :min-scratch 6
             :own ("R0" "R3" "R11" "R12") :big-endian t
-            :vector-file (:package "ISA.PPC" :state "PPU" :file "VR" :prefix "V" :alias :top)))
+            :vector-file (:package "ISA.PPC" :state "PPU" :file "VR" :prefix "V" :alias :pool)))
     "the recompiler's host layers' own facts, by host key: :word-bits the integer register width; :cmake-host the build/file tag; :isel-host the
      isel pair suffix; :membase whether its maps keep one; :bulk-mem whether the host layer emits inline bulk
      memory plans (REC-EMIT-BULK-MEM); :lcode-chain whether local-code tables chain across per-instance cells;
@@ -263,7 +263,10 @@
                (every (funcall free (apply #'regs-reached st file :every t mkeys)))
                (wide (remove-if (lambda (n) (member n every)) all)))
           (ecase (getf v :alias)
-            (:wide (values every wide nil))
+            ;; :wide — extra aliases are the wider-encoding regs only (x86-64 AVX-512VL)
+            ;; :pool — all uniform volatile regs form one shared scratch/alias pool; vec.lisp dynamically
+            ;;         gives (N - *rec-vtemps-max*) unused scratch regs to block aliases with no fixed split
+            ((:wide :pool) (values every wide nil))
             (:top (let ((na (min *regmap-alias-most* (max 0 (- (length every) *regmap-scratch-want*)))))
                     (values (subseq every 0 (- (length every) na)) wide (subseq every (- (length every) na))))))))))
 

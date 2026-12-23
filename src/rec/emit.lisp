@@ -1717,6 +1717,7 @@
     (defun rec-vslot-read (off) (declare (type u32 off) (ignore off)) nil)
     (defun rec-vslot-write (off) (declare (type u32 off) (ignore off)) nil)
     (defun rec-vslot-ban (off) (declare (type u32 off) (ignore off)) nil)
+    (defun rec-vconst-count (hi lo) (declare (type u64 hi lo) (ignore hi lo)) nil)
     (defun rec-choose-vhot () nil)
     (defun rec-vload-hot () nil)
     (defun rec-vload-entry () nil)

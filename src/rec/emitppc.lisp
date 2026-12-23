@@ -1163,7 +1163,9 @@
 ;;; ---- 128-bit VMX vector registers (v0..v19) and scalar FPRs (f0..f13) -------------------------------
 ;;;
 ;;; VMX registers v0..v19 are volatile under PPC64 ELFv1 and ELFv2 (v20..v31 are callee-saved, untouched):
-;;; HOST-VECTOR-SPLIT assigns v0..v11 (12 scratch temps) and v12..v19 (8 block-hot aliases).
+;;; HOST-VECTOR-SPLIT (:alias :pool) places all 20 volatile registers in the shared scratch/alias pool so
+;;; long plans (e.g. RSP VCL needing >12 temporaries) fit natively while normal blocks dynamically get
+;;; (20 - *rec-vtemps-max*) block-hot aliases.
 ;;; Scalar FPRs f0..f13 are volatile (f14..f31 callee-saved, untouched) and managed in a separate temp pool
 ;;; so VMX and scalar FP never collide on Cell PPU's disjoint VR and FPR register files.
 ;;;
@@ -1208,9 +1210,16 @@
           (declare (type u64 b h w d))
           (and (= hi d) (= lo d) (or (<= b 15) (>= b #xF0)))))
 
+      (defun rec-vconst-cheap-p (hi lo)
+        "true when HI:LO materializes in 1 PPC64 instruction without a literal-pool load"
+        (declare (type u64 hi lo))
+        (or (and (= hi 0) (= lo 0))
+            (rec-ppc-splat16-p hi lo)
+            (rec-ppc-splat8-p hi lo)))
+
       (defun rec-vconst-emit (r hi lo)
         "materialize 128-bit constant HI:LO into VMX register R: vxor for 0, vspltish/vspltisb for small
-         uniform splats, else position-independent literal-pool load (bcl 20,31,.+4; mflr; addi; lvx)"
+         uniform splats, else position-independent +/-2 GiB literal-pool load (bcl 20,31,.+4; mflr; addis; addi; lvx)"
         (declare (type u8 r) (type u64 hi lo))
         (cond
           ((and (= hi 0) (= lo 0))
@@ -1220,12 +1229,14 @@
           ((rec-ppc-splat8-p hi lo)
            (rec-ppc (ppcw vspltisb :vd r :simm (ldb (byte 5 0) lo))))
           (t
-           ;; bcl 20, 31, .+4 reads PC into LR without disturbing the Cell PPU link stack
+           ;; bcl 20, 31, .+4 reads PC into LR without disturbing the Cell PPU link stack;
+           ;; addis + addi gives signed 32-bit (+/-2 GiB) reach so long VCH/VCL blocks never overflow
            (rec-ppc (ppcw bc :bo 20 :bi 31 :bd 1 :aa 0 :lk 1))
            (rec-ppc (ppcw mfspr :rt +ppc-ip0+ :spr +ppc-spr-lr+))
+           (rec-ppc (ppcw addis :rt +ppc-ip0+ :ra +ppc-ip0+ :si 0))
            (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra +ppc-ip0+ :si 0))
            (rec-ppc (ppcw lvx :vd r :ra 0 :rb +ppc-ip0+))
-           (rec-pool-read hi lo 4)))
+           (rec-pool-read hi lo 8)))
         nil)
 
       ;; Disjoint scalar FPR temporary allocator over volatile f0..f13 (#x3FFF)
@@ -1399,19 +1410,30 @@
   nil)
 
 (defun rec-pool-patch (at target ib)
-  "patch the ADDI ip0, ip0, si at AT to point to 16-byte-aligned literal pool entry TARGET (base is mflr at AT - 4)"
+  "patch the ADDIS/ADDI pair at AT and AT+4 to point to 16-byte-aligned literal pool entry TARGET
+   relative to LR = mflr address (AT - 4), using sign-adjusted ha16/lo16 for +/-2 GiB reach"
   (declare (type u32 at target ib) (ignore ib))
   (let* ((base (- at 4))
          (d (wrap 64 (- target base)))
-         (w (logior (ash (aref *rec-code* at) 24) (ash (aref *rec-code* (+ at 1)) 16)
-                    (ash (aref *rec-code* (+ at 2)) 8) (aref *rec-code* (+ at 3)))))
-    (declare (type u32 base) (type u64 d w))
-    (if (or (< (sext 64 d) -32768) (> (sext 64 d) 32767))
-        (rec-ppc-branch-overflow at target 14)
-        (let ((nw (logior (logand w #xFFFF0000) (ldb (byte 16 0) d))))
-          (declare (type u64 nw))
-          (setf (aref *rec-code* at)       (ldb (byte 8 24) nw)
-                (aref *rec-code* (+ at 1)) (ldb (byte 8 16) nw)
-                (aref *rec-code* (+ at 2)) (ldb (byte 8 8)  nw)
-                (aref *rec-code* (+ at 3)) (ldb (byte 8 0)  nw)))))
+         (sd (sext 64 d))
+         (w0 (logior (ash (aref *rec-code* at) 24) (ash (aref *rec-code* (+ at 1)) 16)
+                     (ash (aref *rec-code* (+ at 2)) 8) (aref *rec-code* (+ at 3))))
+         (w1 (logior (ash (aref *rec-code* (+ at 4)) 24) (ash (aref *rec-code* (+ at 5)) 16)
+                     (ash (aref *rec-code* (+ at 6)) 8) (aref *rec-code* (+ at 7)))))
+    (declare (type u32 base) (type u64 d w0 w1) (type (signed-byte 64) sd))
+    (if (or (< sd -2147483648) (> sd 2147483647))
+        (rec-ppc-branch-overflow at target 15)
+        (let* ((lo (ldb (byte 16 0) d))
+               (ha (ldb (byte 16 0) (ash (wrap 64 (+ d #x8000)) -16)))
+               (nw0 (logior (logand w0 #xFFFF0000) ha))
+               (nw1 (logior (logand w1 #xFFFF0000) lo)))
+          (declare (type u64 lo ha nw0 nw1))
+          (setf (aref *rec-code* at)       (ldb (byte 8 24) nw0)
+                (aref *rec-code* (+ at 1)) (ldb (byte 8 16) nw0)
+                (aref *rec-code* (+ at 2)) (ldb (byte 8 8)  nw0)
+                (aref *rec-code* (+ at 3)) (ldb (byte 8 0)  nw0)
+                (aref *rec-code* (+ at 4)) (ldb (byte 8 24) nw1)
+                (aref *rec-code* (+ at 5)) (ldb (byte 8 16) nw1)
+                (aref *rec-code* (+ at 6)) (ldb (byte 8 8)  nw1)
+                (aref *rec-code* (+ at 7)) (ldb (byte 8 0)  nw1)))))
   nil)
