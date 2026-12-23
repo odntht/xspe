@@ -745,6 +745,10 @@ block(PROPAGATE rec_x86)
 endblock()
 set(rec_lisp_pinned ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_X86} ${isel_ppu_start} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${isel_ppu_plans} ${rec_x86})
 xspe_eval_test(rec_enc ${rec_lisp_pinned} ${rec_t}/enc.lisp)
+# what a word of the N64's RSP writes as registers of an SPU (spuguest.lisp), against the RSP's own executor
+xspe_mips_files(rec_spuguest_rsp rsp OFF)
+xspe_eval_test(rec_spuguest ${XSPE_CORE} ${rec_spuguest_rsp} ${XSPE_ISEL_CORE} ${rec_core}/package.lisp ${rec_core}/spuguest.lisp
+    ${rec_t}/spuguest.lisp)
 # the A64 emitter's composite forms word by word (the halfword store with REV16, the 7-bit shifts, NEON/FP glue & pool), on any host
 set(rec_a64emit_regmap)
 xspe_rec_auto_regmap(rec_a64emit_regmap "${rec_auto_gen}" ppc a64)
