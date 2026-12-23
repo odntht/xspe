@@ -1020,14 +1020,14 @@ that is empty or leaves the target."
 
 ;;; ---- Linux RM memory, VA, channel, TSG, usermode and compute wrappers -------------------------------
 
-(defun nvrm-linux-rm-alloc-mem (n hdevice hnew class-id bytes attr attr2)
-  "Allocate an RM memory object HNEW of CLASS-ID and BYTES bytes under HDEVICE -> RM status."
-  (declare (type nvrm-linux n) (type u32 hdevice hnew class-id attr attr2) (type u64 bytes))
+(defun nvrm-linux-rm-alloc-mem (n hdevice hnew class-id bytes attr attr2 &optional (type 0))
+  "Allocate an RM memory object HNEW of CLASS-ID and BYTES bytes, of TYPE (NVOS32_TYPE_*: an image), under HDEVICE -> RM status."
+  (declare (type nvrm-linux n) (type u32 hdevice hnew class-id attr attr2 type) (type u64 bytes))
   (let ((poff 256))
     (declare (type u32 poff))
     (nvrm-arg-zero-range poff (nvrm-sizeof "nv_memory_allocation_params"))
     (nvrm-put poff "nv_memory_allocation_params" "owner" (nvrml-rm-client n))
-    (nvrm-put poff "nv_memory_allocation_params" "type" (nvrm-const "NVOS32_TYPE_IMAGE"))
+    (nvrm-put poff "nv_memory_allocation_params" "type" type)
     (nvrm-put poff "nv_memory_allocation_params" "flags" (nvrm-const "NVOS32_ALLOC_FLAGS_ALIGNMENT_FORCE"))
     (nvrm-put poff "nv_memory_allocation_params" "attr" attr)
     (nvrm-put poff "nv_memory_allocation_params" "attr2" attr2)
@@ -1041,10 +1041,10 @@ that is empty or leaves the target."
   (declare (type nvrm-linux n) (type u32 hdevice hnew attr attr2) (type u64 bytes))
   (nvrm-linux-rm-alloc-mem n hdevice hnew (nvrm-const "NV01_MEMORY_SYSTEM") bytes attr attr2))
 
-(defun nvrm-linux-rm-alloc-vram (n hdevice hnew bytes attr attr2)
+(defun nvrm-linux-rm-alloc-vram (n hdevice hnew bytes attr attr2 &optional (type 0))
   "Allocate an NV01_MEMORY_LOCAL_USER (VRAM) object HNEW of BYTES bytes under HDEVICE -> RM status."
-  (declare (type nvrm-linux n) (type u32 hdevice hnew attr attr2) (type u64 bytes))
-  (nvrm-linux-rm-alloc-mem n hdevice hnew (nvrm-const "NV01_MEMORY_LOCAL_USER") bytes attr attr2))
+  (declare (type nvrm-linux n) (type u32 hdevice hnew attr attr2 type) (type u64 bytes))
+  (nvrm-linux-rm-alloc-mem n hdevice hnew (nvrm-const "NV01_MEMORY_LOCAL_USER") bytes attr attr2 type))
 
 (defun nvrm-linux-rm-alloc-virt-range (n hdevice hvaspace hnew offset limit)
   "Allocate an NV01_MEMORY_VIRTUAL range [OFFSET, LIMIT] inside HVASPACE -> RM status."
@@ -1663,12 +1663,13 @@ later step may fail because the 3D object is there: all is given back and it is 
         (nvrmm-last-err b) err)
   0)
 
-(defun nvrm-linux-mem-alloc (b e n bytes video mapped)
+(defun nvrm-linux-mem-alloc (b e n bytes video mapped &optional (type 0) (layout 0))
   "Allocate BYTES (rounded up to 4 KiB) of video (VIDEO 1) or system memory (0) into B, with an address in E's virtual
-range, and map it for the CPU when MAPPED is 1 -> 1, or 0 with FAIL-STEP and LAST-ERR set: 1 the arguments, or B
+range, and map it for the CPU when MAPPED is 1. Video memory for a tiled target has a TYPE (NVOS32_TYPE_*) and a LAYOUT
+(NVOS32_ATTR_FORMAT_* and what it says of the pixels), from which RM takes the pages' kind -> 1, or 0 with FAIL-STEP and LAST-ERR set: 1 the arguments, or B
 holds a buffer (it keeps it), 2 the allocation, 3 the GPU's mapping, 4 the descriptor, 5 RM's CPU mapping, 6 the mmap."
   (declare (type nvrm-linux-mem b) (type nvrm-linux-exec e) (type nvrm-linux n) (type u64 bytes)
-           (type u32 video mapped))
+           (type u32 video mapped type layout))
   (when (/= (nvrmm-hmem b) 0)
     (setf (nvrmm-fail-step b) 1 (nvrmm-last-err b) -16)
     (return-from nvrm-linux-mem-alloc 0))
@@ -1686,11 +1687,11 @@ holds a buffer (it keeps it), 2 the allocation, 3 the GPU's mapping, 4 the descr
       (return-from nvrm-linux-mem-alloc (nvrm-linux-mem-fail b n 1 -22)))
     (setq st (if (/= video 0)
                  (nvrm-linux-rm-alloc-vram n hdev hmem size
-                                           (logior (nvrm-const "NVOS32_ATTR_PAGE_SIZE_4KB")
+                                           (logior layout (nvrm-const "NVOS32_ATTR_PAGE_SIZE_4KB")
                                                    (nvrm-const "NVOS32_ATTR_LOCATION_VIDMEM")
                                                    (nvrm-const "NVOS32_ATTR_PHYSICALITY_ALLOW_NONCONTIGUOUS")
                                                    (nvrm-const "NVOS32_ATTR_COHERENCY_UNCACHED"))
-                                           0)
+                                           0 type)
                  (nvrm-linux-rm-alloc-sysmem n hdev hmem size
                                              (logior (nvrm-const "NVOS32_ATTR_PAGE_SIZE_4KB")
                                                      (nvrm-const "NVOS32_ATTR_LOCATION_PCI")
