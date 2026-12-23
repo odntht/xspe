@@ -85,6 +85,22 @@
 ;; the address in guest memory of lane L of VU0 data memory quadword Q
 (defmacro vu0-addr (q l) `(+ +vu0-mem+ (* 16 (wrap 8 ,q)) ,(* 4 l)))
 
+;; Quadwords 400h to 43Fh of VU0's data memory are VU1's registers: VF0 to VF31, then VI0 to VI15 and the control
+;; registers by CFC2's numbers (16 status, 17 MAC, 18 clipping ...), one in each quadword [PCSX2] (VUops.cpp,
+;; GET_VU_MEM: any address with bit 14 set, modulo 400h bytes). Macro mode here and VU0's programs (src/isa/vu/
+;; micro.lisp) reach them by these two, which the machine gives (it has VU1's state; src/isa/vu/window.lisp)
+(defmacro vu0-window-p (q) "is quadword Q of VU0's data memory a register of VU1?" `(logbitp 10 ,q))
+(declaim (notinline vu0-window-read vu0-window-write))
+(defun vu0-window-read (n)
+  "the quadword of VU1's register N (0-63, the window's order), lane x in bits 0-31 (the machine's)"
+  (declare (type (unsigned-byte 8) n) (ignore n))
+  (the (unsigned-byte 128) 0))
+(defun vu0-window-write (n dest v)
+  "the lanes DEST (bit 3 x .. bit 0 w) of V into VU1's register N (the machine's)"
+  (declare (type (unsigned-byte 8) n dest) (type (unsigned-byte 128) v) (ignore n dest v))
+  nil)
+(defmacro vu0-window-lane (q l) "lane L of the window's quadword Q" `(ldb (byte 32 (* 32 ,l)) (vu0-window-read (logand ,q 63))))
+
 ;;; ---- flags ----------------------------------------------------------------------
 
 ;; the MAC bits of lane L for the eefloat result R (with its flags): Z for a zero, and for an underflow whose
@@ -305,18 +321,25 @@
 ;; LQI: "ft <- VuMem(is); is <- is + 1" (vi0 not incremented)
 (defmips vlqi (:asm "vlqi" dest ft is) (:doc "VU0 Load Quadword with Post-Increment")
   (let ((q (vi is)))
-    (vu-lanes ft (mem 32 (vu0-addr q l)))
+    (if (vu0-window-p q)
+        (let ((v (vu0-window-read (logand q 63)))) (vu-lanes ft (ldb (byte 32 (* 32 l)) v)))
+        (vu-lanes ft (mem 32 (vu0-addr q l))))
     (set-vi is (+ q 1))))
 ;; LQD: "is <- is - 1; ft <- VuMem(is)"
 (defmips vlqd (:asm "vlqd" dest ft is) (:doc "VU0 Load Quadword with Pre-Decrement")
   (let ((q (if (= is 0) 0 (wrap 16 (- (vi is) 1)))))
     (set-vi is q)
-    (vu-lanes ft (mem 32 (vu0-addr q l)))))
+    (if (vu0-window-p q)
+        (let ((v (vu0-window-read (logand q 63)))) (vu-lanes ft (ldb (byte 32 (* 32 l)) v)))
+        (vu-lanes ft (mem 32 (vu0-addr q l))))))
 
 ;; SQI: "VuMem(it) <- fs; it <- it + 1"; SQD: "it <- it - 1; VuMem(it) <- fs"
 (defmacro vu-store-lanes (q)
-  `(progn ,@(loop for l below 4
-                  collect `(when (dest-p ,l) (set-mem 32 (vu0-addr ,q ,l) (vf fs ,l))))))
+  `(if (vu0-window-p ,q)
+       (vu0-window-write (logand ,q 63) dest
+                         (logior (vf fs 0) (ash (vf fs 1) 32) (ash (vf fs 2) 64) (ash (vf fs 3) 96)))
+       (progn ,@(loop for l below 4
+                      collect `(when (dest-p ,l) (set-mem 32 (vu0-addr ,q ,l) (vf fs ,l)))))))
 (defmips vsqi (:asm "vsqi" dest fs it) (:doc "VU0 Store Quadword with Post-Increment")
   (let ((q (vi it)))
     (vu-store-lanes q)
@@ -327,8 +350,13 @@
     (vu-store-lanes q)))
 
 ;; ILWR.f: "it <- VuMem(is).f15..0"; ISWR.f: "VuMem(is).f <- 0^16 || it"
-(defmacro vu-ilwr (l) `(set-vi it (mem 32 (vu0-addr (vi is) ,l))))
-(defmacro vu-iswr (l) `(set-mem 32 (vu0-addr (vi is) ,l) (vi it)))
+(defmacro vu-ilwr (l)
+  `(let ((q (vi is))) (set-vi it (if (vu0-window-p q) (vu0-window-lane q ,l) (mem 32 (vu0-addr q ,l))))))
+(defmacro vu-iswr (l)
+  `(let ((q (vi is)))
+     (if (vu0-window-p q)
+         (vu0-window-write (logand q 63) ,(ash 8 (- l)) (ash (vi it) ,(* 32 l)))
+         (set-mem 32 (vu0-addr q ,l) (vi it)))))
 (defmips vilwr.x (:asm "vilwr.x" it is) (:doc "VU0 Integer Load Word Register x") (vu-ilwr 0))
 (defmips vilwr.y (:asm "vilwr.y" it is) (:doc "VU0 Integer Load Word Register y") (vu-ilwr 1))
 (defmips vilwr.z (:asm "vilwr.z" it is) (:doc "VU0 Integer Load Word Register z") (vu-ilwr 2))

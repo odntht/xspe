@@ -53,6 +53,22 @@ D T flags (31-27), dest (24-21), ft, fs, fd, op (bc in bits 1-0).
   here), VU0's M bit and the
   interlocks with the EE (VCALLMS runs the program at once, src/sys/ps2).
 
+## VU1's registers in VU0's data memory
+
+Any byte address of VU0's data memory with bit 14 set is a register of VU1,
+64 quadwords of them (`window.lisp`): VF0 to VF31 from 4000h, VI0 to VI15
+from 4200h, then the control registers by CFC2's numbers (4300h status,
+4310h MAC, 4320h clipping). Every other address wraps at 4 KiB. The source is
+PCSX2's `GET_VU_MEM` [PCSX2]; what a console gives in the lanes and registers
+that nothing names is not known, and counted.
+
+The lowers that reach data memory are written once and defined twice from
+the same text (`deflower-mem`): as `vu-lower`'s, VU1's, which know no window,
+so that its plans have no test of it, and as `vu0-lower`'s, which VU0's
+decode cache picks. The EE's macro mode (`src/isa/mips/vu0.lisp`) reaches the
+window by the same two functions, `vu0-window-read` and `vu0-window-write`,
+which the machine binds to its VU1.
+
 ## The VIF
 
 [VUUM] ch. 6 and PCSX2's `Vif_Codes.cpp`, `Vif_Unpack.cpp`. UNPACK

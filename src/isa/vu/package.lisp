@@ -10,6 +10,8 @@
     #:vu-steps #:vu-programs #:vu-reset
     ;; micro mode (micro.lisp)
     #:vu-run #:vu-step #:vu-xgkick #:vu-xtop #:vu-decode-upper #:vu-decode-lower
+    ;; VU1's registers in VU0's data memory (window.lisp)
+    #:vu-window-read #:vu-window-write #:*vu-window-reads* #:*vu-window-writes* #:*vu-window-status* #:*vu-window-unknown*
     ;; the VIF (vif.lisp)
     #:vif #:make-vif #:vif-id #:vif-regs #:vif-word #:vif-reset #:vif-reg-index
     #:vif-direct-qword #:vif-start-micro #:vif-raise #:vif-mskpath3 #:vif-flusha
