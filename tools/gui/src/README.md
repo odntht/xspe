@@ -67,6 +67,13 @@ other's emulators, and its `gui/log.txt` has every line that Messages shows. One
 emulator is made at a time, and the menu stays in use meanwhile. Where there is no
 compiler, no sources or no builder, the row is grey and says so.
 
+The same builder fetches the sources and brings them up to date, in Settings
+(`sources.lisp`): "Download" where there are none, into `src=FOLDER` or where the
+builder would put them, else "Update", and "Sources branch" for the branch that they
+follow (`sync.branch`, `main` without it). It needs libgit2, which CMake takes where
+pkg-config knows it; a builder without it leaves both rows grey. A folder with changes
+or commits of the user's own is not touched, and the row says so.
+
 A computer's memory, cards and disks are rows too (`own.lisp`), and a copy of all
 choices can be kept as a machine of the user's own, `mine.N`. The keys are the C
 menu's. A disk marked to be committed is committed by the next run only while it has
@@ -101,6 +108,7 @@ same dot for dot, drawn with one set of letters.
 | `rows.lisp` | the table of rows that the picture, the keys, a press and the text cases read |
 | `kits.lisp` | the emulators that are here, and the options that each takes |
 | `making.lisp` | the builder beside the menu, the messages |
+| `sources.lisp` | xspe's sources fetched and brought up to date, and their branch |
 | `lists.lisp` | what the lists hold, the settings, the look, the dialogs, what the keys do |
 | `own.lisp` | a machine's memory, cards and disks, and the user's own machines |
 | `machine.lisp` | a machine's page |

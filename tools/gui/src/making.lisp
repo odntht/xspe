@@ -113,15 +113,17 @@
   "whether an emulator can be made here: the sources, and the builder into slot 4. The setting builder names it; else it is
    beside the menu or in the sources' tools/gui"
   (declare (type xmb ui))
-  (setq *builder-here* 0)
-  (when (or (= 0 (able can-build)) (= 0 (tree-find ui))) (return-from builder-find 0))
+  (setq *builder-here* 0 *builder-file* 0)
+  (when (= 0 (able can-build)) (return-from builder-find 0))
+  (tree-find ui)
   (let ((dst (slot-address ui 4)) (tree (slot-address ui 5)) (own (slot-address ui 13)) (said (setting-of ui "builder"))
         (n 0))
     (declare (type u32 dst tree own said n))
     (macrolet ((try (&rest forms)
                  `(progn ,@(loop for f in forms
                                  collect `(progn ,f (when (= 1 (host-file-exec-p dst (cstr-len dst slot-size)))
-                                                      (setq *builder-here* 1) (return-from builder-find 1)))))))
+                                                      (setq *builder-file* 1 *builder-here* (if (= 0 (mem-read 8 tree)) 0 1))
+                                                      (return-from builder-find *builder-here*)))))))
       (if (/= said 0)
           (try (copy-text dst said (cstr-len said slot-size)))
           (let ((r (host-self-dir own 512)))
@@ -130,6 +132,7 @@
               (setq n (wrap 32 r))
               (try (path-with ui 4 own n "xmbtools") (path-with ui 4 own n "xmbtools.exe")))
             (setq n (cstr-len tree slot-size))
+            (when (= n 0) (mem-write 8 dst 0) (return-from builder-find 0))
             (try (path-with ui 4 tree n "tools/gui/xmbtools") (path-with ui 4 tree n "tools/gui/xmb")))))
     (mem-write 8 dst 0))
   0)
@@ -158,7 +161,7 @@
 (defun make-start (ui m mode)
   "the builder starts for the machine M in MODE"
   (declare (type xmb ui) (type u32 m mode))
-  (when (or (= 1 *child-open*) (= 0 *builder-here*) (= 1 (machine-refused m))) (return-from make-start nil))
+  (when (or (= 1 *child-open*) (= 0 *builder-here*) (= 1 (machine-refused m)) (= 1 (fetching))) (return-from make-start nil))
   (let ((out (slot-address ui 6)) (tree (slot-address ui 5)) (jobs (aref *set* set-jobs)) (driver (driver-chosen ui m)) (ok 1))
     (declare (type u32 out tree driver ok) (type s32 jobs))
     (setq *made* m *made-mode* mode *made-step* 0 *made-total* 0 *making* making-setup)
@@ -213,11 +216,11 @@
 
 (defun child-words (ui slot part-slot build)
   "what the child in SLOT has said by now, each line among the messages; the line that it is in stays in PART-SLOT. BUILD 1: the
-   lines are the builder's -> CHILD-QUIET, CHILD-SAID, or CHILD-ENDED: it will say no more"
+   lines are the builder's, 2: those of the sources' update -> CHILD-QUIET, CHILD-SAID, or CHILD-ENDED: it will say no more"
   (declare (type xmb ui) (type u32 slot part-slot build))
   (let* ((buf (slot-address ui 9)) (part (slot-address ui part-slot)) (k (cstr-len part slot-size)) (said child-quiet) (n 1))
     (declare (type u32 buf part k said) (type s32 n))
-    (macrolet ((line-ends () `(progn (if (= build 1) (make-line ui part k) (log-add part k)) (setq k 0))))
+    (macrolet ((line-ends () `(progn (cond ((= build 1) (make-line ui part k)) ((= build 2) (sync-line ui part k)) (t (log-add part k))) (setq k 0))))
       (dotimes (turn 64)
         (setq n (host-child-read slot buf slot-size))
         (when (<= n 0) (return))

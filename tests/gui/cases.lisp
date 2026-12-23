@@ -28,7 +28,7 @@
   (xmb-init ui #x2000 4 #x3000 13)
   ;; the emulators that xmb.sh makes
   (dotimes (m machine-total) (setf (aref *kits* m) 0))
-  (setq *builder-here* 1 *kits-asked* 0)
+  (setq *builder-here* 1 *builder-file* 1 *kits-asked* 0 *branch-text* 0)
   (label-at ui 5 "WORK/tree")
   (setf (aref *kits* (machine-of "ps1")) 1 (aref *kits* (machine-of "xpsh266")) 4)
   (lists-make ui)
@@ -73,17 +73,6 @@
     (host-file-close (wrap 32 h)))
   nil)
 
-(defun test-files ()
-  "the files of the C menu's tests. The compiled tests share a folder: the emulator that runs.lisp makes goes first"
-  (host-file-remove #x1000 (put-literal #x1000 "WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle"))
-  (folder "WORK") (folder "WORK/g1") (folder "WORK/g2") (folder "WORK/g2/sub")
-  (folder "WORK/d") (folder "WORK/tree")
-  (file "WORK/tree/README.md") (file "WORK/d/win.img") (file "WORK/d/data.img") (file "WORK/d/raw.img") (file "WORK/d/bad.img")
-  (overlay (put-literal #x1000 "WORK/d/win.img.xov") 12) (overlay (put-literal #x1000 "WORK/d/data.img.xov") 0)
-  (file "WORK/d/bad.img.xov" "not an overlay")
-  (file "WORK/g1/Alpha.cue") (file "WORK/g1/Beta.iso") (file "WORK/g2/sub/Gamma.gba") (file "WORK/g2/Delta.z64")
-  nil)
-
 (defun write-file (name)
   "the settings file as it is now, each line behind a bar"
   (declare (type string name))
@@ -98,4 +87,15 @@
           (when (= first 1) (host-write-string "| ") (setq first 0))
           (let ((c (mem-read 8 (+ #x4000 i)))) (host-write-char c) (when (= c 10) (setq first 1))))
         (when (> n 300) (host-write-udec (wrap 32 n)) (host-write-string " bytes") (host-newline)))))
+  nil)
+
+(defun test-files ()
+  "the files of the C menu's tests. The compiled tests share a folder: the emulator that runs.lisp makes goes first"
+  (host-file-remove #x1000 (put-literal #x1000 "WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle"))
+  (folder "WORK") (folder "WORK/g1") (folder "WORK/g2") (folder "WORK/g2/sub")
+  (folder "WORK/d") (folder "WORK/tree")
+  (file "WORK/tree/README.md") (file "WORK/d/win.img") (file "WORK/d/data.img") (file "WORK/d/raw.img") (file "WORK/d/bad.img")
+  (overlay (put-literal #x1000 "WORK/d/win.img.xov") 12) (overlay (put-literal #x1000 "WORK/d/data.img.xov") 0)
+  (file "WORK/d/bad.img.xov" "not an overlay")
+  (file "WORK/g1/Alpha.cue") (file "WORK/g1/Beta.iso") (file "WORK/g2/sub/Gamma.gba") (file "WORK/g2/Delta.z64")
   nil)

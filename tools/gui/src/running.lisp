@@ -76,4 +76,8 @@
     (host-child-stop run-slot)
     (host-child-end run-slot)
     (setq *running* 0))
+  (when (/= *sync-job* job-none)
+    (host-child-stop sync-slot)
+    (host-child-end sync-slot)
+    (setq *sync-job* job-none))
   nil)

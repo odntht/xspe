@@ -1,0 +1,273 @@
+;;;; sources.lisp - xspe's sources: fetched or brought up to date, and the branch that they follow.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The builder does it (tools/gui/sync.c, with libgit2), as another child of the menu: xmbtools --sync ACTION --src FOLDER
+;;;; [--branch NAME]. It says a line for each step, "@sync STAGE DONE TOTAL BYTES", "@branch NAME" for each branch of the
+;;;; remote, and at the end "@sync-done CODE COMMIT WORDS", with tabs between them. It takes a branch's last commit into the
+;;;; folder and refuses one with changes or commits of the user's own: nothing of theirs is written over. The branch is in the
+;;;; settings as sync.branch, the C menu's key; none is main.
+(in-package :gui.xmb)
+
+(defconstant sync-slot 2 "the place of it among the children")
+(define-numbers job-none job-status job-fetch job-branches)
+(define-numbers branches-none branches-asked branches-listed branches-failed)
+(declaim (type u32 *sync-job* *sync-can* *sync-tree* *sync-done* *sync-total* *branches* *branches-n* *branch-text* *branch-used*)
+         (type (simple-array u32 (2048)) *branch-at*))
+(defparameter *sync-job* job-none)      ; what the child does now
+(defparameter *sync-can* 0)             ; 1: the builder has libgit2, 2: it has not, 0: it has not said yet
+(defparameter *sync-tree* 0)            ; 1: the folder has the sources
+(defparameter *sync-done* 0)
+(defparameter *sync-total* 0)
+(defparameter *branches* branches-none)
+(defparameter *branches-n* 0)
+(defparameter *branch-at* (make-array 2048 :element-type 'u32 :initial-element 0)) ; the names' addresses, main first
+(defparameter *branch-text* 0)
+(defparameter *branch-used* 0)
+(defconstant branch-room #x20000)
+
+(defun fetching () (if (= *sync-job* job-fetch) 1 0))
+
+(defun field-at (at n k)
+  "where the K-th field of the N bytes at AT begins, with tabs between them, or their end"
+  (declare (type u32 at n k))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (and (> k 0) (< i n)) do
+      (when (= 9 (mem-read 8 (+ at i))) (setq k (- k 1)))
+      (setq i (+ i 1)))
+    i))
+
+(defun field-keep (ui slot at n k rest)
+  "the K-th field into SLOT, with REST 1 all that comes behind it too"
+  (declare (type xmb ui) (type u32 slot at n k rest))
+  (let* ((from (field-at at n k)) (end (if (= rest 1) n (field-at at n (+ k 1)))))
+    (declare (type u32 from end))
+    (when (and (= rest 0) (> end from) (= 9 (mem-read 8 (+ at end -1)))) (setq end (- end 1)))
+    (copy-text (slot-address ui slot) (+ at from) (min (- end from) (- slot-size 1))))
+  nil)
+
+(defun branch-followed (ui)
+  "the branch that the sources follow, an address"
+  (declare (type xmb ui))
+  (let ((at (setting-of ui "sync.branch")))
+    (declare (type u32 at))
+    (if (/= at 0) at (progn (label-at ui sync-branch-slot "main") (slot-address ui sync-branch-slot)))))
+
+(defun sources-folder (ui)
+  "where the sources are, or where they would go: the settings' src, else the folder that the builder says"
+  (declare (type xmb ui))
+  (let ((said (setting-of ui "src")))
+    (declare (type u32 said))
+    (cond ((/= 0 (mem-read 8 (slot-address ui 5))) (slot-address ui 5))
+          ((/= said 0) said)
+          (t (slot-address ui sync-folder-slot)))))
+
+(defun branch-before (a b)
+  "main comes first, then by name"
+  (declare (type u32 a b))
+  (let ((ma (if (and (bytes= a "main") (= 0 (mem-read 8 (+ a 4)))) 1 0)) (mb (if (and (bytes= b "main") (= 0 (mem-read 8 (+ b 4)))) 1 0)))
+    (declare (type u32 ma mb))
+    (if (/= ma mb) (= ma 1) (= 1 (name-before a b)))))
+
+(defun branch-add (at n)
+  (declare (type u32 at n))
+  (when (= 0 *branch-text*) (setq *branch-text* (stage-alloc branch-room)))
+  (when (or (= 0 *branch-text*) (= *branches-n* 2048) (> (+ *branch-used* n 1) branch-room) (= n 0)) (return-from branch-add nil))
+  (let ((to (+ *branch-text* *branch-used*)) (i *branches-n*))
+    (declare (type u32 to i))
+    (copy-text to at n)
+    (setq *branch-used* (+ *branch-used* n 1) *branches-n* (+ *branches-n* 1))
+    ;; into its place among those that are there
+    (loop while (and (> i 0) (branch-before to (aref *branch-at* (- i 1)))) do
+      (setf (aref *branch-at* i) (aref *branch-at* (- i 1)))
+      (setq i (- i 1)))
+    (setf (aref *branch-at* i) to))
+  nil)
+
+(defun sync-line (ui at n)
+  "a line that the child said"
+  (declare (type xmb ui) (type u32 at n))
+  (mem-write 8 (+ at n) 0)
+  (macrolet ((begins (text) `(and (>= n ,(length text)) (bytes= at ,text)))
+             (number (k) `(text-number (+ at (field-at at n ,k)))))
+    (let ((done (begins "@sync-done")))
+      (cond
+        ((= *sync-job* job-status)
+         (cond ((begins "supported") (setq *sync-can* (if (= 1 (number 1)) 1 2)))
+               ((begins "tree") (setq *sync-tree* (number 1)))
+               ((begins "head") (field-keep ui sync-head-slot at n 1 0))
+               ((begins "dir") (field-keep ui sync-folder-slot at n 1 1))))
+        ((= *sync-job* job-branches)
+         (cond ((begins "@branch") (let ((from (field-at at n 1))) (declare (type u32 from)) (branch-add (+ at from) (- n from))))
+               (done (setq *branches* (if (= 48 (mem-read 8 (+ at (field-at at n 1)))) branches-listed branches-failed))
+                     (field-keep ui sync-words-slot at n 3 1))
+               ((> n 0) (copy-text (slot-address ui sync-words-slot) at (min n (- slot-size 1))))))
+        (done
+         ;; 0: fetched, 1: nothing new, else the reason is in its words
+         (field-keep ui sync-words-slot at n 3 1)
+         (let ((c (mem-read 8 (+ at (field-at at n 1)))))
+           (declare (type u32 c))
+           (when (or (= c 48) (= c 49)) (setq *sync-tree* 1) (field-keep ui sync-head-slot at n 2 0)))
+         (log-add at n))
+        ((begins "@sync")
+         (field-keep ui sync-text-slot at n 1 0)
+         (setq *sync-done* (number 2) *sync-total* (number 3)))
+        (t (log-add at n)))))
+  nil)
+
+(defun sync-start (ui job)
+  "the child for JOB -> 1, or 0: it does not start"
+  (declare (type xmb ui) (type u32 job))
+  (when (or (/= *sync-job* job-none) (= 0 *builder-file*)) (return-from sync-start 0))
+  (let ((folder (sources-folder ui)) (branch (branch-followed ui)) (r 0))
+    (declare (type u32 folder branch) (type s32 r))
+    (setf (ui-launch-argv-len ui) 0)
+    (macrolet ((word (&rest parts) `(progn (line-parts ,@parts) (argv-add ui *line* *line-n*))))
+      (word (:text (slot-address ui 4)))
+      (word "--sync")
+      (word (cond ((= job job-status) (line-more "status")) ((= job job-branches) (line-more "branches")) (t (line-more "ensure"))))
+      (when (/= 0 (mem-read 8 folder)) (word "--src") (word (:text folder)))
+      (when (= job job-fetch) (word "--branch") (word (:text branch))))
+    (mem-write 8 (slot-address ui sync-part-slot) 0)
+    (setq *sync-done* 0 *sync-total* 0)
+    (when (/= job job-status)
+      (mem-write 8 (slot-address ui sync-words-slot) 0)
+      (log-command ui))
+    (setq r (host-child-start sync-slot (slot-address ui argv-slot) (ui-launch-argv-len ui)))
+    (label-at ui sync-text-slot "Connecting")
+    (if (= r 0) (progn (setq *sync-job* job) 1) 0)))
+
+(defun branches-ask (ui)
+  "the list of the remote's branches, made new"
+  (declare (type xmb ui))
+  (setq *branches-n* 0 *branch-used* 0 *branches* branches-asked)
+  (when (= 0 (sync-start ui job-branches))
+    (setq *branches* (if (= 1 (fetching)) branches-none branches-failed))
+    (label-at ui sync-words-slot "The builder did not start."))
+  nil)
+
+(defun sync-poll (ui)
+  "takes what the child has said by now -> 1 when that is anything: then the lists are made new"
+  (declare (type xmb ui))
+  (when (= *sync-job* job-none) (return-from sync-poll 0))
+  (let ((r (child-words ui sync-slot sync-part-slot 2)) (job *sync-job*))
+    (declare (type u32 r job))
+    (when (= r child-ended)
+      (let ((status (host-child-end sync-slot)) (words (slot-address ui sync-words-slot)))
+        (declare (type s32 status) (type u32 words))
+        (setq *sync-job* job-none)
+        (cond
+          ((and (= job job-branches) (= *branches* branches-asked))
+           (setq *branches* branches-failed)
+           (when (= 0 (mem-read 8 words)) (label-at ui sync-words-slot "The list of branches ended before its end.")))
+          ((= job job-fetch)
+           (when (= 0 (mem-read 8 words))
+             (if (= status 0) (label-at ui sync-words-slot "The sources are up to date.") (label-at ui sync-words-slot "The update did not work.")))
+           ;; (a folder that is new has what Make it needs)
+           (builder-find ui)
+           (line-parts (:text words))
+           (say-status ui)))))
+    (when (/= r child-quiet) (news-shown ui))
+    (if (= r child-quiet) 0 1)))
+
+(defun sync-stop (ui)
+  (declare (type xmb ui))
+  (when (= 1 (fetching))
+    (label-at ui sync-words-slot "Source sync stopped.")
+    (line-parts "== source sync stopped")
+    (log-add *line* *line-n*)
+    (host-child-stop sync-slot))
+  nil)
+
+(defun add-sync-phase (ui)
+  "to the line: how far the update is"
+  (declare (type xmb ui))
+  (add-text (slot-address ui sync-text-slot))
+  (if (> *sync-total* 0)
+      (progn (line-more ": ") (add-number *sync-done*) (line-more " / ") (add-number *sync-total*))
+      (line-more "..."))
+  nil)
+
+;;; ---- the rows --------------------------------------------------------------------------------------
+
+(defun sources-items (ui)
+  "the two rows of the settings"
+  (declare (type xmb ui))
+  (let* ((now (fetching)) (without (= *sync-can* 2)) (tree (if (or (= 1 *sync-tree*) (/= 0 (mem-read 8 (slot-address ui 5)))) 1 0))
+         (branch (branch-followed ui)) (head (slot-address ui sync-head-slot))
+         (words (slot-address ui sync-words-slot)))
+    (declare (type u32 now tree branch head words))
+    (row *items* (act-fetch) (if (= now 1) icon-stop icon-again)
+         ((cond ((= now 1) (line-more "Stop source update")) ((= tree 1) (line-more "Update xspe sources"))
+                (t (line-more "Download xspe sources"))))
+         ((cond ((= now 1) (line-more "Syncing...")) (without (line-more "Unavailable")) ((/= 0 (mem-read 8 head)) (add-text head))
+                ((= tree 1) (line-more "Pull")) (t (line-more "Clone"))))
+         ((cond ((= now 1) (add-sync-phase ui))
+                (without (line-more "This builder was made without libgit2: bring the sources up to date with git."))
+                ((and (/= 0 (mem-read 8 words)) (/= *branches* branches-failed)) (add-text words))
+                (t (line-more "The last commit of ") (add-text branch) (line-more " into ")
+                   (if (= 0 (mem-read 8 (sources-folder ui))) (line-more "src") (add-text (sources-folder ui))) (line-more "."))))
+         :state (if (and without (= now 0)) row-grey row-normal)
+         :mark (cond ((= now 1) mark-needed) ((/= 0 (mem-read 8 head)) mark-good) (t mark-none))
+         :needs (can-build can-fetch))
+    (row *items* (act-branch) icon-wrench ("Sources branch") ((:text branch))
+         ((if without
+              (line-more "This builder was made without libgit2: bring the sources up to date with git.")
+              (line-more "The branch of xspe that Download and Update take. Enter lists the branches.")))
+         :state (if without row-grey row-normal) :needs (can-build can-fetch)))
+  nil)
+
+(defun branch-rows (ui)
+  "the list of the branches"
+  (declare (type xmb ui))
+  (let ((now (branch-followed ui)))
+    (declare (type u32 now))
+    (line-parts "Sources branch") (setq *list-title* (table-text *rows*))
+    (line-parts (:text now)) (setq *list-status* (table-text *rows*))
+    (cond
+      ((or (= *branches* branches-asked) (and (= *branches* branches-none) (/= *sync-job* job-none)))
+       (row *rows* (act-none) icon-clock ((if (= *branches* branches-asked) (line-more "Listing the branches...") (line-more "Busy"))) ()
+            ((if (= *branches* branches-asked)
+                 (line-more "The remote's branches come from origin.")
+                 (line-more "The sources are being updated; the list comes after.")))
+            :state row-info))
+      ((= *branches* branches-failed)
+       (row *rows* (act-branches-again) icon-again ("List the branches again") () ((:text (slot-address ui sync-words-slot)))))
+      ((= *branches* branches-none)
+       (row *rows* (act-branches-again) icon-again ("List the branches") () ("The remote's branches come from origin."))))
+    (dotimes (i *branches-n*)
+      (let* ((at (aref *branch-at* i)) (on (same-text at now)))
+        (declare (type u32 at on))
+        (row *rows* (act-branch-take i) (if (= on 1) icon-check icon-page) ((:text at)) ((when (= on 1) (line-more "Followed")))
+             ((if (= on 1)
+                  (line-more "The sources follow this branch.")
+                  (line-more "Enter takes its last commit into the sources now, and Update takes it from then on.")))
+             :mark (if (= on 1) mark-on mark-none)))))
+  nil)
+
+(defun sources-press (ui act arg)
+  (declare (type xmb ui) (type u32 act arg))
+  (cond
+    ((= act act-fetch)
+     (cond ((= 1 (fetching)) (sync-stop ui))
+           ((= 1 *child-open*) (line-parts "An emulator is being made out of the sources now: they can be updated after it.") (say-status ui))
+           ((= 0 (sync-start ui job-fetch)) (line-parts "The update of the sources did not start.") (say-status ui))))
+    ((= act act-branch)
+     (when (and (/= *branches* branches-listed) (= *sync-job* job-none)) (branches-ask ui))
+     (open-list ui panel-branch)
+     (dotimes (i *branches-n*)
+       (when (= 1 (same-text (aref *branch-at* i) (branch-followed ui))) (row-to ui act-branch-take i) (return))))
+    ((= act act-branches-again) (branches-ask ui))
+    ((= act act-branch-take)
+     (let ((at (aref *branch-at* arg)))
+       (declare (type u32 at))
+       (label-at ui 3 "sync.branch")
+       (line-parts (:text at))
+       (when (= 1 (setting-keep ui (if (and (bytes= at "main") (= 0 (mem-read 8 (+ at 4)))) 0 *line-n*)))
+         (open-list ui panel-none)
+         (cond ((or (= 1 (fetching)) (= 1 *child-open*))
+                (line-parts "Something else works with the sources now: Update takes the new branch after it."))
+               ((= 1 (sync-start ui job-fetch)) (line-parts "Branch " (:text at) ": taking its last commit."))
+               (t (line-parts "The update of the sources did not start.")))
+         (say-status ui)))))
+  nil)

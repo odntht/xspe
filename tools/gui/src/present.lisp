@@ -164,9 +164,11 @@
     (when (= 0 (start-look ui))
       (present:present-close)
       (return-from show-menu (menu-refused "there is no picture to draw into")))
+    (when (= 1 *builder-file*) (sync-start ui job-status))
     (loop while (and (= 0 (present:present-poll)) (= 1 (xmb-frame ui))) do
       (make-poll ui)
       (run-poll ui)
+      (sync-poll ui)
       (when (/= 0 (ui-launch-pending ui))
         (when (and (= 0 (ui-launch-exec ui)) (> (cstr-len (slot-address ui 1154) slot-size) 0))
           (when (< (xmb-dispatch-launch ui) 0) (setf status 1))

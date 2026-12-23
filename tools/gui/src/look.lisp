@@ -361,6 +361,7 @@
       (setq *line-n* 0)
       (cond
         ((= 1 (making-now)) (line-more "Making ") (machine-text *made* 1) (line-more ": ") (add-phase))
+        ((= 1 (fetching)) (line-more "Sources: ") (add-sync-phase ui))
         ((= 1 *running*) (line-more "Playing ") (add-running-name ui))
         ((= panel 0)
           (let ((ready 0))
@@ -374,7 +375,7 @@
         (declare (type s32 w))
         (words (- *cv-w* *margin* w) (truncate (- *head* (line-height face-regular *px2*)) 2) (+ w 2) *line* *line-n*
                face-regular *px2*
-               (cond ((= 1 (making-now)) amber) ((= 1 *running*) mint) ((= panel 0) ice) (t (mark-colour *list-mark*)))
+               (cond ((or (= 1 (making-now)) (= 1 (fetching))) amber) ((= 1 *running*) mint) ((= panel 0) ice) (t (mark-colour *list-mark*)))
                (truncate (* a 225) 255))
         (setq used (+ w *margin*))))
     (setq *line-n* 0)

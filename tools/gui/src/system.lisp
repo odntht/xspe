@@ -54,7 +54,8 @@
             (define-array u32 *option-numbers* ,@(reverse numbers)) (define-array u16 *option-first* ,@(reverse firsts))
             (define-array u8 *option-needs* ,@(reverse needs)) (define-array u8 *option-modes* ,@(reverse modes)))))
 
-(declaim (type u32 *builder-here*))
+(declaim (type u32 *builder-here* *builder-file*))
+(defparameter *builder-file* 0)         ; 1: the builder is here, with the sources or without
 (defparameter *builder-here* 0)         ; 1: xspe's sources and its builder are here (making.lisp)
 (defparameter *system* 0)               ; which of the systems below this is
 (declaim (type u32 *system*))
@@ -91,8 +92,9 @@
   (can-make ("unix" "windows")
     "Needs xspe's sources and its builder, xmbtools: src=FOLDER and builder=FILE in xspe.conf say where they are."
     (= 1 *builder-here*))
-  (can-fetch ()
-    "This menu cannot fetch xspe's sources yet: on a computer the C menu does.")
+  (can-fetch ("unix" "windows")
+    "Needs xspe's builder, xmbtools, beside the menu: builder=FILE in xspe.conf says where it is."
+    (= 1 *builder-file*))
   (can-ask ()
     "This menu has its own list of folders on every system, and no other one."))
 

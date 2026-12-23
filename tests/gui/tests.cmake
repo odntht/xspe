@@ -52,18 +52,23 @@ xspe_lower_test(gui_panels ${gui_panels_in})
 add_test(NAME gui_panels_same
     COMMAND ${CMAKE_COMMAND} -DGOT=${PROJECT_SOURCE_DIR}/tests/golden/gui_panels.out
         -DWANT=${PROJECT_SOURCE_DIR}/tools/gui/tests/xmb.txt
-        "-DSKIP=^..(off|item) (Update xspe sources|Sources branch)" -P ${CMAKE_CURRENT_LIST_DIR}/panels.cmake)
+        "-DSKIP=^..(off|item) (Update xspe sources|Download xspe sources|Sources branch)" -P ${CMAKE_CURRENT_LIST_DIR}/panels.cmake)
 # emulators made from the menu by a builder that is a shell script. Lowered alone: the reference has no children
 if(NOT WIN32)
     xspe_lower_run(lower_gui_making gui_making ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp
         ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/making.lisp NO_ECL)
+    # the sources' update and the branches, by a builder that is a shell script
+    xspe_lower_run(lower_gui_sources gui_sources ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp
+        ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/cases.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/sources.lisp NO_ECL)
     # the C menu's cases in which an emulator runs, beside the menu
     xspe_lower_run(lower_gui_runs gui_runs ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp
         ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/cases.lisp
         ${CMAKE_CURRENT_LIST_DIR}/runs.lisp NO_ECL)
 endif()
-# both of them use the folder WORK, whose name is in the C menu's texts
-foreach(t lower_gui_panels lower_gui_panels_be lower_gui_panels_ecl gui_panels_ecl lower_gui_runs lower_gui_runs_be)
+# they use the folder WORK, whose name is in the C menu's texts
+foreach(t lower_gui_panels lower_gui_panels_be lower_gui_panels_ecl gui_panels_ecl lower_gui_runs lower_gui_runs_be lower_gui_sources
+        lower_gui_sources_be)
     if(TEST ${t})
         set_tests_properties(${t} PROPERTIES RESOURCE_LOCK gui_work_folder)
     endif()

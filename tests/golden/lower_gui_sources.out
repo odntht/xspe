@@ -1,0 +1,78 @@
+== no sources yet, where the builder would put them
+  item Download xspe sources = Clone: The last commit of main into /home/of the/src.
+  item Sources branch = main: The branch of xspe that Download and Update take. Enter lists the branches.
+== no sources yet, where the settings want them
+  item Download xspe sources = Clone: The last commit of main into WORK/no-tree.
+  item Sources branch = main: The branch of xspe that Download and Update take. Enter lists the branches.
+== a builder without libgit2
+  off Update xspe sources = Unavailable: This builder was made without libgit2: bring the sources up to date with git.
+  off Sources branch = main: This builder was made without libgit2: bring the sources up to date with git.
+== sources that are there
+  item Update xspe sources = 0123456789ab: The last commit of main into WORK/no-tree.
+  item Sources branch = main: The branch of xspe that Download and Update take. Enter lists the branches.
+== updated
+  item Update xspe sources = fedcba987654: Updated to fedcba987654.
+  item Sources branch = main: The branch of xspe that Download and Update take. Enter lists the branches.
+  said: Updated to fedcba987654.
+== refused
+  item Update xspe sources = fedcba987654: The sources have changes of your own: nothing was touched.
+  item Sources branch = main: The branch of xspe that Download and Update take. Enter lists the branches.
+  said: The sources have changes of your own: nothing was touched.
+== in the middle
+  item Stop source update = Syncing...: Fetching: 3 / 10
+  item Sources branch = main: The branch of xspe that Download and Update take. Enter lists the branches.
+== stopped
+  item Update xspe sources = fedcba987654: Source sync stopped.
+  item Sources branch = main: The branch of xspe that Download and Update take. Enter lists the branches.
+  said: Source sync stopped.
+> info Listing the branches...
+    about: The remote's branches come from origin.
+> row List the branches again
+    about: no route to the host
+Sources branch: main
+> row main = Followed
+    about: The sources follow this branch.
+  row dravee/gui/x
+  row maintenance
+  row zeta
+== a branch is taken
+  item Stop source update = Syncing...: Connecting...
+  item Sources branch = dravee/gui/x: The branch of xspe that Download and Update take. Enter lists the branches.
+  said: Branch dravee/gui/x: taking its last commit.
+== and its commit
+  item Update xspe sources = fedcba987654: Updated to fedcba987654.
+  item Sources branch = dravee/gui/x: The branch of xspe that Download and Update take. Enter lists the branches.
+  said: Updated to fedcba987654.
+  row main
+> row dravee/gui/x = Followed
+    about: The sources follow this branch.
+  row maintenance
+  row zeta
+-- the file after main again
+| builder=WORK/tree/syncer
+| src=WORK/no-tree
+== the messages
+  log 
+  log $ WORK/tree/syncer --sync ensure --src WORK/no-tree --branch main
+  log took: --sync ensure --src WORK/no-tree --branch main
+  log @sync-done 0 fedcba987654 Updated to fedcba987654.
+  log 
+  log $ WORK/tree/syncer --sync ensure --src WORK/no-tree --branch main
+  log took: --sync ensure --src WORK/no-tree --branch main
+  log @sync-done -2  The sources have changes of your own: nothing was touched.
+  log 
+  log $ WORK/tree/syncer --sync ensure --src WORK/no-tree --branch main
+  log took: --sync ensure --src WORK/no-tree --branch main
+  log == source sync stopped
+  log 
+  log $ WORK/tree/syncer --sync branches --src WORK/no-tree
+  log 
+  log $ WORK/tree/syncer --sync branches --src WORK/no-tree
+  log 
+  log $ WORK/tree/syncer --sync ensure --src WORK/no-tree --branch dravee/gui/x
+  log took: --sync ensure --src WORK/no-tree --branch dravee/gui/x
+  log @sync-done 0 fedcba987654 Updated to fedcba987654.
+  log 
+  log $ WORK/tree/syncer --sync ensure --src WORK/no-tree --branch main
+  log took: --sync ensure --src WORK/no-tree --branch main
+  log @sync-done 0 fedcba987654 Updated to fedcba987654.

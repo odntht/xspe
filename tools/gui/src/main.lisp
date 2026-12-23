@@ -15,6 +15,7 @@
   (mem-write 8 (slot-address ui 1152) 0)
   (mem-write 8 (slot-address ui 14) 0)
   (dotimes (i 6) (mem-write 8 (slot-address ui (+ 4 i)) 0))
+  (dotimes (i 6) (mem-write 8 (slot-address ui (+ sync-part-slot i)) 0))
   (mem-write 8 (slot-address ui 1154) 0)
   (mem-write 8 (slot-address ui 1155) 0)
   (setf (ui-root ui) n (ui-length ui) n

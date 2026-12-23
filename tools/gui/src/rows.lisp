@@ -19,13 +19,14 @@
 (defconstant mark-needed 3)             ; its value is missing
 
 ;;; the lists and the questions, and what a press on a row does (lists.lisp, machine.lisp)
-(define-numbers panel-none panel-folders panel-browser panel-games panel-look panel-machine panel-log)
+(define-numbers panel-none panel-folders panel-browser panel-games panel-look panel-machine panel-log panel-branch)
 (define-numbers dialog-none dialog-quit dialog-folder dialog-disk)
 (define-numbers act-none act-game act-folders act-machine act-to-machines act-jobs act-limits act-compiler act-scale
   act-picker act-fetch act-branch act-look act-quit act-folder act-folder-add act-theme act-ground act-category
   act-use act-up act-enter act-messages act-clear act-all act-mode act-make act-play act-driver act-flag act-path
   act-path-folder act-path-clear act-take act-make-stop act-make-again act-progress act-memory act-card
-  act-disk act-disk-add act-boot act-mine act-mine-save act-mine-remove act-run-stop)
+  act-disk act-disk-add act-boot act-mine act-mine-save act-mine-remove act-run-stop
+  act-branches-again act-branch-take)
 
 ;;; the settings with a few values each (lists.lisp)
 (declaim (type (simple-array s32 (8)) *set*))
