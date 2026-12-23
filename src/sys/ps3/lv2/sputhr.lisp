@@ -993,7 +993,7 @@
                         " threads waits for that many SPUs of the pool"))
              cell_ok))))
 
-(deflv2 177 "sys_spu_thread_group_terminate" ((id u32) (value s32))
+(deflv2 "sys_spu_thread_group_terminate" ; id value
   (let ((g (spug-find id)))
     (cond ((= g spug-max) cell_esrch)
           ((/= (aref *spug-state* g) spug-running) cell_estat)
@@ -1068,7 +1068,7 @@
           ((= (aref *spt-port* (+ (* t1 spu-port-max) spup)) 0) cell_enotconn)
           (t (setf (aref *spt-port* (+ (* t1 spu-port-max) spup)) 0) cell_ok))))
 
-(deflv2 190 "sys_spu_thread_write_spu_mb" ((id u32) (value u32))
+(deflv2 "sys_spu_thread_write_spu_mb" ; id value
   (let ((t1 (spt-find id)))
     (cond ((= t1 spt-max) cell_esrch)
           (t (spt-mb-keep t1 value) (spt-sent-put t1) cell_ok))))

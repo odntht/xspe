@@ -145,6 +145,12 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_spus.rsp
                 "-DSPU=${XSPE_CORE};${XSPE_SPU}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_spus -P ${xspe_tests}/lv2/spus.cmake)
         set_tests_properties(lv2_spus PROPERTIES TIMEOUT 400)
+        # lv2_sputrip: an SPU that takes jobs by the mailbox, by a signal and by a line of main memory: DMA, lanes, DMA
+        add_test(NAME lv2_sputrip
+            COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_sputrip.rsp -DNAME=sputrip
+                "-DWANT=sputrip: PASS" -DSTATUS=0 -DHOST=2 "-DSPU=${XSPE_CORE};${XSPE_SPU}"
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_sputrip -P ${xspe_tests}/lv2/core.cmake)
+        set_tests_properties(lv2_sputrip PROPERTIES TIMEOUT 400)
         # lv2_files_lisp: the same program with the host files in Lisp over LV2's calls (XSPE_LV2_LISP_HOST's)
         add_test(NAME lv2_files_lisp
             COMMAND ${CMAKE_COMMAND} ${lv2_core_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_files_lisp.rsp -DNAME=files

@@ -4,7 +4,8 @@
 # cmake -DNAME=<name> -DWANT=<regular expression of the log's end> -DSTATUS=<n> [-DDEFS=<-D...>] [-DTXT=<xspe.txt>]
 #       -DCTIL=<ctil> [-DCTIL_OPTS=@<file>] -DCC=<clang> -DLLD=<ld.lld> -DSRC=<source> -DOUT=<dir> -DKIT=<PS3 kit>
 #       [-DFLASH=<a PS3's dev_flash>] [-DMORE=<more sources, under tools/ctil/resolute>] [-DSOUND=<sha256>]
-#       [-DSAID=<file>] [-DREAL=ON] [-DHOST=<n>] [-DLISP=<Lisp files> -DHOSTDEF=<-D...>] -P core.cmake
+#       [-DSAID=<file>] [-DREAL=ON] [-DHOST=<n>] [-DLISP=<Lisp files> -DHOSTDEF=<-D...>]
+#       ["-DSPU=<the files of the core and of the SPU's description>"] -P core.cmake
 # SAID: the log has the lines of this file, one after the other but for the "TRYING" lines (probe.h).
 # It runs on the deterministic scheduler; with REAL on host threads and in real time instead; with HOST, then N times
 # more on host threads, where the host says who comes first.
@@ -32,6 +33,10 @@ if(LISP)
     endif()
     list(APPEND DEFS ${HOSTDEF} -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter -Wno-unused-function
         -Wno-unused-but-set-variable)
+endif()
+# SPU: the program's own for an SPU, <NAME>code.lisp, printed as <NAME>code.h
+if(SPU)
+    xspe_lv2_generate(${OUT}/${NAME}code.h ${CTIL} "${CTIL_OPTS}" ${SRC} "" "" "${SPU};${CMAKE_CURRENT_LIST_DIR}/${NAME}code.lisp")
 endif()
 xspe_lv2_program(${OUT}/${NAME}.elf ${CTIL} "${CTIL_OPTS}" ${CC} ${LLD} ${SRC}
     -isystem ${rt}/common/inc -I${rt}/unix -I${rt}/common -I${CMAKE_CURRENT_LIST_DIR} -fno-builtin

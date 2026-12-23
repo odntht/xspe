@@ -50,9 +50,11 @@
 (defsvc-decl 172 sys-spu-thread-initialize "sys_spu_thread_initialize" :ret s32
   :args ((thread u32) (group u32) (spu-num u32) (img u32) (attr u32) (arg u32)))
 (defsvc-decl 173 sys-spu-thread-group-start "sys_spu_thread_group_start" :ret s32 :args ((id u32)))
+(defsvc-decl 177 sys-spu-thread-group-terminate "sys_spu_thread_group_terminate" :ret s32 :args ((id u32) (value s32)))
 (defsvc-decl 178 sys-spu-thread-group-join "sys_spu_thread_group_join" :ret s32
   :args ((id u32) (cause u32) (status u32)))
 (defsvc-decl 184 sys-spu-thread-write-snr "sys_spu_thread_write_snr" :ret s32 :args ((id u32) (number u32) (value u32)))
+(defsvc-decl 190 sys-spu-thread-write-spu-mb "sys_spu_thread_write_spu_mb" :ret s32 :args ((id u32) (value u32)))
 (defsvc-decl 327 sys-mmapper-enable-page-fault-notification "sys_mmapper_enable_page_fault_notification" :ret s32
   :args ((start-addr u32) (event-queue-id u32)))
 (defsvc-decl 329 sys-mmapper-free-shared-memory "sys_mmapper_free_shared_memory" :ret s32 :args ((mem-id u32)))
