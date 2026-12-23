@@ -1,0 +1,6 @@
+guard 0 0 0 0
+read 12345678
+write CAFEBABE
+read1m DEADBEEF
+fresh 00000000 13579BDF
+faults 3
