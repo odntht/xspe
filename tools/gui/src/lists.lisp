@@ -173,42 +173,43 @@
   (setf (ui-status ui) 30)
   nil)
 
-(defun settings-again (ui)
-  "all that the lists show of the settings, out of the file as it is: what was asked for is not in it"
-  (declare (type xmb ui))
-  (setf (ui-keys ui) 0 (ui-folders ui) 0)
-  (config-load ui)
-  (settings-load ui)
-  (cats-load ui)
-  nil)
-
-(defun setting-keep (ui n)
-  "the line as the value of the key in slot 3, or no such key when N is 0; the file written -> 1, or 0: it could not be,
-   which is said, and the lists show what the file has"
+(defun setting-put (ui n)
+  "in memory: the text in slot 11 as the value of the key in slot 3, or no such key when its length N is 0 -> 1, or 0: no
+   room"
   (declare (type xmb ui) (type u32 n))
   (let ((key (slot-address ui 3)))
     (declare (type u32 key))
-    (if (= n 0)
-        (let ((i (config-index ui key)))
-          (declare (type u32 i))
-          (when (/= i 0)
-            (loop for k from i below (ui-keys ui) do
-              (copy-text (slot-address ui (+ 159 k)) (slot-address ui (+ 160 k)) (cstr-len (slot-address ui (+ 160 k)) slot-size))
-              (copy-text (slot-address ui (+ 287 k)) (slot-address ui (+ 288 k)) (cstr-len (slot-address ui (+ 288 k)) slot-size)))
-            (setf (ui-keys ui) (- (ui-keys ui) 1))))
-        (progn
-          (mem-write 8 (+ *line* n) 0)
-          (when (= 0 (config-put ui key *line*))
-            (line-parts "Not kept: the settings file has " (:number (ui-keys ui)) " settings, and this would be one more than the "
-                        (:number max-entries) " there is room for")
-            (say-status ui)
-            (settings-again ui)
-            (return-from setting-keep 0)))))
-  (when (= 0 (config-save ui))
-    (line-parts "Not kept: the settings file could not be written")
-    (say-status ui)
-    (settings-again ui)
-    (return-from setting-keep 0))
+    (when (> n 0) (return-from setting-put (config-put ui key (slot-address ui 11))))
+    (let ((i (config-index ui key)))
+      (declare (type u32 i))
+      (when (/= i 0)
+        (loop for k from i below (ui-keys ui) do
+          (copy-text (slot-address ui (+ 159 k)) (slot-address ui (+ 160 k)) (cstr-len (slot-address ui (+ 160 k)) slot-size))
+          (copy-text (slot-address ui (+ 287 k)) (slot-address ui (+ 288 k)) (cstr-len (slot-address ui (+ 288 k)) slot-size)))
+        (setf (ui-keys ui) (- (ui-keys ui) 1))))
+    1))
+
+(defun setting-keep (ui n)
+  "the line as the value of the key in slot 3, or no such key when N is 0; the file written -> 1, or 0: it could not be,
+   which is said, and this one setting is what it was. Nothing is read again: what memory has is all there is, when the
+   file could not be written"
+  (declare (type xmb ui) (type u32 n))
+  (let* ((was (config-get ui (slot-address ui 3))) (was-n (if (= was 0) 0 (cstr-len was slot-size))))
+    (declare (type u32 was was-n))
+    (when (/= was 0) (copy-text (slot-address ui 12) was was-n))
+    (mem-write 8 (+ *line* n) 0)
+    (copy-text (slot-address ui 11) *line* n)
+    (when (= 0 (setting-put ui n))
+      (line-parts "Not kept: the settings file has " (:number (ui-keys ui)) " settings, and this would be one more than the "
+                  (:number max-entries) " there is room for")
+      (say-status ui)
+      (return-from setting-keep 0))
+    (when (= 0 (config-save ui))
+      (copy-text (slot-address ui 11) (slot-address ui 12) was-n)
+      (setting-put ui was-n)
+      (line-parts "Not kept: the settings file could not be written")
+      (say-status ui)
+      (return-from setting-keep 0)))
   1)
 
 (defmacro keep-as (ui key &rest parts) `(progn (line-parts ,@parts) (label-at ,ui 3 ,key) (setting-keep ,ui *line-n*)))
@@ -296,7 +297,8 @@
                (when (= 1 (names "ui.order" t))
                  (names "ui.hide" (= 1 (aref *cat-hidden* c))))))))
     (setf (ui-ed-act ui) act-none)
-    (bar-make ui))
+    ;; (as they are kept: a category's change that was not is taken back)
+    (if (= act act-category) (cats-load ui) (bar-make ui)))
   nil)
 
 (defun edit-drop (ui)
@@ -523,8 +525,10 @@
   (declare (type xmb ui) (type u32 i))
   (loop for k from i below (- (ui-folders ui) 1) do (folder-swap ui k (+ k 1)))
   (folder-key ui (ui-folders ui))
-  (setf (ui-folders ui) (- (ui-folders ui) 1))
-  (setting-keep ui 0)
+  (if (= 1 (setting-keep ui 0))
+      (setf (ui-folders ui) (- (ui-folders ui) 1))
+      ;; back to its place
+      (loop for k from (- (ui-folders ui) 1) above i do (folder-swap ui k (- k 1))))
   nil)
 
 (defun folder-move (ui i j)
@@ -533,9 +537,9 @@
   (folder-swap ui i j)
   (let ((ok (config-save ui)))
     (when (= ok 0)
+      (folder-swap ui i j)
       (line-parts "Not moved: the settings file could not be written")
-      (say-status ui)
-      (settings-again ui))
+      (say-status ui))
     (scan-games ui)
     ok))
 

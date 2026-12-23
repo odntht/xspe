@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 (in-package :gui.xmb)
 
-;; Slots 1..3: config path, current path, scratch. 4..31: labels.
+;; Slots 1..3: config path, current path, scratch. 11 and 12: a setting's new and old value. 16..29: labels.
+;; 30: a message put together, 31: the name of the file beside the config.
 ;; 32..159: directory names. 160..287 and 288..415: keys and values.
 ;; 416..671: serialized file (128 pairs of at most two slots each).
 ;; 672..735 formats, 736..767 machines, 768..895 scan queue, 896..1151 game paths.
@@ -129,19 +130,61 @@
         do (incf (ui-folders ui)))
   1)
 
-(defun config-load (ui)
+(defconstant whole-n 7 "the bytes of a whole file's last line")
+
+(defun beside-name (ui)
+  "the name of the file that the settings are written to first, the configuration's with .new behind it, in slot 31 -> its
+   length, 0: too long"
   (declare (type xmb ui))
-  (let* ((p (slot-address ui 1)) (h (host-file-open p (cstr-len p slot-size))))
-    (declare (type u32 p) (type (signed-byte 32) h))
-    (when (< h 0) (return-from config-load (if (= h host-file-enoent) 1 0)))
+  (let* ((conf (slot-address ui 1)) (n (cstr-len conf slot-size)) (at (slot-address ui 31)))
+    (declare (type u32 conf n at))
+    (when (>= (+ n 5) slot-size) (return-from beside-name 0))
+    (guest-move at conf n)
+    (mem-write 8 (+ at n (put-literal (+ at n) ".new")) 0)
+    (+ n 4)))
+
+(defun config-read (ui name n)
+  "the N-byte file NAME into the buffer -> its bytes, HOST-FILE-ENOENT, or another number below 0"
+  (declare (type xmb ui) (type u32 name n))
+  (let ((h (host-file-open name n)))
+    (declare (type s32 h))
+    (when (< h 0) (return-from config-read h))
     (let* ((fd (wrap 32 h)) (size (host-file-size fd))
-           (ok (if (and (>= size 0) (< size config-limit)
-                        (= size (host-file-read fd 0 (slot-address ui 416) (wrap 32 size))))
-                   (parse-config ui (wrap 32 size)) 0)))
+           (got (if (and (>= size 0) (< size config-limit)) (host-file-read fd 0 (slot-address ui 416) (wrap 32 size)) -1)))
+      (declare (type s64 size got))
       (host-file-close fd)
-      ok)))
+      (if (= got size) (sext 32 (wrap 32 size)) host-file-eio))))
+
+(defun config-load (ui)
+  "the settings. A save that was stopped before it was done has left them whole in the file beside: then those, and the
+   configuration is written again"
+  (declare (type xmb ui))
+  (let* ((beside (beside-name ui)) (size (if (= beside 0) -1 (config-read ui (slot-address ui 31) beside)))
+         (buf (slot-address ui 416)) (p (slot-address ui 1)))
+    (declare (type u32 beside buf p) (type s32 size))
+    (when (and (>= size whole-n) (bytes= (+ buf (- size whole-n)) "#whole") (= 10 (mem-read 8 (+ buf size -1))))
+      (when (= 1 (parse-config ui (wrap 32 size)))
+        (setf (ui-writable ui) 1)
+        (config-save ui)
+        (return-from config-load 1))
+      (setf (ui-keys ui) 0 (ui-folders ui) 0))
+    (setq size (config-read ui p (cstr-len p slot-size)))
+    (cond ((= size host-file-enoent) 1) ((< size 0) 0) (t (parse-config ui (wrap 32 size))))))
+
+(defun write-whole (name n buf size)
+  "the SIZE bytes at BUF as the N-byte file NAME -> 1, or 0: not all of them"
+  (declare (type u32 name n buf size))
+  (let ((h (host-file-create name n)))
+    (declare (type s32 h))
+    (when (< h 0) (return-from write-whole 0))
+    (let ((written (if (= size 0) 0 (host-file-write (wrap 32 h) 0 buf size))))
+      (declare (type s64 written))
+      (if (and (= 0 (host-file-close (wrap 32 h))) (= written size)) 1 0))))
 
 (defun config-save (ui)
+  "the settings into the file -> 1, or 0: they could not be written, and the file is as it was. A file is emptied before
+   it is written, so they go whole into one beside it first, whose last line says so; a disk with no room is found out
+   there. (A rename would do it in one step, but a PS3's file system has none over a file that is there)"
   (declare (type xmb ui))
   (when (= 0 (ui-writable ui)) (return-from config-save 0))
   (let ((p (slot-address ui 1)) (buf (slot-address ui 416)) (n 0))
@@ -153,9 +196,12 @@
           (setq n (+ n size))
           (mem-write 8 (+ buf n) (if (= j 0) 61 10))
           (setq n (+ n 1)))))
-    (when (>= n config-limit) (return-from config-save 0))
-    (let ((h (host-file-create p (cstr-len p slot-size))))
-      (declare (type (signed-byte 32) h))
-      (when (< h 0) (return-from config-save 0))
-      (let ((written (host-file-write (wrap 32 h) 0 buf n)))
-        (if (and (= 0 (host-file-close (wrap 32 h))) (= written n)) 1 0)))))
+    (when (>= (+ n whole-n) config-limit) (return-from config-save 0))
+    (let ((beside (beside-name ui)) (name (slot-address ui 31)))
+      (declare (type u32 beside name))
+      (put-literal (+ buf n) "#whole")
+      (mem-write 8 (+ buf n 6) 10)
+      (when (or (= beside 0) (= 0 (write-whole name beside buf (+ n whole-n)))) (return-from config-save 0))
+      (when (= 0 (write-whole p (cstr-len p slot-size) buf n)) (return-from config-save 0))
+      (write-whole name beside buf 0)
+      1)))
