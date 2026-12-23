@@ -31,6 +31,26 @@
 ;;;; with what it names: isel reads it as those bits (CANON), so a write
 ;;;; through one name and a read through another are one value. FIND-REGS
 ;;;; gives the files with storage, REGS-VIEWS the views, REGS-FILE either.
+;;;;
+;;;; A file may lie in the guest's flat memory, for a chip whose rules name its memory as they name its registers:
+;;;;
+;;;;   (rdram :count 4194304 :width 16 :memory 0 :order :be)   (reg rdram n) is the halfword at 0 + 2 n
+;;;;
+;;;; BASE is a number or a form (of CPU); a register is 8, 16, 32 or 64 bits and its order is said. What follows from the
+;;;; registers being memory:
+;;;;
+;;;;   - A number of :COUNT or more is no register of the file. Nothing looks at run time: REG reads and SET-REG writes what
+;;;;     lies behind the file. The body keeps its numbers inside; a graph made of it is refused where that cannot be shown
+;;;;     (grvpixel.lisp).
+;;;;   - Another access to that memory changes the register, and SET-REG changes what the others read. A body that keeps a
+;;;;     value over such a write keeps the old one.
+;;;;   - Two files at one place are two names of one register, which a reader of bodies would not know. With numbers as BASE
+;;;;     that is an error here; with a form nobody can tell, and the declaration has to keep them apart. A second name of
+;;;;     one memory is a view (:ALIAS).
+;;;;
+;;;; A register whose values stay below what its width allows says so with :BELOW (a place in a frame of 49152 pixels has 16
+;;;; bits). Nothing looks at run time here either: the chip or the caller guarantees it, REGS-LIMIT gives it to a reader of
+;;;; ranges, and a test of the machine has to have seen it hold.
 
 (in-package :core)
 
@@ -56,6 +76,9 @@
     uniform        ; t: one file for a group of states that run together (a
                    ; warp's uniform registers): each state reads the same
                    ; values, and a write is the group's
+    memory         ; a number or a form: the file lies in flat memory from there, not in a slot
+    order          ; :le or :be, the bytes of a register there
+    below          ; its values are below this, or nil: all that the width allows
     alias          ; (base lsb): a view, register n is bits lsb .. lsb + width - 1 of
                    ; BASE's register n; no storage of its own
     join           ; (part ...): a view, register n is the parts' registers n, the
@@ -284,7 +307,7 @@
 
   (defun make-regs-file (state spec)
     (destructuring-bind (name &key count width storage zero zero-reads slot role scratch names fields
-                              (codes nil codes-given) uniform alias join doc)
+                              (codes nil codes-given) uniform alias join (memory nil memory-p) order below doc)
         spec
       (unless width (error "register file ~S of ~S has no :width" name state))
       (when (and (eq role :flags) (not codes-given))
@@ -294,6 +317,14 @@
         (unless (find c fields :key #'first :test #'same-name-p)
           (error "register file ~S of ~S: :codes names ~S, none of its :fields ~S" name state c
                  (mapcar #'first fields))))
+      (when (or memory-p order)
+        (unless (and memory-p (member order '(:le :be)) (member width '(8 16 32 64)) count)
+          (error "register file ~S of ~S: :memory ~S needs :order :le or :be (~S), :width 8, 16, 32 or 64 (~S) and a :count (~S)"
+                 name state memory order width count))
+        (when (or storage zero zero-reads slot uniform)
+          (error "register file ~S of ~S lies in memory: no :storage, :zero, :zero-reads, :slot or :uniform" name state)))
+      (when (and below (not (and (integerp below) (integerp width) (<= 1 below (ash 1 width)))))
+        (error "register file ~S of ~S: :below ~S is no number of 1 to 2^~S" name state below width))
       (when (or alias join)
         (loop for (key v) on (cdr spec) by #'cddr
               unless (member key '(:count :width :alias :join :doc))
@@ -308,7 +339,7 @@
           (error "register file ~S of ~S: :join ~S is not two files or more" name state join)))
       (make-regfile :name name :count count :width width :storage storage :zero zero
                     :zero-reads zero-reads :role role :scratch scratch :names names :uniform uniform :doc doc
-                    :alias alias :join join
+                    :alias alias :join join :memory (and memory-p memory) :order order :below below
                     :slot (unless (or alias join)
                             (or slot (intern (concatenate 'string (symbol-name state) "-" (symbol-name name))
                                              (symbol-package state))))
@@ -336,6 +367,17 @@
                   (error "the view ~S of ~S is ~D bits wide, its parts ~S are ~S: ~D"
                          (rf-name f) state w (rf-join f) ws (reduce #'+ ws)))))))))
 
+  (defun regs-in-one-place (files)
+    "two of FILES that lie in memory at numbers and overlap, or nil"
+    (loop for (f . more) on (remove-if-not (lambda (f) (integerp (rf-memory f))) files)
+          do (dolist (g more)
+               (flet ((end (x) (+ (rf-memory x) (* (rf-count x) (floor (rf-width x) 8)))))
+                 (when (and (< (rf-memory f) (end g)) (< (rf-memory g) (end f))) (return-from regs-in-one-place (list f g)))))))
+
+  (defun regs-limit (key file)
+    "the values of FILE's registers (of KEY) are below this: :BELOW, or what the width allows"
+    (let ((f (regs-file key file))) (or (rf-below f) (ash 1 (rf-width f)))))
+
   (defun install-regs (state specs)
     "STATE's files of SPECS: those with storage into *REGS*, the views (checked) into *REG-VIEWS*"
     (let ((all nil))
@@ -344,6 +386,8 @@
           (when (rf-view-p f) (check-regs-view state f (reverse all)))
           (push f all)))
       (setq all (nreverse all))
+      (let ((two (regs-in-one-place all)))
+        (when two (error "~S and ~S of ~S lie at one place in memory; the second should be a view (:alias)" (rf-name (first two)) (rf-name (second two)) state)))
       (setf (gethash state *regs*) (remove-if #'rf-view-p all)
             (gethash state *reg-views*) (remove-if-not #'rf-view-p all))
       state))
@@ -357,7 +401,7 @@
 
 (defmacro defregs (state &rest files)
   "declare the register files of the state type STATE (docs/norm.md, topic 1):
-   each (name &key count width storage zero zero-reads slot role scratch names fields uniform doc), or a view
+   each (name &key count width storage zero zero-reads slot role scratch names fields uniform memory order below doc), or a view
    of others' bits (name &key count width alias join doc), or (:when CONDITION FILE...) for the files a
    model has (CONDITION read when the description loads, with the model in scope)"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
@@ -404,6 +448,12 @@
                             nil)))))
       (if binds `(let ,binds ,w) w))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rf-address (f n)
+    "the address of register N of F, a file in memory"
+    (let* ((bytes (floor (rf-width f) 8)) (at (if (= bytes 1) n `(* ,bytes ,n))))
+      (if (eql (rf-memory f) 0) at `(+ ,(rf-memory f) ,at)))))
+
 ;; (reg file n) / (reg file): a register's value
 (defmacro reg (file &optional (n nil n-p) &environment env)
   (let ((f (env-file env file `(reg ,file))))
@@ -412,6 +462,7 @@
            (when n-p (error "~S is one register: (reg ~S) takes no number" file file))
            `(,(rf-slot f) cpu))
           ((not n-p) (error "(reg ~S) needs a register number" file))
+          ((rf-memory f) `(mem-read ,(rf-width f) ,(rf-address f n) ,(rf-order f)))
           ((rf-zero-reads f)
            (if (atom n)
                `(if (= ,n ,(rf-zero-reads f)) 0 (aref (,(rf-slot f) cpu) ,n))
@@ -436,6 +487,7 @@
            (when v-p (error "~S is one register: (set-reg ~S v)" file file))
            `(progn (setf (,(rf-slot f) cpu) ,n-or-v) nil))
           ((not v-p) (error "(set-reg ~S n v) needs a register number and a value" file))
+          ((rf-memory f) `(progn (mem-write ,(rf-width f) ,(rf-address f n-or-v) ,v ,(rf-order f)) nil))
           ((rf-zero f)
            (let* ((g (if (atom n-or-v) n-or-v (gensym "N")))
                   (x (if (atom v) v (gensym "V")))
@@ -443,6 +495,23 @@
                   (w `(unless (= ,g ,(rf-zero f)) (setf (aref (,(rf-slot f) cpu) ,g) ,x))))
              (if binds `(let ,binds ,w) w)))
           (t `(progn (setf (aref (,(rf-slot f) cpu) ,n-or-v) ,v) nil)))))
+
+;; (set-registers (place value) ...): every value is made before the first write, as a chip's step has it. PLACE is (file) or
+;; FILE, (file n), or (file i count): the registers 0 to COUNT - 1, the variable I the number in VALUE. The writes are done in
+;; the order they stand in, so where two of them are to one register, by one name or by two, the last one stays
+(defmacro set-registers (&rest writes &environment env)
+  (let* ((all (loop for (place value) in writes
+                    append (if (and (consp place) (cddr place))
+                               (loop for k below (third place) collect (list (list (first place) k) (subst k (second place) value)))
+                               (list (list (if (consp place) place (list place)) value)))))
+         (names (mapcar (lambda (w) (declare (ignore w)) (gensym "V")) all)))
+    `(let* ,(mapcar (lambda (name w) (list name (second w))) names all)
+       (declare ,@(mapcar (lambda (name w)
+                            (let ((f (env-file env (caar w) `(set-registers ,(first w)))))
+                              `(type (unsigned-byte ,(or (rf-storage f) (rf-static-width f env))) ,name)))
+                          names all))
+       ,@(mapcar (lambda (name w) `(set-reg ,@(first w) ,name)) names all)
+       nil)))
 
 ;; (set-reg-ext file n w v how) / (set-reg-ext file w v how): a W-bit result
 ;; into the file's width WF; HOW :zero zero-extends, :sign sign-extends, :keep

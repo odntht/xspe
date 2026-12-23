@@ -118,13 +118,13 @@ the processor's code are to be made
 
 ```lisp
 (defgspixel pabe #x30 PABE "blended only where the source alpha's top bit is set"
-  (gs-set (mix (if (and (= pabe 1) (< (reg c 3) 128)) 0 (reg mix)))))
+  (set-registers (mix (if (and (= pabe 1) (< (reg c 3) 128)) 0 (reg mix)))))
 ```
 
 The word is the stage (8 bits) above the register's own 64 bits: `TEST` is
 the word of `atest`, `date` and `ztest`, `TEX0` of `texsize`, `texel` and
 `tfx`. An instruction makes all its values before it writes one
-(`gs-set`). The filter's four texels are four stages (`clamp0` to `clamp3`,
+(`set-registers`). The filter's four texels are four stages (`clamp0` to `clamp3`,
 `filter0` to `filter3`). The memories are register files: `vram`, `clut`,
 `target` (FRAME's buffer) and `depth` (ZBUF's); all but `clut` are local
 memory, so what is written by one name may be read by another.
