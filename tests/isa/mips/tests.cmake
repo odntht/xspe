@@ -95,6 +95,8 @@ set(XSPE_LISP ${xspe_lisp_saved})
 xspe_eval_test(mips_rsp ${XSPE_CORE} ${XSPE_MIPS_RSP} ${mips_t}/rsp.lisp)
 xspe_eval_test(mips_rspprog ${XSPE_CORE} ${XSPE_MIPS_RSP} ${mips_t}/rspprog.lisp ${mips_t}/run.lisp)
 xspe_lower_test(mips_rspprog ${XSPE_CORE} ${XSPE_MIPS_RSP} ${mips_t}/rspprog.lisp)
+# the vector unit's instructions against a plain reading of each, one lane at a time
+xspe_eval_test(mips_rspref ${XSPE_CORE} ${XSPE_MIPS_RSP} ${mips_t}/rspref.lisp)
 
 # The vector unit against the C it was translated from: [AETHER64]'s
 # src/rsp/rsp_vu.c, which rspdiff.c builds on the host from

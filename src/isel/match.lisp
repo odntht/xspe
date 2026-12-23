@@ -58,7 +58,7 @@
       "MEM" "SET-MEM" "EA" "MEM-ORDER" "INSN-PC" "PC-REL" "LINK-ADDRESS" "SET-REG-EXT"
       "SET-REG-FIELD" "BRANCH-TO" "SET-REG-LOAD"
       ;; arithmetic helpers no host tile names yet: their definitions
-      "MULH" "AS-INT")
+      "MULH" "AS-INT" "GATHER-BITS")
     "core forms CANON expands (those that depend on it, for the ISA in scope)")
 
   (defun canon-file (file)
