@@ -38,12 +38,13 @@
 
 (defconstant +pixel-stores+ 8 "the stores of one pixel's program at most")
 (declaim (type (simple-array u32 (8)) *pixel-store-storage* *pixel-store-place* *pixel-store-value* *pixel-store-when*)
-         (type (simple-array u32 (16)) *pixel-own-place*) (type u32 *pixel-store-n* *pixel-why*))
+         (type (simple-array u32 (16)) *pixel-own-place* *pixel-own-use*) (type u32 *pixel-store-n* *pixel-why*))
 (defvar *pixel-store-storage* (make-array 8 :element-type 'u32 :initial-element 0))
 (defvar *pixel-store-place* (make-array 8 :element-type 'u32 :initial-element 0))
 (defvar *pixel-store-value* (make-array 8 :element-type 'u32 :initial-element 0))
 (defvar *pixel-store-when* (make-array 8 :element-type 'u32 :initial-element 0))
 (defvar *pixel-own-place* (make-array 16 :element-type 'u32 :initial-element 0) "the place of each memory name that is stored by, its node + 1")
+(defvar *pixel-own-use* (make-array 16 :element-type 'u32 :initial-element 0) "bit 0 the program stores by that name, bit 1 it has two places")
 (defparameter *pixel-store-n* 0)
 (defparameter *pixel-why* 0 "0, or why a program is no graph: 1 a word of no instruction, 2 too many stores, 3 a memory that it stores
  to has a second place under the same name")
@@ -51,16 +52,19 @@
 (defun pixel-begin ()
   "a new pixel's program: no stores yet"
   (setq *pixel-store-n* 0 *pixel-why* 0)
-  (dotimes (i 16) (setf (aref *pixel-own-place* i) 0))
+  (dotimes (i 16) (setf (aref *pixel-own-place* i) 0 (aref *pixel-own-use* i) 0))
   nil)
 
-(defun pixel-own (name place)
-  "the program stores to or reads the memory that it stores to by NAME (a number) at the node PLACE"
-  (declare (type u32 name place))
+(defun pixel-own (name place use)
+  "the program stores to (USE 1) or reads (0) the memory NAME (a number), which some instruction stores to, at the node PLACE"
+  (declare (type u32 name place use))
   (let ((p (aref *pixel-own-place* name)))
     (declare (type u32 p))
     (cond ((= p 0) (setf (aref *pixel-own-place* name) (+ place 1)))
-          ((/= p (+ place 1)) (when (= *pixel-why* 0) (setq *pixel-why* 3)))))
+          ((/= p (+ place 1)) (setf (aref *pixel-own-use* name) (logior (aref *pixel-own-use* name) 2))))
+    (setf (aref *pixel-own-use* name) (logior (aref *pixel-own-use* name) use))
+    ;; a program that stores to none of it may read wherever it likes
+    (when (and (= (aref *pixel-own-use* name) 3) (= *pixel-why* 0)) (setq *pixel-why* 3)))
   nil)
 
 (defun pixel-store (storage place value when)
@@ -164,7 +168,7 @@
                  (node (v) (if (integerp v) `(pixel-const ,(ldb (byte 32 0) v)) v))
                  (range (v) (if (integerp v) (list v v) (cdr (assoc v ranges))))
                  (add (v form lo hi) (setq binds (append binds (list (list v form)))) (push (list v lo hi) ranges)))
-          (flet ((inside (memory place)
+          (labels ((inside (memory place)
                    (destructuring-bind (lo hi) (range place)
                      (let ((n (rf-count (regs-file key memory))))
                        (unless (and (<= 0 lo) (< hi n))
@@ -175,6 +179,10 @@
                      (unless (and (<= 0 lo) (< hi (ash 1 (pixel-width key file))))
                        (body-cut-refuse "a write wider than its register: from, to, the register's bits" lo hi file (pixel-width key file)))))
                  (storage (memory) (position (body-storage key memory) storages :test #'same-name-p))
+                 (whole (x)
+                   "the form X with the forms of the steps that it names"
+                   (cond ((consp x) (cons (car x) (mapcar #'whole (cdr x))))
+                         (t (let ((s (find-if (lambda (s) (and (eq (car s) :value) (eq (second s) x))) steps))) (if (and x s) (whole (third s)) x)))))
                  (value (v x)
                    "V is the form X, by its plan"
                    (let* ((used (remove-if-not (lambda (r) (in-p (first r) x)) ranges)) (plan (body-plan x used)))
@@ -188,18 +196,19 @@
                 (:value (value (second s) (third s)))
                 (:read (destructuring-bind (v memory place when) (cdr s)
                          (let ((name (position memory *pixel-stored* :test #'same-name-p)))
-                           (when name (push `(pixel-own ,name ,(node place)) writes)))
+                           (when name (push `(pixel-own ,name ,(node place) 0) writes)))
                          ;; read only under a test, and outside of the memory else: at 0 where the test does not hold
                          (when (and when (destructuring-bind (lo hi) (range place) (not (and (<= 0 lo) (< hi (rf-count (regs-file key memory)))))))
                            (let ((at (intern (format nil "~A-HELD" v) :core)))
-                             (value at `(if ,when ,place 0))
+                             ;; both said by the registers, so that a test of one of them says it of the place
+                             (value at `(if ,(whole when) ,(whole place) 0))
                              (setq place at)))
                          (inside memory place)
                          (add v `(pixel-seen ,(storage memory) ,(node place) (,read ,memory ,(node place))) 0 (1- (ash 1 (pixel-width key memory))))))
                 (:write (fits (car (second s)) (third s)) (push s writes))
                 (:store (destructuring-bind (memory place v when) (cdr s)
                           (inside memory place) (fits memory v)
-                          (push `(pixel-own ,(position memory *pixel-stored* :test #'same-name-p) ,(node place)) writes)
+                          (push `(pixel-own ,(position memory *pixel-stored* :test #'same-name-p) ,(node place) 1) writes)
                           (push `(pixel-store ,(storage memory) ,(node place) ,(node v) ,(node (or when 1))) writes)))))
             `(let* ,binds
                (declare (type u32 ,@(mapcar #'first binds)) (ignorable ,@(mapcar #'first binds)))

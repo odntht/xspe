@@ -32,11 +32,12 @@ TEST: 40 of 40 words as the executor
 PUT: 40 of 40 words as the executor
 PUT-LOW: 40 of 40 words as the executor
 AGAIN: 40 of 40 words as the executor
+BESIDE: 40 of 40 words as the executor
 FAR: 40 of 40 words as the executor
 MARK: 40 of 40 words as the executor
 STEP: 40 of 40 words as the executor
 OWN: 40 of 40 words as the executor
-random programs: 275 of 300 as the executor, 25 that are no graph, 0 wrong
+random programs: 289 of 300 as the executor, 11 that are no graph, 0 wrong
 a store read back by the other name, and by its own: T
 with an instruction left out of the graph: seen
 a read after a write, by the other name: (a read after a write of the same memory MEM (LOGAND %AT2 63))
@@ -55,6 +56,7 @@ drawn, and read back: a graph
 read, and drawn: a graph
 the place stepped between the two: no graph, a second place
 the neighbour's word first: no graph, a second place
+two places of a memory that this program does not store to: a graph
 one place by the same field: a graph
 two places by one name: no graph, a second place
 a neighbour's word by a view's name: a graph
