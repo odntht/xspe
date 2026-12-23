@@ -59,14 +59,18 @@
     (xmb-event ui key-home)
     (snapshot ui)
     (xmb-event ui key-down) (snapshot ui)
-    ;; a group of machines, a machine and its games
+    ;; a group of machines, a machine's page and its games
+    (setf (aref *kits* (machine-by-name p (put-literal p "gba"))) 1)
     (xmb-event ui key-right) (snapshot ui)
     (xmb-event ui key-right) (snapshot ui)
     (xmb-event ui key-enter) (snapshot ui)
+    (xmb-event ui key-down) (xmb-event ui key-enter) (snapshot ui)
     (xmb-event ui key-enter)
     (host-write-udec (same-text (slot-address ui (ui-status ui)) (slot-address ui 897)))
     (host-write-char 32)
     (xmb-event ui key-esc) (host-write-udec (ui-panel ui)) (host-newline)
+    (snapshot ui)
+    (xmb-event ui key-esc)
     ;; the settings, grey where this system cannot, and a question
     (setq *system* (system-number "lv2"))
     (dotimes (i 9) (xmb-event ui key-right))

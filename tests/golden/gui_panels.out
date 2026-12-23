@@ -4,6 +4,32 @@ bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Mess
     about: Disc image (.cue)
   item Beta = .ISO
   item Games folders = 1 folder
+== consoles
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+> item Nintendo 64 of the tests = Unfinished
+    about: Not finished in xspe yet.
+  item PlayStation of the tests = Ready
+  item Show fewer machines
+== console
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Ready)
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+> off Make it again = Rebuild
+    about: This menu does not make emulators yet: the C menu does, and has the messages of it.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row start the game with no logo = Off
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = ps1 (hle mode)
+  info Emulator file = (not known)
+  info Build folder = ps1.hle
 == set_move
 bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
 > item Jobs at once = 4
@@ -64,6 +90,53 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   off Sources branch
   item Look = Electric Blue
   item Quit
+== flag_keep
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Ready)
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+  off Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+> row start the game with no logo = On
+    about: --fast-boot
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = ps1 (hle mode)
+  info Emulator file = (not known)
+  info Build folder = ps1.hle
+== group2
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+> item Nintendo 64 of the tests = Unfinished
+    about: Not finished in xspe yet.
+  item PlayStation of the tests = Ready
+  item Show fewer machines
+== group3
+bar: Games Home consoles [Handhelds] Arcade Computers Other machines Making Messages Settings
+> item Game Boy Advance of the tests = Not made
+    about: Not made yet. Open it to make it.
+  item Show fewer machines
+== group4
+bar: Games Home consoles Handhelds [Arcade] Computers Other machines Making Messages Settings
+> item CPS-1 of the tests = Not made
+    about: Not made yet. Open it to make it.
+  item Show fewer machines
+== group5
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+    about: Ready to play. Open to configure or rebuild.
+  item Show fewer machines
+== group_kind
+bar: Games Home consoles Handhelds Arcade Computers [Other machines] Making Messages Settings
+  item Snapdragon aDSP of the tests = Not made
+> item Test toaster of the tests = Not made
+    about: Its kind "toaster" is not in cmake/kinds.cmake: it is here for that reason.
+  item Show fewer machines
 == folders
 bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
   item Alpha = .CUE
@@ -395,7 +468,7 @@ bar: [Games] Home consoles Handhelds Arcade Computers Making Messages Settings
     about: Disc image (.cue)
   item Beta = .ISO
   item Games folders = 1 folder
-Jobs at once = All processors: Not kept: the settings file has 128 settings, and this would be one more than the 128 there is room for
+Jobs at once = All processors: Not kept: the settings file has 256 settings, and this would be one more than the 256 there is room for
 Jobs at once = All processors: nothing said
 > row g1 = 2 games
     about: WORK/g1
@@ -424,11 +497,193 @@ Jobs at once = 6: nothing said
 | jobs=7
 -- the file after a start on a whole file, the one beside cut short
 | games.0=WORK/g1
-system 0 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:3 2:1806056830:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
-system 1 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:3 2:1806056830:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
-system 2 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
-system 3 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
-system 4 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
+== page_computer
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  off Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  off Memory = Its own
+  off a Sound Blaster 16 = Off
+  off an NE2000 network card = Off
+  off Start it = Its disks
+  off Choose a disk
+  off Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+> info Build folder = xpsh266.lle
+    about: Where a build puts it: build-kit/xpsh266.lle in xspe's sources.
+== page_unfinished
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+> item Nintendo 64 of the tests = Unfinished
+  item PlayStation of the tests = Ready
+  item Show fewer machines
+list: Nintendo 64 of the tests (Not finished)
+> info Not finished yet
+    about: the n64 of the tests is a skeleton
+== page_needs
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+  off Make it = Build
+  info Graphics driver = Vulkan
+> row the BIOS's ROM image = Needed
+    about: --bios
+  row start the game with no logo = Off
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+start: 0 It needs a file first: the BIOS's ROM image. Choose it in PlayStation of the tests, Balanced (MLE).
+== page_browser
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: Choose file: WORK (4 items)
+> row .. = Parent folder
+  row g1 = Folder
+  row g2 = Folder
+  row case.cfg = File
+  row case.cfg.new = File
+== page_browser_in
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: Choose file: WORK/g1 (2 items)
+> row .. = Parent folder
+  row Alpha.cue = File
+  row Beta.iso = File
+== page_chosen
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+  off Make it = Build
+  info Graphics driver = Vulkan
+> row the BIOS's ROM image = Alpha.cue
+    about: --bios
+  row Clear chosen path
+  row start the game with no logo = Off
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+== page_flag
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+  off Make it = Build
+  info Graphics driver = Vulkan
+  row the BIOS's ROM image = Alpha.cue
+  row Clear chosen path
+> row start the game with no logo = On
+    about: --fast-boot
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+-- the file after the page
+| games.0=WORK/g1
+| kit.ps1=WORK/kit.ps1.r3000.mle
+| opt.ps1.mle.--bios=WORK/g1/Alpha.cue
+| opt.ps1.mle.--fast-boot=1
+start: 1 WORK/g1/Alpha.cue
+  arg WORK/kit.ps1.r3000.mle
+  arg --bios
+  arg WORK/g1/Alpha.cue
+  arg --fast-boot
+  arg WORK/g1/Alpha.cue
+== page_cleared
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+  off Make it = Build
+  info Graphics driver = Vulkan
+> row the BIOS's ROM image = Needed
+    about: --bios
+  row start the game with no logo = On
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+== page_back
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+    about: Ready to play. Open to configure or rebuild.
+  item Show fewer machines
+== page_again
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
+list: PlayStation of the tests (Not made yet)
+  row Fast (HLE)
+  row Balanced (MLE) = Selected
+  row Accurate (LLE)
+> off Make it = Build
+    about: This menu does not make emulators yet: the C menu does, and has the messages of it.
+  info Graphics driver = Vulkan
+  row the BIOS's ROM image = Needed
+  row start the game with no logo = On
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Balanced (MLE)
+  info Short name = ps1 (mle mode)
+  info Emulator file = kit.ps1.r3000.mle
+  info Build folder = ps1.mle
+start: 0 It needs a file first: the BIOS's ROM image. Choose it in PlayStation of the tests, Balanced (MLE).
+kit.ps1 is ps1 in mode 3
+kit.ps1.hle is ps1 in mode 0
+kit.ps1.r3000.lle is ps1 in mode 2
+kit.ps1.r3000.mle.exe is ps1 in mode 1
+kit.gba.arm7tdmi.hle.self is gba in mode 0
+kit.ps1.log is ps1 in mode 3
+kit.ps is no emulator
+kit.ps11.hle is no emulator
+kit. is no emulator
+menu is no emulator
+system 0 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:3 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
+system 1 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:3 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
+system 2 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
+system 3 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
+system 4 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
 Gradient 3 gradient
 One colour 4 flat
 Two thin waves 2 waves

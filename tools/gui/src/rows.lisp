@@ -77,17 +77,23 @@
                       (if (= lacks 99) ,(kept about) (progn (why-not lacks) (table-text ,tb)))))
         `(table-row ,tb ,act ,arg ,sign ,state ,(kept title) ,(kept value) ,(kept about)))))
 
-(defun add-kept (k)
-  "the K-th of the catalogue's words"
-  (declare (type u32 k))
-  (loop for i from (aref *text-at* k) below (aref *text-at* (+ k 1)) do
-    (when (< (+ *line-n* 1) slot-size)
-      (mem-write 8 (+ *line* *line-n*) (aref *texts* i))
-      (setq *line-n* (+ *line-n* 1))))
-  nil)
+(defmacro add-kept (k &optional (all '*texts*) (where '*text-at*))
+  "to the line: the K-th of the words in ALL, the catalogue's by themselves"
+  (let ((n (gensym)) (i (gensym)))
+    `(let ((,n ,k))
+       (declare (type u32 ,n))
+       (loop for ,i from (aref ,where ,n) below (aref ,where (+ ,n 1)) do
+         (when (< (+ *line-n* 1) slot-size)
+           (mem-write 8 (+ *line* *line-n*) (aref ,all ,i))
+           (setq *line-n* (+ *line-n* 1)))))))
 
-(defmacro group-text (g f) `(add-kept (+ (* 2 ,g) ,f)))
-(defmacro machine-text (m f) `(add-kept (+ (* 2 (+ group-count ,m)) ,f)))
+(defun add-word (k) (declare (type u32 k)) (add-kept k) nil)
+
+;;; where each is among the words: machines.cmake
+(defmacro group-text (g f) `(add-word (+ (* 2 ,g) ,f)))
+(defmacro machine-text (m f) `(add-word (+ (* 2 group-count) (* 4 ,m) ,f)))
+(defmacro mode-text (k f) `(add-word (+ (* 2 group-count) (* 4 machine-total) (* 3 ,k) ,f)))
+(defmacro driver-text (d) `(add-word (+ (* 2 group-count) (* 4 machine-total) 9 ,d)))
 
 (defun row-text-is (tb i s n)
   "1 when the title of row I is the N bytes at S"

@@ -1,0 +1,169 @@
+;;;; kits.lisp - the emulators that are here, and the options that each takes.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; An emulator (a kit) is a file kit.MACHINE[.MODEL][.MODE]: the settings name one with kit.<machine>=PATH, or it stands
+;;;; beside the menu.
+(in-package :gui.xmb)
+
+(declaim (type (simple-array u8 (256)) *kits*))
+(defparameter *kits* (make-array 256 :element-type 'u8 :initial-element 0)) ; a machine's: a bit for each mode that has one
+
+(defmacro same-as-kept (k at n)
+  "whether the K-th of the catalogue's words is the N bytes at AT"
+  (let ((from (gensym)) (i (gensym)))
+    `(let ((,from (aref *text-at* ,k)))
+       (declare (type u32 ,from))
+       (and (= ,n (- (aref *text-at* (+ ,k 1)) ,from))
+            (dotimes (,i ,n t) (when (/= (mem-read 8 (+ ,at ,i)) (aref *texts* (+ ,from ,i))) (return nil)))))))
+
+(defun machine-by-name (at n)
+  "the machine whose name is the N bytes at AT, MACHINE-TOTAL: none"
+  (declare (type u32 at n))
+  (dotimes (m machine-total machine-total)
+    (when (same-as-kept (+ (* 2 group-count) (* 4 m)) at n) (return m))))
+
+(defun usual-mode (m)
+  "the mode that the machine M starts in: the first of its description"
+  (declare (type u32 m))
+  (let ((b (aref *machine-modes* m))) (cond ((logbitp 0 b) 0) ((logbitp 1 b) 1) (t 2))))
+
+(defun add-mode-name (mode)
+  (declare (type u32 mode))
+  (cond ((= mode 0) (line-more "hle")) ((= mode 1) (line-more "mle")) (t (line-more "lle")))
+  nil)
+
+(defconstant any-mode 3)
+(defconstant no-kit #xFFFF)
+(defconstant kits-end #xFFFFFFFF)
+
+(defun kit-named (at n)
+  "what the name of N bytes at AT says of an emulator, kit.MACHINE[.MODEL][.MODE]: the machine * 4 + the mode, or ANY-MODE when
+   it says none; NO-KIT: it is not such a name, or of no machine"
+  (declare (type u32 at n))
+  (when (or (< n 5) (not (bytes= at "kit."))) (return-from kit-named no-kit))
+  (let* ((dot (ending at n)) (tail (- n (min n (+ dot 1)))) (end 4))
+    (declare (type u32 dot tail end))
+    ;; a system's own ending of its programs
+    (when (or (and (= tail 3) (bytes= (+ at dot 1) "exe")) (and (= tail 4) (bytes= (+ at dot 1) "self")))
+      (setq n dot dot (ending at n) tail (- n (min n (+ dot 1)))))
+    (loop while (and (< end n) (/= 46 (mem-read 8 (+ at end)))) do (setq end (+ end 1)))
+    (let ((m (machine-by-name (+ at 4) (- end 4))) (last (+ at dot 1)))
+      (declare (type u32 m last))
+      (cond ((= m machine-total) no-kit)
+            ((or (= end n) (/= tail 3)) (+ (* 4 m) any-mode))
+            ((bytes= last "hle") (* 4 m)) ((bytes= last "mle") (+ (* 4 m) 1)) ((bytes= last "lle") (+ (* 4 m) 2))
+            (t (+ (* 4 m) any-mode))))))
+
+(defun last-name (at n)
+  "where the last name of the N-byte path at AT begins"
+  (declare (type u32 at n))
+  (dotimes (i n 0) (when (separator (mem-read 8 (+ at (- n i 1)))) (return (- n i)))))
+
+(defun kit-at (ui i)
+  "the I-th place that may have an emulator, its path into slot 1152: the settings' kit.<machine>=PATH, then the files beside
+   the menu -> as KIT-NAMED, or KITS-END behind the last"
+  (declare (type xmb ui) (type u32 i))
+  (let ((dst (slot-address ui 1152)) (dir (slot-address ui 13)))
+    (declare (type u32 dst dir))
+    (when (< i (ui-keys ui))
+      (let ((key (slot-address ui (+ key-slots i))) (path (slot-address ui (+ value-slots i))))
+        (declare (type u32 key path))
+        (let ((k (kit-named key (cstr-len key slot-size))) (n (cstr-len path slot-size)))
+          (declare (type u32 k n))
+          (when (or (= k no-kit) (= n 0)) (return-from kit-at no-kit))
+          (copy-text dst path n)
+          (let* ((from (last-name path n)) (said (kit-named (+ path from) (- n from))))
+            (declare (type u32 from said))
+            (return-from kit-at (if (= said no-kit) k (+ (* 4 (ash k -2)) (logand said 3))))))))
+    (let ((n (host-self-dir dir 512)))
+      (declare (type s32 n))
+      (when (or (<= n 0) (>= n 512)) (return-from kit-at kits-end))
+      (let* ((n (wrap 32 n)) (at (if (separator (mem-read 8 (+ dir (- n 1)))) n (+ n 1))))
+        (declare (type u32 n at))
+        (guest-move dst dir n)
+        (when (> at n) (mem-write 8 (+ dst n) 47))
+        (let* ((r (host-file-dirent dir n (- i (ui-keys ui)) (+ dst at) (- slot-size at))) (len (ldb (byte 16 0) r)))
+          (declare (type s32 r) (type u32 len))
+          (cond ((< r 0) kits-end)
+                ((or (logbitp 16 r) (>= (+ at len) slot-size)) no-kit)
+                (t (mem-write 8 (+ dst at len) 0)
+                   (kit-named (+ dst at) len))))))))
+
+(defmacro do-kits ((ui k) &body body)
+  "BODY for each emulator's place, K as KIT-AT has it and the path in slot 1152"
+  (let ((i (gensym)))
+    `(let ((,i 0) (,k 0))
+       (declare (type u32 ,i ,k))
+       (loop while (/= ,k kits-end) do
+         (setq ,k (kit-at ,ui ,i) ,i (+ ,i 1))
+         (when (and (/= ,k no-kit) (/= ,k kits-end)) ,@body)))))
+
+(defun kits-find (ui)
+  "which machines have an emulator here, and in which modes"
+  (declare (type xmb ui))
+  (dotimes (m machine-total) (setf (aref *kits* m) 0))
+  (do-kits (ui k)
+    (let ((path (slot-address ui 1152)) (m (ash k -2)))
+      (declare (type u32 path m))
+      (when (= 1 (host-file-exec-p path (cstr-len path slot-size)))
+        (setf (aref *kits* m)
+              (logior (aref *kits* m) (ash 1 (if (= any-mode (logand k 3)) (usual-mode m) (logand k 3))))))))
+  (mem-write 8 (slot-address ui 1152) 0)
+  nil)
+
+(defun kit-path (ui m mode)
+  "the emulator of the machine M in MODE, or in ANY-MODE, into slot 1152 -> its mode, or NO-KIT: none is here. The settings'
+   own comes first, then those beside the menu by their modes"
+  (declare (type xmb ui) (type u32 m mode))
+  (dotimes (turn 4 no-kit)
+    (do-kits (ui k)
+      (when (= m (ash k -2))
+        (let ((has (if (= any-mode (logand k 3)) (usual-mode m) (logand k 3))) (path (slot-address ui 1152)))
+          (declare (type u32 has path))
+          (when (and (or (= mode any-mode) (= mode has))
+                     (if (= turn 0)
+                         (kit-of-settings ui path)
+                         (and (= has (- turn 1)) (= 1 (host-file-exec-p path (cstr-len path slot-size))))))
+            (return-from kit-path has)))))))
+
+(defun kit-of-settings (ui path)
+  "whether PATH is the value of a kit.<machine> in the settings"
+  (declare (type xmb ui) (type u32 path))
+  (dotimes (i (ui-keys ui) nil)
+    (when (and (bytes= (slot-address ui (+ key-slots i)) "kit.") (= 1 (same-text path (slot-address ui (+ value-slots i)))))
+      (return t))))
+
+;;; ---- a machine's options -------------------------------------------------------------------
+
+(defmacro option-text (o f)
+  "to the line: the option O's name (F 0), what it is (1), or the switch that a build needs for it (2)"
+  `(add-kept (+ (* 3 ,o) ,f) *option-texts* *option-at*))
+
+(defun option-shown (o mode)
+  "1 when the option O is one of a build's in MODE, or of no build without a switch"
+  (declare (type u32 o mode))
+  (if (and (or (= 0 (aref *option-needs* o)) (logbitp mode (aref *option-needs* o)))
+           (or (= 0 (aref *option-modes* o)) (logbitp mode (aref *option-modes* o))))
+      1 0))
+
+(defun option-key (ui m mode o)
+  "the settings' key of the machine M's option O in MODE, in slot 3"
+  (declare (type xmb ui) (type u32 m mode o))
+  (line-parts "opt." (machine-text m 0) "." (add-mode-name mode) "." (option-text o 0))
+  (copy-text (slot-address ui 3) *line* *line-n*)
+  (slot-address ui 3))
+
+(defun option-value (ui o)
+  "the chosen value of the open machine's option O in the chosen mode, 0: none"
+  (declare (type xmb ui) (type u32 o))
+  (config-get ui (option-key ui (ui-open ui) (ui-mode ui) o)))
+
+(defun option-lacking (ui m mode)
+  "the first file that the machine M needs in MODE and that nobody chose, or OPTION-TOTAL"
+  (declare (type xmb ui) (type u32 m mode))
+  (loop for o from (aref *option-from* m) below (aref *option-from* (+ m 1)) do
+    (when (and (<= (aref *option-kind* o) option-either) (logbitp mode (aref *option-needs* o))
+               (logbitp mode (aref *option-modes* o)) (= 0 (config-get ui (option-key ui m mode o))))
+      (return-from option-lacking o)))
+  option-total)
+

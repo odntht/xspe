@@ -2,18 +2,24 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 (in-package :gui.xmb)
 
-;; Slots 1..3: config path, current path, scratch. 11 and 12: a setting's new and old value. 16..29: labels.
+;; Slots 1..3: config path, current path, scratch. 11 and 12: a setting's new and old value. 13: the menu's own folder,
+;; 14: the file name of the open machine's emulator. 16..29: labels.
 ;; 30: a message put together, 31: the name of the file beside the config.
-;; 32..159: directory names. 160..287 and 288..415: keys and values.
-;; 416..671: serialized file (128 pairs of at most two slots each).
+;; 32..159: directory names. 160..671: the arguments of a start, one behind the other.
 ;; 672..735 formats, 736..767 machines, 768..895 scan queue, 896..1151 game paths.
-;; 1152: resolved kit path, 1153: packed launch argv, 1154: launch handoff path,
-;; 1155: launch handoff payload.
+;; 1152: resolved kit path, 1154: launch handoff path, 1155: launch handoff payload.
+;; KEY-SLOTS and VALUE-SLOTS: the settings. FILE-SLOTS: the file of them (MAX-ENTRIES pairs of at most two slots each).
 (defconstant slot-size 1024)
-(defconstant total-slots 1156)
-(defconstant max-entries 128)
+(defconstant max-entries 256)
+(defconstant max-names 128 "a folder's names in the browser")
+(defconstant argv-slot 160)
+(defconstant argv-room #x80000)
+(defconstant key-slots 1156)
+(defconstant value-slots 1412)
+(defconstant file-slots 1668)
+(defconstant total-slots 2180)
 (defconstant max-folders 64)
-(defconstant config-limit 262144)
+(defconstant config-limit 524288)
 
 (defstruct (xmb (:conc-name ui-))
   (base 0 :type u32) (root 0 :type u32) (length 0 :type u32)
@@ -21,6 +27,8 @@
   (cursor (make-array 17 :element-type 'u32 :initial-element 1) :type (simple-array u32 (17))) ; by the category's number + 1
   (open 0 :type u32) (dialog 0 :type u32) (dialog-row 0 :type u32) (dialog-arg 0 :type u32) (changes 0 :type u32)
   (ed-act 0 :type u32) (ed-arg 0 :type u32) (ed-val 0 :type s32)
+  (all 0 :type u32)                     ; 1: a group shows every machine, 0: those whose games the library lists
+  (mode 0 :type u32) (pick 0 :type u32) (pick-option 0 :type u32) (launch-mode 3 :type u32)
   (from (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257))) ; the folder of a game
   (entries 0 :type u32) (folders 0 :type u32) (keys 0 :type u32)
   (games 0 :type u32) (machines 0 :type u32) (queued 0 :type u32) (queue-of 0 :type u32)
@@ -65,13 +73,13 @@
 (defun config-index (ui key)
   (declare (type xmb ui) (type u32 key))
   (dotimes (i (ui-keys ui) 0)
-    (when (= 1 (same-text key (slot-address ui (+ 160 i)))) (return (+ i 1)))))
+    (when (= 1 (same-text key (slot-address ui (+ key-slots i)))) (return (+ i 1)))))
 
 (defun config-get (ui key)
   "NUL-terminated key in staging memory -> value address or zero."
   (declare (type xmb ui) (type u32 key))
   (let ((i (config-index ui key)))
-    (if (= i 0) 0 (slot-address ui (+ 287 i)))))
+    (if (= i 0) 0 (slot-address ui (+ value-slots -1 i)))))
 
 (defun config-put (ui key value)
   (declare (type xmb ui) (type u32 key value))
@@ -83,8 +91,8 @@
       (when (>= (ui-keys ui) max-entries) (return-from config-put 0))
       (setq i (+ 1 (ui-keys ui)))
       (setf (ui-keys ui) i)
-      (copy-text (slot-address ui (+ 159 i)) key k))
-    (copy-text (slot-address ui (+ 287 i)) value v)
+      (copy-text (slot-address ui (+ key-slots -1 i)) key k))
+    (copy-text (slot-address ui (+ value-slots -1 i)) value v)
     1))
 
 (defun folder-key (ui i)
@@ -104,7 +112,7 @@
 
 (defun parse-config (ui size)
   (declare (type xmb ui) (type u32 size))
-  (let ((p (slot-address ui 416)) (i 0))
+  (let ((p (slot-address ui file-slots)) (i 0))
     (declare (type u32 p i))
     (loop while (< i size) do
       (let ((start i) (eqpos size))
@@ -125,7 +133,7 @@
   (label-at ui 3 "games")
   (let ((old (config-index ui (slot-address ui 3))))
     (when (and (/= old 0) (= 0 (folder-at ui 1)))
-      (label-at ui (+ 159 old) "games.0")))
+      (label-at ui (+ key-slots -1 old) "games.0")))
   (loop while (and (< (ui-folders ui) max-folders) (/= 0 (folder-at ui (+ 1 (ui-folders ui)))))
         do (incf (ui-folders ui)))
   1)
@@ -150,7 +158,7 @@
     (declare (type s32 h))
     (when (< h 0) (return-from config-read h))
     (let* ((fd (wrap 32 h)) (size (host-file-size fd))
-           (got (if (and (>= size 0) (< size config-limit)) (host-file-read fd 0 (slot-address ui 416) (wrap 32 size)) -1)))
+           (got (if (and (>= size 0) (< size config-limit)) (host-file-read fd 0 (slot-address ui file-slots) (wrap 32 size)) -1)))
       (declare (type s64 size got))
       (host-file-close fd)
       (if (= got size) (sext 32 (wrap 32 size)) host-file-eio))))
@@ -160,7 +168,7 @@
    configuration is written again"
   (declare (type xmb ui))
   (let* ((beside (beside-name ui)) (size (if (= beside 0) -1 (config-read ui (slot-address ui 31) beside)))
-         (buf (slot-address ui 416)) (p (slot-address ui 1)))
+         (buf (slot-address ui file-slots)) (p (slot-address ui 1)))
     (declare (type u32 beside buf p) (type s32 size))
     (when (and (>= size whole-n) (bytes= (+ buf (- size whole-n)) "#whole") (= 10 (mem-read 8 (+ buf size -1))))
       (when (= 1 (parse-config ui (wrap 32 size)))
@@ -187,11 +195,11 @@
    there. (A rename would do it in one step, but a PS3's file system has none over a file that is there)"
   (declare (type xmb ui))
   (when (= 0 (ui-writable ui)) (return-from config-save 0))
-  (let ((p (slot-address ui 1)) (buf (slot-address ui 416)) (n 0))
+  (let ((p (slot-address ui 1)) (buf (slot-address ui file-slots)) (n 0))
     (declare (type u32 p buf n))
     (dotimes (i (ui-keys ui))
       (dotimes (j 2)
-        (let* ((src (slot-address ui (+ (if (= j 0) 160 288) i))) (size (cstr-len src slot-size)))
+        (let* ((src (slot-address ui (+ (if (= j 0) key-slots value-slots) i))) (size (cstr-len src slot-size)))
           (guest-move (+ buf n) src size)
           (setq n (+ n size))
           (mem-write 8 (+ buf n) (if (= j 0) 61 10))

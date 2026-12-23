@@ -21,7 +21,14 @@
   (dotimes (i 17) (setf (aref (ui-cursor ui) i) 1))
   (setq *line* (stage-alloc slot-size))
   (put-literal #x2000 "WORK") (put-literal #x3000 "WORK/case.cfg")
-  (xmb-init ui #x2000 4 #x3000 13))
+  (setf (ui-all ui) 0)
+  (xmb-init ui #x2000 4 #x3000 13)
+  ;; the emulators that xmb.sh makes
+  (dotimes (m machine-total) (setf (aref *kits* m) 0))
+  (setf (aref *kits* (machine-of "ps1")) 1 (aref *kits* (machine-of "xpsh266")) 4)
+  (lists-make ui)
+  nil)
+(defmacro machine-of (name) `(machine-by-name #x1000 (put-literal #x1000 ,name)))
 
 (defmacro case-of (name settings &rest keys)
   (flet ((usage (k) (or (cdr (assoc k '((right . 79) (left . 80) (down . 81) (up . 82) (enter . 40) (esc . 41) (home . 74)
@@ -29,6 +36,8 @@
                         (error "no key ~s" k))))
     `(progn (file "WORK/case.cfg" ,(format nil "~{~a~%~}" settings))
             (start *menu*)
+            ;; (MORE: the C menu's --more, every machine in the groups)
+            ,@(when (eq (first keys) 'more) (pop keys) '((setf (ui-all *menu*) 1) (lists-make *menu*)))
             ,@(loop for k in keys append (if (consp k) (loop repeat (second k) collect `(xmb-event *menu* ,(usage (first k))))
                                              (list `(xmb-event *menu* ,(usage k)))))
             (host-write-string ,(format nil "== ~a" name)) (host-newline)
@@ -39,11 +48,19 @@
         (s '((right 10))) (l '((right 10) pgdn up enter)))
     `(progn
        (case-of "start" ,one)
+       (case-of "consoles" ,one more right)
+       (case-of "console" ,one more right down enter)
        (case-of "set_move" ,jobs ,@s right left right)
        (case-of "set_editing" ,jobs ,@s enter right right up)
        (case-of "set_drop" ,jobs ,@s enter right right esc)
        (case-of "set_keep" ,jobs ,@s enter right right enter down enter right enter)
        (case-of "set_cc" ,jobs ,@s down down enter right right enter)
+       (case-of "flag_keep" ,jobs more right down enter down down down right enter right enter)
+       (case-of "group2" ,one more right)
+       (case-of "group3" ,one more right right)
+       (case-of "group4" ,one more (right 3))
+       (case-of "group5" ,one more (right 4))
+       (case-of "group_kind" ,one more (right 5) down)
        (case-of "folders" ,two pgdn enter)
        (case-of "folders_move" ,two pgdn enter down enter enter)
        (case-of "folders_remove" ,two pgdn enter enter right right enter)
@@ -91,7 +108,7 @@
   (declare (type xmb ui))
   (let ((h (host-file-create #x3000 (put-literal #x3000 "WORK/case.cfg"))) (at 0))
     (declare (type s32 h) (type u32 at))
-    (dotimes (i 128)
+    (dotimes (i max-entries)
       (setq at (+ at (put-literal (+ #x4000 at) "k.")))
       (mem-write 8 (+ #x4000 at) (+ 48 (floor i 100))) (mem-write 8 (+ #x4000 at 1) (+ 48 (mod (floor i 10) 10)))
       (mem-write 8 (+ #x4000 at 2) (+ 48 (mod i 10)))
@@ -160,6 +177,60 @@ jobs=7
   (write-file "a start on a whole file, the one beside cut short")
   (file "WORK/case.cfg.new"))
 
+(defun show-argv (ui)
+  "the arguments of the start that waits, a line each"
+  (declare (type xmb ui))
+  (let ((at (slot-address ui argv-slot)) (end 0))
+    (declare (type u32 at end))
+    (loop while (< end (ui-launch-argv-len ui)) do
+      (host-write-string "  arg ") (write-text (+ at end)) (host-newline)
+      (setq end (+ end 1 (cstr-len (+ at end) slot-size)))))
+  nil)
+
+(defun show-kit (name n)
+  (declare (type u32 name n))
+  (write-text name)
+  (let ((k (kit-named name n)))
+    (declare (type u32 k))
+    (if (= k no-kit)
+        (host-write-string " is no emulator")
+        (progn (host-write-string " is ") (setq *line-n* 0) (machine-text (ash k -2) 0) (mem-write 8 (+ *line* *line-n*) 0)
+               (write-text *line*) (host-write-string " in mode ") (host-write-udec (logand k 3)))))
+  (host-newline)
+  nil)
+(defmacro kit-names (&rest names)
+  `(progn ,@(loop for n in names collect `(progn (mem-write 8 (+ #x1000 (put-literal #x1000 ,n)) 0) (show-kit #x1000 ,(length n))))))
+
+(defun pages (ui)
+  "a machine's page: a computer's, a skeleton's, a file that a mode needs, and what a start hands over"
+  (declare (type xmb ui))
+  (case-of "page_computer" ("games=WORK/g1") more (right 4) enter up enter end)
+  (case-of "page_unfinished" ("games=WORK/g1") more right enter)
+  ;; Balanced needs the BIOS: a start without it is refused and says so
+  (case-of "page_needs" ("games=WORK/g1" "kit.ps1=WORK/kit.ps1.r3000.mle") more right down enter up up enter (down 4))
+  (macrolet ((go-on (name &rest keys)
+               `(progn ,@(loop for k in keys collect `(xmb-event ui ,k))
+                       (host-write-string "== ") (host-write-string ,name) (host-newline) (xmb-dump ui)))
+             (start-game (game)
+               `(progn (setf (ui-launch-mode ui) any-mode)
+                       (host-write-string "start: ") (host-write-udec (xmb-select-game ui ,game 0)) (host-write-char 32)
+                       (write-text (slot-address ui (ui-status ui))) (host-newline)
+                       (when (= 1 (ui-launch-pending ui)) (show-argv ui))
+                       (setf (ui-launch-pending ui) 0))))
+    (start-game 1)
+    (go-on "page_browser" key-enter)
+    (go-on "page_browser_in" key-down key-enter)
+    (go-on "page_chosen" key-down key-enter)
+    (go-on "page_flag" key-down key-down key-enter key-right key-enter)
+    (write-file "the page")
+    (start-game 1)
+    (go-on "page_cleared" key-up key-enter)
+    (go-on "page_back" key-esc)
+    (go-on "page_again" key-enter)
+    (start-game 1))
+  (kit-names "kit.ps1" "kit.ps1.hle" "kit.ps1.r3000.lle" "kit.ps1.r3000.mle.exe" "kit.gba.arm7tdmi.hle.self" "kit.ps1.log"
+             "kit.ps" "kit.ps11.hle" "kit." "menu"))
+
 (defun list-sum (tb)
   "the titles of TB's rows and their order as a number"
   (declare (type table tb))
@@ -174,10 +245,10 @@ jobs=7
 (defmacro dolist-dialogs ((d) &body body)
   `(progn ,@(loop for v in '(dialog-quit dialog-folder) collect `(let ((,d ,v)) (declare (type u32 ,d)) ,@body))))
 (defmacro dolist-panels ((p) &body body)
-  `(progn ,@(loop for v in '(panel-folders panel-browser panel-games panel-look) collect `(let ((,p ,v)) (declare (type u32 ,p)) ,@body))))
+  `(progn ,@(loop for v in '(panel-folders panel-browser panel-games panel-look panel-machine) collect `(let ((,p ,v)) (declare (type u32 ,p)) ,@body))))
 
-(declaim (type (simple-array u32 (32)) *sums*))
-(defparameter *sums* (make-array 32 :element-type 'u32 :initial-element 0)) ; the first system's
+(declaim (type (simple-array u32 (64)) *sums*))
+(defparameter *sums* (make-array 64 :element-type 'u32 :initial-element 0)) ; the first system's
 
 (defun systems (ui)
   "every list and dialog on each system: how many rows, their sum, and how many are grey; and whether rows and order are
@@ -196,7 +267,15 @@ jobs=7
                              (host-write-char 32) (host-write-udec (tb-n ,tb)) (host-write-char 58)
                              (host-write-udec (list-sum ,tb)) (host-write-char 58) (host-write-udec off))))
       (dotimes (c cat-count) (make-items ui c) (tell *items*))
+      (setf (ui-open ui) (machine-of "ps1") (ui-mode ui) 0)
       (dolist-panels (p) (setf (ui-panel ui) p) (make-rows ui) (tell *rows*))
+      ;; every machine's page in each of its modes
+      (setf (ui-panel ui) panel-machine)
+      (dotimes (m machine-total)
+        (dotimes (mode 3)
+          (when (logbitp mode (aref *machine-modes* m))
+            (setf (ui-open ui) m (ui-mode ui) mode)
+            (make-rows ui) (tell *rows*))))
       ;; the questions, as one row a button
       (dolist-dialogs (d)
         (setf (ui-dialog ui) d)
@@ -242,6 +321,7 @@ jobs=7
   ;; a group of two kinds has its first kind's name in the C menu's file
   (case-of "hidden_by_the_c_menu" ("games=WORK/g1" "ui.hide=program" "ui.order=chip,arcade"))
   (refusals *menu*)
+  (pages *menu*)
   (systems *menu*)
   0)
 

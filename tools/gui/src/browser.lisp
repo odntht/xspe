@@ -14,7 +14,40 @@
   (dotimes (i n 1)
     (when (separator (mem-read 8 (+ p i))) (return 0))))
 
+(declaim (type (simple-array u8 (128)) *entry-file*))
+(defparameter *entry-file* (make-array 128 :element-type 'u8 :initial-element 0)) ; 1: the name is a file's
+(defconstant pick-games 0 "the browser chooses a folder of games")
+(defconstant pick-option-file 1)
+(defconstant pick-option-folder 2)
+
+(defun sort-entries (ui)
+  "folders first, and by their names"
+  (declare (type xmb ui))
+  (let ((tmp (slot-address ui 3)) (n (ui-entries ui)))
+    (declare (type u32 tmp n))
+    (dotimes (i n)
+      (let ((least i))
+        (declare (type u32 least))
+        (loop for k from (+ i 1) below n do
+          (let ((fk (aref *entry-file* k)) (fl (aref *entry-file* least)))
+            (declare (type u32 fk fl))
+            (when (or (< fk fl) (and (= fk fl) (= 1 (name-before (slot-address ui (+ 32 k)) (slot-address ui (+ 32 least))))))
+              (setq least k))))
+        (when (/= least i)
+          (let ((a (slot-address ui (+ 32 i))) (b (slot-address ui (+ 32 least))) (f (aref *entry-file* i)))
+            (declare (type u32 a b f))
+            (guest-move tmp a slot-size) (guest-move a b slot-size) (guest-move b tmp slot-size)
+            (setf (aref *entry-file* i) (aref *entry-file* least) (aref *entry-file* least) f))))))
+  nil)
+
 (defun list-folders (ui)
+  "what the browser shows of its folder: the folders in it, and the files when it chooses one"
+  (declare (type xmb ui))
+  (list-names ui)
+  (sort-entries ui)
+  0)
+
+(defun list-names (ui)
   (declare (type xmb ui))
   (setf (ui-entries ui) 0 (ui-row ui) 1 (ui-status ui) 0)
   ;; Include ordinary files in the scan bound. Never accept a truncated component.
@@ -26,9 +59,10 @@
         (when (/= r host-file-enoent) (setf (ui-status ui) 18))
         (return 0))
       (let ((n (ldb (byte 16 0) r)))
-        (when (and (logbitp 16 r) (= 1 (child-name p n)))
-          (when (>= (ui-entries ui) max-entries) (setf (ui-status ui) 17) (return 0))
+        (when (and (or (logbitp 16 r) (= (ui-pick ui) pick-option-file)) (= 1 (child-name p n)) (/= 46 (mem-read 8 p)))
+          (when (>= (ui-entries ui) max-names) (setf (ui-status ui) 17) (return 0))
           (copy-text (slot-address ui (+ 32 (ui-entries ui))) p n)
+          (setf (aref *entry-file* (ui-entries ui)) (if (logbitp 16 r) 0 1))
           (incf (ui-entries ui)))))))
 
 (defun parent-folder (ui)

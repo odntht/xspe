@@ -6,6 +6,8 @@ endblock()
 include(${CMAKE_CURRENT_LIST_DIR}/machines.cmake)
 set(gui_machines ${CMAKE_CURRENT_BINARY_DIR}/gui-machines.lisp)
 xspe_gui_machines(${gui_machines} ${CMAKE_CURRENT_LIST_DIR}/../../..)
+set(gui_options ${CMAKE_CURRENT_BINARY_DIR}/gui-options.lisp)
+xspe_gui_options(${gui_options} ${CMAKE_CURRENT_LIST_DIR}/../../..)
 set(XSPE_GUI
     ${CMAKE_CURRENT_LIST_DIR}/../ui/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../ui/edit.lisp
@@ -14,7 +16,6 @@ set(XSPE_GUI
     ${gui_catalog}
     ${CMAKE_CURRENT_LIST_DIR}/browser.lisp
     ${CMAKE_CURRENT_LIST_DIR}/scan.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/launch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/parts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/canvas.lisp
     ${CMAKE_CURRENT_LIST_DIR}/icons.lisp
@@ -23,8 +24,12 @@ set(XSPE_GUI
     ${CMAKE_CURRENT_LIST_DIR}/words.lisp
     ${CMAKE_CURRENT_LIST_DIR}/system.lisp
     ${gui_machines}
+    ${gui_options}
     ${CMAKE_CURRENT_LIST_DIR}/rows.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/kits.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/launch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lists.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/machine.lisp
     ${CMAKE_CURRENT_LIST_DIR}/look.lisp
     ${CMAKE_CURRENT_LIST_DIR}/splash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/screen.lisp

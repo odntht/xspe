@@ -6,8 +6,8 @@
 ;;;; (rows.lisp, :NEEDS), and which systems have it stands here alone.
 (in-package :gui.xmb)
 
-(defmacro define-texts (&rest texts)
-  "all TEXTS in one array of bytes, and where each one is"
+(defmacro define-texts ((all where) &rest texts)
+  "all TEXTS in ALL, one array of bytes, and in WHERE where each one is"
   (let ((bytes nil) (at nil) (n 0))
     (dolist (s texts)
       (push n at)
@@ -18,14 +18,34 @@
                                   (logior #x80 (logand code 63))))))
           (push b bytes) (incf n))))
     (push n at)
-    `(progn (declaim (type (simple-array u8 (,(max 1 n))) *texts*) (type (simple-array u16 (,(length at))) *text-at*))
-            (defparameter *texts* (make-array ,(max 1 n) :element-type 'u8 :initial-contents ',(or (reverse bytes) '(0))))
-            (defparameter *text-at* (make-array ,(length at) :element-type 'u16 :initial-contents ',(reverse at))))))
+    `(progn (declaim (type (simple-array u8 (,(max 1 n))) ,all) (type (simple-array u32 (,(length at))) ,where))
+            (defparameter ,all (make-array ,(max 1 n) :element-type 'u8 :initial-contents ',(or (reverse bytes) '(0))))
+            (defparameter ,where (make-array ,(length at) :element-type 'u32 :initial-contents ',(reverse at))))))
 
-(defmacro define-bytes (name &rest values)
-  `(progn (declaim (type (simple-array u8 (,(max 1 (length values)))) ,name))
-          (defparameter ,name (make-array ,(max 1 (length values)) :element-type 'u8
+(defmacro define-array (type name &rest values)
+  `(progn (declaim (type (simple-array ,type (,(max 1 (length values)))) ,name))
+          (defparameter ,name (make-array ,(max 1 (length values)) :element-type ',type
                                           :initial-contents ',(or values '(0))))))
+
+(defconstant option-file 0) (defconstant option-folder 1) (defconstant option-either 2) (defconstant option-flag 3)
+(defconstant option-memory 4) (defconstant option-device 5) (defconstant option-disks 6)
+
+(defmacro define-options (&rest machines)
+  "the machines' own options as arrays, out of what optiongen.lisp wrote: those of the machine M are from (aref *option-from* M)
+   to the next machine's; the K-th has three texts from 3 K, its kind, and the modes that need it and that have it as bits"
+  (let ((texts nil) (from nil) (kinds nil) (needs nil) (modes nil) (n 0))
+    (dolist (m machines)
+      (push n from)
+      (dolist (o (rest m))
+        (destructuring-bind (name what kind need in switch) o
+          (push name texts) (push what texts) (push switch texts) (push need needs) (push in modes)
+          (push (or (position kind '(file folder either flag memory device disks)) (error "~s: the kind ~s" name kind)) kinds)
+          (incf n))))
+    (push n from)
+    `(progn (defconstant option-total ,n)
+            (define-texts (*option-texts* *option-at*) ,@(reverse texts))
+            (define-array u16 *option-from* ,@(reverse from)) (define-array u8 *option-kind* ,@(reverse kinds))
+            (define-array u8 *option-needs* ,@(reverse needs)) (define-array u8 *option-modes* ,@(reverse modes)))))
 
 (defparameter *system* 0)               ; which of the systems below this is
 (declaim (type u32 *system*))
@@ -61,6 +81,8 @@
     "This menu does not make emulators yet: the C menu does, and has the messages of it.")
   (can-fetch ()
     "This menu cannot fetch xspe's sources yet: on a computer the C menu does.")
+  (can-fit ()
+    "This menu does not change memory, cards, disks and own machines yet: the C menu does.")
   (can-ask ()
     "This menu has its own list of folders on every system, and no other one."))
 

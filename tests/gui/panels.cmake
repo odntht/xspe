@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Each case of the Lisp menu's text (GOT, "== NAME" and its lines) is the C menu's of the same name (WANT,
 # tools/gui/tests/xmb.txt), but for the lines that match SKIP. A row that is grey in the Lisp menu has the C menu's title and
-# value too, but its own line of why, so that line is left out on both sides.
+# value too, but its own line of why, so that line is left out on both sides. The C menu asks the build for the graphics drivers,
+# which the tree of the tests has not: what stands behind that row is left out too.
 # cmake -DGOT=<file> -DWANT=<file> [-DSKIP=a|b] -P panels.cmake
 cmake_minimum_required(VERSION 3.28)
 function(cases prefix file)
@@ -14,12 +15,15 @@ function(cases prefix file)
             set(name ${CMAKE_MATCH_1})
             list(APPEND all ${name})
             set(text_${name})
+            set(kind item)
         elseif(l MATCHES "^(system |\\[exit)")
             break() # what follows is of the Lisp menu alone
         elseif(name AND NOT (SKIP AND l MATCHES "${SKIP}"))
+            string(REGEX REPLACE "^(..info Graphics driver) = .*" "\\1" l "${l}")
             if(l MATCHES "^(..)off (.*)$")
                 list(APPEND grey "${CMAKE_MATCH_2}")
-                set(l "${CMAKE_MATCH_1}item ${CMAKE_MATCH_2}")
+                # (an item of a category, or a row of a list, which comes behind the line of its title)
+                set(l "${CMAKE_MATCH_1}${kind} ${CMAKE_MATCH_2}")
                 set(why TRUE)
             elseif(l MATCHES "^    about:")
                 if(why)
@@ -27,7 +31,10 @@ function(cases prefix file)
                 endif()
             else()
                 set(why FALSE)
-                if(l MATCHES "^..item (.*)$" AND CMAKE_MATCH_1 IN_LIST grey)
+                if(l MATCHES "^list: ")
+                    set(kind row)
+                endif()
+                if(l MATCHES "^..(item|row) (.*)$" AND CMAKE_MATCH_2 IN_LIST grey)
                     set(why TRUE)
                 endif()
             endif()

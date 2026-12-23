@@ -12,12 +12,13 @@
   (copy-text (slot-address ui 1) config m)
   (copy-text (slot-address ui 2) root n)
   (mem-write 8 (slot-address ui 1152) 0)
-  (mem-write 8 (slot-address ui 1153) 0)
+  (mem-write 8 (slot-address ui 14) 0)
   (mem-write 8 (slot-address ui 1154) 0)
   (mem-write 8 (slot-address ui 1155) 0)
   (setf (ui-root ui) n (ui-length ui) n
         (ui-launch-pending ui) 0 (ui-launch-game ui) 0 (ui-launch-machine ui) 0
-        (ui-launch-argv-len ui) 0 (ui-launch-code ui) 0)
+        (ui-launch-argv-len ui) 0 (ui-launch-code ui) 0 (ui-launch-mode ui) any-mode
+        (ui-open ui) 0 (ui-mode ui) (usual-mode 0) (ui-pick ui) pick-games)
   (touch-set-mode (ui-pad ui) 0)
   (label-at ui 16 "Folder already listed") (label-at ui 17 "Limit reached") (label-at ui 18 "File access failed")
   (if (eq (build-value :input-host :none) :lv2_pad)
@@ -44,6 +45,7 @@
     (declare (type u32 lo))
     (when (/= lo 0) (xmb-set-launch-out ui lo (cstr-len lo slot-size))))
   (settings-load ui)
+  (kits-find ui)
   (setq *bar-n* 0)
   (cats-load ui)
   (setf (ui-category ui) 1)
