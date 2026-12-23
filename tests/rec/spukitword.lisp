@@ -1,4 +1,4 @@
-;;;; spukitword.lisp - random words of the RSP's that the kit's writer for the SPU takes (spukit.lisp).
+;;;; spukitword.lisp - random words of the RSP's that the kit's writer for the SPU takes (spukit.lisp, spuprog.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :rec)
