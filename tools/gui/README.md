@@ -303,9 +303,11 @@ console's panel:
 
 The disks are kept as the options of the run
 (`opt.<machine>.<mode>.--hdX` or `.--hdX-rw`). A mark to commit is
-`commit.<machine>.<mode>.hdX=<image>`, for that image alone. The next run gives
+`commit.<machine>.<mode>.hdX=<bytes> <seconds> <image>`, for that file alone, by
+its size and the time of its last change. The next run gives
 `--commit hdX` after IMAGE, and the mark goes. When the disk has another image by
-then, however it came to that, nothing is committed and the mark goes too. A disk with both keys has the image of
+then, or another file is under the image's name, however it came to that, the disk's
+row says so, nothing is committed and the mark goes too. A disk with both keys has the image of
 `.--hdX-rw`, in its row, for its mark and for the run; the other key is taken out of the settings, and Messages says
 so. The mark goes out of the file before the run; when the file cannot be written, nothing is committed and the mark
 stays. The kit takes one NAME after `--commit`, so

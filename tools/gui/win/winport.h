@@ -5,6 +5,7 @@
 #ifndef GUI_WINPORT_H
 #define GUI_WINPORT_H
 
+#include <io.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/types.h>
@@ -21,6 +22,7 @@ char *strndup(const char *s, size_t n);
 /* POSIX's rename takes the place of a file that is there; Windows' own refuses it */
 int win_rename(const char *from, const char *to);
 #define rename(from, to) win_rename(from, to)
+#define fsync(fd) _commit(fd)
 /* no symbolic links: a link is not made, and none is read */
 int symlink(const char *target, const char *path);
 ssize_t readlink(const char *path, char *buf, size_t size);

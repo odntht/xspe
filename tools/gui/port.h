@@ -3,6 +3,10 @@
    and of the memory (sysconf), which the BSDs give by default and glibc with _GNU_SOURCE. */
 #ifndef GUI_PORT_H
 #define GUI_PORT_H
+/* a disk's image is over 2 GiB: stat and fopen for it also where a long has 32 bits (glibc, bionic, MinGW-w64) */
+#ifndef _FILE_OFFSET_BITS
+#define _FILE_OFFSET_BITS 64
+#endif
 #if defined(__linux__)
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE

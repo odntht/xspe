@@ -684,13 +684,119 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messa
 > item All messages = 7 lines
   item Clear messages
 list: Messages (7 lines)
-  log == hda was marked to be committed, and the mark does not say which image it was for: it is taken out, mark the disk again
+  log == hda was marked to be committed, and the mark does not say which file it was for: it is taken out, mark the disk again
   log 
   log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
   log kit: --hda WORK/d/win.img
   log 
   log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
   log kit: --hda WORK/d/win.img
+said: XPS H266 of the tests has stopped.
+== disk_mark_path
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed, and the mark does not say which file it was for: it is taken out, mark the disk again
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+said: XPS H266 of the tests has stopped.
+marked    about: hda · 12 blocks changed, in w.img.xov, not committed. The next run commits them.
+== replaced_time_page
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Unavailable
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = w.img
+    about: hda · Nothing is committed: the image was replaced or changed since it was marked. 12 blocks changed, in w.img.xov, not committed.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== replaced_time_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed, and WORK/d/w.img is another file now, or it was changed: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+said: XPS H266 of the tests has stopped.
+file: opt.xpsh266.lle.--hda=WORK/d/w.img ui.picker=builtin 
+marked    about: hda · 12 blocks changed, in w.img.xov, not committed. The next run commits them.
+== replaced_again_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 6 lines
+  item Clear messages
+list: Messages (6 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img --commit hda
+  log kit: --hda WORK/d/w.img --commit hda
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+said: XPS H266 of the tests has stopped.
+marked    about: hda · 12 blocks changed, in w.img.xov, not committed. The next run commits them.
+== replaced_size_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed, and WORK/d/w.img is another file now, or it was changed: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+said: XPS H266 of the tests has stopped.
+marked    about: hda · 12 blocks changed, in w.img.xov, not committed. The next run commits them.
+== replaced_link_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed, and WORK/d/w.img is another file now, or it was changed: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+said: XPS H266 of the tests has stopped.
+marked    about: hda · 12 blocks changed, in w.img.xov, not committed. The next run commits them.
+== replaced_same_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 6 lines
+  item Clear messages
+list: Messages (6 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img --commit hda
+  log kit: --hda WORK/d/w.img --commit hda
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
 said: XPS H266 of the tests has stopped.
 == disk_two_page
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
@@ -709,7 +815,7 @@ list: XPS H266 of the tests (Ready)
   row an NE2000 network card = Off
   row Start it = Its disks
 > row Disk hda = data.img
-    about: hda · Written in place (--hda-rw).
+    about: hda · Nothing is committed: the mark was for another image. Written in place (--hda-rw).
   row Add a disk
   row Save as my own machine
   info Accuracy = Accurate (LLE)
@@ -818,7 +924,7 @@ list: XPS H266 of the tests (Ready)
   info Short name = xpsh266 (lle mode)
   info Emulator file = (not known)
   info Build folder = xpsh266.lle
-file: commit.xpsh266.lle.hda=WORK/d/win.img opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
+file: commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
 == save_rw
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready
@@ -870,7 +976,7 @@ list: Messages (5 lines)
   log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
   log kit: --hda WORK/d/win.img
 said: XPS H266 of the tests has stopped.
-file: commit.xpsh266.lle.hda=WORK/d/win.img opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
+file: commit.xpsh266.lle.hda=0 946684800 WORK/d/win.img opt.xpsh266.lle.--hda=WORK/d/win.img ui.picker=builtin 
 == save_full
 bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
 > item All messages = 8 lines

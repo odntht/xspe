@@ -1534,10 +1534,10 @@ static void disk_rows(App *a, int i)
 			free_k = free_k < 0 ? k : free_k;
 			continue;
 		}
-		char opt[40], s[40], key[200], sub[320], val[160];
+		char opt[40], s[40], key[200], sub[480], val[160];
 		disk_name(o, k, opt, sizeof opt, s, sizeof s);
 		commit_key(a, o, k, key, sizeof key);
-		int mark = fe_commit_marked(&a->f, key);
+		int state = fe_commit_marked(&a->f, key), mark = state == FE_MARK_GOOD;
 		long long blocks;
 		int ov = fe_overlay(img, &blocks);
 		const char *base = strrchr(img, '/') ? strrchr(img, '/') + 1 : img;
@@ -1555,6 +1555,17 @@ static void disk_rows(App *a, int i)
 			snprintf(sub, sizeof sub, "%s · %s.xov is not its overlay: the run leaves it, and the writes last the run only.", s, base);
 		else
 			snprintf(sub, sizeof sub, "%s · No changes: the image is never written, only %s.xov.", s, base);
+		/* a mark that is worth nothing: said first, for a narrow screen has not all of the line */
+		static const char *const stale[] = {
+			[FE_MARK_OTHER] = "the mark was for another image",
+			[FE_MARK_REPLACED] = "the image was replaced or changed since it was marked",
+			[FE_MARK_OLD] = "the mark does not say for which file it was",
+		};
+		if (state > FE_MARK_GOOD) {
+			char rest[320];
+			snprintf(rest, sizeof rest, "%s", sub + strlen(s) + strlen(" · "));
+			snprintf(sub, sizeof sub, "%s · Nothing is committed: %s. %s", s, stale[state], rest);
+		}
 		char lab[64];
 		snprintf(lab, sizeof lab, "Disk %s", s);
 		Row *r = add_row(a, R_ITEM, P_DISK, DISK_ARG(i, k), G_DISC, lab, val, sub);
@@ -1584,7 +1595,7 @@ static int disk_buttons(App *a, const char **b)
 	a->dbtn[n] = DB_CHOOSE, b[n++] = "Choose another image";
 	if (ov == 1 && blocks && o->rw)
 		a->dbtn[n] = DB_COMMIT,
-		b[n++] = fe_commit_marked(&a->f, key) ? "Keep the changes apart" : "Commit at the next run";
+		b[n++] = fe_commit_marked(&a->f, key) == FE_MARK_GOOD ? "Keep the changes apart" : "Commit at the next run";
 	if (o->rw)
 		a->dbtn[n] = DB_RW, b[n++] = rw ? "Write to its overlay" : "Write in place";
 	a->dbtn[n] = DB_REMOVE, b[n++] = "Remove";
@@ -1599,7 +1610,7 @@ static void disk_press(App *a, int db)
 	Fe *f = &a->f;
 	const MOpt *o = &f->mo.v[DISK_OPT(a->dlg_arg)];
 	int k = DISK_K(a->dlg_arg), rw;
-	char key[200], other[200], ck[200], keep[PATH_MAX];
+	char key[200], other[200], ck[200], keep[PATH_MAX], mark[PATH_MAX + 64];
 	snprintf(key, sizeof key, "opt.%s.%s.", fe_owner(f), cur_mode(a));
 	fe_disk_one(f, key);
 	const char *img = disk_image(a, o, k, &rw);
@@ -1614,7 +1625,12 @@ static void disk_press(App *a, int db)
 		start_pick(a, 0);
 		break;
 	case DB_COMMIT:
-		fe_conf_put(f, ck, fe_commit_marked(f, ck) ? NULL : keep);
+		if (fe_commit_marked(f, ck) == FE_MARK_GOOD)
+			fe_conf_put(f, ck, NULL);
+		else if (fe_commit_mark(keep, mark, sizeof mark))
+			fe_conf_put(f, ck, mark);
+		else
+			say(a, "Not marked: the image is not there.", FE_SAY);
 		break;
 	case DB_RW:
 		fe_conf_move(f, key, other);

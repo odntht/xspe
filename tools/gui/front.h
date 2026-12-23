@@ -290,8 +290,12 @@ int fe_gdir_add(Fe *a, const char *dir);
 void fe_gdir_remove(Fe *a, int i);
 void fe_gdir_move(Fe *a, int i, int d);
 const char *fe_conf_get(const Fe *a, const char *key);
-/* 1 when KEY, commit.<machine>.<mode>.hdX, marks the image that this disk has now (its value names the image) */
+/* the mark KEY, commit.<machine>.<mode>.hdX: none, good for the file that this disk has now, or worth nothing: the disk
+   has another image, or another file is under the image's name, or the mark says no file (of an older menu) */
+enum { FE_MARK_NONE, FE_MARK_GOOD, FE_MARK_OTHER, FE_MARK_REPLACED, FE_MARK_OLD };
 int fe_commit_marked(const Fe *a, const char *key);
+/* the value of a mark for the file IMAGE as it is now into OUT -> 1, or 0: it is not there */
+int fe_commit_mark(const char *image, char *out, size_t size);
 /* the name of the options in the configuration (opt.NAME.<mode>.<option>, commit.NAME...): the user's own
    machine shown now (owner, "BASE~N"), else the machine's */
 const char *fe_owner(const Fe *a);

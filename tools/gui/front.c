@@ -1121,7 +1121,10 @@ static int conf_write(const Fe *a, const char *p)
 	for (int i = 0; i < a->nconf && !e; i++)
 		if (fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]) < 0)
 			e = CONF_ERR;
+	/* (on the disk before the old one goes, for a power cut) */
 	if (!e && fflush(f))
+		e = CONF_ERR;
+	if (!e && fsync(fileno(f)) && errno != EINVAL && errno != ENOSYS) /* (these two: this file system has no such call) */
 		e = CONF_ERR;
 	if (fclose(f) && !e)
 		e = CONF_ERR;
@@ -1487,15 +1490,27 @@ void fe_disk_one(Fe *a, const char *pre)
 	}
 }
 
-/* A mark to commit a disk at the next run, commit.<machine>.<mode>.hdX=IMAGE, is for the image that it names: the run
-   writes the overlay's changes into that file, which cannot be undone. The disk's image in the settings
-   (opt.<machine>.<mode>.--hdX, or .--hdX-rw) may be another one by now: chosen in this menu or in another, or written
-   there by hand. Then the mark is worth nothing (nor is one of before it named an image, whose value is 1) */
-int fe_commit_marked(const Fe *a, const char *key)
+/* A mark to commit a disk at the next run, commit.<machine>.<mode>.hdX=BYTES SECONDS IMAGE, is for the file that it names
+   and that had this size and this time of its last change: the run writes the overlay's changes into it, which cannot be
+   undone. An image is not written while it has an overlay, so another size or time is another file under the same name
+   (a copy put back, a link that points elsewhere), or one that something else changed. The disk's image in the settings
+   (opt.<machine>.<mode>.--hdX, or .--hdX-rw) may be another one by now too: chosen in this menu or in another, or written
+   there by hand */
+int fe_commit_mark(const char *image, char *out, size_t size)
 {
-	const char *image = fe_conf_get(a, key), *name = strrchr(key, '.');
-	if (!image || strncmp(key, "commit.", 7) || !name)
+	struct stat st;
+	if (stat(image, &st))
 		return 0;
+	int n = snprintf(out, size, "%lld %lld %s", (long long)st.st_size, (long long)st.st_mtime, image);
+	return n > 0 && (size_t)n < size;
+}
+
+/* the image of the disk that the mark KEY is for, as its row shows it, or NULL */
+static const char *fe_commit_image(const Fe *a, const char *key)
+{
+	const char *name = strrchr(key, '.');
+	if (strncmp(key, "commit.", 7) || !name)
+		return NULL;
 	size_t who = (size_t)(name - key - 7), n = strlen(++name);
 	for (int i = 0; i < a->nconf; i++) {
 		const char *k = a->ckey[i];
@@ -1503,28 +1518,52 @@ int fe_commit_marked(const Fe *a, const char *key)
 			continue;
 		for (k += 5 + who; *k == '-';)
 			k++;
-		if (!strncmp(k, name, n) && (!k[n] || !strcmp(k + n, "-rw")) && !strcmp(a->cval[i], image) &&
-		    !fe_disk_hidden(a, a->ckey[i]))
-			return 1;
+		if (!strncmp(k, name, n) && (!k[n] || !strcmp(k + n, "-rw")) && !fe_disk_hidden(a, a->ckey[i]))
+			return a->cval[i];
 	}
-	return 0;
+	return NULL;
 }
 
-/* the marks whose key begins with PRE and whose disk has another image than the marked one: taken out, and said */
+int fe_commit_marked(const Fe *a, const char *key)
+{
+	const char *mark = fe_conf_get(a, key), *image = fe_commit_image(a, key), *p = mark;
+	char now[PATH_MAX + 64];
+	if (!mark)
+		return FE_MARK_NONE;
+	for (int i = 0; i < 2; i++) {
+		size_t n = strspn(p, "0123456789");
+		if (!n || p[n] != ' ')
+			return FE_MARK_OLD;
+		p += n + 1;
+	}
+	if (!image || strcmp(p, image))
+		return FE_MARK_OTHER;
+	return fe_commit_mark(image, now, sizeof now) && !strcmp(mark, now) ? FE_MARK_GOOD : FE_MARK_REPLACED;
+}
+
+/* the marks whose key begins with PRE and whose disk has another file than the marked one: taken out, and said */
 static void fe_commit_drop(Fe *a, const char *pre)
 {
 	for (int i = a->nconf - 1; i >= 0; i--) {
 		char k[200], s[PATH_MAX + 300];
-		if (i >= a->nconf || strncmp(a->ckey[i], pre, strlen(pre)) || fe_commit_marked(a, a->ckey[i]))
+		if (i >= a->nconf || strncmp(a->ckey[i], pre, strlen(pre)))
+			continue;
+		int mark = fe_commit_marked(a, a->ckey[i]);
+		if (mark == FE_MARK_NONE || mark == FE_MARK_GOOD)
 			continue;
 		snprintf(k, sizeof k, "%s", a->ckey[i]);
-		const char *disk = strrchr(k, '.') ? strrchr(k, '.') + 1 : k;
-		if (!strcmp(a->cval[i], "1"))
-			snprintf(s, sizeof s, "== %s was marked to be committed, and the mark does not say which image it was "
+		const char *disk = strrchr(k, '.') ? strrchr(k, '.') + 1 : k, *image = a->cval[i];
+		for (int j = 0; mark != FE_MARK_OLD && j < 2; j++)
+			image = strchr(image, ' ') + 1;
+		if (mark == FE_MARK_OLD)
+			snprintf(s, sizeof s, "== %s was marked to be committed, and the mark does not say which file it was "
 				 "for: it is taken out, mark the disk again", disk);
+		else if (mark == FE_MARK_REPLACED)
+			snprintf(s, sizeof s, "== %s was marked to be committed, and %s is another file now, or it was changed: "
+				 "the mark is taken out", disk, image);
 		else
 			snprintf(s, sizeof s, "== %s was marked to be committed when it had %s, and it has another image now: "
-				 "the mark is taken out", disk, a->cval[i]);
+				 "the mark is taken out", disk, image);
 		fe_log_add(a, s);
 		fe_conf_put(a, k, NULL);
 	}
