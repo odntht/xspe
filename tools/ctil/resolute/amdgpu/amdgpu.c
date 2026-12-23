@@ -22,13 +22,14 @@
 #define AMDGPU_ARG_BYTES 8192
 #define AMDGPU_MAPS 32
 
-/* aligned for every struct the ioctls take (their widest member is 8 bytes) */
-static union {
+/* aligned for every struct the ioctls take (their widest member is 8 bytes). Each thread has its own: it fills the
+ * block and makes the call itself, and two cards may be at work on two threads */
+static CTIL_TLS union {
     unsigned char b[AMDGPU_ARG_BYTES];
     uint64_t align;
 } block;
 #define arg block.b
-static int last_errno;
+static CTIL_TLS int last_errno;
 
 static unsigned char *arg_at(uint32_t off, uint32_t bytes)
 {
@@ -230,17 +231,19 @@ int32_t CTIL_N(host_amdgpu_ioctl)(int32_t fd, uint64_t request)
 
 uint32_t CTIL_N(host_amdgpu_map)(int32_t fd, uint64_t offset, uint64_t size)
 {
-    for (uint32_t i = 0; i < AMDGPU_MAPS; i++)
-        if (!maps[i].p) {
-            void *p = mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)offset);
-            if (p == MAP_FAILED) {
-                last_errno = errno;
-                return 0;
-            }
-            maps[i].p = p;
+    void *p = mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)offset);
+    if (p == MAP_FAILED) {
+        last_errno = errno;
+        return 0;
+    }
+    for (uint32_t i = 0; i < AMDGPU_MAPS; i++) {
+        void *none = NULL; /* another thread may take the place first */
+        if (__atomic_compare_exchange_n(&maps[i].p, &none, p, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
             maps[i].size = size;
             return i + 1;
         }
+    }
+    munmap(p, (size_t)size);
     last_errno = ENOMEM;
     return 0;
 }
@@ -249,8 +252,8 @@ void CTIL_N(host_amdgpu_unmap)(uint32_t map)
 {
     if (map >= 1 && map <= AMDGPU_MAPS && maps[map - 1].p) {
         munmap(maps[map - 1].p, (size_t)maps[map - 1].size);
-        maps[map - 1].p = NULL;
         maps[map - 1].size = 0;
+        __atomic_store_n(&maps[map - 1].p, NULL, __ATOMIC_RELEASE); /* last: from here on it is another's */
     }
 }
 

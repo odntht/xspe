@@ -24,6 +24,8 @@ another family's place: 0, the card at this place is not amdgpu's, or not of thi
 3D without its channel: 0
 late: 0, its channel does not stop: 0
 lost: 2, errno 125, and now it stops: 1
+again with block 1 open: block 1 is still open
+blocks that can be open beside block 1: 15
 the packets, at 4: 28 bytes: C0033700 00100500 56789AB0 00001234 00000007 C0004600 00000407
 0 not so
 [exit 0]
