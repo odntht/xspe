@@ -2,8 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Each state is random commands of what rules.lisp describes: every combiner selector, both dithers, coverage and
-;;;; alpha in all their modes, Z modes 0 and 1, tiles of the two texel formats with every shift, mask, mirror and
-;;;; clamp, point sampling and the filter, perspective, images anywhere in RDRAM and some past its end, sometimes both
+;;;; alpha in all their modes, antialiasing and blending with every selector, the four Z modes, tiles of the two texel
+;;;; formats with every shift, mask, mirror and clamp, point sampling and the filter, perspective, images anywhere in RDRAM and some past its end, sometimes both
 ;;;; at one address. They come through RDP-EXECUTE, so the commands' own fields are in it. A pixel is random as well:
 ;;;; its place, attributes, coverage mask, and what is there; its depth lies often within a few steps of the one there.
 ;;;;
@@ -35,15 +35,15 @@
 (defun any-word () (logior (ash (judge-below #x10000) 16) (judge-below #x10000)))
 
 (defun random-modes ()
-  "Set Other Modes: 1-cycle, no palette, no key, no antialiasing, no blending; the rest random"
+  "Set Other Modes: 1-cycle, no palette, no key; the rest random"
   (let ((r (judge-random)))
     (declare (type u64 r))
     (send set-other-modes (atomic (ash r -1)) (cycle 0) (persp (ash r -2)) (lod 0) (tlut (ash (logand r 1) 0)) (quad (ash r -3))
           (mid (ash r -4)) (bilerp0 1) (bilerp1 (ash r -5)) (convert1 (ash r -6)) (key 0) (rgbdither (ash r -7))
           (alphadither (ash r -9)) (p0 (ash r -11)) (p1 (ash r -13)) (a0 (ash r -15)) (a1 (ash r -17)) (m0 (ash r -19))
-          (m1 (ash r -21)) (b0 (ash r -23)) (b1 (ash r -25)) (force 0) (alphacvg (ash r -27))
-          (cvgalpha (ash r -28)) (zmode (logand (ash r -29) 1)) (cvgdest (ash r -30)) (oncvg (ash r -32)) (imread (ash r -33))
-          (zupd (ash r -34)) (zcmp (ash r -35)) (aa 0) (zprim (if (chance 6) 1 0)) (noisecmp (ash r -36))
+          (m1 (ash r -21)) (b0 (ash r -23)) (b1 (ash r -25)) (force (if (chance 3) 1 0)) (alphacvg (ash r -27))
+          (cvgalpha (ash r -28)) (zmode (ash r -29)) (cvgdest (ash r -31)) (oncvg (ash r -33)) (imread (ash r -37))
+          (zupd (ash r -34)) (zcmp (ash r -35)) (aa (ash r -38)) (zprim (if (chance 6) 1 0)) (noisecmp (ash r -36))
           (acmp (if (chance 4) 1 0))))
   nil)
 
@@ -240,7 +240,7 @@
   "each state that has no rules yet: how many of them ran without a word refused"
   (let ((taken 0))
     (declare (type u32 taken))
-    (dotimes (k 14)
+    (dotimes (k 10)
       (random-state)
       (let ((om (logand (rdp-other-modes *p*) (lognot (ash 3 52)) (lognot (ash 1 4)))))
         (declare (type u64 om))
@@ -250,15 +250,11 @@
                 (1 (logior om (ash 1 47)))                      ; a palette
                 (2 (logand om (lognot (ash 1 43))))             ; the colour convert unit
                 (3 (logior om (ash 1 40)))                      ; the key
-                (4 (logior om (ash 1 14)))                      ; blending
-                (5 (logior om (ash 1 3)))                       ; antialiasing
-                (6 (logior (logand om (lognot (ash 3 10))) (ash 2 10) (ash 1 4)))   ; Z mode transparent
-                (7 (logior om (ash 3 10) (ash 1 4)))            ; Z mode decal
                 (t om)))
         (case k
-          (8 (setf (rdp-ci-size *p*) +siz-32+)) (9 (setf (rdp-ci-size *p*) +siz-8+)) (10 (setf (rdp-ci-format *p*) +fmt-ia+))
-          (11 (setf (aref (rdp-t-size *p*) *tile*) +siz-32+)) (12 (setf (aref (rdp-t-format *p*) *tile*) +fmt-yuv+))
-          (13 (setf (aref (rdp-t-format *p*) *tile*) +fmt-ci+ (aref (rdp-t-size *p*) *tile*) +siz-4+)) (t nil)))
+          (4 (setf (rdp-ci-size *p*) +siz-32+)) (5 (setf (rdp-ci-size *p*) +siz-8+)) (6 (setf (rdp-ci-format *p*) +fmt-ia+))
+          (7 (setf (aref (rdp-t-size *p*) *tile*) +siz-32+)) (8 (setf (aref (rdp-t-format *p*) *tile*) +fmt-yuv+))
+          (9 (setf (aref (rdp-t-format *p*) *tile*) +fmt-ci+ (aref (rdp-t-size *p*) *tile*) +siz-4+)) (t nil)))
       (setf (rdpx-refused *p*) 0)
       (dotimes (n (rdp-pixel-program *p* *tile*)) (rdp-pixel-step *p* (aref (rdpx-words *p*) n)))
       (when (= (rdpx-refused *p*) 0)

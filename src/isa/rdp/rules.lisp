@@ -19,8 +19,8 @@
 ;;;; the test makes, of the size and widths of the real one.
 ;;;;
 ;;;; Described so far: 1-cycle mode, RGBA texels of 16 bits and IA of 8, point sampling and the filter, a 16-bit RGBA
-;;;; image, the Z modes opaque and interpenetrating, without antialiasing and without blending. The encodings say so: the
-;;;; word of any other state is no instruction, and is counted and said (RDP-PIXEL-UNASSIGNED). Not here either: which
+;;;; image, the four Z modes, antialiasing, blending. The encodings say so: the word of any other state is no
+;;;; instruction, and is counted and said (RDP-PIXEL-UNASSIGNED). Not here either: which
 ;;;; pixels a primitive covers and what is interpolated for them (raster.lisp). Nothing draws with this yet:
 ;;;; pixel.lisp does, and the test rdp_pixel holds the two against each other.
 ;;;;
@@ -61,7 +61,7 @@
   (c (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (3)))
   (alpha 0 :type u32) (dc 0 :type u32) (da 0 :type u32)
   (mem (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (3)))
-  (mcvg 0 :type u32) (over 0 :type u32)
+  (mcvg 0 :type u32) (over 0 :type u32) (mix 0 :type u32) (less-a 0 :type u32) (less-b 0 :type u32)
   (oz 0 :type u32) (odz 0 :type u32) (oe 0 :type u32) (there 0 :type u32)
   (keep 0 :type u32) (final 0 :type u32)
   ;; its program: at most one instruction a stage
@@ -71,6 +71,9 @@
 (defisa rdp-pixel :width 64 :endian :big :state rdpx
   :doc "the RDP's pixel, [N64BREW] \"Reality Display Processor/Pipeline\": a command that rules it, a stage for its opcode")
 
+;; the chip's divider is a table of the description (state.lisp), the same for every RDP
+(defmacro rdp-divider (rdp) (declare (ignore rdp)) '*blend-div*)
+
 (defregs rdpx
   ;; the memories
   (rdram :count 4194304 :width 16 :doc "RDRAM, 8 MiB of it at most, by halfwords")
@@ -78,6 +81,7 @@
   (colour :count 4194304 :width 16 :alias (rdram 0)) (colour-bits :count 4194304 :width 2 :alias (hidden 0))
   (depth :count 4194304 :width 16 :alias (rdram 0)) (depth-bits :count 4194304 :width 2 :alias (hidden 0))
   (tmem :count 4096 :width 8 :slot rdp-tmem)
+  (divider :count 32768 :width 8 :slot rdp-divider :doc "the blender's: a sum's 11 bits below the weights' 4")
   ;; the render state that is a value alone
   (size :width 32 :slot rdp-rdram-size :doc "RDRAM's bytes: nothing is read or written past them")
   (prim :width 32 :slot rdp-prim :doc "colours, R in the top byte") (env :width 32 :slot rdp-env)
@@ -115,6 +119,9 @@
   (dc :width 9 :storage 32 :doc "the dither of R G B, 3 bits each") (da :width 3 :storage 32 :doc "the alpha's")
   (mem :count 3 :width 8 :storage 32 :doc "the colour that is there") (mcvg :width 3 :storage 32 :doc "the coverage there, less 1")
   (over :width 1 :storage 32 :doc "1: the two coverages are more than a pixel")
+  (mix :width 1 :storage 32 :doc "1: the pixel blends with what is there")
+  (less-a :width 3 :storage 32 :doc "how far the blender's weight A is shifted down, and B, where the ranges of depth differ")
+  (less-b :width 3 :storage 32)
   (oz :width 18 :storage 32 :doc "the depth that is there") (odz :width 4 :storage 32 :doc "the log2 of its range")
   (oe :width 3 :storage 32 :doc "its exponent") (there :width 1 :storage 32 :doc "0: it lies past RDRAM")
   (keep :width 1 :storage 32 :doc "1: no test has failed")
@@ -375,8 +382,10 @@
   (set-regs (mcvg 7)))
 
 (defrdpixel overflow overflow (set-other-modes)
-    "the coverage wraps: this pixel completes the one there"
-  (set-regs (over (bit-at (+ (reg mcvg) (reg cvg)) 3))))
+    "the coverage wraps: this pixel completes the one there. Until the depth says more, a pixel blends where it is told
+     to, or with antialiasing where it does not complete it"
+  (let ((o (bit-at (+ (reg mcvg) (reg cvg)) 3)))
+    (set-regs (over o) (mix (if (or (= force 1) (and (= aa 1) (= o 0))) 1 0)) (less-a 0) (less-b 0))))
 
 (defrdpixel stored-depth stored-depth (set-z-image)
     "the Z image's entry: a 14-bit float of the 18-bit depth, and the log2 of its range, two bits of it hidden"
@@ -401,22 +410,40 @@
      (declare (ignorable far))
      ,@body))
 
-(defmacro passes-p () "the opaque test: before it, or where the pixel is still open not behind it"
-  `(or (= (reg there) 0) (= any 1) (= (if (= (reg over) 1) front near) 1)))
+(defmacro log2-of (v) "the log2 of a power of two of 16 bits; of any other number, what the chip's four ORs give"
+  `(logior (if (/= (logand ,v #xFF00) 0) 8 0) (if (/= (logand ,v #xF0F0) 0) 4 0)
+           (if (/= (logand ,v #xCCCC) 0) 2 0) (if (/= (logand ,v #xAAAA) 0) 1 0)))
+
+(defmacro set-tested (passes &rest writes)
+  "the pixel kept where PASSES or nothing is there to compare with; what the depth says of blending; and WRITES"
+  `(let* ((past (if (= (reg there) 0) 1 0)) (n (log2-of (reg dz))))
+     (set-regs (keep (if (or (= past 1) ,passes) (reg keep) 0))
+               (mix (if (= past 1) (reg mix) (if (or (= force 1) (and (= aa 1) (= (reg over) 0) (= far 1))) 1 0)))
+               (less-a (if (= past 1) 0 (max 0 (min 4 (- n (reg odz)))))) (less-b (if (= past 1) 0 (max 0 (min 4 (- (reg odz) n)))))
+               ,@writes)))
+
+(defmacro opaque-p () "before what is there, or where the pixel is still open not behind it"
+  '(or (= any 1) (= (if (= (reg over) 1) front near) 1)))
 
 (defrdpixel depth-opaque depth-test (set-other-modes (zmode "00") (zcmp "1"))
     "Z mode 0"
-  (with-depths (set-regs (keep (if (passes-p) (reg keep) 0)))))
+  (with-depths (set-tested (opaque-p))))
 
 (defrdpixel depth-interpenetrating depth-test (set-other-modes (zmode "01") (zcmp "1"))
     "Z mode 1: as mode 0, but where two surfaces meet the coverage is what of the pixel lies before the other"
   (with-depths
-    (let* ((meet (if (and (= front 1) (= far 1) (= (reg over) 1)) 1 0))
-           (n (logior (if (/= (logand top #xFF00) 0) 8 0) (if (/= (logand top #xF0F0) 0) 4 0)
-                      (if (/= (logand top #xCCCC) 0) 2 0) (if (/= (logand top #xAAAA) 0) 1 0)))
-           (share (logand (- (ash (reg oz) (- n)) (ash (reg z) (- n))) 15)))
-      (set-regs (keep (if (or (= meet 1) (passes-p)) (reg keep) 0))
-                (cvg (if (= meet 1) (logand (ash (* share (reg cvg)) -3) 15) (reg cvg)))))))
+    (let* ((meet (if (and (= front 1) (= far 1) (= (reg over) 1)) 1 0)) (k (log2-of top))
+           (share (logand (- (ash (reg oz) (- k)) (ash (reg z) (- k))) 15)))
+      (set-tested (or (= meet 1) (opaque-p))
+                  (cvg (if (= meet 1) (logand (ash (* share (reg cvg)) -3) 15) (reg cvg)))))))
+
+(defrdpixel depth-transparent depth-test (set-other-modes (zmode "10") (zcmp "1"))
+    "Z mode 2: before what is there"
+  (with-depths (set-tested (or (= front 1) (= any 1)))))
+
+(defrdpixel depth-decal depth-test (set-other-modes (zmode "11") (zcmp "1"))
+    "Z mode 3: on what is there, within the ranges"
+  (with-depths (set-tested (and (= far 1) (= near 1) (= any 0)))))
 
 (defrdpixel alpha-test alpha-test (set-other-modes (acmp "1"))
     "an alpha below the blend colour's, or below noise, is not drawn"
@@ -426,13 +453,45 @@
     "without antialiasing the first sample decides"
   (set-regs (keep (if (logbitp 7 (reg mask)) (reg keep) 0))))
 
+(defrdpixel covered-in-part covered (set-other-modes (aa "1"))
+    "with it any sample does"
+  (set-regs (keep (if (= (reg cvg) 0) 0 (reg keep)))))
+
 ;;; ---- the colour written ------------------------------------------------------------------------------
 
 (defmacro blender-colour (selector i)
   `(case ,selector (0 (reg c ,i)) (1 (reg mem ,i)) (2 (channel (reg blend) ,i)) (t (channel (reg fog) ,i))))
+(defmacro written-p () "colour on coverage: only a pixel that completes the one there gives its colour"
+  '(or (= oncvg 0) (= (reg over) 1)))
 (defrdpixel pass pass (set-other-modes (cycle "00") (force "0") (aa "0"))
-    "no blending: the blender's P as it is; colour on coverage: its M until the coverage wraps"
-  (set-regs ((c i 3) (if (and (= oncvg 1) (= (reg over) 0)) (blender-colour m0 i) (blender-colour p0 i)))))
+    "no blending: the blender's P as it is, or M"
+  (set-regs ((c i 3) (if (written-p) (blender-colour p0 i) (blender-colour m0 i)))))
+
+(defmacro with-weights (&body body)
+  "BODY with the blender's weights WA and WB, five bits each: of the pixel's alpha, the fog's, the shade's dithered one;
+   and of the rest to one, what is there, or full. With what is there they are shifted by the ranges of depth"
+  `(let* ((fa (case a0 (0 (min 255 (reg alpha))) (1 (channel (reg fog) 3)) (2 (min 255 (+ (reg shade 3) (reg da)))) (t 0)))
+          (fb (case b0 (0 (- 255 fa)) (1 (* 32 (reg mcvg))) (2 255) (t 0)))
+          (wa (if (= b0 1) (logand (ash fa (- (+ (reg less-a) 3))) #x3C) (ash fa -3)))
+          (wb (if (= b0 1) (logior (ash fb (- (+ (reg less-b) 3))) 3) (ash fb -3)))
+          (full (if (and (= a0 0) (= b0 0) (>= (reg alpha) 255)) 1 0)))
+     ,@body))
+(defmacro weighed (i) "P A + M (B + 1)" `(+ (* (blender-colour p0 ,i) wa) (* (blender-colour m0 ,i) (+ wb 1))))
+
+(defrdpixel blend-forced pass (set-other-modes (cycle "00") (force "1"))
+    "(P A + M B) / 32; where the alpha is full and only the pixel's own, P"
+  (with-weights
+    (set-regs ((c i 3) (cond ((not (written-p)) (blender-colour m0 i))
+                             ((= full 1) (blender-colour p0 i))
+                             (t (logand (ash (weighed i) -5) 255)))))))
+
+(defrdpixel blend-divided pass (set-other-modes (cycle "00") (force "0") (aa "1"))
+    "(P A + M B) / (A + B) by the chip's divider, where the pixel blends"
+  (with-weights
+    (let ((by (* 2048 (+ (ash wa -2) (ash wb -2) 1))))
+      (set-regs ((c i 3) (cond ((not (written-p)) (blender-colour m0 i))
+                               ((or (= full 1) (= (reg mix) 0)) (blender-colour p0 i))
+                               (t (reg divider (logand (+ by (logand (ash (weighed i) -2) #x7FF)) #x7FFF)))))))))
 
 (defrdpixel round round (set-other-modes)
     "up to the next step of five bits where the bits below it are more than the dither"
@@ -440,13 +499,15 @@
                          (min 255 (+ (logand (reg c i) #xF8) 8))
                          (reg c i)))))
 
-(defrdpixel coverage coverage (set-other-modes (force "0") (aa "0"))
-    "the coverage stored: this pixel's, the sum of the two, full, or the one there"
-  (set-regs (final (case cvgdest
-                     (0 (if (or (= (reg cvg) 0) (> (reg cvg) 8)) 7 (wrap 3 (- (reg cvg) 1))))
-                     (1 (logand (+ (reg cvg) (reg mcvg)) 7))
-                     (2 7)
-                     (t (reg mcvg))))))
+(defrdpixel coverage coverage (set-other-modes)
+    "the coverage stored: this pixel's, with what is there where it blends, at most full; the sum of the two; full; or the
+     one there"
+  (let ((n (if (= (reg mix) 1) (+ (reg cvg) (reg mcvg)) (- (reg cvg) 1))))
+    (set-regs (final (case cvgdest
+                       (0 (if (logbitp 3 n) 7 (logand n 7)))
+                       (1 (logand (+ (reg cvg) (reg mcvg)) 7))
+                       (2 7)
+                       (t (reg mcvg)))))))
 
 (defrdpixel put-colour put-colour (set-color-image (format "000") (size "10"))
     "the pixel, 5 5 5, and its coverage"
@@ -462,8 +523,7 @@
     (let* ((z (reg z))
            (e (cond ((< z #x20000) 0) ((< z #x30000) 1) ((< z #x38000) 2) ((< z #x3C000) 3) ((< z #x3E000) 4)
                     ((< z #x3F000) 5) ((< z #x3F800) 6) (t 7)))
-           (n (logior (if (/= (logand (reg dz) #xFF00) 0) 8 0) (if (/= (logand (reg dz) #xF0F0) 0) 4 0)
-                      (if (/= (logand (reg dz) #xCCCC) 0) 2 0) (if (/= (logand (reg dz) #xAAAA) 0) 1 0)))
+           (n (log2-of (reg dz)))
            (m (logand (ash (- z (- #x40000 (ash #x40000 (- e)))) (- (if (< e 6) (- 6 e) 0))) #x7FF))
            (h (logior (ash e 13) (ash m 2) (ash n -2))) (k (logand n 3)))
       (when (and (= (reg keep) 1) (= there 1))

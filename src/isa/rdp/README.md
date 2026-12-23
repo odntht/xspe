@@ -152,11 +152,12 @@ of both, since a machine may put the two at one place. A place past
 `rdp-rdram-size` reads 0 and is not written.
 
 Described: 1-cycle mode; RGBA texels of 16 bits and IA of 8; point sampling
-and the three-tap filter; a 16-bit RGBA image; Z modes 0 and 1. Not yet:
-2-cycle mode, the other texel and image formats, palettes, the convert
-unit, the key, antialiasing and blending, Z modes 2 and 3, copy and fill
-mode. A state with one of those has a word that is no instruction:
-`rdp-pixel-step` counts it (`rdpx-refused`) and says the first.
+and the three-tap filter; a 16-bit RGBA image; the four Z modes;
+antialiasing and the blender, its divider a memory of its own
+(`divider`). Not yet: 2-cycle mode, the other texel and image formats,
+palettes, the convert unit, the key, copy and fill mode. A state with one
+of those has a word that is no instruction: `rdp-pixel-step` counts it
+(`rdpx-refused`) and says the first.
 
 ## Not described: the gaps
 
