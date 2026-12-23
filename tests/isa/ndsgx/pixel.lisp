@@ -7,6 +7,10 @@
 ;;;; texel coordinates and edge flag, and its own colour, depth and attributes stored before it: PLOT draws it, then
 ;;;; the program, and the three stored values are compared. Each instruction is left out in turn, which must be missed.
 ;;;;
+;;;; The instructions and the reference share two things, in which the judge would see no fault: a 5-bit channel as 6 bits
+;;;; (C5TO6), and how a rendering register is read from its bytes (RAW8, RAW16). SHARED-RULES runs instructions on
+;;;; bytes written here against [GBATEK]'s values, written out here again: 0 stays 0, else twice the channel and one.
+;;;;
 ;;;; Not in it: which pixels a polygon covers and how their values are interpolated, the rear plane, edge marking and fog.
 
 (in-package :isa.ndsgx)
@@ -139,6 +143,40 @@
   :made ((x y) (by-program x) (given (judge-in 0 x)))
   :without (length (isa-insn-list 'px)))
 
+;;; ---- what the two texts share ----------------------------------------------------------------------
+
+(defmacro px-stage-number (stage) (px-stage stage))
+
+(defun shared-rules ()
+  "TOON_TABLE's bytes through the toon instruction, and ALPHA_TEST_REF's into a program -> how many values differ"
+  (let ((bad 0) (p *px*))
+    (declare (type u32 bad))
+    (dotimes (k 3)
+      (dotimes (i 32)                     ; entry I has the channel I at K: byte 380h + 2I the low one
+        (let ((h (ash i (* 5 k))))
+          (declare (type u32 h))
+          (setf (aref (gx-rraw p) (+ #x50 (* 2 i))) (logand h 255) (aref (gx-rraw p) (+ #x51 (* 2 i))) (ash h -8))))
+      (px-bind-toon p)
+      (dotimes (i 32)
+        (let ((want (case i (0 0) (t (+ i i 1)))))
+          (declare (type u32 want))
+          (setf (pixel-vr p) (* 16 i))
+          (px-step p (ash (px-stage-number toon) 32))
+          (unless (and (= (pixel-r p) (if (= k 0) want 0)) (= (pixel-g p) (if (= k 1) want 0)) (= (pixel-b p) (if (= k 2) want 0)))
+            (setq bad (+ bad 1))))))
+    (setf (gx-render-disp-cnt p) 4)       ; the alpha test on
+    (dotimes (ref 32)
+      (setf (aref (gx-rraw p) #x10) ref)
+      (px-assemble p (ash 31 16) 0)
+      (let ((found 0))
+        (declare (type u32 found))
+        (dotimes (k (pixel-steps p))
+          (when (= (aref (pixel-program p) k) (logior (ash (px-stage-number alpha-test) 32) ref)) (setq found (+ found 1))))
+        (unless (= found 1) (setq bad (+ bad 1)))))
+    (host-write-string "the shared rules against the manual: 96 channels, 32 references; differ: ")
+    (host-write-udec bad) (host-newline)
+    bad))
+
 (define-entry main "main" ()
   (fill-memories)
-  (if (= (ds-pixel) 0) 0 1))
+  (if (= (+ (shared-rules) (ds-pixel)) 0) 0 1))
