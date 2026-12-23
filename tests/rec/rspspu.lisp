@@ -18,15 +18,16 @@
 (defconstant +rsp-left+ #x2F80)          ; how many instructions may run; behind it, why the run stopped and how many ran
 (defconstant +rsp-back+ #x2FC0)          ; where the program comes back to
 
-(defun rsp-on-spu (cpu program left)
+(defun rsp-on-spu (cpu program left &optional before)
   "PROGRAM, (words origin entry), run on CPU's state and DMEM for LEFT instructions at most -> the state's page, DMEM's
-   page, why it stopped, the RSP's instructions run, the SPU's"
+   page, why it stopped, the RSP's instructions run, the SPU's. BEFORE is given the local store before the run"
   (destructuring-bind (words origin entry) program
     (let ((spu (isa.spu::make-spu)) (dmem (isa.mips::rsp-dmem-page)) (state (isa.mips::rsp-state-page cpu)))
       (flet ((word (at) (isa.spu::spu-ls-load spu at 4)))
         (dotimes (i 4096)
           (setf (aref (isa.spu::spu-ls spu) i) (aref dmem i) (aref (isa.spu::spu-ls spu) (+ #x2000 i)) (aref state i)))
         (isa.spu::spu-ls-store spu +rsp-left+ 4 left)
+        (when before (funcall before (isa.spu::spu-ls spu)))
         (isa.spu::spu-load-words spu words origin)
         (isa.spu::spu-load-words spu (isa.spu::spu-assemble '((isa.spu::stop 0))) +rsp-back+)
         (setf (aref (isa.spu::spu-gpr spu) 0) (ash +rsp-back+ 96))
