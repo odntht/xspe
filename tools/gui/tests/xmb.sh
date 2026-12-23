@@ -146,6 +146,9 @@ marked replaced_size; echo > "$work/d/w.img"; TZ=UTC touch -t 200001010000 "$wor
 marked replaced_link; echo > "$work/d/other"; rm "$work/d/w.img"; ln -s other "$work/d/w.img"; run replaced_link_run $T --key up $R
 rm "$work/d/w.img" "$work/d/other"
 marked replaced_same; rm "$work/d/w.img"; image "$work/d/w.img"; run replaced_same_run $T --key up $R; conf=
+# a used mark that is in the settings again (a power cut after the run took it out): the commit has changed the image since
+marked replaced_used; cp "$conf" "$work/used"; run replaced_used_run $T --save --key up $G; kept replaced_used
+touch "$work/d/w.img"; cp "$work/used" "$conf"; run replaced_used_again $T --save --key up $R; kept replaced_used; conf=
 rm "$work/d/w.img" "$work/d/w.img.xov"
 
 # a disk with both keys and two images (by hand, or by another menu), in both orders: the row, the

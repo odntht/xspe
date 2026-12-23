@@ -1121,10 +1121,8 @@ static int conf_write(const Fe *a, const char *p)
 	for (int i = 0; i < a->nconf && !e; i++)
 		if (fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]) < 0)
 			e = CONF_ERR;
-	/* (on the disk before the old one goes, for a power cut) */
+	/* (no fsync: the menu's window would stand still until a busy disk answers, which can take minutes) */
 	if (!e && fflush(f))
-		e = CONF_ERR;
-	if (!e && fsync(fileno(f)) && errno != EINVAL && errno != ENOSYS) /* (these two: this file system has no such call) */
 		e = CONF_ERR;
 	if (fclose(f) && !e)
 		e = CONF_ERR;

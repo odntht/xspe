@@ -798,6 +798,31 @@ list: Messages (6 lines)
   log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
   log kit: --hda WORK/d/w.img
 said: XPS H266 of the tests has stopped.
+marked    about: hda · 12 blocks changed, in w.img.xov, not committed. The next run commits them.
+== replaced_used_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 3 lines
+  item Clear messages
+list: Messages (3 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img --commit hda
+  log kit: --hda WORK/d/w.img --commit hda
+said: XPS H266 of the tests has stopped.
+file: opt.xpsh266.lle.--hda=WORK/d/w.img ui.picker=builtin 
+== replaced_used_again
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed, and WORK/d/w.img is another file now, or it was changed: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/w.img
+  log kit: --hda WORK/d/w.img
+said: XPS H266 of the tests has stopped.
+file: opt.xpsh266.lle.--hda=WORK/d/w.img ui.picker=builtin 
 == disk_two_page
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready
