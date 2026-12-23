@@ -893,6 +893,14 @@ ctil's own, configure with `-DXSPE_CTIL_GPU_BACKENDS=vk` or `none`. The list is 
 that is proved is the same whoever proposed it. A
 calibration names slots by their number: make it and plan from it with one list.
 
+What a device is asked for has limits, since it may draw a screen and may hang. A Vulkan wait ends after 5 s, as the raw
+AMD one does. Then ctil says so, does the work on the CPU, and asks no Vulkan device again in that run. It takes none
+down either: a device's end waits for its work. A batch goes to a Vulkan device in parts of about 16 ms
+(`vkCmdDispatchBase`), the first by its price, each next by the time that the last one took. A loop with an iteration
+that takes more than 100 ms in a lane stays on the CPU: such a batch lasts as long in parts as at once. The raw back
+ends send a batch at once. Tests: `isel_gpuwait` (an endless kernel, on lavapipe only) and `isel_gpukern` (each kernel
+in parts of one work group).
+
 A device is one process's. `gpudisp.c` closes each before a `fork` (`pthread_atfork`), so ctil and its workers each open
 their own at their next dispatch, from the prices probed once: a copied one would be one mapped command buffer that
 two processes write. The test `ctil_gpubackends` runs `gpudisp.c` on a machine of its own, with no GPU: the lists, and a

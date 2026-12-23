@@ -484,6 +484,15 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_gpukern
             -P ${CMAKE_CURRENT_LIST_DIR}/gpukern.cmake)
     set_tests_properties(isel_gpukern PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # a wait that never ends, on lavapipe alone (tests/isel/gpuwait.cmake)
+    if(UNIX)
+        add_test(NAME isel_gpuwait
+            COMMAND ${CMAKE_COMMAND} ${xspe_test_caches} ${XSPE_VK_PINNED_CC_ARG} -DVKINC=${XSPE_VULKAN_INCLUDE}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common -DVKRES=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan
+                -DBTIL=${PROJECT_SOURCE_DIR}/tools/btil/src -DRUNNER=${CMAKE_CURRENT_LIST_DIR}/gpuwait_run.c
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_gpuwait -P ${CMAKE_CURRENT_LIST_DIR}/gpuwait.cmake)
+        set_tests_properties(isel_gpuwait PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " TIMEOUT 120)
+    endif()
     # a calibration of ctil's GPU plans (tests/isel/gpucal.cmake): the slots' probes and the kernels of gpukern's
     # searches each timed on each slot; the test checks the kernels are there and that ctil --gpu-cal plans alike
     # twice (no run cache: two lowerings that run), STOKE's chains priced by their kernel. The target ctil_gpucal writes the build's calibration,
