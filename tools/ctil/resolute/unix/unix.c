@@ -103,11 +103,27 @@ uint8_t ***CTIL_N(wmem_soft);
 size_t CTIL_N(wmem_soft_n);
 #endif
 
+/* a program's entry named on_trap (define-entry NAME "on_trap" ()), when it has one: run once by a trap before the
+   abort, so the program closes what the kernel's teardown of a dead process does not settle (a GPU's work in flight
+   before its device: the i915 presenter's present-close). A trap inside it aborts at once */
+void CTIL_N(on_trap)(void) __attribute__((weak));
+static void trap_cleanup(void)
+{
+	static volatile int in_trap;
+	if (in_trap || !CTIL_N(on_trap))
+		return;
+	in_trap = 1;
+	fflush(stdout);
+	CTIL_N(on_trap)();
+	fflush(stdout);
+}
+
 #if CTIL_KIT_EBCDIC != CTIL_EXEC_EBCDIC
 void CTIL_N(trap_host)(const char *what, const char *where)
 {
 	fflush(stdout);
 	fprintf(stderr, CTIL_NAME ": trap: %s at %s\n", what, where);
+	trap_cleanup();
 	abort();
 }
 #endif
@@ -118,6 +134,7 @@ void CTIL_N(trap)(const char *what, const char *where)
 	fflush(stdout);
 	fprintf(stderr, CTIL_NAME ": trap: %s at %s\n", ctil_kit_str(what, wbuf, sizeof wbuf),
 		ctil_kit_str(where, lbuf, sizeof lbuf));
+	trap_cleanup();
 	abort();
 }
 
