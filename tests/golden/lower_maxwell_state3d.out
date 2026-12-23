@@ -26,4 +26,4 @@ clamp 1, clip 1: 1000
 960000 viewports and scissors to methods and back; differ: 0, with too small a clip rectangle: 0
 170 vertex formats, not found: 0, under another name of the same bits: 18
 refused for: 1 2 3 4 4 0
-60000 vertex inputs to methods and back; differ: 0, refused: 0
+60000 vertex inputs to methods and back; differ: 0, refused: 0, words of Ampere's that differ in one of 16: 0

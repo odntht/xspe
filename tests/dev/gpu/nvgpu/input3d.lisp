@@ -2,6 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The state's formats are the console's own. A format of two names (A8B8G8R8 is R8_G8_B8_A8) may come back as the other.
+;;;; The host's table of Ampere's class has to give the same words but for the ends, which are sizes there.
 ;;;; state3d.lisp and raster3d.lisp, whose helpers it uses, do the rest of the state.
 
 (in-package :dev.gpu.nvgpu)
@@ -26,11 +27,36 @@
     (host-write-string ", under another name of the same bits: ") (host-write-udec other) (host-newline)
     bad))
 
+(defmacro mx-method-number (engine name) (mx-method-index engine name))
+(define-mx-vertex-key ampere-key (:host #xC797))
+(declaim (type (simple-array (unsigned-byte 32) (8192)) *host-words*))
+(defvar *host-words* (make-array 8192 :element-type '(unsigned-byte 32) :initial-element 0) "a word for each method, as Ampere's table sends them")
+(defun ampere-differs ()
+  "the state *IS*, already sent to the registers, by Ampere's class -> how many words are not as they have to be"
+  (let ((bad 0) (m 0))
+    (declare (type (unsigned-byte 32) bad m))
+    (dotimes (i 8192) (setf (aref *host-words* i) (mx-r3d 0 i)))
+    (macrolet ((head (number count) `(setq m ,number))
+               (word (v) `(progn (setf (aref *host-words* m) ,v) (setq m (+ m 1)))))
+      (mx-input-methods ((:host #xC797) *is* ampere-key #x1234567890) head word))
+    (flet ((size (at) (declare (type (unsigned-byte 32) at)) (mx-addr (aref *host-words* at) (aref *host-words* (+ at 1)))))
+      (dotimes (j 16)
+        (when (< j (gfx-ref *is* vertex-binding count))
+          (let ((at (+ (mx-method-number (:host #xC797) set-vertex-stream-size-a) (* 2 j))))
+            (declare (type (unsigned-byte 32) at))
+            (unless (= (size at) (gfx-ref *is* vertex-buffer j size)) (setq bad (+ bad 1)))
+            (setf (aref *host-words* at) (mx-r3d 0 at) (aref *host-words* (+ at 1)) (mx-r3d 0 (+ at 1))))))
+      (let ((at (mx-method-number (:host #xC797) set-index-buffer-size-a)))
+        (declare (type (unsigned-byte 32) at))
+        (unless (= (size at) (gfx-ref *is* index size)) (setq bad (+ bad 1)))
+        (setf (aref *host-words* at) (mx-r3d 0 at) (aref *host-words* (+ at 1)) (mx-r3d 0 (+ at 1)))))
+    (dotimes (i 8192) (unless (= (aref *host-words* i) (mx-r3d 0 i)) (setq bad (+ bad 1))))
+    bad))
 (defmacro input-same (&rest places) `(same-places *is* *back* ,@places))
 (defun input-states-test (states)
   (declare (type (unsigned-byte 32) states))
-  (let ((unlike 0) (refused 0) (m 0))
-    (declare (type (unsigned-byte 32) unlike refused m))
+  (let ((unlike 0) (refused 0) (m 0) (ampere 0))
+    (declare (type (unsigned-byte 32) unlike refused m ampere))
     (dotimes (s states)
       (setf (gfx-ref *is* vertex-binding count) (dice 17))
       (dotimes (j 16)
@@ -50,6 +76,7 @@
       (macrolet ((head (number count) `(setq m ,number))
                  (word (v) `(progn (setf (mx-r3d 0 m) ,v) (setq m (+ m 1)))))
         (mx-input-methods (:3d *is* own-key #x1234567890) head word))
+      (when (= (logand s 15) 0) (setq ampere (+ ampere (ampere-differs))))
       (unless (= (mx-input-refusal (:3d *is* own-key)) 0) (setq refused (+ refused 1)))
       (mx-derive-input 0 *back* 4)
       (unless (and (= (mx-addr (reg-3d 0 set-vertex-stream-substitute-a) (reg-3d 0 set-vertex-stream-substitute-b)) #x1234567890)
@@ -74,5 +101,6 @@
       (host-write-string "refused for:") (why vertex-attribute 5 format 1) (why vertex-binding 7 stride 4096) (why vertex-attribute 5 offset 16384)
       (why vertex-attribute 5 binding 16) (why vertex-attribute 20 enable 1) (why vertex-attribute 5 offset 16383) (host-newline))
     (host-write-udec states) (host-write-string " vertex inputs to methods and back; differ: ") (host-write-udec unlike)
-    (host-write-string ", refused: ") (host-write-udec refused) (host-newline)
-    (+ unlike refused)))
+    (host-write-string ", refused: ") (host-write-udec refused)
+    (host-write-string ", words of Ampere's that differ in one of 16: ") (host-write-udec ampere) (host-newline)
+    (+ unlike refused ampere)))

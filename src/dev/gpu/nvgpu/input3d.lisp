@@ -15,8 +15,8 @@
 ;;;;
 ;;;; A card reads no further than a stream's end: what lies behind it comes from ZEROS, the address of 16 bytes of 0 or more
 ;;;; (SET_VERTEX_STREAM_SUBSTITUTE). Without them a GTX 1050 and a GTX 1060 read address 0 there, and the channel is lost
-;;;; (tests/hostisa/nvrm/input3d.lisp). Maxwell to Turing are given its last byte, Ampere its size: the class's
-;;;; own table says which.
+;;;; (tests/hostisa/nvrm/input3d.lisp).
+;;;; Pascal's table has a stream's last byte, Ampere's its size: the class's own table says which.
 
 (in-package :dev.gpu.nvgpu)
 
