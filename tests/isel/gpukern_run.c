@@ -420,7 +420,7 @@ int main(int argc, char **argv)
 		/* STOKE's own sizes: 6 slots, 4000 steps, 8 chains */
 		{16u, 2u, 6u, 4000u, 8u, 0, 25u}, {64u, 2u, 6u, 4000u, 8u, 6, 20u},
 	};
-	uint32_t i, j, hits = 0, sk_hits = 0, nh = 0, ns = 0;
+	uint32_t i, j, hits = 0, sk_hits = 0, nh = 0, ns = 0, parts;
 	uint64_t props = 0;
 	if (!has_viable_vk_compute()) {
 		printf("SKIP: no Vulkan compute device\n");
@@ -428,24 +428,29 @@ int main(int argc, char **argv)
 	}
 	if (argc == 3 && !strcmp(argv[1], "--calibrate"))
 		return calibrate(argv[2], hn, sizeof hn / sizeof *hn, hw, sizeof hw / sizeof *hw);
-	for (i = 0; i < 4u; i++) {
-		static const uint32_t lens[] = {0u, 1u, 3u, 8u};
-		if (!gk_check(lens[i], UINT64_C(0x570CE123456789AB) + i, i & 1u ? UINT64_MAX : UINT64_C(0x00FF00FF00FF00FF)))
-			return 1;
-	}
-	if (!gk_trap_check(0u) || !gk_trap_check(4095u))
-		return 1;
-	for (i = 0; i < sizeof hn / sizeof *hn; i++)
-		for (j = 0; j < sizeof hw / sizeof *hw; j++, nh++)
-			if (!hk_check(UINT64_C(0x1234567887654321) + i * 31u + j, hn[i], hw[j], (i * 7u + j * 11u) % hn[i], HL_HITS,
-			              &hits))
+	/* each batch as the dispatcher sends it, then in parts of one work group */
+	for (parts = 0; parts < 2u; parts++) {
+		ctil_gpu_limits(0, parts);
+		for (i = 0; i < 4u; i++) {
+			static const uint32_t lens[] = {0u, 1u, 3u, 8u};
+			if (!gk_check(lens[i], UINT64_C(0x570CE123456789AB) + i, i & 1u ? UINT64_MAX : UINT64_C(0x00FF00FF00FF00FF)))
 				return 1;
-	for (i = 0; i < sizeof sk / sizeof *sk; i++, ns++)
-		if (!sk_check(sk[i].w, sk[i].np, sk[i].len, sk[i].steps, sk[i].nchains, UINT64_C(0x570CE123456789AB) ^ i,
-		              sk[i].kind, sk[i].ntests, UINT64_C(0xC0FFEE) + i, &sk_hits, &props))
+		}
+		if (!gk_trap_check(0u) || !gk_trap_check(4095u))
 			return 1;
-	printf("PASS: gpukern_run: 4 runs of a body of calls and loops, 2 traps, %u hole lookups (%u hits) and %u STOKE "
-	       "searches (%u hits, %llu proposals), the CPU's and the GPU's the same\n",
+		for (i = 0; i < sizeof hn / sizeof *hn; i++)
+			for (j = 0; j < sizeof hw / sizeof *hw; j++, nh++)
+				if (!hk_check(UINT64_C(0x1234567887654321) + i * 31u + j, hn[i], hw[j], (i * 7u + j * 11u) % hn[i], HL_HITS,
+				              &hits))
+					return 1;
+		for (i = 0; i < (parts ? 6u : sizeof sk / sizeof *sk); i++, ns++)
+			if (!sk_check(sk[i].w, sk[i].np, sk[i].len, sk[i].steps, sk[i].nchains, UINT64_C(0x570CE123456789AB) ^ i,
+			              sk[i].kind, sk[i].ntests, UINT64_C(0xC0FFEE) + i, &sk_hits, &props))
+				return 1;
+	}
+	ctil_gpu_limits(0, 0);
+	printf("PASS: gpukern_run: 8 runs of a body of calls and loops, 4 traps, %u hole lookups (%u hits) and %u STOKE "
+	       "searches (%u hits, %llu proposals), at once and in parts, the CPU's and the GPU's the same\n",
 	       nh, hits, ns, sk_hits, (unsigned long long)props);
 	return 0;
 }
