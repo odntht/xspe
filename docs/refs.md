@@ -3623,7 +3623,12 @@ they belong to.
   `cckddasd.c`), the device characteristics, sense and Sense ID bytes of
   the 2314, 3330, 3340, 3350, 3375, 3380 and 3390 (`dasdtab.c`,
   `ckddasd.c`), the 3215 console (`con1052c.c`, `console.c`), and the
-  cross-check of the S/370 instructions.
+  cross-check of the S/370 instructions. Its 3705 (`comm3705.c`,
+  `comm3705.h`, MHP's 3705 running NCP, release 0.04 with J. Winkelmann's
+  UNITSZ and ACKSPEED) gives what `src/dev/net/c3705` answers VTAM: the
+  device keywords and their defaults, the PIUs it answers and sends, the
+  Read's buffer offset X'1C', the attention pace, and the Telnet and
+  TN3270 negotiation of its client.
 - **[TK4]** OS/VS2 MVS 3.8j Tur(n)key 4- System, version 1.00 update 08
   (Jürgen Winkelmann, from Volker Bandke's TK3), as packed in the
   container `goldimage/tk4:v0.4.12` (layer
@@ -3638,6 +3643,38 @@ they belong to.
   The EBCDIC code page 037 to Latin-1 tables of `src/lib/ebcdic.lisp`,
   generated from that codec. IBM-1047 differs from it in six bytes, as the
   IBM1047 converter of glibc's `iconv` gives it.
+- **[C3705POO]** IBM. *IBM 3704 and 3705 Communications Controllers
+  Principles of Operation*, GC30-3004-6, seventh edition, October 1979
+  (the scan from bitsavers,
+  `pdf/ibm/3704_3705/GC30-3004-6_3704_3705_Communications_Controller_Principles_of_Operation_197910.pdf`,
+  SHA-256 `46bfcd3c3b805982e6353600a79d29975614961b6a57606fa1be0e9e067678b7`,
+  kept outside git). Chapter 10, the Type 2 and Type 3 channel adapters
+  an NCP uses: the six channel commands and their codes (Write X'01',
+  Write Break X'09', Write IPL X'05', Read X'02', Sense X'04', No-Op
+  X'03'), command reject for the others, the one sense byte and when it
+  is reset, the initial, ending and asynchronous status (attention).
+  `src/dev/net/c3705`.
+- **[SNARS]** IBM. *Systems Network Architecture Reference Summary*,
+  GA27-3136-5, sixth edition, November 1983 (the scan from bitsavers,
+  `pdf/ibm/sna/GA27-3136-5_Systems_Network_Architecture_Reference_Summary_198311.pdf`,
+  SHA-256 `9556feb6ba46da8f2643a755f120a2f5fd3a4763692fdec6da367f2b73c988b6`,
+  kept outside git). The FID1 transmission header (chapter 2), the
+  request/response header (chapter 3), and the RUs of chapter 4: ACTPU and
+  its response with the contents ID, ACTLU, CONTACT, CONTACTED, INOP,
+  REQCONT, REQDISCONT, ANA and SIG. Cited by page (for example
+  `[SNARS] 4-171`). `src/dev/net/c3705`.
+- **[RFC854]** J. Postel, J. Reynolds. *Telnet Protocol Specification*.
+  RFC 854, May 1983 (`https://www.rfc-editor.org/rfc/rfc854.txt`, SHA-256
+  `f9cb6d4a7d7a67e5a1ac5ae3c2962b1183fb26119632a1617f3c8379820dfb10`). The
+  commands and their codes (SE 240, IP 244, SB 250, WILL 251, WONT 252,
+  DO 253, DONT 254, IAC 255), each of WILL, WONT, DO and DONT with its
+  option code, and IAC IAC as the data byte 255. `src/dev/net/c3705/tn.lisp`.
+- **[RFC1576]** J. Penner. *TN3270 Current Practices*. RFC 1576, January
+  1994 (`https://www.rfc-editor.org/rfc/rfc1576.txt`, SHA-256
+  `1b6b0662db9cd1a41263a120f82ee06b3c1ebc1a8960d8c4ec22cfe6ec5a39d3`). The
+  TN3270 negotiation: the options BINARY 0, TERMINAL-TYPE 24 and EOR 25,
+  their order, the "IBM-" terminal types, IAC EOR after each 3270 record.
+  `src/dev/net/c3705/tn.lisp`.
 
 ### DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)
 

@@ -29,7 +29,7 @@
 | `irq/` | Interrupt controllers (`gic`, `i8259`, `ioapic`, `lapic`) |
 | `mem/` | Memory controllers, mappers, and SRAM/DRAM subsystems |
 | `misc/` | Firmware configuration and miscellaneous board glue (`fwcfg`) |
-| `net/` | Network, wireless, and Bluetooth controllers (`bt`) |
+| `net/` | Network, wireless, and Bluetooth controllers, communications controllers (`bt`, `c3705`) |
 | `soc/` | Multi-block SoC device collections (`tegra`) |
 | `storage/` | Block media, ATA/AHCI, NVMe, SD/SDHCI, CKD DASDs, and parallel flash (`ahci`, `ata`, `blk`, `ckd`, `nvme`, `pflash`, `sdcard`, `sdhci`) |
 | `timer/` | System timers, counters, RTCs, and power-management timers (`acpipm`, `hpet`, `i8254`, `rcnt`, `rtc`) |

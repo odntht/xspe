@@ -1146,6 +1146,7 @@ foreach(area
         dev/io/m6821
         dev/irq/gic
         dev/net/bt
+        dev/net/c3705
         dev/soc/tegra
         dev/storage/ahci
         dev/storage/ata
