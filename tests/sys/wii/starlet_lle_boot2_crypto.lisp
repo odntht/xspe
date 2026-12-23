@@ -9,8 +9,8 @@
 ;; 1. Verify NAND Block Erase (cmd D0h) erases NAND data without clobbering SEEPROM.
 (starlet-set-seeprom-word 0 #x5A3C)
 (starlet-nand-poke8 1 0 #x12)
-(sys.gc::hw-write32 #x10000 #x80600000) ; Block Erase setup
-(sys.gc::hw-write32 #x10000 #x80D00000) ; Block Erase execute
+(sys.gc::hw-write32 #x10000 #x9C600000) ; start | 3 address bytes | 60h
+(sys.gc::hw-write32 #x10000 #x80D08000) ; start | D0h | wait
 (format t "erase-seeprom: ~4,'0X nand-erased ~2,'0X~%"
         (sys.gc::hw-get-seeprom-word 0)
         (aref sys.gc::*hw-nand-data* (ash 1 11)))
@@ -49,8 +49,8 @@
 (sys.gc::hw-write32 #x10008 #x00000000)
 (sys.gc::hw-write32 #x1000C #x00000001) ; page 1
 (sys.gc::hw-write32 #x10010 #x10008100) ; encrypted staging buf
-(sys.gc::hw-write32 #x10000 #x80800000) ; Page Program setup
-(sys.gc::hw-write32 #x10000 #xC8100080) ; EXEC | IRQ | WR | CMD=10h | LEN=128
+(sys.gc::hw-write32 #x10000 #x9F804080) ; start | 5 address bytes | 80h | to the chip | 128 bytes
+(sys.gc::hw-write32 #x10000 #xC0108000) ; start | interrupt | 10h | wait
 (format t "nand-prog-irq: ~8,'0X~%"
         (sys.gc::hw-read32 #x038))
 
@@ -166,7 +166,7 @@
 (starlet-sram-write32 #x18C #x0D030000) ; SHA_BASE
 (starlet-sram-write32 #x190 #x0D400400) ; BUF_PA
 (starlet-sram-write32 #x194 #x0D400800) ; OUT_PA
-(starlet-sram-write32 #x198 #xD0300080) ; NAND_CMD
+(starlet-sram-write32 #x198 #xC0302080) ; NAND_CMD
 (starlet-sram-write32 #x19C #xD8000003) ; AES_DEC0
 (starlet-sram-write32 #x1A0 #xDC000003) ; AES_DEC1
 (starlet-sram-write32 #x1A4 #xC0000001) ; SHA_CMD

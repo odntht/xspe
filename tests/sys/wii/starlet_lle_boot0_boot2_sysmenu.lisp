@@ -87,7 +87,7 @@
          #xE5831004 #xE3A00C10 #xE12FFF13 #xE3A01000
          #xE5871010 #xEAFFFFFE #x0D800000 #x0D010000
          #x0D020000 #x0D030000 #x0D400400 #x0D400800
-         #xFFFFFFFF #xD0300040 #xD8000003 #x67452301
+         #xFFFFFFFF #xC0302040 #xD8000003 #x67452301
          #xEFCDAB89 #x98BADCFE #x10325476 #xC3D2E1F0
          #xC0000000 #x0D4003F0 #xE58A018C #xE12FFF18))
       (off 0))
@@ -147,8 +147,8 @@
 (sys.gc::hw-write32 #x10008 #x00000000)
 (sys.gc::hw-write32 #x1000C #x00000001)
 (sys.gc::hw-write32 #x10010 #x10008100)
-(sys.gc::hw-write32 #x10000 #x80800000)
-(sys.gc::hw-write32 #x10000 #xC8100080)
+(sys.gc::hw-write32 #x10000 #x9F804080)
+(sys.gc::hw-write32 #x10000 #xC0108000)
 
 ;; Scrub AES/SHA state and clear ARM IRQs.
 (dotimes (i 4)
@@ -257,7 +257,7 @@
 (starlet-sram-write32 #x18C #x0D030000)
 (starlet-sram-write32 #x190 #x0D400400)
 (starlet-sram-write32 #x194 #x0D400800)
-(starlet-sram-write32 #x198 #xD0300080)
+(starlet-sram-write32 #x198 #xC0302080)
 (starlet-sram-write32 #x19C #xD8000003)
 (starlet-sram-write32 #x1A0 #xDC000003)
 (starlet-sram-write32 #x1A4 #xC0000001)

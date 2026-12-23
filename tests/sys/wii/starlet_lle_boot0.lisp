@@ -94,7 +94,7 @@
          #xE5831004 #xE3A00C10 #xE12FFF13 #xE3A01000
          #xE5871010 #xEAFFFFFE #x0D800000 #x0D010000
          #x0D020000 #x0D030000 #x0D400400 #x0D400800
-         #xFFFFFFFF #xD0300040 #xD8000003 #x67452301
+         #xFFFFFFFF #xC0302040 #xD8000003 #x67452301
          #xEFCDAB89 #x98BADCFE #x10325476 #xC3D2E1F0
          #xC0000000 #x0D4003F0 #xE58A018C #xE12FFF18))
       (off 0))
@@ -145,6 +145,6 @@
 
 ;; 6. Verify Hollywood NAND Read ID DMA into high SRAM mirror FFFF0000h (now exposed after HW_BOOT0 bit 12).
 (sys.gc::hw-write32 #x10010 #xFFFF0000)
-(sys.gc::hw-write32 #x10000 #x90900004) ; EXEC | RD | CMD=90h | LEN=4
+(sys.gc::hw-write32 #x10000 #x81902004) ; start | 1 address byte | 90h | from the chip | 4 bytes
 (format t "sram-mirror-dma: id ~8,'0X~%"
         (starlet-sram-read32 0))

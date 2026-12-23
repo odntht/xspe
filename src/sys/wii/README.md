@@ -49,8 +49,9 @@ and the file's text is zeroed once it is read.
   described yet.
 - `lle`: Starlet (`lle/`, `src/isa/arm/a32`, model `arm926ej`) is described for the evaluator tests: its CPU,
   big-endian, its MMU, its memory map and part of its devices. The `lle` kit has no way in for a Starlet
-  program yet: it runs Broadway over the same services as `hle`. An open firmware ([MINI]) runs until it
-  waits for its flash, whose command word is still a guess here.
+  program yet: it runs Broadway over the same services as `hle`.
+- The flash (`flash.lisp`): the controller and its error correction are described, after an open firmware
+  ([MINI]); behind it is one erased block of 64 pages, and no image of a console's flash can be given yet.
 
 ## Tests
 

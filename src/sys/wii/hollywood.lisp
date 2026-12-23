@@ -91,10 +91,6 @@
 (defconstant +ios-dev-kbd+ 18)
 (defconstant +ios-dev-kd-time+ 19)
 
-(defconstant +hw-nand-page-size+ 2048)
-(defconstant +hw-nand-spare-page-size+ 64)
-(defconstant +hw-nand-data-size+ 131072) ; 64 pages * 2048B (1 erase block)
-(defconstant +hw-nand-spare-size+ 4096)  ; 64 pages * 64B spare/ECC
 (defconstant +hw-gpio-eep-cs+   #x00000400) ; HW_GPIO bit 10: SEEPROM CS
 (defconstant +hw-gpio-eep-clk+  #x00000800) ; HW_GPIO bit 11: SEEPROM CLK
 (defconstant +hw-gpio-eep-mosi+ #x00001000) ; HW_GPIO bit 12: SEEPROM MOSI (DI)
@@ -112,8 +108,6 @@
                *hw-spare0* *hw-di-flags* *hw-spare1* *hw-clocks* *hw-resets* *hw-compat*
                *hw-pll-ai-ext* *hw-pll-ai*
                *hw-boot0* *hw-otp-cmd* *hw-otp-data*
-               *hw-nand-ctrl* *hw-nand-conf* *hw-nand-addr0* *hw-nand-addr1*
-               *hw-nand-databuf* *hw-nand-eccbuf*
                *hw-aes-ctrl* *hw-aes-src* *hw-aes-dst*
                *hw-sha-ctrl* *hw-sha-src*
                *hw-ehci-cmd* *hw-ehci-sts* *hw-ehci-intr* *hw-ehci-frindex*
@@ -134,9 +128,7 @@
          (type (simple-array u32 (256)) *hw-mem-ddr*)
          (type (simple-array u8 (32)) *ios-fd-kind* *ios-fd-mode*)
          (type (simple-array u32 (32)) *ios-fd-slot* *ios-fd-pos*)
-         (type (simple-array u8 (131072)) *hw-nand-data*)
          (type (simple-array u8 (16384)) *hw-sdhc-data*)
-         (type (simple-array u8 (4096)) *hw-nand-spare*)
          (type (simple-array u16 (128)) *hw-seeprom*))
 
 (defparameter *starlet-ipc-lle* 0)
@@ -178,14 +170,6 @@
 (defparameter *hw-boot0* 0)
 (defparameter *hw-otp-cmd* 0)
 (defparameter *hw-otp-data* 0)
-(defparameter *hw-nand-ctrl* 0)
-(defparameter *hw-nand-conf* 0)
-(defparameter *hw-nand-addr0* 0)
-(defparameter *hw-nand-addr1* 0)
-(defparameter *hw-nand-databuf* 0)
-(defparameter *hw-nand-eccbuf* 0)
-(defparameter *hw-nand-data* (make-array 131072 :element-type 'u8 :initial-element #xFF))
-(defparameter *hw-nand-spare* (make-array 4096 :element-type 'u8 :initial-element #xFF))
 (defparameter *hw-aes-ctrl* 0)
 (defparameter *hw-aes-src* 0)
 (defparameter *hw-aes-dst* 0)
@@ -546,80 +530,6 @@
   "true if Broadway is held in reset via HW_RESETS active-low RSTB_CPU (bit 4) or SRSTB_CPU (bit 5)"
   (/= (logand *hw-resets* #x30) #x30))
 
-(defun hw-nand-ram-p (pa)
-  "true if PA points to DMA-accessible guest RAM"
-  (declare (type u32 pa))
-  (hw-dma-ram-p pa))
-
-(defun hw-nand-erase-all ()
-  "erase the 64-page NAND backing block (data and spare) to 0xFF"
-  (dotimes (i +hw-nand-data-size+)
-    (setf (aref *hw-nand-data* i) #xFF))
-  (dotimes (i +hw-nand-spare-size+)
-    (setf (aref *hw-nand-spare* i) #xFF))
-  nil)
-
-(defun hw-nand-read-page (page len ecc-p)
-  "DMA up to LEN bytes from NAND PAGE (wrapped mod 64) into *HW-NAND-DATABUF*; write spare to *HW-NAND-ECCBUF* when ECC-P is non-zero or LEN > 2048"
-  (declare (type u32 page len ecc-p))
-  (let* ((idx (logand page 63))
-         (dbase (the u32 (ash idx 11)))
-         (sbase (the u32 (ash idx 6)))
-         (dlen (if (< len +hw-nand-page-size+) len +hw-nand-page-size+))
-         (slen (if (> len +hw-nand-page-size+)
-                   (let ((rem (the u32 (- len +hw-nand-page-size+))))
-                     (if (< rem +hw-nand-spare-page-size+) rem +hw-nand-spare-page-size+))
-                   0)))
-    (declare (type u32 idx dbase sbase dlen slen))
-    (when (hw-nand-ram-p *hw-nand-databuf*)
-      (dotimes (i dlen)
-        (let ((pa (wrap 32 (+ *hw-nand-databuf* i))))
-          (when (hw-nand-ram-p pa)
-            (hw-dma-write8 pa (aref *hw-nand-data* (+ dbase i))))))
-      (when (> slen 0)
-        (dotimes (i slen)
-          (let ((pa (wrap 32 (+ *hw-nand-databuf* +hw-nand-page-size+ i))))
-            (when (hw-nand-ram-p pa)
-              (hw-dma-write8 pa (aref *hw-nand-spare* (+ sbase i))))))))
-    (when (and (or (/= ecc-p 0) (> slen 0))
-               (/= *hw-nand-eccbuf* 0)
-               (hw-nand-ram-p *hw-nand-eccbuf*))
-      (let ((elen (if (> slen 0) slen +hw-nand-spare-page-size+)))
-        (declare (type u32 elen))
-        (dotimes (i elen)
-          (let ((pa (wrap 32 (+ *hw-nand-eccbuf* i))))
-            (when (hw-nand-ram-p pa)
-              (hw-dma-write8 pa (aref *hw-nand-spare* (+ sbase i)))))))))
-  nil)
-
-(defun hw-nand-program-page (page len)
-  "DMA up to LEN bytes from *HW-NAND-DATABUF* into NAND PAGE (ANDing bits like real flash)"
-  (declare (type u32 page len))
-  (let* ((idx (logand page 63))
-         (dbase (the u32 (ash idx 11)))
-         (sbase (the u32 (ash idx 6)))
-         (dlen (if (< len +hw-nand-page-size+) len +hw-nand-page-size+))
-         (slen (if (> len +hw-nand-page-size+)
-                   (let ((rem (the u32 (- len +hw-nand-page-size+))))
-                     (if (< rem +hw-nand-spare-page-size+) rem +hw-nand-spare-page-size+))
-                   0)))
-    (declare (type u32 idx dbase sbase dlen slen))
-    (when (hw-nand-ram-p *hw-nand-databuf*)
-      (dotimes (i dlen)
-        (let ((pa (wrap 32 (+ *hw-nand-databuf* i))))
-          (when (hw-nand-ram-p pa)
-            (let ((off (+ dbase i)))
-              (setf (aref *hw-nand-data* off)
-                    (logand (aref *hw-nand-data* off) (hw-dma-read8 pa)))))))
-      (when (> slen 0)
-        (dotimes (i slen)
-          (let ((pa (wrap 32 (+ *hw-nand-databuf* +hw-nand-page-size+ i))))
-            (when (hw-nand-ram-p pa)
-              (let ((off (+ sbase i)))
-                (setf (aref *hw-nand-spare* off)
-                      (logand (aref *hw-nand-spare* off) (hw-dma-read8 pa))))))))))
-  nil)
-
 (defun hw-reset ()
   "power-on state of Hollywood registers, IPC reply queue and IOS modules"
   (setq *starlet-ipc-lle* 0
@@ -636,8 +546,6 @@
         *hw-clocks* 0 *hw-resets* #xFFFFFFFF *hw-compat* 0
         *hw-pll-ai-ext* 0 *hw-pll-ai* 0
         *hw-boot0* 0 *hw-otp-cmd* 0 *hw-otp-data* 0
-        *hw-nand-ctrl* 0 *hw-nand-conf* 0 *hw-nand-addr0* 0 *hw-nand-addr1* 0
-        *hw-nand-databuf* 0 *hw-nand-eccbuf* 0
         *hw-aes-ctrl* 0 *hw-aes-src* 0 *hw-aes-dst* 0
         *hw-sha-ctrl* 0 *hw-sha-src* 0
         *hw-ehci-cmd* 0 *hw-ehci-sts* 0 *hw-ehci-intr* 0 *hw-ehci-frindex* 0
@@ -686,7 +594,7 @@
           (aref *ios-fd-pos* i) 0))
   (dotimes (i +hw-seeprom-words+)
     (setf (aref *hw-seeprom* i) 0))
-  (hw-nand-erase-all)
+  (flash-reset)
   (ios-fs-reset)
   (ios-es-reset)
   (ios-bt-reset)
@@ -1292,7 +1200,9 @@
         ((= off #x180) *hw-spare0*)      ; HW_SPARE0 (UNVERIFIED live)
         ((= off #x184) *hw-di-flags*)    ; HW_DIFLAGS (UNVERIFIED live)
         ((= off #x188) *hw-spare1*)      ; HW_SPARE1 (UNVERIFIED live)
-        ((= off #x18C) *hw-boot0*)
+        ;; bits 0 to 3 say 9 once the bus stands still for a flush, asked for with bit 25 of 188h *(inferred: [MINI]
+        ;; memory.c _ahb_flush_to asks for it so and waits for a 9; what the number means is not known)*
+        ((= off #x18C) (if (logbitp 25 *hw-spare1*) (logior (logandc2 *hw-boot0* 15) 9) *hw-boot0*))
         ((= off #x190) *hw-clocks*)
         ((= off #x194) *hw-resets*)
         ((= off #x198) *hw-compat*)
@@ -1309,7 +1219,7 @@
         ((and (>= off #x6800) (< off #x6840)) (exi-read32 (- off #x6800)))
         ;; Hollywood AI MMIO window (0D806C00h-0D806C0Fh / 0D006C00h-0D006C0Fh)
         ((and (>= off #x6C00) (< off #x6C10)) (ai-read32 (- off #x6C00)))
-        ;; Minimal NAND MMIO window (0D010000h-0D010014h; UNVERIFIED live)
+        ;; the flash's controller (flash.lisp)
         ((= off #x10000) *hw-nand-ctrl*)
         ((= off #x10004) *hw-nand-conf*)
         ((= off #x10008) *hw-nand-addr0*)
@@ -1363,6 +1273,12 @@
         ((and (>= off #x70000) (< off #x71000)) (hw-sdhc-read32 0 (logand off #xFFC)))
         ((and (>= off #x80000) (< off #x81000)) (hw-sdhc-read32 1 (logand off #xFFC)))
         ;; Hollywood MEM2/DDR controller (0D8B4000h-0D8B43FFh; UNVERIFIED live)
+        ;; 0D8B4228h: the upper half asks for a flush, the lower one says which are done: at once here, no write waits
+        ;; ([MINI] memory.c ahb_flush_from, hollywood.h MEM_FLUSHREQ, MEM_FLUSHACK)
+        ((= off #xB4228)
+         (let ((asked (ash (aref *hw-mem-ddr* #x8A) -16)))
+           (declare (type u32 asked))
+           (logior (ash asked 16) asked)))
         ((and (>= off #xB4000) (< off #xB4400))
          (aref *hw-mem-ddr* (ash (- off #xB4000) -2)))
         (t (io-unknown +dev-hw+ off 32 0 0) 0)))
@@ -1492,46 +1408,12 @@
            (setq *hw-otp-data* (aref *hw-otp* (logand v #x1F)))))
         ((= off #x1F0) nil)             ; HW_OTP_DATA is read-only
         ((= off #x214) nil)             ; HW_VERSION is read-only
-        ;; Minimal NAND MMIO window (0D010000h-0D010014h; UNVERIFIED live)
+        ;; the flash's controller (flash.lisp)
         ((= off #x10000)
-         (setq *hw-nand-ctrl* (logandc2 v #x80000000))
-         (when (/= (logand v #x80000000) 0)
-           (let ((cmd (logand (ash v -16) #xFF))
-                 (len (logand v #xFFF)))
-             (declare (type u32 cmd len))
-             (cond
-               ((= cmd #x90) ; Read ID
-                (when (and (/= (logand v #x10000000) 0)
-                           (>= len 4)
-                           (hw-dma-ram-p *hw-nand-databuf*)
-                           (hw-dma-ram-p (wrap 32 (+ *hw-nand-databuf* 3))))
-                  (hw-dma-write8 *hw-nand-databuf* #xEC)
-                  (hw-dma-write8 (wrap 32 (+ *hw-nand-databuf* 1)) #xDC)
-                  (hw-dma-write8 (wrap 32 (+ *hw-nand-databuf* 2)) #x10)
-                  (hw-dma-write8 (wrap 32 (+ *hw-nand-databuf* 3)) #x95)))
-               ((= cmd #xFF) ; Reset
-                nil)
-               ((= cmd #x70) ; Read Status (ready, not write-protected, no error)
-                (when (and (> len 0) (hw-nand-ram-p *hw-nand-databuf*))
-                  (hw-dma-write8 *hw-nand-databuf* #xE0)))
-               ((or (= cmd #x30) (and (= cmd #x00) (/= (logand v #x10000000) 0))) ; Page Read
-                (when (and (/= (logand v #x10000000) 0) (> len 0))
-                  (hw-nand-read-page *hw-nand-addr1* len (if (/= (logand v #x20000000) 0) 1 0))))
-               ((= cmd #x00) ; Page Read setup phase (RD=0)
-                nil)
-               ((= cmd #x80) ; Page Program setup phase
-                nil)
-               ((= cmd #x10) ; Page Program execute phase
-                (when (and (/= (logand v #x08000000) 0) (> len 0))
-                  (hw-nand-program-page *hw-nand-addr1* len)))
-               ((= cmd #x60) ; Block Erase setup phase
-                nil)
-               ((= cmd #xD0) ; Block Erase execute phase
-                (hw-nand-erase-all))))
-           (when (/= (logand v #x40000000) 0)
-             (setq *hw-ppc-irq-flag* (logior *hw-ppc-irq-flag* +hw-irq-nand+)
-                   *hw-arm-irq-flag* (logior *hw-arm-irq-flag* +hw-irq-nand+))
-             (hw-update-irqs))))
+         (when (= (flash-ctrl-write v) 1)
+           (setq *hw-ppc-irq-flag* (logior *hw-ppc-irq-flag* +hw-irq-nand+)
+                 *hw-arm-irq-flag* (logior *hw-arm-irq-flag* +hw-irq-nand+))
+           (hw-update-irqs)))
         ((= off #x10004) (setq *hw-nand-conf* v))
         ((= off #x10008) (setq *hw-nand-addr0* v))
         ((= off #x1000C) (setq *hw-nand-addr1* v))

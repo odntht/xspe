@@ -7722,12 +7722,19 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   Wii's Starlet, by Team Twiizers (`github.com/fail0verflow/mini`, commit
   `fc1234b22df95948d463203823d9ccda9833065a`, 2022-12-19), GPL-2.0-only:
   facts only, no code ported. The byte order and the memory map (`mini.ld`,
-  `starlet.mk`, `memory.c`), the interrupts' bits (`irq.h`) and the
-  registers' places (`hollywood.h`). src/sys/wii.
+  `starlet.mk`, `memory.c`), the interrupts' bits (`irq.h`), the
+  registers' places (`hollywood.h`), the flash controller (`nand.c`) and the
+  form of a program for Starlet (`elfloader/stub.c`). src/sys/wii.
 - **[WIIBREW]** WiiBrew, the Wii homebrew community's wiki
   (`wiibrew.org/wiki/Hardware`, read 2026-12-23): facts only, no text
   taken. The table of the Hollywood's interrupts ("Hardware/Hollywood
   IRQs": the drive interface is 18, Starlet's IPC 31). src/sys/wii.
+- **[WIIQT]** wiiqt, open tools for the Wii's flash (`github.com/martravi/
+  wiiqt`, commit `5b6386e94ba368c8107ac11e6ac2a7afee664ba1`, 2022-11-08),
+  whose tree names no licence for the whole: facts only, no code ported. The
+  flash's error correction as a parity for each address line
+  (`WiiQt/nandspare.cpp` CalcEcc), against which tests/sys/wii/hw_nand_rw.lisp
+  checks src/sys/wii/flash.lisp.
 - **[ZIMMERMANN99]** P. Zimmermann. Karatsuba square root. INRIA Research
   Report RR-3805, 1999 *(report number from memory, unverified)*. The
   square root and remainder of a number of four digits from those of its

@@ -161,7 +161,7 @@
 (defun starlet-nand-poke8 (page off val)
   "Write byte VAL into Hollywood NAND backing PAGE (mod 64) at byte offset OFF (0..2047)."
   (declare (type u32 page off) (type u8 val))
-  (when (< off sys.gc::+hw-nand-page-size+)
+  (when (< off sys.gc::+flash-page+)
     (setf (aref sys.gc::*hw-nand-data* (+ (ash (logand page 63) 11) off)) val))
   nil)
 

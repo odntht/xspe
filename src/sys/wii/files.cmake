@@ -10,4 +10,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ios_crypto.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ios_net.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ios_sdio.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/flash.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hollywood.lisp)

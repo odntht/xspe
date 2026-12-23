@@ -61,11 +61,13 @@
   (format t "nand-irq: ctrl ~8,'0X ppc ~X arm ~X pi ~X post ~X/~X/~X~%"
           c2 pf2 af2 pi2 (r32 #x0D000030) (r32 #x0D000038) (r32 #x0C003000)))
 
-;; 5. CMD=0x90 (Read ID) with RD (bit 28) and len=4 into MEM1 buffer
+;; 5. The chip's identity as an open firmware asks for it ([MINI] nand.c nand_get_id: one address byte, bit 13 data from the
+;; chip, 40h bytes, an interrupt at the end), then the status cleared as it does it (irq.c: 7FFFFFFFh)
 (let ((buf #x00004000))
   (dotimes (i 4) (w8 (+ buf i) 0))
   (w32 #x0D010010 buf)
-  (w32 #x0D010000 #xD0900004)
+  (w8 (+ buf #x40) #x5A)
+  (w32 #x0D010000 #xC1902040)
   (let ((c3 (r32 #x0D010000))
         (b0 (r8 buf))
         (b1 (r8 (+ buf 1)))
@@ -76,7 +78,11 @@
     (w32 #x0D000030 +hw-irq-nand+)
     (w32 #x0D000038 +hw-irq-nand+)
     (w32 #x0C003000 #xFFFFFFFF)
-    (format t "nand-id: ctrl ~8,'0X id ~2,'0X~2,'0X~2,'0X~2,'0X irq ~X/~X post ~X~%"
-            c3 b0 b1 b2 b3 pf3 pi3 (r32 #x0D000030))))
+    (format t "nand-id: ctrl ~8,'0X id ~2,'0X~2,'0X~2,'0X~2,'0X irq ~X/~X post ~X past ~2,'0X~%"
+            c3 b0 b1 b2 b3 pf3 pi3 (r32 #x0D000030) (r8 (+ buf #x40))))
+  (w32 #x0D010000 #x7FFFFFFF)
+  (let ((quiet (r32 #x0D010000)))
+    (w32 #x0D010000 0)
+    (format t "nand-quiet: ctrl ~8,'0X ~8,'0X~%" quiet (r32 #x0D010000))))
 
 (format t "hw-nand-done: unknown ~D unmapped ~D~%" *io-unknown-count* *gc-unmapped*)

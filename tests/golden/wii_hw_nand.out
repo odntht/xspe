@@ -1,7 +1,8 @@
 nand-rw: rst 0/0/0/0/0/0 rw 01020304/11223344/55667788/00004000/00005000
-nand-noexec: ctrl 40000000 ppc 0 arm 0 pi 10000
+nand-noexec: ctrl 00000000 ppc 0 arm 0 pi 10000
 nand-noirq: ctrl 00000000 ppc 0 arm 0 pi 10000
 nand-irq: ctrl 40000000 ppc 2 arm 2 pi 14000 post 0/0/10000
-nand-id: ctrl 50900004 id ECDC1095 irq 2/14000 post 0
+nand-id: ctrl 41902040 id ECDC1095 irq 2/14000 post 0 past 5A
+nand-quiet: ctrl 1FFFFFFF 00000000
 hw-nand-done: unknown 0 unmapped 0
 [exit 0]
