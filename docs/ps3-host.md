@@ -183,6 +183,11 @@ so), and recompiles with `-DXSPE_MACHINE_INTERP=OFF`. A kit that recompiles, of 
 (`XSPE_MACHINE_REC_SPU`, today the N64's RSP), also writes that guest's code for the SPUs: the switch `rec-spu`, on for it.
 `cbcaot_ppc64` ahead-of-time compilation needs none of this.
 
+In such a kit the N64's RSP runs on an SPU (`src/sys/n64/rspspu.lisp`): one SPU thread takes jobs, each a run of the RSP up to
+an instruction that is the PPU's, such as the start of a DMA. `--no-rsp-spu` leaves the RSP to the PPU. Where LV2 gives no SPU
+the log has the call and its error, and the PPU runs the RSP. `--rsp-spu-check N` lets the PPU run each job again up to field
+N and says what differs.
+
 ## Build configuration
 
 Planned CMake invocation (`XSPE_HOST` resolves automatically to `ppc` from `XSPE_PLATFORM=lv2`):

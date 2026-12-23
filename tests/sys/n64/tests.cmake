@@ -6,7 +6,8 @@
 # lowered (n64_low, lower_n64_low); the run's stop at a refusal of the
 # CPU's description (n64_refuse); an idle loop's turns counted at once
 # against each one run (n64_idle); in an hle build, the graphics microcode
-# in HLE on hand-made display lists (n64_gfx); with host threads, the RSP
+# in HLE on hand-made display lists (n64_gfx); the RSP on an SPU of a PS3
+# (n64_rspspu); with host threads, the RSP
 # on its own thread against the RSP in step (n64_rspthr, lower_n64_rspthr).
 if(XSPE_MACHINE STREQUAL "n64")
     set(n64_t ${CMAKE_CURRENT_LIST_DIR})
@@ -61,6 +62,19 @@ if(XSPE_MACHINE STREQUAL "n64")
         # the graphics microcode in HLE (src/sys/n64/gfx) on hand-made display lists
         xspe_eval_test(n64_gfx ${n64_lisp} ${XSPE_GFX} ${n64_t}/gfx.lisp)
     endif()
+    # the RSP on one of the PS3's SPUs (rspspu.lisp) with an LV2 of the test's own: a kit's second recompiler, its loop of
+    # jobs and its programs, the link and the machine, against the RSP's own steps; and what is said where there is no SPU
+    set(n64_rec ${PROJECT_SOURCE_DIR}/src/rec)
+    set(n64_rspspu ${n64_lisp} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp)
+    list(REMOVE_DUPLICATES n64_rspspu)
+    list(APPEND n64_rspspu --package-alias rec=rec-spu)
+    foreach(f package emitspu spujobs spuguest genspu regmap rspspum hosts emit spurun vec space gen spurungen)
+        list(APPEND n64_rspspu ${n64_rec}/${f}.lisp)
+    endforeach()
+    include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
+    xspe_lv2_lisp_host(n64_lv2_host ${PROJECT_SOURCE_DIR})
+    xspe_eval_test(n64_rspspu ${n64_rspspu} ${PROJECT_SOURCE_DIR}/tests/rec/spukitplans.lisp ${n64_rec}/rspspu.lisp --package-alias-clear
+        ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${n64_lv2_host} ${PROJECT_SOURCE_DIR}/src/sys/n64/rspspu.lisp ${PROJECT_SOURCE_DIR}/tests/rec/rspstate.lisp ${n64_t}/rspspu.lisp)
     if(XSPE_THREADS_HOST)
         # the RSP on its own thread ends where the RSP in step ends (src/sys/n64/rspthr.lisp): evaluated, the
         # reference has no thread and says so; lowered, the RSP's thread runs

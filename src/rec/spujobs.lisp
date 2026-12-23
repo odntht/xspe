@@ -10,6 +10,8 @@
 ;;;;
 ;;;;   (:get LOCAL MAIN BYTES)   main memory to the local store
 ;;;;   (:put LOCAL MAIN BYTES)   the other way
+;;;;   (:begin MAIN)             the entry's first quadword to MAIN, in main memory before anything that the job puts after it:
+;;;;                             where the thread ended with no mark, whether the job had begun to write
 ;;;;   (:enter LOCAL)            a program in the local store: every register but r1 is its own, the way back in r0; it
 ;;;;                             touches no channel and none of the 512 bytes at :OWN
 ;;;;   (:leave CODE)             the thread's end, after the mark: its status in the mailbox, a stop with this code
@@ -34,6 +36,7 @@
 
   (defvar *spu-jobs* nil "the description being written, DEFINE-SPU-JOBS's plist")
   (defvar *spu-jobs-out* nil "the ways, :get or :put, of the transfers that nothing has waited for yet")
+  (defvar *spu-jobs-begun* nil "T: a :begin went out and no transfer after it yet, which the MFC then keeps behind it")
   (defvar *spu-jobs-entry* nil "T: the register ENTRY has the entry's first quadword; a program that ran may have changed it")
 
   (defun spu-jobs-own (k) "the address of the K-th quadword of the program's own" (+ (getf *spu-jobs* :own) (* 16 k)))
@@ -71,7 +74,7 @@
     (when *spu-jobs-out* (spu-jobs-ended :tag) (setq *spu-jobs-out* nil)))
 
   (defun spu-jobs-command (name bit &rest values)
-    "issue the command NAME, with BIT, :fence or nil; VALUES (what value ...) are what it takes"
+    "issue the command NAME, with BIT, :fence, :barrier or nil; VALUES (what value ...) are what it takes"
     (let ((facts (cdddr (isa.spu::spu-command name))))
       (dolist (what (getf facts :takes))
         (spu-jobs-tell what (let ((v (getf values what :none))) (if (eq v :none) (error "the command ~A takes ~S" name what) v))))
@@ -86,7 +89,9 @@
     (dolist (x (list local bytes (and (consp main) (not (eq (first main) :word)) (second main))))
       (when (and (integerp x) (/= (logand x 15) 0)) (error "a job's ~(~A~) of ~S bytes between ~S and ~S: ~D is no multiple of 16" way bytes local main x)))
     (let* ((name (if (eq way :get) 'isa.spu::mfc-get 'isa.spu::mfc-put)) (most (getf (cdddr (isa.spu::spu-command name)) :most))
-           (bit (and (or fence (set-difference *spu-jobs-out* (list way))) :fence)))
+           ;; behind a :begin this transfer and all after it, so one barrier does; it is a fence too
+           (bit (if (and *spu-jobs-begun* (eq way :put)) :barrier (and (or fence (set-difference *spu-jobs-out* (list way))) :fence))))
+      (when (eq bit :barrier) (setq *spu-jobs-begun* nil))
       (spu-jobs-value 'local local)
       (spu-jobs-value 'main main)
       (cond ((and (integerp bytes) (<= bytes most)) (spu-jobs-command name bit :local 'local :main-high 0 :main 'main :bytes bytes :tag 0))
@@ -116,6 +121,7 @@
            (loop for (from . to) in (spu-jobs-ranges (rest (fourth step)))
                  do (spu-jobs-move (first step) (+ (second step) from) (list (third step) from) (- to from)))
            (apply #'spu-jobs-move step)))
+      (:begin (spu-jobs-move :put (spu-jobs-last) (second step) 16) (setq *spu-jobs-begun* t))
       (:enter (spu-jobs-arrived)
               (spu-let-word 'program (second step))
               (spu-do :fetch-again)
@@ -158,7 +164,7 @@
         (spu-do :branch-if-nonzero 'other :next))
       (loop for (kind . steps) in kinds
             do (push (list (list :kind kind)) *spu-code*)
-               (setq *spu-jobs-out* nil *spu-jobs-entry* t)
+               (setq *spu-jobs-out* nil *spu-jobs-begun* nil *spu-jobs-entry* t)
                (let ((leave (second (assoc :leave steps))))
                  (dolist (s steps) (unless (eq (first s) :leave) (spu-jobs-step s)))
                  (spu-jobs-move :put (spu-jobs-last) (getf jobs :mark) 16 t)

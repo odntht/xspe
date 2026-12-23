@@ -178,6 +178,9 @@ address; the registers are the machine's (Lisp variables).
   has the RSP take turns with the CPU: the same windows on one thread, the
   same run each time, an interrupt at most one window late. Save states need
   the RSP on the CPU's thread, in step or in turns.
+- The RSP on an SPU, in a PS3 kit that writes code for them (`rspspu.lisp`,
+  the `rec-spu` switch, `docs/ps3-host.md`): an SPU thread takes each run of
+  the RSP in its turn, up to an instruction that is the PPU's, on by itself.
 
 ### `src/sys/n64/gfx` (the graphics microcode in HLE, an HLE area)
 
@@ -215,6 +218,8 @@ Modes: `hle`, `lle` (the first is the default; `-DXSPE_MODE`).
 | `--saves` | off: kept in memory for the run | the cartridge's save and the Controller Paks in files: `FS-ROOT/n64/<CRC1>.sra` (SRAM or FlashRAM), `.eep`, `.mpk` |
 | `--no-audio` | off: the AI's samples played | no audio out |
 | `--vi-shot` | off | at the end, the VI's picture to `FS-ROOT/n64/vi-shot.ppm` (needs no presenter) |
+| `--no-rsp-spu` | off: the RSP on an SPU, in a PS3 kit that writes code for them (`rec-spu`) | the RSP on the PPU there |
+| `--rsp-spu-check N` | 0: never | in such a kit, up to field N the PPU runs each of the SPU's jobs again and what differs is said |
 | `--trace N` | 0: none | print the CPU's next N instructions (count, pc, word, Status, Cause, BadVAddr, ra) |
 | `--trace-at N` | 0: the first | start `--trace` at the Nth instruction |
 | `--no-idle-skip` | off: an idle loop's turns up to the next event at once | run an idle loop (a branch to itself with the nop in its delay slot) instruction by instruction, in the interpreter |

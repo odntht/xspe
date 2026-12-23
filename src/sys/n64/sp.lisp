@@ -112,7 +112,19 @@
 (defun sp-dma-written (a v)              ; the graphics HLE's check: a DMA wrote V at RDRAM A
   (declare (type u32 a) (type u64 v) (ignore a v))
   nil)
-(declaim (notinline rsp-block-steps rsp-imem-written))
+(declaim (type u8 *rsp-runner* *rsp-imem-new*) (notinline rsp-block-steps rsp-imem-written rsp-spu-open rsp-spu-steps rsp-spu-home rsp-spu-close))
+(defparameter *rsp-runner* 0 "who runs the RSP's instructions: 0 the CPU's host, in blocks; 1 an SPU (rspspu.lisp)")
+(defparameter *rsp-imem-new* 1 "1: IMEM was written since the runner looked at it")
+(define-run-variables *rsp-runner* *rsp-imem-new*)
+(defun rsp-spu-open (check)              ; defined again by rspspu.lisp, on LV2: the SPU's thread -> 0
+  (declare (type u32 check))
+  (if (= check 0) 0 (progn (say 0 "rsp: --rsp-spu-check " (udec check) ": this kit has no SPU to run the RSP on") -1)))
+(defun rsp-spu-steps (cpu max)           ; defined again there: instructions run, 0: the next is the PPU's
+  (declare (type mips cpu) (type u32 max) (ignore cpu max)) 0)
+(defun rsp-spu-home (cpu) (declare (type mips cpu) (ignore cpu)) nil) ; and again: what the SPU has of CPU's registers comes back
+(defun rsp-spu-close () nil)             ; defined again there: the thread's end, and what it did
+(defmacro rsp-imem-changed (addr nbytes)
+  `(progn (setq *rsp-imem-new* 1) (rsp-imem-written ,addr ,nbytes)))
 (defun rsp-block-steps (cpu max)         ; defined again by the RSP's recompiler (header): instructions run, 0 none
   (declare (type mips cpu) (type u32 max) (ignore cpu max))
   0)
@@ -125,11 +137,18 @@
   (setq *rsp-budget* 0 *sp-rdram-writes* 0 *rsp-insns* 0 *rsp-hle* 0
         *rsp-yield-on-obs* 0 *rsp-idle-stopped* 0)
   (guest-zero +dmem+ #x2000)
-  (rsp-imem-written 0 #x1000)
+  (rsp-imem-changed 0 #x1000)
   (rsp-set-pc *rsp* 0)
   nil)
 
 ;;; ---- the RSP's runs ------------------------------------------------------------------------------
+
+(defmacro rsp-runner-steps (max)
+  "at most MAX instructions by who runs the RSP (*RSP-RUNNER*) -> how many ran; 0: the next one is RSP-STEP's"
+  `(if (= *rsp-runner* 1) (rsp-spu-steps *rsp* ,max) (rsp-block-steps *rsp* ,max)))
+(defmacro rsp-runner-home ()
+  "a run's end: whoever looks at the RSP between two of its runs finds it whole"
+  `(when (= *rsp-runner* 1) (rsp-spu-home *rsp*)))
 
 (defun rsp-break ()
   "the RSP ran BREAK"
@@ -147,7 +166,7 @@
         (loop while (>= *rsp-budget* 3) do
           (let* ((pc (mips-pc *rsp*))
                  ;; recompiled blocks, unless the HLE watches each step (rspboot)
-                 (n (if (build-case (:n64-gfx (= *rsp-hle* 2)) (t nil)) 0 (rsp-block-steps *rsp* (floor *rsp-budget* 3)))))
+                 (n (if (build-case (:n64-gfx (= *rsp-hle* 2)) (t nil)) 0 (rsp-runner-steps (floor *rsp-budget* 3)))))
             (declare (type u32 pc n) (ignorable pc))
             (if (= n 0)
                 (progn (setq *rsp-budget* (- *rsp-budget* 3) *rsp-insns* (+ *rsp-insns* 1))
@@ -163,7 +182,8 @@
             ;; rspboot watched: at the microcode's start the HLE can take the task
             (build-case (:n64-gfx (when (and (= *rsp-hle* 2) (= (rsp-hle-booted pc) 1))
                                     (setq *rsp-budget* 0)))
-                        (t nil))))))
+                        (t nil))))
+        (rsp-runner-home)))
   nil)
 
 (defmacro rsp-advance (cycles)
@@ -193,7 +213,7 @@
       (let* ((pc (mips-pc *rsp*))
              (n (if (build-case (:n64-gfx (= *rsp-hle* 2)) (t nil))
                     0
-                    (rsp-block-steps *rsp* (- max-rcp ran)))))
+                    (rsp-runner-steps (- max-rcp ran)))))
         (declare (type u32 pc n) (ignorable pc))
         (if (= n 0)
             (progn (setq ran (+ ran 1) *rsp-insns* (+ *rsp-insns* 1))
@@ -214,6 +234,7 @@
                   (/= *rsp-hle* hle0))
           (setq *rsp-idle-stopped* 1)
           (return))))
+    (rsp-runner-home)
     (setq *now* t0 *rsp-yield-on-obs* 0)
     ran))
 
@@ -228,7 +249,7 @@
   (declare (type u32 p v mask))
   (let ((a (+ +dmem+ (logand p #x1FFC))))
     (mem-write 32 a (logior (logand (mem-read 32 a) (lognot mask)) (logand v mask))))
-  (when (logbitp 12 p) (rsp-imem-written (logand p #xFFC) 4))
+  (when (logbitp 12 p) (rsp-imem-changed (logand p #xFFC) 4))
   nil)
 
 (defun sp-dma (len-reg to-rdram)
@@ -243,7 +264,7 @@
     (declare (type u32 length count skip bank mem dram))
     ;; into IMEM: its recompiled blocks are compared again (header)
     (when (and (= to-rdram 0) (/= (logand *sp-mem-addr* #x1000) 0))
-      (rsp-imem-written mem (* count (+ length 1))))
+      (rsp-imem-changed mem (* count (+ length 1))))
     (dotimes (row count)
       ;; 8 bytes at a time: both sides are 8-aligned and a row is a multiple of 8
       (dotimes (k (ash (+ length 1) -3))
