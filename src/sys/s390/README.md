@@ -1,0 +1,43 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+# `src/sys/s390` — an IBM System/370
+
+One CPU of the S/370 model (`src/isa/s390`, model `s370`) with its storage, its channels
+(`src/dev/bus/css`), a 3215 console, printers, a card reader and punch, and CKD DASDs
+(`src/dev/storage/ckd`). A Hercules configuration file says what the machine has. The machine boots
+MVS 3.8j (TK4-, [TK4]). It has no firmware, so `lle` is its only mode. The CPU runs in its interpreter.
+
+| File | What it holds |
+| --- | --- |
+| `machine.cmake` | the machine: its ISA model, `XSPE_S390_BUS`, its device areas |
+| `package.lisp` | the package `:sys.s390` |
+| `cpu.lisp` | the CPU, its storage, its CPU ID, the power-on, the TOD clock, CPU timer and interval timer in the machine's time |
+| `ur.lisp` | the 3215 console (and its reply rules), the 1403 and 3211 printers, the 3505 reader, the 3525 punch |
+| `chan.lisp` | the hooks of the channels and of the ISA's I/O instructions, the DASDs |
+| `conf.lisp` | the Hercules configuration statements the machine reads |
+| `loop.lisp` | the IPL and the run: instructions, interruptions, the wait state |
+| `main.lisp` | the options, the boot, the run and the summary |
+
+## Run
+
+```sh
+cd ~/sh0inx/data/tk4/tk4      # the TK4- tree, outside git
+kit --ipl 0x148 --reply 'IEA101A=' conf/tk4-.cnf
+```
+
+The console's lines go to the terminal. `--reply TEXT=REPLY` types REPLY on the console each time the console
+writes a line that holds TEXT (rules split by `;`). The DASDs' writes go to their overlays (`IMAGE.xov` beside each
+image).
+
+## Rules
+
+- **Every instruction is the ISA's.** The I/O instructions, SSK, ISK, RRB and the others are `defs390` bodies. The
+  machine defines only the hooks they call.
+- **The channel and the DASD are shared devices.** The machine joins them to its storage keys and its devices in
+  `chan.lisp`.
+- **Time is the machine's.** Each instruction is `--insn-time` units of the TOD clock.
+
+## Not described
+
+The machine-check interruption, the restart key, more than one CPU, the 3270 terminals and printers, tapes, the
+channel-to-channel adapters, the communication controllers (3705, 2703): their devices are not operational. Typed
+input from the terminal (the console reads only the reply rules' lines). The ESA/390 and z channel subsystem.
