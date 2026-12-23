@@ -18,10 +18,12 @@
 (defvar *link-image* 0)
 (defvar *link-arguments* 0)
 (defvar *link-refused* 0 "the call that LV2 refuses, 0: none")
+(defvar *link-why* #x8001000A "and how: CELL_EBUSY")
 (defvar *link-calls* nil)
 (defvar *link-us* 0)
 (defvar *link-tick* 1 "what the clock goes on by when it is read")
-(defvar *link-asleep* nil "LV2 holds the thread back: T, or :soon, at the next run of the RSP that it is given")
+(defvar *link-asleep* nil "LV2 holds the thread back: T; or in the middle of the next run of the RSP, :run, or at the
+ next piece of a program, :piece, which a second copy follows at once")
 (defvar *link-last* nil "what it still does while LV2 ends it: nil, :all its job, :part of what it writes")
 
 (defun link-at (p) "guest memory's address of a pointer that LV2 is given" (ldb (byte 32 0) p))
@@ -36,7 +38,7 @@
 (os.lv2::defhost-body os.lv2::host-lv2-sc (nr a b c d e f g h)
   (push nr *link-calls*)
   (if (= nr *link-refused*)
-      -2147418102                                     ; 8001000Ah, EBUSY
+      (- *link-why* #x100000000)
       (progn
         (case nr
           (170 (mem-write 32 (link-at a) 77))
@@ -51,13 +53,19 @@
         0)))
 
 (os.lv2::defhost-body run:host-real-usec ()
-  (when (and (eq *link-asleep* :soon) (= (logand (link-word 0) 3) 1) (/= (link-word 0) (link-word 128))) (setq *link-asleep* t *link-tick* 500000))
+  (when (and (/= (link-word 0) (link-word 128))
+             (case *link-asleep* (:run (= (logand (link-word 0) 3) 1)) (:piece (and (= (logand (link-word 0) 3) 0) (< #x4000 (link-word 12) #x2C000)))))
+    ;; a run is held back in the middle: it has DMEM as it was, and what it puts back later is old
+    (when (eq *link-asleep* :run)
+      (dotimes (i 10000) (when (<= #x4000 (isa.spu::spu-pc *link-spu*) #x2BFFF) (return)) (isa.spu::spu-run *link-spu* 1)))
+    (setq *link-asleep* t *link-tick* 500000))
   (when (and *link-spu* (not (eq *link-asleep* t))) (isa.spu::spu-run *link-spu* 300))
   (incf *link-us* *link-tick*))
 
 (defparameter *link-main*
   (isa.mips::mips-assemble :rsp
-    '((ori 3 0 #x400) (addi 10 0 60) (ori 13 0 0) (lqv 8 0 0 0)
+    ;; to TOP through a register: no scan finds it, so it is a piece of its own
+    '((ori 3 0 #x400) (addi 10 0 60) (ori 13 0 0) (lqv 8 0 0 0) (ori 28 0 #x20) (jr 28) (addi 13 13 1) (break 0 0)
       top
       (ori 5 0 #x1200) (mtc0 5 0)
       (andi 6 10 1) (sll 6 6 8) (ori 6 6 #x2000) (mtc0 6 1)
@@ -144,15 +152,22 @@
   (format t "with a comparison asked for: open ~D~%" (rsp-spu-open 5))
   (setq *link-refused* 0)
   (link-close)
-  (dolist (last '(nil :all :part))
+  ;; the thread's end: LV2 ends it, with nothing, all or a part of its job written; it had ended by itself; and LV2
+  ;; does not end it, where nobody may wait for its end. And a copy that is done while LV2 ends it
+  (dolist (last '(nil :all :part :gone :stays :copy))
     (link-start)
     (rsp-spu-open 0)
-    (setq *link-last* last)
+    (case last
+      (:gone (setq *link-refused* 177 *link-why* #x8001000F))
+      (:stays (setq *link-refused* 177))
+      (:copy (setq *link-last* :all))
+      (t (setq *link-last* last)))
     (let ((on (loop for w in *link-windows* for i from 0
-                    collect (progn (when (= i 6) (setq *link-asleep* :soon *link-calls* nil))
+                    collect (progn (when (= i (if (eq last :copy) 0 6)) (setq *link-asleep* (if (eq last :copy) :piece :run) *link-calls* nil))
                                    ;; three windows later LV2 lets it go on, if it is there
                                    (when (= i 9) (setq *link-asleep* nil) (when *link-spu* (isa.spu::spu-run *link-spu* 5000)))
                                    (rsp-run-cycles w) (link-look)))))
       (format t "its calls ~A, the run ~:[goes on~;ends~]~%" (reverse *link-calls*) (= *n64-stop* 4))
-      (when (= *n64-stop* 0) (link-say "an SPU that LV2 holds back from the seventh window to the tenth" steps on)))
+      (when (= *n64-stop* 0) (link-say (if (eq last :copy) "an SPU that LV2 holds back in a copy" "an SPU that LV2 holds back from the seventh window to the tenth") steps on)))
+    (setq *link-refused* 0 *link-why* #x8001000A)
     (link-close)))
