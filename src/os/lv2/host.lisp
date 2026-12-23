@@ -8,6 +8,7 @@
 ;;;;
 ;;;; What is left to C:
 ;;;;   HOST-LV2-SC           the system call itself, the one instruction
+;;;;   HOST-LV2-SYNC         the barrier between this thread's memory accesses and an SPU's, one instruction too
 ;;;;   HOST-LV2-ANSWER       the line that an error of LV2's prints
 ;;;;   HOST-LV2-FILE-PATH    a guest's name as a path of LV2's: the folder the program is in is known there
 ;;;;   HOST-LV2-START        another program in the place of this one: a function of the firmware's library
@@ -19,6 +20,10 @@
 (defhost host-lv2-sc ((nr u32) (a u64) (b u64) (c u64) (d u64) (e u64) (f u64) (g u64) (h u64)) s64
   "LV2's call NR with A to H in r3 to r10 -> r3"
   (error "HOST-LV2-SC ~D: no LV2 here" nr))
+
+(defhost host-lv2-sync () nil
+  "what this thread wrote before is seen before what it writes after, and what it reads after is read after (sync)"
+  nil)
 
 (defhost host-lv2-answer ((call string) (nr u32) (what string) (expected u32) (r s64)) s64
   "R, LV2's answer to CALL; an error but EXPECTED (0: none) is said, with WHAT the call was for"

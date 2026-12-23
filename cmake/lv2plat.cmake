@@ -51,6 +51,8 @@ include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
 option(XSPE_LV2_LISP_HOST "LV2: the host functions written in Lisp (src/os/lv2/host.lisp) in the place of the C ones" OFF)
 if(XSPE_LV2_LISP_HOST)
     xspe_lv2_lisp_host(xspe_host_layers ${PROJECT_SOURCE_DIR})
+    # what the machine has over LV2's calls itself
+    list(APPEND xspe_host_layers ${XSPE_MACHINE_LV2_LISP})
 endif()
 
 function(lv2_kit_target kit_c kit_host_h)

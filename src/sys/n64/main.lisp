@@ -23,7 +23,8 @@
 
 (in-package :sys.n64.main)
 
-(declaim (type u64 *opt-vi-shot* *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio* *opt-no-idle-skip*))
+(declaim (type u64 *opt-vi-shot* *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio* *opt-no-idle-skip* *opt-rsp-spu*
+               *opt-rsp-spu-check*))
 (defparameter *opt-vi-shot* 0)
 (defparameter *opt-trace* 0)
 (defparameter *opt-trace-at* 0)
@@ -36,6 +37,8 @@
 (defparameter *opt-saves* 0)
 (defparameter *opt-quiet-audio* 0)
 (defparameter *opt-no-idle-skip* 0)
+(defparameter *opt-rsp-spu* 0)
+(defparameter *opt-rsp-spu-check* 0)
 (declaim (type u32 *opt-rdp-software*))
 (defparameter *opt-rdp-software* 0)
 
@@ -51,6 +54,8 @@
      (:flag "--saves" *opt-saves* "the saves in files: FS-ROOT/n64/<CRC1>.sra, .eep, .mpk (default: kept in memory for the run)")
      (:flag "--no-audio" *opt-quiet-audio* "no audio out (default: the AI's samples played)")
      (:flag "--vi-shot" *opt-vi-shot* "at the end: the VI's picture to FS-ROOT/n64/vi-shot.ppm (no presenter needed)")
+     (:flag "--rsp-spu" *opt-rsp-spu* "on a PS3: the RSP on an SPU, with the programs of FS-ROOT/n64/rsp (a test's way; default: on the PPU)")
+     (:flag "--rsp-spu-check" *opt-rsp-spu-check* "--rsp-spu, and the PPU runs each job again to compare")
      (:number "--trace" *opt-trace* "N" "print the CPU's next N instructions (pc, word, Status, Cause; default 0: none)")
      (:number "--trace-at" *opt-trace-at* "N" "start --trace at the Nth instruction (default 0: the first)")
      (:flag "--no-idle-skip" *opt-no-idle-skip* "run an idle loop (a branch to itself, a nop in its slot) instruction by instruction (default: its turns up to the next event at once)")
@@ -178,7 +183,8 @@
                      (say 1 "boot: the PIF ROM from the reset vector")
                      (progn (say 0 "run: cannot read the PIF ROM image (" (dec p) ")") (setq r p)))))))
       (when (and (= r 0) (= *opt-saves* 1)) (setq r (n64-saves-open)))
-      (when (= r 0) (rsp-thread-start)))
+      (when (= r 0) (rsp-thread-start))
+      (when (and (= r 0) (or (= *opt-rsp-spu* 1) (= *opt-rsp-spu-check* 1))) (setq r (rsp-spu-open (wrap 32 *opt-rsp-spu-check*)))))
     r))
 
 
@@ -227,6 +233,7 @@
       (say 1 "run: idle loops ended " (udec *idle-skips*) " batches early, " (udec *idle-insns*)
            " instructions counted without running (--no-idle-skip: run)"))
     (n64-rec-summary)
+    (when (or (= *opt-rsp-spu* 1) (= *opt-rsp-spu-check* 1)) (rsp-spu-close))
     (n64-gfx-summary)
     (n64-pair-summary)
     (when (rsp-windowed-p)

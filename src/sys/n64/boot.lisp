@@ -132,7 +132,7 @@
   (if (or (/= *cart-cic* +cic-unknown+) (= cic-override 0))
       (progn
         (dotimes (i 8) (mem-write 32 (+ +imem+ (* 4 i)) (aref *ipl2-tail* i)))
-        (rsp-imem-written 0 32)
+        (rsp-imem-changed 0 32)
         (if (/= *cart-cic* +cic-unknown+)
             (progn
               (mem-write 32 (if (= *cart-cic* +cic-6105+) #x3F0 #x318) *rdram-size*)
