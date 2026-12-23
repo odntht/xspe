@@ -66,12 +66,13 @@
     "the memo's entry, #(answer conflicts decisions), that answered the last question, nil when the solver
      did: AIG-STATS gives its counts")
 
-  (defun aig-sat (l budget)
+  (defun aig-sat (l budget &optional fraig-p)
     "can literal L be true? -> :SAT (AIG-VALUE then reads the model), :UNSAT, or :UNKNOWN when
      BUDGET conflicts are spent (a BUDGET that is not a positive integer: no limit) or when the
      graph or the clauses fill one of satcore.lisp's capacities"
     (setq *sat-memo-last* nil)
-    (let ((r (aig-solve l (if (and (integerp budget) (> budget 0)) budget 0))))
+    (let* ((lim (if (and (integerp budget) (> budget 0)) budget 0))
+           (r (if fraig-p (aig-solve-fraig l lim) (aig-solve l lim))))
       (cond ((= r +sat-sat+) :sat)
             ((= r +sat-unsat+) :unsat)
             ((= r +sat-unknown+) :unknown)
@@ -159,7 +160,7 @@
                  (kept (and file (with-run-errors (sat-answer-kept file name hash))))
                  (check (and kept (or #+ctil (%cache-verify-p)
                                       (= (mod (parse-integer name :end 2 :radix 16) 64) 0))))
-                 (r (if (and kept (not check)) (svref kept 0) (aig-sat l b)))
+                 (r (if (and kept (not check)) (svref kept 0) (aig-sat l b t)))
                  (new (if (and kept (not check)) kept (vector r (aig-conflicts) (aig-decisions)))))
             (when (and check (not (equalp new kept)))
               (with-run-errors

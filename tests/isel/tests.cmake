@@ -680,6 +680,8 @@ endif()
 xspe_eval_test(isel_egnative ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/egnative.lisp)
 # the prover's graph and solver (satcore.lisp) as ctil runs their lowered C, against their Lisp
 xspe_eval_test(isel_satnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/satnative.lisp)
+# AIG fraiging (satfraig.lisp, satcore.lisp): C vs Lisp parity, soundness, invariance, and circuit collapse
+xspe_eval_test(isel_satfraig ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/satfraig.lisp)
 # the solver as instances on one graph (satcore.lisp): K at a time, interleaved, as one after the other
 xspe_eval_test(isel_satinst ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/satinst.lisp)
 # random questions to the solver, each answer and model held to the goal's truth table, which the solver has no part in

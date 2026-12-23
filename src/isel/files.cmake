@@ -66,6 +66,7 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${PROJECT_SOURCE_DIR}/src/core/fmodel${XSPE_FLOAT_MODEL}.lisp
     ${CMAKE_CURRENT_LIST_DIR}/egcore.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/satfraig.lisp
     ${CMAKE_CURRENT_LIST_DIR}/satcore.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fegcore.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fusecore.lisp
