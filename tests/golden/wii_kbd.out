@@ -6,6 +6,11 @@ kbd-msg0: ret 16 type 0 id 0 mods 0 keys 0/0/0
 kbd-msg1: ret 16 type 2 id 0 mods 2 keys 4/5/0
 kbd-msg2: ret 16 type 3 id 0 mods 0 keys 4/0/0
 kbd-led: set 0 get 0 val 5
-kbd-close: 0
+kbd-wait: cmd 6 ret FFFFFFFF b0 AA
+kbd-came: cmd 8 ret 00000000 type 2 key 1C y1 1
+kbd-there: ret 00000000 type 3
+kbd-small: ret FFFFFFFC
+kbd-close: 0 waits 0
+kbd-after: cmd 6 ret FFFFFFFF
 kbd-done: unknown 0 unmapped 0
 [exit 0]

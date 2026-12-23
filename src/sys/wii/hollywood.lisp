@@ -789,6 +789,7 @@
       (progn
         (when (= (aref *ios-fd-kind* fd) +ios-dev-stm-ev+)
           (setq *stm-eh-pending* 0 *stm-eh-req* 0 *stm-eh-cmd* 0))
+        (when (= (aref *ios-fd-kind* fd) +ios-dev-kbd+) (setq *kbd-wait* 0))
         (setf (aref *ios-fd-kind* fd) +ios-dev-none+
               (aref *ios-fd-slot* fd) 0
               (aref *ios-fd-pos* fd) 0
@@ -1003,7 +1004,7 @@
     (17                                 ; /dev/net/wd/command
      (ios-wd-ioctl ioctl in-pa in-len out-pa out-len))
     (18                                 ; /dev/usb/kbd
-     (ios-kbd-ioctl ioctl in-pa in-len out-pa out-len))
+     (ios-kbd-ioctl req-pa ioctl in-pa in-len out-pa out-len))
     (19                                 ; /dev/net/kd/time
      (ios-kd-time-ioctl ioctl in-pa in-len out-pa out-len))
     (t
@@ -1219,6 +1220,17 @@
                (ipc-push-reply bt-req (gc-read32 (+ bt-req 8)) (gc-read32 (+ bt-req 4))))
              (setq any 1))
     (when (= any 1)
+      (hw-update-irqs)))
+  nil)
+
+(defun ios-kbd-notify ()
+  "a keyboard's message came: the request that waits for one is answered with it"
+  (when (and (/= *kbd-wait* 0) (> *kbd-q-count* 0))
+    (let ((req *kbd-wait*))
+      (declare (type u32 req))
+      (setq *kbd-wait* 0)
+      (ios-kbd-read (gc-read32 (+ req 24)) (gc-read32 (+ req 28)))
+      (ipc-push-reply req (gc-read32 req) 0)
       (hw-update-irqs)))
   nil)
 

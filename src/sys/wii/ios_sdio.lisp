@@ -34,6 +34,8 @@
 (defparameter *kbd-q-tail* 0)
 (defparameter *kbd-q-count* 0)
 (defparameter *kbd-leds* 0)
+(declaim (type u32 *kbd-wait*))
+(defparameter *kbd-wait* 0)             ; the request that waits for a key (IOS_Ioctl 0 with nothing to say), 0: none
 
 (defun ios-sdio-reset ()
   "reset SDHC host controller registers, clock/bus-width state, USBv5 devchange state, and /dev/usb/kbd queue"
@@ -44,7 +46,7 @@
         (aref *usbv5-devchg-seen* 1) 0)
   (setq *sdio-clk* 0 *sdio-bus-width* 0
         *kbd-q-head* 0 *kbd-q-tail* 0 *kbd-q-count* 0
-        *kbd-leds* 0)
+        *kbd-leds* 0 *kbd-wait* 0)
   nil)
 
 (defun ios-usbv5-on-open (slot)
@@ -306,6 +308,11 @@
 ;;;   [9]     reserved (0)
 ;;;   [10..15] up to 6 USB HID keycodes (u8 each)
 
+(declaim (notinline ios-kbd-notify))
+(defun ios-kbd-notify ()
+  "a message came: answer the request that waits for one (hollywood.lisp defines it again)"
+  nil)
+
 (defun ios-kbd-push-event (msg-type mods k0 k1)
   "push a 16-byte /dev/usb/kbd message into *KBD-Q*; returns 1 if queued, 0 if full"
   (declare (type u32 msg-type) (type u8 mods k0 k1))
@@ -330,6 +337,7 @@
               (aref *kbd-q* (+ base 15)) 0)
         (setq *kbd-q-tail* (logand (+ *kbd-q-tail* 1) 15)
               *kbd-q-count* (+ *kbd-q-count* 1))
+        (ios-kbd-notify)
         1)
       0))
 
@@ -350,16 +358,22 @@
            (gc-write8 (+ buf-pa i) 0))
          0)))
 
-(defun ios-kbd-ioctl (cmd in-pa in-len out-pa out-len)
-  "IOS_Ioctl handler for /dev/usb/kbd (0x00 set LEDs, 0x01 get LEDs)"
-  (declare (type u32 cmd in-pa in-len out-pa out-len))
+(defun ios-kbd-ioctl (req-pa cmd in-pa in-len out-pa out-len)
+  "IOS_Ioctl handler for /dev/usb/kbd (0x00 with input: set LEDs; 0x00 with room for a message and no input: the next
+   message, 0x01 get LEDs)"
+  (declare (type u32 req-pa cmd in-pa in-len out-pa out-len))
   (case cmd
-    (#x00                               ; set LEDs
-     (if (or (= in-pa 0) (< in-len 1))
-         +ios-einval+
-         (progn
-           (setq *kbd-leds* (logand (gc-read8 in-pa) #xFF))
-           0)))
+    (#x00
+     (cond ((and (/= in-pa 0) (>= in-len 1)) ; set LEDs
+            (setq *kbd-leds* (logand (gc-read8 in-pa) #xFF))
+            0)
+           ;; The next message ([DOLPHIN] IOS/USB/USB_KBD.cpp IOCtl). A program asks again as soon as it is answered, so
+           ;; the request stays open until there is one
+           ((and (= in-len 0) (/= out-pa 0) (>= out-len 16))
+            (if (> *kbd-q-count* 0)
+                (progn (ios-kbd-read out-pa out-len) 0)
+                (progn (setq *kbd-wait* req-pa) +ipc-pending+)))
+           (t +ios-einval+)))
     (#x01                               ; get LEDs
      (if (or (= out-pa 0) (< out-len 1))
          +ios-einval+
