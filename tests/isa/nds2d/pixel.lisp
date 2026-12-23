@@ -14,7 +14,7 @@
 (in-package :isa.nds2d)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (import '(isel::define-judge isel::judge-random isel::judge-below isel::judge-in isel::judge-input isel::judge-x isel::judge-left-out-p
+  (import '(isel::define-judge isel::judge-random isel::judge-below isel::judge-in isel::judge-input isel::judge-x isel::judge-table isel::judge-left-out-p
             core::define-pixel-nodes core::pixel-registers core::pixel-register core::pixel-begin core::pixel-const core::*pixel-why*)))
 
 (declaim (type (simple-array (unsigned-byte 8) (655360)) *vr*) (type (simple-array (unsigned-byte 8) (2048)) *pr* *or*)
@@ -76,6 +76,15 @@
   (dotimes (i 655360) (setf (aref *vr* i) (judge-below 256)))
   nil)
 
+;; the values that a state's registers give: the K-th is dword K of the graph's table
+(defmacro each-value ((reg k) form)
+  "the form that FORM gives, for each of them: REG its register, (NAME) or (NAME NUMBER), K its place"
+  (let ((all (loop for (name n) in '((evy) (winin) (winout) (win-on) (bldcnt) (bldalpha) (bgcnt 4) (mosaic-w) (mosaic-h)
+                                     (tiles-at) (maps-at) (engine-b) (hofs 4) (vofs 4) (pa 2) (pc 2) (frame) (win-h 2) (win-v 2))
+                   append (if n (loop for i below n collect (list name i)) (list (list name))))))
+    `(macrolet ((one (,reg ,k) ,form))
+       ,@(loop for a in all for i from 0 collect `(one ,a ,i)))))
+
 (defun some-state (engine)
   (declare (type u32 engine))
   (setq *engine* engine *picture* (wrap 32 (judge-random)))
@@ -85,13 +94,14 @@
   (let ((e (engine)))
     (declare (type e2d e))
     (dotimes (i #x58) (e2d-io-write e 8 (+ 8 i) (judge-below 256)))
-    ;; the rotated backgrounds near the identity, so that they show their texels and not what lies outside
+    ;; the rotated backgrounds near the identity, so that they show their texels, from a point up to 2048 texels in, so
+    ;; that each size's far edges are seen
     (dotimes (k 2)
       (let ((at (+ #x20 (* 16 k))))
         (e2d-io-write e 32 at (logior (+ #xC0 (judge-below 128)) (ash (judge-below 64) 16)))
         (e2d-io-write e 32 (+ at 4) (logior (judge-below 64) (ash (+ #xC0 (judge-below 128)) 16)))
-        (e2d-io-write e 32 (+ at 8) (wrap 32 (- (judge-below #x8000) #x2000)))
-        (e2d-io-write e 32 (+ at 12) (wrap 32 (- (judge-below #x8000) #x2000)))))
+        (e2d-io-write e 32 (+ at 8) (wrap 32 (- (ash (judge-below #x8000) (judge-below 5)) #x2000)))
+        (e2d-io-write e 32 (+ at 12) (wrap 32 (- (ash (judge-below #x8000) (judge-below 5)) #x2000)))))
     ;; mode 0, whose four backgrounds are all text, in a third of the states
     (e2d-io-write e 32 0 (logior #x10000 (if (= (judge-below 4) 0) 0 (judge-below 8))
                                  (logand (judge-random) (if (= (judge-below 2) 0) #xFC78FF78 #xFC781F78))
@@ -100,7 +110,9 @@
                                  (if (= (judge-below 2) 0) #x40000000 0)))
     (e2d-io-write e 16 #x6C 0)
     (p2-bind *p2* e)
-    (p2-assemble *p2* e 0))
+    (p2-assemble *p2* e 0)
+    (each-value (reg k) `(setf (aref isel::*judge-banks* (+ isel::+gf-bank+ ,k)) ,(let ((of `(,(intern (format nil "P2-~A" (first reg)) :isa.nds2d) *p2*)))
+                                                                                     (if (rest reg) `(aref ,of ,(second reg)) of)))))
   nil)
 
 (defun some-line (y)
@@ -116,8 +128,7 @@
       (dotimes (n 4) (setf (judge-in n x) (if (= (p2-ground e n) 6) (bgl n x) 0)))
       (setf (judge-in 4 x) (aref (e2d-o-col e) x) (judge-in 5 x) (aref (e2d-o-prio e) x) (judge-in 6 x) (aref (e2d-o-kind e) x)
             (judge-in 7 x) (aref (e2d-o-alpha e) x) (judge-in 8 x) (aref (e2d-o-win e) x)
-            (judge-in 9 x) y (judge-in 10 x) (bit-field (e2d-dispcnt e) 8 4)
-            (judge-in 11 x) (p2-backdrop *p2*))
+            (judge-in 9 x) y (judge-in 11 x) (p2-backdrop *p2*))
       (dotimes (m 2)
         (setf (judge-in (+ 12 m) x) (aref (p2-ref-x *p2*) m) (judge-in (+ 14 m) x) (aref (p2-ref-y *p2*) m)))))
   nil)
@@ -170,28 +181,15 @@
   `(setf ,@(loop for p in pairs append `((aref *p2-nodes* (pixel-register p2-nodes ,@(butlast p))) ,(car (last p))))))
 
 (defun graph ()
-  "the line's program as a graph -> the node of what the engine shows: the line's values as constants, a pixel's as inputs"
+  "the line's program as a graph -> the node of what the engine shows. The registers' values are read from the table, so
+   that the graph is the program's alone, as a GPU's pipeline is: no value can be folded into it"
   (let ((p *p2*))
     (pixel-begin)
     (set-nodes (x (judge-x)) (bg 0 (judge-input 0)) (bg 1 (judge-input 1)) (bg 2 (judge-input 2)) (bg 3 (judge-input 3))
                (o-col (judge-input 4)) (o-prio (judge-input 5)) (o-kind (judge-input 6)) (o-alpha (judge-input 7)) (o-win (judge-input 8))
-               (y (judge-input 9)) (on (judge-input 10)) (backdrop (judge-input 11)) (evy (pixel-const (p2-evy p)))
-               (winin (pixel-const (p2-winin p))) (winout (pixel-const (p2-winout p)))
-               (win-on (pixel-const (p2-win-on p))) (bldcnt (pixel-const (p2-bldcnt p))) (bldalpha (pixel-const (p2-bldalpha p)))
-               (bgcnt 0 (pixel-const (aref (p2-bgcnt p) 0))) (bgcnt 1 (pixel-const (aref (p2-bgcnt p) 1)))
-               (bgcnt 2 (pixel-const (aref (p2-bgcnt p) 2))) (bgcnt 3 (pixel-const (aref (p2-bgcnt p) 3)))
-               (mosaic-w (pixel-const (p2-mosaic-w p))) (mosaic-h (pixel-const (p2-mosaic-h p)))
-               (tiles-at (pixel-const (p2-tiles-at p))) (maps-at (pixel-const (p2-maps-at p)))
-               (engine-b (pixel-const (p2-engine-b p)))
-               (hofs 0 (pixel-const (aref (p2-hofs p) 0))) (hofs 1 (pixel-const (aref (p2-hofs p) 1)))
-               (hofs 2 (pixel-const (aref (p2-hofs p) 2))) (hofs 3 (pixel-const (aref (p2-hofs p) 3)))
-               (vofs 0 (pixel-const (aref (p2-vofs p) 0))) (vofs 1 (pixel-const (aref (p2-vofs p) 1)))
-               (vofs 2 (pixel-const (aref (p2-vofs p) 2))) (vofs 3 (pixel-const (aref (p2-vofs p) 3)))
-               (ref-x 0 (judge-input 12)) (ref-x 1 (judge-input 13)) (ref-y 0 (judge-input 14)) (ref-y 1 (judge-input 15))
-               (pa 0 (pixel-const (aref (p2-pa p) 0))) (pa 1 (pixel-const (aref (p2-pa p) 1)))
-               (pc 0 (pixel-const (aref (p2-pc p) 0))) (pc 1 (pixel-const (aref (p2-pc p) 1))) (frame (pixel-const (p2-frame p)))
-               (win-h 0 (pixel-const (aref (p2-win-h p) 0))) (win-h 1 (pixel-const (aref (p2-win-h p) 1)))
-               (win-v 0 (pixel-const (aref (p2-win-v p) 0))) (win-v 1 (pixel-const (aref (p2-win-v p) 1))))
+               (y (judge-input 9)) (backdrop (judge-input 11))
+               (ref-x 0 (judge-input 12)) (ref-x 1 (judge-input 13)) (ref-y 0 (judge-input 14)) (ref-y 1 (judge-input 15)))
+    (each-value (reg k) `(set-nodes (,@reg (judge-table (pixel-const ,k)))))
     (dotimes (k (p2-steps p)) (p2-nodes (aref (p2-program p) k) *p2-nodes*))
     (unless (= *pixel-why* 0)
       (host-write-string "nds2d: the program is no graph, ") (host-write-udec *pixel-why*) (host-newline)))

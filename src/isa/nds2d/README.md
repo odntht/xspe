@@ -83,4 +83,10 @@ changes. Lowered only (an evaluated frame takes seconds).
 `nds2d_pixel` and `lower_nds2d_pixel` (pixel.lisp): the rules of
 `pixel.lisp`, run as instructions and as a graph, against `e2d-line` on
 random registers and memories. The compiled one leaves out each
-instruction in turn, which has to be missed.
+instruction in turn, which has to be missed. The graph reads the
+registers' values from a table, as a pipeline does: one graph for each
+program, whatever the values. `tests/grv/plant.py` finds 604 of 636
+faults planted in the rules; of the other 32 two were the test's (the
+lower edge of a rotated background, the effects bit of the objects'
+window; both are found now), and the rest change no pixel: a bit that
+nothing reads, a limit that no value reaches.

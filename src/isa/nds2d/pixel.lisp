@@ -18,13 +18,13 @@
 ;;;; Two layers show at a pixel, the front one and the one behind it, which a blend takes. Each layer that has a dot there
 ;;;; comes with a KEY: its priority times 8, then 0 for the objects and 1 + the number for a background, so that a smaller key
 ;;;; is in front. The backdrop's is behind them all. TOP and UNDER keep the two smallest keys, whatever the order the layers
-;;;; come in: the order of the layers, which of them DISPCNT shows and what the windows let through are values too.
+;;;; come in: the order of the layers and what the windows let through are values too.
 ;;;;
 ;;;; A text background's dot is made in four steps: its PLACE in the background, moved by the scroll and held by the mosaic; its
 ;;;; tile's ENTRY in the MAP; the TEXEL, the number of its colour; the COLOUR, into BG. A rotated one is TURNED by its matrix
 ;;;; and HELD to its size, where it repeats or shows nothing (OUTSIDE). Then a map of tiles goes on as a text one, and a
-;;;; bitmap has its DOT's number, for a colour's number or the colour itself (DIRECT). A background that DISPCNT does not show
-;;;; is made and not taken; one that its mode does not have is not in the program. The 3D picture has no rules here: who runs
+;;;; bitmap has its DOT's number, for a colour's number or the colour itself (DIRECT). A background that DISPCNT does not show,
+;;;; or that its mode does not have, is not in the program. The 3D picture has no rules here: who runs
 ;;;; the program puts its dot into BG before it begins.
 ;;;;
 ;;;; The memories are register files, each under the name of its use, in halfwords as the engine sees them: VRAM the
@@ -53,7 +53,7 @@
   ;; the pixel's
   (control 0 :type u32) (turned-x 0 :type u32) (turned-y 0 :type u32) (outside 0 :type u32) (dot 0 :type u32) (from 0 :type u32) (xo 0 :type u32) (yo 0 :type u32) (entry 0 :type u32) (index 0 :type u32)
   ;; the line's
-  (on 0 :type u32) (y 0 :type u32) (backdrop 0 :type u32) (evy 0 :type u32) (winin 0 :type u32) (winout 0 :type u32)
+  (y 0 :type u32) (backdrop 0 :type u32) (evy 0 :type u32) (winin 0 :type u32) (winout 0 :type u32)
   (win-h (make-array 2 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (2)))
   (win-v (make-array 2 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (2)))
   ;; the pixel's
@@ -82,7 +82,6 @@
   (engine-b :width 1 :storage 32 :doc "1: the second engine, whose palettes come after the first's")
   (xo :width 10 :storage 32 :doc "the dot's place in the background") (yo :width 10 :storage 32)
   (entry :width 16 :storage 32 :doc "its tile's entry in the map") (index :width 8 :storage 32 :doc "its colour's number")
-  (on :width 4 :storage 32 :doc "the backgrounds shown, DISPCNT bits 8 to 11")
   (y :width 8 :storage 32) (x :width 8 :storage 32)
   (backdrop :width 24 :storage 32 :doc "palette entry 0, 6 bits a channel") (evy :width 5 :storage 32 :doc "BLDY")
   (winin :width 16 :storage 32) (winout :width 16 :storage 32)
@@ -266,11 +265,11 @@ bits and alpha in bits 24 to 28")
   (:doc "the objects' dot: in front of the backgrounds of its priority")
   (take-layer (and (< (reg o-prio) 4) (logbitp 4 (reg mask))) (* 8 (logand (reg o-prio) 3)) (agb-or (five (reg o-col)) (six (reg o-col)))))
 (for-each-background (layer defp2-kinds) layer "--------------------------------" "its dot, if it has one"
-  (take-layer (and (/= (reg bg n) 0) (logbitp n (reg on)) (logbitp n (reg mask))) (+ (* 8 (bit-field (reg bgcnt n) 0 2)) n 1)
+  (take-layer (and (/= (reg bg n) 0) (logbitp n (reg mask))) (+ (* 8 (bit-field (reg bgcnt n) 0 2)) n 1)
               (agb-or (five (logand (reg bg n) #xFFFF)) (six (logand (reg bg n) #xFFFF)))))
 (defp2 picture picture "00 --------------------------------"
   (:doc "engine A's 3D picture as background 0: its dots have 6 bits a channel")
-  (take-layer (and (/= (reg bg 0) 0) (logbitp 0 (reg on)) (logbitp 0 (reg mask))) (+ (* 8 (bit-field (reg bgcnt 0) 0 2)) 1)
+  (take-layer (and (/= (reg bg 0) 0) (logbitp 0 (reg mask))) (+ (* 8 (bit-field (reg bgcnt 0) 0 2)) 1)
               (logand (reg bg 0) #xFFFFFF)))
 
 (defmacro each-channel (max form) "FORM, of the channels A and B of TOP and UNDER, each up to MAX, for each of the three"
@@ -324,12 +323,13 @@ bits and alpha in bits 24 to 28")
          (p2-steps p) (+ (p2-steps p) 1)))
 
 (defun p2-ground (e n)
-  "what engine E's background N is in DISPCNT's mode (BG-LINE): 0 the mode has none, 1 text, 2 a rotated map, 3 the DS's
+  "what engine E's background N is in DISPCNT's mode (BG-LINE): 0 hidden, or the mode has none, 1 text, 2 a rotated map, 3 the DS's
    extended background, 4 its large bitmap, 5 the GBA's bitmap, 6 the 3D picture"
   (declare (type e2d e) (type u32 n))
   (let* ((cnt (e2d-dispcnt e)) (mode (logand cnt 7)))
     (declare (type u32 cnt mode))
-    (cond ((= (e2d-agb e) 1)
+    (cond ((not (logbitp (+ 8 n) cnt)) 0)
+          ((= (e2d-agb e) 1)
            (cond ((or (= mode 0) (and (= mode 1) (< n 2))) 1)
                  ((or (and (= mode 1) (= n 2)) (and (= mode 2) (>= n 2))) 2)
                  ((and (>= mode 3) (<= mode 5) (= n 2)) 5)
@@ -355,9 +355,9 @@ bits and alpha in bits 24 to 28")
   "the program of engine E's line Y and the values it takes, from the registers as they are"
   (declare (type p2 p) (type e2d e) (type u32 y))
   (let* ((cnt (e2d-dispcnt e)) (agb (e2d-agb e)) (main (if (and (= agb 0) (= (e2d-id e) 0)) 1 0))
-         (three (if (and (= main 1) (logbitp 3 cnt)) 1 0)) (dot0 (e2d-pal e 16 (* (e2d-id e) #x400))))
+         (three (if (and (= main 1) (logbitp 3 cnt) (logbitp 8 cnt)) 1 0)) (dot0 (e2d-pal e 16 (* (e2d-id e) #x400))))
     (declare (type u32 cnt agb main three dot0))
-    (setf (p2-steps p) 0 (p2-y p) y (p2-on p) (bit-field cnt 8 4) (p2-backdrop p) (if (= agb 1) (five dot0) (six dot0))
+    (setf (p2-steps p) 0 (p2-y p) y (p2-backdrop p) (if (= agb 1) (five dot0) (six dot0))
           (p2-win-on p) (bit-field cnt 13 3) (p2-bldcnt p) (reg16 e #x50) (p2-bldalpha p) (reg16 e #x52)
           (p2-evy p) (logand (reg16 e #x54) 31) (p2-winin p) (reg16 e #x48) (p2-winout p) (reg16 e #x4A))
     (dotimes (n 4)
