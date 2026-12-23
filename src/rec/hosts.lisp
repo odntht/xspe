@@ -45,8 +45,9 @@
 
 ;; address space: a page costs memory only once code is written to it, and a
 ;; game's blocks (PPU + SPU jobs) pass 256 MiB. A host that gives its memory
-;; whole (REC-SMALL: a PS3's LV2) has 16 MiB, and tables for 32768 blocks
-(defconstant +code-size+ (if (build-has :rec-small) (* 16 1024 1024) (* 512 1024 1024)))
+;; whole (REC-SMALL: a PS3's LV2) has tables for 32768 blocks, and what its build says is left (:CODE-SIZE,
+;; cmake/lv2mem.cmake): when it is full every block is made again, and each costs that CPU 80 microseconds
+(defconstant +code-size+ (or (build-value :code-size) (* 512 1024 1024)))
 (defconstant +code-full+ #xFFFFFFFF)
 (defconstant +code-block-max+ 131072)
 

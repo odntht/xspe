@@ -144,7 +144,9 @@ today, so its blocks need the same care at their entry.
 
 ### Memory budget and arena layout
 
-PS3 hardware has 256 MiB XDR main RAM (~200–213 MiB usable under GameOS) plus 256 MiB GDDR3 VRAM on the RSX.
+PS3 hardware has 256 MiB XDR main RAM plus 256 MiB GDDR3 VRAM on the RSX.
+GameOS leaves a program 209 MiB of the main memory (214,016 KiB, measured on 2026-12-23 with system software 4.92 and
+HEN); with the N64's kit in it, its code region of 64 MiB included, 52 MiB are free.
 Guest memory is a window of addresses (`XSPE_HOST_MEM_WINDOW`, 1 GiB by default; an access past it stops the
 program), and the host puts RAM only behind the parts the machine names in its `machine.cmake`
 (`XSPE_MACHINE_MEM_PARTS`): 41 MiB for the GBA. A machine that names none is refused.
@@ -159,13 +161,21 @@ or exchanges little-endian guest words must guard with `#if __BYTE_ORDER__ == __
 
 ### Code cache and executable pages
 
-LV2 gives a program no memory that may run. The recompiler writes its code into the kit's own code segment, whose last
-16 MiB are free for it (`tools/ctil/resolute/lv2/codelv2.c`, `.codecache` in `lv2.ld`): PS3HEN maps every program's code
+LV2 gives a program no memory that may run. The recompiler writes its code into the kit's own code segment, whose end is
+free for it (`tools/ctil/resolute/lv2/codelv2.c`, `.codecache` in `lv2.ld`): PS3HEN maps every program's code
 segment writable too, and a console runs what is written there and what is written over it (system software 4.92). Each
 write is followed by `dcbst`, `sync`, `icbi`, `sync` and `isync`. The block tables are smaller than on a PC (the switch
-`rec-small`, on for LV2), since LV2 gives memory whole: 21 MiB with the region. The N64 recompiles by
-default; the GBA interprets, as that was the faster way in its heavy frames (its `machine.cmake` says so), and recompiles with
-`-DXSPE_MACHINE_INTERP=OFF`. `cbcaot_ppc64` ahead-of-time compilation needs none of this.
+`rec-small`, on for LV2), since LV2 gives memory whole.
+
+How large the region is follows from what is left (`cmake/lv2mem.cmake`): 200 MiB of what GameOS leaves a program
+(`XSPE_LV2_RAM_MIB`), less the machine's parts, the kit's own 12 and 32 to stay free, and 64 at most. The segment is there
+before the program's first instruction, so the build has to say it. Both of today's machines get 64. When the region is
+full every block is dropped and made again, at about 80 microseconds each: a scene of the N64 has 16,654 different blocks in
+40 MiB, and with a region of 16 MiB made 55,512, a tenth of its time. The kit says at its start what LV2 has free, and at its
+end how often the region was full.
+
+The N64 recompiles by default; the GBA interprets, as that was the faster way in its heavy frames (its `machine.cmake` says
+so), and recompiles with `-DXSPE_MACHINE_INTERP=OFF`. `cbcaot_ppc64` ahead-of-time compilation needs none of this.
 
 ## Build configuration
 

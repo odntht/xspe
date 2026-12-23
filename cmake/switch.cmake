@@ -170,7 +170,7 @@ else()
     set(xspe_rec_small_default OFF)
 endif()
 xspe_switch(rec-small VAR XSPE_REC_SMALL DEFAULT ${xspe_rec_small_default}
-    DOC "the recompiler's tables and code region for a host that gives its memory whole (LV2): 21 MiB together (src/rec/hosts.lisp)")
+    DOC "the recompiler's tables and code region for a host that gives its memory whole (LV2: cmake/lv2mem.cmake; src/rec/hosts.lisp)")
 if(NOT XSPE_MACHINE_INTERP AND NOT XSPE_MACHINE_REC_PAIRS)
     if(XSPE_MACHINE_REC)
         string(REPLACE ";" " " xspe_rec_names "${XSPE_MACHINE_REC}")
@@ -1750,6 +1750,13 @@ else()
     set(xspe_mem_regions 0xFFFF)
 endif()
 string(REPLACE "0x" "#x" xspe_mem_regions_lisp ${xspe_mem_regions})
+# :code-size, the bytes of the recompiler's code region where the host has to share out its memory (src/rec/hosts.lisp)
+set(xspe_code_size_lisp)
+if(XSPE_PLATFORM STREQUAL "lv2")
+    include(${CMAKE_CURRENT_LIST_DIR}/lv2mem.cmake)
+    math(EXPR xspe_code_size_lisp "${xspe_lv2_code_mib} * 1048576")
+    set(xspe_code_size_lisp " :code-size ${xspe_code_size_lisp}")
+endif()
 # :net-sockets, the number of sockets of the network state (src/lib/net.lisp): the machine's, from its
 # machine.cmake (XSPE_MACHINE_NET_SOCKETS), else 32
 if(NOT XSPE_MACHINE_NET_SOCKETS)
@@ -1987,7 +1994,7 @@ string(CONCAT xspe_build_text
     "\n(in-package :core)\n\n"
     "(defmodel build :family build :role :build :machine :${xspe_machine_id}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
     "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
-    "  :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
+    "  :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}${xspe_code_size_lisp}\n"
     "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :display-fourcc ${xspe_display_fourcc}\n"
     "  :abi ${xspe_abi_lisp} :stack-ram ${xspe_stack_ram_lisp}\n"
     "  :platform :${xspe_platform_lisp} :os :${xspe_os_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"

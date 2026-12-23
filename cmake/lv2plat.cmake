@@ -6,7 +6,8 @@
 # (tools/ctil/resolute/lv2) and the screen resolute (lv2/scrlv2.c), whose window is XSPE_WINDOW_HOST's.
 # Guest memory is a window of XSPE_HOST_MEM_WINDOW bytes of addresses, of which the console has RAM for a part: the
 # machine says which parts of its memory it uses (XSPE_MACHINE_MEM_PARTS in its machine.cmake, 0xOFFSET+MIB each), and
-# the resolute puts RAM behind those alone (gen/lv2parts.h: CTIL_LV2_PARTS, {offset, MiB}, ...).
+# the resolute puts RAM behind those alone (gen/lv2parts.h: CTIL_LV2_PARTS, {offset, MiB}, ...). cmake/lv2mem.cmake has read
+# them, and worked out how much is left for the recompiler's code.
 # lv2_kit_target(<kit.c> <kit_host.h>): the target ${XSPE_PREFIX}.
 # lv2_program_target(<target> <prefix> <name> <C> <Lisp host> [<dir>]): another program of the same build on the same host
 # files (the menu, tools/gui/src), after lv2_kit_target; <dir> has an lv2parts.h of its own.
@@ -18,32 +19,11 @@ find_program(XSPE_LLD NAMES ld.lld ld.lld-23 HINTS "${xspe_lv2_ccdir}")
 if(NOT XSPE_LLD)
     message(FATAL_ERROR "XSPE_PLATFORM=lv2 needs ld.lld (XSPE_LLD)")
 endif()
-if(NOT XSPE_MACHINE_MEM_PARTS)
-    message(FATAL_ERROR "XSPE_PLATFORM=lv2: src/sys/${XSPE_MACHINE_PATH}/machine.cmake does not say which parts of "
-        "guest memory the machine uses (XSPE_MACHINE_MEM_PARTS)")
-endif()
-set(xspe_lv2_parts)
-set(xspe_lv2_mib 0)
-foreach(p ${XSPE_MACHINE_MEM_PARTS})
-    if(NOT p MATCHES "^(0x[0-9A-Fa-f]+)\\+([1-9][0-9]*)$")
-        message(FATAL_ERROR "XSPE_MACHINE_MEM_PARTS: ${p} is not 0xOFFSET+MIB")
-    endif()
-    set(xspe_lv2_at ${CMAKE_MATCH_1})
-    set(xspe_lv2_n ${CMAKE_MATCH_2})
-    math(EXPR xspe_lv2_low "${xspe_lv2_at} & 0xFFFFF")
-    math(EXPR xspe_lv2_end "${xspe_lv2_at} + ${xspe_lv2_n} * 1048576")
-    if(NOT xspe_lv2_low EQUAL 0 OR xspe_lv2_end GREATER XSPE_HOST_MEM_WINDOW)
-        message(FATAL_ERROR "XSPE_MACHINE_MEM_PARTS: ${p} is not whole MiB inside the window of "
-            "${XSPE_HOST_MEM_WINDOW} bytes (XSPE_HOST_MEM_WINDOW)")
-    endif()
-    list(APPEND xspe_lv2_parts "{${xspe_lv2_at}u,${xspe_lv2_n}u}")
-    math(EXPR xspe_lv2_mib "${xspe_lv2_mib} + ${xspe_lv2_n}")
-endforeach()
-list(JOIN xspe_lv2_parts "," xspe_lv2_parts)
 # in a header of the build, not a -D: a compiler launcher's shell takes its braces for brace expansion
 file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gen/lv2parts.h CONTENT
-    "/* XSPE_MACHINE_MEM_PARTS=${XSPE_MACHINE_MEM_PARTS} (cmake/lv2plat.cmake): each part's offset and MiB */\n#define CTIL_LV2_PARTS ${xspe_lv2_parts}\n")
-message(STATUS "LV2: ${xspe_lv2_mib} MiB of guest memory in a window of ${XSPE_HOST_MEM_WINDOW} bytes")
+    "/* XSPE_MACHINE_MEM_PARTS=${XSPE_MACHINE_MEM_PARTS} (cmake/lv2plat.cmake): each part's offset and MiB */\n#define CTIL_LV2_PARTS ${xspe_lv2_parts}\n/* the recompiler's code region, in MiB (cmake/lv2mem.cmake) */\n#define CTIL_LV2_CODE_MIB ${xspe_lv2_code_mib}\n")
+message(STATUS "LV2: ${xspe_lv2_mib} MiB of guest memory in a window of ${XSPE_HOST_MEM_WINDOW} bytes, "
+    "a code region of ${xspe_lv2_code_mib} MiB when it recompiles")
 
 include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
 
@@ -92,7 +72,7 @@ function(lv2_kit_target kit_c kit_host_h)
         VERBATIM)
     set_property(GLOBAL PROPERTY XSPE_LV2_HOST_SRCS ${nums} ${srcs} ${imp})
     lv2_program_target(${XSPE_PREFIX} ${XSPE_PREFIX} ${XSPE_KIT_NAME} ${kit_c} ${XSPE_LV2_LISP_HOST})
-    # the recompiler's code region is the kit's alone: 16 MiB of addresses that no other program of the build needs
+    # the recompiler's code region is the kit's alone: memory that no other program of the build needs
     if(NOT XSPE_MACHINE_INTERP)
         target_sources(${XSPE_PREFIX} PRIVATE ${rt}/lv2/codelv2.c)
     endif()

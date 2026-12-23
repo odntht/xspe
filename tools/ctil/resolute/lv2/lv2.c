@@ -721,6 +721,7 @@ static void mem_init(void)
 	put_num(area, 16, 8);
 	lv2_puts(page);
 	lv2_putc('\n');
+	say_free();
 	CTIL_N(mem) = (uint8_t *)(uintptr_t)area;
 	for (i = 0; i < MEM_PARTS; i++)
 		memset(CTIL_N(mem) + mem_parts[i].at, 0, (size_t)mem_parts[i].mib * MIB);

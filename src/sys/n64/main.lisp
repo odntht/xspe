@@ -202,10 +202,10 @@
   (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " pc " (hex (mips-pc *cpu*) 8)
        " rsp " (udec *rsp-insns*) " mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2)))
 
-;; the recompiler's counts (src/rec/n64.lisp, REC-SUMMARY; the RSP's, n64x86.lisp's RSP-REC-SUMMARY), in a
-;; build that has them
+;; the recompiler's counts (src/rec/n64.lisp, REC-SUMMARY; the RSP's, n64x86.lisp's RSP-REC-SUMMARY; how full its code
+;; region was and how often it was emptied, block.lisp's REC-SAY-CACHE), in a build that has them
 (defmacro n64-rec-summary ()
-  `(progn ,@(loop for name in '("REC-SUMMARY" "RSP-REC-SUMMARY")
+  `(progn ,@(loop for name in '("REC-SUMMARY" "RSP-REC-SUMMARY" "REC-SAY-CACHE")
                   for f = (and (find-package :rec) (find-symbol name :rec))
                   when (and f (fboundp f)) collect `(,f))))
 

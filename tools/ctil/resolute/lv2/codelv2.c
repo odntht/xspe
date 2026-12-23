@@ -12,9 +12,10 @@
  */
 #include "chainrec.h"
 #include "lv2.h"
+#include "lv2parts.h" /* CTIL_LV2_CODE_MIB, the build's (cmake/lv2mem.cmake) */
 
 enum {
-	CODE_BYTES = 16 << 20,          /* +code-size+ with rec-small: all of it is the blocks' (rec-full-cause counts so) */
+	CODE_BYTES = CTIL_LV2_CODE_MIB << 20, /* the Lisp's +code-size+: all of it is the blocks' (rec-full-cause counts so) */
 	CODE_LINKS = 1 << 16,           /* +code-links+ with rec-small */
 	STUB_BYTES = 4096,              /* the stubs, behind the blocks: no reset takes them */
 	LINE = 128
@@ -22,8 +23,10 @@ enum {
 #define CODE_FULL 0xFFFFFFFFu
 
 /* the size of .codecache: CODE_BYTES and STUB_BYTES */
-__asm__(".globl lv2_code_bytes\n.set lv2_code_bytes, 0x1001000\n");
-_Static_assert(CODE_BYTES + STUB_BYTES == 0x1001000, "lv2_code_bytes is the region and the stubs");
+#define TEXT_OF(x) #x
+#define TEXT(x) TEXT_OF(x)
+__asm__(".globl lv2_code_bytes\n.set lv2_code_bytes, (" TEXT(CTIL_LV2_CODE_MIB) " << 20) + 4096\n");
+_Static_assert(STUB_BYTES == 4096, "lv2_code_bytes is the region and the stubs");
 extern uint8_t lv2_codecache[], lv2_codecache_end[];
 
 static uint32_t used, resets, stubs;

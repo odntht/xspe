@@ -30,7 +30,7 @@ elseif(asm MATCHES "bl memcpy")
     message(FATAL_ERROR "a word of memory is a call of memcpy: XSPE_LV2_CFLAGS take from the compiler what it knows of it:\n${asm}")
 endif()
 set(rt ${SRC}/tools/ctil/resolute)
-file(WRITE ${OUT}/lv2parts.h "#define CTIL_LV2_PARTS {0u,1u}\n")
+file(WRITE ${OUT}/lv2parts.h "#define CTIL_LV2_PARTS {0u,1u}\n#define CTIL_LV2_CODE_MIB 16\n")
 file(GLOB host ${rt}/lv2/*.c ${rt}/window/*lv2*.c)
 foreach(f ${host})
     execute_process(COMMAND ${CC} ${XSPE_LV2_CFLAGS} -std=c99 -O2 -Wall -Wextra -Werror -DCTIL_PREFIX=kit
