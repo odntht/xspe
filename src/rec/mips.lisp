@@ -656,36 +656,42 @@
           (defun ,(mips-rec-name prefix "WINDOW-NAMES") () ',(reverse names)))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun mips-auto-taken (isa access r)
+    "the variants of R, an auto pair's row, when an emitter of ISA's may take them: no load, store or branch, which
+     the block's glue runs, and every place one a block commits (MIPS-AUTO-NATIVE-VARIANTS)"
+    (let ((i (find-insn isa (first r))))
+      (and (member access '(:memory :window))
+           (if (eq access :window)
+               (and (not (isel:window-load-info i)) (not (isel:window-store-info i)))
+               (and (not (isel:mips-load-info i)) (not (isel:mips-store-info i))))
+           (not (mips-branch-info i))
+           ;; on the R3000A, COP0 writes (MTC0/RFE: SR.IsC and interrupts) and (on the PS1)
+           ;; multiplier/divider timing (timing3k.lisp) stay on REC-STEP inside blocks
+           (not (and (eq isa 'isa.mips::r3000a)
+                     (or (some (lambda (v)
+                                 (some (lambda (w) (and (eq (caar w) :rf) (core::same-name-p (second (car w)) 'cop0)))
+                                       (third v)))
+                               (cdr r))
+                         (and (find-package :sys.ps1)
+                              (let ((w (insn-match i)))
+                                (or (/= (isa.mips::r3k-muldiv-cycles w 0) 0)
+                                    (/= (isa.mips::r3k-reads-hilo w) 0)))))))
+           (let ((raw (mips-auto-native-variants r)))
+             (and raw (variants-static-split raw))))))
+
   (defun mips-emitter-rows (isa key access)
     "(name variants traps) of each instruction of ISA with a native emitter: the auto pair's variants
-     (MIPS-AUTO-NATIVE-VARIANTS, their trap conditions a (:trap) write of their own, so no TRAPS) where the
-     build has an auto pair onto KEY, the CPU's accesses are the machine's or a window's (ACCESS :memory
-     or :window) and they cost no more, else the hand pair's (MIPS-REC-VARIANTS); a load, a store or a
-     branch the block's glue runs is never the auto pair's"
-    (mapcar (lambda (r) (subseq r 0 3))
-            (isel:mips-rec-rows key isa :fits (fits-on isa)
-                                        :take (lambda (r)
-                                                (let ((i (find-insn isa (first r))))
-                                                  (and (member access '(:memory :window))
-                                                       (if (eq access :window)
-                                                           (and (not (isel:window-load-info i)) (not (isel:window-store-info i)))
-                                                           (and (not (isel:mips-load-info i)) (not (isel:mips-store-info i))))
-                                                       (not (mips-branch-info i))
-                                                       ;; on the R3000A, COP0 writes (MTC0/RFE: SR.IsC and interrupts) and (on the PS1)
-                                                       ;; multiplier/divider timing (timing3k.lisp) stay on REC-STEP inside blocks
-                                                       (not (and (eq isa 'isa.mips::r3000a)
-                                                                 (or (some (lambda (v)
-                                                                             (some (lambda (w)
-                                                                                     (and (eq (caar w) :rf)
-                                                                                          (core::same-name-p (second (car w)) 'cop0)))
-                                                                                   (third v)))
-                                                                           (cdr r))
-                                                                     (and (find-package :sys.ps1)
-                                                                          (let ((w (insn-match i)))
-                                                                            (or (/= (isa.mips::r3k-muldiv-cycles w 0) 0)
-                                                                                (/= (isa.mips::r3k-reads-hilo w) 0)))))))
-                                                       (let ((raw (mips-auto-native-variants r)))
-                                                         (and raw (variants-static-split raw))))))))))
+     (MIPS-AUTO-TAKEN, their trap conditions a (:trap) write of their own, so no TRAPS) where the build has an
+     auto pair onto KEY, the CPU's accesses are the machine's or a window's (ACCESS :memory or :window) and
+     they cost no more, else the hand pair's (MIPS-REC-VARIANTS). A hand row with a trap condition has no native
+     code (DEFINE-MIPS-EMITTERS), and its price leaves the condition out: the auto pair's takes its place at any
+     price"
+    (let ((fits (fits-on isa)) (auto (mips-auto-rows isa key)))
+      (mapcar (lambda (r)
+                (let* ((a (and (third r) (assoc (first r) auto)))
+                       (vs (and a (let ((isel::*prove-isa* isa)) (mips-auto-taken isa access a)))))
+                  (if (some fits vs) (list (first r) vs nil) (subseq r 0 3))))
+              (isel:mips-rec-rows key isa :fits fits :take (lambda (r) (mips-auto-taken isa access r)))))))
 
 ;; The emitters of a guest of the model whose ISA is ISA (the build's CPU
 ;; when absent) from its pair KEY's plans (the host's), named from PREFIX
