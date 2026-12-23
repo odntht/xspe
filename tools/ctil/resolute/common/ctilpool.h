@@ -225,7 +225,7 @@ CTIL_POOL_FN void ctil_pool_for(ctil_pool_fn fn, void *ctx, uint32_t n, uint32_t
 {
 	ctil_pool_job *s = NULL;
 	uint32_t k, depth, spin = 0, outside = !ctil_pool_inside;
-	uint64_t gen;
+	uint64_t gen, ver;
 	if (n == 0)
 		return;
 	if (n == 1) {
@@ -289,9 +289,18 @@ CTIL_POOL_FN void ctil_pool_for(ctil_pool_fn fn, void *ctx, uint32_t n, uint32_t
 			continue;
 		}
 		spin = 0;
+		/* to sleep as ctil_pool_main does: say so, then look once more, so a loop given out now in an iteration of
+		   this one either is seen or wakes this thread */
 		pthread_mutex_lock(&ctil_pool_mu);
+		ver = ctil_pool_ver;
 		__atomic_fetch_add(&ctil_pool_waiting, 1, __ATOMIC_SEQ_CST);
-		if (__atomic_load_n(&s->left, __ATOMIC_SEQ_CST))
+		pthread_mutex_unlock(&ctil_pool_mu);
+		if (ctil_pool_help(k)) {
+			__atomic_fetch_sub(&ctil_pool_waiting, 1, __ATOMIC_SEQ_CST);
+			continue;
+		}
+		pthread_mutex_lock(&ctil_pool_mu);
+		if (__atomic_load_n(&s->left, __ATOMIC_SEQ_CST) && ctil_pool_ver == ver)
 			pthread_cond_wait(&ctil_pool_back, &ctil_pool_mu);
 		__atomic_fetch_sub(&ctil_pool_waiting, 1, __ATOMIC_SEQ_CST);
 		pthread_mutex_unlock(&ctil_pool_mu);
