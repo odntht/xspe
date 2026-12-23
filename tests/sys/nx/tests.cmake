@@ -380,3 +380,15 @@ xspe_eval_test(nx_shipped_shaders ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSP
     ${PROJECT_SOURCE_DIR}/src/sys/nx/package.lisp
     ${PROJECT_SOURCE_DIR}/src/sys/nx/shipped.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shipped_shaders.lisp)
+# Exact-mode shader host policy (gpuvk-sm53.lisp, ounce/gpuvk-sm86.lisp): :hle uses *-any*, :mle and :lle use exact
+xspe_eval_test(nx_shader_hosts_hle ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/shader_hosts_stub.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-sm53.lisp ${CMAKE_CURRENT_LIST_DIR}/shader_hosts_sm53.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/ounce/gpuvk-sm86.lisp ${CMAKE_CURRENT_LIST_DIR}/shader_hosts.lisp)
+xspe_eval_test(nx_shader_hosts_mle ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/mode_mle.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/shader_hosts_stub.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-sm53.lisp ${CMAKE_CURRENT_LIST_DIR}/shader_hosts_sm53.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/ounce/gpuvk-sm86.lisp ${CMAKE_CURRENT_LIST_DIR}/shader_hosts.lisp)
+xspe_eval_test(nx_shader_hosts_lle ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/mode_lle.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/shader_hosts_stub.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/nx/gpuvk-sm53.lisp ${CMAKE_CURRENT_LIST_DIR}/shader_hosts_sm53.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/ounce/gpuvk-sm86.lisp ${CMAKE_CURRENT_LIST_DIR}/shader_hosts.lisp)

@@ -9,10 +9,12 @@
 ;;;; SM86VK when loaded, skipping SM53's translator instantiation.
 
 (in-package :isel)
-(define-sm86-translator sm86spv
-  :hosts #.(if (eq (build-value :mode :hle) :mle)
-               '(:spv-float-flush :spv-float)
-               '(:spv-float-flush-any :spv-float-any)))
+(defmacro sm86-define-spv ()
+  `(define-sm86-translator sm86spv
+     :hosts ,(if (not (eq (build-value :mode :hle) :hle))
+                 '(:spv-float-flush :spv-float)
+                 '(:spv-float-flush-any :spv-float-any))))
+(sm86-define-spv)
 
 (defpackage :sm86vk
   (:use :cl :core)
