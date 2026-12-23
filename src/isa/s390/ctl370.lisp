@@ -58,6 +58,11 @@
     (when (and (= (psw-bit 15) 1) (= (bit-at (aref (s390-cr cpu) 3) (- 31 k)) 0)) (raise :privileged))
     (setf (s390-psw-hi cpu) (logior (logand (s390-psw-hi cpu) (lognot (ash 15 52))) (ash k 52)))))
 
+(defs390 ipk (:since :s370) (:until :s370) (:doc "Insert PSW Key ([S370POP] 10-8)")
+  ;; in the problem state it needs the extraction authority, CR0 bit 4 (5-17)
+  (when (and (= (psw-bit 15) 1) (= (cr32-bit 0 4) 0)) (raise :privileged))
+  (set-g32 2 (logior (logand (g32 2) #xFFFFFF00) (ash (s370-psw-key cpu) 4))))
+
 ;;; ---- storage keys ([S370POP] 3-5, 10-8, 10-36, 10-45) ----------------------------------------
 
 (defmacro key-block (r)
@@ -160,12 +165,23 @@
 
 (defs390 sigp (:since :s370) (:until :s370) (:doc "Signal Processor")
   (privileged)
-  ;; one CPU: any other address is not operational (CC 3, 10-46); to itself only the sense
-  ;; order (1) is described, accepted with CC 0
-  (let ((order (logand (ea-bd b1 d1) #xFF)))
+  ;; one CPU: any other address is not operational (CC 3, 10-46). To itself ([S370POP] 4-38 to 4-42): sense (1),
+  ;; external call (2) and emergency signal (3), an external interruption each; an order that is not assigned, or
+  ;; whose function this CPU has not, is invalid (status bit 30). The orders that start, stop or reset a CPU (4 to 9)
+  ;; are not described. The status is stored, with CC 1, only when it is not zero
+  (let* ((order (logand (ea-bd b1 d1) #xFF)) (p (s390-extpend cpu)) (status 0))
+    (declare (type (unsigned-byte 8) order p) (type (unsigned-byte 32) status))
     (cond ((/= (logand (g32 r2) #xFFFF) (s390-cpuad cpu)) (set-cc 3))
-          ((= order 1) (set-cc 0))
-          (t (refuse +refused-undescribed+)))))
+          ((and (>= order 4) (<= order 9)) (refuse +refused-undescribed+))
+          (t
+           (cond ((or (= order 1) (= order 2))
+                  (when (/= (logand p +extpend-call+) 0) (setq status #x80)))      ; bit 24: an external call pending
+                 ((/= order 3) (setq status 2)))
+           (cond ((/= status 0) (set-g32 r1 status) (set-cc 1))
+                 (t
+                  (when (= order 2) (setf (s390-extpend cpu) (logior p +extpend-call+)))
+                  (when (= order 3) (setf (s390-extpend cpu) (logior p +extpend-emergency+)))
+                  (set-cc 0)))))))
 
 ;;; ---- the clocks ([S370POP] 4-21 to 4-29, 7-35, 10-39, 10-40, 10-47, 10-49) ----------------
 

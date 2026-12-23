@@ -58,9 +58,9 @@
 (define-machine-counters :frames *slices* :insns *insns* :clock (virtual-usec) :loaded ((apply-options) (dev.storage.ckd:ckd-forget)))
 
 (defun machine-peek (address)
-  "the byte of main storage at ADDRESS"
+  "the word of main storage at ADDRESS, for --peek"
   (declare (type u32 address))
-  (if (< address *mainsize*) (mem-read 8 address) 0))
+  (if (<= (+ address 4) *mainsize*) (mem-read 32 address :be) 0))
 
 (defun add-rules ()
   "--reply's rules, split by ;"

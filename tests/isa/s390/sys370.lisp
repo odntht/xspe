@@ -47,6 +47,21 @@
   (s3-run cpu '((ssk :r1 1 :r2 2)))
   (s3-check 'privileged (s390-exc cpu) +exc-privileged+))
 
+;; ---- INSERT PSW KEY (10-8), and an operation code that this CPU does not have (6-23) ----
+(let ((cpu (s3-cpu)))
+  (setf (s390-psw-hi cpu) (ash 9 52) (aref (s390-g cpu) 2) #x123456FF)
+  (s3-run cpu '((ipk)) :steps 1)
+  (s3-check 'ipk (logand (aref (s390-g cpu) 2) #xFFFFFFFF) #x12345690)
+  (setf (s390-psw-hi cpu) (logior (ash 9 52) (ash 1 48)))        ; the problem state, no extraction authority
+  (s3-run cpu '((ipk)) :steps 1)
+  (s3-check 'ipk-problem (s390-exc cpu) +exc-privileged+)
+  (setf (s390-exc cpu) 0 (s390-psw-hi cpu) 0)
+  (s390-store 32 #x1000 #xB22C0012)                             ; TEST BLOCK: a facility this CPU has not
+  (s370-start cpu #x1000)
+  (s370-step cpu)
+  (s3-check 'not-installed (s390-exc cpu) +exc-operation+)
+  (s3-check 'not-installed-stop (s390-stop cpu) 0))
+
 ;; ---- LPSW in the BC and EC modes (4-6, 4-8, 10-20) ----
 (let ((cpu (s3-cpu)))
   ;; BC: ILC 0, CC 2, program mask A, address 001234
@@ -209,5 +224,28 @@
   (s3-check 'ext-new (s390-pc cpu) #x6000)
   ;; disabled now (the new PSW has no external mask)
   (s3-check 'ext-masked (s370-interrupts cpu) 0))
+
+;; ---- SIGNAL PROCESSOR to itself (4-38 to 4-42), and the priority of the external interruptions (6-10, 6-11) ----
+(let ((cpu (s3-cpu)))
+  (s390-store 64 88 #x0008000000006000)
+  (setf (aref (s390-g cpu) 2) 0 (aref (s390-g cpu) 1) #x5555)
+  (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 2)) :steps 1)
+  (s3-check 'sigp-call (list (s390-cc cpu) (s390-extpend cpu) (aref (s390-g cpu) 1)) '(0 8 #x5555))
+  (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 2)) :steps 1)        ; one external call at a time
+  (s3-check 'sigp-call-pending (list (s390-cc cpu) (aref (s390-g cpu) 1)) '(1 #x80))
+  (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 3)) :steps 1)
+  (s3-check 'sigp-emergency (list (s390-cc cpu) (s390-extpend cpu)) '(0 12))
+  (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 0)) :steps 1)
+  (s3-check 'sigp-invalid (list (s390-cc cpu) (aref (s390-g cpu) 1)) '(1 2))
+  (setf (aref (s390-g cpu) 2) 1)
+  (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 3)) :steps 1)
+  (s3-check 'sigp-other (s390-cc cpu) 3)
+  ;; the timer and the key pending too, and the clock comparator: in the manual's order, the CPU's address with two
+  (setf (s390-extpend cpu) 15 (aref (s390-cr cpu) 0) #x68E0 (s390-tod cpu) 100 (s390-ckc cpu) 50 (s390-cpuad cpu) 7)
+  (dolist (want '((#x00C0 0) (#x1201 7) (#x1202 7) (#x1004 0)))
+    (setf (s390-psw-hi cpu) (logior (ash 1 51) (ash 1 56)))
+    (s3-check 'ext-order (s370-interrupts cpu) 1)
+    (s3-check 'ext-order-code (list (s390-load 16 134) (s390-load 16 132)) want))
+  (s3-check 'ext-order-left (s390-extpend cpu) 0))
 
 (format t "PASS s390_sys370~%")

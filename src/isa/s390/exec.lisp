@@ -32,9 +32,15 @@
                               unless (member (first e) have)
                                 collect (list isa (first e) (second e))))))
     `(progn
+       ;; The S/370 model is a CPU without the optional facilities that are not described (dual address space, branch and
+       ;; save, move inverse ...), and the encodings of later architectures are no instructions of it or the S/360: an
+       ;; operation exception ([S370POP] 6-23), by which a control program finds out what its CPU has.
        ,@(mapcar (lambda (x)
-                   `(definsn ,(first x) ,(second x) ,(third x) (:doc "not described yet: refused")
-                      (block s390-sem (refuse +refused-undescribed+) 0)))
+                   (if (member (s390-model-prop m :arch) '(:s360 :s370))
+                       `(definsn ,(first x) ,(second x) ,(third x) (:doc "not on this CPU: an operation exception")
+                          (block s390-sem (raise :illegal) 0))
+                       `(definsn ,(first x) ,(second x) ,(third x) (:doc "not described yet: refused")
+                          (block s390-sem (refuse +refused-undescribed+) 0))))
                  missing)
        (defun ,ill16 (cpu insn)
          (declare (type s390 cpu) (type (unsigned-byte 16) insn) (ignorable insn))

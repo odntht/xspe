@@ -24,7 +24,8 @@
 ;;;;   msize   the main storage's bytes (0: no limit, the flat memory of the ISA's tests)
 ;;;;   cpuid   the doubleword STORE CPU ID stores; cpuad the CPU address
 ;;;;   iopend  1 when the channels hold an I/O interruption (the machine sets it, io.lisp)
-;;;;   extpend the external interruptions pending besides the timers: 1 the interrupt key
+;;;;   extpend the external interruptions held pending: 1 the interrupt key, 2 the interval timer, 4 an emergency
+;;;;           signal, 8 an external call
 
 (in-package :isa.s390)
 

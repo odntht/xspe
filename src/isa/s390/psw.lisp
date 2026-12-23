@@ -45,8 +45,12 @@
 (defconstant +ext-cpt+ #x1005)
 (defconstant +ext-itimer+ #x0080)
 (defconstant +ext-key+ #x0040)
+(defconstant +ext-emergency+ #x1201)
+(defconstant +ext-call+ #x1202)
 (defconstant +extpend-key+ 1)                 ; (s390-extpend cpu) bits the machine sets
 (defconstant +extpend-itimer+ 2)
+(defconstant +extpend-emergency+ 4)           ; SIGNAL PROCESSOR's, of this CPU to itself
+(defconstant +extpend-call+ 8)
 
 (defun s370-psw-image (cpu code ilc)
   "the current PSW as a doubleword, with interruption CODE and ILC in it in the BC mode"
@@ -119,15 +123,21 @@
 
 (defun s370-ext-code (cpu)
   "the code of the external interruption that is pending and enabled (PSW bit 7, the CR0 subclass
-   masks), by priority ([S370POP] 6-12); 0 for none"
+   masks), by priority ([S370POP] 6-10, 6-11): the interval timer and the interrupt key, both in one code, the
+   emergency signal, the external call, the clock comparator, the CPU timer; 0 for none"
   (declare (type s390 cpu))
-  (the (unsigned-byte 16)
-       (cond ((= (psw-bit 7) 0) 0)
-             ((and (= (cr32-bit 0 20) 1) (> (s390-tod cpu) (s390-ckc cpu))) +ext-ckc+)
-             ((and (= (cr32-bit 0 21) 1) (= (bit-at (s390-cpt cpu) 63) 1)) +ext-cpt+)
-             ((and (= (cr32-bit 0 24) 1) (/= (logand (s390-extpend cpu) +extpend-itimer+) 0)) +ext-itimer+)
-             ((and (= (cr32-bit 0 25) 1) (/= (logand (s390-extpend cpu) +extpend-key+) 0)) +ext-key+)
-             (t 0))))
+  (let* ((p (s390-extpend cpu))
+         (low (logior (if (and (= (cr32-bit 0 24) 1) (/= (logand p +extpend-itimer+) 0)) +ext-itimer+ 0)
+                      (if (and (= (cr32-bit 0 25) 1) (/= (logand p +extpend-key+) 0)) +ext-key+ 0))))
+    (declare (type (unsigned-byte 8) p) (type (unsigned-byte 16) low))
+    (the (unsigned-byte 16)
+         (cond ((= (psw-bit 7) 0) 0)
+               ((/= low 0) low)
+               ((and (= (cr32-bit 0 17) 1) (/= (logand p +extpend-emergency+) 0)) +ext-emergency+)
+               ((and (= (cr32-bit 0 18) 1) (/= (logand p +extpend-call+) 0)) +ext-call+)
+               ((and (= (cr32-bit 0 20) 1) (> (s390-tod cpu) (s390-ckc cpu))) +ext-ckc+)
+               ((and (= (cr32-bit 0 21) 1) (= (bit-at (s390-cpt cpu) 63) 1)) +ext-cpt+)
+               (t 0)))))
 
 (defun s370-io-mask (cpu)
   "the channels enabled for I/O interruptions, channel N at bit 31-N: in the EC mode PSW bit 6 and
@@ -148,13 +158,19 @@
   (let ((x (s370-ext-code cpu)))
     (declare (type (unsigned-byte 16) x))
     (cond ((/= x 0)
-           (when (= x +ext-key+)
-             (setf (s390-extpend cpu) (logand (s390-extpend cpu) (lognot +extpend-key+))))
-           (when (= x +ext-itimer+)
-             (setf (s390-extpend cpu) (logand (s390-extpend cpu) (lognot +extpend-itimer+))))
-           (when (s370-ec-p cpu)
-             (s370-real-write cpu 132 16 (s390-cpuad cpu))
-             (s370-real-write cpu 134 16 x))
+           ;; the requests that were held are the interruption's now; the clocks' stay while their condition does
+           (let ((done (cond ((< x #x100)
+                              (logior (if (/= (logand x +ext-key+) 0) +extpend-key+ 0)
+                                      (if (/= (logand x +ext-itimer+) 0) +extpend-itimer+ 0)))
+                             ((= x +ext-emergency+) +extpend-emergency+)
+                             ((= x +ext-call+) +extpend-call+)
+                             (t 0))))
+             (declare (type (unsigned-byte 8) done))
+             (setf (s390-extpend cpu) (logand (s390-extpend cpu) (logxor done #xFF))))
+           ;; the signalling CPU's address with a code whose bit 6 is one, in both modes; else zeros, in the EC mode
+           (cond ((/= (logand x #x200) 0) (s370-real-write cpu 132 16 (s390-cpuad cpu)))
+                 ((s370-ec-p cpu) (s370-real-write cpu 132 16 0)))
+           (when (s370-ec-p cpu) (s370-real-write cpu 134 16 x))
            (s370-swap cpu +psw-old-ext+ +psw-new-ext+ x 0)
            1)
           ((/= (s390-iopend cpu) 0)
