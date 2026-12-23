@@ -16,8 +16,10 @@
 ;;;;     :reset V
 ;;;;     :keep MASK               ; the bits that a write stores, the others read 0; without it: all, or what :fields says
 ;;;;     :access :rw              ; or :ro (a write stores nothing, the device does), :wo
+;;;;     :slot t                  ; it keeps a value though nothing above says so (a :ro register with a :read of its own)
 ;;;;     :fields ((NAME LOW [WIDTH [KIND ...]]) ...)
 ;;;;     :read FORM               ; the value read, in place of the stored one
+;;;;     :read-acts t             ; a read changes something (a semaphore, a FIFO). Without it a read is taken to change nothing
 ;;;;     :write (FORM ...)        ; what a write does, after the value is stored
 ;;;;     :replaces t)             ; the register of this name that the included device has
 ;;;;
@@ -28,12 +30,16 @@
 ;;;;   none              stored by a write
 ;;;;   :ro               stored, by the device alone
 ;;;;   :w1c              stored; a 1 written clears the bit
-;;;;   :clear-set BIT    stored; field bit K is cleared by a 1 at BIT + 2K and set by a 1 at BIT + 2K + 1 (set wins)
+;;;;   :clear-by BIT     stored; field bit K is cleared by a 1 at BIT + K
+;;;;   :clear-set BIT [BOTH]   stored; field bit K is cleared by a 1 at BIT + 2K and set by a 1 at BIT + 2K + 1. When both are 1
+;;;;                     it is set; with BOTH :keep it stays as it was
 ;;;;   :is FORM          FORM's number, computed at each read; nothing is stored
 ;;;;   :act (FORM ...)   a 1 written runs the forms; nothing is stored, and the bit reads as another field's or 0
 ;;;;
-;;;; In a body, V is the word written, the bits outside the mask from the register before; OLD is the register before. The
-;;;; order is fixed: the store, the :act fields from bit 0 up, then :write.
+;;;; In a body, V is the word written, the bits outside the mask from the register before; OLD is the register before;
+;;;; WRITTEN is the word with the bits outside the mask 0. What a 1 does (:w1c, :clear-by, :clear-set, :act) goes by WRITTEN: a
+;;;; byte written beside a bit that is 1 does not write it. The order is fixed: the store, the :act fields from bit 0 up,
+;;;; then :write.
 ;;;;
 ;;;;   (devreg DEVICE NAME [INDEX])          the register as a place
 ;;;;   (devfield DEVICE NAME FIELD [INDEX])  a stored field of it, read
@@ -43,14 +49,15 @@
 ;;;; included device has must say :REPLACES, and one that says it must find such a register: a slip is an error.
 ;;;;
 ;;;; (DEVICE-REGISTERS 'NAME) is the table at compile time, for a test (tests/core/devsweep.lisp), a trace, or a recompiler,
-;;;; which stores into a register itself where DEVREG-PLAIN-STORE says that a write does nothing else.
+;;;; which stores into a register itself where DEVREG-PLAIN-STORE says that a write does nothing else. DEVREG-READ-CHANGES-P
+;;;; says whether a read does something: where it does not, a loop that only waits for a register may wait for the next event.
 ;;;;
 ;;;; Not built: a register narrower or wider than the bus's word.
 
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(defdevice defdevreg define-device-access devreg devfield set-devfield device-registers devreg-plain-store devreg-place))
+  (export '(defdevice defdevreg define-device-access devreg devfield set-devfield device-registers devreg-plain-store devreg-read-changes-p devreg-place))
 
   (defvar *devices* nil "((NAME . plist) ...): DEFDEVICE's options, :REGS the registers in offset order")
 
@@ -86,7 +93,7 @@
                   (remove name *devices* :key #'car :test #'same-name-p)))
       name))
 
-  ;; ---- a field: (NAME LOW WIDTH KIND ARGUMENT) ----------------------------------------------------------------------
+  ;; ---- a field: (NAME LOW WIDTH KIND ARGUMENT BOTH) -----------------------------------------------------------------
 
   (defun field-mask (f) (ash (- (ash 1 (third f)) 1) (second f)))
 
@@ -95,21 +102,25 @@
     (ecase (fourth f)
       ((nil :w1c :act) (field-mask f))
       ((:ro :is) 0)
+      (:clear-by (ash (- (ash 1 (third f)) 1) (fifth f)))
       (:clear-set (ash (- (ash 1 (* 2 (third f))) 1) (fifth f)))))
 
   (defun fields-mask (r &rest kinds)
     (reduce #'logior (mapcar #'field-mask (remove-if-not (lambda (f) (member (fourth f) kinds)) (getf r :fields)))))
 
   (defun parse-field (where f)
-    (destructuring-bind (name low &optional (width 1) kind argument) f
+    (destructuring-bind (name low &optional (width 1) kind argument (both :set)) f
       (unless (and (integerp low) (integerp width) (< 0 width) (<= 0 low) (<= (+ low width) 32))
         (error "~A: the field ~A is at bits ~A, width ~A, of a word of 32" where name low width))
-      (unless (member kind '(nil :ro :w1c :clear-set :is :act))
-        (error "~A: the field ~A has the kind ~S; there are :ro, :w1c, :clear-set, :is and :act" where name kind))
-      (when (and (eq kind :clear-set) (not (and (integerp argument) (<= 0 argument) (<= (+ argument (* 2 width)) 32))))
-        (error "~A: the field ~A is cleared and set by ~D bits from ~S" where name (* 2 width) argument))
+      (unless (member kind '(nil :ro :w1c :clear-by :clear-set :is :act))
+        (error "~A: the field ~A has the kind ~S; there are :ro, :w1c, :clear-by, :clear-set, :is and :act" where name kind))
+      (when (and (member kind '(:clear-by :clear-set))
+                 (not (and (integerp argument) (<= 0 argument) (<= (+ argument (if (eq kind :clear-set) (* 2 width) width)) 32))))
+        (error "~A: the field ~A is changed by the bits from ~S of a word of 32" where name argument))
+      (unless (or (eq both :set) (and (eq both :keep) (eq kind :clear-set)))
+        (error "~A: the field ~A, both bits written: ~S is not :set or :keep of a :clear-set" where name both))
       (when (and (eq kind :act) (/= width 1)) (error "~A: the action ~A has ~D bits; an action is one" where name width))
-      (list name low width kind argument)))
+      (list name low width kind argument both)))
 
   (defun check-fields (where fields)
     "two fields may share a bit when one of them is for the read and the other for the write"
@@ -139,11 +150,12 @@
   (defun reg-slot-p (r)
     "does the register keep something: a write's bits, or the device's?"
     (or (/= 0 (reg-stored r))
-        (/= 0 (fields-mask r :ro :w1c :clear-set))
+        (/= 0 (fields-mask r :ro :w1c :clear-by :clear-set))
+        (getf r :slot)
         (and (eq (getf r :access) :ro) (null (getf r :read)) (null (getf r :fields)))))
 
   (defun device-add-register (device name offset options)
-    (destructuring-bind (&key (reset 0) keep (access :rw) fields (read nil read-p) write replaces) options
+    (destructuring-bind (&key (reset 0) keep (access :rw) slot fields (read nil read-p) read-acts write replaces) options
       (let* ((d (device-entry device)) (where (format nil "defdevreg ~A ~A" device name))
              (at (if (consp offset) offset (list offset))) (regs (getf (cdr d) :regs)))
         (destructuring-bind (base &key (count 1) (stride 4)) at
@@ -153,10 +165,12 @@
           (unless (member access '(:rw :ro :wo)) (error "~A: :access ~S is not :rw, :ro or :wo" where access))
           (when (and keep fields) (error "~A: :keep and :fields both say what a write stores" where))
           (when (and keep (eq access :ro)) (error "~A: :keep ~X, and a write to a :ro register stores nothing" where keep))
+          (when (and read-acts (not read-p)) (error "~A: :read-acts, and no :read says what a read does" where))
           (when (and read-p (eq access :wo)) (error "~A: a :wo register reads the device's :rest, and here is :read" where))
           (let* ((fs (mapcar (lambda (f) (parse-field where f)) fields))
                  (r (list :name name :owner (first d) :offset base :count count :indexed (consp offset) :stride stride
-                          :reset reset :keep keep :access access :fields fs :read (when read-p (list read)) :write write
+                          :reset reset :keep keep :access access :fields fs :read (when read-p (list read)) :read-acts read-acts :write write
+                          :slot slot
                           :given (list offset options)))
                  (old (find name regs :key (lambda (x) (getf x :name)) :test #'same-name-p)))
             (check-fields where fs)
@@ -221,18 +235,25 @@
                        (t `(logior ,@(when slot (list slot)) ,@made))))))))
 
   (defun reg-store-form (r)
-    "the register's value after a write of V over OLD"
-    (let* ((stored (reg-stored r)) (kept (logandc2 (fields-mask r nil :ro :w1c :clear-set) stored)) (new nil) (clear nil) (set nil))
+    "the register's value after a write of V over OLD, WRITTEN the bits that are really written"
+    (let* ((stored (reg-stored r)) (kept (logandc2 (fields-mask r nil :ro :w1c :clear-by :clear-set) stored)) (new nil) (clear nil) (set nil))
       (setq new (cond ((= stored #xFFFFFFFF) 'v)
                       ((= stored 0) (if (= kept 0) 0 'old))
                       ((= kept 0) `(logand v ,stored))
                       (t `(logior (logand old ,kept) (logand v ,stored)))))
-      (let ((w1c (fields-mask r :w1c))) (unless (= w1c 0) (push `(logand v ,w1c) clear)))
-      (loop for (nil low width kind bit) in (getf r :fields)
-            when (eq kind :clear-set)
-              do (dotimes (k width)
-                   (push `(ash (logand v ,(ash 1 (+ bit (* 2 k)))) ,(- (+ low k) (+ bit (* 2 k)))) clear)
-                   (push `(ash (logand v ,(ash 1 (+ bit (* 2 k) 1))) ,(- (+ low k) (+ bit (* 2 k) 1))) set)))
+      (let ((w1c (fields-mask r :w1c))) (unless (= w1c 0) (push `(logand written ,w1c) clear)))
+      (flet ((bit-at (word from to) `(ash (logand ,word ,(ash 1 from)) ,(- to from))))
+        (loop for (nil low width kind bit both) in (getf r :fields)
+              do (case kind
+                   (:clear-by (push `(ash (logand written ,(ash (- (ash 1 width) 1) bit)) ,(- low bit)) clear))
+                   (:clear-set
+                    ;; both bits of a pair 1, and the field stays: each only where the other is 0
+                    (let* ((pairs (loop for k below width sum (ash 1 (+ bit (* 2 k)))))
+                           (c (if (eq both :keep) `(logand written (lognot (ash (logand written ,(ash pairs 1)) -1))) 'written))
+                           (s (if (eq both :keep) `(logand written (lognot (ash (logand written ,pairs) 1))) 'written)))
+                      (dotimes (k width)
+                        (push (bit-at c (+ bit (* 2 k)) (+ low k)) clear)
+                        (push (bit-at s (+ bit (* 2 k) 1) (+ low k)) set)))))))
       (when clear (setq new `(logand ,new (lognot (logior ,@(reverse clear))))))
       (when set (setq new `(logior ,new ,@(reverse set))))
       new))
@@ -242,15 +263,16 @@
     (let* ((lanes (getf (cdr (device-entry device)) :lanes))
            (slot (when (reg-slot-p r) (devreg-place device (getf r :name) index)))
            (acts (loop for (nil low nil kind forms) in (sort (copy-list (getf r :fields)) #'< :key #'second)
-                       when (eq kind :act) collect `(when (logbitp ,low v) ,@forms)))
+                       when (eq kind :act) collect `(when (logbitp ,low written) ,@forms)))
            (new (when (and slot (not (eq (getf r :access) :ro))) (reg-store-form r)))
            (body (append (when new `((setf ,slot (wrap 32 ,new)))) acts (getf r :write))))
       (when body
-        (let ((v (device-symbol device "V")) (old (device-symbol device "OLD")))
+        (let ((v (device-symbol device "V")) (old (device-symbol device "OLD")) (written (device-symbol device "WRITTEN")))
           `((let* ((,old ,(or slot 0))
-                   (,v ,(if lanes `(logior (logand ,old (lognot mask)) (logand word mask)) 'word)))
-              (declare (type u32 ,old ,v) (ignorable ,old ,v))
-              ,@(subst v 'v (subst old 'old body))))))))
+                   (,written ,(if lanes '(logand word mask) 'word))
+                   (,v ,(if lanes `(logior (logand ,old (lognot mask)) ,written) written)))
+              (declare (type u32 ,old ,v ,written) (ignorable ,old ,v ,written))
+              ,@(subst written 'written (subst v 'v (subst old 'old body)))))))))
 
   (defun reg-clause (device r forms)
     "the CASE clause of the register R, FORMS a function of its index's form; nil when there is nothing to do"
@@ -286,6 +308,11 @@
                       `(dotimes (k ,(getf r :count)) (setf ,(devreg-place device (getf r :name) 'k) ,(getf r :reset)))
                       `(setf ,(devreg-place device (getf r :name)) ,(getf r :reset)))))
 
+  (defun devreg-read-changes-p (device offset)
+    "does a read at OFFSET change anything (:read-acts)?"
+    (let ((r (find-if (lambda (x) (member offset (reg-offsets x))) (device-registers device))))
+      (and r (getf r :read-acts) t)))
+
   (defun devreg-plain-store (device offset)
     "what a write of a whole word at OFFSET does when it does no more than keep bits: the place and the bits, (PLACE MASK);
      nil when it does more, or keeps nothing"
@@ -309,10 +336,13 @@
     `(ldb (byte ,(third f) ,(second f)) ,(devreg-place device name index))))
 
 (defmacro set-devfield (device name field value &optional index)
-  (let* ((f (stored-field device name field)) (mask (field-mask f)) (place (devreg-place device name index)))
-    `(setf ,place ,(cond ((eql value 0) `(logand ,place ,(logxor mask #xFFFFFFFF)))
-                         ((and (integerp value) (= (ash value (second f)) mask)) `(logior ,place ,mask))
-                         (t `(logior (logand ,place ,(logxor mask #xFFFFFFFF)) (logand (ash ,value ,(second f)) ,mask)))))))
+  ;; the index once: the register is read and written
+  (let* ((f (stored-field device name field)) (mask (field-mask f)) (once (when (consp index) (gensym "INDEX")))
+         (place (devreg-place device name (or once index)))
+         (set (list 'setf place (cond ((eql value 0) `(logand ,place ,(logxor mask #xFFFFFFFF)))
+                                      ((and (integerp value) (= (ash value (second f)) mask)) `(logior ,place ,mask))
+                                      (t `(logior (logand ,place ,(logxor mask #xFFFFFFFF)) (logand (ash ,value ,(second f)) ,mask)))))))
+    (if once `(let ((,once ,index)) (declare (type u32 ,once)) ,set) set)))
 
 (defmacro define-device-access (device)
   (let* ((d (device-entry device)) (name (first d)) (state (getf (cdr d) :state)) (lanes (getf (cdr d) :lanes))

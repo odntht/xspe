@@ -19,7 +19,15 @@
 (defdevreg box count #x18 :access :ro :write ((push (list :count v old) *said*)))
 (defdevreg box timing (#x20 :count 3 :stride 8) :keep #xF)
 (defdevreg box pair (#x24 :count 2 :stride 8) :access :wo :keep 0 :write ((push (list :pair i v) *said*)))
+(defdevreg box pairs #x38 :fields ((kept 0 4 :clear-set 0 :keep) (cleared 8 2 :clear-by 30) (open 4 1 :clear-set 16)))
+(defdevreg box taken #x3C :access :ro :slot t :read (let ((was (devreg box taken))) (setf (devreg box taken) 1) was) :read-acts t
+  :write ((push (list :taken v written) *said*)))
 (define-device-access box)
+
+;;; fields of a register of which there are several
+(defdevice bank :size 8)
+(defdevreg bank word (0 :count 2) :fields ((half 8 8)))
+(define-device-access bank)
 
 ;;; registers in a struct, and a device derived from it
 (defdevice port :size #x10 :state (port-regs p))

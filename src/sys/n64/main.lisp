@@ -75,7 +75,7 @@
 ;; step: rspthr.lisp). Version 1 has the machine's own memory at 05000000h, where the states before it, which had no
 ;; version, have it at 20000000h
 (define-state :packages (:sys.n64) :variables (*state-version*) :except (*rsp-thread* *rsp-turns*))
-(defconstant n64-state-version 1)
+(defconstant n64-state-version 2)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"

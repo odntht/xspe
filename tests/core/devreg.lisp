@@ -33,10 +33,31 @@
 (put #x30 #x2)
 (show "the three" (devreg box timing 0) (devreg box timing 1) (devreg box timing 2))
 (put #x2C #x55)
-(put #x38 1)
+;; a byte beside the bits that are 1: nothing of theirs is written, so no error is cleared and nothing goes or stops
+(setf (devreg box status) #x1FF)
+(put #x08 #x0000FF00 #x0000FF00)
+(put #x08 #x00FF0000 #x00FF0000)
+(put #x08 #x00000010 #x000000FF)
+(setf (devreg box mask) #x87)
+(put #x0C #xFFFF0000 #xFFFF0000)
+(put #x0C #x00000100 #x0000FF00)
+;; both bits of a pair: the first four fields stay as they were, the open one is set
+(setf (devreg box pairs) #x305)
+(put #x38 #x000000FF)
+(put #x38 #x00000009)
+(put #x38 #x00030000)
+(put #x38 #x40000000)
+(show "a read that takes" (box-read #x3C) (box-read #x3C))
+(put #x3C #x7700 #xFF00)
+(show "a read changes something" (devreg-read-changes-p 'box #x3C) (devreg-read-changes-p 'box #x08) (devreg-read-changes-p 'box #x34))
 (show "an address past the window" (box-read #x1000))
 (box-registers-reset)
 (show "reset" *box-plain* *box-status* *box-mask* *box-secret* (aref *box-timing* 1))
+
+;; an index is worked out once
+(let ((n 0))
+  (set-devfield bank word half #xAB (progn (setq n (+ n 1)) n))
+  (show "one index" n (devreg bank word 0) (devreg bank word 1)))
 
 (show "plain stores" (devreg-plain-store 'box #x00) (devreg-plain-store 'box #x04) (devreg-plain-store 'box #x08)
       (devreg-plain-store 'box #x0C) (devreg-plain-store 'box #x10) (devreg-plain-store 'box #x14)

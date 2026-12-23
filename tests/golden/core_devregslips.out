@@ -1,4 +1,4 @@
-(defdevreg box plain #x3C)
+(defdevreg box plain #x34)
   defdevreg BOX PLAIN: the register is declared twice, and not alike
 (defdevreg box other #x04)
   defdevreg BOX OTHER: the register KEPT is at offset 4 too
@@ -6,25 +6,25 @@
   defdevreg BOX OTHER: 40 is no multiple of 4 in a window of 40 bytes
 (defdevreg box other #x02)
   defdevreg BOX OTHER: 2 is no multiple of 4 in a window of 40 bytes
-(defdevreg box other #x3C :width 8)
+(defdevreg box other #x34 :width 8)
   unknown keyword argument :WIDTH
-(defdevreg box other #x3C :keep 1 :fields ((a 0)))
+(defdevreg box other #x34 :keep 1 :fields ((a 0)))
   defdevreg BOX OTHER: :keep and :fields both say what a write stores
-(defdevreg box other #x3C :fields ((a 0 4) (b 3)))
+(defdevreg box other #x34 :fields ((a 0 4) (b 3)))
   defdevreg BOX OTHER: the fields A and B both read as the bits 8
-(defdevreg box other #x3C :fields ((a 0) (b 8 1 :clear-set 0)))
+(defdevreg box other #x34 :fields ((a 0) (b 8 1 :clear-set 0)))
   defdevreg BOX OTHER: the fields A and B both take the bits 1
-(defdevreg box other #x3C :fields ((a 0) (a 1)))
+(defdevreg box other #x34 :fields ((a 0) (a 1)))
   defdevreg BOX OTHER: two fields are called A
-(defdevreg box other #x3C :fields ((a 0 1 :rw1)))
-  defdevreg BOX OTHER: the field A has the kind :RW1; there are :ro, :w1c, :clear-set, :is and :act
-(defdevreg box other #x3C :fields ((a 31 2)))
+(defdevreg box other #x34 :fields ((a 0 1 :rw1)))
+  defdevreg BOX OTHER: the field A has the kind :RW1; there are :ro, :w1c, :clear-by, :clear-set, :is and :act
+(defdevreg box other #x34 :fields ((a 31 2)))
   defdevreg BOX OTHER: the field A is at bits 31, width 2, of a word of 32
-(defdevreg box other #x3C :keep 0 :reset 1)
+(defdevreg box other #x34 :keep 0 :reset 1)
   defdevreg BOX OTHER: :reset 1, and the register keeps nothing
-(defdevreg box other #x3C :access :wo :read 1)
+(defdevreg box other #x34 :access :wo :read 1)
   defdevreg BOX OTHER: a :wo register reads the device's :rest, and here is :read
-(defdevreg box other #x3C :replaces t)
+(defdevreg box other #x34 :replaces t)
   defdevreg BOX OTHER: :replaces, and the included device (none) has no register of this name
 (defdevreg wide-port data #x04)
   defdevreg WIDE-PORT DATA: the included device PORT has a register of this name; to change it say :replaces t
@@ -37,7 +37,7 @@
 (devreg box length)
   BOX's register LENGTH keeps nothing: it is no place
 (devreg box nothing)
-  the device BOX has no register NOTHING; it has PLAIN, KEPT, STATUS, MASK, LENGTH, SECRET, COUNT, TIMING, PAIR
+  the device BOX has no register NOTHING; it has PLAIN, KEPT, STATUS, MASK, LENGTH, SECRET, COUNT, TIMING, PAIR, PAIRS, TAKEN
 (devreg box plain 1)
   BOX's register PLAIN is one, and an index is given: 1
 (devreg box timing)
@@ -49,4 +49,12 @@
 (devfield box status nothing)
   BOX's register STATUS has no field NOTHING
 (devreg crate plain)
-  no device CRATE is declared (DEFDEVICE); there are WIDE-PORT, PORT, BOX
+  no device CRATE is declared (DEFDEVICE); there are WIDE-PORT, PORT, BANK, BOX
+(defdevreg box other #x34 :fields ((a 0 1 :clear-set 4 :both)))
+  defdevreg BOX OTHER: the field A, both bits written: :BOTH is not :set or :keep of a :clear-set
+(defdevreg box other #x34 :fields ((a 0 1 :ro nil :keep)))
+  defdevreg BOX OTHER: the field A, both bits written: :KEEP is not :set or :keep of a :clear-set
+(defdevreg box other #x34 :fields ((a 0 2 :clear-by 31)))
+  defdevreg BOX OTHER: the field A is changed by the bits from 31 of a word of 32
+(defdevreg box other #x34 :read-acts t)
+  defdevreg BOX OTHER: :read-acts, and no :read says what a read does

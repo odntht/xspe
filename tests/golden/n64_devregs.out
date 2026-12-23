@@ -57,81 +57,59 @@ ri refresh 10: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 
 ri latency 14: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
 ri error 18: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
 ri bank-status 1C: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
-si: a DMA at 00D7A0D8 outside RDRAM
-si: a DMA at 00B5C678 outside RDRAM
-si: a DMA at 00B5C678 outside RDRAM
-si: a DMA at 00B5C678 outside RDRAM
-si: a DMA at 00B5C678 outside RDRAM
-si: a DMA at 00C7E278 outside RDRAM
-si: a DMA at 00C7E278 outside RDRAM
-si: a DMA at 00C7E278 outside RDRAM
-500 writes #(89 85 74 72 91 89): 8C56F2E277913540
-si: a DMA at 00C08000 outside RDRAM
-si: a DMA at 00C08000 outside RDRAM
-1000 writes #(174 171 148 152 170 185): 9DA11814FBFB2601
-si: a DMA at 0096CFF8 outside RDRAM
-si: a DMA at 0096CFF8 outside RDRAM
-si: a DMA at 00A50DE8 outside RDRAM
-si: a DMA at 00A50DE8 outside RDRAM
-si: a DMA at 00842800 outside RDRAM
-si: a DMA at 00842800 outside RDRAM
-si: a DMA at 00842800 outside RDRAM
-1500 writes #(257 247 240 244 259 253): E7516FC335C78024
-si: a DMA at 00C34108 outside RDRAM
-si: a DMA at 00C34108 outside RDRAM
-si: a DMA at 00A02010 outside RDRAM
-si: a DMA at 00A02010 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-si: a DMA at 00A80130 outside RDRAM
-2000 writes #(334 325 323 324 348 346): 34D509176629F88F
-si: a DMA at 00BC0100 outside RDRAM
-si: a DMA at 00BC0100 outside RDRAM
-si: a DMA at 00BC0100 outside RDRAM
-si: a DMA at 00BC0100 outside RDRAM
-si: a DMA at 00A94370 outside RDRAM
-si: a DMA at 00A94370 outside RDRAM
-si: a DMA at 00A94370 outside RDRAM
-2500 writes #(418 408 408 407 424 435): 6027E3EADDBD64E5
-si: a DMA at 00859F60 outside RDRAM
-si: a DMA at 00859F60 outside RDRAM
-si: a DMA at 00859F60 outside RDRAM
-si: a DMA at 00859F60 outside RDRAM
-si: a DMA at 008D8038 outside RDRAM
+sp mem-addr 00: 00000000, ones 00001FF8, zeros 00000000
+sp dram-addr 04: 00000000, ones 00FFFFF8, zeros 00000000
+sp status 10: 00000001, ones 00000001, zeros 00000001
+sp dma-full 14: 00000000, ones 00000000, zeros 00000000
+sp dma-busy 18: 00000000, ones 00000000, zeros 00000000
+sp semaphore 1C: 00000000, ones 00000000, zeros 00000000
+dpc start 00: 00000000, ones 00FFFFF8 [0C 00000480], zeros 00FFFFF8
+dpc current 08: 00000000, ones 00000000, zeros 00000000
+dpc status 0C: 00000080, ones 00000087, zeros 00000087
+dpc clock 10: 00000000, ones 00000000, zeros 00000000
+dpc bufbusy 14: 00000000, ones 00000000, zeros 00000000
+dpc pipebusy 18: 00000000, ones 00000000, zeros 00000000
+dpc tmem 1C: 00000000, ones 00000000, zeros 00000000
+si: a DMA at 00C27AD0 outside RDRAM
+si: a DMA at 00C27AD0 outside RDRAM
+500 writes #(52 68 60 65 73 62 67 53): 6951868E32B8E9D4
+si: a DMA at 00890008 outside RDRAM
+si: a DMA at 00CC68E8 outside RDRAM
+si: a DMA at 00EABF80 outside RDRAM
+si: a DMA at 00867F48 outside RDRAM
+si: a DMA at 00867F48 outside RDRAM
+si: a DMA at 00867F48 outside RDRAM
+1000 writes #(110 130 114 132 139 129 132 114): 34216D4D858B2D20
+si: a DMA at 00838040 outside RDRAM
+si: a DMA at 00838040 outside RDRAM
+si: a DMA at 00838040 outside RDRAM
+1500 writes #(188 184 174 193 197 187 194 183): E053FBF0C6620FF1
+si: a DMA at 00F7BDC8 outside RDRAM
+si: a DMA at 00F7BDC8 outside RDRAM
+si: a DMA at 00C02400 outside RDRAM
+si: a DMA at 00F3EEB8 outside RDRAM
+2000 writes #(255 250 238 251 258 242 260 246): 249BD8C104FC4F62
+si: a DMA at 00D9EEA0 outside RDRAM
+si: a DMA at 00BA9E28 outside RDRAM
+2500 writes #(311 303 301 316 324 303 323 319): 55EBE91B41520C11
+si: a DMA at 00A00A60 outside RDRAM
+si: a DMA at 00DE78F0 outside RDRAM
 si: a DMA at 00E80528 outside RDRAM
-si: a DMA at 00E80528 outside RDRAM
-si: a DMA at 00C008C0 outside RDRAM
-si: a DMA at 00C008C0 outside RDRAM
-si: a DMA at 00C008C0 outside RDRAM
-3000 writes #(482 490 492 493 517 526): E307BB72049CC3F3
-si: a DMA at 00983460 outside RDRAM
-3500 writes #(571 571 578 584 587 609): 6E2FD0AC22CEE7FF
-si: a DMA at 00C7C950 outside RDRAM
-si: a DMA at 00C7C950 outside RDRAM
-si: a DMA at 00E09690 outside RDRAM
-si: a DMA at 00E09690 outside RDRAM
-4000 writes #(639 647 665 672 675 702): 1EB0BA23E9E5D7C0
-si: a DMA at 00F37140 outside RDRAM
-si: a DMA at 00FE9160 outside RDRAM
-si: a DMA at 00FE9160 outside RDRAM
-si: a DMA at 00FE9160 outside RDRAM
-si: a DMA at 00FE9160 outside RDRAM
-si: a DMA at 00811670 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-si: a DMA at 00F20E28 outside RDRAM
-4500 writes #(717 718 747 755 777 786): 3B8B571AA53EAB2E
-si: a DMA at 00801000 outside RDRAM
-si: a DMA at 00D6F578 outside RDRAM
-5000 writes #(799 810 815 837 861 878): 18687A0E1E83FEFD
+3000 writes #(365 355 371 384 392 371 384 378): 56AEE56DF5CED956
+si: a DMA at 008DEA78 outside RDRAM
+si: a DMA at 008DEA78 outside RDRAM
+si: a DMA at 008DEA78 outside RDRAM
+3500 writes #(442 419 423 439 446 440 447 444): 9DF963DF6AAEAF30
+si: a DMA at 008DEA78 outside RDRAM
+si: a DMA at 00840000 outside RDRAM
+si: a DMA at 00840000 outside RDRAM
+4000 writes #(499 489 492 502 505 502 504 507): 9144048A333FBD8B
+si: a DMA at 00840000 outside RDRAM
+si: a DMA at 00840000 outside RDRAM
+si: a DMA at 00840000 outside RDRAM
+si: a DMA at 00800020 outside RDRAM
+si: a DMA at 00800020 outside RDRAM
+4500 writes #(554 560 546 562 564 569 573 572): D5BD278A9A103E11
+si: a DMA at 0087CAE0 outside RDRAM
+5000 writes #(613 621 609 631 627 633 643 623): 0415ABF4C2ED3C37
+[exit 0]

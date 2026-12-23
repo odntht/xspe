@@ -1,4 +1,4 @@
-;;;; devregs.lisp - every register of the N64's MI, PI, SI, VI, AI and RI from its table (tests/core/devsweep.lisp).
+;;;; devregs.lisp - every register of the N64's MI, PI, SI, VI, AI, RI, SP and DP from its table (tests/core/devsweep.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The golden file was written by the functions that decoded these registers by hand, on the commit before DEFDEVREG.
@@ -8,6 +8,7 @@
 (defun registers-fresh ()
   (setq *rdram-size* #x800000 *now* 0 *audio-on* 0)
   (mi-registers-reset) (ri-registers-reset) (si-registers-reset)
+  (sp-registers-reset) (dpc-registers-reset)
   (pi-reset) (vi-reset) (ai-reset))
 
 (core::sweep-device mi ((registers-fresh)))
@@ -16,8 +17,10 @@
 (core::sweep-device vi ((registers-fresh)))
 (core::sweep-device ai ((registers-fresh)))
 (core::sweep-device ri ((registers-fresh)))
+(core::sweep-device sp ((registers-fresh)) :skip (rd-len wr-len))
+(core::sweep-device dpc ((registers-fresh)) :skip (end))              ; the RDP over all of RDRAM: n64_dev has the lists
 
-;;; random words to random registers of all six, interrupts pending and the machine's events running between them: after each
+;;; random words to random registers of all eight, interrupts pending and the machine's events running between them: after each
 ;;; write every register is read, and all that was read so far goes into one number
 
 (defvar *seed* #x2545F491)
@@ -31,7 +34,8 @@
     (dotimes (k 16)
       (let ((a (* 4 k)))
         (mix (pi-read a)) (mix (vi-read a))
-        (when (< a #x20) (mix (si-read a)) (mix (ai-read a)) (mix (ri-read a)))
+        (when (< a #x20) (mix (si-read a)) (mix (ai-read a)) (mix (ri-read a)) (mix (dpc-read a))
+          (unless (= a #x1C) (mix (sp-read a))))                      ; the semaphore: a read takes it
         (when (< a #x10) (mix (mi-read a)))))
     (mix (vr4300-cause-of-lines))
     sum))
@@ -40,10 +44,10 @@
 
 (defun random-run (steps)
   (registers-fresh)
-  (let ((sum 14695981039346656037) (writes (make-array 6 :initial-element 0)))
+  (let ((sum 14695981039346656037) (writes (make-array 8 :initial-element 0)))
     (dotimes (n steps)
       (when (= 0 (mod (next-random) 20)) (mi-raise (mod (next-random) 6)))     ; seldom: a line that is always up hides who raised it
-      (let* ((k (mod (next-random) 6)) (a (logand (next-random) #x3C)) (v (next-random)) (mask (next-random)))
+      (let* ((k (mod (next-random) 8)) (a (logand (next-random) #x3C)) (v (next-random)) (mask (next-random)))
         ;; few bits as often as many, so that a bit that clears and one that sets are met alone
         (when (oddp (ash (next-random) -7)) (setq v (logand v (next-random) (next-random))))
         (when (and (= k 1) (oddp (ash (next-random) -9))) (setq a #x10))       ; the PI's status often: a DMA is on its way
@@ -54,7 +58,11 @@
           (2 (si-write a v))
           (3 (vi-write a v mask))
           (4 (ai-write a v))
-          (t (ri-write a v mask))))
+          (5 (ri-write a v mask))
+          (6 (if (oddp (next-random)) (setq sum (logxor sum (sp-read #x1C))) nil)       ; seldom: who takes the semaphore
+             (sp-write a (case a (8 (logand v #x7F)) (12 (logand v #x7F)) (t v))))
+          (t (unless (= (logand a #x1F) 4) (dpc-write a v)))))
+      (when (= 0 (mod n 11)) (setq *sp-status* (logior *sp-status* sp-broke)))        ; the RSP's BREAK
       (setq *now* (+ *now* (mod (next-random) 5000)))
       (when (= 0 (mod n 7)) (run-events))
       (setq sum (mix-registers sum))

@@ -23,11 +23,28 @@ kept, and not read: 44
 the three: 0 F 2
 2C <- 00000055: DEAD
   did ((:PAIR 1 85))
-38 <- 00000001: DEAD
+08 <- 0000FF00 of 0000FF00: 9113
+  did ((:GO 65535 511) :STOP :WRITTEN)
+08 <- 00FF0000 of 00FF0000: 9113
+  did (:WRITTEN)
+08 <- 00000010 of 000000FF: 9100
+  did (:WRITTEN)
+0C <- FFFF0000 of FFFF0000: 87
+0C <- 00000100 of 0000FF00: 86
+38 <- 000000FF: 305
+38 <- 00000009: 306
+38 <- 00030000: 316
+38 <- 40000000: 216
+a read that takes: 0 1
+3C <- 00007700 of 0000FF00: 1
+  did ((:TAKEN 30465 30464))
+a read changes something: T NIL NIL
 an address past the window: 1234CC78
 reset: 5 100 0 0 0
+one index: 1 0 AB00
 plain stores: (*BOX-PLAIN* 4294967295) (*BOX-KEPT* 16711934) NIL NIL NIL (*BOX-SECRET* 4294967295) NIL ((AREF *BOX-TIMING* 1) 15) NIL NIL
 the control of each: F1 FF1
 the derived one, by the first one's body: 7 B 77
 the first one's window is 16 bytes: its control: 1
 reset: 0 0 77
+[exit 0]

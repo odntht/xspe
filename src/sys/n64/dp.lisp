@@ -49,21 +49,36 @@
 (defconstant dpc-cbuf-ready #x80)
 (defconstant dpc-start-valid #x400)
 
-(declaim (type u32 *dpc-start* *dpc-end* *dpc-current* *dpc-status* *dpc-bufbusy* *dpc-pipebusy* *dpc-tmem*
-)
-         (type u64 *dpc-clock-zero*))
-(defparameter *dpc-start* 0)
-(defparameter *dpc-end* 0)
-(defparameter *dpc-current* 0)
-(defparameter *dpc-status* dpc-cbuf-ready)
-(defparameter *dpc-bufbusy* 0)
-(defparameter *dpc-pipebusy* 0)
-(defparameter *dpc-tmem* 0)
+;; the CPU has them at 0410_0000h, the RSP by number (MFC0, MTC0 of 8 to 15)
+(defdevice dpc :size #x20)
+(defdevreg dpc start #x00 :access :ro
+  :write ((when (= 0 (devfield dpc status start-valid)) (setf (devreg dpc start) (logand v #x00FFFFF8)))
+          (set-devfield dpc status start-valid 1)))
+(defdevreg dpc end #x04 :keep #x00FFFFF8
+  :write ((when (= 1 (devfield dpc status start-valid))
+            (setf (devreg dpc current) (devreg dpc start))
+            (set-devfield dpc status start-valid 0))
+          (setf (devreg dpc status) (logior (devreg dpc status) dpc-pipe-busy dpc-start-gclk))
+          (dp-process)))
+(defdevreg dpc current #x08 :access :ro)
+(defdevreg dpc status #x0C :reset dpc-cbuf-ready
+  :fields ((xbus 0 1 :clear-set 0) (freeze 1 1 :clear-set 2) (flush 2 1 :clear-set 4) (start-gclk 3 1 :ro) (tmem-busy 4 1 :ro)
+           (pipe-busy 5 1 :ro) (command-busy 6 1 :ro) (cbuf-ready 7 1 :ro) (dma-busy 8 1 :ro) (end-valid 9 1 :ro) (start-valid 10 1 :ro)
+           (clear-tmem 6 1 :act ((setf (devreg dpc tmem) 0))) (clear-pipebusy 7 1 :act ((setf (devreg dpc pipebusy) 0)))
+           (clear-bufbusy 8 1 :act ((setf (devreg dpc bufbusy) 0))) (clear-clock 9 1 :act ((setq *dpc-clock-zero* (rcp-cycles)))))
+  :write ((when (logbitp 2 v) (dp-process))))                    ; unfreezing resumes a list
+(defdevreg dpc clock #x10 :access :ro :read (logand (- (rcp-cycles) *dpc-clock-zero*) #xFFFFFF))
+(defdevreg dpc bufbusy #x14 :access :ro)
+(defdevreg dpc pipebusy #x18 :access :ro)
+(defdevreg dpc tmem #x1C :access :ro)
+(define-device-access dpc)
+
+(declaim (type u64 *dpc-clock-zero*))
 (defparameter *dpc-clock-zero* 0)
 
 (defun dp-reset ()
-  (setq *dpc-start* 0 *dpc-end* 0 *dpc-current* 0 *dpc-status* dpc-cbuf-ready *dpc-bufbusy* 0
-        *dpc-pipebusy* 0 *dpc-tmem* 0 *dpc-clock-zero* 0)
+  (dpc-registers-reset)
+  (setq *dpc-clock-zero* 0)
   nil)
 
 ;; the RDP's SYNC_FULL (src/isa/rdp declares it notinline; this is the machine's)
@@ -131,43 +146,6 @@
 
 ;; on the RSP's thread (rspthr.lisp) the time is its window's start, not the CPU's
 (defun rcp-cycles () (floor (* (if (rsp-side-p) *rsp-from* *now*) 2) 3))
-
-(defun dp-reg-read (p)
-  (declare (type u32 p))
-  (case (ash (logand p #x1F) -2)
-    (0 *dpc-start*)
-    (1 *dpc-end*)
-    (2 *dpc-current*)
-    (3 *dpc-status*)
-    (4 (logand (- (rcp-cycles) *dpc-clock-zero*) #xFFFFFF))
-    (5 *dpc-bufbusy*)
-    (6 *dpc-pipebusy*)
-    (t *dpc-tmem*)))
-
-(defun dp-reg-write (p v)
-  (declare (type u32 p v))
-  (case (ash (logand p #x1F) -2)
-    (0 (when (= (logand *dpc-status* dpc-start-valid) 0)
-         (setq *dpc-start* (logand v #x00FFFFF8)))
-       (setq *dpc-status* (logior *dpc-status* dpc-start-valid)))
-    (1 (setq *dpc-end* (logand v #x00FFFFF8))
-       (when (/= (logand *dpc-status* dpc-start-valid) 0)
-         (setq *dpc-current* *dpc-start* *dpc-status* (logand *dpc-status* (lognot dpc-start-valid))))
-       (setq *dpc-status* (logior *dpc-status* dpc-pipe-busy dpc-start-gclk))
-       (dp-process))
-    (3 (when (logbitp 0 v) (setq *dpc-status* (logand *dpc-status* (lognot dpc-xbus))))
-       (when (logbitp 1 v) (setq *dpc-status* (logior *dpc-status* dpc-xbus)))
-       (when (logbitp 2 v) (setq *dpc-status* (logand *dpc-status* (lognot dpc-freeze))))
-       (when (logbitp 3 v) (setq *dpc-status* (logior *dpc-status* dpc-freeze)))
-       (when (logbitp 4 v) (setq *dpc-status* (logand *dpc-status* (lognot dpc-flush))))
-       (when (logbitp 5 v) (setq *dpc-status* (logior *dpc-status* dpc-flush)))
-       (when (logbitp 6 v) (setq *dpc-tmem* 0))
-       (when (logbitp 7 v) (setq *dpc-pipebusy* 0))
-       (when (logbitp 8 v) (setq *dpc-bufbusy* 0))
-       (when (logbitp 9 v) (setq *dpc-clock-zero* (rcp-cycles)))
-       (when (logbitp 2 v) (dp-process)))         ; unfreezing resumes a list
-    (t nil))                                      ; the counters are read only
-  nil)
 
 (defun dp-span-read (p)
   "a span register: the RDP's (refused there, a named gap)"

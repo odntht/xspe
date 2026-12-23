@@ -68,15 +68,31 @@
 (defconstant sp-dma-full #x8)
 (defconstant sp-intr-break #x40)
 
-(declaim (type u32 *sp-mem-addr* *sp-dram-addr* *sp-rd-len* *sp-wr-len* *sp-status* *sp-semaphore*
-               *rsp-budget* *sp-rdram-writes*)
-         (type u64 *rsp-insns*))
-(defparameter *sp-mem-addr* 0)
-(defparameter *sp-dram-addr* 0)
-(defparameter *sp-rd-len* 0)
-(defparameter *sp-wr-len* 0)
-(defparameter *sp-status* sp-halt)
-(defparameter *sp-semaphore* 0)
+;; the CPU has them at 0404_0000h, the RSP by number (MFC0, MTC0 of 0 to 7: the offset is four times the number)
+(defdevice sp :size #x20)
+(defdevreg sp mem-addr #x00 :keep #x1FF8)
+(defdevreg sp dram-addr #x04 :keep #x00FFFFF8)
+(defdevreg sp rd-len #x08 :write ((sp-dma v 0)))
+(defdevreg sp wr-len #x0C :write ((sp-dma v 1)))
+(defdevreg sp status #x10 :reset sp-halt
+  :fields ((halt 0 1 :clear-set 0 :keep) (broke 1 1 :clear-by 2) (dma-busy 2 1 :ro) (dma-full 3 1 :ro) (io-full 4 1 :ro)
+           (clear-interrupt 3 1 :act ((unless (logbitp 4 v) (mi-clear +mi-sp+))))
+           (set-interrupt 4 1 :act ((unless (logbitp 3 v) (mi-raise +mi-sp+))))
+           (single-step 5 1 :clear-set 5 :keep) (interrupt-on-break 6 1 :clear-set 7 :keep) (signals 7 8 :clear-set 9 :keep))
+  :write ((when (and (logbitp 0 v) (not (logbitp 1 v)) (/= (logand old sp-halt) 0)) (sp-started))))
+(defdevreg sp dma-full #x14 :access :ro :read (devfield sp status dma-full))
+(defdevreg sp dma-busy #x18 :access :ro :read (devfield sp status dma-busy))
+(defdevreg sp semaphore #x1C :access :ro :slot t                 ; a read takes it, a write gives it back
+  :read (let ((was (devreg sp semaphore))) (setf (devreg sp semaphore) 1) was) :read-acts t
+  :write ((setf (devreg sp semaphore) 0)))
+(define-device-access sp)
+
+;; at 0408_0000h
+(defdevice sp-pc :size 8)
+(defdevreg sp-pc pc #x00 :keep 0 :read (logand (mips-pc *rsp*) #xFFC) :write ((rsp-set-pc *rsp* (logand v #xFFC))))
+(define-device-access sp-pc)
+
+(declaim (type u32 *rsp-budget* *sp-rdram-writes*) (type u64 *rsp-insns*))
 (defparameter *rsp-budget* 0)          ; RCP cycles owed, in thirds of a PClock
 (defparameter *sp-rdram-writes* 0)     ; SP DMA writes into RDRAM (lets CPU idle skip notice RDRAM writes)
 (defparameter *rsp-insns* 0)
@@ -105,8 +121,8 @@
   nil)
 
 (defun sp-reset ()
-  (setq *sp-mem-addr* 0 *sp-dram-addr* 0 *sp-rd-len* 0 *sp-wr-len* 0 *sp-status* sp-halt *sp-semaphore* 0
-        *rsp-budget* 0 *sp-rdram-writes* 0 *rsp-insns* 0 *rsp-hle* 0
+  (sp-registers-reset)
+  (setq *rsp-budget* 0 *sp-rdram-writes* 0 *rsp-insns* 0 *rsp-hle* 0
         *rsp-yield-on-obs* 0 *rsp-idle-stopped* 0)
   (guest-zero +dmem+ #x2000)
   (rsp-imem-written 0 #x1000)
@@ -247,56 +263,12 @@
         (setq *sp-rd-len* (logior (ash skip 20) #xFF8))))
   nil)
 
-(defmacro clear-set (v clr set flag)
-  "status bit FLAG cleared by V's bit CLR, set by its bit SET; both: nothing"
-  `(let ((c (logbitp ,clr ,v)) (s (logbitp ,set ,v)))
-     (when (and c (not s)) (setq *sp-status* (logand *sp-status* (lognot ,flag))))
-     (when (and s (not c)) (setq *sp-status* (logior *sp-status* ,flag)))))
-
-(defun sp-status-write (v)
-  (declare (type u32 v))
-  (let ((start (and (logbitp 0 v) (not (logbitp 1 v)) (/= (logand *sp-status* sp-halt) 0))))
-    (clear-set v 0 1 sp-halt)
-    (when (logbitp 2 v) (setq *sp-status* (logand *sp-status* (lognot sp-broke))))
-    (let ((c (logbitp 3 v)) (s (logbitp 4 v)))
-      (when (and c (not s)) (mi-clear +mi-sp+))
-      (when (and s (not c)) (mi-raise +mi-sp+)))
-    (clear-set v 5 6 #x20)                ; single step
-    (clear-set v 7 8 sp-intr-break)
-    (dotimes (k 8)
-      (clear-set v (+ 9 (* 2 k)) (+ 10 (* 2 k)) (ash #x80 k)))
-    ;; when the CPU starts an RSP that runs in windows, begin its window from *NOW* rather than halted idle time
-    (when (and start (rsp-windowed-p) (not (rsp-side-p)))
-      (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+)))
-    ;; the CPU started the RSP: a task the HLE does takes its place
-    (build-case (:n64-gfx (when (and start (/= *rsp-hle* 1)) (rsp-hle-start)))
-                (t (when start nil))))
-  nil)
-
-(defun sp-reg-read (p)
-  (declare (type u32 p))
-  (if (>= p #x04080000)
-      (if (logbitp 2 p) 0 (logand (mips-pc *rsp*) #xFFC))     ; SP_PC, SP_IBIST
-      (case (ash (logand p #x1F) -2)
-        (0 *sp-mem-addr*)
-        (1 *sp-dram-addr*)
-        (2 *sp-rd-len*)
-        (3 *sp-wr-len*)
-        (4 *sp-status*)
-        (5 (if (/= (logand *sp-status* sp-dma-full) 0) 1 0))
-        (6 (if (/= (logand *sp-status* sp-dma-busy) 0) 1 0))
-        (t (let ((v *sp-semaphore*)) (setq *sp-semaphore* 1) v)))))
-
-(defun sp-reg-write (p v)
-  (declare (type u32 p v))
-  (if (>= p #x04080000)
-      (unless (logbitp 2 p) (rsp-set-pc *rsp* (logand v #xFFC)))
-      (case (ash (logand p #x1F) -2)
-        (0 (setq *sp-mem-addr* (logand v #x1FF8)))
-        (1 (setq *sp-dram-addr* (logand v #x00FFFFF8)))
-        (2 (setq *sp-rd-len* v) (sp-dma v 0))
-        (3 (setq *sp-wr-len* v) (sp-dma v 1))
-        (4 (sp-status-write v))
-        (7 (setq *sp-semaphore* 0))
-        (t nil)))
+(defun sp-started ()
+  "the CPU, or the RSP itself, cleared the halt"
+  ;; one that runs in windows begins its window from *NOW* rather than halted idle time
+  (when (and (rsp-windowed-p) (not (rsp-side-p)))
+    (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+)))
+  ;; a task the HLE does takes its place
+  (build-case (:n64-gfx (when (/= *rsp-hle* 1) (rsp-hle-start)))
+              (t nil))
   nil)
