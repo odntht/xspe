@@ -99,7 +99,7 @@
   `(when (/= (multiple-value-bind (r) (os.lv2::lv2-call (,call "the RSP's SPU") ,@args) r) 0)
      (return-from rsp-spu-open -1)))
 
-(declaim (type u8 *spu-check* *spu-ready*) (type u32 *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-nmissed* *spu-path* *spu-bad*)
+(declaim (type u8 *spu-check* *spu-ready*) (type u32 *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-nmissed* *spu-path* *spu-bad* *spu-stop*)
          (type u64 *spu-runs* *spu-ran* *spu-loads* *spu-checked* *spu-none* *spu-finds*
                *spu-us-find* *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take* *spu-no-run*)
          (type (simple-array u64 (32)) *spu-hash*) (type (simple-array u32 (32)) *spu-at*))
@@ -110,6 +110,7 @@
 (defparameter *spu-loaded* 99 "the program that the SPU has")
 (defparameter *spu-now* 99 "the program for what is in IMEM, 99: there is none")
 (defparameter *spu-count* 0 "the programs")
+(defparameter *spu-stop* #xFFFFFFFF "the RSP's pc before the PPU's instruction at which the last job stopped, FFFFFFFFh: none")
 (defparameter *spu-nmissed* 0 "contents of IMEM without a program, at most +SPU-MOST+")
 (defparameter *spu-finds* 0 "how often IMEM was looked at")
 ;; where a job's time goes, in microseconds of the PPU's
@@ -126,7 +127,7 @@
 (defparameter *spu-hash* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0) "of the contents without a program")
 (defparameter *spu-at* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) "where each program is, its header first")
 (define-run-variables *spu-check* *spu-ready* *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-nmissed* *spu-finds* *spu-path*
-  *spu-us-find* *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take* *spu-no-run*
+  *spu-us-find* *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take* *spu-no-run* *spu-stop*
   *spu-bad* *spu-runs* *spu-ran* *spu-loads* *spu-checked* *spu-none* *spu-hash* *spu-at*)
 
 (defun spu-addr (ea n) (declare (type u32 ea n)) (wrap 32 (host-dev-guest-addr ea n)))
@@ -272,6 +273,9 @@
 (defun rsp-spu-steps (cpu max)
   "at most MAX instructions of the RSP's on the SPU -> how many ran; 0: the next is the PPU's"
   (declare (type mips cpu) (type u32 max))
+  ;; the last job stopped before this one: it is the PPU's, and need not be asked for
+  (when (= *spu-stop* (mips-pc cpu)) (setq *spu-stop* #xFFFFFFFF) (return-from rsp-spu-steps 0))
+  (setq *spu-stop* #xFFFFFFFF)
   (when (= *rsp-imem-new* 1) (spu-timed *spu-us-find* (spu-find)))
   (when (or (= *spu-now* 99) (/= (mips-bd cpu) 0))
     (setq *spu-none* (+ *spu-none* max))
@@ -318,6 +322,7 @@
               (say 0 "rsp: job " (udec *spu-runs*) " DIFFERS: from pc " (hex pc 3) " after " (udec k) " instructions, state at " (hex at 8)
                    ", DMEM at " (hex dm 8) " (FFFFFFFF: the same)"))
             (setq *spu-bad* (+ *spu-bad* 1)))))
+    (when (and (= why 2) (> k 0)) (setq *spu-stop* (mips-pc cpu)))
     ;; no code for this address: the PPU's blocks take it on
     (if (and (= k 0) (/= why 2)) (rsp-block-steps cpu max) k)))
 
