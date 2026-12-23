@@ -7,7 +7,7 @@
     #:+iram+ #:+iram-size+ #:+dram+ #:+irom+ #:+irom-size+ #:+irom-vec-size+
     #:*soc-irom* #:*soc-irom-loaded* #:*soc-strap-opt-a* #:*usb1-rcm-entered*
     #:soc-irom-disabled-p #:soc-load-irom #:soc-load-fuse-word #:soc-load-fuses #:soc-sbk
-    #:*soc-us* #:*soc-unmapped* #:*soc-last-unmapped* #:*soc-last-read* #:soc-say-accesses
+    #:*soc-us* #:*soc-unmapped* #:*soc-last-unmapped* #:*soc-last-read* #:soc-say-accesses #:tmp-say-regs
     #:*mc* #:*emc0* #:*emc1* #:*dc* #:*dcb* #:*dsi* #:*se* #:*tsec* #:*gpio* #:*i2c1* #:*i2c5* #:*spi4* #:*sdmmc1*
     #:*car* #:*tmr* #:*rtc* #:*pmc* #:*misc* #:*gic* #:*mselect* #:mselect-read #:mselect-write
     #:*sor1* #:*dpaux1* #:*soctherm*

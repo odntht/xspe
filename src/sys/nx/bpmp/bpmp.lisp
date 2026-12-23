@@ -284,4 +284,4 @@
   *bpmp-stop*)
 
 (defun nx-direct-insns () *bpmp-insns*)
-(defun nx-direct-summary () (bpmp-say-summary) (ccplex-say-summary) (adsp-say-summary))
+(defun nx-direct-summary () (tmp-say-regs) (bpmp-say-summary) (ccplex-say-summary) (adsp-say-summary))

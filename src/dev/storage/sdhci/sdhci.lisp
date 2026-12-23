@@ -375,9 +375,14 @@
   (let* ((w (sdhci-r h #x0C)) (idx (ldb (byte 6 24) w)) (rtype (ldb (byte 2 16) w))
          (data (logbitp 21 w)) (card (sdhci-card h)))
     (if (not (and (sdhci-powered-p h) (logbitp 2 (sdhci-r h #x2C))))
-        (sdhci-error h +err-cmd-timeout+)
+        (progn
+          (say 1 "sdhci: CMD" (udec idx) " gets no answer: power control " (hex (ldb (byte 8 8) (sdhci-r h #x28)) 2)
+               ", clock control " (hex (ldb (byte 16 0) (sdhci-r h #x2C)) 4) " (bit 2 the card's clock)")
+          (sdhci-error h +err-cmd-timeout+))
         (let ((r (sd-command card idx (sdhci-r h #x08))))
-          (cond ((and (= r +sd-rsp-none+) (/= rtype 0)) (sdhci-error h +err-cmd-timeout+))
+          (cond ((and (= r +sd-rsp-none+) (/= rtype 0))
+                 (say 1 "sdhci: CMD" (udec idx) " arg " (hex (sdhci-r h #x08) 8) " gets no answer: the card is in state " (udec (sd-state card)))
+                 (sdhci-error h +err-cmd-timeout+))
                 (t
                  (if (= r +sd-rsp-136+)
                      (dotimes (i 4) (setf (sdhci-r h (+ #x10 (* 4 i))) (aref (sd-resp card) i)))
