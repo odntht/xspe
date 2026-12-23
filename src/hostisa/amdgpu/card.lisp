@@ -53,6 +53,7 @@
     (6 (host-write-string "no block of ") (host-write-udec (cd-detail c)) (host-write-string " bytes"))
     (7 (host-write-string "work of ") (host-write-udec (cd-detail c))
        (host-write-string " bytes does not lie in an open block, or not at multiples of WORK-ALIGN"))
+    (9 (host-write-string "block 1 is still open"))
     (t (host-write-string "the driver refused ") (host-write-udec (cd-detail c)) (host-write-string " bytes of work")))
   nil)
 (defun card-chip (c)
@@ -100,6 +101,8 @@
   (let ((takes (logand kinds (logior (if (/= (card-work c gpucard:+work-compute+) 0) gpucard:+work-compute+ 0)
                                      (if (/= (card-work c gpucard:+work-3d+) 0) gpucard:+work-3d+ 0)))))
     (declare (type u32 takes))
+    ;; before anything is changed: a channel that is open stays so
+    (when (= (open-p c 1) 1) (setf (cd-refusal c) 9) (return-from channel-open 0))
     (setf (cd-kinds c) 0 (cd-last-compute c) 0 (cd-last-3d c) 0
           (cd-refusal c) (if (= takes 0) gpucard:+refused-kind+ 0) (cd-detail c) kinds)
     (when (= takes 0) (return-from channel-open 0))

@@ -8,7 +8,7 @@
 ;;;; own. DEFINE-CARDS says which cards a build has, one for each GPU slot (docs/multigpu.md). In the calls below CARD is
 ;;;; the slot's number. A constant one goes straight to its way, and one that the build has not stops the build; any other
 ;;;; is looked up at every call, also in a build with one card, and a card that is not there does nothing and answers 0
-;;;; (WAIT: +WAIT-DEAD+).
+;;;; (WAIT: +WAIT-DEAD+, WORK-ALIGN: 4).
 ;;;;
 ;;;;   (card-open card place)      1, or 0. PLACE is PCI-PLACE's number for where the card is on the bus; +ANY-PLACE+: the
 ;;;;                               first one that this way finds, and all that a card without such a bus can be asked for
@@ -25,6 +25,8 @@
 ;;;;                               It makes block 1, the workspace, with BYTES for the caller from (channel-room card) on
 ;;;;   (channel-stop card)         1: the card runs nothing of it any more, also after work that hung, and blocks may be
 ;;;;                               closed; 0: this way can only close the card as a whole
+;;;;                               The blocks stay open. Before CHANNEL-OPEN is called again, all of them have to be closed,
+;;;;                               block 1 too
 ;;;;   (block-open card bytes effect reads)
 ;;;;                               a block, or 0. EFFECT +BLOCK-DIRECT+: the processor writes it in place; +BLOCK-UPLOAD+: what
 ;;;;                               it writes is brought there by the next SUBMIT (no way has it yet, and refuses it);
