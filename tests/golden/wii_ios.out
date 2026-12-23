@@ -1,6 +1,6 @@
 sysconf: fd 0 sz 16384 pos 0 hdr 53437630 cnt 12 lng 1 sens 3 spkv 64 dinf 1 Nintendo RVL-CNT-01 sk 3FFC ftr 53436564
 fs: dir 0 file 0 wr 12 sk 7/6 rd 4 57696921 st 12/6 readdir 1 save.bin attr 00001000/3031 del 0 gone FFFFFF96
-es: dev 04000001 tid 00010000/00000000 dir /title/00010000/00000000/data views 1 00010000 tmd 520 00010001/1 cfd 0 rd 4/40414243 sk 16 rd 4/50515253 cl 0
+es: dev 04000001 tid 00010000/00000000 dir /title/00010000/00000000/data views 1 00010000 tmd 520 00010001/1 open FFFFFF96
 stm-ev: ctrl 12 res DEADBEEF
 bt-reset: pend 12/DEADBEEF cmd 10006040/3 q 1 ev 10006000/6 0E:0C03:00
 bt-bdaddr: len 12 ev 0E addr 00:19:1D:00:00:01

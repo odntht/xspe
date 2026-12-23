@@ -4,7 +4,7 @@
 ;;;; Loaded after ios_fs.lisp and before hollywood.lisp (package :sys.gc).
 ;;;; Provides:
 ;;;;   - Active Title ID, Device ID (#x04000001) and synthetic 520-byte TMD
-;;;;   - 16-slot content handle table (ES_OPENCONTENT / READ / SEEK / CLOSE)
+;;;;   - 16-slot content handle table; its contents are the user's titles' (es_titles.lisp)
 ;;;;   - ES_GETVIEWCNT, ES_GETVIEWS (216-byte tikview), ES_GETTITLEDIR,
 ;;;;     ES_GETTITLEID, ES_GETSTOREDTMDSIZE, ES_GETSTOREDTMD,
 ;;;;     ES_GETSHAREDCONTENTCNT, ES_GETSHAREDCONTENTS
@@ -25,7 +25,6 @@
 
 (declaim (type u32 *es-device-id* *es-title-id-hi* *es-title-id-lo*)
          (type (simple-array u8 (520)) *es-tmd*)
-         (type (simple-array u8 (256)) *es-content-data*)
          (type (simple-array u8 (16)) *es-cfd-open*)
          (type (simple-array u32 (16)) *es-cfd-pos* *es-cfd-size* *es-cfd-idx* *es-cfd-hi* *es-cfd-lo*))
 
@@ -33,7 +32,6 @@
 (defparameter *es-title-id-hi* #x00010000)
 (defparameter *es-title-id-lo* #x00000000)
 (defparameter *es-tmd* (make-array 520 :element-type 'u8 :initial-element 0))
-(defparameter *es-content-data* (make-array 256 :element-type 'u8 :initial-element 0))
 (defparameter *es-cfd-open* (make-array 16 :element-type 'u8 :initial-element 0))
 (defparameter *es-cfd-pos* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *es-cfd-size* (make-array 16 :element-type 'u32 :initial-element 0))
@@ -92,8 +90,6 @@
         *es-title-id-hi* #x00010000
         *es-title-id-lo* #x00000000)
   (ios-es-build-tmd)
-  (dotimes (i +es-content-size+)
-    (setf (aref *es-content-data* i) (logand (+ #x40 i) #xFF)))
   (dotimes (i +es-max-contents+)
     (setf (aref *es-cfd-open* i) 0
           (aref *es-cfd-pos* i) 0
@@ -143,20 +139,6 @@
                     ((> new-pos sz) +ipc-einval+)
                     (t (setf (aref *es-cfd-pos* cfd) new-pos) new-pos)))))))
 
-(defun es-open-content (idx)
-  (declare (type u32 idx))
-  (let ((found #xFFFFFFFF))
-    (declare (type u32 found))
-    (dotimes (i +es-max-contents+)
-      (when (and (= found #xFFFFFFFF) (= (aref *es-cfd-open* i) 0))
-        (setf (aref *es-cfd-open* i) 1
-              (aref *es-cfd-pos* i) 0
-              (aref *es-cfd-size* i) +es-content-size+
-              (aref *es-cfd-idx* i) idx
-              (aref *es-cfd-hi* i) 0)
-        (setq found i)))
-    (if (= found #xFFFFFFFF) +ipc-einval+ found)))
-
 (defun ios-es-ioctlv (ioctl in-cnt out-cnt vec-pa)
   "handle IOS_Ioctlv on /dev/es"
   (declare (type u32 ioctl in-cnt out-cnt vec-pa))
@@ -189,50 +171,6 @@
                  (ios-fs-ensure-title-dirs *es-title-id-hi* *es-title-id-lo*)
                  0)
                +ipc-einval+))
-          ((= ioctl #x09)               ; ES_OPENTITLECONTENT
-           (if (< in-cnt 1)
-               +ipc-einval+
-               (let* ((vidx (if (>= in-cnt 3) 2 0))
-                      (cpa (ipc-vec-ptr vec-pa vidx))
-                      (clen (ipc-vec-len vec-pa vidx)))
-                 (declare (type u32 vidx cpa clen))
-                 (if (or (= cpa 0) (< clen 4))
-                     +ipc-einval+
-                     (es-open-content (gc-read32 cpa))))))
-          ((= ioctl #x0A)               ; ES_READCONTENT
-           (if (or (< in-cnt 1) (< out-cnt 1) (= out0-pa 0))
-               +ipc-einval+
-               (let ((in0-pa (ipc-vec-ptr vec-pa 0))
-                     (in0-len (ipc-vec-len vec-pa 0)))
-                 (declare (type u32 in0-pa in0-len))
-                 (if (or (= in0-pa 0) (< in0-len 4))
-                     +ipc-einval+
-                     (let ((cfd (gc-read32 in0-pa)))
-                       (declare (type u32 cfd))
-                       (if (or (>= cfd +es-max-contents+) (= (aref *es-cfd-open* cfd) 0))
-                           +ipc-einval+
-                           (let* ((pos (aref *es-cfd-pos* cfd))
-                                  (sz (aref *es-cfd-size* cfd))
-                                  (avail (if (< pos sz) (- sz pos) 0))
-                                  (n (if (< out0-len avail) out0-len avail)))
-                             (declare (type u32 pos sz avail n))
-                             (dotimes (i n)
-                               (gc-write8 (+ out0-pa i) (aref *es-content-data* (+ pos i))))
-                             (setf (aref *es-cfd-pos* cfd) (+ pos n))
-                             n)))))))
-          ((= ioctl #x0B)               ; ES_CLOSECONTENT
-           (if (< in-cnt 1)
-               +ipc-einval+
-               (let ((in0-pa (ipc-vec-ptr vec-pa 0))
-                     (in0-len (ipc-vec-len vec-pa 0)))
-                 (declare (type u32 in0-pa in0-len))
-                 (if (or (= in0-pa 0) (< in0-len 4))
-                     +ipc-einval+
-                     (let ((cfd (gc-read32 in0-pa)))
-                       (declare (type u32 cfd))
-                       (if (and (< cfd +es-max-contents+) (/= (aref *es-cfd-open* cfd) 0))
-                           (progn (setf (aref *es-cfd-open* cfd) 0) 0)
-                           +ipc-einval+))))))
           ((= ioctl #x0C)               ; ES_GETOWNEDTITLESCNT (UNVERIFIED)
            (if (and (> out-cnt 0) (/= out0-pa 0) (>= out0-len 4))
                (progn (gc-write32 out0-pa 1) 0)
@@ -383,19 +321,6 @@
                +ipc-einval+))
           ((= ioctl #x21)               ; ES_SETUID (UNVERIFIED)
            0)
-          ((= ioctl #x23)               ; ES_SEEKCONTENT
-           (if (< in-cnt 3)
-               +ipc-einval+
-               (let ((p0 (ipc-vec-ptr vec-pa 0))
-                     (l0 (ipc-vec-len vec-pa 0))
-                     (p1 (ipc-vec-ptr vec-pa 1))
-                     (l1 (ipc-vec-len vec-pa 1))
-                     (p2 (ipc-vec-ptr vec-pa 2))
-                     (l2 (ipc-vec-len vec-pa 2)))
-                 (declare (type u32 p0 l0 p1 l1 p2 l2))
-                 (if (or (= p0 0) (< l0 4) (= p1 0) (< l1 4) (= p2 0) (< l2 4))
-                     +ipc-einval+
-                     (es-seek-content (gc-read32 p0) (gc-read32 p1) (gc-read32 p2))))))
           ((= ioctl #x2C)               ; ES_ENCRYPT (unimplemented)
            +ipc-einval+)
           ((= ioctl #x2D)               ; ES_DECRYPT (unimplemented)

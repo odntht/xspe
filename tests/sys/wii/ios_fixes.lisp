@@ -133,7 +133,8 @@
           (format t "di-fixes: id-short ~8,'0X bca-short ~8,'0X bca ~D/~8,'0X/~8,'0X/~D/~8,'0X cvr-wait ~8,'0X/~D~%"
                   rc-id-short rc-bca-short rc-bca b0 b52 b55 b60 rc-wait-abs rc-wait-pres)))))
 
-  ;; 4. /dev/es #x09 (3-vector and 1-vector ES_OpenContent), #x2E (ES_GetBoot2Version)
+  ;; 4. /dev/es #x09: it takes one argument (the one with three is #x24), and without the user's titles the running title has no
+  ;; content to open; #x2E (ES_GetBoot2Version)
   (let ((esfd (ipc-open req path "/dev/es" 0)))
     (w32 in #x00010000)
     (w32 (+ in 4) #x00000000)
@@ -142,25 +143,18 @@
     (set-vec vec 0 in 8)
     (set-vec vec 1 (+ in #x10) 216)
     (set-vec vec 2 (+ in #x100) 4)
-    (let* ((cfd0 (ipc-ioctlv req esfd #x09 3 0 vec))
-           (idx0 (aref *es-cfd-idx* 0)))
+    (let* ((cfd0 (ipc-ioctlv req esfd #x09 3 0 vec)))
       (set-vec vec 0 (+ in #x104) 4)
-      (let* ((cfd1 (ipc-ioctlv req esfd #x09 1 0 vec))
-             (idx1 (aref *es-cfd-idx* 1)))
+      (let* ((cfd1 (ipc-ioctlv req esfd #x09 1 0 vec)))
         (w32 out #xDEADBEEF)
         (set-vec vec 0 out 2)
         (let ((rc-b2-short (ipc-ioctlv req esfd #x2E 0 1 vec)))
           (set-vec vec 0 out 4)
           (let* ((rc-b2 (ipc-ioctlv req esfd #x2E 0 1 vec))
                  (b2-ver (r32 out)))
-            (w32 (+ in #x108) cfd0)
-            (set-vec vec 0 (+ in #x108) 4)
-            (ipc-ioctlv req esfd #x0B 1 0 vec)
-            (w32 (+ in #x108) cfd1)
-            (ipc-ioctlv req esfd #x0B 1 0 vec)
             (ipc-close req esfd)
-            (format t "es-fixes: open3 ~D/~D open16 ~D/~D b2-short ~8,'0X b2 ~D/~D~%"
-                    cfd0 idx0 cfd1 idx1 rc-b2-short rc-b2 b2-ver))))))
+            (format t "es-fixes: open3 ~8,'0X open1 ~8,'0X b2-short ~8,'0X b2 ~D/~D~%"
+                    cfd0 cfd1 rc-b2-short rc-b2 b2-ver))))))
 
   ;; 5. Unknown /dev/fs ioctlv returns +fs-einval+ (FFFFFF9B)
   (let* ((fsfd (ipc-open req path "/dev/fs" 0))

@@ -87,7 +87,8 @@
                       r-nullvec r-bigcnt r-tmdsz-s r-tmd-s r-tid-s r-dir-s r-tik-s
                       r-b2-null r-tcnt-null r-tmd-519 r-lnch-null))))))
 
-    ;; 2. Content open/read/seek/close bounds & u32 seek overflow
+    ;; 2. Contents without the user's titles: none is there to open, and each call on the number that was not given, on one
+    ;; past the table, or with a place that is missing is refused. What a content that is open does: es_titles.lisp
     (set-vec vec 0 0 4)
     (let ((r-open-null (ipc-ioctlv req esfd #x09 1 0 vec))
           (r-open-short (progn (set-vec vec 0 inbuf 2) (ipc-ioctlv req esfd #x09 1 0 vec))))
@@ -122,7 +123,7 @@
                         (r-cl-ok (ipc-ioctlv req esfd #x0B 1 0 vec))
                         (r-cl-dup (ipc-ioctlv req esfd #x0B 1 0 vec))
                         (cl (ipc-close req esfd)))
-                    (format t "es-cfd: ~8,'0X/~8,'0X cfd ~D ~8,'0X/~8,'0X/~8,'0X ~8,'0X/~8,'0X/~8,'0X rd ~D cl ~D/~8,'0X fdcl ~D~%"
+                    (format t "es-cfd: ~8,'0X/~8,'0X cfd ~8,'0X ~8,'0X/~8,'0X/~8,'0X ~8,'0X/~8,'0X/~8,'0X rd ~8,'0X cl ~8,'0X/~8,'0X fdcl ~D~%"
                             r-open-null r-open-short cfd
                             r-rd-badfd r-cl-badfd r-rd-nullout
                             r-sk-neg r-sk-big r-sk-null

@@ -15,5 +15,18 @@ on: 7000 T, past it 5A
 seek: 10, read 5 T
 close: 0, again -1017, read -1017
 no such index: -1017, its file lacks: -106, no such title: -106
+0A 1 2: -1017
+0A 4 1: -1017
+0A 1 1: -1017
+0A 1 1: -1017
+11 2 1: -1017
+15 2 1: -1017
+35 2 1: -1017
+37 1 1: -1017
+0F 1 1: -1017
+35 1 1: -1017
+seek: before the start -1017, past the end -1017, from the end 39998, no such way -1017
+without the folder: read -106, open -106, close 0
+wii: titles: 2 in t
 running title: 33 T
 [exit 0]
