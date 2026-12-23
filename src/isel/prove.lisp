@@ -1329,7 +1329,7 @@
         ((and (macro-function op)
               (not (member name '("MEM-WRITE" "LE-STORE" "WORD-STORE" "WMEM-WRITE" "SMEM-WRITE") :test #'string=))
               (not (and (fboundp 'host-space-write-bits) (host-space-write-bits name))))
-         (blast (macroexpand-1 x) env need))
+         (blast (if (eq op 'vmap) (lanes-one-by-one (second x) (third x) (cdddr x)) (macroexpand-1 x)) env need))
         (t (unprovable "an operation the prover does not know" op)))))
 
   (defun blast-bindings (op bindings env)

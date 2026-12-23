@@ -7502,6 +7502,9 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   machine instructions. *ACM Transactions on Programming Languages and
   Systems* 19(3):492–524, 1997. doi:10.1145/256167.256225. Encoders and
   decoders from declarative encodings (src/core/isa.lisp, src/isa/x86/enc.lisp).
+- **[LAMPORT75]** L. Lamport. Multiple byte processing with full-word
+  instructions. *Communications of the ACM* 18(8):471–475, 1975.
+  doi:10.1145/360933.360994. LANES-AT-ONCE (src/core/vec.lisp).
 - **[KING76]** J. C. King. Symbolic execution and program testing.
   *Communications of the ACM* 19(7):385–394, 1976.
   doi:10.1145/360248.360252. src/isel/symexec.lisp.

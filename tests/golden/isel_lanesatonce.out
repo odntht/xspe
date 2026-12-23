@@ -1,0 +1,13 @@
+steps, lanes of 8 bits: 90 proved
+steps, lanes of 16 bits: 78 proved
+steps, lanes of 32 bits: 78 proved
+steps, lanes of 64 bits: 78 proved
+the SPU's bodies, lanes of 8 bits: 13 proved, 3 done lane by lane
+the SPU's bodies, lanes of 16 bits: 15 proved, 5 done lane by lane
+VMX's bodies, lanes of 8 bits: 15 proved, 10 done lane by lane
+VMX's bodies, lanes of 16 bits: 15 proved, 17 done lane by lane
+bodies of many steps, lanes of 16 bits: 5 proved
+a sum with no top bits kept apart: :REFUTED
+no steps: (:NONE :NONE :NONE :NONE)
+0 wrong
+[exit 0]
