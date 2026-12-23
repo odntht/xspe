@@ -516,7 +516,9 @@
              (push hmem *nvrm-ref-lins*)
              (push (cons (nvrm-ref-get (nvrm-off "nv_ioctl_nvos33_with_fd" "fd") 4) hmem) *nvrm-ref-fd-mems*)
              (nvrm-ref-set (+ pbase (nvrm-off "nvos33_parameters" "p_linear_address")) 8
-                           (+ #x7E0000000000 (ash (logand hmem #xFFFF) 16)))
+                           ;; Pascal's USERD, 512 bytes, lies inside a page: here always second, after another channel's
+                           (+ #x7E0000000000 (ash (logand hmem #xFFFF) 16)
+                              (if (= (nvrm-ref-get (+ pbase (nvrm-off "nvos33_parameters" "length")) 8) 512) 512 0)))
              (nvrm-ref-set (+ pbase (nvrm-off "nvos33_parameters" "status")) 4 0))
            (nvrm-ref-set (+ pbase (nvrm-off "nvos33_parameters" "status")) 4 1))
        0))
@@ -608,7 +610,7 @@
         ((and (eq b (cdr (assoc *nvrm-ref-userd* *nvrm-ref-mems*))) (= off (nvrm-const "NVC56F_USERD_GPPUT")))
          (setq *nvrm-ref-gp-put* v))
         ;; Pascal's USERD page is the channel's BAR1 page: the GPPUT write is the doorbell
-        ((and (= (length b) 512) (= off (nvrm-const "NVC06F_USERD_GPPUT")))
+        ((and (= (length b) 1024) (= off (+ 512 (nvrm-const "NVC06F_USERD_GPPUT"))))
          (setq *nvrm-ref-gp-put* v)
          (nvrm-ref-fire-doorbell)))
       (when (and (= (length b) (nvrm-const "NVC361_NV_USERMODE_SIZE"))
@@ -1211,6 +1213,7 @@ HUSERD 0 asks RM for the channel's own BAR1 USERD slot, as Pascal does ([NVDRIVE
   (userd-fd -1 :type s32)
   (userd-map 0 :type u32)
   (userd-lin 0 :type u64)
+  (userd-off 0 :type u32)              ; of the USERD in the mapped page: Pascal's channels share one, 512 bytes each
   (buf-fd -1 :type s32)
   (buf-map 0 :type u32)
   (buf-lin 0 :type u64)
@@ -1245,7 +1248,8 @@ USERD-HOBJ is the USERD memory object on Turing and later, or the channel itself
   (declare (type nvrm-linux-exec e) (type nvrm-linux n))
   (when (/= (nvrmx-userd-map e) 0)
     (host-nvrm-unmap (nvrmx-userd-map e))
-    (setf (nvrmx-userd-map e) 0))
+    (setf (nvrmx-userd-map e) 0
+          (nvrmx-userd-off e) 0))
   (when (and (/= (nvrmx-userd-lin e) 0) (/= (nvrmx-userd-hobj e) 0)
              (/= (nvrml-rm-client n) 0) (/= (nvrml-hdevice n) 0))
     (nvrm-linux-exec-record-free e (nvrm-linux-rm-unmap-memory n (nvrml-hdevice n)
@@ -1383,7 +1387,8 @@ doorbell, and the USERD page is the channel's BAR1 page ([NVDRIVER] fifo.rs, nod
     (host-nvrm-map-write64 (nvrmx-buf-map e) (wrap 64 (* slot 8)) gp)
     (host-nvrm-fence)
     (if (= (nvrmx-usermode-class e) 0)
-        (host-nvrm-map-write32 (nvrmx-userd-map e) (wrap 64 (nvrm-const "NVC06F_USERD_GPPUT")) next-put)
+        (host-nvrm-map-write32 (nvrmx-userd-map e)
+                               (+ (wrap 64 (nvrmx-userd-off e)) (wrap 64 (nvrm-const "NVC06F_USERD_GPPUT"))) next-put)
         (host-nvrm-map-write32 (nvrmx-userd-map e) (wrap 64 (nvrm-const "NVC56F_USERD_GPPUT")) next-put))
     (host-nvrm-fence)
     (when (/= (nvrmx-um-map e) 0)
@@ -1528,11 +1533,13 @@ memory object and a USERMODE doorbell page."
               (nvrmx-userd-hobj e) (nvrmx-hchannel e))
         (setq st (nvrm-linux-rm-map-memory n hdev (nvrmx-hchannel e) 0 512 0 fd))
         (when (/= st 0) (return-from nvrm-linux-exec-open-with (nvrm-linux-exec-fail e n 20 st)))
-        (setf (nvrmx-userd-lin e) (nvrm-get pbase "nvos33_parameters" "p_linear_address"))
-        (setq m (host-nvrm-map fd 0 512))
+        (setf (nvrmx-userd-lin e) (nvrm-get pbase "nvos33_parameters" "p_linear_address")
+              ;; a mapping starts at a page, and RM gives a program's channels neighbouring parts of one
+              (nvrmx-userd-off e) (wrap 32 (logand (nvrmx-userd-lin e) 4095)))
+        (setq m (host-nvrm-map fd 0 (+ (wrap 64 (nvrmx-userd-off e)) 512)))
         (when (= m 0) (return-from nvrm-linux-exec-open-with (nvrm-linux-exec-fail e n 21 (- (host-nvrm-errno)))))
         (setf (nvrmx-userd-map e) m)
-        (host-nvrm-map-zero m 0 512))
+        (host-nvrm-map-zero m (wrap 64 (nvrmx-userd-off e)) 512))
       ;; 8. 3D engine object (0xC097/0xC197 Pascal / 0xC597 Turing / 0xC797 Ampere / 0xC997 Ada), before the compute
       ;; object. With that one first the first clear of a GP107 (driver 580) faults: the graphics engine writes a
       ;; buffer of its context at address 0. RM seems to map such buffers for the first object alone. A GA104 takes both.
