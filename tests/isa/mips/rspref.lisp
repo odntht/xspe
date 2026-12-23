@@ -4,7 +4,7 @@
 ;;;; The description (rspvu.lisp) says each instruction as maps over whole vectors and slices of the accumulator. Here
 ;;;; each is said once more as [AETHER64]'s src/rsp/rsp_vu.c says it, one lane at a time in plain integers: the
 ;;;; accumulator one signed number of 48 bits, a flag one bit. Both run on edge values and random ones, with every
-;;;; element, and all of the vector unit's state is compared.
+;;;; element, and all of the vector unit's state is compared. The loads and stores the same way, one byte at a time.
 
 (in-package :isa.mips)
 
@@ -121,3 +121,30 @@
   ;; a reading that is nearly right is told apart
   (dolist (pair '((vmadn vmadm) (vlt vge) (vch vcr) (vrndp vrndn) (vmulf vmulu)))
     (format t "~(~A read as ~A~): ~:[not told apart~;told apart~]~%" (first pair) (second pair) (< 0 (rr-wrong (first pair) (second pair) 160)))))
+
+;; the loads and stores that take a row of bytes: which byte of DMEM goes to which of vt, (register byte . DMEM offset) ...
+(defun rr-bytes (op a e)
+  (let ((k (mod a 16)))
+    (ecase op
+      ((lbv lsv llv ldv) (loop for i below (ecase op (lbv 1) (lsv 2) (llv 4) (ldv 8)) when (< (+ e i) 16) collect (cons (+ e i) (+ a i))))
+      ((sbv ssv slv sdv) (loop for i below (ecase op (sbv 1) (ssv 2) (slv 4) (sdv 8)) collect (cons (mod (+ e i) 16) (+ a i))))
+      (lqv (loop for i below (- 16 k) when (< (+ e i) 16) collect (cons (+ e i) (+ a i))))
+      (lrv (loop for i below k for b = (+ (- 16 k) e i) when (< b 16) collect (cons b (+ (- a k) i))))
+      (sqv (loop for i below (- 16 k) collect (cons (mod (+ e i) 16) (+ a i))))
+      (srv (loop for i below k collect (cons (mod (+ e i (- 16 k)) 16) (+ (- a k) i)))))))
+(let ((cpu *rr-cpu*) (bad 0) (ops '(lbv lsv llv ldv lqv lrv sbv ssv slv sdv sqv srv)))
+  (flet ((byte-of (v b) (ldb (byte 8 (* 8 (- 15 b))) v)))
+    (dolist (op ops)
+      (dotimes (round 160)
+        (let* ((e (if (< (rr-rand 2) 1) 0 (rr-rand 16))) (off (- (rr-rand 5) 2)) (scale (ecase op ((lbv sbv) 1) ((lsv ssv) 2) ((llv slv) 4) ((ldv sdv) 8) ((lqv lrv sqv srv) 16)))
+               (base (if (= (rr-rand 3) 0) (+ 4064 (rr-rand 64)) (rr-rand 4096))) (a (+ base (* off scale))) (v (rr-vector (rr-lanes)))
+               (mem (loop for i below 4096 collect (rr-rand 256))) (want v) (after (copy-list mem)))
+          (loop for x in mem for i from 0 do (set-dmem8 i x))
+          (setf (aref (mips-gpr cpu) 3) (ldb (byte 32 0) base) (aref (mips-rspvr cpu) 5) v)
+          (loop for (b . m) in (rr-bytes op a e)
+                do (if (member op '(lbv lsv llv ldv lqv lrv))
+                       (setq want (dpb (nth (mod m 4096) mem) (byte 8 (* 8 (- 15 b))) want))
+                       (setf (nth (mod m 4096) after) (byte-of v b))))
+          (rsp-execute cpu (car (mips-assemble :rsp `((,op 5 ,e ,off 3)) 0)))
+          (unless (and (= want (aref (mips-rspvr cpu) 5)) (loop for x in after for i from 0 always (= x (dmem8 i)))) (incf bad)))))
+    (format t "~D loads and stores, 160 states each: ~D wrong~%" (length ops) bad)))
