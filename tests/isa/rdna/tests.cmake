@@ -363,6 +363,17 @@ target_include_directories(am_raster_dev PRIVATE ${rdna_plat_inc})
 target_compile_definitions(am_raster_dev PRIVATE ${rdna_plat_defs})
 target_compile_options(am_raster_dev PRIVATE -w)
 target_link_libraries(am_raster_dev PRIVATE ${rdna_plat_libs})
+# the same on this machine's card, against the processor's sums; skipped where it is of another model (rasterdev.lisp). The
+# plans are gfx1036's, whose instructions gfx1033 has
+foreach(m GFX1033 GFX1036)
+    string(TOLOWER ${m} n)
+    string(REPLACE "${XSPE_RDNA_GFX1036}" "${XSPE_RDNA_${m}}" rdna_am_raster_m "${rdna_am_raster}")
+    add_test(NAME amdgpu_raster_hw_${n}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/amdgpu_raster_hw_${n}.rsp ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
+            -DRT=${rdna_rt} -DNAME=amdgpu_raster_hw "-DRES=amdgpu;screen" "-DINPUT=${rdna_am_raster_m};${rdna_t}/rasterdev.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/amdgpu_raster_hw_${n} -P ${PROJECT_SOURCE_DIR}/tests/hostisa/gpu/hw.cmake)
+    set_tests_properties(amdgpu_raster_hw_${n} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+endforeach()
 # RDNA 3 (gfx1103, family 148) compute PM4, KMD, built-in fill/copy/rect-copy kernels, and grvrdna
 set(rdna_gfx11_base ${XSPE_CORE} ${XSPE_RDNA_GFX1103_COMPUTE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}
