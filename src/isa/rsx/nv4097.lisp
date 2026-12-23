@@ -73,6 +73,10 @@
 
 ;; textures: texture.lisp
 
+;; the depth from R1.z; 0 the outputs are half registers, 1 whole ones; the program has a KIL ([PSL1GHT]'s compiler says
+;; so); how many temporaries it has. Bit 10 is set by [PSL1GHT]'s library; what it says is not known
+(define-rsx-fields ((NV4097_SET_SHADER_CONTROL) (depth 1 3) (whole 6 1) (kills 7 1) (bit-10 10 1) (registers 24 8)))
+
 ;;; ---- surfaces (render targets) ---------------------------------------------------------------------
 
 ;; colour surface i (A B C D) is colour attachment i: fragment output i writes it

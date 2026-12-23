@@ -6,7 +6,7 @@
   (:export
     ;; the method form and its table (defrsx.lisp)
     #:defmethod-rsx #:defmethods-rsx #:define-rsx-registers #:defrsx-derive #:define-rsx-enum
-    #:rsx->gfx #:gfx->rsx #:rsx-enum-to-gfx #:rsx-enum-from-gfx #:mreg
+    #:define-rsx-fields #:rsx-part #:rsx-word #:rsx->gfx #:gfx->rsx #:rsx-enum-to-gfx #:rsx-enum-from-gfx #:mreg
     #:*rsx-methods* #:rsx-find-method #:rsx-method-at #:rsx-method-name-at #:rsx-sem-body #:rsx-writes
     #:rsx-field-writers #:rsx-op-commands
     #:rmi-name #:rmi-class #:rmi-base #:rmi-count #:rmi-stride #:rmi-fn #:rmi-doc

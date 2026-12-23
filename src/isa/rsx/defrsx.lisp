@@ -45,6 +45,7 @@
   (defvar *rsx-methods* nil "every method, in definition order")
   (defvar *rsx-helpers* nil "((name . writes) ...): the DEFRSX-DERIVE helpers")
   (defvar *rsx-enum-maps* nil "((kind (rsx-value . code) ...) ...)")
+  (defvar *rsx-fields* nil "((method (field lsb bits) ...) ...): the parts of a method's value")
 
   (defun rsx-find-method (name &optional (errorp t))
     (or (find (string name) *rsx-methods* :key (lambda (m) (symbol-name (rmi-name m))) :test #'string=)
@@ -164,6 +165,35 @@
                  (destructuring-bind (base count stride) (rsx-address-spec (second m))
                    `(rsx-register-method ',(first m) ,base ,count ,stride nil nil ,(third m) nil)))
                methods)))
+
+;;; ---- the parts of a method's value, for both directions ------------------------------------------------
+
+(defmacro define-rsx-fields (&rest methods)
+  "the parts of a value: ((METHOD ...) (field lsb bits) ...), the methods named together have the same. RSX-PART reads one in
+   a body, RSX-WORD puts a value together for a list of commands"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     ,@(loop for (names . fields) in methods
+             append (loop for n in names collect `(push '(,n ,@fields) *rsx-fields*)))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rsx-value-field (method field)
+    "(lsb bits) of FIELD of METHOD's value"
+    (let ((fields (rest (or (assoc method *rsx-fields* :test #'string=)
+                            (error "the RSX's method ~A has no named parts" method)))))
+      (rest (or (assoc field fields :test #'string=)
+                (error "~A has no part ~A: it has ~{~(~A~)~^ ~}" method field (mapcar #'first fields)))))))
+
+(defmacro rsx-part (method field value)
+  "FIELD of METHOD's VALUE"
+  (destructuring-bind (lsb bits) (rsx-value-field method field) `(ldb (byte ,bits ,lsb) ,value)))
+
+(defmacro rsx-word (method &rest parts)
+  "METHOD's value of PARTS (:field value ...), the others 0; a constant that does not fit is an error"
+  `(logior ,@(loop for (field v) on parts by #'cddr
+                   collect (destructuring-bind (lsb bits) (rsx-value-field method field)
+                             (when (and (integerp v) (not (< -1 v (ash 1 bits))))
+                               (error "~A: ~A is ~D bits, given ~D" method field bits v))
+                             `(ash (ldb (byte ,bits 0) ,v) ,lsb)))))
 
 (defmacro defrsx-derive (name params &body body)
   "a helper that derives abstract state from registers, shared by methods: (NAME rsx args...).
