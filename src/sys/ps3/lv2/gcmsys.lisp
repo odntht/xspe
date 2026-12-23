@@ -1439,7 +1439,7 @@
            (mem-write 64 lpar-reports lv2-rsx-reports)
            cell_ok))))
 
-(deflv2 671 "sys_rsx_context_free" ((context-id u32))
+(deflv2 "sys_rsx_context_free"
   (cond ((or (= *rsx-ctx-id* 0) (/= context-id *rsx-ctx-id*)) cell_einval)
         (t (when (< *rsx-ctx-eq-slot* obj-max)
              (let ((s *rsx-ctx-eq-slot*))

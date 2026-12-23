@@ -75,6 +75,7 @@
 (defsvc-decl 670 sys-rsx-context-allocate "sys_rsx_context_allocate" :ret s32
   :args ((context-id u32) (lpar-dma-control u32) (lpar-driver-info u32) (lpar-reports u32) (mem-ctx u64)
          (system-mode u64)))
+(defsvc-decl 671 sys-rsx-context-free "sys_rsx_context_free" :ret s32 :args ((context-id u32)))
 (defsvc-decl 672 sys-rsx-context-iomap "sys_rsx_context_iomap" :ret s32
   :args ((context-id u32) (io u64) (ea u64) (size u64) (flags u64)))
 (defsvc-decl 674 sys-rsx-context-attribute "sys_rsx_context_attribute" :ret s32

@@ -52,7 +52,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
             lv2_memory lv2_clock lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_port lv2_sound lv2_blocks
-            lv2_ahead lv2_rename lv2_rename_cut lv2_spus lv2_fault lv2_fault_turns lv2_newcode lv2_code lv2_show)
+            lv2_ahead lv2_rename lv2_rename_cut lv2_spus lv2_fault lv2_fault_turns lv2_newcode lv2_code lv2_show lv2_draw lv2_whole)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
     if(lv2_flash_given)
@@ -161,6 +161,19 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
                     -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH}
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_show -P ${xspe_tests}/lv2/show.cmake)
             set_tests_properties(lv2_show PROPERTIES TIMEOUT 200)
+        elseif(XSPE_GPU STREQUAL "sw")
+            # programs that give the RSX draws of their own, made by grv's back end for it (tests/isel/tests.cmake has its
+            # plans), drawn by the software rasterizer. lv2_draw: two triangles, whose pixels the program counts.
+            # lv2_whole: sums, products and comparisons in the fragment program's floats, their exact bits
+            foreach(t draw whole)
+                add_test(NAME lv2_${t}
+                    COMMAND ${CMAKE_COMMAND} ${lv2_ctil} -DCTIL_OPTS=@${xspe_ctil_optdir}/lv2_${t}.rsp
+                        -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD} -DSRC=${PROJECT_SOURCE_DIR}
+                        -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH}
+                        "-DRSX=${grvrsx_plans_in};${PROJECT_SOURCE_DIR}/src/isel/grvrsx.lisp;${grvrsx_plans}"
+                        -DNAME=${t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lv2_${t} -P ${xspe_tests}/lv2/draw.cmake)
+                set_tests_properties(lv2_${t} PROPERTIES TIMEOUT 200 LABELS build:grvrsx_plans)
+            endforeach()
         endif()
     endif()
 endif()
