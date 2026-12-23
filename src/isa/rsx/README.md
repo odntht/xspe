@@ -237,6 +237,10 @@ apart, and what is therefore still by reading:
 - **bit 7 of `SET_SHADER_CONTROL`:** no kill was tried without it;
 - **a unit without the state that the firmware's library sends first** (`SET_TEXTURE_CONTROL2` among it): each list began with it.
 
+The draws of `texture.c` after those eight ask for each of these but the last, and `texture.c` works out what is right from the
+address modes and levels as this directory describes them. **No console has run them yet**; our software rasterizer gives all
+of them.
+
 Between the texels our rasterizer gives the exact mean and the chip does not. Weights cut down to 8 or 9 bits give 231 of the
 256 channels of the row that was logged, and the others 1 away; that is a fit, not the rule.
 

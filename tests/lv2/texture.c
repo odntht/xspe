@@ -19,11 +19,14 @@
 #endif
 #define UNTOUCHED 0xFF804000u /* what the processor leaves in the surface */
 
-enum { LEFT_HALF_KILLED, TEXEL, MIRRORED, ALPHA_KILLED, SECOND_LEVEL, BETWEEN };
+enum { LEFT_HALF_KILLED, TEXEL, MIRRORED, ALPHA_KILLED, SECOND_LEVEL, BETWEEN, SMALLER, SMALLER_MEAN, THIRD_LEVEL, WIDE, ODD, DEEP, CHANGED,
+       /* what is told and not judged */
+       CHANGED_TOLD, KILL_TOLD, WRAPS = 0x100 };
+#define WRAPPED(right, down) (WRAPS | (right) << 4 | (down)) /* the chip's numbers of the two address modes */
 
 static const struct {
 	const char *name;
-	uint32_t rule, at; /* what is right, and where the fragment program goes */
+	uint32_t rule, again, at; /* what is right, whether it is drawn twice, and where the fragment program goes */
 	const uint32_t *words[3]; /* it, the state, the triangle */
 	uint32_t n[3];
 } draws[] = {
@@ -62,10 +65,54 @@ static uint32_t mean(uint32_t x, uint32_t y, uint32_t c)
 	return sum >> 8;
 }
 
+/* of the textures that are not 8 x 8, and of the levels of the large one */
+static uint32_t other(uint32_t x, uint32_t y) { return 0xFF000055u | (5 + 20 * x) << 16 | (10 + 50 * y) << 8; }
+static uint32_t deep(uint32_t x, uint32_t y, uint32_t z) { return 0xFF000000u | (10 + 32 * x) << 16 | (20 + 32 * y) << 8 | (30 + 32 * z); }
+static uint32_t large(uint32_t level, uint32_t x, uint32_t y) { return 0xFF000000u | (x << level) << 16 | (y << level) << 8 | (80 + 60 * level); }
+
+/* where an address mode takes texel I of 8, or 8: the border's colour */
+static uint32_t wrapped(uint32_t mode, int32_t i)
+{
+	const int32_t once = i < 0 ? -1 - i : i;
+	switch (mode) {
+	case 1: /* repeat */
+		return (uint32_t)i & 7;
+	case 2: /* mirrored */
+		return i & 8 ? 7 - ((uint32_t)i & 7) : (uint32_t)i & 7;
+	case 3: /* the edge */
+		return i < 0 ? 0 : i > 7 ? 7 : (uint32_t)i;
+	case 4: /* the border */
+		return i < 0 || i > 7 ? 8 : (uint32_t)i;
+	case 6: /* mirrored once, then the edge */
+		return once > 7 ? 7 : (uint32_t)once;
+	default: /* 7: mirrored once, then the border */
+		return once > 7 ? 8 : (uint32_t)once;
+	}
+}
+
 static uint32_t want(uint32_t rule, uint32_t x, uint32_t y)
 {
 	const uint32_t t = texel(x / 8, y / 8);
+	if (rule & WRAPS) {
+		/* 8 texels in 32 pixels, the first of them at pixel 16 */
+		const uint32_t i = wrapped(rule >> 4 & 15, (int32_t)(x / 4) - 4), j = wrapped(rule & 15, (int32_t)(y / 4) - 4);
+		return i == 8 || j == 8 ? TEXTURE_BORDER : texel(i, j);
+	}
 	switch (rule) {
+	case SMALLER:
+		return large(0, 3 * x + 1, 3 * y + 1);
+	case SMALLER_MEAN: /* half a texel past the first of two each way */
+		return large(0, 2 * x, 2 * y);
+	case THIRD_LEVEL:
+		return large(2, x, y);
+	case WIDE:
+		return other(x / 8, y / 16);
+	case ODD:
+		return other((2 * x + 1) * 12 / 128, (2 * y + 1) * 5 / 128);
+	case DEEP:
+		return deep(x / 8, y / 8, x / 8);
+	case CHANGED:
+		return t ^ 0xFFFFFFu;
 	case LEFT_HALF_KILLED:
 		return x < DRAW_SIZE / 2 ? DRAW_GROUND : DRAW_COLOUR;
 	case MIRRORED:
@@ -94,7 +141,33 @@ static void write_texture(void)
 			at_local(TEXTURE_MORTON)[at] = texel(x, y);
 			if (x < 4 && y < 4)
 				at_local(TEXTURE_ROWS)[(8 + y) * (TEXTURE_PITCH / 4) + x] = second(x, y);
+			if (y < 4) {
+				/* two bits of each, then the longer side's third */
+				at_local(TEXTURE_WIDE)[y * (TEXTURE_PITCH / 4) + x] = other(x, y);
+				at_local(TEXTURE_WIDE_MORTON)[(at & 15) | (x >> 2) << 4] = other(x, y);
+			}
 		}
+	for (y = 0; y < 5; y++)
+		for (x = 0; x < 12; x++)
+			at_local(TEXTURE_ODD)[y * (TEXTURE_PITCH / 4) + x] = other(x, y);
+}
+
+/* the ones that no draw changes: the deep one, a bit of each side in turn, and the large one's levels, each behind the last */
+static void write_large(void)
+{
+	uint32_t x, y, z, b, level, row = 0;
+	for (z = 0; z < 8; z++)
+		for (y = 0; y < 8; y++)
+			for (x = 0; x < 8; x++) {
+				uint32_t at = 0;
+				for (b = 0; b < 3; b++)
+					at |= (x >> b & 1) << (3 * b) | (y >> b & 1) << (3 * b + 1) | (z >> b & 1) << (3 * b + 2);
+				at_local(TEXTURE_DEEP)[at] = deep(x, y, z);
+			}
+	for (level = 0; level < 3; level++)
+		for (y = 0; y < 256u >> level; y++, row++)
+			for (x = 0; x < 256u >> level; x++)
+				at_local(TEXTURE_LARGE)[row * 256 + x] = large(level, x, y);
 }
 
 static int64_t draw(uint32_t k)
@@ -105,6 +178,7 @@ static int64_t draw(uint32_t k)
 	for (i = 0; i < DRAW_SIZE * DRAW_SIZE; i++)
 		at_local(DRAW_SURFACE)[i] = UNTOUCHED;
 	put(at_local(draws[k].at), draws[k].words[0], draws[k].n[0]);
+	write_texture();
 	__asm__ __volatile__("sync" : : : "memory");
 	memcpy(words, draw_copy, sizeof words);
 	words[DRAW_COPY_TO] = offset + LIST_BYTES;
@@ -123,6 +197,17 @@ static int64_t draw(uint32_t k)
 	lv2_puts("texture: TRYING THE DRAW\n");
 	if ((r = run(draws[k].words[2], draws[k].n[2], ++count)) != 0)
 		return r;
+	if (draws[k].again) {
+		/* another texture at the same place, and no state between the two draws */
+		for (i = 0; i < 64; i++)
+			at_local(TEXTURE_ROWS)[i / 8 * (TEXTURE_PITCH / 4) + i % 8] = texel(i % 8, i / 8) ^ 0xFFFFFFu;
+		__asm__ __volatile__("sync" : : : "memory");
+		lv2_puts("texture: TRYING THE SECOND DRAW\n");
+		if (draws[k].again == 2 && (r = run(texture_invalidate, sizeof texture_invalidate / 4, ++count)) != 0)
+			return r;
+		if ((r = run(draw_clear, sizeof draw_clear / 4, ++count)) != 0 || (r = run(draws[k].words[2], draws[k].n[2], ++count)) != 0)
+			return r;
+	}
 	lv2_puts("texture: TRYING THE COPY\n");
 	if ((r = run(words, sizeof words / 4, ++count)) != 0)
 		return r;
@@ -130,11 +215,34 @@ static int64_t draw(uint32_t k)
 	return 0;
 }
 
+/* what picture K says of a thing that nobody knows -> 1, or 0: it is to be judged */
+static int told(uint32_t k)
+{
+	uint32_t i, now = 0, before = 0;
+	if (draws[k].rule != CHANGED_TOLD && draws[k].rule != KILL_TOLD)
+		return 0;
+	for (i = 0; i < DRAW_SIZE * DRAW_SIZE; i++) {
+		const uint32_t x = i % DRAW_SIZE, y = i / DRAW_SIZE, p = copied[k][i];
+		if (draws[k].rule == CHANGED_TOLD) {
+			now += p == want(CHANGED, x, y);
+			before += p == want(TEXEL, x, y);
+		} else if (x < DRAW_SIZE / 2) {
+			now += p == DRAW_GROUND;
+			before += p == DRAW_COLOUR;
+		}
+	}
+	note(": ", now, draws[k].rule == KILL_TOLD ? " KILLED" : " NEW");
+	note(", ", before, draws[k].rule == KILL_TOLD ? " DRAWN" : " OLD");
+	return 1;
+}
+
 /* picture K against what is right -> how many pixels are not */
 static uint32_t wrong(uint32_t k)
 {
-	const uint32_t rule = draws[k].rule, slack = rule == BETWEEN ? 2 : 0;
+	const uint32_t rule = draws[k].rule, slack = rule == BETWEEN || rule == SMALLER_MEAN ? 2 : 0;
 	uint32_t x, y, c, n = 0, most = 0, hash = 0x811C9DC5u;
+	if (told(k))
+		return 0;
 	for (y = 0; y < DRAW_SIZE; y++)
 		for (x = 0; x < DRAW_SIZE; x++) {
 			const uint32_t p = copied[k][y * DRAW_SIZE + x], w = want(rule, x, y);
@@ -171,7 +279,7 @@ static uint32_t wrong(uint32_t k)
 	return n;
 }
 
-/* the pictures side by side, four in a row */
+/* the pictures side by side, eight in a row, half as large */
 static void show_pictures(void)
 {
 	uint32_t x, y;
@@ -180,8 +288,8 @@ static void show_pictures(void)
 	CTIL_N(host_scr_begin)(W, H);
 	for (y = 0; y < H; y++)
 		for (x = 0; x < W; x++) {
-			const uint32_t cell = DRAW_SIZE + 12, cx = x / cell, cy = y / cell, sx = x % cell, sy = y % cell;
-			const uint32_t k = cy * 4 + cx, p = cx < 4 && k < DRAWS && sx < DRAW_SIZE && sy < DRAW_SIZE ? copied[k][sy * DRAW_SIZE + sx] : 0;
+			const uint32_t cell = DRAW_SIZE / 2 + 6, cx = x / cell, cy = y / cell, sx = x % cell * 2, sy = y % cell * 2;
+			const uint32_t k = cy * 8 + cx, p = cx < 8 && k < DRAWS && sx < DRAW_SIZE && sy < DRAW_SIZE ? copied[k][sy * DRAW_SIZE + sx] : 0;
 			CTIL_N(host_scr_put)(y * W + x, RGB(p >> 16 & 255, p >> 8 & 255, p & 255));
 		}
 	CTIL_N(host_scr_show)(W, H);
@@ -198,7 +306,7 @@ void CTIL_N(main)(void)
 	CHECK(local != 0, local);
 	r = local ? tried("A LIST OF ITS OWN, THE COUNTER ALONE", 0, 0) : WRONG;
 	if (r == 0)
-		write_texture();
+		write_large();
 	for (k = DRAW_FIRST; r == 0 && k < DRAWS; k++) {
 		uint32_t n;
 		step(draws[k].name);
