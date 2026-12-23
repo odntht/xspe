@@ -433,6 +433,14 @@
                    (and (eq x 'pc) pw)))
               (t nil)))))
 
+  (defun target-old-leaf (target)
+    "leaf expression reading TARGET's own value, or nil"
+    (case (car target)
+      (:gpr (list :reg (second target)))
+      (:rf target)
+      (:slot (list :slot (second target)))
+      (t nil)))
+
   ;; a place a pair's front has no target for may still be written only
   ;; under static conditions (an exception for an unknown SPR, PowerPC's
   ;; mtspr): the instruction is native where it keeps its value

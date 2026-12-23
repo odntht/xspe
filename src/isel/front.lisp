@@ -1163,14 +1163,6 @@
                     (reduce #'+ split :key (lambda (a) (third (find (car a) (insn-fields insn) :key #'first)))))))
       (and fields (<= bits +front-split-bits+) fields)))
 
-  (defun front-target-leaf (target)
-    "leaf expression reading TARGET's own value, or nil"
-    (case (car target)
-      (:gpr (list :reg (second target)))
-      (:rf target)
-      (:slot (list :slot (second target)))
-      (t nil)))
-
   (defun front-small-split-field (insn assume split effects alias-fail depth)
     "a tested 2-bit non-flag/non-mode/non-register field of INSN to split on when EFFECTS
      failed on aliasing :rf targets (depth < 1) or has a non-NPC write unchanged under a
@@ -1194,7 +1186,7 @@
                         (some (lambda (e)
                                 (let* ((leaf (and (not (and (consp (car e)) (eq (caar e) :slot)
                                                             (eq (second (car e)) 'npc)))
-                                                  (front-target-leaf (car e))))
+                                                  (target-old-leaf (car e))))
                                        (g (and leaf (static-unchanged leaf (cdr e)))))
                                   (and g (not (eq g t)) (mentions-p g (list f)))))
                               effects))
