@@ -13,3 +13,7 @@ set(gs_pixel ${XSPE_CORE} ${XSPE_GS} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp)
 xspe_eval_test(gs_pixel ${gs_pixel} ${CMAKE_CURRENT_LIST_DIR}/pixel.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
 xspe_lower_test(gs_pixel ${gs_pixel} ${CMAKE_CURRENT_LIST_DIR}/pixelall.lisp ${CMAKE_CURRENT_LIST_DIR}/pixel.lisp)
+# a triangle's three programs (src/isa/gs/prim.lisp) against GS-TRIANGLE on random triangles: 40 evaluated, 20000
+# (primall.lisp) compiled
+xspe_eval_test(gs_triangle ${gs_pixel} ${CMAKE_CURRENT_LIST_DIR}/prim.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
+xspe_lower_test(gs_triangle ${gs_pixel} ${CMAKE_CURRENT_LIST_DIR}/primall.lisp ${CMAKE_CURRENT_LIST_DIR}/prim.lisp)

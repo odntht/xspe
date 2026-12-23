@@ -1,0 +1,4 @@
+gs-triangle-judge: 20000 states, 40960000 pixels; differ: the instructions 0; no graph was compared
+gs-triangle-judge: 21 instructions left out one by one, not missed: 0
+triangles, each instruction's own among them: 20059; colours the reference wrote: 4292474
+refused as too wide: 754, of them with a row all the same: 0

@@ -181,7 +181,8 @@
   :today ((x y) (today x))
   :made ((x y) (made x))
   :say ((say-state))
-  :without (length (isa-insn-list 'isa.gs::gs-pixel)))
+  ;; the pixel's own; COVER and those after it are a triangle's, whose test is prim.lisp
+  :without (position (find-insn 'isa.gs::gs-pixel 'isa.gs::cover) (isa-insn-list 'isa.gs::gs-pixel)))
 
 ;; tests/grv/run.lisp calls it by this name
 (define-entry isel::main "main" ()

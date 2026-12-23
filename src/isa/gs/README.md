@@ -16,6 +16,7 @@ instructions are those register writes, as the RSX's are method writes
 | `gif.lisp` | GIF packets: GIFtags (`defisa gif`), PACKED data (`defisa gif-packed`), REGLIST, IMAGE (`gif-qword`) |
 | `priv.lisp` | privileged registers (`defprivreg`, of `gs-priv`: PMODE ... BGCOLOR, CSR, IMR, SIGLBLID), VSYNC, the interrupt, the picture the display circuits read |
 | `pixel.lisp` | the pixel's rules as an ISA (`defisa gs-pixel`): one instruction a rule, its word a stage's number above the register that rules it; `gs-pixel-program`, a state's list of words. Nothing draws with it yet |
+| `prim.lisp` | a triangle as instructions: what is worked out once for it (`defisa gs-setup`) and once for each of its rows (`defisa gs-row`); what is left for each pixel is in `pixel.lisp` |
 
 ## The register form
 
@@ -132,6 +133,30 @@ memory, so what is written by one name may be read by another.
 `gs-pixel-program` lists a state's words and leaves out a stage that its
 register switches off.
 
+## A triangle as instructions (`prim.lisp`)
+
+Which pixels a triangle covers, and their depth and colour, is said in three
+programs, one for each rate, on one state: a register that one writes is
+read by the next by its name.
+
+| Program | Runs | Gives |
+| --- | --- | --- |
+| `gs-setup` | once a triangle | its rows, each edge's bound as a line of the row, each value as a plane |
+| `gs-row` | once a row | the row's first and last pixel (`first`, `past`), each value at the first |
+| `gs-pixel` | once a pixel | `cover`, `depth`, `gouraud`, then the pixel's own rules |
+
+Only the last becomes a GPU's graph; the other two run on the processor and
+divide in numbers as wide as they need. The pixel's three stages stay in 32
+bits: a value is the exact quotient by twice the triangle's area, guessed in
+20 bits of fraction and put right by the sign of its remainder
+(`isel_gsplane` has the solver prove it, for every area and every place in a
+row). That holds up to an area of 2^31 in square sixteenths, about 2900
+pixels each way. A larger triangle has `wide` 1 and no rows, and whoever runs
+the programs gives it to `gs-triangle`.
+
+Not described yet: sprites, lines, points, and a triangle's fog and texture
+coordinates.
+
 ## What a presenter is told
 
 A machine that keeps local memory on a GPU (src/sys/ps2/show.lisp, with
@@ -179,3 +204,8 @@ the executor (`run.lisp`).
 against `gs-shade` and `gs-pixel` on random states of 64 pixels
 (`tests/grv/judge.lisp`; 1000 of them evaluated, 100000 compiled), the words of FRAME's and ZBUF's pixel compared;
 then with each instruction left out, which some pixel must show.
+
+`gs_triangle`, `lower_gs_triangle` (`prim.lisp`): a triangle's three programs
+against `gs-triangle`, on 40 random triangles evaluated and 20000 compiled,
+every pixel of a window of 64 x 32 tried; then with each instruction of the
+set-up, the row, and the pixel's cover, depth and colour left out.
