@@ -41,18 +41,15 @@
   `(defparameter *bands* (make-array 64 :element-type 'u16 :initial-contents
                                      ',(loop for i below 64 collect (floor (+ (* 256 (expt 1.05d0 i)) 0.5d0))))))
 (declaim (type (simple-array u8 (60)) *corners*) (type (simple-array u16 (64)) *bands*)
-         (type (simple-array single-float (4096)) *points-y*) (type (simple-array single-float (4096)) *part* *last-y*)
-         (type (simple-array u8 (4096)) *cell*) (type (simple-array s16 (4096)) *over*)
+         (type (simple-array single-float (4096)) *points-y*) (type (simple-array single-float (64)) *cell-y* *cell-dy*)
+         (type (simple-array s16 (4096)) *over*)
          (type u32 *ends-at*) (type s32 *wave-top* *wave-foot*))
 (define-bands)
 (defparameter *points-y* (make-array 4096 :element-type 'single-float :initial-element 0f0)) ; a point's row
-(defparameter *cell* (make-array 4096 :element-type 'u8 :initial-element 0))    ; a column's cell of the strip,
-(declaim (type (simple-array u16 (64)) *cell-at*))
-(defparameter *cell-at* (make-array 64 :element-type 'u16 :initial-element 0)) ; a cell's first column
-(defparameter *part* (make-array 4096 :element-type 'single-float :initial-element 0f0)) ; and its place in it
-(defparameter *last-y* (make-array 4096 :element-type 'single-float :initial-element 0f0)) ; the last band's end there
 (declaim (type (simple-array u16 (4096)) *factor*))
 (defparameter *factor* (make-array 4096 :element-type 'u16 :initial-element 256)) ; what they make of its light, in 1/256
+(defparameter *cell-y* (make-array 64 :element-type 'single-float :initial-element 0f0)) ; the strip's lines at a cell's
+(defparameter *cell-dy* (make-array 64 :element-type 'single-float :initial-element 0f0)) ; left, and how far they go
 (defparameter *over* (make-array 4096 :element-type 's16 :initial-element 0))   ; the bands over a column's dot
 (defparameter *ends-at* 0)              ; the spans' ends (s16), two rows more than the picture, all 0 between pictures
 (defparameter *wave-top* 0)             ; the rows that the wave covers
@@ -113,46 +110,49 @@
 (defmacro end-cell (row col) `(+ *ends-at* (* 2 (+ (* ,row w) ,col))))
 
 (defun wave-spans (time)
-  "the bands at TIME counted in the table, and the rows that they cover"
+  "how the count of bands over a dot changes from row to row at TIME, in the table, and the rows that the wave covers.
+   In a column each band begins where the one before it ends, so the count changes only where the strip turns back: the
+   rows between two turns are one band more. (What it saves is not the sums but the waits: a PS3's processor has no way
+   from a number with a point to a whole one but memory, nor may it load soon what it has just stored)"
   (declare (type double-float time))
-  (let ((w *cv-w*) (h *cv-h*) (top *cv-h*) (foot -1))
-    (declare (type (integer 0 4096) w) (type (signed-byte 16) h top foot))
+  (let ((w *cv-w*) (h *cv-h*) (top *cv-h*) (foot -1) (x 0) (high (float *cv-h* 1f0)))
+    (declare (type (integer 0 4096) w x) (type (signed-byte 16) h top foot) (type single-float high))
     (wave-points time)
-    (dotimes (x w)
-      (let* ((at (* (/ (+ (float x 1d0) 0.5d0) (float w 1d0)) 63d0)) (c (min (truncate at) 62))
-             (k (float (- at (float c 1d0)) 1f0)))
-        (declare (type double-float at) (type s32 c) (type single-float k))
-        (setf (aref *cell* x) c (aref *part* x) k
-              (aref *last-y* x) (+ (aref *points-y* c) (* (- (aref *points-y* (+ c 1)) (aref *points-y* c)) k)))))
-    ;; the columns of a cell have the same two points: what is worked out for a column is its height between them
-    (let ((c 0))
-      (declare (type (integer 0 64) c))
-      (dotimes (x w) (loop while (<= c (aref *cell* (logand x 4095))) do (setf (aref *cell-at* c) x) (setq c (+ c 1))))
-      (loop while (< c 64) do (setf (aref *cell-at* c) w) (setq c (+ c 1))))
-    (loop for r from 1 below strip do
-      (dotimes (c 63)
-        (let* ((p (+ (* r strip) c)) (y0 (aref *points-y* p)) (dy (- (aref *points-y* (+ p 1)) y0))
-               (x (aref *cell-at* c)) (end (aref *cell-at* (+ c 1))) (ends (+ *ends-at* (* 2 x))))
-          (declare (type (integer 0 4094) p) (type single-float y0 dy) (type (integer 0 4096) x end) (type u32 ends))
-          (loop while (< x end) do
-            (let* ((i (logand x 4095)) (y (+ y0 (* dy (aref *part* i)))) (last (aref *last-y* i))
-                   (lo (- (if (< y last) y last) 0.5f0)) (hi (- (if (< y last) last y) 0.5f0))
-                   (from (truncate lo)) (to (truncate hi)))
-              (declare (type (integer 0 4095) i) (type single-float y last lo hi) (type (signed-byte 24) from to))
-              (setf (aref *last-y* i) y)
-              ;; the whole number at or above LO, and the one at or below HI, in the picture
-              (when (> lo (float from 1f0)) (setq from (+ from 1)))
-              (when (< hi (float to 1f0)) (setq to (- to 1)))
-              (when (< from 0) (setq from 0))
-              (when (>= to h) (setq to (- h 1)))
-              (when (<= from to)
-                (when (< from top) (setq top from))
-                (when (> to foot) (setq foot to))
-                (let ((a (wrap 32 (+ ends (* 2 (* from w))))) (b (wrap 32 (+ ends (* 2 (* (+ to 1) w))))))
-                  (declare (type u32 a b))
-                  (mem-write 16 a (wrap 16 (+ (mem-read 16 a) 1)))
-                  (mem-write 16 b (wrap 16 (- (mem-read 16 b) 1))))))
-            (setq x (+ x 1) ends (wrap 32 (+ ends 2)))))))
+    (dotimes (c 63)
+      ;; the two ends of each line of the strip in this cell
+      (dotimes (r strip)
+        (let ((y0 (aref *points-y* (+ (* r strip) c))))
+          (declare (type single-float y0))
+          (setf (aref *cell-y* r) y0 (aref *cell-dy* r) (- (aref *points-y* (+ (* r strip) c 1)) y0))))
+      (loop
+        (when (>= x w) (return))
+        (let* ((at (* (/ (+ (float x 1d0) 0.5d0) (float w 1d0)) 63d0)) (k (float (- at (float c 1d0)) 1f0))
+               (last (+ (aref *cell-y* 0) (* (aref *cell-dy* 0) k))) (turn last) (down 0) (ends (+ *ends-at* (* 2 x))))
+          (declare (type double-float at) (type single-float k last turn) (type u32 down ends))
+          (when (and (>= at (float (+ c 1) 1d0)) (< c 62)) (return))
+          (macrolet ((run (from to)
+                       ;; one band more from the row of FROM on, above that of TO: a dot is in it by its middle
+                       `(let ((a (truncate (+ (max 0f0 (min high ,from)) 0.5f0)))
+                              (b (truncate (+ (max 0f0 (min high ,to)) 0.5f0))))
+                          (declare (type (signed-byte 16) a b))
+                          (when (> a h) (setq a h))
+                          (when (> b h) (setq b h))
+                          (when (< a b)
+                            (when (< a top) (setq top a))
+                            (when (> (- b 1) foot) (setq foot (- b 1)))
+                            (let ((p (wrap 32 (+ ends (* 2 (* a w))))) (q (wrap 32 (+ ends (* 2 (* b w))))))
+                              (declare (type u32 p q))
+                              (mem-write 16 p (wrap 16 (+ (mem-read 16 p) 1)))
+                              (mem-write 16 q (wrap 16 (- (mem-read 16 q) 1))))))))
+            (loop for r of-type (integer 0 64) from 1 below strip do
+              (let ((y (+ (aref *cell-y* (logand r 63)) (* (aref *cell-dy* (logand r 63)) k))))
+                (declare (type single-float y))
+                (if (= down 0)
+                    (when (< y last) (run turn last) (setq turn last down 1))
+                    (when (> y last) (run last turn) (setq turn last down 0)))
+                (setq last y)))
+            (if (= down 0) (run turn last) (run last turn)))
+          (setq x (+ x 1)))))
     (setq *wave-top* top *wave-foot* foot))
   nil)
 
