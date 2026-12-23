@@ -54,13 +54,20 @@ same dot for dot, drawn with one set of letters.
 | `letters.lisp` | words in the machine's own fonts (`src/lib/truetype.lisp`), each glyph drawn once a size and kept |
 | `ground.lisp` | the colours from corner to corner, the wave, and the plain ground with two waves |
 | `look.lisp` | the places, the motion, the bar, its column, an open list |
-| `screen.lisp` | the picture as a whole: size, fonts, ground, what is measured at the start |
+| `parts.lisp` | what a picture's time goes to, while the start measures |
+| `splash.lisp` | the mark of the start |
+| `screen.lisp` | the picture as a whole: size, fonts, ground, the choice of the start |
 
-The picture has the window's own dots. The first pictures are timed. Where one
-with the wave takes longer than a frame of a 60 Hz screen, the ground is the
-plain one with two waves; where that takes longer too, the picture is made
-smaller and scaled up. The log says what was measured. The configuration
-overrules it:
+The picture has the window's own dots. Where one with the wave takes longer
+than a frame of a 60 Hz screen, the ground is the plain one with two waves;
+where that takes longer too, the picture is made smaller and scaled up. The
+first start measures it behind xspe's mark, before the menu shows, and what the
+menu comes in with stays. The log says what a picture took and its parts:
+ground, waves, letters, signs, the rest of the look, its way to the screen.
+`ui.measured` in the configuration keeps the choice for the next start, which
+measures again only for another window size, another commit of the program or
+other settings here. A program from a tree with changes, or from no checkout,
+keeps nothing. The settings overrule it:
 
 - `ui.bg`: `auto`, `wave`, `waves` (the plain ground), `gradient` or `flat`.
 - `ui.rscale`: `auto`, `100`, `75` or `50`, the picture's share of the window.

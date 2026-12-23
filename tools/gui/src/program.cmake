@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What the menu's program knows of itself, as Lisp: OUT/commit.lisp (PROGRAM-COMMIT, the checkout's commit, with a + for
+# a tree with changes; "" with no git) and OUT/mark.lisp (*MARK-PNG*, dist/mascot.svg at 256 by 256 dots; one byte
+# where rsvg-convert is not there). Run at each build, as cmake/commit.cmake is for the kit: a commit needs no configure.
+# Each file is written only when it is another one, so nothing is compiled again otherwise.
+# cmake -DSRC=<checkout> -DRSVG=<rsvg-convert, or empty> -DOUT=<folder> -P program.cmake
+cmake_minimum_required(VERSION 3.28)
+function(put file text)
+    set(old "")
+    if(EXISTS ${file})
+        file(READ ${file} old)
+    endif()
+    if(NOT old STREQUAL text)
+        file(WRITE ${file} "${text}")
+    endif()
+endfunction()
+execute_process(COMMAND ${CMAKE_COMMAND} -DSRC=${SRC} -DOUT=${OUT}/commit.h -P ${SRC}/cmake/commit.cmake RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "program.cmake: cmake/commit.cmake ended with ${rc}")
+endif()
+file(READ ${OUT}/commit.h commit)
+if(commit MATCHES "\"([0-9a-f]+[+]?)\"")
+    set(commit ${CMAKE_MATCH_1})
+else()
+    set(commit "")
+endif()
+put(${OUT}/commit.lisp ";;;; made by tools/gui/src/program.cmake at each build
+(in-package :gui.xmb)
+(defmacro program-commit () \"${commit}\")
+")
+set(bytes " 0")
+if(RSVG)
+    execute_process(COMMAND ${RSVG} -w 256 -h 256 -f png -o ${OUT}/mark.png ${SRC}/dist/mascot.svg RESULT_VARIABLE rc ERROR_VARIABLE err)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "program.cmake: ${RSVG} could not draw dist/mascot.svg (${rc}): ${err}")
+    endif()
+    file(READ ${OUT}/mark.png hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" " #x\\1" bytes "${hex}")
+    string(REGEX REPLACE "(( #x[0-9a-f][0-9a-f])(( #x[0-9a-f][0-9a-f])(( #x[0-9a-f][0-9a-f])( #x[0-9a-f][0-9a-f]))))" "\\1\n" bytes "${bytes}")
+endif()
+string(REGEX MATCHALL " #?x?[0-9a-f]+" n "${bytes}")
+list(LENGTH n n)
+put(${OUT}/mark.lisp ";;;; made by tools/gui/src/program.cmake from dist/mascot.svg
+(in-package :gui.xmb)
+(defconstant mark-bytes ${n})
+(declaim (type (simple-array u8 (${n})) *mark-png*))
+(defparameter *mark-png* (make-array ${n} :element-type 'u8 :initial-contents '(${bytes})))
+")

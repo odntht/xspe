@@ -83,17 +83,28 @@
 (defconstant move-rows 6)               ; the open list's
 (defconstant move-list 7)               ; how far a list is open
 (defconstant move-in 8)                 ; how far the bar has come in, at the start
+(defconstant move-light 9)              ; the ground's light, before that
 (defconstant delay 0.16666667d0)
 
-(declaim (type (simple-array double-float (9)) *move-from* *move-to* *move-at* *move*)
-         (type (simple-array u8 (9)) *moves*) (type double-float *now*) (type u32 *moving*))
-(defparameter *move-from* (make-array 9 :element-type 'double-float :initial-element 0d0))
-(defparameter *move-to* (make-array 9 :element-type 'double-float :initial-element 0d0))
-(defparameter *move-at* (make-array 9 :element-type 'double-float :initial-element 0d0))
-(defparameter *move* (make-array 9 :element-type 'double-float :initial-element 0d0)) ; the values
-(defparameter *moves* (make-array 9 :element-type 'u8 :initial-element 0)) ; 1: it has had an aim
+(declaim (type (simple-array double-float (10)) *move-from* *move-to* *move-at* *move*)
+         (type (simple-array u8 (10)) *moves*) (type double-float *now*) (type u32 *moving* *starting*))
+(defparameter *move-from* (make-array 10 :element-type 'double-float :initial-element 0d0))
+(defparameter *move-to* (make-array 10 :element-type 'double-float :initial-element 0d0))
+(defparameter *move-at* (make-array 10 :element-type 'double-float :initial-element 0d0))
+(defparameter *move* (make-array 10 :element-type 'double-float :initial-element 0d0)) ; the values
+(defparameter *moves* (make-array 10 :element-type 'u8 :initial-element 0)) ; 1: it has had an aim
 (defparameter *now* 0d0)                ; the picture's time, in seconds
 (defparameter *moving* 0)               ; 1: a value is on its way, so the next picture is another
+(defparameter *starting* 0)             ; 1: the ground gets its light and the mark is there; 2: as 1, and the mark was
+                                        ; there before the ground
+
+(defun start-over (ui how)
+  "the start from the first picture on: the bar comes in from two categories to the right, with HOW for *STARTING*"
+  (declare (type xmb ui) (type u32 how))
+  (dotimes (i 10) (setf (aref *moves* i) 0 (aref *move* i) 0d0))
+  (setf (aref *move* move-bar) (float (+ (ui-category ui) 1) 1d0))
+  (setq *starting* how)
+  nil)
 
 (defun out-quad (k)
   (declare (type double-float k))
@@ -337,9 +348,9 @@
     (canvas-noclip))
   nil)
 
-(defun draw-title (ui)
+(defun draw-title (ui a)
   "the category's name and the open list's above, and how many games there are"
-  (declare (type xmb ui))
+  (declare (type xmb ui) (type s32 a))
   (let ((used 0) (panel (ui-panel ui)))
     (declare (type s32 used) (type u32 panel))
     (when (and (= panel 0) (= *upright* 0))
@@ -348,7 +359,7 @@
       (let ((w (text-width *line* *line-n* face-regular *px2*)))
         (declare (type s32 w))
         (words (- *cv-w* *margin* w) (truncate (- *head* (line-height face-regular *px2*)) 2) (+ w 2) *line* *line-n*
-               face-regular *px2* ice 225)
+               face-regular *px2* ice (truncate (* a 225) 255))
         (setq used (+ w *margin*))))
     (line-of (:text (slot-address ui (+ 3 (ui-category ui)))))
     (when (/= panel 0)
@@ -356,26 +367,27 @@
       (add-text (slot-address ui (cond ((= panel 1) 9) ((= panel 2) 2)
                                        (t (+ 735 (machine-index ui (aref (ui-cursor ui) 2))))))))
     (words *margin* (truncate (- *head* (line-height face-regular *px1*)) 2) (- *cv-w* (* 2 *margin*) used) *line*
-           *line-n* face-regular *px1* white 255))
+           *line-n* face-regular *px1* white a))
   nil)
 
-(defun draw-notes (ui)
+(defun draw-notes (ui a)
   "a message in a dark box, and what the buttons do"
-  (declare (type xmb ui))
+  (declare (type xmb ui) (type s32 a))
   (when (/= 0 (ui-status ui))
     (let* ((s (slot-address ui (ui-status ui))) (n (cstr-len s slot-size))
            (w (min (+ (text-width s n face-regular *px2*) (* 2 *px2*)) (- *cv-w* (* 2 *margin*))))
            (h (+ (line-height face-regular *px2*) (truncate (max 12d0 (* 16d0 *sf*)))))
            (x (truncate (- *cv-w* w) 2)) (y (- *cv-h* *foot* h (truncate (max 8d0 (* 12d0 *sf*))))))
       (declare (type u32 s n) (type s32 w h x y))
-      (round-box x y w h (truncate h 2) black 135)
+      (round-box x y w h (truncate h 2) black (truncate (* a 135) 255))
       (text-fit (+ x *px2*) (+ y (truncate (- h (line-height face-regular *px2*)) 2)) (- w (* 2 *px2*)) s n face-regular
-                *px2* white 255)))
+                *px2* white a)))
   (when (or (/= 0 (ui-panel ui)) (= 5 (ui-category ui)))
     (let ((s (slot-address ui 25)))
       (declare (type u32 s))
       (words *margin* (+ (- *cv-h* *foot*) (truncate (- *foot* (line-height face-regular *px3*)) 2))
-             (- *cv-w* (* 2 *margin*)) s (cstr-len s slot-size) face-regular *px3* ice 195)))
+             (- *cv-w* (* 2 *margin*)) s (cstr-len s slot-size) face-regular *px3* ice
+             (truncate (* a 195) 255))))
   nil)
 
 (defun look-step (ui seconds)
@@ -385,12 +397,15 @@
   (let ((cat (ui-category ui)))
     (declare (type u32 cat))
     (when (= 0 (ui-panel ui)) (setf (aref (ui-cursor ui) cat) (ui-row ui)))
-    (follow move-bar (float (- cat 1) 1d0) delay 0)
+    ;; first the ground gets its light, then the bar comes to its category
+    (if (/= *starting* 0) (follow move-light 1d0 (* 2d0 delay) 1) (setf (aref *move* move-light) 1d0))
+    (when (>= (aref *move* move-light) 1d0) (follow move-bar (float (- cat 1) 1d0) delay 0))
     (loop for i from 1 to 5 do
       (follow (+ move-items i) (float (- (aref (ui-cursor ui) i) 1) 1d0) delay 0))
     (when (/= 0 (ui-panel ui)) (follow move-rows (float (- (ui-row ui) 1) 1d0) delay 0))
     (follow move-list (if (= 0 (ui-panel ui)) 0d0 1d0) delay 1)
-    (follow move-in 1d0 (* 4d0 delay) 1))
+    (follow move-in (if (>= (aref *move* move-light) 1d0) 1d0 0d0) (* 4d0 delay) 1)
+    (when (>= (aref *move* move-in) 1d0) (setq *starting* 0)))
   *moving*)
 
 (defun draw-look (ui)
@@ -410,6 +425,6 @@
           (draw-icon icon-back (max 18d0 (- (+ *bar-x* (list-shift)) (* *icon* 0.78d0))) (item-y 0d0 0)
                      (float (truncate (max 18d0 (* *icon* 0.28d0))) 1d0) (truncate (* shown 185) 255)))
         (draw-column ui (ui-panel ui) (ui-category ui) shown)))
-    (draw-title ui)
-    (draw-notes ui))
+    (draw-title ui a)
+    (draw-notes ui a))
   nil)

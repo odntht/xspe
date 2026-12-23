@@ -197,23 +197,31 @@
     (declare (type u32 x h))
     (if (logbitp 8 phase) (- 32 h) (+ 32 h))))
 
-(defun waves (seconds)
-  "the ground for a machine that is slow: each dot is written once, or twice under a wave"
-  (declare (type double-float seconds))
+(defun dim (col light)
+  "the dot COL at the share LIGHT of its brightness"
+  (declare (type u32 col) (type double-float light))
+  (macrolet ((channel (at) `(ash (truncate (* (float (logand 255 (ash col ,(- at))) 1d0) light)) ,at)))
+    (if (>= light 1d0) col (logior #xFF000000 (channel 0) (channel 8) (channel 16)))))
+
+(defun waves (seconds light)
+  "the ground for a machine that is slow, at the share LIGHT of its brightness: each dot is written once, or twice under
+   a wave"
+  (declare (type double-float seconds light))
   (let ((tick (logand 511 (truncate (* 60d0 seconds)))) (w *cv-w*) (h *cv-h*) (row 0) (dx 0))
     (declare (type u32 tick w h row dx))
-    (dotimes (y h)
-      (setq row (floor (* y 45) h))     ; 45 steps of blue from the top to the foot
-      (fill-box 0 y w 1 (logior #xFF000009 (ash (+ #x16 row) 8) (ash (+ #x33 (* 2 row)) 16)) 255))
-    (dotimes (x w)
-      (setq dx (floor (* x 320) w))
-      (macrolet ((stripe (top thick col)
-                   `(let ((y (floor (* ,top h) 360)))
-                      (fill-box x y 1 (max 1 (- (floor (* (+ ,top ,thick) h) 360) y)) (rgb ,col) 255))))
-        (let ((y (+ 141 (arcs (+ tick dx dx)) (arcs (+ dx tick 97)))) (z (+ 158 (arcs (+ dx dx (- 512 tick))))))
-          (declare (type u32 y z))
-          (stripe y 20 #x1C5088)
-          (stripe y 2 #x3B92C7)
-          (stripe z 7 #x2768AA)
-          (stripe z 2 #x72BFE6)))))
+    (part part-ground
+      (dotimes (y h)
+        (setq row (floor (* y 45) h))   ; 45 steps of blue from the top to the foot
+        (fill-box 0 y w 1 (dim (logior #xFF000009 (ash (+ #x16 row) 8) (ash (+ #x33 (* 2 row)) 16)) light) 255)))
+    (part part-waves (dotimes (x w)
+        (setq dx (floor (* x 320) w))
+        (macrolet ((stripe (top thick col)
+                     `(let ((y (floor (* ,top h) 360)))
+                        (fill-box x y 1 (max 1 (- (floor (* (+ ,top ,thick) h) 360) y)) (dim (rgb ,col) light) 255))))
+          (let ((y (+ 141 (arcs (+ tick dx dx)) (arcs (+ dx tick 97)))) (z (+ 158 (arcs (+ dx dx (- 512 tick))))))
+            (declare (type u32 y z))
+            (stripe y 20 #x1C5088)
+            (stripe y 2 #x3B92C7)
+            (stripe z 7 #x2768AA)
+            (stripe z 2 #x72BFE6))))))
   nil)

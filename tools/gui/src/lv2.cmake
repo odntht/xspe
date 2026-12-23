@@ -7,9 +7,10 @@ if(NOT TARGET ${XSPE_PREFIX} OR NOT XSPE_WINDOW_HOST_IS MATCHES "^lv2_" OR NOT X
     message(FATAL_ERROR "The bar on LV2 needs the kit's window (${XSPE_WINDOW_HOST_IS}) and pads (${XSPE_INPUT_HOST_IS})")
 endif()
 xspe_lv2_lisp_host(layer ${PROJECT_SOURCE_DIR})
+xspe_gui_program(program)
 # (the build's description behind core: the window's size, where staging is)
 set(lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp
-    ${XSPE_PRESENT_SW} ${XSPE_GUI} ${CMAKE_CURRENT_LIST_DIR}/present.lisp ${layer})
+    ${XSPE_PRESENT_SW} ${XSPE_GUI} ${program} ${CMAKE_CURRENT_LIST_DIR}/present.lisp ${layer})
 set(out ${CMAKE_CURRENT_BINARY_DIR}/xmb.c)
 xspe_write_rsp(${out}.rsp ${lisp})
 add_custom_command(OUTPUT ${out}

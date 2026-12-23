@@ -9,23 +9,134 @@
   (host-write-string "xmb: ") (host-write-string why) (host-newline)
   1)
 
+(defun window-size ()
+  "the window's dots, its height in the upper half; 1280 by 720 for no window (one picture, offscreen), or one with no
+   size yet"
+  (let ((size (host-win-get 0 win-pixels)))
+    (declare (type u32 size))
+    (if (= size 0) (logior 1280 (ash 720 16)) size)))
+
 (defun show-frame (ui seconds)
   "the picture at the time SECONDS -> 1, or 0 when there is none to draw into"
   (declare (type xmb ui) (type double-float seconds))
-  (let ((size (host-win-get 0 win-pixels)) (t0 (run:host-real-usec)))
-    (declare (type u32 size) (type u64 t0))
-    ;; no window (one picture, offscreen), or one with no size yet
-    (when (= size 0) (setq size (logior 1280 (ash 720 16))))
-    (screen-size (ldb (byte 16 0) size) (ldb (byte 16 16) size))
-    (when (= 0 (present:present-picture *cv-w* *cv-h*)) (return-from show-frame 0))
-    (screen-draw ui seconds)
-    (touch-draw-rgba-sized (ui-pad ui) *cv-at* *cv-w* *cv-h*)
-    (screen-timed (- (run:host-real-usec) t0)))
+  (let ((size (window-size)))
+    (declare (type u32 size))
+    (screen-size (ldb (byte 16 0) size) (ldb (byte 16 16) size)))
+  (when (= 0 (present:present-picture *cv-w* *cv-h*)) (return-from show-frame 0))
+  (screen-draw ui seconds)
+  (touch-draw-rgba-sized (ui-pad ui) *cv-at* *cv-w* *cv-h*)
   (present:present-picture-guest *cv-at*)
   (present:present-show)
   1)
 
 (defmacro seconds-now () `(/ (float (run:host-real-usec) 1d0) 1000000d0))
+
+;;; ---- the start: the mark, and behind it what the machine can do --------------------------
+
+(defmacro put-commit (at) `(put-literal ,at ,(macroexpand-1 '(program-commit))))
+
+(defun commit-text (at)
+  "the program's commit at AT -> its length, or 0 when a choice for it says nothing: no git, or a tree with changes"
+  (declare (type u32 at))
+  (let ((n (put-commit at)))
+    (declare (type u32 n))
+    (if (and (> n 0) (= 43 (mem-read 8 (+ at n -1)))) 0 n)))
+
+(defun mark-start ()
+  "the mark out of the program"
+  (let ((at (stage-alloc mark-bytes)))
+    (declare (type u32 at))
+    (when (and (> mark-bytes 1) (/= at 0))
+      (dotimes (i mark-bytes) (mem-write 8 (+ at i) (aref *mark-png* i)))
+      (mark-open at mark-bytes)))
+  nil)
+
+(defun show-mark (light)
+  "the mark at LIGHT on black, on the screen -> 1, or 0 when there is no picture to draw into"
+  (declare (type double-float light))
+  (let ((size (window-size)))
+    (declare (type u32 size))
+    (screen-size (ldb (byte 16 0) size) (ldb (byte 16 16) size)))
+  (when (= 0 (present:present-picture *cv-w* *cv-h*)) (return-from show-mark 0))
+  (screen-mark light)
+  (present:present-picture-guest *cv-at*)
+  (present:present-show)
+  1)
+
+(defun time-picture (ui)
+  "what a picture of the menu at rest takes with the ground and the scale as they are now, in microseconds: the middle one
+   of three, after those that draw letters for the first time, and its way to the presenter. None is shown"
+  (declare (type xmb ui))
+  (let ((size (window-size)) (clock 10d0) (a 0) (b 0) (c 0) (copy 0) (all 0) (parts 0) (last #xFFFFFFFF))
+    (declare (type u32 size a b c copy all parts last) (type double-float clock))
+    (screen-size (ldb (byte 16 0) size) (ldb (byte 16 16) size))
+    (setq *starting* 0)
+    (look-step ui 0d0)
+    (macrolet ((draw ()
+                 `(let ((t0 (run:host-real-usec)))
+                    (declare (type u64 t0))
+                    (screen-draw ui clock)
+                    (setq clock (+ clock 0.031d0))
+                    (wrap 32 (min 10000000 (- (run:host-real-usec) t0))))))
+      (dotimes (i 8)
+        (when (= last (+ *glyph-used* (* 4096 *glyphs-dropped*))) (return))
+        (setq last (wrap 32 (+ *glyph-used* (* 4096 *glyphs-dropped*))))
+        (draw))
+      (dotimes (i part-count) (setf (aref *parts* i) 0))
+      (setq *parting* 1)
+      (setq a (draw) b (draw) c (draw))
+      ;; its way to the presenter, and then the mark again in its place
+      (when (= 1 (present:present-picture *cv-w* *cv-h*))
+        (part part-copy (present:present-picture-guest *cv-at*))
+        (setq *parting* 0)
+        (screen-mark 1d0)
+        (present:present-picture-guest *cv-at*)
+        (present:present-show))
+      (setq *parting* 0))
+    (setq copy (wrap 32 (aref *parts* part-copy)) all (floor (+ a b c) 3))
+    (macrolet ((mean (n) `(wrap 32 (floor (aref *parts* ,n) 3))))
+      (dotimes (i part-copy) (setq parts (+ parts (mean i))))
+      (let ((usec (+ copy (max (min a b) (min (max a b) c)))))
+        (declare (type u32 usec))
+        (say-on 0 "xmb: a picture of " (udec *cv-w*) "x" (udec *cv-h*) " with ")
+        (let ((g (if (= *ground* ground-auto) ground-wave *ground*))) ; as SCREEN-DRAW takes it
+          (declare (type u32 g))
+          (ground-word g (say-on 0 :word)))
+        (say 0 " takes " (udec usec) " us: ground " (udec (mean part-ground)) ", waves " (udec (mean part-waves))
+             ", letters " (udec (mean part-letters)) ", signs " (udec (mean part-signs)) ", the rest of the look "
+             (udec (- all (min all parts))) ", to the screen " (udec copy))
+        usec))))
+
+(defun start-look (ui)
+  "the mark, and the ground and the scale that stay: asked for, kept by an earlier start, or measured now behind the mark
+   -> 1, or 0 when there is no picture to draw into"
+  (declare (type xmb ui))
+  (let* ((commit (stage-alloc 64)) (n (if (= commit 0) 0 (commit-text commit))) (size (window-size))
+         (w (ldb (byte 16 0) size)) (h (ldb (byte 16 16) size)) (took 0))
+    (declare (type u32 commit n size w h took))
+    (mark-start)
+    (setq took (choice-take ui w h commit n))
+    (when (= *settled* 1)
+      (start-over ui 1))
+    (when (= *settled* 0)
+      (let ((t0 (run:host-real-usec)) (light 0d0))
+        (declare (type u64 t0) (type double-float light))
+        (loop
+          (setq light (min 1d0 (/ (float (- (run:host-real-usec) t0) 1d0) (* 2d0 delay 1000000d0))))
+          (when (= 0 (show-mark light)) (return-from start-look 0))
+          (present:present-poll)
+          (when (or (>= light 1d0) (= *mark* 0)) (return))))
+      (loop while (= 0 (screen-choice (time-picture ui))) do (present:present-poll))
+      (when (and (> n 0) (= 0 (choice-keep ui w h commit n)))
+        (say 0 "xmb: the choice could not be kept: the next start measures again"))
+      (start-over ui 2))
+    (say-on 0 "xmb: the ground is ")
+    (ground-word *ground* (say-on 0 :word))
+    (say-on 0 " and the picture " (udec *scale*) "% of the window each way, ")
+    (cond ((= took 1) (say 0 "as an earlier start measured"))
+          ((= *starting* 2) (say 0 "measured now"))
+          (t (say 0 "as the settings ask"))))
+  1)
 
 (defun launch (ui)
   "the chosen game's kit in the menu's place, or beside it and then the menu again -> 1, or 0: no window opens again"
@@ -45,6 +156,10 @@
   (when (/= 0 (present:present-open 1280 720 1)) (return-from show-menu (menu-refused "no window opens")))
   (let ((status 0) (again 2) (seen 0) (shown 0))
     (declare (type u32 status again) (type u64 seen shown))
+    (present:present-poll)
+    (when (= 0 (start-look ui))
+      (present:present-close)
+      (return-from show-menu (menu-refused "there is no picture to draw into")))
     (loop while (and (= 0 (present:present-poll)) (= 1 (xmb-frame ui))) do
       (when (/= 0 (ui-launch-pending ui))
         (when (and (= 0 (ui-launch-exec ui)) (> (cstr-len (slot-address ui 1154) slot-size) 0))

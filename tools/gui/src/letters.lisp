@@ -141,7 +141,7 @@
   (declare (type u32 s n face px))
   (let ((w 0))
     (declare (type s32 w))
-    (do-chars (g s n face px) (setq w (+ w (aref *gl-adv* g))))
+    (part part-letters (do-chars (g s n face px) (setq w (+ w (aref *gl-adv* g)))))
     w))
 
 (defun text (x y s n face px col a)
@@ -149,19 +149,19 @@
   (declare (type s32 x y a) (type u32 s n face px col))
   (let ((at-x x) (foot (+ y (base-line face px))))
     (declare (type s32 at-x foot))
-    (do-chars (g s n face px)
-      (let* ((w (aref *gl-w* g)) (at (aref *gl-at* g))
-             (left (+ at-x (aref *gl-left* g))) (top (+ foot (aref *gl-top* g))))
-        (declare (type s32 left top) (type u32 w at))
-        (when (> a 0)
-          (loop for row from (max top *clip-y0*) below (min (+ top (aref *gl-h* g)) *clip-y1*) do
-            (loop for col1 from (max left *clip-x0*) below (min (+ left w) *clip-x1*) do
-              (let ((v (truncate (* (mem-read 8 (+ at (* (- row top) w) (- col1 left))) (min a 255)) 255)))
-                (declare (type s32 v))
-                (when (> v 0)
-                  (let ((d (dot-at col1 row)))
-                    (mem-write 32 d (mix (mem-read 32 d :le) col v) :le)))))))
-        (setq at-x (+ at-x (aref *gl-adv* g)))))
+    (part part-letters (do-chars (g s n face px)
+        (let* ((w (aref *gl-w* g)) (at (aref *gl-at* g))
+               (left (+ at-x (aref *gl-left* g))) (top (+ foot (aref *gl-top* g))))
+          (declare (type s32 left top) (type u32 w at))
+          (when (> a 0)
+            (loop for row from (max top *clip-y0*) below (min (+ top (aref *gl-h* g)) *clip-y1*) do
+              (loop for col1 from (max left *clip-x0*) below (min (+ left w) *clip-x1*) do
+                (let ((v (truncate (* (mem-read 8 (+ at (* (- row top) w) (- col1 left))) (min a 255)) 255)))
+                  (declare (type s32 v))
+                  (when (> v 0)
+                    (let ((d (dot-at col1 row)))
+                      (mem-write 32 d (mix (mem-read 32 d :le) col v) :le)))))))
+          (setq at-x (+ at-x (aref *gl-adv* g))))))
     (- at-x x)))
 
 (defmacro points (face px &optional x y col a)

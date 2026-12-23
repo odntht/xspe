@@ -1,0 +1,33 @@
+the wave fits: 1: 1 100 1
+the waves fit: 0 1: 2 100 1
+three quarters: 0 0 1: 2 75 1
+two thirds: 0 0 1: 2 66 1
+half: 0 0 1: 2 50 1
+three quarters do not do: 0 0 0 1: 2 66 1
+the scale is asked for: 0 1: 2 75 1
+the ground is asked for: 0 1: 1 50 1
+both are: 1: 4 100 1
+kept: 0 0 1: 2 50 1
+1
+the same: 2 50 1 1 2 50
+another window: 2 50 1 0 0 100
+another program: 2 50 1 0 0 100
+a tree with changes: 2 50 1 0 0 100
+another setting: 2 50 1 0 1 100
+a scale that is none: 2 50 1 0 0 100
+0 200 0 1 1
+30 200 0 1 1
+99 200 0 1 1
+100 200 0 1 1
+100 0 24 1 1
+100 0 84 1 1
+100 0 100 0 0
+894791428
+2156502273
+894791428
+275812229
+1807560826
+2322858403
+2322858403
+png: no PNG signature in the 16 bytes
+0

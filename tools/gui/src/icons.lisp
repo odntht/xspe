@@ -40,7 +40,12 @@
 
 (defun draw-icon (g cx cy size a)
   (declare (type u32 g) (type double-float cx cy size) (type s32 a))
-  (when (or (<= a 0) (< size 2d0)) (return-from draw-icon nil))
+  (part part-signs (draw-sign g cx cy size a))
+  nil)
+
+(defun draw-sign (g cx cy size a)
+  (declare (type u32 g) (type double-float cx cy size) (type s32 a))
+  (when (or (<= a 0) (< size 2d0)) (return-from draw-sign nil))
   (let* ((r (/ size 2d0)) (thin (max 1.5d0 (/ size 16d0))))
     (declare (type double-float r thin))
     (macrolet ((sign (&rest cases)

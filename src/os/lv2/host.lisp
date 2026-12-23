@@ -327,3 +327,7 @@
        ;; a 0 behind them, in the word that is begun or in one of its own
        (host-dev-arg-set64 (* 4 (- n (logand n 1))) (if (logbitp 0 n) (wrap 64 (ash half 32)) 0))
        (host-lv2-start path (host-dev-arg-addr 0))))))
+
+(defhost-body lib:host-code-epoch-kern ()
+  ;; no library routine has machine code of its own here (none is written for the PPU), so none ever has to be made again
+  0)
