@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # isel_spucache: AUTO-PAIR-TILINGS-OF (src/isel/autopair.lisp) through a search cache of its own, twice: the
-# first evaluation searches each of the two asks of one instruction list (the second's digest holds what the
-# first read), the second evaluation searches none; two entries kept. tests/isel/spucache.lisp says what each
-# run prints.
+# first evaluation searches once for two asks of one instruction list, the second evaluation searches none; two
+# files kept, the plans and the rules of the term rewriter. tests/isel/spucache.lisp says what each run prints.
 # cmake -DCTIL=<ctil> "-DINPUT=files..." -DOUT=<dir> -P spucache.cmake
 cmake_minimum_required(VERSION 3.28)
 # ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
@@ -19,7 +18,7 @@ foreach(run 1 2)
     set(report "${report}${out}${err}[exit ${rc}] entries kept: ${n}\n")
 endforeach()
 set(line "for 2 instructions asked twice; the plans read back the same")
-set(want "spu: searched 2 ${line}\n[exit 0] entries kept: 2\nspu: searched 0 ${line}\n[exit 0] entries kept: 2\n")
+set(want "spu: searched 1 ${line}\n[exit 0] entries kept: 2\nspu: searched 0 ${line}\n[exit 0] entries kept: 2\n")
 if(NOT report STREQUAL want)
     message(FATAL_ERROR "isel_spucache:\n${report}\nnot:\n${want}")
 endif()

@@ -12,6 +12,14 @@ prove stg/8: PROVED
 prove stg/9: PROVED
 prove stg/10: PROVED
 prove stg/11: PROVED
+prove stg/12: PROVED
+prove stg/13: PROVED
+prove stg/14: PROVED
+prove stg/15: PROVED
+prove stg/16: PROVED
+prove stg/17: PROVED
+prove stg/18: PROVED
+prove stg/19: PROVED
 prove TXD: UNSUPPORTED
 prove txd/2: UNSUPPORTED
 prove txd/3: UNSUPPORTED

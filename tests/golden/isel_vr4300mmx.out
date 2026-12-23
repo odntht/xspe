@@ -21,7 +21,11 @@ slt: halves 19 13.00; MMX none
 sltu: halves 19 13.00; MMX none
 slti: halves 17 12.00; MMX none
 sltiu: halves 17 12.00; MMX none
+dadd: halves 13 9.00; MMX none
+daddu: halves 13 9.00; MMX none
+daddi: halves 11 8.00; MMX none
+daddiu: halves 11 8.00; MMX none
 dsll32: halves 5 3.00; MMX none
 dsra32: halves 6 4.00; MMX none
-24 instructions with a GPR result: 3 covered whole in MMX, 3 proved, 3 in fewer instructions, 3 in fewer cycles
+28 instructions with a GPR result: 3 covered whole in MMX, 3 proved, 3 in fewer instructions, 3 in fewer cycles
 [exit 0]

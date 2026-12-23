@@ -1,7 +1,7 @@
 ;;;; spucache.lisp - an SPU instruction list's plans through the build's search cache (tests/isel/spucache.cmake
-;;;; runs it twice): AUTO-PAIR-TILINGS-OF asked twice searches twice in the first evaluation (what the first
-;;;; search read, the cache's folder among it, is an input of the second's digest: two entries), the same
-;;;; plans; the next evaluation, on the same inputs, reads both back and searches none.
+;;;; runs it twice): AUTO-PAIR-TILINGS-OF asked twice searches once in the first evaluation, the second ask has the
+;;;; first one's name (where the cache is, and what is in it, is no input of a digest) and reads its plans back; the
+;;;; next evaluation, on the same inputs, reads them back twice and searches none.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 (in-package :isel)
 (defvar *spu-searched* 0)
