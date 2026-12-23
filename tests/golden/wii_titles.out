@@ -1,37 +1,75 @@
-wii: titles: t/0000000100000E05/1 has no metadata of the title it is named after: left out
+wii: titles: t/0000000100000A01/10: its contents are encrypted, and there is no key for them: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console: not read
+wii: titles: t/0000000100000C03/1: its contents are encrypted, and there is no ticket (tik) beside them: not read
+wii: titles: t/0000000100000D04/1: its contents are encrypted, and its ticket (tik) is under the common key 1, and only key 0 is known: not read
+wii: titles: t/0000000100000E05/1: its metadata (tmd) is of the title 0000000100000A01, and its folder says 0000000100000E05: not read
 wii: titles: 4 in t
 titles: 4
   0000000100000A01 version 10 contents 2
   0000000100000C03 version 1 contents 1
   0000000100000D04 version 1 contents 1
-  0000000100000B02 version 5 contents 5
+  0000000100000B02 version 5 contents 4
 wii: titles: 0 in nothing
 none: 0, not there: 0
-wii: titles: t/0000000100000E05/1 has no metadata of the title it is named after: left out
+wii: titles: t/0000000100000A01/10: its contents are encrypted, and there is no key for them: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console: not read
+wii: titles: t/0000000100000C03/1: its contents are encrypted, and there is no ticket (tik) beside them: not read
+wii: titles: t/0000000100000D04/1: its contents are encrypted, and its ticket (tik) is under the common key 1, and only key 0 is known: not read
+wii: titles: t/0000000100000E05/1: its metadata (tmd) is of the title 0000000100000A01, and its folder says 0000000100000E05: not read
 wii: titles: 4 in t
 without the common key:
-wii: the title 0000000100000A01 has encrypted contents: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console
+wii: titles: t/0000000100000A01/10: its contents are encrypted, and there is no key for them: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console: not read
   00000010 content 0: 0
-wii: the title 0000000100000A01 has encrypted contents: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console
+wii: titles: t/0000000100000A01/10: its contents are encrypted, and there is no key for them: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console: not read
   0000001F content 1: 0
   00000001 content 0: 1
   00000002 content 1: 1
   00000003 content 2: 1
-wii: the title 0000000100000B02 lacks its content 00000004 (00000004.app)
+wii: titles: t/0000000100000b02: its content 00000004 (.app) is not there: not read
   00000004 content 3: 0
-  00000005 content 4: 0
 with it:
   00000010 content 0: 1
   0000001F content 1: 1
-wii: the title 0000000100000C03 has encrypted contents and no ticket (tik) beside them
+wii: titles: t/0000000100000C03/1: its contents are encrypted, and there is no ticket (tik) beside them: not read
   00000001 content 0: 0
-wii: the title's key is under the common key 1, and only key 0 is asked for: its contents are not read
+wii: titles: t/0000000100000D04/1: its contents are encrypted, and its ticket (tik) is under the common key 1, and only key 0 is known: not read
   00000001 content 0: 0
 piece: 1 T
 end: 1 T
-past: 0
+wii: titles: t/0000000100000A01/10: 16 bytes from 70016 of its content 00000010 are asked for, and it has 70000, read at most 32752 at once: not read
+wii: titles: t/0000000100000A01/10: 10 bytes from 95 of its content 0000001F are asked for, and it has 100, read at most 32752 at once: not read
+wii: titles: t/0000000100000A01/10: 40000 bytes from 0 of its content 00000010 are asked for, and it has 70000, read at most 32752 at once: not read
+past: 0 0 0
+wii: titles: t/0000000100000A01/10: its content number 7 is asked for, and it has 2: not read
+record 7: 0 0
 by index: 1 4294967295
 shared: 4294967295 of 2
   0: title 00000A01 content 0000001F T
   1: title 00000B02 content 00000003 T
+lies:
+wii: titles: l/0000000100001001/2: its metadata (tmd) is of version 3, and its folder says 2: not read
+wii: titles: l/0000000100001002/2: its ticket (tik) is of the title 0000000100000A01, and its folder says 0000000100001002: not read
+wii: titles: l/0000000100001003/2: its content 00000001 has the SHA-1 14D342E7.., and its metadata says F8D9E18A..: it is another file, or the ticket or the key is not its own: not read
+wii: titles: l/0000000100001004/2: its contents are encrypted, and its ticket (tik) was made for one console: the number at 1D8h is not 0, and that takes the console's own keys: not read
+wii: titles: l/0000000100001005/2: its contents 00000001 and 00000003 both have the index 0: not read
+wii: titles: l/0000000100001006/2: its metadata (tmd) has a signature of kind 00010000, and only 00010001 is known: not read
+wii: titles: l/0000000100001007/2: its ticket (tik) has a signature of kind 00010002, and only 00010001 is known: not read
+wii: titles: l/0000000100001008/2: its metadata (tmd) is cut short: it has 512 bytes of 520: not read
+wii: titles: l/0000000100001009/2: its metadata (tmd) is cut short: it has 256 bytes of 484: not read
+wii: titles: l/000000010000100A/2: its ticket (tik) is cut short: it has 672 bytes of 676: not read
+wii: titles: l/000000010000100B/2: its content 00000001 has 34 bytes, and its metadata says 33: not read
+wii: titles: l/000000010000100C/2: its content 00000001 has 32 bytes, and its metadata says 33: not read
+wii: titles: l/000000010000100D/2: its content 00000001 has the SHA-1 D782DFA7.., and its metadata says F8D9E18A..: it is another file, or the ticket or the key is not its own: not read
+wii: titles: l/000000010000100E/2: its metadata (tmd) is not there: not read
+wii: titles: l/000000010000100F/2: its metadata (tmd) is empty, larger than 65536 bytes, or not to be read to its end: not read
+wii: titles: l/000000010000ab01/2: l/000000010000AB01/2 is the same title: not read
+wii: titles: 2 in l
+taken: 2
+  00001004
+  0000AB01
+wii: titles: l/0000000100001004/2: its contents are encrypted, and its ticket (tik) was made for one console: the number at 1D8h is not 0, and that takes the console's own keys: not read
+for one console: 1 0
+wii: titles: a content is asked for, and no title is loaded: not read
+no title: 0 0 4294967295 0
+wii: titles: l/000000010000AB01/2: its metadata (tmd) is of version 3, and its folder says 2: not read
+wii: titles: a content is asked for, and no title is loaded: not read
+changed since: 0, then 0
 [exit 0]

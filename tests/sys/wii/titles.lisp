@@ -21,14 +21,12 @@
   (file "t/0000000100000A01/10/00000010" (sent 0 *own*))
   (file "t/0000000100000A01/10/0000001f" (sent 1 *shared*)))
 (file "t/0000000100000A01/notes/readme" (list 1))
-;; B: no folder of a version, other names, contents decrypted; the shared one is A's again; one lacks, one is not what it says
+;; B: no folder of a version, other names, contents decrypted; the shared one is A's again; one is not there
 (file "t/0000000100000b02/title.tmd"
-      (tmd +b+ 5 (list (list 1 0 1 *plain*) (list 2 1 #x8001 *shared*) (list 3 2 #x8001 *plain*) (list 4 3 1 *plain*)
-                       (list 5 4 1 *plain*))))
+      (tmd +b+ 5 (list (list 1 0 1 *plain*) (list 2 1 #x8001 *shared*) (list 3 2 #x8001 *plain*) (list 4 3 1 *plain*))))
 (file "t/0000000100000b02/00000001.app" *plain*)
 (file "t/0000000100000b02/00000002.app" *shared*)
 (file "t/0000000100000b02/00000003.app" *plain*)
-(file "t/0000000100000b02/00000005.app" (cons 0 (cdr *plain*)))
 ;; C: encrypted, and no ticket; D: a ticket under another common key; E: the metadata of another title; and what is no title
 (file "t/0000000100000C03/1/tmd.1" (tmd #x0000000100000C03 1 (list (list 1 0 1 *plain*))))
 (file "t/0000000100000C03/1/00000001" (sent 0 *plain*))
@@ -64,7 +62,8 @@
 (title-load-id 1 #xA01)
 (format t "piece: ~D ~A~%" (title-content-read 0 32761 *b* 40) (equal (get-octets *b* 40) (subseq *own* 32761 32801)))
 (format t "end: ~D ~A~%" (title-content-read 0 69990 *b* 10) (equal (get-octets *b* 10) (subseq *own* 69990)))
-(format t "past: ~D~%" (title-content-read 0 70016 *b* 16))
+(format t "past: ~D ~D ~D~%" (title-content-read 0 70016 *b* 16) (title-content-read 1 95 *b* 10) (title-content-read 0 0 *b* 40000))
+(format t "record 7: ~D ~D~%" (title-content-read 7 0 *b* 10) (title-content-form 7))
 (format t "by index: ~D ~D~%" (title-by-index 1) (title-by-index 7))
 
 ;; the shared contents: each once, A's first
@@ -73,3 +72,39 @@
   (let ((rec (title-shared k)))
     (format t "  ~D: title ~8,'0X content ~8,'0X ~A~%" k (aref *titles-lo* *title-slot*) (title-content-id rec)
             (equal (get-octets (+ (title-record rec) 16) 20) (sum (if (= k 0) *shared* *plain*))))))
+
+;; Titles that are broken or lie, each a folder of its own: none is taken, and each says why
+(defun made (id where) (format nil "l/~16,'0X/~A" id where))
+(defun lie (id tmd &rest files)
+  "the title ID in the folder of the version 2 with TMD, and FILES, each a name and its octets"
+  (file (made id "2/tmd.2") tmd)
+  (loop for (name data) on files by #'cddr do (file (made id (concatenate 'string "2/" name)) data)))
+(defun one (id &optional (version 2) (kind #x10001)) (tmd id version (list (list 1 0 1 *plain*)) kind))
+(defconstant +l+ #x0000000100001000)
+(lie (+ +l+ 1) (one (+ +l+ 1) 3) "00000001.app" *plain*)                                    ; another version
+(lie (+ +l+ 2) (one (+ +l+ 2)) "tik" (ticket +a+) "00000001" (sent 0 *plain*))               ; another title's ticket
+(lie (+ +l+ 3) (one (+ +l+ 3)) "tik" (ticket (+ +l+ 3) 0 #x10001 0 (reverse *made-up-title-key*)) "00000001" (sent 0 *plain*))
+(lie (+ +l+ 4) (one (+ +l+ 4)) "tik" (ticket (+ +l+ 4) 0 #x10001 #x1234567) "00000001" (sent 0 *plain*)) ; for one console: taken, unread
+(lie (+ +l+ 5) (tmd (+ +l+ 5) 2 (list (list 1 0 1 *plain*) (list 2 1 1 *plain*) (list 3 0 1 *plain*)))) ; an index twice
+(lie (+ +l+ 6) (one (+ +l+ 6) 2 #x10000) "00000001.app" *plain*)                            ; other kinds of signature
+(lie (+ +l+ 7) (one (+ +l+ 7)) "tik" (ticket (+ +l+ 7) 0 #x10002) "00000001.app" *plain*)
+(lie (+ +l+ 8) (subseq (one (+ +l+ 8)) 0 #x200))                                           ; cut short
+(lie (+ +l+ 9) (subseq (one (+ +l+ 9)) 0 #x100))
+(lie (+ +l+ 10) (one (+ +l+ 10)) "tik" (subseq (ticket (+ +l+ 10)) 0 #x2A0))
+(lie (+ +l+ 11) (one (+ +l+ 11)) "00000001.app" (append *plain* (list 0)))                  ; a content too long, too short
+(lie (+ +l+ 12) (one (+ +l+ 12)) "tik" (ticket (+ +l+ 12)) "00000001" (subseq (sent 0 *plain*) 0 32))
+(lie (+ +l+ 13) (one (+ +l+ 13)) "00000001.app" (cons 0 (cdr *plain*)))                     ; another content
+(file (made (+ +l+ 14) "2/tik") (ticket (+ +l+ 14)))                                        ; no metadata, empty metadata
+(lie (+ +l+ 15) nil)
+(lie #x000000010000AB01 (one #x000000010000AB01) "00000001.app" *plain*)                    ; one title in two folders
+(file "l/000000010000ab01/2/tmd.2" (one #x000000010000AB01))
+(format t "lies:~%")
+(format t "taken: ~D~%" (open-titles "l"))
+(dotimes (s *titles-n*) (format t "  ~8,'0X~%" (aref *titles-lo* s)))
+(format t "for one console: ~D ~D~%" (title-load-id 1 #x1004) (title-content-read 0 0 *b* 10))
+(format t "no title: ~D ~D ~D ~D~%" (title-load-id 1 #x1001) (title-count) (title-by-index 0) (title-content-read 0 0 *b* 10))
+;; a file that changes after it was taken in
+(title-load-id 1 #xAB01)
+(title-load-id 1 #x1004)
+(file "l/000000010000AB01/2/tmd.2" (one #x000000010000AB01 3))
+(format t "changed since: ~D, then ~D~%" (title-load-id 1 #xAB01) (title-content-read 0 0 *b* 10))

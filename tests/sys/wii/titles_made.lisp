@@ -33,16 +33,17 @@
   (sha1-finish-guest (+ *b* #x18000))
   (get-octets (+ *b* #x18000) 20))
 
-(defun tmd (id version contents)
-  "a TMD: each of CONTENTS is (number index kind octets)"
-  (append (zeros #x18C) (octets 8 id) (zeros (- #x1DC #x194)) (octets 2 version) (octets 2 (length contents)) (octets 2 0)
+(defun tmd (id version contents &optional (kind #x10001))
+  "a TMD: each of CONTENTS is (number index kind octets); KIND its signature's"
+  (append (octets 4 kind) (zeros #x188) (octets 8 id) (zeros (- #x1DC #x194)) (octets 2 version) (octets 2 (length contents)) (octets 2 0)
           (zeros 2)
           (loop for (n index kind data) in contents
                 append (append (octets 4 n) (octets 2 index) (octets 2 kind) (octets 8 (length data)) (sum data)))))
 
-(defun ticket (id &optional (which 0))
-  (append (zeros #x1BF) (crypt *made-up-common* (append (octets 8 id) (zeros 8)) *made-up-title-key*) (zeros (- #x1DC #x1CF))
-          (octets 8 id) (zeros (- #x1F1 #x1E4)) (list which) (zeros (- #x2A4 #x1F2))))
+(defun ticket (id &optional (which 0) (kind #x10001) (console 0) (key *made-up-title-key*))
+  "a ticket for the title ID with KEY in it: under the common key WHICH, for the console CONSOLE (0: any), KIND its signature's"
+  (append (octets 4 kind) (zeros #x1BB) (crypt *made-up-common* (append (octets 8 id) (zeros 8)) key) (zeros (- #x1D8 #x1CF))
+          (octets 4 console) (octets 8 id) (zeros (- #x1F1 #x1E4)) (list which) (zeros (- #x2A4 #x1F2))))
 
 (defun sent (index data) (crypt *made-up-title-key* (append (octets 2 index) (zeros 14)) data))
 
