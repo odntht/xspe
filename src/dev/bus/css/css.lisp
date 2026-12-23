@@ -43,12 +43,13 @@
 ;;;;     of a halted program comes after it (13-24); TEST CHANNEL 1 when a device of
 ;;;;     the channel has an interruption pending.
 ;;;;
-;;;; Not described: the multiplexer channel's interleaving, logout, PCI as an interruption of its own (a PCI flag shows in the ending CSW's
-;;;; channel status, as when the program ends before the PCI is taken, 12-42),
-;;;; read backward with data chaining, and SIOF's deferred condition code (SIOF is
-;;;; SIO), and data that a data chain reads into its own later CCWs (13-42: the chain
-;;;; is fetched before the device's data). Each refusal is counted in *css-checks* and
-;;;; ends the program with a program check.
+;;;; Not described: the multiplexer channel's interleaving, logout, PCI as an
+;;;; interruption of its own (a PCI flag shows in the ending CSW's channel status, as
+;;;; when the program ends before the PCI is taken, 12-42), read backward with data
+;;;; chaining, SIOF's deferred condition code (SIOF is SIO), and data that a data
+;;;; chain reads into its own later CCWs (13-42: the chain is fetched before the
+;;;; device's data). Each refusal is counted in *css-checks* and ends the program
+;;;; with a program check.
 
 (in-package :dev.bus.css)
 
@@ -366,9 +367,8 @@
                                    (css-end s (aref *seg-ccw* i) us (logior cs c) (- (aref *seg-count* i) n))))
                                (setq off (+ off n) left (- left n)))))))
                      ;; incorrect length (13-41, 13-70): the CCW's count is not used up, or the device had more; not
-                     ;; with SLI, which counts for nothing where data chaining was to go on; not for a command
-                     ;; rejected at its start (a unit check: the devices give none after data)
-                     (when (and (not check) (or (/= moved past) (= (bit-at r 24) 1))
+                     ;; with SLI, which counts for nothing where data chaining was to go on; with a unit check too
+                     (when (and (or (/= moved past) (= (bit-at r 24) 1))
                                 (or (< (+ cur 1) nseg) (= (logand fl +f-sli+) 0)))
                        (setq cs (logior cs +cs-il+)))
                      (setq idle (if (and (> moved 0) (/= cmd #x03)) 0 (+ idle 1)))    ; 03: no operation

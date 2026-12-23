@@ -30,8 +30,9 @@ ok its data: 0000000005060708
 ok ends between two CCWs: 000010100C000004
 ok SIO, TIC to itself: 0000000000000001
 ok TIC to itself: 1122334400207788
-ok unit check: 000010080E000008
+ok unit check: 000010080E400008
 ok no data with it: 5555555555555555
+ok data chain, unit check before data: 000010080E400008
 ok no-operations for ever: 0000100800200000
 ok SIO, writes for ever: 0000000000000000
 ok busy: 0000000000000002
@@ -74,6 +75,6 @@ ok IPL: 000000100C000000
 ok IPL data: 0102030405060708
 ok IPL leaves nothing pending: 0000000000000000
 ok IPL to no device: FFFFFFFFFFFFFFFF
-ok programs: 000000000000001B
+ok programs: 000000000000001C
 PASS
 [exit 0]

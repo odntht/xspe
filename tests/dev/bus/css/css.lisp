@@ -168,8 +168,12 @@
   (mem-write 64 #x3000 #x5555555555555555 :be)
   (ccw #x1000 #x06 #x3000 0 8)
   (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
-  (chk "unit check" (csw) #x000010080E000008)
+  (chk "unit check" (csw) #x000010080E400008)
   (chk "no data with it" (mem-read 64 #x3000 :be) #x5555555555555555)
+  (ccw #x1000 #x06 #x3000 #xA0 8)
+  (ccw #x1008 #x02 #x3004 #x00 8)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "data chain, unit check before data" (csw) #x000010080E400008)
   ;; 256 chained commands without data are a program check
   (ccw #x1000 #x03 0 #x40 1)
   (ccw #x1008 #x08 #x1000 0 0)
@@ -268,7 +272,7 @@
   (chk "IPL data" (mem-read 64 0 :be) #x0102030405060708)
   (chk "IPL leaves nothing pending" (css-tio #x191) 0)
   (chk "IPL to no device" (css-ipl #x192) #xFFFFFFFFFFFFFFFF)
-  (chk "programs" *css-programs* 27)
+  (chk "programs" *css-programs* 28)
   (host-write-string (if (= *fails* 0) "PASS" "FAILED")) (host-newline))
 
 (define-entry css-main "main" () (main))
