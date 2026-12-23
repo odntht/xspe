@@ -8,3 +8,4 @@ set(tms9918a_judge ${XSPE_CORE} ${XSPE_LIB} ${XSPE_TMS9918A} ${tms9918a_dev}/pac
     ${XSPE_PIXEL_SEARCH} ${tms9918a_t}/before.lisp)
 xspe_eval_test(tms9918a_pixel ${tms9918a_judge} ${tms9918a_t}/few.lisp ${tms9918a_t}/pixel.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
 xspe_lower_test(tms9918a_pixel ${tms9918a_judge} ${tms9918a_t}/all.lisp ${tms9918a_t}/pixel.lisp)
+xspe_eval_test(tms9918a_rules ${XSPE_CORE} ${XSPE_LIB} ${XSPE_TMS9918A} ${tms9918a_dev}/package.lisp ${tms9918a_dev}/tms9918.lisp ${tms9918a_t}/rules.lisp)

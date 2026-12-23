@@ -1,0 +1,43 @@
+ok colour-0 sprite lets sprite 1 show through
+ok colour-0 sprite still triggers collision flag C
+ok four colour-0 sprites count toward 4-sprite limit
+ok fifth sprite after four colour-0 sprites sets 5S=4
+ok baseline 5S with F=0 sets 5S and index 4
+ok with F=1, fifth sprite does not set 5S
+ok with F=1, fifth sprite keeps previous low 5 bits
+ok with F=1, fifth sprite is still not drawn
+ok after F clears, fifth sprite latches 5S=5
+ok bitmap-text border left
+ok bitmap-text third 0 dot 0
+ok bitmap-text third 0 dot 1 (no sprite)
+ok bitmap-text third 1 dot 0
+ok bitmap-text third 1 dot 1
+ok bitmap-text third 2 dot 2
+ok bitmap-text R4 mask bit 1 clear mirrors bank 0
+ok bitmap-text R4 mask bit 1 clear leaves dot 2 ground
+ok bitmap-mc third 0 left
+ok bitmap-mc third 0 right
+ok bitmap-mc third 1 left
+ok bitmap-mc third 1 right
+ok bitmap-mc third 2 left
+ok bitmap-mc third 2 right
+ok bitmap-mc sprites active
+ok m1+m2 r0=00 left border
+ok m1+m2 r0=00 col 0 dot 0 ink
+ok m1+m2 r0=00 col 0 dot 3 ink
+ok m1+m2 r0=00 col 0 dot 4 ground (no sprite)
+ok m1+m2 r0=00 col 0 dot 5 ground
+ok m1+m2 r0=00 col 1 dot 0 ink
+ok m1+m2 r0=00 col 39 dot 3 ink
+ok m1+m2 r0=00 col 39 dot 4 ground
+ok m1+m2 r0=00 right border
+ok m1+m2 r0=02 left border
+ok m1+m2 r0=02 col 0 dot 0 ink
+ok m1+m2 r0=02 col 0 dot 3 ink
+ok m1+m2 r0=02 col 0 dot 4 ground (no sprite)
+ok m1+m2 r0=02 col 0 dot 5 ground
+ok m1+m2 r0=02 col 1 dot 0 ink
+ok m1+m2 r0=02 col 39 dot 3 ink
+ok m1+m2 r0=02 col 39 dot 4 ground
+ok m1+m2 r0=02 right border
+[exit 0]
