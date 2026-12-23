@@ -111,7 +111,7 @@ static void handler(void *arg)
 		uint32_t cr, pad;
 		uint64_t xer, lr, ctr, pc;
 	} context;
-	struct lv2_regs e = { .r3 = now.queue, .r4 = 5000000 };
+	struct lv2_regs e = { .r3 = now.queue, .r5 = 5000000 }; /* r4 is an address, r5 the time in microseconds */
 	uint32_t at, thread, memory = 0;
 	(void)arg;
 	lv2_sc_regs(LV2_NR_sys_event_queue_receive, &e);
