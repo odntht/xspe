@@ -67,7 +67,13 @@
                 (list :op :umulhi :rkind :u32 :params '(a b) :okinds '(:u32 :u32) :lanes 1
                       :body '(bit-field (* a b) 32 32))
                 (list :op :smulhi :rkind :u32 :params '(a b) :okinds '(:u32 :u32) :lanes 1
-                      :body '(bit-field (* (sext 32 a) (sext 32 b)) 32 32)))))))
+                      :body '(bit-field (* (sext 32 a) (sext 32 b)) 32 32)))
+               (loop for dir below 3
+                     collect (list :op (list :quad :swap dir) :rkind :u32 :params '(x) :okinds '(:u32) :lanes 1
+                                   :body `(shade-quad-swap x ,dir)))
+               (loop for idx below 4
+                     collect (list :op (list :quad :bcast idx) :rkind :u32 :params '(x) :okinds '(:u32) :lanes 1
+                                   :body `(shade-quad-bcast x ,idx)))))))
 
   (defun grv-gpu-window-tiles ()
     "Host-neutral 32-bit word-aligned global memory window load/store tiles."
@@ -238,6 +244,9 @@
                                :body '(if (= c 1) a b))
                          (list :op :bitcast :rkind :u32 :params '(a) :okinds '(:f32) :lanes 1
                                :body 'a))
+                        (and (eq (getf fenv :denorm) :flush)
+                             (list (list :op :fdaz :rkind :f32 :params '(a) :okinds '(:f32) :lanes 1
+                                         :body '(fdaz :f32 a))))
                         (grv-gpu-f64-tiles fenv)
                         (grv-gpu-tex-tiles))))
               (push (cons ck out) *grv-gpu-float-tiles*)
@@ -584,6 +593,8 @@
     "Form emitting an encoded core:grv node (+ id 1, 0 = none) for gpuxl leaf X of KIND."
     (flet ((s (suffix) (gpuxl-sym name suffix)))
       (cond ((eq kind :handle) (gpuxl-common-leaf-form name x kind arrays :allow-array-handle t))
+            ((and *gpuxl-lane* (consp x) (eq (car x) :slot) (eq (second x) *gpuxl-lane*))
+             `(,(s "LANE-LOAD") x))
             ((and (eq kind :f32) (integerp x))
              (let ((bits (ldb (byte 32 0) x)))
                (if (and (/= (ldb (byte 31 0) bits) 0) (= (ldb (byte 8 23) bits) 0))
@@ -626,6 +637,8 @@
                         (let ((r (grv "xor" (- a 1) (grv "const" :imm #x80000000))))
                           (declare (type u32 r))
                           (+ 1 ,(if fl-test `(if ,fl-test (grvxl-flush-f32 r) r) 'r)))))
+                  ((eq op :fdaz)
+                   `(if (= (,(s "DRY") x) 1) 1 (+ 1 (grvxl-flush-f32 (- a 1)))))
                   ((eq op :fabs64)
                    `(if (= (,(s "DRY") x) 1) 1 (+ 1 (grv "and64" (- a 1) (grv-const64 #x7FFFFFFFFFFFFFFF)))))
                   ((eq op :fneg64)
@@ -658,6 +671,10 @@
                    `(if (= (,(s "DRY") x) 1) 1 (+ 1 (grvxl-umulhi (- a 1) (- b 1)))))
                   ((eq op :smulhi)
                    `(if (= (,(s "DRY") x) 1) 1 (+ 1 (grvxl-smulhi (- a 1) (- b 1)))))
+                  ((and (consp op) (eq (car op) :quad))
+                   `(if (= (,(s "DRY") x) 1)
+                        1
+                        (+ 1 (grv ,(if (eq (second op) :swap) "quad-swap" "quad-bcast") (- a 1) :imm ,(third op)))))
                   ((and (consp op) (eq (car op) :window))
                    (case (second op)
                      (:load `(,(s "WINDOW-LOAD") x a))
@@ -934,13 +951,14 @@
            (width (core::isa-width (core::find-isa isa)))
            (bytes (floor width 8))
            (end (gpuxl-end-slot isa))
+           (lane (gpuxl-lane-slot isa))
            (*gpuxl-io* io)
            (*gpuxl-ufiles* (gpuxl-collect-ufiles isa io))
            (uf-count (reduce #'+ *gpuxl-ufiles* :key #'second :initial-value 0))
            (uf-zeros (loop for u in *gpuxl-ufiles* when (third u) collect (+ (fourth u) (third u))))
            (in-count (gpuxl-io-count isa (getf io :in)))
            (out-count (gpuxl-io-count isa (getf io :out)))
-           (slots (remove-if (lambda (s) (or (eq (car s) 'npc) (and end (eq (car s) end))))
+           (slots (remove-if (lambda (s) (or (eq (car s) 'npc) (and end (eq (car s) end)) (and lane (eq (car s) lane))))
                              (guest-slots isa)))
            (nslots (length slots))
            (huf (min uf-count (max 0 (- 128 nslots 32))))
@@ -957,6 +975,7 @@
            (tab (gpuxl-sym name "STEPS"))
            (xtab (gpuxl-sym name "EXTRA")))
       (let ((*gpuxl-slots* slots)
+            (*gpuxl-lane* lane)
             (*gpuxl-arrays* arrays)
             (*gpuxl-max-args* 10)
             (*gpuxl-rows* nil) (*gpuxl-extra* nil) (*gpuxl-ops* nil) (*gpuxl-max-steps* 1) (*gpuxl-max-tests* 1)
@@ -1041,6 +1060,14 @@
                    (defun ,(s "FLUSH-F32") (x u)
                      (declare (type ,(s "XL") x) (type u32 u))
                      (if (= (,(s "DRY") x) 1) 1 (+ 1 (grvxl-flush-f32 (- u 1)))))
+
+                   (defun ,(s "LANE-LOAD") (x)
+                     (declare (type ,(s "XL") x))
+                     (if (= (,(s "DRY") x) 1)
+                         1
+                         (+ 1 (if (= (,(s "HARNESS") x) 1)
+                                  (grv "and" (grv "local-id" :imm 0) (grv "const" :imm 31))
+                                  (grv "lane-id")))))
 
                    (macrolet ((ssa-ld (arr used idx)
                                 (list 'if (list '= (list ',(s "DRY") 'x) 1)

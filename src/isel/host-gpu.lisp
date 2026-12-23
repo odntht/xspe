@@ -486,7 +486,8 @@
                      out)))
             ;; a choice on a test: OpSelect's condition is the test as a bool
             ((and (consp expr) (eq (car expr) 'if) (= (length expr) 4)
-                  (not (and (consp (second expr)) (eq (car (second expr)) '=) (eql (third (second expr)) 1)))
+                  (not (and (consp (second expr)) (eq (car (second expr)) '=) (eql (third (second expr)) 1)
+                            (let ((w (uwidth (second (second expr))))) (and w (<= w 1)))))
                   (not (and *static-p* (funcall *static-p* (second expr))))
                   (or (some #'gpu-float-form-p (cdr expr))
                       (gpu-cmp-form-p (second expr))))

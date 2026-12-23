@@ -442,6 +442,26 @@
   (dotimes (i 20) (setf (aref (sif-sampler-dim f) i) 0 (aref (sif-sampler-flags f) i) 0))
   nil)
 
+(defun shade-iface-copy (dst src)
+  "copy shade-iface SRC into DST in place"
+  (declare (type shade-iface dst src))
+  (setf (sif-stage dst) (sif-stage src)
+        (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
+        (sif-sampler-used dst) (sif-sampler-used src)
+        (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
+        (sif-reads-color dst) (sif-reads-color src))
+  (dotimes (i 32)
+    (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
+          (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
+          (aref (sif-in-interp dst) i) (aref (sif-in-interp src) i)
+          (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
+          (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
+  (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
+  (dotimes (i 20)
+    (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
+          (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
+  nil)
+
 (defun shade-iface-input (f slot kind index interp)
   "slot SLOT of F's inputs carries KIND (shade-slot) INDEX, interpolated as INTERP"
   (declare (type shade-iface f) (type u8 slot kind index interp))
@@ -619,6 +639,33 @@
    invocation alone has no neighbours: here 0."
   (declare (type shade sh) (type vec4 v) (type u1 axis) (ignorable sh v axis))
   0)
+
+;;; Quad-lane exchange primitives (2x2 pixel/subgroup quad). Reference interpreters
+;;; populate *SHADE-LANE*, *SHADE-WARP-LANES* and *SHADE-WARP-VALS* before running a
+;;; warp step; a standalone lane (*SHADE-WARP-LANES* = 0) gets its own value X back.
+(declaim (type (unsigned-byte 5) *shade-lane*)
+         (type (unsigned-byte 32) *shade-warp-lanes*)
+         (type (simple-array (unsigned-byte 32) (32)) *shade-warp-vals*))
+(defvar *shade-lane* 0 "current invocation lane id (0..31) for reference warp interpreters")
+(defvar *shade-warp-lanes* 0 "active lane mask for the current warp exchange (0 for a lone lane)")
+(defvar *shade-warp-vals* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+  "per-lane 32-bit operand values for the current warp exchange")
+
+(declaim (notinline shade-quad-swap shade-quad-bcast))
+
+(defun shade-quad-swap (x dir)
+  "32-bit value X exchanged with the 2x2 quad neighbour in direction DIR (0 horiz ^1, 1 vert ^2, 2 diag ^3)"
+  (declare (type u32 x) (type u8 dir))
+  (let ((src (logxor *shade-lane* (+ (logand dir 3) 1))))
+    (declare (type (unsigned-byte 5) src))
+    (if (= (bit-at *shade-warp-lanes* src) 1) (aref *shade-warp-vals* src) x)))
+
+(defun shade-quad-bcast (x idx)
+  "32-bit value X broadcast from quad lane IDX (0..3) of the current 2x2 quad"
+  (declare (type u32 x) (type u8 idx))
+  (let ((src (logior (logand *shade-lane* #x1C) (logand idx 3))))
+    (declare (type (unsigned-byte 5) src))
+    (if (= (bit-at *shade-warp-lanes* src) 1) (aref *shade-warp-vals* src) x)))
 
 ;; the accessors of the two structs are vocabulary too
 (eval-when (:compile-toplevel :load-toplevel :execute)
