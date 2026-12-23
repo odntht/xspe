@@ -104,6 +104,11 @@
 
 (defmacro sm86-mem-kind-words (kind) `(case ,kind (5 2) (6 4) (t 1)))
 (defmacro sm86-gpr-at (r k) `(if (>= (+ ,r ,k) 255) 255 (+ ,r ,k)))
+;; A store's register K, the same number with each K's own test: the tiling front finds the values of a field that need
+;; a guard where the field itself is compared with a number, and (+ R K) is not the field. Without them four words
+;; from R254 on were planned as R256 and R257
+(defmacro sm86-store-reg (r k)
+  `(case ,k ,@(loop for i below 4 collect `(,(if (= i 3) t i) (if (>= ,r ,(- 255 i)) 255 (+ ,r ,i))))))
 ;; A load's register K: the first is R itself, not (+ R 0). Its narrow kinds write RD and its wide ones begin
 ;; there, and the tiling front takes each spelling of a register as a target of its own, each keeping the old
 ;; value outside its kinds: the second store of the two then undid the first
@@ -160,7 +165,7 @@
                ((< kind 4) (set-mem 16 (logand ea (lognot 1)) (wrap 16 (reg gpr data))))
                (t (let ((base (logand ea (lognot 3))))
                     (dotimes (k (sm86-mem-kind-words kind))
-                      (set-mem 32 (wrap 64 (+ base (* 4 k))) (reg gpr (sm86-gpr-at data k))))))))))
+                      (set-mem 32 (wrap 64 (+ base (* 4 k))) (reg gpr (sm86-store-reg data k))))))))))
 
 (defmacro sm86-stack-load (word-place a-form)
   `(if (> kind 6)
@@ -180,7 +185,7 @@
          (if (< kind 4)
              (setf (,word-place widx) (sm86-subword-write (,word-place widx) a kind (reg gpr data)))
              (dotimes (k (sm86-mem-kind-words kind))
-               (setf (,word-place (wrap 32 (+ widx k))) (reg gpr (sm86-gpr-at data k))))))))
+               (setf (,word-place (wrap 32 (+ widx k))) (reg gpr (sm86-store-reg data k))))))))
 
 ;;; ---- SM89 load/store helpers ([DOCUMENTSASS] sm_89_instructions.txt) -----
 
