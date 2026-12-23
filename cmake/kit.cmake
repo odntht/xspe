@@ -324,6 +324,20 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endforeach()
         list(APPEND kit_lisp ${kit_pixels})
     endif()
+    # the machine's loops over lines of pixels, written out once a build (cmake/pixelloops.lisp), before its own entry
+    foreach(p ${XSPE_MACHINE_LOOPS})
+        string(REPLACE ":" ";" p "${p}")
+        list(GET p 0 isa)
+        list(GET p 1 name)
+        list(GET p 2 file)
+        string(TOUPPER ${isa} ISA)
+        set(kit_loops ${XSPE_GEN_DIR}/${name}.lisp)
+        xspe_bulk_append_section(kit_bulk_manifest_exact kit_bulk_outs kit_bulk_deps "${kit_loops}"
+            FORM "(dump-pixel-loops 'isa.${isa}::${name})"
+            LOAD ${XSPE_${ISA}} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} ${XSPE_PIXEL_LOOPS}
+                 ${PROJECT_SOURCE_DIR}/cmake/pixelloops.lisp ${PROJECT_SOURCE_DIR}/${file})
+        list(APPEND kit_lisp ${kit_loops})
+    endforeach()
     # grv's plans on DXIL (src/isel/grvrules.lisp, cmake/grvdxil.lisp), when grvdxil.lisp is in the kit
     list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp at)
     if(at GREATER_EQUAL 0)

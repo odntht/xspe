@@ -262,6 +262,8 @@ set(XSPE_PIXEL_SEARCH
     ${CMAKE_CURRENT_LIST_DIR}/core/bodysteps.lisp ${CMAKE_CURRENT_LIST_DIR}/core/bodyplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/bodycut.lisp ${CMAKE_CURRENT_LIST_DIR}/core/pixelcuts.lisp ${XSPE_CORE_GRVPIXEL}
     ${CMAKE_CURRENT_LIST_DIR}/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/cmake/pixelnodes.lisp)
+# the same instructions as loops over a line of pixels, the processor's code: what makes them, after XSPE_PIXEL_SEARCH
+set(XSPE_PIXEL_LOOPS ${CMAKE_CURRENT_LIST_DIR}/core/pixelloops.lisp)
 
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),
 # XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...), of which
@@ -290,6 +292,9 @@ set(XSPE_MACHINE_MEM_PARTS)
 # set> of each (the ISA is one of XSPE_GUESTS), whose nodes' function core::<isa>-<set>-nodes the kit's build writes
 # (cmake/kit.cmake)
 set(XSPE_MACHINE_PIXELS)
+# the pixels that the machine's processor draws in lines: <isa>:<name>:<file>, the file, from the source's root, with the
+# (DEFINE-PIXEL-LOOPS isa.<isa>::<name> ...) form (src/core/pixelloops.lisp), whose code the kit's build writes (cmake/kit.cmake)
+set(XSPE_MACHINE_LOOPS)
 # why a build for a host has the machine's recompiler only when it asks for it, one reason for a host (cmake/switch.cmake)
 foreach(h ${xspe_cpu_hosts})
     unset(XSPE_MACHINE_REC_ON_REQUEST_${h})

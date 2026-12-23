@@ -258,6 +258,13 @@ if(XSPE_MACHINE_PIXELS AND XSPE_GPU_HAS_RASTER)
 elseif(XSPE_MACHINE_PIXELS)
     set(pixels "${SRC}/src/present/nopixelpicture.lisp")
 endif()
+# the machine's loops over lines of pixels, before its entry too: the file with the form itself, made in place, where a kit's
+# build writes out what it defines (cmake/pixelloops.lisp)
+foreach(p ${XSPE_MACHINE_LOOPS})
+    string(REPLACE ":" ";" p "${p}")
+    list(GET p 2 file)
+    list(APPEND pixels ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} ${XSPE_PIXEL_LOOPS} "${SRC}/${file}")
+endforeach()
 set(all ${XSPE_LISP} ${host_layers} ${pixels} ${XSPE_MAIN})
 list(REMOVE_DUPLICATES all)
 

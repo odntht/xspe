@@ -15,6 +15,9 @@
 ;;;; a loop that has one line of 16 bits runs over twice the pixels at once, which costs an instruction of many wide values
 ;;;; more than its few narrow lines save. Such an instruction's narrow registers are best named here.
 ;;;;
+;;;; A kit has no search in it, which the ranges need. Its machine names a file with the DEFINE-PIXEL-LOOPS form in
+;;;; XSPE_MACHINE_LOOPS, and the build writes out once what that defines (cmake/pixelloops.lisp, cmake/kit.cmake).
+;;;;
 ;;;; WORDS is an array of 64 of the ISA's words. (define-pixel-loops ... :words (ELEMENT LENGTH)) takes the machine's own: LENGTH
 ;;;; elements of the type ELEMENT, each with a word in its low bits, such as words of 40 bits in ((unsigned-byte 64) 32).
 ;;;;
@@ -442,7 +445,8 @@
              ,@(mapcan #'code groups)
              nil))))))
 
-(defmacro define-pixel-loops (name isa &key pixel wide words (span 64))
+(defmacro pixel-loops-code (name isa &key pixel wide words (span 64))
+  "what DEFINE-PIXEL-LOOPS defines"
   (unless (and (= (mod span +loops-block+) 0) (= (logcount span) 1))
     (error "~S: a line of ~D pixels is given; a power of two from ~D on is taken" name span +loops-block+))
   (let* ((cuts (pixel-cuts isa)) (info (find-isa isa)) (key (isa-state info)) (word `(unsigned-byte ,(isa-word-bits info)))
@@ -547,3 +551,9 @@
                  (declare (type (integer 0 ,+loops-places+) p))
                  (case (aref ,code (* 2 k)) ,@(loop for e in insns for i from 0 collect `(,i (,(fn e "run") cpu n blocks p))) (t nil)))))
            nil)))))
+
+(defvar *pixel-loops-take* nil "in the build step that writes loops into a file: a function of their name and code, which are not defined then")
+
+(defmacro define-pixel-loops (name isa &rest options)
+  (let ((code `(pixel-loops-code ,name ,isa ,@options)))
+    (if *pixel-loops-take* (progn (funcall *pixel-loops-take* name (macroexpand-1 code)) nil) code)))

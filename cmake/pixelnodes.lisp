@@ -13,24 +13,32 @@
         *body-nodes* (lambda (plan leafmap) (grv-op-form plan :u32 leafmap))
         *body-prover* #'op-prove-plan-eq)
 
-  (defun written-pixel-nodes (name isa)
-    "(DEFINE-PIXEL-NODES NAME ISA) written out, each read of a memory (PIXEL-WORD number bits place), its names all in CORE"
-    (let* ((names nil) (key (isa-state (find-isa isa)))
-           (form (macroexpand-1 `(define-pixel-nodes ,name ,isa :read a-memory-read)))
-           ;; the entry that the form makes in *PIXEL-PROGRAMS*
-           (storages (labels ((entry (x) (cond ((atom x) nil) ((and (eq (car x) 'quote) (consp (second x)) (eq (car (second x)) name)) (second x))
-                                               (t (or (entry (car x)) (entry (cdr x)))))))
-                       (fourth (or (entry form) (error "pixelnodes: ~S has no entry in what it expands to" name))))))
-      ;; a symbol without a home reads as another one each time it stands there: each gets a name in CORE, by its place
-      ;; in the text, so that one text gives one file
+  (defun written-names (form &optional (each (constantly nil)))
+    "FORM with a name in CORE for each symbol without a home, by its place in the text, so that one text gives one file: such a
+     symbol reads as another one each time it stands there. EACH, of a part of FORM and what names its parts, gives what
+     stands there in its place, or nil"
+    (let ((names nil))
       (labels ((named (x)
-                 (cond ((and (consp x) (eq (car x) 'a-memory-read))
-                        (list 'pixel-word (position (body-storage key (second x)) storages) (core::rf-width (regs-file key (second x))) (named (third x))))
+                 (cond ((funcall each x #'named))
                        ((consp x) (cons (named (car x)) (named (cdr x))))
                        ((and (symbolp x) x (null (symbol-package x)))
                         (or (cdr (assoc x names)) (let ((s (intern (format nil "%N~D" (length names)) :core))) (push (cons x s) names) s)))
                        (t x))))
         (named form))))
+
+  (defun written-pixel-nodes (name isa)
+    "(DEFINE-PIXEL-NODES NAME ISA) written out, each read of a memory (PIXEL-WORD number bits place), its names all in CORE"
+    (let* ((key (isa-state (find-isa isa)))
+           (form (macroexpand-1 `(define-pixel-nodes ,name ,isa :read a-memory-read)))
+           ;; the entry that the form makes in *PIXEL-PROGRAMS*
+           (storages (labels ((entry (x) (cond ((atom x) nil) ((and (eq (car x) 'quote) (consp (second x)) (eq (car (second x)) name)) (second x))
+                                               (t (or (entry (car x)) (entry (cdr x)))))))
+                       (fourth (or (entry form) (error "pixelnodes: ~S has no entry in what it expands to" name))))))
+      (written-names form
+                     (lambda (x named)
+                       (when (and (consp x) (eq (car x) 'a-memory-read))
+                         (list 'pixel-word (position (body-storage key (second x)) storages) (core::rf-width (regs-file key (second x)))
+                               (funcall named (third x))))))))
 
   (defun dump-pixel-nodes (name isa)
     "print WRITTEN-PIXEL-NODES as a file of Lisp of its own"

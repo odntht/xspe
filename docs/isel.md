@@ -241,7 +241,8 @@ one front-end per pair:
   compiler makes vectors of. A program is
   loaded once, which works out all that is the same for its pixels, and then run line by line; one that a line would get
   wrong is refused when it is loaded (`isel_pixelloops`, `lower_isel_pixelloops`; rules drawn from the grammar:
-  `isel_looprules`, `lower_isel_looprules`);
+  `isel_looprules`, `lower_isel_looprules`). A machine names its loops in `XSPE_MACHINE_LOOPS`, and the kit's build
+  writes their code once, as a kit has no search in it;
 * `src/core/grvwhole.lisp` gives a host without integers such a graph: each whole number held in a float
   that is it exactly, as long as `grv-p-bounds` shows that it stays within the limit (2^24 for a float of
   32 bits); what can lie past it is refused by name, never rounded (`isel_grvwhole`);
