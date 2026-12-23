@@ -115,7 +115,7 @@
       (dotimes (i 4)
         (setf (aref (rdpx-dx *p*) i) (wrap 13 (aref (px-c-dx px) i)) (aref (rdpx-dy *p*) i) (wrap 13 (aref (px-c-dy px) i))))
       (setf (rdpx-zdx *p*) (wrap 22 (aref (px-c-dx px) 4)) (rdpx-zdy *p*) (wrap 22 (aref (px-c-dy px) 4))
-            (rdpx-dz *p*) (wrap 16 (px-dzpix px)) (rdpx-seq *p*) (px-seq px)))
+            (rdpx-dz-top *p*) (top-bit16 (wrap 16 (px-dzpix px))) (rdpx-dz-log *p*) (px-dzenc px) (rdpx-seq *p*) (px-seq px)))
     (setq *steps* (rdp-pixel-program *p* k)))
   nil)
 

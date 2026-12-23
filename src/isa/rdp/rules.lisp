@@ -40,7 +40,7 @@
   ;; the primitive's
   (dx (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (dy (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
-  (zdx 0 :type u32) (zdy 0 :type u32) (dz 0 :type u32) (seq 0 :type u32)
+  (zdx 0 :type u32) (zdy 0 :type u32) (dz-top 0 :type u32) (dz-log 0 :type u32) (seq 0 :type u32)
   (k (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (6)))
   ;; the pixel's
   (x 0 :type u32) (y 0 :type u32) (mask 0 :type u32)
@@ -98,7 +98,7 @@
   ;; the primitive's
   (dx :count 4 :width 13 :storage 32 :doc "R G B A a pixel to the right, coarse, signed") (dy :count 4 :width 13 :storage 32)
   (zdx :width 22 :storage 32 :doc "the depth's, signed") (zdy :width 22 :storage 32)
-  (dz :width 16 :storage 32 :doc "the depth's range over a pixel, a power of two")
+  (dz-top :width 16 :storage 32 :doc "the depth's range over a pixel: its top bit alone") (dz-log :width 4 :storage 32 :doc "its log2")
   (seq :width 32 :doc "the primitive's number, for the noise")
   ;; what the rasterizer gives a pixel
   (x :width 10 :storage 32) (y :width 10 :storage 32)
@@ -638,8 +638,8 @@
    and of the widest one (FLAT) every depth is within"
   `(let* ((flat (if (and (< (reg oe) 3) (= (reg odz) 15)) 1 0))
           (range (if (or (= flat 1) (>= (reg oe) 3)) (ash 1 (reg odz)) (max (ash 16 (- (reg oe))) (ash 2 (reg odz)))))
-          (b0 (logand (logior (reg dz) range) #xFFFF)) (b1 (logior b0 (ash b0 -1))) (b2 (logior b1 (ash b1 -2)))
-          (b3 (logior b2 (ash b2 -4))) (b4 (logior b3 (ash b3 -8))) (top (- b4 (ash b4 -1)))
+          ;; the chip ORs the two and takes the top bit, which is the higher one's
+          (top (max (reg dz-top) range))
           (any (if (= (reg oz) #x3FFFF) 1 0)) (front (if (< (reg z) (reg oz)) 1 0))
           (far (if (or (= flat 1) (>= (+ (reg z) (* 8 top)) (reg oz))) 1 0))
           (near (if (or (= flat 1) (<= (- (reg z) (* 8 top)) (reg oz))) 1 0)))
@@ -652,7 +652,7 @@
 
 (defmacro set-tested (passes &rest writes)
   "the pixel kept where PASSES or nothing is there to compare with; what the depth says of blending; and WRITES"
-  `(let* ((past (if (= (reg there) 0) 1 0)) (n (log2-of (reg dz))))
+  `(let* ((past (if (= (reg there) 0) 1 0)) (n (reg dz-log)))
      (set-regs (keep (if (or (= past 1) ,passes) (reg keep) 0))
                (mix (if (= past 1) (reg mix) (if (or (= force 1) (and (= aa 1) (= (reg over) 0) (= far 1))) 1 0)))
                (less-a (if (= past 1) 0 (max 0 (min 4 (- n (reg odz)))))) (less-b (if (= past 1) 0 (max 0 (min 4 (- (reg odz) n)))))
@@ -795,7 +795,7 @@
     (let* ((z (reg z))
            (e (cond ((< z #x20000) 0) ((< z #x30000) 1) ((< z #x38000) 2) ((< z #x3C000) 3) ((< z #x3E000) 4)
                     ((< z #x3F000) 5) ((< z #x3F800) 6) (t 7)))
-           (n (log2-of (reg dz)))
+           (n (reg dz-log))
            (m (logand (ash (- z (- #x40000 (ash #x40000 (- e)))) (- (if (< e 6) (- 6 e) 0))) #x7FF))
            (h (logior (ash e 13) (ash m 2) (ash n -2))) (k (logand n 3)))
       (when (and (= (reg keep) 1) (= there 1))
@@ -825,7 +825,7 @@
 
 (defun rdp-pixel-program (p tile)
   "the program of a primitive of P's render state whose first tile is TILE -> its words; a rule that the state switches
-   off has none. What the primitive gives (DX, DY, ZDX, ZDY, DZ, SEQ) is the caller's"
+   off has none. What the primitive gives (DX, DY, ZDX, ZDY, DZ-TOP, DZ-LOG, SEQ) is the caller's"
   (declare (type rdpx p) (type u8 tile))
   (let* ((om (rdp-other-modes p)) (n 0) (two (= (ldb (byte 2 52) om) 1))
          (modes (logior (rdp-command set-other-modes) om)) (mux (logior (rdp-command set-combine) (rdp-combine p)))
