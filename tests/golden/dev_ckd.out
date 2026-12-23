@@ -79,5 +79,7 @@ ok 3390: Sense ID 16-23: 423E01A0433E0008
 ok 3390: Read Data with no seek: 0E
 ok 3390: command reject, format 2: 22
 ok 3390: Recalibrate: 0E
+ok small track: not given: 00
+ok small track: bytes written past it: 00
 failures: 0
 [exit 0]

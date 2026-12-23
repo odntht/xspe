@@ -53,6 +53,8 @@
 (defconstant +cckd-l1+ 1024)            ; a compressed image's L1 table
 (defconstant +cckd-rec+ 8)              ; a count field's bytes
 (defconstant +cckd-ha+ 5)               ; the home address's bytes (the track header)
+;; a null track of format 2 (a 3390's, cckd.h CKD_NULLTRK_SIZE2): the home address, R0, 12 records of 4 KiB, the end
+(defconstant +cckd-null2+ (+ 5 16 (* 12 (+ 8 4096)) 8))
 
 (declaim (type (simple-array u32 (40)) *cckd-kind* *cckd-heads* *cckd-trksz* *cckd-cyls* *cckd-devt*
                *cckd-null* *cckd-big* *cckd-n1* *cckd-l1* *cckd-said*)
@@ -153,9 +155,8 @@
             (setf (aref *cckd-big* k) (if (logbitp 1 (mem-read 8 (+ ch 3))) 1 0))
             (let ((n1 (cckd-num k (+ ch 4) 4)) (cyls (cckd-num k (+ ch 40) 4)) (nullfmt (mem-read 8 (+ ch 44))))
               (declare (type u32 n1 cyls nullfmt))
-              ;; a null track of format 2 is 12 records of 4 KiB (a 3390's, cckd.h CKD_NULLTRK_SIZE2)
               (when (or (= cyls 0) (> cyls #xFFFF) (> nullfmt 2) (> n1 #x10000) (< (* n1 256) (* cyls heads))
-                        (and (= nullfmt 2) (< trksz (+ 5 16 (* 12 (+ 8 4096)) 8))))
+                        (and (= nullfmt 2) (< trksz +cckd-null2+)))
                 (return-from cckd-open (cckd-refuse 6)))
               (let ((l1 (stage-alloc (* 4 n1))))
                 (declare (type u32 l1))
@@ -205,6 +206,13 @@
         ((and (= len 0) (= (aref *cckd-null* k) 2)) 2)
         (t len)))
 
+(defun cckd-null-give (k trk fmt ea)
+  "CCKD-NULL-TRACK -> 1; 0, nothing written, for a format 2 that an entry names and the track size does not hold"
+  (declare (type u32 k trk fmt ea))
+  (if (and (= fmt 2) (< (cckd-trksize k) +cckd-null2+))
+      0
+      (progn (cckd-null-track k trk fmt ea) 1)))
+
 (defun cckd-comp-track (k h trk ea)
   "track TRK of the compressed image K open as H to flat EA (zeros there) -> 1; 0 when the file does not give it"
   (declare (type u32 k trk ea) (type s32 h))
@@ -213,14 +221,13 @@
     (when (>= l1i (aref *cckd-n1* k)) (return-from cckd-comp-track 0))
     (let ((l2 (cckd-num k (+ (aref *cckd-l1* k) (* 4 l1i)) 4)))
       (declare (type u32 l2))
-      (cond ((= l2 0) (cckd-null-track k trk (aref *cckd-null* k) ea) (return-from cckd-comp-track 1))
-            ((= l2 #xFFFFFFFF) (cckd-null-track k trk (cckd-null-of k 0) ea) (return-from cckd-comp-track 1)))
+      (cond ((= l2 0) (return-from cckd-comp-track (cckd-null-give k trk (aref *cckd-null* k) ea)))
+            ((= l2 #xFFFFFFFF) (return-from cckd-comp-track (cckd-null-give k trk (cckd-null-of k 0) ea))))
       (when (< (host-file-read (wrap 32 h) (+ l2 (* 8 (logand trk 255))) b 8) 8) (return-from cckd-comp-track 0))
       (let ((pos (cckd-num k b 4)) (len (cckd-num k (+ b 4) 2)))
         (declare (type u32 pos len))
         (when (or (= pos 0) (= pos #xFFFFFFFF))
-          (cckd-null-track k trk (cckd-null-of k (if (= pos 0) len 0)) ea)
-          (return-from cckd-comp-track 1))
+          (return-from cckd-comp-track (cckd-null-give k trk (cckd-null-of k (if (= pos 0) len 0)) ea)))
         (when (or (< len 5) (< (host-file-read (wrap 32 h) pos b len) len)) (return-from cckd-comp-track 0))
         (case (logand (mem-read 8 b) 3)
           (0 (when (> len trksz) (return-from cckd-comp-track 0))

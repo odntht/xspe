@@ -6,7 +6,8 @@
 ;;;;    key of 4 and data of 24, R2 with data of 16), track 1 in a zlib stream of one stored block (R0, R1 and R2 with
 ;;;;    keys of 8), track 2 a null track of format 1 (no records), the others null tracks of format 0 (R1 of no data);
 ;;;;  - ckd-p.ckd, a 2314 (CKD_P370) of 1 cylinder of 2 tracks, its tracks as they are;
-;;;;  - ckd-z.cckd, a compressed 3390 of 1114 cylinders whose tracks are all null.
+;;;;  - ckd-z.cckd, a compressed 3390 of 1114 cylinders whose tracks are all null;
+;;;;  - ckd-t.cckd again, one track of 128 bytes whose table names a null track of format 2, 49277 bytes.
 ;;;; Each channel program is CKD-START, then CKD-CCW for each command, the first not chained. The status words below
 ;;;; are the residual count (bits 8-23) and the unit status (0Ch channel end and device end, 4Ch with status
 ;;;; modifier, 0Eh with unit check, 0Dh with unit exception).
@@ -127,6 +128,23 @@
   (header 1 15 56832 #x90)
   (p32l 516 66) (p32l 520 256) (p32l 552 1114) (p8 557 1)
   (save *nz* 10 1288))
+
+(defun small-case ()
+  "an entry's null format is the file's: a track that does not hold it is one the file does not give, and nothing
+   is written past it"
+  (header 1 1 128 #x50)
+  (p8 513 3) (p8 514 1) (p32l 516 1) (p32l 520 256) (p32l 552 1) (p8 556 0)
+  (p32l 1024 1028)
+  (p32l 1028 0) (p16l 1032 2)
+  (save *nt* 10 3076)
+  (let* ((h (host-file-open *nt* 10)) (k (cckd-open h)) (ea (stage-alloc 65536)) (past 0))
+    (declare (type (signed-byte 32) h k) (type u32 ea past))
+    (dotimes (i 65536) (mem-write 8 (+ ea i) #xA5))
+    (chk "small track: not given" (cckd-read-track (wrap 32 k) h 0 ea) 0)
+    (dotimes (i (- 65536 128)) (unless (= (mem-read 8 (+ ea 128 i)) #xA5) (setq past (+ past 1))))
+    (chk "small track: bytes written past it" past 0)
+    (host-file-close (wrap 32 h)))
+  nil)
 
 (defun clean ()
   (host-file-remove *nt* 10) (host-file-remove *np* 9) (host-file-remove *nz* 10))
@@ -315,6 +333,7 @@
   (read-cases)
   (write-cases)
   (other-cases)
+  (small-case)
   (clean)
   (host-write-string "failures: ") (host-write-udec *fails*) (host-newline))
 
