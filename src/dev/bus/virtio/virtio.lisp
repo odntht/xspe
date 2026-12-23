@@ -325,8 +325,12 @@
   nil)
 
 (defun vio-driver-features (d sel v legacy)
-  "the driver accepts the features V of word SEL; through the legacy interface the words past 0 are 0 (4.1.4.10)"
+  "the driver accepts the features V of word SEL; through the legacy interface the words past 0 are 0 (4.1.4.10).
+   After FEATURES_OK they are settled (3.1.1, step 5): a queue that is in use would change its ring's format"
   (declare (type vio d) (type u32 sel v legacy))
+  (when (logbitp 3 (vo-status d))
+    (vio-refuse d +rf-features+ "the driver wrote features after FEATURES_OK ([VIRTIO13] 3.1.1): ignored")
+    (return-from vio-driver-features nil))
   (when (< sel +vio-fwords+)
     (setf (aref (vo-drv d) sel) v))
   (when (= legacy 1)
@@ -553,11 +557,12 @@
     e))
 
 (defun vio-live-p (d)
-  "the device may take buffers: DRIVER_OK set (or the legacy interface, used before it, [VIRTIO13] 3.1.2), and not
-   DEVICE_NEEDS_RESET"
+  "the device may take buffers: DRIVER_OK set ([VIRTIO13] 2.1.2), or the legacy interface in use, which a driver may
+   use before it (3.1.2) on a device that has one: a driver that has accepted nothing yet looks legacy to a modern
+   device too. Not with DEVICE_NEEDS_RESET"
   (declare (type vio d))
   (and (not (logbitp 6 (vo-status d)))
-       (or (logbitp 2 (vo-status d)) (vio-legacy-p d))))
+       (or (logbitp 2 (vo-status d)) (and (= (vo-legacy d) 1) (vio-legacy-p d)))))
 
 (defun vio-queue-enable (d q)
   "queue Q enabled from its areas: the device's positions from the start ([VIRTIO13] 2.6.1.2)"

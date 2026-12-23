@@ -76,6 +76,29 @@ ok 3.1.1 FEATURES_OK: 0B
 ok 4.2.2 used, InterruptStatus: 11
 ok 2.6.1 QueueReset: QueueReady 0, the positions 0: 00
 ok 4.2.2 no shared memory region: SHMLen all ones: FFFFFFFF
+virtio 4: a chain of queue 0 longer than its table (a loop): DEVICE_NEEDS_RESET
+ok 2.7.5 a descriptor whose NEXT is itself: DEVICE_NEEDS_RESET, nothing used: 4F00
+virtio 4: descriptor 65535 of queue 0 is past its table of 16: DEVICE_NEEDS_RESET
+ok 2.7.5 NEXT past the table: 4F00
+virtio 4: descriptor 65535 of queue 0 is past its table of 16: DEVICE_NEEDS_RESET
+ok 2.7.6 a head past the table: 4F00
+virtio 4: the available idx of queue 0 moved from 0 to 17, more than its size 16: DEVICE_NEEDS_RESET
+ok 2.7.13 the available idx 17 ahead of 0, a queue of 16: 4F00
+virtio 4: a chain of more than 1024 buffers: DEVICE_NEEDS_RESET
+ok 2.7.5.3 an indirect table of 4 GiB whose NEXT is itself: a chain of 1024 buffers at most: 4F00
+virtio 4: an indirect descriptor inside an indirect table: DEVICE_NEEDS_RESET
+ok 2.7.5.3.1 an indirect table in an indirect table: 4F00
+ok a writable buffer of 4 GiB - 1 across the end of the 64 bits: 4 bytes used: F01
+ok its bytes: 64636261
+ok rings across the end of the 64 bits: the device lives: F00
+ok a queue, a feature word and a region of all ones: nothing there: 00
+virtio 4: the driver notified queue 65535, which the device does not have
+ok a notification of queue FFFFh: nothing: 00
+ok queue 0 is as it was: 14000
+virtio 4: the driver wrote features after FEATURES_OK ([VIRTIO13] 3.1.1): ignored
+ok 3.1.1 RING_PACKED accepted after FEATURES_OK: ignored: 01
+ok the split ring still works: F01
+ok 2.1.2 no DRIVER_OK, no legacy interface: nothing used: 00
 ok 4.3.1 SENSE ID: channel end, device end: 0C
 ok 4.3.1 FFh, control unit 3832h, model 4: FF383204
 virtio 4: the virtio-ccw command 12 is rejected (unit check, command reject)
