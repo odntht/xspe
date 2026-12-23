@@ -805,15 +805,16 @@
        n)
       ((or (is "asm") (is "__asm__") (is "__asm"))
        ;; an empty template with no operands is no instruction and touches nothing: nothing for the bitcode
-       ;; to carry
+       ;; to carry. "yield" and "pause" say to the processor that a loop waits, and change nothing else: the same
        (let ((i (+ (ps i) 1)))
          (declare (type (unsigned-byte 32) i))
          (loop while (or (is-at i "volatile") (is-at i "__volatile__") (is-at i "__volatile") (is-at i "inline"))
                do (setq i (+ i 1)))
          (if (and (is-at i "(") (= (tkk (+ i 1)) +ck-str+) (is-at (+ i 2) ")") (is-at (+ i 3) ";")
-                  (= (tk len (+ (ps tb0) i 1)) 2))
+                  (or (= (tk len (+ (ps tb0) i 1)) 2)
+                      (name-is (tks (+ i 1)) "\"yield\"") (name-is (tks (+ i 1)) "\"pause\"")))
              (progn (setf (ps i) (+ i 4)) (node +ca-empty+ t0))
-             (progn (perr "inline assembly other than an empty template with no operands") 0))))
+             (progn (perr "inline assembly other than an empty, a yield or a pause template with no operands") 0))))
       ((or (is "_Static_assert") (kw23 (ps i) "static_assert")) (c-declaration 0))
       ;; a typedef name and "(" start a declaration: nid (*enc)[4] = ...
       ((and (starts-type (ps i)) (not (and (is-typedef-name (ps i)) (is-at (+ (ps i) 1) "="))))

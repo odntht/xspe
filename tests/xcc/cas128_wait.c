@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* cas128_wait.c: end-to-end test of __builtin_cbc_cas128 (single-thread match/mismatch
  * and 4-thread contended 128-bit atomic counter), __builtin_cbc_wait, __rdtsc,
- * _mm_lfence, and _mm_pause under xcc -o (cbcaot --exec). */
+ * _mm_lfence, _mm_pause and the other names of that hint under xcc -o (cbcaot --exec). */
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -97,6 +97,9 @@ main(void)
 	for (i = 0; i < 8; i++) {
 		__builtin_cbc_wait(g_line, 256);
 		_mm_pause();
+		__builtin_ia32_pause();
+		__asm__ __volatile__("yield");	/* a hint of a loop that waits, by any target's name */
+		__asm__ __volatile__("pause");
 	}
 	_mm_lfence();
 	t1 = __rdtsc();

@@ -943,7 +943,8 @@
 
 (defun misc-builtin-call (n d)
   "__builtin_prefetch, __builtin___clear_cache, __builtin_trap, __builtin_unreachable,
-   __builtin_cbc_cas128, __builtin_cbc_wait, __rdtsc, _mm_lfence and _mm_pause, which no file defines"
+   __builtin_cbc_cas128, __builtin_cbc_wait, __rdtsc, _mm_lfence, and _mm_pause with GCC's name for it, which no
+   file defines"
   (declare (type (unsigned-byte 32) n d))
   (let ((nm (callee-builtin n)) (na (ca c n)) (ft 0))
     (declare (type (unsigned-byte 32) nm na ft))
@@ -994,9 +995,9 @@
          (unless (lw-ok) (return-from misc-builtin-call 1)))
        (emit-sys-builtin n d 81 2)
        1)
-      ((name-is nm "_mm_pause")
+      ((or (name-is nm "_mm_pause") (name-is nm "__builtin_ia32_pause"))
        (when (/= na 0)
-         (lrefuse "_mm_pause with " (:udec na) " arguments: it takes none")
+         (lrefuse (:name nm) " with " (:udec na) " arguments: it takes none")
          (return-from misc-builtin-call 1))
        (deep (+ d 2))
        (imm32 +o-li+ (rr d) 0)

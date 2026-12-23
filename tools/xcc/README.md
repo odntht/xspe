@@ -231,8 +231,9 @@ eight, when it is two deep in its own bodies or bodies are eight deep, or
 when its registers would pass the deepest value; for an `always_inline`
 function a note on stderr says which and why (`xcc_inline_listing`). The
 function stays callable through its address. An `asm`
-statement with an empty template and no operands is no instruction; any
-other `asm` is refused.
+statement with an empty template and no operands is no instruction, nor is
+one of `yield` or `pause` alone, the hint of a loop that waits; any other
+`asm` is refused.
 
 In the area that `r9` points to, each named argument after the eighth takes
 8 bytes, as its register would; each variable argument takes its size
