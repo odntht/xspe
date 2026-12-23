@@ -1,0 +1,5 @@
+dol: 1024 bytes, entry 80003400
+entry 80003400: starts with MSR 00002032, stop 0, pc 80003440, left 00000000 00000001 00002032
+dol: 1024 bytes, entry 00003400
+entry 00003400: starts with MSR 00000000, stop 0, pc 80003440, left 00000000 00000001 00000000
+[exit 0]
