@@ -245,6 +245,8 @@
         (host-mtlp-release (pr-arg-table-vs p))
         (setf (pr-arg-table-vs p) 0))
       (host-mtlp-close)
+      (present-targets-reset p)
+      (rtcache-reset)
       (setf (pr-open p) 0 (pr-cb p) 0 (pr-enc p) 0))
     nil))
 

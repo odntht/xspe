@@ -65,7 +65,7 @@ xspe_eval_test(present_texcache_dirty_band ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK}
 # Vulkan present-tex-cache-sync partial dirty-band upload parity (texup.lisp)
 xspe_eval_test(present_vk_dirty_band ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/vk_dirty_band.lisp)
 # rtcache-occupied-p counter transitions and do-rtcache-overlapping empty fast path lowered to C
-xspe_lower_test(rtcache_occupied ${XSPE_CORE} ${present_t}/rtcache_occupied.lisp)
+xspe_lower_test(rtcache_occupied ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_RTCACHE} ${present_t}/rtcache_occupied.lisp)
 # present-paged-put-wmem contiguous page coalescing and unmapped hole zeroing (vkcache.lisp)
 xspe_eval_test(present_paged_wmem ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/paged_wmem.lisp)
 # pdraw.lisp topology/restart/divisor handling, bounds checks, and frame.lisp upload headroom auto-flush

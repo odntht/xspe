@@ -17,6 +17,7 @@ if(NOT DEFINED XSPE_GRVSPV_PLANS)
     set(XSPE_GRVSPV_PLANS ${XSPE_GEN_DIR}/grvspvpl.lisp)
 endif()
 set(XSPE_PRESENT_VK
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
     ${PROJECT_SOURCE_DIR}/src/core/fmodelunsafe.lisp
@@ -56,6 +57,7 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/texup.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vkgfx.lisp)
 set(XSPE_PRESENT_VD
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bake.lisp
@@ -66,6 +68,7 @@ set(XSPE_PRESENT_VD
 # on the PICA200 (XSPE_GPU=pica): the same interface, planned onto the PICA (pc*.lisp); the screen's
 # defhosts are vdhosts.lisp's, the baking of planned state bake.lisp's
 set(XSPE_PRESENT_PC
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pcpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bake.lisp
@@ -75,6 +78,7 @@ set(XSPE_PRESENT_PC
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
 # on Direct3D 12 (XSPE_GPU=dx12): dedicated presenter over dx12/dxil and tools/ctil/resolute/dx12
 set(XSPE_PRESENT_DX12
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dx12pkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dx12hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/state.lisp
@@ -145,6 +149,7 @@ set(XSPE_PRESENT_SW
 set(XSPE_PRESENT_SWLANES ${CMAKE_CURRENT_LIST_DIR}/swlanes.lisp)
 # on Metal 4 (XSPE_GPU=mtl): Metal presenter over mtl/air and tools/ctil/resolute/metal, sharing ../core/gfx/common.lisp
 set(XSPE_PRESENT_MTL
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/rtcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/bufplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlhosts.lisp

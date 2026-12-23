@@ -43,6 +43,8 @@ set(XSPE_MACHINE_MODES hle mle lle)
 set(XSPE_MACHINE_CPU a57)
 # the network state's sockets (src/lib/net.lisp): bsd's descriptors of all sessions, 256
 set(XSPE_MACHINE_NET_SOCKETS 256)
+# the render-target cache capacity (src/core/gfx/state.lisp, src/core/gfx/rtcache.lisp): 512
+set(XSPE_MACHINE_RT_TARGETS 512)
 # mle and hle: the kernel's threads and their synchronization, on the thread
 # machinery (src/os/horizon/kernel, with the SVC table only), IPC, the
 # services and the file system: the binary boots the program on them

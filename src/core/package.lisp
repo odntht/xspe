@@ -487,6 +487,8 @@
     #:rtc-address #:rtc-width #:rtc-height #:rtc-host-fmt #:rtc-guest-fmt #:rtc-image
     #:rtc-layout #:rtc-pitch #:rtc-tile-mode #:rtc-span-bytes #:rtc-depth-p #:rtc-dirty
     #:rtc-write-gen #:rtc-load-box #:rtc-dirty-box #:rtc-next
+    #:rtc-dirty-list #:rtc-dirty-pos #:rtc-dirty-count #:rtc-probe-steps
+    #:rtcache-dirty-add #:rtcache-dirty-remove
     #:rtbox-x0 #:rtbox-y0 #:rtbox-x1 #:rtbox-y1
     #:rtbox-empty-p #:rtbox-set #:rtbox-clear #:rtbox-copy #:rtbox-union #:rtbox-and #:rtbox-inside-p #:rtbox-align-x
     #:rtepoch #:make-rtepoch #:rtepoch-p #:rte-line-stamp #:rte-row-stamp #:rte-epoch

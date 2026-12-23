@@ -227,7 +227,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/decompplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/streamplan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/gfx/gpustate.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/gfx/rtcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/gfx/streamexec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/bus.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/wait.lisp
@@ -336,6 +335,8 @@ endif()
 # <build>/gen/build.lisp, the build as a model (docs/design.md, "Build switches")
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/switch.cmake)
 list(APPEND XSPE_LISP ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP})
+# Generic render-target cache (sized from :rt-targets in build.lisp; loaded via XSPE_PRESENT_* after XSPE_BUILD_LISP).
+set(XSPE_RTCACHE ${CMAKE_CURRENT_LIST_DIR}/core/gfx/rtcache.lisp)
 # the voodoo switch: the Voodoo a GPU host beside Vulkan (its files and src/present/vdgfx.lisp)
 if(XSPE_VOODOO_GPU)
     list(APPEND XSPE_GPU_ISAS voodoo)

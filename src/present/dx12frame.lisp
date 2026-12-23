@@ -354,6 +354,8 @@
         (host-dx12p-image-free (pr-pic-image p))
         (setf (pr-pic-image p) 0))
       (host-dx12p-close)
+      (present-targets-reset p)
+      (rtcache-reset)
       (setf (pr-open p) 0
             (pr-cmd p) 0))
     0))
