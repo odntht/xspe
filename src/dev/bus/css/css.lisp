@@ -265,7 +265,10 @@
   (when (= (aref *css-pend* s) 0) (setq *css-npend* (+ *css-npend* 1)))
   (setf (aref *css-pend* s) +pend-end+)
   (unless (= (logand cs (logior +cs-prog+ +cs-prot+)) 0)
-    (setq *css-checks* (+ *css-checks* 1)))
+    (setq *css-checks* (+ *css-checks* 1))
+    (say 2 "css: device " (hex (aref *css-addr* s) 4) ": channel status " (hex cs 2) " unit status " (hex us 2)
+         ", the CCW before " (hex ccwa 6) ", key " (hex (aref *css-key* s) 1) ", that CCW "
+         (hex (if (>= ccwa 8) (mem-read 64 (- ccwa 8) :be) 0) 16)))
   nil)
 
 (defun css-fetch-ccw (s a)
