@@ -63,11 +63,10 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
 (defun starlet-high-sram-offset (addr)
   "Offset inside *STARLET-SRAM* for high mirror FFFF0000h-FFFF7FFFh (HW_SRNPROT bit 5, SRAM_MIRROR)."
   (declare (type u32 addr))
-  (let ((off (logand addr #x7FFF)))
-    (declare (type u32 off))
-    (if (/= (logand sys.gc::*hw-srnprot* #x20) 0)
-        off
-        (+ #x10000 off))))
+  (logand (if (/= (logand sys.gc::*hw-srnprot* #x20) 0) (logxor addr #x10000) addr) #x1FFFF))
+(defun starlet-high-p (addr)
+  (declare (type u32 addr))
+  (and (>= addr #xFFFE0000) (< (starlet-high-sram-offset addr) +starlet-sram-size+)))
 
 (defun starlet-mmio-p (addr)
   "1 if ADDR lies in Hollywood MMIO (0D000000h-0D0FFFFFh or 0D800000h-0D8FFFFFh)."
@@ -185,7 +184,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
   "true if PA points to Starlet internal SRAM (0D400000h-0D417FFFh or FFFF0000h-FFFF7FFFh mirror)."
   (declare (type u32 pa))
   (or (and (>= pa +starlet-sram-base+) (< pa (+ +starlet-sram-base+ +starlet-sram-size+)))
-      (and (>= pa +starlet-high-base+) (< pa (+ +starlet-high-base+ #x8000)))))
+      (starlet-high-p pa)))
 
 (defun sys.gc::hw-dma-ram-p (pa)
   "true if PA points to MEM1, MEM2, or Starlet internal SRAM."
@@ -200,8 +199,8 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
   (cond
     ((and (>= pa +starlet-sram-base+) (< pa (+ +starlet-sram-base+ +starlet-sram-size+)))
      (starlet-sram-read8 (- pa +starlet-sram-base+)))
-    ((and (>= pa +starlet-high-base+) (< pa (+ +starlet-high-base+ #x8000)))
-     (if (and (< pa (+ +starlet-high-base+ +starlet-boot0-size+))
+    ((starlet-high-p pa)
+     (if (and (< (wrap 32 (- pa +starlet-high-base+)) +starlet-boot0-size+)
               (= (starlet-boot0-active-p) 1))
          (starlet-boot0-read8 (- pa +starlet-high-base+))
          (starlet-sram-read8 (starlet-high-sram-offset pa))))
@@ -213,8 +212,8 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
   (cond
     ((and (>= pa +starlet-sram-base+) (< pa (+ +starlet-sram-base+ +starlet-sram-size+)))
      (starlet-sram-write8 (- pa +starlet-sram-base+) val))
-    ((and (>= pa +starlet-high-base+) (< pa (+ +starlet-high-base+ #x8000)))
-     (unless (and (< pa (+ +starlet-high-base+ +starlet-boot0-size+))
+    ((starlet-high-p pa)
+     (unless (and (< (wrap 32 (- pa +starlet-high-base+)) +starlet-boot0-size+)
                   (= (starlet-boot0-active-p) 1))
        (starlet-sram-write8 (starlet-high-sram-offset pa) val)))
     (t (sys.gc::gc-write8 pa val)))
@@ -277,13 +276,13 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
      (sys.gc::gc-read8 addr))
     ((and (>= addr +starlet-sram-base+) (< addr (+ +starlet-sram-base+ +starlet-sram-size+)))
      (starlet-sram-read8 (- addr +starlet-sram-base+)))
-    ((and (>= addr +starlet-high-base+) (< addr (+ +starlet-high-base+ #x8000)))
-     (if (and (< addr (+ +starlet-high-base+ +starlet-boot0-size+))
+    ((starlet-high-p addr)
+     (if (and (< (wrap 32 (- addr +starlet-high-base+)) +starlet-boot0-size+)
               (= (starlet-boot0-active-p) 1))
          (starlet-boot0-read8 (- addr +starlet-high-base+))
          (starlet-sram-read8 (starlet-high-sram-offset addr))))
     ((= (starlet-mmio-p addr) 1)
-     (let ((shift (ash (logand addr 3) 3)))
+     (let ((shift (ash (logand (if (= (starlet-be-p) 1) (logxor addr 3) addr) 3) 3)))
        (declare (type u32 shift))
        (logand (ash (starlet-mmio-read32 (logand addr #xFFFFFFFC)) (- shift)) #xFF)))
     (t (setq *starlet-unmapped* (+ *starlet-unmapped* 1)) 0)))
@@ -297,13 +296,13 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
      (sys.gc::gc-write8 addr val))
     ((and (>= addr +starlet-sram-base+) (< addr (+ +starlet-sram-base+ +starlet-sram-size+)))
      (starlet-sram-write8 (- addr +starlet-sram-base+) val))
-    ((and (>= addr +starlet-high-base+) (< addr (+ +starlet-high-base+ #x8000)))
-     (unless (and (< addr (+ +starlet-high-base+ +starlet-boot0-size+))
+    ((starlet-high-p addr)
+     (unless (and (< (wrap 32 (- addr +starlet-high-base+)) +starlet-boot0-size+)
                   (= (starlet-boot0-active-p) 1))
        (starlet-sram-write8 (starlet-high-sram-offset addr) val)))
     ((= (starlet-mmio-p addr) 1)
      (let* ((aligned (logand addr #xFFFFFFFC))
-            (shift (ash (logand addr 3) 3))
+            (shift (ash (logand (if (= (starlet-be-p) 1) (logxor addr 3) addr) 3) 3))
             (mask (logand (ash #xFF shift) #xFFFFFFFF))
             (cur (starlet-mmio-read32 aligned)))
        (declare (type u32 aligned shift mask cur))
@@ -324,7 +323,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
          (declare (type u16 h))
          (if (= (starlet-be-p) 1) (starlet-bswap16 h) h)))
       ((= (starlet-mmio-p a) 1)
-       (let ((shift (ash (logand a 2) 3)))
+       (let ((shift (ash (logand (if (= (starlet-be-p) 1) (logxor a 2) a) 2) 3)))
          (declare (type u32 shift))
          (logand (ash (starlet-mmio-read32 (logand a #xFFFFFFFC)) (- shift)) #xFFFF)))
       (t
@@ -346,7 +345,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
          (sys.gc::gc-write8 (wrap 32 (+ a 1)) (logand (ash h -8) #xFF))))
       ((= (starlet-mmio-p a) 1)
        (let* ((aligned (logand a #xFFFFFFFC))
-              (shift (ash (logand a 2) 3))
+              (shift (ash (logand (if (= (starlet-be-p) 1) (logxor a 2) a) 2) 3))
               (mask (logand (ash #xFFFF shift) #xFFFFFFFF))
               (cur (starlet-mmio-read32 aligned)))
          (declare (type u32 aligned shift mask cur))
@@ -368,8 +367,8 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
        (starlet-mmio-read32 a))
       ((and (>= a +starlet-sram-base+) (<= (+ a 4) (+ +starlet-sram-base+ +starlet-sram-size+)))
        (starlet-sram-read32 (- a +starlet-sram-base+)))
-      ((and (>= a +starlet-high-base+) (<= (+ a 4) (+ +starlet-high-base+ #x8000)))
-       (if (and (< a (+ +starlet-high-base+ +starlet-boot0-size+))
+      ((starlet-high-p a)
+       (if (and (< (wrap 32 (- a +starlet-high-base+)) +starlet-boot0-size+)
                 (= (starlet-boot0-active-p) 1))
            (let* ((o (- a +starlet-high-base+))
                   (w (logior (aref *starlet-boot0* o)
@@ -398,8 +397,8 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
        (starlet-mmio-write32 a val))
       ((and (>= a +starlet-sram-base+) (<= (+ a 4) (+ +starlet-sram-base+ +starlet-sram-size+)))
        (starlet-sram-write32 (- a +starlet-sram-base+) val))
-      ((and (>= a +starlet-high-base+) (<= (+ a 4) (+ +starlet-high-base+ #x8000)))
-       (unless (and (< a (+ +starlet-high-base+ +starlet-boot0-size+))
+      ((starlet-high-p a)
+       (unless (and (< (wrap 32 (- a +starlet-high-base+)) +starlet-boot0-size+)
                     (= (starlet-boot0-active-p) 1))
          (starlet-sram-write32 (starlet-high-sram-offset a) val)))
       ((or (and (< a +mem1-size+) (<= (+ a 4) +mem1-size+))
@@ -474,7 +473,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
         (arm-pc *starlet*) +starlet-high-base+
         (arm-vbase *starlet*) +starlet-high-base+
         (aref (arm-cp15 *starlet*) +cp15-control+)
-        (logior (aref (arm-cp15 *starlet*) +cp15-control+) #x2000))
+        (logior (aref (arm-cp15 *starlet*) +cp15-control+) #x2080)) ; V, and B: the pin BIGENDINIT
   (setq *starlet-insns* 0
         *starlet-unmapped* 0
         *starlet-ppc-was-reset* 0

@@ -51,7 +51,7 @@
 (defconstant +hw-irq-timer+ #x00000001) ; bit 0 of HW_PPCIRQFLAG/MASK: timer alarm (UNVERIFIED live)
 (defconstant +hw-irq-nand+  #x00000002) ; bit 1 of HW_PPCIRQFLAG/MASK: NAND complete (UNVERIFIED live)
 (defconstant +hw-irq-aes+   #x00000004) ; bit 2 of HW_PPCIRQFLAG/MASK: AES complete (UNVERIFIED live)
-(defconstant +hw-irq-di+    #x00000004) ; bit 2 of HW_ARMIRQFLAG/MASK: Starlet DI interrupt (UNVERIFIED live)
+(defconstant +hw-irq-di+    #x00040000) ; bit 2 of HW_ARMIRQFLAG/MASK: Starlet DI interrupt (UNVERIFIED live)
 (defconstant +hw-irq-sha+   #x00000008) ; bit 3 of HW_PPCIRQFLAG/MASK: SHA complete (UNVERIFIED live)
 (defconstant +hw-irq-ehci+  #x00000010) ; bit 4 of HW_PPCIRQFLAG/MASK: USB EHCI (UNVERIFIED live)
 (defconstant +hw-irq-ohci0+ #x00000020) ; bit 5 of HW_PPCIRQFLAG/MASK: USB OHCI0 (UNVERIFIED live)
@@ -1279,7 +1279,9 @@
         ((= off #x180) *hw-spare0*)      ; HW_SPARE0 (UNVERIFIED live)
         ((= off #x184) *hw-di-flags*)    ; HW_DIFLAGS (UNVERIFIED live)
         ((= off #x188) *hw-spare1*)      ; HW_SPARE1 (UNVERIFIED live)
-        ((= off #x18C) *hw-boot0*)
+        ((= off #x18C)                  ; bits 0 to 3 say 9 while the bus arbiter stands still for a flush (asked for with
+         ;; bit 25 of 188h): what an open firmware and the real boot code wait for; the meaning is a guess of ours
+         (logior (logandc2 *hw-boot0* 15) (if (/= (logand *hw-spare1* #x2000000) 0) 9 0)))
         ((= off #x190) *hw-clocks*)
         ((= off #x194) *hw-resets*)
         ((= off #x198) *hw-compat*)
@@ -1351,7 +1353,7 @@
         ((and (>= off #x80000) (< off #x81000)) (hw-sdhc-read32 1 (logand off #xFFC)))
         ;; Hollywood MEM2/DDR controller (0D8B4000h-0D8B43FFh; UNVERIFIED live)
         ((and (>= off #xB4000) (< off #xB4400))
-         (aref *hw-mem-ddr* (ash (- off #xB4000) -2)))
+         (if (= off #xB4228) (logior (logand (aref *hw-mem-ddr* #x8A) #xFFFF0000) (ash (aref *hw-mem-ddr* #x8A) -16)) (aref *hw-mem-ddr* (ash (- off #xB4000) -2))))
         (t (io-unknown +dev-hw+ off 32 0 0) 0)))
 
 (defun hw-write32 (off v)
@@ -1370,7 +1372,7 @@
                      *ipc-armctrl* (logior (logand *ipc-armctrl* #x30) (logand ctrl #x0F)))
                (when (or (and (/= (logand v #x01) 0) (/= (logand *ipc-armctrl* #x10) 0))
                          (and (/= (logand v #x08) 0) (/= (logand *ipc-armctrl* #x20) 0)))
-                 (setq *hw-arm-irq-flag* (logior *hw-arm-irq-flag* +hw-irq-ipc+)))
+                 (setq *hw-arm-irq-flag* (logior *hw-arm-irq-flag* #x80000000)))
                (hw-update-irqs))
              ;; HLE IPC mode (default): IY1 (bit 4) and IY2 (bit 5) are R/W; Y2 (bit 1) and Y1 (bit 2) are W1C
              (let ((ctrl (logior (logandc2 (logand *ipc-ppcctrl* #x06) (logand v #x06))
@@ -1481,14 +1483,14 @@
         ((= off #x214) nil)             ; HW_VERSION is read-only
         ;; Minimal NAND MMIO window (0D010000h-0D010014h; UNVERIFIED live)
         ((= off #x10000)
-         (setq *hw-nand-ctrl* (logandc2 v #x80000000))
+         (setq *hw-nand-ctrl* (logand v (if (= (logand v #x80000000) 0) #x1FFFFFFF #x5FFFFFFF)))
          (when (/= (logand v #x80000000) 0)
            (let ((cmd (logand (ash v -16) #xFF))
                  (len (logand v #xFFF)))
              (declare (type u32 cmd len))
              (cond
                ((= cmd #x90) ; Read ID
-                (when (and (/= (logand v #x10000000) 0)
+                (when (and (/= (logand v #x2000) 0)
                            (>= len 4)
                            (hw-dma-ram-p *hw-nand-databuf*)
                            (hw-dma-ram-p (wrap 32 (+ *hw-nand-databuf* 3))))
@@ -1501,15 +1503,15 @@
                ((= cmd #x70) ; Read Status (ready, not write-protected, no error)
                 (when (and (> len 0) (hw-nand-ram-p *hw-nand-databuf*))
                   (hw-dma-write8 *hw-nand-databuf* #xE0)))
-               ((or (= cmd #x30) (and (= cmd #x00) (/= (logand v #x10000000) 0))) ; Page Read
-                (when (and (/= (logand v #x10000000) 0) (> len 0))
-                  (hw-nand-read-page *hw-nand-addr1* len (if (/= (logand v #x20000000) 0) 1 0))))
+               ((or (= cmd #x30) (and (= cmd #x00) (/= (logand v #x2000) 0))) ; Page Read
+                (when (and (/= (logand v #x2000) 0) (> len 0))
+                  (hw-nand-read-page *hw-nand-addr1* len (if (/= (logand v #x1000) 0) 1 0))))
                ((= cmd #x00) ; Page Read setup phase (RD=0)
                 nil)
                ((= cmd #x80) ; Page Program setup phase
                 nil)
                ((= cmd #x10) ; Page Program execute phase
-                (when (and (/= (logand v #x08000000) 0) (> len 0))
+                (when (and (/= (logand v #x4000) 0) (> len 0))
                   (hw-nand-program-page *hw-nand-addr1* len)))
                ((= cmd #x60) ; Block Erase setup phase
                 nil)
