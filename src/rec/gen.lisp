@@ -449,7 +449,7 @@
       (labels ((walk (p k)
                  (cond ((or (null p) (eq (car p) :call)) nil)
                        ((eq (car p) :leaf)
-                        (when (and (eq k :v128) (pool-leaf-p p :v128) (not (mem-leaf-p p)))
+                        (when (and (eq k :v128) (pool-leaf-p p :v128) (not (mem-leaf-p p)) (not (word0-slot-leaf-p (second p))))
                           (push (second p) out)))
                        ((eq (car p) :static) (walk (third p) k) (walk (fourth p) k))
                        (t (loop for c in (cddddr p) for ck in (fourth p) do (walk c ck))))))
