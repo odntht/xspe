@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <ftw.h>
 #include <ifaddrs.h>
+#include <limits.h>
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -306,6 +307,93 @@ readlink(const char *restrict p, char *restrict b, size_t n)
 {
 	return (ssize_t)proc_ret(__xcc_sys(XCC_SYS_READLINK, (long long)(uintptr_t)p, (long long)(uintptr_t)b,
 	    (long long)n, 0, 0, 0));
+}
+
+/* P with no link, "." or ".." left in it ([POSIX] realpath), every name of it there: into R, PATH_MAX bytes, or, for
+ * a null R, memory that the caller frees. NULL with errno: the calls' own, ENOTDIR where a path goes on after what is
+ * no directory, ENAMETOOLONG for one that does not fit PATH_MAX bytes, and ELOOP after REALPATH_LINKS links, as many
+ * as Linux follows. R is written only when it is right */
+#define REALPATH_LINKS 40
+char *
+realpath(const char *restrict p, char *restrict r)
+{
+	char out[PATH_MAX], rest[PATH_MAX], text[PATH_MAX], *s = rest;
+	size_t n = 0; /* OUT's bytes; the root is none */
+	int links = 0;
+
+	if (p == NULL || *p == 0) {
+		errno = p == NULL ? EINVAL : ENOENT;
+		return NULL;
+	}
+	if (strlen(p) >= sizeof rest) {
+		errno = ENAMETOOLONG;
+		return NULL;
+	}
+	strcpy(rest, p);
+	if (*p != '/') {
+		if (getcwd(out, sizeof out) == NULL) {
+			if (errno == ERANGE)
+				errno = ENAMETOOLONG;
+			return NULL;
+		}
+		n = strcmp(out, "/") == 0 ? 0 : strlen(out);
+	}
+	for (;;) {
+		struct stat st;
+		size_t len, was = n;
+
+		s += strspn(s, "/");
+		len = strcspn(s, "/");
+		if (len == 0)
+			break;
+		if (len == 1 && s[0] == '.') {
+			s++;
+			continue;
+		}
+		if (len == 2 && s[0] == '.' && s[1] == '.') {
+			while (n > 0 && out[--n] != '/')
+				;
+			s += 2;
+			continue;
+		}
+		if (n + 1 + len >= sizeof out) {
+			errno = ENAMETOOLONG;
+			return NULL;
+		}
+		out[n++] = '/';
+		memcpy(out + n, s, len);
+		n += len;
+		out[n] = 0;
+		s += len;
+		if (lstat(out, &st) != 0)
+			return NULL;
+		if (S_ISLNK(st.st_mode)) {
+			ssize_t k;
+
+			if (++links > REALPATH_LINKS) {
+				errno = ELOOP;
+				return NULL;
+			}
+			k = readlink(out, text, sizeof text);
+			if (k < 0)
+				return NULL;
+			if ((size_t)k + strlen(s) >= sizeof text) {
+				errno = ENAMETOOLONG;
+				return NULL;
+			}
+			strcpy(text + k, s); /* the link's text, then what stood after it */
+			strcpy(rest, text);
+			s = rest;
+			n = *s == '/' ? 0 : was;
+		} else if (*s == '/' && !S_ISDIR(st.st_mode)) {
+			errno = ENOTDIR;
+			return NULL;
+		}
+	}
+	if (n == 0)
+		out[n++] = '/';
+	out[n] = 0;
+	return r == NULL ? strdup(out) : strcpy(r, out);
 }
 
 int

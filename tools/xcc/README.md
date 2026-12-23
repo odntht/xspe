@@ -746,7 +746,7 @@ give the calls of a process through the `sys` numbers 14 to 32
 `pipe`, `dup`, `dup2`, `umask`, `chmod`, `getcwd`,
 `kill`, `raise`, `getppid`, `poll`, `alarm`, `signal`, `sigaction` and its
 sets, `prctl` (`PR_SET_PDEATHSIG`), `sysconf` (`_SC_NPROCESSORS_ONLN`),
-`stat`, `opendir`, `readdir`, `closedir`, `futimens` (the times now), and the
+`stat`, `opendir`, `readdir`, `closedir`, `realpath`, `futimens` (the times now), and the
 `<pthread.h>` of one thread. `strdup`, `strndup`, `fseeko` and `ftello` are
 there too. A signal's handler is a function of the image: cbcaot's runtime
 runs it on a state of its own (the last slot), one at a time

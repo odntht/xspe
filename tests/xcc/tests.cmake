@@ -577,6 +577,9 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc>
                     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_stream_lex -P ${cc_t}/stream_lex.cmake)
         endif()
+        add_test(NAME xcc_realpath
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DCC=${CMAKE_C_COMPILER} -DSRC=${cc_t}/realpath.c
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_realpath -P ${cc_t}/realpath.cmake)
         add_test(NAME xcc_sys_ext
             COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${cc_t}/sys_ext.c
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_sys_ext -P ${cc_t}/sys_ext.cmake)
