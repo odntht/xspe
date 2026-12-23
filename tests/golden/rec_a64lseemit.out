@@ -1,0 +1,4 @@
+a64 default host baseline (a78c guest): 9 words (ARMv8.0 LL/SC, no LSE)
+lse fence: 1 word (memory), 0 words (compiler)
+lse atomics-exec (a78c): 28 cases across 8/16/32/64-bit (cas hit/miss, add, and, or, xor, swap) bit-exact
+[exit 0]

@@ -1,0 +1,55 @@
+a64-v8.0 (seq-cst):
+  load: 8=direct ldrb-uimm fence=seq-cst 16=direct ldrh-uimm fence=seq-cst 32=direct ldr-32-uimm fence=seq-cst 64=direct ldr-64-uimm fence=seq-cst 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  store: 8=direct strb-uimm fence=seq-cst 16=direct strh-uimm fence=seq-cst 32=direct str-32-uimm fence=seq-cst 64=direct str-64-uimm fence=seq-cst 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  cas: 8=ll-sc 8 ldaxrb/stlxrb fence=after 16=ll-sc 16 ldaxrh/stlxrh fence=after 32=ll-sc 32 ldaxr-32/stlxr-32 fence=after 64=ll-sc 64 ldaxr-64/stlxr-64 fence=after 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  add: 8=ll-sc 8 ldaxrb/stlxrb fence=after 16=ll-sc 16 ldaxrh/stlxrh fence=after 32=ll-sc 32 ldaxr-32/stlxr-32 fence=after 64=ll-sc 64 ldaxr-64/stlxr-64 fence=after 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  and: 8=ll-sc 8 ldaxrb/stlxrb fence=after 16=ll-sc 16 ldaxrh/stlxrh fence=after 32=ll-sc 32 ldaxr-32/stlxr-32 fence=after 64=ll-sc 64 ldaxr-64/stlxr-64 fence=after 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  or: 8=ll-sc 8 ldaxrb/stlxrb fence=after 16=ll-sc 16 ldaxrh/stlxrh fence=after 32=ll-sc 32 ldaxr-32/stlxr-32 fence=after 64=ll-sc 64 ldaxr-64/stlxr-64 fence=after 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  xor: 8=ll-sc 8 ldaxrb/stlxrb fence=after 16=ll-sc 16 ldaxrh/stlxrh fence=after 32=ll-sc 32 ldaxr-32/stlxr-32 fence=after 64=ll-sc 64 ldaxr-64/stlxr-64 fence=after 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  swap: 8=ll-sc 8 ldaxrb/stlxrb fence=after 16=ll-sc 16 ldaxrh/stlxrh fence=after 32=ll-sc 32 ldaxr-32/stlxr-32 fence=after 64=ll-sc 64 ldaxr-64/stlxr-64 fence=after 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+a64-v8.0 (acquire):
+  load: 8=direct ldarb 16=direct ldarh 32=direct ldar-32 64=direct ldar-64
+  store: 8=direct strb-uimm fence=acquire 16=direct strh-uimm fence=acquire 32=direct str-32-uimm fence=acquire 64=direct str-64-uimm fence=acquire
+a64-v8.0 (release):
+  load: 8=direct ldrb-uimm fence=release 16=direct ldrh-uimm fence=release 32=direct ldr-32-uimm fence=release 64=direct ldr-64-uimm fence=release
+  store: 8=direct stlrb 16=direct stlrh 32=direct stlr-32 64=direct stlr-64
+a64-lse (seq-cst):
+  load: 8=direct ldrb-uimm fence=seq-cst 16=direct ldrh-uimm fence=seq-cst 32=direct ldr-32-uimm fence=seq-cst 64=direct ldr-64-uimm fence=seq-cst 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  store: 8=direct strb-uimm fence=seq-cst 16=direct strh-uimm fence=seq-cst 32=direct str-32-uimm fence=seq-cst 64=direct str-64-uimm fence=seq-cst 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  cas: 8=direct casb (:l 1 :o0 1) 16=direct cash (:l 1 :o0 1) 32=direct cas-32 (:l 1 :o0 1) 64=direct cas-64 (:l 1 :o0 1) 128=direct casp-64 (:l 1 :o0 1)
+  add: 8=direct ldaddb (:a 1 :r 1) 16=direct ldaddh (:a 1 :r 1) 32=direct ldadd-32 (:a 1 :r 1) 64=direct ldadd-64 (:a 1 :r 1) 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  and: 8=direct-clr ldclrb (:a 1 :r 1) 16=direct-clr ldclrh (:a 1 :r 1) 32=direct-clr ldclr-32 (:a 1 :r 1) 64=direct-clr ldclr-64 (:a 1 :r 1) 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  or: 8=direct ldsetb (:a 1 :r 1) 16=direct ldseth (:a 1 :r 1) 32=direct ldset-32 (:a 1 :r 1) 64=direct ldset-64 (:a 1 :r 1) 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  xor: 8=direct ldeorb (:a 1 :r 1) 16=direct ldeorh (:a 1 :r 1) 32=direct ldeor-32 (:a 1 :r 1) 64=direct ldeor-64 (:a 1 :r 1) 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  swap: 8=direct swpb (:a 1 :r 1) 16=direct swph (:a 1 :r 1) 32=direct swp-32 (:a 1 :r 1) 64=direct swp-64 (:a 1 :r 1) 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  smax: 8=direct ldsmaxb (:a 1 :r 1) 16=direct ldsmaxh (:a 1 :r 1) 32=direct ldsmax-32 (:a 1 :r 1) 64=direct ldsmax-64 (:a 1 :r 1) 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+  umin: 8=direct lduminb (:a 1 :r 1) 16=direct lduminh (:a 1 :r 1) 32=direct ldumin-32 (:a 1 :r 1) 64=direct ldumin-64 (:a 1 :r 1) 128=ll-sc 128 ldaxp-64/stlxp-64 fence=after
+a64-lse2 (seq-cst):
+  load: 64=direct ldr-64-uimm fence=seq-cst 128=direct ldp-64-off fence=seq-cst
+  store: 64=direct str-64-uimm fence=seq-cst 128=direct stp-64-off fence=seq-cst
+  cas: 64=direct cas-64 (:l 1 :o0 1) 128=direct casp-64 (:l 1 :o0 1)
+a64-lse2 unaligned-128 load: none
+rv64g (seq-cst):
+  load: 8=direct lbu fence=seq-cst 16=direct lhu fence=seq-cst 32=direct lwu fence=seq-cst 64=direct ld fence=seq-cst
+  store: 8=direct sb fence=seq-cst 16=direct sh fence=seq-cst 32=direct sw fence=seq-cst 64=direct sd fence=seq-cst
+  cas: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 64=ll-sc 64 lr.d (:aq 1 :rl 1)/sc.d (:aq 1 :rl 1)
+  add: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=direct amoadd.w (:aq 1 :rl 1) 64=direct amoadd.d (:aq 1 :rl 1)
+  and: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=direct amoand.w (:aq 1 :rl 1) 64=direct amoand.d (:aq 1 :rl 1)
+  or: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=direct amoor.w (:aq 1 :rl 1) 64=direct amoor.d (:aq 1 :rl 1)
+  xor: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=direct amoxor.w (:aq 1 :rl 1) 64=direct amoxor.d (:aq 1 :rl 1)
+  swap: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=direct amoswap.w (:aq 1 :rl 1) 64=direct amoswap.d (:aq 1 :rl 1)
+  smax: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=direct amomax.w (:aq 1 :rl 1) 64=direct amomax.d (:aq 1 :rl 1)
+  umin: 8=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 16=subword-ll-sc 32 lr.w (:aq 1 :rl 1)/sc.w (:aq 1 :rl 1) 32=direct amominu.w (:aq 1 :rl 1) 64=direct amominu.d (:aq 1 :rl 1)
+rv64i (relaxed):
+  load: 32=direct lwu 64=direct ld
+  store: 32=direct sw 64=direct sd
+  add: 32=none 64=none
+ppc64 (seq-cst):
+  load: 8=direct lbz fence=seq-cst 16=direct lhz fence=seq-cst 32=direct lwz fence=seq-cst 64=direct ld fence=seq-cst
+  store: 8=direct stb fence=seq-cst 16=direct sth fence=seq-cst 32=direct stw fence=seq-cst 64=direct std fence=seq-cst
+  cas: 8=subword-ll-sc 32 lwarx/stwcx. fence=both 16=subword-ll-sc 32 lwarx/stwcx. fence=both 32=ll-sc 32 lwarx/stwcx. fence=both 64=ll-sc 64 ldarx/stdcx. fence=both
+  add: 8=subword-ll-sc 32 lwarx/stwcx. fence=both 16=subword-ll-sc 32 lwarx/stwcx. fence=both 32=ll-sc 32 lwarx/stwcx. fence=both 64=ll-sc 64 ldarx/stdcx. fence=both
+  swap: 8=subword-ll-sc 32 lwarx/stwcx. fence=both 16=subword-ll-sc 32 lwarx/stwcx. fence=both 32=ll-sc 32 lwarx/stwcx. fence=both 64=ll-sc 64 ldarx/stdcx. fence=both
+cost-fn override 64-bit cas: casp-32
+cited :atomic facts across A64/RV64/PPC: 126 (0 missing :ref)
+[exit 0]

@@ -32,10 +32,11 @@
 ;; X-update forms of a zero (sign = nil) or sign (t) extending load
 (defmacro def-int-loads ((d du x xu) dop xop width sign doc &optional features)
   (let ((val (if sign `(xwrap (sext ,width (mem ,width ea))) `(mem ,width ea)))
-        (feat (when features `((:feature ,@features)))))
+        (feat (when features `((:feature ,@features))))
+        (atom (unless sign `((:atomic :op :load :width ,width :order :relaxed :ref "[PPCISA] Book II 1.6")))))
     `(progn
        ,@(when d
-           `((defppu ,d ((,dop 6) "rt:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) rt d ra) ,@feat (:doc ,doc)
+           `((defppu ,d ((,dop 6) "rt:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) rt d ra) ,@feat (:doc ,doc) ,@atom
                (let ((ea (ea-d ra d))) (ppu-commit (set-reg gpr rt ,val))))))
        ,@(when du
            `((defppu ,du ((,(1+ dop) 6) "rt:5 ra:5 d:16") (:asm ,(ppu-mnemonic du) rt d ra) ,@feat
@@ -52,6 +53,7 @@
 (defmacro def-int-stores ((d du x xu) dop xop width doc)
   `(progn
      (defppu ,d ((,dop 6) "rs:5 ra:5 d:16") (:asm ,(ppu-mnemonic d) rs d ra) (:doc ,doc)
+       (:atomic :op :store :width ,width :order :relaxed :ref "[PPCISA] Book II 1.6")
        (set-mem ,width (ea-d ra d) (reg gpr rs)))
      (defppu ,du ((,(1+ dop) 6) "rs:5 ra:5 d:16") (:asm ,(ppu-mnemonic du) rs d ra)
        (:doc ,(concatenate 'string doc " with Update"))
@@ -76,6 +78,7 @@
 ;;; DS forms
 
 (defppu ld ((58 6) "rt:5 ra:5 ds:14" (0 2)) (:asm "ld" rt (ds ds) ra) (:feature :ppc64) (:doc "Load Doubleword")
+  (:atomic :op :load :width 64 :order :relaxed :ref "[PPCISA] Book II 1.6")
   (ppu-commit (set-reg gpr rt (mem 64 (ea-ds ra ds)))))
 (defppu ldu ((58 6) "rt:5 ra:5 ds:14" (1 2)) (:asm "ldu" rt (ds ds) ra) (:feature :ppc64)
   (:doc "Load Doubleword with Update")
@@ -83,6 +86,7 @@
 (defppu lwa ((58 6) "rt:5 ra:5 ds:14" (2 2)) (:asm "lwa" rt (ds ds) ra) (:feature :ppc64) (:doc "Load Word Algebraic")
   (ppu-commit (set-reg gpr rt (wrap 64 (sext 32 (mem 32 (ea-ds ra ds)))))))
 (defppu std ((62 6) "rs:5 ra:5 ds:14" (0 2)) (:asm "std" rs (ds ds) ra) (:feature :ppc64) (:doc "Store Doubleword")
+  (:atomic :op :store :width 64 :order :relaxed :ref "[PPCISA] Book II 1.6")
   (set-mem 64 (ea-ds ra ds) (reg gpr rs)))
 (defppu stdu ((62 6) "rs:5 ra:5 ds:14" (1 2)) (:asm "stdu" rs (ds ds) ra) (:feature :ppc64)
   (:doc "Store Doubleword with Update")
@@ -266,15 +270,19 @@
 
 (defppu lwarx ((31 6) "rt:5 ra:5 rb:5" (20 10) ".") (:asm "lwarx" rt ra rb)
   (:doc "Load Word And Reserve Indexed")
+  (:atomic :op :ll :width 32 :order :relaxed :ref "[PPCISA] Book II 1.8.2")
   (ppu-commit (set-reg gpr rt (reserve-load 32 (ea-x ra rb)))))
 (defppu ldarx ((31 6) "rt:5 ra:5 rb:5" (84 10) ".") (:asm "ldarx" rt ra rb) (:feature :ppc64)
   (:doc "Load Doubleword And Reserve Indexed")
+  (:atomic :op :ll :width 64 :order :relaxed :ref "[PPCISA] Book II 1.8.2")
   (ppu-commit (set-reg gpr rt (reserve-load 64 (ea-x ra rb)))))
 (defppu stwcx. ((31 6) "rs:5 ra:5 rb:5" (150 10) "1") (:asm "stwcx." rs ra rb)
   (:doc "Store Word Conditional Indexed")
+  (:atomic :op :sc :width 32 :order :relaxed :ref "[PPCISA] Book II 1.8.2")
   (store-conditional 32 (ea-x ra rb) (reg gpr rs)))
 (defppu stdcx. ((31 6) "rs:5 ra:5 rb:5" (214 10) "1") (:asm "stdcx." rs ra rb) (:feature :ppc64)
   (:doc "Store Doubleword Conditional Indexed")
+  (:atomic :op :sc :width 64 :order :relaxed :ref "[PPCISA] Book II 1.8.2")
   (store-conditional 64 (ea-x ra rb) (reg gpr rs)))
 
 ;; zeroes the cache line (the model's: the Cell's 128 bytes) holding the EA

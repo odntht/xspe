@@ -295,7 +295,13 @@ roles, classes, widths and access; facts of the encoding), as
 instruction's access keeps an order of its own for the other threads (A64's
 LDAR and STLR), the pairs of accesses as `order-accesses` takes them: the body
 stays the access alone, and `insn-ordering` gives the rest
-(`src/core/order.lisp`). `tests/core/isaword.lisp` is a small
+(`src/core/order.lisp`). `(:atomic :op ... :width ... ...)` declares an
+instruction's guaranteed single-copy atomicity or atomic read-modify-write
+semantics, alignment, memory order (fixed `:order` or encoding `:fields` and
+`:rcsc`), optional model `:when` feature, relative `:cost`, and specification
+`:ref`: `insn-atomic`, `choose-atomic-insn` and `atomic-strategy`
+(`src/core/atomic.lisp`) derive host atomic selection from those facts rather
+than hardcoding instruction names in emitters. `tests/core/isaword.lisp` is a small
 example (four IA-32 forms against llvm-mc). This is the first step of
 x86-64's move from `defx86` to `definsn`.
 
