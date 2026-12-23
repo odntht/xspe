@@ -201,7 +201,7 @@
   (ckd-start 0)
   (seek-to 0 0 0)
   (dotimes (i 6) (id #x31 0 0 9))
-  (chk "Search ID R9: the 7th" (id #x31 0 0 9) #x0E)
+  (chk "Search ID R9: the 7th" (id #x31 0 0 9) #x50E)                 ; no record found: the 5 bytes left
   (chk "Sense: no record found" (sense8 0) #x0008000080000000)
   ;; Read Count passes R0
   (ckd-start 0)
@@ -212,7 +212,7 @@
   (ckd-start 0)
   (seek-to 0 29 0)
   (id #xB1 0 29 9) (id #xB1 0 29 9)
-  (chk "MT Search ID at head 29: the end" (id #xB1 0 29 9) #x0E)
+  (chk "MT Search ID at head 29: the end" (id #xB1 0 29 9) #x50E)
   (chk "Sense: end of cylinder, head 29" (sense8 0) #x0020000080001D00)
   ;; a multitrack search from track 2 to track 3, then the data of its R1, of no bytes
   (ckd-start 0)
@@ -266,7 +266,7 @@
   (chk "Seek" (seek-to 0 0 1) #x0C)
   (dotimes (i 2) (id #x31 0 0 2))
   (chk "Search ID R2" (id #x31 0 0 2) #x4C)
-  (chk "Write CKD, writes inhibited" (ckd-ccw 0 #x1D 24 1) #x0E)
+  (chk "Write CKD, writes inhibited: a command reject" (ckd-ccw 0 #x1D 24 1) #x0E)
   ;; Write CKD of R3 after R2, then the records of the track
   (search-r 2)
   (buf-fill 0 24 #x33)

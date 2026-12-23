@@ -19,11 +19,11 @@ ok Search ID R2: R2: 4C
 ok Read Data of R2: 0C
 ok R2's data: 3232
 ok R2's bytes given: 28
-ok Search ID R9: the 7th: 0E
+ok Search ID R9: the 7th: 50E
 ok Sense: no record found: 8000080000000
 ok Read Count: 0C
 ok Read Count's count: 101080020
-ok MT Search ID at head 29: the end: 0E
+ok MT Search ID at head 29: the end: 50E
 ok Sense: end of cylinder, head 29: 20000080001D00
 ok MT Search ID R1 of track 3: R0 of 2: 0C
 ok MT Search ID R1 of track 3: R0 of 3: 0C
@@ -44,7 +44,7 @@ ok R2's data, as it was: 52
 ok Set File Mask 40h: 0C
 ok Seek: 0C
 ok Search ID R2: 4C
-ok Write CKD, writes inhibited: 0E
+ok Write CKD, writes inhibited: a command reject: 0E
 ok Write CKD R3: 0C
 ok Read Multiple CKD: 740C
 ok its bytes: 54

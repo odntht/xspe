@@ -103,10 +103,11 @@
        (t (cu-m0 *ckd*)))))
 
 (define-ckd-control-unit)
-(declaim (type ckdcu *ckd*) (type u32 *res* *kpos*))
+(declaim (type ckdcu *ckd*) (type u32 *res* *kpos*) (type u8 *took*))
 (defparameter *ckd*                     ; the control unit and its units
   (make-ckdcu :trk (make-array 32 :element-type 'u32 :initial-element #xFFFFFFFF)))
 (defparameter *res* 0)                  ; the residual count of the command
+(defparameter *took* 0)                 ; 1 when the command gave or took data (TAKE)
 (defparameter *kpos* 0)                 ; the flat address of the key READ-KEY passed
 (define-ckd-media)
 
@@ -129,7 +130,7 @@
 (defun take (count size)
   "a command that gives SIZE bytes, its CCW COUNT: the residual"
   (declare (type u32 count size))
-  (setq *res* (- count (min count size)))
+  (setq *res* (- count (min count size)) *took* 1)
   nil)
 
 ;;; ---- the sense bytes (ckddasd.c ckd_build_sense) -----------------------------------------------

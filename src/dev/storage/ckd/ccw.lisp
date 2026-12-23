@@ -497,7 +497,7 @@
    end, 10h busy, 08h channel end, 04h device end, 02h unit check, 01h unit exception), bits 8-23 the residual count.
    The data is in *CKD-BUF*: the channel's COUNT bytes for a write, the device's (CKD-AVAIL) for a read or sense"
   (declare (type u32 u code count chained))
-  (setq *res* 0)
+  (setq *res* 0 *took* 0)
   (if (not (ckd-present-p u))
       (if (< u +ckd-units+)
           (progn (build-sense u +s0-ir+ 0 0 0 0) +check+)    ; no image: intervention required
@@ -518,4 +518,9 @@
         (when (in-domain u) (setf (uf lcount u) (- (uf lcount u) 1)))
         (setf (uf prev u) c)
         (flush u)
+        ;; a unit check before the command gave or took data: nothing moved, the whole count is left; but a
+        ;; command reject (sense byte 0 bit 80h) leaves none ([HYPERION] channel.c, "command reject with no
+        ;; data transfer")
+        (when (and (/= (logand st 2) 0) (= *took* 0) (= (logand (sense-get u 0) #x80) 0))   ; 02h unit check
+          (setq *res* n))
         (logior st (ash (min *res* #xFFFF) 8)))))
