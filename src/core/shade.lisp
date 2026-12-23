@@ -162,6 +162,76 @@
   (check-type bound integer)
   x)
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grv-fapprox-exact-ok-p (fmt unit bound op)
+    "True when grvexp's exact/bounded expansion of OP provably meets (FAPPROX FMT UNIT BOUND OP)."
+    (cond
+      ((eq fmt :f64) (eq unit :none))
+      ((and (eq fmt :f32) (consp op))
+       (let ((k (car op)))
+         (cond
+           ((and (eq k 'fdiv) (= (length op) 5) (eq (second op) :f32) (member (third op) '(0 :rne))
+                 (or (eql (fourth op) #x3F800000) (equal (fourth op) '(fconst :f32 1.0))))
+            (if (and (consp (fifth op)) (eq (car (fifth op)) 'fsqrt) (eq (second (fifth op)) :f32))
+                (or (eq unit :none) (and (eq unit :ulp) (>= bound 15)) (and (eq unit :rel) (>= bound -230)))
+                (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240)))))
+           ((and (eq k 'fsqrt) (= (length op) 4) (eq (second op) :f32) (member (third op) '(0 :rne)))
+            (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240))))
+           ((and (eq k 'fexp2) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :ulp) (>= bound 11)) (and (eq unit :rel) (>= bound -230))))
+           ((and (eq k 'flog2) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :abs) (>= bound -230)) (and (eq unit :rel) (>= bound -230))
+                (and (eq unit :ulp) (>= bound 18))))
+           ((and (member k '(fsin fcos)) (= (length op) 3) (eq (second op) :f32))
+            (or (eq unit :none) (and (eq unit :abs) (>= bound -220))))
+           (t nil))))
+      (t nil)))
+
+  (defun grv-flush-fapprox-form (expr)
+    "Rewrite FAPPROX over binary32 ops to their flushed-input/flushed-output forms, or nil if unchanged."
+    (labels ((daz-wrap (x)
+               (cond ((integerp x) x)
+                     ((and (consp x) (eq (car x) 'wrap) (eql (second x) 31) (= (length x) 3))
+                      `(fdaz :f32 (fftz :f32 (wrap 31 ,(daz-wrap (third x))))))
+                     ((and (consp x) (eq (car x) 'logxor) (= (length x) 3) (eql (third x) #x80000000))
+                      `(fdaz :f32 (fftz :f32 (logxor ,(daz-wrap (second x)) #x80000000))))
+                     (t `(fdaz :f32 ,x))))
+             (flush-op (x)
+               (cond ((atom x) x)
+                     ((and (member (car x) '(fcos fsin fexp2 flog2)) (eq (second x) :f32) (= (length x) 3))
+                      `(,(car x) :f32 ,(daz-wrap (third x))))
+                     ((and (eq (car x) 'fsqrt) (eq (second x) :f32) (= (length x) 4))
+                      `(fsqrt :f32 ,(third x) ,(daz-wrap (fourth x))))
+                     ((and (eq (car x) 'fdiv) (eq (second x) :f32) (= (length x) 5))
+                      (let ((a (fourth x)) (b (fifth x)))
+                        (if (and (consp b) (eq (car b) 'fsqrt) (eq (second b) :f32))
+                            `(fdiv :f32 ,(third x) ,a ,(flush-op b))
+                            `(fdiv :f32 ,(third x) ,(daz-wrap a) ,(daz-wrap b)))))
+                     (t x)))
+             (rewrite (x)
+               (cond ((or (atom x) (eq (car x) 'quote)) x)
+                     ((and (eq (car x) 'fapprox) (= (length x) 5) (eq (second x) :f32))
+                      (let* ((op (fifth x)) (fo (flush-op op)))
+                        (if (equal fo op) x `(fftz :f32 ,fo))))
+                     (t (cons (rewrite (car x)) (mapcar #'rewrite (cdr x)))))))
+      (let ((r (rewrite expr)))
+        (unless (equal r expr) r))))
+
+  (defun grv-fapprox-exact-form (expr)
+    "Rewrite EXPR by unwrapping FAPPROX nodes whose bounds grvexp provably meets, and collapsing identical IF arms."
+    (labels ((walk (x)
+               (if (or (atom x) (eq (car x) 'quote))
+                   x
+                   (let ((e (mapcar #'walk x)))
+                     (cond ((and (eq (car e) 'fapprox) (= (length e) 5)
+                                 (grv-fapprox-exact-ok-p (second e) (third e) (fourth e) (fifth e)))
+                            (fifth e))
+                           ((and (eq (car e) 'if) (= (length e) 4) (equal (third e) (fourth e)))
+                            (third e))
+                           (t e))))))
+      (let ((r (walk expr)))
+        (unless (equal r expr) r)))))
+
 (defmacro fpow (fmt a b) "A^B (local helper)" (host-float-form fmt (lambda (x y) `(expt ,x ,y)) (list a b)))
 
 ;;; ---- 4-lane float values --------------------------------------------------------------------------
@@ -373,6 +443,26 @@
   (dotimes (i 20) (setf (aref (sif-sampler-dim f) i) 0 (aref (sif-sampler-flags f) i) 0))
   nil)
 
+(defun shade-iface-copy (dst src)
+  "copy shade-iface SRC into DST in place"
+  (declare (type shade-iface dst src))
+  (setf (sif-stage dst) (sif-stage src)
+        (sif-in-used dst) (sif-in-used src) (sif-out-used dst) (sif-out-used src)
+        (sif-sampler-used dst) (sif-sampler-used src)
+        (sif-kills dst) (sif-kills src) (sif-derivatives dst) (sif-derivatives src)
+        (sif-reads-color dst) (sif-reads-color src))
+  (dotimes (i 32)
+    (setf (aref (sif-in-kind dst) i) (aref (sif-in-kind src) i)
+          (aref (sif-in-index dst) i) (aref (sif-in-index src) i)
+          (aref (sif-in-interp dst) i) (aref (sif-in-interp src) i)
+          (aref (sif-out-kind dst) i) (aref (sif-out-kind src) i)
+          (aref (sif-out-index dst) i) (aref (sif-out-index src) i)))
+  (dotimes (i 2) (setf (aref (sif-bank-size dst) i) (aref (sif-bank-size src) i)))
+  (dotimes (i 20)
+    (setf (aref (sif-sampler-dim dst) i) (aref (sif-sampler-dim src) i)
+          (aref (sif-sampler-flags dst) i) (aref (sif-sampler-flags src) i)))
+  nil)
+
 (defun shade-iface-input (f slot kind index interp)
   "slot SLOT of F's inputs carries KIND (shade-slot) INDEX, interpolated as INTERP"
   (declare (type shade-iface f) (type u8 slot kind index interp))
@@ -550,6 +640,33 @@
    invocation alone has no neighbours: here 0."
   (declare (type shade sh) (type vec4 v) (type u1 axis) (ignorable sh v axis))
   0)
+
+;;; Quad-lane exchange primitives (2x2 pixel/subgroup quad). Reference interpreters
+;;; populate *SHADE-LANE*, *SHADE-WARP-LANES* and *SHADE-WARP-VALS* before running a
+;;; warp step; a standalone lane (*SHADE-WARP-LANES* = 0) gets its own value X back.
+(declaim (type (unsigned-byte 5) *shade-lane*)
+         (type (unsigned-byte 32) *shade-warp-lanes*)
+         (type (simple-array (unsigned-byte 32) (32)) *shade-warp-vals*))
+(defvar *shade-lane* 0 "current invocation lane id (0..31) for reference warp interpreters")
+(defvar *shade-warp-lanes* 0 "active lane mask for the current warp exchange (0 for a lone lane)")
+(defvar *shade-warp-vals* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+  "per-lane 32-bit operand values for the current warp exchange")
+
+(declaim (notinline shade-quad-swap shade-quad-bcast))
+
+(defun shade-quad-swap (x dir)
+  "32-bit value X exchanged with the 2x2 quad neighbour in direction DIR (0 horiz ^1, 1 vert ^2, 2 diag ^3)"
+  (declare (type u32 x) (type u8 dir))
+  (let ((src (logxor *shade-lane* (+ (logand dir 3) 1))))
+    (declare (type (unsigned-byte 5) src))
+    (if (= (bit-at *shade-warp-lanes* src) 1) (aref *shade-warp-vals* src) x)))
+
+(defun shade-quad-bcast (x idx)
+  "32-bit value X broadcast from quad lane IDX (0..3) of the current 2x2 quad"
+  (declare (type u32 x) (type u8 idx))
+  (let ((src (logior (logand *shade-lane* #x1C) (logand idx 3))))
+    (declare (type (unsigned-byte 5) src))
+    (if (= (bit-at *shade-warp-lanes* src) 1) (aref *shade-warp-vals* src) x)))
 
 ;; the accessors of the two structs are vocabulary too
 (eval-when (:compile-toplevel :load-toplevel :execute)

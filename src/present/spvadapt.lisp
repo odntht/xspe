@@ -71,6 +71,7 @@
   (let* ((st *spv-adapt-state*)
          (f (isa.spirv::sps-iface sh))
          (m (isa.spirv::sps-m sh))
+         (ver (if (>= orig-n 2) (aref out 1) #x00010000))
          (v4f32 (isa.spirv::sps-t-v4f32 sh))
          (v4i32 (isa.spirv::sps-t-v4i32 sh))
          (v4u32 (isa.spirv::sps-t-v4u32 sh))
@@ -81,7 +82,7 @@
          (need-v4u32 0)
          (need-in-u 0) (need-in-i 0) (need-out-u 0) (need-out-i 0)
          (in-n 0) (out-n 0) (has-tex 0))
-    (declare (type (unsigned-byte 32) v4f32 v4i32 v4u32 f32 swz pos-var in-n out-n)
+    (declare (type (unsigned-byte 32) ver v4f32 v4i32 v4u32 f32 swz pos-var in-n out-n)
              (type (unsigned-byte 8) swz-on need-v4u32 need-in-u need-in-i need-out-u need-out-i has-tex))
     (dotimes (u 20)
       (setf (aref (spa-unit-var st) u) 0 (aref (spa-unit-img st) u) 0
@@ -401,4 +402,4 @@
                  (setq idx (+ idx wc))))
       (dotimes (j cn) (setf (aref code j) (aref cbuf j)))
       (setf (isa.spirv::spvm-code-n m) cn))
-    (isa.spirv:spv-finish m out #x00010000)))
+    (isa.spirv:spv-finish m out ver)))

@@ -1,0 +1,17 @@
+warp exc: ok
+warp dFdx: ok
+warp dFdy: ok
+warp bcast: ok
+warp valid pred: ok
+frag-ftz ok: ok
+frag-ftz spv1.3: ok
+frag-ftz ops: ok
+frag-ftz deriv flag: ok
+frag-preserve ok: ok
+frag-preserve spv1.3: ok
+frag-preserve ops: ok
+frag-preserve deriv flag: ok
+grv kill-before-quad demotes: ok
+non-quad shfl refused: ok
+sm53quad: ok
+[exit 0]

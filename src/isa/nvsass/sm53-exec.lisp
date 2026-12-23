@@ -54,7 +54,8 @@
 (defun sm53-lane-step (cpu insn)
   (declare (type sm53 cpu) (type (unsigned-byte 64) insn))
   (with-isa (sm53)
-    (setf (sm53-exc cpu) 0)
+    (setf (sm53-exc cpu) 0
+          *shade-lane* (sm53-lane cpu))
     (step-begin)
     (when (= (sm53-guard insn) 1)
       (sm53-execute cpu insn))
@@ -88,12 +89,15 @@
 ;; the lanes of W that run the SHFL INSN at PC, with their Ra from before it
 (defun sm53-shfl-view (w pc insn)
   (declare (type sm53-warp w) (type (unsigned-byte 64) pc insn))
-  (setq *sm53-shfl-lanes* 0)
+  (setq *sm53-shfl-lanes* 0 *shade-warp-lanes* 0)
   (dotimes (lane +warp+)
     (let ((cpu (aref (sm53-warp-lanes w) lane)))
       (when (and (sm53-live-p w lane) (= (sm53-pc cpu) pc) (= (with-isa (sm53) (sm53-guard insn)) 1))
-        (setf (aref *sm53-shfl-ra* lane) (with-isa (sm53) (reg gpr (bit-field insn 8 8)))
-              *sm53-shfl-lanes* (logior *sm53-shfl-lanes* (ash 1 lane))))))
+        (let ((v (with-isa (sm53) (reg gpr (bit-field insn 8 8)))))
+          (declare (type (unsigned-byte 32) v))
+          (setf (aref *sm53-shfl-ra* lane) v (aref *shade-warp-vals* lane) v
+                *sm53-shfl-lanes* (logior *sm53-shfl-lanes* (ash 1 lane))
+                *shade-warp-lanes* *sm53-shfl-lanes*)))))
   nil)
 
 ;; one step of the warp: the live lanes at the lowest pc run its
@@ -119,7 +123,7 @@
                 (when (= (sm53-pc cpu) pc)
                   (sm53-lane-step cpu insn)
                   (setf (sm53-warp-exc w) (sm53-exc cpu))))))
-          (setq *sm53-shfl-lanes* 0)
+          (setq *sm53-shfl-lanes* 0 *shade-warp-lanes* 0)
           1))))
 
 ;; steps until no lane is live, an exception, or LIMIT steps: the steps run
@@ -161,7 +165,8 @@
     (abs-b signed) (neg-b signed) (abs-b neg-b signed) (half signed)
     (ftz neg-b signed) (ftz abs-b signed) (ftz abs-b neg-b signed)
     (abs-b src-signed) (neg-b src-signed) (abs-b neg-b src-signed) (w signed)
-    (hi a-signed b-signed) (imm-sign b50)))
+    (hi a-signed b-signed) (imm-sign b50)
+    (b28 b29 f34w13) (b28 b29 f34w13 f30w2)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *sm53-xl-names*
@@ -173,12 +178,12 @@
       imul-r imul-c imul-i imul32i imad-r imad-rc imad-cr imad-i imad32i xmad-r xmad-rc xmad-cr xmad-i
       lea-lr lea-lc lea-li lea-hr lea-hc
       icmp-r icmp-rc icmp-cr icmp-i i2i-r i2i-c i2i-i i2f-r i2f-c i2f-i pset psetp cset csetp
-      p2r-r p2r-c p2r-i r2p-r r2p-c r2p-i s2r cs2r
+      p2r-r p2r-c p2r-i r2p-r r2p-c r2p-i s2r cs2r shfl
       bra brx jmp jmx ssy sync pbk brk cal jcal pret ret pcnt pexit cont kil
       bar membar cctl cctll bpt ide
       fadd-r fadd-c fadd-i fadd32i fmul-r fmul-c fmul-i fmul32i
       ffma-r ffma-rc ffma-cr ffma-i ffma32i fmnmx-r fmnmx-c fmnmx-i fset-r fset-c fset-i fsetp-r fsetp-c fsetp-i
-      fcmp-r fcmp-rc fcmp-cr fcmp-i fchk-r fchk-c fchk-i rro-r rro-c rro-i mufu
+      fcmp-r fcmp-rc fcmp-cr fcmp-i fchk-r fchk-c fchk-i rro-r rro-c rro-i mufu fswzadd
       f2f-r f2f-c f2f-i f2i-r f2i-c f2i-i
       dadd-r dadd-c dadd-i dmul-r dmul-c dmul-i dfma-r dfma-rc dfma-cr dfma-i
       dmnmx-r dmnmx-c dmnmx-i dset-r dset-c dset-i dsetp-r dsetp-c dsetp-i

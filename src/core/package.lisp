@@ -173,11 +173,13 @@
     ;; the programmable pipeline (shade.lisp): values, interfaces, the shading machine
     #:fmap #:deflane #:*shade-lanes* #:defvec #:*shade-vecs* #:vec4 #:vec4-bits #:vec4-splat #:vec4-ref #:vec4-float #:vec4-swizzle #:vec4-merge #:vec4-dot #:fsat
     #:fmax2 #:fmin2 #:fclamp #:fconst #:fexp2 #:fexp #:flog2 #:fsin #:fcos #:fpow #:fapprox
+    #:grv-fapprox-exact-ok-p #:grv-fapprox-exact-form #:grv-flush-fapprox-form #:grv-exact-expand-fill
     #:f32-floor #:f32-fract #:f32-sign #:shade-cond-mask #:shade-cond-lane #:shade-write-merge #:f16-bits #:bits16-f32
-    #:shade-iface #:make-shade-iface #:shade-iface-reset #:shade-iface-input #:shade-iface-output
+    #:shade-iface #:make-shade-iface #:shade-iface-reset #:shade-iface-copy #:shade-iface-input #:shade-iface-output
     #:shade-slots #:shade-samplers #:+shade-sample-project+ #:+shade-sample-shadow+ #:+shade-sample-array+
     #:shade #:make-shade #:shade-reset #:shade-sample #:shade-tex-sample #:shade-tex-fetch #:shade-tex-gather
     #:shade-tex-query #:shade-tex-grad #:shade-tex-lod #:shade-derivative #:shade-temps #:shade-consts
+    #:*shade-lane* #:*shade-warp-lanes* #:*shade-warp-vals* #:shade-quad-swap #:shade-quad-bcast
     #:shade-stack #:shade-pack-unorm8 #:shade-pack-snorm8 #:shade-pack-unorm16 #:shade-pack-half
     #:shade-unpack-unorm8 #:shade-unpack-snorm8 #:shade-unpack-unorm16 #:shade-unpack-half
     #:shade-srgb-encode #:shade-srgb-decode

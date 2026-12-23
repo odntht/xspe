@@ -134,6 +134,7 @@
               (t -1))))))
 
   (defvar *gpuxl-slots* nil "the slots of the translator being made: ((slot . width) ...)")
+  (defvar *gpuxl-lane* nil "the read-only :role :lane slot of the translator being made, or nil")
   (defvar *gpuxl-ufiles* nil "the uniform multi-register files of the translator being made: ((name count zero base) ...)")
   (defvar *gpuxl-arrays* nil "the arrays it declares (:ARRAYS)")
   (defvar *gpuxl-io* nil "its interface files (:IO): (:in FILE :out FILE)")
@@ -542,6 +543,11 @@
   (defun gpuxl-discard-slot (isa)
     "the name of ISA's register of :role :discard (the fragment is discarded), or nil"
     (let ((f (find :discard (core::find-regs isa nil) :key #'core::rf-role)))
+      (and f (guest-slot-sym (core::rf-name f)))))
+
+  (defun gpuxl-lane-slot (isa)
+    "the name of ISA's read-only :role :lane invocation-id register, or nil"
+    (let ((f (find :lane (core::find-regs isa nil) :key #'core::rf-role)))
       (and f (guest-slot-sym (core::rf-name f)))))
 
   (defun gpuxl-io-count (isa f)
