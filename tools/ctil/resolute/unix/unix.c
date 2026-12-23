@@ -6520,6 +6520,29 @@ static uint64_t wmem_size;
 #endif
 static int wmem_native_used; /* CTIL_WMEM_NATIVE: host_wmem_reserve was called */
 
+/* the guest's address space of 2^BITS bytes, which the host did not give: what it was, and the most the host does give */
+static void wmem_refused(uint8_t bits)
+{
+	const char *why = strerror(errno);
+	unsigned n = bits < sizeof(size_t) * 8 ? bits : (unsigned)sizeof(size_t) * 8;
+	while (--n > 20) {
+		size_t size = ((size_t)1 << n) + 4096;
+		void *m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+		if (m != MAP_FAILED) {
+			munmap(m, size);
+			break;
+		}
+	}
+	fflush(stdout);
+	fprintf(stderr,
+		CTIL_NAME ": the guest's address space takes %u bits (%g GiB) in one piece, and this host refused it (%s); "
+			  "the most it gives is %u bits (%g GiB)\n",
+		bits, (double)((uint64_t)1 << bits) / (1 << 30), why, n, (double)((uint64_t)1 << n) / (1 << 30));
+	CTIL_TRAP_HOST("no room for the guest's address space: a build with a smaller one takes less (XSPE_GUEST_SPACE_BITS, "
+		       "cmake/guestspace.cmake)",
+		       "CTIL_N(host_wmem_reserve)");
+}
+
 void CTIL_N(host_wmem_reserve)(uint8_t bits)
 {
 	void *m;
@@ -6546,7 +6569,7 @@ void CTIL_N(host_wmem_reserve)(uint8_t bits)
 	/* the space and a page past it, no memory until a page is touched */
 	m = mmap(NULL, (size_t)wmem_size + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
 	if (m == MAP_FAILED)
-		CTIL_TRAP_HOST("mmap of the wide guest space failed", "CTIL_N(host_wmem_reserve)");
+		wmem_refused(bits);
 	CTIL_N(wmem) = m;
 }
 
