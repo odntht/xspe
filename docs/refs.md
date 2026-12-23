@@ -3242,6 +3242,17 @@ they belong to.
   src/interfaces, src/core). Its recompilers, its Vulkan RDP, its
   frontend and its texture packs are not used. Each file that translates
   it names the source file.
+- **[PARALLELRDP]** Hans-Kristian Arntzen (Themaister), *parallel-rdp-standalone*,
+  https://github.com/Themaister/parallel-rdp-standalone commit
+  `388d70f5835b352d841d9d9e5a08c5de01470f41`, MIT licence ("Copyright (c)
+  2020 Themaister"). `parallel-rdp/shaders/perspective.h`: how the RDP
+  divides S and T by W, the 64 points and slopes of its table, what
+  overflows. Read for facts: the table here is computed (each point is
+  2^20 / (64 + i) rounded, but entry 6 is one lower; each slope is the next
+  point less this one), and the source's overflow rules and its later clamp
+  to 16 bits are one clamp (`over-w`, src/isa/rdp/pixel.lisp), equal on all
+  W and 1.1 million pairs of a coordinate and W. `noise.h` is a formula of
+  the author's choice, not the chip's generator, and is not used.
 - **[N64BREW]** N64brew wiki, https://n64brew.dev/wiki/ (the pages
   "Memory map", "Reality Signal Processor", "Reality Display Processor",
   "Reality Display Processor/Pipeline" (read 2026-12-04: it names the

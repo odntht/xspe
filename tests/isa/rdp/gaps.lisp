@@ -10,17 +10,17 @@
 
 (in-package :isa.rdp)
 
-(declaim (type (simple-array (unsigned-byte 64) (9)) *before*))
-(defvar *before* (make-array 9 :element-type '(unsigned-byte 64) :initial-element 0))
+(declaim (type (simple-array (unsigned-byte 64) (8)) *before*))
+(defvar *before* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0))
 
 (defun gap-mark ()
-  (dotimes (g 9) (setf (aref *before* g) (rdp-gap-count *r* g)))
+  (dotimes (g 8) (setf (aref *before* g) (rdp-gap-count *r* g)))
   nil)
 
 (defun gap-check (name gap)
   "since GAP-MARK: GAP counted, no other gap"
   (declare (type u8 gap))
-  (dotimes (g 9)
+  (dotimes (g 8)
     (let ((moved (- (rdp-gap-count *r* g) (aref *before* g))))
       (if (= g gap)
           (check name (if (> moved 0) 1 0) 1)
@@ -60,14 +60,6 @@
     (emit (c-sync-full))
     (run-list *r*)
     (gap-check "noise" +gap-noise+)
-    ;; perspective
-    (gap-mark)
-    (gap-modes (logior +no-dither+ (ash 1 51)))
-    (emit (c-tex-rect 0 0 0 (* 4 4) (* 4 2) 0))
-    (emit (c-tex-coords 0 0 #x400 #x400))
-    (emit (c-sync-full))
-    (run-list *r*)
-    (gap-check "perspective divide" +gap-divide+)
     ;; texture LOD (other modes bit 48)
     (gap-mark)
     (gap-modes (logior +no-dither+ (ash 1 48)))

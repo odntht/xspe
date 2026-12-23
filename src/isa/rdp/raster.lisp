@@ -131,8 +131,7 @@
           (when (= m +cc-noise+) (setq noise t))
           (when (= m +cc-lod-frac+) (setq lod t))))
       (when (or (= (px-rgb-dither px) 2) (= (px-alpha-dither px) 2)) (setq noise t))
-      (when (or lod (/= (ldb (byte 3 48) om) 0)) (rdp-gap rdp +gap-lod+))
-      (when (on (px-persp px)) (rdp-gap rdp +gap-divide+)))
+      (when (or lod (/= (ldb (byte 3 48) om) 0)) (rdp-gap rdp +gap-lod+)))
     (when noise (rdp-gap rdp +gap-noise+))
     nil))
 

@@ -1,10 +1,9 @@
 rdp: the chip's noise is not described: a hash of the command and the pixel stands in
 rdp: a colour image of 4-bit pixels is not described: drawn as 16-bit pixels
 rdp: LOD is not described: the primitive's tile, LOD fraction 0
-rdp: the chip's perspective divider is not described: an exact division stands in
 rdp-attributes-judge: 300 states, 19200 pixels; differ: the instructions 0; no graph was compared
 rdp: a read or write past RDRAM is not described: reads give 0, writes are dropped
-rdp-pixel-judge: 100000 states, 6400000 pixels, 3671774 of them drawn; differ: the instructions 0; no graph was compared
+rdp-pixel-judge: 100000 states, 6400000 pixels, 3671333 of them drawn; differ: the instructions 0; no graph was compared
 rdp-pixel-judge: 131 instructions left out one by one, not missed: 0
 words without a rule: 0
 rdp: a pixel's stage 48 has no rule for the command's bits A07000846E04A8

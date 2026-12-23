@@ -158,7 +158,8 @@ Described: 1-cycle and 2-cycle mode; every texel format, but of YUV only
 the one of 16 bits and that without a palette; palettes; point sampling,
 the three-tap filter, the colour convert unit; the chroma key; every
 colour image; the four Z modes; antialiasing and the blender, its divider
-a memory of its own (`divider`). Not yet: copy and fill mode. A state with
+a memory of its own (`divider`), as the perspective's table is
+(`reciprocal`). Not yet: copy and fill mode. A state with
 one of those has a word that is no instruction: `rdp-pixel-step` counts it
 (`rdpx-refused`) and says the first.
 
@@ -175,7 +176,6 @@ counts stay over `rdp-reset`.
 | `+gap-field+` | Set Scissor with its interlace field on | every row of the box is drawn |
 | `+gap-span+` | a span register read or written | refused: a read gives 0 |
 | `+gap-noise+` | a primitive that reads noise: the combiner's NOISE, RGB or alpha dither 2, the dithered alpha compare (also in copy mode) | a stand-in: [AETHER64]'s hash of the command number and the pixel |
-| `+gap-divide+` | a perspective primitive with texels | a stand-in: an exact division |
 | `+gap-lod+` | other modes bits 48-50 (texture LOD, sharpen, detail), or the combiner's LOD fraction | the primitive's tile; the LOD fraction is 0 |
 | `+gap-image4+` | a colour image of 4-bit pixels | drawn as 16-bit pixels |
 | `+gap-copy32+` | copy mode into a 32-bit colour image | nothing is written |
@@ -183,10 +183,12 @@ counts stay over `rdp-reset`.
 
 The stand-ins are there because no source here describes the hardware:
 [N64BREW] "Reality Display Processor/Pipeline" names the copy pipeline's
-random threshold and the perspective divide but not how the chip makes
-them, and the test-ROM sources (snapper64, RDP-Timing-Tests) do not
-measure them. The chip's divider uses a reciprocal table
-*(unverified)*.
+random threshold but not how the chip makes it, and the test-ROM sources
+(snapper64, RDP-Timing-Tests) do not measure it.
+
+The perspective divide is the chip's as [PARALLELRDP] has it (`over-w`): a
+table of reciprocals, a straight line between two of them, one product, and
+the result held to 16 bits. It is not measured on a console here.
 
 Timing (the DP's counters, how long a list takes) is the machine's, and
 is not described here.

@@ -22,8 +22,8 @@
 ;;;; threshold only; snapper64 and RDP-Timing-Tests do not measure it), so
 ;;;; PIXEL-NOISE is [AETHER64]'s hash of the primitive's command number and
 ;;;; the pixel. A primitive that reads it meets the gap +GAP-NOISE+
-;;;; (state.lisp), said one time. The perspective divide is an exact
-;;;; division, the stand-in for the chip's divider (+GAP-DIVIDE+).
+;;;; (state.lisp), said one time. The perspective divide is the chip's
+;;;; ([PARALLELRDP] perspective.h): times a reciprocal from a table (OVER-W).
 ;;;;
 ;;;; LLE: nothing here. The tail (a Set Env Color that follows a fill
 ;;;; rectangle in 1- or 2-cycle mode with no Sync Pipe between colours the
@@ -335,6 +335,18 @@
       (3 0)
       (t (logand sz #x3FFFF)))))
 
+(defun over-w (c w)
+  "S or T over W, 16 bits with a sign each, as the chip divides ([PARALLELRDP] perspective.h): W shifted up to its highest
+   bit, the reciprocal of its next six bits and on a straight line to the next by the eight below them, the product
+   shifted back and held to 16 bits. Where W is not above 0 it is the most there is"
+  (declare (type s32 c w))
+  (if (<= w 0)
+      #x7FFF
+      (let* ((up (- 15 (integer-length w))) (n (logand (ash w up) #x3FFF)) (i (ash n -8)) (p (aref *reciprocal* i))
+             (by (+ p (ash (* (- (aref *reciprocal* (+ i 1)) p) (logand n 255)) -8))))
+        (declare (type s32 up n i p by))
+        (max -32768 (min 32767 (ash (* c by) (- up 13)))))))
+
 (defmacro cc-ref (cc colour ch) `(aref ,cc (+ (* 4 ,colour) ,ch)))
 
 (defun swap-texels (cc)
@@ -369,16 +381,9 @@
     ;; coordinates or not (without them S, T and W are 0: Ocarina of Time's tunic lapels take
     ;; one texel, [AETHER64])
     (progn
-      (let* ((s (aref fr 4)) (tt (aref fr 5)) (fw (aref fr 6)) (w (if (<= fw 0) 1 fw)))
-        (declare (type s32 s tt))
-        (cond ((and (on (px-persp px)) (<= fw 0))
-               ;; nothing to divide by: the divider overflows, both come out the largest there is
-               (setq s #x7FFF tt #x7FFF))
-              ((on (px-persp px))
-               ;; STAND-IN (+gap-divide+): an exact division for the chip's divider
-               (setq s (max (- (ash 1 20)) (min (ash 1 20) (truncate (* s 32768) w)))
-                     tt (max (- (ash 1 20)) (min (ash 1 20) (truncate (* tt 32768) w)))))
-              (t (setq s (sext 16 s) tt (sext 16 tt))))
+      (let* ((s (aref fr 4)) (tt (aref fr 5)) (w (aref fr 6)) (persp (on (px-persp px))))
+        (declare (type s32 s tt w))
+        (setq s (if persp (over-w s w) (sext 16 s)) tt (if persp (over-w tt w) (sext 16 tt)))
         (tex-pipeline rdp (px-tile px) s tt 0 +cc-tex0+ +cc-tex0+)
         (if two
             (tex-pipeline rdp (+ (px-tile px) 1) s tt 1 +cc-tex0+ +cc-tex1+)

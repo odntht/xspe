@@ -284,8 +284,8 @@
   (tail-cut (make-array 32 :element-type '(signed-byte 32) :initial-element 0)
    :type (simple-array (signed-byte 32) (32)))
   ;; what the description does not do: a count for each gap, and the gaps already said
-  (gaps (make-array 9 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (9)))
+  (gaps (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (8)))
   (said 0 :type u32)
   (px (make-rpx) :type rpx))
 
@@ -332,8 +332,6 @@
 ;;;   +gap-noise+   a primitive that reads noise (the combiner's NOISE, RGB or alpha dither 2,
 ;;;                 the dithered alpha compare): no source describes the chip's generator; a
 ;;;                 hash of the command number and the pixel ([AETHER64]) stands in for it
-;;;   +gap-divide+  perspective: no source describes the chip's divider (its reciprocal
-;;;                 table *(unverified)*); an exact division ([AETHER64]) stands in for it
 ;;;   +gap-lod+     LOD (other modes bits 48-50, texture LOD, sharpen, detail; the combiner's
 ;;;                 LOD fraction): not described ([AETHER64] has none); the tile is the
 ;;;                 primitive's, the LOD fraction 0
@@ -346,11 +344,10 @@
 (defconstant +gap-field+ 1)
 (defconstant +gap-span+ 2)
 (defconstant +gap-noise+ 3)
-(defconstant +gap-divide+ 4)
-(defconstant +gap-lod+ 5)
-(defconstant +gap-image4+ 6)
-(defconstant +gap-copy32+ 7)
-(defconstant +gap-beyond+ 8)
+(defconstant +gap-lod+ 4)
+(defconstant +gap-image4+ 5)
+(defconstant +gap-copy32+ 6)
+(defconstant +gap-beyond+ 7)
 
 (defun gap-say (gap)
   "the console line of GAP"
@@ -361,10 +358,9 @@
     (1 (host-write-string "Set Scissor's interlace field is not described: every row is drawn"))
     (2 (host-write-string "the span buffer registers are not described: reads give 0"))
     (3 (host-write-string "the chip's noise is not described: a hash of the command and the pixel stands in"))
-    (4 (host-write-string "the chip's perspective divider is not described: an exact division stands in"))
-    (5 (host-write-string "LOD is not described: the primitive's tile, LOD fraction 0"))
-    (6 (host-write-string "a colour image of 4-bit pixels is not described: drawn as 16-bit pixels"))
-    (7 (host-write-string "copy mode into a 32-bit image is not described: nothing is written"))
+    (4 (host-write-string "LOD is not described: the primitive's tile, LOD fraction 0"))
+    (5 (host-write-string "a colour image of 4-bit pixels is not described: drawn as 16-bit pixels"))
+    (6 (host-write-string "copy mode into a 32-bit image is not described: nothing is written"))
     (t (host-write-string "a read or write past RDRAM is not described: reads give 0, writes are dropped")))
   (host-newline)
   nil)
@@ -528,6 +524,10 @@
 (defvar *cvg-offx* (table-of (unsigned-byte 8) 256 (i) (first (cvg-first i))))
 (defvar *cvg-offy* (table-of (unsigned-byte 8) 256 (i) (second (cvg-first i))))
 (defvar *blend-div* (table-of (unsigned-byte 8) 32768 (i) (blend-div-entry i)))
+;; the perspective divider's reciprocals ([PARALLELRDP] perspective.h): 2^20 / (64 + I), rounded, but that entry 6 is
+;; one lower. Between two of them the chip goes in a straight line
+(declaim (type (simple-array (unsigned-byte 16) (65)) *reciprocal*))
+(defvar *reciprocal* (table-of (unsigned-byte 16) 65 (i) (if (= i 6) #x3A83 (ash (+ (floor 2097152 (+ 64 i)) 1) -1))))
 ;; a 9-bit result: 100h-17Fh saturate high, 180h-1FFh are negative and clamp to 0
 (defvar *clamp9* (table-of (unsigned-byte 8) 512 (i) (if (logbitp 8 i) (if (logbitp 7 i) 0 255) i)))
 ;; a Z entry: a 14-bit float (3-bit exponent, 11-bit mantissa) of the 18-bit depth

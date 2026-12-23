@@ -25,8 +25,7 @@
 ;;;; them (raster.lisp). Nothing draws with this yet: pixel.lisp does, and the test rdp_pixel holds the two against each
 ;;;; other.
 ;;;;
-;;;; Two stand-ins of pixel.lisp's are stand-ins here too, since the one text has to say what the other does: the noise
-;;;; (NOISE) and the exact perspective divide (PERSPECTIVE).
+;;;; One stand-in of pixel.lisp's is one here too, since the one text has to say what the other does: the noise (NOISE).
 
 (in-package :isa.rdp)
 
@@ -76,8 +75,9 @@
 (defisa rdp-pixel :width 64 :endian :big :state rdpx
   :doc "the RDP's pixel, [N64BREW] \"Reality Display Processor/Pipeline\": a command that rules it, a stage for its opcode")
 
-;; the chip's divider is a table of the description (state.lisp), the same for every RDP
+;; tables of the description (state.lisp), the same for every RDP
 (defmacro rdp-divider (rdp) (declare (ignore rdp)) '*blend-div*)
+(defmacro rdp-reciprocal (rdp) (declare (ignore rdp)) '*reciprocal*)
 
 (defregs rdpx
   ;; the memories
@@ -86,6 +86,7 @@
   (colour :count 4194304 :width 16 :alias (rdram 0)) (colour-bits :count 4194304 :width 2 :alias (hidden 0))
   (depth :count 4194304 :width 16 :alias (rdram 0)) (depth-bits :count 4194304 :width 2 :alias (hidden 0))
   (tmem :count 4096 :width 8 :slot rdp-tmem)
+  (reciprocal :count 65 :width 15 :slot rdp-reciprocal :doc "of W: 2^20 / (64 + the entry)")
   (divider :count 32768 :width 8 :slot rdp-divider :doc "the blender's: a sum's 11 bits below the weights' 4")
   ;; the render state that is a value alone
   (size :width 32 :slot rdp-rdram-size :doc "RDRAM's bytes: nothing is read or written past them")
@@ -223,11 +224,18 @@
 ;;; ---- the texel's place --------------------------------------------------------------------------------
 
 (defrdpixel perspective divide (set-other-modes (persp "1"))
-    "S and T over W. STAND-IN for the chip's divider: an exact division, the largest there is where W is not above 0"
-  (let* ((w (sext 16 (reg w))) (by (if (<= w 0) 1 w)))
-    (set-regs ((st i 2) (if (<= w 0)
+    "S and T over W: times W's reciprocal, which a table has for its highest seven bits, on a straight line to the next
+     entry; held to 16 bits, and the most there is where W is not above 0"
+  (let* ((none (if (or (logbitp 15 (reg w)) (= (reg w) 0)) 1 0)) (w0 (if (= none 1) 1 (logand (reg w) #x7FFF)))
+         ;; W's highest bit to bit 14, UP places
+         (a (if (< w0 128) 8 0)) (w1 (ash w0 a)) (b (if (< w1 2048) 4 0)) (w2 (ash w1 b))
+         (c (if (< w2 8192) 2 0)) (w3 (ash w2 c)) (d (if (< w3 16384) 1 0)) (n (logand (ash w3 d) #x3FFF))
+         (up (min 14 (+ a b c d)))
+         (p (reg reciprocal (ash n -8))) (next (reg reciprocal (+ (ash n -8) 1)))
+         (by (- p (ash (+ (* (- p next) (logand n 255)) 255) -8))))
+    (set-regs ((st i 2) (if (= none 1)
                             #x7FFF
-                            (wrap 16 (max #x-100000 (min #x100000 (truncate (* (sext 16 (reg st i)) 32768) by)))))))))
+                            (wrap 16 (max -32768 (min 32767 (ash (* 2 (sext 16 (reg st i)) by) (- (- 14 up)))))))))))
 
 (defmacro tile-shifted (c n)
   "a tile's shift: right by up to ten bits, or left by sixteen less the amount"
