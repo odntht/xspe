@@ -488,9 +488,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     else()
         set(xspe_gpu_limits_target vk_limits)
     endif()
-    # Host body layers (src/hostisa/body.lisp): declare shared C/Lisp state via DEFINE-HOST-VAR and fold
-    # platform/GPU constants and no-ops directly into the lowered kit.
-    list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp)
+    # Host body layers (src/hostisa/body.lisp): declare shared C/Lisp state via DEFINE-HOST-VAR, fold
+    # platform/GPU constants and no-ops directly into the lowered kit, and provide the unified Lisp
+    # host sockets layer (src/hostisa/netbody.lisp) over direct OS calls.
+    include(${PROJECT_SOURCE_DIR}/cmake/hostos.cmake)
+    set(xspe_hostos_lisp ${XSPE_GEN_DIR}/hostos.lisp)
+    xspe_write_hostos(${xspe_hostos_lisp} "${XSPE_NET_HOST_IS}")
+    list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp ${xspe_hostos_lisp}
+        ${PROJECT_SOURCE_DIR}/src/hostisa/netbody.lisp)
     if(XSPE_PLATFORM STREQUAL "dos")
         list(APPEND xspe_host_layers ${PROJECT_SOURCE_DIR}/src/hostisa/platform/dosbody.lisp)
     elseif(XSPE_PLATFORM STREQUAL "lv2")
@@ -692,16 +697,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         COMPILE_DEFINITIONS "CTIL_KIT_NAME=\"${xspe_state_kit}\"")
     if(XSPE_ON_WINDOWS)
         set(xspe_os_rt ${xspe_rt}/win32/win32.c ${xspe_rt}/unix/media.c)
-        # the host network (XSPE_NET_HOST): Winsock's, else net.c's none of the resolute
-        if(NOT XSPE_NET_HOST_IS STREQUAL "none" OR NOT XSPE_PLATFORM STREQUAL "win32")
-            list(APPEND xspe_os_rt ${xspe_rt}/win32/net.c)
-        endif()
     else()
-        set(xspe_os_rt ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/net.c)
-        # the network host's poll (XSPE_NET_HOST, unix/netpoll.h): io_uring by its raw system calls
-        if(XSPE_NET_HOST_IS STREQUAL "io_uring_raw")
-            set(xspe_net_defs CTIL_NET_IO_URING_RAW)
-        endif()
+        set(xspe_os_rt ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c)
         # the audio host's one file (XSPE_AUDIO_HOST, cmake/switch.cmake): oss.c, alsa.c, pulse.c or pipewire.c
         if(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire|tinyalsa)$")
             list(APPEND xspe_os_rt ${xspe_rt}/unix/${XSPE_AUDIO_HOST_IS}.c)
@@ -864,9 +861,6 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         target_link_libraries(${XSPE_PREFIX} PRIVATE ws2_32 iphlpapi)
     endif()
     target_link_libraries(${XSPE_PREFIX} PRIVATE m Threads::Threads)
-    if(xspe_net_defs)
-        target_compile_definitions(${XSPE_PREFIX} PRIVATE ${xspe_net_defs})
-    endif()
     # the file host's reads (XSPE_FILE_HOST, unix/filerd.h and win32/filerd.h)
     string(TOUPPER "${XSPE_FILE_HOST_IS}" xspe_file_u)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_FILE_${xspe_file_u})

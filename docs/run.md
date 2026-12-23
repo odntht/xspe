@@ -929,8 +929,8 @@ Linux and other unix systems `sockets`; on Windows `wsapoll`; on MS-DOS, Android
 `host`, and says why. With no `--net`, no host socket opens, and the run calls no host network
 function.
 
-On `lan` and `host`, each socket of the console is a host socket (`src/lib/nethost.lisp`, on
-`tools/ctil/resolute/unix/net.c`, or `win32/net.c` on Windows), also for the loopback addresses:
+On `lan` and `host`, each socket of the console is a host socket (`src/lib/nethost.lisp`, answered by the
+unified Lisp host layer `src/hostisa/netbody.lisp` over direct OS calls), also for the loopback addresses:
 
 - `--deterministic` with `lan` or `host` is refused: the host's network is not deterministic.
 - No host call waits. A call that would block parks the guest's thread, and the machine's tick polls the host

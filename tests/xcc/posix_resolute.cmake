@@ -2,7 +2,7 @@
 # Built-in POSIX/Linux header surface for resolute compilation (tools/xcc/src/ppdata.lisp):
 # 1. Compile tests/xcc/posix_resolute.c for x86_64-sysv and aarch64-aapcs with zero -isystem paths.
 # 2. Verify xcc -c compiles the real unix resolute files (unix.c on aarch64-aapcs default & CTIL_WAIT_EPOLL,
-#    media.c, net.c, oss.c) cleanly with built-in headers alone (no /usr/include).
+#    media.c, oss.c) cleanly with built-in headers alone (no /usr/include).
 # cmake -DXCC=... -DSRC=<source tree> -DOUT=<dir> -P posix_resolute.cmake
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE ${OUT})
@@ -23,7 +23,6 @@ foreach(spec
         "unix_a64|-t aarch64-aapcs|${rt}/unix/unix.c"
         "unix_a64_epoll|-t aarch64-aapcs -DCTIL_WAIT_EPOLL=1|${rt}/unix/unix.c"
         "media||${rt}/unix/media.c"
-        "net||${rt}/unix/net.c"
         "oss||${rt}/unix/oss.c")
     string(REPLACE "|" ";" parts "${spec}")
     list(GET parts 0 name)

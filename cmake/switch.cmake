@@ -512,11 +512,11 @@ xspe_host_option(XSPE_NET_HOST auto
     "the host's network under --net lan and host (the default: auto)"
     ROWS
     "none|unix,android,dos,win32,lv2|no host network: a run has --net loop and off alone"
-    "sockets|unix|BSD sockets, non-blocking, polled on the machine's tick (unix/net.c)"
-    "io_uring_raw|unix:Linux|the sockets' polls on io_uring's rings, by the raw system calls (unix/netpoll.h)"
+    "sockets|unix|BSD sockets, non-blocking, polled on the machine's tick (src/hostisa/netbody.lisp)"
+    "io_uring_raw|unix:Linux|the sockets' polls on io_uring's rings, by the raw system calls (src/hostisa/netbody.lisp)"
     "io_uring|=io_uring_raw|io_uring: the raw system calls"
     "raw|unix:Linux,unix:FreeBSD,unix:Darwin|the console's L2 frames on a TAP device, AF_PACKET or BPF (declared)"
-    "wsapoll|unix:Windows,win32>=600|Winsock sockets, non-blocking, WSAPoll (Windows Vista) on the tick (win32/net.c)"
+    "wsapoll|unix:Windows,win32>=600|Winsock sockets, non-blocking, WSAPoll (Windows Vista) on the tick (src/hostisa/netbody.lisp)"
     "iocp|unix:Windows|Winsock with I/O completion ports (declared)"
     "rio|unix:Windows|Winsock's Registered I/O, Windows 8 and later (declared)"
     "auto|${xspe_net_auto}|the platform's best that builds")
