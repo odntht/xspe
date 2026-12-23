@@ -8,5 +8,6 @@ after a second opening, to 62: 1
 at rest, 3 fields:
 A down, 3 fields: 30:0008
 A up, 3 fields: 30:0000
+ring full: 16 packets, 0 with the button; then: 30:0008
 without a pause, A down, 3 fields: 30:0008 30:0008 30:0008
 [exit 0]

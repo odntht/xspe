@@ -68,6 +68,14 @@
 (format t "A down, 3 fields:~{ ~A~}~%" (fields 3))
 (hold nil)
 (format t "A up, 3 fields:~{ ~A~}~%" (fields 3))
+;; a change while the ring of packets is full (a long read of the remote's memory) waits and is not lost
+(hold t)
+(dotimes (i +bt-acl-slots+) (bt-acl-push 16))
+(vi-bt-poll-field)
+(format t "ring full: ~D packets, ~D with the button; then:~{ ~A~}~%" *bt-acl-count*
+        (count "30:0008" (fields 0) :test #'string=) (fields 3))
+(hold nil)
+(fields 1)
 (packet #x41 #xA2 #x12 #x04 #x30)
 (signals)
 (hold t)

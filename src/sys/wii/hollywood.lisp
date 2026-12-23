@@ -1226,7 +1226,9 @@
   "an input report at the field's end: each field where the program asked for reports without a pause, else only when a
    button changed since the last one"
   (when (and (/= *bt-intr-scid* 0)
-             (or (/= *wm-cont* 0) (/= (bt-sample-wm-buttons) *wm-buttons*)))
+             (or (/= *wm-cont* 0)
+                 ;; a full ring would drop the report, and the change with it: it goes out once the ring has room
+                 (and (< *bt-acl-count* +bt-acl-slots+) (/= (bt-sample-wm-buttons) *wm-buttons*))))
     (ios-bt-push-input-report 0))
   nil)
 
