@@ -273,8 +273,8 @@
   (vacc :count 4 :width 32)
   (rspvr :count 32 :width 128)
   (rspacch :width 128) (rspaccm :width 128) (rspaccl :width 128)
-  (rspvco :width 16) (rspvcc :width 16) (rspvce :width 8)
-  (rspdivin :width 16) (rspdivout :width 16) (rspdph :width 1 :storage 8))
+  (rspvco :width 16 :role :vector) (rspvcc :width 16 :role :vector) (rspvce :width 8 :role :vector)
+  (rspdivin :width 16 :role :vector) (rspdivout :width 16 :role :vector) (rspdph :width 1 :storage 8 :role :vector))
 
 ;; The helpers below depend on the model: each reads it, through its
 ;; &environment, where it expands (a DEFINSN body, WITH-MIPS-MODEL)
