@@ -698,8 +698,8 @@
            "shrink-gated, split-budget CDCL on instance 0: check cone size before solving so large cones run
             untouched CDCL; on eligible cones (<= +FRAIG-MAX-NORIG+ clauses) that exceed +FRAIG-PROBE+ conflicts,
             fraig GOAL, solve the reduced cone if it shrank by >= 2% (capped at +FRAIG-SOLVE-CAP+ conflicts),
-            and fall back to GOAL with any remaining budget (a proof near its budget can still become :unknown
-            because the probe and swept-cone solve spend conflicts before falling back)"
+            and fall back to GOAL with the caller's whole BUDGET: what the probe and the swept cone spent is on top,
+            so a proof that GOAL alone has within BUDGET is never :unknown here (#4323)"
            (declare (type u32 goal) (type u64 budget))
            (cond ((or (/= (,satg ,(s "FAILED")) 0) (= (,satk-lit-ok goal) 0) (= goal 0)
                       (/= (,satg ,(s "LIM-CL")) 0) (/= (,satg ,(s "LIM-AR")) 0)
@@ -783,7 +783,7 @@
                                                                     (<= (* (the u64 norig2) 50) (* (the u64 norig0) 49)))
                                                            (setq use-l2 t))))
                                                      (if (not use-l2)
-                                                         (let ((r3 (,satk-solve-goal 0 goal rem)))
+                                                         (let ((r3 (,satk-solve-goal 0 goal budget)))
                                                            (declare (type u32 r3))
                                                            (setf (,satx 0 ,(s "CONFLICTS")) (+ c0 (,satx 0 ,(s "CONFLICTS")))
                                                                  (,satx 0 ,(s "DECISIONS")) (+ d0 (,satx 0 ,(s "DECISIONS"))))
@@ -801,16 +801,11 @@
                                                                   (setf (,satx 0 ,(s "CONFLICTS")) (+ c0 (,satx 0 ,(s "CONFLICTS")))
                                                                         (,satx 0 ,(s "DECISIONS")) (+ d0 (,satx 0 ,(s "DECISIONS"))))
                                                                   r2)
-                                                                 ((and (> rem 0) (<= rem fb))
-                                                                  (setf (,satx 0 ,(s "CONFLICTS")) (+ c0 (,satx 0 ,(s "CONFLICTS")))
-                                                                        (,satx 0 ,(s "DECISIONS")) (+ d0 (,satx 0 ,(s "DECISIONS"))))
-                                                                  ,+sat-unknown+)
                                                                  (t
                                                                   (let* ((c1 (+ c0 (,satx 0 ,(s "CONFLICTS"))))
                                                                          (d1 (+ d0 (,satx 0 ,(s "DECISIONS"))))
-                                                                         (rem2 (if (= rem 0) 0 (- rem fb)))
-                                                                         (r3 (,satk-solve-goal 0 goal rem2)))
-                                                                    (declare (type u64 c1 d1 rem2) (type u32 r3))
+                                                                         (r3 (,satk-solve-goal 0 goal budget)))
+                                                                    (declare (type u64 c1 d1) (type u32 r3))
                                                                     (setf (,satx 0 ,(s "CONFLICTS")) (+ c1 (,satx 0 ,(s "CONFLICTS")))
                                                                           (,satx 0 ,(s "DECISIONS")) (+ d1 (,satx 0 ,(s "DECISIONS"))))
                                                                     r3))))))))))))))))))))))))
