@@ -213,7 +213,16 @@
                                                                     (store-static-take h test value) p)))))
                                                 (let ((r (side t))) (if (eq (car r) :proved) (static-sides-proved r (side nil)) r)))
                                               (whole g h pre)))))
-                               (let ((test (store-static-test host fields)))
+                               (let ((test (store-static-test host fields))
+                                     ;; a product of lanes that a field chooses: one proof a value of the field, where both
+                                     ;; sides' factors are the same bits (their choice in front of a multiplier is not)
+                                     (by (and (tree-has '* guest) (let ((*field-widths* fields)) (lane-index-fields guest)))))
+                                 (when (and by (null (cdr by)))
+                                   (return-from prove-write
+                                     (loop with f = (car (first by)) and r = nil for k below (ash 1 (cdr (first by)))
+                                           do (setq r (whole (dag-subst k f g) (dag-subst k f host) (dag-subst k f assume)))
+                                           while (eq (car r) :proved)
+                                           finally (return (progn (when (and memo-key (eq (car r) :proved)) (setf (gethash memo-key *prove-write-memo*) r)) r)))))
                                  (if (and test (static-field-value-test-p test fields))
                                      (let ((r (split g host assume))) (if (eq (car r) :proved) r (whole g host assume)))
                                      (let ((r (whole g host assume)))
