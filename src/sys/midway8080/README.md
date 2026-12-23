@@ -19,9 +19,9 @@ reset (port `6`).
 | `sched.lisp` | 1.9968 MHz timing (127 cycles/line, 262 lines/frame) and memory regions |
 | `audio.lisp` | Discrete sound trigger ports (`3`/`5`) synthesized to 48 kHz stereo f32 |
 | `mem.lisp` | 8 KiB ROM / 8 KiB mirrored RAM+VRAM, 16-bit barrel shifter, inputs, watchdog |
-| `video.lisp` | 90-degree CCW rotation of 7 KiB 1-bpp VRAM into 224x256 portrait RGB |
+| `video.lisp` | The 7 KiB of 1-bpp VRAM kept at VBlank; a pixel out of them is `src/isa/mw8080`'s |
 | `loader.lisp` | 8 KiB Program ROM loader |
-| `present.lisp`, `show.lisp` | 224x256 picture hashing and presenter hook |
+| `present.lisp`, `show.lisp` | 224x256 picture hashing and presenter hook; the graphics chip makes the picture from the same rules, or the processor on a host without a compute rasterizer and with `--no-gpu` |
 | `loop.lisp`, `main.lisp` | Power-on reset, dual IM 0 `RST 1`/`RST 2` raster loop, and CLI entry |
 
 ## Options

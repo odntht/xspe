@@ -7,7 +7,7 @@
 # - midway8080_mkrom / midway8080_kit: runs a generated ROM in kit.midway8080.z80.hle.
 if(XSPE_MACHINE STREQUAL "midway8080")
     set(mw_t ${CMAKE_CURRENT_LIST_DIR})
-    set(mw_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_Z80} ${XSPE_MIDWAY8080})
+    set(mw_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_Z80} ${XSPE_MW8080} ${XSPE_MIDWAY8080})
     xspe_eval_test(midway8080_dev ${mw_lisp} ${mw_t}/dev.lisp)
     xspe_eval_test(midway8080_low ${mw_lisp} ${mw_t}/low.lisp ${mw_t}/run.lisp)
     xspe_lower_test(midway8080_low ${mw_lisp} ${mw_t}/low.lisp)

@@ -2,7 +2,7 @@
 # Midway 8080 B&W arcade board hardware (src/sys/midway8080/README.md):
 # 1.9968 MHz clocks & memory layout (sched.lisp), discrete sound trigger 48 kHz
 # synthesizer (audio.lisp), 16-bit barrel shifter, memory/VRAM map & I/O ports
-# (mem.lisp), 224x256 rotated 1-bpp video & optional colour-gel overlay (video.lisp),
+# (mem.lisp), the 1-bpp picture kept at VBlank (video.lisp; its pixel is src/isa/mw8080),
 # ROM image loader (loader.lisp), picture hashing (present.lisp), and dual raster
 # IM 0 interrupt (RST 1 / RST 2) run loop (loop.lisp).
 list(APPEND XSPE_LISP

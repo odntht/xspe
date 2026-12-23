@@ -21,7 +21,6 @@
 ;; Guest flat-memory regions (well below stage-base 60000000h)
 (defconstant +rom+    #x00000000)       ; 8 KiB Program ROM (0000h-1FFFh)
 (defconstant +ram+    #x00002000)       ; 8 KiB Work RAM (000h-3FFh) + 1-bpp VRAM (400h-1FFFh)
-(defconstant +screen+ #x00010000)       ; 224 x 256 x 4 bytes (#x00RRGGBB)
 
 (declaim (type z80 *cpu*))
 (defvar *cpu* (make-z80))

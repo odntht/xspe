@@ -11,7 +11,7 @@
 (defun screen-pixel (x y)
   "screen pixel at portrait (X, Y) as #x00RRGGBB"
   (declare (type u32 x y))
-  (mem-read 32 (+ +screen+ (* 4 (+ x (* +screen-w+ y)))) :le))
+  (isa.mw8080:screen-pixel *screen* x y *overlay*))
 
 (define-picture-hash mw-frame-hash (mw-size) (x y) (screen-pixel x y))
 

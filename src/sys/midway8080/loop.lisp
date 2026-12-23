@@ -10,8 +10,7 @@
         *scanline* 0 *line-cycles* 0)
   (when (= clear-ram 1)
     (dotimes (i #x2000) (mem-write 8 (+ +ram+ i) 0)))
-  (dotimes (i (* +screen-w+ +screen-h+))
-    (mem-write 32 (+ +screen+ (* i 4)) 0 :le))
+  (mw-latch-picture)
   (mw-io-power-on)
   (mw-audio-power-on)
   (z80-reset *cpu*)
@@ -22,15 +21,15 @@
   nil)
 
 (defun mw-advance-line ()
-  "advance scanline counter, assert RST 1 (line 96) / RST 2 (line 224) and render frame at VBlank"
+  "advance scanline counter, assert RST 1 (line 96) / RST 2 (line 224) and keep the picture at VBlank"
   (setq *scanline* (+ *scanline* 1))
   (cond
     ((= *scanline* +irq-mid-line+)
      ;; Mid-screen interrupt: IM 0 RST 1 (opcode CFh -> vector 0008h)
      (setf (z80-ivec *cpu*) #xCF (z80-irq *cpu*) 1))
     ((= *scanline* +irq-vbl-line+)
-     ;; End-of-screen VBlank interrupt: render VRAM and assert IM 0 RST 2 (opcode D7h -> vector 0010h)
-     (mw-render-frame)
+     ;; End-of-screen VBlank interrupt: keep the picture and assert IM 0 RST 2 (opcode D7h -> vector 0010h)
+     (mw-latch-picture)
      (setf (z80-ivec *cpu*) #xD7 (z80-irq *cpu*) 1))
     ((>= *scanline* +lines-per-frame+)
      (setq *scanline* 0

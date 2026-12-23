@@ -37,7 +37,7 @@
   ;; 4. Rotated 1-bpp VRAM: col 0, byte 0 bit 0 -> portrait (0, 255); col 5, byte 1 bit 7 -> (5, 240)
   (isa.z80::z80-bus-write8 #x2400 #x01)
   (isa.z80::z80-bus-write8 (+ #x2400 (* 5 32) 1) #x80)
-  (mw-render-frame)
+  (mw-latch-picture)
   (chk "px-0-255" (screen-pixel 0 255) #xFFFFFF)
   (chk "px-0-254" (screen-pixel 0 254) #x000000)
   (chk "px-5-240" (screen-pixel 5 240) #xFFFFFF)
