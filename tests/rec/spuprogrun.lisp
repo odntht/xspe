@@ -3,7 +3,8 @@
 ;;;;
 ;;;; As a caller does it: the program gets a number of instructions that may run, few or many at random; where it stops
 ;;;; the RSP has made as many steps, and registers, pc and window are compared, each time. What it leaves is done by the
-;;;; step: too few for a block, or an instruction of the caller's. For a pc without code the next piece is written, and
+;;;; step: too few for a block, or an instruction of the caller's; from the middle of a block on to its end. For any other
+;;;; pc without code the next piece is written, and
 ;;;; the local store gets what is new; a program that has no room for it leaves that to the step. All this up to the
 ;;;; program's BREAK, or 3,000 instructions. Then a word that the program is not made of changes, and one that it is.
 
@@ -24,7 +25,7 @@
   "program K on both sides -> T when nothing differs; said in a line, QUIET only when something does"
   (spu-prog-load k)
   (setq *spu-kit-seed* (+ 500 k))
-  (let* ((cpu (isa.mips::make-mips)) (spu (isa.spu::make-spu)) (ls (isa.spu::spu-ls spu)) (total 0) (entries 0) (cost 0) (bad nil) (reasons (list 0 0 0 0)) (stepped 0) (tables (rsp-spu-tables #x00300000)))
+  (let* ((cpu (isa.mips::make-mips)) (spu (isa.spu::make-spu)) (ls (isa.spu::spu-ls spu)) (total 0) (entries 0) (cost 0) (bad nil) (reasons (list 0 0 0 0)) (stepped 0) (inside 0) (tables (rsp-spu-tables #x00300000)))
     (spu-kit-fill cpu)
     (unless (= 1 (rsp-spu-program +spu-prog-at+ room)) (error "no room for a program: ~D" room))
     (dotimes (i (floor tables 4)) (isa.spu::spu-ls-store spu (+ +rsp-spu-tables+ (* 4 i)) 4 (mem-read 32 (+ #x00300000 (* 4 i)))))
@@ -48,20 +49,23 @@
               (when (or f w (> ran left)) (setq bad (list :at pc :given left :ran ran :why why :fields f :window w))))
             (unless bad
               (case why
-                (3 (multiple-value-bind (from to) (rsp-spu-piece +spu-prog-at+ (isa.spu::spu-ls-load spu (+ +spu-state+ (rsp-spu-pc :pc)) 4))
+                (3 (if (and (= ran 0) (rsp-spu-inside-p +spu-prog-at+ pc))
+                       ;; in the middle of a block, where too few were left: on to its end
+                       (let ((branch (/= 0 (rsp-spu-branch-kind (rsp-spu-word pc))))) (incf inside) (step-once) (when branch (step-once)) (give))
+                     (multiple-value-bind (from to) (rsp-spu-piece +spu-prog-at+ (isa.spu::spu-ls-load spu (+ +spu-state+ (rsp-spu-pc :pc)) 4))
                      (cond ((/= to 0) (spu-prog-ls spu +spu-program+ +rsp-spu-entry+) (spu-prog-ls spu from to))
                            ((= 0 (mem-read 32 (+ +spu-prog-at+ +rsp-spu-full+))) (setq bad (list :no-piece pc)))
                            (t (loop for at = (isa.spu::spu-ls-load spu (+ +spu-state+ (rsp-spu-pc :pc)) 4)
                                     until (or (/= 0 (rsp-spu-code at)) (= +rsp-break+ (rsp-spu-word at)))
-                                    do (let ((branch (/= 0 (rsp-spu-branch-kind (rsp-spu-word at))))) (step-once) (when branch (step-once))) (give))))))
+                                    do (let ((branch (/= 0 (rsp-spu-branch-kind (rsp-spu-word at))))) (step-once) (when branch (step-once))) (give)))))))
                 (t ;; the caller's step, a branch with its slot; not the program's end
                  (unless (= +rsp-break+ (rsp-spu-word (isa.spu::spu-ls-load spu (+ +spu-state+ (rsp-spu-pc :pc)) 4)))
                   (let ((branch (/= 0 (rsp-spu-branch-kind (rsp-spu-word (isa.spu::spu-ls-load spu (+ +spu-state+ (rsp-spu-pc :pc)) 4)))))) (step-once) (when branch (step-once)))
                   (give)))))))))
     (unless (or bad (spu-prog-holds k)) (setq bad :holds))
     (unless (and quiet (null bad))
-     (format t "program ~D: ~D instructions, ~D of them the caller's steps; ~D runs, ended ~D times for too few left, ~D for the caller, ~D for no code; ~D pieces; ~,1F SPU instructions for each: ~:[~S~;right~]~%"
-            k total stepped entries (nth 1 reasons) (nth 2 reasons) (nth 3 reasons) (mem-read 32 (+ +spu-prog-at+ +rsp-spu-pieces+)) (/ cost (max 1.0 (float (- total stepped)))) (null bad) bad))
+     (format t "program ~D: ~D instructions, ~D of them the caller's steps, ~D of those on to a block's end; ~D written of ~D words; ~D runs, ended ~D times for too few left, ~D for the caller, ~D for no code; ~D pieces; ~,1F SPU instructions for each: ~:[~S~;right~]~%"
+            k total stepped inside (mem-read 32 (+ +spu-prog-at+ +rsp-spu-insns+)) (loop for i below 32 sum (logcount (mem-read 32 (+ +spu-prog-at+ +rsp-spu-made-of+ (* 4 i))))) entries (nth 1 reasons) (nth 2 reasons) (nth 3 reasons) (mem-read 32 (+ +spu-prog-at+ +rsp-spu-pieces+)) (/ cost (max 1.0 (float (- total stepped)))) (null bad) bad))
     (null bad)))
 
 (spu-prog-main)
