@@ -404,6 +404,8 @@
     (declare (type u32 k))
     (flet ((in (i) (declare (type u32 i)) (gw-minus-zero-p (grv-arg-of y i) (- fuel 1))))
       (cond ((= fuel 0) t)
+            ;; a product of two constants is one already
+            ((= k (grv-kind "const")) (= (grv-imm-of y) #x80000000))
             ((= k (grv-kind "fmul"))
              (let ((c (grv-arg-of y 1)))
                (declare (type u32 c))

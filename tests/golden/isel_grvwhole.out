@@ -32,6 +32,7 @@ bit 24 of a number down to -1: :same
 two words of 24 bits that share the highest: :same
 the same, exclusive: :same
 0 times a number below zero, which as a float is +0: :same
+the same of a number that has no bit left: :same
 a float's bits as a number: (:kind "fadd")
 a test of a float of a number: :same
 that float is made of: const fmul fsub input

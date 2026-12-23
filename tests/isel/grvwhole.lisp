@@ -155,6 +155,7 @@
        (grv "or" (grv "or" a (wc #x800000)) (grv "or" (grv "shl" b (wc 12)) (wc #x800000))))
 (wcase "the same, exclusive" ((a 0 4095) (b 0 2047)) (grv "xor" (grv "or" a (wc #x800000)) (grv "or" (grv "shl" b (wc 12)) (wc #x800000))))
 (wcase "0 times a number below zero, which as a float is +0" ((a 0 1)) (grv "mul" a (wc -3)))
+(wcase "the same of a number that has no bit left" ((a 0 255)) (wmake "mul" (wmake "and" a (wc 256)) (wc -3)))
 (wcase "a float's bits as a number" ((a 0 255)) (grv "add" (grv "fadd" (grv "u2f" a) (wc #x3F800000)) (wc 1)))
 
 ;; a float made of a whole number, and a test of floats in a choice of numbers: 255 - A as a colour, one half and more
