@@ -33,6 +33,12 @@ set(rdp_loops ${XSPE_CORE} ${XSPE_RDP} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJ
 xspe_eval_test(rdp_loops ${rdp_loops} ${rdp_t}/pixel.lisp ${rdp_t}/pixelloops.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
 xspe_lower_test(rdp_loops ${rdp_loops} ${rdp_t}/pixelall.lisp ${rdp_t}/pixel.lisp ${rdp_t}/pixelloops.lisp)
 xspe_lower_test(rdp_lines ${rdp_loops} ${PROJECT_SOURCE_DIR}/src/isa/rdp/line.lisp ${rdp_t}/asm.lisp ${rdp_t}/pixel.lisp ${rdp_t}/lines.lisp)
+# the same drawing in a build whose card has the RDP's triangles: the card hears of what the processor draws for it
+set(rdp_linespair ${rdp_loops})
+list(REMOVE_ITEM rdp_linespair ${XSPE_CORE})
+xspe_eval_test(rdp_linespair ${XSPE_CORE} ${XSPE_BUILD_LISP} ${PROJECT_SOURCE_DIR}/tests/sys/n64/rdpgrvsw.lisp ${rdp_linespair}
+    ${PROJECT_SOURCE_DIR}/src/isa/rdp/line.lisp ${rdp_t}/linesrdp.lisp ${PROJECT_SOURCE_DIR}/src/sys/n64/rdplines.lisp ${rdp_t}/asm.lisp
+    ${rdp_t}/linespair.lisp)
 
 # The RDP wired onto the guest-agnostic Voodoo2 presenter (src/present/vdgfx.lisp,
 # src/sys/n64/rdppair.lisp) in an hle build: draw.lisp's lists drawn into the reference Voodoo
