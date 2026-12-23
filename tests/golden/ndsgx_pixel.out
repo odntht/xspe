@@ -1,4 +1,4 @@
 the shared rules against the manual: 96 channels, 32 references; differ: 0
-ds-pixel: 400 states, 204800 pixels, 40092 of them drawn; differ: the instructions 0; no graph was compared
+ds-pixel: 400 states, 204800 pixels, 40799 of them drawn; differ: the instructions 0; no graph was compared
 ds-pixel: 31 instructions left out one by one, not missed: 0
 [exit 0]

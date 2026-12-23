@@ -29,10 +29,11 @@
 ;;;; A rule that draws no pixel clears the register KEEP. A shadow writes the stencil bit of TARGET-ATT whether its
 ;;;; pixel is drawn or not. CLEAR is 1 for a translucent pixel: the pixel's own alpha says so, not the polygon's.
 ;;;;
-;;;; A polygon gives, the same for all its pixels, PLTT_BASE as it is and the depth test's TOLERANCE. A pixel begins
-;;;; with its place in the picture (AT), its depth Z, its colour (VR VG VB, 9 bits), its texel coordinates (TEX-S TEX-T,
-;;;; 12.4) and EDGE, 1 on the polygon's edge. Which pixels a polygon covers and how these are interpolated is not
-;;;; described here: the reference's spans are not the console's (README.md, "Not described: the gaps").
+;;;; A polygon gives, the same for all its pixels, PLTT_BASE as it is and the depth test's TOLERANCE (200h, or FFh with
+;;;; the W-buffer): values, no part of its program, set by whoever draws the polygon. A pixel begins with its place in
+;;;; the picture (AT), its depth Z, its colour (VR VG VB, 9 bits), its texel coordinates (TEX-S TEX-T, 12.4) and EDGE, 1
+;;;; on the polygon's edge. Which pixels a polygon covers and how these are interpolated is not described here: the
+;;;; reference's spans are not the console's (README.md, "Not described: the gaps").
 
 (in-package :isa.ndsgx)
 

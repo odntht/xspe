@@ -57,14 +57,18 @@
 
 (defun one-in (n) (declare (type u32 n)) (if (= (judge-below n) 0) 1 0))
 
+(defmacro some-id () "one of eight polygon IDs of all 6 bits: few, so that they meet, and each bit of an ID decides somewhere"
+  '(case (judge-below 8) (0 0) (1 1) (2 2) (3 15) (4 31) (5 32) (6 33) (t 63)))
+
 (defun polygon-state ()
   "a random polygon and rendering registers: IDs from a few, so that they meet; an alpha of 0 and of 31 often"
   (let* ((alpha (case (judge-below 4) (0 0) (1 31) (t (judge-below 32)))) (wbuf (judge-below 2)) (p *px*)
          (cnt (logior (- 1 (one-in 6)) (ash (judge-below 8) 1))))
     (declare (type u32 alpha wbuf cnt))
     (setq *attr* (logior (judge-below 16) (ash (judge-below 4) 4) (ash (judge-below 32) 6) (ash (judge-below 8) 11)
-                         (ash (one-in 3) 14) (ash (judge-below 2) 15) (ash alpha 16) (ash (judge-below 4) 24))
-          *teximage* (logior (judge-below 65536) (ash (judge-below 16) 16) (ash (judge-below 8) 20) (ash (judge-below 8) 23)
+                         (ash (one-in 3) 14) (ash (judge-below 2) 15) (ash alpha 16) (ash (some-id) 24))
+          *teximage* (logior (if (= (judge-below 8) 0) 65535 (judge-below 65536))
+                             (ash (judge-below 16) 16) (ash (judge-below 8) 20) (ash (judge-below 8) 23)
                              (ash (judge-below 8) 26) (ash (judge-below 2) 29)))
     (dotimes (i 144) (setf (aref (gx-rraw p) i) (judge-below 256)))
     (setf (gx-render-disp-cnt p) cnt
@@ -76,20 +80,28 @@
     (px-assemble p *attr* *teximage*))
   nil)
 
+(defmacro texel-place (near) `(if (= ,near 0) (judge-below 128) (wrap 32 (- (judge-below 32768) 8192))))
+
 (defun pixel-inputs (x)
-  "pixel X's: 0 its place, 1 its depth, 2-4 its colour, 5 and 6 its texel coordinates, 7 the edge, 8-10 what is stored"
+  "pixel X's: 0 its place, 1 its depth, 2-4 its colour, 5 and 6 its texel coordinates, 7 the edge, 8-10 what is stored.
+   One depth in eight lies outside its 24 bits, below 0 or past the last; one pixel in four is near its texture's first
+   texel, so that a texture in the last 8 bytes of the memory is read"
   (declare (type u32 x))
-  (let ((z (judge-below #x1000000)))
-    (declare (type u32 z))
+  (let ((near (judge-below 4))
+        (z (case (judge-below 16)
+             (0 (wrap 32 (- -1 (judge-below 4096))))
+             (1 (+ #x1000000 (judge-below 4096)))
+             (t (judge-below #x1000000)))))
+    (declare (type u32 near z))
     (setf (judge-in 0 x) (judge-below 49152) (judge-in 1 x) z
           (judge-in 2 x) (judge-below 512) (judge-in 3 x) (judge-below 512) (judge-in 4 x) (judge-below 512)
-          (judge-in 5 x) (wrap 32 (- (judge-below 32768) 8192)) (judge-in 6 x) (wrap 32 (- (judge-below 32768) 8192))
+          (judge-in 5 x) (texel-place near) (judge-in 6 x) (texel-place near)
           (judge-in 7 x) (judge-below 2)
           (judge-in 8 x) (logior (judge-below 64) (ash (judge-below 64) 8) (ash (judge-below 64) 16)
                                  (ash (if (= (judge-below 3) 0) 0 (judge-below 32)) 24))
           ;; near the pixel's own depth in half of the cases
           (judge-in 9 x) (if (= (judge-below 2) 0) (logand (+ z (- (judge-below 2048) 1024)) #xFFFFFF) (judge-below #x1000000))
-          (judge-in 10 x) (logior (judge-below 4) (ash (judge-below 4) 6) (ash (judge-below 16) 12))))
+          (judge-in 10 x) (logior (some-id) (ash (some-id) 6) (ash (judge-below 16) 12))))
   nil)
 
 (defun say-state ()
@@ -116,7 +128,7 @@
   (let ((i (judge-in 0 x)) (n (gx-pixels *px*)))
     (declare (type u32 i) (type u64 n))
     (stored i x)
-    (rend-set *end* (logand i 255) (judge-in 1 x) 0 (judge-in 2 x) (judge-in 3 x) (judge-in 4 x)
+    (rend-set *end* (logand i 255) (sext 32 (judge-in 1 x)) 0 (judge-in 2 x) (judge-in 3 x) (judge-in 4 x)
               (sext 32 (judge-in 5 x)) (sext 32 (judge-in 6 x)))
     (plot *px* (logand i 255) (ash i -8) *end* (judge-in 7 x))
     (unless (= (gx-pixels *px*) n) (judge-drawn)))
