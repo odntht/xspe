@@ -18,6 +18,8 @@
 (defconstant +rsp-left+ #x2F80)          ; how many instructions may run; behind it, why the run stopped and how many ran
 (defconstant +rsp-back+ #x2FC0)          ; where the program comes back to
 
+(defvar *spu-clock* nil "nil, or (cycles instructions pairs surprises) so far: the runs go by SPU-TIMED-RUN (sputime.lisp) then")
+
 (defun rsp-on-spu (cpu program left &optional before)
   "PROGRAM, (words origin entry), run on CPU's state and DMEM for LEFT instructions at most -> the state's page, DMEM's
    page, why it stopped, the RSP's instructions run, the SPU's. BEFORE is given the local store before the run"
@@ -32,7 +34,11 @@
         (isa.spu::spu-load-words spu (isa.spu::spu-assemble '((isa.spu::stop 0))) +rsp-back+)
         (setf (aref (isa.spu::spu-gpr spu) 0) (ash +rsp-back+ 96))
         (isa.spu::spu-start spu entry)
-        (let ((n (isa.spu::spu-run spu 1000000)))
+        (let ((n (if *spu-clock*
+                     (let ((l (multiple-value-list (funcall 'spu-timed-run spu 1000000))))
+                       (setq *spu-clock* (mapcar #'+ *spu-clock* l))
+                       (second l))
+                     (isa.spu::spu-run spu 1000000))))
           (unless (and (= (isa.spu::spu-status spu) isa.spu::+spu-stopped+)
                        (= (logand (isa.spu::spu-pc spu) #x3FFF8) +rsp-back+))
             (error "the program did not come back: status ~X at ~5,'0X after ~D" (isa.spu::spu-status spu)

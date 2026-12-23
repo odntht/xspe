@@ -12,7 +12,10 @@
 
 (in-package :rec)
 
-(defvar *task-programs* nil "((IMEM's words . program) ...)")
+(defvar *task-programs* nil "((IMEM's words entries program) ...)")
+(defvar *task-run* nil
+  "nil, or called for each run of the SPU with its program, the local store's first 12 KiB before it, and as it left them
+   its state's page and its DMEM")
 
 (defun imem-words ()
   (let ((v (make-array 1024))) (dotimes (i 1024 v) (setf (aref v i) (mem-read 32 (+ isa.mips::+rsp-imem+ (* 4 i)))))))
@@ -48,13 +51,17 @@
     (let ((cpu (piece-put (isa.mips::make-mips) start)) (want (isa.mips::make-mips)) (ran 0) (native 0) (cost 0) (stops 0) (steps nil) (again nil)
           (cells (make-array 16 :initial-element 0)) (bad nil))
       (flet ((fail (what &rest args) (push (apply #'format nil what args) bad)))
-        (loop until (or bad (>= ran n)) do
+        (loop with before = nil until (or bad (>= ran n)) do
           ;; the words of COP0 that the RSP reads before its next access for the caller, as the machine answered them
           (loop for e in events until (event-caller-p e)
                 do (when (= (third e) 0) (setf (aref cells (fourth e)) (fifth e))))
           (multiple-value-bind (state dmem why k spent)
               (rsp-on-spu cpu (task-program (isa.mips::mips-pc cpu) again) (- n ran)
-                          (lambda (ls) (dotimes (r 16) (dotimes (b 4) (setf (aref ls (+ #x2F00 (* 4 r) b)) (ldb (byte 8 (* 8 (- 3 b))) (aref cells r)))))))
+                          (lambda (ls)
+                            (dotimes (r 16)
+                              (dotimes (b 4) (setf (aref ls (+ #x2F00 (* 4 r) b)) (ldb (byte 8 (* 8 (- 3 b))) (aref cells r)))))
+                            (when *task-run* (setq before (subseq ls 0 #x3000)))))
+            (when *task-run* (funcall *task-run* (task-program (isa.mips::mips-pc cpu) nil) before state dmem))
             (piece-take cpu state dmem)
             (incf ran k) (incf native k) (incf cost spent) (incf stops)
             (when (and again (= why 3) (= k 0)) (fail "no code for ~3,'0X, though it was asked for" (isa.mips::mips-pc cpu)))
