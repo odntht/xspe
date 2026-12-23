@@ -736,6 +736,11 @@ set_property(GLOBAL PROPERTY xspe_input_cost_manifest "${xspe_cost_manifest_in}"
 # the compilers the configure refuses, and the text it says (cmake/compilercheck.cmake)
 add_test(NAME cmake_compiler_check COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/compilercheck.cmake)
+# where a unit's code comes from and what a line of it costs (src/core/cost/codemap.lisp): the Cell's two units and hosts
+xspe_eval_test(core_codemap ${XSPE_CORE}
+    ${PROJECT_SOURCE_DIR}/src/isa/ppc/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/ppc/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/spu/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/spu/cost.lisp
+    ${xspe_tests}/core/codemap.lisp)
 # the processor's clusters from sysfs (cmake/cputopo.cmake): a Pixel-shaped tree, and one with no sysfs
 add_test(NAME cmake_cputopo COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/cputopo.cmake)

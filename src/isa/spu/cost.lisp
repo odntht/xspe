@@ -287,3 +287,10 @@
                       :ls-fits-p fits-p
                       :tiles tiles
                       :usable-ls-bytes usable-ls))))))
+
+;; the SPU's code is in its local store, whose 128-byte lines it fetches itself: a byte costs nothing until the store is
+;; full, and then the code does not fit
+(core::defcodemap cell-spu
+  :of cell-spu
+  :levels ((:local-store :size :local-store-bytes :line 128 :limit t))
+  :source "[CBEPH], as the table above")

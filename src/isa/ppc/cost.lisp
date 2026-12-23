@@ -35,11 +35,11 @@
      :in-order t
      :features ("ppc64" "vmx" "fsqrt")
      ;; Memory hierarchy capacities and access latencies ([CBEPH])
-     :l1i-bytes 32768
-     :l1d-bytes 32768
-     :l2-bytes 524288
+     :l1i-size 32768
+     :l1d-size 32768
+     :l2-size 524288
      :xdr-bytes 268435456
-     :cache-line-bytes 128
+     :cache-line 128
      :l1-hit-cycles 2
      :l2-hit-cycles 24
      :xdr-miss-cycles 280
@@ -218,8 +218,8 @@
   (defun ppc-working-set-latency-cycles (bytes &optional (model 'cell-ppu))
     "Effective PPU load latency in cycles for WORKING-SET BYTES (L1 <= 32 KiB, L2 <= 512 KiB, else XDR)."
     (let ((props (costm-props (find-cost-model model))))
-      (cond ((<= bytes (getf props :l1d-bytes)) (getf props :l1-hit-cycles))
-            ((<= bytes (getf props :l2-bytes)) (getf props :l2-hit-cycles))
+      (cond ((<= bytes (getf props :l1d-size)) (getf props :l1-hit-cycles))
+            ((<= bytes (getf props :l2-size)) (getf props :l2-hit-cycles))
             (t (getf props :xdr-miss-cycles)))))
 
   (defun ppc-gddr3-transfer-ns (bytes &key (direction :read) (model 'cell-ppu))
@@ -259,13 +259,13 @@
             (incf cycles-per-item (* cnt eff)))))
       (let* ((compute-cycles (ceiling (* items cycles-per-item)))
              ;; Cache-line miss latency scaled by working-set tier above L1
-             (lines (ceiling (max 0 mem-bytes) (getf props :cache-line-bytes)))
+             (lines (ceiling (max 0 mem-bytes) (getf props :cache-line)))
              (mem-lat (ppc-working-set-latency-cycles working-set-bytes m))
-             (miss-cycles (if (> working-set-bytes (getf props :l1d-bytes))
+             (miss-cycles (if (> working-set-bytes (getf props :l1d-size))
                               (* lines (max 0 (- mem-lat (getf props :l1-hit-cycles))))
                               0))
              ;; Sustained XDR bandwidth floor when streaming past L2
-             (xdr-stream-ns (if (and (> working-set-bytes (getf props :l2-bytes)) (> mem-bytes 0))
+             (xdr-stream-ns (if (and (> working-set-bytes (getf props :l2-size)) (> mem-bytes 0))
                                 (ceiling (* mem-bytes 1000) (getf props :xdr-stream-mbps))
                                 0))
              (br-cycles (* branch-mispredicts (getf props :branch-mispredict-cycles)))
@@ -275,3 +275,12 @@
              (gddr3-ns (+ (ppc-gddr3-transfer-ns gddr3-read-bytes :direction :read :model m)
                           (ppc-gddr3-transfer-ns gddr3-write-bytes :direction :write :model m))))
         (+ (getf props :dispatch-overhead-ns) cpu-ns gddr3-ns)))))
+
+;; the PPE's code: 128-byte lines from the L2, else from memory. It is in order, so the wait is felt in full: what it
+;; prefetches of its code is not described here (:ahead nil), which makes the price an upper one
+(core::defcodemap cell-ppu
+  :of cell-ppu
+  :levels ((:l1i :size :l1i-size :line :cache-line)
+           (:l2 :size :l2-size :line :cache-line :latency :l2-hit-cycles)
+           (:memory :size :xdr-bytes :line :cache-line :latency :xdr-miss-cycles))
+  :source "[CBEPH], as the table above")

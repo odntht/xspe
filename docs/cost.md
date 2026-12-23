@@ -8,6 +8,7 @@
 * [Where the numbers come from](#where-the-numbers-come-from)
 * [Measuring your host (one command)](#measuring-your-host-one-command)
 * [The interface](#the-interface)
+* [Where code comes from](#where-code-comes-from)
 * [Coverage (x86v4, generic GPU; printed by the tests `x86_cost` and `spirv_cost`)](#coverage-x86v4-generic-gpu-printed-by-the-tests-x86_cost-and-spirv_cost)
 * [Known gaps (ucas data as it is)](#known-gaps-ucas-data-as-it-is)
 
@@ -543,6 +544,29 @@ Each target maps its own forms onto classes:
   harness in `tests/sys/ps3/cellbench/` (tests `ppu_cost`, `spu_cost`,
   `rsx_bidir`, `rsx_cost`, `ps3_cell_dispatch`, `ps3_cellbench_export`,
   `lower_cell_dispatch`).
+
+## Where code comes from
+
+One more byte of code costs what the memory costs that it is read from, and that depends on how much code runs together,
+the working set. `src/core/cost/codemap.lisp` has a map for each unit: the levels that hold code, the nearest first
+(`defcodemap`).
+
+- A level's numbers are names of properties of the unit's cost table, so no fact stands twice. The caches have one set of
+  names everywhere: `:l1i-size`, `:l1d-size`, `:l2-size`, `:cache-line`.
+- `(code-line-price UNIT WORKING-SET)` is the cycles that the unit waits for a line outside its first level: the line over
+  the level's `:rate` (bytes a cycle) where it fetches ahead, else the level's `:latency`. `code-byte-price` is that for one
+  byte.
+- `:limit t`: code past the last level does not fit at all, and there is no price.
+- A fact that nobody has given is no default. The price is then nil and the second value names the level and the fact.
+
+| unit | levels | past the first level |
+|---|---|---|
+| `cell-ppu` | 32 KiB, L2 512 KiB, memory | 24 cycles a line of 128 bytes, then 280. The core is in order; what it prefetches of its code is not described, so this is an upper price |
+| `cell-spu` | the 256 KiB local store | does not fit |
+| `host-code` | the system's caches, read when the build is configured (`cmake/cputopo.cmake`) | no price yet: its rates have to be measured |
+
+No search asks for the price yet. The PS2's kit counts the working set of its VU code: a run's summary says how much of it
+ran in one picture, beside all that was made.
 
 ## Coverage (x86v4, generic GPU; printed by the tests `x86_cost` and `spirv_cost`)
 

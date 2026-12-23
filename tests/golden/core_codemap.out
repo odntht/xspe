@@ -1,0 +1,50 @@
+cell-ppu:
+      16 KiB from l1i: 0 a line, 0.0 a byte
+      32 KiB from l1i: 0 a line, 0.0 a byte
+      33 KiB from l2: 24 a line, 0.1875 a byte
+     256 KiB from l2: 24 a line, 0.1875 a byte
+     512 KiB from l2: 24 a line, 0.1875 a byte
+     513 KiB from memory: 280 a line, 2.1875 a byte
+    1024 KiB from memory: 280 a line, 2.1875 a byte
+   65536 KiB from memory: 280 a line, 2.1875 a byte
+  524288 KiB from memory: 280 a line, 2.1875 a byte
+cell-spu:
+      16 KiB from local-store: 0 a line, 0.0 a byte
+      32 KiB from local-store: 0 a line, 0.0 a byte
+      33 KiB from local-store: 0 a line, 0.0 a byte
+     256 KiB from local-store: 0 a line, 0.0 a byte
+     512 KiB from nowhere: no price, :does-not-fit
+     513 KiB from nowhere: no price, :does-not-fit
+    1024 KiB from nowhere: no price, :does-not-fit
+   65536 KiB from nowhere: no price, :does-not-fit
+  524288 KiB from nowhere: no price, :does-not-fit
+host-found:
+      16 KiB from l1: 0 a line, 0.0 a byte
+      32 KiB from l1: 0 a line, 0.0 a byte
+      33 KiB from l2: no price, (:l2 :rate)
+     256 KiB from l2: no price, (:l2 :rate)
+     512 KiB from l2: no price, (:l2 :rate)
+     513 KiB from l2: no price, (:l2 :rate)
+    1024 KiB from l2: no price, (:l2 :rate)
+   65536 KiB from memory: no price, (:memory :rate)
+  524288 KiB from memory: no price, (:memory :rate)
+host-rated:
+      16 KiB from l1: 0 a line, 0.0 a byte
+      32 KiB from l1: 0 a line, 0.0 a byte
+      33 KiB from l2: 4.0 a line, 0.0625 a byte
+     256 KiB from l2: 4.0 a line, 0.0625 a byte
+     512 KiB from l2: 4.0 a line, 0.0625 a byte
+     513 KiB from l2: 4.0 a line, 0.0625 a byte
+    1024 KiB from l2: 4.0 a line, 0.0625 a byte
+   65536 KiB from memory: 8.0 a line, 0.125 a byte
+  524288 KiB from memory: 8.0 a line, 0.125 a byte
+nil: it has no level
+((:l1 :size 1 :line 1)): it has no :source
+((:l1 :size 32768 :line 64) (:l2 :size 32768 :line 64)): the level :L2 has 32768 bytes, the one before it 32768
+((:l1 :size :l9-size :line :cache-line)): :SIZE :L9-SIZE of the level :L1 is NIL, no number above 0
+((:l1 :size 1024 :line 64 :ways 8)): :WAYS of the level :L1 is no fact of a level
+((:l1 :line 64) (:l2 :size 32768 :line 64)): the level :L1 has no :line, or no :size and is not the last
+((:l1 :size 64 :line 64 :limit t) (:l2 :size 32768 :line 64)): the level :L1 is a :limit, and not the last or without a :size
+((:l1 :line 64 :limit t)): the level :L1 is a :limit, and not the last or without a :size
+ctil: <src>/src/core/cost/codemap.lisp:<line>: no map of where the code of cell-gpu comes from (DEFCODEMAP); there are host-rated, host-found, cell-spu, cell-ppu: (ERROR "no map of where the code of ~(~A~) comes from (DEFCODEMAP); there are ~{~(~A~)~^, ~}" UNIT (MAPCAR #'CAR *CODE-MAPS*))
+[exit 1]
