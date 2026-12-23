@@ -2,8 +2,8 @@
 ;; shows a frame a turn. Its options are one of each kind the declaration has
 ;; (a flag, numbers with a range and with a list of values, a path, a setting
 ;; with no option, a word with its setting, the shared --video-aspect's words,
-;; shorthands, one and a run of them), and one that the machine refuses without
-;; another.
+;; shorthands, one and a run of them, one that repeats), and one that the machine
+;; refuses without another.
 
 (defpackage :opttest
   (:use :cl :core :lib :run))
@@ -24,12 +24,27 @@
 (declaim (type (simple-array u32 (3)) *opt-hd-rw*))
 (defparameter *opt-hd-rw* (make-array 3 :element-type 'u32 :initial-element 0))
 
+(declaim (type (simple-array u32 (2)) *opt-roots*) (type u32 *opt-root-count*))
+(defparameter *opt-roots* (make-array 2 :element-type 'u32 :initial-element arg-none))
+(defparameter *opt-root-count* 0)
+
+(defun opt-root (i)
+  "--root's value is argument I: kept, 2 of them at most"
+  (declare (type u32 i))
+  (when (= *opt-root-count* 2)
+    (option-error (host-write-string "--root is taken twice at most, and was given again"))
+    (return-from opt-root -1))
+  (setf (aref *opt-roots* *opt-root-count*) i)
+  (setq *opt-root-count* (+ *opt-root-count* 1))
+  0)
+
 (define-machine-options "IMAGE: anything (the test machine boots nothing)"
   (:flag "--alpha" *opt-alpha* "a flag")
   (:number "--cpi" *opt-cpi* "N" "a number of a range (default 2)" :range (1 64))
   (:number "--rdram" *opt-rdram* "MIB" "a number of a list (default 8)" :one-of (4 8))
   (:number "--check" *opt-check* "N" "with --alpha: a number the machine refuses without it")
   (:path "--bios" *opt-bios* "FILE" "a path")
+  (:each "--root" opt-root "DIR" "one that repeats")
   (:shorthand "--hda" *opt-hd* "FILE" "a run of shorthands: the disks" :through "--hdc" :rw *opt-hd-rw*)
   (:shorthand "--cdrom" *opt-cdrom* "FILE" "a shorthand: the disc")
   (:word "--shape" *opt-shape* "S" "a word, round or square (default round)" ("round" "square"))
@@ -63,6 +78,10 @@
   (host-write-udec (if (= dev.storage.blk:*opt-commit* arg-none) 0 dev.storage.blk:*opt-commit*))
   (host-write-string " cdrom ")
   (host-write-udec (if (= *opt-cdrom* arg-none) 0 *opt-cdrom*))
+  (host-newline)
+  (host-write-string "roots ")
+  (host-write-udec *opt-root-count*)
+  (dotimes (k 2) (host-write-string " ") (host-write-udec (if (= (aref *opt-roots* k) arg-none) 0 (aref *opt-roots* k))))
   (host-newline)
   0)
 

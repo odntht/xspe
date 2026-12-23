@@ -71,6 +71,8 @@ refuse("not a number" "--frames needs a number, and was given 'abc'" --frames ab
 refuse("a number with a wrong suffix" "--insns needs a number, and was given '5Q'" --insns 5Q image)
 refuse("no number" "--frames needs a number, and the command line ends after it" image --frames)
 refuse("no path" "--bios needs a value (FILE), and the command line ends after it" image --bios)
+refuse("no value of one that repeats" "--root needs a value (DIR), and the command line ends after it" --root a image --root)
+refuse("a value that the program refuses" "--root is taken twice at most, and was given again" --root a --root b --root c image)
 refuse("no setting" "--fs-root needs a value (DIR), and the command line ends after it" image --fs-root)
 refuse("no value of a platform setting's option" "--vk-device needs a value (N), and the command line ends after it"
     image --vk-device)
@@ -139,6 +141,12 @@ execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --commit --hda a.img 
 if(NOT rc EQUAL 0 OR NOT out MATCHES "hd 5 0 0 rw 0 0 0 commit 1 0 cdrom 0\n")
     string(APPEND failed "\n  --commit --hda: exit ${rc}, stderr [${err}]:\n${out}")
 endif()
+# an option that repeats: its function gets each value's index, in order, and other options may stand between
+execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --root a --cpi 4 --root b image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "\nroots 2 4 8\n")
+    string(APPEND failed "\n  --root twice: exit ${rc}, stderr [${err}]:\n${out}")
+endif()
 # key commands in a pad script: host-key-event's events in order, the usage, bit 16 a press, the modifiers held in
 # bits 24-31; type presses Shift where a US keyboard takes it
 file(WRITE ${OUT}/keys.pad "0 type aB!\n1 keydown lctrl\n1 key c\n1 keyup lctrl\n")
@@ -183,6 +191,7 @@ foreach(want
         "\noptions of every machine:\n  --headless "
         "\n  --dump-frames DIR +headless: write each frame shown as DIR/frame-NNNNN.ppm [(]default: none written[)] [[]KIT_PRESENT_DUMP[]]\n"
         "\noptions of this machine:\n  --alpha +a flag\n  --cpi N +a number of a range [(]default 2[)]\n"
+        "\n  --root DIR +one that repeats [(]repeatable[)]\n"
         "\n  --shape S +a word, round or square [(]default round[)]\n"
         "\n  --video-out MODE +the video modes the console offers the game[^\n]*[)]\n"
         "\n  --record FILE +a setting of this machine [(]default: none[)] [[]KIT_OPTTEST_RECORD[]]\n"
@@ -250,4 +259,4 @@ endif()
 if(failed)
     message(FATAL_ERROR "the command line:${failed}")
 endif()
-message("the command line: 38 refusals, the words with no setting of the environment, --help and the mode line as wanted")
+message("the command line: 40 refusals, the words with no setting of the environment, --help and the mode line as wanted")
