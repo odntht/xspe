@@ -659,6 +659,18 @@
             (test (spu-do :branch-if-nonzero 'taken (list :at (spu-guest-target way))) t)
             (t (spu-do :branch (list :at (spu-guest-target way))) nil))))
 
+  (defparameter *spu-temporaries-most* 36 "the temporaries that a block may have, so that the constants keep some registers")
+
+  (defun spu-guest-tidy-piece (piece hint)
+    "PIECE through SPU-TIDY, the first way that needs no more than *SPU-TEMPORARIES-MOST*"
+    (let ((cold *spu-cold*))
+      (dolist (way '((40 t) (28 t) (28 nil) (16 nil) (nil nil)))
+        (setq *spu-cold* cold)
+        (multiple-value-bind (items where temps)
+            (spu-tidy piece (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
+                      :hint hint :read-only '(taken) :most (first way) :share (second way))
+          (when (or (<= temps *spu-temporaries-most*) (equal way '(nil nil))) (return (values items where)))))))
+
   (defun spu-guest-tidy (code hints)
     "CODE, a block's items, last first, each straight piece of it through SPU-TIDY -> the same order; with HINTS, its
      last branch has one where SPU-GUEST-HINT says"
@@ -671,8 +683,7 @@
                  ;; (the label of the block, too, stands at a pair's begin)
                  (setq out (if (and out (null (cdr (first out)))) (list* (first out) '(:even 8) (rest out)) (cons '(:even 8) out)))
                  (multiple-value-bind (items where)
-                     (spu-tidy (nreverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
-                               :hint (and last hint) :read-only '(taken))
+                     (spu-guest-tidy-piece (reverse piece) (and last hint))
                    (setq elsewhere where)
                    (dolist (i items) (push i out))))
                (setq piece nil)))
@@ -750,23 +761,43 @@
             (setq at (spu-guest-next at (if (eq (car unit) :branch) 8 4)))
             (when (or (eq (car unit) :branch) (member at leaders)) (return)))))))
 
+  (defun spu-guest-resident (blocks)
+    "the constants and addresses that get a register, a table: those that most of BLOCKS, each block's items, name, as
+     many as the guest's own registers and the temporaries leave room for. One in a block that goes back counts as 8"
+    (let ((uses (make-hash-table :test 'equal)) (names (make-hash-table :test 'equal)) (resident (make-hash-table :test 'equal)))
+      (dolist (block blocks)
+        (let ((here nil) (weight (if (spu-guest-hint block) 8 1)))
+          (dolist (item block)
+            (when (and (cdr item) (not (member (car item) '(:align :even :idle :data :hint))))
+              (loop for (nil . o) in (cdr item)
+                    unless (or (integerp o) (spu-label-p o))
+                      do (cond ((and (consp o) (member (car o) '(:constant :place-of))) (pushnew o here :test #'equal))
+                               ((spu-guest-file o) (setf (gethash o names) t))))))
+          (dolist (o here) (incf (gethash o uses 0) weight))))
+      (let ((room (- 128 (hash-table-count names) *spu-temporaries-most* 20)) (all nil))
+        (maphash (lambda (o n) (push (cons n o) all)) uses)
+        (loop for (n . o) in (sort all #'> :key #'car) repeat (max 0 room) do (setf (gethash o resident) n)))
+      resident))
+
   (defun spu-guest-program (isa words entries &key (hints t) cells)
     "the SPU's program of ISA's code WORDS, a vector from the guest's address 0, where a run may start at each of
      ENTRIES -> its words from +SPU-PROGRAM+ on, the local store address to start at, the table's address, and
      what it leaves to the caller ((address word reason) ...); without HINTS no branch has one, for a comparison. CELLS: *SPU-GUEST-CELLS*"
-    (setq *spu-guest* isa *spu-guest-cells* cells *spu-guest-tables* nil *spu-code* nil *spu-cold* nil *spu-registers* (list (cons 'caller-stack 1) (cons 'link 0)))
+    (setq *spu-guest* isa *spu-guest-cells* cells *spu-guest-tables* nil *spu-code* nil *spu-cold* nil *spu-resident* :all
+          *spu-registers* (list (cons 'caller-stack 1) (cons 'link 0)))
     (let ((leaders (spu-guest-leaders words entries)) (control (find-control isa)) (parts nil))
-      (flet ((part () (spu-number-registers) (push *spu-code* parts) (setq *spu-code* nil))
-             (held () (spu-number-registers) (loop for (name . nil) in *spu-registers* when (spu-guest-file name) collect name))
+      (flet ((part () (setq *spu-code* (spu-with-pool *spu-code*)) (spu-number-registers) (push *spu-code* parts) (setq *spu-code* nil))
+             (held () (setq *spu-code* (spu-with-pool *spu-code*)) (spu-number-registers) (loop for (name . nil) in *spu-registers* when (spu-guest-file name) collect name))
              (pc-place (key) (values (spu-slot (car (getf control key))))))
-        (let ((all nil))
+        (let ((raw nil))
           (dolist (pc leaders)
             (setq *spu-code* nil)
             (let ((next (spu-guest-block words pc leaders)))
               ;; the next block stands right after this one unless its address is lower
               (unless (or (null next) (eql next (second (member pc leaders)))) (spu-do :branch (list :at next))))
-            (setq all (append (spu-guest-tidy *spu-code* hints) all)))
-          (setq *spu-code* all))
+            (push *spu-code* raw))
+          (setq *spu-resident* (spu-guest-resident raw) *spu-code* nil)
+          (dolist (code (reverse raw)) (setq *spu-code* (append (spu-guest-tidy code hints) *spu-code*))))
         (spu-program-end)
         ;; the way out: `pc` and `reason` say where and why
         (push '(:stop) *spu-code*)
@@ -800,20 +831,23 @@
         (spu-move 'given 'left)
         (spu-fixed-load 'pc 4 (pc-place :pc))
         (spu-do :branch :dispatch)
-        (spu-number-registers)
         (let ((in *spu-code*))
           (setq *spu-code* (list '(:start)))
-          (dolist (c (spu-program-constants)) (spu-do :load-rel (spu-constant (cdr c)) (list :pool (car c))))
-          (dolist (table *spu-guest-tables*) (spu-do :load-rel (list :place-of (list :table table)) (list :pool table)))
+          (maphash (lambda (name used) (declare (ignore used)) (spu-do :load-rel name (list :pool name))) *spu-resident*)
           (setq *spu-code* (append in *spu-code*)))
+        (setq *spu-code* (spu-with-pool *spu-code*))
+        (spu-number-registers)
+        ;; the pool: each constant and address that a load names; an address stands for the guest's table there
         (push '(:align 16) *spu-code*)
-        (loop for (r . v) in (spu-program-constants)
-              do (push (list (list :pool r)) *spu-code*)
-                 (push (cons :data (loop for k from 3 downto 0 collect (ldb (byte 32 (* 32 k)) v))) *spu-code*))
-        ;; the guest's tables, and the address of each as a register finds it
-        (dolist (table *spu-guest-tables*)
-          (push (list (list :pool table)) *spu-code*)
-          (push (list :data (list :table table) 0 0 0) *spu-code*))
+        (let ((names nil))
+          (dolist (item (append *spu-code* (first parts)))
+            (dolist (o (cdr item)) (when (and (consp o) (consp (cdr o)) (eq (cadr o) :pool)) (pushnew (third o) names :test #'equal))))
+          (dolist (name names)
+            (push (list (list :pool name)) *spu-code*)
+            (push (cons :data (if (eq (car name) :constant)
+                                  (loop for k from 3 downto 0 collect (ldb (byte 32 (* 32 k)) (second name)))
+                                  (list (second name) 0 0 0)))
+                  *spu-code*)))
         (loop for table in *spu-guest-tables*
               do (push '(:align 16) *spu-code*)
                  (push (list (list :table table)) *spu-code*)
