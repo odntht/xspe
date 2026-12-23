@@ -946,6 +946,52 @@
     (let* ((x (aref (sp-items p) v)) (name (if (eq (car x) :in) (second x) (spu-pooled x))))
       (and (consp name) (eq (car name) :place-of))))
 
+  ;;; Two accesses may be told apart: an address is a root and a number, and two of one root lie in different quadwords
+  ;;; when the numbers are 16 or more apart, whatever the root.
+
+  (defvar *spu-adders* (make-hash-table :test 'equal) "an item over (:leaf 0) -> what it adds to its operand's word, mod 4096, or :no")
+
+  (defun sp-adds (p v)
+    "-> (operand . number) when the value V of P is, in the 12 bits of an address in the window, another value plus a
+     number, which is found by trying; else nil"
+    (let* ((x (aref (sp-items p) v)) (vs (and (not (keywordp (car x))) (null (spu-facts-effect (car x))) (null (assoc :tied (cdr x))) (not (eq (spu-tile (car x)) :none))
+                                              (remove-if (lambda (o) (sp-constant p o)) (spu-reads x)))))
+      (when (= (length vs) 1)
+        (let* ((tree (cons (car x) (loop for (f . o) in (cdr x)
+                                         collect (cons f (cond ((not (consp o)) o) ((eql (second o) (first vs)) '(:leaf 0)) (t (sp-constant p (second o))))))))
+               (n (or (gethash tree *spu-adders*)
+                      (setf (gethash tree *spu-adders*)
+                            (let ((ds (loop for trial below 6
+                                            collect (let ((r (spu-random-register trial 3))) (ldb (byte 12 0) (- (ash (spu-tree-value tree (list r)) -96) (ash r -96)))))))
+                              (if (every (lambda (d) (= d (first ds))) ds) (first ds) :no))))))
+          (and (integerp n) (cons (first vs) n))))))
+
+  (defun sp-constant (p v)
+    "the 128 bits of the value V of P when it is a constant, or nil"
+    (let* ((x (aref (sp-items p) v)) (name (if (eq (car x) :in) (second x) (spu-pooled x))))
+      (and (consp name) (eq (car name) :constant) (second name))))
+
+  (defun sp-place (p item)
+    "where ITEM, a load or store, goes: (root . number), a value of P and what is added to it, mod 4096; (:fixed . address)
+     for an address in the instruction; or nil: anywhere"
+    (destructuring-bind (kind value &optional a b) (spu-facts-effect (car item))
+      (declare (ignore value))
+      (flet ((operand (f) (cdr (assoc f (cdr item)))))
+        (case kind
+          ((:load-abs :store-abs) (cons :fixed (* 4 (operand a))))
+          ((:load-at :store-at)
+           (let ((v (second (operand a))) (n (* 16 (operand b))))
+             (loop (let ((e (sp-adds p v))) (if e (setq v (car e) n (+ n (cdr e))) (return (cons v n)))))))))))
+
+  (defun sp-apart-p (a b)
+    "are the quadwords at A and B (SP-PLACE) two for certain"
+    (and a b
+         (cond ((and (eq (car a) :fixed) (eq (car b) :fixed)) (/= (ash (cdr a) -4) (ash (cdr b) -4)))
+               ;; the window ends where no fixed address is
+               ((eq (car a) :fixed) (> (cdr a) +spu-window-mask+))
+               ((eq (car b) :fixed) (> (cdr b) +spu-window-mask+))
+               (t (and (eql (car a) (car b)) (<= 16 (mod (- (cdr a) (cdr b)) 4096) 4080))))))
+
   (defun spu-ordered (p most)
     "the steps of P in an order that waits less, with (:idle pipe) where one keeps a pair aligned; the first stands at a
      multiple of 8. As the SPU issues them: one after the other, two at once when the first of an aligned pair is of the
@@ -957,7 +1003,7 @@
            (maker (make-array values :initial-element nil)) (uses (make-array values :initial-element 0)) (final (make-array values :initial-element nil))
            (reads (make-array n :initial-element nil)) (after (make-array n :initial-element nil))
            (waits (make-array n :initial-element 0)) (from (make-array n :initial-element 0)) (height (make-array n :initial-element 0))
-           (pipes (make-array n :initial-element :odd)) (cycles (make-array n :initial-element 1)) (alive 0) (store nil) (loads nil) (leave nil))
+           (pipes (make-array n :initial-element :odd)) (cycles (make-array n :initial-element 1)) (alive 0) (stores nil) (loads nil) (leave nil))
       (flet ((tie (a b c) (push (cons b c) (aref after a)) (incf (aref waits b))))
         (loop for (nil . v) in (sp-final p) do (setf (aref final v) t))
         (dotimes (i n)
@@ -969,16 +1015,18 @@
               (ecase (car s)
                 (:let (when (spu-facts-effect (car item))
                         (unless (or (spu-pooled item) (some (lambda (v) (sp-address-p p v)) (aref reads i)))
-                          (when store (tie store i 1))
-                          (push i loads)))
+                          (let ((place (sp-place p item)))
+                            (loop for (j . q) in stores unless (sp-apart-p place q) do (tie j i 1))
+                            (push (cons i place) loads))))
                       (when (and leave (aref final (second s))) (tie leave i 0))
                       (setf (aref maker (second s)) i))
-                (:do (when store (tie store i 1))
-                     (when leave (tie leave i 1))
-                     (dolist (l loads) (tie l i 0))
-                     (setq store i loads nil))
+                (:do (when leave (tie leave i 1))
+                     (let ((place (sp-place p item)))
+                       (loop for (j . q) in stores unless (sp-apart-p place q) do (tie j i 1))
+                       (loop for (j . q) in loads unless (sp-apart-p place q) do (tie j i 0))
+                       (push (cons i place) stores)))
                 (:leave (loop for (nil . v) in (third s) do (incf (aref uses v)) (let ((m (aref maker v))) (when m (tie m i 1))))
-                        (when store (tie store i 0))
+                        (loop for (j . nil) in stores do (tie j i 0))
                         (when leave (tie leave i 1))
                         (setq leave i))))))
         (loop for i from (1- n) downto 0
