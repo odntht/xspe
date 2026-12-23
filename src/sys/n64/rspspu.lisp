@@ -7,6 +7,10 @@
 ;;;; words of IMEM that it was made from, which its mask names: a game leaves other data behind its microcode each time. When
 ;;;; IMEM holds no program's words, the RSP runs as without this option, and IMEM is written as <HASH>.imem.
 ;;;;
+;;;; A kit with the recompiler's writer for an SPU (-DXSPE_N64_RSP_SPU=ON, src/rec/rspspu.lisp) reads no all.spu: it writes a
+;;;; straight block where the RSP is, keeps it by its pc and its words, and each run is of one block. What no block holds, a
+;;;; branch and its slot among it, is a step of the PPU's.
+;;;;
 ;;;; A job: the RSP's registers go to a page of guest memory, the SPU fetches it and DMEM, runs at most as many
 ;;;; instructions as the RSP may, stops before one that is the PPU's (BREAK, a COP0 access that does something) and writes
 ;;;; both back. All of COP0, DMA and IMEM stays sp.lisp's. COP0's other registers are words behind the state.
@@ -99,6 +103,36 @@
   `(when (/= (multiple-value-bind (r) (os.lv2::lv2-call (,call "the RSP's SPU") ,@args) r) 0)
      (return-from rsp-spu-open -1)))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun spu-writer-p () "has this kit the writer of blocks (its package is REC-SPU)?" (and (find-package :rec-spu) t)))
+(defmacro spu-writer-case (with without) (if (spu-writer-p) with without))
+(defmacro spu-write (pc to room)
+  "the writer's: the block at PC to TO -> its bytes, 0 for none, and where it starts"
+  (if (spu-writer-p) (list (intern "RSP-SPU-WRITE" :rec-spu) pc to room) `(progn ,pc ,to ,room (values 0 0))))
+(defmacro spu-written () "the instructions of the block that was written last" (if (spu-writer-p) `(+ ,(intern "*REC-INSN-INDEX*" :rec-spu) 1) 0))
+
+(defconstant +spu-blocks+ 4096)          ; blocks kept, number 0 is none
+(defconstant +spu-block-head+ 256)       ; a block's words before its code
+(defconstant +spu-block-room+ #x8000)    ; the most a block may take
+(declaim (type (simple-array u32 (4096)) *blk-n* *blk-at* *blk-bytes* *blk-entry* *blk-next*)
+         (type (simple-array u32 (1024)) *blk-head* *blk-now* *blk-gen*)
+         (type u32 *blk-count* *blk-free* *blk-look*) (type u64 *blk-written* *blk-dropped* *blk-us* *blk-insns* *blk-size*))
+(defparameter *blk-n* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0) "each block's instructions")
+(defparameter *blk-at* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0) "its words, its code behind them")
+(defparameter *blk-bytes* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *blk-entry* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *blk-next* (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0) "the next of the same pc")
+(defparameter *blk-head* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) "the first of each pc")
+(defparameter *blk-now* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) "what each pc has in this IMEM, 0: the PPU's step")
+(defparameter *blk-gen* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) "for which *BLK-LOOK* that holds")
+(defparameter *blk-look* 1 "counts what was in IMEM")
+(defparameter *blk-count* 1)
+(defparameter *blk-free* +spu-code+)
+(defparameter *blk-written* 0) (defparameter *blk-dropped* 0 "how often all were dropped for want of room")
+(defparameter *blk-us* 0 "microseconds of the PPU's for writing them") (defparameter *blk-insns* 0) (defparameter *blk-size* 0)
+(define-run-variables *blk-n* *blk-at* *blk-bytes* *blk-entry* *blk-next* *blk-head* *blk-now* *blk-gen* *blk-look* *blk-count* *blk-free*
+  *blk-written* *blk-dropped* *blk-us* *blk-insns* *blk-size*)
+
 (declaim (type u8 *spu-check* *spu-ready*) (type u32 *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-nmissed* *spu-path* *spu-bad* *spu-stop*)
          (type u64 *spu-runs* *spu-ran* *spu-loads* *spu-checked* *spu-none* *spu-finds*
                *spu-us-find* *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take* *spu-no-run*)
@@ -133,7 +167,7 @@
 (defun spu-addr (ea n) (declare (type u32 ea n)) (wrap 32 (host-dev-guest-addr ea n)))
 
 (defun spu-job (kind a b c)
-  "a job of KIND (0 a program from A, B bytes, entry C; 1 a run; 2 the end) -> 1 when it was answered within two seconds"
+  "a job of KIND (0 a program from A, B bytes, entry C; 1 a run; 3 both; 2 the end) -> 1 when it was answered within two seconds"
   (declare (type u32 kind a b c))
   (setq *spu-seq* (logand (+ *spu-seq* 1) #x3FFFFFFF))
   (let ((word (logior (wrap 32 (ash *spu-seq* 2)) kind)) (end (+ (run:host-real-usec) 2000000)))
@@ -227,6 +261,45 @@
         (setq at (+ at +spu-head+ bytes))))
     count))
 
+(defmacro spu-timed (sum &body body)
+  "BODY, its microseconds added to SUM"
+  `(let ((from (run:host-real-usec)))
+     (declare (type u64 from))
+     ,@body
+     (setq ,sum (+ ,sum (- (run:host-real-usec) from)))))
+
+(defun spu-block (pc)
+  "the block at PC of what is in IMEM -> its number, 0 when the instruction there is the PPU's"
+  (declare (type u32 pc))
+  (when (= *rsp-imem-new* 1) (setq *rsp-imem-new* 0 *blk-look* (wrap 32 (+ *blk-look* 1)) *spu-finds* (+ *spu-finds* 1)))
+  (let* ((w (logand (ash pc -2) 1023)) (b (aref *blk-head* w)))
+    (declare (type u32 w b))
+    (when (= (aref *blk-gen* w) *blk-look*) (return-from spu-block (aref *blk-now* w)))
+    (loop while (/= b 0)
+          do (let ((n (aref *blk-n* b)) (at (aref *blk-at* b)) (same 1))
+               (declare (type u32 n at) (type u8 same))
+               (dotimes (i n) (when (/= (mem-read 32 (+ at (* 4 i))) (mem-read 32 (+ +imem+ (* 4 (+ w i))))) (setq same 0) (return)))
+               (when (= same 1) (return))
+               (setq b (aref *blk-next* b))))
+    (when (= b 0)
+      (when (or (= *blk-count* +spu-blocks+) (> (+ *blk-free* +spu-block-head+ +spu-block-room+) +spu-code-end+))
+        (dotimes (i 1024) (setf (aref *blk-head* i) 0 (aref *blk-gen* i) 0))
+        (setq *blk-count* 1 *blk-free* +spu-code+ *spu-loaded* 0 *blk-dropped* (+ *blk-dropped* 1)))
+      (let ((at *blk-free*) (bytes 0) (entry 0))
+        (declare (type u32 at bytes entry))
+        (spu-timed *blk-us* (multiple-value-setq (bytes entry) (spu-write (* 4 w) (+ at +spu-block-head+) +spu-block-room+)))
+        (when (/= bytes 0)
+          (let ((n (spu-written)))
+            (declare (type u32 n))
+            (setq b *blk-count* *blk-count* (+ b 1))
+            (dotimes (i n) (mem-write 32 (+ at (* 4 i)) (mem-read 32 (+ +imem+ (* 4 (+ w i))))))
+            (setf (aref *blk-n* b) n (aref *blk-at* b) at (aref *blk-bytes* b) (logand (+ bytes 15) #xFFFFFFF0) (aref *blk-entry* b) entry
+                  (aref *blk-next* b) (aref *blk-head* w) (aref *blk-head* w) b)
+            (setq *blk-free* (logand (+ at +spu-block-head+ bytes 127) #xFFFFFF80) *blk-written* (+ *blk-written* 1) *blk-insns* (+ *blk-insns* n)
+                  *blk-size* (+ *blk-size* bytes))))))
+    (setf (aref *blk-now* w) b (aref *blk-gen* w) *blk-look*)
+    b))
+
 (defun rsp-spu-open (check)
   "--rsp-spu: the thread that takes the RSP's jobs, CHECK 1 with the PPU beside it -> 0, or -1 (said)"
   (declare (type u32 check))
@@ -238,8 +311,11 @@
     (when (or (< n 16) (/= (logand n 15) 0))
       (say 0 "rsp: --rsp-spu needs n64/rsp/jobs.spu, a multiple of 16 bytes: " (udec n) " read")
       (return-from rsp-spu-open -1))
-    (setq *spu-count* (spu-programs))
-    (when (= *spu-count* #xFFFFFFFF) (setq *spu-count* 0) (return-from rsp-spu-open -1))
+    (spu-writer-case
+     (setq *spu-loaded* 0)
+     (progn
+       (setq *spu-count* (spu-programs))
+       (when (= *spu-count* #xFFFFFFFF) (setq *spu-count* 0) (return-from rsp-spu-open -1))))
     (dotimes (i 128) (mem-write 32 (+ +spu-line+ (* 4 i)) 0))
     (dotimes (i 64) (mem-write 32 (+ a (* 4 i)) 0))
     (put-literal (+ a 160) "rsp")
@@ -259,33 +335,14 @@
     (spu-must "sys_spu_thread_initialize" (spu-addr (+ a 132) 4) *spu-group* 0 (spu-addr a 16) (spu-addr (+ a 64) 12) (spu-addr (+ a 80) 32))
     (spu-must "sys_spu_thread_group_start" *spu-group*)
     (setq *spu-check* (if (= check 1) 1 0) *spu-ready* 1 *rsp-runner* 1 *rsp-imem-new* 1)
-    (say 1 "rsp: an SPU runs it, with " (udec *spu-count*) " programs from n64/rsp/all.spu")
+    (spu-writer-case (say 1 "rsp: an SPU runs it, in blocks that this kit writes")
+                     (say 1 "rsp: an SPU runs it, with " (udec *spu-count*) " programs from n64/rsp/all.spu"))
     (when (= *spu-check* 1) (say 1 "rsp: the PPU runs each job again, and its result stands"))
     0))
 
-(defmacro spu-timed (sum &body body)
-  "BODY, its microseconds added to SUM"
-  `(let ((from (run:host-real-usec)))
-     (declare (type u64 from))
-     ,@body
-     (setq ,sum (+ ,sum (- (run:host-real-usec) from)))))
-
-(defun rsp-spu-steps (cpu max)
-  "at most MAX instructions of the RSP's on the SPU -> how many ran; 0: the next is the PPU's"
-  (declare (type mips cpu) (type u32 max))
-  ;; the last job stopped before this one: it is the PPU's, and need not be asked for
-  (when (= *spu-stop* (mips-pc cpu)) (setq *spu-stop* #xFFFFFFFF) (return-from rsp-spu-steps 0))
-  (setq *spu-stop* #xFFFFFFFF)
-  (when (= *rsp-imem-new* 1) (spu-timed *spu-us-find* (spu-find)))
-  (when (or (= *spu-now* 99) (/= (mips-bd cpu) 0))
-    (setq *spu-none* (+ *spu-none* max))
-    (return-from rsp-spu-steps (rsp-block-steps cpu max)))
-  (when (/= *spu-loaded* *spu-now*)
-    (let* ((at (aref *spu-at* *spu-now*)) (bytes (mem-read 32 (+ at 4))))
-      (declare (type u32 at bytes))
-      (spu-timed *spu-us-load* (setq bytes (spu-job 0 (spu-addr (+ at +spu-head+) bytes) bytes (mem-read 32 (+ at 8)))))
-      (when (= bytes 0) (return-from rsp-spu-steps 0)))
-    (setq *spu-loaded* *spu-now* *spu-loads* (+ *spu-loads* 1)))
+(defun rsp-spu-run (cpu max kind code bytes entry)
+  "one job: at most MAX instructions of the program that the SPU has, or (KIND 3) of the BYTES at CODE, from ENTRY -> how many ran"
+  (declare (type mips cpu) (type u32 max kind code bytes entry))
   (let ((pc (mips-pc cpu)) (k 0) (why 0))
     (declare (type u32 pc k why))
     (spu-timed *spu-us-put*
@@ -295,8 +352,8 @@
       (dotimes (r 8) (mem-write 32 (+ +spu-state+ #xF20 (* 4 r)) (dp-reg-read (* 4 r))))
       (mem-write 32 (+ +spu-state+ #xF80) max))
     (when (= *spu-check* 1) (dotimes (i 512) (mem-write 64 (+ +spu-start+ (* 8 i)) (mem-read 64 (+ +dmem+ (* 8 i))))))
-    (spu-timed *spu-us-wait* (setq k (spu-job 1 0 0 0)))
-    (when (= k 0) (return-from rsp-spu-steps 0))
+    (spu-timed *spu-us-wait* (setq k (spu-job kind code bytes entry)))
+    (when (= k 0) (return-from rsp-spu-run 0))
     (setq why (mem-read 32 (+ +spu-state+ #xF84)) k (mem-read 32 (+ +spu-state+ #xF88)))
     (setq *spu-runs* (+ *spu-runs* 1) *spu-ran* (+ *spu-ran* k))
     (when (= k 0) (setq *spu-no-run* (+ *spu-no-run* 1)))
@@ -322,9 +379,39 @@
               (say 0 "rsp: job " (udec *spu-runs*) " DIFFERS: from pc " (hex pc 3) " after " (udec k) " instructions, state at " (hex at 8)
                    ", DMEM at " (hex dm 8) " (FFFFFFFF: the same)"))
             (setq *spu-bad* (+ *spu-bad* 1)))))
-    (when (and (= why 2) (> k 0)) (setq *spu-stop* (mips-pc cpu)))
+    (spu-writer-case nil (when (and (= why 2) (> k 0)) (setq *spu-stop* (mips-pc cpu))))
     ;; no code for this address: the PPU's blocks take it on
-    (if (and (= k 0) (/= why 2)) (rsp-block-steps cpu max) k)))
+    (spu-writer-case k (if (and (= k 0) (/= why 2)) (rsp-block-steps cpu max) k))))
+
+(defun rsp-spu-steps (cpu max)
+  "at most MAX instructions of the RSP's on the SPU -> how many ran; 0: the next is the PPU's"
+  (declare (type mips cpu) (type u32 max))
+  (let ((kind 1) (code 0) (bytes 0) (entry 0))
+    (declare (type u32 kind code bytes entry))
+    (spu-writer-case
+     ;; a block that the RSP may run to its end; it goes along with the job when the SPU has another
+     (let ((b (if (/= (mips-bd cpu) 0) 0 (spu-block (mips-pc cpu)))))
+       (declare (type u32 b))
+       (when (or (= b 0) (> (aref *blk-n* b) max)) (return-from rsp-spu-steps 0))
+       (when (/= *spu-loaded* b)
+         (setq kind 3 code (spu-addr (+ (aref *blk-at* b) +spu-block-head+) (aref *blk-bytes* b)) bytes (aref *blk-bytes* b) entry (aref *blk-entry* b)
+               *spu-loaded* b *spu-loads* (+ *spu-loads* 1))))
+     (progn
+       ;; the last job stopped before this one: it is the PPU's, and need not be asked for
+       (when (= *spu-stop* (mips-pc cpu)) (setq *spu-stop* #xFFFFFFFF) (return-from rsp-spu-steps 0))
+       (setq *spu-stop* #xFFFFFFFF)
+       (when (= *rsp-imem-new* 1) (spu-timed *spu-us-find* (spu-find)))
+       (when (or (= *spu-now* 99) (/= (mips-bd cpu) 0))
+         (setq *spu-none* (+ *spu-none* max))
+         (return-from rsp-spu-steps (rsp-block-steps cpu max)))
+       (when (/= *spu-loaded* *spu-now*)
+         (let* ((at (aref *spu-at* *spu-now*)) (bytes (mem-read 32 (+ at 4))))
+           (declare (type u32 at bytes))
+           (spu-timed *spu-us-load* (setq bytes (spu-job 0 (spu-addr (+ at +spu-head+) bytes) bytes (mem-read 32 (+ at 8)))))
+           (when (= bytes 0) (return-from rsp-spu-steps 0)))
+         (setq *spu-loaded* *spu-now* *spu-loads* (+ *spu-loads* 1)))
+       ))
+    (rsp-spu-run cpu max kind code bytes entry)))
 
 (defun rsp-spu-close ()
   "the end of the run: the thread ends, and what it did is said"
@@ -335,4 +422,8 @@
        " times another program, IMEM looked at " (udec *spu-finds*) " times; compared " (udec *spu-checked*) ", jobs that differ " (udec *spu-bad*))
   (say 1 "rsp: the PPU's time for it, us: find " (udec *spu-us-find*) ", load " (udec *spu-us-load*) ", put " (udec *spu-us-put*) ", wait " (udec *spu-us-wait*)
        ", take " (udec *spu-us-take*) "; jobs in which nothing ran " (udec *spu-no-run*))
+  (spu-writer-case
+   (say 1 "rsp: blocks written " (udec *blk-written*) " of " (udec *blk-insns*) " instructions and " (udec *blk-size*) " bytes in " (udec *blk-us*)
+        " us, all dropped for room " (udec *blk-dropped*) " times")
+   nil)
   nil)
