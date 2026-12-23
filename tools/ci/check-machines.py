@@ -94,6 +94,7 @@ DEFAULT_CASES = (
     ('android/arm64', 'sw', ()),
     ('adsp', 'vk', ()),
     ('s390', 'sw', ()),
+    ('coco', 'vk', ()),
     ('gba', 'sw+lv2', ()),
     ('gba', 'sw+lv2+lisp', ()),
     ('n64', 'sw+lv2', ()),
@@ -224,7 +225,24 @@ if(GPU STREQUAL "vk" AND NOT host_layers MATCHES "/gpu/none.lisp")
 elseif(GPU STREQUAL "dx12")
     list(APPEND host_layers "${SRC}/src/hostisa/gpu/dx12body.lisp")
 endif()
-set(all ${XSPE_LISP} ${host_layers} ${XSPE_MAIN})
+# the pictures that the GPU makes from the machine's own rules, right before the machine's entry (cmake/kit.cmake): the
+# nodes' function that a kit's build writes to a file is made in place here, so the search's files come along
+set(pixels)
+if(XSPE_MACHINE_PIXELS AND XSPE_GPU_HAS_RASTER)
+    set(stub "(in-package :isel)\n")
+    foreach(p ${XSPE_MACHINE_PIXELS})
+        string(REPLACE ":" ";" p "${p}")
+        list(GET p 0 isa)
+        list(GET p 1 rules)
+        string(APPEND stub "(macrolet ((nodes () (written-pixel-nodes 'core::${isa}-${rules}-nodes 'isa.${isa}::${rules}))) (nodes))\n")
+    endforeach()
+    _cm_write_if_changed("${XSPE_GEN_DIR}/pixelnodes.lisp" "${stub}")
+    set(pixels ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} "${SRC}/src/present/pixelpicture.lisp"
+        "${XSPE_GEN_DIR}/pixelnodes.lisp")
+elseif(XSPE_MACHINE_PIXELS)
+    set(pixels "${SRC}/src/present/nopixelpicture.lisp")
+endif()
+set(all ${XSPE_LISP} ${host_layers} ${pixels} ${XSPE_MAIN})
 list(REMOVE_DUPLICATES all)
 
 # The recompiler's plans come from a search of minutes: a few of each pair's in their place (sample-plans.lisp), right
