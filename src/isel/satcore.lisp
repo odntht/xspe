@@ -624,9 +624,12 @@
                  (setq kcl (+ kcl 1) kar (+ kar (satx si clen c)))))
       (when (or (> kcl (ash (- (satx si cap-cl) lo) -1)) (> kar (ash (- (satx si cap-ar) wat) -1)))
         (setq keep 0))
-      ;; CMAP: 0 a clause that can go, 1 one that stays, 2 one that goes
+      ;; CMAP: 0 a clause that can go, 1 one that stays, 2 one that goes (LBD 0: permanent incremental clause)
       (loop for c from lo below hi
-            do (setf (satx si cmap c) (if (and (= keep 1) (or (<= (satx si clen c) 2) (<= (satx si lbd c) 2))) 1 0)))
+            do (setf (satx si cmap c)
+                     (if (or (= (satx si lbd c) 0)
+                             (and (= keep 1) (or (<= (satx si clen c) 2) (<= (satx si lbd c) 2))))
+                         1 0)))
       (dotimes (i (satx si ntrail))
         (let ((r (satx si rsn (ash (satx si trail i) -1))))
           (declare (type u32 r))
@@ -667,16 +670,6 @@
       (dotimes (c w)
         (satk-watch si c (satx si ar (satx si cst c)) (satx si ar (+ (satx si cst c) 1))))
       (satk-red-limits si))))
-
-(defun satk-luby (x)
-  "term X of the Luby sequence 1 1 2 1 1 2 4 ..., at most 2^20"
-  (declare (type u32 x))
-  (let ((size 1) (seq 0))
-    (declare (type u32 size seq))
-    (loop while (< size (+ x 1)) do (setq seq (+ seq 1) size (+ (* 2 size) 1)))
-    (loop while (/= (- size 1) x)
-          do (setq size (ash (- size 1) -1) seq (- seq 1) x (mod x size)))
-    (ash 1 (min seq 20))))
 
 (defun satk-solve (si budget)
   "CDCL on the clauses -> +SAT-SAT+, +SAT-UNSAT+, +SAT-UNKNOWN+ (BUDGET conflicts, 0: no limit)
@@ -766,6 +759,7 @@
             (satx si whead (+ (* 2 i) 1)) 0 (satx si wtail (+ (* 2 i) 1)) 0))
     0))
 
+
 ;;; ---- the entries: what prove.lisp calls ---------------------------------------------------
 
 (defmacro sat-entry (name c-name lambda-list &body body)
@@ -806,11 +800,6 @@
           (when (= (satg kid v) 0)
             (setf (satg ksize) (+ (satg ksize) 1) (satg kid v) (satg ksize) (satg kord (satg ksize)) v))
           (+ 2 (* 2 (satg kid v)) (logand lit 1))))))
-
-(defun satk-fnv (h w)
-  "32-bit FNV-1a: hash H, then the number W"
-  (declare (type u64 h) (type u32 w))
-  (logand (* (logxor h w) 16777619) #xFFFFFFFF))
 
 (sat-entry aig-cone-hash "conehash" (goal)
   "GOAL's question with no node numbers of the graph: its cone walked from GOAL, each node numbered as the
@@ -942,6 +931,13 @@
                          (satx j model) 0 (satx j nval) 0 (satx j sfail) 0)))
         (setf (satg carved) k)))
     k))
+
+(define-sat-fraig)
+(sat-entry aig-fraig "fraig" (goal budget) "fraig GOAL's cone -> equivalent literal" (declare (type u32 goal) (type u64 budget)) (satk-fraig goal budget))
+(sat-entry aig-fraig-merges "fraig_merges" () "merges in the last AIG-FRAIG" (satfg fmerges))
+(sat-entry aig-fraig-sat-calls "fraig_sat_calls" () "SAT queries in the last AIG-FRAIG" (satfg fsat-calls))
+(sat-entry aig-fraig-conflicts "fraig_conflicts" () "conflicts in the last AIG-FRAIG" (satfg fconfl))
+(sat-entry aig-solve-fraig "solve_fraig" (goal budget) "solve GOAL with fraiging on hard proofs" (declare (type u32 goal) (type u64 budget)) (satk-solve-fraig-goal goal budget))
 
 (sat-entry aig-solve "solve" (goal budget)
   "can GOAL be true? -> +SAT-SAT+ (the model is kept), +SAT-UNSAT+, +SAT-UNKNOWN+ (BUDGET conflicts

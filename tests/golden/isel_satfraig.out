@@ -1,0 +1,6 @@
+satfraig: 30 random circuits ok; C and Lisp agree
+satfraig: 16-bit ripple vs carry-select adder -> lit 0 (unsat), 82 merges, renumbering invariant
+satfraig: 6-bit mul miter -> unsat, 7 merges, renumbering invariant
+satfraig: 7-bit mul miter -> unsat, 7 merges
+satfraig: rare 12-input AND preserved -> sat (0 merges, 10 sat calls)
+[exit 0]

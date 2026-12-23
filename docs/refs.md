@@ -7730,6 +7730,11 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   Chaff: engineering an efficient SAT solver. *Proc. 38th Design Automation
   Conference (DAC '01)*, pp. 530–535, 2001. doi:10.1145/378239.379017. Two
   watched literals, VSIDS (src/isel/satcore.lisp).
+- **[MISHCHENKO05]** A. Mishchenko, S. Chatterjee, R. Jiang, R. K. Brayton.
+  FRAIGs: a unifying representation for logic synthesis and verification.
+  ERL Technical Report, EECS Dept., UC Berkeley, March 2005. Bottom-up
+  functional reduction of AIGs by simulation and incremental SAT sweeping
+  (src/core/satfraig.lisp, src/isel/satcore.lisp).
 - **[BOLDO08]** S. Boldo, G. Melquiond. Emulation of FMA and correctly
   rounded sums: proved algorithms using rounding to odd. *IEEE Transactions
   on Computers* 57(4):462–471, 2008. doi:10.1109/TC.2007.70819. Rounding to
