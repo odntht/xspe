@@ -1382,7 +1382,23 @@
                                  (t nil))))
                 (when off32
                   `(logand (wrap 64 (+ (logior (wrap 32 ,lo) (ash (wrap 32 ,hi) 32)) (sext 32 ,off32)))
-                           #xFFFFFFFFFFFFFFFC))))))))))
+                           #xFFFFFFFFFFFFFFFC)))))))))
+
+  (defun grvxl-byte-addr64 (addr)
+    "Normalize an unaligned 64-bit byte address ADDR to split (lo hi off32) form, or NIL."
+    (when (and (consp addr) (eq (car addr) 'wrap) (= (length addr) 3) (eql (second addr) 64))
+      (let ((cur (third addr)))
+        (loop while (and (consp cur) (eq (car cur) 'wrap) (= (length cur) 3) (eql (second cur) 64))
+              do (setq cur (third cur)))
+        (unless (and (consp cur) (eq (car cur) '+) (= (length cur) 3)
+                     (consp (third cur)) (eq (car (third cur)) 'sext) (eql (second (third cur)) 32))
+          (multiple-value-bind (lo hi off) (grvxl-split-ptr64 cur)
+            (when lo
+              (let ((off32 (cond ((and (integerp off) (<= (- (ash 1 30)) off (1- (ash 1 30)))) (ldb (byte 32 0) off))
+                                 ((and (consp off) (eq (car off) 'sext) (integerp (second off)) (<= (second off) 30)) `(wrap 32 ,off))
+                                 (t nil))))
+                (when off32
+                  `(wrap 64 (+ (logior (wrap 32 ,lo) (ash (wrap 32 ,hi) 32)) (sext 32 ,off32))))))))))))
 
 (defun grvxl-ubfe32 (a o w)
   "Emit UB-free 32-bit unsigned bitfield extract (allowing w=0 and w=32) in core:grv -> raw grv node."
@@ -1536,25 +1552,47 @@
         (setq found 1)))
     found))
 
-(defun grvxl-guarded-store (mem guard addr val wb)
-  "Emit a store of VAL to byte address ADDR on storage WB, predicated by 1-based GUARD (0 = unconditional) -> state node."
-  (declare (type u32 mem guard addr val wb))
-  (if (= guard 0)
-      (grv "store" mem addr val :imm wb)
-      (let ((rt (grv-region-open)))
-        (declare (type u32 rt))
-        (grv-stage 0 (grv "store" mem addr val :imm wb))
-        (grv-region-close rt 1)
-        (let ((re (grv-region-open)))
-          (declare (type u32 re))
-          (grv-stage 0 mem)
-          (grv-region-close re 1)
-          (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+)))))
+(defun grvxl-subword-store (wb cur byte-off lane-addr val bits)
+  "Race-free BITS-wide (8 or 16) store of VAL at byte BYTE-OFF (sub-word selected by LANE-ADDR) in WB via atomic OR+AND -> state node."
+  (declare (type u32 wb cur byte-off lane-addr val bits))
+  (let* ((c3 (grv "const" :imm 3))
+         (ab (grv "and" byte-off (grv "const" :imm #xFFFFFFFC)))
+         (am (grv "const" :imm (if (= bits 8) 3 2)))
+         (mb (grv "const" :imm (if (= bits 8) #xFF #xFFFF)))
+         (sh (grv "shl" (grv "and" lane-addr am) c3))
+         (mask (grv "shl" mb sh))
+         (ins (grv "and" (grv "shl" val sh) mask))
+         (and-mask (grv "or" ins (grv "xor" mask (grv "const" :imm #xFFFFFFFF)))))
+    (declare (type u32 c3 ab am mb sh mask ins and-mask))
+    (grv-stage 0 cur)
+    (let ((s1 (grv-out (grv-atomic-or wb 1 ab ins) 1 +grv-state+)))
+      (declare (type u32 s1))
+      (grv-stage 0 s1)
+      (grv-out (grv-atomic-and wb 1 ab and-mask) 1 +grv-state+))))
 
-(defun grvxl-window-store64 (mem guard lo hi off val)
-  "Emit pure-32-bit core:grv store of VAL to 64-bit byte address (LO + (HI<<32) + sext32(OFF)) & ~3
-   against the global-memory descriptor table at words 310.. in storage-table binding 1 -> updated state node."
-  (declare (type u32 mem guard lo hi off val))
+(defun grvxl-guarded-store (mem guard addr val wb &optional (bits 32))
+  "Emit a BITS-wide (8/16/32) store of VAL to byte address ADDR on storage WB, predicated by 1-based GUARD (0 = unconditional) -> state node."
+  (declare (type u32 mem guard addr val wb bits))
+  (flet ((emit (m)
+           (if (= bits 32)
+               (grv "store" m addr val :imm wb)
+               (grvxl-subword-store wb m addr addr val bits))))
+    (if (= guard 0)
+        (emit mem)
+        (let ((rt (grv-region-open)))
+          (declare (type u32 rt))
+          (grv-stage 0 (emit mem))
+          (grv-region-close rt 1)
+          (let ((re (grv-region-open)))
+            (declare (type u32 re))
+            (grv-stage 0 mem)
+            (grv-region-close re 1)
+            (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+))))))
+
+(defun grvxl-window-store64 (mem guard lo hi off val &optional (bits 32))
+  "Emit pure-32-bit core:grv store of VAL (BITS 8/16/32; sub-word via atomic AND+OR) to 64-bit byte address
+   (LO + (HI<<32) + sext32(OFF)) against the descriptor table at words 310.. in binding 1 -> updated state node."
+  (declare (type u32 mem guard lo hi off val bits))
   (let* ((c0 (grv "const" :imm 0))
          (c1 (grv "const" :imm 1))
          (c2 (grv "const" :imm 2))
@@ -1587,8 +1625,11 @@
            (hit (grv "band" (grv "eq" dhi c0) (grv "ult" dlo bsz)))
            (take (grv "band" (grv "eq" done c0) hit))
            (widx (grv "add" bfirst (grv "shr" dlo c2)))
+           (byte-off (grv "shl" widx c2))
            (rht (grv-region-open))
-           (st1 (grv "store" cur (grv "shl" widx c2) val :imm 1)))
+           (st1 (if (= bits 32)
+                    (grv "store" cur byte-off val :imm 1)
+                    (grvxl-subword-store 1 cur byte-off sum-lo val bits))))
       (declare (type u32 r k cur done base blo bhi bsz bfirst dlo brw dhi hit take widx rht st1))
       (grv-stage 0 st1)
       (grv-region-close rht 1)
@@ -1701,8 +1742,8 @@
                 grv-join grv-sample grv-sample-reads grv-barrier grv-atomic-add grv-atomic-and grv-atomic-or grv-live-mark
                 grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node
-                grvxl-aligned-word64 grvxl-ubfe32 grvxl-ibfe32 grvxl-bfi grvxl-umulhi grvxl-smulhi grvxl-flush-f32
-                grvxl-storage-at grvxl-storage-word grvxl-guarded-store grvxl-window-load64 grvxl-window-store64
+                grvxl-aligned-word64 grvxl-byte-addr64 grvxl-ubfe32 grvxl-ibfe32 grvxl-bfi grvxl-umulhi grvxl-smulhi grvxl-flush-f32
+                grvxl-storage-at grvxl-storage-word grvxl-subword-store grvxl-guarded-store grvxl-window-load64 grvxl-window-store64
                 grvxl-corner-coord grvxl-in-i32-p
                 grvxl-tex-invalid-p grvxl-array-at-cbank)))
     (export syms :core)
