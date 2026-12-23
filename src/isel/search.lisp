@@ -159,7 +159,9 @@
     "-> COST and WRITES, or a cheaper set of the same values. Each write took its cheapest plan alone, so two of
      them may compute one thing in two forms (a 32-bit and a 64-bit SUB of the same registers, the result and its
      flags): where two operations of one kind have the same operands, one is written for both if it makes the
-     whole cheaper and each write that changes is proved the same. COSTS: the writes' own"
+     whole cheaper and each write that changes is proved the same. Two that compute with floats in other ways (a
+     product rounded up, one rounded down) are left as they are: to the prover each is a function it knows nothing
+     of, so it answers :unknown, and after a second of a single-precision instruction's circuit. COSTS: the writes' own"
     (loop
       (let ((ids (plan-id-table (mapcar #'cdr writes))) (seen (make-hash-table :test 'eql))
             (keys (make-hash-table :test 'equal)) (groups nil) (won nil) (tiles nil))
@@ -190,8 +192,20 @@
                      (and (not (and (consp h) (eq (car h) :unsupported)))
                           (port-prove-plan h :i64 64 new :fields *field-widths* :reg-width 64
                                                          :slots (port-active-slots) :isa *prove-isa*))))
+                 (tile-of (op)
+                   (find op (or tiles (setq tiles (host-plan-tiles *isel-host*))) :key (lambda (x) (getf x :op)) :test #'equal))
+                 (float-forms (op)
+                   (let ((out nil))
+                     (labels ((walk (x) (when (consp x)
+                                          (when (member (car x) '(fadd fsub fmul fdiv fsqrt ffma fcvt)) (pushnew (list (car x) (second x) (third x)) out :test #'equal))
+                                          (mapc #'walk (if (consp (car x)) x (cdr x))))))
+                       (walk (getf (tile-of op) :body)))
+                     out))
+                 (other-floats-p (p q)
+                   (let ((a (float-forms (second p))) (b (float-forms (second q))))
+                     (not (and (= (length a) (length b)) (every (lambda (x) (member x b :test #'equal)) a)))))
                  (plain-p (op)
-                   (let ((tile (find op (or tiles (setq tiles (host-plan-tiles *isel-host*))) :key (lambda (x) (getf x :op)) :test #'equal))
+                   (let ((tile (tile-of op))
                          (mem (host-entry *isel-host* :memory nil)))
                      (and tile (not (getf tile :finite)) (not (getf tile :widths))
                           (notany (lambda (k) (tree-has (getf mem k k) (getf tile :body))) '(:read :write :space-read :space-write)))))
@@ -211,7 +225,7 @@
           (loop named pairs for (nil . forms) in (nreverse groups)
                 do (dolist (q (reverse forms))
                      (dolist (p (reverse forms))
-                       (unless (eq p q)
+                       (unless (or (eq p q) (other-floats-p p q))
                          (let* ((new (with-form p q))
                                 (new-costs (loop for w in new for old in writes for c in costs
                                                  collect (if (or (eq (cdr w) (cdr old)) (null *plan-cost*)) c
