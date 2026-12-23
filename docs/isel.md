@@ -922,7 +922,9 @@ joined after it where that is one operation in two forms: a 32-bit and a
 64-bit SUB cost the same, and the result took one while its flags took the
 other. Where two operations of a variant have the same operands, one form is
 written for both if the whole is cheaper so and each write that changes is
-proved the same (`writes-one-form`, `isel_oneform`). A load's or a store's
+proved the same (`writes-one-form`, `isel_oneform`). Two that compute with
+floats in other ways are not asked about: the prover holds each as a free
+function. A load's or a store's
 address keeps all its 64 bits there: the model of the memory reads the low 32
 alone, the code the whole register.
 
