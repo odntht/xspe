@@ -67,6 +67,12 @@ mcr ... c1, c0, 0: control                   0000000000052078
   V: the high vectors                        00000000FFFF0000
 mcr ... c1, c0, 0 with B: refused            0000000000000002
 mcr ... c8, c7, 0: the TLB, nothing          0000000000000000
+mcr, mrc p15, 0, c15, c12, 1: the cycle counter 0000000000000007
+mcr ... c15, c12, 0: flags and resets read 0 0000000000F0F008
+  bit 2: the cycle counter cleared           0000000000000000
+  count register 0 as it was                 0000000000000007
+  bit 1: count register 0 cleared            0000000000000000
+  bit 0, counting: refused                   0000000000000002
 mcr ... c7, c0, 4: halted                    0000000000000001
 cps #0x10: User                              0000000000000010
 mcr, mrc ... c13, c0, 2 in User mode: TPIDRURW 000000000000ABCD

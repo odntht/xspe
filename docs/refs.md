@@ -7879,6 +7879,12 @@ code is never translated or copied. Cite the file and the commit.
   Not read for this work: a fact cited with this key was written from
   memory and is marked *(unverified)* where it is used (src/isa/pica,
   src/sys/ctr/gpu*.lisp).
+- **[LIBN3DS]** libn3ds, derrek and profi200, https://github.com/profi200/libn3ds,
+  commit `a3975be4d544a0a60406b9570e504092b43f1ea2` (2026-07-30),
+  GPL-3.0-or-later: a library for programs that own the whole 3DS, its
+  register maps written from tests on consoles and from Arm's manuals.
+  include/arm11/drivers/performance_monitor.h (the ARM11's performance
+  monitor, which it takes from [ARM11MPTRM]), for src/isa/arm/a32/cp15.lisp.
 - **[FASTBOOT3DS]** fastboot3DS, derrek and profi200,
   https://github.com/derrekr/fastboot3DS, commit
   `53a7d4c8ab4d56c6d5a49cee1de6f2f88cca1b4e` (2022-05-26),
