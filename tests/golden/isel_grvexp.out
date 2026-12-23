@@ -21,6 +21,9 @@ f2h: cases 826, differ 0
 h2f of every 16-bit pattern: differ 0
 f2h at every 16th half and its midpoints: differ 0
 fdiv: cases 1476, differ 0
+ffma: cases 1476, differ 0
+ffma edges and 10x10x10 specials: cases 1027, differ 0
+ffma non-const grv ops: 289
 frcp: cases 826, differ 0
 fsqrt: cases 826, differ 0
 fsqrt at squares, midpoints' squares, subnormals' leading bits and the significand's ends: cases 1410, differ 0
