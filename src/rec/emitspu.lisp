@@ -59,35 +59,44 @@
     "what WRITES put into the next instruction's address, nil when they leave it"
     (cdr (find-if (lambda (w) (equal (car w) '(:place (isa.spu::spu-npc cpu)))) writes)))
 
-  (defun spu-access-effect (indexed at value terms)
-    "the effect of a load or store of 16 bytes at TERMS: INDEXED for two registers, AT for one and a count of 16"
-    (destructuring-bind (a b) terms
-      (cond ((and (symbolp a) (symbolp b)) (list indexed value a b))
-            ((and (symbolp a) (consp b) (eql (cdr b) 4)) (list at value a (car b))))))
+  (defun spu-access-effect (kinds value address)
+    "the effect of a load or store of 16 bytes at ADDRESS: of KINDS the first for the sum of two registers, the
+     second for a register and a count of 16 bytes, the third for an address in the instruction, the fourth for one
+     at a distance from it"
+    (destructuring-bind (indexed at absolute relative) kinds
+      (destructuring-bind (&optional a b) (spu-sum-fields address)
+        (let ((words (spu-subform 'sext address)))
+          (cond ((and a (symbolp a) (symbolp b)) (list indexed value a b))
+                ((and a (symbolp a) (consp b) (eql (cdr b) 4)) (list at value a (car b)))
+                ((or a (null words) (spu-subform 'lane-le address)) nil)
+                ((spu-subform 'isa.spu::spu-pc address) (and relative (list relative value (third words))))
+                (t (list absolute value (third words))))))))
 
   (defun spu-insn-effect (insn)
     "INSN's effect as one of (:load value a b) and (:store value a b), 16 bytes at the sum of two registers;
      (:load-at value a quads) and (:store-at value a quads), at a register and an immediate count of 16 bytes;
-     (:branch-if-nonzero test target), (:branch target), (:jump target), the last to a register's address: with
-     their fields; nil when it is none of them"
-    (let* ((writes (guest-writes insn (guest-assumptions insn)))
+     (:load-abs value words) and (:store-abs value words), at an address in the instruction; (:load-rel value words),
+     at a distance from it; (:branch-if-nonzero test target), (:branch-if-zero test target), (:branch target),
+     (:jump target), the last to a register's address: with their fields; nil when it is none of them"
+    (let* ((writes (remove-if (lambda (w) (equal (cdr w) (list (second (car w)) 'cpu))) ; a read of the state, no write
+                              (guest-writes insn (guest-assumptions insn))))
            (store (cdr (assoc '(:effect smem-write) writes :test #'equal)))
            (npc (spu-npc-write writes)))
       (cond (store
-             (let ((ab (spu-sum-fields (third store))) (v (spu-subform :reg (fourth store))))
-               (and ab v (eql (second store) 128) (spu-access-effect :store :store-at (second v) ab))))
+             (let ((v (spu-subform :reg (fourth store))))
+               (and v (eql (second store) 128) (spu-access-effect '(:store :store-at :store-abs nil) (second v) (third store)))))
             (npc
-             (cond ((and (eq (car npc) 'if) (eq (car (second npc)) '/=) (eql (third (second npc)) 0)
+             (cond ((and (eq (car npc) 'if) (member (car (second npc)) '(/= =)) (eql (third (second npc)) 0)
                          (spu-word-field (second (second npc))) (spu-subform 'sext (third npc)))
-                    (list :branch-if-nonzero (spu-word-field (second (second npc))) (third (spu-subform 'sext (third npc)))))
+                    (list (if (eq (car (second npc)) '=) :branch-if-zero :branch-if-nonzero) (spu-word-field (second (second npc))) (third (spu-subform 'sext (third npc)))))
                    ((and (not (eq (car npc) 'if)) (spu-subform 'lane-le npc))
                     (list :jump (spu-word-field (spu-subform 'lane-le npc))))
-                   ((and (not (eq (car npc) 'if)) (= (length writes) 2) (spu-subform 'isa.spu::spu-pc npc))
+                   ((and (not (eq (car npc) 'if)) (= (length writes) 1) (spu-subform 'isa.spu::spu-pc npc))
                     (list :branch (third (spu-subform 'sext npc))))))
             ((and (= (length writes) 1) (eq (car (car (first writes))) :reg))
-             (let* ((read (spu-subform 'smem-read (cdr (first writes)))) (ab (and read (spu-sum-fields (third read)))))
-               (and ab (eql (second read) 128)
-                    (spu-access-effect :load :load-at (second (car (first writes))) ab)))))))
+             (let ((read (spu-subform 'smem-read (cdr (first writes)))))
+               (and read (eql (second read) 128)
+                    (spu-access-effect '(:load :load-at :load-abs :load-rel) (second (car (first writes))) (third read))))))))
 
   (defun spu-effect-insn (effect)
     "-> the cheapest instruction with EFFECT, and its fields"
@@ -109,6 +118,17 @@
           (push (cons name n) *spu-registers*)
           n)))
 
+  (defun spu-label-p (x)
+    "is X, an operand, a label: a keyword, or a list that begins with one, but for the registers of a constant, of an old
+     value and of a plan's temporary"
+    (or (keywordp x) (and (consp x) (keywordp (car x)) (not (member (car x) '(:constant :old :temp))))))
+
+  (defun spu-number-registers ()
+    "give each register that *SPU-CODE* names its number"
+    (dolist (item (reverse *spu-code*))
+      (unless (member (car item) '(:align :data))
+        (loop for (nil . v) in (cdr item) unless (or (integerp v) (spu-label-p v)) do (spu-register v)))))
+
   (defun spu-program-top ()
     "the highest register the program names"
     (reduce #'max (mapcar #'cdr *spu-registers*)))
@@ -124,6 +144,7 @@
 
   (defun spu-program-constants ()
     "((register . 128 bits) ...): what the program finds in registers when it is entered"
+    (spu-number-registers)
     (loop for (name . n) in *spu-registers* when (and (consp name) (eq (car name) :constant)) collect (cons n (second name))))
 
   (defun spu-plan-operand (leaf okind)
@@ -135,18 +156,19 @@
            (spu-constant (loop for k below 128 by (second leaf) sum (ash (ldb (byte (second leaf) 0) (third leaf)) k))))
           (t (error "no SPU operand for ~S" leaf))))
 
-  (defun spu-emit-plan (plan to)
-    "append PLAN's instructions, its value in the register TO -> TO"
+  (defun spu-emit-plan (plan to &optional (temp 0))
+    "append PLAN's instructions, its value in the register TO -> TO; what its operands need stands in the temporaries
+     from number TEMP on, which are free again after it"
     (destructuring-bind (op name kind okinds &rest args) plan
       (declare (ignore kind))
       (assert (eq op :op))
       (let* ((insn (or (find name (isa-insn-list 'isa.spu::spu) :key #'insn-name :test #'string=) (error "~S is no SPU instruction" name)))
              (tile (or (find (insn-name insn) (spu-vec-tiles) :key (lambda (x) (getf x :op))) (error "~S is no SPU tile" name)))
              (out (second (car (find :reg (guest-writes insn (guest-assumptions insn)) :key #'caar))))
-             (vals (loop for a in args for okind in okinds for k from 0
+             (vals (loop for a in args for okind in okinds
                          collect (if (eq (car a) :leaf)
                                      (spu-plan-operand (second a) okind)
-                                     (spu-emit-plan a (list to k))))))
+                                     (prog1 (spu-emit-plan a (list :temp temp) temp) (incf temp))))))
         (push (list* (insn-name insn) (cons out to) (mapcar #'cons (getf tile :params) vals)) *spu-code*)
         to)))
 
@@ -178,7 +200,8 @@
   (defun spu-plan (expr)
     "the cheapest plan of EXPR, 128 bits over (:reg name), proved; each asked for once, whatever its registers' names"
     (let* ((names (spu-registers-in expr))
-           (to (loop for n in names for k from 0 collect (cons (list :reg n) (list :reg (nth k '(ra1 rb1 rc1 rd1))))))
+           (to (loop for n in names for k from 0
+                      collect (cons (list :reg n) (list :reg (or (nth k '(ra1 rb1 rc1 rd1 re1 rf1 rg1 rh1)) (error "~S reads more than 8 registers" expr))))))
            (key (sublis to expr :test #'equal)))
       (sublis (mapcar (lambda (p) (cons (cdr p) (car p))) to)
               (or (gethash key *spu-plans*)
@@ -189,27 +212,136 @@
                                            (error "no SPU instructions for ~S" key)))))
               :test #'equal)))
 
+  (defun spu-tile-value (tile values)
+    "the 128 bits TILE gives for VALUES, one for each of its operands"
+    (eval `(let ,(mapcar #'list (getf tile :params) values) (declare (ignorable ,@(getf tile :params))) ,(getf tile :body))))
+
+  (defvar *spu-move* nil "the plan that copies the register (:reg from)")
+
+  (defun spu-latency (op) (core::cost-lat (isa.spu:spu-insn-cost op)))
+
+  (defun spu-move-plan ()
+    "one instruction of two registers that gives the first when both are one, the one done soonest: found on samples,
+     then proved"
+    (or *spu-move*
+        (let ((tiles (remove-if-not (lambda (tile)
+                                      (and (equal (getf tile :okinds) '(:v128 :v128))
+                                           (every (lambda (v) (eql (spu-tile-value tile (list v v)) v))
+                                                  '(#x0123456789ABCDEFFEDCBA9876543210 #xF0E1D2C3B4A5968778695A4B3C2D1E0F))))
+                                    (spu-vec-tiles))))
+          (unless tiles (error "no SPU instruction copies a register"))
+          (let ((op (getf (first (sort (copy-list tiles) #'< :key (lambda (x) (spu-latency (getf x :op))))) :op)))
+            (setq *spu-move* (spu-prove '(:reg from) `(:op ,op :v128 (:v128 :v128) (:leaf (:reg from)) (:leaf (:reg from)))))))))
+
+  (defun spu-move (to from)
+    "TO: the register FROM"
+    (spu-emit-plan (subst from 'from (spu-move-plan)) to))
+
+  (defvar *spu-turns* nil "((bytes . plan) ...): (:reg from) turned left by BYTES")
+
+  (defun spu-turn (to from bytes)
+    "TO: the register FROM turned left by BYTES, by one instruction with an immediate, found on a sample, then proved"
+    (let ((plan (or (cdr (assoc bytes *spu-turns*))
+                    (let ((v #x0123456789ABCDEFFEDCBA9876543210) (want `(rotl 128 (:reg from) ,(* 8 bytes))))
+                      (dolist (tile (spu-vec-tiles) (error "no SPU instruction turns a register by ~D bytes" bytes))
+                        (let ((okinds (getf tile :okinds)))
+                          (when (and (= (length okinds) 2) (eq (first okinds) :v128) (consp (second okinds))
+                                     (eql (spu-tile-value tile (list v bytes)) (rotl 128 v (* 8 bytes))))
+                            (let ((plan (spu-prove want `(:op ,(getf tile :op) :v128 ,okinds (:leaf (:reg from)) (:leaf ,bytes)))))
+                              (push (cons bytes plan) *spu-turns*)
+                              (return plan)))))))))
+      (spu-emit-plan (subst from 'from plan) to)))
+
+  (defun spu-immediate-plan (v)
+    "the plan of one instruction that makes the 128 bits V of an immediate alone, or nil"
+    (dolist (tile (spu-vec-tiles))
+      (let ((okinds (getf tile :okinds)))
+        (when (and (= (length okinds) 1) (consp (first okinds)))
+          (dolist (i (list (ldb (byte (second (first okinds)) 0) v) (ldb (byte (second (first okinds)) 16) v)))
+            (when (eql (spu-tile-value tile (list i)) v)
+              (return-from spu-immediate-plan `(:op ,(getf tile :op) :v128 ,okinds (:leaf ,i)))))))))
+
   (defun spu-let (to expr)
     "append the cheapest instructions that leave EXPR, 128 bits over (:reg name), in the register TO"
-    (spu-emit-plan (spu-plan expr) to))
+    (let ((plan (spu-plan expr)))
+      (cond ((eq (car plan) :op) (spu-emit-plan plan to))
+            ((and (consp (second plan)) (eq (car (second plan)) :reg))
+             (unless (equal (second (second plan)) to) (spu-move to (second (second plan)))))
+            (t (let* ((c (spu-plan-operand (second plan) :v128)) (i (spu-immediate-plan (second c))))
+                 (if i (spu-emit-plan i to) (spu-move to c)))))))
+
+  (defun spu-let-word (to v)
+    "TO: the 32 bits V in each word"
+    (spu-let to `(vsplat 32 ,(ldb (byte 32 0) v))))
+
+  (defun spu-let-all (writes)
+    "WRITES ((register . expression) ...): every expression from the registers' old values, then all of them change"
+    (let ((writes (mapcar (lambda (w) (cons (car w) (cdr w))) writes)) (n 0))
+      (flet ((read-later-p (w) (some (lambda (o) (and (not (eq o w)) (member (car w) (spu-registers-in (cdr o)) :test #'equal))) writes)))
+        (loop while writes
+              do (let ((w (find-if-not #'read-later-p writes)))
+                   (unless w
+                     ;; each one's register is read by another: the first one's old value stands aside
+                     (setq w (first writes))
+                     (let ((old (list :old (incf n))))
+                       (spu-move old (car w))
+                       (dolist (o writes) (setf (cdr o) (subst (list :reg old) (list :reg (car w)) (cdr o) :test #'equal)))))
+                   (spu-let (car w) (cdr w))
+                   (setq writes (remove w writes :test #'eq)))))))
+
+  (defun spu-item-bytes (item here)
+    "the bytes of ITEM of a program at the address HERE: a label none, (:align n) up to a multiple of n, (:data
+     word-or-label ...), an instruction"
+    (cond ((null (cdr item)) 0)
+          ((eq (car item) :align) (mod (- here) (second item)))
+          (t (* 4 (if (eq (car item) :data) (length (cdr item)) 1)))))
+
+  (defun spu-program-labels (origin)
+    "((label . address) ...) of *SPU-CODE* at local store address ORIGIN"
+    (let ((labels nil) (here origin))
+      (dolist (i (reverse *spu-code*) labels)
+        (unless (cdr i) (push (cons (car i) here) labels))
+        (incf here (spu-item-bytes i here)))))
 
   (defun spu-program-words (origin)
     "-> *SPU-CODE*'s words at local store address ORIGIN"
-    (let ((labels nil) (here origin) (code (reverse *spu-code*)))
-      (dolist (i code) (if (cdr i) (incf here 4) (push (cons (car i) here) labels)))
-      (setq here origin)
-      (loop for i in code
-            when (cdr i)
-              collect (prog1 (apply #'isa-encode 'isa.spu::spu (car i)
-                                    (loop for (field . v) in (cdr i)
-                                          for width = (third (assoc field (insn-fields (find-insn 'isa.spu::spu (car i)))))
-                                          append (list (intern (symbol-name field) :keyword)
-                                                       (ldb (byte width 0)
-                                                            (cond ((integerp v) v)
-                                                                  ;; a label: words from this instruction
-                                                                  ((assoc v labels) (ash (- (cdr (assoc v labels)) here) -2))
-                                                                  (t (spu-register v)))))))
-                        (incf here 4)))))
+    (let ((labels (make-hash-table :test 'equal)) (here origin) (words nil))
+      (dolist (l (spu-program-labels origin)) (setf (gethash (car l) labels) (cdr l)))
+      (dolist (item (reverse *spu-code*) (nreverse words))
+        (case (car item)
+          (:align (dotimes (k (floor (spu-item-bytes item here) 4)) (push 0 words)))
+          (:data (dolist (w (cdr item)) (push (if (integerp w) w (gethash w labels 0)) words)))
+          (t (when (cdr item)
+               (let ((insn (find-insn 'isa.spu::spu (car item))))
+                 (push (apply #'isa-encode 'isa.spu::spu (car item)
+                              (loop for (field . v) in (cdr item)
+                                    for width = (third (assoc field (insn-fields insn)))
+                                    append (list (intern (symbol-name field) :keyword)
+                                                 (ldb (byte width 0)
+                                                      (cond ((integerp v) v)
+                                                            ;; a label: words from this instruction
+                                                            ((gethash v labels) (ash (- (gethash v labels) here) -2))
+                                                            (t (let ((n (spu-register v)))
+                                                                 (if (< n (ash 1 width)) n
+                                                                     (error "the program wants a register ~D: the SPU has ~D" n (ash 1 width))))))))))
+                       words)))))
+        (incf here (spu-item-bytes item here)))))
+
+  ;;; ---- a word or halfword at a fixed address -----------------------------------------------------------------
+
+  (defun spu-fixed-load (to bytes address)
+    "TO: the 4, 2 or 1 BYTES at the local store's ADDRESS, a multiple of BYTES, with zeros before them"
+    (let ((turn (logand address 15)) (down (- (* 8 bytes) 32)) (front (if (< bytes 4) 'front to)))
+      (spu-do :load-abs (if (= turn 0) front 'q) (ash (logandc2 address 15) -2))
+      (unless (= turn 0) (spu-turn front 'q turn))
+      (when (< bytes 4) (spu-let to `(vmap 32 (lambda (x) (ash x ,down)) (:reg front))))))
+
+  (defun spu-fixed-store (value bytes address)
+    "the 4, 2 or 1 low BYTES of VALUE's preferred word at the local store's ADDRESS, a multiple of BYTES"
+    (spu-let-word 'at address)
+    (spu-do :load-abs 'q (ash (logandc2 address 15) -2))
+    (spu-emit-plan (sublis `(((:reg v) . (:reg ,value)) ((:reg a) . (:reg at))) (spu-store-plan bytes) :test #'equal) 'merged)
+    (spu-do :store-abs 'merged (ash (logandc2 address 15) -2)))
 
   ;;; ---- a guest's memory of 4 KiB at local store address 0, big-endian, wrapping at its end ----------------
   ;;;
@@ -277,7 +409,14 @@
                         (not (whole-p body)))))
             collect tile))
 
+  (defvar *spu-store-plans* nil "((bytes . plan) ...)")
+
   (defun spu-store-plan (bytes)
+    "SPU-FIND-STORE-PLAN's, looked for once"
+    (cdr (or (assoc bytes *spu-store-plans*)
+             (car (push (cons bytes (spu-find-store-plan bytes)) *spu-store-plans*)))))
+
+  (defun spu-find-store-plan (bytes)
     "the cheapest plan of two instructions of the quadword (:reg q) after an aligned store (SPU-GUEST-STORE), proved:
      one makes a control of the address, one of three registers merges by it. Found by trying each pair of the
      SPU's on samples, then proving"
@@ -304,8 +443,6 @@
                               (when (eq (car (prove-same want (isel::host-plan-expr plan host) :reg-width 128 :assume (spu-aligned bytes))) :proved)
                                 (setq best (list cost plan))))))))))))))
         (or (second best) (error "no pair of SPU instructions stores ~D bytes" bytes)))))
-
-  (defvar *spu-store-plans* nil "((bytes . plan) ...)")
 
   (defun spu-window-address (to base offset)
     "TO: the address BASE + OFFSET in the window"
@@ -384,8 +521,7 @@
               (spu-do :store-at 'q address 0))
           (if (= bytes 16)
               (spu-do :store-at value address 0)
-              (let ((plan (cdr (or (assoc bytes *spu-store-plans*)
-                                   (car (push (cons bytes (spu-store-plan bytes)) *spu-store-plans*))))))
+              (let ((plan (spu-store-plan bytes)))
                 (spu-do :load-at 'q address 0)
                 (spu-emit-plan (sublis `(((:reg v) . (:reg ,value)) ((:reg a) . (:reg ,address))) plan :test #'equal) 'merged)
                 (spu-do :store-at 'merged address 0)))))))
