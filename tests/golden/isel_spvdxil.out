@@ -1,4 +1,4 @@
 spv->grv int: 44/44 proved by SAT
 spv->grv float: 36/36 proved by SAT
-spv->grv->dxil translate: ok (3396 bytes, 86 grv nodes live)
+spv->grv->dxil translate: ok (3392 bytes, 89 grv nodes live)
 [exit 0]
