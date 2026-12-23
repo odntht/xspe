@@ -992,6 +992,7 @@ static int mem_xform_commit_page(uintptr_t pg4)
 #define FILERD_XFORM_EXTERNAL_VEH 1
 #define FILERD_XFORM_COMMIT_PAGE(pg) mem_xform_commit_page((pg))
 #include "filerd_xform.h"
+#include "chainrec.h"
 
 static LONG CALLBACK mem_veh(EXCEPTION_POINTERS *ep)
 {
@@ -4597,6 +4598,7 @@ static uint32_t code_runners;
 static __thread int code_runner;
 #ifdef CTIL_HAVE_HOST_VAR_CODE_CHAIN
 #define code_chain CTIL_N(code_chain)
+CTIL_CHAIN_LAYOUT(struct CTIL_N(code_chain_s));
 #else
 static __thread struct {
 	uint32_t total, left;

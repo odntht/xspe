@@ -25,6 +25,7 @@
 #include "cputoport.h" /* host_cputopo_* runtime cluster probe */
 #include "dos.h"
 #include "blobcache.h" /* host_blobcache_* freestanding no-op stubs */
+#include "chainrec.h"
 #include "setting.h"   /* the settings the command line gave: CTIL_N(setting), over the table below */
 
 uint8_t *CTIL_N(mem);
@@ -2047,6 +2048,7 @@ static struct code_link code_links[CODE_LINKS];
  * returned from at 8 (0 for an early exit), the native ones at 16 */
 #ifdef CTIL_HAVE_HOST_VAR_CODE_CHAIN
 #define code_chain CTIL_N(code_chain)
+CTIL_CHAIN_LAYOUT(struct CTIL_N(code_chain_s));
 #else
 static struct {
 	uint32_t total, left;

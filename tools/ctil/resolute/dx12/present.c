@@ -73,6 +73,9 @@
 #endif
 
 #define DX12P_IN_FLIGHT 2u
+#ifdef CTIL_HOST_BODY_HOST_DX12P_IN_FLIGHT
+_Static_assert(DX12P_IN_FLIGHT == 2u, "src/hostisa/gpu/dx12body.lisp has another DX12P_IN_FLIGHT");
+#endif
 #ifdef CTIL_HAVE_HOST_VAR_DX12_STATE
 #define DX12P_STATE_SYNC() do { \
 	CTIL_N(dx12_state).tex_stage_used = P.tex_stage_used; \
