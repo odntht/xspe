@@ -7902,6 +7902,9 @@ code is never translated or copied. Cite the file and the commit.
   VideoCommon/TextureDecoder_Common.cpp (the XFB's Y'CbCr to RGB): each
   register's place and fields, what a write and a read do, the timings
   derived from the registers, the IPL's state after a boot.
+  The Wii's network time (src/sys/wii/ios_net.lisp):
+  Source/Core/Core/IOS/Network/KD/NetKDTime.cpp (the calls' numbers, what each
+  takes and gives).
 
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):

@@ -35,7 +35,8 @@
 
 (declaim (type u32 *ios-net-said* *ios-ncd-lock-id* *wd-mode* *wd-channel*
                *so-dns1* *so-dns2*
-               *kd-rtc-counter* *kd-utc-off-hi* *kd-utc-off-lo* *kd-time-enabled*))
+               *kd-rtc-counter* *kd-time-enabled*)
+         (type u64 *kd-utc-diff*))
 (declaim (type (simple-array u8 (16)) *so-used*))
 (declaim (type (simple-array u32 (16)) *so-domain* *so-type* *so-proto* *so-flags*))
 (declaim (type (simple-array u16 (16)) *so-port*))
@@ -55,9 +56,8 @@
 (defparameter *so-proto* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *so-flags* (make-array 16 :element-type 'u32 :initial-element 0))
 (defparameter *so-port* (make-array 16 :element-type 'u16 :initial-element 0))
-(defparameter *kd-rtc-counter* #x20000000)
-(defparameter *kd-utc-off-hi* 0)
-(defparameter *kd-utc-off-lo* 0)
+(defparameter *kd-rtc-counter* 0)       ; what the program last said the clock chip counts
+(defparameter *kd-utc-diff* 0)          ; the seconds a time the program set adds, modulo 2^64
 (defparameter *kd-time-enabled* 1)
 (defparameter *ncd-cfg* (make-array 256 :element-type 'u8 :initial-element 0))
 (defparameter *ssl-ctx-used* (make-array 8 :element-type 'u8 :initial-element 0))
@@ -67,7 +67,7 @@
   "reset Wii IOS network/config device state"
   (setq *ios-net-said* 0 *ios-ncd-lock-id* 0 *wd-mode* 1 *wd-channel* 1
         *so-dns1* 0 *so-dns2* 0
-        *kd-rtc-counter* #x20000000 *kd-utc-off-hi* 0 *kd-utc-off-lo* 0
+        *kd-rtc-counter* 0 *kd-utc-diff* 0
         *kd-time-enabled* 1)
   (dotimes (i +so-max-fd+)
     (setf (aref *so-used* i) 0
@@ -236,44 +236,32 @@
 
 ;;; ---- /dev/net/kd/time ------------------------------------------------------------------------
 
+(defun kd-utc () "the time as the program set it, seconds since 1970" (wrap 64 (+ (utc-now) *kd-utc-diff*)))
+
 (defun ios-kd-time-ioctl (ioctl in-pa in-len out-pa out-len)
-  "IOS_IOCTL handler for /dev/net/kd/time (NWC24 RTC/UTC time; live behavior UNVERIFIED)"
+  "IOS_IOCTL handler for /dev/net/kd/time ([DOLPHIN] IOS/Network/KD/NetKDTime.cpp): an answer is a word, 0, and the 64 bits
+   asked for. The time zone's hour of summer time, which the source takes away, is not known here"
   (declare (type u32 ioctl in-pa in-len out-pa out-len))
   (case ioctl
-    (#x14                               ; KD_GET_UTC_OFFSET
+    ((#x14 #x18)                        ; the time; its difference from the count that the program set
      (if (or (= out-pa 0) (< out-len 12))
          +ipc-einval+
-         (progn
+         (let ((v (if (= ioctl #x14) (kd-utc) (wrap 64 (- (kd-utc) *kd-rtc-counter*)))))
+           (declare (type u64 v))
            (gc-write32 out-pa 0)
-           (gc-write32 (+ out-pa 4) *kd-utc-off-hi*)
-           (gc-write32 (+ out-pa 8) *kd-utc-off-lo*)
+           (gc-write32 (+ out-pa 4) (wrap 32 (ash v -32)))
+           (gc-write32 (+ out-pa 8) (wrap 32 v))
            +ipc-ok+)))
-    (#x15                               ; KD_GET_UTC_TIME
-     (if (or (= out-pa 0) (< out-len 12))
-         +ipc-einval+
-         (progn
-           (gc-write32 out-pa 0)
-           (gc-write32 (+ out-pa 4) 0)
-           (gc-write32 (+ out-pa 8) *kd-rtc-counter*)
-           +ipc-ok+)))
-    (#x17                               ; KD_SET_RTC_COUNTER
-     (if (or (= in-pa 0) (< in-len 4)
+    ((#x15 #x17)                        ; the time := 64 bits; the count := 32 bits
+     (if (or (= in-pa 0) (< in-len (if (= ioctl #x15) 8 4))
              (and (> out-len 0) (or (= out-pa 0) (< out-len 4))))
          +ipc-einval+
          (progn
-           (setq *kd-rtc-counter* (gc-read32 in-pa))
-           (when (and (/= out-pa 0) (>= out-len 4))
-             (gc-write32 out-pa 0))
-           +ipc-ok+)))
-    (#x18                               ; KD_SET_UTC_OFFSET
-     (if (or (= in-pa 0) (< in-len 8)
-             (and (> out-len 0) (or (= out-pa 0) (< out-len 4))))
-         +ipc-einval+
-         (progn
-           (setq *kd-utc-off-hi* (gc-read32 in-pa)
-                 *kd-utc-off-lo* (gc-read32 (+ in-pa 4)))
-           (when (and (/= out-pa 0) (>= out-len 4))
-             (gc-write32 out-pa 0))
+           (if (= ioctl #x15)
+               (setq *kd-utc-diff*
+                     (wrap 64 (- (logior (ash (the u64 (gc-read32 in-pa)) 32) (gc-read32 (+ in-pa 4))) (utc-now))))
+               (setq *kd-rtc-counter* (gc-read32 in-pa)))
+           (when (/= out-len 0) (gc-write32 out-pa 0))
            +ipc-ok+)))
     (#x19                               ; KD_GET_TIME_ENABLED
      (if (or (= out-pa 0) (< out-len 8))
