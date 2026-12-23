@@ -3866,7 +3866,15 @@ static cv lw_if(fctx *c, L form, int want)
 		return CV(NULL, lt_k(LT_NONE));
 	}
 	{
-		lt *rt = lt_clamp(lt_join(a.t, b.t));
+		lt *rt;
+		/* a branch that never ends (bottom) and gives no C expression, as a LET around a LOOP left only by a
+		   RETURN-FROM of the function: "0", as GO's and RETURN-FROM's, so that the IF keeps the other
+		   branch's value (tests/lower/loopbot.lisp) */
+		if (a.t && a.t->k == LT_BOT && !a.e)
+			a.e = "0";
+		if (b.t && b.t->k == LT_BOT && !b.e)
+			b.e = "0";
+		rt = lt_clamp(lt_join(a.t, b.t));
 		if (a.t->k == LT_BOT && b.t->k == LT_BOT) {
 			/* neither branch ends (a RETURN in one, a RETURN-FROM the function in the other): the IF gives
 			   no value either, and no variable of C type void holds one (tests/lower/ifbot.lisp) */
