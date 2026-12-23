@@ -104,6 +104,14 @@
   ;; the MAC, status and clip flags a pair's lower reads (those of 4 cycles before: micro.lisp's VU-PAIR-ISSUE)
   (mac-seen :width 32) (status-seen :width 32) (clip-seen :width 32))
 
+;; status keeps sticky copies of every FMAC's flags, so no write of it is ever dead by what follows. An hle build may
+;; leave them out while no program in VU1's micro memory reads status (#4119)
+(defweakening vu-status
+  :what (:field vu status)
+  :when :unless-read-by-program
+  :checked-by :rec-vu1
+  :page "The VU's status flags")
+
 ;;; control flow (topic 4): one delay slot; TPC is the pair executing, NPC
 ;;; the next, NNPC the one after; a relative target counts from the delay slot
 (defcontrol vu :pc (vu-tpc cpu) :npc (vu-npc cpu) :nnpc (vu-nnpc cpu) :delay 1 :addr-width 32 :insn-bytes 8

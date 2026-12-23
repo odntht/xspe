@@ -27,6 +27,7 @@ adds, changes or drops a relaxation.
 * [Hooks preserve guest registers](#hooks-preserve-guest-registers)
 * [Syscall-like entries dispatch as declared](#syscall-like-entries-dispatch-as-declared)
 * [Observable state only at observable points](#observable-state-only-at-observable-points)
+* [The VU's status flags](#the-vus-status-flags)
 * [What is not relaxed](#what-is-not-relaxed)
 
 ## Summary
@@ -44,6 +45,7 @@ adds, changes or drops a relaxation.
 | Hooks preserve guest registers | every hook | a recompiler keeps values in any register but the result's across a hook call; HLE bodies are short | a guest that relied on a hooked function clobbering a register (none that follows its ABI) | in place: the clobber set is the ABI's result registers for `:ret` (src/core/hook.lisp, "Registers"), `:clobbers` overrides; the ABI none must declare it |
 | Syscall-like entries dispatch as declared | hooks with a :selector (the PS1 BIOS's A0h/B0h/C0h, t1) | a call site whose selector the fold knows binds to its hook with no run-time lookup; the dispatch's setup writes (t2, t1) to caller-saved registers are dead past the call | a program that patches a table entry (the binding is guarded on it, as inline sites are) or reads t1/t2 after a BIOS call (none that follows o32) | decision and counts in place on the PS1 (src/rec/mips.lisp); the bound host code and the dropped writes next |
 | Observable state at observable points | every recompiled guest | dead flags, fewer state writes | a fault or HLE reads exact state (guards) | in place (guards, dead fields) |
+| The VU's status flags | the PS2's VU1, HLE alone, while no loaded program reads status | no flags computed where MAC is dead too | a read through VU0's window stops the run; a saved state lacks the bits | declared, not used yet (#4119) |
 
 ## Code is read and execute only
 
@@ -340,6 +342,21 @@ Between those, values that nothing reads (dead flags, intermediate register valu
 **Buys.** Dead-field elimination and the guards of rec.md / isel.md.
 
 **If broken.** A guard that fails takes the exact path; a fault reports exact state at the faulting instruction.
+
+## The VU's status flags
+
+**Weakening.** `vu-status` (`src/core/weaken.lisp`): in an HLE build alone; MLE and LLE compute every flag.
+
+**Assumed.** While no instruction in VU1's micro memory reads the status register (FSAND, FSEQ, FSOR), nobody
+sees that the recompiled code leaves its flags out. Each FMAC instruction of the VU also ORs its flags into
+sticky copies, so by what follows alone no write of status is ever dead.
+
+**Buys.** 23% of a multiply-add's host code computes MAC and status (#4115).
+
+**If broken.** A read of status through VU0's window onto VU1's registers stops the run and says so. A saved state
+holds status without the bits left out.
+
+**Status.** Declared. No plan leaves the flags out yet (#4119).
 
 ## What is not relaxed
 

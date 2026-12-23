@@ -775,6 +775,8 @@ add_test(NAME cmake_models_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_D
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/modelsmap -P ${xspe_tests}/core/modelsmap.cmake)
 # two models of one family (src/core/model.lisp): their own ISAs, MODEL-ISA-OF, WITH-FAMILY-MODELS expanded once each
 xspe_eval_test(core_models ${XSPE_CORE} ${xspe_tests}/core/models.lisp)
+# what an hle build may weaken, by name; its last line asks for a name nobody declared
+xspe_eval_test(core_weaken ${XSPE_CORE} ${xspe_tests}/core/weaken.lisp)
 # thread-pool cost lookup keyed by (model, threads) with nearest-thread fallback (src/core/cost/pool.lisp)
 xspe_eval_test(core_pool_costs ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cost/pool.lisp
     ${xspe_tests}/core/pool_costs.lisp)
@@ -2255,6 +2257,9 @@ if(Python3_Interpreter_FOUND)
     # the sys/ boundary guard (tools/ci/check-sys.py): keeps GPU/CPU host backend specifics out of src/sys/
     add_test(NAME sys_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-sys.py)
     add_test(NAME ci_check_sys COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-sys.py)
+    # each weakening of src/ has its section in docs/relaxations.md, and the page names no other
+    add_test(NAME weakenings_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-weakenings.py)
+    add_test(NAME ci_check_weakenings COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-weakenings.py)
     # the M x N pairing ban guard (tools/ci/check-pairings.py): bans new bespoke guest/host pairing files
     add_test(NAME pairings_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-pairings.py)
     add_test(NAME ci_check_pairings COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-check-pairings.py)
