@@ -74,7 +74,7 @@
 ;; not whether this run's RSP has a thread of its own (a state needs it in
 ;; step: rspthr.lisp). Version 1 has the machine's own memory at 05000000h, where the states before it, which had no
 ;; version, have it at 20000000h
-(define-state :packages (:sys.n64) :variables (*state-version*) :except (*rsp-thread*))
+(define-state :packages (:sys.n64) :variables (*state-version*) :except (*rsp-thread* *rsp-turns*))
 (defconstant n64-state-version 1)
 
 (defun apply-options ()
@@ -82,12 +82,15 @@
   (setq *fmt-verbose* (min *opt-log* 3) *hash-every* *opt-hash* *cpi* *opt-cpi*
         *present-every* *opt-every* *audio-on* (if (= *opt-quiet-audio* 1) 0 1)
         *trace-left* *opt-trace* *trace-at* *opt-trace-at* *idle-skip* (if (= *opt-no-idle-skip* 1) 0 1))
-  ;; the RSP on a host thread of its own unless --deterministic (rspthr.lisp)
-  (build-case (:threads-host (sched:sched-host-set (if (= *opt-deterministic* 1) 0 1))) (t nil)))
+  ;; the RSP on a host thread of its own unless --deterministic, in turns with the CPU where there is none (rspthr.lisp)
+  (build-case (:threads-host (sched:sched-host-set (if (= *opt-deterministic* 1) 0 1)))
+              (t (setq *rsp-turns* (if (= *opt-deterministic* 1) 0 1))))
+  ;; a state saved in step says nothing of windows: the RSP has had its time up to now
+  (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+)))
 
 (defun machine-deterministic-p ()
-  "the RSP in step on the CPU's thread (rspthr.lisp): --deterministic, a build without host threads, or a host
-   that started no thread for it"
+  "the RSP on the CPU's thread, in step or in turns (rspthr.lisp): --deterministic, a build without host threads, or
+   a host that started no thread for it"
   (or (= *opt-deterministic* 1) (not (build-has :threads-host)) (= *rsp-thread* 2)))
 
 (defun virtual-usec ()
@@ -226,8 +229,10 @@
     (n64-rec-summary)
     (n64-gfx-summary)
     (n64-pair-summary)
-    (when (rsp-threaded-p)
-      (say 1 "run: the RSP on its own thread, " (udec *rsp-windows*) " windows of " (udec +rsp-window+) " PClocks"))
+    (when (rsp-windowed-p)
+      (if (rsp-threaded-p)
+          (say 1 "run: the RSP on its own thread, " (udec *rsp-windows*) " windows of " (udec +rsp-window+) " PClocks")
+          (say 1 "run: the RSP in turns with the CPU, " (udec *rsp-windows*) " of " (udec +rsp-window+) " PClocks at most")))
     (say 2 "run: mi " (hex *mi-intr* 2) "/" (hex *mi-mask* 2) " sr " (hex (aref (mips-cop0 *cpu*) 12) 8)
          " cause " (hex (aref (mips-cop0 *cpu*) 13) 8))))
 

@@ -29,11 +29,20 @@
 ;;;;
 ;;;; A run is the same each time unless the game has the CPU and the RSP
 ;;;; race on RDRAM inside a window (the CPU writes what the RSP's DMA or the
-;;;; RDP reads while they run, or reads what they write). --deterministic
-;;;; keeps the RSP in step on the CPU's thread (RSP-ADVANCE, loop.lisp), the
-;;;; references' and the tests' way, the same run every time; so does a
-;;;; host that starts no thread for it, which the run says (RSP-THREAD-START).
-;;;; Save states need the RSP in step (the run refuses them otherwise:
+;;;; RDP reads while they run, or reads what they write).
+;;;;
+;;;; A build without host threads, or a host that starts none for it, has
+;;;; the RSP take turns with the CPU on the CPU's thread (RSP-TURN,
+;;;; loop.lisp): the same windows, each run at once at the edge that ends
+;;;; it, or where the CPU touches what they share, so what the RSP leaves
+;;;; is the CPU's own at once and nothing is handed over. The run is the
+;;;; same every time. In step the CPU goes one instruction at a time while
+;;;; the RSP runs and no recompiled block of the RSP's fits into what one
+;;;; gives it; in turns both run as long as the window lets them.
+;;;;
+;;;; --deterministic keeps the RSP in step on the CPU's thread
+;;;; (RSP-ADVANCE, loop.lisp), the references' and the tests' way.
+;;;; Save states need the RSP on the CPU's thread (the run refuses them otherwise:
 ;;;; MACHINE-DETERMINISTIC-P).
 
 (in-package :sys.n64)
@@ -44,7 +53,7 @@
 (defconstant +rsp-lag-mask+ 7)             ; +rsp-max-lag+ - 1 (power of two ring mask)
 (defconstant +rsp-lines+ 512)              ; RDRAM lines a window's DMA writes that the CPU checks one by one
 
-(declaim (type u8 *rsp-thread* *rsp-in-flight* *rsp-cpu-wait* *rsp-q-head* *rsp-q-tail* *rsp-q-count* *rsp-pending*
+(declaim (type u8 *rsp-thread* *rsp-turns* *rsp-in-flight* *rsp-cpu-wait* *rsp-q-head* *rsp-q-tail* *rsp-q-count* *rsp-pending*
                *rsp-hle-take* *rsp-lines-full* *rsp-w-hle-take* *rsp-w-lines-full*
                *rsp-c-hle-take* *rsp-c-lines-full*)
          (type u64 *rsp-edge* *rsp-given* *rsp-from* *rsp-quota* *rsp-windows*)
@@ -52,7 +61,8 @@
          (type (simple-array u64 (8)) *rsp-q-from* *rsp-q-quota*)
          (type (simple-array u8 (6)) *rsp-mi* *rsp-w-mi* *rsp-c-mi*)
          (type (simple-array u32 (512)) *rsp-line* *rsp-w-line* *rsp-c-line*))
-(defparameter *rsp-thread* 0 "0: the RSP in step on the CPU's thread; 1: on its own; 2: the host started none")
+(defparameter *rsp-thread* 0 "0: the RSP in step on the CPU's thread; 1: on its own; 2: in turns with the CPU")
+(defparameter *rsp-turns* 0 "1: a run without a host thread for the RSP has it take turns with the CPU, not in step")
 (defparameter *rsp-in-flight* 0 "CPU-thread-only: 1 while any RSP window was enqueued since the last empty drain")
 (defparameter *rsp-cpu-wait* 0 "1 while the CPU thread is blocked in host-sched-wait (guarded by host-sched-lock)")
 (defparameter *rsp-q-head* 0 "next ring slot for the RSP thread to run (guarded by host-sched-lock)")
@@ -104,6 +114,10 @@
   "T in a run whose RSP is on its own thread"
   (if (build-has :threads-host) '(= *rsp-thread* 1) nil))
 
+(defmacro rsp-windowed-p ()
+  "T in a run whose RSP runs in windows: on its own thread, or in turns with the CPU"
+  '(/= *rsp-thread* 0))
+
 (defmacro rsp-side-p ()
   "T on the RSP's thread: what it changes of the CPU's state waits for the edge"
   (if (build-has :threads-host)
@@ -142,5 +156,7 @@
   nil)
 
 (defmacro rsp-sync ()
-  "before the CPU's thread touches what the RSP shares (header): RSP-WAIT, loop.lisp"
-  (if (build-has :threads-host) '(when (= *rsp-thread* 1) (rsp-wait)) nil))
+  "before the CPU's thread touches what the RSP shares (header): RSP-WAIT or RSP-TURN, loop.lisp"
+  (if (build-has :threads-host)
+      '(when (rsp-windowed-p) (if (rsp-threaded-p) (rsp-wait) (rsp-turn)))
+      '(when (rsp-windowed-p) (rsp-turn))))

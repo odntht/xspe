@@ -1,4 +1,6 @@
 in step: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
 its thread: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
 the RSP's thread ran windows
+in turns: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc BFC00640
+the RSP took 8 turns
 the same state
