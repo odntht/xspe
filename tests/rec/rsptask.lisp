@@ -95,7 +95,9 @@
         (unless bad
           (let ((state (isa.mips::rsp-state-page cpu)) (dmem (isa.mips::rsp-dmem-page)) (imem (imem-words)))
             (piece-put want end)
-            (let ((s (rsp-bytes-differ state (isa.mips::rsp-state-page want) isa.mips::*rsp-state-seen*))
+            ;; nnpc is nobody's between two steps: a step sets it to npc + 4 before anything reads it (isa/mips/exec.lisp)
+            (let ((s (remove-if (lambda (at) (equal (rsp-field-at at) "nnpc"))
+                                (rsp-bytes-differ state (isa.mips::rsp-state-page want) isa.mips::*rsp-state-seen*)))
                   (d (rsp-bytes-differ dmem (isa.mips::rsp-dmem-page) '((0 . 4096)))))
               (when s (fail "the state at the end: ~{~A~^, ~}" (remove-duplicates (mapcar #'rsp-field-at s) :test #'string=)))
               (when d (fail "~D bytes of DMEM at the end, from ~3,'0X" (length d) (first d)))
