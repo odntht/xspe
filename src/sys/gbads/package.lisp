@@ -34,6 +34,7 @@
     #:cpu-block #:cpu-block-say #:fetch-cycles #:fetch-take #:fetch-costs #:fetch-costs-gone #:fetch-follows-p
     #:*fetching* #:fetches-idle #:fetch-took #:fetch-refill
     #:fetch-unit-cycles #:fetch-unit-walk #:fetch-unit-took #:fetch-unit-again #:fetch-unit-at #:define-access-costs #:access-cycles #:access-cycles-in-window #:*access-costs* #:code-block-p #:code-line #:code-line-address
+    #:plain-memory-case #:*plain-memory* #:mem-rd #:mem-wr
     ;; the recompiler's lines of code (board.lisp)
     #:+code-lines+ #:+code-line-shift+ #:code-mark #:code-store #:code-all-changed #:code-dirty-next #:+code-none+ #:+code-all+
     #:*code-stored*
