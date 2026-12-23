@@ -525,8 +525,15 @@ xspe_eval_test(isel_grvbody ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_I
 # from the same bodies, on random programs, registers and memories; the bodies that are refused
 xspe_eval_test(isel_grvpixel ${XSPE_CORE} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
     ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
-    ${PROJECT_SOURCE_DIR}/src/core/bodycut.lisp ${PROJECT_SOURCE_DIR}/src/core/grvpixel.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bodycut.lisp ${PROJECT_SOURCE_DIR}/src/core/pixelcuts.lisp ${PROJECT_SOURCE_DIR}/src/core/grvpixel.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvpixel.lisp)
+# the same instructions as loops over a line of pixels, the processor's code (src/core/pixelloops.lisp), against the executor: random
+# programs on lines of random pixels; what is refused; and as C, whose loops are vectors
+set(isel_pixelloops ${XSPE_CORE} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/bodycut.lisp ${PROJECT_SOURCE_DIR}/src/core/pixelcuts.lisp ${PROJECT_SOURCE_DIR}/src/core/pixelloops.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pixelloops.lisp)
+xspe_eval_test(isel_pixelloops ${isel_pixelloops} ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
+xspe_lower_test(isel_pixelloops ${isel_pixelloops})
 # whole numbers held in floats, for a host without integers (src/core/grvwhole.lisp; XSPE_CORE does not have it): random graphs,
 # each number against its float by GRVRUN, and the cases at the limit
 xspe_eval_test(isel_grvwhole ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}

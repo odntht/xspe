@@ -252,7 +252,7 @@ set(XSPE_CORE_GRVWORK ${CMAKE_CURRENT_LIST_DIR}/core/grvwork.lisp)
 set(XSPE_CORE_GRVPIXEL ${CMAKE_CURRENT_LIST_DIR}/core/grvpixel.lisp)
 set(XSPE_PIXEL_SEARCH
     ${CMAKE_CURRENT_LIST_DIR}/core/bodysteps.lisp ${CMAKE_CURRENT_LIST_DIR}/core/bodyplan.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/core/bodycut.lisp ${XSPE_CORE_GRVPIXEL}
+    ${CMAKE_CURRENT_LIST_DIR}/core/bodycut.lisp ${CMAKE_CURRENT_LIST_DIR}/core/pixelcuts.lisp ${XSPE_CORE_GRVPIXEL}
     ${CMAKE_CURRENT_LIST_DIR}/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/cmake/pixelnodes.lisp)
 
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),

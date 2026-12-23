@@ -1,0 +1,5 @@
+random programs: 2000, 85940 pixels, refused 243, differ 0
+instructions left out that nothing shows: 0
+refused: a word of no instruction 1, a read of what is stored before 1, the read first 0, a store that reads its own word 0
+programs that differ with other lines: 0
+[exit 0]

@@ -236,6 +236,11 @@ one front-end per pair:
   body at its memory reads, a value between two reads is a plan of the pass above, and a read is the
   host's, by the memory's name. A body that a graph could get wrong stops the build with its reason
   (`isel_grvpixel`);
+* `src/core/pixelloops.lisp` makes the processor's code from the same bodies (`define-pixel-loops`): each instruction is
+  a loop over a line of up to 64 pixels, written as steps on 32 bits, or on 16 where its values fit, that every C
+  compiler makes vectors of. A program is
+  loaded once, which works out all that is the same for its pixels, and then run line by line; one that a line would get
+  wrong is refused when it is loaded (`isel_pixelloops`, `lower_isel_pixelloops`);
 * `src/core/grvwhole.lisp` gives a host without integers such a graph: each whole number held in a float
   that is it exactly, as long as `grv-p-bounds` shows that it stays within the limit (2^24 for a float of
   32 bits); what can lie past it is refused by name, never rounded (`isel_grvwhole`);
