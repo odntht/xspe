@@ -169,6 +169,8 @@ struct ctil_gpu_launch_req {
 	uint32_t groups_y;
 	uint32_t groups_z;
 	uint32_t exec_counter_out;
+	uint64_t est_ns;  /* the batch's price: how many parts it is sent in */
+	uint64_t most_ns; /* the most that a part may take, else the batch ends there and the CPU does it */
 };
 
 struct ctil_gpu_backend_ops {
@@ -189,6 +191,7 @@ struct ctil_gpu_stats {
 	uint64_t cpu_fallbacks;
 	uint64_t cpu_priced_skips;
 	uint64_t trap_fallbacks; /* dispatches an iteration of trapped on the GPU: run again on the CPU */
+	uint64_t long_fallbacks; /* dispatches with a part too long for a device that may draw a screen: run again on the CPU */
 	uint32_t last_slot;
 	uint32_t last_groups_x;
 	uint32_t last_exec_counter;
@@ -225,6 +228,8 @@ void ctil_gpu_force_fail(int fail);
 /* For tests that check the GPU's results against the CPU's: 1 runs every kernel the build has on the GPU,
  * whatever the price (a dispatch still falls back when it fails or traps); 0 = normal, priced. */
 void ctil_gpu_force_gpu(int on);
+/* For tests: how long a wait for a device lasts, and about how long a part of a batch (ns; 0: the default). */
+void ctil_gpu_limits(uint64_t wait_ns, uint64_t part_ns);
 /* For a per-kernel calibration: the dispatch runs only on the slot of probe index INDEX (UINT32_MAX: any, priced). */
 void ctil_gpu_force_slot(uint32_t index);
 

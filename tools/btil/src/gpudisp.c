@@ -561,6 +561,22 @@ static uint64_t kdesc_xfer_bytes_for_slot(uint32_t slot, const struct ctil_gpu_k
 
 static uint64_t g_last_vk_exec_ns; /* steady-state GPU submit..wait duration (Vulkan or raw AMDGPU) */
 
+/* What a device may be asked for, since it may draw a screen, and may hang. A wait for it ends (the raw AMD back end's has
+ * the same 5 s). A batch goes to it in parts of about a frame's length. And an iteration that by itself takes longer than
+ * MOST in a lane is not sent: such a batch lasts as long in parts as at once, and longer in all (STOKE's chains on an RX
+ * 6700 XT: 1 chain 0.13 s, 256 chains 0.6 s, #2568) */
+#define CTIL_GPU_WAIT_NS UINT64_C(5000000000)
+#define CTIL_GPU_PART_NS UINT64_C(16000000)
+#define CTIL_GPU_MOST_NS UINT64_C(100000000)
+static uint64_t g_gpu_wait_ns = CTIL_GPU_WAIT_NS, g_gpu_part_ns = CTIL_GPU_PART_NS;
+static uint64_t g_gpu_long_ns; /* the part that took more than MOST and ended the last dispatch, 0: none */
+
+void ctil_gpu_limits(uint64_t wait_ns, uint64_t part_ns)
+{
+	g_gpu_wait_ns = wait_ns ? wait_ns : CTIL_GPU_WAIT_NS;
+	g_gpu_part_ns = part_ns ? part_ns : CTIL_GPU_PART_NS;
+}
+
 /* ---- The back ends that may open a device (ctil_gpu_backends) ---- */
 #ifndef CTIL_GPU_BACKENDS
 #define CTIL_GPU_BACKENDS "all"
@@ -3459,14 +3475,32 @@ static void fbsd_gpu_raise_if_signaled(void)
 }
 #endif
 
+/* a wait on a fence ran out (vk_wait): work that may never end is on a device of this process. Nothing of Vulkan is used
+ * again here, and nothing taken down: a device's end waits for its work */
+static int g_vk_stuck;
+
+/* FENCE of DEV, waited for no longer than g_gpu_wait_ns */
+static VkResult vk_wait(PFN_vkWaitForFences wait, VkDevice dev, const VkFence *fence)
+{
+	VkResult r = wait(dev, 1, fence, VK_TRUE, g_gpu_wait_ns);
+	if (r == VK_TIMEOUT) {
+		g_vk_stuck = 1;
+		fprintf(stderr, "ctil: a GPU did not answer within %.1f s: its work is done on the CPU, and this run asks no "
+		        "Vulkan device again\n", (double)g_gpu_wait_ns / 1e9);
+	}
+	return r;
+}
+
 static void vk_session_close(struct vk_session *s)
 {
 #ifdef __FreeBSD__
 	int locked = s->fbsd_locked;
 #endif
-	if (s->destroy && s->inst)
-		s->destroy(s->inst, NULL);
-	vk_dlclose(s->lib);
+	if (!g_vk_stuck) {
+		if (s->destroy && s->inst)
+			s->destroy(s->inst, NULL);
+		vk_dlclose(s->lib);
+	}
 	memset(s, 0, sizeof *s);
 #ifdef __FreeBSD__
 	if (locked)
@@ -3481,7 +3515,7 @@ static int vk_session_open(struct vk_session *s, const char *app_name, uint32_t 
 	VkInstanceCreateInfo ici;
 
 	memset(s, 0, sizeof *s);
-	if (!gpu_be_on(GPU_BE_VK))
+	if (!gpu_be_on(GPU_BE_VK) || g_vk_stuck)
 		return 0;
 #ifdef __FreeBSD__
 	s->fbsd_locked = fbsd_gpu_lock_acquire();
@@ -3811,14 +3845,14 @@ static int probe_time_cpu_dispatch(VkDevice dev, VkQueue q, VkCommandBuffer cb, 
 	si.pCommandBuffers = &cb;
 	d_rfences(dev, 1, &fence);
 	if (d_submit(q, 1, &si, fence) != VK_SUCCESS ||
-	    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+	    vk_wait(d_wfences, dev, &fence) != VK_SUCCESS)
 		return 0;
 	for (r = 0; r < PROBE_RUNS; r++) {
 		uint64_t t0, t1;
 		d_rfences(dev, 1, &fence);
 		t0 = probe_now_ns();
 		if (d_submit(q, 1, &si, fence) != VK_SUCCESS ||
-		    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+		    vk_wait(d_wfences, dev, &fence) != VK_SUCCESS)
 			return 0;
 		t1 = probe_now_ns();
 		samples[r] = t1 > t0 ? t1 - t0 : 0;
@@ -3902,14 +3936,14 @@ static int probe_time_gpu_wg_candidate(VkDevice dev, VkQueue q, VkCommandBuffer 
 	si.pCommandBuffers = &cb;
 	d_rfences(dev, 1, &fence);
 	if (d_submit(q, 1, &si, fence) != VK_SUCCESS ||
-	    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+	    vk_wait(d_wfences, dev, &fence) != VK_SUCCESS)
 		return 0;
 
 	for (r = 0; r < PROBE_WG_RUNS; r++) {
 		uint64_t qv[2] = {0, 0}, dt;
 		d_rfences(dev, 1, &fence);
 		if (d_submit(q, 1, &si, fence) != VK_SUCCESS ||
-		    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+		    vk_wait(d_wfences, dev, &fence) != VK_SUCCESS)
 			return 0;
 		if (d_qres(dev, qp, 0, 2, sizeof qv, qv, sizeof(uint64_t),
 		           VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) != VK_SUCCESS)
@@ -4358,13 +4392,13 @@ static void probe_one_vk_device(const struct vk_session *vs, VkPhysicalDevice pd
 		si.pCommandBuffers = &cb;
 		d_rfences(dev, 1, &fence);
 		if (d_submit(q, 1, &si, fence) != VK_SUCCESS ||
-		    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+		    vk_wait(d_wfences, dev, &fence) != VK_SUCCESS)
 			goto cleanup;
 		for (r = 0; r < PROBE_RUNS; r++) {
 			uint64_t qv[4] = {0, 0, 0, 0}, ts_s, ts_l, d_ticks;
 			d_rfences(dev, 1, &fence);
 			if (d_submit(q, 1, &si, fence) != VK_SUCCESS ||
-			    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+			    vk_wait(d_wfences, dev, &fence) != VK_SUCCESS)
 				goto cleanup;
 			if (d_qres(dev, qp, 0, 4, sizeof qv, qv, sizeof(uint64_t),
 			           VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) != VK_SUCCESS)
@@ -4497,7 +4531,7 @@ static void probe_one_vk_device(const struct vk_session *vs, VkPhysicalDevice pd
 				si.pCommandBuffers = &cb;
 				d_rfences(dev, 1, &fence);
 				if (d_submit(q, 1, &si, fence) == VK_SUCCESS &&
-				    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS) {
+				    vk_wait(d_wfences, dev, &fence) == VK_SUCCESS) {
 					uint64_t ts_mask = ts_bits >= 64
 					                       ? ~UINT64_C(0)
 					                       : ((UINT64_C(1) << ts_bits) - UINT64_C(1));
@@ -4506,7 +4540,7 @@ static void probe_one_vk_device(const struct vk_session *vs, VkPhysicalDevice pd
 						uint64_t t0 = probe_now_ns(), t1;
 						d_rfences(dev, 1, &fence);
 						if (d_submit(q, 1, &si, fence) != VK_SUCCESS ||
-						    d_wfences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+						    vk_wait(d_wfences, dev, &fence) != VK_SUCCESS)
 							goto cleanup;
 						t1 = probe_now_ns();
 						if (qp != VK_NULL_HANDLE) {
@@ -4546,6 +4580,8 @@ static void probe_one_vk_device(const struct vk_session *vs, VkPhysicalDevice pd
 	}
 
 cleanup:
+	if (g_vk_stuck)
+		return;
 	if (d_idle && dev != VK_NULL_HANDLE)
 		d_idle(dev);
 	if (d_dqp && qp != VK_NULL_HANDLE)
@@ -4713,6 +4749,7 @@ struct vk_slot_dev {
 	PFN_vkCmdBindPipeline d_bindp;
 	PFN_vkCmdBindDescriptorSets d_bindds;
 	PFN_vkCmdDispatch d_disp;
+	PFN_vkCmdDispatchBase d_dispbase; /* NULL below Vulkan 1.1: a batch is one part */
 	PFN_vkCmdPipelineBarrier d_bar;
 	PFN_vkCmdCopyBuffer d_copy;
 	struct vk_pipe_entry pipes[VK_PIPE_CACHE_CAP];
@@ -4746,7 +4783,7 @@ static uint64_t fnv1a_64(const uint32_t *w, uint32_t n)
 static void vk_slot_dev_destroy(struct vk_slot_dev *sd)
 {
 	uint32_t i;
-	if (!sd)
+	if (!sd || g_vk_stuck)
 		return;
 	if (sd->d_idle && sd->dev != VK_NULL_HANDLE)
 		sd->d_idle(sd->dev);
@@ -4858,7 +4895,7 @@ static struct vk_slot_dev *vk_get_slot_dev_locked(uint32_t slot_index)
 	PFN_vkCreateDevice p_cdev;
 	PFN_vkGetDeviceProcAddr p_gdpa;
 
-	if (slot_index >= CTIL_GPU_SLOTS_MAX)
+	if (slot_index >= CTIL_GPU_SLOTS_MAX || g_vk_stuck)
 		return NULL;
 	sd = &g_vk.devs[slot_index];
 	if (sd->ready)
@@ -4963,6 +5000,8 @@ static struct vk_slot_dev *vk_get_slot_dev_locked(uint32_t slot_index)
 	DSYM(sd->d_bindp, "vkCmdBindPipeline");
 	DSYM(sd->d_bindds, "vkCmdBindDescriptorSets");
 	DSYM(sd->d_disp, "vkCmdDispatch");
+	if (VK_API_VERSION_MAJOR(pp.apiVersion) > 1 || VK_API_VERSION_MINOR(pp.apiVersion) >= 1)
+		DSYM(sd->d_dispbase, "vkCmdDispatchBase");
 	DSYM(sd->d_bar, "vkCmdPipelineBarrier");
 	DSYM(sd->d_copy, "vkCmdCopyBuffer");
 #undef DSYM
@@ -5290,6 +5329,8 @@ static VkPipeline vk_get_pipeline_locked(struct vk_slot_dev *sd, const uint32_t 
 		cpci.stage.pSpecializationInfo = &sinfo;
 	}
 	cpci.layout = sd->pl;
+	if (sd->d_dispbase)
+		cpci.flags = VK_PIPELINE_CREATE_DISPATCH_BASE_BIT;
 	vr = sd->d_ccp(sd->dev, VK_NULL_HANDLE, 1, &cpci, NULL, &pe->pipe);
 	if (vr != VK_SUCCESS) {
 		if (vr == VK_ERROR_DEVICE_LOST)
@@ -5310,7 +5351,8 @@ static int gpudisp_exec_cached(uint32_t slot_index, const uint32_t *code_words, 
                                uint32_t wg_size, const uint32_t *u0_words, uint32_t u0_word_count,
                                uint32_t *buf_words, uint32_t buf_word_count, uint32_t readback_word_count,
                                uint32_t ssbo_min_words, const struct ctil_gpu_ro_upload *ro_uploads,
-                               uint32_t nro_uploads, uint32_t groups_x, uint32_t groups_y, uint32_t groups_z)
+                               uint32_t nro_uploads, uint32_t groups_x, uint32_t groups_y, uint32_t groups_z,
+                               uint64_t est_ns, uint64_t most_ns)
 {
 	struct vk_slot_dev *sd;
 	VkPipeline pipe;
@@ -5325,7 +5367,7 @@ static int gpudisp_exec_cached(uint32_t slot_index, const uint32_t *code_words, 
 	uint32_t rb_words = (readback_word_count > 0 && readback_word_count < buf_word_count)
 	                        ? readback_word_count
 	                        : buf_word_count;
-	uint32_t k;
+	uint32_t k, g0, part;
 	int dev_lost = 0, ok = 0;
 	VkResult vr;
 
@@ -5415,85 +5457,116 @@ static int gpudisp_exec_cached(uint32_t slot_index, const uint32_t *code_words, 
 		sd->desc_valid = 1;
 	}
 
-	sd->d_rcb(sd->cb, 0);
-	memset(&cbbi, 0, sizeof cbbi);
-	cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-	if (sd->d_bcb(sd->cb, &cbbi) != VK_SUCCESS)
-		goto out;
-	if (sd->bs_staged) {
-		VkBufferCopy regs[1u + CTIL_RO_CACHE_MAX];
-		VkMemoryBarrier mb;
-		VkDeviceSize stg_off = buf_bytes;
-		memset(&regs[0], 0, sizeof regs[0]);
-		regs[0].srcOffset = 0;
-		regs[0].dstOffset = 0;
-		regs[0].size = buf_bytes;
-		for (k = 0; k < nro_uploads; k++) {
-			VkDeviceSize rbytes = (VkDeviceSize)ro_uploads[k].word_count * sizeof(uint32_t);
-			memset(&regs[1u + k], 0, sizeof regs[1u + k]);
-			regs[1u + k].srcOffset = stg_off;
-			regs[1u + k].dstOffset = (VkDeviceSize)ro_uploads[k].vram_word_off * sizeof(uint32_t);
-			regs[1u + k].size = rbytes;
-			stg_off += rbytes;
+	/* the batch in parts, each short enough for a device that draws the screen too: the first by the price, the next by the
+	 * time that the one before took */
+	part = groups_x;
+	if (sd->d_dispbase && est_ns > g_gpu_part_ns)
+		part = (uint32_t)(((uint64_t)groups_x * g_gpu_part_ns) / est_ns);
+	if (part == 0)
+		part = 1;
+	g_last_vk_exec_ns = g_gpu_long_ns = 0;
+	for (g0 = 0; g0 < groups_x;) {
+		if (part > groups_x - g0 || !sd->d_dispbase)
+			part = groups_x - g0;
+		sd->d_rcb(sd->cb, 0);
+		memset(&cbbi, 0, sizeof cbbi);
+		cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+		if (sd->d_bcb(sd->cb, &cbbi) != VK_SUCCESS)
+			goto out;
+		if (g0 > 0) { /* what the part before wrote (the counter of the groups, a store) */
+			VkMemoryBarrier mb;
+			memset(&mb, 0, sizeof mb);
+			mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+			mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+			mb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+			sd->d_bar(sd->cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &mb, 0,
+			          NULL, 0, NULL);
+		} else if (sd->bs_staged) {
+			VkBufferCopy regs[1u + CTIL_RO_CACHE_MAX];
+			VkMemoryBarrier mb;
+			VkDeviceSize stg_off = buf_bytes;
+			memset(&regs[0], 0, sizeof regs[0]);
+			regs[0].srcOffset = 0;
+			regs[0].dstOffset = 0;
+			regs[0].size = buf_bytes;
+			for (k = 0; k < nro_uploads; k++) {
+				VkDeviceSize rbytes = (VkDeviceSize)ro_uploads[k].word_count * sizeof(uint32_t);
+				memset(&regs[1u + k], 0, sizeof regs[1u + k]);
+				regs[1u + k].srcOffset = stg_off;
+				regs[1u + k].dstOffset = (VkDeviceSize)ro_uploads[k].vram_word_off * sizeof(uint32_t);
+				regs[1u + k].size = rbytes;
+				stg_off += rbytes;
+			}
+			sd->d_copy(sd->cb, sd->stage, sd->bs, 1u + nro_uploads, regs);
+			memset(&mb, 0, sizeof mb);
+			mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+			mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			mb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+			sd->d_bar(sd->cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &mb, 0,
+			          NULL, 0, NULL);
 		}
-		sd->d_copy(sd->cb, sd->stage, sd->bs, 1u + nro_uploads, regs);
-		memset(&mb, 0, sizeof mb);
-		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-		mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-		mb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
-		sd->d_bar(sd->cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &mb, 0,
-		          NULL, 0, NULL);
-	}
-	sd->d_bindp(sd->cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
-	sd->d_bindds(sd->cb, VK_PIPELINE_BIND_POINT_COMPUTE, sd->pl, 0, 3, sd->sets, 0, NULL);
-	sd->d_disp(sd->cb, groups_x, gy, gz);
-	if (sd->bs_staged) {
-		VkBufferCopy reg;
-		VkMemoryBarrier mb;
-		memset(&mb, 0, sizeof mb);
-		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-		mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-		mb.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-		sd->d_bar(sd->cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0,
-		          NULL, 0, NULL);
-		memset(&reg, 0, sizeof reg);
-		reg.size = rb_bytes;
-		sd->d_copy(sd->cb, sd->bs, sd->stage, 1, &reg);
-		memset(&mb, 0, sizeof mb);
-		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-		mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-		mb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-		sd->d_bar(sd->cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, NULL, 0,
-		          NULL);
-	}
-	if (sd->d_ecb(sd->cb) != VK_SUCCESS)
-		goto out;
+		sd->d_bindp(sd->cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
+		sd->d_bindds(sd->cb, VK_PIPELINE_BIND_POINT_COMPUTE, sd->pl, 0, 3, sd->sets, 0, NULL);
+		if (sd->d_dispbase)
+			sd->d_dispbase(sd->cb, g0, 0, 0, part, gy, gz);
+		else
+			sd->d_disp(sd->cb, part, gy, gz);
+		if (sd->bs_staged && g0 + part == groups_x) {
+			VkBufferCopy reg;
+			VkMemoryBarrier mb;
+			memset(&mb, 0, sizeof mb);
+			mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+			mb.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+			mb.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+			sd->d_bar(sd->cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0,
+			          NULL, 0, NULL);
+			memset(&reg, 0, sizeof reg);
+			reg.size = rb_bytes;
+			sd->d_copy(sd->cb, sd->bs, sd->stage, 1, &reg);
+			memset(&mb, 0, sizeof mb);
+			mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+			mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+			mb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+			sd->d_bar(sd->cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, NULL, 0,
+			          NULL);
+		}
+		if (sd->d_ecb(sd->cb) != VK_SUCCESS)
+			goto out;
 
-	memset(&si, 0, sizeof si);
-	si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	si.commandBufferCount = 1;
-	si.pCommandBuffers = &sd->cb;
-	sd->d_rfences(sd->dev, 1, &sd->fence);
-	{
-		int proc_lk = gpu_proc_lock_acquire();
-		uint64_t t_sub0 = probe_now_ns();
-		vr = sd->d_submit(sd->q, 1, &si, sd->fence);
-		if (vr != VK_SUCCESS) {
-			gpu_proc_lock_release(proc_lk);
-			if (vr == VK_ERROR_DEVICE_LOST)
-				dev_lost = 1;
-			goto out;
-		}
-		vr = sd->d_wfences(sd->dev, 1, &sd->fence, VK_TRUE, UINT64_MAX);
-		gpu_proc_lock_release(proc_lk);
-		if (vr != VK_SUCCESS) {
-			if (vr == VK_ERROR_DEVICE_LOST)
-				dev_lost = 1;
-			goto out;
-		}
+		memset(&si, 0, sizeof si);
+		si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		si.commandBufferCount = 1;
+		si.pCommandBuffers = &sd->cb;
+		sd->d_rfences(sd->dev, 1, &sd->fence);
 		{
-			uint64_t t_sub1 = probe_now_ns();
-			g_last_vk_exec_ns = t_sub1 > t_sub0 ? (t_sub1 - t_sub0) : 0;
+			int proc_lk = gpu_proc_lock_acquire();
+			uint64_t t_sub0 = probe_now_ns();
+			vr = sd->d_submit(sd->q, 1, &si, sd->fence);
+			if (vr != VK_SUCCESS) {
+				gpu_proc_lock_release(proc_lk);
+				if (vr == VK_ERROR_DEVICE_LOST)
+					dev_lost = 1;
+				goto out;
+			}
+			vr = vk_wait(sd->d_wfences, sd->dev, &sd->fence);
+			gpu_proc_lock_release(proc_lk);
+			if (vr != VK_SUCCESS) {
+				if (vr == VK_ERROR_DEVICE_LOST)
+					dev_lost = 1;
+				goto out;
+			}
+			{
+				uint64_t t_sub1 = probe_now_ns(), took = t_sub1 > t_sub0 ? (t_sub1 - t_sub0) : 0;
+				uint64_t next = took > 0 ? ((uint64_t)part * g_gpu_part_ns) / took : UINT64_C(4) * part;
+				g_last_vk_exec_ns += took;
+				if (took > most_ns && g0 + part < groups_x) {
+					/* the time is in each iteration, not in their count: smaller parts would only add up */
+					g_gpu_long_ns = took;
+					goto out;
+				}
+				g0 += part;
+				part = next > UINT64_C(4) * part ? 4u * part : next > 0 ? (uint32_t)next : 1u;
+			}
 		}
 	}
 
@@ -5501,7 +5574,13 @@ static int gpudisp_exec_cached(uint32_t slot_index, const uint32_t *code_words, 
 	ok = 1;
 
 out:
-	if (dev_lost && sd) {
+	if (g_vk_stuck) {
+		for (k = 0; k < g_vk.nprobes; k++) /* no price takes them again */
+			for (g0 = 0; g0 < g_vk.nslots; g0++)
+				if (g_vk.slots[g0].index == g_vk.probes[k].index &&
+				    (!g_vk.slots[g0].backend || !strcmp(g_vk.slots[g0].backend, "vk")))
+					g_vk.probes[k].ok = 0;
+	} else if (dev_lost && sd) {
 		vk_slot_dev_destroy(sd);
 		ro_arena_reset_locked(slot_index, 0);
 	}
@@ -5614,7 +5693,7 @@ int ctil_gpu_dispatch(const struct ctil_gpu_dispatch_desc *desc)
 	                           desc->code_bytes / (uint32_t)sizeof(uint32_t), 0,
 	                           desc->u0_words, desc->u0_word_count,
 	                           desc->buf_words, desc->buf_word_count, 0u, 0u, NULL, 0u,
-	                           desc->groups_x, desc->groups_y, desc->groups_z);
+	                           desc->groups_x, desc->groups_y, desc->groups_z, 0u, UINT64_MAX);
 }
 
 #else
@@ -5705,8 +5784,11 @@ static int gpudisp_exec_cached(uint32_t slot_index, const uint32_t *code_words, 
                                uint32_t wg_size, const uint32_t *u0_words, uint32_t u0_word_count,
                                uint32_t *buf_words, uint32_t buf_word_count, uint32_t readback_word_count,
                                uint32_t ssbo_min_words, const struct ctil_gpu_ro_upload *ro_uploads,
-                               uint32_t nro_uploads, uint32_t groups_x, uint32_t groups_y, uint32_t groups_z)
+                               uint32_t nro_uploads, uint32_t groups_x, uint32_t groups_y, uint32_t groups_z,
+                               uint64_t est_ns, uint64_t most_ns)
 {
+	(void)est_ns;
+	(void)most_ns;
 	(void)slot_index;
 	(void)code_words;
 	(void)code_word_count;
@@ -5768,7 +5850,7 @@ static int vk_backend_launch(void *handle, const struct ctil_gpu_launch_req *req
 	                         req->u0_words, req->u0_word_count,
 	                         req->buf_words, req->buf_word_count, req->readback_word_count,
 	                         req->ssbo_min_words, req->ro_uploads, req->nro_uploads,
-	                         req->groups_x, req->groups_y, req->groups_z))
+	                         req->groups_x, req->groups_y, req->groups_z, req->est_ns, req->most_ns))
 		return 0;
 	h->executed = 1;
 	return 1;
@@ -6335,6 +6417,8 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
 			uint64_t lane_floor = sat_mul_u64(ops, d->lane_fs);
 			if (lane_floor > work_probe)
 				work_probe = lane_floor;
+			if ((kl > lane_floor ? kl : lane_floor) / UINT64_C(1000000) > CTIL_GPU_MOST_NS)
+				continue; /* an iteration too long for a device that may draw a screen */
 		}
 		if (kp > 0 || kl > 0) {
 			work_cal = sat_mul_u64((uint64_t)n, kp);
@@ -6382,7 +6466,7 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 	uint32_t ro_upload_idx[CTIL_RO_CACHE_MAX];
 	uint32_t nro_uploads = 0, ro_hit_cnt = 0;
 	uint64_t up_bytes = 0, rb_bytes = 0;
-	uint64_t ops, cpu_per, gpu_total, cpu_total, t_disp0 = 0, t_disp1 = 0;
+	uint64_t ops, cpu_per, gpu_total, cpu_total, lat_fs, t_disp0 = 0, t_disp1 = 0;
 	void (*log_fn)(uint32_t, uint64_t, uint32_t, uint64_t) = NULL;
 	int force_fail, force_gpu, trapped = 0;
 
@@ -6648,6 +6732,9 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 	 * CPU, honoring the runtime device probe (probe_batch_fs), any compiled calibration (gl, gp, cal_lat_fs),
 	 * and any runtime calibration/adaptive observation (g_rt_cal) */
 	gpu_total = probe_batch_fs(&probe, n, ops, up_bytes + rb_bytes);
+	lat_fs = sat_mul_u64(ops, probe.lane_fs); /* an iteration alone in a lane */
+	if (kdesc->cal_lat_fs > lat_fs)
+		lat_fs = kdesc->cal_lat_fs;
 	if (gl > 0 || gp > 0 || kdesc->cal_lat_fs > 0) {
 		uint64_t cal_work = sat_mul_u64((uint64_t)n, gp);
 		uint64_t cal_total;
@@ -6664,6 +6751,8 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 		gpu_lock();
 		has_rt = rt_find_kernel_locked(slot.index, kkey, 1, &rlat, &rper);
 		gpu_unlock();
+		if (has_rt && rlat > lat_fs)
+			lat_fs = rlat;
 		if (has_rt && (rlat > 0 || rper > 0)) {
 			uint64_t fixed = probe_batch_fs(&probe, 0u, 0u, up_bytes + rb_bytes);
 			uint64_t rwork = sat_mul_u64((uint64_t)n, rper);
@@ -6676,7 +6765,7 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 		}
 	}
 	cpu_total = sat_mul_u64((uint64_t)n, cpu_per);
-	if (!force_gpu && !force_fail && gpu_total >= cpu_total) {
+	if (!force_gpu && !force_fail && (gpu_total >= cpu_total || lat_fs / UINT64_C(1000000) > CTIL_GPU_MOST_NS)) {
 		free(buf_byte_offs);
 		free(buf_off_words);
 		free(buf_wcnts);
@@ -6802,6 +6891,9 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 		req.groups_x = groups_x;
 		req.groups_y = 1u;
 		req.groups_z = 1u;
+		req.est_ns = gpu_total / UINT64_C(1000000);
+		req.most_ns = force_gpu ? UINT64_MAX : CTIL_GPU_MOST_NS;
+		g_gpu_long_ns = 0;
 		t_disp0 = probe_now_ns();
 		if (ops->upload && !ops->upload(&handle, &req))
 			ok = 0;
@@ -6834,6 +6926,16 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 				gpu_lock();
 				g_gpu_stats.trap_fallbacks++;
 				gpu_unlock();
+			} else if (g_gpu_long_ns) {
+				/* known now, so that the next price keeps it here */
+				gpu_lock();
+				g_gpu_stats.long_fallbacks++;
+				rt_observe_kernel_locked(slot.index, rt_kdesc_key(kdesc, bname), 1u, wg_size,
+				                         g_gpu_long_ns * UINT64_C(1000000));
+				gpu_unlock();
+				fprintf(stderr, "ctil: a loop's iterations took %llu ms on a GPU at once, and %llu is the most: "
+				        "this loop stays on the CPU\n", (unsigned long long)(g_gpu_long_ns / 1000000u),
+				        (unsigned long long)(CTIL_GPU_MOST_NS / 1000000u));
 			} else
 				gpu_log_fallback_once(force_fail == 2 ? "forced mid-batch launch failure"
 				                                      : "GPU backend dispatch failed");
