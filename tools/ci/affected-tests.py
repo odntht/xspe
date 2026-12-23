@@ -676,6 +676,8 @@ class Reads:
                 v = self._subst(v, vars_)
                 if v is not None:
                     vars_[args[0]] = v
+                    if v == vars_['CMAKE_CURRENT_LIST_DIR']:
+                        continue    # its own folder kept under a name reads nothing: what it names under it does
             if name == 'include' and args:
                 v = self._subst(unquote(args[0]), vars_)
                 if v is None:
