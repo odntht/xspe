@@ -780,6 +780,8 @@ it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
   narrowing: [Integers: exact, or trap](#integers-exact-or-trap)) keeps a lanes loop scalar;
   `-Rpass-missed=loop-vectorize` names it. Bound the values with their types (a per-worker
   row of 2^k elements indexed by `(+ (* 2^k (par-worker)) i)`), and the loop vectorises.
+* `(declare (independent :lanes))` keeps the loop from the workers and the GPU, whatever its body costs: the short inner
+  part of a loop that runs often.
 * What the body wants modulo 2^32 (`(wrap 32 ...)`) is computed in `uint32_t` there, a shift by a count below 32 too, where
   the ordinary C computes the low half of a `uint64_t`. The value is the same. A C compiler does not always narrow the
   arithmetic back, and on a host whose vectors have no lanes of 64 bits (VMX) it then takes each vector apart.

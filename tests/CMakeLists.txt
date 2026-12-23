@@ -1468,6 +1468,7 @@ add_test(NAME lower_narrow_c
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_narrow_c.rsp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=narrow_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/narrow.lisp"
         "-DMATCH=\\(uint32_t\\)\\(.*\\) << \\(;\\(int32_t\\)\\(.*\\) >> \\(;\\(int32_t\\)\\(.*\\) >> 5\\)"
+        "-DNOMATCH=CTIL_PAR_FOR\\(f_core__nw_heavy"
         -P ${xspe_tests}/cmatch.cmake)
 # independent loops recognised from their accesses (tools/btil/src/recog.inc), with no (declare (independent)): the
 # sums as the ordinary loops' (lower_recog; its golden is the program lowered without --recognise), and in the C the

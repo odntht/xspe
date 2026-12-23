@@ -12,6 +12,9 @@
 ;;;; the outermost other one onto the resolute's workers (threads), each iteration a call of the body
 ;;;; with the outer variables it reads, by value. The evaluator and ECL run it as the DOTIMES it is.
 ;;;;
+;;;; (declare (independent :lanes)) says besides that the loop is not for workers: it is the short inner part of a loop
+;;;; that is run often, and to hand its iterations out costs more than they do, whatever the body is.
+;;;;
 ;;;; A worker's own state (a scratch struct, a row of lanes) is an element of an array indexed by
 ;;;; (PAR-WORKER): the number of the worker that runs the iteration, 0 to +PAR-WORKERS-MAX+ - 1, and 0
 ;;;; outside a loop, in the evaluator and in ECL. Two iterations on one worker run one after the
