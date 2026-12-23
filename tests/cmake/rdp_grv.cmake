@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # cmake -DROOT=<source> -P rdp_grv.cmake: whether a build of the N64 has its triangles drawn by the GPU, as
 # cmake/switch.cmake decides it (the switch rdp-grv): where the GPU host draws from grv graphs (XSPE_GPU_DRAWS_GRV,
-# src/files.cmake) it does by default, but in an lle build; where it does not, asking for it is refused, by name.
+# src/files.cmake) it does by default in an hle build alone, but on an i915 only when asked, as the picture is not quite the
+# RDP's; where it does not, asking for it is refused, by name.
 cmake_minimum_required(VERSION 3.28)
 set(proj ${CMAKE_CURRENT_BINARY_DIR}/rdp_grv)
 file(REMOVE_RECURSE ${proj})
@@ -9,7 +10,7 @@ file(WRITE ${proj}/CMakeLists.txt "cmake_minimum_required(VERSION 3.28)
 project(rdp_grv NONE)
 set(CMAKE_SYSTEM_NAME Linux)
 set(XSPE_MACHINE test)
-set(XSPE_MACHINE_MODES hle lle)
+set(XSPE_MACHINE_MODES hle mle lle)
 set(XSPE_GUESTS mips rdp)
 set(XSPE_HOST x86)
 include(\"${ROOT}/cmake/hostdefault.cmake\")
@@ -37,6 +38,9 @@ macro(check name args want_done want)
 endmacro()
 check(card "-DXSPE_GPU=amdgpu;-DXSPE_GPU_DRAWS_GRV=ON" yes "the RDP on the card: ON")
 check(card-lle "-DXSPE_GPU=amdgpu;-DXSPE_GPU_DRAWS_GRV=ON;-DXSPE_MODE=lle" yes "the RDP on the card: OFF")
+check(card-mle "-DXSPE_GPU=amdgpu;-DXSPE_GPU_DRAWS_GRV=ON;-DXSPE_MODE=mle" yes "the RDP on the card: OFF")
+check(i915 "-DXSPE_GPU=i915;-DXSPE_GPU_DRAWS_GRV=ON" yes "the RDP on the card: OFF")
+check(i915-asked "-DXSPE_GPU=i915;-DXSPE_GPU_DRAWS_GRV=ON;-DXSPE_RDP_GRV=ON" yes "the RDP on the card: ON")
 check(card-off "-DXSPE_GPU=amdgpu;-DXSPE_GPU_DRAWS_GRV=ON;-DXSPE_RDP_GRV=OFF" yes "the RDP on the card: OFF")
 check(other "-DXSPE_GPU=vk;-DXSPE_GPU_DRAWS_GRV=OFF" yes "the RDP on the card: OFF")
 check(other-asked "-DXSPE_GPU=vk;-DXSPE_GPU_DRAWS_GRV=OFF;-DXSPE_RDP_GRV=ON" no "XSPE_RDP_GRV=ON [^:]*: with XSPE_GPU=vk no GPU draws")
