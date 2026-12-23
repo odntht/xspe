@@ -125,6 +125,13 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
             --insns 3M --fs-root ${hz_out}/kitfs_heap ${hz_out}/heap.nro)
         set_tests_properties(kit_nx_heap PROPERTIES FIXTURES_REQUIRED horizon_fix TIMEOUT 300 PASS_REGULAR_EXPRESSION
             "\nnx: the heap the program set: 64 MiB of the 3285 MiB it was told[;] [0-9]+ MiB( [0-9]+ KiB)? of that total left for its physical memory\nrun: instructions [0-9]+, frames 0\n")
+        # hooks judged by the program's own code: nnverify.s's, two of them wrong on purpose, in the kit
+        if(XSPE_HLE)
+            add_test(NAME kit_nx_hook_verify COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --hook-verify
+                --fs-root ${hz_out}/kitfs_verify ${hz_out}/nnverify.nro)
+            set_tests_properties(kit_nx_hook_verify PROPERTIES FIXTURES_REQUIRED horizon_fix TIMEOUT 300
+                PASS_REGULAR_EXPRESSION "hooks: 8 calls of 8 functions judged by the program's own code: 6 agreed, 2 differed\n")
+        endif()
     endif()
     # the step that boots the kernel mounts the game folder's RomFS and empties
     # the temporary storage (kitgame.cmake)
@@ -301,6 +308,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     xspe_eval_test(horizon_nnnum_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnnumr.lisp)
     set_tests_properties(horizon_nnnum_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
+    # hooks judged by the program's own code (src/os/horizon/nn/verify.lisp, --hook-verify): nnverify.s's own functions,
+    # right and wrong
+    xspe_eval_test(horizon_nnverify_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
+        ${hz_out}/npaths.lisp ${hz_t}/nnverifyr.lisp)
+    set_tests_properties(horizon_nnverify_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
 endif()
 # Horizon's IPC (src/os/horizon/ipc): CMIF and TIPC messages written into
 # guest memory, served, and the replies of sm, set and set:sys, the kernel's

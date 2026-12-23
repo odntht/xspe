@@ -1,0 +1,39 @@
+hooks: 11 functions take their hook, 0 declared run their own code, 0 of no version that holds, 0 aliases
+sites 11, no original 0
+hooks: memset (x0 0008002084, x1 0000000041, x2 0000000005, x3 0000000000, called from 00080000C8) leaves 41 at 0008002088, byte 4 of the 5 it may write, the program's own code 42
+hooks: strcmp (x0 0008000160, x1 0008000171, x2 0000000005, x3 0000000000, called from 0008000108) returns 00000000FFFFFFB6, the program's own code 00000000FFFFFFF9
+stop 6
+hooks:   abs: 1 agreed, 0 differed
+hooks:   fabs: 1 agreed, 0 differed
+hooks:   memcpy: 1 agreed, 0 differed
+hooks:   memset: 0 agreed, 1 differed
+hooks:   strcat: 1 agreed, 0 differed
+hooks:   strcmp: 0 agreed, 1 differed
+hooks:   strcpy: 1 agreed, 0 differed
+hooks:   strlen: 1 agreed, 0 differed
+hooks: 8 calls of 8 functions judged by the program's own code: 6 agreed, 2 differed
+hooks: not judged: 1 may write more than 4194304 bytes, 0 have no own code to run, 1 did not come back from it, 1 were handed to it by the hook
+strlen               0000000000000010
+memcpy, less buf     0000000000000000
+memset, less buf     0000000000000004
+abs                  0000000000000005
+labs                 0000000000000005
+strcpy, less buf     0000000000000010
+strcmp               00000000FFFFFFB6
+memset_s             0000000000000000
+strtol               0000000000000063
+fabs                 3FF8000000000000
+strcat, less buf     0000000000000010
+buf +  0: 4141414133323130
+buf +  8: 6665646362613941
+buf + 16: 7A7A706F742D7A7A
+buf + 24: 00000000706F742D
+buf + 32: 0000000000000000
+buf + 40: 0000000043434343
+buf + 48: 0000000000000000
+buf + 56: 0000000000000000
+hooks: 11 functions take their hook, 0 declared run their own code, 0 of no version that holds, 0 aliases
+sites 11, no original 0
+stop 6
+without the judge: the same
+[exit 0]

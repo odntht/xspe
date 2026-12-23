@@ -26,36 +26,47 @@
 
 (defhook libc-iswdigit "iswdigit"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (and (>= c 48) (<= c 57))))
 (defhook libc-iswupper "iswupper"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (and (>= c 65) (<= c 90))))
 (defhook libc-iswlower "iswlower"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (and (>= c 97) (<= c 122))))
 (defhook libc-iswalpha "iswalpha"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (or (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)))))
 (defhook libc-iswalnum "iswalnum"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (or (and (>= c 48) (<= c 57)) (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122)))))
 (defhook libc-iswxdigit "iswxdigit"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (or (and (>= c 48) (<= c 57)) (and (>= c 65) (<= c 70)) (and (>= c 97) (<= c 102)))))
 (defhook libc-iswspace "iswspace"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (or (= c 32) (and (>= c 9) (<= c 13)))))
 (defhook libc-iswgraph "iswgraph"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (and (>= c 33) (<= c 126))))
 (defhook libc-iswprint "iswprint"
   :family libc-wide :ret :i32 :args ((wc :u32))
+  :effects :none
   (wc-class wc (and (>= c 32) (<= c 126))))
 (defhook libc-towlower "towlower"
   :family libc-wide :ret :u32 :args ((wc :u32))
+  :effects :none
   (wlower-code wc))
 (defhook libc-towupper "towupper"
   :family libc-wide :ret :u32 :args ((wc :u32))
+  :effects :none
   (wupper-code wc))
 
 (defun wcs-len (s)
@@ -94,10 +105,12 @@
 
 (defhook libc-wcslen "wcslen"
   :family libc-wide :ret :u64 :args ((s :addr))
+  :effects :none
   (wcs-len s))
 
 (defhook libc-wcsnlen "wcsnlen"
   :family libc-wide :ret :u64 :args ((s :addr) (n :u64))
+  :effects :none
   (let ((i 0))
     (declare (type (unsigned-byte 64) i))
     (loop while (and (< i n) (/= (wr32 (+ s (* i 4))) 0)) do (setq i (+ i 1)))
@@ -105,18 +118,22 @@
 
 (defhook libc-wcscmp "wcscmp"
   :family libc-wide :ret :i32 :args ((a :addr) (b :addr))
+  :effects :none
   (wcs-cmp-step a b #xFFFFFFFFFFFFFFFF 0))
 
 (defhook libc-wcsncmp "wcsncmp"
   :family libc-wide :ret :i32 :args ((a :addr) (b :addr) (n :u64))
+  :effects :none
   (wcs-cmp-step a b n 0))
 
 (defhook libc-wcscasecmp "wcscasecmp"
   :family libc-wide :ret :i32 :args ((a :addr) (b :addr))
+  :effects :none
   (wcs-cmp-step a b #xFFFFFFFFFFFFFFFF 1))
 
 (defhook libc-wcscpy "wcscpy"
   :family libc-wide :ret :addr :args ((dst :addr) (src :addr))
+  :effects ((:writes dst (:text32 src)) (:reads src (:text32 src)))
   (let ((i 0))
     (declare (type (unsigned-byte 64) i))
     (loop
@@ -129,6 +146,7 @@
 
 (defhook libc-wcsncpy "wcsncpy"
   :family libc-wide :ret :addr :args ((dst :addr) (src :addr) (n :u64))
+  :effects ((:writes dst (* n 4)) (:reads src (* n 4)))
   (let ((i 0))
     (declare (type (unsigned-byte 64) i))
     (loop while (< i n) do
@@ -145,6 +163,7 @@
 
 (defhook libc-wcscat "wcscat"
   :family libc-wide :ret :addr :args ((dst :addr) (src :addr))
+  :effects ((:writes dst (:text32 dst src)) (:reads dst (:text32 dst)) (:reads src (:text32 src)))
   (let ((end (+ dst (* (wcs-len dst) 4)))
         (i 0))
     (declare (type (unsigned-byte 64) end i))
@@ -158,6 +177,7 @@
 
 (defhook libc-wcsncat "wcsncat"
   :family libc-wide :ret :addr :args ((dst :addr) (src :addr) (n :u64))
+  :effects ((:writes dst (:text32 dst src)) (:reads dst (:text32 dst)) (:reads src (:text32 src)))
   (let ((end (+ dst (* (wcs-len dst) 4)))
         (i 0))
     (declare (type (unsigned-byte 64) end i))
@@ -172,6 +192,7 @@
 
 (defhook libc-wcschr "wcschr"
   :family libc-wide :ret :addr :args ((s :addr) (wc :u32))
+  :effects :none
   (let ((p s) (found 0))
     (declare (type (unsigned-byte 64) p found))
     (loop
@@ -184,6 +205,7 @@
 
 (defhook libc-wcsrchr "wcsrchr"
   :family libc-wide :ret :addr :args ((s :addr) (wc :u32))
+  :effects :none
   (let ((p s) (found 0))
     (declare (type (unsigned-byte 64) p found))
     (loop
@@ -196,6 +218,7 @@
 
 (defhook libc-wcsstr "wcsstr"
   :family libc-wide :ret :addr :args ((s :addr) (sub :addr))
+  :effects :none
   (if (= (wr32 sub) 0)
       s
       (let ((p s) (found 0))
@@ -240,6 +263,7 @@
 
 (defhook libc-wmemchr "wmemchr"
   :family libc-wide :ret :addr :args ((s :addr) (wc :u32) (n :u64))
+  :effects :none
   (dotimes (i n 0)
     (let ((p (+ s (* i 4))))
       (declare (type (unsigned-byte 64) p))
@@ -247,6 +271,7 @@
 
 (defhook libc-wmemcmp "wmemcmp"
   :family libc-wide :ret :i32 :args ((a :addr) (b :addr) (n :u64))
+  :effects :none
   (dotimes (i n 0)
     (let ((x (wr32 (+ a (* i 4))))
           (y (wr32 (+ b (* i 4)))))
@@ -255,12 +280,14 @@
 
 (defhook libc-wmemcpy "wmemcpy"
   :family libc-wide :ret :addr :args ((dst :addr) (src :addr) (n :u64))
+  :effects ((:writes dst (* n 4)) (:reads src (* n 4)))
   (dotimes (i n)
     (ww32 (+ dst (* i 4)) (wr32 (+ src (* i 4)))))
   dst)
 
 (defhook libc-wmemmove "wmemmove"
   :family libc-wide :ret :addr :args ((dst :addr) (src :addr) (n :u64))
+  :effects ((:writes dst (* n 4)) (:reads src (* n 4)))
   (cond ((or (= n 0) (= dst src)) nil)
         ((< dst src)
          (dotimes (i n)
@@ -275,19 +302,24 @@
 
 (defhook libc-wmemset "wmemset"
   :family libc-wide :ret :addr :args ((dst :addr) (wc :u32) (n :u64))
+  :effects ((:writes dst (* n 4)))
   (dotimes (i n)
     (ww32 (+ dst (* i 4)) wc))
   dst)
 
 (defhook libc-wcstol "wcstol"
   :family libc-wide :ret :i64 :args ((s :addr) (end :addr) (base :i32))
+  :effects ((:writes end 8) (:reads s (:text32 s)))
   (num-strto-step cpu s end base 1 4))
 (defhook libc-wcstoll "wcstoll"
   :family libc-wide :ret :i64 :args ((s :addr) (end :addr) (base :i32))
+  :effects ((:writes end 8) (:reads s (:text32 s)))
   (num-strto-step cpu s end base 1 4))
 (defhook libc-wcstoul "wcstoul"
   :family libc-wide :ret :u64 :args ((s :addr) (end :addr) (base :i32))
+  :effects ((:writes end 8) (:reads s (:text32 s)))
   (num-strto-step cpu s end base 0 4))
 (defhook libc-wcstoull "wcstoull"
   :family libc-wide :ret :u64 :args ((s :addr) (end :addr) (base :i32))
+  :effects ((:writes end 8) (:reads s (:text32 s)))
   (num-strto-step cpu s end base 0 4))

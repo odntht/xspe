@@ -30,6 +30,8 @@
     #:*hook-site-entry* #:*hook-site-orig-word* #:*hook-site-invalid* #:*hook-site-tramp-pc*
     #:*hook-calls* #:*hook-missed* #:*hook-undescribed* #:*hook-aliases*
     #:*hook-no-original* #:*hook-full* #:hook-say-name
+    ;; the judge (verify.lisp)
+    #:*hook-verify* #:hook-verify-say
     ;; weak lock-free hook dispatch (hook.lisp, dispatch.lisp)
     #:+hook-weak-kind-count+ #:+hook-weak-cs-init+ #:+hook-weak-cs-enter+ #:+hook-weak-cs-try-enter+
     #:+hook-weak-cs-leave+ #:+hook-weak-cs-mine+ #:+hook-weak-sdk-lock+ #:+hook-weak-sdk-try-lock+

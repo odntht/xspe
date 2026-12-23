@@ -51,6 +51,7 @@ again (the kernel's does nothing), as it does the trap `hook-trap`.
 | `ro.lisp` | nn_ro: `nn::ro` NRR registration, NRO loading/unloading via code views (`cm-map-code`), module table placement/relocation, and `LookupSymbol` / `LookupNextSymbol` / `LookupModuleSymbol` (`UNVERIFIED`) |
 | `time.lisp` | nn_time: `nn::time` standard/adjustable/ephemeral clocks, `ClockSnapshot` generation and diffs, fixed-offset `Etc/GMT` timezone rules, and calendar conversions without `time:u` (`UNVERIFIED`) |
 | `dispatch.lisp` | made from the table and the bodies at transpile time: the lookup of a symbol by its FNV-1a hash, the choice of the variant of a module's version, the run of a body (`X0-X7`, `V0-V7`, and `:stack` arguments); the SDK version of a module's middleware label; the install (including `AttachReadableHandleToSystemEvent`, `DestroySystemEvent`, and `_Znwm`/`_ZdlPv` lookup); `ext_skyline` detour invalidation (`hook-restore`) and trampoline takeover (`hook-trampoline-p`, `hook-trampoline-attach`, `UNVERIFIED`); the trap |
+| `verify.lisp` | the judge, `--hook-verify` ("The judge", below): a call of a hook with declared `:effects` runs the program's own code too, and the two are compared |
 
 ## Declarations
 
@@ -63,13 +64,13 @@ plist of the prototype, then the body, if the form gives it:
 (defhook HANDLER "SYMBOL"
   :family F :ret TYPE :args ((NAME TYPE) ...)
   [:key :sdk|:nvn|:movie :lo #xMMmmpp :hi #xMMmmpp] [:layouts ((STRUCT INDEX) ...)]
-  [:pure 1] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none]
+  [:effects E] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none]
   BODY...)
 ```
 
 The prototype's grammar, its formal types, the tables and the AAPCS64
 layout of the arguments are core's, shared with the other HLE platforms
-(src/core/hook.lisp); `:key`, `:lo`, `:hi`, `:pure`, `:pattern`, `:a32` and
+(src/core/hook.lisp); `:key`, `:lo`, `:hi`, `:pattern`, `:a32` and
 `:check` are the Switch's own. `:via` is how the hook is installed: the
 default `:any` both at a module's export (`:patch`, the trap at its entry)
 and through the stub a lookup gives (`:import`, NVN's procedures); `:none`
@@ -105,4 +106,32 @@ no body here (`*hook-undescribed*`: its own code runs), a second symbol of
 a hooked function (`*hook-aliases*`), an unallocated literal encoding
 (`*hook-no-original*`), more than 2048 sites (`*hook-full*`).
 
-Not ported yet: operator new (`_Znam`/`_Znwm`) and the vector allocator patterns in `stubs/alloc.lisp` (with a check line or `:pattern 1`), `putchar` in `stubs/libc-fmt.lisp` (runs its own code for `horizon_nn_run`), the hooks of a 32-bit program, the families' checks against the module (ScarletNX's `check` lines and the verify mode), and the hooks of the other `.hook` files.
+## The judge
+
+A hook replaces code that the program carries with it, so that code can say
+whether the hook is right. `--hook-verify` runs both for each call of a
+function whose declaration says what it may touch (`:effects`,
+src/core/hook.lisp): the program's own code first, through the trampoline,
+then, with the memory and the registers put back, the hook. The two must
+return the same bits and leave the same bytes in all the memory that the
+declaration lets the call write (verify.lisp). The first sixteen
+differences are said as they happen, with the caller and the arguments, and
+the run's end has a line for each function judged:
+
+```
+hooks:   memcpy: 1 agreed, 0 differed
+hooks:   memset: 0 agreed, 1 differed
+hooks: 2 calls of 2 functions judged by the program's own code: 1 agreed, 1 differed
+```
+
+It is off by default: a judged call costs both. It judges functions that
+change nothing but their result and memory that their arguments name, so
+the C library's families have declarations (104 of them) and the locks,
+waits and services' clients have none. A hook gets `:effects` from its
+function's definition, never from what a run showed. An answer that the C
+standard leaves open (`strcmp` promises a sign, not a value) is compared as
+it is: the program was tested with its own library's.
+
+## Not ported yet
+
+Operator new (`_Znam`/`_Znwm`) and the vector allocator patterns in `stubs/alloc.lisp` (with a check line or `:pattern 1`), `putchar` in `stubs/libc-fmt.lisp` (runs its own code for `horizon_nn_run`), the hooks of a 32-bit program, the families' checks against the module (ScarletNX's `check` lines), and the hooks of the other `.hook` files.
