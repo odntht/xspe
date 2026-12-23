@@ -216,6 +216,48 @@
           (disc dx dy r mint a)))))
   nil)
 
+(defun draw-banks (o x y w h a)
+  "the board's banks for the size in the row of the memory O, in a strip: a stick for each SIMM with its size under it, an empty
+   socket dark -> 1, or 0: the board has no table, the size is none of it, or there is no room"
+  (declare (type u32 o) (type s32 x y w h a))
+  (let ((line 99))
+    (declare (type u32 line))
+    (dotimes (l (memory-lines o)) (when (= *memory-mib* (memory-cell o l 0)) (setq line l)))
+    (when (or (= *memory-mib* 0) (= line 99)) (return-from draw-banks 0))
+    (line-of "Bank 0")
+    (let* ((banks (option-number o 4)) (simms (option-number o 2)) (bits (option-number o 3)) (sticks (* banks simms))
+           (gap (truncate (max 6d0 (* 10d0 *sf*)))) (name-w (+ gap (text-width *line* *line-n* face-regular *px3*)))
+           (sw (truncate (- w (* name-w banks) (* gap (- sticks banks)) (* 3 gap (- banks 1))) (max 1 sticks)))
+           (sh (truncate (max 14d0 (* (float h 1d0) 0.5d0)))) (top (+ y (truncate (- h sh) 2))) (at x))
+      (declare (type u32 banks simms bits sticks) (type s32 gap name-w sw sh top at))
+      (when (or (< sw 24) (= simms 0)) (return-from draw-banks 0))
+      (dotimes (b banks)
+        (let ((deep (memory-cell o line (+ b 1))) (chip (truncate sw 9)))
+          (declare (type u32 deep) (type s32 chip))
+          (line-of "Bank " (:number b))
+          (words at (+ top (truncate (- sh (line-height face-regular *px3*)) 2)) name-w *line* *line-n* face-regular *px3* ice
+                 (truncate (* a 200) 255))
+          (setq at (+ at name-w))
+          (dotimes (s simms)
+            (if (> deep 0)
+                (progn
+                  (round-box at top sw sh 3 mint (truncate (* a 200) 255))
+                  ;; the DRAMs on its face
+                  (when (> chip 2)
+                    (dotimes (c 4)
+                      (fill-box (+ at chip (* 2 c chip)) (+ top (truncate sh 4)) chip (truncate sh 2) ink (truncate (* a 120) 255))))
+                  (line-of (:number (floor (* deep bits) 8)) " MiB")
+                  (let ((tw (text-width *line* *line-n* face-bold *px3*)))
+                    (declare (type s32 tw))
+                    (when (< tw (- sw 4))
+                      (words (+ at (truncate (- sw tw) 2)) (+ top sh 2) (+ tw 2) *line* *line-n* face-bold *px3* white a))))
+                (progn
+                  (round-box at top sw sh 3 white (truncate (* a 40) 255))
+                  (round-box (+ at 2) (+ top 2) (- sw 4) (- sh 4) 2 ink (truncate (* a 60) 255))))
+            (setq at (+ at sw gap)))
+          (setq at (+ at (* 2 gap)))))))
+  1)
+
 (defun draw-item (tb i x y near icon-a words-a right)
   "row I (from 0) of TB: its sign around (X, Y), its name and its value, and for the chosen one its second words"
   (declare (type table tb) (type u32 i) (type double-float x y near) (type s32 icon-a words-a right))
@@ -246,6 +288,11 @@
       (when (and (= on 1) (> room 0))
         (draw-check (+ (float (+ lx (min room (text-width name name-n face *px1*)) gap) 1d0) r)
                     (+ (float ty 1d0) (* (float lh 1d0) 0.52d0)) r words-a)))
+    ;; the banks of a board stand in the place of their words
+    (when (and chosen (= act-memory (aref (tb-act tb) i)))
+      (when (= 1 (draw-banks (aref (tb-arg tb) i) lx (+ ty lh (truncate (max 3d0 (* 5d0 *sf*)))) (- right lx)
+                             (truncate (* (float lh 1d0) 1.6d0)) (share words-a (* (- near 0.5d0) 2d0))))
+        (setq about-n 0)))
     (when (and chosen (> about-n 0))
       (words lx (+ ty lh (truncate (max 2d0 (* 3d0 *sf*)))) (- right lx used) about about-n face-regular *px2* ice
              ;; why a grey row is grey is as light as any other row's words

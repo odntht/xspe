@@ -80,10 +80,14 @@
       (return)))
   nil)
 
+(declaim (type u32 *memory-mib*))
+(defparameter *memory-mib* 0)           ; the size in the memory's row, for the picture of its banks (look.lisp)
+
 (defun memory-row (ui o)
   (declare (type xmb ui) (type u32 o))
   (let* ((at (option-value ui o)) (mib (memory-shown ui o at)))
     (declare (type u32 at mib))
+    (setq *memory-mib* mib)
     (row *rows* (act-memory o) icon-chip ("Memory")
          ((edit-words ui act-memory o (if (= mib 0) (line-more "Its own") (progn (add-number mib) (line-more " MiB")))))
          ((if (and (> mib 0) (> (memory-lines o) 0) (> (memory-place o mib) 0))
