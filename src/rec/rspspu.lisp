@@ -38,7 +38,9 @@
   "an emitter for each instruction of ISA that is no branch, has a plan that fits, and writes something or by its
    description nothing at all (VNOP): what only calls a function of the machine is the caller's (COP0)"
   (let ((out nil))
-    (dolist (r (isel::guest-search isa (isel::isel-host :spu) :names *rsp-spu-names* :why t :seeds (isel::guest-seeds isa) :failed (lambda (name why) (list name :refused why))))
+    (dolist (r (if *rsp-spu-prove*
+                   (isel::guest-plans isa (isel::isel-host :spu) :names *rsp-spu-names*)
+                   (isel::guest-search isa (isel::isel-host :spu) :names *rsp-spu-names* :why t :seeds (isel::guest-seeds isa) :failed (lambda (name why) (list name :refused why)))))
       (let ((vs (and (not (eq (second r) :refused)) (remove-if-not #'consp (rest r)))) (isel::*prove-isa* isa))
         (when (and (or (some #'third vs) (null (isel::guest-writes (find-insn isa (first r)) nil))) (some #'variant-fits-p vs)
                    (notany (lambda (v) (some (lambda (w) (member (car (car w)) '(:branch :jump-reg))) (third v))) vs))

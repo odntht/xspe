@@ -26,3 +26,4 @@
                      (:vec-scratch r11 r12 r13 r14 r15 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25) (:vec-alias r26 r27 r28 r29 r30 r31) (:host :spu)))
 
 (defvar *rsp-spu-names* nil "the instructions to search a plan for, nil for all: a test's")
+(defvar *rsp-spu-prove* t "T: only plans that are proved. A test that runs every block may do without")
