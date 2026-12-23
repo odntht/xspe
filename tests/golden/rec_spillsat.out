@@ -9,6 +9,6 @@ SPU: 3064 checks, 407 keeping a key in the spill area: 0 differences; 0 where a 
 SPU: at the map's scratch registers, 6 variant orders keep a key there: the solver places them
 SPU: any set at the least price (SPILL-CHOOSE): 0 checks dearer, 361 cheaper (3622525 units saved), 8 fit where SPILL-SELECT's does not; at the map's, 6 cheaper, 0 fit
 SPU: 278 keys that a tied form reads before their last read, 342 copies in a register (priced in SPILL-KEY-COST)
-SPU emitters: 184 instructions, the registers they take equal to the count 150, below it 34, above it 0
-SPU emitters that keep a key in the spill area: 0, above their count 0
+SPU emitters: 184 instructions, the registers they take equal to the count 151, below it 33, above it 0
+SPU emitters that keep a key in the spill area: 1, above their count 0
 [exit 0]
