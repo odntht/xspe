@@ -61,6 +61,33 @@
     (let ((n (grvdxil-compile-vs)))
       (dxr-check "grvdxil-vs-288-viewid" (and (> n 0) (= *grvdxil-why* 0) (dxr-dxbc-p (isa.dxil:dxm-out *gd-m*) n))))))
 
+;; 4b. grvdxil theta with dead loop arg and live post-loop out (prevents gdwhy=5 gdk=40)
+(progn
+  (grv-reset)
+  (let* ((s (grv "state0" :imm 0))
+         (z (grv "const" :imm 0))
+         (c1 (grv "const" :imm 1))
+         (c4 (grv "const" :imm 4))
+         (in0 (grv "input" :imm 0))
+         (r (grv-theta-open 2)))
+    (let* ((i (grv-arg r 0 +grv-u32+))
+           (next-i (grv "add" i c1))
+           (written (grv "add" in0 next-i))
+           (cont (grv "ult" next-i c4)))
+      (grv-stage 0 next-i)
+      (grv-stage 1 written)
+      (grv-stage 2 cont)
+      (grv-region-close r 3)
+      (grv-stage 0 z)
+      (grv-stage 1 z)
+      (let* ((th (grv-theta r 2))
+             (o1 (grv-out th 1 +grv-u32+)))
+        (setq s (grv "output" s o1 :imm 0))
+        (grv-root s)
+        (let ((n (grvdxil-compile-ps)))
+          (dxr-check "grvdxil-theta-dead-arg-live-out"
+                     (and (> n 0) (= *grvdxil-why* 0) (dxr-dxbc-p (isa.dxil:dxm-out *gd-m*) n))))))))
+
 ;; 5. SM53 -> DXIL translator: LDG.E (why=5), STG.E (why=5), and TXD (why=11)
 (define-handle-tracker sm53-dxr-htrack :isa isa.nvsass::sm53
   :decode isa.nvsass::sm53-decode :guard isa.nvsass::sm53-guard :skip isa.nvsass::sm53-sched-p
