@@ -26,6 +26,9 @@
 ;;;;     intervention required.
 ;;;;   * The 3525 punch: a write punches a card, written as a line with its trailing
 ;;;;     blanks cut.
+;;;;   * The cards of a reader and a punch are in code page 037, or in 1047 when the
+;;;;     device's line of the configuration says so (conf.lisp): C source has its
+;;;;     brackets and its circumflex elsewhere in the two.
 ;;;; Every other command ends with unit check and command reject (sense byte 0 80h),
 ;;;; counted.
 
@@ -47,6 +50,7 @@
 (defconstant +ur-flag-eof+ 1)
 (defconstant +ur-flag-crlf+ 2)
 (defconstant +ur-flag-deck+ 4)
+(defconstant +ur-flag-1047+ 8)          ; the cards are in code page 1047, not 037
 (defconstant +con-rules+ 16)
 (defconstant +con-pool+ 4096)
 (defconstant +con-queue+ 32)
@@ -313,6 +317,16 @@
 
 ;;; ---- the card reader and punch ----------------------------------------------------------------
 
+(defun card-in (u c)
+  "the column that Latin-1 character C is on a card of unit U, in its code page"
+  (declare (type u32 u) (type u8 c))
+  (if (/= (logand (aref *ur-flags* u) +ur-flag-1047+) 0) (latin1-ebcdic1047 c) (latin1-ebcdic c)))
+
+(defun card-out (u b)
+  "the Latin-1 character of column B of a card of unit U, in its code page"
+  (declare (type u32 u) (type u8 b))
+  (if (/= (logand (aref *ur-flags* u) +ur-flag-1047+) 0) (ebcdic1047-latin1 b) (ebcdic-latin1 b)))
+
 (defun rdr-ccw (u cmd count)
   (declare (type u32 u count) (type u8 cmd))
   (cond ((= (logand cmd 3) 2)
@@ -337,7 +351,7 @@
                       (let ((c (mem-read 8 (+ *ur-buf* i))))
                         (declare (type u8 c))
                         (when (and (/= c 13) (< col 80))
-                          (setf (aref *css-buf* col) (latin1-ebcdic c))
+                          (setf (aref *css-buf* col) (card-in u c))
                           (setq col (+ col 1)))))
                     (ur-give 80 count))))))
         ((= cmd #x04) (ur-sense u count))
@@ -357,7 +371,7 @@
          (let ((n (min count 80)) (end 0))
            (declare (type u32 n end))
            (dotimes (i n)
-             (let ((c (ebcdic-latin1 (aref *css-buf* i))))
+             (let ((c (card-out u (aref *css-buf* i))))
                (declare (type u8 c))
                (mem-write 8 (+ *ur-buf* i) c)
                (unless (= c 32) (setq end (+ i 1)))))

@@ -56,3 +56,22 @@
   "the EBCDIC (code page 037) byte of Latin-1 byte B"
   (declare (type u8 b))
   (aref *latin1-ebcdic* b))
+
+;;; ---- IBM-1047, the code page of the C compilers ([CP037]) --------------------------------------
+;;; It is 037 with three pairs of bytes exchanged: not sign and circumflex (5F, B0), left bracket and Y acute (BA,
+;;; AD), right bracket and diaeresis (BB, BD).
+
+(defun ebcdic-exchanged (b)
+  "the byte that stands in the one of the two code pages for what B is in the other"
+  (declare (type u8 b))
+  (case b (#x5F #xB0) (#xB0 #x5F) (#xBA #xAD) (#xAD #xBA) (#xBB #xBD) (#xBD #xBB) (t b)))
+
+(defun ebcdic1047-latin1 (b)
+  "the Latin-1 byte of EBCDIC (code page 1047) byte B"
+  (declare (type u8 b))
+  (ebcdic-latin1 (ebcdic-exchanged b)))
+
+(defun latin1-ebcdic1047 (b)
+  "the EBCDIC (code page 1047) byte of Latin-1 byte B"
+  (declare (type u8 b))
+  (ebcdic-exchanged (latin1-ebcdic b)))

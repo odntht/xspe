@@ -1,0 +1,22 @@
+s390: 3505 020C: codepage=500 is refused: 037 or 1047; its cards are in 037
+ok configured: 01
+ok 037: a card read: C00
+ok 037: [: BA
+ok 037: ]: BB
+ok 037: ^: B0
+ok 037: |: 4F
+ok 037: a blank after the line: 40
+ok 037: punched: C00
+ok 1047: a card read: C00
+ok 1047: [: AD
+ok 1047: ]: BD
+ok 1047: ^: 5F
+ok 1047: |: 4F
+ok 1047: punched: C00
+ok 500, refused: a card read: C00
+ok 500, refused: [ in 037: BA
+ok no card left: unit exception: D00
+ok 037: the punched card is the deck's: 01
+ok 1047: the punched card is the deck's: 01
+failures: 0
+[exit 0]

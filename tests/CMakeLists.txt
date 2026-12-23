@@ -1162,6 +1162,7 @@ foreach(area
         dev/video/mc6845
         dev/video/tms9918
         dev/video/vga
+        sys/s390
         sys/ps1
         sys/ps2
         sys/n64

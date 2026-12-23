@@ -28,6 +28,10 @@ The console's lines go to the terminal. `--reply TEXT=REPLY` types REPLY on the 
 writes a line that holds TEXT (rules split by `;`). The DASDs' writes go to their overlays (`IMAGE.xov` beside each
 image).
 
+A 3505 and a 3525 take one word that Hercules has not: `codepage=037`, which they have without it, or
+`codepage=1047`. It is the EBCDIC of their cards. A C source has its brackets and its circumflex elsewhere in the two,
+and MVS's GCC reads 1047.
+
 <!-- modes -->
 Modes: `lle` (`-DXSPE_MODE`).
 

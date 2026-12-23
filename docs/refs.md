@@ -3636,7 +3636,8 @@ they belong to.
   `MAPPINGS/VENDORS/MICSFT/EBCDIC/CP037.TXT`, as Python 3.14.10's
   `encodings/cp037.py` (generated from it with `gencodec.py`) gives it.
   The EBCDIC code page 037 to Latin-1 tables of `src/lib/ebcdic.lisp`,
-  generated from that codec.
+  generated from that codec. IBM-1047 differs from it in six bytes, as the
+  IBM1047 converter of glibc's `iconv` gives it.
 
 ### DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)
 

@@ -15,9 +15,10 @@ Latin-1 61 is 81
 Latin-1 7A is A9
 Latin-1 7C is 4F
 Latin-1 A2 is 4A
-037 5F is Latin-1 AC
-037 B0 is Latin-1 5E
-037 AD is Latin-1 DD
-037 BA is Latin-1 5B
-037 BB is Latin-1 5D
-037 BD is Latin-1 A8
+5F is Latin-1 AC in 037, 5E in 1047
+B0 is Latin-1 5E in 037, AC in 1047
+AD is Latin-1 DD in 037, 5B in 1047
+BA is Latin-1 5B in 037, DD in 1047
+BB is Latin-1 5D in 037, A8 in 1047
+BD is Latin-1 A8 in 037, 5D in 1047
+1047 there and back: 0 of 256 wrong; 6 bytes are not 037's

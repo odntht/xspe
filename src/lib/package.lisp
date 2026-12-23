@@ -12,8 +12,8 @@
     #:le32 #:bytes= #:put-literal #:upcase8 #:define-slot-cards #:bytes-ci=
     #:bytes-equal-ci #:put-table
     #:own-memory
-    ;; EBCDIC code page 037 (ebcdic.lisp)
-    #:ebcdic-latin1 #:latin1-ebcdic
+    ;; EBCDIC code pages 037 and 1047 (ebcdic.lisp)
+    #:ebcdic-latin1 #:latin1-ebcdic #:ebcdic1047-latin1 #:latin1-ebcdic1047
     ;; guest address arenas (arena.lisp)
     #:arena #:make-arena #:arena-p #:arena-base #:arena-shift #:arena-count #:arena-used-bytes #:arena-len #:arena-used
     #:arena-max-granules #:arena-size #:arena-reset #:arena-alloc #:arena-take #:arena-free #:arena-owns #:arena-holds

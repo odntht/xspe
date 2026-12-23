@@ -17,7 +17,9 @@
 ;;;;                     args[0]; "eof" for unit exception after the last card; a
 ;;;;                     socket device, "sockdev", has no deck), 3525 (a punch over
 ;;;;                     args[0]), 2314 3330 3340 3350 3375 3380 3390 (a CKD DASD
-;;;;                     over the image args[0])
+;;;;                     over the image args[0]). A 3505 and a 3525 take codepage=037 (the
+;;;;                     default) or codepage=1047, this machine's own word: the EBCDIC of
+;;;;                     their cards
 ;;;;
 ;;;; ${NAME:=default} and ${NAME} give the default, or nothing: the machine reads no
 ;;;; environment. A # starts a comment where a word starts; a line that starts with
@@ -161,6 +163,21 @@
           (host-file-create (aref *tok-at* i) (aref *tok-len* i))
           (host-file-open (aref *tok-at* i) (aref *tok-len* i)))))
 
+(defun conf-codepage (addr s0)
+  "the flag of the code page that a token from S0 on names for the cards of the device at ADDR"
+  (declare (type u32 addr s0))
+  (let ((i s0) (flag 0))
+    (declare (type u32 i) (type u8 flag))
+    (loop while (< i *ntok*)
+          do (when (and (>= (aref *tok-len* i) 9) (bytes-ci= (aref *tok-at* i) "codepage="))
+               (cond ((tok-is i "codepage=1047") (setq flag +ur-flag-1047+))
+                     ((tok-is i "codepage=037") (setq flag 0))
+                     (t (say 0 "s390: " (text (aref *tok-at* 1) (min 16 (aref *tok-len* 1))) " " (hex addr 4) ": "
+                             (text (aref *tok-at* i) (min 32 (aref *tok-len* i)))
+                             " is refused: 037 or 1047; its cards are in 037"))))
+             (setq i (+ i 1)))
+    flag))
+
 (defun conf-attach (addr type file flags)
   "UR-ATTACH, a refusal said"
   (declare (type u16 addr type) (type s32 file) (type u8 flags))
@@ -194,13 +211,13 @@
            (let* ((sock (tok-any 3 2)) (h (if (= sock 1) -1 (open-tok 2 0))))
              (declare (type u32 sock) (type s32 h))
              (when (and (= sock 0) (< h 0)) (say 0 "s390: reader " (hex addr 4) ": its deck does not open"))
-             (conf-attach a #x3505 h (logior (if (= (tok-any 3 0) 1) +ur-flag-eof+ 0)
+             (conf-attach a #x3505 h (logior (if (= (tok-any 3 0) 1) +ur-flag-eof+ 0) (conf-codepage addr 2)
                                            (if (>= h 0) +ur-flag-deck+ 0)))))
           ((tok-is 1 "3525")
            (let ((h (open-tok 2 1)))
              (declare (type s32 h))
              (when (< h 0) (say 0 "s390: punch " (hex addr 4) ": its file does not open"))
-             (conf-attach a #x3525 h 0)))
+             (conf-attach a #x3525 h (conf-codepage addr 2))))
           ((or (tok-is 1 "2314") (tok-is 1 "3330") (tok-is 1 "3340") (tok-is 1 "3350") (tok-is 1 "3375")
                (tok-is 1 "3380") (tok-is 1 "3390"))
            (if (< *ntok* 3)
