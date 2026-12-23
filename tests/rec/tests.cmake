@@ -717,6 +717,15 @@ xspe_eval_test(rec_slots ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${XSPE_SPU} ${
     ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/rec/regmap.lisp
     ${CMAKE_CURRENT_LIST_DIR}/slots.lisp)
 
+# a program of the SPU written by src/rec/emitspu.lisp, every instruction chosen by its DEFINSN, run in isa.spu's own
+# executor (spuloop.lisp: the loop, for the tests that run it)
+xspe_eval_test(rec_spublock ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC}
+    ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/rec/emitspu.lisp ${CMAKE_CURRENT_LIST_DIR}/spuloop.lisp ${CMAKE_CURRENT_LIST_DIR}/spublock.lisp)
+# the RSP's loads and stores in its DMEM out of aligned quadwords, at each of the 4096 addresses against the RSP's own
+xspe_mips_files(rec_spumem_rsp rsp OFF)
+xspe_eval_test(rec_spumem ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${rec_spumem_rsp}
+    ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/rec/emitspu.lisp ${CMAKE_CURRENT_LIST_DIR}/spumem.lisp)
+
 if(NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
 endif()
@@ -810,14 +819,6 @@ xspe_eval_test(rec_ppcemit_elfv2 ${XSPE_CORE} ${rec_t}/ppcelfv2.lisp ${XSPE_CBC}
     ${rec_core}/package.lisp ${rec_core}/regmap.lisp
     ${rec_ppcemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
     ${rec_core}/emitppc.lisp ${rec_core}/gen.lisp ${rec_core}/genppc.lisp ${rec_t}/ppcemit.lisp)
-# a program of the SPU written by src/rec/emitspu.lisp, every instruction chosen by its DEFINSN, run in isa.spu's own
-# executor (spuloop.lisp: the loop, for the tests that run it)
-xspe_eval_test(rec_spublock ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC}
-    ${rec_core}/package.lisp ${rec_core}/emitspu.lisp ${rec_t}/spuloop.lisp ${rec_t}/spublock.lisp)
-# the RSP's loads and stores in its DMEM out of aligned quadwords, at each of the 4096 addresses against the RSP's own
-xspe_mips_files(rec_spumem_rsp rsp OFF)
-xspe_eval_test(rec_spumem ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${rec_spumem_rsp}
-    ${rec_core}/package.lisp ${rec_core}/emitspu.lisp ${rec_t}/spumem.lisp)
 # PS3 (PPU + SPU) on A64: full recompiler stack (src/rec/files.cmake with XSPE_HOST=a64),
 # verifying emitter coverage/decode and bit-exact differential execution through isa.a64
 block(PROPAGATE rec_a64)

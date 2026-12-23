@@ -10,3 +10,4 @@ store  2 bytes        6 instructions in line, 17 out of line, 2 constants; runs 
 store  4 bytes        6 instructions in line, 16 out of line, 2 constants; runs  6 aligned, 18 not: 0 of 4096 addresses wrong
 store  8 bytes        6 instructions in line, 16 out of line, 2 constants; runs  6 aligned, 18 not: 0 of 4096 addresses wrong
 store 16 bytes        3 instructions in line, 16 out of line, 2 constants; runs  3 aligned, 18 not: 0 of 4096 addresses wrong
+[exit 0]

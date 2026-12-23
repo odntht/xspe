@@ -2,7 +2,9 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; What the loop of spuloop.lisp leaves in the local store is compared, every byte of it, with the same loop in
-;;;; Lisp; the words and the instructions they are stand in the golden file.
+;;;; Lisp; the words and the instructions they are stand in the golden file. Then what the file refuses to write, each by
+;;;; name: a register past the last, a number that its field does not hold, a branch that goes too far or nowhere, and a
+;;;; value that no instruction gives; and an instruction that reads the register it writes.
 
 (in-package :rec)
 
@@ -44,3 +46,43 @@
     (dolist (count '(1 2 7 256))
       (multiple-value-bind (bad n) (spu-lane-loop-run words (lambda (a) (logand (+ a 1) #xFFFF)) count)
         (format t "~D quadword~:P: ~D wrong bytes, ~D instructions~%" count bad n)))))
+
+;;; ---- what cannot be written --------------------------------------------------------------------------
+
+(defun fresh () (setq *spu-code* nil *spu-registers* (list (cons 'count 5) (cons 'link 0))))
+
+(defun refusal (what text) (format t "~A: ~:[written~;~:*~A~]~%" what text))
+
+(let ((*print-pretty* nil))
+  (fresh)
+  (refusal "registers to the last" (spu-refused (loop for i from 6 to 127 do (spu-register (list :n i)))))
+  (refusal "one more" (spu-refused (spu-register (list :n 128))))
+  (dolist (quads '(511 -512 512 600))
+    (fresh)
+    (spu-do :load-at 'x 'count quads)
+    (refusal (format nil "a load ~D quadwords on" quads) (spu-refused (spu-program-words 0))))
+  (dolist (n '(32767 32768))
+    (fresh)
+    (spu-do :branch 'far)
+    (dotimes (i (1- n)) (push '(isa.spu::lnop (nothing . 0)) *spu-code*))
+    (push '(far) *spu-code*)
+    ;; the branch alone is looked at: what stands between is not written
+    (refusal (format nil "a branch over ~D instructions" n)
+             (spu-refused (spu-field-bits (car (first (last *spu-code*))) (car (second (first (last *spu-code*)))) n))))
+  (fresh)
+  (spu-do :branch 'nowhere)
+  (refusal "a branch to no label" (spu-refused (spu-program-words 0)))
+  (fresh)
+  (refusal "a value that no instruction gives" (and (spu-refused (spu-let 'x '(isa.spu::nothing-of-the-kind (:reg count)))) "refused"))
+  ;; IOHL reads what it writes
+  (fresh)
+  (spu-let 'y '(vmap 32 (lambda (a) (logior a #x101F)) (:reg count)))
+  (spu-do :jump 'link)
+  (let ((cpu (isa.spu::make-spu)))
+    (isa.spu::spu-load-words cpu (spu-program-words #x4000) #x4000)
+    (isa.spu::spu-load-words cpu (isa.spu::spu-assemble '((isa.spu::stop 0))) #x3000)
+    (loop for (r . v) in (spu-program-constants) do (setf (aref (isa.spu::spu-gpr cpu) r) v))
+    (setf (aref (isa.spu::spu-gpr cpu) 5) (ash #x12340000 96) (aref (isa.spu::spu-gpr cpu) 0) (ash #x3000 96))
+    (isa.spu::spu-start cpu #x4000)
+    (isa.spu::spu-run cpu 100)
+    (format t "12340000 or 101F: ~X~%" (ash (aref (isa.spu::spu-gpr cpu) (spu-register 'y)) -96))))

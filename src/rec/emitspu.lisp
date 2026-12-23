@@ -11,7 +11,8 @@
 ;;;;     (SPU-INSN-EFFECT, from GUEST-WRITES);
 ;;;;   - an access of a guest's memory (SPU-WINDOW-LOAD, SPU-WINDOW-STORE) is made of those: aligned, one quadword
 ;;;;     turned or merged, proved to be the guest's access byte after byte; else out of line, two quadwords;
-;;;;   - the words are the encodings' (ISA-ENCODE).
+;;;;   - the words are the encodings' (ISA-ENCODE); a number that its field does not hold, a register past the last, a
+;;;;     label that is none and a value that no instruction gives are refused by name (SPU-REFUSE).
 ;;;;
 ;;;; Still by hand, and the fact that would remove it:
 ;;;;   - the order of a program's instructions: the two pipes and in-order issue as facts of the cost model
@@ -89,14 +90,53 @@
                (and ab (eql (second read) 128)
                     (spu-access-effect :load :load-at (second (car (first writes))) ab)))))))
 
+  (defvar *spu-effects* nil "((effect insn field ...) ...): each effect of SPU-INSN-EFFECT, the cheapest instruction with it and its fields")
+
   (defun spu-effect-insn (effect)
     "-> the cheapest instruction with EFFECT, and its fields"
-    (let ((best nil))
-      (dolist (insn (isa-insn-list 'isa.spu::spu) (if best (values (second best) (third best)) (error "no SPU instruction does ~S" effect)))
-        (let ((e (spu-insn-effect insn)))
-          (when (eq (car e) effect)
-            (let ((cost (isa.spu:spu-insn-cost-units insn)))
-              (when (or (null best) (< cost (first best))) (setq best (list cost (insn-name insn) (cdr e))))))))))
+    (unless *spu-effects*
+      (let ((costs nil))
+        (dolist (insn (isa-insn-list 'isa.spu::spu))
+          (let ((e (spu-insn-effect insn)))
+            (when e
+              (let ((cost (isa.spu:spu-insn-cost-units insn)) (old (assoc (car e) costs)))
+                (when (or (null old) (< cost (cdr old)))
+                  (setq costs (acons (car e) cost costs) *spu-effects* (acons (car e) (cons (insn-name insn) (cdr e)) *spu-effects*)))))))))
+    (let ((e (cdr (assoc effect *spu-effects*))))
+      (unless e (error "no SPU instruction does ~S" effect))
+      (values (car e) (cdr e))))
+
+  (defvar *spu-may-refuse* nil "T: what cannot be written is thrown to SPU-REFUSED, as text; else it is an error")
+
+  (defun spu-refuse (&rest format)
+    (let ((why (let ((*print-pretty* nil)) (apply #'format nil format))))
+      (if *spu-may-refuse* (throw 'spu-refused why) (error "~A" why))))
+
+  (defmacro spu-refused (&body body)
+    "why BODY cannot be written, as text, or nil: it was"
+    `(catch 'spu-refused (let ((*spu-may-refuse* t)) ,@body nil)))
+
+  (defun spu-signed-fields (insn)
+    "the fields of INSN that its body reads as signed numbers"
+    (let ((out nil))
+      (labels ((walk (x) (when (consp x)
+                           (when (and (eq (car x) 'sext) (= (length x) 3) (assoc (third x) (insn-fields insn))) (pushnew (third x) out))
+                           (walk (car x)) (walk (cdr x)))))
+        (walk (guest-writes insn (guest-assumptions insn))))
+      out))
+
+  (defvar *spu-signed* (make-hash-table :test 'eq) "an instruction's name -> (t . SPU-SIGNED-FIELDS)")
+
+  (defun spu-signed-p (name field)
+    (member field (cdr (or (gethash name *spu-signed*)
+                           (setf (gethash name *spu-signed*) (cons t (spu-signed-fields (find-insn 'isa.spu::spu name))))))))
+
+  (defun spu-field-bits (name field v)
+    "the bits of FIELD of the instruction NAME for the number V, which is refused when the field does not hold it"
+    (let* ((width (third (assoc field (insn-fields (find-insn 'isa.spu::spu name))))) (signed (spu-signed-p name field))
+           (least (if signed (- (ash 1 (1- width))) 0)) (most (1- (ash 1 (if signed (1- width) width)))))
+      (unless (<= least v most) (spu-refuse "~A of ~A holds ~D to ~D, not ~D" field name least most v))
+      (ldb (byte width 0) v)))
 
   ;;; ---- a program: (label) and (insn (field . value) ...), a value a register's name or an integer --------
 
@@ -105,7 +145,8 @@
 
   (defun spu-register (name)
     (or (cdr (assoc name *spu-registers* :test #'equal))
-        (let ((n (1+ (spu-program-top))))
+        (let ((n (1+ (spu-program-top))) (most (1- (core::rf-count (core::regs-file 'isa.spu::spu 'isa.spu::gpr)))))
+          (when (> n most) (spu-refuse "~S wants register ~D: the SPU's last is ~D" name n most))
           (push (cons name n) *spu-registers*)
           n)))
 
@@ -126,6 +167,25 @@
     "((register . 128 bits) ...): what the program finds in registers when it is entered"
     (loop for (name . n) in *spu-registers* when (and (consp name) (eq (car name) :constant)) collect (cons n (second name))))
 
+  (defvar *spu-move* nil "SPU-MOVE-PLAN's")
+
+  (defun spu-move-plan ()
+    "one instruction of two registers that gives the first when both are one, as a plan of (:reg from), the one done
+     soonest: found on samples, then proved"
+    (or *spu-move*
+        (let ((tiles (remove-if-not (lambda (tile)
+                                      (and (equal (getf tile :okinds) '(:v128 :v128))
+                                           (every (lambda (v) (eql (eval `(let ,(mapcar (lambda (p) (list p v)) (getf tile :params)) ,(getf tile :body))) v))
+                                                  '(#x0123456789ABCDEFFEDCBA9876543210 #xF0E1D2C3B4A5968778695A4B3C2D1E0F))))
+                                    (spu-vec-tiles))))
+          (unless tiles (error "no SPU instruction copies a register"))
+          (let ((op (getf (first (sort (copy-list tiles) #'< :key (lambda (x) (core::cost-lat (isa.spu:spu-insn-cost (getf x :op)))))) :op)))
+            (setq *spu-move* (spu-prove '(:reg from) `(:op ,op :v128 (:v128 :v128) (:leaf (:reg from)) (:leaf (:reg from)))))))))
+
+  (defun spu-move (to from)
+    "TO: the register FROM"
+    (spu-emit-plan (subst from 'from (spu-move-plan)) to))
+
   (defun spu-plan-operand (leaf okind)
     "the operand LEAF of a plan, of kind OKIND: an immediate's bits, or a register's name"
     (cond ((and (consp okind) (eq (car okind) :imm)) (ldb (byte (second okind) 0) (eval leaf)))
@@ -133,21 +193,30 @@
           ((eq (car leaf) :reg) (second leaf))
           ((and (eq (car leaf) 'vsplat) (integerp (third leaf)))
            (spu-constant (loop for k below 128 by (second leaf) sum (ash (ldb (byte (second leaf) 0) (third leaf)) k))))
-          (t (error "no SPU operand for ~S" leaf))))
+          (t (spu-refuse "no SPU operand for ~S" leaf))))
 
   (defun spu-emit-plan (plan to)
     "append PLAN's instructions, its value in the register TO -> TO"
     (destructuring-bind (op name kind okinds &rest args) plan
       (declare (ignore kind))
       (assert (eq op :op))
-      (let* ((insn (or (find name (isa-insn-list 'isa.spu::spu) :key #'insn-name :test #'string=) (error "~S is no SPU instruction" name)))
-             (tile (or (find (insn-name insn) (spu-vec-tiles) :key (lambda (x) (getf x :op))) (error "~S is no SPU tile" name)))
+      (let* ((insn (or (find name (isa-insn-list 'isa.spu::spu) :key #'insn-name :test #'string=) (spu-refuse "~S is no SPU instruction" name)))
+             (tile (or (find (insn-name insn) (spu-vec-tiles) :key (lambda (x) (getf x :op))) (spu-refuse "~S is no SPU tile" name)))
              (out (second (car (find :reg (guest-writes insn (guest-assumptions insn)) :key #'caar))))
              (vals (loop for a in args for okind in okinds for k from 0
                          collect (if (eq (car a) :leaf)
                                      (spu-plan-operand (second a) okind)
                                      (spu-emit-plan a (list to k))))))
-        (push (list* (insn-name insn) (cons out to) (mapcar #'cons (getf tile :params) vals)) *spu-code*)
+        (let ((params (loop for p in (getf tile :params) for v in vals
+                            ;; a signed field's bits as the number they are
+                            collect (cons p (if (and (integerp v) (spu-signed-p (insn-name insn) p))
+                                                (sext (third (assoc p (insn-fields insn))) v)
+                                                v)))))
+          ;; an instruction that reads the register it writes (IOHL): the operand goes there first
+          (when (assoc out params)
+            (unless (equal (cdr (assoc out params)) to) (spu-move to (cdr (assoc out params))))
+            (setq params (remove out params :key #'car)))
+          (push (list* (insn-name insn) (cons out to) params) *spu-code*))
         to)))
 
   (defun spu-registers-in (expr)
@@ -170,7 +239,7 @@
     "an error unless PLAN's 128 bits are EXPR's, where ASSUME holds -> PLAN"
     (let ((p (spu-with-prover (host (spu-registers-in expr))
                (prove-same expr (isel::host-plan-expr plan host) :reg-width 128 :assume assume))))
-      (unless (eq (car p) :proved) (error "~S~%is not ~S: ~S" plan expr p))
+      (unless (eq (car p) :proved) (spu-refuse "~S is not proved ~S: ~S" plan expr p))
       plan))
 
   (defvar *spu-plans* (make-hash-table :test 'equal) "an expression, its registers by number -> its plan, proved")
@@ -186,7 +255,7 @@
                         (spu-prove key (or (spu-with-prover (host (spu-registers-in key))
                                              (declare (ignorable host))
                                              (nth-value 1 (isel::cover (isel::simp key) :v128 isel::*field-widths* (make-hash-table :test 'equal))))
-                                           (error "no SPU instructions for ~S" key)))))
+                                           (spu-refuse "no SPU instructions for ~S" key)))))
               :test #'equal)))
 
   (defun spu-let (to expr)
@@ -202,13 +271,13 @@
             when (cdr i)
               collect (prog1 (apply #'isa-encode 'isa.spu::spu (car i)
                                     (loop for (field . v) in (cdr i)
-                                          for width = (third (assoc field (insn-fields (find-insn 'isa.spu::spu (car i)))))
                                           append (list (intern (symbol-name field) :keyword)
-                                                       (ldb (byte width 0)
-                                                            (cond ((integerp v) v)
-                                                                  ;; a label: words from this instruction
-                                                                  ((assoc v labels) (ash (- (cdr (assoc v labels)) here) -2))
-                                                                  (t (spu-register v)))))))
+                                                       (spu-field-bits (car i) field
+                                                                       (cond ((integerp v) v)
+                                                                             ;; a label: words from this instruction
+                                                                             ((assoc v labels :test #'equal) (ash (- (cdr (assoc v labels :test #'equal)) here) -2))
+                                                                             ((spu-signed-p (car i) field) (spu-refuse "~A goes to ~S, which is no label of the program" (car i) v))
+                                                                             (t (spu-register v)))))))
                         (incf here 4)))))
 
   ;;; ---- a guest's memory of 4 KiB at local store address 0, big-endian, wrapping at its end ----------------
@@ -320,20 +389,20 @@
     "HOT, the instructions for an address that is a multiple of BYTES; COLD, out of line, for any other"
     `(let ((away (spu-label)) (back (spu-label)))
        (when (> ,bytes 1)
-         (spu-let 'odd `(vmap 32 (lambda (x) (logand x ,(1- ,bytes))) (:reg ,,address)))
-         (spu-do :branch-if-nonzero 'odd away))
+         (spu-let 'window-odd `(vmap 32 (lambda (x) (logand x ,(1- ,bytes))) (:reg ,,address)))
+         (spu-do :branch-if-nonzero 'window-odd away))
        ,@hot
        (when (> ,bytes 1)
          (push (list back) *spu-code*)
          (push (let ((*spu-code* (list (list away)))) ,cold (spu-do :branch back) *spu-code*) *spu-cold*))))
 
   (defun spu-two-quads (address)
-    "q and q2: the quadword of ADDRESS and the one its 15th next byte is in (the same for a multiple of 16); in: the
-     bytes of q before ADDRESS; next: q2's address"
-    (spu-window-address 'next address 15)
-    (spu-do :load-at 'q address 0)
-    (spu-do :load-at 'q2 'next 0)
-    (spu-let 'in `(vmap 32 (lambda (x) (logand x 15)) (:reg ,address))))
+    "window-q and window-q2: the quadword of ADDRESS and the one its 15th next byte is in (the same for a multiple of
+     16); window-in: the bytes of the first before ADDRESS; window-next: the second's address"
+    (spu-window-address 'window-next address 15)
+    (spu-do :load-at 'window-q address 0)
+    (spu-do :load-at 'window-q2 'window-next 0)
+    (spu-let 'window-in `(vmap 32 (lambda (x) (logand x 15)) (:reg ,address))))
 
   (defun spu-shift-up (x by) `(wrap 128 (ash (:reg ,x) (* 8 (bit-field ,(spu-word by) 0 5)))))
   (defun spu-shift-down (x by) `(ash (:reg ,x) (- (* 8 (wrap 5 (- ,(spu-word by)))))))
@@ -347,19 +416,19 @@
                  (spu-let to (if signed
                                  `(vmap 32 (lambda (x) (wrap 32 (ash (sext 32 x) ,down))) (:reg ,from))
                                  `(vmap 32 (lambda (x) (ash x ,down)) (:reg ,from))))))))
-      (let ((front (if (< bytes 4) 'front to)))
+      (let ((front (if (< bytes 4) 'window-front to)))
         (spu-unless-aligned (bytes address)
             (progn (spu-two-quads address)
-                   (spu-let 'q (spu-shift-up 'q 'in))
+                   (spu-let 'window-q (spu-shift-up 'window-q 'window-in))
                    ;; the bytes from q2 come down by 16 less IN; SPU-SHIFT-DOWN takes a count's negative
-                   (spu-let 'rest `(vmap 32 (lambda (x) (wrap 32 (+ x ,(ldb (byte 32 0) -16)))) (:reg in)))
-                   (spu-let 'q2 (spu-shift-down 'q2 'rest))
-                   (spu-let front '(logior (:reg q) (:reg q2)))
+                   (spu-let 'window-rest `(vmap 32 (lambda (x) (wrap 32 (+ x ,(ldb (byte 32 0) -16)))) (:reg window-in)))
+                   (spu-let 'window-q2 (spu-shift-down 'window-q2 'window-rest))
+                   (spu-let front '(logior (:reg window-q) (:reg window-q2)))
                    (down front))
           (if (= bytes 16)
               (spu-do :load-at to address 0)
-              (progn (spu-do :load-at 'q address 0)
-                     (spu-let front `(rotl 128 (:reg q) (* 8 (bit-field ,(spu-word address) 0 4))))
+              (progn (spu-do :load-at 'window-q address 0)
+                     (spu-let front `(rotl 128 (:reg window-q) (* 8 (bit-field ,(spu-word address) 0 4))))
                      (down front)))))))
 
   (defun spu-window-store (value bytes address)
@@ -369,26 +438,26 @@
         (spu-unless-aligned (bytes address)
             (let ((front value))
               (when (< bytes 4)
-                (spu-let (setq front 'front) `(vmap 32 (lambda (x) (wrap 32 (ash x ,(- 32 (* 8 bytes))))) (:reg ,value))))
+                (spu-let (setq front 'window-front) `(vmap 32 (lambda (x) (wrap 32 (ash x ,(- 32 (* 8 bytes))))) (:reg ,value))))
               (spu-two-quads address)
-              (spu-let 'over '(vmap 32 (lambda (x) (wrap 32 (- 16 x))) (:reg in)))
-              (spu-let 'less '(vmap 32 (lambda (x) (wrap 32 (- 0 x))) (:reg in)))
-              (spu-let 'bits (spu-shift-up front 'over))
-              (spu-let 'mask (spu-shift-up ones 'over))
-              (spu-let 'q2 (merge 'q2 'bits 'mask))
+              (spu-let 'window-over '(vmap 32 (lambda (x) (wrap 32 (- 16 x))) (:reg window-in)))
+              (spu-let 'window-less '(vmap 32 (lambda (x) (wrap 32 (- 0 x))) (:reg window-in)))
+              (spu-let 'window-bits (spu-shift-up front 'window-over))
+              (spu-let 'window-mask (spu-shift-up ones 'window-over))
+              (spu-let 'window-q2 (merge 'window-q2 'window-bits 'window-mask))
               ;; first the second quadword: at a multiple of 16 it is the first one, unchanged
-              (spu-do :store-at 'q2 'next 0)
-              (spu-let 'bits (spu-shift-down front 'less))
-              (spu-let 'mask (spu-shift-down ones 'less))
-              (spu-let 'q (merge 'q 'bits 'mask))
-              (spu-do :store-at 'q address 0))
+              (spu-do :store-at 'window-q2 'window-next 0)
+              (spu-let 'window-bits (spu-shift-down front 'window-less))
+              (spu-let 'window-mask (spu-shift-down ones 'window-less))
+              (spu-let 'window-q (merge 'window-q 'window-bits 'window-mask))
+              (spu-do :store-at 'window-q address 0))
           (if (= bytes 16)
               (spu-do :store-at value address 0)
               (let ((plan (cdr (or (assoc bytes *spu-store-plans*)
                                    (car (push (cons bytes (spu-store-plan bytes)) *spu-store-plans*))))))
-                (spu-do :load-at 'q address 0)
-                (spu-emit-plan (sublis `(((:reg v) . (:reg ,value)) ((:reg a) . (:reg ,address))) plan :test #'equal) 'merged)
-                (spu-do :store-at 'merged address 0)))))))
+                (spu-do :load-at 'window-q address 0)
+                (spu-emit-plan (sublis `(((:reg v) . (:reg ,value)) ((:reg q) . (:reg window-q)) ((:reg a) . (:reg ,address))) plan :test #'equal) 'window-merged)
+                (spu-do :store-at 'window-merged address 0)))))))
 
   (defun spu-program-end ()
     "the parts out of line after the program"

@@ -15,3 +15,15 @@ registers changed: r6 to r11
 2 quadwords: 0 wrong bytes, 15 instructions
 7 quadwords: 0 wrong bytes, 40 instructions
 256 quadwords: 0 wrong bytes, 1285 instructions
+registers to the last: written
+one more: (:N 128) wants register 128: the SPU's last is 127
+a load 511 quadwords on: written
+a load -512 quadwords on: written
+a load 512 quadwords on: I10 of LQD holds -512 to 511, not 512
+a load 600 quadwords on: I10 of LQD holds -512 to 511, not 600
+a branch over 32767 instructions: written
+a branch over 32768 instructions: I16 of BR holds -32768 to 32767, not 32768
+a branch to no label: BR goes to NOWHERE, which is no label of the program
+a value that no instruction gives: refused
+12340000 or 101F: 1234101F
+[exit 0]
