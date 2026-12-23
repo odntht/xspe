@@ -3,7 +3,7 @@
 
 (in-package :present)
 
-(eval-when (:compile-toplevel :load-toplevel :execute) (export 'define-pixel-picture))
+(eval-when (:compile-toplevel :load-toplevel :execute) (export '(define-pixel-picture)))
 
 (declaim (type u32 *pixel-raster*))
 (defparameter *pixel-raster* 0 "1 when it was said")

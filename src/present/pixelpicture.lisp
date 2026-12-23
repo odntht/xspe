@@ -34,7 +34,7 @@
 (in-package :present)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export 'define-pixel-picture))
+  (export '(define-pixel-picture)))
 
 (defconstant +pixel-programs+ 32 "the programs of one picture that are kept compiled")
 (defconstant +pixel-first-value+ 8)
