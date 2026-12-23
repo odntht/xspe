@@ -137,13 +137,16 @@ choose the instruction. `set-regs` makes all values before it writes one.
 
 | Command | Stages |
 |---|---|
-| Set Other Modes | `attributes`, `divide`, `filter`, `noise`, `clamp`, `dither`, `alpha`, `unread`, `overflow`, `depth-test`, `alpha-test`, `covered`, `pass`, `round`, `coverage` |
-| Set Combine | `combine` |
-| Set Tile | `shift`, `wrap`, `tap0` to `tap3` (the four texels) |
+| Set Other Modes | `attributes`, `divide`, `single`, `entry0` to `entry3`, `filter`, `first-texel`, `second-filter` (both filters also `-yuv`), `noise`, `between`, `clamp`, `dither`, `first-alpha`, `alpha`, `unread`, `overflow`, `depth-test`, `alpha-test`, `covered`, `first-blend`, `pass`, `round`, `coverage` |
+| Set Combine | `combine`; `combine-first`, `combine-second`; `keyed`, `keyed-second` |
+| Set Tile | `shift`, `wrap`; for each of the four texels `stored` and `texel`, or with a palette `number` |
 | Set Tile Size | `origin` |
 | Set Color Image | `index`, `target`, `put-colour` |
 | Set Z Image | `stored-depth`, `put-depth` |
 | Set Prim Depth | `prim-depth` |
+
+In 2-cycle mode a program has the texel's stages twice, the second time
+with the next tile's commands.
 
 A register says the bits it holds, a signed one in two's complement. The
 memories are register files: `tmem`, and RDRAM as `rdram` (halfwords) and
@@ -151,12 +154,12 @@ memories are register files: `tmem`, and RDRAM as `rdram` (halfwords) and
 of both, since a machine may put the two at one place. A place past
 `rdp-rdram-size` reads 0 and is not written.
 
-Described: 1-cycle mode; RGBA texels of 16 bits and IA of 8; point sampling
-and the three-tap filter; a 16-bit RGBA image; the four Z modes;
-antialiasing and the blender, its divider a memory of its own
-(`divider`). Not yet: 2-cycle mode, the other texel and image formats,
-palettes, the convert unit, the key, copy and fill mode. A state with one
-of those has a word that is no instruction: `rdp-pixel-step` counts it
+Described: 1-cycle and 2-cycle mode; every texel format, but of YUV only
+the one of 16 bits and that without a palette; palettes; point sampling,
+the three-tap filter, the colour convert unit; the chroma key; every
+colour image; the four Z modes; antialiasing and the blender, its divider
+a memory of its own (`divider`). Not yet: copy and fill mode. A state with
+one of those has a word that is no instruction: `rdp-pixel-step` counts it
 (`rdpx-refused`) and says the first.
 
 ## Not described: the gaps
@@ -200,10 +203,10 @@ derived by hand from [N64BREW] and against [AETHER64]'s tests/test_rdp.c
 list and checks its count and its one console line.
 `pixel.lisp` (`rdp_pixel`, `lower_rdp_pixel`) holds the instructions of
 `rules.lisp` against `shade-pixel` on random states of 64 pixels
-(tests/grv/judge.lisp; 1000 of them evaluated, 100000 compiled), the two
-images' halfwords with their hidden bits compared; then with each
-instruction left out, which some pixel must show. States that are not
-described yet must be refused.
+(tests/grv/judge.lisp; 400 of them evaluated, 100000 compiled), the two
+images' halfwords with their hidden bits compared; the compiled test then
+leaves out each instruction, which some pixel must show. States that are
+not described yet must be refused.
 `vd_rdp` sends the same lists through the Voodoo2 presenter
 (src/present/vdgfx.lisp, src/sys/n64/rdppair.lisp) into the reference Voodoo. It compares the result
 with the rasteriser, case by case (src/isa/voodoo/README.md, "The Voodoo2 fixed-function presenter").
