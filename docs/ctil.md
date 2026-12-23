@@ -780,6 +780,9 @@ it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
   narrowing: [Integers: exact, or trap](#integers-exact-or-trap)) keeps a lanes loop scalar;
   `-Rpass-missed=loop-vectorize` names it. Bound the values with their types (a per-worker
   row of 2^k elements indexed by `(+ (* 2^k (par-worker)) i)`), and the loop vectorises.
+* What the body wants modulo 2^32 (`(wrap 32 ...)`) is computed in `uint32_t` there, a shift by a count below 32 too, where
+  the ordinary C computes the low half of a `uint64_t`. The value is the same. A C compiler does not always narrow the
+  arithmetic back, and on a host whose vectors have no lanes of 64 bits (VMX) it then takes each vector apart.
 * `(par-worker)` is the number of the worker that runs the iteration, 0 to
   `+par-workers-max+` - 1 (32): the index of the state each worker keeps of its own. Two
   iterations on one worker run one after the other. It is 0 outside a loop.
@@ -802,7 +805,7 @@ it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
   ...`). Of the CPU alone that is the split: one thread below the count where the workers' start pays,
   the workers from it.
 
-Tests: `lower_indep`, `lower_indep_c`, `reject_indepset`, `reject_indepexit`, `lower_passplan` (an
+Tests: `lower_indep`, `lower_indep_c`, `lower_narrow`, `lower_narrow_c`, `reject_indepset`, `reject_indepexit`, `lower_passplan` (an
 envelope against the pick of every count), `isel_gpudispatch`.
 
 ### Recognised loops
