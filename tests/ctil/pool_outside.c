@@ -3,13 +3,14 @@
  *
  * Outside callers of ctil_pool_for() run as worker 0 (ctil_pool_self() == 0), so
  * ctil_pool_lock must serialise them even when n == 1 or ctil_pool_workers == 1,
- * while nested calls from inside a loop body (ctil_pool_inside == 1) must still
- * run serially without re-acquiring ctil_pool_lock.
+ * while nested calls from inside a loop body (ctil_pool_inside != 0) must not take
+ * it again. A nested loop is shared with the pool (pool_nest.c).
  */
 #if !defined(__FreeBSD__)
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include <pthread.h>
+#include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,9 +43,9 @@ static void nested_body(void *p, uint32_t i)
 	struct nested_ctx *nc = (struct nested_ctx *)p;
 	uint32_t me = ctil_pool_self();
 	(void)i;
-	if (me != nc->outer_worker)
-		record_fail("nested_worker_changed", me, i);
-	nc->hits++;
+	if (me >= MAX_WORKERS) /* any worker of the pool may take it (a nested loop is shared) */
+		record_fail("nested_worker", me, i);
+	__atomic_fetch_add(&nc->hits, 1u, __ATOMIC_RELAXED);
 }
 
 struct job_ctx {
@@ -73,13 +74,15 @@ static void job_body(void *p, uint32_t i)
 	}
 	/* Non-atomic read/write on this worker's private slot: TSan and value check both catch races. */
 	slot_val[me] = tag;
+	if (jc->round % 16u == 0u) /* a place for the other caller to come in between */
+		sched_yield();
 	for (k = 0; k < 32u; k++) {
 		if (slot_val[me] != tag) {
 			record_fail("slot_clobbered", me, jc->round);
 			break;
 		}
 	}
-	/* Nested ctil_pool_for inside the callback must run serially without deadlocking. */
+	/* Nested ctil_pool_for inside the callback must not deadlock, and runs each iteration once. */
 	nc.outer_worker = me;
 	nc.hits = 0;
 	ctil_pool_for(nested_body, &nc, jc->nested_n, jc->w);

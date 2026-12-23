@@ -1,11 +1,9 @@
 /* pool_fork.c - regression test for ctil_pool_forget() across fork() (issue #3004).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * When a parent runs at least one ctil_pool_for() job before fork(), the child
- * inherits ctil_pool_gen > 0 and stale job pointers. If ctil_pool_forget() fails
- * to reset them, newly spawned worker threads in the child immediately skip
- * pthread_cond_wait() with seen = 0, run the stale parent job, and underflow
- * ctil_pool_busy to 0xFFFFFFFF (hanging forever).
+ * A child of fork() has the parent's slots and none of its threads. A slot still in use, a
+ * thread counted as asleep or a caller counted as waiting would be the parent's: the child's
+ * threads would run the parent's job, or a loop would wait for a thread that is not there.
  */
 #if !defined(__FreeBSD__)
 #define _POSIX_C_SOURCE 200809L
@@ -51,7 +49,7 @@ int main(void)
 		return 1;
 	}
 
-	/* Run a parent pool job so ctil_pool_gen >= 1 and job pointers are populated. */
+	/* Run a parent pool job, so that a slot has been used and its job is written. */
 	ctil_pool_for(parent_job, hits, 32, 4);
 	for (i = 0; i < 32; i++) {
 		if (hits[i] != 1) {
@@ -68,15 +66,20 @@ int main(void)
 	if (pid == 0) {
 		in_child = 1;
 		alarm(5);
-		if (ctil_pool_gen != 0 || ctil_pool_job_fn != NULL || ctil_pool_job_ctx != NULL
-		    || ctil_pool_job_n != 0 || ctil_pool_next != 0) {
-			fprintf(stderr, "pool_fork: ctil_pool_forget left stale state (gen=%llu n=%u next=%u)\n",
-				(unsigned long long)ctil_pool_gen, ctil_pool_job_n, ctil_pool_next);
+		for (i = 0; i < CTIL_POOL_SLOTS; i++) {
+			if (ctil_pool_jobs[i].used != 0 || ctil_pool_jobs[i].word != 0) {
+				fprintf(stderr, "pool_fork: ctil_pool_forget left slot %u (used=%u word=%llx)\n", i,
+					ctil_pool_jobs[i].used, (unsigned long long)ctil_pool_jobs[i].word);
+				_exit(2);
+			}
+		}
+		if (ctil_pool_workers || ctil_pool_open || ctil_pool_sleepers || ctil_pool_waiting) {
+			fprintf(stderr, "pool_fork: ctil_pool_forget left workers=%u open=%u sleepers=%u waiting=%u\n",
+				ctil_pool_workers, ctil_pool_open, ctil_pool_sleepers, ctil_pool_waiting);
 			_exit(2);
 		}
-		/* Start the child's pool before submitting a child job so any stale
-		 * ctil_pool_gen > 0 inherited across fork() wakes workers immediately
-		 * on the parent's job pointer instead of waiting for child_job. */
+		/* Start the child's pool before submitting a child job, so that a job of the
+		 * parent's that is still there runs now, and not after child_job. */
 		ctil_pool_make(4);
 		{
 			struct timespec ts = { 0, 20000000L };
