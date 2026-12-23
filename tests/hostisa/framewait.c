@@ -9,6 +9,10 @@
  *     lateness's median under 2 ms (a loose bound: the machine may be loaded), median and p99 said;
  *   - 20 frames due 20 ms apart, the pipe written by another thread 2 ms in: the back ends' poll (frame_on_wake)
  *     reads the byte, its median latency from the write under 2 ms, and the frame still starts at its due time;
+ *   - 20 frames due 20 ms apart, each with a file of its own that is watched once (host_dev_watch), as a GPU batch's
+ *     sync file is: the kit's look (present_look) runs within 2 ms of its end (median), a file that stays readable
+ *     does not keep waking the wait, and its place is free for the next one; a file no longer watched before it is
+ *     closed wakes nothing, and more files at once than there are places are refused;
  *   - io_uring: an fd that is not open, watched: its poll fails, is said and left out (no spin: at most 3 kernel
  *     waits for the frame), and the pipe still wakes the wait;
  *   - io_uring: under a seccomp filter that refuses io_uring_setup with EPERM (a child of its own), the run refuses
@@ -97,6 +101,29 @@ static void drain(void)
 	while (read(pfd[0], &c, 1) == 1)
 		if (!read_at && wrote_at)
 			read_at = hf_now();
+}
+
+/* the kit's look at what its GPU has done: what the wait calls at each wake */
+static volatile uint64_t look_at;
+static int once_fd = -1;
+void t_present_look(void)
+{
+	/* the file is asked, as the presenter does it, and not read: it stays readable */
+	struct pollfd p = { once_fd, POLLIN, 0 };
+	if (once_fd >= 0 && !look_at && poll(&p, 1, 0) == 1)
+		look_at = hf_now();
+}
+
+static int once_w;
+static void *ender(void *a)
+{
+	struct timespec ts = { 0, 2000000 };
+	(void)a;
+	nanosleep(&ts, NULL);
+	wrote_at = hf_now();
+	if (write(once_w, "x", 1) != 1)
+		abort();
+	return NULL;
 }
 
 static void *writer(void *a)
@@ -231,6 +258,80 @@ int main(void)
 	         (unsigned long long)wake[WAKES - 1], (unsigned long long)early);
 	check("a write to the watched fd wakes the wait, its median latency under 2 ms", wake[WAKES / 2] < 2000000u, line);
 	check("a wake does not start the frame before its due time", early == 0, line);
+
+	/* files watched once */
+	{
+		uint64_t most = 0, refused_n = 0, taken = 0;
+		int f[2], fds[16][2];
+		early = 0;
+		for (k = 0; k < WAKES; k++) {
+			pthread_t th;
+			if (pipe(f) != 0)
+				return 1;
+			once_fd = f[0];
+			once_w = f[1];
+			wrote_at = look_at = 0;
+			taken += t_host_dev_watch(f[0]);
+			waits0 = HF.wakes;
+			pthread_create(&th, NULL, ender, NULL);
+			early += EARLY(frame_after(20000u));
+			pthread_join(th, NULL);
+			if (HF.wakes - waits0 > most)
+				most = HF.wakes - waits0;
+			wake[k] = look_at && look_at >= wrote_at ? look_at - wrote_at : UINT64_MAX;
+			t_host_dev_unwatch(f[0]);
+			once_fd = -1;
+			close(f[0]);
+			close(f[1]);
+		}
+		qsort(wake, WAKES, sizeof wake[0], cmp);
+		snprintf(line, sizeof line, "%llu of %d taken, median %llu ns, slowest %llu ns, at most %llu kernel waits a frame, "
+		         "%llu frames early", (unsigned long long)taken, WAKES, (unsigned long long)wake[WAKES / 2],
+		         (unsigned long long)wake[WAKES - 1], (unsigned long long)most, (unsigned long long)early);
+		check("a file watched once: the look within 2 ms of its end", taken == WAKES && wake[WAKES / 2] < 2000000u, line);
+		check("a file that stays readable wakes once, and no frame is early", most <= 20 && early == 0, line);
+		/* watched, then not: its end wakes nothing */
+		if (pipe(f) != 0)
+			return 1;
+		once_fd = f[0];
+		look_at = 0;
+		taken = t_host_dev_watch(f[0]);
+		frame_after(1000u); /* io_uring has its poll in flight now */
+		t_host_dev_unwatch(f[0]);
+		if (write(f[1], "x", 1) != 1)
+			return 1;
+		look_at = 0;
+		once_fd = -1;
+		waits0 = HF.wakes;
+		early = EARLY(frame_after(20000u));
+		snprintf(line, sizeof line, "taken %llu, %llu kernel waits", (unsigned long long)taken, (unsigned long long)(HF.wakes - waits0));
+		check("a file no longer watched: no spin, the frame not early", taken == 1 && HF.wakes - waits0 <= 20 && !early, line);
+		close(f[0]);
+		close(f[1]);
+		/* more than there are places */
+		taken = 0;
+		for (k = 0; k < 16; k++) {
+			if (pipe(fds[k]) != 0)
+				return 1;
+			if (t_host_dev_watch(fds[k][0]))
+				taken++;
+			else
+				refused_n++;
+		}
+		for (k = 0; k < 16; k++) {
+			t_host_dev_unwatch(fds[k][0]);
+			close(fds[k][0]);
+			close(fds[k][1]);
+		}
+		if (pipe(f) != 0)
+			return 1;
+		snprintf(line, sizeof line, "%llu taken, %llu refused", (unsigned long long)taken, (unsigned long long)refused_n);
+		check("sixteen at once: the places are taken, the rest refused, and all are free again",
+		      taken >= 6 && taken <= 8 && refused_n == 16 - taken && t_host_dev_watch(f[0]) == 1, line);
+		t_host_dev_unwatch(f[0]);
+		close(f[0]);
+		close(f[1]);
+	}
 
 #if defined(CTIL_WAIT_IO_URING)
 	{

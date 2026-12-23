@@ -7,7 +7,8 @@
  * loop (src/run/machine.lisp) then runs a guest frame at once from its start to its present, and waits between two
  * frames in one kernel wait with a deadline (the build's wait host, XSPE_WAIT_HOST: kevent, io_uring, epoll, poll's
  * ppoll or select; one a build, never a run-time switch) that also watches the back ends' fds (the window's
- * connection: its events pumped at once).
+ * connection: its events pumped at once; a GPU batch's sync file, for one wake: the presenter then shows the picture
+ * that is done, PRESENT-LOOK).
  *
  * io_uring (Linux 5.5): each watched fd a one-shot IORING_OP_POLL_ADD, queued again at the next wait once it
  * completed, and one IORING_OP_TIMEOUT to the absolute deadline (CLOCK_MONOTONIC, IORING_TIMEOUT_ABS), all in the
@@ -75,7 +76,8 @@ static struct {
 	int row;               /* hostisa_rows[row]: 0 a fake CRTC, 1 a real one */
 	int crtc_said;
 	int q;                 /* the kqueue or epoll fd, -1 none */
-	int fd[HF_FDS], nfd;
+	int fd[HF_FDS], nfd;   /* the places used so far; an fd of -1: free, -2: free once io_uring's poll of it ends */
+	unsigned char once[HF_FDS]; /* watched for one wake: the place is free after it */
 	void (*wake[4])(void); /* the back ends' polls, at each wake (a presenter's pending present, a window's pump) */
 	int nwake;
 	/* the vblank's grid, CLOCK_MONOTONIC ns */
@@ -163,7 +165,7 @@ static int hf_uring_wait(uint64_t deadline)
 	struct io_uring_sqe *e;
 	int i, r, woke = 0;
 	for (i = 0; i < HF.nfd; i++) {
-		if ((hf_armed | hf_failed) >> i & 1u)
+		if (HF.fd[i] < 0 || (hf_armed | hf_failed) >> i & 1u)
 			continue;
 		if (!(e = uring_sqe(&hf_ring)))
 			break;
@@ -190,7 +192,13 @@ static int hf_uring_wait(uint64_t deadline)
 		} else if (data >= 1u && data <= (uint64_t)HF.nfd) {
 			i = (int)data - 1;
 			hf_armed &= ~(1u << i);
-			if (res < 0) {
+			if (HF.fd[i] == -2) {
+				HF.fd[i] = -1;
+			} else if (HF.once[i]) {
+				/* a poll that failed ends the watch too: the presenter's own look says what the file has */
+				HF.fd[i] = -1;
+				woke++;
+			} else if (res < 0) {
 				hf_failed |= 1u << i;
 				fprintf(stderr, "frame: io_uring's poll of fd %d failed (%d): the wait leaves it out\n", HF.fd[i],
 					(int)res);
@@ -220,36 +228,113 @@ int CTIL_N(frame_way)(void)
 /* 1 when the table drives the run loop (a presenter shows on the machine's thread) */
 int CTIL_N(frame_driven)(void) { return HF.on; }
 
-static void hf_add(int fd)
+/* the fd of place I joins the queue -> 0, or -1 when the kernel refuses it */
+static int hf_add(int i)
 {
 #if HF_KQUEUE
 	struct kevent ev;
-	EV_SET(&ev, fd, EVFILT_READ, EV_ADD, 0, 0, 0);
-	kevent(HF.q, &ev, 1, NULL, 0, NULL);
+	EV_SET(&ev, HF.fd[i], EVFILT_READ, EV_ADD | (HF.once[i] ? EV_ONESHOT : 0), 0, 0, 0);
+	return kevent(HF.q, &ev, 1, NULL, 0, NULL);
 #elif HF_EPOLL
 	struct epoll_event ev;
 	memset(&ev, 0, sizeof ev);
 	ev.events = EPOLLIN;
-	ev.data.fd = fd;
-	epoll_ctl(HF.q, EPOLL_CTL_ADD, fd, &ev);
+	ev.data.fd = HF.fd[i];
+	return epoll_ctl(HF.q, EPOLL_CTL_ADD, HF.fd[i], &ev);
 #else
 	/* io_uring: its poll queued at the next wait, in the same io_uring_enter (hf_uring_wait) */
-	(void)fd;
+	(void)i;
+	return 0;
 #endif
 }
+
+/* a free place, or -1 */
+static int hf_place(void)
+{
+	int i;
+	for (i = 0; i < HF.nfd; i++)
+		if (HF.fd[i] == -1)
+			return i;
+	return HF.nfd < HF_FDS ? HF.nfd++ : -1;
+}
+
+/* place I is watched no more. FIRED 1: its one wake came, and kqueue has dropped it by itself */
+static void hf_drop(int i, int fired)
+{
+#if HF_KQUEUE
+	if (!fired && HF.q >= 0) {
+		struct kevent ev;
+		EV_SET(&ev, HF.fd[i], EVFILT_READ, EV_DELETE, 0, 0, 0);
+		kevent(HF.q, &ev, 1, NULL, 0, NULL);
+	}
+#elif HF_EPOLL
+	(void)fired;
+	if (HF.q >= 0)
+		epoll_ctl(HF.q, EPOLL_CTL_DEL, HF.fd[i], NULL);
+#else
+	(void)fired;
+#endif
+#if HF_IO_URING
+	if (hf_armed >> i & 1u) {
+		HF.fd[i] = -2;
+		return;
+	}
+#endif
+	HF.fd[i] = -1;
+}
+
+#if !HF_IO_URING /* its completions name the place themselves (hf_uring_wait) */
+/* FD woke the wait: its place is free when it was watched for one wake */
+static void hf_woke(int fd)
+{
+	int i;
+	for (i = 0; i < HF.nfd; i++)
+		if (HF.fd[i] == fd && HF.once[i])
+			hf_drop(i, 1);
+}
+#endif
 
 /* FD joins the deadline wait: readable, the wait wakes and the back ends' polls run */
 void CTIL_N(frame_watch_fd)(int fd)
 {
 	int i;
-	if (fd < 0 || HF.nfd == HF_FDS)
+	if (fd < 0)
 		return;
 	for (i = 0; i < HF.nfd; i++)
 		if (HF.fd[i] == fd)
 			return;
-	HF.fd[HF.nfd++] = fd;
+	if ((i = hf_place()) < 0)
+		return;
+	HF.fd[i] = fd;
+	HF.once[i] = 0;
 	if (HF.q >= 0)
-		hf_add(fd);
+		hf_add(i);
+}
+
+/* a sync file, or any fd that is readable once: the deadline wait wakes for it once, and the kit's PRESENT-LOOK runs
+   (src/core/kmd.lisp's HOST-DEV-WATCH) -> 1, or 0: not watched, for there is no such wait, no place, or the kernel
+   refuses this kind of file */
+uint32_t CTIL_N(host_dev_watch)(int32_t fd)
+{
+	int i;
+	if (!HF.on || fd < 0 || (i = hf_place()) < 0)
+		return 0;
+	HF.fd[i] = fd;
+	HF.once[i] = 1;
+	if (HF.q >= 0 && hf_add(i) != 0) {
+		HF.fd[i] = -1;
+		return 0;
+	}
+	return 1;
+}
+
+/* FD is about to be closed: watched no more */
+void CTIL_N(host_dev_unwatch)(int32_t fd)
+{
+	int i;
+	for (i = 0; fd >= 0 && i < HF.nfd; i++)
+		if (HF.fd[i] == fd && HF.once[i])
+			hf_drop(i, 0);
 }
 
 /* FN runs at each wake of the deadline wait (and once before it sleeps) */
@@ -362,7 +447,7 @@ static void hf_open(void)
 	HF.on = 1;
 	/* the fds given before the queue was made */
 	for (i = 0; HF.q >= 0 && i < HF.nfd; i++)
-		hf_add(HF.fd[i]);
+		hf_add(i);
 }
 
 /* 1 when the build's table drives the run loop: called once, at the run's start (after the presenter opened) */
@@ -376,11 +461,23 @@ uint32_t CTIL_N(host_frame_on)(void)
 	return HF.on ? 1u : 0u;
 }
 
+/* the kit's look at what its GPU has done (src/present/i9raster.lisp); weak: most presenters have none */
+#if defined(__APPLE__)
+__attribute__((weak)) void CTIL_N(present_look)(void) {}
+#define HF_LOOK() CTIL_N(present_look)()
+#elif defined(__GNUC__) || defined(__xspe_cc__)
+__attribute__((weak)) void CTIL_N(present_look)(void);
+#define HF_LOOK() (CTIL_N(present_look) ? CTIL_N(present_look)() : (void)0)
+#else
+#define HF_LOOK() ((void)0)
+#endif
+
 static void hf_wakes(void)
 {
 	int i;
 	for (i = 0; i < HF.nwake; i++)
 		HF.wake[i]();
+	HF_LOOK();
 }
 
 /* one kernel wait until DEADLINE (ns), woken early by a watched fd: the back ends' polls run at each wake */
@@ -403,6 +500,8 @@ static void hf_wait_until(uint64_t deadline)
 			ts.tv_sec = (time_t)(d / 1000000000ull);
 			ts.tv_nsec = (long)(d % 1000000000ull);
 			n = HF.q >= 0 ? kevent(HF.q, NULL, 0, ev, HF_FDS, &ts) : (nanosleep(&ts, NULL), 0);
+			for (int k = 0; k < n; k++)
+				hf_woke((int)ev[k].ident);
 		}
 #elif HF_IO_URING
 		/* the deadline itself, not 1/16 short: the TIMEOUT is an hrtimer with no slack (Linux's 50 us is poll's,
@@ -417,6 +516,8 @@ static void hf_wait_until(uint64_t deadline)
 			ts.tv_sec = (time_t)(d / 1000000000ull);
 			ts.tv_nsec = (long)(d % 1000000000ull);
 			n = HF.q >= 0 ? epoll_pwait2(HF.q, ev, HF_FDS, &ts, NULL) : (nanosleep(&ts, NULL), 0);
+			for (int k = 0; k < n; k++)
+				hf_woke(ev[k].data.fd);
 		}
 #elif HF_SELECT
 		{
@@ -425,6 +526,8 @@ static void hf_wait_until(uint64_t deadline)
 			int i, top = -1;
 			FD_ZERO(&rd);
 			for (i = 0; i < HF.nfd; i++) {
+				if (HF.fd[i] < 0)
+					continue;
 				FD_SET(HF.fd[i], &rd);
 				if (HF.fd[i] > top)
 					top = HF.fd[i];
@@ -432,6 +535,9 @@ static void hf_wait_until(uint64_t deadline)
 			tv.tv_sec = (time_t)(d / 1000000000ull);
 			tv.tv_usec = (suseconds_t)((d % 1000000000ull) / 1000u);
 			n = select(top + 1, &rd, NULL, NULL, &tv);
+			for (i = 0; n > 0 && i < HF.nfd; i++)
+				if (HF.fd[i] >= 0 && FD_ISSET(HF.fd[i], &rd))
+					hf_woke(HF.fd[i]);
 		}
 #else
 		{
@@ -444,9 +550,13 @@ static void hf_wait_until(uint64_t deadline)
 				p[i].revents = 0;
 			}
 			/* poll's milliseconds: the whole ones waited with the fds, the rest slept */
-			if (d >= 1000000ull)
-				n = poll(p, (nfds_t)HF.nfd, (int)(d / 1000000ull));
-			else {
+			if (d >= 1000000ull) {
+				int k, places = HF.nfd;
+				n = poll(p, (nfds_t)places, (int)(d / 1000000ull));
+				for (k = 0; n > 0 && k < places; k++)
+					if (p[k].revents)
+						hf_woke(p[k].fd);
+			} else {
 				ts.tv_sec = 0;
 				ts.tv_nsec = (long)d;
 				nanosleep(&ts, NULL);

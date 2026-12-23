@@ -133,6 +133,9 @@
 ;;;   (host-dev-guest-addr ea n)      the CPU's address of N bytes of guest memory at EA (a driver that takes user
 ;;;                                   pages reads and writes them there)
 ;;;   (host-dev-now-ns)               CLOCK_MONOTONIC in ns (a syncobj wait's absolute timeout)
+;;;   (host-dev-watch fd)                the run loop's one wait between two frames wakes when FD, a sync file, is signalled, once,
+;;;                                      and runs the kit's entry PRESENT-LOOK -> 1; 0: this run has no such wait, or it takes
+;;;                                      no more or not this kind. (host-dev-unwatch fd) before FD is closed
 ;;;   (host-dev-fence-wait fd deadline)  the CPU waits until the sync file FD, any driver's, is signalled, to DEADLINE
 ;;;                                   of HOST-DEV-NOW-NS at most: 1, 0 when it is not by then, or -errno
 ;;;   (host-dev-fence-merge a b)      a sync file signalled once A and B are, any driver's: its fd (all three are the
@@ -217,6 +220,8 @@
   (cond ((< fd 0) -9)
         ((and (= deadline 0) *dev-ref-fence-late* (funcall *dev-ref-fence-late* fd)) 0)
         (t 1)))
+(defhost host-dev-watch ((fd s32)) u32 (declare (ignore fd)) 0)
+(defhost host-dev-unwatch ((fd s32)) nil (declare (ignore fd)) nil)
 (declaim (notinline dev-ref-fence-merge dev-ref-fd-size))
 (defun dev-ref-fence-merge (a b)
   "the reference kernel's merge of two sync files (no driver's kernel: ENOSYS)"

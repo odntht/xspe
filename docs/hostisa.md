@@ -846,6 +846,15 @@ from 5.19, a single issuer from 6.0 and deferred task work from 6.1, where
 the headers provide the flags. Setup retries without them on `EINVAL`.
 The network and file rings keep their existing issuer rules.
 
+A presenter's batch joins the same wait by its sync file
+(`host-dev-watch`, `src/core/kmd.lisp`): watched for one wake, on every
+wait host, after which its place is free. The wait then calls the kit's
+entry `present_look`, which retires what the GPU has done and shows its
+picture, and goes on to the frame's deadline. The raw Intel presenter does
+this (`src/present/i9raster.lisp`). Without the frame table, or where the
+kernel gives no sync file or refuses to watch it, the presenter looks at
+each frame's end only.
+
 With the io_uring wait host and a target of 5.19 or later, a submitted
 binary DRM syncobj can be exported as a sync_file for a one-shot poll.
 From 6.6 the driver can instead bind it to a reusable eventfd. The same
