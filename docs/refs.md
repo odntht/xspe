@@ -26,6 +26,7 @@
   * [PlayStation Vita (src/sys/vita)](#playstation-vita-srcsysvita)
   * [The PS Vita's GPU shaders (src/isa/usse, src/isel/ussegrv.lisp)](#the-ps-vitas-gpu-shaders-srcisausse-srciselussegrvlisp)
   * [Color Computer and MC-10 (src/isa/mc6847, src/sys/coco, src/sys/mc10)](#color-computer-and-mc-10-srcisamc6847-srcsyscoco-srcsysmc10)
+  * [TMS9918A (src/isa/tms9918a, src/dev/video/tms9918)](#tms9918a-srcisatms9918a-srcdevvideotms9918)
   * [Atari 2600 (src/sys/a2600)](#atari-2600-srcsysa2600)
   * [Atari Jaguar (src/sys/jaguar)](#atari-jaguar-srcsysjaguar)
   * [AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9, the DS's ARM7TDMI and ARM946E-S, the 3DS's ARM11 MPCore)](#aarch32-srcisaa32-the-switchs-cortex-a57-the-ps-vitas-cortex-a9-the-dss-arm7tdmi-and-arm946e-s-the-3dss-arm11-mpcore)
@@ -2777,6 +2778,21 @@ they belong to.
   F0 load in the vertical blanking, whose row bits go on after 12, 3, 2 or 1
   lines by the bits V2 to V0; the programming guide (4-644) when a new F6 to F0
   counts: "during the TV vertical synchronization pulse".
+
+### TMS9918A (src/isa/tms9918a, src/dev/video/tms9918)
+
+- **[TMS9918A-DM]** Texas Instruments. *TMS9918A/TMS9928A/TMS9929A Video Display
+  Processors Data Manual*, November 1982, as scanned at
+  https://www.cs.columbia.edu/~sedwards/papers/TMS9918.pdf. Page 2-11: the
+  status register, two sprites that meet (2.3.2) and the fifth one, which is
+  told while "the frame flag is equal to a 0" (2.3.3). Page 2-16: "Whenever a
+  pixel in a Sprite Plane is transparent, the color of the next plane can be
+  seen through that plane".
+- **[TMS9918A-SY]** Sean Young. *Texas Instruments TMS9918A VDP*, version 0.4.2,
+  September 2002, https://www.smspower.org/uploads/Development/tms9918a.txt,
+  from tests on the chip. What two and three mode bits together show (3.5 to
+  3.7), which the manual does not have. Its mode 2 is the bit M3 of the manual,
+  in register 0, and its mode 3 the bit M2.
 
 ### Atari 2600 (src/sys/a2600)
 

@@ -1,5 +1,9 @@
-;;;; before.lisp - the TMS9918A's lines as src/dev/video/tms9918 drew them before it had a pixel's instructions: what they are judged by.
+;;;; before.lisp - the TMS9918A's lines, drawn a line at a time, as src/dev/video/tms9918 did before it had a pixel's instructions: what they are judged by.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Three rules are not those of that text, which had them wrong (#4180): a sprite of colour 0 lets the next one be seen
+;;;; ([TMS9918A-DM] 2.4), two and three mode bits together have pictures of their own ([TMS9918A-SY] 3.5 to 3.7), and a
+;;;; fifth sprite is not told while the frame flag is set ([TMS9918A-DM] 2.3.3).
 
 (defpackage :tms-before (:use :cl :core))
 (in-package :tms-before)
@@ -47,7 +51,7 @@
           (when (and (>= dy 0) (< dy (the s32 disp-h)))
             (if (>= count 4)
                 (progn
-                  (when (= (logand *tms-status* #x40) 0)
+                  (when (and (not (logbitp 6 *tms-status*)) (not (logbitp 7 *tms-status*)))
                     (setq *tms-status* (logior (logand *tms-status* #xE0) #x40 (logand i #x1F))))
                   (return))
                 (progn
@@ -70,14 +74,21 @@
                                  (pbyte (aref *tms-vram* (logand (+ spg (* pat 8) quad-off py) #x3FFF))))
                             (declare (type u32 px quad-off) (type u8 bit-idx pbyte))
                             (when (logbitp bit-idx pbyte)
-                              (if (/= (aref *tms-spr-hit* x) 0)
-                                  (setq *tms-status* (logior *tms-status* #x20))
-                                  (progn
-                                    (setf (aref *tms-spr-hit* x) 1)
-                                    (when (/= col 0)
-                                      (setf (aref *tms-fb* (+ row-off (the u32 x)))
-                                            (tms-colour col backdrop))))))))))))))))))
+                              ;; 1: a sprite has a dot here, 2: and one that has a colour
+                              (let ((seen (aref *tms-spr-hit* x)))
+                                (declare (type u8 seen))
+                                (when (/= seen 0) (setq *tms-status* (logior *tms-status* #x20)))
+                                (when (= seen 0) (setf (aref *tms-spr-hit* x) 1))
+                                (when (and (/= col 0) (/= seen 2))
+                                  (setf (aref *tms-spr-hit* x) 2
+                                        (aref *tms-fb* (+ row-off (the u32 x))) (tms-colour col backdrop)))))))))))))))))
   nil)
+
+(defun upper-table (y r4)
+  "with M3: the table of line Y's third of the screen. Bit 2 of R4 is the first table's place, bits 0 and 1 let the second and the third be others"
+  (declare (type u32 y) (type u8 r4))
+  (+ (if (logbitp 2 r4) #x2000 0)
+     (cond ((< y 64) 0) ((< y 128) (if (logbitp 0 r4) #x800 0)) (t (if (logbitp 1 r4) #x1000 0)))))
 
 (defun tms-render-line (y)
   "render scanline Y (0..191) into *TMS-FB* according to current TMS9918A mode and registers"
@@ -105,10 +116,15 @@
            (sub (logand y 7)))
       (declare (type u8 m1 m2 m3) (type u32 nt-base row sub))
       (cond
-        ;; Text Mode (M1=1, M2=0, M3=0): 40 columns x 6 pixels + 8px left/right border
-        ((and (= m1 1) (= m2 0) (= m3 0))
+        ;; M1 and M2, M3 or not: 40 columns of 4 pixels of the text's colour and 2 of backdrop
+        ((and (= m1 1) (= m2 1))
+         (dotimes (x +tms-w+) (setf (aref *tms-fb* (+ row-off x)) bd-rgb))
+         (dotimes (col 40)
+           (dotimes (px 4) (setf (aref *tms-fb* (+ row-off 8 (* col 6) px)) (tms-colour (ash r7 -4) backdrop)))))
+        ;; Text Mode (M1=1, M2=0): 40 columns x 6 pixels + 8px left/right border
+        ((and (= m1 1) (= m2 0))
          (let ((fg-rgb (tms-colour (ash r7 -4) backdrop))
-               (pt-base (ash (logand r4 #x07) 11)))
+               (pt-base (if (= m3 1) (upper-table y r4) (ash (logand r4 #x07) 11))))
            (declare (type u32 fg-rgb pt-base))
            (dotimes (x 8)
              (setf (aref *tms-fb* (+ row-off x)) bd-rgb
@@ -121,9 +137,9 @@
                (dotimes (px 6)
                  (setf (aref *tms-fb* (+ row-off x0 px))
                        (if (logbitp (- 7 px) pbyte) fg-rgb bd-rgb)))))))
-        ;; Multicolor Mode (M1=0, M2=1, M3=0): 64x48 blocks of 4x4 pixels
-        ((and (= m1 0) (= m2 1) (= m3 0))
-         (let ((pt-base (ash (logand r4 #x07) 11))
+        ;; Multicolor Mode (M1=0, M2=1): 64x48 blocks of 4x4 pixels
+        ((and (= m1 0) (= m2 1))
+         (let ((pt-base (if (= m3 1) (upper-table y r4) (ash (logand r4 #x07) 11)))
                (p-off (+ (* (logand row 3) 2) (logand (ash y -2) 1))))
            (declare (type u32 pt-base p-off))
            (dotimes (col 32)

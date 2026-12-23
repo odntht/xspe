@@ -1,3 +1,4 @@
 tms9918a-judge: 96 states, 4718592 pixels; differ: the instructions 0, the graph 0, the optimized graph 0
-tms9918a-judge: 10 instructions left out one by one, not missed: 0
-lines with another status: 0; with two sprites that meet: 4880, with a fifth one: 2899
+tms9918a-judge: 11 instructions left out one by one, not missed: 0
+whole pictures that change on the way: 96, pixels that differ: 0
+lines with another status: 0; with two sprites that meet: 4935, with a fifth one: 2169

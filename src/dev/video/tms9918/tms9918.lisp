@@ -145,7 +145,8 @@
           (when (= top #xD0) (return))
           (when (and (>= dy 0) (< dy (the s32 (ash size mag))))
             (when (= n 4)
-              (when (= (logand *tms-status* #x40) 0)
+              ;; the first one, and none while the frame flag is set ([TMS9918A-DM] 2.3.3)
+              (when (= (logand *tms-status* #xC0) 0)
                 (setq *tms-status* (logior (logand *tms-status* #xE0) #x40 (logand i #x1F))))
               (return))
             (let* ((attr (at (+ e 3))) (place (- (+ (at (+ e 1)) 32) (if (logbitp 7 attr) 32 0)))
@@ -170,10 +171,12 @@
   (declare (type u32 p))
   (flet ((in (first pages) (declare (type u32 first pages)) (< (logand (- p (ash first -8)) 63) pages)))
     (case *tms-mode*
-      (4 nil)
-      (1 (or (in *tms-names* 1) (in (+ *tms-patterns* (* 8 (logand *tms-third* *tms-pattern-mask*))) 8)
-             (in (+ *tms-colours* (* 8 (logand *tms-third* *tms-colour-mask*))) 8)))
-      (t (or (in *tms-names* 1) (in (+ *tms-names* 39) 1) (in *tms-patterns* 8) (and (= *tms-mode* 0) (in *tms-colours* 1)))))))
+      ((4 5) nil)
+      (t (or (in *tms-names* 1) (in (+ *tms-names* (if (= *tms-mode* 3) 39 31)) 1) (in (+ *tms-patterns* (* 8 (logand *tms-third* *tms-pattern-mask*))) 8)
+             (case *tms-mode*
+               (0 (in *tms-colours* 1))
+               (1 (in (+ *tms-colours* (* 8 (logand *tms-third* *tms-colour-mask*))) 8))
+               (t nil)))))))
 
 (define-picture-rows tms-rows
   :isa isa.tms9918a:vdp :step isa.tms9918a:vdp-step :state (isa.tms9918a:make-vdp)
@@ -196,16 +199,14 @@
   (macrolet ((r (n) `(the u32 (aref *tms-regs* ,n))))
     (let* ((m1 (logbitp 4 (r 1))) (m2 (logbitp 3 (r 1))) (m3 (logbitp 1 (r 0))) (ground (logand (r 7) 15)) (ink (ash (r 7) -4))
            (row (ash y -3)) (sub (logand y 7))
-           (mode (cond ((not (logbitp 6 (r 1))) 4) ((and m1 (not m2) (not m3)) 3) ((and m2 (not m1) (not m3)) 2) ((and m3 (not m1) (not m2)) 1) (t 0))))
-      (declare (type u32 ground ink row sub mode))
+           (mode (cond ((not (logbitp 6 (r 1))) 4) ((and m1 m2) 5) (m1 3) (m2 2) (m3 1) (t 0)))
+           (table (if m3 (ash (logand (r 4) 4) 11) (ash (logand (r 4) 7) 11))))   ; with M3, R4's other two bits are the thirds'
+      (declare (type u32 ground ink row sub mode table))
       (setq *tms-mode* mode *tms-ground* ground *tms-ink* (if (= ink 0) ground ink)
             *tms-names* (+ (ash (logand (r 2) 15) 10) (* row (if (= mode 3) 40 32)))
-            *tms-patterns* (case mode
-                             (1 (+ (ash (logand (r 4) 4) 11) sub))
-                             (2 (+ (ash (logand (r 4) 7) 11) (* (logand row 3) 2) (logand (ash y -2) 1)))
-                             (t (+ (ash (logand (r 4) 7) 11) sub)))
+            *tms-patterns* (+ table (if (= mode 2) (+ (* (logand row 3) 2) (logand (ash y -2) 1)) sub))
             *tms-colours* (if (= mode 1) (+ (ash (logand (r 3) #x80) 6) sub) (ash (r 3) 6))
-            *tms-third* (if (= mode 1) (ash (ash row -3) 8) 0)
+            *tms-third* (if m3 (ash (ash row -3) 8) 0)
             *tms-pattern-mask* (logior (ash (logand (r 4) 3) 8) #xFF) *tms-colour-mask* (logior (ash (logand (r 3) #x7F) 3) 7))
       (dotimes (k 4) (setf (aref *tms-bits* k) 0))
       (when (< mode 3) (tms-find-sprites y))

@@ -1,16 +1,19 @@
-;;;; pixel.lisp - the TMS9918A's lines and its pixel's instructions (src/dev/video/tms9918, src/isa/tms9918a), against the text before them.
+;;;; pixel.lisp - the TMS9918A's lines and its pixel's instructions (src/dev/video/tms9918, src/isa/tms9918a), against another text of the same rules.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The judge (tests/grv/judge.lisp) on random registers and a random memory, with sprites near one another: the pixel as
-;;;; before.lisp drew it, the instructions run by VDP-STEP on what TMS-LINE kept, and their graph (DEFINE-PIXEL-NODES), whose
+;;;; before.lisp draws it, the instructions run by VDP-STEP on what TMS-LINE kept, and their graph (DEFINE-PIXEL-NODES), whose
 ;;;; registers are the line's row. Each instruction left out in turn is missed. In every second picture the registers and
 ;;;; the memory change between the lines. The status register, which tells of a fifth sprite on a line and of two that
-;;;; meet, is compared after each line.
+;;;; meet, is compared after each line; in some the frame flag is set.
+;;;;
+;;;; The judge gives the instructions the memory as it is. What TMS-ROWS keeps of it, the pages that TMS-SEES names, is judged
+;;;; by whole pictures of the processor's, whose mode changes on the way too.
 
 (in-package :isel)
 
 (import '(dev.video.tms9918:*tms-vram* dev.video.tms9918:*tms-regs* dev.video.tms9918:*tms-status* dev.video.tms9918:*tms-palette*
-          dev.video.tms9918:tms-line dev.video.tms9918::*tms-marks* dev.video.tms9918::*tms-mode* dev.video.tms9918::*tms-rows-rows*
+          dev.video.tms9918:tms-line dev.video.tms9918:tms-pixel dev.video.tms9918::*tms-marks* dev.video.tms9918::*tms-mode* dev.video.tms9918::*tms-rows-rows*
           isa.tms9918a:vdp-step isa.tms9918a:vdp-insn isa.tms9918a:+vdp-steps+ isa.tms9918a::vdp-memory isa.tms9918a::vdp-palette))
 
 (declaim (type isa.tms9918a:vdp *vdp*) (type u32 *changes* *status-differs* *meet* *fifth*))
@@ -71,14 +74,23 @@
   (loop for r from 2 below 8 do (give r (judge-below 256)))
   nil)
 
+(defun give-mode (mode)
+  "0 to 5: the mode of the instruction with that number; 6 to 8: M3 with multicolour, with text, and with both"
+  (declare (type u32 mode))
+  (give 0 0) (give 1 #x40)
+  (case mode (1 (give 0 2)) (2 (give 1 #x48)) (3 (give 1 #x50)) (4 (give 1 0)) (5 (give 1 #x58))
+    (6 (give 0 2) (give 1 #x48)) (7 (give 0 2) (give 1 #x50)) (8 (give 0 2) (give 1 #x58)) (t nil))
+  nil)
+
 (defun random-picture ()
   (setq *changes* (- 1 *changes*))
-  (give 0 0) (give 1 #x40)
-  ;; the five modes, and one that no manual names, drawn as graphics I; a picture without a background's instruction has its mode
-  (let ((mode (judge-below 6)))
+  ;; every choice of the mode bits, and the display off; a picture without a background's instruction has its mode, and one
+  ;; without a sprite's a mode that has sprites
+  (let ((mode (judge-below 9)))
     (declare (type u32 mode))
-    (dotimes (k 5) (when (judge-left-out-p k) (setq mode k)))
-    (case mode (1 (give 0 2)) (2 (give 1 #x48)) (3 (give 1 #x50)) (4 (give 1 0)) (5 (give 0 2) (give 1 #x58)) (t nil)))
+    (dotimes (k 6) (when (judge-left-out-p k) (setq mode k)))
+    (loop for k from 6 below 10 do (when (judge-left-out-p k) (setq mode (let ((m (judge-below 4))) (declare (type u32 m)) (if (= m 3) 6 m)))))
+    (give-mode mode))
   (random-registers)
   (dotimes (a 16384) (poke a (judge-below 256)))
   (let ((sat (ash (logand (aref *tms-regs* 5) 127) 7)))
@@ -95,7 +107,7 @@
   (when (and (= *changes* 1) (> y 0))
     (when (= (judge-below 40) 0) (random-registers))
     (dotimes (k (judge-below 4)) (poke (judge-below 16384) (judge-below 256))))
-  (setq *tms-status* 0 tms-before::*tms-status* 0)
+  (setq *tms-status* (if (= (judge-below 4) 0) #x80 0) tms-before::*tms-status* *tms-status*)
   (tms-line y) (tms-before::tms-render-line y)
   (unless (= *tms-status* tms-before::*tms-status*) (setq *status-differs* (+ *status-differs* 1)))
   (when (logbitp 5 *tms-status*) (setq *meet* (+ *meet* 1)))
@@ -113,9 +125,24 @@
   :graph ((vdp-graph))
   :without (length (isa-insn-list 'isa.tms9918a:vdp)))
 
-(define-entry main "main" ()
-  (let ((bad (tms9918a-judge)))
+(defun whole-pictures ()
+  "the pixels that differ in as many pictures as the judge's, each changing its mode, its registers and its memory on the way"
+  (let ((bad 0))
     (declare (type u32 bad))
+    (dotimes (n *vdp-states*)
+      (setq *changes* 0)
+      (random-picture)
+      (dotimes (y 192)
+        (when (= (judge-below 16) 0) (give-mode (judge-below 9)))
+        (one-line y))
+      (dotimes (y 192) (dotimes (x 256) (unless (= (tms-pixel x y) (tms-before::tms-pixel x y)) (setq bad (+ bad 1))))))
+    bad))
+
+(define-entry main "main" ()
+  (let ((bad (tms9918a-judge)) (whole (whole-pictures)))
+    (declare (type u32 bad whole))
+    (host-write-string "whole pictures that change on the way: ") (host-write-udec *vdp-states*) (host-write-string ", pixels that differ: ")
+    (host-write-udec whole) (host-newline)
     (host-write-string "lines with another status: ") (host-write-udec *status-differs*) (host-write-string "; with two sprites that meet: ")
     (host-write-udec *meet*) (host-write-string ", with a fifth one: ") (host-write-udec *fifth*) (host-newline)
-    (if (= (+ bad *status-differs*) 0) 0 1)))
+    (if (= (+ bad whole *status-differs*) 0) 0 1)))

@@ -22,6 +22,15 @@
   (tms-write-ctrl (logand addr #xFF))
   (tms-write-ctrl (logand (ash addr -8) #x3F)))
 
+(defun check-line (name y want)
+  "the lines up to Y drawn, and the first pixels of line Y: k black, b dark blue, G medium green, R medium red, W white, . not looked at"
+  (dotimes (k (+ y 1)) (tms-line k))
+  (dotimes (x (length want))
+    (let ((c (ecase (char want x) (#\k #x000000) (#\b #x5455ED) (#\G #x21C842) (#\R #xFC5554) (#\W #xFFFFFF) (#\. nil))))
+      (when (and c (/= c (tms-pixel x y)))
+        (setq *fails* (+ *fails* 1))
+        (format t "FAIL ~A, line ~D, pixel ~D: got ~6,'0X want ~6,'0X~%" name y x (tms-pixel x y) c)))))
+
 (defun run-tests ()
   (tms-reset)
   ;; 1. VRAM write & read-ahead buffer
@@ -73,6 +82,56 @@
   (tms-line 0)
   (chk "text-border" (tms-pixel 0 0) #x5455ED)
   (chk "text-fg" (tms-pixel 8 0) #xFFFFFF)
+
+  ;; 5. A sprite of colour 0 is not seen, and the next one is ([TMS9918A-DM] 2.4); the two meet all the same (2.3.2)
+  (wr-reg 1 #xC0)
+  (set-vram-wr #x1B00)
+  (tms-write-data #xFF) (tms-write-data 16) (tms-write-data 0) (tms-write-data 0)
+  (tms-write-data #xFF) (tms-write-data 20) (tms-write-data 0) (tms-write-data 2)
+  (tms-write-data #xD0)
+  (tms-read-status)
+  (check-line "clear-sprite" 0 "................kkkkGGGGGGGGkkkk")
+  (chk "clear-coll" (tms-read-status) #x20)
+
+  ;; 6. A fifth sprite on a line is told, but not while the frame flag is set ([TMS9918A-DM] 2.3.3)
+  (set-vram-wr #x1B00)
+  (dotimes (i 6) (tms-write-data #xFF) (tms-write-data (* 20 i)) (tms-write-data 0) (tms-write-data 2))
+  (tms-write-data #xD0)
+  (tms-read-status)
+  (tms-vblank) (tms-line 0)
+  (chk "fifth-in-frame" (logand (tms-read-status) #xE0) #x80)
+  (tms-line 0)
+  (chk "fifth" (tms-read-status) #x44)
+
+  ;; 7. M3 with text: a pattern table for each third of the screen ([TMS9918A-SY] 3.5). Pattern 1 is full in the first table,
+  ;; A8h in the second, 54h in the third; R4 may leave the second and the third out, one by one
+  (dotimes (k 24) (set-vram-wr (+ #x1800 (* 40 k))) (tms-write-data 1))
+  (set-vram-wr #x0808) (dotimes (i 8) (tms-write-data #xA8))
+  (set-vram-wr #x1008) (dotimes (i 8) (tms-write-data #x54))
+  (wr-reg 0 #x02) (wr-reg 1 #xD0) (wr-reg 4 #x03)
+  (check-line "text-thirds" 63 "bbbbbbbbWWWWWWbbbbbb")
+  (check-line "text-thirds" 64 "bbbbbbbbWbWbWbbbbbbb")
+  (check-line "text-thirds" 128 "bbbbbbbbbWbWbWbbbbbb")
+  (wr-reg 4 #x01)
+  (check-line "text-second" 64 "bbbbbbbbWbWbWbbbbbbb")
+  (check-line "text-second" 128 "bbbbbbbbWWWWWWbbbbbb")
+
+  ;; 8. M3 with multicolour: the same thirds (3.6), and sprites. A byte is the colours of two blocks
+  (set-vram-wr #x1800) (dotimes (k 768) (tms-write-data 1))
+  (set-vram-wr #x1B00) (tms-write-data 63) (tms-write-data 2) (tms-write-data 0) (tms-write-data 8) (tms-write-data #xD0)
+  (set-vram-wr #x0808) (dotimes (i 8) (tms-write-data #x2F))
+  (set-vram-wr #x1008) (dotimes (i 8) (tms-write-data #x81))
+  (wr-reg 1 #xC8) (wr-reg 4 #x03)
+  (check-line "multicolour-thirds" 0 "WWWWWWWWWWWW")
+  (check-line "multicolour-thirds" 64 "GGRRRRRRRRGGWWWW")
+  (check-line "multicolour-thirds" 128 "RRRRkkkkRRRR")
+
+  ;; 9. M1 and M2, with M3 or without: 4 dots of text's colour and 2 of backdrop, whatever the memory has, no sprites (3.7)
+  (wr-reg 1 #xD8)
+  (check-line "bars" 64 "bbbbbbbbWWWWbbWWWWbb")
+  (wr-reg 0 #x00)
+  (check-line "bars" 65 "bbbbbbbbWWWWbbWWWWbb")
+  (chk "bars-end" (logior (if (= (tms-pixel 245 65) #xFFFFFF) 1 0) (if (= (tms-pixel 246 65) #x5455ED) 2 0) (if (= (tms-pixel 248 65) #x5455ED) 4 0)) 7)
 
   (format t "dev_tms9918: ~D failures~%" *fails*))
 

@@ -14,7 +14,9 @@
 ;;;; sprite's the sprite. From the same bodies come the processor's code (VDP-STEP) and a graphics chip's graph
 ;;;; (DEFINE-PIXEL-NODES).
 ;;;;
-;;;; As the text that this one replaces, and not looked up again: a sprite of colour 0 hides the ones below it.
+;;;; [TMS9918A-DM] has the four modes and the sprites, [TMS9918A-SY] what the chip makes of two or three mode bits together:
+;;;; with M3, text and multicolour have a pattern table for each third of the screen, as graphics II has; with M1 and M2
+;;;; the memory is not read at all.
 
 (in-package :isa.tms9918a)
 
@@ -24,7 +26,8 @@
   (defconstant +graphics-2+ 1)
   (defconstant +multicolour+ 2)
   (defconstant +text+ 3)
-  (defconstant +blank+ 4))
+  (defconstant +blank+ 4)
+  (defconstant +bars+ 5))
 
 (defstruct (vdp (:conc-name vdp-))
   (memory (make-array 16384 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (16384)))
@@ -43,8 +46,8 @@
   (x :width 8 :storage 32) (y :width 8 :storage 32)
   (names :width 14 :storage 32 :doc "the line's first name")
   (patterns :width 14 :storage 32 :doc "the line's row of name 0's pattern") (colours :width 14 :storage 32 :doc "name 0's colours; in graphics II the line's row of them")
-  (third :width 10 :storage 32 :doc "graphics II: 256 for each third of the screen above the line")
-  (pattern-mask :width 10 :storage 32 :doc "graphics II: the bits of a name that R4 lets through") (colour-mask :width 10 :storage 32 :doc "and R3")
+  (third :width 10 :storage 32 :doc "with M3: 256 for each third of the screen above the line")
+  (pattern-mask :width 10 :storage 32 :doc "the bits of a name and its third that R4 lets through") (colour-mask :width 10 :storage 32 :doc "graphics II: and R3")
   (ink :width 4 :storage 32 :doc "text's colour") (ground :width 4 :storage 32 :doc "the backdrop: colour 0 lets it through")
   (place :count 4 :width 9 :storage 32 :doc "a sprite's left edge and 32: it may begin left of the screen")
   (bits :count 4 :width 32 :doc "its row, the leftmost pixel in bit 31, drawn as large as it is shown") (paint :count 4 :width 4 :storage 32 :doc "its colour")
@@ -55,6 +58,7 @@
   :doc "the TMS9918A's pixel: a step's number, then the mode or the sprite")
 
 (defmacro vram (place) `(reg memory (logand ,place #x3FFF)))
+(defmacro pattern (name) "the line's row of pattern NAME, a name and its third" `(+ (reg patterns) (* 8 (logand ,name (reg pattern-mask)))))
 (defmacro lit (byte dot) "is dot DOT of a pattern's BYTE set, the leftmost dot 0?" `(= (logand (ash ,byte (- (- 7 ,dot))) 1) 1))
 (defmacro background (n) "the pixel is the background's, of colour N" `(progn (set-reg index ,n) (set-reg taken 0)))
 (defmacro shown (n) "colour N, or the backdrop for 0" `(let ((n ,n)) (if (= n 0) (reg ground) n)))
@@ -63,26 +67,27 @@
   (let* ((name (vram (+ (reg names) (ash (reg x) -3)))) (dots (vram (+ (reg patterns) (* 8 name)))) (pair (vram (+ (reg colours) (ash name -3)))))
     (background (shown (if (lit dots (logand (reg x) 7)) (ash pair -4) (logand pair 15))))))
 (definsn vdp graphics-2 "0000 0001" (:doc "as many patterns for each third of the screen, and two colours for each of their rows")
-  (let* ((name (logior (reg third) (vram (+ (reg names) (ash (reg x) -3)))))
-         (dots (vram (+ (reg patterns) (* 8 (logand name (reg pattern-mask)))))) (pair (vram (+ (reg colours) (* 8 (logand name (reg colour-mask)))))))
+  (let* ((name (logior (reg third) (vram (+ (reg names) (ash (reg x) -3))))) (dots (vram (pattern name))) (pair (vram (+ (reg colours) (* 8 (logand name (reg colour-mask)))))))
     (background (shown (if (lit dots (logand (reg x) 7)) (ash pair -4) (logand pair 15))))))
 (definsn vdp multicolour "0000 0010" (:doc "a pattern's byte is the colours of two blocks, each 4 dots wide")
-  (let ((pair (vram (+ (reg patterns) (* 8 (vram (+ (reg names) (ash (reg x) -3))))))))
+  (let ((pair (vram (pattern (logior (reg third) (vram (+ (reg names) (ash (reg x) -3))))))))
     (background (shown (if (= (logand (reg x) 4) 0) (ash pair -4) (logand pair 15))))))
 (definsn vdp text "0000 0011" (:doc "40 names a row of 6 dots each, 8 dots of backdrop at each side; one colour")
   (let* ((inside (and (>= (reg x) 8) (< (reg x) 248))) (dot (if inside (- (reg x) 8) 0))
-         (dots (vram (+ (reg patterns) (* 8 (vram (+ (reg names) (floor dot 6))))))))
+         (dots (vram (pattern (logior (reg third) (vram (+ (reg names) (floor dot 6))))))))
     (background (if (and inside (lit dots (mod dot 6))) (reg ink) (reg ground)))))
 (definsn vdp blank "0000 0100" (:doc "the display is off") (background (reg ground)))
+(definsn vdp bars "0000 0101" (:doc "M1 and M2 together: 40 columns, 4 dots of text's colour and 2 of backdrop, whatever the memory has")
+  (background (if (and (>= (reg x) 8) (< (reg x) 248) (< (mod (- (reg x) 8) 6) 4)) (reg ink) (reg ground))))
 
 (defmacro define-sprites (&rest names)
   "one instruction a sprite of the line"
   `(progn ,@(loop for name in names for k from 0
                   collect `(definsn vdp ,name ,(format nil "0001 00~2,'0B" k)
-                             (:doc "a sprite's dot, unless one above it has the pixel; of colour 0 it takes it all the same")
+                             (:doc "a sprite's dot, unless one above it has the pixel; one of colour 0 lets the next be seen")
                              (let* ((d (- (+ (reg x) 32) (reg place ,k)))
-                                    (here (and (= (reg taken) 0) (>= d 0) (< d 32) (= (logand (ash (reg bits ,k) (- (- 31 (logand d 31)))) 1) 1))))
-                               (set-reg index (if (and here (/= (reg paint ,k) 0)) (reg paint ,k) (reg index)))
+                                    (here (and (= (reg taken) 0) (/= (reg paint ,k) 0) (>= d 0) (< d 32) (= (logand (ash (reg bits ,k) (- (- 31 (logand d 31)))) 1) 1))))
+                               (set-reg index (if here (reg paint ,k) (reg index)))
                                (set-reg taken (if here 1 (reg taken))))))))
 (define-sprites sprite-0 sprite-1 sprite-2 sprite-3)
 

@@ -3,4 +3,4 @@
 
 (defpackage :isa.tms9918a
   (:use :cl :core)
-  (:export #:vdp #:make-vdp #:vdp-insn #:vdp-step #:+vdp-steps+ #:+graphics-1+ #:+graphics-2+ #:+multicolour+ #:+text+ #:+blank+))
+  (:export #:vdp #:make-vdp #:vdp-insn #:vdp-step #:+vdp-steps+ #:+graphics-1+ #:+graphics-2+ #:+multicolour+ #:+text+ #:+blank+ #:+bars+))
