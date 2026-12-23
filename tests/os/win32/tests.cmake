@@ -24,8 +24,9 @@ add_test(NAME win32_except COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win3
          ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/os/win32/nt/except.lisp ${CMAKE_CURRENT_LIST_DIR}/except.lisp)
 set_tests_properties(win32_except PROPERTIES PASS_REGULAR_EXPRESSION "PASS: exceptions" FAIL_REGULAR_EXPRESSION "FAIL:")
 # - win32_vdll: the virtual DLLs' image tables (nt/vdll.lisp): names in byte order, each export's thunk the dispatch's
+#   (its keys are the core's hash, src/core/gfx/gfx.lisp's GFX-MIX, which src/sys/x64/pe.lisp takes)
 add_test(NAME win32_vdll COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
-         ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/types.lisp ${win32_decls_in}
+         ${XSPE_CORE} ${win32_decls_in}
          ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp
          ${PROJECT_SOURCE_DIR}/src/sys/x64/pe.lisp ${PROJECT_SOURCE_DIR}/src/os/win32/nt/dlls.lisp
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/vdll.lisp ${CMAKE_CURRENT_LIST_DIR}/vdll.lisp)
@@ -152,11 +153,15 @@ add_test(NAME win32_lastthr COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win
          ${PROJECT_SOURCE_DIR}/src/os/win32/nt/thread.lisp ${CMAKE_CURRENT_LIST_DIR}/lastthr.lisp)
 set_tests_properties(win32_lastthr PROPERTIES PASS_REGULAR_EXPRESSION "PASS: last thread" FAIL_REGULAR_EXPRESSION "FAIL:")
 # - win32_vmpage: each load, store and fetch checked against the region table's rights (nt/vmpage.lisp) through the x86
-#   bus (src/isa/x86/bus.lisp, after state.lisp as the machine loads it): a #PF, its address and access, no write-back
+#   bus (src/isa/x86/bus.lisp, after state.lisp as the machine loads it): a #PF, its address and access, no write-back.
+#   A build whose guest is no x86-64 has the forms and not the guest's step (guest.lisp), which is then loaded after them
 set(win32_x86_bus ${XSPE_X86})
 list(FIND win32_x86_bus ${PROJECT_SOURCE_DIR}/src/isa/x86/state.lisp win32_state_at)
 math(EXPR win32_state_at "${win32_state_at} + 1")
 list(INSERT win32_x86_bus ${win32_state_at} ${PROJECT_SOURCE_DIR}/src/isa/x86/bus.lisp)
+if(NOT "${PROJECT_SOURCE_DIR}/src/isa/x86/guest.lisp" IN_LIST win32_x86_bus)
+    list(APPEND win32_x86_bus ${PROJECT_SOURCE_DIR}/src/isa/x86/guest.lisp)
+endif()
 add_test(NAME win32_vmpage COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/win32_decls.rsp --eval ${xspe_ctil_cache_args}
          ${XSPE_CORE} ${win32_x86_bus} ${win32_decls_in} ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
          ${PROJECT_SOURCE_DIR}/src/sys/win32/params.lisp ${PROJECT_SOURCE_DIR}/src/sys/x64/cpu.lisp

@@ -3,6 +3,10 @@
 # so does auto with a driver of the build's (XSPE_VK_ICD) that gives no device.
 # cmake -DSRC=<source tree> -DOUT=<scratch dir> -P vklimits_auto.cmake
 cmake_minimum_required(VERSION 3.28)
+# ctest gives each test the build's own driver (cmake/vkgpuid.cmake), and a configure takes one that it finds here for an
+# XSPE_VK_ICD that was asked for, which has no fallback: each case below says itself whether it has one
+unset(ENV{VK_DRIVER_FILES})
+unset(ENV{VK_ICD_FILENAMES})
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 

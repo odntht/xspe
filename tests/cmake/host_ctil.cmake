@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # cmake -DROOT=<source> -DBIN=<dir> -P host_ctil.cmake: the ctil that a step of the build runs
-# (tools/ctil/host.cmake, docs/ctil.md "Cross builds"), in the project tests/cmake/host_ctil/, configured and
-# built dry (ninja -n):
+# (tools/ctil/host.cmake, docs/ctil.md "Cross builds"), in the project tests/cmake/host_ctil/, configured, and
+# its commands asked for (ninja -t commands):
 #   native               ctil's three stages, and the step runs <ctil>/ctil
 #   cross                no stage; ctil_host (the external project) is made before the step, which runs its ctil
 #   cross, XSPE_HOST_CTIL no stage and no ctil_host; the step runs the given program
@@ -19,11 +19,12 @@ function(configure dir)
     endif()
     set(configured "${o}" PARENT_SCOPE)
 endfunction()
-# the commands a build of the step would run, in order
+# the commands a build of the step would run, in order. Not by a dry run (ninja -n): tools/ctil has a glob that each build
+# looks at again (CONFIGURE_DEPENDS), and a dry run takes it for changed, says that it would configure, and ends there
 function(dry dir out)
-    execute_process(COMMAND ${NINJA} -C ${dir} -n -v lowered OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE r)
+    execute_process(COMMAND ${NINJA} -C ${dir} -t commands lowered OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE r)
     if(NOT r EQUAL 0)
-        message(FATAL_ERROR "ninja -n in ${dir}: exit ${r}\n${o}\n${e}")
+        message(FATAL_ERROR "ninja -t commands in ${dir}: exit ${r}\n${o}\n${e}")
     endif()
     set(${out} "${o}" PARENT_SCOPE)
 endfunction()
