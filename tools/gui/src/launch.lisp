@@ -84,6 +84,18 @@
     (setf (ui-launch-machine ui) m)
     (start-prepare ui (game-machine ui m) game)))
 
+(defun held-said (ui m mode)
+  "among the messages: the values in the settings that this start does not give to the emulator, and why"
+  (declare (type xmb ui) (type u32 m mode))
+  (loop for o from (aref *option-from* m) below (aref *option-from* (+ m 1)) do
+    (when (and (= 0 (option-here o mode)) (/= 0 (config-get ui (option-key ui m mode o))))
+      (line-parts "== " (option-text o 0) " is in the settings and is not given to this emulator: "
+                  (if (= 0 (aref *option-modes* o))
+                      (progn (line-more "it was not built with the switch ") (option-text o 2))
+                      (line-more "no emulator of this mode has it")))
+      (log-add *line* *line-n*)))
+  nil)
+
 (defun start-prepare (ui c game)
   "a start of the machine C of the catalogue (MACHINE-TOTAL: it has none of that name) with the GAME (from 1), or with its own disks
    when that is 0 -> 1, or 0: it cannot be, which is said"
@@ -118,6 +130,7 @@
     (when (or (= klen 0) (and (> game 0) (= glen 0)) (= ok 0))
       (setf (ui-status ui) 17)
       (return-from start-prepare 0))
+    (when (< c machine-total) (held-said ui c mode))
     ;; what the messages and the menu call it
     (if (= game 0) (line-parts (add-page-name ui)) (line-parts (:text (aref (ui-name ui) game))))
     (copy-text (slot-address ui run-name-slot) *line* *line-n*)

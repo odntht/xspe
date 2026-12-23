@@ -244,6 +244,7 @@ jobs=7
                        (setf (ui-launch-mode ui) any-mode)
                        (host-write-string "start: ") (host-write-udec (xmb-select-game ui 1 (gba-number ui))) (host-newline)
                        (show-argv ui)
+                       (dotimes (i (log-kept)) (host-write-string "  log ") (write-text (log-row i)) (host-newline))
                        (setf (ui-launch-pending ui) 0)))
              (options ()
                `(dotimes (i (tb-n *rows*))

@@ -1244,6 +1244,8 @@ start: 1
   arg --by-hand
   arg 7
   arg WORK/g1/Alpha.cue
+  log == --extra is in the settings and is not given to this emulator: it was not built with the switch extra
+  log == --extra-file is in the settings and is not given to this emulator: it was not built with the switch extra
 == switch_here
   row the cartridge's save memory in a file = On: --saves
   row a part that some builds have = On: --extra
@@ -1270,6 +1272,8 @@ start: 1
   arg --by-hand
   arg 7
   arg WORK/g1/Alpha.cue
+  log == --extra is in the settings and is not given to this emulator: it was not built with the switch extra
+  log == --extra-file is in the settings and is not given to this emulator: it was not built with the switch extra
   row the cartridge's save memory in a file = On: --saves
   off a part that some builds have = Not used: Only an emulator that was built with the switch extra has it. Its value stays in the settings and is not given to this one.
   row Clear this setting = : --extra
