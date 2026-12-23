@@ -970,6 +970,7 @@
       ;; restore A64 registers and outer hook dispatch state unconditionally, preserving callee X0 on clean RET
       (let ((ret-x0 (aref (a64-x cpu) (hook-res-reg))))
         (declare (type (unsigned-byte 64) ret-x0))
+        (setq *hook-call-vres* (wrap 64 (aref (a64-v cpu) (hook-res-vreg))))
         (dotimes (i 32)
           (setf (aref (a64-x cpu) i) (aref *hook-call-x* (+ base i))
                 (aref (a64-v cpu) i) (logior (aref *hook-call-v-lo* (+ base i))
@@ -1005,7 +1006,7 @@
           *hook-on-kcpu* (if (eq cpu (aref *k-cpu* *thr-current*)) 1 0)
           *hook-site* site *hook-resumed* resumed *hook-pc-set* 0)
     (setf (aref *hook-calls* k) (wrap 64 (+ (aref *hook-calls* k) 1)))
-    (hook-run cpu k)
+    (if (= *hook-verify* 1) (hook-verify-run cpu site k) (hook-run cpu k))
     (setq *hook-depth* d *hook-on-kcpu* prev-k)
     (when (= *hook-pc-set* 0) (setf (a64-pc cpu) (aref (a64-x cpu) (hook-link-reg))))
     (setq *hook-resumed* 0)

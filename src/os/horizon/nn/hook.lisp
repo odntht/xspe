@@ -11,7 +11,7 @@
 ;;;;
 ;;;;   (defhook HANDLER "SYMBOL" :family F :ret TYPE :args ((NAME TYPE) ...)
 ;;;;            [:key K :lo LO :hi HI] [:layouts ((STRUCT INDEX) ...)]
-;;;;            [:pure 1] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none] [:install :thunk]
+;;;;            [:effects E] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none] [:install :thunk]
 ;;;;     BODY...)
 ;;;;   (defhook-family NAME)
 ;;;;   (defhook-struct "nn::os::X" SYMBOL INDEX :key K :lo LO :hi HI :size N :fields ((NAME TYPE OFFSET) ...))
@@ -86,6 +86,7 @@
 (defmacro hook-arg-reg (i) (nth i *hook-arg-regs*))
 (defmacro hook-arg-count () (length *hook-arg-regs*))
 (defmacro hook-res-reg () *hook-res-reg*)
+(defmacro hook-res-vreg () *hook-res-vreg*)
 (defmacro hook-sp-reg () *hook-sp-reg*)
 (defmacro hook-link-reg () *hook-link-reg*)
 
@@ -116,7 +117,7 @@
                           :ret (getf plist :ret) :args (getf plist :args)
                           :key (or (getf plist :key) :any) :lo (or (getf plist :lo) 0)
                           :hi (or (getf plist :hi) #xFFFFFFFF) :layouts (getf plist :layouts)
-                          :pure (or (getf plist :pure) 0) :check (getf plist :check)
+                          :effects (or (getf (hook-check-proto symbol plist) :effects) :any) :check (getf plist :check)
                           :pattern (or (getf plist :pattern) 0) :a32 (or (getf plist :a32) 0)
                           :weak (or (getf plist :weak) nil)
                           :abi :aapcs64
@@ -152,6 +153,9 @@
 (defparameter *hook-resumed* 0)     ; 1: the body runs again after its wait
 (defparameter *hook-woke* 0)        ; then: the result that ended the wait
 (defparameter *hook-pc-set* 0)      ; 1: the body chose where the thread goes on
+(declaim (type (unsigned-byte 32) *hook-verify*) (type (unsigned-byte 64) *hook-call-vres*))
+(defparameter *hook-verify* 0)      ; 1: calls are judged by the program's own code (verify.lisp); 2: that code runs now
+(defparameter *hook-call-vres* 0)   ; the float result of the last function hook-call-guest called
 
 ;; Boot-frozen weak dispatch table for lock-free nn hooks (src/core/lock.lisp).
 ;; *HOOK-BOOT-SITES* and *HOOK-BOOT-WEAK-KIND* are populated once at the end of HOOK-INSTALL (before any
@@ -184,8 +188,9 @@
 (weak-globals :own *hook-weak-calls*)
 
 (defun hook-weak-allow-p ()
-  "Under sched_lock: T when boot-frozen nn hook sites are still clean (no boot site invalidated by hook-restore)."
-  (= *hook-boot-dirty* 0))
+  "Under sched_lock: T when boot-frozen nn hook sites are still clean (no boot site invalidated by hook-restore),
+   and no call is judged (--hook-verify): the lock-free path calls the bodies past the judge."
+  (and (= *hook-boot-dirty* 0) (= *hook-verify* 0)))
 
 (defun hook-weak-count (kind)
   "Weak lock-free nn hook calls completed across all threads for KIND (1..+HOOK-WEAK-KIND-COUNT+, or 0 for all)."

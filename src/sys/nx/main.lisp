@@ -58,6 +58,8 @@
 (defparameter *opt-watch-pa* 0)
 (declaim (type u64 *opt-ldn-addr*))
 (defparameter *opt-ldn-addr* 0)               ; 0 iface, 1 loop
+(declaim (type u64 *opt-hook-verify*))
+(defparameter *opt-hook-verify* 0)
 
 (build-case
   (:boot-direct
@@ -76,6 +78,7 @@
        (:path "--mod" *opt-mod* "DIR" "a mod folder (exefs/, romfs/) laid over the game's ExeFS and extracted RomFS; repeatable, later wins")
        (:path "--mods-dir" *opt-mods-dir* "DIR" "a parent folder of mod subdirectories (ScarletNX mods/ layout), applied in sorted order")
        (:path "--save" *opt-save* "DIR" "save data root directory (default: /nx/save)")
+       (:flag "--hook-verify" *opt-hook-verify* "each call of a hook that says what it may touch, the C library's first, runs the program's own code too: the differences and how many calls agreed; the threads on the deterministic scheduler")
        (:word "--ldn-addr" *opt-ldn-addr* "WHERE" "the address of local play (ldn) on --net lan and host: iface, the host's interface's (127.0.0.N when it has none); loop, 127.0.0.N, the first N that no other console on this host has, for several consoles on one host (default iface)" ("iface" "loop")))))
 
 ;; ldn's address to the services (src/os/horizon/service/ldn.lisp), in a build with them: ldn's variable is
@@ -101,16 +104,29 @@
 ;; the main thread's stack: below the code region
 (defconstant +stack-top+ +code-base+)
 
+;; the hooks judged by the program's own code (src/os/horizon/nn/verify.lisp), in a build with hooks: its variable
+;; and its last lines are found when these expand, not named where a build without them reads them
+(defmacro nx-apply-hook-verify ()
+  (if (build-has :hle)
+      `(setq ,(find-symbol "*HOOK-VERIFY*" "OS.HORIZON.NN") (if (= *opt-hook-verify* 1) 1 0))
+      '(when (= *opt-hook-verify* 1) (say 0 "nx: --hook-verify: this build has no hooks to judge (they are the hle mode's)"))))
+(defmacro nx-say-hook-verify ()
+  (when (build-has :hle) `(,(find-symbol "HOOK-VERIFY-SAY" "OS.HORIZON.NN"))))
+
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *horizon-trace* (if (>= *opt-log* 4) 1 0))
   (nx-apply-ldn)
   (setq *a64-watch-va* *opt-watch* *a64-watch-pa* *opt-watch-pa*)
-  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
-  (build-case (:services (horizon-threads *opt-deterministic*)) (t nil)))
+  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic) or a
+  ;; hook is judged by the program's own code (--hook-verify)
+  (build-case (:services (horizon-threads (if (machine-deterministic-p) 1 0))) (t nil))
+  (nx-apply-hook-verify))
 
 (defun machine-deterministic-p ()
-  "the kernel's threads on the deterministic scheduler: --deterministic, or a build without host threads"
-  (build-case (:services (or (= *opt-deterministic* 1) (not (build-has :threads-host)))) (t t)))
+  "the kernel's threads on the deterministic scheduler: --deterministic, --hook-verify, or a build without host
+   threads"
+  (build-case (:services (or (= *opt-deterministic* 1) (= *opt-hook-verify* 1) (not (build-has :threads-host))))
+              (t t)))
 
 (defun machine-size ()
   ;; boot-direct: the panel as the console shows it, 1280 x 720, at half its size
@@ -397,6 +413,7 @@
   (build-case (:boot-direct (nx-direct-summary)))
   (nvn-lookups-say)                                     ; at --log 4, when no frame was shown
   (build-case (:services (horizon-summary)))
+  (nx-say-hook-verify)
   (nx-gpu-summary)
   (say 0 "run: instructions " (udec *nx-insns*) ", frames " (udec (nx-frames)))
   (rec-say-summary))

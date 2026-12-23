@@ -238,5 +238,6 @@ In `hle` and `mle` a build takes `--keys`, `--title-keys` and `--update`, for a 
 | `--fuse FILE` | none | only in an `lle` build: a T210 fuse dump (a raw image of 1024 bytes, or lines `name = hex`), loaded at the cold boot |
 | `--watch VA` | 0: none | only in an `lle` build: each CPU write to the 64 bytes from virtual address VA, any process's, said with its pc (with `--log 1`) |
 | `--watch-pa PA` | 0: none | only in an `lle` build: each CPU write to the 64 bytes from physical address PA, at any EL, said |
+| `--hook-verify` | off | only in an `hle` build: each call of a hook that says what it may touch (`:effects`: the C library's) runs the program's own code too, and the two are compared (src/os/horizon/nn/README.md, "The judge"). The threads run on the deterministic scheduler. The end of the run says how many calls agreed |
 | `--ldn-addr WHERE` | iface | only in an `hle` or `mle` build: the address of local play (ldn) on `--net lan` and `host`: `iface`, the host's interface's (127.0.0.N when it has none); `loop`, 127.0.0.N with the first N that no other console on this host has, for several consoles on one host (`src/os/horizon/service/ldnlan.lisp`) |
 

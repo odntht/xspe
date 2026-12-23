@@ -19,11 +19,13 @@
 
 (defhook libc-fabs "fabs"
   :family libc-str :ret :f64 :args ((v :f64))
+  :effects :none
   (logand v +f64-mag-mask+))
 
 ;; musl fpclassify: FP_NAN 0, FP_INFINITE 1, FP_ZERO 2, FP_SUBNORMAL 3, FP_NORMAL 4
 (defhook libc-fpclassifyf "__fpclassifyf"
   :family libc-str :ret :i32 :args ((v :f32))
+  :effects :none
   (let ((e (logand (ash v -23) #xFF))
         (f (logand v #x7FFFFF)))
     (declare (type (unsigned-byte 32) e f))
@@ -33,6 +35,7 @@
 
 (defhook libc-frexp "frexp"
   :family libc-str :ret :f64 :args ((v :f64) (e :addr))
+  :effects ((:writes e 4))
   (let ((exp (logand (ash v -52) #x7FF))
         (frac (logand v +f64-frac-mask+))
         (sign (logand v +f64-sign-bit+)))
@@ -54,6 +57,7 @@
 
 (defhook libc-ldexp "ldexp"
   :family libc-str :ret :f64 :args ((v :f64) (e :i32))
+  :effects :none
   (let ((exp (logand (ash v -52) #x7FF))
         (frac (logand v +f64-frac-mask+))
         (sign (logand v +f64-sign-bit+)))
@@ -87,6 +91,7 @@
 
 (defhook libc-modf "modf"
   :family libc-str :ret :f64 :args ((v :f64) (ip :addr))
+  :effects ((:writes ip 8))
   (let ((bexp (logand (ash v -52) #x7FF))
         (frac (logand v +f64-frac-mask+))
         (sign (logand v +f64-sign-bit+)))
@@ -255,22 +260,27 @@
 
 (defhook libc-strtod "strtod"
   :family libc-str :ret :f64 :args ((s :addr) (end :addr))
+  :effects ((:writes end 8) (:reads s (:text s)))
   (fp-parse-float cpu s end 0 1))
 
 (defhook libc-strtof "strtof"
   :family libc-str :ret :f32 :args ((s :addr) (end :addr))
+  :effects ((:writes end 8) (:reads s (:text s)))
   (fp-parse-float cpu s end 1 1))
 
 (defhook libc-atof "atof"
   :family libc-str :ret :f64 :args ((s :addr))
+  :effects :none
   (fp-parse-float cpu s 0 0 1))
 
 (defhook libc-wcstod "wcstod"
   :family libc-wide :ret :f64 :args ((s :addr) (end :addr))
+  :effects ((:writes end 8) (:reads s (:text32 s)))
   (fp-parse-float cpu s end 0 4))
 
 (defhook libc-wcstof "wcstof"
   :family libc-wide :ret :f32 :args ((s :addr) (end :addr))
+  :effects ((:writes end 8) (:reads s (:text32 s)))
   (fp-parse-float cpu s end 1 4))
 
 ;;; ---- qsort and bsearch via hook-call-guest ---------------------------------------------------------------------

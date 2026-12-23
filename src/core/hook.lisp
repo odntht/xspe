@@ -19,7 +19,7 @@
 ;;;;   :install I                  how a found site is taken over (below)
 ;;;;
 ;;;; A platform adds its own keys (the Switch's :key :lo :hi :pattern :a32
-;;;; :check :pure, the Orbis libraries' :lib). The tables *HOOK-DECLS*
+;;;; :check, the Orbis libraries' :lib). The tables *HOOK-DECLS*
 ;;;; (("NAME" plist) ..., newest first; each plist has :abi), *HOOK-BODIES*,
 ;;;; *HOOK-FAMILIES* and *HOOK-STRUCTS* are filled at transpile time by the
 ;;;; platforms' forms and read by their dispatch, which a machine's last HLE
@@ -182,12 +182,19 @@
 ;;;; when the key is absent): the call may read and write any guest memory
 ;;;; and any state, and it clobbers what the caller-saved registers of its
 ;;;; ABI allow. A narrower effect is a list of the memory the call touches,
-;;;; each (:writes PTR N) or (:reads PTR N): the N bytes at the argument PTR,
-;;;; N an argument or an integer (memset: ((:writes dst n)); memcpy:
+;;;; each (:writes PTR N) or (:reads PTR N): at most the N bytes at the
+;;;; argument PTR, none when PTR is 0 (memset: ((:writes dst n)); memcpy:
 ;;;; ((:writes dst n) (:reads src n))); nothing else in memory or the state
-;;;; changes but the result and the ABI's caller-saved registers. It is
-;;;; declared only from the function's definition. The Switch's :pure 1 keeps
-;;;; its meaning there.
+;;;; changes but the result and the ABI's caller-saved registers. N is an
+;;;; argument, an integer, (* ARG INTEGER) (n wide characters: (* n 4)), or
+;;;; (:text PTR...), the bytes of the C strings at those arguments one after
+;;;; another and one end (strcat's destination: (:text dst src)), (:text32
+;;;; PTR...) of strings of 32-bit characters. (:reads :any) in the list: the
+;;;; call reads memory the list does not name. :effects :none is a call that
+;;;; changes nothing but its result and may read any memory (strcmp). An
+;;;; effect is declared only from the function's definition; a platform can
+;;;; judge it against the program's own code (the Switch's --hook-verify,
+;;;; src/os/horizon/nn/verify.lisp).
 ;;;;
 ;;;; A call site's specialised form (:inline PLAN): what the call does when
 ;;;; its arguments are known where it is made, in a form a recompiler emits
@@ -210,7 +217,8 @@
   (defparameter *hook-types* '(:void :bool :u8 :i8 :u16 :i16 :u32 :i32 :u64 :i64 :usize :isize :addr :f32 :f64)
     "the formal types of a prototype")
 
-  (defparameter *hook-effects* '(:any) "the effects a declaration may give: :any, the default, is pessimistic")
+  (defparameter *hook-effects* '(:any :none)
+    "the effects a declaration may give by a word: :any, the default, is pessimistic; :none changes nothing but the result")
 
   (defparameter *hook-vias* '(:any :none :import :patch :match :address :vtable) "the ways a hook's site may be found (:via)")
 
@@ -272,15 +280,22 @@
           (error "~A: the argument ~A has the type ~S, not a hook type" where (first a) (second a)))
         (when (> (count (first a) args :key #'first) 1)
           (error "~A: two arguments are named ~A" where (first a))))
-      (flet ((operand-p (x) (or (integerp x) (find x args :key #'first))))
+      (labels ((operand-p (x) (or (integerp x) (find x args :key #'first)))
+               (extent-p (x)
+                 (cond ((atom x) (operand-p x))
+                       ((eq (first x) '*) (and (= (length x) 3) (find (second x) args :key #'first) (integerp (third x))))
+                       ((member (first x) '(:text :text32))
+                        (and (rest x) (every (lambda (p) (find p args :key #'first)) (rest x)))))))
         (cond ((null effects))
               ((symbolp effects)
                (unless (member effects *hook-effects*)
                  (error "~A: the effect ~S is not one of ~S" where effects *hook-effects*)))
               (t (dolist (e effects)
-                   (unless (and (consp e) (member (first e) '(:writes :reads)) (= (length e) 3)
-                                (find (second e) args :key #'first) (operand-p (third e)))
-                     (error "~A: the effect ~S is not (:writes|:reads ARG N), ARG an argument, N one or an integer"
+                   (unless (or (equal e '(:reads :any))
+                               (and (consp e) (member (first e) '(:writes :reads)) (= (length e) 3)
+                                    (find (second e) args :key #'first) (extent-p (third e))))
+                     (error "~A: the effect ~S is not (:reads :any) or (:writes|:reads ARG N), ARG an argument, N one, an ~
+                             integer, (* ARG INTEGER), (:text ARG...) or (:text32 ARG...)"
                             where e)))))
         (let ((plan (getf plist :inline)))
           (when plan

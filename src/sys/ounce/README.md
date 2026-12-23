@@ -206,5 +206,6 @@ Modes: `hle`, `mle` (the first is the default; `-DXSPE_MODE`).
 | `--mods-dir DIR` | none | a parent folder of mod subdirectories (ScarletNX `mods/` layout), applied in sorted order |
 | `--save DIR` | `/nx/save` | save data root directory |
 | `--tv-resolution R` | 1080 | the picture am tells the game the TV in the dock shows: `1080` (1920x1080) or `2160` (3840x2160); in the handheld mode, 1280x720 |
+| `--hook-verify` | off | only in an `hle` build: each call of a hook that says what it may touch (`:effects`: the C library's) runs the program's own code too, and the two are compared (src/os/horizon/nn/README.md, "The judge"). The threads run on the deterministic scheduler. The end of the run says how many calls agreed |
 | `--ldn-addr WHERE` | iface | the address of local play (ldn) on `--net lan` and `host`: `iface`, the host's interface's (127.0.0.N when it has none); `loop`, 127.0.0.N with the first N that no other console on this host has, as the Switch's ([its page](../nx/README.md#the-command-line)) |
 

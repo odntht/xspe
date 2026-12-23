@@ -3,7 +3,7 @@
 # switch's (src/sys/nx/machine.cmake's XSPE_MACHINE_HLE_AREAS), after the
 # kernel's, whose HOOK-TRAP and HOOK-INSTALL dispatch.lisp defines again. The families and the structs
 # first (structs.lisp), then the DEFHOOK forms, the ones with no body last (stubs/), and
-# dispatch.lisp, made from the declarations and the bodies, stays last.
+# dispatch.lisp, made from the declarations and the bodies, after them; verify.lisp, which judges its calls, last.
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hook.lisp
@@ -46,4 +46,5 @@ foreach(area ${XSPE_NN_HOOK_AREAS})
     include(${CMAKE_CURRENT_LIST_DIR}/../../../${area}/files.cmake)
 endforeach()
 list(APPEND XSPE_LISP
-    ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/verify.lisp)

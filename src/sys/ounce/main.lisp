@@ -44,6 +44,8 @@
 (defparameter *opt-save* arg-none)
 (declaim (type u64 *opt-ldn-addr*))
 (defparameter *opt-ldn-addr* 0)               ; 0 iface, 1 loop
+(declaim (type u64 *opt-hook-verify*))
+(defparameter *opt-hook-verify* 0)
 
 (define-machine-options "IMAGE: a Switch 2 program: an NRO, an NSP or XCI (read in place, with the keys), or an ExeFS folder (main.npdm, main, subsdk*)"
   (:path "--keys" *opt-keys* "FILE" "prod.keys, read in place (default: ScarletNX's, in its data folder, else ~/.switch's)")
@@ -53,6 +55,7 @@
   (:path "--mods-dir" *opt-mods-dir* "DIR" "a parent folder of mod subdirectories (ScarletNX mods/ layout), applied in sorted order")
   (:path "--save" *opt-save* "DIR" "save data root directory (default: /nx/save)")
   (:word "--tv-resolution" *opt-tv-resolution* "R" "the picture am tells the game the TV in the dock shows: 1080 (1920x1080) or 2160 (3840x2160) (default 1080)" ("1080" "2160"))
+  (:flag "--hook-verify" *opt-hook-verify* "each call of a hook that says what it may touch, the C library's first, runs the program's own code too: the differences and how many calls agreed; the threads on the deterministic scheduler")
   (:word "--ldn-addr" *opt-ldn-addr* "WHERE" "the address of local play (ldn) on --net lan and host: iface, the host's interface's (127.0.0.N when it has none); loop, 127.0.0.N, the first N that no other console on this host has, for several consoles on one host (default iface)" ("iface" "loop")))
 
 ;; the TV's picture to am and ldn's address to ldn (src/os/horizon/service/am.lisp, ldn.lisp), in a build with
@@ -79,16 +82,29 @@
 ;; the main thread's stack: below the code region
 (defconstant +stack-top+ +code-base+)
 
+;; the hooks judged by the program's own code (src/os/horizon/nn/verify.lisp), in a build with hooks: its variable
+;; and its last lines are found when these expand, not named where a build without them reads them
+(defmacro ounce-apply-hook-verify ()
+  (if (build-has :hle)
+      `(setq ,(find-symbol "*HOOK-VERIFY*" "OS.HORIZON.NN") (if (= *opt-hook-verify* 1) 1 0))
+      '(when (= *opt-hook-verify* 1) (say 0 "ounce: --hook-verify: this build has no hooks to judge (they are the hle mode's)"))))
+(defmacro ounce-say-hook-verify ()
+  (when (build-has :hle) `(,(find-symbol "HOOK-VERIFY-SAY" "OS.HORIZON.NN"))))
+
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *horizon-trace* (if (>= *opt-log* 4) 1 0))
   (ounce-apply-tv)
-  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic)
-  (build-case (:services (horizon-threads *opt-deterministic*)) (t nil))
+  ;; the kernel's threads on host threads, unless the run is to be the same every time (--deterministic) or a
+  ;; hook is judged by the program's own code (--hook-verify)
+  (build-case (:services (horizon-threads (if (machine-deterministic-p) 1 0))) (t nil))
+  (ounce-apply-hook-verify)
   nil)
 
 (defun machine-deterministic-p ()
-  "the kernel's threads on the deterministic scheduler: --deterministic, or a build without host threads"
-  (build-case (:services (or (= *opt-deterministic* 1) (not (build-has :threads-host)))) (t t)))
+  "the kernel's threads on the deterministic scheduler: --deterministic, --hook-verify, or a build without host
+   threads"
+  (build-case (:services (or (= *opt-deterministic* 1) (= *opt-hook-verify* 1) (not (build-has :threads-host))))
+              (t t)))
 
 (defun machine-size () (+ 1280 (* 65536 720)))
 
@@ -303,6 +319,7 @@
   (ounce-stall-pending)
   (nvn-lookups-say)                                     ; at --log 4, when no frame was shown
   (build-case (:services (horizon-summary)))
+  (ounce-say-hook-verify)
   (say 0 "run: instructions " (udec *ounce-insns*) ", frames " (udec (ounce-frames)))
   (rec-say-summary))
 

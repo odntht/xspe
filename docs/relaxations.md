@@ -298,8 +298,8 @@ knows (a constant small size) becomes the hook's specialised form in the host co
 
 **Status.** The pessimistic default is in place: every hook declaration of the shared grammar (src/core/hook.lisp:
 the Switch's `defhook`, the Orbis libraries' `defhle`, the Vita's `defvhle`) has `:effects :any`, also when it gives
-none; `*hook-effects*` lists the effects a declaration may give, and has no narrower one yet. The Switch's `:pure 1`
-keeps its own meaning. Precise effects and call-site specialisation: in progress (sce-hooks).
+none. The Switch's hooks of the C library declare theirs (`:none`, or the places written and read), and `--hook-verify`
+judges them by the program's own code (src/os/horizon/nn/verify.lisp). Call-site specialisation: in progress (sce-hooks).
 
 ## Hooks preserve guest registers
 

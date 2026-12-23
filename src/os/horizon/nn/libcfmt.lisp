@@ -337,6 +337,7 @@
 
 (defhook libc-snprintf "snprintf"
   :family libc-fmt :ret :i32 :args ((dst :addr) (size :u64) (fmt :addr))
+  :effects ((:writes dst size) (:reads :any))
   (fmt-to-buf cpu dst size fmt 0 3))
 
 (defhook libc-vsnprintf "vsnprintf"
