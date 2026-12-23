@@ -357,19 +357,23 @@ word as the reference writes it, and its primitives drawn there by compute shade
 the reference's steps. The picture's hash (`--frame-hashes`) is the device layer's FNV-1a of a
 copy the frame makes at its end, taken when the device has run that frame (two frames are in
 flight, so its line comes a picture or two later, in order), with no wait of its own; `--gs
-check` and the summary's last picture hash read theirs back at once. In an HLE build its float steps are the GPU's own
-floats, OpFDiv's 2.5 ULP included (the maintainer's choice):
-on lavapipe, whose floats are IEEE's, the device's memory equals the
-reference's; on RADV a few words a thousand primitives land a float step
+check` and the summary's last picture hash read theirs back at once. A triangle's colour and
+depth are whole numbers on both sides, the exact quotients of its planes rounded down (the
+maintainer's choice of 2026-12-22): the reference divides (`gs-plane`, src/isa/gs/draw.lisp), and
+the shader guesses the quotient in floats and puts it right by the remainder, so every device
+gives the same ones. Floats had missed the colour by one step in about one value of 100000, and
+doubles the depth in one of 20 million. The other float steps (a triangle's texture coordinates
+and fog, sprites, lines) are, in an HLE build, the GPU's own floats, OpFDiv's 2.5 ULP included
+(the maintainer's choice of 2026-12-05): on lavapipe, whose floats are IEEE's, the device's memory
+equals the reference's; on RADV a few words a thousand primitives land a float step
 apart (tests/present `present_gsraster`), and a quotient a step under an
 exact integer (S/Q, a sprite's or a triangle's position over its size)
 moves a texel or a line's pixel one over, which the PS2's `--gs check`
 counts as far. Quotients taken in f64 instead made RADV's memory equal the
 reference's over a game's menus; their cost is measured again once the game
 draws that screen right (the 1.9% measured before was on wrong work), and until then
-the division stays Vulkan's. The exact form for MLE and LLE
-builds (integer planes set up per primitive) is not written yet: the PS2
-has no MLE or LLE build. Each PSM a primitive names is drawn as the
+the division stays Vulkan's. The exact form of those steps too, for MLE and LLE
+builds, is not written yet: the PS2 has no MLE or LLE build. Each PSM a primitive names is drawn as the
 reference draws it: FRAME in a Z format or a texture format through that
 format's layout and field, and a PSM the GS does not name (FRAME's, ZBUF's,
 a texture's) as PSMCT32's words, a depth in one held to 16 bits. A primitive that samples pages it writes, or

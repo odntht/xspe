@@ -96,7 +96,8 @@ reference reads them.
 
 The reference rasterizer: coverage at pixels' top-left corners in the
 12.4 coordinates less XYOFFSET, top-left fill rule; sprites cover `[x0,
-x1)` rounded up. The pixel pipeline: scissor, SCANMSK, texture (all
+x1)` rounded up. A triangle's colour and depth are the exact quotients of
+its planes, rounded down (`gs-plane`), in whole numbers. The pixel pipeline: scissor, SCANMSK, texture (all
 PSMs, CLAMP's four wrap modes, CLUT CSM1/CSM2, TEXA), the four texture
 functions, nearest or (TEX1.MMAG) bilinear texels, fog, alpha test with
 AFAIL, destination alpha test, depth test (Z32/24/16/16S), blending with

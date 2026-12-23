@@ -445,6 +445,36 @@
         (say-check "triangle (i64 edge + f64 z + f32 gouraud)" why (diff-pages 12 2)))))
   nil)
 
+;; tests/isa/gs/gs.lisp's triangles whose colour or depth this shader's floats miss by one: whole numbers put them right
+(defun exact-triangle (x y want-color want-depth x0 y0 z0 c0 x1 y1 z1 c1 x2 y2 z2 c2)
+  "pixel (X, Y) alone, by the reference and by the shader: how many of its two words are not WANT-COLOR and WANT-DEPTH"
+  (declare (type u32 x y want-color want-depth z0 c0 z1 c1 z2 c2) (type s32 x0 y0 x1 y1 x2 y2))
+  (setup-draw-context 0 128 4 1024 0)
+  (gs-write *ref* #x4C (ash 8 16)) (gs-write *ref* #x47 (logior (ash 1 16) (ash 1 17))) (gs-write *ref* #x18 0)
+  (gs-write *ref* #x40 (logior x (ash x 16) (ash y 32) (ash y 48)))
+  (p! :gd-fbw 8) (p! :gd-ztst 1) (p! :gd-abe 0) (p! :gd-scx0 x) (p! :gd-scx1 x) (p! :gd-scy0 y) (p! :gd-scy1 y)
+  (gs-write *ref* #x00 (logior 3 (ash 1 3)))
+  (gs-write *ref* #x01 c0) (gs-write *ref* #x05 (logior x0 (ash y0 16) (ash z0 32)))
+  (gs-write *ref* #x01 c1) (gs-write *ref* #x05 (logior x1 (ash y1 16) (ash z1 32)))
+  (gs-write *ref* #x01 c2) (gs-write *ref* #x05 (logior x2 (ash y2 16) (ash z2 32)))
+  (setup-triangle-params x0 y0 z0 c0 0 0 x1 y1 z1 c1 0 0 x2 y2 z2 c2 0 0)
+  (p! :gd-ox x) (p! :gd-oy y)
+  (gs-triangle-shader)
+  (let* ((why (dispatch-grv 1 1)) (m (gsm-mem *ref*)) (f (texfmt-gs-addr32 0 8 x y 0)) (d (texfmt-gs-addr32 (* 128 32) 8 x y 1)) (bad (* 100 why)))
+    (declare (type u32 why f d bad))
+    (unless (and (= (aref *g-mem* f) want-color) (= (aref m f) want-color)) (setq bad (+ bad 1)))
+    (unless (and (= (aref *g-mem* d) want-depth) (= (aref m d) want-depth)) (setq bad (+ bad 1)))
+    bad))
+
+(defun test-triangle-exact ()
+  ;; the vertices in the order that has the inside on the right hand, as the queue's set-up gives them
+  (say-check "triangle (colours and depths that floats miss by one)" 0
+             (+ (exact-triangle 15 13 #x77B03B6E 0 93 299 0 #x6FEED5E9 184 24 0 #xDDF33BCB 317 297 0 #x3A750F12)
+                (exact-triangle 9 8 #x2CBEB6A7 0 153 7 0 #xBD403CBA 179 115 0 #x20BEB2DC 36 188 0 #x38D6DA05)
+                (exact-triangle 14 12 #xB173C78C 0 18 291 0 #x7DF0EF6C 313 147 0 #xC83FB799 93 345 0 #x9A91D299)
+                (exact-triangle 255 374 0 #xC355717E 1307 5266 #xDD4F6906 0 5838 4707 #x71A223A8 0 5929 7869 #xE6F87300 0)
+                (exact-triangle 402 197 0 #x89302276 7340 8189 #x7E163635 0 2394 3576 #xDF746A2D 0 7504 3 #x6D609BAF 0))))
+
 ;;; ---- 9. Line shader (f64 depth + f32 step) --------------------------------------------------------------
 
 (defun test-line ()
@@ -570,6 +600,7 @@
 (test-copy)
 (test-sprite)
 (test-triangle)
+(test-triangle-exact)
 (test-line)
 (test-batch)
 (test-paged)

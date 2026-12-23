@@ -570,6 +570,28 @@
         (setq out (logior out (ash iv sh)))))
     out))
 
+(defun gs-plane (v0 d1 d2 e1 e2 area)
+  "V0 + (E1 D1 + E2 D2) / AREA, rounded down: what a triangle's vertices give a pixel, from the value at vertex 0, the
+   other two's differences from it, and the areas E1 and E2 that the pixel makes with the edges beside those two. The
+   quotient in whole numbers, so every processor and every GPU can have the same one (floats missed it by one step
+   in one colour of 100000 and one depth of 20 million). Inside the triangle E1 + E2 is at most AREA: the sum is
+   below AREA times the largest difference, which 64 bits hold for a colour, and for a depth while AREA is below 2^31"
+  (declare (type (unsigned-byte 32) v0) (type (signed-byte 64) d1 d2 e1 e2 area))
+  (the (unsigned-byte 32)
+       (+ v0 (if (or (< area #x80000000) (< (max (abs d1) (abs d2)) 256))
+                 (floor (the (signed-byte 64) (+ (* e1 d1) (* e2 d2))) area)
+                 (floor (+ (* (the (signed-byte 128) e1) d1) (* (the (signed-byte 128) e2) d2)) area)))))
+
+(defun gs-plane-color (c0 c1 c2 e1 e2 area)
+  "GS-PLANE of the vertices' colours C0 C1 C2, channel by channel"
+  (declare (type (unsigned-byte 32) c0 c1 c2) (type (signed-byte 64) e1 e2 area))
+  (let ((out 0))
+    (declare (type (unsigned-byte 32) out))
+    (dotimes (k 4)
+      (let* ((sh (* 8 k)) (b0 (ldb (byte 8 sh) c0)))
+        (setq out (logior out (ash (gs-plane b0 (- (ldb (byte 8 sh) c1) b0) (- (ldb (byte 8 sh) c2) b0) e1 e2 area) sh)))))
+    out))
+
 (defun gs-sprite (g d)
   "a sprite: the rectangle between vertices 0 and 1, attributes of vertex 1, coordinates interpolated"
   (declare (type gsm g) (type gd d))
@@ -626,6 +648,7 @@
            (by1 (min (gd-scy1 d) (ash (max y0 y1 y2) -4)))
            (tl0 (gs-top-left-p x1 y1 x2 y2)) (tl1 (gs-top-left-p x2 y2 x0 y0)) (tl2 (gs-top-left-p x0 y0 x1 y1))
            (fa (float area 1.0)) (fst (gd-fst d)) (gouraud (gd-iip d)) (tme (gd-tme d))
+           (weighed (or (= tme 1) (= (gd-fge d) 1)))      ; the fog and the texture are still weighed in floats
            (c0 (aref (gsm-vc g) 0)) (c1 (aref (gsm-vc g) i1)) (c2 (aref (gsm-vc g) i2))
            ;; flat: the colour of the vertex that kicked, the last queued, however the triangle is wound
            (cf (aref (gsm-vc g) 2)))
@@ -635,16 +658,11 @@
                  (e0 (gs-edge x1 y1 x2 y2 sx sy)) (e1 (gs-edge x2 y2 x0 y0 sx sy)) (e2 (gs-edge x0 y0 x1 y1 sx sy)))
             (when (and (or (> e0 0) (and (= e0 0) tl0)) (or (> e1 0) (and (= e1 0) tl1))
                        (or (> e2 0) (and (= e2 0) tl2)))
-              (let* ((w0 (/ (float e0 1.0) fa)) (w1 (/ (float e1 1.0) fa)) (w2 (/ (float e2 1.0) fa))
-                     ;; the depth from vertex 0's, by the other two's differences: three weights rounded apart
-                     ;; do not add up to 1, and a triangle of one depth must have exactly it at each pixel (a
-                     ;; game's strip over a sprite of that depth, GEQUAL, was drawn with holes)
-                     (z0 (float (aref (gsm-vz g) 0) 1.0d0))
-                     (z (max 0 (min #xFFFFFFFF
-                                    (floor (+ z0 (/ (+ (* (float e1 1.0d0) (- (float (aref (gsm-vz g) i1) 1.0d0) z0))
-                                                       (* (float e2 1.0d0) (- (float (aref (gsm-vz g) i2) 1.0d0) z0)))
-                                                    (float area 1.0d0)))))))
-                     (color (if (= gouraud 1) (gs-lerp-color c0 c1 c2 w1 w2) cf))
+              (let* ((w0 (if weighed (/ (float e0 1.0) fa) 0.0)) (w1 (if weighed (/ (float e1 1.0) fa) 0.0))
+                     (w2 (if weighed (/ (float e2 1.0) fa) 0.0))
+                     (z0 (aref (gsm-vz g) 0))
+                     (z (gs-plane z0 (- (aref (gsm-vz g) i1) z0) (- (aref (gsm-vz g) i2) z0) e1 e2 area))
+                     (color (if (= gouraud 1) (gs-plane-color c0 c1 c2 e1 e2 area) cf))
                      (fog (satu 8 (floor (+ (* w0 (float (aref (gsm-vf g) 0) 1.0))
                                             (* w1 (float (aref (gsm-vf g) i1) 1.0))
                                             (* w2 (float (aref (gsm-vf g) i2) 1.0)))))))

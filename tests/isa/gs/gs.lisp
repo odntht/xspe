@@ -394,3 +394,22 @@
              (logior (ash #x132639 -16) (ash #x14283C 8))
              3))
 (format t "draws ~D pixels ~D~%" (gsm-draws *g*) (gsm-pixels *g*))
+
+;; a triangle's colour and depth are the exact quotients of its planes, rounded down. At each of these pixels a single
+;; float missed the colour by one step, or a double the depth; the values are worked out apart, in fractions (the
+;; first one's R, G, B, A: 11841/107, 59, 18865/107, 12759/107; the last depth is 0.0000001 under the next number).
+;; The scissor leaves the one pixel: X Y in sixteenths, Z, the colour, of each vertex
+(gs-write *g* #x1A 1) (gs-write *g* #x18 0) (gs-write *g* #x46 1) (gs-write *g* #x4A 0) (gs-write *g* #x45 0) (gs-write *g* #x22 0)
+(gs-write *g* #x4C (ash 8 16)) (gs-write *g* #x4E 128)                 ; FRAME PSMCT32, 512 wide; ZBUF PSMZ32 behind it
+(gs-write *g* #x47 (logior (ash 1 16) (ash 1 17)))                      ; TEST: ZTE, ALWAYS
+(loop for (label x y color depth . vertices) in
+      '(("R, 24 pixels" 15 13 #x77B03B6E nil (93 299 0 #x6FEED5E9) (317 297 0 #x3A750F12) (184 24 0 #xDDF33BCB))
+        ("B and A, 24 pixels" 9 8 #x2CBEB6A7 nil (153 7 0 #xBD403CBA) (36 188 0 #x38D6DA05) (179 115 0 #x20BEB2DC))
+        ("R, 21 pixels" 14 12 #xB173C78C nil (18 291 0 #x7DF0EF6C) (313 147 0 #xC83FB799) (93 345 0 #x9A91D299))
+        ("depth, 290 pixels" 255 374 nil #xC355717E (1307 5266 #xDD4F6906 0) (5929 7869 #xE6F87300 0) (5838 4707 #x71A223A8 0))
+        ("depth, 512 pixels" 402 197 nil #x89302276 (7340 8189 #x7E163635 0) (7504 3 #x6D609BAF 0) (2394 3576 #xDF746A2D 0)))
+      do (gs-write *g* #x40 (logior x (ash x 16) (ash y 32) (ash y 48)))
+         (gs-write *g* #x00 (logior 3 (ash 1 3)))                       ; PRIM: triangle, Gouraud
+         (loop for (vx vy z c) in vertices do (gs-write *g* #x01 c) (gs-write *g* #x05 (logior vx (ash vy 16) (ash z 32))))
+         (check (format nil "exact ~A" label)
+                (if color (gs-read-pixel *g* +psmct32+ 0 8 x y) (gs-read-pixel *g* +psmz32+ (* 128 32) 8 x y)) (or color depth)))

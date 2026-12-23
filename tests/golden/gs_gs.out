@@ -118,4 +118,9 @@ ok gs-hwreg-bulk xfer-there=1 partial psm 2C
 ok gs-hwreg-bulk xfer-there=1 done psm 2C
 ok read back psmct24 cross-word
 draws 23 pixels 9880
+ok exact R, 24 pixels
+ok exact B and A, 24 pixels
+ok exact R, 21 pixels
+ok exact depth, 290 pixels
+ok exact depth, 512 pixels
 [exit 0]

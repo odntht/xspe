@@ -235,7 +235,8 @@
 ;;; ---- drawing: the reference's primitives and pixel pipeline (draw.lisp), with the GPU's floats ----------
 ;;; HLE semantics (docs/gfx.md, "Exactness"; the maintainer's answer of 2026-12-05): every integer step as
 ;;; the reference's, its single and double float steps in the GPU's own floats, OpFDiv's 2.5 ULP included,
-;;; so a value the reference floors may land one apart. Coverage, texels, tests and blending are integers.
+;;; so a value the reference floors may land one apart. Coverage, texels, tests and blending are integers, and so are
+;;; a triangle's colour and depth: a float only guesses their quotient (GS-PLANE-EXACT).
 ;;; A primitive's parameters are the context's decoded registers (*GD*'s) and the primitive's set-up the CPU
 ;;; made as the reference makes it (the sprite's sorted corners and coordinates, the triangle's vertex order,
 ;;; area and top-left edges); the CLUT is the memory's CLUT row. A batch's shader reads them from its records
@@ -522,6 +523,24 @@
   (declare (type u32 ax ay bx by px py))
   (sx (- (* (i64 (- bx ax)) (i64 (- py ay))) (* (i64 (- by ay)) (i64 (- px ax))))))
 
+(defun gs-plane-exact (est v0 v1 v2 e1 e2 area)
+  "GS-PLANE (draw.lisp) as an i64, from EST, the same in this GPU's floats and at most one off: the numerator less EST
+   areas is below 0 where EST is one too high, an area or more where it is one too low (all i64 ids; modulo 2^64)"
+  (declare (type u32 est v0 v1 v2 e1 e2 area))
+  (let ((rest (sx (+ (* (- v0 est) area) (* e1 (- v1 v0)) (* e2 (- v2 v0))))))
+    (sx (if (< rest (i64 0)) (- est (i64 1)) (if (< rest area) est (+ est (i64 1)))))))
+
+(defun gs-plane-color (c0 c1 c2 w1 w2 e1 e2 area)
+  "GS-PLANE-COLOR: W1 W2 f32 ids, the weights E1 and E2 over AREA"
+  (declare (type u32 c0 c1 c2 w1 w2 e1 e2 area))
+  (let ((out (sx 0)))
+    (dotimes (k 4)
+      (let* ((sh (sx-const (* 8 k))) (b0 (sx (logand (lsr c0 sh) 255))) (b1 (sx (logand (lsr c1 sh) 255))) (b2 (sx (logand (lsr c2 sh) 255)))
+             (est (sx (floor-i32 (f+ (f+ (f32 b0) (f* w1 (f32 (- b1 b0)))) (f* w2 (f32 (- b2 b0)))))))
+             (v (gs-plane-exact (sx (i64 est)) (sx (i64 b0)) (sx (i64 b1)) (sx (i64 b2)) e1 e2 area)))
+        (setq out (sx (logior out (shl (logand (i32 v) 255) sh))))))
+    out))
+
 (defun gs-triangle-frag (px py inv)
   "the triangle's fragment at pixel (PX, PY), INV (a bool id) false outside its bounding box: vertices 0, 1,
    2 in the reference's order, its area and top-left edges from the CPU (GS-TRIANGLE)"
@@ -535,12 +554,10 @@
          (area (sx (logior (u64 (pf :pv-area-lo)) (shl (i64 (pf :pv-area-hi)) (i64 32)))))
          (fa (sx (f32 area)))
          (w0 (sx (f/ (f32 e0) fa))) (w1 (sx (f/ (f32 e1) fa))) (w2 (sx (f/ (f32 e2) fa)))
-         ;; the depth in doubles, from vertex 0's by the other two's differences
-         (z0 (sx (f64 (u64 (pf :pv-z0)))))
-         (zf (sx (f+ z0 (f/ (f+ (f* (f64 e1) (f- (f64 (u64 (pf :pv-z1))) z0)) (f* (f64 e2) (f- (f64 (u64 (pf :pv-z2))) z0)))
-                           (f64 area)))))
-         (z (sx (i32 (max (i64 0) (min (i64 #xFFFFFFFF) (floor-i64 zf))))))
-         (color (sx (if (= (pf :gd-iip) 1) (gs-lerp-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c2) w1 w2) (pf :pv-cf))))
+         (z0 (sx (u64 (pf :pv-z0)))) (z1 (sx (u64 (pf :pv-z1)))) (z2 (sx (u64 (pf :pv-z2))))
+         (zf (sx (f+ (f64 z0) (f/ (f+ (f* (f64 e1) (f- (f64 z1) (f64 z0))) (f* (f64 e2) (f- (f64 z2) (f64 z0)))) (f64 area)))))
+         (z (sx (i32 (gs-plane-exact (sx (floor-i64 zf)) z0 z1 z2 e1 e2 area))))
+         (color (sx (if (= (pf :gd-iip) 1) (gs-plane-color (pf :pv-c0) (pf :pv-c1) (pf :pv-c2) w1 w2 e1 e2 area) (pf :pv-cf))))
          (fog (sx (clamp (floor-i32 (f+ (f+ (f* w0 (f32 (pf :pv-f0))) (f* w1 (f32 (pf :pv-f1)))) (f* w2 (f32 (pf :pv-f2)))))
                          0 255)))
          (u (sx (f+ (f+ (f* w0 (f32 (pf :pv-u0))) (f* w1 (f32 (pf :pv-u1)))) (f* w2 (f32 (pf :pv-u2))))))

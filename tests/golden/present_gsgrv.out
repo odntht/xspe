@@ -3,16 +3,17 @@ shader clut: full 0, live 356
 shader picture: full 0, live 730
 shader copy: full 0, live 45
 shader sprite: full 0, live 3015
-shader triangle: full 0, live 3335
+shader triangle: full 0, live 3409
 shader line: full 0, live 3156
-shader batch: full 0, live 3374
-shader paged: full 0, live 3570
+shader batch: full 0, live 3448
+shader paged: full 0, live 3645
 check xfer (9 formats): why 0, words apart 0
 check clut (CSM1 256 + 16): why 0, words apart 0
 check picture (merged C1+C2): why 0, words apart 0
 check copy (snap rows): why 0, words apart 0
 check sprite (f32+tex+blend+z): why 0, words apart 0
 check triangle (i64 edge + f64 z + f32 gouraud): why 0, words apart 0
+check triangle (colours and depths that floats miss by one): why 0, words apart 0
 check line (f64 z + f32 step): why 0, words apart 0
 check batch (sprite+triangle+point): why 0, words apart 0
 check paged (nested loops triangle): why 0, words apart 0
