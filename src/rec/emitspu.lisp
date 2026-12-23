@@ -212,11 +212,13 @@
                             collect (cons p (if (and (integerp v) (spu-signed-p (insn-name insn) p))
                                                 (sext (third (assoc p (insn-fields insn))) v)
                                                 v)))))
-          ;; an instruction that reads the register it writes (IOHL): the operand goes there first
-          (when (assoc out params)
-            (unless (equal (cdr (assoc out params)) to) (spu-move to (cdr (assoc out params))))
-            (setq params (remove out params :key #'car)))
-          (push (list* (insn-name insn) (cons out to) params) *spu-code*))
+          ;; an instruction that reads the register it writes (IOHL, MPYHHA): the operand goes there first; not into TO
+          ;; when another operand is still to be read from it
+          (let* ((tied (assoc out params)) (others (remove tied params))
+                 (at (if (and tied (not (equal (cdr tied) to)) (member to others :key #'cdr :test #'equal)) (list to 'tied) to)))
+            (when (and tied (not (equal (cdr tied) at))) (spu-move at (cdr tied)))
+            (push (list* (insn-name insn) (cons out at) others) *spu-code*)
+            (unless (equal at to) (spu-move to at))))
         to)))
 
   (defun spu-registers-in (expr)
