@@ -847,7 +847,7 @@ the headers provide the flags. Setup retries without them on `EINVAL`.
 The network and file rings keep their existing issuer rules.
 
 A presenter's batch joins the same wait by its sync file
-(`host-dev-watch`, `src/core/kmd.lisp`): watched for one wake, on every
+(`host-dev-watch`, `src/isa/i915/drm.lisp`): watched for one wake, on every
 wait host, after which its place is free. The wait then calls the kit's
 entry `present_look`, which retires what the GPU has done and shows its
 picture, and goes on to the frame's deadline. The raw Intel presenter does

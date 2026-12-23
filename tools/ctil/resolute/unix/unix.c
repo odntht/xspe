@@ -8671,6 +8671,8 @@ int32_t CTIL_N(host_dev_fence_wait)(int32_t fd, uint64_t deadline)
     }
 }
 
+int32_t CTIL_N(host_dev_fence_ready)(int32_t fd) { return CTIL_N(host_dev_fence_wait)(fd, 0); }
+
 #if defined(__linux__)
 /* <linux/sync_file.h>'s SYNC_IOC_MERGE, a frozen ABI, under names of our own as ntsync.h does: xcc's C library has not that
    header, and xcc compiles this file for a kit */

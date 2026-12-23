@@ -312,7 +312,7 @@ void CTIL_N(frame_watch_fd)(int fd)
 }
 
 /* a sync file, or any fd that is readable once: the deadline wait wakes for it once, and the kit's PRESENT-LOOK runs
-   (src/core/kmd.lisp's HOST-DEV-WATCH) -> 1, or 0: not watched, for there is no such wait, no place, or the kernel
+   (src/isa/i915/drm.lisp's HOST-DEV-WATCH) -> 1, or 0: not watched, for there is no such wait, no place, or the kernel
    refuses this kind of file */
 uint32_t CTIL_N(host_dev_watch)(int32_t fd)
 {

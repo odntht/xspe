@@ -321,10 +321,10 @@
     #:host-dev-open #:host-dev-close #:host-dev-ioctl #:host-dev-arg-clear #:host-dev-arg-set32 #:host-dev-arg-set64
     #:host-dev-arg-get32 #:host-dev-arg-get64 #:host-dev-arg-addr #:host-dev-arg-is #:host-dev-map #:host-dev-unmap
     #:host-dev-map-write32 #:host-dev-map-read32 #:host-dev-map-addr #:host-dev-map-to-guest
-    #:host-dev-guest-addr #:host-dev-fence-wait #:host-dev-watch #:host-dev-unwatch #:host-dev-fence-merge #:host-dev-fd-size
+    #:host-dev-guest-addr #:host-dev-fence-wait #:host-dev-fence-merge #:host-dev-fd-size
     #:host-dev-now-ns #:host-dev-errno #:host-dev-say-errno
     #:*dev-arg* #:*dev-errno* #:*dev-maps* #:*dev-now-ns* #:+dev-arg-base+ #:+dev-guest-base+ #:dev-ref-get #:dev-ref-set #:dev-ref-map-bytes
-    #:dev-ref-open #:dev-ref-ioctl #:dev-ref-map #:dev-ref-fence-merge #:dev-ref-fd-size #:*dev-ref-fence-late*
+    #:dev-ref-open #:dev-ref-ioctl #:dev-ref-map #:dev-ref-fence-merge #:dev-ref-fd-size
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; hooking shared by the HLE platforms: prototypes, formal types, ABIs (hook.lisp)

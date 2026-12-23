@@ -79,7 +79,7 @@
 ;;; ---- Setup compact BO sizes for reference kernel + euexec ----------------------------------------
 
 ;; a batch is still running at every look at its sync file, until a test says otherwise (Test 7)
-(setq *dev-ref-fence-late* (lambda (file) (declare (ignore file)) t))
+(setq isa.i915::*drm-ref-late* (lambda (file) (declare (ignore file)) t))
 (setq isa.i915::*drm-trace* nil
       *i9r-batch-bytes* 65536
       *i9r-code-bytes*  16384
@@ -445,7 +445,7 @@
 (defvar *look-want* nil "the seeds of the frames whose hashes are still to come, the oldest first")
 (dolist (no-file '(nil t))
   (setq isa.i915::*drm-ref-no-file* no-file
-        *dev-ref-fence-late* (lambda (file) (declare (ignore file)) t)
+        isa.i915::*drm-ref-late* (lambda (file) (declare (ignore file)) t)
         *look-want* (list 11 22 33 44 55 66)
         *i9r-ring-slots* 3)
   (format t "a kernel that gives ~:[a sync file with each batch~;none~]~%" no-file)
@@ -458,14 +458,14 @@
                 (length (remove-duplicates (remove-if #'minusp (coerce *i9r-slot-file* 'list)))) (if no-file 0 3))
     ;; the two oldest are done, the newest is not
     (let ((newest (aref *i9r-slot-file* 2)))
-      (setq *dev-ref-fence-late* (lambda (file) (= file newest))))
+      (setq isa.i915::*drm-ref-late* (lambda (file) (= file newest))))
     (ring-check "look fourth frame: hashes that came" (look-frames pipe '(44)) (if no-file 1 2))
     (ring-check "look fourth frame: waits" (gputrack:gt-waits tr) (if no-file 1 0))
     (ring-check "look fourth frame: shown" *i9r-outputs* (if no-file 1 2))
-    (setq *dev-ref-fence-late* nil)
+    (setq isa.i915::*drm-ref-late* nil)
     (ring-check "look fifth frame: waits" (progn (look-frames pipe '(55)) (gputrack:gt-waits tr)) (if no-file 2 0))
     ;; the processor's touch waits for what is left, by its own reason
-    (setq *dev-ref-fence-late* (lambda (file) (declare (ignore file)) t))
+    (setq isa.i915::*drm-ref-late* (lambda (file) (declare (ignore file)) t))
     (look-frames pipe '(66))
     (present-raster-read 0 0 16 1)
     (ring-check "look the processor's touch waited" (aref *i9r-wait-n* 1) 1)

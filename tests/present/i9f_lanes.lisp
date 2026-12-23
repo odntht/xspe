@@ -9,7 +9,7 @@
 
 (setq isa.i915::*drm-trace* nil present::*i9f-chunk* 1024)
 ;; no batch is done at a look: only a wait ends it
-(setq *dev-ref-fence-late* (lambda (file) (declare (ignore file)) t))
+(setq isa.i915::*drm-ref-late* (lambda (file) (declare (ignore file)) t))
 (defvar *submits* 0)
 (defvar *most* 0 "the most batches in flight before a new one is given")
 (defvar *lose-at* nil "the submission at which the GPU is lost")

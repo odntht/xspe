@@ -21,7 +21,7 @@
         (format t "files ~:[none~*~;~:[the same~;two~]~]; the batches wrote ~8,'0X ~8,'0X~%" (>= (min a b) 0) (/= a b) x y)
         (when no-file (format t "answers ~D ~D, waited for in the driver: ~D~%" a b (i915-drm-wait d 0)))
         (unless no-file
-          (let ((*dev-ref-fence-late* (lambda (file) (= file b))))
+          (let ((*drm-ref-late* (lambda (file) (= file b))))
             (format t "the first is done ~D, the second ~D; waited for ~D~%"
                     (i915-drm-fence-ready a) (i915-drm-fence-ready b) (i915-drm-fence-wait b))))))
     ;; an address in no buffer: the check refuses it, and no file comes

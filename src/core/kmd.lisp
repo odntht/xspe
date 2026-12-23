@@ -133,9 +133,6 @@
 ;;;   (host-dev-guest-addr ea n)      the CPU's address of N bytes of guest memory at EA (a driver that takes user
 ;;;                                   pages reads and writes them there)
 ;;;   (host-dev-now-ns)               CLOCK_MONOTONIC in ns (a syncobj wait's absolute timeout)
-;;;   (host-dev-watch fd)                the run loop's one wait between two frames wakes when FD, a sync file, is signalled, once,
-;;;                                      and runs the kit's entry PRESENT-LOOK -> 1; 0: this run has no such wait, or it takes
-;;;                                      no more or not this kind. (host-dev-unwatch fd) before FD is closed
 ;;;   (host-dev-fence-wait fd deadline)  the CPU waits until the sync file FD, any driver's, is signalled, to DEADLINE
 ;;;                                   of HOST-DEV-NOW-NS at most: 1, 0 when it is not by then, or -errno
 ;;;   (host-dev-fence-merge a b)      a sync file signalled once A and B are, any driver's: its fd (all three are the
@@ -213,15 +210,10 @@
   (declare (ignore n))
   (+ +dev-guest-base+ ea))
 (defhost host-dev-now-ns () u64 (incf *dev-now-ns* 1000000))
-;; the reference's batches are over when they are given, or, for a look with no time to wait, when *DEV-REF-FENCE-LATE* lets
-;; them be
-(defvar *dev-ref-fence-late* nil "a function of a sync file: true when a look at it finds its batch still running")
+;; the reference's batches are over when they are given
 (defhost host-dev-fence-wait ((fd s32) (deadline u64)) s32
-  (cond ((< fd 0) -9)
-        ((and (= deadline 0) *dev-ref-fence-late* (funcall *dev-ref-fence-late* fd)) 0)
-        (t 1)))
-(defhost host-dev-watch ((fd s32)) u32 (declare (ignore fd)) 0)
-(defhost host-dev-unwatch ((fd s32)) nil (declare (ignore fd)) nil)
+  (declare (ignore deadline))
+  (if (< fd 0) -9 1))
 (declaim (notinline dev-ref-fence-merge dev-ref-fd-size))
 (defun dev-ref-fence-merge (a b)
   "the reference kernel's merge of two sync files (no driver's kernel: ENOSYS)"

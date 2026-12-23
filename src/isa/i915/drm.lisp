@@ -645,10 +645,22 @@
                    ((< (drm-exec d bo dwords engine -1 0) 0) -1)
                    (t (drm-no-sync-file d)))))))
 
+;; Three host primitives beside core's (src/core/kmd.lisp), whose file every plan search reads: tools/ctil/resolute/unix
+;;   (host-dev-fence-ready fd)   HOST-DEV-FENCE-WAIT that does not wait: 1 signalled, 0 not yet, or -errno
+;;   (host-dev-watch fd)         the run loop's one wait between two frames wakes when the sync file FD is signalled, once, and
+;;                               runs the kit's entry PRESENT-LOOK -> 1; 0: this run has no such wait, or it takes no more or
+;;                               not this kind
+;;   (host-dev-unwatch fd)       before FD is closed
+(defvar *drm-ref-late* nil "a function of a sync file: true when a look at it finds its batch still running, on the reference kernel")
+(defhost host-dev-fence-ready ((fd (signed-byte 32))) (signed-byte 32)
+  (cond ((< fd 0) -9) ((and *drm-ref-late* (funcall *drm-ref-late* fd)) 0) (t 1)))
+(defhost host-dev-watch ((fd (signed-byte 32))) (unsigned-byte 32) (declare (ignore fd)) 0)
+(defhost host-dev-unwatch ((fd (signed-byte 32))) nil (declare (ignore fd)) nil)
+
 (defun i915-drm-fence-ready (fence)
   "is the sync file FENCE signalled? 1, 0 not yet, or -errno; it does not wait"
   (declare (type (signed-byte 32) fence))
-  (host-dev-fence-wait fence 0))
+  (host-dev-fence-ready fence))
 
 (defun i915-drm-fence-wait (fence)
   "the CPU waits for the sync file FENCE, any driver's, one second at most: 1, or 0 and why"

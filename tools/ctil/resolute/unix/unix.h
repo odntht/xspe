@@ -1455,6 +1455,7 @@ void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint
 uint64_t CTIL_N(host_dev_guest_addr)(uint32_t ea, uint32_t n);
 /* a sync file signalled by DEADLINE (CLOCK_MONOTONIC, ns): 1, 0 not by then, -errno */
 int32_t CTIL_N(host_dev_fence_wait)(int32_t fd, uint64_t deadline);
+int32_t CTIL_N(host_dev_fence_ready)(int32_t fd);
 uint32_t CTIL_N(host_dev_watch)(int32_t fd);
 void CTIL_N(host_dev_unwatch)(int32_t fd);
 /* a sync file signalled once A and B are: its fd, or -errno (-ENOSYS off Linux) */
