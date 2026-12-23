@@ -1,8 +1,9 @@
 ;;;; rspspu.lisp - straight blocks of the N64's RSP written for one of the Cell's SPUs, by a kit while it runs.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; (rsp-spu-write pc to room) -> bytes, entry: the block of IMEM's words at PC, its code in guest memory from TO on and
-;;;; at most ROOM bytes; 0 bytes when no block starts there that this file can write. It ends before a branch, an access
+;;;; (rsp-spu-write pc to room) -> bytes, entry, words: the block of the WORDS words of IMEM at PC, its code in guest memory
+;;;; from TO on and at most ROOM bytes. Without a block bytes and entry are 0, and so are words when none starts there that
+;;;; this file can write; with words, it was ROOM that was too little. It ends before a branch, an access
 ;;;; to COP0, and any instruction with no form here. What is in IMEM is read when it is written: a caller that keeps a
 ;;;; block keeps it by its words, and only those of the block count. PC is no delay slot's.
 ;;;;
@@ -10,7 +11,8 @@
 ;;;; at 0, the state from +SPU-STATE+, the caller's line at +SPU-LINE+ with `left` in its first word, the way back in r0,
 ;;;; r1 a multiple of 16 and kept. Where `left` is less than the block's instructions nothing runs: reason
 ;;;; +SPU-STOP-LEFT+, count 0. Else the state is written back, its pc behind the block: reason +SPU-STOP-CALLER+, and
-;;;; the count is the block's instructions.
+;;;; the count is the block's instructions. It uses 768 bytes from +SPU-STATE+ + C00h on for values that have no register, and
+;;;; may change every register but r1, those that the SPU's ABI has a called function keep among them.
 ;;;;
 ;;;; The emitters are gen.lisp's, from the pair's plans on the host :spu (src/isel/cellvec.lisp), and spurungen.lisp's
 ;;;; from the forms of the accesses.
@@ -32,15 +34,24 @@
 (defmacro rsp-spu-gpr-base () (first (rsp-spu-file 'gpr)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *rsp-spu-pair* nil "RSP-SPU-PAIR's answer")
+  (defun rsp-spu-pair (isa)
+    "the plans of ISA on the SPU, ((name variant ...) ...), searched once; those refused are said"
+    (or *rsp-spu-pair*
+        (setq *rsp-spu-pair*
+              (if *rsp-spu-prove*
+                  (multiple-value-bind (plans refused) (isel::guest-plans isa (isel::isel-host :spu) :names *rsp-spu-names*)
+                    (format t "~(~A~) on the SPU: ~D instructions with proved plans; refused, whole or in part: ~{~(~A~)~^ ~}~%" (core::isa-key isa) (length plans) (mapcar #'first refused))
+                    plans)
+                  (isel::guest-search isa (isel::isel-host :spu) :names *rsp-spu-names* :why t :seeds (isel::guest-seeds isa)
+                                      :failed (lambda (name why) (list name :refused why)))))))
   (defvar *rsp-spu-plain* nil "the instructions of plans alone that have an emitter"))
 
 (defmacro define-rsp-spu-plans (isa)
   "an emitter for each instruction of ISA that is no branch, has a plan that fits, and writes something or by its
    description nothing at all (VNOP): what only calls a function of the machine is the caller's (COP0)"
   (let ((out nil))
-    (dolist (r (if *rsp-spu-prove*
-                   (isel::guest-plans isa (isel::isel-host :spu) :names *rsp-spu-names*)
-                   (isel::guest-search isa (isel::isel-host :spu) :names *rsp-spu-names* :why t :seeds (isel::guest-seeds isa) :failed (lambda (name why) (list name :refused why)))))
+    (dolist (r (rsp-spu-pair isa))
       (let ((vs (and (not (eq (second r) :refused)) (remove-if-not #'consp (rest r)))) (isel::*prove-isa* isa))
         (when (and (or (some #'third vs) (null (isel::guest-writes (find-insn isa (first r)) nil))) (some #'variant-fits-p vs)
                    (notany (lambda (v) (some (lambda (w) (member (car (car w)) '(:branch :jump-reg))) (third v))) vs))
@@ -96,7 +107,7 @@
   nil)
 
 (defun rsp-spu-write (pc to room)
-  "-> the bytes written at TO and the address to start at, 0 and 0 for none (the head of this file)"
+  "-> the bytes written at TO, the address to start at, and the words of IMEM that it is made of (the head of this file)"
   (declare (type u32 pc to room))
   (let ((n 0) (first (logand pc #xFFC)) (short 0))
     (declare (type u32 n first short))
@@ -106,7 +117,7 @@
       (setq *rec-insn-pc* (+ first (* 4 n)) *rec-insn-index* n)
       (unless (rsp-spu-native (rsp-spu-word (+ first (* 4 n))) nil) (return))
       (setq n (+ n 1)))
-    (when (= n 0) (return-from rsp-spu-write (values 0 0)))
+    (when (= n 0) (return-from rsp-spu-write (values 0 0 0)))
     (setq *rec-pos* 0 *rec-dirty* 0 *rec-npool* 0 *rec-nfix* 0 *rec-spu-ntable* 0)
     ;; is that much left?
     (rec-spu (spuw lqa :rt +spu-own0+ :i16 (ash +spu-line+ -2)))
@@ -133,10 +144,10 @@
     (rec-pool-flush)
     (rec-spu-tables-flush)
     (rec-pool-pad)
-    (when (> *rec-pos* room) (return-from rsp-spu-write (values 0 0)))
+    (when (> *rec-pos* room) (return-from rsp-spu-write (values 0 0 n)))
     (dotimes (i (ash *rec-pos* -2))
       (let ((w 0))
         (declare (type u32 w))
         (dotimes (k 4) (setq w (logior (wrap 32 (ash w 8)) (aref *rec-code* (+ (* 4 i) k)))))
         (mem-write 32 (+ to (* 4 i)) w)))
-    (values *rec-pos* +spu-program+)))
+    (values *rec-pos* +spu-program+ n)))

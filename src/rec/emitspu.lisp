@@ -735,6 +735,13 @@
   ;;; Some names are kept: they hold their value at the end, and at each way out in between; there the part out of line
   ;;; puts them in their registers first, so that the piece itself need not.
 
+  (defun spu-table-list (table)
+    "the entries of TABLE, (key . value), in an order of their own: a table's is another in another build, and what is
+     written must not be"
+    (let ((out nil))
+      (maphash (lambda (k v) (push (cons (format nil "~S" k) (cons k v)) out)) table)
+      (mapcar #'cdr (sort out #'string< :key #'car))))
+
   (defvar *spu-facts* (make-hash-table :test 'eq) "an instruction's name -> (effect . destination field)")
 
   (defun spu-facts (name)
@@ -884,9 +891,7 @@
                          (#x101112131415161718191A1B1C1D1E1F (operand 'b)))))))
                (held (name) (or (gethash name now) (setf (gethash name now) (sp-first p name))))
                (changed ()
-                 (let ((out nil))
-                   (maphash (lambda (name v) (when (and (funcall kept name) (/= v (sp-first p name))) (push (cons name v) out))) now)
-                   out))
+                 (loop for (name . v) in (spu-table-list now) when (and (funcall kept name) (/= v (sp-first p name))) collect (cons name v)))
                (operands (item dest)
                  (loop for (f . v) in (cdr item)
                        unless (eq f dest) collect (cons f (if (or (integerp v) (spu-label-p v)) v (list :value (held v)))))))

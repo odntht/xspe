@@ -5,7 +5,7 @@
 ;;;; blocks are made at once and never ask for one more. Each guest instruction is taken from its own DEFINSN:
 ;;;;
 ;;;;   - what it writes (GUEST-WRITES with the word's fields filled in) goes to SPU-LET-ALL (emitspu.lisp); a
-;;;;     vector's values are SPU-GUEST-VECTOR-WRITES' (spuguest.lisp);
+;;;;     vector's values are SPU-GUEST-WRITES' (spuguest.lisp);
 ;;;;   - one that moves bytes between registers and the window, however many and wherever they go, is run on random
 ;;;;     bytes for each of the 16 places an address has in a quadword; what each byte that it writes is, among all that
 ;;;;     it could be, is a row of a table, and the access a gather by that row (SPU-GUEST-BYTES). Bytes that move
@@ -722,7 +722,7 @@
       (spu-refused (if (eq (car way) :branch) (spu-guest-branch-reads way) (spu-guest-emit way pc)))))
 
   (defun spu-guest-step-p (w)
-    "is W, one of SPU-GUEST-VECTOR-WRITES', a table's quadword or a value of the guest's registers and steps alone"
+    "is W, one of SPU-GUEST-WRITES', a table's quadword or a value of the guest's registers and steps alone"
     (or (and (consp (cdr w)) (eq (second w) :table))
         (and (spu-guest-plain-p (cdr w))
              (every (lambda (n) (and (consp n) (or (eq (car n) :step) (spu-guest-file n)))) (spu-registers-in (cdr w))))))
@@ -731,7 +731,7 @@
     (multiple-value-bind (insn fields) (spu-guest-decode word)
       (if (null insn)
           nil
-          (or (let ((v (spu-guest-vector-writes word)))
+          (or (let ((v (spu-guest-writes *spu-guest* word)))
                 ;; (one that reads the window is an access: below)
                 (and v (every #'spu-guest-step-p v) (list :let v)))
               (let* ((writes (spu-guest-insn-writes insn fields pc))
@@ -908,6 +908,7 @@
      last branch has one where SPU-GUEST-HINT says"
     (let ((out nil) (piece nil) (elsewhere nil) (hint (and hints (spu-guest-hint code))))
       (setq code (remove (spu-from-label code) code :test #'eq))
+      (unless hints (setq code (remove-if (lambda (i) (and (symbolp (car i)) (not (keywordp (car i))) (eq (car (spu-facts-effect (car i))) :aim))) code)))
       (when hint
         ;; a label at the branch, and the hint in the last straight piece before it
         (setq code (list* (first code) (list (second hint)) (rest code))))
@@ -1095,9 +1096,10 @@
                       do (cond ((and (consp o) (member (car o) '(:constant :place-of))) (pushnew o here :test #'equal))
                                ((spu-guest-file o) (setf (gethash o names) t))))))
           (dolist (o here) (incf (gethash o uses 0) weight))))
-      (let ((room (- 128 (hash-table-count names) *spu-temporaries-most* 20)) (all nil))
-        (maphash (lambda (o n) (push (cons n o) all)) uses)
-        (loop for (n . o) in (sort all #'> :key #'car) repeat (max 0 room) do (setf (gethash o resident) n)))
+      (let* ((room (- 128 (hash-table-count names) *spu-temporaries-most* 20)) (all (spu-table-list uses)))
+        ;; the most used first, those used alike in the list's order
+        (loop for n in (sort (remove-duplicates (mapcar #'cdr all)) #'>)
+              do (loop for (o . m) in all when (and (= m n) (< (hash-table-count resident) room)) do (setf (gethash o resident) n))))
       resident))
 
   (defun spu-guest-program (isa words entries &key (hints t) cells)
@@ -1172,7 +1174,7 @@
         (spu-do :branch :dispatch)
         (let ((in *spu-code*))
           (setq *spu-code* (list '(:start)))
-          (maphash (lambda (name used) (declare (ignore used)) (spu-do :load-rel name (list :pool name))) *spu-resident*)
+          (loop for (name . nil) in (spu-table-list *spu-resident*) do (spu-do :load-rel name (list :pool name)))
           (setq *spu-code* (append in *spu-code*)))
         (setq *spu-code* (spu-with-pool *spu-code*))
         (spu-number-registers)
