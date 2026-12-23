@@ -245,7 +245,8 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
                        uint64_t cpu_small_mc, uint64_t cpu_wrk_start_mc,
                        uint64_t cpu_wrk_per_mc, uint32_t wrk_avail);
 
-/* Runtime domain snapshot for Lisp (%LOOP-PRICES -> passplan-loop-count). */
+/* Runtime domain snapshot: the slots that this run probed, or without ALLOW_PROBE only what a calibration file says, the
+ * same in every run (Lisp's %LOOP-PRICES -> passplan-loop-count, and the names of the kept searches). */
 struct ctil_rt_domain {
 	uint32_t slot;
 	const char *backend; /* "vk", "amdgpu", ... (NULL defaults to "vk") */
