@@ -982,44 +982,67 @@
       (setq *rec-npush* (+ *rec-npush* 1))))
   nil)
 
+;; calling-convention registers and alignment derived from DEFABI (sysv-x86-64 / sysv-i386)
+(defmacro x86-abi-val (kind &optional arg)
+  (let ((a (host-abi)))
+    (ecase kind
+      (:sp         (abi-reg-number a (abi a :sp)))
+      (:ret0       (first (abi-result-numbers a)))
+      (:arg        (or (nth arg (abi-arg-numbers a)) 0))
+      (:align      (abi a :align))
+      (:slot-bytes (ash (abi a :word-bits) -3)))))
+
+(defconstant +x86-sp+         (x86-abi-val :sp)         "stack pointer (DEFABI :sp)")
+(defconstant +x86-ret0+       (x86-abi-val :ret0)       "integer return register (DEFABI :results)")
+(defconstant +x86-a0+         (x86-abi-val :arg 0)      "arg0 (DEFABI :args, 0 on stack-arg ABIs)")
+(defconstant +x86-a1+         (x86-abi-val :arg 1)      "arg1 (DEFABI :args, 0 on stack-arg ABIs)")
+(defconstant +x86-a2+         (x86-abi-val :arg 2)      "arg2 (DEFABI :args, 0 on stack-arg ABIs)")
+(defconstant +x86-align+      (x86-abi-val :align)      "call stack alignment in bytes (DEFABI :align)")
+(defconstant +x86-slot-bytes+ (x86-abi-val :slot-bytes) "stack slot width in bytes (DEFABI :word-bits / 8)")
+
 (defmacro rec-x86-chain-entry-off ()
   "exact byte offset from a chained x86-64 block's C entry to its post-prologue chain entry
-   (uniform callee-saved pushes, combined stack sub, [rsp] = rdx chain save, and ctx/membase setup)"
+   (uniform callee-saved pushes, combined stack sub, [rsp] = arg2 chain save, and ctx/membase setup)"
   (if (rec-i386-p)
       0
-      (let* ((saved (mapcar (lambda (s) (position s (host-gpr-names) :test #'string=)) (host-callee-saved)))
+      (let* ((a (host-abi))
+             (saved (abi-callee-saved-numbers a))
+             (args (abi-arg-numbers a))
              (push-bytes (loop for r in saved sum (if (< r 8) 1 2)))
              (ctx (first (regmap-numbers :context)))
              (mem (first (regmap-numbers-opt :membase))))
         (+ push-bytes
-           4                                      ; sub rsp, (+ pad 16)
-           4                                      ; mov [rsp], rdx
-           (if (eql ctx 7) 0 3)                   ; mov ctx, rdi
-           (if (or (null mem) (eql mem 6)) 0 3))))) ; mov membase, rsi
+           4                                      ; sub rsp, (+ pad align)
+           4                                      ; mov [rsp], arg2
+           (if (eql ctx (first args)) 0 3)        ; mov ctx, arg0
+           (if (or (null mem) (eql mem (second args))) 0 3))))) ; mov membase, arg1
 
 (defmacro rec-stack-pad ()
-  "the bytes below the pushes that keep the stack aligned for a call: on
-   x86-64 8 when the pushes are even (the call pushed 8); on IA-32 what
-   makes esp 8 mod 16 (entry: 12 mod 16), so that a call that pushes two
-   arguments finds it 16-aligned"
-  (if (rec-i386-p)
-      '(logand (- 4 (* 4 *rec-npush*)) 15)
-      '(if (evenp *rec-npush*) 8 0)))
+  "the bytes below the pushes that keep the stack aligned for a call (DEFABI :align and :word-bits): on
+   x86-64 8 when the pushes are even (the call pushed 8); on IA-32 what makes esp 8 mod 16 (entry: 12 mod 16),
+   so that a call that pushes two arguments finds it 16-aligned"
+  (let* ((a (host-abi))
+         (align (abi a :align))
+         (slot (ash (abi a :word-bits) -3))
+         (mask (- align 1)))
+    (if (rec-i386-p)
+        `(logand (- ,slot (* ,slot *rec-npush*)) ,mask)
+        `(if (evenp *rec-npush*) ,slot 0))))
 
 (defun rec-i386-call-pad (args)
   "IA-32: the bytes a call into C pushes below its ARGS bytes of cdecl arguments, so that the call finds esp
-   16-aligned: the block's body keeps esp at 8 mod 16 (rec-stack-pad), so the two together are 8 mod 16"
+   aligned to +X86-ALIGN+: the block's body keeps esp at 8 mod +X86-ALIGN+ (rec-stack-pad)"
   (declare (type u32 args))
-  (logand (- 8 args) 15))
+  (logand (- 8 args) (- +x86-align+ 1)))
 
 (defun rec-i386-call-check ()
-  "IA-32, with *rec-stack-check*: right before a call into C, esp tested for cdecl's 16-byte alignment, an INT3
+  "IA-32, with *rec-stack-check*: right before a call into C, esp tested for +X86-ALIGN+ alignment, an INT3
    where it is not, so that a misaligned call stops at its own place in any build (a compiler whose code has no
    aligned stack spill on that path would run on)"
   (rec-host-case
     :x86-64 (nil)
     :i386 ((when (= *rec-stack-check* 1)
-             (rec-x86 (rec-form test.r/m32.imm32) 0 4 0 15)                   ; test esp, 15
+             (rec-x86 (rec-form test.r/m32.imm32) 0 +x86-sp+ 0 (- +x86-align+ 1))
              (rec-x86 (rec-form je.rel8) 0 0 0 0)
              (let ((patch (- *rec-pos* 1)))
                (declare (type u32 patch))
@@ -1033,12 +1056,12 @@
    return address and the two others"
   (rec-host-case
     :x86-64 (0)
-    :i386 ((+ (rec-stack-pad) (* 4 *rec-npush*) 12))))
+    :i386 ((+ (rec-stack-pad) (* +x86-slot-bytes+ *rec-npush*) (* 3 +x86-slot-bytes+)))))
 
 (defun rec-emit-chain-add-native (delta)
   "credit DELTA native instructions to the chain on an early exit"
   (declare (type u32 delta))
-  (rec-x86-at (rec-form mov.r64.r/m64) 1 4 (rec-chain-arg) 0)
+  (rec-x86-at (rec-form mov.r64.r/m64) 1 +x86-sp+ (rec-chain-arg) 0)
   (rec-x86-at (rec-form add.r/m32.imm32) 0 1 16 delta))
 
 (defun rec-emit-pops ()
@@ -1048,10 +1071,10 @@
   (let ((pad (rec-stack-pad)))
     (declare (type u8 pad))
     (rec-host-case
-      :x86-64 ((let ((adj (+ pad (if (or (= *rec-chain* 1) (= *rec-prefix-exit* 1)) 16 0))))
+      :x86-64 ((let ((adj (+ pad (if (or (= *rec-chain* 1) (= *rec-prefix-exit* 1)) +x86-align+ 0))))
                  (declare (type u8 adj))
-                 (when (> adj 0) (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 adj))))
-      :i386 ((when (> pad 0) (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 pad)))))
+                 (when (> adj 0) (rec-x86 (rec-form add.r/m64.imm8) 0 +x86-sp+ 0 adj))))
+      :i386 ((when (> pad 0) (rec-x86 (rec-form add.r/m64.imm8) 0 +x86-sp+ 0 pad)))))
   (dotimes (i *rec-npush*)
     (rec-x86 (rec-glue :pop) 0 (aref *rec-push* (- *rec-npush* 1 i)) 0 0))
   nil)
@@ -1059,8 +1082,8 @@
 (defun rec-emit-epilogue ()
   ;; a linked block returns the instructions of the blocks the chain ran before it too
   (when (= *rec-chain* 1)
-    (rec-x86-at (rec-glue :load 64) 1 4 (rec-chain-arg) 0)             ; rcx: the chain record
-    (rec-x86-at (rec-form add.r32.r/m32) 0 1 0 0))                          ; eax += its total
+    (rec-x86-at (rec-glue :load 64) 1 +x86-sp+ (rec-chain-arg) 0)           ; rcx: the chain record
+    (rec-x86-at (rec-form add.r32.r/m32) +x86-ret0+ 1 0 0))                ; eax += its total
   (when (and (= *rec-aot* 0) (/= *rec-fp-chain-word* +rec-fp-reset+))
     (rec-fp-mode-load (rec-fp-reset-word)))
   (rec-emit-pops)
@@ -1434,27 +1457,27 @@
     (dotimes (i *rec-npush*)
       (rec-x86 (rec-glue :push) 0 (aref *rec-push* i) 0 0))
     (rec-host-case
-      :x86-64 ((let ((adj (+ pad (if (or (= *rec-chain* 1) (= *rec-prefix-exit* 1)) 16 0))))
+      :x86-64 ((let ((adj (+ pad (if (or (= *rec-chain* 1) (= *rec-prefix-exit* 1)) +x86-align+ 0))))
                  (declare (type u8 adj))
-                 (when (> adj 0) (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 adj))))
-      :i386 ((when (> pad 0) (rec-x86 (rec-form sub.r/m64.imm8) 0 4 0 pad))))
-    ;; rdx: this host thread's chain record (host-code-run-chain), kept in the frame (x86-64)
+                 (when (> adj 0) (rec-x86 (rec-form sub.r/m64.imm8) 0 +x86-sp+ 0 adj))))
+      :i386 ((when (> pad 0) (rec-x86 (rec-form sub.r/m64.imm8) 0 +x86-sp+ 0 pad))))
+    ;; arg2: this host thread's chain record (host-code-run-chain), kept in the frame (x86-64)
     (when (= *rec-chain* 1)
       (rec-host-case
-        :x86-64 ((rec-x86-at (rec-glue :store 64) 2 4 0 0))
+        :x86-64 ((rec-x86-at (rec-glue :store 64) +x86-a2+ +x86-sp+ 0 0))
         ;; IA-32: it stays the third argument (rec-chain-arg)
         :i386 (nil)))
-    ;; edx: the instructions a block with prefix exits may run (host-code-run-upto), kept in the frame (x86-64;
-    ;; IA-32 has no test that reads them: rec-emit-fit-test)
+    ;; arg2 (low 32): the instructions a block with prefix exits may run (host-code-run-upto), kept in the frame
+    ;; (x86-64; IA-32 has no test that reads them: rec-emit-fit-test)
     (when (= *rec-prefix-exit* 1)
       (rec-host-case
-        :x86-64 ((rec-x86-at (rec-glue :store 32) 2 4 0 0))
+        :x86-64 ((rec-x86-at (rec-glue :store 32) +x86-a2+ +x86-sp+ 0 0))
         :i386 (nil)))
     (rec-host-case
-      :x86-64 ((rec-mov (rec-reg :context) 7)                    ; rdi: the state
-               (rec-mov (rec-reg :membase) 6))                   ; rsi: guest memory
+      :x86-64 ((rec-mov (rec-reg :context) +x86-a0+)
+               (rec-mov (rec-reg :membase) +x86-a1+))
       ;; cdecl: the state is the first argument, above the return address
-      :i386 ((rec-emit-m (rec-glue :load 32) (rec-reg :context) 4 8 1 (+ pad (* 4 *rec-npush*) 4) 0 0)))
+      :i386 ((rec-emit-m (rec-glue :load 32) (rec-reg :context) +x86-sp+ 8 1 (+ pad (* +x86-slot-bytes+ *rec-npush*) +x86-slot-bytes+) 0 0)))
     (when (/= *rec-fp-chain-word* +rec-fp-reset+)
       (rec-fp-mode-load *rec-fp-chain-word*))
     (rec-prologue-finish entry)))
@@ -1501,10 +1524,19 @@
       (rec-x86 (rec-form jne.rel32) 0 0 0 0))
   *rec-pos*)
 
+(defmacro rec-x86-extra-arg-case (k)
+  "dispatch on K (0..4) to the (K+1)-th integer argument register of DEFABI (after arg0 = cpu)"
+  (let ((rest (cdr (abi-arg-numbers (host-abi)))))
+    (if (null rest)
+        0
+        `(case ,k
+           ,@(loop for r in (butlast rest) for idx from 0 collect `(,idx ,r))
+           (t ,(car (last rest)))))))
+
 (defun rec-sysv-arg-reg (k)
-  "the SysV x86-64 register number for call argument K after cpu in RDI"
-  (declare (type u8 k))
-  (case k (0 6) (1 2) (2 1) (3 8) (t 9)))
+  "the host ABI integer register number for call argument K after cpu in arg0 (DEFABI :args)"
+  (declare (type u8 k) (ignorable k))
+  (rec-x86-extra-arg-case k))
 
 (defun rec-emit-entry-call (addr kind)
   "call the runtime entry at ADDR: mov rax, imm64 and call rax, or in an ahead-of-time block a call rel32
