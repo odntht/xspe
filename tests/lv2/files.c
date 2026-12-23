@@ -113,6 +113,15 @@ static void more_files(void)
 	CHECK(CTIL_N(host_file_exec_p)(NAME, guest_put(NAME, "fs/u/b")) == 1, 0);
 	CHECK(CTIL_N(host_file_exec_p)(NAME, guest_put(NAME, "fs/u")) == 0, 0);
 	CHECK(CTIL_N(host_file_exec_p)(NAME, guest_put(NAME, "fs/u/c")) == 0, 0);
+	/* a folder made, again, in one that is not there, and where a file is; a file in it. No program runs beside this one */
+	CHECK(CTIL_N(host_file_mkdir)(NAME, guest_put(NAME, "fs/u/new")) == 0, 0);
+	CHECK(CTIL_N(host_file_mkdir)(NAME, guest_put(NAME, "fs/u/new")) == 0, 0);
+	CHECK(CTIL_N(host_file_mkdir)(NAME, guest_put(NAME, "fs/none/new")) == -1, 0);
+	CHECK(CTIL_N(host_file_mkdir)(NAME, guest_put(NAME, "fs/u/b")) == -1, 0);
+	h = CTIL_N(host_file_create)(NAME, guest_put(NAME, "fs/u/new/x"));
+	CHECK(h >= 0, h);
+	CHECK(CTIL_N(host_file_close)((uint32_t)h) == 0, h);
+	CHECK(CTIL_N(host_child_start)(0, NAME, 4) == -3, 0);
 	r = CTIL_N(host_self_dir)(BUF, 100);
 	CTIL_N(host_mem_get)((uint8_t *)got, BUF, 9);
 	CHECK(r == 9 && !memcmp(got, "/app_home", 9), r);

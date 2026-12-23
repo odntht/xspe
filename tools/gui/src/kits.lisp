@@ -1,8 +1,8 @@
 ;;;; kits.lisp - the emulators that are here, and the options that each takes.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; An emulator (a kit) is a file kit.MACHINE[.MODEL][.MODE]: the settings name one with kit.<machine>=PATH, or it stands
-;;;; beside the menu.
+;;;; An emulator (a kit) is a file kit.MACHINE[.MODEL][.MODE]: the settings name one with kit.<machine>=PATH, it stands beside
+;;;; the menu, or a build put it into the sources' build-kit (making.lisp).
 (in-package :gui.xmb)
 
 (declaim (type (simple-array u8 (256)) *kits*))
@@ -59,13 +59,54 @@
   (declare (type u32 at n))
   (dotimes (i n 0) (when (separator (mem-read 8 (+ at (- n i 1)))) (return (- n i)))))
 
-(defun kit-at (ui i)
-  "the I-th place that may have an emulator, its path into slot 1152: the settings' kit.<machine>=PATH, then the files beside
-   the menu -> as KIT-NAMED, or KITS-END behind the last"
-  (declare (type xmb ui) (type u32 i))
+(defun path-join (dst dir n name-at name-n)
+  "the N bytes of the folder DIR, a stroke and the name into DST -> the length, 0: too long"
+  (declare (type u32 dst dir n name-at name-n))
+  (let ((at (if (and (> n 0) (separator (mem-read 8 (+ dir (- n 1))))) n (+ n 1))))
+    (declare (type u32 at))
+    (when (>= (+ at name-n) slot-size) (return-from path-join 0))
+    (guest-move dst dir n)
+    (when (> at n) (mem-write 8 (+ dst n) 47))
+    (guest-move (+ dst at) name-at name-n)
+    (mem-write 8 (+ dst at name-n) 0)
+    (+ at name-n)))
+
+(defmacro path-with (ui slot dir n name)
+  "the N-byte folder DIR and the literal NAME in SLOT -> the length"
+  (let ((at (gensym)))
+    `(let ((,at (slot-address ,ui 10)))
+       (declare (type u32 ,at))
+       (path-join (slot-address ,ui ,slot) ,dir ,n ,at (put-literal ,at ,name)))))
+
+(defun kit-folder (ui place)
+  "the folder of the PLACE (from 1) where emulators may be, into slot 13: the menu's own, then those in build-kit -> its length,
+   0: that is no folder, KITS-END: there are no more"
+  (declare (type xmb ui) (type u32 place))
+  (let ((dir (slot-address ui 13)) (tree (slot-address ui 5)))
+    (declare (type u32 dir tree))
+    (when (= place 1)
+      (let ((n (host-self-dir dir 512))) (declare (type s32 n)) (return-from kit-folder (if (or (<= n 0) (>= n 512)) 0 (wrap 32 n)))))
+    (when (= 0 (mem-read 8 tree)) (return-from kit-folder kits-end))
+    (let* ((n (path-with ui 13 tree (cstr-len tree slot-size) "build-kit")) (name (slot-address ui 9)) (r -1))
+      (declare (type u32 n name) (type s32 r))
+      (when (> n 0) (setq r (host-file-dirent dir n (- place 2) name slot-size)))
+      (when (< r 0) (return-from kit-folder kits-end))
+      (let ((k (ldb (byte 16 0) r)))
+        (declare (type u32 k))
+        (if (or (not (logbitp 16 r)) (>= k slot-size) (= 46 (mem-read 8 name)) (>= (+ n k 1) slot-size))
+            0
+            (progn (mem-write 8 (+ dir n) 47)
+                   (copy-text (+ dir n 1) name k)
+                   (+ n k 1)))))))
+
+(defun kit-at (ui place n i)
+  "the I-th entry of a place that may have emulators, its path into slot 1152: the settings' kit.<machine>=PATH for the place 0,
+   else a file in the N-byte folder in slot 13 -> as KIT-NAMED, or KITS-END behind the last"
+  (declare (type xmb ui) (type u32 place n i))
   (let ((dst (slot-address ui 1152)) (dir (slot-address ui 13)))
     (declare (type u32 dst dir))
-    (when (< i (ui-keys ui))
+    (when (= place 0)
+      (when (>= i (ui-keys ui)) (return-from kit-at kits-end))
       (let ((key (slot-address ui (+ key-slots i))) (path (slot-address ui (+ value-slots i))))
         (declare (type u32 key path))
         (let ((k (kit-named key (cstr-len key slot-size))) (n (cstr-len path slot-size)))
@@ -75,34 +116,35 @@
           (let* ((from (last-name path n)) (said (kit-named (+ path from) (- n from))))
             (declare (type u32 from said))
             (return-from kit-at (if (= said no-kit) k (+ (* 4 (ash k -2)) (logand said 3))))))))
-    (let ((n (host-self-dir dir 512)))
-      (declare (type s32 n))
-      (when (or (<= n 0) (>= n 512)) (return-from kit-at kits-end))
-      (let* ((n (wrap 32 n)) (at (if (separator (mem-read 8 (+ dir (- n 1)))) n (+ n 1))))
-        (declare (type u32 n at))
-        (guest-move dst dir n)
-        (when (> at n) (mem-write 8 (+ dst n) 47))
-        (let* ((r (host-file-dirent dir n (- i (ui-keys ui)) (+ dst at) (- slot-size at))) (len (ldb (byte 16 0) r)))
-          (declare (type s32 r) (type u32 len))
-          (cond ((< r 0) kits-end)
-                ((or (logbitp 16 r) (>= (+ at len) slot-size)) no-kit)
-                (t (mem-write 8 (+ dst at len) 0)
-                   (kit-named (+ dst at) len))))))))
+    (when (= n 0) (return-from kit-at kits-end))
+    (let ((at (if (separator (mem-read 8 (+ dir (- n 1)))) n (+ n 1))))
+      (declare (type u32 at))
+      (guest-move dst dir n)
+      (when (> at n) (mem-write 8 (+ dst n) 47))
+      (let* ((r (host-file-dirent dir n i (+ dst at) (- slot-size at))) (len (ldb (byte 16 0) r)))
+        (declare (type s32 r) (type u32 len))
+        (cond ((< r 0) kits-end)
+              ((or (logbitp 16 r) (>= (+ at len) slot-size)) no-kit)
+              (t (mem-write 8 (+ dst at len) 0)
+                 (kit-named (+ dst at) len)))))))
 
-(defmacro do-kits ((ui k) &body body)
-  "BODY for each emulator's place, K as KIT-AT has it and the path in slot 1152"
-  (let ((i (gensym)))
-    `(let ((,i 0) (,k 0))
-       (declare (type u32 ,i ,k))
-       (loop while (/= ,k kits-end) do
-         (setq ,k (kit-at ,ui ,i) ,i (+ ,i 1))
-         (when (and (/= ,k no-kit) (/= ,k kits-end)) ,@body)))))
+(defmacro do-kits ((ui k place) &body body)
+  "BODY for each file that may be an emulator, K as KIT-AT has it, the path in slot 1152; PLACE 0: the settings name it"
+  (let ((i (gensym)) (n (gensym)))
+    `(let ((,i 0) (,k 0) (,place 0) (,n 0))
+       (declare (type u32 ,i ,k ,place ,n))
+       (loop while (/= ,n kits-end) do
+         (setq ,k 0 ,i 0)
+         (loop while (/= ,k kits-end) do
+           (setq ,k (kit-at ,ui ,place ,n ,i) ,i (+ ,i 1))
+           (when (and (/= ,k no-kit) (/= ,k kits-end)) ,@body))
+         (setq ,place (+ ,place 1) ,n (kit-folder ,ui ,place))))))
 
 (defun kits-find (ui)
   "which machines have an emulator here, and in which modes"
   (declare (type xmb ui))
   (dotimes (m machine-total) (setf (aref *kits* m) 0))
-  (do-kits (ui k)
+  (do-kits (ui k place)
     (let ((path (slot-address ui 1152)) (m (ash k -2)))
       (declare (type u32 path m))
       (when (= 1 (host-file-exec-p path (cstr-len path slot-size)))
@@ -113,25 +155,18 @@
 
 (defun kit-path (ui m mode)
   "the emulator of the machine M in MODE, or in ANY-MODE, into slot 1152 -> its mode, or NO-KIT: none is here. The settings'
-   own comes first, then those beside the menu by their modes"
+   own comes first, then the others by their modes, those beside the menu before a build's"
   (declare (type xmb ui) (type u32 m mode))
   (dotimes (turn 4 no-kit)
-    (do-kits (ui k)
+    (do-kits (ui k place)
       (when (= m (ash k -2))
         (let ((has (if (= any-mode (logand k 3)) (usual-mode m) (logand k 3))) (path (slot-address ui 1152)))
           (declare (type u32 has path))
           (when (and (or (= mode any-mode) (= mode has))
                      (if (= turn 0)
-                         (kit-of-settings ui path)
-                         (and (= has (- turn 1)) (= 1 (host-file-exec-p path (cstr-len path slot-size))))))
+                         (= place 0)
+                         (and (> place 0) (= has (- turn 1)) (= 1 (host-file-exec-p path (cstr-len path slot-size))))))
             (return-from kit-path has)))))))
-
-(defun kit-of-settings (ui path)
-  "whether PATH is the value of a kit.<machine> in the settings"
-  (declare (type xmb ui) (type u32 path))
-  (dotimes (i (ui-keys ui) nil)
-    (when (and (bytes= (slot-address ui (+ key-slots i)) "kit.") (= 1 (same-text path (slot-address ui (+ value-slots i)))))
-      (return t))))
 
 ;;; ---- a machine's options -------------------------------------------------------------------
 

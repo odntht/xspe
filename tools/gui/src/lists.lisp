@@ -6,15 +6,6 @@
 ;;;; (tools/gui/ui/edit.lisp, which the C menu has too), Enter keeps it, Esc drops it.
 (in-package :gui.xmb)
 
-(defmacro define-numbers (&rest names) `(progn ,@(loop for n in names for i from 0 collect `(defconstant ,n ,i))))
-
-(define-numbers panel-none panel-folders panel-browser panel-games panel-look panel-machine)
-(define-numbers dialog-none dialog-quit dialog-folder)
-(define-numbers act-none act-game act-folders act-machine act-to-machines act-jobs act-limits act-compiler act-scale
-  act-picker act-fetch act-branch act-look act-quit act-folder act-folder-add act-theme act-ground act-category
-  act-use act-up act-enter act-messages act-clear act-all act-mode act-make act-play act-driver act-flag act-path
-  act-path-folder act-path-clear act-take)
-
 ;;; ---- the categories ----------------------------------------------------------------------
 
 ;;; a category's number: the games, the groups of machines, and three more
@@ -73,7 +64,6 @@
     (when (and (= *line-n* n) (dotimes (i n t) (when (/= (mem-read 8 (+ *line* i)) (mem-read 8 (+ at i))) (return nil))))
       (return c))))
 
-(defmacro setting-of (ui key) `(progn (label-at ,ui 3 ,key) (config-get ,ui (slot-address ,ui 3))))
 
 (defun bar-make (ui)
   "the bar out of the order and what is hidden; the chosen category stays, or the one at its place"
@@ -118,9 +108,6 @@
 
 ;;; ---- the settings ------------------------------------------------------------------------
 
-(declaim (type (simple-array s32 (8)) *set*))
-(define-numbers set-jobs set-limits set-compiler set-scale set-picker set-theme set-ground)
-(defparameter *set* (make-array 8 :element-type 's32 :initial-element 0)) ; their values, 0: the usual one
 
 (defmacro define-words (name key &rest words)
   "a setting of names: (NAME-WORD V) adds the name of the value V; its KEY's text is the second of each pair, nil for none"
@@ -359,10 +346,28 @@
            (item (act-folder-add) icon-folder ("Choose a games folder") ()
                  ("xspe lists the games in folders. It never changes them."))))
       ((= c cat-making)
-       (item (act-to-machines) icon-make ("Nothing is being made") ()
-             ("Open a console in Consoles, then select Make it.") :needs (can-build can-make)))
+       (if (= *making* making-none)
+           (item (act-to-machines) icon-make ("Nothing is being made") ()
+                 ("Open a console in Consoles, then select Make it.") :needs (can-build can-make))
+           (let ((now (making-now)))
+             (declare (type u32 now))
+             (item (act-messages) icon-make
+                   ((if (= now 1)
+                        (progn (line-more "Making ") (machine-text *made* 1))
+                        (progn (machine-text *made* 1) (line-more " emulator"))))
+                   ((cond ((= now 1) (line-more "Working")) ((= *making* making-done) (line-more "Ready"))
+                          ((= *making* making-failed) (line-more "Failed")) (t (line-more "Stopped"))))
+                   ((add-phase)) :mark (if (= *making* making-done) mark-good mark-needed))
+             (if (= now 1)
+                 (item (act-make-stop) icon-stop ("Stop build") () ("What is made so far stays: the next time is faster."))
+                 (item (act-make-again) icon-again ("Make it again") ()
+                       ((machine-text *made* 1) " (" (add-mode-name *made-mode*) " mode).") :needs (can-build can-make)))
+             (item (act-messages) icon-page ("View build log") ()
+                   ((if (= 0 (mem-read 8 (slot-address ui 7)))
+                        (line-more "The messages of the build.")
+                        (add-text (slot-address ui 7))))))))
       ((= c cat-messages)
-       (item (act-messages) icon-page ("All messages") ("0 lines") ("Output from builds and running games.")
+       (item (act-messages) icon-page ("All messages") ((plural *log-n* " line")) ("Output from builds.")
              :needs (can-build can-make))
        (item (act-clear) icon-trash ("Clear messages") () ("The file log.txt of each build keeps them.")
              :needs (can-build can-make)))
@@ -399,12 +404,15 @@
                  (declare (type u32 refused ready))
                  (if (or (= 1 (ui-all ui)) (and (= refused 0) (/= 0 (machine-number ui m))))
                      (item (act-machine m) icon-consoles ((machine-text m 1))
-                           ((cond ((= refused 1) (line-more "Unfinished")) ((= ready 1) (line-more "Ready"))
+                           ((cond ((= refused 1) (line-more "Unfinished"))
+                                  ((and (= *made* m) (= 1 (making-now))) (line-more "Making..."))
+                                  ((= ready 1) (line-more "Ready"))
                                   (t (line-more "Not made"))))
                            ((cond ((= 1 (aref *machine-odd* m))
                                    (line-more "Its kind \"") (machine-text m 3)
                                    (line-more "\" is not in cmake/kinds.cmake: it is here for that reason."))
                                   ((= refused 1) (line-more "Not finished in xspe yet."))
+                                  ((and (= *made* m) (= 1 (making-now))) (line-more "Being made now."))
                                   ((= ready 1) (line-more "Ready to play. Open to configure or rebuild."))
                                   (t (line-more "Not made yet. Open it to make it."))))
                            :mark (if (= ready 1) mark-good mark-none))
@@ -463,6 +471,11 @@
              (item (act-none) icon-info ((if (= file 1) (line-more "Empty folder") (line-more "No subfolders"))) ()
                    ("This folder is empty.") :state row-info))))
         ((= panel panel-machine) (machine-rows ui))
+        ((= panel panel-log)
+         (title "Messages") (status (plural *log-n* " line"))
+         (dotimes (i (log-kept)) (item (act-none) icon-page ((:text (log-row i))) () () :state row-info))
+         (when (= *log-n* 0)
+           (item (act-none) icon-page ("No messages yet") () ("What a build says comes here.") :state row-info)))
         ((= panel panel-games)
          (title (machine-text (ui-open ui) 1))
          (let ((k (machine-number ui (ui-open ui))))
@@ -618,6 +631,10 @@
             ((= act act-enter) (enter-folder ui (+ arg 3)))
             ((= act act-machine) (machine-open ui arg))
             ((= act act-all) (setf (ui-all ui) (- 1 (ui-all ui))))
+            ((= act act-messages) (open-list ui panel-log) (setf (ui-row ui) max-rows))
+            ((= act act-clear) (log-clear))
+            ((= act act-make-stop) (make-stop))
+            ((= act act-make-again) (make-start ui *made* *made-mode*))
             ((= act act-to-machines)
              (dotimes (k *bar-n*)
                (let ((c (aref *bar* k)))

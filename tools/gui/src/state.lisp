@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 (in-package :gui.xmb)
 
-;; Slots 1..3: config path, current path, scratch. 11 and 12: a setting's new and old value. 13: the menu's own folder,
+;; Slots 1..3: config path, current path, scratch. 4..8: the builder, xspe's sources, the folder of the build, its last line
+;; and the line it is in; 9 and 10: scratch of making.lisp. 11 and 12: a setting's new and old value. 13: the menu's own folder,
 ;; 14: the file name of the open machine's emulator. 16..29: labels.
 ;; 30: a message put together, 31: the name of the file beside the config.
 ;; 32..159: directory names. 160..671: the arguments of a start, one behind the other.

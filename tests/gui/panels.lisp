@@ -25,6 +25,7 @@
   (xmb-init ui #x2000 4 #x3000 13)
   ;; the emulators that xmb.sh makes
   (dotimes (m machine-total) (setf (aref *kits* m) 0))
+  (setq *builder-here* 1)
   (setf (aref *kits* (machine-of "ps1")) 1 (aref *kits* (machine-of "xpsh266")) 4)
   (lists-make ui)
   nil)

@@ -46,6 +46,12 @@ endif()
 if(XSPE_PLATFORM STREQUAL "android")
     xspe_android_kit(${app})
 endif()
+# what makes emulators from the menu, where this computer can
+if(XSPE_PLATFORM STREQUAL "unix" AND NOT CMAKE_CROSSCOMPILING)
+    include(${CMAKE_CURRENT_LIST_DIR}/builder.cmake)
+    xspe_gui_builder(xspe_xmb_builder)
+    add_dependencies(${app} xspe_xmb_builder)
+endif()
 if(XSPE_PLATFORM STREQUAL "android" AND NOT XSPE_ANDROID_ROOTED)
     add_custom_target(xspe_xmb_lisp_apk
         COMMAND ${PROJECT_SOURCE_DIR}/tools/android/apk.sh

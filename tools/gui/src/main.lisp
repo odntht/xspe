@@ -13,6 +13,7 @@
   (copy-text (slot-address ui 2) root n)
   (mem-write 8 (slot-address ui 1152) 0)
   (mem-write 8 (slot-address ui 14) 0)
+  (dotimes (i 6) (mem-write 8 (slot-address ui (+ 4 i)) 0))
   (mem-write 8 (slot-address ui 1154) 0)
   (mem-write 8 (slot-address ui 1155) 0)
   (setf (ui-root ui) n (ui-length ui) n
@@ -45,6 +46,7 @@
     (declare (type u32 lo))
     (when (/= lo 0) (xmb-set-launch-out ui lo (cstr-len lo slot-size))))
   (settings-load ui)
+  (builder-find ui)
   (kits-find ui)
   (setq *bar-n* 0)
   (cats-load ui)

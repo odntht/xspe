@@ -49,6 +49,11 @@ add_test(NAME gui_panels_same
     COMMAND ${CMAKE_COMMAND} -DGOT=${PROJECT_SOURCE_DIR}/tests/golden/gui_panels.out
         -DWANT=${PROJECT_SOURCE_DIR}/tools/gui/tests/xmb.txt
         "-DSKIP=^..(off|item) (Update xspe sources|Sources branch)" -P ${CMAKE_CURRENT_LIST_DIR}/panels.cmake)
+# emulators made from the menu by a builder that is a shell script. Lowered alone: the reference has no children
+if(NOT WIN32)
+    xspe_lower_run(lower_gui_making gui_making ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp
+        ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/making.lisp NO_ECL)
+endif()
 set(gui_frames_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/frames.lisp)
 xspe_eval_test(gui_frames ${gui_frames_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_test(gui_frames ${gui_frames_in})

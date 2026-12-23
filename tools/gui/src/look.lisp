@@ -252,6 +252,23 @@
              (share why-a (* (- near 0.5d0) 2d0 0.88d0)))))
   nil)
 
+(defun draw-log (ui a)
+  "the messages in small letters, the last at the foot, or those up to the chosen one"
+  (declare (type xmb ui) (type s32 a))
+  (let* ((h (+ (line-height face-regular *px2*) (truncate (max 2d0 (* 3d0 *sf*))))) (n (tb-n *rows*))
+         (x (truncate (- *bar-x* (* *icon* 0.3d0)))) (top (+ *head* (truncate (max 8d0 (* 12d0 *sf*)))))
+         (fit (max 1 (truncate (- *cv-h* *foot* top) h))) (last (min n (max (ui-row ui) (wrap 32 fit)))))
+    (declare (type s32 h x top fit) (type u32 n last))
+    (dotimes (i (wrap 32 fit))
+      (let ((k (+ (max 0 (- last (wrap 32 fit))) i)))
+        (declare (type u32 k))
+        (when (< k last)
+          (let ((at (aref (tb-title *rows*) k)))
+            (declare (type u32 at))
+            (words x (+ top (* h i)) (- *cv-w* x *margin*) at (cstr-len at slot-size) face-regular *px2*
+                   (if (= k (- (ui-row ui) 1)) white ice) a))))))
+  nil)
+
 (defun draw-column (ui panel cat a)
   "the items of the category at the place CAT of the bar (from 1), or the rows of the open list PANEL"
   (declare (type xmb ui) (type u32 panel cat) (type s32 a))
@@ -266,6 +283,7 @@
          (chosen (if (= panel 0) (aref (ui-cursor ui) (+ c 1)) 0)) (words-a (share a shut)))
     (declare (type double-float open shut pos x) (type u32 list chosen c) (type s32 right words-a) (type table tb))
     (when (and (= panel 0) (/= c *items-of*)) (make-items ui c))
+    (when (= panel panel-log) (draw-log ui a) (return-from draw-column nil))
     (canvas-clip 0 *head* *cv-w* (- *cv-h* *head* (if (or (/= panel 0) (= c cat-settings)) *foot* 12)))
     (dotimes (i (tb-n tb))
       (let* ((d (- (float i 1d0) pos)) (y (item-y d list)) (near (- 1d0 (min 1d0 (abs d)))))

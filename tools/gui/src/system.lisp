@@ -6,6 +6,8 @@
 ;;;; (rows.lisp, :NEEDS), and which systems have it stands here alone.
 (in-package :gui.xmb)
 
+(defmacro define-numbers (&rest names) `(progn ,@(loop for n in names for i from 0 collect `(defconstant ,n ,i))))
+
 (defmacro define-texts ((all where) &rest texts)
   "all TEXTS in ALL, one array of bytes, and in WHERE where each one is"
   (let ((bytes nil) (at nil) (n 0))
@@ -47,6 +49,8 @@
             (define-array u16 *option-from* ,@(reverse from)) (define-array u8 *option-kind* ,@(reverse kinds))
             (define-array u8 *option-needs* ,@(reverse needs)) (define-array u8 *option-modes* ,@(reverse modes)))))
 
+(declaim (type u32 *builder-here*))
+(defparameter *builder-here* 0)         ; 1: xspe's sources and its builder are here (making.lisp)
 (defparameter *system* 0)               ; which of the systems below this is
 (declaim (type u32 *system*))
 
@@ -55,17 +59,19 @@
   (defparameter *abilities* nil))
 
 (defmacro define-abilities (&rest list)
-  "each (NAME (SYSTEM...) WHY-NOT): NAME a constant; ABLE and WHY-NOT ask for it"
+  "each (NAME (SYSTEM...) WHY-NOT &optional TEST): NAME a constant; ABLE and WHY-NOT ask for it. With TEST, a system of the
+   list has it only where that is true"
   (setq *abilities* list)
   `(progn
      ,@(loop for (name) in list for i from 0 collect `(defconstant ,name ,i))
      (defun able (what)
        "1 when this system has WHAT"
        (declare (type u32 what))
-       (cond ,@(loop for (name systems) in list
+       (cond ,@(loop for (name systems nil test) in list
                      collect `((= what ,name)
-                               (if (logbitp *system* ,(loop for s in systems
-                                                            sum (ash 1 (position s *systems* :test #'string=))))
+                               (if (and (logbitp *system* ,(loop for s in systems
+                                                                 sum (ash 1 (position s *systems* :test #'string=))))
+                                        ,(or test t))
                                    1 0)))
              (t 0)))
      (defun why-not (what)
@@ -77,8 +83,9 @@
 (define-abilities
   (can-build ("unix" "windows")
     "Needs a compiler, which this system has not: its emulators come ready made.")
-  (can-make ()
-    "This menu does not make emulators yet: the C menu does, and has the messages of it.")
+  (can-make ("unix" "windows")
+    "Needs xspe's sources and its builder, xmbtools: src=FOLDER and builder=FILE in the settings say where they are."
+    (= 1 *builder-here*))
   (can-fetch ()
     "This menu cannot fetch xspe's sources yet: on a computer the C menu does.")
   (can-fit ()

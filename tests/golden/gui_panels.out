@@ -19,8 +19,8 @@ list: PlayStation of the tests (Ready)
   row Fast (HLE) = Selected
   row Balanced (MLE)
   row Accurate (LLE)
-> off Make it again = Rebuild
-    about: This menu does not make emulators yet: the C menu does, and has the messages of it.
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
   row Play a game = Games
   info Graphics driver = Vulkan
   row start the game with no logo = Off
@@ -99,7 +99,7 @@ list: PlayStation of the tests (Ready)
   row Fast (HLE) = Selected
   row Balanced (MLE)
   row Accurate (LLE)
-  off Make it again = Rebuild
+  row Make it again = Rebuild
   row Play a game = Games
   info Graphics driver = Vulkan
 > row start the game with no logo = On
@@ -353,8 +353,8 @@ bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Mess
     about: Add, remove and order the folders that xspe lists games from.
 == last_cat
 bar: Games Home consoles Handhelds Arcade Computers Other machines [Making] Messages Settings
-> off Nothing is being made
-    about: This menu does not make emulators yet: the C menu does, and has the messages of it.
+> item Nothing is being made
+    about: Open a console in Consoles, then select Make it.
 system files
 == set_keep
 bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
@@ -505,7 +505,7 @@ list: XPS H266 of the tests (Ready)
   row Fast (HLE)
   row Balanced (MLE)
   row Accurate (LLE) = Selected
-  off Make it again = Rebuild
+  row Make it again = Rebuild
   row Play a game = Games
   info Graphics driver = Vulkan
   row the flash's contents = Not chosen
@@ -537,7 +537,7 @@ list: PlayStation of the tests (Not made yet)
   row Fast (HLE)
   row Balanced (MLE) = Selected
   row Accurate (LLE)
-  off Make it = Build
+  row Make it = Build
   info Graphics driver = Vulkan
 > row the BIOS's ROM image = Needed
     about: --bios
@@ -578,7 +578,7 @@ list: PlayStation of the tests (Not made yet)
   row Fast (HLE)
   row Balanced (MLE) = Selected
   row Accurate (LLE)
-  off Make it = Build
+  row Make it = Build
   info Graphics driver = Vulkan
 > row the BIOS's ROM image = Alpha.cue
     about: --bios
@@ -599,7 +599,7 @@ list: PlayStation of the tests (Not made yet)
   row Fast (HLE)
   row Balanced (MLE) = Selected
   row Accurate (LLE)
-  off Make it = Build
+  row Make it = Build
   info Graphics driver = Vulkan
   row the BIOS's ROM image = Alpha.cue
   row Clear chosen path
@@ -631,7 +631,7 @@ list: PlayStation of the tests (Not made yet)
   row Fast (HLE)
   row Balanced (MLE) = Selected
   row Accurate (LLE)
-  off Make it = Build
+  row Make it = Build
   info Graphics driver = Vulkan
 > row the BIOS's ROM image = Needed
     about: --bios
@@ -657,8 +657,8 @@ list: PlayStation of the tests (Not made yet)
   row Fast (HLE)
   row Balanced (MLE) = Selected
   row Accurate (LLE)
-> off Make it = Build
-    about: This menu does not make emulators yet: the C menu does, and has the messages of it.
+> row Make it = Build
+    about: Before playing its games, xspe builds an emulator for this computer (takes a few minutes).
   info Graphics driver = Vulkan
   row the BIOS's ROM image = Needed
   row start the game with no logo = On
@@ -730,8 +730,8 @@ start: 1
 | kit.gba=WORK/g2/sub/kit.gba.arm7tdmi.hle
 | opt.gba.hle.--saves=1
 | opt.gba.hle.--by-hand=7
-system 0 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:3 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 13:241819201:4 13:241819201:4 13:241819201:4 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
-system 1 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:3 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 13:241819201:4 13:241819201:4 13:241819201:4 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
+system 0 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:5 15:3467931269:5 17:1504373473:6 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 as the first
+system 1 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:5 15:3467931269:5 17:1504373473:6 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 as the first
 system 2 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 13:241819201:4 13:241819201:4 13:241819201:4 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
 system 3 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 13:241819201:4 13:241819201:4 13:241819201:4 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first
 system 4 3:1865868158:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 2:843197676:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 2:1806056830:0 4:4143415523:0 2:3306122278:0 12:3330319435:0 13:3390236747:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 11:3824303681:2 13:241819201:4 13:241819201:4 13:241819201:4 1:2966942605:0 13:3390236747:2 13:834255059:2 13:834255059:2 15:3467931269:6 15:3467931269:6 17:1504373473:7 11:3824303681:2 11:3824303681:2 11:3824303681:2 2:1387963044:0 4:1981536191:0 as the first

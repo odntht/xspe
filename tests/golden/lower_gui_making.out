@@ -1,0 +1,110 @@
+== works
+nothing said
+> item Making PlayStation of the tests = Working
+    about: Making it: step 1 of 3
+  item Stop build
+  item View build log
+Being made
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+> row See build progress = Open
+    about: This emulator is being built right now. Open Making to watch progress.
+  info Graphics driver = Vulkan
+  row start the game with no logo = Off
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = ps1 (hle mode)
+  info Emulator file = (not known)
+  info Build folder = ps1.hle
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Making...
+    about: Being made now.
+  item Show fewer machines
+PlayStation of the tests is ready.
+> item PlayStation of the tests emulator = Ready
+    about: Done. It is ready to play.
+  item Make it again
+  item View build log
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row start the game with no logo = Off
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = ps1 (hle mode)
+  info Emulator file = kit.ps1.r3000.hle
+  info Build folder = ps1.hle
+== the log's file
+$ MAKE/builder --build ps1 hle --src MAKE/tree --out MAKE/tree/build-kit/ps1.hle --jobs 4 --vk-limits spec -D XSPE_GPUS=sw -D CMAKE_C_COMPILER=xcc
+xspe builds an emulator
+[1/3] one
+a line in [2/9] of its own
+[3/3] the kit
+== made
+== the next menu finds it
+1
+== fails
+Making PlayStation of the tests did not work.
+> item PlayStation of the tests emulator = Failed
+    about: Something went wrong.
+  item Make it again
+  item View build log
+== is stopped
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+> off Make it = Busy
+    about: One emulator is made at a time: now PlayStation of the tests.
+  info Graphics driver = Vulkan
+  row the cartridge's save memory in a file = Off
+  off a part that some builds have = Off
+  off what that part reads = Not chosen
+  off Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = gba (hle mode)
+  info Emulator file = (not known)
+  info Build folder = gba.hle
+Making PlayStation of the tests was stopped.
+> item PlayStation of the tests emulator = Stopped
+    about: Stopped.
+  item Make it again
+  item View build log
+== the messages
+  info $ MAKE/builder --build ps1 hle --src MAKE/tree --out MAKE/tree/build-kit/ps1.hle --jobs 4 --vk-limits spec -D XSPE_GPUS=sw -D CMAKE_C_COMPILER=xcc
+  info xspe builds an emulator
+  info [1/3] one
+  info a line in [2/9] of its own
+  info [3/3] the kit
+  info == made
+  info $ MAKE/builder --build ps1 mle --src MAKE/tree --out MAKE/tree/build-kit/ps1.mle --jobs 4 --vk-limits spec -D XSPE_GPUS=sw -D CMAKE_C_COMPILER=xcc
+  info xspe builds an emulator
+  info [1/3] one
+  info a line in [2/9] of its own
+  info error: a file is missing
+  info $ MAKE/builder --build ps1 lle --src MAKE/tree --out MAKE/tree/build-kit/ps1.lle --jobs 4 --vk-limits spec -D XSPE_GPUS=sw -D CMAKE_C_COMPILER=xcc
+  info xspe builds an emulator
+  info [1/3] one
+  info a line in [2/9] of its own
+> info == stopped by the Stop button
+== has no builder
+  row Fast (HLE) = Selected
+  row Balanced (MLE)
+  row Accurate (LLE)
+> off Make it again = Rebuild
+    about: Needs xspe's sources and its builder, xmbtools: src=FOLDER and builder=FILE in the settings say where they are.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row start the game with no logo = Off
+  row a log of each call = Off
+  off Save as my own machine
+  info Accuracy = Fast (HLE)
+  info Short name = ps1 (hle mode)
+  info Emulator file = kit.ps1.r3000.hle
+  info Build folder = ps1.hle

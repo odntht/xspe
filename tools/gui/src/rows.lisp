@@ -18,6 +18,20 @@
 (defconstant mark-good 2)               ; its value is good news
 (defconstant mark-needed 3)             ; its value is missing
 
+;;; the lists and the questions, and what a press on a row does (lists.lisp, machine.lisp)
+(define-numbers panel-none panel-folders panel-browser panel-games panel-look panel-machine panel-log)
+(define-numbers dialog-none dialog-quit dialog-folder)
+(define-numbers act-none act-game act-folders act-machine act-to-machines act-jobs act-limits act-compiler act-scale
+  act-picker act-fetch act-branch act-look act-quit act-folder act-folder-add act-theme act-ground act-category
+  act-use act-up act-enter act-messages act-clear act-all act-mode act-make act-play act-driver act-flag act-path
+  act-path-folder act-path-clear act-take act-make-stop act-make-again act-progress)
+
+;;; the settings with a few values each (lists.lisp)
+(declaim (type (simple-array s32 (8)) *set*))
+(define-numbers set-jobs set-limits set-compiler set-scale set-picker set-theme set-ground)
+(defparameter *set* (make-array 8 :element-type 's32 :initial-element 0)) ; their values, 0: the usual one
+(defmacro setting-of (ui key) `(progn (label-at ,ui 3 ,key) (config-get ,ui (slot-address ,ui 3))))
+
 (defstruct (table (:conc-name tb-))
   (n 0 :type u32) (at 0 :type u32) (used 0 :type u32)
   (act (make-array 512 :element-type 'u8 :initial-element 0) :type (simple-array u8 (512)))
@@ -102,6 +116,14 @@
 (defmacro machine-text (m f) `(add-word (+ (* 2 group-count) (* 4 ,m) ,f)))
 (defmacro mode-text (k f) `(add-word (+ (* 2 group-count) (* 4 machine-total) (* 3 ,k) ,f)))
 (defmacro driver-text (d) `(add-word (+ (* 2 group-count) (* 4 machine-total) 9 ,d)))
+(defmacro driver-name (d) `(add-word (+ (* 2 group-count) (* 4 machine-total) 9 driver-total ,d)))
+(defun driver-is (d at)
+  "1 when the text at AT is the name of the driver D"
+  (declare (type u32 d at))
+  (setq *line-n* 0)
+  (driver-name d)
+  (mem-write 8 (+ *line* *line-n*) 0)
+  (same-text at *line*))
 
 (defun row-text-is (tb i s n)
   "1 when the title of row I is the N bytes at S"

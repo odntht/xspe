@@ -328,6 +328,26 @@
        (host-dev-arg-set64 (* 4 (- n (logand n 1))) (if (logbitp 0 n) (wrap 64 (ash half 32)) 0))
        (host-lv2-start path (host-dev-arg-addr 0))))))
 
+;; a folder that is there already is as good as made; a file of that name is not
+(defhost-body lib:host-file-mkdir (name len)
+  (let ((path (host-lv2-file-path name len)))
+    (declare (type u32 path))
+    (setq *dir-len* 0)
+    (if (= path 0)
+        lib:host-file-enoent
+        (progn
+          (multiple-value-bind (m) (lv2-call ("sys_fs_mkdir" :quiet) path #o777) (declare (ignore m)))
+          (multiple-value-bind (r sb) (lv2-call ("sys_fs_stat" nil +lv2-enoent+) path)
+            (if (and (= r 0) (= (logand (host-dev-arg-get32 (+ sb (guest-offset cell-fs-stat mode))) #o170000) #o040000))
+                0
+                lib:host-file-enoent))))))
+
+;; no program runs beside another one here
+(defhost-body lib:host-child-start (slot ea len) (progn slot ea len -3))
+(defhost-body lib:host-child-read (slot ea max) (progn slot ea max -1))
+(defhost-body lib:host-child-end (slot) (progn slot -1))
+(defhost-body lib:host-child-stop (slot) (progn slot nil))
+
 (defhost-body lib:host-code-epoch-kern ()
   ;; no library routine has machine code of its own here (none is written for the PPU), so none ever has to be made again
   0)

@@ -7,7 +7,8 @@
 #   (machine-text M F): its name 0, title 1, why it is not finished 2 (empty: it is), kind 3
 #   *machine-modes*      a bit for each mode it can be built in (hle 0, mle 1, lle 2), the lowest its usual one
 #   *machine-drivers*    a bit for each graphics driver it is described for (XSPE_MACHINE_GPUS; none: vk)
-#   (mode-text K F)      a mode's title 0, what it is 1, what it leaves out 2; (driver-text K): a driver's words. Both are
+#   (mode-text K F)      a mode's title 0, what it is 1, what it leaves out 2; (driver-text K): a driver's words, (driver-name K): its
+#                        name for the build. The words are
 #                        the C menu's (tools/gui/front.c), read out of it as catalog.cmake reads its kinds of files
 # xspe_gui_options(OUT TREE): the machines' own options (optiongen.lisp) as Lisp, OUT, made when the menu is built
 # xspe_gui_optiongen(OUT FILE...): the rule for OUT from the list <OUT>.txt, which names the machines' FILEs
@@ -169,7 +170,7 @@ function(xspe_gui_machines out tree)
         list(APPEND texts "${name}" "${t}" "${refused_${name}}" "${kind_${name}}")
         list(APPEND groups ${new_${g}})
     endforeach()
-    list(APPEND texts ${mode_words} ${driver_words})
+    list(APPEND texts ${mode_words} ${driver_words} ${drivers})
     list(LENGTH drivers nd)
     set(lisp)
     foreach(t IN LISTS texts)
