@@ -63,6 +63,7 @@
   (let ((n (fcvt-to-int :f32 :rtz got -2147483648 2147483647)))
     (and (= n (sext 32 want)) (or (= (wfloat n) got) (and (= n 0) (= got #x80000000))))))
 
+(defvar *wvalues* nil "what the first operand is, one lane after the other; nil: its ends and some between them")
 (defun wcompare (x)
   "the node X as grv has it against its float -> :same, the lane's two values, or the reason and the kind that is refused"
   (when (/= (aref *grv-type* x) +grv-bool+) (grv "i2f" x))      ; there before the bounds are taken
@@ -78,19 +79,23 @@
             do (setq s (grv-node (grv-kind "output") +grv-state+ i s (if test (grv "select" v (wconst 1) (wconst 0)) v) 0 2)))
       (grv-root s))
     (setf (aref *wframe* +gf-ctl+) 255 (aref *wframe* (+ +gf-ctl+ 1)) 255)
+    (grvrun-prepare)
+    (loop for values = *wvalues* then (nthcdr 8 values)
+     do
     (loop for (nil lo hi) in *wleaves* for k from 0
           do (dotimes (l 8)
-               (let ((v (cond ((= l 0) lo) ((= l 1) hi) ((and *wnear* (< l 4)) (max lo (min hi (- l 3))))
+               (let ((v (cond ((and values (= k 0)) (or (nth l values) lo)) ((= l 0) lo) ((= l 1) hi) ((and *wnear* (< l 4)) (max lo (min hi (- l 3))))
                              (t (+ lo (wany (1+ (- hi lo))))))))
                  (setf (aref *wframe* (+ +gf-in+ (* 8 k) l)) (ldb (byte 32 0) v) (aref *wframe* (+ +gf-in+ (* 8 (+ 32 k)) l)) (wfloat v)))))
-    (grvrun-prepare)
     (grvrun-wave *wframe* *wbanks* 0 0 0 0)
-    (dotimes (l 8 :same)
+    (dotimes (l 8)
       (let* ((want (aref *wframe* (+ +gf-out+ l))) (got (aref *wframe* (+ +gf-out+ 8 l))))
         (unless (if test (= want got) (wsame want got))
-          (return (list :different want got)))
+          (return-from wcompare (list :different want got)))
         (when (and more (/= (aref *wframe* (+ +gf-out+ 16 l)) (aref *wframe* (+ +gf-out+ 24 l))))
-          (return (list :different (aref *wframe* (+ +gf-out+ 16 l)) (aref *wframe* (+ +gf-out+ 24 l)))))))))
+          (return-from wcompare (list :different (aref *wframe* (+ +gf-out+ 16 l)) (aref *wframe* (+ +gf-out+ 24 l)))))))
+     while (nthcdr 8 values))
+    :same))
 
 (defun wgraphs (name count bits)
   "COUNT random graphs on operands of 1 to BITS bits"
@@ -157,6 +162,25 @@
 (wcase "0 times a number below zero, which as a float is +0" ((a 0 1)) (grv "mul" a (wc -3)))
 (wcase "the same of a number that has no bit left" ((a 0 255)) (wmake "mul" (wmake "and" a (wc 256)) (wc -3)))
 (wcase "a float's bits as a number" ((a 0 255)) (grv "add" (grv "fadd" (grv "u2f" a) (wc #x3F800000)) (wc 1)))
+
+;; divisions by a constant: each way that there is one, at the ends of the numbers and on both sides of multiples
+(let ((same 0) (tried 0))
+  (dolist (kind '("udiv" "urem" "sdiv" "srem"))
+    (dolist (c '(1 2 3 5 7 10 12 13 64 100 255 641 1000 4095 12345 65535 65537 4194303 8388607 16777213 16777216 16777219 -1 -3 -12 -4096 -16777216))
+      (loop for (lo hi) in '((0 191) (0 65535) (0 4194303) (0 4194304) (0 16777216) (-191 191) (-4096 -1) (-16777216 16777216))
+            when (or (>= lo 0) (char= (char kind 0) #\s))
+              do (grv-reset) (setq *wleaves* nil)
+                 (let* ((a (wleaf lo hi)) (size (abs c))
+                        (*wvalues* (remove-if-not (lambda (v) (<= lo v hi))
+                                                  (append (list lo hi 0 (1- hi) (1+ lo))
+                                                          (loop for k in (list 1 2 3 (floor hi size) (1- (floor hi size)) (floor hi (* 2 size)) (floor lo size) (1+ (floor lo size)))
+                                                                append (list (1- (* k size)) (* k size) (1+ (* k size)))))))
+                        (r (wcompare (wmake kind a (wc c)))))
+                   (incf tried)
+                   (if (eq r :same) (incf same) (format t "~A of ~D to ~D by ~D: ~(~S~)~%" kind lo hi c r))))))
+  (format t "divisions by a constant: ~D of ~D the same number~%" same tried))
+(wcase "a number below zero divided without its sign" ((a -4 4)) (grv "udiv" a (wc 3)))
+(wcase "a division by a number" ((a 0 255) (b 1 7)) (grv "udiv" a b))
 
 ;; a float made of a whole number, and a test of floats in a choice of numbers: 255 - A as a colour, one half and more
 (grv-reset)

@@ -22,6 +22,9 @@
 ;;;; What a kind does is read from its meaning (DEFGRV-KIND's body): *GRV-WHOLE-WORDS* says which float kind each word of
 ;;;; it is. A shift by K is a product with a power of 2, to the right with the floor of it. A mask is taken in its runs of
 ;;;; ones: N bits from P are the floor of 2^N times the fraction of x / 2^(P + N), each step of it exact.
+;;;; A division by a constant C is a product with 1 / C, whose rounding never passes a whole number (GW-QUOTIENT has why, and
+;;;; isel_grvwhole_div tries each C with each number). It is for a graph that GRV-P-OPTIMIZE has not seen: that one makes the
+;;;; high word of a product of it, which no float holds.
 
 (in-package :core)
 
@@ -336,6 +339,59 @@
                                          (- (+ l l2) bh) (+ h h2)))
                       (t (gw-real x (grv "fadd" (grv "fsub" p both) (grv "fsub" q both)) (- (+ l l2) (* 2 bh)) (+ h h2))))))))))
 
+;;; ---- division by a constant
+
+(defun gw-over (c towards-zero)
+  "1 / C as a float, to the nearest or TOWARDS-ZERO (1)"
+  (declare (type u32 c towards-zero))
+  (let ((d (int-to-f :f32 :rne c)))
+    (declare (type u32 d))
+    (grv-node (grv-kind "const") +grv-u32+ (if (= towards-zero 1) (fdiv :f32 :rtz #x3F800000 d) (fdiv :f32 :rne #x3F800000 d)) 0 0 0 0)))
+
+(defun gw-quotient (y hi c)
+  "the floor of Y / C, Y a number from 0 to HI, C from 1 to the limit.
+   Up to a quarter of the limit, 2^22: the floor of (Y + 1/2) R, R the float next to 1 / C. (Y + 1/2) / C is 1 / 2C or more
+   from every whole number; R and the product each err by 2^-24 of it at most, together by less than 1 / 2C there.
+   Above it: with R cut off toward zero the product is never above Y / C, and rounding it does not reach the next whole number,
+   which is 1 / C or more away and 2^-24 of Y / C less than that. It is at most 3 / C below, so its floor is the quotient or one
+   less, and what is left of Y, exact, says which. How a host breaks a tie does not matter"
+  (declare (type u32 y c) (type s64 hi))
+  (cond ((< hi (the s64 c)) (grv "const" :imm 0))
+        ((= (logand c (- c 1)) 0) (gw-down y (- (integer-length c) 1)))
+        ((< hi (ash *gw-limit* -2)) (grv "ffloor" (grv "fmul" (grv "fadd" y (grv "const" :imm #x3F000000)) (gw-over c 0))))
+        (t (let* ((k (gw-const (the s64 c))) (q (grv "ffloor" (grv "fmul" y (gw-over c 1)))) (rest (grv "fsub" y (grv "fmul" q k))))
+             (declare (type u32 k q rest))
+             (grv "fadd" q (grv "select" (grv "fle" k rest) (gw-const 1) (grv "const" :imm 0)))))))
+
+(defun gw-divide (x signed remainder)
+  "X its first operand by its second, a constant, SIGNED or not: the quotient, or the REMAINDER with the first one's sign"
+  (declare (type u32 x signed remainder))
+  (let* ((b (grv-arg-of x 1)) (y (grv-whole-number (grv-arg-of x 0))) (lo *gw-l*) (hi *gw-h*) (word (wrap 32 (grv-imm-of b)))
+         (below (if (and (= signed 1) (logbitp 31 word)) 1 0)) (c (if (= below 1) (wrap 32 (- word)) word)) (zero (grv "const" :imm 0)))
+    (declare (type u32 b y word below c zero) (type s64 lo hi))
+    (cond ((or (not (grv-const-p b)) (= c 0)) (gw-keep x (gw-refuse +grv-whole-r-kind+ x) 0 0))
+          ((and (= signed 0) (< lo 0)) (gw-keep x (gw-refuse +grv-whole-r-sign+ x) 0 0))
+          ;; more than any number here: nothing goes into it
+          ((> (the s64 c) *gw-limit*) (if (= remainder 1) (gw-keep x y lo hi) (gw-keep x zero 0 0)))
+          (t
+           (let* ((most (max hi (- lo))) (minus (if (< lo 0) (gw-below y lo) +grv-none+))
+                  (size (cond ((>= lo 0) y) ((<= hi 0) (grv "fsub" zero y)) (t (grv "select" minus (grv "fsub" zero y) y))))
+                  (q (gw-quotient size most c)) (l 0) (h 0))
+             (declare (type u32 minus size q) (type s64 most l h))
+             (setq l (- (floor (max 0 (- lo)) (the s64 c))) h (floor (max 0 hi) (the s64 c)))
+             (cond ((= remainder 1)
+                    (let ((r (grv "fsub" size (grv "fmul" q (gw-const (the s64 c))))) (top (- (the s64 c) 1)))
+                      (declare (type u32 r) (type s64 top))
+                      (cond ((>= lo 0) (gw-keep x r 0 (min hi top)))
+                            (t (gw-keep x (if (<= hi 0) (grv "fsub" zero r) (grv "select" minus (grv "fsub" zero r) r))
+                                        (max lo (- top)) (if (<= hi 0) 0 (min hi top)))))))
+                   ;; below zero when one of the two is
+                   ((>= lo 0) (if (= below 1) (gw-keep x (grv "fsub" zero q) (- h) 0) (gw-keep x q 0 h)))
+                   ((<= hi 0) (if (= below 1) (gw-keep x q 0 (- l)) (gw-keep x (grv "fsub" zero q) l 0)))
+                   (t (let ((n (grv "fsub" zero q)))
+                        (declare (type u32 n))
+                        (if (= below 1) (gw-keep x (grv "select" minus q n) (- h) (- l)) (gw-keep x (grv "select" minus n q) l h))))))))))
+
 (defun grv-whole-number (x)
   (declare (type u32 x))
   (let ((made (aref *gw-number* x)))
@@ -367,6 +423,8 @@
              (let* ((a (grv-whole-number (grv-arg-of x 0))) (l *gw-l*) (h *gw-h*))
                (declare (type u32 a) (type s64 l h))
                (gw-real x (grv "fsub" (gw-const -1) a) (- -1 h) (- -1 l))))
+            ((= k (grv-kind "udiv")) (gw-divide x 0 0)) ((= k (grv-kind "urem")) (gw-divide x 0 1))
+            ((= k (grv-kind "sdiv")) (gw-divide x 1 0)) ((= k (grv-kind "srem")) (gw-divide x 1 1))
             ((= k (grv-kind "shl")) (gw-shift x (grv-arg-of x 0) (grv-arg-of x 1) 0))
             ((= k (grv-kind "asr")) (gw-shift x (grv-arg-of x 0) (grv-arg-of x 1) 1))
             ((= k (grv-kind "shr"))

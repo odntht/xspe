@@ -542,6 +542,8 @@ xspe_lower_test(isel_looprules ${isel_pixelloops} ${CMAKE_CURRENT_LIST_DIR}/loop
 # each number against its float by GRVRUN, and the cases at the limit
 xspe_eval_test(isel_grvwhole ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/core/grvwhole.lisp ${CMAKE_CURRENT_LIST_DIR}/grvwhole.lisp)
+xspe_lower_run(isel_grvwhole_div isel_grvwhole_div ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/grvwholediv.lisp NO_ECL)
 # RSX fragment programs as grv graphs (src/isel/rsxgrv.lisp): FP-RUN against GRVRUN bit for bit, on random and
 # structured programs; the cover's identities proved
 xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
