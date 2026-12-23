@@ -8,24 +8,35 @@ again:
   ahi rt=r11 ra=r10 i10=1
   stqx rt=r11 ra=r9 rb=r7
   ai rt=r7 ra=r7 i10=16
+(turn):
   brnz rt=r7 i16=again
   bi ra=r0
 registers changed: r6 to r11
+0 hints, 0 wrong
 1 quadword: 0 wrong bytes, 10 instructions
 2 quadwords: 0 wrong bytes, 15 instructions
 7 quadwords: 0 wrong bytes, 40 instructions
 256 quadwords: 0 wrong bytes, 1285 instructions
-registers to the last: written
-one more: (:N 128) wants register 128: the SPU's last is 127
-a load 511 quadwords on: written
-a load -512 quadwords on: written
-a load 512 quadwords on: I10 of LQD holds -512 to 511, not 512
-a load 600 quadwords on: I10 of LQD holds -512 to 511, not 600
-a branch over 32767 instructions: written
-a branch over 32768 instructions: I16 of BR holds -32768 to 32767, not 32768
-a branch to no label: BR goes to NOWHERE, which is no label of the program
-a value that no instruction gives: refused
-12340000 or 101F: 1234101F
+words: 12000289 0F610286 0C000307 0800C388 08010389 3881C40A 1D00450B 2881C48B 1C040387 217FFE07 35000000
+  a hint: (turn) goes to again
+  shli rt=r6 ra=r5 i7=4
+  sfi rt=r7 ra=r6 i10=0
+  sf rt=r8 rb=r3 ra=r7
+  sf rt=r9 rb=r4 ra=r7
+again:
+  lqx rt=r10 ra=r8 rb=r7
+  ahi rt=r11 ra=r10 i10=1
+  stqx rt=r11 ra=r9 rb=r7
+  ai rt=r7 ra=r7 i10=16
+(turn):
+  brnz rt=r7 i16=again
+  bi ra=r0
+registers changed: r6 to r11
+1 hint, 0 wrong
+1 quadword: 0 wrong bytes, 11 instructions
+2 quadwords: 0 wrong bytes, 16 instructions
+7 quadwords: 0 wrong bytes, 41 instructions
+256 quadwords: 0 wrong bytes, 1286 instructions
 3 * 5 + 100 in d: 115, 2 instructions
 3 * 5 + 100 in a: 115, 3 instructions
 3 * 5 + 100 in b: 115, 3 instructions
