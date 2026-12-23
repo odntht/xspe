@@ -11,6 +11,12 @@
 (defun cp-read (address) (let ((b (cp-block address))) (host-amdgpu-map-read32 (third b) (- address (first b)))))
 (defun cp-write (address v) (let ((b (cp-block address))) (host-amdgpu-map-write32 (third b) (- address (first b)) v)))
 
+(defun cp-card-memory (handle bytes)
+  "the card's own memory, which no program maps: a number no map has"
+  (let ((n (+ #x100000 handle)))
+    (unless (assoc n *amdgpu-ref-maps*)
+      (setf (cdr (last *amdgpu-ref-maps*)) (list (cons n (make-array bytes :element-type '(unsigned-byte 8) :initial-element 0)))))
+    n))
 (defun cp-listed (cards)
   "the memory of the buffers whose handles the submission's list has"
   (let ((handles (loop for i below (amdgpu-ref-get (+ 320 (first (amdgpu-field "drm_amdgpu_bo_list_in" "bo_number"))) 4)
@@ -18,7 +24,10 @@
     (loop for g in cards
           append (loop for i below +amdgpu-max-bos+
                        when (and (= (aref (amdgpu-bo-alive g) i) 1) (member (aref (amdgpu-bo-handle g) i) handles))
-                         collect (list (aref (amdgpu-bo-va g) i) (aref (amdgpu-bo-bytes g) i) (aref (amdgpu-bo-map g) i))))))
+                         collect (list (aref (amdgpu-bo-va g) i) (aref (amdgpu-bo-bytes g) i)
+                                       (if (= (aref (amdgpu-bo-map g) i) 0)
+                                           (cp-card-memory (aref (amdgpu-bo-handle g) i) (aref (amdgpu-bo-bytes g) i))
+                                           (aref (amdgpu-bo-map g) i)))))))
 
 (defun cp-dispatch (registers groups)
   (flet ((address (reg shift) (ash (logior (gethash reg registers) (ash (gethash (+ reg 1) registers) 32)) shift)))

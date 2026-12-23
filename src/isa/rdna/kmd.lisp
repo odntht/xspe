@@ -590,6 +590,10 @@
   (let ((m (cdr (assoc map *amdgpu-ref-maps*))))
     (dotimes (i n) (mem-write 8 (wrap 32 (+ ea i)) (aref m (+ off i)))))
   nil)
+(defhost host-amdgpu-map-from-guest ((map u32) (off u64) (ea u32) (n u32)) nil
+  (let ((m (cdr (assoc map *amdgpu-ref-maps*))))
+    (dotimes (i n) (setf (aref m (+ off i)) (mem-read 8 (wrap 32 (+ ea i))))))
+  nil)
 ;; N pixels of the map at OFF (4 bytes each: R G B X with SRC-BGRX 0, B G R X with 1) stored at the host address DST
 ;; (a window's picture memory: HOST-SCR-PIX) in the order DST-BGRX gives, R and B exchanged only where the two orders
 ;; differ, in one pass; DST 0 stores nothing -> with HASH 1 the 64-bit FNV-1a of each pixel's R G B as the word

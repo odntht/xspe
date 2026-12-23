@@ -56,6 +56,7 @@ void CTIL_N(host_amdgpu_map_get_span)(uint32_t map, uint64_t off, uint32_t *word
 uint64_t CTIL_N(host_amdgpu_pages_addr)(const uint32_t *words);
 /* N bytes of the map at OFF copied to guest memory at EA (a trap outside the map or past guest memory's top) */
 void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n);
+void CTIL_N(host_amdgpu_map_from_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n);
 /* N pixels of the map at OFF (R G B X, or B G R X with SRC_BGRX) stored at the host address DST (0: nowhere) in the
    order DST_BGRX gives, one pass -> with HASH the 64-bit FNV-1a of each pixel's R << 16 | G << 8 | B, else 0
    (src/isa/rdna/kmd.lisp, HOST-AMDGPU-MAP-TO-HOST) */
