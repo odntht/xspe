@@ -46,6 +46,15 @@ srsdb sp!, #0x13: lr                         0000000000001234
 rfeia r0!: pc                                0000000000001234
   System                                     000000000000001F
   r0 written back                            0000000000002400
+cps #0x12 from System: IRQ                   0000000000000012
+srsdb sp!, #0x1f from IRQ mode: no exception 0000000000000000
+  lr on System's stack                       0000000000004321
+  spsr                                       000000000000001F
+  IRQ's own sp as it was                     0000000000002600
+  System's sp written back                   00000000000027F8
+rfeia sp! in System mode: pc                 0000000000004320
+  sp written back                            0000000000002800
+srsdb sp!, #0x10: refused                    0000000000000002
 setend be: refused                           0000000000000002
 setend le: nothing                           0000000000000000
 yield: nothing                               0000000000000000

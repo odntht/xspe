@@ -7879,6 +7879,13 @@ code is never translated or copied. Cite the file and the commit.
   Not read for this work: a fact cited with this key was written from
   memory and is marked *(unverified)* where it is used (src/isa/pica,
   src/sys/ctr/gpu*.lisp).
+- **[FASTBOOT3DS]** fastboot3DS, derrek and profi200,
+  https://github.com/derrekr/fastboot3DS, commit
+  `53a7d4c8ab4d56c6d5a49cee1de6f2f88cca1b4e` (2022-05-26),
+  GPL-3.0-or-later: a boot manager that runs on the bare console.
+  source/arm11/hardware/exception.s (an interrupt handler that enters with
+  SRS to System mode's stack and leaves with RFE in System mode), for
+  src/isa/arm/a32/priv.lisp.
 - **[LIBCTRU]** libctru, devkitPro, https://github.com/devkitPro/libctru,
   Zlib license: the 3DS's GSP calls a program on the console makes
   (gspInit, GX_ProcessCommandList, GX_DisplayTransfer, gspWaitForP3D,
