@@ -1,4 +1,4 @@
 ds-rear: 24 states, 147456 pixels, 147456 of them drawn; differ: the instructions 0; no graph was compared
 ds-rear: 4 instructions left out one by one, not missed: 0
-ds-end: 60 states, 491520 pixels, 133378 of them drawn; differ: the instructions 0; no graph was compared
+ds-end: 60 states, 491520 pixels, 134991 of them drawn; differ: the instructions 0; no graph was compared
 ds-end: 6 instructions left out one by one, not missed: 0

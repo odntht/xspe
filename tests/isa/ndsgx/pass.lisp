@@ -50,12 +50,13 @@
   nil)
 
 (defun picture-of ()
-  "the same random picture in both: few depths and few IDs, so that neighbours are often equal, the IDs of all 6
-   bits"
+  "the same random picture in both: few depths and few IDs, so that neighbours are often equal, and IDs that
+   differ in one bit, each of the 6"
   (dotimes (i 49152)
     (let* ((n (judge-random)) (c (logior (bit-field n 0 6) (ash (bit-field n 6 6) 8) (ash (bit-field n 12 6) 16) (ash (bit-field n 18 5) 24)))
            (z (if (logbitp 23 n) (bit-field n 24 24) (* #x100000 (bit-field n 24 4))))
-           (att (logior (case (bit-field n 48 2) (0 0) (1 31) (2 32) (t 63)) (ash (bit-field n 50 6) 6) (ash (bit-field n 56 4) 12))))
+           (att (logior (case (bit-field n 48 3) (0 0) (1 1) (2 2) (3 4) (4 8) (5 16) (6 32) (t 63))
+                        (ash (bit-field n 51 6) 6) (ash (bit-field n 57 4) 12))))
       (declare (type u32 c z att))
       (setf (aref (gx-col *today*) i) c (aref (gx-dep *today*) i) z (aref (gx-att *today*) i) att
             (aref (gx-col *made*) i) c (aref (gx-dep *made*) i) z (aref (gx-att *made*) i) att)))
