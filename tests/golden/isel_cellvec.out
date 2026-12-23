@@ -3,6 +3,8 @@ SPU :v128 tiles: 148, lane views: 143 (w8 23, w16 32, w32 68, w64 20)
 VMX :v128 tiles: 140, lane views: 124 (w8 26, w16 32, w32 60, w64 6)
 SPU tile SAT self-check: 148/148 tiles proved, 143/143 lane views proved
 VMX tile SAT self-check: 140/140 tiles proved, 124/124 lane views proved
+SPU (* (ash a -16) (ash b -16)): 3 proved (mpyu rotmi)
+SPU (wrap 32 (* (logand a 65535) (ash b -16))): 2 proved (mpyu rotmi)
 
 === Representative x86-64 -> Cell SPU & VMX Plans ===
   paddb.xmm.xmm/m128: SPU=- | VMX=1 proved (vaddubm)

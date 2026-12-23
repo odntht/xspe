@@ -185,6 +185,13 @@
     (multiple-value-bind (tc tp lc lp) (cell-check-tiles :vmx)
       (format t "VMX tile SAT self-check: ~D/~D tiles proved, ~D/~D lane views proved~%" tp tc lp lc)))
 
+  ;; ---- 1b. A product of two halves, a factor at most 16 bits wide whatever its spelling ----------
+  (dolist (body '((* (ash a -16) (ash b -16)) (wrap 32 (* (logand a 65535) (ash b -16)))))
+    (multiple-value-bind (cost status plan)
+        (cellvec-cover-and-prove `(vmap 32 (lambda (a b) ,body) (:reg isa.spu::ra) (:reg isa.spu::rb)) '((isa.spu::ra . 7) (isa.spu::rb . 7))
+                                 '(:slot out 128) (isel-host :spu-vec) 'isa.spu::spu)
+      (format t "SPU ~(~S~): ~A ~(~A~) (~(~{~A~^ ~}~))~%" body cost status (cellvec-plan-ops plan))))
+
   ;; ---- 2. Representative x86-64 -> Cell SPU & VMX lowerings ------------------------------------
   (format t "~%=== Representative x86-64 -> Cell SPU & VMX Plans ===~%")
   (let ((h-spu (isel-host :spu-vec))

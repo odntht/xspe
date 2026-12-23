@@ -517,8 +517,8 @@
                     (let ((a (second e)) (b (third e)))
                       (when (and vmx-p (= w 16) (fits a) (fits b))
                         (push `(wrap 16 (+ (* ,a ,b) 0)) out))
-                      (when (and spu-p (= w 32) (fits a) (fits b)
-                                 (not (and (consp a) (member (car a) '(sext wrap bit-field)))))
+                      (when (and spu-p (= w 32) (fits a) (fits b) ; each product below is of two halves: no end otherwise
+                                 (some (lambda (x) (> (or (uwidth x) 32) 16)) (list a b)))
                         (push `(wrap 32 (+ (* (wrap 16 ,a) (wrap 16 ,b))
                                            (wrap 32 (+ (wrap 32 (ash (* (bit-field ,a 16 16) (wrap 16 ,b)) 16))
                                                        (wrap 32 (ash (* (bit-field ,b 16 16) (wrap 16 ,a)) 16))))))
