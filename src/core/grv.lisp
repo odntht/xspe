@@ -331,8 +331,8 @@
 (defgrv-kind "lane-id" () :u32 :uniform :never :fold nil :hoist t 0)            ; lane index within the 32-lane warp (0..31)
 (defgrv-kind "quad-swap" (a) :u32 :uniform :never :fold nil :cse nil 0)         ; IMM = direction (0 horiz ^1, 1 vert ^2, 2 diag ^3)
 (defgrv-kind "quad-bcast" (a) :u32 :uniform :never :fold nil :cse nil 0)        ; IMM = quad lane index (0..3)
-(defgrv-kind "local-load" (s a) :u32 :fold nil 0)                               ; dword at byte A of per-invocation local memory
-(defgrv-kind "local-store" (s a v) :state :effect t :fold nil 0)                ; V to byte A of per-invocation local memory
+(defgrv-kind "local-load" (s a) :u32 :fold nil 0)                               ; dword at A, a word's place in the invocation's own 16 KiB
+(defgrv-kind "local-store" (s a v) :state :effect t :fold nil 0)                ; V to that place A of the same
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun grv-kind-prop (name key) (getf (rest (gethash name *grv-kinds-by-name*)) key))
@@ -364,6 +364,11 @@
     (or (null (fourth r)) (eq (fourth r) *grv-float-model*)))
   (defun grv-rule-list () (reverse *grv-rules*))
   (defun grv-active-rule-list () (remove-if-not #'grv-rule-active-p (grv-rule-list))))
+
+(defmacro define-grv-tables (type initial &rest tables)
+  "a variable (NAME COUNT) for each of TABLES, an array of COUNT elements of TYPE that are INITIAL"
+  `(progn (declaim ,@(loop for (name count) in tables collect `(type (simple-array ,type (,count)) ,name)))
+          ,@(loop for (name count) in tables collect `(defvar ,name (make-array ,count :element-type ',type :initial-element ,initial)))))
 
 (defmacro defgrv-rule (kind pattern result &key model)
   "a node of KIND whose operands match PATTERN is RESULT. A pattern's operand: _ any value, an integer (a
@@ -1386,6 +1391,20 @@
                   `(logand (wrap 64 (+ (logior (wrap 32 ,lo) (ash (wrap 32 ,hi) 32)) (sext 32 ,off32)))
                            #xFFFFFFFFFFFFFFFC)))))))))
 
+  (defun grvxl-local-form (expr aligned)
+    "EXPR, a 32-bit SMEM-READ or SMEM-WRITE of an invocation's own memory, with its address as a word's (ALIGNED gives it, or nil) and
+     its value as 32 bits; or NIL where that is what it says already"
+    (when (and (eql (second expr) 32) (= (length expr) (if (eq (car expr) 'smem-read) 4 5)))
+      (destructuring-bind (op bits addr &rest more) expr
+        (let* ((word (funcall aligned (if (and (consp addr) (eq (car addr) 'wrap)) addr `(wrap 32 ,addr))))
+               (value (first more))
+               (new `(,op ,bits ,(or word addr)
+                          ,@(when (and (eq op 'smem-write) (not (and (consp value) (eq (car value) 'wrap) (eql (second value) 32))))
+                              (setq more (rest more))
+                              `((wrap 32 ,value)))
+                          ,@more)))
+          (unless (equal new expr) new)))))
+
   (defun grvxl-byte-addr64 (addr)
     "Normalize an unaligned 64-bit byte address ADDR to split (lo hi off32) form, or NIL."
     (when (and (consp addr) (eq (car addr) 'wrap) (= (length addr) 3) (eql (second addr) 64))
@@ -1591,20 +1610,31 @@
             (grv-region-close re 1)
             (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+))))))
 
+(defun grvxl-local-place (addr)
+  "the byte address ADDR as a word's place in an invocation's own 16 KiB, in which it wraps"
+  (declare (type u32 addr))
+  (grv "and" addr (grv "const" :imm #x3FFC)))
+
+(defun grvxl-local-load (mem addr)
+  (declare (type u32 mem addr))
+  (grv "local-load" mem (grvxl-local-place addr)))
+
 (defun grvxl-guarded-local-store (mem guard addr val)
-  "Emit a per-invocation local-store of VAL to byte address ADDR, predicated by 1-based GUARD (0 = unconditional) -> state node."
+  "Emit a store of VAL to byte address ADDR of an invocation's own memory, predicated by 1-based GUARD (0 = unconditional) -> state node."
   (declare (type u32 mem guard addr val))
-  (if (= guard 0)
-      (grv "local-store" mem addr val)
-      (let ((rt (grv-region-open)))
-        (declare (type u32 rt))
-        (grv-stage 0 (grv "local-store" mem addr val))
-        (grv-region-close rt 1)
-        (let ((re (grv-region-open)))
-          (declare (type u32 re))
-          (grv-stage 0 mem)
-          (grv-region-close re 1)
-          (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+)))))
+  (let ((at (grvxl-local-place addr)))
+    (declare (type u32 at))
+    (if (= guard 0)
+        (grv "local-store" mem at val)
+        (let ((rt (grv-region-open)))
+          (declare (type u32 rt))
+          (grv-stage 0 (grv "local-store" mem at val))
+          (grv-region-close rt 1)
+          (let ((re (grv-region-open)))
+            (declare (type u32 re))
+            (grv-stage 0 mem)
+            (grv-region-close re 1)
+            (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+))))))
 
 (defun grvxl-window-store64 (mem guard lo hi off val &optional (bits 32))
   "Emit pure-32-bit core:grv store of VAL (BITS 8/16/32; sub-word via atomic AND+OR) to 64-bit byte address
@@ -1760,7 +1790,8 @@
                 grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node
                 grvxl-aligned-word64 grvxl-byte-addr64 grvxl-ubfe32 grvxl-ibfe32 grvxl-bfi grvxl-umulhi grvxl-smulhi grvxl-flush-f32
-                grvxl-storage-at grvxl-storage-word grvxl-subword-store grvxl-guarded-store grvxl-guarded-local-store grvxl-window-load64 grvxl-window-store64
+                grvxl-storage-at grvxl-storage-word grvxl-subword-store grvxl-guarded-store grvxl-guarded-local-store grvxl-local-load grvxl-local-form
+                define-grv-tables grvxl-window-load64 grvxl-window-store64
                 grvxl-corner-coord grvxl-in-i32-p
                 grvxl-tex-invalid-p grvxl-array-at-cbank)))
     (export syms :core)
