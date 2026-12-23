@@ -2,9 +2,10 @@
 # A program that gives the RSX draws of its own, their commands and programs made by rsxcode.lisp and its own Lisp file with
 # the build's plans for the RSX, run headless in the PS3 kit of this build: NAME draw (two triangles, draw.c: it counts their
 # pixels itself) or whole (whole numbers in the chip's floats, whole.c)
-# or texture (kills and texture samples, texture.c) or screen (a machine's screen from its rules, screen.c).
+# or texture (kills and texture samples, texture.c) or path (the ways of a real picture's draws, path.c) or screen (a
+# machine's screen from its rules, screen.c).
 # cmake -DCTIL=<ctil> [-DCTIL_OPTS=@<file>] -DCC=<clang> -DLLD=<ld.lld> -DSRC=<source> -DOUT=<dir> -DKIT=<PS3 kit>
-#       -DNAME=draw|whole|texture|screen "-DRSX=<the files of core, of the RSX, of grv and its back end, with the plans>" [-DFLASH=<a PS3's dev_flash>]
+#       -DNAME=draw|whole|texture|path|screen "-DRSX=<the files of core, of the RSX, of grv and its back end, with the plans>" [-DFLASH=<a PS3's dev_flash>]
 #       [-DWAIT=<ms the last picture stays>] [-DEACH=1 (draw: each method is a list of its own)] [-DFIRST=<n> (texture: from draw n on)]
 #       [-DLIBRARY=<a C file of library_state[], a list to run before all others>] [-DBUILD_ONLY=ON]
 #       [-DLISP=<Lisp files, lowered and linked with it>] [-DPICTURE=<screen: a C file of what the machine shows>] -P draw.cmake

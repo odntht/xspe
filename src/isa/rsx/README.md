@@ -252,6 +252,14 @@ processor's. **No console has run it yet.**
 What is missing for a machine that draws many primitives: a pixel that reads its own target, and a memory larger than one
 texture.
 
+### The ways of a real picture's draws
+
+`tests/lv2/path.c` asks for vertex arrays and indices in the RSX's memory and in main memory, constants of both programs changed
+between two draws, blending and depth, each pixel against what it has to be, and then which vertex's colour a flat primitive
+has. For the last our own answer is no measure: on 2026-12-23 our renderer gave a triangle, of a strip and a fan too, its last
+vertex's, a quad its first, a strip's quad its last, and drew a polygon as a fan of triangles, each with its last. **No console
+has run it yet.**
+
 ### A draw on a console
 
 What a PS3 with system software 4.92 showed on 2026-12-22, by lists of a program that opens the RSX with LV2's syscalls
