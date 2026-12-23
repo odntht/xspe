@@ -67,7 +67,7 @@
   (stalls 0 :type (unsigned-byte 64))   ; the cycles pairs waited, all programs
   ;; the decode cache (micro.lisp's VU-STEP), one entry for each pair of micro memory (16 KiB at most): the
   ;; words it was decoded from (lower | upper << 32), the decoders' indices (bits 7-0 the upper's + 1, 15-8
-  ;; the lower's + 1, bit 16 the entry filled) and the pair's stalls word (micro.lisp's VU-PAIR-STALLS)
+  ;; the lower's + 1, bit 16 the entry filled, 31-24 on VU0 its own lower's + 1, DEFLOWER-MEM) and the pair's stalls word (micro.lisp's VU-PAIR-STALLS)
   (dc-words (make-array 2048 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (2048)))
   (dc-ix (make-array 2048 :element-type '(unsigned-byte 32) :initial-element 0)

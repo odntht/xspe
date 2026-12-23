@@ -1,0 +1,21 @@
+ok VF5 of VU1, lanes x and y
+ok VF5 of VU1, lanes z and w
+ok VF8 of VU1: lane y alone
+ok VI3 of VU1
+ok VF7 of VU1 read back: 2 4
+ok VI4 of VU1 read back
+ok status read back: no flag now, zero kept
+ok MAC read back: the last FMAC's
+ok quadword 103h is 3, VU0's own
+ok the window's reads
+ok status among them
+ok its writes
+ok stopped at the exit
+ok VSQI: VF7 of VU1
+ok VLQD: read back
+ok VISWR: VI9 of VU1
+ok VILWR: read back
+ok VILWR: status
+ok no register unknown
+ok nothing todo or unknown
+failures 0

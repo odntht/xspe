@@ -21,6 +21,8 @@ xspe_lower_test(ps2_kisig ${ps2_files} ${ps2_t}/kisig.lisp)
 xspe_lower_test(ps2_clocks ${ps2_files} ${ps2_t}/clocks.lisp)
 # VU0's micro program started by VCALLMS and VCALLMSR: TPC read after it ends counts pairs
 xspe_lower_test(ps2_vu0 ${ps2_files} ${ps2_t}/vu0.lisp)
+# VU1's registers through VU0's data memory: by VU0's programs and by the EE's macro mode
+xspe_lower_test(ps2_vu0window ${ps2_files} ${ps2_t}/vu0window.lisp)
 # the memory card's file system as MCMAN keeps it: the format, ECC, directories, files across clusters, handles,
 # removals and FILEIO's errors for them
 xspe_lower_test(ps2_mcfs ${ps2_files} ${ps2_t}/mcfs.lisp)

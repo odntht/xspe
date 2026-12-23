@@ -120,6 +120,14 @@
       (when (or (gif-idle-p *gif1*) (>= n 1024)) (return))))
   nil)
 
+;; VU1's registers in VU0's data memory, for its programs and macro mode (src/isa/vu/window.lisp)
+(defun isa.mips:vu0-window-read (n)
+  (declare (type (unsigned-byte 8) n))
+  (isa.vu:vu-window-read *vu1* n))
+(defun isa.mips:vu0-window-write (n dest v)
+  (declare (type (unsigned-byte 8) n dest) (type (unsigned-byte 128) v))
+  (isa.vu:vu-window-write *vu1* n dest v))
+
 (defun vu0-sync-in ()
   "VU0's registers from the EE's COP2 (src/isa/mips/vu0.lisp's layout)"
   (let ((u *vu0*) (c (mips-cop2c *ee*)))

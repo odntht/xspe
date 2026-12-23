@@ -12,7 +12,7 @@
     #:mips-gpr #:mips-gprhi #:mips-hi #:mips-lo #:mips-hi1 #:mips-lo1 #:mips-sa
     #:mips-pc #:mips-npc #:mips-nnpc #:mips-bd #:mips-jmp #:mips-exc
     #:mips-ldr #:mips-ldv #:mips-lfr #:mips-lfv #:mips-bt
-    #:mips-cop0 #:mips-fpr #:mips-fcr31 #:mips-facc #:mips-cop2d #:mips-cop2c #:mips-vf
+    #:mips-cop0 #:mips-fpr #:mips-fcr31 #:mips-facc #:mips-cop2d #:mips-cop2c #:mips-vf #:vu0-window-read #:vu0-window-write
     #:mips-cop0w #:mips-tlbw #:mips-fpd #:mips-llbit #:mips-c0latch #:mips-cop2l
     #:mips-cycles #:mips-retired #:mips-rndbase #:mips-rndprev #:mips-rndpwired
     #:mips-re #:mips-cached #:mips-lastva #:mips-ictag #:mips-icdata #:mips-dctag

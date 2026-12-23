@@ -58,6 +58,9 @@
   :doc "the PS2 vector units' upper (FMAC) instructions [VUUM]")
 (defisa vu-lower :width 32 :endian :little :state vu
   :doc "the PS2 vector units' lower instructions [VUUM]")
+;; the lowers that reach data memory, as VU0 runs them: VU1's registers are in its data memory (DEFLOWER-MEM)
+(defisa vu0-lower :width 32 :endian :little :state vu
+  :doc "the lower instructions of VU0 that reach data memory [VUUM]")
 
 ;;; ---- registers, memory, flags ---------------------------------------------------------------
 
@@ -99,6 +102,22 @@
 ;; quadword Q, its 4 words in one read: data memory's size is a multiple of 16 bytes, so the mask keeps a
 ;; quadword's 16 bytes together (DMEM-ADDR of its lane L is DMEM-ADDR of lane 0, plus 4 L)
 (defmacro dmemq (q) `(mem 128 (dmem-addr ,q 0)))
+
+;; VU0's own forms of the four above and of the stores: past quadword 400h they are VU1's registers
+;; (isa.mips's VU0-WINDOW-READ and -WRITE, as macro mode reaches them)
+(defmacro dmem-vu0 (q l)
+  `(if (isa.mips::vu0-window-p ,q) (isa.mips::vu0-window-lane ,q ,l) (dmem ,q ,l)))
+(defmacro dmemq-vu0 (q)
+  `(if (isa.mips::vu0-window-p ,q) (isa.mips:vu0-window-read (logand ,q 63)) (dmemq ,q)))
+(defmacro vu-store-vf-vu0 (q r)
+  `(if (isa.mips::vu0-window-p ,q)
+       (isa.mips:vu0-window-write (logand ,q 63) dest (vfv ,r))
+       (vu-store-vf ,q ,r)))
+(defmacro vu-store-lanes-vu0 (q form)
+  "FORM is the same for each lane (ISW and ISWR: a VI)"
+  `(if (isa.mips::vu0-window-p ,q)
+       (isa.mips:vu0-window-write (logand ,q 63) dest (wrap 128 (* ,form #x1000000010000000100000001)))
+       (vu-store-lanes ,q ,form)))
 
 ;; Z for a zero, and for an underflow whose result is the adder's nonzero remainder too (as VU0's, vu0.lisp)
 (defmacro lane-mac (r l)
@@ -388,18 +407,28 @@
 (defmacro deflower (name enc &rest body)
   `(definsn vu-lower ,name ,enc ,@body))
 
+(defmacro deflower-mem (name enc asm &rest body)
+  "a lower that reaches data memory, for both units from the one BODY: VU-LOWER's NAME, whose data memory is all
+   memory (VU1's), and VU0-LOWER's, whose forms know VU1's registers at 400h (the -VU0 macros)"
+  `(progn
+     (deflower ,name ,enc ,asm ,@body)
+     (definsn vu0-lower ,name ,enc ,asm
+       ,@(sublis '((dmem . dmem-vu0) (dmemq . dmemq-vu0) (vu-store-vf . vu-store-vf-vu0)
+                   (vu-store-lanes . vu-store-lanes-vu0))
+                 body))))
+
 (defmacro imm11 () '(sext 11 imm))
 (defmacro branch-rel () '(pc-rel (* 8 (imm11))))
 
-(deflower lq "0000000 dest:4 ft:5 is:5 imm:11" (:asm "lq" dest ft imm is)
+(deflower-mem lq "0000000 dest:4 ft:5 is:5 imm:11" (:asm "lq" dest ft imm is)
   (let* ((q (wrap 16 (+ (vi is) (imm11)))) (v (dmemq q))) (vu-lanes ft (lane-le 32 v l))))
-(deflower sq "0000001 dest:4 it:5 fs:5 imm:11" (:asm "sq" dest fs imm it)
+(deflower-mem sq "0000001 dest:4 it:5 fs:5 imm:11" (:asm "sq" dest fs imm it)
   (let ((q (wrap 16 (+ (vi it) (imm11)))))
     (vu-store-vf q fs)))
-(deflower ilw "0000100 dest:4 it:5 is:5 imm:11" (:asm "ilw" dest it imm is)
+(deflower-mem ilw "0000100 dest:4 it:5 is:5 imm:11" (:asm "ilw" dest it imm is)
   (let ((q (wrap 16 (+ (vi is) (imm11)))))
     (set-vi it (ldb (byte 16 0) (dmem q (cond ((dest-p 0) 0) ((dest-p 1) 1) ((dest-p 2) 2) (t 3)))))))
-(deflower isw "0000101 dest:4 it:5 is:5 imm:11" (:asm "isw" dest it imm is)
+(deflower-mem isw "0000101 dest:4 it:5 is:5 imm:11" (:asm "isw" dest it imm is)
   (let ((q (wrap 16 (+ (vi is) (imm11)))))
     (vu-store-lanes q (vi it))))
 (deflower iaddiu "0001000 ih:4 it:5 is:5 il:11" (:asm "iaddiu" it is il)
@@ -449,15 +478,15 @@
 (deflower move "1000000 dest:4 ft:5 fs:5 01100 111100" (:asm "move" dest ft fs) (vu-lanes ft (vf fs l)))
 (deflower mr32 "1000000 dest:4 ft:5 fs:5 01100 111101" (:asm "mr32" dest ft fs)
   (vu-lanes ft (vf fs (logand (+ l 1) 3))))
-(deflower lqi "1000000 dest:4 ft:5 is:5 01101 111100" (:asm "lqi" dest ft is)
+(deflower-mem lqi "1000000 dest:4 ft:5 is:5 01101 111100" (:asm "lqi" dest ft is)
   (let* ((q (vi is)) (v (dmemq q))) (vu-lanes ft (lane-le 32 v l)) (set-vib is (+ q 1))))
-(deflower sqi "1000000 dest:4 it:5 fs:5 01101 111101" (:asm "sqi" dest fs it)
+(deflower-mem sqi "1000000 dest:4 it:5 fs:5 01101 111101" (:asm "sqi" dest fs it)
   (let ((q (vi it)))
     (vu-store-vf q fs)
     (set-vib it (+ q 1))))
-(deflower lqd "1000000 dest:4 ft:5 is:5 01101 111110" (:asm "lqd" dest ft is)
+(deflower-mem lqd "1000000 dest:4 ft:5 is:5 01101 111110" (:asm "lqd" dest ft is)
   (let* ((q (wrap 16 (- (vi is) 1))) (v (dmemq q))) (set-vib is q) (vu-lanes ft (lane-le 32 v l))))
-(deflower sqd "1000000 dest:4 it:5 fs:5 01101 111111" (:asm "sqd" dest fs it)
+(deflower-mem sqd "1000000 dest:4 it:5 fs:5 01101 111111" (:asm "sqd" dest fs it)
   (let ((q (wrap 16 (- (vi it) 1))))
     (set-vib it q)
     (vu-store-vf q fs)))
@@ -483,9 +512,9 @@
   (set-vib it (ldb (byte 16 0) (vf fs fsf))))
 (deflower mfir "1000000 dest:4 ft:5 is:5 01111 111101" (:asm "mfir" dest ft is)
   (vu-lanes ft (wrap 32 (sext 16 (vi is)))))
-(deflower ilwr "1000000 dest:4 it:5 is:5 01111 111110" (:asm "ilwr" dest it is)
+(deflower-mem ilwr "1000000 dest:4 it:5 is:5 01111 111110" (:asm "ilwr" dest it is)
   (set-vi it (ldb (byte 16 0) (dmem (vi is) (cond ((dest-p 0) 0) ((dest-p 1) 1) ((dest-p 2) 2) (t 3))))))
-(deflower iswr "1000000 dest:4 it:5 is:5 01111 111111" (:asm "iswr" dest it is)
+(deflower-mem iswr "1000000 dest:4 it:5 is:5 01111 111111" (:asm "iswr" dest it is)
   (vu-store-lanes (vi is) (vi it)))
 ;; R: RNEXT steps the generator (PCSX2's AdvanceLFSR: x = R bit 4 xor bit 22), RINIT/RXOR seed it
 (defmacro vu-rnext ()
@@ -572,6 +601,8 @@
   nil)
 (define-index-executor vu-lower-run vu-lower :illegal vu-lower-illegal)
 (define-decoder vu-decode-lower vu-lower)
+(define-index-executor vu0-lower-run vu0-lower :illegal vu-lower-illegal)
+(define-decoder vu0-decode-lower vu0-lower)
 
 ;;; ---- the pipeline: what each instruction reads and writes, its unit (build-time tables) ------------
 ;;; An FMAC result (an upper op's, and LQ LQI LQD MOVE MR32 MFIR MFP RGET RNEXT's) is readable 4 cycles
@@ -760,8 +791,10 @@
          (ui (vu-decode-upper upper))
          ;; an I bit's lower word is a value
          (li (if (logbitp 31 upper) -1 (vu-decode-lower (ldb (byte 32 0) w))))
-         (ix (logior (+ ui 1) (ash (+ li 1) 8) #x10000)))
-    (declare (type (signed-byte 32) ui li) (type (unsigned-byte 32) ix))
+         ;; VU0's data memory has VU1's registers (DEFLOWER-MEM): its lowers that reach it are its own, bits 31-24
+         (mi (if (and (= (vu-id cpu) 0) (>= li 0)) (vu0-decode-lower (ldb (byte 32 0) w)) -1))
+         (ix (logior (+ ui 1) (ash (+ li 1) 8) #x10000 (ash (+ mi 1) 24))))
+    (declare (type (signed-byte 32) ui li mi) (type (unsigned-byte 32) ix))
     (setf (aref (vu-dc-words cpu) k) w (aref (vu-dc-ix cpu) k) ix
           (aref (vu-dc-stalls cpu) k) (vu-pair-stalls (vu-pipe-of *vu-upper-pipe* ui) (vu-pipe-of *vu-lower-pipe* li)
                                                        upper (ldb (byte 32 0) w))
@@ -845,7 +878,9 @@
           (let ((n (aref (vu-vf cpu) d)))
             (declare (type (unsigned-byte 128) n))
             (setf (aref (vu-vf cpu) d) o)
-            (vu-lower-run cpu (- (ldb (byte 8 8) ix) 1) lower)
+            (if (= (ldb (byte 8 24) ix) 0)
+                (vu-lower-run cpu (- (ldb (byte 8 8) ix) 1) lower)
+                (vu0-lower-run cpu (- (ldb (byte 8 24) ix) 1) lower))
             (setf (aref (vu-vf cpu) d) n))))
     (vu-pair-retire s upper)))
 
