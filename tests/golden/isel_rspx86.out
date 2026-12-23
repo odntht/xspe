@@ -208,14 +208,10 @@ sh register: proved
 sw address: proved
 sw register: proved
 rsp -> x86-64, window loads and stores: 18 coverings, 18 proved, 0 refuted, 0 unknown, 0 unsupported
-rsp -> x86-64: 98 of 139 instructions with a proved plan (131 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 41 refused
-  12 no case: a value symexec cannot follow: :UNSUPPORTED: vcl lbv lsv llv ldv lqv lrv lfv sqv srv spv suv
-  11 no case: a write it cannot take: (:EFFECT ISA.MIPS::RSP-VTE-FN): vaddc vsubc vlt veq vne vge vch vcr vrcph vrsqh vmov
-  8 no covering: the host's tiles cover none of its cases: lpv luv lhv ltv shv sfv swv stv
-  4 no case: a write it cannot take: (:EFFECT ISA.MIPS:RSP-RECIP): vrcp vrcpl vrsq vrsql
-  2 no case: a write it cannot take: (:EFFECT ISA.MIPS::RSP-VRND-STEP): vrndp vrndn
-  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::RSP-VMACQ-STEP): vmacq
-  1 no case: a write it cannot take: (:EFFECT ISA.MIPS::RSP-VMULQ-STEP): vmulq
+rsp -> x86-64: 113 of 139 instructions with a proved plan (146 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 26 refused
+  13 no covering: the host's tiles cover none of its cases: vmacq vch lsv llv ldv lpv luv lhv ltv shv sfv swv stv
+  6 no covering: a shift by a register count, which the host's tiles do not cover: vrcp vrcpl vrsq vrsql lqv lrv
+  5 no case: a value symexec cannot follow: :UNSUPPORTED: lfv sqv srv spv suv
   1 no case: a write it cannot take: (:EFFECT ISA.MIPS:RSP-COP0-WRITE): mtc0
   1 no case: a write it cannot take: (:EFFECT RAISE): break
 [exit 0]

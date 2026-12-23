@@ -18,12 +18,12 @@ mpyu x86 6272 gpu 20014
 mpyi x86 6272 gpu -
 mpyui x86 6272 gpu 20014
 mpya x86 6272 gpu -
-mpyh x86 6272 gpu -
+mpyh x86 6272 gpu 32034
 mpys x86 6272 gpu -
 mpyhh x86 6272 gpu -
 mpyhha x86 6272 gpu -
 mpyhhu x86 6272 gpu 28026
-mpyhhau x86 6272 gpu -
+mpyhhau x86 6272 gpu 32032
 clz x86 5896 gpu 197084
 cntb x86 5896 gpu -
 xsbh x86 5646 gpu -
@@ -56,9 +56,9 @@ ilhu x86 5646 gpu -
 ila x86 5646 gpu -
 iohl x86 5646 gpu 4000
 fsmbi x86 5646 gpu -
-gb x86 5770 gpu -
-gbh x86 5770 gpu -
-gbb x86 5770 gpu -
+gb x86 5646 gpu -
+gbh x86 5646 gpu -
+gbb x86 5646 gpu -
 fsm x86 5646 gpu -
 fsmh x86 5646 gpu -
 fsmb x86 5646 gpu -
@@ -193,7 +193,7 @@ mtspr x86 5646 gpu -
 rdch x86 5646 gpu -
 wrch x86 5646 gpu -
 rchcnt x86 5646 gpu -
-spu: 194 instructions, 33 with a GPU price
+spu: 194 instructions, 35 with a GPU price
 byte loop, 10 words, 1 instances:
 place: program at 04C00, 10 instructions in 2 blocks: x86 57291, not on the gpu: lqd at 04C00: x86
   window 4096 bytes, gpu cheaper: 0

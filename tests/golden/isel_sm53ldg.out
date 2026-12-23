@@ -3,6 +3,15 @@ prove ldg/2: PROVED
 prove ldg/3: PROVED
 prove STG: PROVED
 prove stg/2: PROVED
+prove stg/3: PROVED
+prove stg/4: PROVED
+prove stg/5: PROVED
+prove stg/6: PROVED
+prove stg/7: PROVED
+prove stg/8: PROVED
+prove stg/9: PROVED
+prove stg/10: PROVED
+prove stg/11: PROVED
 prove TXD: UNSUPPORTED
 prove txd/2: UNSUPPORTED
 prove txd/3: UNSUPPORTED
