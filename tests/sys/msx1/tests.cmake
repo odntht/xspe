@@ -7,7 +7,7 @@
 if(XSPE_MACHINE STREQUAL "msx1")
     set(msx1_t ${CMAKE_CURRENT_LIST_DIR})
     set(msx1_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_Z80}
-                  ${XSPE_TMS9918} ${XSPE_AY8910} ${XSPE_I8255} ${XSPE_MSX1})
+                  ${XSPE_TMS9918A} ${XSPE_TMS9918} ${XSPE_AY8910} ${XSPE_I8255} ${XSPE_MSX1})
     xspe_eval_test(msx1_dev ${msx1_lisp} ${msx1_t}/dev.lisp)
     xspe_eval_test(msx1_low ${msx1_lisp} ${msx1_t}/low.lisp ${msx1_t}/run.lisp)
     xspe_lower_test(msx1_low ${msx1_lisp} ${msx1_t}/low.lisp)

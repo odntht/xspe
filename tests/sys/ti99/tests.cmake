@@ -2,7 +2,7 @@
 # Texas Instruments TI-99/4A (src/sys/ti99), in a build of it (XSPE_MACHINE=ti99).
 if(XSPE_MACHINE STREQUAL "ti99")
     set(ti99_t ${CMAKE_CURRENT_LIST_DIR})
-    set(ti99_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_TMS9900} ${XSPE_TMS9918} ${XSPE_SN76489} ${XSPE_TMS5220} ${XSPE_TI99})
+    set(ti99_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_TMS9900} ${XSPE_TMS9918A} ${XSPE_TMS9918} ${XSPE_SN76489} ${XSPE_TMS5220} ${XSPE_TI99})
     xspe_eval_test(ti99_dev ${ti99_lisp} ${ti99_t}/dev.lisp)
     xspe_eval_test(ti99_low ${ti99_lisp} ${ti99_t}/low.lisp ${ti99_t}/run.lisp)
     xspe_lower_test(ti99_low ${ti99_lisp} ${ti99_t}/low.lisp)

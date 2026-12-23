@@ -25,7 +25,7 @@
   (loop while (>= *line-cycles* +cycles-per-line+) do
     (setq *line-cycles* (- *line-cycles* +cycles-per-line+))
     (when (< *scanline* +screen-h+)
-      (tms-render-line *scanline*))
+      (tms-line *scanline*))
     (setq *scanline* (+ *scanline* 1))
     (when (= *scanline* +screen-h+)
       (tms-vblank)

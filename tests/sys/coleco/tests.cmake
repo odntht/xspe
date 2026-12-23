@@ -7,7 +7,7 @@
 if(XSPE_MACHINE STREQUAL "coleco")
     set(coleco_t ${CMAKE_CURRENT_LIST_DIR})
     set(coleco_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_Z80}
-                    ${XSPE_TMS9918} ${XSPE_SN76489} ${XSPE_COLECO})
+                    ${XSPE_TMS9918A} ${XSPE_TMS9918} ${XSPE_SN76489} ${XSPE_COLECO})
     xspe_eval_test(coleco_dev ${coleco_lisp} ${coleco_t}/dev.lisp)
     xspe_eval_test(coleco_low ${coleco_lisp} ${coleco_t}/low.lisp ${coleco_t}/run.lisp)
     xspe_lower_test(coleco_low ${coleco_lisp} ${coleco_t}/low.lisp)

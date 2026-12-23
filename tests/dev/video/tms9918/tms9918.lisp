@@ -61,7 +61,7 @@
   (tms-write-data #xFF) (tms-write-data 16) (tms-write-data 0) (tms-write-data 8)
   (tms-write-data #xFF) (tms-write-data 16) (tms-write-data 0) (tms-write-data 2)
   (tms-write-data #xD0)
-  (tms-render-line 0)
+  (tms-line 0)
   (chk "g1-tile" (tms-pixel 0 0) #xFFFFFF)
   (chk "g1-bg" (tms-pixel 8 0) #x000000)
   (chk "g1-spr" (tms-pixel 16 0) #xFC5554)
@@ -70,7 +70,7 @@
   ;; 4. Text mode (40x24)
   (wr-reg 1 #xD0) ; display on + M1=1 (Text)
   (wr-reg 7 #xF4) ; white fg on dark blue bg
-  (tms-render-line 0)
+  (tms-line 0)
   (chk "text-border" (tms-pixel 0 0) #x5455ED)
   (chk "text-fg" (tms-pixel 8 0) #xFFFFFF)
 

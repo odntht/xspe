@@ -139,7 +139,9 @@
                                         (sxg-node "add" (sxg-param (sxg-const ,(+ 8 (* 2 i))))
                                                   (sxg-node "mul" (pixel-data (sxg-node "add" row (sxg-const ,i))) (sxg-const ,(getf m :pages))))))
                  (dotimes (k ,n) (setf (aref ,*nodes* k) core:+pixel-unset+))
-                 (setf (aref ,*nodes* ,(place (getf r :x))) px (aref ,*nodes* ,(place (getf r :y))) py)
+                 ;; the rules may do without the line's number: what depends on it may all be in the row
+                 ,@(loop for (v node) in `((,(getf r :x) px) (,(getf r :y) py))
+                         when (find v registers :key #'car :test #'core::same-name-p) collect `(setf (aref ,*nodes* ,(place v)) ,node))
                  ,@(loop for v in (getf r :values) for i from np
                          collect `(setf (aref ,*nodes* ,(place v)) (pixel-data (sxg-node "add" row (sxg-const ,i)))))
                  (dotimes (k ,words) (,nodes (aref ,*words* k) ,*nodes*))

@@ -7,7 +7,7 @@
 if(XSPE_MACHINE STREQUAL "sg1000")
     set(sg1000_t ${CMAKE_CURRENT_LIST_DIR})
     set(sg1000_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_Z80}
-                    ${XSPE_TMS9918} ${XSPE_SN76489} ${XSPE_I8255} ${XSPE_SG1000})
+                    ${XSPE_TMS9918A} ${XSPE_TMS9918} ${XSPE_SN76489} ${XSPE_I8255} ${XSPE_SG1000})
     xspe_eval_test(sg1000_dev ${sg1000_lisp} ${sg1000_t}/dev.lisp)
     xspe_eval_test(sg1000_low ${sg1000_lisp} ${sg1000_t}/low.lisp ${sg1000_t}/run.lisp)
     xspe_lower_test(sg1000_low ${sg1000_lisp} ${sg1000_t}/low.lisp)

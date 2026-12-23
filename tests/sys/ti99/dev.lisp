@@ -32,7 +32,7 @@
   ;; 3. TMS9918A VDP memory-mapped at 8C00h/8C02h & 8800h/8802h
   (ti99-write8 #x8C02 #x04) (ti99-write8 #x8C02 #x87) ; R7 = 4 (Dark Blue backdrop)
   (ti99-write8 #x8C02 #xE0) (ti99-write8 #x8C02 #x81) ; R1 = E0h (Display + IRQ on)
-  (tms-render-line 0)
+  (tms-line 0)
   (chk "vdp-backdrop" (tms-pixel 10 0) (aref *tms-palette* 4))
 
   ;; 4. SN76489 PSG (8400h) + TMS5220 Speech (9400h/9000h)

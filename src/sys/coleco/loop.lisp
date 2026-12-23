@@ -47,7 +47,7 @@
 (defun coleco-advance-line ()
   "render scanline, trigger VBlank NMI at line 192, wrap frame at line 262"
   (when (< *scanline* +screen-h+)
-    (tms-render-line *scanline*))
+    (tms-line *scanline*))
   (setq *scanline* (+ *scanline* 1))
   (when (= *scanline* +screen-h+)
     (tms-vblank)
