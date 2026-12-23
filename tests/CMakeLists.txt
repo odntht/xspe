@@ -1100,6 +1100,12 @@ xspe_eval_test(core_sigdecode ${XSPE_CORE} ${XSPE_A64_EL0} ${xspe_tests}/core/si
 # the register families and lanes the descriptions' views give (REGS-FAMILY, REGS-LANES): where a 128-bit value
 # can live on x86-64 with AVX-512 and on A64, and which register and lane names each place
 xspe_eval_test(core_reglanes ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${xspe_tests}/core/reglanes.lisp)
+# branch odds, model :branch facts, DEFINSN :branch-hint and branch form cost (src/core/branch.lisp)
+xspe_eval_test(core_branch ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_A64_EL0}
+    ${PROJECT_SOURCE_DIR}/src/isa/ppc/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/spu/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/cost.lisp
+    ${xspe_tests}/core/branch.lisp)
 # can the compiler build and run a 32-bit i486 program (the lower_*_i486 tests below, rec_vr4300_i486)?
 include(CheckCSourceRuns)
 set(CMAKE_REQUIRED_FLAGS "-m32 -march=i486")

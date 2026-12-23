@@ -40,21 +40,43 @@
     (when (= lk 1) (set-reg lr (next-pc)))
     (branch-to (sf-addr (if (= aa 1) off (pc-rel off))))))
 
-(defppu bc ((16 6) "bo:5 bi:5 bd:14 aa:1 lk:1") (:asm "bc" bo bi (rel bd))
-  (:doc "Branch Conditional")
+;; BO hint encoding depends on the PowerPC generation:
+;;   - PowerISA 2.02+ (Cell/ppc64le, no :oea): 2-bit `at` hint, located at BO[3:4] (mask 3:
+;;     0 none, 2 not-taken, 3 taken) for condition-only forms (BO[0]=0, BO[2]=1), and at
+;;     BO[1] & BO[4] (mask 9: 0 none, 8 not-taken, 9 taken) for counter-only forms
+;;     (BO[0]=1, BO[2]=0). Combined CR+CTR forms carry no hint ([PPCISA] Book I 2.4).
+;;   - PowerPC 750 family (:oea: gekko/broadway/espresso): 1-bit `y` hint at BO[4] (mask 1:
+;;     0 static default, 1 reverse static default; [PPC32PEM] 4.2.4.2).
+(defmacro defppu-br (name pieces doc ctr-p &body body)
+  `(defppu ,name ,pieces
+     (:asm ,(string-downcase (symbol-name name))
+           ,@(case name
+               (bc '(bo bi (rel bd)))
+               (t '(bo bi bh))))
+     (:doc ,doc)
+     (:props :branch-hint
+             ,(if (ppu-model-has :oea)
+                  '(:kind :in-word :field bo :mode :reverse-default :mask 1 :default 0 :reverse 1
+                    :ref "[PPC32PEM] 4.2.4.2")
+                  `(:kind :in-word :field bo
+                    :forms ((:kind :cond :when (:mask 20 :value 4) :mask 3 :none 0 :not-taken 2 :taken 3)
+                            ,@(when ctr-p
+                                '((:kind :ctr :when (:mask 20 :value 16) :mask 9 :none 0 :not-taken 8 :taken 9))))
+                    :ref "[PPCISA] Book I 2.4")))
+     ,@body))
+
+(defppu-br bc ((16 6) "bo:5 bi:5 bd:14 aa:1 lk:1") "Branch Conditional" t
   (let ((off (sext 16 (ash bd 2))) (taken (bo-cond bo bi)))
     (when (= lk 1) (set-reg lr (next-pc)))
     (when taken (branch-to (sf-addr (if (= aa 1) off (pc-rel off)))))))
 
-(defppu bclr ((19 6) "bo:5 bi:5 000 bh:2" (16 10) "lk:1") (:asm "bclr" bo bi bh)
-  (:doc "Branch Conditional to Link Register")
+(defppu-br bclr ((19 6) "bo:5 bi:5 000 bh:2" (16 10) "lk:1") "Branch Conditional to Link Register" t
   (let ((target (sf-addr (logand (reg lr) (wrap 64 (lognot 3))))) (taken (bo-cond bo bi)))
     (when (= lk 1) (set-reg lr (next-pc)))
     (when taken (branch-to target))))
 
 ;; BO2 = 0 is an invalid form for bcctr: CTR is never decremented here
-(defppu bcctr ((19 6) "bo:5 bi:5 000 bh:2" (528 10) "lk:1") (:asm "bcctr" bo bi bh)
-  (:doc "Branch Conditional to Count Register")
+(defppu-br bcctr ((19 6) "bo:5 bi:5 000 bh:2" (528 10) "lk:1") "Branch Conditional to Count Register" nil
   (let ((target (sf-addr (logand (reg ctr) (wrap 64 (lognot 3))))))
     (when (= lk 1) (set-reg lr (next-pc)))
     (when (or (= (msb-bit 5 bo 0) 1) (= (cr-bit bi) (msb-bit 5 bo 1)))

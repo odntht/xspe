@@ -1,0 +1,24 @@
+odds measured 90/100: p=0.9000 source=measured reason=count
+odds counted 64 turns: p=0.9844 source=counted reason=turns
+odds known guard: p=0.0039 source=guessed reason=guard
+odds guest hint taken: p=0.8750 source=guessed reason=guest-hint
+odds guest hint not-taken: p=0.1250 source=guessed reason=guest-hint
+odds direction backward: p=0.8750 source=guessed reason=direction
+odds direction forward: p=0.5000 source=guessed reason=direction
+odds unknown: p=0.5000 source=guessed reason=unknown
+model cell-spu: miss=18.0000(documented) taken=unknown(unknown) expects=falls hint=(:ahead :insns 8 :cycles 11 :reach-fwd 255 :reach-bwd 256)
+model cell-ppu: miss=23.0000(documented) taken=unknown(unknown) expects=learns hint=:in-word
+model a64-a53: miss=13.7595(measured) taken=unknown(unknown) expects=learns hint=nil
+model a64-a73: miss=13.4971(measured) taken=unknown(unknown) expects=learns hint=nil
+model generic-cpu(:errorp nil): miss=unknown(unknown) expects=unknown
+hints ppu: bc(in-word) bclr(in-word) bcctr(in-word)
+hints spu: hbr(ahead) hbra(ahead) hbrr(ahead)
+ppc bo-forms: cond-mask=3 ctr-mask=9 bdnz+=25 bdz-hint=0
+spu loop-64: as-is=18.7188 hinted=1.2969 pick=hinted (exact)
+spu ahead-check: close=as-is far=as-is edge=hinted
+spu loop-1: pick=as-is cost=1.0000
+spu 50/50 select: pick=select cost=2.0000
+spu hot-taken guard: pick=inverted cost=1.0703
+static-back: bwd=as-is(3.3750) fwd=inverted(2.6250)
+ppu learning 50/50: pick=as-is bound=upper cost=12.5000
+[exit 0]
