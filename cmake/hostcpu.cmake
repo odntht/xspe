@@ -177,6 +177,18 @@ else()
     set(XSPE_HOST_COST_CPU generic)
 endif()
 set(XSPE_HOST_MARCH "${xspe_hc_march}")
+# what the probe says of the processor this build is made on and for, a fact each (cmake/hostisa.cmake); none when the
+# kit is for another one
+set(XSPE_HOST_FACTS)
+if(NOT xspe_hc_probe_out STREQUAL "")
+    set(xspe_hc_name "")
+    if(EXISTS /proc/cpuinfo)
+        file(STRINGS /proc/cpuinfo xspe_hc_name REGEX "^model name" LIMIT_COUNT 1)
+        string(REGEX REPLACE "^[^:]*: *" "" xspe_hc_name "${xspe_hc_name}")
+        string(STRIP "${xspe_hc_name}" xspe_hc_name)
+    endif()
+    set(XSPE_HOST_FACTS "system=${CMAKE_SYSTEM_NAME}" "march=${xspe_hc_march}" "name=${xspe_hc_name}")
+endif()
 
 # ---- the files: rewritten only when they change ----
 set(XSPE_HOST_CPU_LISP ${XSPE_GEN_DIR}/hostcpu.lisp)

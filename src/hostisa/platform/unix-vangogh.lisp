@@ -1,7 +1,9 @@
 ;;;; unix-vangogh.lisp - AMD Custom APU 0932 (Steam Deck, Zen 2) rows for unix's threads and waits.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; docs/hostisa.md. XSPE_HOSTISA_DEVICE=vangogh loads this after platform/unix.lisp.
+;;;; docs/hostisa.md. XSPE_HOSTISA_DEVICE=vangogh loads this after platform/unix.lisp, and so does a build made on
+;;;; such a processor for itself:
+;;;; for: system=Linux march=znver2 "name=AMD Custom APU 0932"
 ;;;; tests/hostisa/platprobe.c on AMD Custom APU 0932 (Linux 7.3.9-valve1-1-neptune-73), 2026-12-20, ns.
 ;;;; 5 run(s); each row is the median across runs, :p99 the median of the runs' p99s:
 ;;;;   helper-handoff  runs=11890 10750 10541 11240 11560  median=11240  p99=42112 (max 44172)

@@ -668,7 +668,11 @@ exists; a Vulkan build also loads `src/isa/vk` and the lavapipe model.
 A build for one device sets `XSPE_HOSTISA_DEVICE` (`tensor-g4` for the
 Pixel 9, `vangogh` for the Steam Deck, `znver1`, `znver2` or `znver4` for a Zen 1, Zen 2 or Zen 4 Linux host): its rows `src/hostisa/<option>/<host>-<device>.lisp` load
 after the host's table, and a call they declare again replaces that
-call's props (a later `DEFHOSTCMD`).
+call's props (a later `DEFHOSTCMD`). A build that is made on a processor
+for itself takes that processor's rows without being told, where a file
+says that it was measured on one (`;;;; for: system=Linux march=znver4`),
+and prints which; `none` keeps the host's table alone. A phone has to be
+named, as the build runs elsewhere.
 `cmake/hostisa-kit.lisp` makes the kit's frame: the guest's (its host time
 `XSPE_HOSTISA_GUEST_US`, 4 ms, until the run measures it), the GPU host's
 `:work` calls, and the present path's scanout calls in order (a GPU host

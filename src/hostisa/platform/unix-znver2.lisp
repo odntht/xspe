@@ -1,7 +1,9 @@
 ;;;; unix-znver2.lisp - AMD Ryzen 5 3600 6-Core Processor rows for unix's threads and waits.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; docs/hostisa.md. XSPE_HOSTISA_DEVICE=znver2 loads this after platform/unix.lisp.
+;;;; docs/hostisa.md. XSPE_HOSTISA_DEVICE=znver2 loads this after platform/unix.lisp, and so does a build made on
+;;;; such a processor for itself:
+;;;; for: system=Linux march=znver2
 ;;;; tests/hostisa/platprobe.c on AMD Ryzen 5 3600 6-Core Processor (Linux 7.3.9-1-cachyos), 2026-12-20, ns.
 ;;;; 5 run(s); each row is the median across runs, :p99 the median of the runs' p99s:
 ;;;;   helper-handoff  runs=4030 4080 4090 4020 4030  median=4030  p99=8030 (max 11540)

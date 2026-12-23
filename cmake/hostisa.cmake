@@ -11,12 +11,37 @@
 set(XSPE_HOSTISA_GUEST_US 4000 CACHE STRING
     "the build's estimate of a guest frame's host microseconds for the frame's schedule (docs/hostisa.md); the run's measure replaces it")
 set(XSPE_HOSTISA_DEVICE "" CACHE STRING
-    "the device whose measured rows override its host's table (src/hostisa/<option>/<host>-<device>.lisp), e.g. tensor-g4 for Android; empty: the table's own")
+    "the device whose measured rows override its host's table (src/hostisa/<option>/<host>-<device>.lisp), e.g. tensor-g4 for Android; empty: this processor's when they are there and the kit is for it; none: the table's own")
 if(NOT XSPE_HOSTISA_GUEST_US MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "XSPE_HOSTISA_GUEST_US=${XSPE_HOSTISA_GUEST_US}: microseconds")
 endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/linux.cmake)
+
+# xspe_hostisa_own(OUT OPT HOST): the device whose rows were measured on this build's processor, "" when none were. A file
+# of rows says for whom it is in a line of facts, all of which have to be the build's (XSPE_HOST_FACTS, hostcpu.cmake):
+#   ;;;; for: system=Linux march=znver2 "name=AMD Custom APU 0932"
+# Of several that fit, the one with the most facts is taken: a chip's own before its core's.
+function(xspe_hostisa_own out opt host)
+    set(own "")
+    set(most 0)
+    file(GLOB rows ${PROJECT_SOURCE_DIR}/src/hostisa/${opt}/${host}-*.lisp)
+    foreach(f IN LISTS rows)
+        file(STRINGS ${f} for REGEX "^;;;; for: " LIMIT_COUNT 1)
+        if(for AND XSPE_HOST_FACTS)
+            string(REGEX REPLACE "^[^a-z]*for: +" "" for "${for}")       # file(STRINGS) escapes the semicolons
+            separate_arguments(for UNIX_COMMAND "${for}")
+            list(LENGTH for n)
+            list(REMOVE_ITEM for ${XSPE_HOST_FACTS})
+            if(NOT for AND n GREATER most)
+                set(most ${n})
+                get_filename_component(own ${f} NAME_WE)
+                string(REGEX REPLACE "^${host}-" "" own "${own}")
+            endif()
+        endif()
+    endforeach()
+    set(${out} "${own}" PARENT_SCOPE)
+endfunction()
 
 function(xspe_hostisa_table target)
     set(files ${PROJECT_SOURCE_DIR}/src/hostisa/cpu.lisp)
@@ -51,7 +76,13 @@ function(xspe_hostisa_table target)
             endif()
             list(APPEND xspe_hostisa_checked "${opt}/${host}")
             # the device's measured rows over the host's table (a later DEFHOSTCMD replaces the call's props)
-            if(XSPE_HOSTISA_DEVICE AND EXISTS ${PROJECT_SOURCE_DIR}/src/hostisa/${opt}/${host}-${XSPE_HOSTISA_DEVICE}.lisp)
+            if(XSPE_HOSTISA_DEVICE STREQUAL "")
+                xspe_hostisa_own(own ${opt} ${host})
+                if(own)
+                    list(APPEND files ${PROJECT_SOURCE_DIR}/src/hostisa/${opt}/${host}-${own}.lisp)
+                    message(STATUS "hostisa: ${host} (${opt}) with the rows measured on this processor: ${own} (-DXSPE_HOSTISA_DEVICE=none: the table's own)")
+                endif()
+            elseif(EXISTS ${PROJECT_SOURCE_DIR}/src/hostisa/${opt}/${host}-${XSPE_HOSTISA_DEVICE}.lisp)
                 list(APPEND files ${PROJECT_SOURCE_DIR}/src/hostisa/${opt}/${host}-${XSPE_HOSTISA_DEVICE}.lisp)
                 set(xspe_hostisa_device_matched ON)
                 message(STATUS "hostisa: ${host} (${opt}) with the device's rows: ${XSPE_HOSTISA_DEVICE}")
@@ -59,11 +90,11 @@ function(xspe_hostisa_table target)
             string(APPEND rows " (\"${var}\" \"${host}\")")
         endif()
     endforeach()
-    if(XSPE_HOSTISA_DEVICE AND NOT xspe_hostisa_device_matched)
+    if(XSPE_HOSTISA_DEVICE AND NOT XSPE_HOSTISA_DEVICE STREQUAL "none" AND NOT xspe_hostisa_device_matched)
         string(JOIN ", " xspe_hostisa_checked_str ${xspe_hostisa_checked})
         message(FATAL_ERROR "XSPE_HOSTISA_DEVICE=${XSPE_HOSTISA_DEVICE} matched no override file "
             "(src/hostisa/<option>/<host>-${XSPE_HOSTISA_DEVICE}.lisp) for this build's hosts "
-            "(${xspe_hostisa_checked_str}); leave XSPE_HOSTISA_DEVICE empty to use the base tables")
+            "(${xspe_hostisa_checked_str}); leave XSPE_HOSTISA_DEVICE empty for this processor's rows, or give none for the base tables")
     endif()
     # the build's facts the script reads: the hosts with a table, the host CPU, the guest's estimate, each family's
     # facts of the host for the tables' choices (XSPE_WINDOW_FACTS: cmake/switch.cmake)
