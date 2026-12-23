@@ -3,10 +3,10 @@ compile clut: 700 dwords, 34 vgprs, 56 sgprs, why 0, decode bad 0
 compile picture: 4229 dwords, 34 vgprs, 57 sgprs, why 0, decode bad 0
 compile copy: 77 dwords, 17 vgprs, 55 sgprs, why 0, decode bad 0
 compile sprite: 6260 dwords, 105 vgprs, 74 sgprs, why 0, decode bad 0
-compile triangle: 7195 dwords, 105 vgprs, 74 sgprs, why 0, decode bad 0
+compile triangle: 7614 dwords, 105 vgprs, 74 sgprs, why 0, decode bad 0
 compile line: 6660 dwords, 105 vgprs, 74 sgprs, why 0, decode bad 0
-compile batch: 7115 dwords, 132 vgprs, 76 sgprs, why 0, decode bad 0
-compile paged: 7886 dwords, 156 vgprs, 77 sgprs, why 0, decode bad 0
+compile batch: 7534 dwords, 132 vgprs, 76 sgprs, why 0, decode bad 0
+compile paged: 8305 dwords, 156 vgprs, 77 sgprs, why 0, decode bad 0
 check xfer (9 formats): why 0, words apart 0
 check clut (CSM1 256 + 16): why 0, words apart 0
 check picture (merged C1+C2): why 0, words apart 0
