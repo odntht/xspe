@@ -276,6 +276,13 @@
         (check "page attribute: a thread's stack" (attr-of (+ stack #x100)) (list cell_ok "00040000" 8 "00001000" 0))
         (check "page attribute: RSX local memory" (attr-of #xC0123456) (list cell_ok "00040000" 15 "00010000" 0))
         (check "page attribute: the HLE's object" (attr-of hle) (list cell_ok "00040000" 15 "00010000" 0))
+        ;; the executable's segments, as a console of 4.92 with PS3HEN answers for a program of ours: code, constants, variables
+        (setq *prog-segments* 0)
+        (prog-segment-add #x10000 #x4FFFF #x00000005) (prog-segment-add #x10000000 #x1000BFFF #x00400004) (prog-segment-add #x10010000 #x1008FFFF #x00600006)
+        (check "page attribute: the program's code" (attr-of #x20000) (list cell_ok "00040000" 8 "00010000" 0))
+        (check "page attribute: its constants" (attr-of #x10000F84) (list cell_ok "00080000" 11 "00010000" 0))
+        (check "page attribute: its variables" (attr-of #x10010610) (list cell_ok "00040000" 11 "00010000" 0))
+        (setq *prog-segments* 0)
         (sc cpu 349 big)
         (check "page attribute: the 1 MiB block freed" (r3 cpu) cell_ok)
         (sc cpu 351 big attr)

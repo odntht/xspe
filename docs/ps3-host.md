@@ -167,6 +167,10 @@ segment writable too, and a console runs what is written there and what is writt
 write is followed by `dcbst`, `sync`, `icbi`, `sync` and `isync`. The block tables are smaller than on a PC (the switch
 `rec-small`, on for LV2), since LV2 gives memory whole.
 
+A system that keeps the code segment read-only would end the program at its first block. So the kit asks LV2 for the page's
+attribute (call 351) before its main runs, and where the answer is read-only it says so by name and adds `--interp`: the
+guest's program is interpreted. No console without PS3HEN was tried.
+
 How large the region is follows from what is left (`cmake/lv2mem.cmake`): 200 MiB of what GameOS leaves a program
 (`XSPE_LV2_RAM_MIB`), less the machine's parts, the kit's own 12 and 32 to stay free, and 64 at most. The segment is there
 before the program's first instruction, so the build has to say it. Both of today's machines get 64. When the region is

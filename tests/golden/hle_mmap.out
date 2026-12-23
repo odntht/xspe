@@ -110,6 +110,9 @@ ok page attribute: user memory of 64 KiB pages
 ok page attribute: a thread's stack
 ok page attribute: RSX local memory
 ok page attribute: the HLE's object
+ok page attribute: the program's code
+ok page attribute: its constants
+ok page attribute: its variables
 ok page attribute: the 1 MiB block freed
 ok page attribute: freed user memory is held by nothing
 ok page attribute: no region

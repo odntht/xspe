@@ -907,6 +907,21 @@ static void args_file(void)
 	lv2_putc('\n');
 }
 
+/* a kit that recompiles (codelv2.c is in it) on a system that keeps its code from being written: it interprets, and says why */
+extern int lv2_code_kept(void) __attribute__((weak));
+static void args_interpret(void)
+{
+	uint32_t i;
+	for (i = 0; i < args_n; i++)
+		if (!strcmp(args[i], "--interp"))
+			return;
+	if (!lv2_code_kept || !lv2_code_kept())
+		return;
+	lv2_puts(CTIL_NAME ": this system lets no program write code (with PS3HEN a console does), so the recompiler cannot run: "
+			   "--interp, the guest's program is interpreted\n");
+	arg_add("--interp");
+}
+
 static int self_unknown;
 static void self_find(int argc, char **argv)
 {
@@ -1738,6 +1753,7 @@ int main(int argc, char **argv, char **envp)
 	args_file();
 	for (i = 1; i < argc; i++)
 		arg_add(argv[i]);
+	args_interpret();
 	mem_init();
 	CTIL_N(main)();
 	lv2_flush();

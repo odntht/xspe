@@ -186,14 +186,16 @@
           (setq high (max high (wrap 32 (+ vaddr memsz -1)))))))))
 
 (defun elf-bar-segments (elf)
-  "the segments of the executable at ELF that no SPU may read, to the SPU threads (src/sys/ps3/lv2/sputhr.lisp)"
+  "the segments of the executable at ELF: all to LV2's memory (src/sys/ps3/lv2/mmapper.lisp), those that no SPU may read to the
+   SPU threads (sputhr.lisp)"
   (declare (type u32 elf))
-  (setq *spu-barred-count* 0)
+  (setq *spu-barred-count* 0 *prog-segments* 0)
   (dotimes (i (guest-ref elf64-ehdr phnum elf) nil)
     (let* ((ph (elf-phdr elf i)) (vaddr (wrap 32 (guest-ref elf64-phdr vaddr ph))) (memsz (guest-ref elf64-phdr memsz ph)))
-      (when (and (= (guest-ref elf64-phdr type ph) pt-load) (/= memsz 0)
-                 (= (logand (guest-ref elf64-phdr flags ph) elf-spu-read) 0))
-        (spu-bar-segment vaddr (wrap 32 (+ vaddr memsz -1)))))))
+      (when (and (= (guest-ref elf64-phdr type ph) pt-load) (/= memsz 0))
+        (let ((last (wrap 32 (+ vaddr memsz -1))) (flags (guest-ref elf64-phdr flags ph)))
+          (prog-segment-add vaddr last flags)
+          (when (= (logand flags elf-spu-read) 0) (spu-bar-segment vaddr last)))))))
 
 (defun ldr-load-elf (elf size)
   "load the executable of SIZE bytes at ELF and bind its imports -> 0 or an error"

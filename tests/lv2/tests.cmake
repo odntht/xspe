@@ -51,7 +51,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
     if(XSPE_MODE STREQUAL "mle")
         # an mle kit runs the firmware's own liblv2
         xspe_test_input(XSPE_TEST_PS3_FLASH PATH "a PS3's dev_flash folder, of the user's own firmware" lv2_first
-            lv2_memory lv2_clock lv2_math lv2_threads lv2_files lv2_args lv2_trap lv2_pads lv2_pads_lisp lv2_port lv2_sound lv2_blocks
+            lv2_memory lv2_clock lv2_math lv2_threads lv2_files lv2_args lv2_args_kept lv2_trap lv2_pads lv2_pads_lisp lv2_port lv2_sound lv2_blocks
             lv2_ahead lv2_round lv2_rename lv2_rename_cut lv2_spus lv2_fault lv2_fault_turns lv2_newcode lv2_code lv2_show lv2_draw lv2_whole)
         set(lv2_flash_given ${XSPE_TEST_PS3_FLASH_GIVEN})
     endif()
@@ -74,7 +74,7 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
         # fault_turns: the same on the deterministic scheduler, whose other threads run inside the access
         set(lv2_core_args ${lv2_ctil} -DCC=${CMAKE_C_COMPILER} -DLLD=${XSPE_LLD}
             -DSRC=${PROJECT_SOURCE_DIR} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFLASH=${XSPE_TEST_PS3_FLASH})
-        foreach(t memory clock math round threads files args trap pads port sound blocks ahead rename rename_cut fault fault_turns
+        foreach(t memory clock math round threads files args args_kept trap pads port sound blocks ahead rename rename_cut fault fault_turns
                 newcode code)
             set(name ${t})
             set(want "${t}: PASS")
@@ -91,6 +91,13 @@ if(XSPE_MACHINE STREQUAL "ps3" AND NOT XSPE_MODE STREQUAL "lle" AND TARGET ${XSP
             if(t STREQUAL "args")
                 set(txt "# a comment\n--fs-root  /dev_hdd0/my saves  \r\n\n  a game.gba\n--saves\n")
                 set(want "\\[--fs-root\\]\n\\[/dev_hdd0/my saves\\]\n\\[a game.gba\\]\n\\[--saves\\]\n-1234567890123\n0000BEEF\nan error's line\nkit: not on the LV2 host: save states\nargs: PASS")
+            elseif(t STREQUAL "args_kept")
+                # a kit that recompiles, asking about a constant in the place of its code: the interpreter's word is added
+                set(name args)
+                set(txt "--fs-root /dev_hdd0/x\na game.gba\n")
+                set(want "kit: this system lets no program write code [^\n]+: --interp, [^\n]+\n(kit: [^\n]+\n)*\\[--fs-root\\]\n\\[/dev_hdd0/x\\]\n\\[a game.gba\\]\n\\[--interp\\]\n-1234567890123\n0000BEEF\nan error's line\nkit: not on the LV2 host: save states\nargs: PASS")
+                set(defs -DLV2_CODE_ASKED=CTIL_NAME)
+                set(more -DMORE=lv2/codelv2.c)
             elseif(t STREQUAL "files")
                 set(want "kit: sys_fs_open \\(801\\) answered 80010012: [^\n]+/fs/t\nfiles: PASS")
             elseif(t STREQUAL "trap")

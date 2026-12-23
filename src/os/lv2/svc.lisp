@@ -70,6 +70,7 @@
 (defsvc-decl 337 sys-mmapper-search-and-map "sys_mmapper_search_and_map" :ret s32
   :args ((start-addr u32) (mem-id u32) (flags u64) (alloc-addr u32)))
 (defsvc-decl 348 sys-memory-allocate "sys_memory_allocate" :ret s32 :args ((size u64) (flags u64) (alloc-addr u32)))
+(defsvc-decl 351 sys-memory-get-page-attribute "sys_memory_get_page_attribute" :ret s32 :args ((addr u32) (attr u32)))
 (defsvc-decl 352 sys-memory-get-user-memory-size "sys_memory_get_user_memory_size" :ret s32 :args ((mem-info u32)))
 (defsvc-decl 403 sys-tty-write "sys_tty_write" :ret s32 :args ((ch s32) (buf u32) (len u32) (pwritelen u32)))
 (defsvc-decl 668 sys-rsx-memory-allocate "sys_rsx_memory_allocate" :ret s32

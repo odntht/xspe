@@ -479,15 +479,46 @@
 ;;; ---- a page's attributes ---------------------------------------------------------------------
 ;;;; sys_memory_get_page_attribute (351) writes sys_page_attr_t {u64 attribute; u64 access_right; u32
 ;;;; page_size; u32 pad} for the page at ADDR, as RPCS3's sys_memory.cpp and vm.cpp have them (facts
-;;;; only): read-write (0x40000) always; a thread stack's page (0xD...) 4 KiB and the PPU threads' (access
-;;;; right 8), every other one any unit's (0xF); RSX local memory's region (0xC0000000, 256 MiB, all of it
+;;;; only): read-write (0x40000), but for the program's own constants; a thread stack's page (0xD...) 4 KiB and the PPU
+;;;; threads' (access right 8), every other one any unit's (0xF); RSX local memory's region (0xC0000000, 256 MiB, all of it
 ;;;; mapped) 64 KiB; user memory the 64 KiB or 1 MiB its allocation asked for; a memory object mapped in an
 ;;;; mmapper area its area's; the main region (the executable, the PRX modules, the HLE's objects) 64 KiB.
+;;;; The executable's segments [PS3CON]: one that its header has neither written nor run is read-only (0x80000); the code
+;;;; reads as written, as PS3HEN maps it so (how a console without it answers is not measured); the access right is the
+;;;; PPU threads' alone (8) where the header lets no SPU read, else 0xB.
 ;;;; An address nothing holds is CELL_EINVAL, said at log level 2.
 
 (defconstant sys_memory_prot_read_write #x40000)
 (defconstant sys_memory_access_right_any #xF)
 (defconstant sys_memory_access_right_ppu_thr #x8)
+
+(defconstant sys_memory_prot_read_only #x80000)
+(defconstant sys_memory_access_right_segment #xB "the PPU's threads, the SPUs' and a raw SPU")
+
+;; the executable's loaded segments: the first and the last byte, and the flags of the program header (elf.lisp)
+(defconstant prog-segments-max 16)
+(declaim (type (simple-array (unsigned-byte 32) (16)) *prog-segment-from* *prog-segment-last* *prog-segment-flags*)
+         (type (unsigned-byte 32) *prog-segments*))
+(defparameter *prog-segment-from* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prog-segment-last* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prog-segment-flags* (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *prog-segments* 0)
+
+(defun prog-segment-add (from last flags)
+  "a segment of the executable, from byte FROM to LAST; one past the table is said, and is then as the rest of the region"
+  (declare (type (unsigned-byte 32) from last flags))
+  (let ((n *prog-segments*))
+    (cond ((< n prog-segments-max)
+           (setf (aref *prog-segment-from* n) from (aref *prog-segment-last* n) last (aref *prog-segment-flags* n) flags
+                 *prog-segments* (+ n 1)))
+          (t (lib:say 1 "lv2: the executable has more than " (udec prog-segments-max) " segments: the one at " (hex from 8) " is not kept"))))
+  nil)
+
+(defun prog-segment-of (addr)
+  "the number of the executable's segment that holds ADDR, or PROG-SEGMENTS-MAX"
+  (declare (type (unsigned-byte 32) addr))
+  (dotimes (n (min *prog-segments* prog-segments-max) prog-segments-max)
+    (when (and (>= addr (aref *prog-segment-from* n)) (<= addr (aref *prog-segment-last* n))) (return n))))
 
 (defun page-size-at (addr)
   "the page size of the mapped page at ADDR (see above), or 0 when nothing holds it"
@@ -500,20 +531,28 @@
            (if (/= (aref *user-page-1m* (ash (- addr (arena-base *user-arena*)) -16)) 0) #x100000 #x10000))
           ((/= a mm-area-max)
            (if (or (not (mm-range-free-p addr 1)) (< (vm-slot-of addr) vm-max)) (mm-area-page a) 0))
-          ((or (and (>= addr #x10000) (< addr (arena-base *prx-arena*)))      ; the executable, below the PRX arena
+          ((or (< (prog-segment-of addr) prog-segments-max)
+               (and (>= addr #x10000) (< addr (arena-base *prx-arena*)))      ; the executable, below the PRX arena
                (arena-holds *prx-arena* addr) (arena-holds *sys-arena* addr))
            #x10000)
           (t 0))))
 
-(deflv2 351 "sys_memory_get_page_attribute" ((addr u32) (attr u32))
+(deflv2 "sys_memory_get_page_attribute" ; addr attr
   (let ((page (page-size-at addr)))
     (declare (type (unsigned-byte 32) page))
     (cond ((= page 0)
            (lib:say 2 "lv2: sys_memory_get_page_attribute of " (hex addr 8) ", which nothing holds: CELL_EINVAL")
            cell_einval)
           ((= attr 0) cell_efault)
-          (t (mem-write 64 attr sys_memory_prot_read_write)
-             (mem-write 64 (+ attr 8) (if (= page #x1000) sys_memory_access_right_ppu_thr sys_memory_access_right_any))
+          (t (let ((prot sys_memory_prot_read_write) (right (if (= page #x1000) sys_memory_access_right_ppu_thr sys_memory_access_right_any))
+                   (n (prog-segment-of addr)))
+               (declare (type (unsigned-byte 32) prot right n))
+               (when (< n prog-segments-max)
+                 (let ((flags (aref *prog-segment-flags* n)))
+                   (when (= (logand flags 3) 0) (setq prot sys_memory_prot_read_only)) ; bit 0 run, bit 1 written
+                   (setq right (if (= (logand flags #x00400000) 0) sys_memory_access_right_ppu_thr sys_memory_access_right_segment))))
+               (mem-write 64 attr prot)
+               (mem-write 64 (+ attr 8) right))
              (mem-write 32 (+ attr 16) page)
              (mem-write 32 (+ attr 20) 0)
              cell_ok))))

@@ -4,7 +4,8 @@
  * LV2 gives a program no memory that may run. The code is written into the program's own code segment, whose end the
  * linker script leaves free (lv2.ld, .codecache): PS3HEN maps every program's code segment writable as well (its
  * payload/modulespatch.c, pre_map_process_memory), and a console runs what is written there, and what is written over it
- * (system software 4.92, 2026-12-22). Without that a kit ends at its first block, by LV2's hand.
+ * (system software 4.92, 2026-12-22). Without that a kit would end at its first block, by LV2's hand: LV2 says of a page
+ * whether it may be written, so a kit asks at its start (lv2_code_kept) and interprets where it may not.
  *
  * Code is written where it runs. After each write it is made visible: dcbst on its lines, sync, icbi on its lines, sync,
  * isync, the last for this thread alone: the one that runs blocks here (CTIL_ONE_THREAD). A link between blocks changes
@@ -12,6 +13,7 @@
  */
 #include "chainrec.h"
 #include "lv2.h"
+#include "lv2core.h"
 #include "lv2parts.h" /* CTIL_LV2_CODE_MIB, the build's (cmake/lv2mem.cmake) */
 
 enum {
@@ -30,6 +32,24 @@ _Static_assert(STUB_BYTES == 4096, "lv2_code_bytes is the region and the stubs")
 extern uint8_t lv2_codecache[], lv2_codecache_end[];
 
 static uint32_t used, resets, stubs;
+
+/* whether the system keeps the region from being written: LV2's own word for its page. A console with PS3HEN calls the code
+ * writable and a program's constants not (4.92, 2026-12-23); no console without it was asked. An answer that is an error
+ * is said, and counts as no. LV2_CODE_ASKED: a test asks about a constant, which every console keeps */
+#ifndef LV2_CODE_ASKED
+#define LV2_CODE_ASKED lv2_codecache
+#endif
+#define PROT_READ_ONLY 0x80000u
+int lv2_code_kept(void)
+{
+	struct {
+		uint64_t prot, right;
+		uint32_t page, pad;
+	} a = { 0, 0, 0, 0 };
+	LV2_CALL(0, "whether code may be written", sys_memory_get_page_attribute, (uint32_t)(uintptr_t)LV2_CODE_ASKED,
+		 lv2_ptr(&a));
+	return (a.prot & PROT_READ_ONLY) != 0;
+}
 
 /* the N bytes of BUF at region offset AT, ready to run */
 static void put(uint32_t at, const uint8_t *buf, uint32_t n)
