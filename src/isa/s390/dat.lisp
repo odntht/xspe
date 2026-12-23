@@ -198,6 +198,17 @@
 
 ;;; ---- an access by the CPU ------------------------------------------------------------------
 
+(defun s370-real-of (cpu va)
+  "the real address of VA as the CPU now translates it, or #xFFFFFFFF; no exception is set (a machine's
+   messages)"
+  (declare (type s390 cpu) (type (unsigned-byte 32) va))
+  (the (unsigned-byte 32)
+       (if (s370-dat-p cpu)
+           (let ((w (s370-walk cpu va)))
+             (declare (type (unsigned-byte 64) w))
+             (if (= (ash w -32) +walk-ok+) (logand w #xFFFFFFFF) #xFFFFFFFF))
+           va)))
+
 (defun s370-access (cpu a acc)
   "the absolute address of the CPU's access ACC (+acc-fetch+, +acc-store+, +acc-ifetch+) at logical
    address A, its block's R (and C) bits set; or +NO-ADDR+ with the exception set. One 2K block: an

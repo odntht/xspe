@@ -11,7 +11,7 @@
    #:s390-stop #:s390-refused
    ;; the S/370's system state, its interruptions and its storage, for the machine (src/sys/s390)
    #:s390-tod #:s390-ckc #:s390-cpt #:s390-px #:s390-tea #:s390-keys #:s390-msize #:s390-cpuid #:s390-cpuad
-   #:s390-iopend #:s390-extpend #:s390-chanset #:+extpend-key+ #:+extpend-itimer+
+   #:s390-iopend #:s390-extpend #:s390-chanset #:s370-real-of #:+extpend-key+ #:+extpend-itimer+
    #:s370-absolute #:s370-real-read #:s370-real-write #:s370-ec-p #:s370-psw-key #:s370-set-psw
    #:s370-psw-valid-p #:s370-psw-image #:s370-program-interrupt #:s370-interrupts #:s370-io-mask
    #:s370-ext-code #:s370-wait-p
