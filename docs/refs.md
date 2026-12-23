@@ -8014,6 +8014,16 @@ code is never translated or copied. Cite the file and the commit.
   blocks) and source/kern_k_system_resource.cpp (a process with a secure
   system resource takes its memory blocks from that resource's pages):
   src/os/horizon/kernel/vmem.lisp's VM-LIMIT.
+  Read 2026-12-22 at `3e89150` (2026-11-13), for facts only:
+  libraries/libvapours/include/vapours/tegra/tegra_pmc.hpp (the PMC's
+  scratch registers and SEC_DISABLE, 2 to 8: the offsets),
+  libraries/libexosphere/source/pmc/pmc_api.cpp (which bits lock which
+  SECURE_SCRATCH; the random words written and read back at the secure
+  monitor's start), source/se/se_aes.cpp and se_rsa.cpp (a slot's rights
+  written as ~flags), include/exosphere/se/se_common.hpp (AllLockKek) and
+  exosphere/program/source/boot/secmon_boot_setup.cpp (KEYUSE cleared on
+  the slots that it goes on using): src/dev/soc/tegra/se.lisp and
+  src/sys/nx/soc.
 
 - **[HEKATE]** CTCaer and contributors. hekate, the Nintendo Switch
   bootloader, and its BDK, https://github.com/CTCaer/hekate, GPL-2.0-only,
@@ -8037,6 +8047,8 @@ code is never translated or copied. Cite the file and the commit.
   condition COND_REG_WR_SAFE 3; DC_CMD_CONT_SYNCPT_VSYNC 28h: index
   7:0, ENABLE 8). Used by
   src/dev/soc/tegra (host1x.lisp) and src/sys/nx/soc.
+  Read 2026-12-22 at v6.5.5: bdk/soc/pmc_t210.h (the PMC's scratch
+  registers and SEC_DISABLE: the offsets). Used by src/sys/nx/soc.
 
 - **[GICV2]** Arm Limited. *ARM Generic Interrupt Controller Architecture
   Specification, GIC architecture version 1.0 and 2.0*, ARM IHI 0048B.b,

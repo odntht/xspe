@@ -103,31 +103,32 @@
 
 (defun test-bpmp-pmc-scratch-lock ()
   (soc-reset)
-  (put-lits (list (+ +pmc+ #x050) #xB0071234  ; 0,1: SCRATCH0, val1
-                  (+ +pmc+ #x004) 1           ; 2,3: SEC_DISABLE, wlock0
+  (put-lits (list (+ +pmc+ #x0B0) #xB0071234  ; 0,1: SECURE_SCRATCH0, val1
+                  (+ +pmc+ #x004) #x10        ; 2,3: SEC_DISABLE, wlock0
                   0                           ; 4: zero
                   #xDEADBEEF                  ; 5: bad overwrite
-                  (+ +pmc+ #x0B0) #x5EC0CAFE  ; 6,7: SECURE_SCRATCH0, val2
-                  (+ +pmc+ #x2C4) #xBAD00001)); 8,9: SEC_DISABLE2, bad overwrite2
+                  (+ +pmc+ #x300) #x5EC0CAFE  ; 6,7: SECURE_SCRATCH8, val2
+                  (+ +pmc+ #x2C4) #xBAD00001  ; 8,9: SEC_DISABLE2, bad overwrite2
+                  1))                         ; 10: wlock8
   (emit-begin)
-  (emit-store-lit 0 1)      ; SCRATCH0 = #xB0071234
+  (emit-store-lit 0 1)      ; SECURE_SCRATCH0 = #xB0071234
   (emit-read-to-out 0 0)    ; out[0] = #xB0071234
-  (emit-store-lit 2 3)      ; SEC_DISABLE = 1
+  (emit-store-lit 2 3)      ; SEC_DISABLE = #x10
   (emit-store-lit 2 4)      ; SEC_DISABLE = 0 (sticky-1)
-  (emit-store-lit 0 5)      ; SCRATCH0 = #xDEADBEEF (ignored)
+  (emit-store-lit 0 5)      ; SECURE_SCRATCH0 = #xDEADBEEF (ignored)
   (emit-read-to-out 0 1)    ; out[1] = #xB0071234
-  (emit-read-to-out 2 2)    ; out[2] = 1
-  (emit-store-lit 6 7)      ; SECURE_SCRATCH0 = #x5EC0CAFE
-  (emit-store-lit 8 3)      ; SEC_DISABLE2 = 1
+  (emit-read-to-out 2 2)    ; out[2] = #x10
+  (emit-store-lit 6 7)      ; SECURE_SCRATCH8 = #x5EC0CAFE
+  (emit-store-lit 8 10)     ; SEC_DISABLE2 = 1
   (emit-store-lit 8 4)      ; SEC_DISABLE2 = 0 (sticky-1)
-  (emit-store-lit 6 9)      ; SECURE_SCRATCH0 = #xBAD00001 (ignored)
+  (emit-store-lit 6 9)      ; SECURE_SCRATCH8 = #xBAD00001 (ignored)
   (emit-read-to-out 6 3)    ; out[3] = #x5EC0CAFE
   (emit-read-to-out 8 4)    ; out[4] = 1
   (emit-run)
-  (check "BPMP PMC_SCRATCH0 write-lock via SEC_DISABLE is sticky and blocks overwrite"
+  (check "BPMP PMC_SECURE_SCRATCH0 write-lock via SEC_DISABLE is sticky and blocks overwrite"
          (list (get-out 0) (get-out 1) (get-out 2))
-         (list #xB0071234 #xB0071234 1))
-  (check "BPMP PMC_SECURE_SCRATCH0 write-lock via SEC_DISABLE2 is sticky and blocks overwrite"
+         (list #xB0071234 #xB0071234 #x10))
+  (check "BPMP PMC_SECURE_SCRATCH8 write-lock via SEC_DISABLE2 is sticky and blocks overwrite"
          (list (get-out 3) (get-out 4))
          (list #x5EC0CAFE 1)))
 

@@ -787,64 +787,44 @@
 
 ;;; ---- the CCPLEX's blocks ------------------------------------------------------------------------
 
-(defun pmc-sec-disable-p (off)
-  "true if OFF is a sticky-1 T210 PMC_SEC_DISABLE register (04h, 2C4h..2D0h, 5B4h..5BCh; UNVERIFIED live boot)"
-  (declare (type u32 off))
-  (or (= off #x04)
-      (and (>= off #x2C4) (<= off #x2D0))
-      (and (>= off #x5B4) (<= off #x5BC))))
-
+;; The PMC's scratch registers and their locks ([HEKATE] pmc_t210.h, [AMS] tegra_pmc.hpp: the offsets; [AMS]
+;; libexosphere pmc_api.cpp, DisableRegisterIndex: the locks). SECURE_SCRATCHn has two sticky bits, no more writes and
+;; one above it no more reads: n 0 to 7 in SEC_DISABLE (004h) from bit 4, n 8 to 119 sixteen to a register in
+;; SEC_DISABLE2 to 8. The plain SCRATCH registers have none. SEC_DISABLE's bits 0 to 3 and 23 to 31 lock what is not known here.
 (defun pmc-secure-scratch-idx (off)
-  "return SECURE_SCRATCH index 0..111 for word-aligned PMC offset OFF, or 255 if none (UNVERIFIED live boot)"
+  "n of SECURE_SCRATCHn at PMC offset OFF, 0 to 119, or 255"
   (declare (type u32 off))
-  (cond
-    ((/= (logand off 3) 0) 255)
-    ((and (>= off #xB0) (<= off #xCC)) (ash (- off #xB0) -2))
-    ((and (>= off #x224) (<= off #x238)) (+ 8 (ash (- off #x224) -2)))
-    ((and (>= off #x300) (<= off #x318)) (+ 14 (ash (- off #x300) -2)))
-    ((and (>= off #x350) (<= off #x3FC)) (+ 21 (ash (- off #x350) -2)))
-    ((and (>= off #x500) (<= off #x5B0)) (+ 65 (ash (- off #x500) -2)))
-    ((and (>= off #x5C0) (<= off #x5C4)) (+ 110 (ash (- off #x5C0) -2)))
-    (t 255)))
+  (cond ((/= (logand off 3) 0) 255)
+        ((and (>= off #xB0) (<= off #xC4)) (ash (- off #xB0) -2))
+        ((and (>= off #x224) (<= off #x228)) (+ 6 (ash (- off #x224) -2)))
+        ((and (>= off #x300) (<= off #x41C)) (+ 8 (ash (- off #x300) -2)))
+        ((and (>= off #xA98) (<= off #xB34)) (+ 80 (ash (- off #xA98) -2)))
+        (t 255)))
 
-(defun pmc-sec-disable-reg (bank)
-  "map SECURE_SCRATCH bank (0..6) to its PMC_SEC_DISABLE2..8 offset (UNVERIFIED live boot)"
-  (declare (type u32 bank))
-  (cond
-    ((= bank 0) #x2C4)
-    ((= bank 1) #x2C8)
-    ((= bank 2) #x2CC)
-    ((= bank 3) #x2D0)
-    ((= bank 4) #x5B4)
-    ((= bank 5) #x5B8)
-    ((= bank 6) #x5BC)
-    (t #x2C4)))
+(defun pmc-sec-disable-reg (idx)
+  "the offset of the SEC_DISABLE register that holds SECURE_SCRATCH IDX's lock bits"
+  (declare (type u32 idx))
+  (if (< idx 8)
+      #x004
+      (case (ash (- idx 8) -4) (0 #x2C4) (1 #x2D8) (2 #x5B0) (3 #x5B4) (4 #x5B8) (5 #x5BC) (t #x5C0))))
 
-(defun pmc-scratch-locked-p (off)
-  "true if OFF is a T210 PMC scratch register whose SEC_DISABLE write-lock bit is set (UNVERIFIED live boot)"
+(defun pmc-sec-disable-p (off)
+  "true if OFF is one of SEC_DISABLE, SEC_DISABLE2 to 8 (a bit set stays set until the reset)"
   (declare (type u32 off))
-  (if (and (>= off #x50) (<= off #x8C))
-      ;; SCRATCH0..15 (50h..8Ch) write-locked by SEC_DISABLE (04h) even bits (2*idx)
-      (logbitp (ash (ash (- off #x50) -2) 1) (dev-reg *pmc* #x04))
-      (let ((idx (pmc-secure-scratch-idx off)))
-        (declare (type u32 idx))
-        (if (< idx 112)
-            (logbitp (ash (logand idx 15) 1)
-                     (dev-reg *pmc* (pmc-sec-disable-reg (ash idx -4))))
-            nil))))
+  (or (= off #x004) (= off #x2C4) (= off #x2D8) (and (>= off #x5B0) (<= off #x5C0))))
 
-(defun pmc-scratch-read-locked-p (off)
-  "true if OFF is a T210 PMC scratch register whose SEC_DISABLE read-lock odd bit is set (UNVERIFIED live boot)"
-  (declare (type u32 off))
-  (if (and (>= off #x50) (<= off #x8C))
-      ;; SCRATCH0..15 (50h..8Ch) read-locked by SEC_DISABLE (04h) odd bits (2*idx + 1)
-      (logbitp (logior (ash (ash (- off #x50) -2) 1) 1) (dev-reg *pmc* #x04))
-      (let ((idx (pmc-secure-scratch-idx off)))
-        (declare (type u32 idx))
-        (if (< idx 112)
-            (logbitp (logior (ash (logand idx 15) 1) 1)
-                     (dev-reg *pmc* (pmc-sec-disable-reg (ash idx -4))))
-            nil))))
+(defun pmc-scratch-lock-bit (off read)
+  "1 if the secure scratch register at OFF is locked against writes (READ 0) or reads (READ 1)"
+  (declare (type u32 off read))
+  (let ((idx (pmc-secure-scratch-idx off)))
+    (declare (type u32 idx))
+    (if (= idx 255)
+        0
+        (ldb (byte 1 (+ read (if (< idx 8) (+ 4 (* 2 idx)) (* 2 (logand (- idx 8) 15)))))
+             (dev-reg *pmc* (pmc-sec-disable-reg idx))))))
+
+(defun pmc-scratch-locked-p (off) (declare (type u32 off)) (= (pmc-scratch-lock-bit off 0) 1))
+(defun pmc-scratch-read-locked-p (off) (declare (type u32 off)) (= (pmc-scratch-lock-bit off 1) 1))
 
 (defun pmc-read (off)
   (declare (type u32 off))
@@ -853,18 +833,11 @@
         (t (dev-read *pmc* off))))
 
 (defun pmc-reboot-preserve-p (off)
-  "true if PMC offset OFF is a SCRATCH/SECURE_SCRATCH register preserved across SW_MAIN reboot"
+  "true if the register at PMC offset OFF is a scratch register, which a reset of the machine keeps: SCRATCH0-23, 24-42,
+   43-55, 56-299 and the secure ones ([HEKATE] pmc_t210.h, [AMS] tegra_pmc.hpp)"
   (declare (type u32 off))
-  (and (not (pmc-sec-disable-p off))
-       (or (and (>= off #x50) (<= off #xAC))      ; SCRATCH0..23
-           (and (>= off #xB0) (<= off #xCC))      ; SECURE_SCRATCH0..7
-           (and (>= off #x224) (<= off #x238))    ; SECURE_SCRATCH8..13
-           (and (>= off #x240) (<= off #x29C))    ; SCRATCH24..47
-           (and (>= off #x300) (<= off #x318))    ; SECURE_SCRATCH14..20
-           (and (>= off #x31C) (<= off #x34C))    ; SCRATCH48..60
-           (and (>= off #x350) (<= off #x3FC))    ; SECURE_SCRATCH21..63
-           (and (>= off #x400) (<= off #x4FC))    ; SCRATCH56..119
-           (and (>= off #x500) (<= off #x7FC))))) ; SECURE_SCRATCH64..255
+  (or (and (>= off #x50) (<= off #xAC)) (and (>= off #xFC) (<= off #x144)) (and (>= off #x22C) (<= off #x25C))
+      (and (>= off #x600) (<= off #x9CC)) (/= (pmc-secure-scratch-idx off) 255)))
 
 (defun soc-pmc-reboot ()
   "perform a T210 PMC main/watchdog reset: reset SoC peripherals while preserving

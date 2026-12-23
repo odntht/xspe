@@ -38,39 +38,53 @@
 
 (defun test-pmc-scratch-locks ()
   (soc-reset)
-  ;; SCRATCH0 (50h) and SCRATCH1 (54h) are R/W before locking
-  (w32 #x7000E450 #x11223344)
-  (w32 #x7000E454 #x55667788)
-  (check "SCRATCH0/1 read/write before lock"
-         (list (soc-read32 #x7000E450) (soc-read32 #x7000E454))
+  ;; SECURE_SCRATCH0 (B0h) and 1 (B4h) are R/W before locking
+  (w32 #x7000E4B0 #x11223344)
+  (w32 #x7000E4B4 #x55667788)
+  (check "SECURE_SCRATCH0/1 read/write before lock"
+         (list (soc-read32 #x7000E4B0) (soc-read32 #x7000E4B4))
          '(#x11223344 #x55667788))
-  ;; Lock SCRATCH0 via SEC_DISABLE (04h) bit 0
-  (w32 #x7000E404 1)
-  (check "SEC_DISABLE bit 0 set" (soc-read32 #x7000E404) 1)
-  ;; Attempt to clear SEC_DISABLE bit 0 (must be sticky-1)
+  ;; SEC_DISABLE (04h) bit 4 locks SECURE_SCRATCH0 against writes, and stays set
+  (w32 #x7000E404 #x10)
   (w32 #x7000E404 0)
-  (check "SEC_DISABLE bit 0 is sticky-1" (soc-read32 #x7000E404) 1)
-  ;; Locked SCRATCH0 ignores writes; unlocked SCRATCH1 still accepts writes
-  (w32 #x7000E450 #xAABBCCDD)
-  (w32 #x7000E454 #x99AABBCC)
-  (check "locked SCRATCH0 preserves value, unlocked SCRATCH1 updates"
-         (list (soc-read32 #x7000E450) (soc-read32 #x7000E454))
+  (check "SEC_DISABLE bit 4 is sticky-1" (soc-read32 #x7000E404) #x10)
+  (w32 #x7000E4B0 #xAABBCCDD)
+  (w32 #x7000E4B4 #x99AABBCC)
+  (check "locked SECURE_SCRATCH0 preserves value, unlocked SECURE_SCRATCH1 updates"
+         (list (soc-read32 #x7000E4B0) (soc-read32 #x7000E4B4))
          '(#x11223344 #x99AABBCC))
-  ;; SECURE_SCRATCH0 (B0h) locked via SEC_DISABLE2 (2C4h) bit 0 (sticky-1)
-  (w32 #x7000E4B0 #xCAFEBABE)
-  (check "SECURE_SCRATCH0 read/write before lock" (soc-read32 #x7000E4B0) #xCAFEBABE)
+  ;; every lock set, the plain SCRATCH registers still take a write
+  (dolist (off '(#x004 #x2C4 #x2D8 #x5B0 #x5B4 #x5B8 #x5BC #x5C0)) (w32 (+ #x7000E400 off) +all+))
+  (dolist (off '(#x050 #x0AC #x0FC #x144 #x22C #x25C #x600 #x840 #x9CC)) (w32 (+ #x7000E400 off) (+ #x5C000000 off)))
+  (check "no lock reaches a plain SCRATCH register"
+         (loop for off in '(#x050 #x0AC #x0FC #x144 #x22C #x25C #x600 #x840 #x9CC)
+               always (= (soc-read32 (+ #x7000E400 off)) (+ #x5C000000 off)))
+         t)
+  ;; the secure monitor's cold boot: SECURE_SCRATCH4 to 7 take a random word and give it back, then are locked;
+  ;; 112 to 115 and 24 to 27 after them ([AMS] libexosphere pmc_api.cpp, InitializeRandomScratch)
+  (soc-reset)
+  (flet ((kept (off v) (w32 (+ #x7000E400 off) v) (= (soc-read32 (+ #x7000E400 off)) v)))
+    (check "SECURE_SCRATCH4 to 7 are written and read back"
+           (list (kept #x0C0 #x01020304) (kept #x0C4 #x11121314) (kept #x224 #x21222324) (kept #x228 #x31323334)) '(t t t t))
+    (w32 #x7000E404 #x000FF000)
+    (check "locked, they read 0" (loop for off in '(#x0C0 #x0C4 #x224 #x228) collect (soc-read32 (+ #x7000E400 off))) '(0 0 0 0))
+    (check "SECURE_SCRATCH112 to 115 and 24 to 27 still take theirs"
+           (loop for off in '(#xB18 #xB1C #xB20 #xB24 #x340 #x344 #x348 #x34C) always (kept off (+ #x77000000 off))) t))
+  ;; SECURE_SCRATCH8 (300h) locked via SEC_DISABLE2 (2C4h) bit 0 (sticky-1)
+  (w32 #x7000E700 #xCAFEBABE)
+  (check "SECURE_SCRATCH8 read/write before lock" (soc-read32 #x7000E700) #xCAFEBABE)
   (w32 #x7000E6C4 1)
   (w32 #x7000E6C4 0)
   (check "SEC_DISABLE2 bit 0 is sticky-1" (soc-read32 #x7000E6C4) 1)
-  (w32 #x7000E4B0 #xDEADC0DE)
-  (check "locked SECURE_SCRATCH0 preserves value" (soc-read32 #x7000E4B0) #xCAFEBABE)
+  (w32 #x7000E700 #xDEADC0DE)
+  (check "locked SECURE_SCRATCH8 preserves value" (soc-read32 #x7000E700) #xCAFEBABE)
   ;; Reset clears sticky locks
   (soc-reset)
   (check "reset clears SEC_DISABLE and SEC_DISABLE2"
          (list (soc-read32 #x7000E404) (soc-read32 #x7000E6C4))
          '(0 0))
-  (w32 #x7000E450 #x12345678)
-  (check "SCRATCH0 writable again after reset" (soc-read32 #x7000E450) #x12345678)
+  (w32 #x7000E4B0 #x12345678)
+  (check "SECURE_SCRATCH0 writable again after reset" (soc-read32 #x7000E4B0) #x12345678)
   (check "scratch test unmapped count is 0" *soc-unmapped* 0))
 
 (test-pmc-pwrgate)

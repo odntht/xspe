@@ -213,25 +213,25 @@
     (emit-w32 #x30 (logior #x100 2)) ; toggle PARTID 2 (VE) ON
     (emit-r32 3 #x30)              ; x3 = PWRGATE_TOGGLE after START self-clear
     (emit-r32 4 #x38)              ; x4 = PWRGATE_STATUS with bit 2 set
-    ;; SCRATCH0/1 + sticky SEC_DISABLE write-lock
-    (emit-w32 #x50 #x11223344)
-    (emit-w32 #x54 #x55667788)
-    (emit-w32 #x04 1)              ; lock SCRATCH0
+    ;; SECURE_SCRATCH0/1 (B0h, B4h) + sticky SEC_DISABLE write-lock, bit 4
+    (emit-w32 #xB0 #x11223344)
+    (emit-w32 #xB4 #x55667788)
+    (emit-w32 #x04 #x10)           ; lock SECURE_SCRATCH0
     (emit-w32 #x04 0)              ; attempt clear (sticky-1)
-    (emit-w32 #x50 #xAABBCCDD)     ; ignored while locked
-    (emit-w32 #x54 #x99AABBCC)     ; sibling still writable
-    (emit-r32 5 #x04)              ; x5 = SEC_DISABLE (1)
-    (emit-r32 6 #x50)              ; x6 = SCRATCH0 (#x11223344)
-    (emit-r32 7 #x54)              ; x7 = SCRATCH1 (#x99AABBCC)
-    ;; SECURE_SCRATCH0 + SEC_DISABLE2 write-lock then read-lock
-    (emit-w32 #xB0 #xCAFEBABE)
+    (emit-w32 #xB0 #xAABBCCDD)     ; ignored while locked
+    (emit-w32 #xB4 #x99AABBCC)     ; sibling still writable
+    (emit-r32 5 #x04)              ; x5 = SEC_DISABLE (#x10)
+    (emit-r32 6 #xB0)              ; x6 = SECURE_SCRATCH0 (#x11223344)
+    (emit-r32 7 #xB4)              ; x7 = SECURE_SCRATCH1 (#x99AABBCC)
+    ;; SECURE_SCRATCH8 (300h) + SEC_DISABLE2 write-lock then read-lock
+    (emit-w32 #x300 #xCAFEBABE)
     (emit-w32 #x2C4 1)             ; write-lock
-    (emit-w32 #xB0 #xDEADC0DE)     ; ignored
-    (emit-r32 8 #xB0)              ; x8 = #xCAFEBABE
+    (emit-w32 #x300 #xDEADC0DE)    ; ignored
+    (emit-r32 8 #x300)             ; x8 = #xCAFEBABE
     (emit-w32 #x2C4 2)             ; read-lock
     (emit-w32 #x2C4 0)             ; attempt clear (sticky-1)
     (emit-r32 9 #x2C4)             ; x9 = 3
-    (emit-r32 10 #xB0)             ; x10 = 0 (masked)
+    (emit-r32 10 #x300)            ; x10 = 0 (masked)
     ;; Request MAIN_RST via PMC_CNTRL bit 4
     (emit-w32 #x00 #x10)
     (emit-run-a64)
@@ -241,12 +241,12 @@
                    (logand (aref (isa.a64:a64-x c0) 3) #x100)
                    (aref (isa.a64:a64-x c0) 4))
              (list base-parts 0 (logior base-parts (ash 1 2))))
-      (check "CCPLEX A57 PMC SEC_DISABLE sticky-locks SCRATCH0 while SCRATCH1 stays writable"
+      (check "CCPLEX A57 PMC SEC_DISABLE sticky-locks SECURE_SCRATCH0 while SECURE_SCRATCH1 stays writable"
              (list (aref (isa.a64:a64-x c0) 5)
                    (aref (isa.a64:a64-x c0) 6)
                    (aref (isa.a64:a64-x c0) 7))
-             '(1 #x11223344 #x99AABBCC))
-      (check "CCPLEX A57 PMC SEC_DISABLE2 write-locks then read-locks SECURE_SCRATCH0"
+             '(#x10 #x11223344 #x99AABBCC))
+      (check "CCPLEX A57 PMC SEC_DISABLE2 write-locks then read-locks SECURE_SCRATCH8"
              (list (aref (isa.a64:a64-x c0) 8)
                    (aref (isa.a64:a64-x c0) 9)
                    (aref (isa.a64:a64-x c0) 10))

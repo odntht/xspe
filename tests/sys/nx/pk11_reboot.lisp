@@ -11,6 +11,7 @@
 (defconstant +pmc-sec-disable2+ #x7000E6C4)
 (defconstant +pmc-scratch0+ #x7000E450)
 (defconstant +pmc-secure-scratch0+ #x7000E4B0)
+(defconstant +pmc-secure-scratch8+ #x7000E700)
 (defconstant +pmc-crypto-op+ #x7000E4F4)
 (defconstant +pmc-rst-status+ #x7000E5B4)
 (defconstant +fuse-base+ #x7000F800)
@@ -79,21 +80,21 @@
 
 (defun test-pmc-read-locks ()
   (soc-reset)
-  (w32 +pmc-secure-scratch0+ #xDEADBEEF)
-  (check "SECURE_SCRATCH0 readable before read-lock"
-         (r32 +pmc-secure-scratch0+)
+  (w32 +pmc-secure-scratch8+ #xDEADBEEF)
+  (check "SECURE_SCRATCH8 readable before read-lock"
+         (r32 +pmc-secure-scratch8+)
          #xDEADBEEF)
   ;; Set write-disable (bit 0) only: register remains readable
   (w32 +pmc-sec-disable2+ 1)
-  (check "SECURE_SCRATCH0 still readable with only write-disable bit 0"
-         (r32 +pmc-secure-scratch0+)
+  (check "SECURE_SCRATCH8 still readable with only write-disable bit 0"
+         (r32 +pmc-secure-scratch8+)
          #xDEADBEEF)
   ;; Set read-disable (bit 1) in SEC_DISABLE2: sticky-1 and masks reads to 0
   (w32 +pmc-sec-disable2+ 2)
   (w32 +pmc-sec-disable2+ 0)
-  (check "SEC_DISABLE2 bit 1 is sticky-1 and masks SECURE_SCRATCH0 reads to 0"
+  (check "SEC_DISABLE2 bit 1 is sticky-1 and masks SECURE_SCRATCH8 reads to 0"
          (list (logand (r32 +pmc-sec-disable2+) 3)
-               (r32 +pmc-secure-scratch0+))
+               (r32 +pmc-secure-scratch8+))
          (list 3 0))
   (check "PMC read-lock test unmapped count is 0" *soc-unmapped* 0))
 

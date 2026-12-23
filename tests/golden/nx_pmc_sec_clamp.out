@@ -1,48 +1,78 @@
+ok SS0 (SEC_DISABLE) R/W before lock
+ok SS0 (SEC_DISABLE) write-lock sticky-1
+ok SS0 (SEC_DISABLE) write-locked and sibling independent
+ok SS0 (SEC_DISABLE) read-lock sticky-1
+ok SS0 (SEC_DISABLE) read-locked returns 0, sibling intact
+ok SS5 (SEC_DISABLE) R/W before lock
+ok SS5 (SEC_DISABLE) write-lock sticky-1
+ok SS5 (SEC_DISABLE) write-locked and sibling independent
+ok SS5 (SEC_DISABLE) read-lock sticky-1
+ok SS5 (SEC_DISABLE) read-locked returns 0, sibling intact
+ok SS6 (SEC_DISABLE) R/W before lock
+ok SS6 (SEC_DISABLE) write-lock sticky-1
+ok SS6 (SEC_DISABLE) write-locked and sibling independent
+ok SS6 (SEC_DISABLE) read-lock sticky-1
+ok SS6 (SEC_DISABLE) read-locked returns 0, sibling intact
+ok SS7 (SEC_DISABLE) R/W before lock
+ok SS7 (SEC_DISABLE) write-lock sticky-1
+ok SS7 (SEC_DISABLE) write-locked and sibling independent
+ok SS7 (SEC_DISABLE) read-lock sticky-1
+ok SS7 (SEC_DISABLE) read-locked returns 0, sibling intact
 ok SS8 (SEC_DISABLE2) R/W before lock
 ok SS8 (SEC_DISABLE2) write-lock sticky-1
 ok SS8 (SEC_DISABLE2) write-locked and sibling independent
 ok SS8 (SEC_DISABLE2) read-lock sticky-1
 ok SS8 (SEC_DISABLE2) read-locked returns 0, sibling intact
-ok SS14 (SEC_DISABLE2) R/W before lock
-ok SS14 (SEC_DISABLE2) write-lock sticky-1
-ok SS14 (SEC_DISABLE2) write-locked and sibling independent
-ok SS14 (SEC_DISABLE2) read-lock sticky-1
-ok SS14 (SEC_DISABLE2) read-locked returns 0, sibling intact
-ok SS21 (SEC_DISABLE3) R/W before lock
-ok SS21 (SEC_DISABLE3) write-lock sticky-1
-ok SS21 (SEC_DISABLE3) write-locked and sibling independent
-ok SS21 (SEC_DISABLE3) read-lock sticky-1
-ok SS21 (SEC_DISABLE3) read-locked returns 0, sibling intact
-ok SS32 (SEC_DISABLE4) R/W before lock
-ok SS32 (SEC_DISABLE4) write-lock sticky-1
-ok SS32 (SEC_DISABLE4) write-locked and sibling independent
-ok SS32 (SEC_DISABLE4) read-lock sticky-1
-ok SS32 (SEC_DISABLE4) read-locked returns 0, sibling intact
-ok SS48 (SEC_DISABLE5) R/W before lock
-ok SS48 (SEC_DISABLE5) write-lock sticky-1
-ok SS48 (SEC_DISABLE5) write-locked and sibling independent
-ok SS48 (SEC_DISABLE5) read-lock sticky-1
-ok SS48 (SEC_DISABLE5) read-locked returns 0, sibling intact
-ok SS64 (SEC_DISABLE6) R/W before lock
-ok SS64 (SEC_DISABLE6) write-lock sticky-1
-ok SS64 (SEC_DISABLE6) write-locked and sibling independent
-ok SS64 (SEC_DISABLE6) read-lock sticky-1
-ok SS64 (SEC_DISABLE6) read-locked returns 0, sibling intact
-ok SS74 (SEC_DISABLE6) R/W before lock
-ok SS74 (SEC_DISABLE6) write-lock sticky-1
-ok SS74 (SEC_DISABLE6) write-locked and sibling independent
-ok SS74 (SEC_DISABLE6) read-lock sticky-1
-ok SS74 (SEC_DISABLE6) read-locked returns 0, sibling intact
-ok SS80 (SEC_DISABLE7) R/W before lock
-ok SS80 (SEC_DISABLE7) write-lock sticky-1
-ok SS80 (SEC_DISABLE7) write-locked and sibling independent
-ok SS80 (SEC_DISABLE7) read-lock sticky-1
-ok SS80 (SEC_DISABLE7) read-locked returns 0, sibling intact
-ok SS111 (SEC_DISABLE8) R/W before lock
-ok SS111 (SEC_DISABLE8) write-lock sticky-1
-ok SS111 (SEC_DISABLE8) write-locked and sibling independent
-ok SS111 (SEC_DISABLE8) read-lock sticky-1
-ok SS111 (SEC_DISABLE8) read-locked returns 0, sibling intact
+ok SS23 (SEC_DISABLE2) R/W before lock
+ok SS23 (SEC_DISABLE2) write-lock sticky-1
+ok SS23 (SEC_DISABLE2) write-locked and sibling independent
+ok SS23 (SEC_DISABLE2) read-lock sticky-1
+ok SS23 (SEC_DISABLE2) read-locked returns 0, sibling intact
+ok SS24 (SEC_DISABLE3) R/W before lock
+ok SS24 (SEC_DISABLE3) write-lock sticky-1
+ok SS24 (SEC_DISABLE3) write-locked and sibling independent
+ok SS24 (SEC_DISABLE3) read-lock sticky-1
+ok SS24 (SEC_DISABLE3) read-locked returns 0, sibling intact
+ok SS40 (SEC_DISABLE4) R/W before lock
+ok SS40 (SEC_DISABLE4) write-lock sticky-1
+ok SS40 (SEC_DISABLE4) write-locked and sibling independent
+ok SS40 (SEC_DISABLE4) read-lock sticky-1
+ok SS40 (SEC_DISABLE4) read-locked returns 0, sibling intact
+ok SS56 (SEC_DISABLE5) R/W before lock
+ok SS56 (SEC_DISABLE5) write-lock sticky-1
+ok SS56 (SEC_DISABLE5) write-locked and sibling independent
+ok SS56 (SEC_DISABLE5) read-lock sticky-1
+ok SS56 (SEC_DISABLE5) read-locked returns 0, sibling intact
+ok SS72 (SEC_DISABLE6) R/W before lock
+ok SS72 (SEC_DISABLE6) write-lock sticky-1
+ok SS72 (SEC_DISABLE6) write-locked and sibling independent
+ok SS72 (SEC_DISABLE6) read-lock sticky-1
+ok SS72 (SEC_DISABLE6) read-locked returns 0, sibling intact
+ok SS79 (SEC_DISABLE6) R/W before lock
+ok SS79 (SEC_DISABLE6) write-lock sticky-1
+ok SS79 (SEC_DISABLE6) write-locked and sibling independent
+ok SS79 (SEC_DISABLE6) read-lock sticky-1
+ok SS79 (SEC_DISABLE6) read-locked returns 0, sibling intact
+ok SS80 (SEC_DISABLE6) R/W before lock
+ok SS80 (SEC_DISABLE6) write-lock sticky-1
+ok SS80 (SEC_DISABLE6) write-locked and sibling independent
+ok SS80 (SEC_DISABLE6) read-lock sticky-1
+ok SS80 (SEC_DISABLE6) read-locked returns 0, sibling intact
+ok SS103 (SEC_DISABLE7) R/W before lock
+ok SS103 (SEC_DISABLE7) write-lock sticky-1
+ok SS103 (SEC_DISABLE7) write-locked and sibling independent
+ok SS103 (SEC_DISABLE7) read-lock sticky-1
+ok SS103 (SEC_DISABLE7) read-locked returns 0, sibling intact
+ok SS104 (SEC_DISABLE8) R/W before lock
+ok SS104 (SEC_DISABLE8) write-lock sticky-1
+ok SS104 (SEC_DISABLE8) write-locked and sibling independent
+ok SS104 (SEC_DISABLE8) read-lock sticky-1
+ok SS104 (SEC_DISABLE8) read-locked returns 0, sibling intact
+ok SS119 (SEC_DISABLE8) R/W before lock
+ok SS119 (SEC_DISABLE8) write-lock sticky-1
+ok SS119 (SEC_DISABLE8) write-locked and sibling independent
+ok SS119 (SEC_DISABLE8) read-lock sticky-1
+ok SS119 (SEC_DISABLE8) read-locked returns 0, sibling intact
 ok sec_disable test unmapped count is 0
 ok PMC_CLAMP_STATUS zero at reset
 ok PMC_CLAMP_STATUS is RO

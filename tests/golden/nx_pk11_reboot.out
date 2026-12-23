@@ -5,9 +5,9 @@ ok BPMP reboot preserves loaded fuses and clears PMC_CRYPTO_OP
 ok load NOP iROM returns 1
 ok PMC reboot with iROM resets BPMP PC to +irom+ and preserves SCRATCH0
 ok PMC reboot test unmapped count is 0
-ok SECURE_SCRATCH0 readable before read-lock
-ok SECURE_SCRATCH0 still readable with only write-disable bit 0
-ok SEC_DISABLE2 bit 1 is sticky-1 and masks SECURE_SCRATCH0 reads to 0
+ok SECURE_SCRATCH8 readable before read-lock
+ok SECURE_SCRATCH8 still readable with only write-disable bit 0
+ok SEC_DISABLE2 bit 1 is sticky-1 and masks SECURE_SCRATCH8 reads to 0
 ok PMC read-lock test unmapped count is 0
 tegra tsec: HLE: STARTCPU answered as a keygen firmware succeeds (MAILBOX0 0h, MAILBOX1 B0B0B0B0h), the firmware not run (an open issue)
 ok TSEC STARTCPU halts and reports MAILBOX0=0, MAILBOX1=B0B0B0B0h

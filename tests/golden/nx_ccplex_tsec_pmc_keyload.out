@@ -10,7 +10,7 @@ ok SE keyslot 12 sticky lock blocks read and re-set after deriving slot 8
 ok derived keyslot 8 AES-128 ECB ciphertext differs from Pkg1 plaintext
 ok derived keyslot 8 AES-128 ECB decrypt matches Pkg1 plaintext
 ok SBK keyslot 14 AES-128 ECB round-trip matches synthetic keyblob block
-ok PMC SCRATCH0 and SECURE_SCRATCH0 handoff locked against overwrite
+ok PMC SECURE_SCRATCH0 and 8 handoff locked against overwrite
 ok no unmapped SoC accesses
 nx_ccplex_tsec_pmc_keyload: all passed
 [exit 0]

@@ -17,8 +17,8 @@ ok CCPLEX A57 I2C5 W1C clears INT_STATUS, GIC SPI 53, and LIC bank 1 bit 21
 nx soc: CCPLEX core 0 out of reset at 007C010000
 nx ccplex: core 0 starts at EL3 at 007C010000
 ok CCPLEX A57 PMC PWRGATE_TOGGLE self-clears and updates PWRGATE_STATUS
-ok CCPLEX A57 PMC SEC_DISABLE sticky-locks SCRATCH0 while SCRATCH1 stays writable
-ok CCPLEX A57 PMC SEC_DISABLE2 write-locks then read-locks SECURE_SCRATCH0
+ok CCPLEX A57 PMC SEC_DISABLE sticky-locks SECURE_SCRATCH0 while SECURE_SCRATCH1 stays writable
+ok CCPLEX A57 PMC SEC_DISABLE2 write-locks then read-locks SECURE_SCRATCH8
 ok CCPLEX A57 PMC_CNTRL MAIN_RST sets *soc-pmc-reset-req*
 ok no unmapped SoC accesses
 nx_ccplex_rtc_i2c_pmc: all passed

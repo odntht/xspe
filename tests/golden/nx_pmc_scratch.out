@@ -7,15 +7,18 @@ ok PWRGATE_TOGGLE without START leaves status unchanged
 ok PWRGATE_STATUS bit 0 cleared after second toggle
 ok REMOVE_CLAMPING_CMD self-clears
 ok pwrgate test unmapped count is 0
-ok SCRATCH0/1 read/write before lock
-ok SEC_DISABLE bit 0 set
-ok SEC_DISABLE bit 0 is sticky-1
-ok locked SCRATCH0 preserves value, unlocked SCRATCH1 updates
-ok SECURE_SCRATCH0 read/write before lock
+ok SECURE_SCRATCH0/1 read/write before lock
+ok SEC_DISABLE bit 4 is sticky-1
+ok locked SECURE_SCRATCH0 preserves value, unlocked SECURE_SCRATCH1 updates
+ok no lock reaches a plain SCRATCH register
+ok SECURE_SCRATCH4 to 7 are written and read back
+ok locked, they read 0
+ok SECURE_SCRATCH112 to 115 and 24 to 27 still take theirs
+ok SECURE_SCRATCH8 read/write before lock
 ok SEC_DISABLE2 bit 0 is sticky-1
-ok locked SECURE_SCRATCH0 preserves value
+ok locked SECURE_SCRATCH8 preserves value
 ok reset clears SEC_DISABLE and SEC_DISABLE2
-ok SCRATCH0 writable again after reset
+ok SECURE_SCRATCH0 writable again after reset
 ok scratch test unmapped count is 0
 nx_pmc_scratch: all passed
 [exit 0]

@@ -1,7 +1,7 @@
 ok BPMP CAR CLK_OUT_ENB_L/H/V read back SE/PMC/SDMMC4/TMR/FUSE enabled
 ok BPMP CAR RST_DEVICES_L/H/V read back SE/PMC/SDMMC4/TMR/FUSE out of reset
-ok BPMP PMC_SCRATCH0 write-lock via SEC_DISABLE is sticky and blocks overwrite
-ok BPMP PMC_SECURE_SCRATCH0 write-lock via SEC_DISABLE2 is sticky and blocks overwrite
+ok BPMP PMC_SECURE_SCRATCH0 write-lock via SEC_DISABLE is sticky and blocks overwrite
+ok BPMP PMC_SECURE_SCRATCH8 write-lock via SEC_DISABLE2 is sticky and blocks overwrite
 ok BPMP SE keyslot 14 sticky lock blocks readback and re-enable
 ok BPMP SE_SECURITY/SE_TZRAM_SECURITY/SE_STATUS idle and sticky clear
 ok BPMP SE AES-128-CBC encrypt OP_DONE set and status idle

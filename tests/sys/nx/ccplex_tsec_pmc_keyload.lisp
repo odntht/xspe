@@ -220,15 +220,15 @@
     (emit-w32 0 #x018 #x801000A0)
     (emit-w32 0 #x024 #x801000C0)
     (emit-w32 0 #x008 1)
-    ;; 5) PMC SCRATCH0 + SECURE_SCRATCH0 handoff and sticky write-lock
-    (emit-w32 10 #x050 #x5EC0B007)
-    (emit-w32 10 #x0B0 #xA11CE123)
-    (emit-w32 10 #x004 1)                           ; SEC_DISABLE wlock SCRATCH0
-    (emit-w32 10 #x2C4 1)                           ; SEC_DISABLE2 wlock SECURE_SCRATCH0
-    (emit-w32 10 #x050 #xBAD00001)                  ; ignored
-    (emit-w32 10 #x0B0 #xBAD00002)                  ; ignored
-    (emit-r32 5 10 #x050)
-    (emit-r32 6 10 #x0B0)
+    ;; 5) PMC SECURE_SCRATCH0 + SECURE_SCRATCH8 handoff and sticky write-lock
+    (emit-w32 10 #x0B0 #x5EC0B007)
+    (emit-w32 10 #x300 #xA11CE123)
+    (emit-w32 10 #x004 #x10)                        ; SEC_DISABLE wlock SECURE_SCRATCH0
+    (emit-w32 10 #x2C4 1)                           ; SEC_DISABLE2 wlock SECURE_SCRATCH8
+    (emit-w32 10 #x0B0 #xBAD00001)                  ; ignored
+    (emit-w32 10 #x300 #xBAD00002)                  ; ignored
+    (emit-r32 5 10 #x0B0)
+    (emit-r32 6 10 #x300)
     (emit-r32 7 10 #x004)
     (emit-r32 8 10 #x2C4)
     (emit-run-a64)
@@ -245,10 +245,10 @@
       (check "SBK keyslot 14 AES-128 ECB round-trip matches synthetic keyblob block"
              (read-words #x80100580 4)
              sbk-plain)
-      (check "PMC SCRATCH0 and SECURE_SCRATCH0 handoff locked against overwrite"
+      (check "PMC SECURE_SCRATCH0 and 8 handoff locked against overwrite"
              (list (aref (a64-x c0) 5) (aref (a64-x c0) 6)
                    (aref (a64-x c0) 7) (aref (a64-x c0) 8))
-             '(#x5EC0B007 #xA11CE123 1 1)))))
+             '(#x5EC0B007 #xA11CE123 #x10 1)))))
 
 (test-fuse-sbk-tsec-keyprovision)
 (test-se-keyderive-and-pmc-handoff)
