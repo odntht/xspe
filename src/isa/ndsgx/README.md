@@ -131,3 +131,4 @@ blank, not line by line through the next frame.
 | `ndsgx_cmd` | hand-made cases, each label with the value worked out by hand: matrices, stacks and the error bit, the packed FIFO, the tests, lighting, the viewport, the RAM counts, the swap's queue, the pixels of a triangle, a textured quad and a translucent triangle |
 | `ndsgx_frame`, `lower_ndsgx_frame` | one frame through every part (strips, clipping, the seven formats, toon, translucency, a shadow, edge marking, fog; then the W-buffer), evaluated and lowered: the same counts and picture hash |
 | `ndsgx_pixel`, `lower_ndsgx_pixel` | the instructions of a pixel against `plot` on random states: colour, depth and attributes, with each of the 31 instructions left out in turn, which must be missed |
+| `ndsgx_place` | the places the reference draws at, over 400 random polygons with corners on and past the screen's edges: none outside the picture, which the instructions' `at` takes for granted |

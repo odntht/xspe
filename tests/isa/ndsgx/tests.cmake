@@ -12,3 +12,5 @@ set(ndsgx_judge ${XSPE_CORE} ${XSPE_NDSGX} ${PROJECT_SOURCE_DIR}/src/isel/packag
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${ndsgx_t}/pixel.lisp)
 xspe_eval_test(ndsgx_pixel ${ndsgx_judge} ${ndsgx_t}/run.lisp)
 xspe_lower_test(ndsgx_pixel ${ndsgx_judge})
+# the places the reference draws at, which those instructions take for inside the picture
+xspe_eval_test(ndsgx_place ${XSPE_CORE} ${XSPE_NDSGX} ${ndsgx_t}/place.lisp)
