@@ -22,6 +22,7 @@ One description for the IBM System/360 through z/Architecture lineage (package `
 | `mem.lisp` | Scalar loads/stores (short and 20-bit signed long displacements), ICM/STCM, LA/LAY/LARL, LM/STM/LMG/STMG, SS character ops (MVC/CLC/NC/OC/XC/MVCL/CLCL/TR/TRT), byte-reverse ops, CS/CDS/CSG/CDSG |
 | `branch.lisp` | Conditional/relative branches, BAL/BAS/BRAS/BSM/BASSM (24/31/64-bit link & addressing-mode switching), BCT/BXH/BXLE/BRCT, compare-and-branch (CRJ/CIJ/CRB/CIB), load/store on condition |
 | `float.lisp` | FPR loads/stores, FPC access, IEEE 754 binary floating-point (BFP) arithmetic, comparisons and integer/float conversions |
+| `hfp.lisp` | Hexadecimal floating point (HFP) from the S/370 manual ([S370POP] chapter 9): add and subtract (normalized, unnormalized, extended), compare, multiply (short to long, long, long to extended, extended), divide, halve, load rounded, the sign loads; exponent overflow, exponent underflow and significance under the program mask, floating-point divide |
 | `sys.lisp` | SVC, SPM/IPM, SAM24/SAM31/SAM64/TAM, access/control register transfers, LPSW/LPSWE, packed BCD CVB/CVD |
 | `decimal.lisp` | S/370 decimal instructions from [S370POP] chapters 7 and 8: AP/SP/ZAP/CP/MP/DP/SRP (packed operands up to 16 bytes as u128, data, decimal-overflow and decimal-divide exceptions), PACK/UNPK/MVO/MVN/MVZ (byte by byte, overlap as the manual gives it), ED/EDMK |
 | `exec.lisp` | Per-model decoders (`<model>-decode16/32/48`), executors, `<model>-step`, `<model>-run`, `<model>-start` |

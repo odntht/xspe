@@ -77,6 +77,11 @@
 (defconstant +exc-fixed-divide+ 9)
 (defconstant +exc-decimal-overflow+ #x0A)
 (defconstant +exc-decimal-divide+ #x0B)
+;; HFP exceptions, [S370POP] 6-19, 6-20 and 6-25 (hfp.lisp)
+(defconstant +exc-exponent-overflow+ #x0C)
+(defconstant +exc-exponent-underflow+ #x0D)
+(defconstant +exc-significance+ #x0E)
+(defconstant +exc-fp-divide+ #x0F)
 (defconstant +exc-segment+ #x10)               ; segment translation ([S370POP] 6-17)
 (defconstant +exc-page+ #x11)                  ; page translation
 (defconstant +exc-xlate-spec+ #x12)            ; translation specification
@@ -113,6 +118,10 @@
           (:divide-error +exc-fixed-divide+)
           (:decimal-overflow +exc-decimal-overflow+)
           (:decimal-divide +exc-decimal-divide+)
+          (:exponent-overflow +exc-exponent-overflow+)
+          (:exponent-underflow +exc-exponent-underflow+)
+          (:significance +exc-significance+)
+          (:fp-divide +exc-fp-divide+)
           (:segment-fault +exc-segment+)
           (:page-fault +exc-page+)
           (:translation-spec +exc-xlate-spec+)

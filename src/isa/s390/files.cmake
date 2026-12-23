@@ -16,7 +16,7 @@ function(xspe_s390_files var models)
         list(APPEND l ${d}/bus.lisp)
     endif()
     list(APPEND l ${d}/psw.lisp ${d}/io.lisp ${d}/ctl370.lisp
-        ${d}/alu.lisp ${d}/mem.lisp ${d}/branch.lisp ${d}/float.lisp ${d}/sys.lisp
+        ${d}/alu.lisp ${d}/mem.lisp ${d}/branch.lisp ${d}/float.lisp ${d}/hfp.lisp ${d}/sys.lisp
         ${d}/decimal.lisp ${d}/exec.lisp ${d}/asm.lisp ${d}/enc.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()
