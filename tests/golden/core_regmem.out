@@ -1,0 +1,14 @@
+memory: 1234 5678, D4..A1, BEEF
+read back: x 0 y 0 c (18 120 212)
+changed places: x 9 y 7 c (10 11 12)
+written twice: x 2 y 7 c (20 21 12)
+written twice, by two names: 2222 4444
+(REG RAM 3) -> (MEM-READ 16 (+ 4096 (* 2 3)) :BE)
+(REG BYTES (+ A B)) -> (MEM-READ 8 (+ A B) :BE)
+(SET-REG LITTLE N V) -> (PROGN (MEM-WRITE 32 (+ 8192 (* 4 N)) V :LE) NIL)
+(REG MOVED N) -> (MEM-READ 16 (+ (RMEM-BASE CPU) (* 2 N)) :LE)
+(REG C 1) -> (AREF (RMEM-C CPU) 1)
+limits: ((X 256) (Y 192) (C 256) (RAM 65536))
+side by side: apart
+one byte over: (A B)
+[exit 0]

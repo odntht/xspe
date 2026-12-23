@@ -425,6 +425,8 @@ xspe_eval_test(core_isa ${XSPE_CORE} ${xspe_tests}/core/isa.lisp)
 xspe_eval_test(core_isaword ${XSPE_CORE} ${xspe_tests}/core/isaword.lisp)
 # an ISA of register writes: the executor that takes its word in parts (DEFINE-EXECUTOR's :parts)
 xspe_eval_test(core_isaparts ${XSPE_CORE} ${xspe_tests}/core/isaparts.lisp)
+# register files in flat memory (DEFREGS :memory), values below a bound (:below), and SET-REGISTERS
+xspe_eval_test(core_regmem ${XSPE_CORE} ${xspe_tests}/core/regmem.lisp)
 add_test(NAME core_partstop
     COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/core_partstop.rsp --eval ${xspe_ctil_cache_args} ${XSPE_CORE} ${xspe_tests}/core/partstop.lisp)
 set_tests_properties(core_partstop PROPERTIES

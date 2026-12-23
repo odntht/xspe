@@ -576,8 +576,9 @@
                (if (= w (second part)) (first part) `(ldb (byte ,w ,at) ,(first part))))))
           (t (cons (on-word-parts (car form) parts who) (on-word-parts (cdr form) parts who)))))
 
-  (defun parts-executor-body (isa parts illegal)
-    "DEFINE-EXECUTOR's decision tree of ISA on a word in PARTS, each instruction's semantics in its leaf"
+  (defun parts-decode (isa parts leaf default)
+    "DECODE-TREE of ISA on a word in PARTS: LEAF gives an instruction's form, which reads the word as ON-WORD-PARTS does;
+     DEFAULT is the form of no instruction"
     (let* ((insns (isa-insn-list isa))
            (bits (reduce #'logior (mapcar #'insn-decoded-bits insns))) (low (ctz-int bits)))
       (multiple-value-bind (part at) (word-part parts (- (integer-length bits) low) low (format nil "~S's decode" isa))
@@ -591,13 +592,17 @@
                    (put (x)                     ; the tree's INSN is PART, a leaf's the word
                      (cond ((eq x 'insn) (first part))
                            ((atom x) x)
-                           ((eq (car x) '%leaf)
-                            (let ((i (second x)))
-                              (on-word-parts (insn-semantics isa (insn-name i) (insn-fields i) (insn-body i)) parts
-                                             (format nil "~S ~S" isa (insn-name i)))))
+                           ;; the instruction as it is declared, not the copy that was moved
+                           ((eq (car x) '%leaf) (funcall leaf (nth (second x) insns)))
                            (t (cons (put (car x)) (put (cdr x)))))))
-            (put (decode-tree (mapcar #'moved insns) 0 (lambda (i) `(%leaf ,i))
-                              (and illegal `(,illegal cpu ,@(mapcar #'first parts)))))))))))
+            (let ((copies (mapcar #'moved insns)))
+              (put (decode-tree copies 0 (lambda (i) `(%leaf ,(position i copies))) default))))))))
+
+  (defun parts-executor-body (isa parts illegal)
+    "DEFINE-EXECUTOR's decision tree of ISA on a word in PARTS, each instruction's semantics in its leaf"
+    (parts-decode isa parts
+                  (lambda (i) (on-word-parts (insn-semantics isa (insn-name i) (insn-fields i) (insn-body i)) parts (format nil "~S ~S" isa (insn-name i))))
+                  (and illegal `(,illegal cpu ,@(mapcar #'first parts))))))
 
 (defmacro define-executor (name isa &key illegal parts)
   "(NAME cpu insn): decode INSN and run its semantics. ILLEGAL names a
