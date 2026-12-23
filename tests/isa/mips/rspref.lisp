@@ -148,3 +148,29 @@
           (rsp-execute cpu (car (mips-assemble :rsp `((,op 5 ,e ,off 3)) 0)))
           (unless (and (= want (aref (mips-rspvr cpu) 5)) (loop for x in after for i from 0 always (= x (dmem8 i)))) (incf bad)))))
     (format t "~D loads and stores, 160 states each: ~D wrong~%" (length ops) bad)))
+
+;; At DMEM's end: each of the 23 loads and stores at its last 16 addresses and at the 16 after them, which wrap to its
+;; start, with every element. The 16 bytes before DMEM and the 16 behind it stay as they were: behind it lies the
+;; program's memory. The twelve that RR-BYTES knows are held to it as well.
+(let ((cpu *rr-cpu*) (runs 0) (bad 0) (outside 0) (known '(lbv lsv llv ldv lqv lrv sbv ssv slv sdv sqv srv)) (window (append (loop for i from 4056 below 4096 collect i) (loop for i below 32 collect i)))
+      (mem (make-array 4096 :initial-element 0)))
+  (flet ((byte-of (v b) (ldb (byte 8 (* 8 (- 15 b))) v)) (guard (i) (ldb (byte 8 0) (+ 85 (* 37 i)))))
+    (loop for i from 1 to 16 do (mem-write 8 (- +rsp-dmem+ i) (guard i)) (mem-write 8 (+ +rsp-dmem+ 4095 i) (guard (+ i 16))))
+    (dolist (op (append known '(lpv luv lhv lfv ltv spv suv shv sfv swv stv)))
+      (loop for a from 4080 below 4112
+            do (dotimes (e 16)
+                 (let* ((v (rr-vector (rr-lanes))) (want v))
+                   (dolist (i window) (let ((x (rr-rand 256))) (setf (aref mem i) x) (set-dmem8 i x)))
+                   (setf (aref (mips-gpr cpu) 3) a (aref (mips-rspvr cpu) 5) v)
+                   (when (member op known)
+                     (loop for (b . m) in (rr-bytes op a e)
+                           do (if (member op '(lbv lsv llv ldv lqv lrv))
+                                  (setq want (dpb (aref mem (mod m 4096)) (byte 8 (* 8 (- 15 b))) want))
+                                  (setf (aref mem (mod m 4096)) (byte-of v b)))))
+                   (rsp-execute cpu (car (mips-assemble :rsp `((,op ,(if (member op '(ltv stv)) 0 5) ,e 0 3)) 0)))
+                   (incf runs)
+                   (when (member op known)
+                     (unless (and (= want (aref (mips-rspvr cpu) 5)) (loop for i in window always (= (aref mem i) (dmem8 i)))) (incf bad)))
+                   (unless (loop for i from 1 to 16 always (and (= (mem-read 8 (- +rsp-dmem+ i)) (guard i)) (= (mem-read 8 (+ +rsp-dmem+ 4095 i)) (guard (+ i 16)))))
+                     (incf outside))))))
+    (format t "at DMEM's end: ~D runs, ~D wrong, ~D touch a byte outside~%" runs bad outside)))
