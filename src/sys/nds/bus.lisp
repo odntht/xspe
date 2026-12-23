@@ -133,7 +133,7 @@
         (t +code-lines+)))
 
 (defmacro plain-write (width g v)
-  `(unless (= ,g 0) (code-store (code-store-line ,g)) (mem-wr ,width ,g ,v)))
+  `(unless (= ,g 0) (code-store (code-store-line ,g)) (mark-picture ,g) (mem-wr ,width ,g ,v)))
 
 ;;; ---- the ARM9's accesses -----------------------------------------------------------------------------
 

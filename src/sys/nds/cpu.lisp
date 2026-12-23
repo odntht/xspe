@@ -66,6 +66,7 @@
          ", pc " (hex (arm-pc *arm7*) 8) ", halted " (udec *arm7-halted*) ", DMA units " (udec *dma7-units*)))
   (arm7-say-summary)
   (gpu-say-summary)
+  (bands-say)
   (say 0 "run: ARM9 instructions " (udec *insns*) ", frames " (udec *frames*) ", bus cycles " (udec *cycles*)
        ", SWIs " (udec *swi-count*) ", IRQs " (udec *irq-count*) ", pc " (hex (arm-pc *cpu*) 8))
   (say 1 "run: IPC words sent " (udec *ipc-sent*) ", answered " (udec *ipc-replied*) ", unanswered "

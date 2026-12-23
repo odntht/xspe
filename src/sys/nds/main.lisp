@@ -33,6 +33,8 @@
   (:number "--save-size" *opt-save-size* "BYTES" "the save memory's size, the card's own (with a wrong one the game's writes land wrong in the save), for a program that drives its chip: 512, 8192, 65536, 131072 (EEPROM), 262144, 524288, 1048576 (flash); default: the game's own word, else its file's, else 8192 and no file"
     :one-of (512 8192 65536 131072 262144 524288 1048576))
   (:flag "--frame-hashes" *opt-hashes* "say each frame's hash (its pixels, both screens)")
+  (:flag "--check-bands" *opt-bands*
+    "make each frame a second time from the marks of what changed between its lines, as a GPU would; at the end: what differed, and how many draws a frame took")
   (:flag "--state-hash" *opt-state-hash* "at the end: a hash of the ARM9's registers and of main memory"))
 
 (defconstant +board-hz+ +bus-hz+)

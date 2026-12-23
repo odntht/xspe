@@ -59,6 +59,7 @@
 (defconstant +debug-store+ #x10400000)      ; the lines no$gba's debug port gathers, 4 KiB a CPU (io.lisp)
 (defconstant +bios9-store+ #x10402000)      ; lle: the ARM9's BIOS, 4 KiB, and the ARM7's, 16 KiB (coldboot.lisp)
 (defconstant +bios7-store+ #x10404000)
+(defconstant +bands-store+ #x10500000)      ; --check-bands: a second copy of VRAM, palettes and OAM (bands.lisp)
 (defconstant +card-base+ #x20000000)        ; the card image
 (defconstant +card-max+ #x20000000)         ; 512 MiB, the largest card *(unverified)*
 (defconstant +gbacard-base+ #x40000000)     ; the GBA slot's cartridge image (gbaslot.lisp)

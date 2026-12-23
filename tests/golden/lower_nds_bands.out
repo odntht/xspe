@@ -1,0 +1,15 @@
+frame 0: bands 1, draws 1, differ 0
+frame 1: bands 2, draws 2, differ 0
+frame 2: bands 2, draws 2, differ 0
+frame 3: bands 1, draws 3, differ 0
+frame 4: bands 3, draws 3, differ 0
+frame 5: bands 1, draws 1, differ 0
+frame 5: bands 1, draws 1, differ 0
+frame 6: bands 1, draws 1, differ 0
+frame 7: bands 1, draws 1, differ 0
+nds: bands: frame 9: 38912 pixels differ, the first at x 0 line 40: 00003E for 3E0000
+frame 8: bands 1, draws 1, differ 38912
+nds: bands: 10 frames made twice, 1 differ in 38912 pixels; 14 bands, 16 draws, 43 pages of VRAM copied
+nds: bands: frames by their bands: one 7, two 2, 3-4 1, 5-16 0, 17-64 0, more 0
+nds: bands: frames by their draws: one 6, two 2, 3-4 2, 5-16 0, 17-64 0, more 0
+nds: bands: ended by the palettes 1, OAM 0, VRAM 1, the banks' places 2

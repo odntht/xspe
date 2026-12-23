@@ -26,5 +26,5 @@
     #:nds-gpu-io-read #:nds-gpu-io-write #:nds-gpu-line #:nds-gpu-vblank #:nds-gpu-draw #:nds-gx-fifo-wants-dma
     ;; the card (card.lisp), the GBA slot's (gbaslot.lisp), the frame (gpu.lisp), the options main.lisp gives, the
     ;; memory the state hash reads
-    #:nds-load-card #:nds-load-firmware #:nds-load-gba-card #:nds-frame-hash #:*opt-watch* #:*opt-save-size*
+    #:nds-load-card #:nds-load-firmware #:nds-load-gba-card #:nds-frame-hash #:*opt-watch* #:*opt-bands* #:*opt-save-size*
     #:+main-base+ #:+main-size+))

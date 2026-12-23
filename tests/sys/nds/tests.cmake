@@ -46,6 +46,11 @@ if(XSPE_MACHINE STREQUAL "nds")
         ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/savechip.lisp)
     xspe_eval_test(nds_save_chip ${nds_save_chip} ${nds_t}/runboot.lisp)
     xspe_lower_test(nds_save_chip ${nds_save_chip})
+    # --check-bands: frames whose memories change between their lines, made a second time in bands (bands.lisp)
+    set(nds_bands ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D} ${XSPE_GBADS}
+        ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/bands.lisp)
+    xspe_eval_test(nds_bands ${nds_bands} ${nds_t}/runboot.lisp)
+    xspe_lower_test(nds_bands ${nds_bands})
     # what of the save files is the run's and in no save state (staterun.lisp)
     xspe_eval_test(nds_state_run ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_NDSGX} ${XSPE_NDS2D}
         ${XSPE_GBADS} ${XSPE_NDS} ${XSPE_BIOS} ${XSPE_ARM7} ${nds_t}/savechip.lisp ${nds_t}/staterun.lisp)

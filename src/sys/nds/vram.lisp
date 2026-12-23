@@ -131,6 +131,33 @@
                      (t nil))))))))
   nil)
 
+;;; ---- what a line of the 2D engines reads, as marked by its writers ----------------------------------
+;;; A bit for each 16 KiB of the VRAM store (0-40), one for the palettes, one for OAM, one for the spaces' pages. The
+;;; CPUs, their DMA and the sound capture mark (PLAIN-WRITE), and VRAMCNT-WRITE; the display capture does not: the
+;;; engine that writes there has the bytes. bands.lisp takes the marks.
+
+(declaim (type u64 *picture-changed*))
+(defconstant +changed-pal+ 41)
+(defconstant +changed-oam+ 42)
+(defconstant +changed-map+ 43)
+(defconstant +changed-all+ (- (ash 1 44) 1))
+(defparameter *picture-changed* +changed-all+)
+
+(defun picture-wrote (g)
+  "a CPU's write at the store's address G, in the palettes, in OAM or from the VRAM store up"
+  (declare (type u32 g))
+  (let ((bit (cond ((= (ash g -24) 5) +changed-pal+)
+                   ((= (ash g -24) 7) +changed-oam+)
+                   ((and (>= g +vram-store+) (< g (+ +vram-store+ +vram-size+))) (ash (- g +vram-store+) -14))
+                   (t 64))))
+    (declare (type u32 bit))
+    (when (< bit 64) (setq *picture-changed* (logior *picture-changed* (wrap 64 (ash 1 bit))))))
+  nil)
+
+(defmacro mark-picture (g)
+  "main memory and the work RAM, most of all writes, are past it with one test"
+  `(when (or (= (logand (ash ,g -24) #xFD) 5) (>= ,g +vram-store+)) (picture-wrote ,g)))
+
 (declaim (type u8 *textures-changed*))
 (defparameter *textures-changed* 0)     ; 1: a bank became or was the 3D engine's since it last drew
 
@@ -147,6 +174,7 @@
     (unless (= old nv)
       (when (or (bank-textures-p bank old) (bank-textures-p bank nv)) (setq *textures-changed* 1))
       (setf (aref *vramcnt* bank) nv)
+      (setq *picture-changed* (logior *picture-changed* (ash 1 +changed-map+)))
       (vram-remap)))
   nil)
 

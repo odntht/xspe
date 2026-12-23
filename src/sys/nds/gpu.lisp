@@ -127,10 +127,16 @@
 
 ;;; ---- lines and frames ----
 
+;; --check-bands defines them again (bands.lisp): no direct calls
+(declaim (notinline bands-line bands-frame))
+(defun bands-line (line) "before LINE is made" (declare (type u32 line) (ignore line)) nil)
+(defun bands-frame () "after line 191, before the vertical blank's work" nil)
+
 (defun nds-gpu-line (line)
   "the start of LINE's HBlank (0-262): lines 0-191 made; the frame begun again at 262"
   (declare (type u32 line))
   (when (< line 192)
+    (bands-line line)
     (let* ((top-a (bit-at *powcnt1* 15))
            (ra (if (= top-a 1) line (+ line 192))) (rb (if (= top-a 1) (+ line 192) line)))
       (declare (type u32 top-a ra rb))
@@ -153,6 +159,7 @@
 
 (defun nds-gpu-vblank ()
   "line 192: the capture done; the 3D engine's swap and registers; the frame shown"
+  (bands-frame)
   (isa.nds2d:e2d-vblank *nds-ea*)
   (isa.ndsgx:gx-vblank *nds-gx*)
   (gx-irq-check)
