@@ -969,7 +969,9 @@
   "IOS_IOCTLV handler for device KIND"
   (declare (type u8 kind) (type u32 req-pa ioctl in-cnt out-cnt vec-pa))
   (case kind
-    (1 (ios-es-ioctlv ioctl in-cnt out-cnt vec-pa))
+    (1 (let ((r (es-titles-ioctlv ioctl in-cnt out-cnt vec-pa)))
+         (declare (type u32 r))
+         (if (= r +es-own+) (ios-es-ioctlv ioctl in-cnt out-cnt vec-pa) r)))
     (3 (ios-fs-ioctlv ioctl in-cnt out-cnt vec-pa))
     (4 (ios-handle-di-ioctlv ioctl in-cnt out-cnt vec-pa))
     (5 (ios-sha-ioctlv ioctl in-cnt out-cnt vec-pa))

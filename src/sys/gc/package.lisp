@@ -20,7 +20,7 @@
     #:dol-load #:dol-boot #:*dol-entry*
     ;; the disc interface (di.lisp)
     #:*di-fh* #:*di-size* #:*di-buf* #:*di-hdr-buf* #:*di-sec-buf* #:*di-sec-cache*
-    #:*wii-common-key* #:*wii-key-read* #:wii-keys-load
+    #:*wii-common-key* #:*wii-key-read* #:wii-keys-load #:wii-files-load
     #:*wbfs-active* #:*wbfs-sec-shift* #:*wbfs-n-blocks* #:*wbfs-file-size* #:*wbfs-wlba*
     #:*wbfs-integrity-flags* #:*wbfs-oob-blocks* #:wbfs-check-integrity #:wbfs-range-mapped-p
     #:+wbfs-err-none+ #:+wbfs-err-magic+ #:+wbfs-err-shift+ #:+wbfs-err-truncated+

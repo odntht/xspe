@@ -24,14 +24,16 @@
 (defparameter *opt-hash* 0)
 (defparameter *opt-cpi* 1)
 (defparameter *opt-raster-check* 0)
-(declaim (type u32 *opt-keys*))
+(declaim (type u32 *opt-keys* *opt-titles*))
 (defparameter *opt-keys* arg-none)
+(defparameter *opt-titles* arg-none)
 
 (define-machine-options "IMAGE: a DOL or GameCube/Wii disc image (.iso, .gcm, .rvz, .wia, .wbfs)"
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the VI's picture every N frames (default 0: never)")
   (:number "--cpi" *opt-cpi* "N" "core cycles an instruction takes, 1 to 64 (default 1)" :range (1 64))
   (:number "--raster-check" *opt-raster-check* "N" "every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB against the reference rasterizer's (default 0: never)")
-  (:path "--keys" *opt-keys* "FILE" "the Wii's common key, from your own console, for an encrypted disc: a line wii_common_key = 32 hex digits, or the key's 16 bytes alone (default: none, and such a disc is refused)"))
+  (:path "--keys" *opt-keys* "FILE" "the Wii's common key, from your own console, for an encrypted disc: a line wii_common_key = 32 hex digits, or the key's 16 bytes alone (default: none, and such a disc is refused)")
+  (:path "--titles" *opt-titles* "DIR" "the Wii's titles, from your own console: a folder for each, DIR/TITLE/VERSION, with its tmd, its tik and its contents (.app)"))
 
 ;; the machine's state, for save states: the Gekko, the devices, MEM1 and ARAM in guest memory
 (define-state :packages (:sys.gc) :except (*di-fh* *di-size* *di-buf* *di-hdr-buf*
@@ -50,6 +52,9 @@
   (cond ((and (/= *opt-raster-check* 0) (= *opt-no-gpu* 1))
          (option-error
            (host-write-string "--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared"))
+         -1)
+        ((and (/= *opt-titles* arg-none) (= +gc-wii+ 0))
+         (option-error (host-write-string "--titles is the Wii's: the GameCube has none"))
          -1)
         ((and (/= *opt-keys* arg-none) (= +gc-wii+ 0))
          (option-error (host-write-string "--keys is the Wii's: no GameCube disc is encrypted"))
@@ -78,7 +83,10 @@
   (when (= +gc-wii+ 1)
     (let ((path (stage-path-arg *opt-keys*)))
       (declare (type u32 path))
-      (wii-keys-load path *path-arg-len*)))
+      (wii-keys-load path *path-arg-len*))
+    (let* ((titles (stage-path-arg *opt-titles*)) (titles-n *path-arg-len*))
+      (declare (type u32 titles titles-n))
+      (when (/= (wii-files-load titles titles-n) 0) (return-from machine-boot fmt-e-io))))
   (let ((r (dol-load *opt-image*)))
     (when (= r 0) (dol-boot))
     r))
