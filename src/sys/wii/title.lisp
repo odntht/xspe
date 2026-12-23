@@ -504,11 +504,21 @@
     (setq *title-shared-n* n)
     +title-none+))
 
-(defun wii-files-load (titles titles-n)
-  "DI.LISP's: the titles' folder. One without a title in it is refused, as it was given for nothing"
+(defun titles-take (titles titles-n)
+  "the titles' folder of the user -> 0; or -1, said: it has no title, so it was given for nothing"
   (declare (type u32 titles titles-n))
   (cond ((= titles-n 0) 0)
         ((/= (titles-open titles titles-n) 0) 0)
         (t (say 0 "wii: --titles " (text titles titles-n) " has no title: a folder named by 16 hex digits, with its tmd in it or in"
                 " a folder of its version")
            -1)))
+
+(defun wii-files-load (titles titles-n nand nand-n nand-rw otp otp-n make make-n)
+  "DI.LISP's: the titles' folder. The flash's files are the lle kit's (lle/nand.lisp)"
+  (declare (type u32 titles titles-n nand nand-n nand-rw otp otp-n make make-n) (ignore nand nand-rw otp make))
+  (if (= (logior nand-n otp-n make-n) 0)
+      (titles-take titles titles-n)
+      (progn
+        (say 0 "wii: --nand, --otp and --make-nand are for the console's own firmware, which only the kit built with"
+             " XSPE_MODE=lle runs; this one is built with hle")
+        -1)))

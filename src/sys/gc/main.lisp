@@ -24,23 +24,32 @@
 (defparameter *opt-hash* 0)
 (defparameter *opt-cpi* 1)
 (defparameter *opt-raster-check* 0)
-(declaim (type u32 *opt-keys* *opt-titles*))
+(declaim (type u32 *opt-keys* *opt-titles* *opt-nand* *opt-nand-rw* *opt-otp* *opt-make-nand*))
 (defparameter *opt-keys* arg-none)
 (defparameter *opt-titles* arg-none)
+(defparameter *opt-nand* arg-none)
+(defparameter *opt-nand-rw* 0)
+(defparameter *opt-otp* arg-none)
+(defparameter *opt-make-nand* arg-none)
 
 (define-machine-options "IMAGE: a DOL or GameCube/Wii disc image (.iso, .gcm, .rvz, .wia, .wbfs)"
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the VI's picture every N frames (default 0: never)")
   (:number "--cpi" *opt-cpi* "N" "core cycles an instruction takes, 1 to 64 (default 1)" :range (1 64))
   (:number "--raster-check" *opt-raster-check* "N" "every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB against the reference rasterizer's (default 0: never)")
   (:path "--keys" *opt-keys* "FILE" "the Wii's common key, from your own console, for an encrypted disc: a line wii_common_key = 32 hex digits, or the key's 16 bytes alone (default: none, and such a disc is refused)")
-  (:path "--titles" *opt-titles* "DIR" "the Wii's titles, from your own console: a folder for each, DIR/TITLE/VERSION, with its tmd, its tik and its contents (.app)"))
+  (:path "--titles" *opt-titles* "DIR" "the Wii's titles, from your own console: a folder for each, DIR/TITLE/VERSION, with its tmd, its tik and its contents (.app)")
+  (:path "--nand" *opt-nand* "FILE" "the Wii's flash (XSPE_MODE=lle): 21000000h bytes, or 400h more with the console's keys; what is written goes to FILE.xov")
+  (:flag "--nand-rw" *opt-nand-rw* "the flash's file is written in place, not its overlay")
+  (:path "--otp" *opt-otp* "FILE" "the Wii's one-time memory (XSPE_MODE=lle), 128 bytes, or a flash dump's 1024 of keys (default: a made-up console's)")
+  (:path "--make-nand" *opt-make-nand* "FILE" "make the flash FILE from the --titles, for the run's one-time memory, and run with it; never over a file that is there"))
 
 ;; the machine's state, for save states: the Gekko, the devices, MEM1, ARAM and locked cache in guest memory; what is the
 ;; run's own of them, state.lisp says. Version 1 puts ARAM at 02000000h and the locked cache at 03000000h; version 2 has the
 ;; addresses of the disc's reader with the memory they are of, and where the stage ended.
-;; Version 3 has the Wii's other CPU, Starlet, in the lle kit (no other build has that package), and what it leaves Broadway.
+;; Version 3 has the Wii's other CPU, Starlet, in the lle kit (no other build has that package), and what it leaves Broadway;
+;; version 4 which flash it was made with.
 (define-state :packages (:sys.gc :sys.wii.lle) :variables (*state-version*))
-(defconstant gc-state-version 3)
+(defconstant gc-state-version 4)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -53,8 +62,12 @@
          (option-error
            (host-write-string "--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared"))
          -1)
-        ((and (/= *opt-titles* arg-none) (= +gc-wii+ 0))
-         (option-error (host-write-string "--titles is the Wii's: the GameCube has none"))
+        ((and (= +gc-wii+ 0) (or (/= *opt-titles* arg-none) (/= *opt-nand* arg-none) (/= *opt-otp* arg-none)
+                                 (/= *opt-make-nand* arg-none)))
+         (option-error (host-write-string "--titles, --nand, --otp and --make-nand are the Wii's: the GameCube has none of them"))
+         -1)
+        ((and (= *opt-nand-rw* 1) (= *opt-nand* arg-none) (= *opt-make-nand* arg-none))
+         (option-error (host-write-string "--nand-rw: there is no --nand FILE to write into"))
          -1)
         ((and (/= *opt-keys* arg-none) (= +gc-wii+ 0))
          (option-error (host-write-string "--keys is the Wii's: no GameCube disc is encrypted"))
@@ -74,11 +87,11 @@
   (declare (type u32 address))
   (gc-read32 (logand address (if (= +gc-wii+ 1) #x3FFFFFFC #x01FFFFFC))))
 ;; GX's copies kept on the GPU: into memory before a state is saved, forgotten before one loads over it
-(defun machine-before-save () (gc-gpu-write-back-all) (state-note) (setq *state-version* gc-state-version) nil)
-(defun machine-before-load () (gc-gpu-forget-all) (setq *state-version* 0) nil)
+(defun machine-before-save () (gc-gpu-write-back-all) (state-note) (gc-media-note) (setq *state-version* gc-state-version) nil)
+(defun machine-before-load () (gc-gpu-forget-all) (gc-media-forget) (setq *state-version* 0) nil)
 (defun machine-state-check (r)
   (declare (type (signed-byte 32) r))
-  (state-version-check r gc-state-version))
+  (gc-media-check (state-version-check r gc-state-version)))
 
 (defun machine-boot ()
   (apply-options)
@@ -87,9 +100,13 @@
     (let ((path (stage-path-arg *opt-keys*)))
       (declare (type u32 path))
       (wii-keys-load path *path-arg-len*))
-    (let* ((titles (stage-path-arg *opt-titles*)) (titles-n *path-arg-len*))
-      (declare (type u32 titles titles-n))
-      (when (/= (wii-files-load titles titles-n) 0) (return-from machine-boot fmt-e-io))))
+    (let* ((titles (stage-path-arg *opt-titles*)) (titles-n *path-arg-len*)
+           (nand (stage-path-arg *opt-nand*)) (nand-n *path-arg-len*)
+           (otp (stage-path-arg *opt-otp*)) (otp-n *path-arg-len*)
+           (make (stage-path-arg *opt-make-nand*)) (make-n *path-arg-len*))
+      (declare (type u32 titles titles-n nand nand-n otp otp-n make make-n))
+      (when (/= (wii-files-load titles titles-n nand nand-n *opt-nand-rw* otp otp-n make make-n) 0)
+        (return-from machine-boot fmt-e-io))))
   (let ((r (dol-load *opt-image*)))
     (when (= r 0) (image-boot))
     r))

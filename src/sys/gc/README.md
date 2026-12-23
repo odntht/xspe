@@ -66,6 +66,10 @@ Modes: `hle` (the only one; `-DXSPE_MODE`).
 | `--cpi N` | 1 | the core cycles (486 MHz) an instruction takes, 1 to 64 |
 | `--raster-check N` | 0: never | every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB read back and compared with the reference rasterizer's, which draws beside it (`raster check copy C: EFB equal`, or `N of M pixels differ, the first (x,y) gpu RRGGBB, reference RRGGBB`); the GPU's EFB then carries on from the reference's; refused with `--no-gpu` |
 | `--keys FILE` | none: an encrypted disc is refused | the Wii only: the common key, from your own console ([wii](../wii/README.md), "The common key") |
+| `--nand FILE` | none: one erased block | the Wii's `lle` kit only: the console's flash with its spare bytes, 21000000h bytes, or 400h more with the console's keys ([wii](../wii/README.md), "The flash") |
+| `--nand-rw` | off: what is written goes to `FILE.xov` | the flash's file is written in place |
+| `--otp FILE` | a made-up console's | the Wii's `lle` kit only: the console's one-time memory, 128 bytes, or the 1024 of keys of a flash dump |
+| `--make-nand FILE` | off | the Wii's `lle` kit only: makes the flash `FILE` from the titles of `--titles` and runs with it; never over a file that is there |
 | `--titles DIR` | none: `/dev/es` knows the running title alone | the Wii only: the console's titles, from your own console, each in `DIR/TITLE/VERSION` ([wii](../wii/README.md), "The titles") |
 
 `IMAGE` is a DOL or a GameCube disc image (`.iso`, `.gcm`, `.rvz` or `.wia`). Frames are the VI's fields (60 a second in NTSC). The pad is controller 1 on

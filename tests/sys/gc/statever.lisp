@@ -1,4 +1,4 @@
-;;;; statever.lisp - verify GameCube/Wii save state version 3 accepts matching states and refuses older ones (#4194).
+;;;; statever.lisp - verify GameCube/Wii save state version 4 accepts matching states and refuses older ones (#4194).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :sys.gc.main)
@@ -11,12 +11,12 @@
 (check "state-version included in define-state"
        (not (null (member '*state-version* core::*ctil-state*)))
        t)
-(check "gc-state-version is 3" gc-state-version 3)
+(check "gc-state-version is 4" gc-state-version 4)
 
-;; Saving writes version 3; loading a matching version-3 state passes
+;; Saving writes version 4; loading a matching version-4 state passes
 (machine-before-save)
-(check "before-save sets *state-version* to 3" *state-version* 3)
-(check "matching version 3 state is accepted" (machine-state-check 0) 0)
+(check "before-save sets *state-version* to 4" *state-version* 4)
+(check "matching version 4 state is accepted" (machine-state-check 0) 0)
 
 ;; Loading a state from before ARAM moved (no *state-version* in file -> stays 0 after before-load) is refused by name
 (machine-before-load)

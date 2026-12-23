@@ -103,6 +103,7 @@
         (sys.gc::gc-read32 #x00003140))
 
 ;; Run boot0 -> boot1 (Broadway remains in reset).
+(sys.gc::hw-write32 #x10000 #x9F000000) ; start | 5 address bytes | 00h: the page that the program's 30h reads
 (starlet-step-dual 128 2)
 (format t "boot0-boot1: nand-irq ~8,'0X aes-irq ~8,'0X sha-irq ~8,'0X sha-ok ~D boot0-reg ~8,'0X boot1-magic ~8,'0X in-reset ~D~%"
         (starlet-sram-read32 #x804)
@@ -270,6 +271,7 @@
 
 (setf (arm-pc *starlet*) +starlet-high-base+
       (arm-cpsr *starlet*) #xD3)
+(sys.gc::hw-write32 #x10000 #x9F000000) ; start | 5 address bytes | 00h: the page that the program's 30h reads
 (starlet-step 200)
 
 ;; Stage verified boot2/IOS kernel image into MEM2 (10010000h) and enable Hollywood MEM2 protection.

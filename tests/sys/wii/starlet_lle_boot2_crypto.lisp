@@ -177,6 +177,7 @@
 (starlet-sram-write32 #x1B8 #xC3D2E1F0) ; H4
 (starlet-sram-write32 #x1BC #xFFFFFFFF) ; ALL_ONES
 
+(sys.gc::hw-write32 #x10000 #x9F000000) ; start | 5 address bytes | 00h: the page that the program's 30h reads
 (starlet-step 200)
 
 (format t "boot2: magic ~8,'0X nand-irq ~8,'0X aes-irq ~8,'0X sha-irq ~8,'0X sha-ok ~D~%"

@@ -1,0 +1,54 @@
+wii: --make-nand: no title is there to put into it: --titles DIR
+no titles: -1
+wii: titles: 2 in t
+wii: --make-nand: the title 0000000100000b02 has no ticket in the folder, and gets none
+wii: --make-nand: 2 titles, 26 nodes, 11 clusters of 16 KiB in flash.bin
+made: 0, there 1
+erased: 0000-0040 004B-7F00
+superblock 7F00: SFFS generation 1, code T
+superblock 7F10: SFFS generation 2, code T
+clusters: FFFC FFFE FFFC
+  /// 16 owner 0 group 0
+  ///sys/ F2 owner 0 group 0
+  ///sys/uid.sys F1 24 bytes
+  ///ticket/ F2 owner 0 group 0
+  ///ticket/00000001/ F2 owner 0 group 0
+  ///ticket/00000001/00000a01.tik F1 676 bytes
+  ///title/ F6 owner 0 group 0
+  ///title/00000001/ F6 owner 0 group 0
+  ///title/00000001/00000a01/ F6 owner 0 group 0
+  ///title/00000001/00000a01/content/ F2 owner 0 group 0
+  ///title/00000001/00000a01/content/title.tmd F1 556 bytes
+  ///title/00000001/00000a01/content/00000010.app F1 40000 bytes
+  ///title/00000001/00000a01/data/ C2 owner 1000 group 0
+  ///title/00000001/00000b02/ F6 owner 0 group 0
+  ///title/00000001/00000b02/content/ F2 owner 0 group 0
+  ///title/00000001/00000b02/content/title.tmd F1 592 bytes
+  ///title/00000001/00000b02/content/00000001.app F1 33 bytes
+  ///title/00000001/00000b02/data/ C2 owner 1001 group 0
+  ///shared1/ F2 owner 0 group 0
+  ///shared1/00000000.app F1 100 bytes
+  ///shared1/00000001.app F1 33 bytes
+  ///shared1/content.map F1 56 bytes
+  ///shared2/ FE owner 0 group 0
+  ///tmp/ FE owner 0 group 0
+  ///import/ F2 owner 0 group 0
+  ///meta/ FE owner 1000 group 1
+///title/00000001/00000a01/content/00000010.app: T
+///title/00000001/00000a01/content/title.tmd: T
+///ticket/00000001/00000a01.tik: T
+///title/00000001/00000b02/content/00000001.app: T
+///shared1/00000000.app: T
+///shared1/00000001.app: T
+///shared1/content.map: T
+///sys/uid.sys: T
+one bit: 1 T
+two bits: REFUSED
+wii: --make-nand: flash.bin is there already, and is not written over
+again: -1
+wii: --make-nand: the title 0000000100000b02 has no ticket in the folder, and gets none
+wii: titles: t/0000000100000B02: its content 00000003 has the SHA-1 D782DFA7.., and its metadata says F8D9E18A..: it is another file, or the ticket or the key is not its own: not read
+wii: --make-nand: the content 00000003 of the title 0000000100000B02 cannot be read, or is not what the title's metadata says it is
+wii: --make-nand: no image is made
+a wrong content: -1, there 0
+[exit 0]

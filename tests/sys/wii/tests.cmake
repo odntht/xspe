@@ -92,9 +92,11 @@ if(XSPE_MACHINE STREQUAL "wii")
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/package.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/mmu.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/starlet.lisp
-            ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/run.lisp)
+            ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/run.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/sffs.lisp)
         xspe_eval_test(wii_lle_starlet ${wii_lle_lisp} ${wii_t}/starlet_lle.lisp)
         xspe_eval_test(wii_lle_run ${wii_lle_lisp} ${wii_t}/broadway_start.lisp ${wii_t}/starlet_run.lisp)
+        xspe_eval_test(wii_lle_flash_image ${wii_lle_lisp} ${wii_t}/titles_made.lisp ${wii_t}/flash_image.lisp)
         xspe_eval_test(wii_lle_ipc ${wii_lle_lisp} ${wii_t}/starlet_lle_ipc.lisp)
         xspe_eval_test(wii_lle_boot0 ${wii_lle_lisp} ${wii_t}/broadway_start.lisp ${wii_t}/starlet_lle_boot0.lisp)
         xspe_eval_test(wii_lle_mmu_ddr ${wii_lle_lisp} ${wii_t}/starlet_lle_mmu_ddr.lisp)

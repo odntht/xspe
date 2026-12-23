@@ -7828,13 +7828,23 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   IRQs": the drive interface is 18, Starlet's IPC 31). "Hardware/IPC": who
   sets and who clears each of the mailbox's flags, and their interrupts.
   "Hardware/External Interface": the 40h bytes at 0D806840h, which Broadway
-  reads at FFF00100h when it comes out of its reset. src/sys/wii.
+  reads at FFF00100h when it comes out of its reset. The flash's regions, its
+  superblock and its nodes ("Hardware/NAND"), the controller's buffers
+  ("Hardware/NAND Interface"). A console's settings file (its page,
+  "setting.txt") and the menu's versions with their areas ("System Menu").
+  src/sys/wii.
 - **[WIIQT]** wiiqt, open tools for the Wii's flash (`github.com/martravi/
   wiiqt`, commit `5b6386e94ba368c8107ac11e6ac2a7afee664ba1`, 2022-11-08),
   whose tree names no licence for the whole: facts only, no code ported. The
   flash's error correction as a parity for each address line
   (`WiiQt/nandspare.cpp` CalcEcc), against which tests/sys/wii/hw_nand_rw.lisp
   checks src/sys/wii/flash.lisp.
+  The places of the ECC and of the authentication code in a page's spare
+  bytes, what that code is made from, the superblock's nodes and its number
+  (`WiiQt/nandbin.cpp` WriteCluster, WriteMetaData; `nandspare.cpp`
+  fs_hmac_data, fs_hmac_meta), and where a dump has the console's keys
+  (`keysbin.cpp`): src/sys/wii/lle/sffs.lisp, nand.lisp, and the reader of
+  tests/sys/wii/flash_image.lisp.
 - **[ZIMMERMANN99]** P. Zimmermann. Karatsuba square root. INRIA Research
   Report RR-3805, 1999 *(report number from memory, unverified)*. The
   square root and remainder of a number of four digits from those of its
@@ -7938,7 +7948,10 @@ code is never translated or copied. Cite the file and the commit.
   takes and gives).
   The Wii's titles (src/sys/wii/title.lisp): Source/Core/Core/IOS/ES/Formats.h
   and Formats.cpp (the metadata, its content records and the ticket), ES.cpp
-  (the title key's first block and a content's).
+  (the title key's first block and a content's). The system's folders, their
+  owners and who may read them, and the two lists of titles and of shared
+  contents (src/sys/wii/lle/sffs.lisp): IOS/ES/ES.cpp, NandUtils.cpp and
+  Formats.cpp.
 
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):
