@@ -15,4 +15,5 @@ ok ppc vmx-vperm-pool
 ok ppc vmx-const-alias
 rsp vectors that call the C: vrcp vrcpl vrsq vrsql
 rsp vectors: 39 native, programs as the executor's: 48 of 48
+rsp vectors around calls of the C: programs with a call 47, of them with registers held over it 47, as the executor's: 48 of 48
 rec_n64_ppc: 16 passed, 0 failed

@@ -171,6 +171,86 @@
         (fail-hex label "undecodable PPC64 word" w off))))
   nil)
 
+;; ---- a call into C ----------------------------------------------------------------------------------------------
+;; An instruction without a plan is a call to its C. That is this host's code, not PowerPC's, and its descriptor is in the host's memory:
+;; PPC-RUN-BLOCK answers the two loads from it, with an entry of the test's own. When the block gets there, PPC-C-STEP does what the C
+;; does: the RSP's executor on the state in memory. Then every register that the ABI lets a function change has another value, as have
+;; the places in the caller's frame that are the callee's.
+(defconstant +ppc-c-entry+ #x00710100)
+(declaim (type u64 *ppc-c-calls*) (type isa.mips::mips *ppc-c-cpu*))
+(defparameter *ppc-c-calls* 0)
+(defvar *ppc-c-cpu* (isa.mips::make-mips))
+(defmacro ppc-c-load (reg part)
+  "the word with which REC-PPC-CALL-TARGET (src/rec/emitppc.lisp) loads REG from PART of the descriptor"
+  (let ((d (or (ppc-host-call :descriptor) (error "PPC-RUN-BLOCK stands in for calls through a descriptor, and this build's ABI has none"))))
+    `(ppcw ld :rt ,reg :ra +ppc-ip1+ :ds ,(ash (getf d part) -2))))
+
+(defmacro ppc-c-slots (fn)
+  "FN, a macro's name, on each narrow slot of the RSP's state: its place, its width and its accessor"
+  `(progn ,@(loop for (slot w) in '((isa.mips::pc 32) (isa.mips::npc 32) (isa.mips::nnpc 32) (isa.mips::bd 8) (isa.mips::jmp 8) (isa.mips::exc 8)
+                                    (isa.mips::rspvco 16) (isa.mips::rspvcc 16) (isa.mips::rspvce 8) (isa.mips::rspdivin 16) (isa.mips::rspdivout 16) (isa.mips::rspdph 8))
+                  collect `(,fn ,slot ,w ,(intern (concatenate 'string "MIPS-" (symbol-name slot)) :isa.mips)))))
+(defmacro ppc-c-take (slot w reader) `(setf (,reader cpu) (mem-read ,w (+ +ppc-ctx-base+ (slot-offset isa.mips::mips ,slot)))))
+(defmacro ppc-c-give (slot w reader) `(mem-write ,w (+ +ppc-ctx-base+ (slot-offset isa.mips::mips ,slot)) (wrap ,w (,reader cpu))))
+(defun ppc-c-in (o)
+  "the 128-bit slot at O of the state in memory"
+  (declare (type u32 o))
+  (wrap 128 (logior (ash (mem-read 64 (+ +ppc-ctx-base+ o)) 64) (mem-read 64 (+ +ppc-ctx-base+ o 8)))))
+(defun ppc-c-out (o v)
+  (declare (type u32 o) (type u128 v))
+  (mem-write 64 (+ +ppc-ctx-base+ o) (wrap 64 (ash v -64)))
+  (mem-write 64 (+ +ppc-ctx-base+ o 8) (wrap 64 v))
+  nil)
+(defmacro ppc-c-wides (way)
+  "each 128-bit slot of the RSP's state, taken from memory (:take) or given back"
+  `(progn
+     (dotimes (g 32)
+       (let ((o (+ (slot-offset isa.mips::mips rspvr) (* 16 g))))
+         ,(if (eq way :take) '(setf (aref (isa.mips::mips-rspvr cpu) g) (ppc-c-in o)) '(ppc-c-out o (aref (isa.mips::mips-rspvr cpu) g)))))
+     ,@(loop for s in '(isa.mips::rspacch isa.mips::rspaccm isa.mips::rspaccl)
+             for a = (intern (concatenate 'string "MIPS-" (symbol-name s)) :isa.mips)
+             collect (if (eq way :take) `(setf (,a cpu) (ppc-c-in (slot-offset isa.mips::mips ,s))) `(ppc-c-out (slot-offset isa.mips::mips ,s) (,a cpu))))))
+
+(defun ppc-c-step (ppu)
+  "the call of a step's C that PPU stands at: (context, word) -> 0, the block goes on"
+  (declare (type isa.ppc::ppu ppu))
+  (let* ((cpu *ppc-c-cpu*) (sp (aref (isa.ppc::ppu-gpr ppu) 1)) (word (wrap 32 (aref (isa.ppc::ppu-gpr ppu) 4))) (junk (wrap 64 (+ #xBADC0DEBADC0DE00 (* *ppc-c-calls* #x0101010101)))))
+    (declare (type u64 sp junk) (type u32 word))
+    (unless (= (aref (isa.ppc::ppu-gpr ppu) 3) +ppc-ctx-base+) (fail-hex "C call" "context" (aref (isa.ppc::ppu-gpr ppu) 3) +ppc-ctx-base+))
+    (dotimes (g 32) (setf (aref (isa.mips::mips-gpr cpu) g) (mem-read 64 (+ +ppc-ctx-base+ (slot-offset isa.mips::mips gpr) (* 8 g)))))
+    (ppc-c-slots ppc-c-take) (ppc-c-wides :take)
+    ;; the state's pc is the instruction's, and its word is the argument
+    (unless (= word (mem-read 32 (+ isa.mips:+rsp-imem+ (logand (isa.mips::mips-pc cpu) #xFFC)))) (fail-hex "C call" "word" word (wrap 32 (isa.mips::mips-pc cpu))))
+    (isa.mips::rsp-step cpu)
+    (dotimes (g 32) (mem-write 64 (+ +ppc-ctx-base+ (slot-offset isa.mips::mips gpr) (* 8 g)) (aref (isa.mips::mips-gpr cpu) g)))
+    (ppc-c-slots ppc-c-give) (ppc-c-wides :give)
+    (dotimes (g 13) (unless (= g 1) (setf (aref (isa.ppc::ppu-gpr ppu) g) (wrap 64 (+ junk g)))))
+    (dotimes (f 14) (setf (aref (isa.ppc::ppu-fpr ppu) f) (wrap 64 (logxor junk f))))
+    (dotimes (v 20) (setf (aref (isa.ppc::ppu-vr ppu) v) (wrap 128 (logior (ash junk 64) (wrap 64 (+ junk v))))))
+    (setf (isa.ppc::ppu-ctr ppu) junk (isa.ppc::ppu-xer ppu) 0 (isa.ppc::ppu-cr ppu) (logand (isa.ppc::ppu-cr ppu) #x00FFF000))
+    ;; the caller's frame has room for the callee's CR and LR, and for its arguments
+    (mem-write 64 (+ sp 8) junk) (mem-write 64 (+ sp 16) junk)
+    (dotimes (k 8) (mem-write 64 (+ sp 48 (* 8 k)) junk))
+    (setf (aref (isa.ppc::ppu-gpr ppu) 3) 0 (isa.ppc::ppu-pc ppu) (isa.ppc::ppu-lr ppu))
+    (setq *ppc-c-calls* (wrap 64 (+ *ppc-c-calls* 1))))
+  nil)
+
+(defun ppc-run-block (ppu)
+  "PPU to the return address, a fault or 100,000 instructions, its calls into C done by PPC-C-STEP"
+  (declare (type isa.ppc::ppu ppu))
+  (let ((n 0))
+    (declare (type u32 n))
+    (loop
+      (let ((pc (isa.ppc::ppu-pc ppu)))
+        (when (or (= pc +ppc-ret-pc+) (/= (isa.ppc::ppu-exc ppu) 0) (>= n 100000)) (return n))
+        (if (= pc +ppc-c-entry+)
+            (ppc-c-step ppu)
+            (let ((word (mem-read 32 (wrap 32 pc))))
+              (cond ((= word (ppc-c-load +ppc-r0+ :entry)) (setf (aref (isa.ppc::ppu-gpr ppu) 0) +ppc-c-entry+ (isa.ppc::ppu-pc ppu) (wrap 64 (+ pc 4))))
+                    ((= word (ppc-c-load +ppc-toc+ :toc)) (setf (aref (isa.ppc::ppu-gpr ppu) 2) #x5566778811223344 (isa.ppc::ppu-pc ppu) (wrap 64 (+ pc 4))))
+                    (t (isa.ppc::ppu-step ppu)))))
+        (setq n (+ n 1))))))
+
 (defun ppc-exec-block (label entry code-len ctx-base mem-base &optional (decode-len code-len))
   (declare (type string label) (type u32 entry code-len decode-len) (type u64 ctx-base mem-base))
   (ppc-verify-decode label entry decode-len)
@@ -204,7 +284,7 @@
           (aref (isa.ppc::ppu-gpr ppu) 5) 0
           (isa.ppc::ppu-lr ppu) +ppc-ret-pc+
           (isa.ppc::ppu-pc ppu) (+ +ppc-code-base+ entry))
-    (isa.ppc::ppu-run ppu +ppc-ret-pc+ 100000)
+    (ppc-run-block ppu)
     (unless (and (= (isa.ppc::ppu-pc ppu) +ppc-ret-pc+) (= (isa.ppc::ppu-exc ppu) 0))
       (fail-hex label "PPC64 fault pc" (isa.ppc::ppu-pc ppu) +ppc-ret-pc+)
       (fail-hex label "PPC64 fault exc" (isa.ppc::ppu-exc ppu) 0)
@@ -854,6 +934,9 @@
   (defconstant +rv-in-table+ 4 "the last ones read a table: calls to the C")
   (defconstant +rv-each+ 4 "words of each instruction")
   (defconstant +rv-programs+ 48)
+  ;; what the block calls the C for: the tables' readers, loads, and moves to and from the integer registers and the flags
+  (defparameter *rv-calls* '(isa.mips::vrcp isa.mips::vrcpl isa.mips::vrsq isa.mips::vrsql isa.mips::lqv isa.mips::ldv isa.mips::lrv isa.mips::mfc2 isa.mips::mtc2
+                             isa.mips::cfc2 isa.mips::ctc2))
   (defconstant +rv-length+ 12)
   (defparameter *rv-rand* 20261223)
   (defun rv-pick (n) (setq *rv-rand* (ldb (byte 64 0) (+ (* *rv-rand* 6364136223846793005) 1442695040888963407))) (mod (ash *rv-rand* -33) n))
@@ -866,6 +949,19 @@
 (def-rv-words *rv-words* (* +rv-ops+ +rv-each+) (rv-word (nth (floor i +rv-each+) *rv-ops*) 32))
 ;; programs over six registers, so that most values stay in the block's vector registers from one to the next
 (def-rv-words *rv-mixed* (* +rv-programs+ +rv-length+) (rv-word (nth (rv-pick (- +rv-ops+ +rv-in-table+)) *rv-ops*) 6))
+
+;; programs over six registers in which one instruction in four or so is a call, the first and the last among the others
+(defmacro rv-call-word (op)
+  `(let ((op ,op))
+     (case op
+       ((isa.mips::lqv isa.mips::ldv isa.mips::lrv) (isa-encode 'isa.mips::rsp op :rs (+ 1 (rv-pick 6)) :vt (rv-pick 6) :e (* 2 (rv-pick 4)) :offset (rv-pick 128)))
+       ((isa.mips::mfc2 isa.mips::mtc2) (isa-encode 'isa.mips::rsp op :rt (+ 1 (rv-pick 6)) :vs (rv-pick 6) :e (rv-pick 16)))
+       ((isa.mips::cfc2 isa.mips::ctc2) (isa-encode 'isa.mips::rsp op :rt (+ 1 (rv-pick 6)) :vs (rv-pick 4)))
+       (t (rv-word op 6)))))
+(def-rv-words *rv-called* (* +rv-programs+ +rv-length+)
+  (let ((k (mod i +rv-length+)))
+    (if (and (< 0 k (1- +rv-length+)) (or (= k 5) (= (rv-pick 5) 0))) (rv-call-word (nth (rv-pick (length *rv-calls*)) *rv-calls*))
+        (rv-word (nth (rv-pick (- +rv-ops+ +rv-in-table+)) *rv-ops*) 6))))
 
 (defmacro rv-write-name (i) `(case ,i ,@(loop for op in *rv-ops* for k from 0 collect `(,k (host-write-string ,(string-downcase (symbol-name op))))) (t (host-write-string "mixed"))))
 
@@ -898,9 +994,10 @@
   `(let ((v ,place) (o ,off)) (declare (type u128 v) (type u32 o))
      (unless (and (= (mem-read 64 (+ +ppc-ctx-base+ o 8)) (wrap 64 v)) (= (mem-read 64 (+ +ppc-ctx-base+ o)) (wrap 64 (ash v -64)))) (setq same 0))))
 
-(defun rv-block (what n rounds)
-  "the N words of *RV-PROG* as one block, on ROUNDS states: 0 where it calls the C, 1 as the RSP's executor, 2 otherwise"
-  (declare (type u32 what n rounds))
+(defun rv-block (what n rounds &optional (calls 0))
+  "the N words of *RV-PROG* as one block, on ROUNDS states: 1 as the RSP's executor, 2 otherwise, and 0, not run, where it calls the C
+   and CALLS is 0"
+  (declare (type u32 what n rounds calls))
   (let ((pc #x100) (cpu *mips-ref*) (same 1))
     (declare (type u32 pc same))
     (dotimes (i n) (mem-write 32 (+ isa.mips:+rsp-imem+ pc (* 4 i)) (aref *rv-prog* i)))
@@ -910,7 +1007,7 @@
     (rec-reset)
     (let* ((before *rsp-rec-fallback*) (slot (rsp-rec-translate 0 0 pc)) (entry (aref *lcode-entry* slot)) (code-end *rec-pos*))
       (declare (type u32 slot entry code-end))
-      (when (/= *rsp-rec-fallback* before) (return-from rv-block 0))
+      (when (and (= calls 0) (/= *rsp-rec-fallback* before)) (return-from rv-block 0))
       (dotimes (r rounds)
         (mips-init-state cpu pc 32)
         (mips-sync-to-ppc cpu +ppc-ctx-base+)
@@ -926,6 +1023,8 @@
         (rv-wide-same (slot-offset isa.mips::mips rspaccm) (isa.mips::mips-rspaccm cpu))
         (rv-wide-same (slot-offset isa.mips::mips rspaccl) (isa.mips::mips-rspaccl cpu))
         (rv-slots rv-slot-same)
+        (dotimes (g 32)
+          (unless (= (mem-read 32 (+ +ppc-ctx-base+ (slot-offset isa.mips::mips gpr) (* 8 g) 4)) (wrap 32 (aref (isa.mips::mips-gpr cpu) g))) (setq same 0)))
         (when (= same 0)
           (setq *fail-count* (+ *fail-count* 1))
           (host-write-string "FAIL rsp ") (rv-write-name what) (host-write-string " state ") (host-write-udec r) (host-newline)
@@ -933,9 +1032,11 @@
     1))
 
 (defun rsp-vector-blocks ()
-  "each instruction alone, then programs of twelve"
-  (let ((native 0) (words 0) (mixed 0))
-    (declare (type u32 native words mixed))
+  "each instruction alone, then programs of twelve, then such with calls of the C between the vector instructions"
+  (let ((native 0) (mixed 0) (called 0) (same 0) (held 0))
+    (declare (type u32 native mixed called same held))
+    ;; as in a kit: the pool's test above has left it at 0, and then no block counts what it could hold in a register
+    (setq *rec-counting* 1)
     (host-write-string "rsp vectors that call the C:")
     (dotimes (op +rv-ops+)
       (let ((all 1))
@@ -947,10 +1048,19 @@
     (host-newline)
     (dotimes (p +rv-programs+)
       (dotimes (i +rv-length+) (setf (aref *rv-prog* i) (aref *rv-mixed* (+ (* p +rv-length+) i))))
-      (when (= (rv-block +rv-ops+ +rv-length+ 6) 1) (setq mixed (+ mixed 1) words (+ words (- *rec-pos* (aref *lcode-entry* 0))))))
+      (when (= (rv-block +rv-ops+ +rv-length+ 6) 1) (setq mixed (+ mixed 1))))
+    (dotimes (p +rv-programs+)
+      (dotimes (i +rv-length+) (setf (aref *rv-prog* i) (aref *rv-called* (+ (* p +rv-length+) i))))
+      (let ((before *ppc-c-calls*))
+        (declare (type u64 before))
+        (when (= (rv-block +rv-ops+ +rv-length+ 6 1) 1) (setq same (+ same 1)))
+        (when (> *ppc-c-calls* before) (setq called (+ called 1)) (when (> *rec-valias-n* 0) (setq held (+ held 1))))))
     (when (= *fail-count* 0) (setq *pass-count* (+ *pass-count* 1)))
     (host-write-string "rsp vectors: ") (host-write-udec native) (host-write-string " native, programs as the executor's: ")
-    (host-write-udec mixed) (host-write-string " of ") (host-write-udec +rv-programs+) (host-newline))
+    (host-write-udec mixed) (host-write-string " of ") (host-write-udec +rv-programs+) (host-newline)
+    (host-write-string "rsp vectors around calls of the C: programs with a call ") (host-write-udec called) (host-write-string ", of them with registers held over it ")
+    (host-write-udec held) (host-write-string ", as the executor's: ")
+    (host-write-udec same) (host-write-string " of ") (host-write-udec +rv-programs+) (host-newline))
   nil)
 
 (define-entry main "main" ()
