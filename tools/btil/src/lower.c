@@ -11307,8 +11307,10 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 			for (j = i + 1; j < n && elt_same(v, (size_t)i, (size_t)j, t->elem); j++)
 				;
 			/* a run of two or more is of scalar leaves (leaf_same joins no other kind),
-			   and a run of zeros has nothing to store */
-			if (j - i > 1 && elt_zero(v, (size_t)i, t->elem))
+			   and a run of zeros has nothing to store; nor has one zero element: a struct
+			   is never a run of more, so an array of zero structs was each struct's
+			   stores looked for, a name made for each (millions in a large pool) */
+			if (elt_zero(v, (size_t)i, t->elem))
 				continue;
 			if (j - i >= GZERO_RUN) {
 				if (count >= GZERO_MAX)
