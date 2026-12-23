@@ -33,5 +33,7 @@ OK a64-hwcap-v80
 OK a64-hwcap-v82-dp
 OK a64-hwcap-partial-fp16-pauth
 OK a64-hwcap2-individual
+OK a64-hwcap-dit-not-flagm
+OK a64-hwcap-lse2-uscat
 TOTAL fails=0
 [exit 0]

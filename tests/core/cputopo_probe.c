@@ -26,8 +26,8 @@ static void check_u64(const char *name, uint64_t got, uint64_t want)
 
 static void test_a64_hwcap_decode(void)
 {
-	/* Tensor G4 / ARMv9.2 full 17-bit mask (matches src/isa/a64/model/g4.lisp and cmake/hostcpu.c) */
-	check_u64("g4_full", host_a64_features_from_hwcap(0xefffffffULL, 0x805ef3ffULL), 0x1ffffULL);
+	/* Tensor G4 / ARMv9.2 full 18-bit mask (matches src/isa/arm/a64/model/g4.lisp and cmake/hostcpu.c) */
+	check_u64("g4_full", host_a64_features_from_hwcap(0xefffffffULL, 0x805ef3ffULL), 0x3ffffULL);
 	/* Baseline ARMv8.0 */
 	check_u64("v80_base", host_a64_features_from_hwcap(0x000000ffULL, 0ULL), 0ULL);
 	/* ARMv8.2 + FP16 (bits 9&10) + LSE (bit 8) + DotProd (bit 20) */
@@ -46,6 +46,10 @@ static void test_a64_hwcap_decode(void)
 	check_u64("hwcap2_mte",     host_a64_features_from_hwcap(0ULL, 1ULL << 18), 1ULL << 14);
 	check_u64("hwcap2_frintts", host_a64_features_from_hwcap(0ULL, 1ULL << 8),  1ULL << 15);
 	check_u64("hwcap2_dgh",     host_a64_features_from_hwcap(0ULL, 1ULL << 15), 1ULL << 16);
+	/* HWCAP bit 24 is DIT, bit 27 is FLAGM, bit 25 is USCAT (FEAT_LSE2). */
+	check_u64("hwcap_dit_not_flagm", host_a64_features_from_hwcap(1ULL << 24, 0ULL), 0ULL);
+	check_u64("hwcap_flagm",         host_a64_features_from_hwcap(1ULL << 27, 0ULL), 1ULL << 6);
+	check_u64("hwcap_lse2_uscat",    host_a64_features_from_hwcap(1ULL << 25, 0ULL), 1ULL << 17);
 }
 
 static int mock_apple_feat(const char *name, void *ctx)
@@ -91,14 +95,14 @@ static void test_apple_and_win32_a64_features(void)
 	static const char *const apple_legacy[] = {
 		"hw.optional.neon_fp16", "hw.optional.armv8_1_atomics", NULL
 	};
-	/* Full 17-bit Apple table */
+	/* Full 18-bit Apple table */
 	static const char *const apple_all[] = {
 		"hw.optional.arm.FEAT_FP16", "hw.optional.arm.FEAT_LSE", "hw.optional.arm.FEAT_RDM",
 		"hw.optional.arm.FEAT_JSCVT", "hw.optional.arm.FEAT_LRCPC", "hw.optional.arm.FEAT_DotProd",
 		"hw.optional.arm.FEAT_FlagM", "hw.optional.arm.FEAT_LRCPC2", "hw.optional.arm.FEAT_PAuth",
 		"hw.optional.arm.FEAT_SVE", "hw.optional.arm.FEAT_SVE2", "hw.optional.arm.FEAT_I8MM",
 		"hw.optional.arm.FEAT_BF16", "hw.optional.arm.FEAT_BTI", "hw.optional.arm.FEAT_MTE",
-		"hw.optional.arm.FEAT_FRINTTS", "hw.optional.arm.FEAT_DGH", NULL
+		"hw.optional.arm.FEAT_FRINTTS", "hw.optional.arm.FEAT_DGH", "hw.optional.arm.FEAT_LSE2", NULL
 	};
 	/* Windows ARM64 profiles */
 	static const uint32_t win_snapdragon[] = {
@@ -117,7 +121,7 @@ static void test_apple_and_win32_a64_features(void)
 	check_u64("apple_m4",     ctil_a64_features_from_apple_probe(mock_apple_feat, (void *)apple_m4),
 	          0x01ffULL | (1ULL << 11) | (1ULL << 12) | (1ULL << 13) | (1ULL << 15));
 	check_u64("apple_legacy", ctil_a64_features_from_apple_probe(mock_apple_feat, (void *)apple_legacy), 0x3ULL);
-	check_u64("apple_all17",  ctil_a64_features_from_apple_probe(mock_apple_feat, (void *)apple_all), 0x1ffffULL);
+	check_u64("apple_all18",  ctil_a64_features_from_apple_probe(mock_apple_feat, (void *)apple_all), 0x3ffffULL);
 
 	check_u64("win_empty",    ctil_a64_features_from_win32_probe(mock_win32_pf, (void *)win_empty), 0ULL);
 	check_u64("win_snap",     ctil_a64_features_from_win32_probe(mock_win32_pf, (void *)win_snapdragon),

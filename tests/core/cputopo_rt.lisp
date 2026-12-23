@@ -104,7 +104,7 @@
            (same-set (and (= (length g4-feats) (length model-feats))
                           (every (lambda (f) (member f model-feats)) g4-feats)
                           (every (lambda (f) (member f g4-feats)) model-feats))))
-      (check "a64-hwcap-g4-mask" (= g4-mask #x1ffff) g4-mask)
+      (check "a64-hwcap-g4-mask" (= g4-mask #x3ffff) g4-mask)
       (check "a64-hwcap-g4-model-parity" same-set (list g4-feats model-feats)))
 
     (check "a64-hwcap-v80"
@@ -126,6 +126,17 @@
                   '(:sve2 :i8mm :bf16 :bti :mte :frintts :dgh))
            (isa.a64::a64-hwcap-features 0 (logior (ash 1 1) (ash 1 13) (ash 1 14) (ash 1 17)
                                                   (ash 1 18) (ash 1 8) (ash 1 15))))
+    (check "a64-hwcap-dit-not-flagm"
+           (and (= (isa.a64::a64-hwcap-feature-mask (ash 1 24) 0) 0)
+                (= (isa.a64::a64-hwcap-feature-mask (ash 1 27) 0) (ash 1 6))
+                (equal (isa.a64::a64-hwcap-features (ash 1 27) 0) '(:flagm)))
+           (list (isa.a64::a64-hwcap-feature-mask (ash 1 24) 0)
+                 (isa.a64::a64-hwcap-feature-mask (ash 1 27) 0)))
+    (check "a64-hwcap-lse2-uscat"
+           (and (= (isa.a64::a64-hwcap-feature-mask (ash 1 25) 0) (ash 1 17))
+                (equal (isa.a64::a64-hwcap-features (ash 1 25) 0) '(:lse2)))
+           (list (isa.a64::a64-hwcap-feature-mask (ash 1 25) 0)
+                 (isa.a64::a64-hwcap-features (ash 1 25) 0)))
 
     (format t "TOTAL fails=~D~%" fails)
     (when (> fails 0)
