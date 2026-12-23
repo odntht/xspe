@@ -78,5 +78,5 @@ drm_xe_exec_queue_create: 48 bytes extensions@0 width@8 num_placements@10 vm_id@
 drm_xe_exec_queue_destroy: 24 bytes exec_queue_id@0 pad@4 reserved@8
 drm_xe_sync: 48 bytes extensions@0 type@8 flags@12 addr@16 timeline_value@24 reserved@32
 drm_xe_exec: 56 bytes extensions@0 exec_queue_id@8 num_syncs@12 syncs@16 address@24 num_batch_buffer@32 pad@34 reserved@40
-81 constants; I915_EXEC_RENDER 1, I915_EXEC_NO_RELOC 800, the macros: 40406469 80406469
+82 constants; I915_EXEC_RENDER 1, I915_EXEC_NO_RELOC 800, the macros: 40406469 80406469
 [exit 0]
