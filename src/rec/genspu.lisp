@@ -230,7 +230,7 @@
                       (funcall memory (or (spu-window-offset (third x)) (return-from spu-numbered nil))))
                      ((eq (car x) :reg) (funcall registers (second x)))
                      (t (cons (walk (car x)) (walk (cdr x)))))))
-      (let ((v (walk x))) (and v (ignore-errors (eval v))))))
+      (let ((v (walk x))) (and v (eval v)))))
 
   (defun spu-byte-of (v p) "byte P of the 16 of V, the highest 0" (ldb (byte 8 (* 8 (- 15 p))) v))
 
@@ -352,7 +352,23 @@
      is the caller's"
     (let ((key (list *spu-guest* word pc *spu-guest-cells*)))
       (multiple-value-bind (way found) (gethash key *spu-guest-ways*)
-        (if found way (setf (gethash key *spu-guest-ways*) (spu-guest-find-way word pc))))))
+        (if found
+            (values (car way) (cdr way))
+            (let* ((way (spu-guest-find-way word pc)) (why (if way (spu-guest-refused way pc) "no way of its own here")))
+              (setf (gethash key *spu-guest-ways*) (cons (and (null why) way) why))
+              (values (and (null why) way) why))))))
+
+  (defun spu-guest-refused (way pc)
+    "why WAY, an instruction's at PC, cannot be written after all (a value that no SPU instruction covers), or nil: it is
+     written once, to nowhere"
+    (let ((*spu-code* nil) (*spu-cold* nil) (*spu-guest-tables* nil) (*spu-stop-pc* pc) (*spu-stop-back* 0))
+      (spu-refused (if (eq (car way) :branch) (spu-guest-branch-reads way) (spu-guest-emit way pc)))))
+
+  (defun spu-guest-step-p (w)
+    "is W, one of SPU-GUEST-VECTOR-WRITES', a table's quadword or a value of the guest's registers and steps alone"
+    (or (and (consp (cdr w)) (eq (second w) :table))
+        (and (spu-guest-plain-p (cdr w))
+             (every (lambda (n) (and (consp n) (or (eq (car n) :step) (spu-guest-file n)))) (spu-registers-in (cdr w))))))
 
   (defun spu-guest-find-way (word pc)
     (multiple-value-bind (insn fields) (spu-guest-decode word)
@@ -360,7 +376,7 @@
           nil
           (or (let ((v (spu-guest-vector-writes word)))
                 ;; (one that reads the window is an access: below)
-                (and v (every (lambda (w) (or (eq (second w) :table) (spu-guest-plain-p (cdr w)))) v) (list :let v)))
+                (and v (every #'spu-guest-step-p v) (list :let v)))
               (and (or (isel::window-load-info insn) (isel::window-store-info insn)) (list :window insn fields))
               (let* ((writes (spu-guest-insn-writes insn fields pc))
                      (control (find-control *spu-guest*))
@@ -392,7 +408,11 @@
 
   (defun spu-guest-insn (word pc)
     "append the guest's WORD at PC, no branch"
-    (let ((way (spu-guest-way word pc)))
+    (spu-guest-emit (spu-guest-way word pc) pc))
+
+  (defun spu-guest-emit (way pc)
+    "append WAY, an instruction's at PC, no branch's"
+    (progn
       (ecase (car way)
         (:let (spu-guest-steps (second way)))
         ;; (its part out of line comes back in the middle: SPU-GUEST-TIDY leaves it as it is)
@@ -446,10 +466,9 @@
                              (t (setq pc (spu-guest-next pc 4)))))))))
       (sort leaders #'<)))
 
-  (defun spu-guest-branch (way slot pc)
-    "append the branch WAY at PC with its delay slot, the word SLOT -> does the code after it run too"
+  (defun spu-guest-branch-reads (way)
+    "append what the branch WAY reads and links, all before its slot may change it: taken, target"
     (destructuring-bind (test target link) (cdr way)
-      ;; what the branch reads, before its slot may change it
       (when test
         (spu-let 'taken (spu-words (if (and (eq (car test) '/=) (= (length test) 3))
                                        (isel::simp `(logxor ,(second test) ,(third test)))
@@ -458,7 +477,12 @@
         (spu-let 'target (spu-words (isel::simp `(logand ,target ,*spu-pc-mask*)))))
       (let ((name (second (car link))))
         (when (and link (not (spu-guest-zero-p name)))
-          (spu-let name (spu-guest-wide name (cdr link)))))
+          (spu-let name (spu-guest-wide name (cdr link)))))))
+
+  (defun spu-guest-branch (way slot pc)
+    "append the branch WAY at PC with its delay slot, the word SLOT -> does the code after it run too"
+    (let ((test (second way)))
+      (spu-guest-branch-reads way)
       (spu-guest-insn slot (spu-guest-next pc 4))
       (cond ((not (spu-guest-target way)) (spu-move 'pc 'target) (spu-do :branch :dispatch) nil)
             (test (spu-do :branch-if-nonzero 'taken (list :at (spu-guest-target way))) t)
@@ -528,10 +552,24 @@
       (when (> n 0) (push (ash word (* bits (- per n))) out))
       (nreverse out)))
 
+  (defun spu-guest-left-out (words leaders)
+    "((address word reason) ...): the instructions in the blocks at LEADERS before which the program stops"
+    (let ((out nil))
+      (dolist (at leaders (sort out #'< :key #'first))
+        (loop
+          (let ((unit (spu-guest-unit words at)))
+            (when (null unit)
+              (let ((word (aref words (ash at -2))))
+                (multiple-value-bind (way why) (spu-guest-way word at)
+                  (pushnew (list at word (if way "its delay slot is the caller's" why)) out :key #'first)))
+              (return))
+            (setq at (spu-guest-next at (if (eq (car unit) :branch) 8 4)))
+            (when (or (eq (car unit) :branch) (member at leaders)) (return)))))))
+
   (defun spu-guest-program (isa words entries &key (hints t) cells)
     "the SPU's program of ISA's code WORDS, a vector from the guest's address 0, where a run may start at each of
-     ENTRIES -> its words from +SPU-PROGRAM+ on, the local store address to start at, the table's address; without
-     HINTS no branch has one, for a comparison. CELLS: *SPU-GUEST-CELLS*"
+     ENTRIES -> its words from +SPU-PROGRAM+ on, the local store address to start at, the table's address, and
+     what it leaves to the caller ((address word reason) ...); without HINTS no branch has one, for a comparison. CELLS: *SPU-GUEST-CELLS*"
     (setq *spu-guest* isa *spu-guest-cells* cells *spu-guest-tables* nil *spu-code* nil *spu-cold* nil *spu-registers* (list (cons 'caller-stack 1) (cons 'link 0)))
     (let ((leaders (spu-guest-leaders words entries)) (control (find-control isa)) (parts nil))
       (flet ((part () (spu-number-registers) (push *spu-code* parts) (setq *spu-code* nil))
@@ -603,4 +641,5 @@
                                  (list (cons :data (loop for k to (ash +spu-window-mask+ -2) collect (list :at (* 4 k)))))))
         (values (spu-program-words +spu-program+)
                 (cdr (assoc :start (spu-program-labels +spu-program+) :test #'equal))
-                +spu-program+)))))
+                +spu-program+
+                (spu-guest-left-out words leaders))))))

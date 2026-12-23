@@ -106,6 +106,16 @@
             (let ((cost (isa.spu:spu-insn-cost-units insn)))
               (when (or (null best) (< cost (first best))) (setq best (list cost (insn-name insn) (cdr e))))))))))
 
+  (defvar *spu-may-refuse* nil "T: a value that no SPU instruction gives is thrown to SPU-REFUSED, as text; else an error")
+
+  (defun spu-refuse (&rest format)
+    (let ((why (let ((*print-pretty* nil)) (apply #'format nil format))))
+      (if *spu-may-refuse* (throw 'spu-refused why) (error "~A" why))))
+
+  (defmacro spu-refused (&body body)
+    "why BODY cannot be written, or nil: it was"
+    `(catch 'spu-refused (let ((*spu-may-refuse* t)) ,@body nil)))
+
   ;;; ---- a program: (label) and (insn (field . value) ...), a value a register's name or an integer --------
 
   (defvar *spu-code* nil "the program, last instruction first")
@@ -153,7 +163,7 @@
           ((eq (car leaf) :reg) (second leaf))
           ((and (eq (car leaf) 'vsplat) (integerp (third leaf)))
            (spu-constant (loop for k below 128 by (second leaf) sum (ash (ldb (byte (second leaf) 0) (third leaf)) k))))
-          (t (error "no SPU operand for ~S" leaf))))
+          (t (spu-refuse "no SPU operand for ~S" leaf))))
 
   (defun spu-emit-plan (plan to &optional (temp 0))
     "append PLAN's instructions, its value in the register TO -> TO; what its operands need stands in the temporaries
@@ -162,7 +172,7 @@
       (declare (ignore kind))
       (assert (eq op :op))
       (let* ((insn (or (find name (isa-insn-list 'isa.spu::spu) :key #'insn-name :test #'string=) (error "~S is no SPU instruction" name)))
-             (tile (or (find (insn-name insn) (spu-vec-tiles) :key (lambda (x) (getf x :op))) (error "~S is no SPU tile" name)))
+             (tile (or (find (insn-name insn) (spu-vec-tiles) :key (lambda (x) (getf x :op))) (spu-refuse "~S is no SPU tile" name)))
              (out (second (car (find :reg (guest-writes insn (guest-assumptions insn)) :key #'caar))))
              (vals (loop for a in args for okind in okinds
                          collect (if (eq (car a) :leaf)
@@ -191,7 +201,7 @@
     "an error unless PLAN's 128 bits are EXPR's, where ASSUME holds -> PLAN"
     (let ((p (spu-with-prover (host (spu-registers-in expr))
                (prove-same expr (isel::host-plan-expr plan host) :reg-width 128 :assume assume))))
-      (unless (eq (car p) :proved) (error "~S~%is not ~S: ~S" plan expr p))
+      (unless (eq (car p) :proved) (spu-refuse "~S is not proved ~S: ~S" plan expr p))
       plan))
 
   (defvar *spu-plans* (make-hash-table :test 'equal) "an expression, its registers by number -> its plan, proved")
@@ -200,7 +210,7 @@
     "the cheapest plan of EXPR, 128 bits over (:reg name), proved; each asked for once, whatever its registers' names"
     (let* ((names (spu-registers-in expr))
            (to (loop for n in names for k from 0
-                      collect (cons (list :reg n) (list :reg (or (nth k '(ra1 rb1 rc1 rd1 re1 rf1 rg1 rh1)) (error "~S reads more than 8 registers" expr))))))
+                      collect (cons (list :reg n) (list :reg (or (nth k '(ra1 rb1 rc1 rd1 re1 rf1 rg1 rh1)) (spu-refuse "~S reads more than 8 registers" expr))))))
            (key (sublis to expr :test #'equal)))
       (sublis (mapcar (lambda (p) (cons (cdr p) (car p))) to)
               (or (gethash key *spu-plans*)
@@ -208,7 +218,7 @@
                         (spu-prove key (or (spu-with-prover (host (spu-registers-in key))
                                              (declare (ignorable host))
                                              (nth-value 1 (isel::cover (isel::simp key) :v128 isel::*field-widths* (make-hash-table :test 'equal))))
-                                           (error "no SPU instructions for ~S" key)))))
+                                           (spu-refuse "no SPU instructions for ~S" key)))))
               :test #'equal)))
 
   (defun spu-tile-value (tile values)
