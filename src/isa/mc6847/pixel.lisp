@@ -81,8 +81,13 @@
   nil)
 (define-executor vdg-step vdg :illegal vdg-illegal)
 
+(defun vdg-insn (k pins)
+  "instruction K of the program of a picture with the byte PINS"
+  (declare (type u32 k pins))
+  (logior (ash k 8) (logand pins #xF8)))
+
 (defun vdg-assemble (vdg pins)
   "the program of a picture with the byte PINS"
   (declare (type vdg vdg) (type u32 pins))
-  (dotimes (k +vdg-steps+) (setf (aref (vdg-program vdg) k) (logior (ash k 8) (logand pins #xF8))))
+  (dotimes (k +vdg-steps+) (setf (aref (vdg-program vdg) k) (vdg-insn k pins)))
   nil)

@@ -4,4 +4,4 @@
 (defpackage :isa.mc6847
   (:use :cl :core)
   (:export #:vdg #:make-vdg #:vdg-memory #:vdg-palette #:vdg-base #:vdg-x #:vdg-y #:vdg-rgb #:vdg-program #:vdg-steps
-           #:vdg-step #:vdg-assemble #:+vdg-steps+ #:+vdg-width+ #:+vdg-height+ #:*vdg-colours* #:vdg-colour))
+           #:vdg-step #:vdg-insn #:vdg-assemble #:+vdg-steps+ #:+vdg-width+ #:+vdg-height+ #:*vdg-colours* #:vdg-colour))

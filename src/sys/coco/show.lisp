@@ -7,7 +7,7 @@
 (present:define-pixel-picture coco-picture
   :nodes core::mc6847-vdg-nodes
   :size (256 192) :x isa.mc6847::x :y isa.mc6847::y
-  :program (4 k (logior (ash k 8) (logand *vdg-ctrl* #xF8)))
+  :program (4 k (isa.mc6847:vdg-insn k *vdg-ctrl*))
   :values ((isa.mc6847::base *sam-vbase*))
   :memories ((isa.mc6847::memory 65536 i (mem-read 8 (+ +ram+ i)))
              (isa.mc6847::palette 16 i (isa.mc6847:vdg-colour i)))

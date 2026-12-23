@@ -68,8 +68,8 @@
   :without (length (isa-insn-list 'isa.mc6847:vdg)))
 ;; its latch has the same pins in other places, and no start
 (define-judge mc10-judge :size (256 192) :states *vdg-states* :lines *vdg-lines*
-  :state ((random-picture (judge-below 256) 0 sys.mc10:+ram+)
-          (setf sys.mc10:*vdg-latch* (logior (ash (logand *pins* #x80) -2) (ash (logand *pins* #x70) -2) (ash (logand *pins* #x08) 3))))
+  :state ((setf sys.mc10:*vdg-latch* (judge-below 256))
+          (random-picture (sys.mc10:vdg-pins) 0 sys.mc10:+ram+))
   :say ((vdg-say))
   :today ((x y) (sys.mc10:vdg-pixel x y))
   :made ((x y) (vdg-made x y))

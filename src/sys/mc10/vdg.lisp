@@ -21,6 +21,11 @@
 
 (defparameter *vdg-latch* 0)
 
+(defun vdg-pins ()
+  "the MC6847's pins as its instructions have them, out of the latch at BFFFh: A/G from bit 5 to 7, GM2 to GM0 from bits 4
+   to 2 to bits 6 to 4, CSS from bit 6 to 3"
+  (logior (ash (logand *vdg-latch* #x3C) 2) (ash (logand *vdg-latch* #x40) -3)))
+
 (defun vdg-pixel (x y)
   "compute 24-bit RGB pixel at (X, Y) from MC-10 VRAM at 4000h"
   (declare (type u32 x y))
