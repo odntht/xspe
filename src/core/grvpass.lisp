@@ -464,7 +464,7 @@
               (let ((k (aref *grv-kind* x)))
                 (declare (type u32 k))
                 (when (or (= (aref *grv-kind-effect* k) 1) (= k (grv-kind "load"))
-                          (= k (grv-kind "lds-load")) (= k (grv-kind "image-load"))
+                          (= k (grv-kind "lds-load")) (= k (grv-kind "local-load")) (= k (grv-kind "image-load"))
                           (= k (grv-kind "image-load4")) (= k (grv-kind "sample"))
                           (= k (grv-kind "gamma")) (= k (grv-kind "theta"))
                           (and (= (aref *grv-kind-hoist* k) 0) (/= (aref *grv-region* x) r)))

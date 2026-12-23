@@ -101,7 +101,7 @@
   :track-handle sm53-dxr-htrack
   :arrays ((isa.nvsass::*sm53-cb* :bank-words 16384 :banks 18))
   :names (isa.nvsass::exit isa.nvsass::mov32i isa.nvsass::fadd-r isa.nvsass::f2i-r
-          isa.nvsass::ldg isa.nvsass::stg isa.nvsass::txd isa.nvsass::ast
+          isa.nvsass::ldg isa.nvsass::stg isa.nvsass::stl isa.nvsass::ldl isa.nvsass::txd isa.nvsass::ast
           isa.nvsass::s2r isa.nvsass::shr-i isa.nvsass::vmnmx isa.nvsass::tld4
           isa.nvsass::shfl isa.nvsass::fswzadd))
 
@@ -170,6 +170,12 @@
         (check #xFFFFFFFF ops)
         (check #x00000000 ops))
       (dxr-check "subword-atomic-neighbor-bytes-interleaving" ok))
+    (run-sm53 "sm53-dxil-ps-stl64-ldl64" (gfx-code shade-stage fragment)
+              '((stl :rd 4 :ra 255 :offset 8 :size 5) (ldl :rd 6 :ra 255 :offset 8 :size 5) (exit)) nil)
+    (run-sm53 "sm53-dxil-ps-stl-32-rz" (gfx-code shade-stage fragment)
+              '((stl :rd 4 :ra 255 :offset 8 :size 4) (exit)) nil)
+    (run-sm53 "sm53-dxil-ps-ldl-u16" (gfx-code shade-stage fragment)
+              '((ldl :rd 6 :ra 255 :offset 2 :size 2) (exit)) nil)
     (run-sm53 "sm53-dxil-ps-txd-2d" (gfx-code shade-stage fragment)
               '((txd :rd 4 :ra 0 :rb 2 :offset 1 :mask 15 :ttype 1 :array 0) (exit)) nil)
     (setf (aref (sm53dxr-code x) 0) #x5CB0038000071602
@@ -216,7 +222,9 @@
           (sm53dxr-unit-base x) 0
           (sm53dxr-unit-count x) 16)
     (dolist (spec '(("sm53-dxil-ps-vmnmx-imm-sign" #x3B34186061F71A26)
-                    ("sm53-dxil-ps-tld4-aoffi2-ptp" #xC8B800E7A0470204)))
+                    ("sm53-dxil-ps-tld4-aoffi2-ptp" #xC8B800E7A0470204)
+                    ("sm53-dxil-ps-stl-rz-1" #xEF5400000007FF1B)
+                    ("sm53-dxil-ps-stl-rz-2" #xEF5400000007FF10)))
       (destructuring-bind (label word) spec
         (setf (aref (sm53dxr-code x) 0) 0
               (aref (sm53dxr-code x) 1) word

@@ -322,15 +322,17 @@
                                           (- (min (logand n 31) (- 32 (logand o 31))) 32)))))
 (defgrv-kind "fceil" (a) :u32 :float t :set :lift (fround-int :f32 :rup a))
 
-;;; workgroup-shared memory and 4-component typed storage images (declared last: earlier kind numbers stay fixed)
+;;; workgroup-shared memory, per-invocation local memory, and 4-component typed storage images (declared last: earlier kind numbers stay fixed)
 (defgrv-kind "lds-load" (s a) :u32 :fold nil 0)                                 ; dword at byte A of workgroup memory
 (defgrv-kind "lds-store" (s a v) :state :effect t :fold nil 0)                  ; V to byte A of workgroup memory
 (defgrv-kind "image-load4" (s u v) :tuple :uniform :never :fold nil :cse nil 0) ; IMM = slot | fmt<<8; out 0..3 = rgba
 (defgrv-kind "image-store4" () :state :effect t :fold nil :cse nil 0)           ; operands s u v r g b a; IMM = slot | fmt<<8
-;; subgroup / 2x2 quad lane operations (declared last: earlier kind numbers stay fixed)
+;; subgroup / 2x2 quad lane operations and per-invocation local memory (declared last: earlier kind numbers stay fixed)
 (defgrv-kind "lane-id" () :u32 :uniform :never :fold nil :hoist t 0)            ; lane index within the 32-lane warp (0..31)
 (defgrv-kind "quad-swap" (a) :u32 :uniform :never :fold nil :cse nil 0)         ; IMM = direction (0 horiz ^1, 1 vert ^2, 2 diag ^3)
 (defgrv-kind "quad-bcast" (a) :u32 :uniform :never :fold nil :cse nil 0)        ; IMM = quad lane index (0..3)
+(defgrv-kind "local-load" (s a) :u32 :fold nil 0)                               ; dword at byte A of per-invocation local memory
+(defgrv-kind "local-store" (s a v) :state :effect t :fold nil 0)                ; V to byte A of per-invocation local memory
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun grv-kind-prop (name key) (getf (rest (gethash name *grv-kinds-by-name*)) key))
@@ -1589,6 +1591,21 @@
             (grv-region-close re 1)
             (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+))))))
 
+(defun grvxl-guarded-local-store (mem guard addr val)
+  "Emit a per-invocation local-store of VAL to byte address ADDR, predicated by 1-based GUARD (0 = unconditional) -> state node."
+  (declare (type u32 mem guard addr val))
+  (if (= guard 0)
+      (grv "local-store" mem addr val)
+      (let ((rt (grv-region-open)))
+        (declare (type u32 rt))
+        (grv-stage 0 (grv "local-store" mem addr val))
+        (grv-region-close rt 1)
+        (let ((re (grv-region-open)))
+          (declare (type u32 re))
+          (grv-stage 0 mem)
+          (grv-region-close re 1)
+          (grv-out (grv-gamma (- guard 1) rt re) 0 +grv-state+)))))
+
 (defun grvxl-window-store64 (mem guard lo hi off val &optional (bits 32))
   "Emit pure-32-bit core:grv store of VAL (BITS 8/16/32; sub-word via atomic AND+OR) to 64-bit byte address
    (LO + (HI<<32) + sext32(OFF)) against the descriptor table at words 310.. in binding 1 -> updated state node."
@@ -1743,7 +1760,7 @@
                 grv-live-results grv-dropped-p grv-output-drop grv-dead grv-u grv-set-u grv-uniform-range grv-uniform grv-uniform-p
                 grv-live-p grv-has-store-p grv-write-kind grv-write-node
                 grvxl-aligned-word64 grvxl-byte-addr64 grvxl-ubfe32 grvxl-ibfe32 grvxl-bfi grvxl-umulhi grvxl-smulhi grvxl-flush-f32
-                grvxl-storage-at grvxl-storage-word grvxl-subword-store grvxl-guarded-store grvxl-window-load64 grvxl-window-store64
+                grvxl-storage-at grvxl-storage-word grvxl-subword-store grvxl-guarded-store grvxl-guarded-local-store grvxl-window-load64 grvxl-window-store64
                 grvxl-corner-coord grvxl-in-i32-p
                 grvxl-tex-invalid-p grvxl-array-at-cbank)))
     (export syms :core)

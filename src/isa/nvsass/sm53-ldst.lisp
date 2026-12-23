@@ -101,19 +101,25 @@
           (setf (shared-word (+ (ash a -2) k)) (reg gpr (reg+ rd k)))))))
 
 ;;; ---- LDL, STL: the lane's local memory ([sm53_memory.sail] execute_LDL) -----
+(defmacro stl-words (n base)
+  `(progn ,@(loop for k below n collect `(smem-write sm53-local 14 32 (wrap 32 (+ ,base ,(* k 4))) (reg gpr (reg+ rd ,k)) :le))))
+
 (defsm53 ldl (:doc "LDL")
   (let ((a (shared-address)))
     (if (< size 4)
-        (set-reg gpr rd (subword-get (local-word (ash a -2)) a size))
-        (dotimes (k (size-words size))
-          (set-reg gpr (reg+ rd k) (local-word (+ (ash a -2) k)))))))
+        (set-reg gpr rd (subword-get (smem-read sm53-local 14 32 (logand a (lognot 3)) :le) a size))
+        (let ((base (logand a (lognot 3))))
+          (dotimes (k (size-words size))
+            (set-reg gpr (reg+ rd k) (smem-read sm53-local 14 32 (wrap 32 (+ base (* k 4))) :le)))))))
 
 (defsm53 stl (:doc "STL")
   (let ((a (shared-address)))
-    (if (< size 4)
-        (setf (local-word (ash a -2)) (subword-put (local-word (ash a -2)) a size (reg gpr rd)))
-        (dotimes (k (size-words size))
-          (setf (local-word (+ (ash a -2) k)) (reg gpr (reg+ rd k)))))))
+    (cond
+      ((< size 2) (smem-write sm53-local 14 8 a (wrap 8 (reg gpr rd)) :le))
+      ((< size 4) (smem-write sm53-local 14 16 a (wrap 16 (reg gpr rd)) :le))
+      ((= size 4) (smem-write sm53-local 14 32 (wrap 32 (logand a #xFFFFFFFC)) (reg gpr rd) :le))
+      ((= size 5) (let ((base (logand a (lognot 3)))) (stl-words 2 base)))
+      (t (let ((base (logand a (lognot 3)))) (stl-words 4 base))))))
 
 ;;; ---- LDC: constant memory ([sm53_memory.sail] execute_LDC) ------------------
 ;; the word of c[bank] at Ra plus the signed 16-bit offset; with dyn (bit

@@ -33,7 +33,7 @@
     #:dxil-emit-wave-get-lane-index #:dxil-emit-quad-read-lane-at #:dxil-emit-quad-op
     #:dxil-emit-load-input #:dxil-emit-load-input-i32
     #:dxil-emit-store-output #:dxil-emit-store-output-i32
-    #:dxil-emit-alloca #:dxil-emit-load #:dxil-emit-store
+    #:dxil-emit-alloca #:dxil-emit-alloca-local #:dxil-emit-gep-local #:dxil-emit-load #:dxil-emit-store
     #:dxil-emit-br #:dxil-emit-br-cond #:dxil-emit-ret-void #:dxil-begin-block
     #:dxil-patch-arg
     #:dxil-emit-extractval #:dxil-emit-dxop1

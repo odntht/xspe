@@ -65,8 +65,8 @@
    :type (simple-array (unsigned-byte 32) (256)))
   (pr #x80 :type (unsigned-byte 8))     ; P0-P6 at bits 0-6, PT at bit 7 (always 1)
   (cc 0 :type (unsigned-byte 4))
-  (local (make-array 4096 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (4096)))
+  (local (make-array 16384 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (16384)))
   (lane 0 :type (unsigned-byte 5))      ; its place in the warp
   (pc 0 :type (unsigned-byte 64))
   (npc 0 :type (unsigned-byte 64))
@@ -192,7 +192,7 @@
 
 ;;; shared memory (a word index, wrapped to the array) and the lane's local memory
 (defmacro shared-word (i) `(aref *sm53-shared* (mod ,i +shared-words+)))
-(defmacro local-word (i) `(aref (sm53-local cpu) (mod ,i +local-words+)))
+(defmacro local-word (i) `(smem-read sm53-local 14 32 (ash (logand ,i #xFFF) 2) :le))
 
 ;;; the second operand of the _R, _C and _I forms (emit_int.c shader_integer_right):
 ;;; Rb; c[cbuf-bank][cbuf-offset * 4]; the 19-bit imm with imm-sign above it
