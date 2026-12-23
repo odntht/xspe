@@ -1,6 +1,9 @@
 /* cputopo_probe.c - C99 unit tests for runtime A64 HWCAP feature decoding (cpuidrt.h) and
  * Linux/Android sysfs CPU cluster topology probing (cputoport.h).
  * SPDX-License-Identifier: GPL-3.0-or-later */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE /* u_int in sys/sysctl.h */
+#endif
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif

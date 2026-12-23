@@ -5,6 +5,9 @@
  * xcc, headless, or cross-compile builds) and reports all enumerated candidates with driver tier,
  * (vendor, device) shadowing metadata, queue/UMA/int64 properties, and bans.h compute flags as
  * plain data to core:gpuslot. Zero environment-variable reads (tools/ci/check-getenv.py). */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE /* flock */
+#endif
 #if !defined(__FreeBSD__) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
