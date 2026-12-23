@@ -529,7 +529,7 @@ static void wddm_close_adapter(WDDM_HANDLE h)
 static void wddm_teardown(void)
 {
     for (uint32_t i = 0; i < AMDGPU_MAPS; i++) {
-        if (maps[i].p) {
+        if (__atomic_load_n(&maps[i].p, __ATOMIC_RELAXED)) {
             CTIL_N(host_amdgpu_unmap)(i + 1u);
         }
     }
@@ -1131,22 +1131,22 @@ uint32_t CTIL_N(host_amdgpu_map)(int32_t fd, uint64_t offset, uint64_t size)
         return 0;
     }
     uint32_t bi = h - 1u;
+    void *p = wddm.bos[bi].cpu_ptr;
+    if (!p) {
+        wddm_lock2_t lk;
+        memset(&lk, 0, sizeof(lk));
+        lk.hDevice = wddm.device;
+        lk.hAllocation = wddm.bos[bi].h_alloc;
+        if (!WDDM_NT_SUCCESS(wddm.lock2(&lk)) || !lk.pData) {
+            last_errno = EIO;
+            return 0;
+        }
+        p = lk.pData;
+        wddm.bos[bi].cpu_ptr = p;
+    }
     for (uint32_t i = 0; i < AMDGPU_MAPS; i++) {
-        if (!maps[i].p) {
-            void *p = wddm.bos[bi].cpu_ptr;
-            if (!p) {
-                wddm_lock2_t lk;
-                memset(&lk, 0, sizeof(lk));
-                lk.hDevice = wddm.device;
-                lk.hAllocation = wddm.bos[bi].h_alloc;
-                if (!WDDM_NT_SUCCESS(wddm.lock2(&lk)) || !lk.pData) {
-                    last_errno = EIO;
-                    return 0;
-                }
-                p = lk.pData;
-                wddm.bos[bi].cpu_ptr = p;
-            }
-            maps[i].p = p;
+        void *none = NULL; /* another thread may take the place first */
+        if (__atomic_compare_exchange_n(&maps[i].p, &none, p, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
             maps[i].size = size ? size : wddm.bos[bi].size;
             wddm.map_alloc[i] = wddm.bos[bi].h_alloc;
             return i + 1u;
@@ -1158,10 +1158,11 @@ uint32_t CTIL_N(host_amdgpu_map)(int32_t fd, uint64_t offset, uint64_t size)
 
 void CTIL_N(host_amdgpu_unmap)(uint32_t map)
 {
-    if (map >= 1u && map <= AMDGPU_MAPS && maps[map - 1u].p) {
-        maps[map - 1u].p = NULL;
+    void *p = (map >= 1u && map <= AMDGPU_MAPS) ? __atomic_load_n(&maps[map - 1u].p, __ATOMIC_RELAXED) : NULL;
+    if (p) {
         maps[map - 1u].size = 0;
         wddm.map_alloc[map - 1u] = 0;
+        __atomic_store_n(&maps[map - 1u].p, NULL, __ATOMIC_RELEASE); /* last: from here on it is another's */
     }
 }
 

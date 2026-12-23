@@ -286,6 +286,18 @@ if(WIN32)
     add_test(NAME amdgpu_wddm_test COMMAND amdgpu_wddm_test)
     set_tests_properties(amdgpu_wddm_test PROPERTIES TIMEOUT 30)
 endif()
+if(UNIX AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Concurrent threads on the amdgpu resolute's argument block, errno and map table (#4208).
+    add_executable(amdgpu_threads ${rdna_t}/amdgpu_threads.c ${rdna_rt}/amdgpu/amdgpu.c)
+    target_compile_definitions(amdgpu_threads PRIVATE CTIL_PREFIX=amdgput)
+    target_include_directories(amdgpu_threads PRIVATE ${rdna_rt}/amdgpu ${rdna_rt}/unix ${rdna_rt}/common)
+    target_link_libraries(amdgpu_threads PRIVATE Threads::Threads)
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(amdgpu_threads PRIVATE -std=c99 -O2 -Wall -Wextra -Werror)
+    endif()
+    add_test(NAME amdgpu_threads COMMAND amdgpu_threads)
+    set_tests_properties(amdgpu_threads PROPERTIES TIMEOUT 60 PROCESSORS 6)
+endif()
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c
     COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c --prefix ${XSPE_PREFIX} -R ${rdna_plat_res},amdgpu,screen
         ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_present} ${rdna_t}/filldev.lisp
