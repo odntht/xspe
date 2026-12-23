@@ -1,0 +1,3 @@
+scratch in moves:
+ctil: <src>/src/core/pmove.lisp:<line>: plan-parallel-move: scratch register 0 appears in moves ((0 . 1) (1 . 0)): (ERROR "plan-parallel-move: scratch register ~S appears in moves ~S" SCRATCH MOVES)
+[exit 1]

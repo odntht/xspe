@@ -1,0 +1,16 @@
+pmove trivial: scratch=0 ops, swap=0 ops
+pmove chain: scratch=3 ops, swap=3 ops
+pmove rev-chain: scratch=3 ops, swap=3 ops
+pmove fan-out: scratch=4 ops, swap=4 ops
+pmove swap-2: scratch=3 ops, swap=1 ops
+pmove cycle-3: scratch=4 ops, swap=2 ops
+pmove two-cycles: scratch=7 ops, swap=3 ops
+pmove cycle-fanout: scratch=5 ops, swap=3 ops
+pmove all 24 permutations of 4 regs (scratch + swap): bit-exact
+thunk aapcs64: frame=128 align=16 int=6(3 pairs) flt=8(4 pairs) call=(0,1) ret=(0,0) fp=29 lr=30
+thunk lp64d: frame=128 align=16 int=6(3 pairs) flt=8(4 pairs) call=(10,11) ret=(10,10) fp=8 lr=1
+thunk sysv-x86-64: frame=128 align=16 int=6(3 pairs) flt=8(4 pairs) call=(7,6) ret=(0,0) fp=5 lr=NIL
+thunk win64: frame=80 align=16 int=4(2 pairs) flt=4(2 pairs) call=(1,2) ret=(0,0) fp=5 lr=NIL
+thunk ppc64-elf: frame=128 align=16 int=6(3 pairs) flt=8(4 pairs) call=(3,4) ret=(3,1) fp=NIL lr=NIL
+thunk ppc64-elfv2: frame=128 align=16 int=6(3 pairs) flt=8(4 pairs) call=(3,4) ret=(3,1) fp=NIL lr=NIL
+[exit 0]
