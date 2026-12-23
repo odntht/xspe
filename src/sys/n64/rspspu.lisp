@@ -34,7 +34,7 @@
 (defconstant +spu-code+ #x04020000)    ; all.spu, to the end of this MiB: RSPA, how many, 0, 0; then each program: RSPV, its
                                        ; bytes, its start, 0; 32 words, a bit for each word of IMEM; the hash of those; 0, 0
 (defconstant +spu-head+ 160)           ; a program's bytes before its code
-(defconstant +spu-code-end+ #x04100000)
+(defconstant +spu-code-end+ (if (find-package :rec-spu) #x04800000 #x04100000)) ; the kit's own blocks have more (machine.cmake)
 (defconstant +spu-most+ 32)            ; programs, and contents without one that are remembered
 
 (eval-when (:compile-toplevel :load-toplevel :execute)

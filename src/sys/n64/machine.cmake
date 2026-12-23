@@ -46,6 +46,10 @@ set(XSPE_MACHINE_MEM_WINDOW 1073741824)
 set(XSPE_MACHINE_MEM_PARTS 0x00000000+8 0x04000000+1 0x05000000+5 0x10000000+64 0x1FC00000+1 0x20000000+2)
 # the recompiler's writer of the RSP's blocks for one of the Cell's SPUs, beside the CPU host's (src/rec/files.cmake)
 option(XSPE_N64_RSP_SPU "N64: the kit writes blocks of the RSP for one of the PS3's SPUs (src/rec/rspspu.lisp)" OFF)
+# such blocks are kept behind the RSP's memories (src/sys/n64/rspspu.lisp): 2.5 KiB each on the average
+if(XSPE_N64_RSP_SPU)
+    list(TRANSFORM XSPE_MACHINE_MEM_PARTS REPLACE "^0x04000000\\+1$" "0x04000000+8")
+endif()
 # on LV2 with the host functions in Lisp, behind them (cmake/lv2plat.cmake): the RSP on one of the PS3's SPUs (--rsp-spu)
 set(XSPE_MACHINE_LV2_LISP ${CMAKE_CURRENT_LIST_DIR}/rspspu.lisp)
 # the GPU hosts it is described for: Vulkan, and the Voodoo (its pictures and draws through
