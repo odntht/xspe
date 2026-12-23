@@ -27,6 +27,7 @@ adds, changes or drops a relaxation.
 * [Hooks preserve guest registers](#hooks-preserve-guest-registers)
 * [Syscall-like entries dispatch as declared](#syscall-like-entries-dispatch-as-declared)
 * [Observable state only at observable points](#observable-state-only-at-observable-points)
+* [The machine lock](#the-machine-lock)
 * [The VU's status flags](#the-vus-status-flags)
 * [What is not relaxed](#what-is-not-relaxed)
 
@@ -45,6 +46,7 @@ adds, changes or drops a relaxation.
 | Hooks preserve guest registers | every hook | a recompiler keeps values in any register but the result's across a hook call; HLE bodies are short | a guest that relied on a hooked function clobbering a register (none that follows its ABI) | in place: the clobber set is the ABI's result registers for `:ret` (src/core/hook.lisp, "Registers"), `:clobbers` overrides; the ABI none must declare it |
 | Syscall-like entries dispatch as declared | hooks with a :selector (the PS1 BIOS's A0h/B0h/C0h, t1) | a call site whose selector the fold knows binds to its hook with no run-time lookup; the dispatch's setup writes (t2, t1) to caller-saved registers are dead past the call | a program that patches a table entry (the binding is guarded on it, as inline sites are) or reads t1/t2 after a BIOS call (none that follows o32) | decision and counts in place on the PS1 (src/rec/mips.lisp); the bound host code and the dropped writes next |
 | Observable state at observable points | every recompiled guest | dead flags, fewer state writes | a fault or HLE reads exact state (guards) | in place (guards, dead fields) |
+| The machine lock | the HLE of the machines with host threads (PS3, Switch) | an uncontended call runs without the lock | ctil refuses the program; under contention the lock is taken | in place |
 | The VU's status flags | the PS2's VU1, HLE alone, while no loaded program reads status | no flags computed where MAC is dead too | a read through VU0's window stops the run; a saved state lacks the bits | declared, not used yet (#4119) |
 
 ## Code is read and execute only
@@ -342,6 +344,22 @@ Between those, values that nothing reads (dead flags, intermediate register valu
 **Buys.** Dead-field elimination and the guards of rec.md / isel.md.
 
 **If broken.** A guard that fails takes the exact path; a fault reports exact state at the faulting instruction.
+
+## The machine lock
+
+**Weakening.** `machine-lock` (`src/core/weaken.lisp`): in an HLE build with the `weak-locks` switch, which is on
+where the machine has host threads; MLE and LLE take the lock for every call.
+
+**Assumed.** While nobody else holds or waits for the lock, a call's uncontended path (a lightweight mutex that
+is free, a thread's own number) sees and changes nothing that the lock guards.
+
+**Buys.** Such a call runs beside the other threads' calls. On the console it does not enter the kernel either.
+
+**If broken.** ctil refuses the program when code outside a `strongly` touches what the lock guards
+([ctil.md](ctil.md), "Weak sections"); what it cannot check is listed there. Once the path meets another thread,
+it takes the lock and goes on under it.
+
+**Status.** In place: the PS3's LV2 and Horizon.
 
 ## The VU's status flags
 

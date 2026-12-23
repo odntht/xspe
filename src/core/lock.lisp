@@ -5,13 +5,13 @@
 ;;;;
 ;;;;   (deflock machine :take host-sched-lock :release host-sched-unlock
 ;;;;     :waits (host-sched-wait host-sched-signal host-sched-broadcast)
-;;;;     :upgrade sched-strengthen :strength :weakenable)
+;;;;     :upgrade sched-strengthen :weakening machine-lock)
 ;;;;   (deflock line :take host-line-lock :release host-line-unlock)
 ;;;;
-;;;; A :strong lock (the default) is always taken: the stripes of the lines
-;;;; are the guest hardware's own atomicity, in every mode. A :weakenable lock guards the description's
-;;;; globals, and a build with the weak-locks switch (docs/design.md, "Build
-;;;; switches": on in hle, off in mle and lle) may run code without it:
+;;;; A lock with no :WEAKENING is always taken: the stripes of the lines
+;;;; are the guest hardware's own atomicity, in every mode. One that names a weakening (DEFWEAKENING, weaken.lisp)
+;;;; guards the description's globals, and a build where that counts (hle, with the weak-locks switch: docs/design.md,
+;;;; "Build switches") may run code without it:
 ;;;;
 ;;;;   (weak-section (machine) form else)
 ;;;;       FORM, run without the lock, where the lock is weakened; ELSE
@@ -50,7 +50,7 @@
 (in-package :core)
 
 (defvar *ctil-locks* nil
-  "The locks: ((name :take f :release f :waits (f...) :upgrade f :strength k) ...).")
+  "The locks: ((name :take f :release f :waits (f...) :upgrade f :weakening name) ...).")
 (defvar *ctil-lock-free-hosts* nil
   "Host functions a weak section may call.")
 (defvar *ctil-weak-globals* nil
@@ -63,18 +63,18 @@
 
   (defun lock-weakened-p (name form)
     "is the lock NAME run without in this build?"
-    (let ((strength (getf (cdr (find-lock name form)) :strength)))
-      (and (eq strength :weakenable) (member :weak-locks (build-features)) t))))
+    (let ((weakening (getf (cdr (find-lock name form)) :weakening)))
+      (and weakening (weakening-counts-p weakening)))))
 
-(defmacro deflock (name &key take release waits upgrade (strength :strong))
-  (unless (member strength '(:strong :weakenable))
-    (error "DEFLOCK ~S: the strength ~S is not :strong or :weakenable" name strength))
-  (when (and (eq strength :weakenable) (not upgrade))
-    (error "DEFLOCK ~S: a :weakenable lock needs its :upgrade function" name))
+(defmacro deflock (name &key take release waits upgrade weakening)
+  (when weakening
+    (unless (eq (first (getf (find-weakening weakening) :what)) :lock)
+      (error "DEFLOCK ~S: the weakening ~S is of no lock" name weakening))
+    (unless upgrade (error "DEFLOCK ~S: a lock with the weakening ~S needs its :upgrade function" name weakening)))
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *ctil-locks*
            (cons (list ',name :take ',take :release ',release :waits ',waits :upgrade ',upgrade
-                       :strength ,strength)
+                       :weakening ',weakening)
                  (remove ',name *ctil-locks* :key #'car :test #'same-name-p)))
      ',name))
 

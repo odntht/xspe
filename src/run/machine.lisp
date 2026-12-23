@@ -337,6 +337,13 @@
           (host `(host-write-string ,(format nil "; cpu interpreted (no recompiler for this machine on ~(~A~))" host)))
           (t `(host-write-string "; cpu interpreted (no recompiler in this build)")))))
 
+(defmacro say-weakenings (before)
+  "a line with BEFORE and the weakenings that this build takes (src/core/weaken.lisp), none where it takes none: so a
+   wrong picture can be traced to one by its name"
+  (let ((names (core::weakenings-taken)))
+    (when names
+      `(progn (host-write-string ,(format nil "~A~{~(~A~)~^, ~} (docs/relaxations.md)" before names)) (host-newline)))))
+
 (defmacro rec-set-enabled ()
   "--interp to the recompiler: off for the run, the machine's CPU interpreted, and a second guest it recompiles (the
    N64's RSP: *RSP-REC-ENABLED*, src/rec/n64x86.lisp) too (nothing in a build without it)"
@@ -412,6 +419,7 @@
                          "  guest threads: on host threads (the default), or on the deterministic scheduler (--deterministic)"
                          "  guest threads: on the deterministic scheduler (this build carries no host threads)"))
   (host-newline)
+  (say-weakenings "  weakened: ")
   (say-gpu-model)
   nil)
 
@@ -454,6 +462,7 @@
                          "; guest threads on the deterministic scheduler"
                          "; guest threads on host threads"))
   (host-newline)
+  (say-weakenings "run: this build weakens: ")
   nil)
 
 ;;; ---- the window's title ------------------------------------------------------------------------
