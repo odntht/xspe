@@ -7,8 +7,9 @@
 
 (in-package :present-rsx-scene)
 
-(defconstant +w+ 32)
-(defconstant +h+ 24)
+;; one tile of the rasterizer, or as large as a test before this file says
+(defconstant +w+ (or (get :rsx-scene :width) 32))
+(defconstant +h+ (or (get :rsx-scene :height) 24))
 (defconstant +io+ #x10000000)
 (defconstant +control+ #x0FFFF000)
 (defconstant +labels+ #x0FF00000)
@@ -67,7 +68,7 @@
     (NV4097_SET_SURFACE_PITCH_Z ,(* 4 +w+))
     (NV4097_SET_SURFACE_COLOR_TARGET 1)
     (NV4097_SET_VIEWPORT_HORIZONTAL ,(ash +w+ 16) ,(ash +h+ 16))
-    (NV4097_SET_VIEWPORT_OFFSET 16.0 12.0 0.5 0.0 16.0 12.0 0.5 0.0)
+    (NV4097_SET_VIEWPORT_OFFSET ,(* 0.5 +w+) ,(* 0.5 +h+) 0.5 0.0 ,(* 0.5 +w+) ,(* 0.5 +h+) 0.5 0.0)
     (NV4097_SET_SCISSOR_HORIZONTAL ,(ash +w+ 16) ,(ash +h+ 16))
     (NV4097_SET_COLOR_CLEAR_VALUE #xFF204080)
     (NV4097_SET_ZSTENCIL_CLEAR_VALUE #xFFFFFF00)
