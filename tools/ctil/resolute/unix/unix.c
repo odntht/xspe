@@ -2902,6 +2902,34 @@ int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
 	return (int32_t)n;
 }
 
+/* a folder of the user's (src/lib/hosts.lisp): 0 their own, 1 the settings of xspe's menus, which is made. The menu in C has
+ * the same rule (tools/gui/front.c, fe_conf_path) */
+int32_t CTIL_N(host_user_dir)(uint32_t which, uint32_t ea, uint32_t max)
+{
+	const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
+	char dir[4096];
+	int n;
+	if (which == 0)
+		n = snprintf(dir, sizeof dir, "%s", home ? home : "");
+	else if (xdg && xdg[0])
+		n = snprintf(dir, sizeof dir, "%s", xdg);
+	else
+		n = snprintf(dir, sizeof dir, "%s", home && home[0] ? home : "");
+	if (n <= 0 || (size_t)n + sizeof "/.config/xspe" > sizeof dir)
+		return -1;
+	if (which != 0) {
+		if (!xdg || !xdg[0])
+			n += snprintf(dir + n, sizeof dir - (size_t)n, "/.config");
+		mkdir(dir, 0777);
+		n += snprintf(dir + n, sizeof dir - (size_t)n, "/xspe");
+		mkdir(dir, 0777);
+	}
+	if ((uint32_t)n > max || (uint32_t)n > CTIL_N(mem_room)(ea))
+		return -1;
+	guest_put_host_bytes(ea, dir, (uint32_t)n);
+	return n;
+}
+
 /* 1 when the host path of LEN bytes at PATH is a regular file with an execute bit, 0 else (src/lib/hosts.lisp) */
 uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
 {

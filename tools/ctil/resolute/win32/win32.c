@@ -5657,6 +5657,44 @@ int32_t CTIL_N(host_self_dir)(uint32_t ea, uint32_t max)
 	return (int32_t)n;
 }
 
+/* a folder of the user's (src/lib/hosts.lisp): 0 their own, 1 the settings of xspe's menus, which is made. By the wide names,
+ * as a user's name may have letters that the code page has not */
+int32_t CTIL_N(host_user_dir)(uint32_t which, uint32_t ea, uint32_t max)
+{
+	const wchar_t *home = _wgetenv(L"HOME"), *xdg = _wgetenv(L"XDG_CONFIG_HOME"), *from;
+	const wchar_t *appdata = _wgetenv(L"APPDATA"), *profile = _wgetenv(L"USERPROFILE");
+	int under = 0; /* 1: .config comes in between */
+	char dir[4096], *p;
+	int n;
+	if (which == 0) {
+		from = home && home[0] ? home : profile;
+	} else if (xdg && xdg[0]) {
+		from = xdg;
+	} else if (home && home[0]) {
+		from = home;
+		under = 1;
+	} else {
+		from = appdata;
+	}
+	n = from && from[0] ? WideCharToMultiByte(CP_UTF8, 0, from, -1, dir, (int)(sizeof dir - sizeof "/.config/xspe"), NULL, NULL) - 1 : -1;
+	if (n <= 0)
+		return -1;
+	if (which != 0) {
+		if (under)
+			n += snprintf(dir + n, sizeof dir - (size_t)n, "/.config");
+		win32_create_directory(dir, NULL);
+		n += snprintf(dir + n, sizeof dir - (size_t)n, "/xspe");
+		win32_create_directory(dir, NULL);
+	}
+	for (p = dir; *p; p++)
+		if (*p == '\\')
+			*p = '/';
+	if ((uint32_t)n > max || (uint32_t)n > CTIL_N(mem_room)(ea))
+		return -1;
+	CTIL_N(mem_copy_to)(ea, (const uint8_t *)dir, (uint32_t)n);
+	return n;
+}
+
 /* 1 when the host path of LEN bytes at PATH is an existing non-directory file, 0 else (src/lib/hosts.lisp) */
 uint32_t CTIL_N(host_file_exec_p)(uint32_t path, uint32_t len)
 {

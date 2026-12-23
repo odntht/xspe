@@ -61,6 +61,35 @@
   (lists-make ui)
   1)
 
+(defun start-folder (at)
+  "where the browser begins with no word of it: the user's own folder, else the one that the menu was started in -> its length"
+  (declare (type u32 at))
+  (let ((n (host-user-dir user-home at (- slot-size 1))))
+    (declare (type s32 n))
+    (if (<= n 0) (put-literal at ".") (progn (mem-write 8 (+ at n) 0) (wrap 32 n)))))
+
+(defun start-settings (at)
+  "the settings with no word of them: xspe.conf in the folder where the menu was started, when it is there; else xmb.cfg among the
+   user's settings, which the C menu has too; else xspe.conf, where a system has no such folder -> the name's length"
+  (declare (type u32 at))
+  (let* ((own (put-literal at "xspe.conf")) (h (host-file-open at own)))
+    (declare (type u32 own) (type s32 h))
+    (when (>= h 0) (host-file-close (wrap 32 h)) (return-from start-settings own))
+    (let ((n (host-user-dir user-settings at (- slot-size 16))))
+      (declare (type s32 n))
+      (if (<= n 0)
+          (put-literal at "xspe.conf")
+          (let ((end (+ at (wrap 32 n)))) (declare (type u32 end)) (+ (wrap 32 n) (put-literal end "/xmb.cfg")))))))
+
+(defun xmb-start (ui root n config m)
+  "XMB-INIT with the words of the command line: ROOT and CONFIG, N and M bytes long, below 0 where there is no such word"
+  (declare (type xmb ui) (type u32 root config) (type s32 n m))
+  (when (= 0 (xmb-init ui root (if (< n 0) (start-folder root) (wrap 32 n)) config (if (< m 0) (start-settings config) (wrap 32 m))))
+    (return-from xmb-start 0))
+  ;; a folder that was asked for is all that the browser shows; else it goes up to the stroke of the whole path
+  (when (and (< n 0) (separator (mem-read 8 root))) (setf (ui-root ui) 1))
+  1)
+
 (defun tap (ui x y)
   "a press at (X, Y), in 1000ths of the picture: a button of the dialog, a category, an item or a row, or what is beside an
    open list: back. A setting that changes is kept by a press on it and dropped by one elsewhere"

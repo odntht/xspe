@@ -567,3 +567,22 @@ bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Mess
   item Beta = .ISO
   item Games folders = 1 folder
 said: XPS H266 of the tests was stopped.
+== no settings yet
+1
+settings ~/.config/xspe/xmb.cfg
+browser ~
+== the C menu's
+1
+settings ~/.config/xspe/xmb.cfg
+browser ~
+4 settings, 2 games, theme Forest
+up to /
+games.0=WORK/g1
+ui.theme=Forest
+opt.ps1.hle.--bios=/a/bios.bin
+jobs=5
+== one where the menu stands
+1
+settings xspe.conf
+browser ~
+Sunset

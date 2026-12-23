@@ -156,6 +156,75 @@ sleep 59
     (after "save_full"))
   nil)
 
+(defun show-text (n)
+  "the file whose N-byte name is at #x1000"
+  (declare (type u32 n))
+  (let ((h (host-file-open #x1000 n)))
+    (declare (type s32 h))
+    (when (>= h 0)
+      (let ((k (host-file-read (wrap 32 h) 0 #x4000 4096)))
+        (declare (type s64 k))
+        (host-file-close (wrap 32 h))
+        (dotimes (i (wrap 32 (max 0 k))) (host-write-char (mem-read 8 (+ #x4000 i)))))))
+  nil)
+
+(defun home-length ()
+  "the bytes of the user's own folder, its path at #x2800, when it is this test's gui-home and the settings are in it, else 0.
+   tests.cmake gives it as HOME, and no XDG_CONFIG_HOME. Without that, these are somebody's, and nothing here may touch them"
+  (let ((n (host-user-dir user-home #x2800 1000)) (k (put-literal #x2700 "/gui-home")))
+    (declare (type s32 n) (type u32 k))
+    (if (and (> n (wrap 32 k)) (dotimes (i k t) (when (/= (mem-read 8 (+ #x2700 i)) (mem-read 8 (+ #x2800 (- n k) i))) (return nil)))
+             (> (host-user-dir user-settings #x3400 1000) n)
+             (dotimes (i (wrap 32 n) t) (when (/= (mem-read 8 (+ #x3400 i)) (mem-read 8 (+ #x2800 i))) (return nil))))
+        (wrap 32 n)
+        0)))
+
+(defun behind-home (at home)
+  "the path at AT, with ~ for the HOME bytes of the test's home"
+  (declare (type u32 at home))
+  (if (dotimes (i home t) (when (/= (mem-read 8 (+ at i)) (mem-read 8 (+ #x2800 i))) (return nil)))
+      (progn (host-write-string "~") (write-text (+ at home)))
+      (write-text at))
+  (host-newline)
+  nil)
+
+(defun starts (ui)
+  "the menu started with no words: on the settings that the C menu left among the user's, with a browser that goes up to the root;
+   and on xspe.conf where it stands, when there is one. (Files are made by names inside the test's folder, never by HOME)"
+  (declare (type xmb ui))
+  (let ((home (home-length)))
+    (declare (type u32 home))
+    (when (= home 0) (host-write-string "HOME is not this test's: the starts are not tried") (host-newline) (return-from starts nil))
+    (macrolet ((begin (what)
+                 `(progn (host-write-string ,(format nil "== ~a" what)) (host-newline)
+                         (start ui)
+                         (setf (ui-keys ui) 0 (ui-folders ui) 0) ; (a menu starts once, and these are of the start above)
+                         (host-write-udec (xmb-start ui #x2000 -1 #x3000 -1)) (host-newline)
+                         (host-write-string "settings ") (behind-home (slot-address ui 1) home)
+                         (host-write-string "browser ") (behind-home (slot-address ui 2) home))))
+      (folder "gui-home")
+      (sh "rm -f gui-home/.config/xspe/xmb.cfg xspe.conf")
+      (begin "no settings yet")
+      (file "gui-home/.config/xspe/xmb.cfg" "games.0=WORK/g1
+ui.theme=Forest
+opt.ps1.hle.--bios=/a/bios.bin
+jobs=3
+")
+      (begin "the C menu's")
+      (host-write-udec (ui-keys ui)) (host-write-string " settings, ") (host-write-udec (ui-games ui))
+      (host-write-string " games, theme ") (write-text (setting-of ui "ui.theme")) (host-newline)
+      (dotimes (i 60) (parent-folder ui))
+      (host-write-string "up to ") (write-text (slot-address ui 2)) (host-newline)
+      ;; a change goes into that file, and the other lines stay
+      (keep-as ui "jobs" "5")
+      (show-text (put-literal #x1000 "gui-home/.config/xspe/xmb.cfg"))
+      (file "xspe.conf" "ui.theme=Sunset
+")
+      (begin "one where the menu stands")
+      (write-text (setting-of ui "ui.theme")) (host-newline)
+      (sh "rm -f xspe.conf")))
+  nil)
+
 (define-entry main "main" ()
   (setq *system* (system-number "unix"))
   (test-files)
@@ -171,4 +240,5 @@ echo \"kit: $*\"
   (host-write-string "system beside") (host-newline)
   (saves *menu*)
   (game-beside *menu*)
+  (starts *menu*)
   0)

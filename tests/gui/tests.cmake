@@ -64,6 +64,12 @@ foreach(t lower_gui_panels lower_gui_panels_be lower_gui_panels_ecl gui_panels_e
         set_tests_properties(${t} PROPERTIES RESOURCE_LOCK gui_work_folder)
     endif()
 endforeach()
+# a home of the test's own: the menu that starts with no words has its settings there (runs.lisp)
+foreach(t lower_gui_runs lower_gui_runs_be)
+    if(TEST ${t})
+        set_tests_properties(${t} PROPERTIES ENVIRONMENT "HOME=${CMAKE_CURRENT_BINARY_DIR}/gui-home;XDG_CONFIG_HOME=")
+    endif()
+endforeach()
 add_test(NAME gui_runs_same
     COMMAND ${CMAKE_COMMAND} -DGOT=${PROJECT_SOURCE_DIR}/tests/golden/lower_gui_runs.out
         -DWANT=${PROJECT_SOURCE_DIR}/tools/gui/tests/xmb.txt -P ${CMAKE_CURRENT_LIST_DIR}/panels.cmake)

@@ -10,8 +10,13 @@ cmake --build build --target xspe_xmb_lisp
 build/tools/gui/src/xspe_xmb_lisp . xspe.conf
 ```
 
-The two optional arguments are the browser root and config file. They default
-to the current directory and `xspe.conf`. Left and right switch categories.
+The two optional arguments are the browser's root and the settings' file. Without
+them the menu starts as a player starts it: on `xspe.conf` in the current folder when
+it is there, else on the C menu's file, `$XDG_CONFIG_HOME/xspe/xmb.cfg` or
+`~/.config/xspe/xmb.cfg` (on Windows with no `HOME`, `%APPDATA%/xspe/xmb.cfg`), else on
+a new `xspe.conf`, where a system has no such folder, as a console. The browser starts
+in the user's own folder and goes up to the root of it all. Below, `xspe.conf` stands
+for that file. Left and right switch categories.
 Use up and down to select a row, Enter to open it, and Escape to return or
 quit. Activating a game row resolves its kit path (`kit.<machine>` in
 `xspe.conf`, else a sibling `kit.<machine>[.<model>][.<mode>]` executable), adds

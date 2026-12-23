@@ -331,6 +331,14 @@
 (defhost host-self-dir ((ea u32) (max u32)) s32
   (progn ea max -1))
 
+;; a folder of the user's by WHICH into the MAX guest bytes at EA, with / between its names and no NUL -> its length, or -1:
+;; this system has none. USER-HOME: their own. USER-SETTINGS: where xspe's menus keep their settings, made when it is not there:
+;; $XDG_CONFIG_HOME/xspe, else ~/.config/xspe, else on Windows %APPDATA%/xspe. The reference has none
+(defconstant user-home 0)
+(defconstant user-settings 1)
+(defhost host-user-dir ((which u32) (ea u32) (max u32)) s32
+  (progn which ea max -1))
+
 ;; 1 when the host path of LEN bytes at PATH is an existing executable regular file (POSIX: stat + S_ISREG +
 ;; 0111; Windows: an existing non-directory file), 0 otherwise
 (defhost host-file-exec-p ((path u32) (len u32)) u32
