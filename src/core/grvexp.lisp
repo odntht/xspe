@@ -466,6 +466,32 @@
 
 (defgrv-expand "fsqrt" (a) (grvx-fsqrt a))
 
+;;; ---- integer to float (exact IEEE-754 binary32 RNE)
+
+(defun grvx-u2f (a)
+  "exact IEEE-754 binary32 round-to-nearest-even conversion of u32 A -> f32 bits node"
+  (declare (type u32 a))
+  (let* ((z (grv "eq" a (gx 0)))
+         (nz (grvx-sel z (gx 1) a))
+         (lz (grv "clz" nz))
+         (m (grv "shl" nz lz))
+         (hi (grv "shr" m (gx 8)))
+         (rem (grv "and" m (gx #xFF)))
+         (lsb (grv "and" hi (gx 1)))
+         (inc (grvx-sel (grv "ult" (gx #x80) (grv "add" rem lsb)) (gx 1) (gx 0)))
+         (exp (grv "shl" (grv "sub" (gx 157) lz) (gx 23)))
+         (res (grv "add" (grv "add" exp hi) inc)))
+    (declare (type u32 z nz lz m hi rem lsb inc exp res))
+    (grvx-sel z (gx 0) res)))
+
+(defgrv-expand "u2f" (a) (grvx-u2f a))
+
+(defgrv-expand "i2f" (a)
+  (let* ((sign (grv "and" a (gx #x80000000)))
+         (mag (grvx-sel (grv "ne" sign (gx 0)) (grv "sub" (gx 0) a) a)))
+    (declare (type u32 sign mag))
+    (grv "or" sign (grvx-u2f mag))))
+
 ;;; ---- packing
 
 (defgrv-expand "fpack-unorm8" (a)
@@ -701,7 +727,7 @@
        "bor" "bor" "flt64" "feq64" "or64" "select64" "select64" "select64" "select64")
       ("ubfe" "shr" "shl" "sub" "and" "eq" "select")
       ("ibfe" "add" "sub" "shl" "sar" "eq" "select")
-      ("h2f" . 22) ("f2h" . 36) ("popcnt" . 12) ("clz" . 20) ("brev" . 20) ("fpack-unorm8" . 20)
+      ("h2f" . 22) ("f2h" . 36) ("u2f" . 15) ("i2f" . 19) ("popcnt" . 12) ("clz" . 20) ("brev" . 20) ("fpack-unorm8" . 20)
       ("udiv" . 160) ("urem" . 160) ("sdiv" . 170) ("srem" . 170)
       ("udiv64" . 320) ("urem64" . 320) ("sdiv64" . 340) ("srem64" . 340)
       ("fdiv" . 180) ("frcp" . 180) ("frsq" . 300) ("fsqrt" . 180) ("funpack-unorm8" . 185))
@@ -806,7 +832,7 @@
   (let ((syms '(*grv-expansions* *grv-bounded-expansions* grv-expansion-kinds grv-all-expansion-kinds
                 defgrv-expand defgrv-expand-bounded grvx-minmax grvx-minmax64 *grvx-q* grvx-udivrem
                 grvx-abs grvx-pow2-shift grvx-udivrem64 grvx-abs64 grvx-pow2-shift64 grvx-swap *grvx-e* *grvx-r*
-                grvx-sel grvx-norm grvx-div-step grvx-fdiv grvx-isqrt-step grvx-fsqrt
+                grvx-sel grvx-norm grvx-div-step grvx-fdiv grvx-isqrt-step grvx-fsqrt grvx-u2f
                 grvx-fex2 grvx-flg2 grvx-ftrig *grv-exact-expand-buf* grv-exact-expand-fill
                 grv-fapprox-exact-ok-p grv-fapprox-exact-form grv-flush-fapprox-form grv-expand-case grv-expand
                 grv-build-expand-table grv-make-expand-table grv-register-expand grv-define-expand-table

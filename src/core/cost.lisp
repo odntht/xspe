@@ -816,3 +816,179 @@
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *driver-bans* (append *driver-bans* (list (list ,line ,action ,kind ,name ,breaks))))
      nil))
+
+;;; ---- departures: driver or chip behaviours that differ from an ISA's specification (#3988) ------
+;;;
+;;;   (defdeparture <isa> <op> [(<args>)]
+;;;     [:when <pred>] [:driver <str-or-list>] [:versions <spec>] [:chip <sym-or-list>]
+;;;     [:gives <body> | :off t | :open <bound>] [:seen <str>])
+;;;
+;;; Read in one place where host tiles are built (APPLY-DEPARTURES-TO-TILES): an active :off
+;;; departure drops the tile, :gives replaces its body, and :open marks it approximate with its
+;;; error bound. The prover itself is unchanged.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *departures* nil "list of departure plists registered by DEFDEPARTURE")
+  (defvar *departure-driver* nil "active target driver name (string or nil)")
+  (defvar *departure-version* nil "active target driver version string (or nil)")
+  (defvar *departure-chip* nil "active target chip symbol/string (or nil)")
+
+  (defun departure-name-match-p (spec val)
+    (and val
+         (let ((vs (if (stringp val) val (symbol-name val))))
+           (if (listp spec)
+               (some (lambda (s) (string-equal (if (stringp s) s (symbol-name s)) vs)) spec)
+               (string-equal (if (stringp spec) spec (symbol-name spec)) vs)))))
+
+  (defun departure-version-parse (str)
+    "parse dotted version STR into a 4-element integer list (a b c d)"
+    (let ((parts nil) (cur 0) (any nil))
+      (dotimes (i (length str))
+        (let ((ch (char str i)))
+          (cond ((and (char>= ch #\0) (char<= ch #\9))
+                 (setq cur (+ (* cur 10) (- (char-code ch) (char-code #\0))) any t))
+                ((char= ch #\.)
+                 (push cur parts) (setq cur 0 any nil)))))
+      (when any (push cur parts))
+      (let ((nums (nreverse parts)))
+        (list (or (first nums) 0) (or (second nums) 0) (or (third nums) 0) (or (fourth nums) 0)))))
+
+  (defun departure-version-cmp (a b)
+    (loop for x in a for y in b do (cond ((< x y) (return -1)) ((> x y) (return 1))) finally (return 0)))
+
+  (defun departure-split-ws (str)
+    (let ((out nil) (start nil))
+      (dotimes (i (length str))
+        (let ((ws (member (char str i) '(#\Space #\Tab #\Newline))))
+          (cond ((and (not ws) (null start)) (setq start i))
+                ((and ws start) (push (subseq str start i) out) (setq start nil)))))
+      (when start (push (subseq str start) out))
+      (nreverse out)))
+
+  (defun departure-version-match-p (spec ver)
+    "true when version string VER satisfies SPEC (\"*\" or space-separated cmp+version clauses)"
+    (cond ((or (null spec) (string= spec "*")) t)
+          ((null ver) nil)
+          (t (let ((v (departure-version-parse ver))
+                   (toks (departure-split-ws spec))
+                   (ok t))
+               (loop while (and ok toks) do
+                 (let ((op (pop toks)) (rhs (pop toks)))
+                   (unless rhs (setq ok nil))
+                   (when ok
+                     (let ((c (departure-version-cmp v (departure-version-parse rhs))))
+                       (setq ok (cond ((string= op ">=") (>= c 0))
+                                      ((string= op "<=") (<= c 0))
+                                      ((string= op ">")  (> c 0))
+                                      ((string= op "<")  (< c 0))
+                                      ((string= op "=")  (= c 0))
+                                      ((string= op "==") (= c 0))
+                                      (t nil)))))))
+               ok))))
+
+  (defun departure-active-p (dep &key (driver *departure-driver*) (version *departure-version*) (chip *departure-chip*))
+    "true when departure plist DEP applies to DRIVER, VERSION, and CHIP"
+    (let ((ddrv (getf dep :driver))
+          (dver (getf dep :versions))
+          (dchip (getf dep :chip)))
+      (and (or (null ddrv) (and (departure-name-match-p ddrv driver)
+                                (departure-version-match-p dver version)))
+           (or (null dchip) (departure-name-match-p dchip chip)))))
+
+  (defun departure-isa-match-p (a b)
+    (string-equal (if (stringp a) a (symbol-name a))
+                  (if (stringp b) b (symbol-name b))))
+
+  (defun find-departure (isa op &key (driver *departure-driver*) (version *departure-version*)
+                                     (chip *departure-chip*) (when-clause nil))
+    "first active departure for ISA and OP matching WHEN-CLAUSE (nil: unconditional departures only)"
+    (find-if (lambda (d)
+               (and (departure-isa-match-p (getf d :isa) isa)
+                    (equal (getf d :op) op)
+                    (equal (getf d :when) when-clause)
+                    (departure-active-p d :driver driver :version version :chip chip)))
+             *departures*))
+
+  (defun find-when-departure (isa op &key (driver *departure-driver*) (version *departure-version*)
+                                          (chip *departure-chip*))
+    "first active :when departure for ISA and OP, or nil"
+    (find-if (lambda (d)
+               (and (departure-isa-match-p (getf d :isa) isa)
+                    (equal (getf d :op) op)
+                    (getf d :when)
+                    (departure-active-p d :driver driver :version version :chip chip)))
+             *departures*))
+
+  (defvar *departure-unmeasured-reported* nil
+    "list of (isa . target) keys already reported by REPORT-UNMEASURED-DEPARTURES")
+
+  (defun unmeasured-departures (isa &key (driver *departure-driver*) (version *departure-version*)
+                                         (chip *departure-chip*))
+    "active departures for ISA without measured evidence (:guide t or missing :seen)"
+    (remove-if-not (lambda (d)
+                     (and (departure-isa-match-p (getf d :isa) isa)
+                          (departure-active-p d :driver driver :version version :chip chip)
+                          (or (getf d :guide) (null (getf d :seen)))))
+                   *departures*))
+
+  (defun report-unmeasured-departures (isa &key (driver *departure-driver*) (version *departure-version*)
+                                                (chip *departure-chip*) (stream *standard-output*))
+    "emit one summary line when active departures for ISA come only from a vendor guide (unmeasured);
+     silent when all active departures are measured. Returns the summary line or nil."
+    (let* ((unm (unmeasured-departures isa :driver driver :version version :chip chip))
+           (target (or chip driver))
+           (rkey (cons (if (stringp isa) isa (symbol-name isa))
+                       (if (stringp target) target (if target (symbol-name target) "")))))
+      (when (and unm (not (member rkey *departure-unmeasured-reported* :test #'equal)))
+        (push rkey *departure-unmeasured-reported*)
+        (let* ((names (mapcar (lambda (d) (getf d :op)) unm))
+               (line (format nil "Build GPU: ~A: ~D departure~P from the vendor's guide, none measured: ~{~A~^, ~}"
+                             (or target "unknown") (length unm) (length unm) names)))
+          (when stream (format stream "~A~%" line))
+          line))))
+
+  (defun apply-departures-to-tiles (isa tiles &key (driver *departure-driver*) (version *departure-version*)
+                                                   (chip *departure-chip*))
+    "apply active departures for ISA to TILES: :off drops a tile, :gives replaces its body, :open marks it :approx;
+     any active :when departure is refused by name instead of being silently ignored"
+    (report-unmeasured-departures isa :driver driver :version version :chip chip)
+    (let ((out nil))
+      (dolist (tl tiles (nreverse out))
+        (let* ((op (getf tl :op))
+               (wdep (find-when-departure isa op :driver driver :version version :chip chip))
+               (d (find-departure isa op :driver driver :version version :chip chip)))
+          (when wdep
+            (error "defdeparture ~A ~S: :when clause ~S cannot be applied to unconditional tiles"
+                   isa op (getf wdep :when)))
+          (cond ((null d) (push tl out))
+                ((getf d :off) nil)
+                ((getf d :gives)
+                 (let ((copy (copy-list tl)))
+                   (setf (getf copy :body) (getf d :gives))
+                   (when (getf d :params) (setf (getf copy :params) (getf d :params)))
+                   (push copy out)))
+                ((getf d :open)
+                 (let ((copy (copy-list tl)))
+                   (setf (getf copy :approx) t (getf copy :open) (getf d :open))
+                   (push copy out)))
+                (t (push tl out))))))))
+
+(defmacro defdeparture (isa op &rest spec)
+  "register a hardware or driver departure from ISA's specification for OP"
+  (let* ((has-params (and spec (listp (car spec)) (not (keywordp (car spec)))))
+         (params (if has-params (car spec) nil))
+         (plist (if has-params (cdr spec) spec)))
+    `(eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *departures*
+             (append *departures*
+                     (list (list :isa ',isa :op ',op :params ',params
+                                 :when ',(getf plist :when)
+                                 :driver ',(getf plist :driver)
+                                 :versions ',(getf plist :versions)
+                                 :chip ',(getf plist :chip)
+                                 :gives ',(getf plist :gives)
+                                 :off ',(getf plist :off)
+                                 :open ',(getf plist :open)
+                                 :guide ',(getf plist :guide)
+                                 :seen ',(getf plist :seen)))))
+       nil)))
