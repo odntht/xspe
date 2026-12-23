@@ -848,6 +848,46 @@
     (rec-patch-rel32 stay))
   nil)
 
+;; how much of VU1's code runs together: the bytes of the fast ways that ran between one new picture and the next, each
+;; block counted once. The price of a byte of code hangs on it (src/core/cost/codemap.lisp), and the size of the guest's
+;; code memory gives only a ceiling
+(defmacro define-vu-rec-working-set ()
+  `(progn
+     (declaim (type (simple-array u32 (,+lcode-slots+)) *vu-rec-fast-bytes* *vu-rec-ran-in*)
+              (type u32 *vu-rec-picture* *vu-rec-ws-picture* *vu-rec-ws* *vu-rec-ws-max*)
+              (type u64 *vu-rec-ws-sum* *vu-rec-ws-n* *vu-rec-fast-made*))
+     (defparameter *vu-rec-fast-bytes* (make-array ,+lcode-slots+ :element-type '(unsigned-byte 32) :initial-element 0)
+       "the bytes of each block's fast way, from its entry to its exit, without the pool")
+     (defparameter *vu-rec-ran-in* (make-array ,+lcode-slots+ :element-type '(unsigned-byte 32) :initial-element 0)
+       "1 + the picture each block ran in last")
+     (defparameter *vu-rec-picture* 0 "the pictures made so far, as the machine counts them")
+     (defparameter *vu-rec-ws-picture* 0 "the picture whose blocks *VU-REC-WS* counts")
+     (defparameter *vu-rec-ws* 0)
+     (defparameter *vu-rec-ws-max* 0)
+     (defparameter *vu-rec-ws-sum* 0)
+     (defparameter *vu-rec-ws-n* 0 "the pictures counted: those in which a block ran")
+     (defparameter *vu-rec-fast-made* 0 "the bytes of all fast ways made")))
+(define-vu-rec-working-set)
+
+(defun vu-rec-ws-close ()
+  "the picture counted is over"
+  (unless (= *vu-rec-ws* 0)
+    (setq *vu-rec-ws-max* (max *vu-rec-ws-max* *vu-rec-ws*) *vu-rec-ws-sum* (wrap 64 (+ *vu-rec-ws-sum* *vu-rec-ws*))
+          *vu-rec-ws-n* (wrap 64 (+ *vu-rec-ws-n* 1)) *vu-rec-ws* 0))
+  (setq *vu-rec-ws-picture* *vu-rec-picture*)
+  nil)
+
+(defun vu-rec-ws-note (slot)
+  "block SLOT runs"
+  (declare (type u32 slot))
+  (when (/= *vu-rec-ws-picture* *vu-rec-picture*) (vu-rec-ws-close))
+  (let ((now (wrap 32 (+ *vu-rec-picture* 1))))
+    (declare (type u32 now))
+    (unless (= (aref *vu-rec-ran-in* slot) now)
+      (setf (aref *vu-rec-ran-in* slot) now)
+      (setq *vu-rec-ws* (wrap 32 (+ *vu-rec-ws* (aref *vu-rec-fast-bytes* slot))))))
+  nil)
+
 (declaim (type u64 *vu-rec-pairs-made*))
 (defparameter *vu-rec-pairs-made* 0 "pairs translated")
 
@@ -874,8 +914,8 @@
     (vu-rec-schedule n)
     ;; the first pass: the hot registers (the block's registers' section)
     (vu-rec-count n)
-    (let ((entry (rec-sched-frame-begin (vu-off cycle) *vu-rec-kept*)))
-      (declare (type u32 entry))
+    (let ((entry (rec-sched-frame-begin (vu-off cycle) *vu-rec-kept*)) (fast 0))
+      (declare (type u32 entry fast))
       (vu-rec-emit-checks n)
       ;; the hot registers, past the checks: the slow way reads the state
       (when (vu-rec-aliases-p)
@@ -885,6 +925,7 @@
       (dotimes (j n)
         (vu-rec-emit-fast-pair j n (aref *vu-rec-w* j) (aref *vu-rec-s* j) (logand (+ pc (* 8 j)) +lcode-addr-mask+)))
       (vu-rec-exit n)
+      (setq fast (- *rec-pos* entry))
       ;; the slow way
       (dotimes (k *vu-rec-nchecks*) (rec-patch-rel32 (aref *vu-rec-checks* k)))
       (rec-sched-call1 (entry-address vu-rec-count-slow))
@@ -894,7 +935,10 @@
       (rec-pool-flush)
       (let ((slot (lcode-commit inst mem pc n entry 0)))
         (declare (type u32 slot))
-        (unless (= slot +rec-no-room+) (setq *vu-rec-pairs-made* (wrap 64 (+ *vu-rec-pairs-made* n))))
+        (unless (= slot +rec-no-room+)
+          (setf (aref *vu-rec-fast-bytes* slot) fast (aref *vu-rec-ran-in* slot) 0)
+          (setq *vu-rec-pairs-made* (wrap 64 (+ *vu-rec-pairs-made* n))
+                *vu-rec-fast-made* (wrap 64 (+ *vu-rec-fast-made* fast))))
         slot))))
 
 ;;; ---- finding a block ------------------------------------------------------------------------
@@ -1065,6 +1109,7 @@
               (let ((k (host-code-run-vu (aref *lcode-entry* slot) cpu)))
                 (declare (type u32 k))
                 (lcode-count-run slot k)
+                (vu-rec-ws-note slot)
                 (when (= *vu-rec-lockstep* 1) (vu-rec-check cpu at k))
                 (setq ran (+ ran k))))
             (progn
@@ -1099,6 +1144,12 @@
     (host-write-string " (no room ") (host-write-udec *vu-rec-no-room*) (host-write-string ")")
     (host-newline)
     (host-write-string "rec: vu1 ") (vu-rec-say-ways)
+    (vu-rec-ws-close)
+    (unless (= *vu-rec-ws-n* 0)
+      (host-write-string "rec: vu1 code run in one picture: ") (host-write-udec (ash *vu-rec-ws-max* -10))
+      (host-write-string " KiB at most, ") (host-write-udec (ash (floor *vu-rec-ws-sum* *vu-rec-ws-n*) -10))
+      (host-write-string " on average, in ") (host-write-udec *vu-rec-ws-n*) (host-write-string " pictures; ")
+      (host-write-udec (ash *vu-rec-fast-made* -10)) (host-write-string " KiB made") (host-newline))
     (unless (= *vu-rec-lockstep* 0)
       (host-write-string "run: vu1 lockstep: blocks checked ") (host-write-udec *vu-rec-checked*)
       (host-write-string ", mismatches ") (host-write-udec *vu-rec-mismatches*) (host-newline)))
@@ -1111,6 +1162,7 @@
     (when (and run (fboundp run))
       `(defun ,run (u pc)
          (declare (type isa.vu:vu u) (type u32 pc))
+         (setq *vu-rec-picture* (ldb (byte 32 0) ,(find-symbol "*PICTURES*" :sys.ps2)))
          (if (= *vu-rec-enabled* 0)
              (isa.vu:vu-run u pc)
              (vu-rec-run u pc))))))
