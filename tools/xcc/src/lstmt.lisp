@@ -1017,6 +1017,9 @@
         (let ((n (ca lst (+ (un top k) i))))
           (declare (type (unsigned-byte 32) n))
           (unless (builtin-item k n) (reach-whole-collect k n cap start-sym)))))
+    ;; a block's own thread-local object is no top-level item, and no name of the map marks it: it has its place
+    (dotimes (i (sy n))
+      (when (and (= (sy tls i) 1) (= (sy stclass i) +st-static+) (= (rch sym-node i) 0)) (setf (lw live i) 1)))
     (loop while (and (> (rch n) 0) (lw-ok))
           do (setf (rch n) (- (rch n) 1))
              (let ((u (rch stack-u (rch n))) (nd (rch stack (rch n))))

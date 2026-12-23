@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * start.c - the start of an executable that xcc -o makes (R3, tests/xcc/exec.cmake): argument 0, the
  * environment (HOME, which the test sets, and an XDG_ name it does not set), a thread-local object with its
- * initial value, the functions of atexit in their order, and exit from a function below main with its status. */
+ * initial value and two of a function's own, the functions of atexit in their order, and exit from a function
+ * below main with its status. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +14,10 @@ static void first(void) { printf("start: atexit 2\n"); }
 
 static void leave(int status)
 {
-	counter += 2;
+	static _Thread_local int one = 1;
+	static _Thread_local int calls;
+
+	counter += one + ++calls;
 	printf("start: counter %d\n", counter);
 	exit(status);
 }
