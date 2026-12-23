@@ -48,12 +48,18 @@
 (defun piece-name (word)
   (let ((i (isa.mips::rsp-decode word))) (if i (string-downcase (symbol-name (insn-name i))) "?")))
 
+(defparameter *rsp-cells*
+  '((isa.mips::rsp-cop0-read  #x2F00 (0 1 2 3 4 5 6 8 9 10 11 12 13 14 15))
+    (isa.mips::rsp-cop0-write #x2F00 (0 1 5 6 8 10 11 12 13 14 15)))
+  "the registers of COP0 that are a word of the local store: only a DMA's start, the status, the semaphore and the end of
+   the RDP's list are the caller's")
+
 (defun piece-judge (piece)
   "PIECE on both sides -> T when the SPU's side ends as the kit's RSP did"
   (destructuring-bind (number kind n start end) piece
     (let* ((cpu (piece-put (isa.mips::make-mips) start)) (want (isa.mips::make-mips)) (first-pc (isa.mips::mips-pc cpu))
            (imem (let ((v (make-array 1024))) (dotimes (i 1024 v) (setf (aref v i) (mem-read 32 (+ isa.mips::+rsp-imem+ (* 4 i)))))))
-           (program (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem (list first-pc))
+           (program (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem (list first-pc) :cells *rsp-cells*)
                       (list (coerce code 'list) table entry)))
            (ran 0) (native 0) (cost 0) (left-out nil))
       (loop while (< ran n) do
