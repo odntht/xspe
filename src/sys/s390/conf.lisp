@@ -207,6 +207,7 @@
                (say 0 "s390: DASD " (hex addr 4) " has no image")
                (dasd-attach a (aref *tok-at* 2) (aref *tok-len* 2) 0)))
           (t
+           (css-install (wrap 8 (ash a -8)))          ; its channel is there, the device not operational
            (when (say-once (tok-key 1))
              (say 1 "s390: device type " (text ty (min tl 16))
                   " is not described: its devices are not operational")))))

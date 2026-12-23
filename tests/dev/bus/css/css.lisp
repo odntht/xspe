@@ -258,6 +258,9 @@
   (chk "taken by it" (css-tio #x191) 0)
   (chk "TCH 1" (css-tch 1) 0)
   (chk "TCH 2" (css-tch 2) 3)
+  (css-install 2)
+  (chk "TCH 2 installed, no device" (css-tch 2) 0)
+  (chk "SIO on an installed channel, no device" (css-sio #x205) 3)
   ;; IPL: the implied read of 24 bytes at 0 (the device gives 8: SLI), chained to the NOP at 8
   (dotimes (i 24) (mem-write 8 i 0))
   (ccw 8 #x03 0 0 1)

@@ -22,10 +22,13 @@ devices, from [S370POP] chapters 12 and 13. Package `:dev.bus.css`.
   busy in the device until the machine calls `css-resume`. A program of more than `*css-turn*` commands stays busy too,
   and goes on when the machine calls `css-go-on`: one with no end leaves the CPU its turn to halt it. 256 chained
   commands without data are a program check ([S370POP] 13-71).
+- **A channel is installed by a device or by the machine.** `css-attach` installs the device's channel, and
+  `css-install` installs a channel with no device described on it. TEST CHANNEL gives 3 only for a channel that is not
+  installed.
 - **Fixed tables.** The table holds 512 devices and one data chain holds 64 CCWs and 65535 bytes. A longer chain ends
   with a program check, counted in `*css-checks*`.
-- **Not described.** The multiplexer channel's interleaving, channel-set switching, logout, a PCI interruption of its
-  own (the PCI flag shows in the ending CSW), read backward with data chaining, data read into the later CCWs of their
-  own data chain, and the deferred condition code of START I/O FAST RELEASE (it is START I/O).
+- **Not described.** The multiplexer channel's interleaving, logout, a PCI interruption of its own (the PCI flag
+  shows in the ending CSW), read backward with data chaining, data read into the later CCWs of their own data chain,
+  and the deferred condition code of START I/O FAST RELEASE (it is START I/O).
 
 Tests: `tests/dev/bus/css` (`dev_css`).

@@ -43,8 +43,7 @@
 ;;;;     of a halted program comes after it (13-24); TEST CHANNEL 1 when a device of
 ;;;;     the channel has an interruption pending.
 ;;;;
-;;;; Not described: the multiplexer channel's interleaving, channel-set switching,
-;;;; logout, PCI as an interruption of its own (a PCI flag shows in the ending CSW's
+;;;; Not described: the multiplexer channel's interleaving, logout, PCI as an interruption of its own (a PCI flag shows in the ending CSW's
 ;;;; channel status, as when the program ends before the PCI is taken, 12-42),
 ;;;; read backward with data chaining, and SIOF's deferred condition code (SIOF is
 ;;;; SIO), and data that a data chain reads into its own later CCWs (13-42: the chain
@@ -110,6 +109,7 @@
 (defvar *css-csw* (make-array 512 :element-type 'u64 :initial-element 0) "the status to present")
 (defvar *css-due* (make-array 512 :element-type 'u64 :initial-element 0) "when it may be presented")
 (defvar *css-ccwa* (make-array 512 :element-type 'u32 :initial-element 0) "a waiting program's CCW")
+(defvar *css-chan* (make-array 256 :element-type 'u8 :initial-element 0) "1: the channel is installed")
 (defvar *css-buf* (make-array 65536 :element-type 'u8 :initial-element 0) "one command's data")
 (defvar *seg-addr* (make-array 64 :element-type 'u32 :initial-element 0))
 (defvar *seg-count* (make-array 64 :element-type 'u32 :initial-element 0))
@@ -182,7 +182,14 @@
   (dotimes (i 65536) (setf (aref *css-map* i) +css-none+))
   (dotimes (i +css-slots+)
     (setf (aref *css-busy* i) 0 (aref *css-pend* i) 0 (aref *css-due* i) 0))
+  (dotimes (i 256) (setf (aref *css-chan* i) 0))
   (setq *css-count* 0 *css-npend* 0)
+  nil)
+
+(defun css-install (chan)
+  "the channel CHAN is installed: TEST CHANNEL and STORE CHANNEL ID answer for it with no device on it"
+  (declare (type u8 chan))
+  (setf (aref *css-chan* chan) 1)
   nil)
 
 (defun css-attach (addr kind unit)
@@ -192,7 +199,7 @@
       +css-none+
       (let ((s *css-count*))
         (setf (aref *css-map* addr) s (aref *css-addr* s) addr (aref *css-kind* s) kind
-              (aref *css-unit* s) unit)
+              (aref *css-unit* s) unit (aref *css-chan* (ash addr -8)) 1)
         (setq *css-count* (+ s 1))
         s)))
 
@@ -489,16 +496,15 @@
           (t 0))))
 
 (defun css-tch (chan)
-  "TEST CHANNEL ([S370POP] 13-33): 3 for a channel with no device, 1 when one of its devices has
+  "TEST CHANNEL ([S370POP] 13-33): 3 for a channel not installed, 1 when one of its devices has
    status pending"
   (declare (type u8 chan))
-  (let ((any 0) (pend 0))
-    (declare (type u8 any pend))
+  (let ((pend 0))
+    (declare (type u8 pend))
     (dotimes (s *css-count*)
-      (when (= (ash (aref *css-addr* s) -8) chan)
-        (setq any 1)
-        (when (/= (aref *css-pend* s) 0) (setq pend 1))))
-    (cond ((= any 0) 3) ((= pend 1) 1) (t 0))))
+      (when (and (= (ash (aref *css-addr* s) -8) chan) (/= (aref *css-pend* s) 0))
+        (setq pend 1)))
+    (cond ((= (aref *css-chan* chan) 0) 3) ((= pend 1) 1) (t 0))))
 
 (defun css-stidc (chan)
   "STORE CHANNEL ID ([S370POP] 13-32): channel 0 a byte multiplexer (type 1), the others block

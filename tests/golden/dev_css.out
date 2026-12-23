@@ -68,6 +68,8 @@ ok busy and attention: 1122334490007788
 ok taken by it: 0000000000000000
 ok TCH 1: 0000000000000000
 ok TCH 2: 0000000000000003
+ok TCH 2 installed, no device: 0000000000000000
+ok SIO on an installed channel, no device: 0000000000000003
 ok IPL: 000000100C000000
 ok IPL data: 0102030405060708
 ok IPL leaves nothing pending: 0000000000000000
