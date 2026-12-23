@@ -12,7 +12,7 @@
   (lle-zero-range +arm9-wram+ #x180000)
   (lle-zero-range +axi-wram+ #x80000)
   (lle-zero-range +fcram-phys+ #x10000)
-  (setq *linear-base* +fcram-phys+)
+  (setq *linear-base* +fcram-phys+ *openrom-9* 0 *openrom-11* 0)
   (cfg-reset)
   (irq-reset)
   (pxi-reset)
@@ -42,7 +42,7 @@
         *lle-insns* 0 *lle-arm9-insns* 0 *lle-dsp-insns* 0
         *cpu-insns* 0 *ticks* 0 *vblanks* 0
         *lle-ticks* 0 *lle-next-vblank* +frame-ticks+
-        *lle-frames* 0 *lle-unmapped* 0
+        *lle-frames* 0 *lle-unmapped* 0 *unanswered-n* 0
         *firm-arm11-entry* 0 *firm-arm9-entry* 0 *firm-ok* 0)
   nil)
 
@@ -75,6 +75,8 @@
   (setq *bus-master* 0 *arm11-1-awake* 1)
   nil)
 
+(defconstant +firm-max+ #x400000)       ; a FIRM partition's size, and [FASTBOOT3DS]'s limit (arm9/firm.h)
+
 (defun lle-parse-firm (ea size)
   "Validate FIRM header at EA of SIZE bytes; -> 1 on valid header, else 0."
   (declare (type u32 ea size))
@@ -86,8 +88,41 @@
               *firm-ok* 1)
         1)))
 
+(defun firm-section-bad (ea size k)
+  "is section K of the FIRM at EA not inside its SIZE bytes, or without the SHA-256 that its header gives? -> 1, said, or 0"
+  (declare (type u32 ea size k))
+  (let* ((hdr (+ ea #x40 (* k #x30))) (off (mem-read 32 hdr :le)) (sz (mem-read 32 (+ hdr #x08) :le)))
+    (declare (type u32 hdr off sz))
+    (cond
+      ((= sz 0) 0)
+      ((or (< off #x200) (> off size) (> sz (- size off)))
+       (say 0 "ctr: the FIRM's section " (udec k) " is " (hex sz 8) "h bytes at " (hex off 8) "h, outside its file of "
+            (hex size 8) "h")
+       1)
+      (t
+       (let ((d (stage-alloc 32)) (bad 0))
+         (declare (type u32 d) (type u8 bad))
+         (sha256-message (+ ea off) sz d)
+         (dotimes (i 32)
+           (when (/= (mem-read 8 (+ d i)) (mem-read 8 (+ hdr #x10 i))) (setq bad 1)))
+         (when (= bad 1) (say 0 "ctr: the FIRM's section " (udec k) " has not the SHA-256 that its header gives"))
+         bad)))))
+
+(defun lle-check-firm (ea size)
+  "a FIRM file of SIZE bytes at EA, as a boot manager checks one ([GODMODE9] arm9/source/game/firm.c, ValidateFirm): -> 1, or
+   0 and why. Its RSA signature is not looked at: the ROM's key is not here."
+  (declare (type u32 ea size))
+  (cond
+    ((= (lle-parse-firm ea size) 0) (say 0 "ctr: not a FIRM: its first word is not FIRM") 0)
+    ((= *firm-arm9-entry* 0) (say 0 "ctr: the FIRM has no entry for the ARM9") 0)
+    (t (dotimes (k 4)
+         (when (= (firm-section-bad ea size k) 1) (return-from lle-check-firm 0)))
+       1)))
+
 (defun lle-load-firm-mem (ea size)
-  "Parse and load FIRM sections from flat EA into ARM11/ARM9 physical memory; -> 1 or 0."
+  "The FIRM at flat EA copied to its places and both CPUs at its entries (openrom.lisp, FIRM-START); -> 1 or 0. The ARM9
+   copies every section; a section's copy method (+0Ch) says what with, 0 the NDMA, 1 the XDMA, 2 the CPU ([GODMODE9]
+   arm9/source/game/firm.h, [FASTBOOT3DS] source/arm9/firm.c), which makes no difference here."
   (declare (type u32 ea size))
   (if (= (lle-parse-firm ea size) 0)
       0
@@ -96,18 +131,12 @@
           (let* ((hdr (+ ea #x40 (* s #x30)))
                  (off (mem-read 32 hdr :le))
                  (addr (mem-read 32 (+ hdr #x04) :le))
-                 (sz (mem-read 32 (+ hdr #x08) :le))
-                 (cm (mem-read 32 (+ hdr #x0C) :le))
-                 (arm9-p (if (= cm 1) 1 0)))
-            (declare (type u32 hdr off addr sz cm) (type u8 arm9-p))
+                 (sz (mem-read 32 (+ hdr #x08) :le)))
+            (declare (type u32 hdr off addr sz))
             (when (and (> sz 0) (<= (+ off sz) size))
               (dotimes (j sz)
-                (lle-write8 arm9-p (wrap 32 (+ addr j)) (mem-read 8 (+ ea off j)))))))
-        (setf (arm-pc *arm11-0*) *firm-arm11-entry*
-              (arm-cpsr *arm11-0*) #xD3
-              (arm-pc *arm9*) *firm-arm9-entry*
-              (arm-cpsr *arm9*) #xD3)
-        (setq *cfg9-bootenv* 1 *bus-master* 0)
+                (lle-write8 1 (wrap 32 (+ addr j)) (mem-read 8 (+ ea off j)))))))
+        (firm-start *firm-arm11-entry* *firm-arm9-entry*)
         1)))
 
 (defun lle-load-file (path len dst max-bytes)

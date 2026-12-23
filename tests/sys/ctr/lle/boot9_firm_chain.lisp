@@ -150,7 +150,7 @@
     (check-eq 20 *firm-ok* 1)
     (check-eq 21 (arm-pc *arm11-0*) #x1FF80100)
     (check-eq 22 (arm-pc *arm9*) #x08000000)
-    (check-eq 23 (lle-read32 1 #x10010000) 1)
+    (check-eq 23 (lle-read32 1 #x10010000) 0)      ; the first FIRM of a start: 1 is a restart into NATIVE_FIRM ([LIBN3DS] cfg9.h)
     (check-eq 24 (lle-read32 0 #x1FF80100) p0)
     (check-eq 25 (lle-read32 0 #x1FF8010C) p3)
     (check-eq 26 (lle-read32 1 #x08000000) #x50524F39)

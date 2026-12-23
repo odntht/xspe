@@ -1718,7 +1718,7 @@
        (if (pdc-match-p off)
            (pdc-read off)
            (ctr-gpu-io-read (+ #x1EF00000 off)))))
-    (t 0)))
+    (t (lle-unanswered arm9-p addr width 0 0))))
 
 (defun io-write (arm9-p addr val width)
   (declare (type u8 arm9-p width) (type u32 addr val) (ignorable width))
@@ -1780,5 +1780,6 @@
                ((= off #x1044)
                 (setq *gpu-irq-latch* (logandc2 *gpu-irq-latch* #x20))
                 (lle-irq11 #x2F 0)))
-             (lle-poll-gpu-irq))))))
+             (lle-poll-gpu-irq)))))
+    (t (lle-unanswered arm9-p addr width 1 val)))
   nil)

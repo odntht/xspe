@@ -60,7 +60,7 @@
   (check-eq 10 (lle-read32 1 #x10010000) 0)
   (lle-coldboot-reset)
   (check-eq 11 (lle-read32 1 #x10010000) 0)
-  ;; Direct FIRM load sets CFG9_BOOTENV = 1 (NATIVE_FIRM warmboot)
+  ;; A FIRM started first leaves it 0: 1 is a restart into NATIVE_FIRM ([LIBN3DS] cfg9.h)
   (let ((stage #x27000000))
     (declare (type u32 stage))
     (lle-zero-range stage #x200)
@@ -68,7 +68,7 @@
     (mem-write 32 (+ stage #x08) #x1FF80100 :le)  ; ARM11 entry
     (mem-write 32 (+ stage #x0C) #x08000000 :le)  ; ARM9 entry
     (check-eq 12 (lle-load-firm-mem stage #x200) 1))
-  (check-eq 13 (lle-read32 1 #x10010000) 1)
+  (check-eq 13 (lle-read32 1 #x10010000) 0)
   ;; Reset restores coldboot 0
   (lle-reset)
   (check-eq 14 (lle-read32 1 #x10010000) 0)

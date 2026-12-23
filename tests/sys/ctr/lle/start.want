@@ -1,0 +1,23 @@
+# peek 1FF90000, 30 frames: what start9.s and start11.s find (openrom.lisp says from which source)
+1FF90000 00000001 argc
+1FF90004 636D6473 argv[0], "sdmc"
+1FF90008 0003BEEF R2
+1FF9000C 000000D3 the ARM9's CPSR: Supervisor, IRQ and FIQ masked
+1FF90010 00052078 its control register: TCMs on, vectors high, no caches, no protection unit
+1FF90014 080000A0 the undefined instruction's vector led to 08000018h: its link
+1FF90018 00000000 enterCriticalSection: I was 0
+1FF9001C 000000DF and is 1
+1FF90020 0000005F leaveCriticalSection: 0 again
+1FF90024 00000000 enableDCache: it was off
+1FF90028 0005207C and is on
+1FF9002C 03020100 memcpy32, its first word
+1FF90030 07060504 its second
+1FF90034 00000100 an IRQ came to 08000000h: timer 0
+1FF90038 600D0009 the ARM9 got to its end
+1FF90040 000000D3 the ARM11's CPSR
+1FF90044 00000001 core 1 left the boot ROM: its number
+1FF90048 000001D3 its CPSR
+1FF9004C 600D0011 core 1 got to its end
+say ctr: no boot9: our own code stands for its open half
+say ctr: no boot11: our own code stands for its open half
+say lle: stopped: the ARM9 called an address of its boot ROM that our stand-in has no code for: pc FFFF03A4

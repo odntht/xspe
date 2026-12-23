@@ -135,7 +135,8 @@
       ;; ARM11-only mirrors
       ((and (= arm9-p 0) (>= addr #x1F000000) (< addr #x1F600000))
        addr)
-      ((and (= arm9-p 0) (>= addr #xFFFF0000))
+      ;; boot11: FFFF0000h, and 0 and 10000h ([LIBN3DS] include/mem_map.h, BOOT11_BASE and its mirrors)
+      ((and (= arm9-p 0) (or (>= addr #xFFFF0000) (< addr #x20000)))
        (if (and (= write-p 0)
                 (or (< (logand addr #xFFFF) #x8000) (not (logbitp 0 *cfg9-sysprot11*))))
            (+ +boot11+ (logand addr #xFFFF))
@@ -191,7 +192,7 @@
   (let ((pa (if (= arm9-p 0) (lle-va->pa11 addr) addr)))
     (declare (type s64 pa))
     (if (< pa 0)
-        (progn (setq *lle-unmapped* (+ *lle-unmapped* 1)) 0)
+        (lle-unanswered arm9-p addr 1 0 0)
         (let ((a (wrap 32 pa)))
           (declare (type u32 a))
           (cond
@@ -209,7 +210,7 @@
                (declare (type s64 flat))
                (if (>= flat 0)
                    (mem-read 8 (wrap 32 flat))
-                   (progn (setq *lle-unmapped* (+ *lle-unmapped* 1)) 0)))))))))
+                   (lle-unanswered arm9-p addr 1 0 0)))))))))
 
 (defun lle-read16 (arm9-p addr)
   (declare (type u8 arm9-p) (type u32 addr))
@@ -218,7 +219,7 @@
                 (logand addr #xFFFFFFFE))))
     (declare (type s64 pa))
     (if (< pa 0)
-        (progn (setq *lle-unmapped* (+ *lle-unmapped* 1)) 0)
+        (lle-unanswered arm9-p addr 2 0 0)
         (let ((a (wrap 32 pa)))
           (declare (type u32 a))
           (cond
@@ -236,7 +237,7 @@
                (declare (type s64 flat))
                (if (>= flat 0)
                    (mem-read 16 (wrap 32 flat) :le)
-                   (progn (setq *lle-unmapped* (+ *lle-unmapped* 1)) 0)))))))))
+                   (lle-unanswered arm9-p addr 2 0 0)))))))))
 
 (defun lle-read32 (arm9-p addr)
   (declare (type u8 arm9-p) (type u32 addr))
@@ -245,7 +246,7 @@
                 (logand addr #xFFFFFFFC))))
     (declare (type s64 pa))
     (if (< pa 0)
-        (progn (setq *lle-unmapped* (+ *lle-unmapped* 1)) 0)
+        (lle-unanswered arm9-p addr 4 0 0)
         (let ((a (wrap 32 pa)))
           (declare (type u32 a))
           (cond
@@ -262,14 +263,14 @@
                (declare (type s64 flat))
                (if (>= flat 0)
                    (mem-read 32 (wrap 32 flat) :le)
-                   (progn (setq *lle-unmapped* (+ *lle-unmapped* 1)) 0)))))))))
+                   (lle-unanswered arm9-p addr 4 0 0)))))))))
 
 (defun lle-write8 (arm9-p addr val)
   (declare (type u8 arm9-p val) (type u32 addr))
   (let ((pa (if (= arm9-p 0) (lle-va->pa11 addr) addr)))
     (declare (type s64 pa))
     (if (< pa 0)
-        (setq *lle-unmapped* (+ *lle-unmapped* 1))
+        (lle-unanswered arm9-p addr 1 1 val)
         (let ((a (wrap 32 pa)))
           (declare (type u32 a))
           (if (and (>= a #x10000000) (< a #x18000000))
@@ -278,7 +279,7 @@
                 (declare (type s64 flat))
                 (if (>= flat 0)
                     (mem-write 8 (wrap 32 flat) val)
-                    (setq *lle-unmapped* (+ *lle-unmapped* 1))))))))
+                    (lle-unanswered arm9-p addr 1 1 val)))))))
   nil)
 
 (defun lle-write16 (arm9-p addr val)
@@ -288,7 +289,7 @@
                 (logand addr #xFFFFFFFE))))
     (declare (type s64 pa))
     (if (< pa 0)
-        (setq *lle-unmapped* (+ *lle-unmapped* 1))
+        (lle-unanswered arm9-p addr 2 1 val)
         (let ((a (wrap 32 pa)))
           (declare (type u32 a))
           (if (and (>= a #x10000000) (< a #x18000000))
@@ -297,7 +298,7 @@
                 (declare (type s64 flat))
                 (if (>= flat 0)
                     (mem-write 16 (wrap 32 flat) val :le)
-                    (setq *lle-unmapped* (+ *lle-unmapped* 1))))))))
+                    (lle-unanswered arm9-p addr 2 1 val)))))))
   nil)
 
 (defun lle-write32 (arm9-p addr val)
@@ -307,7 +308,7 @@
                 (logand addr #xFFFFFFFC))))
     (declare (type s64 pa))
     (if (< pa 0)
-        (setq *lle-unmapped* (+ *lle-unmapped* 1))
+        (lle-unanswered arm9-p addr 4 1 val)
         (let ((a (wrap 32 pa)))
           (declare (type u32 a))
           (if (and (>= a #x10000000) (< a #x18000000))
@@ -316,7 +317,7 @@
                 (declare (type s64 flat))
                 (if (>= flat 0)
                     (mem-write 32 (wrap 32 flat) val :le)
-                    (setq *lle-unmapped* (+ *lle-unmapped* 1))))))))
+                    (lle-unanswered arm9-p addr 4 1 val)))))))
   nil)
 
 ;;; ---- isa.a32 Bus Callbacks (XSPE_A32_BUS) ----------------------------------------------

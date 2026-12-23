@@ -53,7 +53,7 @@ if(XSPE_MACHINE STREQUAL "ctr" AND XSPE_MODE STREQUAL "lle")
         ${ctr_src}/lle/package.lisp ${ctr_src}/lle/state.lisp ${ctr_src}/lle/cfg.lisp
         ${ctr_src}/lle/irq.lisp ${ctr_src}/lle/pxi.lisp ${ctr_src}/lle/crypto.lisp
         ${ctr_src}/lle/dsp.lisp ${ctr_src}/lle/tmio.lisp ${ctr_src}/lle/io.lisp ${ctr_src}/lle/bus.lisp
-        ${ctr_src}/lle/boot.lisp ${ctr_src}/lle/loop.lisp)
+        ${ctr_src}/lle/openrom.lisp ${ctr_src}/lle/boot.lisp ${ctr_src}/lle/loop.lisp)
     xspe_eval_test(ctr_lle_dev ${ctr_lle_lisp} ${ctr_t}/lle/dev.lisp)
     xspe_eval_test(ctr_lle_spi_otp ${ctr_lle_lisp} ${ctr_t}/lle/spi_otp.lisp)
     xspe_eval_test(ctr_lle_nspi_codec ${ctr_lle_lisp} ${ctr_t}/lle/nspi_codec.lisp)
@@ -90,6 +90,7 @@ if(XSPE_MACHINE STREQUAL "ctr" AND XSPE_MODE STREQUAL "lle")
     xspe_eval_test(ctr_lle_hid_i2c_mcu ${ctr_lle_lisp} ${ctr_t}/lle/hid_i2c_mcu.lisp)
     xspe_eval_test(ctr_lle_boot9_firm_chain ${ctr_lle_lisp} ${ctr_t}/lle/boot9_firm_chain.lisp)
     xspe_eval_test(ctr_lle_pica200_cmdlist ${ctr_lle_lisp} ${ctr_t}/lle/pica200_cmdlist.lisp)
+    xspe_eval_test(ctr_lle_firm_check ${ctr_lle_lisp} ${ctr_t}/lle/firmchk.lisp)
     xspe_eval_test(ctr_lle_low ${ctr_lle_lisp} ${ctr_t}/lle/low.lisp ${ctr_t}/lle/run.lisp)
     xspe_lower_test(ctr_lle_low ${ctr_lle_lisp} ${ctr_t}/lle/low.lisp)
     if(TARGET ${XSPE_PREFIX} AND XSPE_KIT_RUNS)
@@ -104,6 +105,21 @@ if(XSPE_MACHINE STREQUAL "ctr" AND XSPE_MODE STREQUAL "lle")
                     --peek 0x1FF80100 ${ctr_lle_out}/test.firm)
             set_tests_properties(ctr_lle_kit PROPERTIES FIXTURES_REQUIRED ctr_lle_mkfirm
                 PASS_REGULAR_EXPRESSION "peek 1FF80100 39534433.*peek 1FF80104 33454C4C")
+            # How a FIRM starts with no boot ROM (openrom.lisp): what both CPUs are handed, the vectors, the functions, core 1's
+            # wait, and the stop at a function that the stand-in has not (start9.s, start11.s)
+            find_program(XSPE_LLVM_MC llvm-mc)
+            find_program(XSPE_LLVM_OBJCOPY llvm-objcopy)
+            if(XSPE_LLVM_MC AND XSPE_LLVM_OBJCOPY)
+                add_test(NAME ctr_lle_mkstart
+                    COMMAND ${CMAKE_COMMAND} -DMC=${XSPE_LLVM_MC} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DPY=${Python3_EXECUTABLE}
+                        -DSRC=${ctr_t}/lle -DOUT=${ctr_lle_out} -DPROG=start -P ${ctr_t}/lle/mkpair.cmake)
+                set_tests_properties(ctr_lle_mkstart PROPERTIES FIXTURES_SETUP ctr_lle_mkstart)
+                add_test(NAME ctr_lle_start COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DFIRM=${ctr_lle_out}/start.firm
+                    -DWANT=${ctr_t}/lle/start.want -P ${ctr_t}/lle/peek.cmake)
+                set_tests_properties(ctr_lle_start PROPERTIES FIXTURES_REQUIRED ctr_lle_mkstart)
+            else()
+                message(STATUS "ctr_lle_start: not registered, it needs llvm-mc and llvm-objcopy")
+            endif()
         endif()
     endif()
 endif()

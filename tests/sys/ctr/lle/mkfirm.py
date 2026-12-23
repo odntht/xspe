@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Generate a minimal Nintendo 3DS FIRM binary booting both ARM9 and ARM11."""
-import os
-import struct
-import sys
+# mkfirm.py OUT [ARM9.bin ARM11.bin]: a FIRM of a program for each CPU, as the open programs' FIRMs are laid out (fastboot3DS
+# 1.2, GodMode9 2.2.3, open_agb_firm: read 2026-12-22): the ARM9's section at 08000000h by the NDMA (copy method 0), the
+# ARM11's at 1FF80000h by the XDMA (1), each with its SHA-256; both start at their first word. Without the two files, the two
+# small programs below.
+import hashlib, os, struct, sys
 
-out_path = sys.argv[1]
-os.makedirs(os.path.dirname(out_path), exist_ok=True)
+os.makedirs(os.path.dirname(sys.argv[1]) or ".", exist_ok=True)
 
 # ARM9 code loaded at 0x08000000:
 #   0x00: ldr r0, [pc, #0x10] -> 0x1FF80100 (AXI WRAM sentinel0)
@@ -39,17 +39,19 @@ arm11_words = [
     0x1FF80104, 0x33454C4C,
 ]
 
-arm9_bin = struct.pack("<" + "I" * len(arm9_words), *arm9_words)
-arm11_bin = struct.pack("<" + "I" * len(arm11_words), *arm11_words)
 
-firm = bytearray(0x400)
-struct.pack_into("<IIII", firm, 0x00, 0x4D524946, 0, 0x1FF80000, 0x08000000)
-# Section 0: ARM9 -> 0x08000000 (off 0x200, copy_method 1)
-struct.pack_into("<IIII", firm, 0x40, 0x200, 0x08000000, len(arm9_bin), 1)
-# Section 1: ARM11 -> 0x1FF80000 (off 0x300, copy_method 0)
-struct.pack_into("<IIII", firm, 0x70, 0x300, 0x1FF80000, len(arm11_bin), 0)
-firm[0x200:0x200 + len(arm9_bin)] = arm9_bin
-firm[0x300:0x300 + len(arm11_bin)] = arm11_bin
+if len(sys.argv) > 2:
+    arm9_bin, arm11_bin = (open(p, "rb").read() for p in sys.argv[2:4])
+else:
+    arm9_bin = struct.pack("<%dI" % len(arm9_words), *arm9_words)
+    arm11_bin = struct.pack("<%dI" % len(arm11_words), *arm11_words)
 
-with open(out_path, "wb") as f:
+firm = bytearray(0x200)
+struct.pack_into("<4s4xII", firm, 0x00, b"FIRM", 0x1FF80000, 0x08000000)
+for k, (at, code, method) in enumerate(((0x08000000, arm9_bin, 0), (0x1FF80000, arm11_bin, 1))):
+    code += bytes(-len(code) % 0x200)
+    struct.pack_into("<IIII32s", firm, 0x40 + 0x30 * k, len(firm), at, len(code), method, hashlib.sha256(code).digest())
+    firm += code
+
+with open(sys.argv[1], "wb") as f:
     f.write(firm)

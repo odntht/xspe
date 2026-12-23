@@ -80,3 +80,30 @@
     (dotimes (i n)
       (mem-write 32 (+ base (* i 4)) 0 :le)))
   nil)
+
+;;;; 4. What nothing answers
+
+(declaim (type (simple-array u32 (128)) *unanswered*) (type u32 *unanswered-n*))
+(defparameter *unanswered* (make-array 128 :element-type 'u32 :initial-element 0))   ; the words said, each once
+(defparameter *unanswered-n* 0)
+
+(defun lle-unanswered (arm9-p addr bytes write-p val)
+  "an access that no memory and no device takes: counted (*LLE-UNMAPPED*), and said the first time a word of it is reached,
+   for the first 128 words; a read gives 0"
+  (declare (type u8 arm9-p bytes write-p) (type u32 addr val))
+  (setq *lle-unmapped* (+ *lle-unmapped* 1))
+  (let ((key (logior (logand addr #xFFFFFFFC) (ash write-p 1) arm9-p)))
+    (declare (type u32 key))
+    (dotimes (i *unanswered-n*)
+      (when (= (aref *unanswered* i) key) (return-from lle-unanswered 0)))
+    (when (< *unanswered-n* 128)
+      (setf (aref *unanswered* *unanswered-n*) key)
+      (setq *unanswered-n* (+ *unanswered-n* 1))
+      (say-on 1 "lle: nothing answers the ")
+      (if (= arm9-p 1) (say-on 1 "ARM9") (say-on 1 "ARM11"))
+      (if (= write-p 1)
+          (say-on 1 "'s write of " (hex val 8))
+          (say-on 1 "'s read"))
+      (say 1 " (" (udec bytes) " bytes) at " (hex addr 8) ", pc "
+           (hex (if (= arm9-p 1) (arm-pc *arm9*) (arm-pc (if (= *bus-master* 1) *arm11-1* *arm11-0*))) 8))))
+  0)

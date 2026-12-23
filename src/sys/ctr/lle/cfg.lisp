@@ -213,7 +213,7 @@
              (setf val acc))
            (setf val 0)))
       (t
-       (setf val 0)))
+       (setf val (lle-unanswered arm9-p addr width 0 0))))
     ;; Mask to requested width
     (case width
       (1 (logand val #xFF))
@@ -311,5 +311,6 @@
              (declare (type u32 idx) (type u8 b))
              (when (and (>= idx 2) (< idx 4))
                (setf (aref *cfg11-mp-bootcnt* idx)
-                     (logior (logand b #x0F) (if (logbitp 0 b) #x30 0))))))))))
+                     (logior (logand b #x0F) (if (logbitp 0 b) #x30 0)))))))))
+    (t (lle-unanswered arm9-p addr width 1 val)))
   nil)

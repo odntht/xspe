@@ -188,12 +188,12 @@
     (mem-write 32 (+ stage #x240) #xE12FFF1E :le) ; ARM9 stub word
     (check-eq 60 (lle-load-firm-mem stage #x400) 1))
 
-  ;; Verify FIRM load state, entry PCs, and BOOTENV=1
+  ;; Verify FIRM load state, entry PCs, and BOOTENV=0 (a first start: [LIBN3DS] cfg9.h)
   (check-eq 61 (lle-read32 0 #x1FF80100) #xE3A00001)
   (check-eq 62 (lle-read32 1 #x08000000) #xE12FFF1E)
   (check-eq 63 (arm-pc *arm11-0*) #x1FF80100)
   (check-eq 64 (arm-pc *arm9*) #x08000000)
-  (check-eq 65 (lle-read32 1 #x10010000) 1)
+  (check-eq 65 (lle-read32 1 #x10010000) 0)
 
   ;; ARM9 signals ARM11 via PXI_SYNC9 byte + IRQ0 pulse (#x50)
   (lle-write32 1 #x10008000 #x20005A00)
