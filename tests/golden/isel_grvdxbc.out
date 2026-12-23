@@ -1,5 +1,5 @@
 int: 1932 bytes, 49 instructions decoded, 43 temporaries
-float: 9804 bytes, 311 instructions decoded, 305 temporaries
+float: 8396 bytes, 264 instructions decoded, 258 temporaries
 gamma: refused, why 2 kind gamma
 dynamic address: refused, why 3 kind load
 fsin: refused, why 1 kind fsin

@@ -8,7 +8,9 @@ addx: 10 nodes, 209 words, 3 grv ops
 sfx: 11 nodes, 213 words, 4 grv ops
 mpyu: 9 nodes, 202 words, 3 grv ops
 mpyui: 9 nodes, 202 words, 3 grv ops
+mpyh: 10 nodes, 206 words, 3 grv ops
 mpyhhu: 9 nodes, 202 words, 3 grv ops
+mpyhhau: 11 nodes, 218 words, 4 grv ops
 clz: 45 nodes, 355 words, 1 grv ops
 and: 6 nodes, 188 words, 1 grv ops
 or: 6 nodes, 188 words, 1 grv ops
@@ -31,6 +33,6 @@ clgti: 8 nodes, 198 words, 2 grv ops
 fceq: 15 nodes, 234 words, 8 grv ops
 fcmeq: 16 nodes, 238 words, 10 grv ops
 fcmgt: 16 nodes, 238 words, 10 grv ops
-spu: 194 instructions, 62 32-bit lane maps, 33 lowered to grv -> SPIR-V (12 single-op)
-uncovered lane maps: cgx bgx mpy mpyi mpya mpyh mpys mpyhh mpyhha mpyhhau xshw shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fcgt cflts cfltu csflt cuflt
+spu: 194 instructions, 60 32-bit lane maps, 35 lowered to grv -> SPIR-V (12 single-op)
+uncovered lane maps: cgx bgx mpy mpyi mpya mpys mpyhh mpyhha xshw shl rot roti rotm rotma fa fs fm fma fms fnms frest frsqest fcgt csflt cuflt
 [exit 0]

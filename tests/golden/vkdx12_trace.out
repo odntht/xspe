@@ -28,13 +28,10 @@ dx12: host_dx12_cmd_set_pipeline_state
 dx12: host_dx12_cmd_om_set_render_targets
 dx12: host_dx12_cmd_rs_set_viewports
 dx12: host_dx12_cmd_rs_set_scissor_rects
-dx12: host_dx12_cmd_rs_set_viewports
-dx12: host_dx12_cmd_rs_set_scissor_rects
 dx12: host_dx12_cmd_ia_set_primitive_topology
 dx12: host_dx12_cmd_om_set_blend_factor
 dx12: host_dx12_cmd_om_set_stencil_ref
 dx12: host_dx12_cmd_ia_set_vertex_buffers
-dx12: host_dx12_cmd_om_set_render_targets
 dx12: host_dx12_cmd_ia_set_primitive_topology
 dx12: host_dx12_cmd_draw_instanced
 dx12: host_dx12_release

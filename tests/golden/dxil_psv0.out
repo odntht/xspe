@@ -1,0 +1,2 @@
+dxil_psv0: all 5 PSV0 edge cases (depth-only, zero-out, zero-sig, sparse-rt1, sparse-rt02) ok
+[exit 0]
