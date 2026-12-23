@@ -6020,18 +6020,21 @@ static int g_gpu_stats_on;
 void ctil_gpu_stats_say(void)
 {
 	const struct ctil_gpu_stats *s = &g_gpu_stats;
-	if (!g_gpu_stats_on || s->gpu_dispatches + s->cpu_fallbacks + s->cpu_priced_skips + s->trap_fallbacks + s->long_fallbacks == 0)
+	/* a worker that no loop asked says nothing; ctil itself says so */
+	if (!g_gpu_stats_on || (g_gpu_stats_on == 2 && s->gpu_dispatches + s->cpu_fallbacks + s->cpu_priced_skips + s->trap_fallbacks +
+	                        s->long_fallbacks + s->small_skips + s->no_device_skips == 0))
 		return;
-	fprintf(stderr, "ctil: GPU: %llu batches taken from it (last on %s), %.3f s there and back; on the CPU %llu for the price, "
-	        "%llu too long, %llu trapped, %llu failed\n", (unsigned long long)s->gpu_dispatches,
-	        s->last_backend ? s->last_backend : "none", (double)s->device_ns / 1e9, (unsigned long long)s->cpu_priced_skips,
+	fprintf(stderr, "ctil: GPU: %llu batches taken from it (last on %s), %.3f s there and back; on the CPU %llu too small to ask, "
+	        "%llu with no device priced, %llu for the price, %llu too long, %llu trapped, %llu failed\n",
+	        (unsigned long long)s->gpu_dispatches, s->last_backend ? s->last_backend : "none", (double)s->device_ns / 1e9,
+	        (unsigned long long)s->small_skips, (unsigned long long)s->no_device_skips, (unsigned long long)s->cpu_priced_skips,
 	        (unsigned long long)s->long_fallbacks, (unsigned long long)s->trap_fallbacks, (unsigned long long)s->cpu_fallbacks);
 	fflush(stderr);
 }
 
 #ifdef GPU_FORKS
 /* a worker says its own, not what ctil did before it */
-static void gpu_stats_child(void) { memset(&g_gpu_stats, 0, sizeof g_gpu_stats); }
+static void gpu_stats_child(void) { memset(&g_gpu_stats, 0, sizeof g_gpu_stats); g_gpu_stats_on = 2; }
 #endif
 
 void ctil_gpu_stats_on(void)
@@ -6411,6 +6414,8 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
 	gpu_lock();
 	force_gpu = g_gpu_force_gpu;
 	cal_loaded = g_rt_cal.loaded;
+	if (!force_gpu && !cal_loaded && cpu_best_mc < CTIL_GPU_PROBE_MIN_MC)
+		g_gpu_stats.small_skips++;
 	gpu_unlock();
 
 	if (force_gpu)
@@ -6420,8 +6425,12 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
 
 	ops = kdesc->ops_per_item ? kdesc->ops_per_item : UINT64_C(1);
 	nd = ctil_gpu_rt_domains(0, 1, &cy, NULL, doms, CTIL_GPU_SLOTS_MAX);
-	if (nd == 0 || cy == 0)
+	if (nd == 0 || cy == 0) {
+		gpu_lock();
+		g_gpu_stats.no_device_skips++;
+		gpu_unlock();
 		return cpu_plan;
+	}
 
 	cpu_best_fs = rt_mc_to_fs(cpu_best_mc, cy);
 	for (i = 0; i < nd; i++) {
@@ -6460,7 +6469,12 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
 		if (total < best_gpu_fs)
 			best_gpu_fs = total;
 	}
-	return best_gpu_fs < cpu_best_fs ? CTIL_PLAN_GPU : cpu_plan;
+	if (best_gpu_fs < cpu_best_fs)
+		return CTIL_PLAN_GPU;
+	gpu_lock();
+	g_gpu_stats.cpu_priced_skips++;
+	gpu_unlock();
+	return cpu_plan;
 }
 
 #if defined(_MSC_VER)
