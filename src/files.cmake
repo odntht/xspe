@@ -283,6 +283,10 @@ set(XSPE_MACHINE_MEM_PARTS)
 # set> of each (the ISA is one of XSPE_GUESTS), whose nodes' function core::<isa>-<set>-nodes the kit's build writes
 # (cmake/kit.cmake)
 set(XSPE_MACHINE_PIXELS)
+# why a build for a host has the machine's recompiler only when it asks for it, one reason for a host (cmake/switch.cmake)
+foreach(h ${xspe_cpu_hosts})
+    unset(XSPE_MACHINE_REC_ON_REQUEST_${h})
+endforeach()
 # a family's models of the build (cmake/models.cmake): a machine's machine.cmake sets its list's default, and
 # every ISA's files.cmake reads it
 include(${PROJECT_SOURCE_DIR}/cmake/models.cmake)

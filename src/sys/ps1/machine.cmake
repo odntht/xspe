@@ -15,6 +15,8 @@ set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS mips psxgpu)
 # the guest whose recompiler runs the R3000A (cmake/switch.cmake, cmake/recpairs.cmake)
 set(XSPE_MACHINE_REC mips)
+# onto PowerPC the interpreter is the default, and why (cmake/switch.cmake)
+set(XSPE_MACHINE_REC_ON_REQUEST_ppc "it has not run on a PowerPC machine yet")
 # high-level emulated only: its BIOS is HLE (cmake/switch.cmake)
 set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the R3000A

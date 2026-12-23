@@ -14,6 +14,8 @@ set(XSPE_GUESTS arm pica)
 set(XSPE_ARM_MODES a32)
 # the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
 set(XSPE_MACHINE_REC a32)
+# onto PowerPC the interpreter is the default, and why (cmake/switch.cmake)
+set(XSPE_MACHINE_REC_ON_REQUEST_ppc "it has not run on a PowerPC machine yet")
 set(XSPE_MACHINE_MODES hle lle)
 # the CPU model: the ARM11 MPCore's ARMv6K with VFPv2 and its CP15 (src/isa/a32/model/arm11.lisp)
 # in HLE; LLE adds the ARM946E-S, CEVA XpertTeak DSP, and reusable src/dev peripherals

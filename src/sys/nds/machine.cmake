@@ -18,6 +18,8 @@ set(XSPE_ARM_MODES a32)
 # the guest whose recompiler runs the ARM9 (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp, its plans the ARM9's
 # model's (the first of XSPE_A32_MODELS); the ARM7's program, when it runs, is interpreted
 set(XSPE_MACHINE_REC a32)
+# onto PowerPC the interpreter is the default, and why (cmake/switch.cmake)
+set(XSPE_MACHINE_REC_ON_REQUEST_ppc "it has not run on a PowerPC machine yet")
 set(XSPE_A32_BUS ON)
 # the DS's ARM9: ARMv5TE, the ARM946E-S with its CP15 (src/isa/a32/model/arm946e.lisp), unless the user's
 # -DXSPE_A32_MODELS says otherwise; then its ARM7: ARMv4T, the ARM7TDMI (model/arm7tdmi.lisp), which runs a card's

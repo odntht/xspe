@@ -131,9 +131,9 @@ xspe_switch(boot-direct VAR XSPE_BOOT_DIRECT
     DOC "with devices: the run starts where a boot ROM the machine does not run leaves its payload (its place, registers, clocks)")
 # The machine's recompiler on the CPU host: XSPE_MACHINE_REC in its machine.cmake names the guests whose
 # recompiler runs its CPU, and each one with a register map onto this host (src/rec/<guest><host>m.lisp, docs/rec.md)
-# is a pair of it (cmake/recpairs.cmake). A machine with such a pair runs it by default, but on a host that says its
-# recompiler is only for a build that asks (REC_ON_REQUEST, src/isa/<host>/cpuhost.cmake); one with none interprets,
-# and is refused the switch off.
+# is a pair of it (cmake/recpairs.cmake). A machine with such a pair runs it by default, but where its machine.cmake
+# says why it is only for a build that asks (XSPE_MACHINE_REC_ON_REQUEST_<host>, a reason: the measurement in which the
+# interpreter was the faster one, or that there is none yet); one with no pair interprets, and is refused the switch off.
 include(${CMAKE_CURRENT_LIST_DIR}/recpairs.cmake)
 foreach(guest ${XSPE_MACHINE_REC})
     if(NOT guest IN_LIST XSPE_GUESTS
@@ -144,7 +144,7 @@ foreach(guest ${XSPE_MACHINE_REC})
 endforeach()
 xspe_rec_pairs(XSPE_MACHINE_REC_PAIRS ${CMAKE_CURRENT_LIST_DIR}/../src/rec ${XSPE_HOST} "${XSPE_MACHINE_CPU}"
     ${XSPE_MACHINE_REC})
-if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_CPU_HOST_REC_ON_REQUEST_${XSPE_HOST})
+if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST})
     set(xspe_interp_default OFF)
 else()
     set(xspe_interp_default ON)
@@ -1998,8 +1998,8 @@ if(NOT xspe_switches_reported)
         set(xspe_cpu_is "recompiled by ${xspe_cpu_pairs}")
     elseif(NOT XSPE_MACHINE_REC_PAIRS)
         set(xspe_cpu_is "interpreted: no recompiler onto ${XSPE_HOST}")
-    elseif(XSPE_CPU_HOST_REC_ON_REQUEST_${XSPE_HOST})
-        set(xspe_cpu_is "interpreted: ${xspe_cpu_pairs} only with -DXSPE_MACHINE_INTERP=OFF, as ${XSPE_CPU_HOST_REC_ON_REQUEST_${XSPE_HOST}}")
+    elseif(XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST})
+        set(xspe_cpu_is "interpreted: ${xspe_cpu_pairs} only with -DXSPE_MACHINE_INTERP=OFF: ${XSPE_MACHINE_REC_ON_REQUEST_${XSPE_HOST}}")
     else()
         set(xspe_cpu_is "interpreted: ${xspe_cpu_pairs} left out")
     endif()

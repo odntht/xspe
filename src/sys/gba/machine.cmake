@@ -15,6 +15,8 @@ set(XSPE_GUESTS arm nds2d)
 set(XSPE_ARM_MODES a32)
 # the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
 set(XSPE_MACHINE_REC a32)
+# onto PowerPC the interpreter is the default, and why (cmake/switch.cmake)
+set(XSPE_MACHINE_REC_ON_REQUEST_ppc "11 % slower than interpreted on a PS3 in heavy frames (#3927)")
 set(XSPE_A32_BUS ON)
 # and the CPU's internal cycles and its branches' refill, in every mode: a program races the picture's lines
 set(XSPE_A32_CYCLES ON)

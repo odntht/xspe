@@ -19,6 +19,8 @@ set(XSPE_MACHINE_CPU r5900)
 set(XSPE_MACHINE_ABI mips-eabi64)
 # the guest whose recompiler runs the R5900 (cmake/switch.cmake, cmake/recpairs.cmake)
 set(XSPE_MACHINE_REC mips)
+# onto PowerPC the interpreter is the default, and why (cmake/switch.cmake)
+set(XSPE_MACHINE_REC_ON_REQUEST_ppc "it has not run on a PowerPC machine yet")
 set(XSPE_MACHINE_AREAS)
 # the EE's loads, stores and fetches go through its memory map (mem.lisp
 # defines src/isa/mips/bus.lisp's functions again); the presenter
