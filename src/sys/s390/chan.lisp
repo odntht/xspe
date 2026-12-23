@@ -98,8 +98,8 @@
   nil)
 
 (defun isa.s390::s390-io-start (cpu dev fast)
-  (declare (type s390 cpu) (type u16 dev) (type u8 fast) (ignore cpu fast))
-  (let ((cc (css-sio dev))) (io-pending) cc))
+  (declare (type s390 cpu) (type u16 dev) (type u8 fast) (ignore cpu))
+  (let ((cc (css-sio dev fast))) (io-pending) cc))
 
 (defun isa.s390::s390-io-test (cpu dev)
   (declare (type s390 cpu) (type u16 dev) (ignore cpu))
@@ -131,6 +131,8 @@
   (let ((dev (css-take mask)))
     (declare (type u32 dev))
     (setf (s390-iopend cpu) (if (css-pending-p) 1 0))
+    (unless (= dev #xFFFFFFFF)
+      (say 3 "io " (hex dev 4) " " (hex (mem-read 64 (s370-absolute cpu 64) :be) 16)))
     dev))
 
 ;;; ---- the DASDs ----------------------------------------------------------------------------------

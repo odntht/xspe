@@ -46,7 +46,7 @@
 ;;;; Not described: the multiplexer channel's interleaving, logout, PCI as an
 ;;;; interruption of its own (a PCI flag shows in the ending CSW's channel status, as
 ;;;; when the program ends before the PCI is taken, 12-42), read backward with data
-;;;; chaining, SIOF's deferred condition code (SIOF is SIO), and data that a data
+;;;; chaining, SIOF's deferred condition code (SIOF is SIO but for an immediate first command), and data that a data
 ;;;; chain reads into its own later CCWs (13-42: the chain is fetched before the
 ;;;; device's data). Each refusal is counted in *css-checks* and ends the program
 ;;;; with a program check.
@@ -56,6 +56,8 @@
 (defconstant +css-slots+ 512)
 (defconstant +css-none+ #xFFFF)
 (defconstant +css-wait+ #xFFFFFFFF)       ; a device's answer: the command waits
+(defconstant +css-more+ #x1000000)        ; a device's answer, bit 24: it had more data than the count
+(defconstant +css-immed+ #x2000000)       ; bit 25: an immediate command, channel end at initiation
 (defconstant +css-max-segs+ 64)           ; the CCWs of one data chain
 (defconstant +css-idle+ 256)              ; the chained commands with no data that are a program check (13-71)
 
@@ -96,7 +98,8 @@
          (type (simple-array u8 (65536)) *css-buf*)
          (type (simple-array u32 (64)) *seg-addr* *seg-count* *seg-ccw*)
          (type (simple-array u8 (64)) *seg-flags*)
-         (type u32 *css-count* *css-programs* *css-ccws* *css-checks* *css-npend* *css-given* *css-turn*)
+         (type u32 *css-count* *css-programs* *css-ccws* *css-checks* *css-npend* *css-given* *css-turn*
+               *css-immed-end*)
          (type u64 *css-latency*))
 
 (defvar *css-map* (make-array 65536 :element-type 'u16 :initial-element +css-none+) "address -> slot")
@@ -122,6 +125,7 @@
 (defparameter *css-ccws* 0 "commands given to devices")
 (defparameter *css-checks* 0 "programs ended with a program or protection check")
 (defparameter *css-given* 0 "1: the program now starting gave a command to its device")
+(defparameter *css-immed-end* 0 "1: the program now starting ended at its first command, an immediate one")
 (defparameter *css-turn* 65536 "the commands of a program in one go")
 (defparameter *css-latency* 20480 "the machine's time from a program's end to its interruption")
 
@@ -138,7 +142,8 @@
 (defun css-device-ccw (kind unit cmd count chained)
   "the device runs command CMD on COUNT bytes of *css-buf* (CHAINED 1: command-chained) -> its unit
    status in bits 0-7, the residual count in bits 8-23 and in bit 24 a one when the device had more data
-   than COUNT (incorrect length too); or +CSS-WAIT+. With unit check no data counts as given or taken"
+   than COUNT (incorrect length too) and in bit 25 a one for an immediate command (+CSS-IMMED+: channel
+   end at initiation, no data); or +CSS-WAIT+. With unit check no data counts as given or taken"
   (declare (type u8 kind cmd chained) (type u16 unit) (type u32 count) (ignore kind unit cmd chained))
   (logior +us-ce+ +us-de+ (ash count 8)))
 
@@ -345,13 +350,15 @@
                      (setf (aref *css-busy* s) +busy-waits+ (aref *css-ccwa* s) a)
                      (return-from css-run nil))
                    (let* ((us (logand r #xFF))
+                          (immed (/= (logand r +css-immed+) 0))
                           (check (/= (logand us +us-uc+) 0))
-                          (moved (if check 0 (- total (min total (bit-field r 8 16)))))
+                          (moved (if (or check immed) 0 (- total (min total (bit-field r 8 16)))))
                           (cs (if (= pci 1) +cs-pci+ 0)) (cur 0) (past (aref *seg-count* 0)))
                      (declare (type u8 us cs) (type u32 moved cur past))
                      ;; the CCW the program is at: the one whose count is not used up, for the next takes over with
-                     ;; the last byte (13-42); PAST the bytes up to its end
-                     (loop while (and (< (+ cur 1) nseg) (>= moved past))
+                     ;; the last byte (13-42); PAST the bytes up to its end. An immediate command moves no data: CD
+                     ;; is ignored, its CCW's count is left (13-55)
+                     (loop while (and (not immed) (< (+ cur 1) nseg) (>= moved past))
                            do (setq cur (+ cur 1) past (+ past (aref *seg-count* cur))))
                      ;; a read's or sense's data to storage, over the chain's CCWs
                      (when (and (= write 0) (not control) (> moved 0))
@@ -368,21 +375,24 @@
                                (setq off (+ off n) left (- left n)))))))
                      ;; incorrect length (13-41, 13-70): the CCW's count is not used up, or the device had more; not
                      ;; with SLI, which counts for nothing where data chaining was to go on; with a unit check too
-                     (when (and (or (/= moved past) (= (bit-at r 24) 1))
+                     (when (and (not immed) (or (/= moved past) (= (bit-at r 24) 1))
                                 (or (< (+ cur 1) nseg) (= (logand fl +f-sli+) 0)))
                        (setq cs (logior cs +cs-il+)))
                      (setq idle (if (and (> moved 0) (/= cmd #x03)) 0 (+ idle 1)))    ; 03: no operation
-                     (if (and (/= (logand fl +f-cc+) 0)
+                     (if (and (= (logand (if immed (aref *seg-flags* 0) fl) (logior +f-cc+ +f-cd+)) +f-cc+)
                               (= (logand us (logior +us-uc+ +us-ue+)) 0)
                               (= (logand cs +cs-il+) 0)
                               (= (logand us (logior +us-ce+ +us-de+)) (logior +us-ce+ +us-de+)))
                          ;; command chaining; the status modifier skips one CCW (12-38)
                          (progn
                            (when (>= idle +css-idle+)
-                             (return-from css-run (css-end s next 0 (logior cs +cs-prog+) 0)))
+                             (return-from css-run (css-end s (aref *seg-ccw* cur) 0 (logior cs +cs-prog+) 0)))
                            (setf (aref *css-chained* s) 1)
-                           (setq a (if (/= (logand us +us-sm+) 0) (+ next 8) next)))
-                         (return-from css-run (css-end s (aref *seg-ccw* cur) us cs (- past moved))))))))))))))
+                           (setq a (+ (aref *seg-ccw* cur) (if (/= (logand us +us-sm+) 0) 8 0))))
+                         (progn
+                           ;; the first command immediate, nothing chained: START I/O stores the status
+                           (when (and immed (= (aref *css-chained* s) 0)) (setq *css-immed-end* 1))
+                           (return-from css-run (css-end s (aref *seg-ccw* cur) us cs (- past moved)))))))))))))))
   nil)
 
 ;;; ---- initial program loading ------------------------------------------------------------------
@@ -434,9 +444,10 @@
   (css-clear-pending s)
   nil)
 
-(defun css-sio (addr)
-  "START I/O to ADDR -> the condition code ([S370POP] 13-27 to 13-31)"
-  (declare (type u16 addr))
+(defun css-sio (addr fast)
+  "START I/O (FAST 0) or START I/O FAST RELEASE (1) to ADDR -> the condition code ([S370POP] 13-27 to 13-31;
+   the deferred condition code of SIOF is not described: SIOF is SIO but for an immediate first command)"
+  (declare (type u16 addr) (type u8 fast))
   (let ((s (aref *css-map* addr)))
     (cond ((= s +css-none+) 3)
           ((/= (aref *css-busy* s) 0) 2)
@@ -447,16 +458,18 @@
            (let ((caw (css-caw)))
              (declare (type u32 caw))
              (setf (aref *css-key* s) (ash caw -28) (aref *css-chained* s) 0)
-             (setq *css-programs* (+ *css-programs* 1) *css-given* 0)
+             (setq *css-programs* (+ *css-programs* 1) *css-given* 0 *css-immed-end* 0)
              (css-device-start (aref *css-kind* s) (aref *css-unit* s))
              (if (/= (bit-field caw 24 4) 0)
                  (css-end s 0 0 +cs-prog+ 0)
                  (css-run s (logand caw #xFFFFFF) 0))
              ;; an error found before the device was given a command: no operation was initiated, the
              ;; status stored by START I/O (13-28, and 13-71 for a first CCW that is a TIC)
-             (if (and (= *css-given* 0) (= (aref *css-busy* s) 0))
-                 (progn (css-take-status s 0) 1)
-                 0))))))
+             (cond ((and (= *css-given* 0) (= (aref *css-busy* s) 0)) (css-take-status s 0) 1)
+                   ;; an immediate first command, not chained: START I/O stores the CSW's status portion and no
+                   ;; interruption is left; START I/O FAST RELEASE leaves the interruption (13-28, 13-31)
+                   ((and (= fast 0) (= *css-immed-end* 1)) (css-take-status s 0) 1)
+                   (t 0)))))))
 
 (defun css-tio (addr)
   "TEST I/O ([S370POP] 13-34)"

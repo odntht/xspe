@@ -17,6 +17,15 @@ ok IL: 000010080C400008
 ok SLI: 000010080C000008
 ok IL, more data: 000010080C400000
 ok SLI, more data: 000010080C000000
+ok SIO, an immediate command: 0000000000000001
+ok its status portion: 112233440C007788
+ok no interruption left: 0000000000000000
+ok SIOF, an immediate command: 0000000000000000
+ok its CSW: the count left: 000010080C000004
+ok SIO, an immediate command chained: 0000000000000000
+ok the chain's CSW: 000010100C000000
+ok SIOF, an immediate command with CD: 0000000000000000
+ok its CSW: its own count, no incorrect length: 000010080C000004
 ok SIO first TIC: 0000000000000001
 ok first TIC, the status alone: 1122334400207788
 ok TIC: 000011080C000000
@@ -75,6 +84,6 @@ ok IPL: 000000100C000000
 ok IPL data: 0102030405060708
 ok IPL leaves nothing pending: 0000000000000000
 ok IPL to no device: FFFFFFFFFFFFFFFF
-ok programs: 000000000000001C
+ok programs: 0000000000000020
 PASS
 [exit 0]

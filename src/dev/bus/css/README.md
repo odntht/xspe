@@ -25,10 +25,13 @@ devices, from [S370POP] chapters 12 and 13. Package `:dev.bus.css`.
 - **A channel is installed by a device or by the machine.** `css-attach` installs the device's channel, and
   `css-install` installs a channel with no device described on it. TEST CHANNEL gives 3 only for a channel that is not
   installed.
+- **An immediate command moves no data.** A device marks one with `+css-immed+` (channel end at initiation,
+  [S370POP] 13-55): its CCW's count is left, CD is ignored and incorrect length is not indicated. First and not
+  chained, START I/O stores the CSW's status portion with condition code 1 and leaves no interruption.
 - **Fixed tables.** The table holds 512 devices and one data chain holds 64 CCWs and 65535 bytes. A longer chain ends
   with a program check, counted in `*css-checks*`.
 - **Not described.** The multiplexer channel's interleaving, logout, a PCI interruption of its own (the PCI flag
   shows in the ending CSW), read backward with data chaining, data read into the later CCWs of their own data chain,
-  and the deferred condition code of START I/O FAST RELEASE (it is START I/O).
+  and the deferred condition code of START I/O FAST RELEASE (it is START I/O but for an immediate first command).
 
 Tests: `tests/dev/bus/css` (`dev_css`).

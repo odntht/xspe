@@ -5,7 +5,7 @@
   (:use :cl :core :lib :dev)
   (:export
     ;; the devices on the channels
-    #:css-reset #:css-attach #:css-install #:css-slot #:*css-buf* #:+css-none+ #:+css-wait+
+    #:css-reset #:css-attach #:css-install #:css-slot #:*css-buf* #:+css-none+ #:+css-wait+ #:+css-more+ #:+css-immed+
     ;; the S/370 I/O instructions' answers (condition codes)
     #:css-ipl #:css-sio #:css-tio #:css-hio #:css-clrio #:css-tch #:css-stidc #:css-take
     ;; the machine's time and the devices' own events
