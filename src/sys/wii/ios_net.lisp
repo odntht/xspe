@@ -220,9 +220,13 @@
          +ipc-einval+)
         (t
          (case ioctl
-           ((#x01 #x07 #x08 #x0F #x10 #x14 #x17 #x1C #x28)
+           ;; suspend (01h, 02h) and resume (03h) the mail scheduler, start (06h) and clean up (07h) the sockets, lock
+           ;; (08h) and unlock (09h) them, script mode (22h), shutdown (28h): there is no mail and no scheduler here, each
+           ;; is done at once ([DOLPHIN] IOS/Network/KD/NetKDRequest.cpp)
+           ((#x01 #x02 #x03 #x06 #x07 #x08 #x09 #x0F #x10 #x14 #x17 #x1C #x22 #x28)
             (when (and (/= out-pa 0) (>= out-len 4))
-              (gc-write32 out-pa 0))
+              (gc-write32 out-pa 0)
+              (when (and (= ioctl #x06) (>= out-len 8)) (gc-write32 (+ out-pa 4) 0))) ; the sockets' own error
             +ipc-ok+)
            (t
             (when (= (logand *ios-net-said* 2) 0)

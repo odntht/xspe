@@ -142,6 +142,12 @@
       (let* ((r-shut (ipc-ioctl req fd #x28 0 0 out0 4))
              (shut-st (r32 out0)))
         (format t "kd-req: susp ~D/~D shut ~D/~D~%" r-susp susp-st r-shut shut-st)))
+    ;; the scheduler's and the sockets' calls a program makes when it starts and when it ends: each done, its state 0;
+    ;; the mail server's (0Ah) is not here
+    (dolist (c '(#x02 #x03 #x06 #x07 #x08 #x09 #x22 #x0A))
+      (w32 #x10001900 #xAAAAAAAA) (w32 #x10001904 #xAAAAAAAA)
+      (let ((r (ipc-ioctl req fd c #x10001800 32 #x10001900 32)))
+        (format t "kd-req ~2,'0X: ~8,'0X state ~8,'0X ~8,'0X~%" c r (r32 #x10001900) (r32 #x10001904))))
     (ipc-close req fd)))
 
 ;; 4. Error counters

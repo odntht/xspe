@@ -5,5 +5,14 @@ off: set 0/0 get 0 err 0 hi 00000001 lo 12345678
 unk: 0 00000000
 ncd: wr 0/0 rd 0 A5010203 44556677 8899AABB CCDDEEFF 00000000
 kd-req: susp 0/0 shut 0/0
+kd-req 02: 00000000 state 00000000 AAAAAAAA
+kd-req 03: 00000000 state 00000000 AAAAAAAA
+kd-req 06: 00000000 state 00000000 00000000
+kd-req 07: 00000000 state 00000000 AAAAAAAA
+kd-req 08: 00000000 state 00000000 AAAAAAAA
+kd-req 09: 00000000 state 00000000 AAAAAAAA
+kd-req 22: 00000000 state 00000000 AAAAAAAA
+wii: /dev/net/kd/request IOS_IOCTL 000A is not implemented
+kd-req 0A: FFFFFC07 state AAAAAAAA AAAAAAAA
 err: unknown 0 unmapped 0
 [exit 0]
