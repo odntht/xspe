@@ -69,7 +69,25 @@ wii: titles: l/0000000100001004/2: its contents are encrypted, and its ticket (t
 for one console: 1 0
 wii: titles: a content is asked for, and no title is loaded: not read
 no title: 0 0 4294967295 0
-wii: titles: l/000000010000AB01/2: its metadata (tmd) is of version 3, and its folder says 2: not read
+wii: titles: 2 in c
+to be changed: 2
+as it was: 1, then 1
+wii: titles: c/0000000100000001/2: its metadata (tmd) is of version 3, and its folder says 2: not read
 wii: titles: a content is asked for, and no title is loaded: not read
-changed since: 0, then 0
+another version: 0, then 0
+wii: titles: c/0000000100000001/2: its metadata (tmd) changed since the title was taken in: its SHA-1 is 147883FF.., and was F3BE9A59..: not read
+wii: titles: a content is asked for, and no title is loaded: not read
+another content: 0, then 0
+wii: titles: c/0000000100000001/2: its ticket (tik) changed since the title was taken in: its SHA-1 is C1DB1050.., and was 582155A4.. (zeros: there is none): not read
+wii: titles: a content is asked for, and no title is loaded: not read
+another key: 0, then 0
+wii: titles: c/0000000100000001/2: its ticket (tik) changed since the title was taken in: its SHA-1 is 00000000.., and was 582155A4.. (zeros: there is none): not read
+wii: titles: a content is asked for, and no title is loaded: not read
+no ticket: 0, then 0
+wii: titles: c/0000000100000001/2: its ticket (tik) changed since the title was taken in: its SHA-1 is 00000000.., and was 582155A4.. (zeros: there is none): not read
+wii: titles: c/0000000100000002/2: its ticket (tik) changed since the title was taken in: its SHA-1 is 034A283E.., and was 00000000.. (zeros: there is none): not read
+wii: titles: a content is asked for, and no title is loaded: not read
+a ticket: 0, then 0
+wii: titles: c/0000000100000002/2: its ticket (tik) changed since the title was taken in: its SHA-1 is 034A283E.., and was 00000000.. (zeros: there is none): not read
+as it was: 1, then 1
 [exit 0]

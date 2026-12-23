@@ -13,8 +13,9 @@
 ;;;;
 ;;;; A title is taken in as a whole or not at all: its metadata and its ticket must be of the kind known here, of the title
 ;;;; and the version that the folders say, with each index once, and every content that is there must have the size and the
-;;;; SHA-1 that the metadata gives. The contents are hashed that once and not at each read. What is not right is said, with
-;;;; the file, what it has and what it should have. A content that can not be decrypted (no key, no ticket, or one made for
+;;;; SHA-1 that the metadata gives. The contents are hashed that once and not at each read: one that changes later without
+;;;; changing its size is not noticed. The metadata's and the ticket's own SHA-1 are kept, and each time they are loaded they
+;;;; must be the ones that were taken in. What is not right is said, with the file, what it has and what it should have. A content that can not be decrypted (no key, no ticket, or one made for
 ;;;; a single console) is not checked, and not read either.
 ;;;;
 ;;;; The layouts are [DOLPHIN]'s (IOS/ES/Formats.h TMDHeader, Content, Ticket; Formats.cpp GetRawView and GetRawTicketView;
@@ -34,13 +35,14 @@
 (defconstant +title-piece+ 32752)       ; the most of a content that is read at once
 (defconstant +title-work+ 69888)        ; *TITLE-WORK*'s size
 
-(declaim (type u32 *title-shared-n* *titles-n* *titles-paths* *title-tmd* *title-tik* *title-tmd-len* *title-slot* *title-work*)
+(declaim (type u32 *title-shared-n* *titles-n* *titles-paths* *titles-sums* *title-tmd* *title-tik* *title-tmd-len* *title-slot* *title-work*)
          (type u8 *title-has-tik* *title-key-ready* *title-form*)
          (type (simple-array u32 (128)) *titles-hi* *titles-lo* *titles-version* *titles-folder* *titles-path-len*)
          (type (simple-array u8 (16)) *title-key*))
 (defparameter *titles-n* 0)
 (defparameter *title-shared-n* 0)
 (defparameter *titles-paths* 0)         ; +TITLES-MAX+ paths of +TITLE-PATH+ bytes
+(defparameter *titles-sums* 0)          ; 40 bytes a title: the SHA-1 of its metadata and of its ticket, zeros where it has none
 (defparameter *titles-hi* (make-array 128 :element-type 'u32 :initial-element 0))
 (defparameter *titles-lo* (make-array 128 :element-type 'u32 :initial-element 0))
 (defparameter *titles-version* (make-array 128 :element-type 'u32 :initial-element 0))
@@ -57,7 +59,7 @@
 (defparameter *title-work* 0)           ; a path being made (4096), a name of a folder's (256), and 64 KiB of a content
 
 ;; the folder is this run's, not the machine's: a state holds none of it
-(define-run-variables *title-shared-n* *titles-n* *titles-paths* *titles-hi* *titles-lo* *titles-version* *titles-folder*
+(define-run-variables *title-shared-n* *titles-n* *titles-paths* *titles-sums* *titles-hi* *titles-lo* *titles-version* *titles-folder*
                       *titles-path-len* *title-slot* *title-tmd* *title-tmd-len* *title-tik* *title-has-tik* *title-key-ready*
                       *title-form* *title-key* *title-work*)
 
@@ -190,6 +192,25 @@
                (hex (aref *titles-hi* slot) 8) (hex (aref *titles-lo* slot) 8)))
           (t 1))))
 
+(defun title-same (slot ea n what)
+  "keeps the SHA-1 of the N bytes at EA (0: zeros), the metadata (WHAT 0) or the ticket (1) of SLOT, while its title is taken in;
+   later, are they the ones kept? -> 1, or 0 with the reason said"
+  (declare (type u32 slot ea n what))
+  (let ((at (+ *titles-sums* (* 40 slot) (* 20 what))) (sum *title-work*) (same 1))
+    (declare (type u32 at sum) (type u8 same))
+    (if (= n 0)
+        (dotimes (k 5) (mem-write 32 (+ sum (* 4 k)) 0))
+        (progn (sha1-start) (sha1-guest ea n) (sha1-finish-guest sum)))
+    (dotimes (k 5)
+      (if (= slot *titles-n*)
+          (mem-write 32 (+ at (* 4 k)) (mem-read 32 (+ sum (* 4 k))))
+          (when (/= (mem-read 32 (+ at (* 4 k))) (mem-read 32 (+ sum (* 4 k)))) (setq same 0))))
+    (cond ((= same 1) 1)
+          ((= what 0) (title-no slot "its metadata (tmd) changed since the title was taken in: its SHA-1 is " (hex (mem-read 32 sum) 8)
+                                ".., and was " (hex (mem-read 32 at) 8) ".."))
+          (t (title-no slot "its ticket (tik) changed since the title was taken in: its SHA-1 is " (hex (mem-read 32 sum) 8)
+                       ".., and was " (hex (mem-read 32 at) 8) ".. (zeros: there is none)")))))
+
 (defun title-load (slot)
   "the metadata and the ticket of SLOT into the buffers -> 1, or 0 with the reason said and no title loaded"
   (declare (type u32 slot))
@@ -205,10 +226,12 @@
           ((and (/= folder +title-none+) (/= folder (mem-read 16 (+ *title-tmd* #x1DC))))
            (return-from title-load (title-no slot "its metadata (tmd) is of version " (udec (mem-read 16 (+ *title-tmd* #x1DC)))
                                              ", and its folder says " (udec folder)))))
+    (when (= (title-same slot *title-tmd* len 0) 0) (return-from title-load 0))
     (setq n (title-file slot 1))
     (when (/= n 0)
       (when (= (title-blob-right slot *title-tik* n +tik-size+ #x1DC 1) 0) (return-from title-load 0))
       (setq *title-has-tik* 1))
+    (when (= (title-same slot *title-tik* (if (= n 0) 0 +tik-size+) 1) 0) (setq *title-has-tik* 0) (return-from title-load 0))
     ;; what follows the records, a chain of certificates, is not the metadata's
     (setq *title-tmd-len* len *title-slot* slot)
     1))
@@ -282,11 +305,11 @@
   (declare (type u32 path len))
   (titles-reset)
   (when (= *titles-paths* 0)
-    (let ((ea (stage-alloc (+ (* +titles-max+ +title-path+) (* 2 +title-tmd-max+) +title-work+ 4096))))
+    (let ((ea (stage-alloc (+ (* +titles-max+ (+ +title-path+ 40)) (* 2 +title-tmd-max+) +title-work+ 4096))))
       (declare (type u32 ea))
       (when (= ea 0) (say 0 "wii: titles: no room for them in the kit's memory: none is read") (return-from titles-open 0))
       (setq *titles-paths* ea *title-tmd* (+ ea (* +titles-max+ +title-path+)) *title-tik* (+ *title-tmd* +title-tmd-max+)
-            *title-work* (+ *title-tik* +title-tmd-max+))))
+            *title-work* (+ *title-tik* +title-tmd-max+) *titles-sums* (+ *title-work* +title-work+ 4096))))
   (loop while (and (> len 1) (= (mem-read 8 (+ path (- len 1))) 47)) do (setq len (- len 1)))
   (let ((name (+ *title-work* 4096)) (dir (+ *title-work* +title-work+)) (i 0) (e 0))
     (declare (type u32 name dir i) (type s32 e))
