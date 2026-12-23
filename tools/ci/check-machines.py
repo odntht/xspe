@@ -254,7 +254,7 @@ if(XSPE_MACHINE_PIXELS AND XSPE_GPU_HAS_RASTER)
     endforeach()
     _cm_write_if_changed("${XSPE_GEN_DIR}/pixelnodes.lisp" "${stub}")
     set(pixels ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH} "${SRC}/src/present/pixelpicture.lisp"
-        "${XSPE_GEN_DIR}/pixelnodes.lisp")
+        "${SRC}/src/present/pixeldraws.lisp" "${XSPE_GEN_DIR}/pixelnodes.lisp")
 elseif(XSPE_MACHINE_PIXELS)
     set(pixels "${SRC}/src/present/nopixelpicture.lisp")
 endif()

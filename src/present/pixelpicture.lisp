@@ -53,8 +53,15 @@
   (declare (type u32 at))
   (sxg-up (sxg-node "add" (sxg-param (sxg-const 0)) at)))
 
+(defconstant +pixel-card+ #xFFFFFFFF "*PIXEL-PAGE* of a memory that stays on the card: *PIXEL-MEMORY-AT* is its rows' words, as a power of two")
+
 (defun core:pixel-word (memory width place)
   (declare (type u32 memory width place))
+  (when (= (aref *pixel-page* memory) +pixel-card+)
+    (let ((k (aref *pixel-memory-at* memory)))
+      (declare (type u32 k))
+      (return-from core:pixel-word
+        (sx-mem-read (sxg-node "and" place (sxg-const (- (ash 1 k) 1))) (sxg-node "shr" place (sxg-const k))))))
   (let* ((k (if (<= width 8) 2 (if (<= width 16) 1 0))) (page (aref *pixel-page* memory)) (at (aref *pixel-memory-at* memory))
          (w (if (= page 0)
                 (pixel-data (sxg-node "add" (sxg-const at) (sxg-node "shr" place (sxg-const k))))

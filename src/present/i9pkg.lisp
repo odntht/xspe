@@ -48,7 +48,7 @@
     #:present-raster-hashes-settle #:present-raster-flush #:present-raster-status
     #:present-raster-open #:present-raster-draw #:present-raster-show
     #:present-raster-want-x #:present-raster-want-y #:present-raster-want-w #:present-raster-want-h
-    #:*raster* #:rs-open #:rs-draws #:rs-skipped #:rs-dispatches #:rs-bits
+    #:*raster* #:rs-open #:rs-dispatches #:rs-bits
     ;; the platform's screen (vdhosts.lisp)
     #:host-scr-open #:host-scr-begin #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
     ;; what the run layer's title reads (vdhosts.lisp)

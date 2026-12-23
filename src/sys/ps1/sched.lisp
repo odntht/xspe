@@ -31,9 +31,9 @@
 
 ;;; ---- the machine ---------------------------------------------------------------------------
 
-(declaim (type mips *cpu*) (type gpu *gpu*))
+(declaim (type mips *cpu*) (type prim *gpu*))
 (defvar *cpu* (make-mips))
-(defvar *gpu* (make-gpu))
+(defvar *gpu* (make-prim))              ; the GPU, with the registers of the primitive that it draws
 
 (declaim (type u64 *insns* *vblanks* *frames* *frame-limit* *insn-limit*)
          (type u32 *cpi*) (type u8 *ps1-stop*))

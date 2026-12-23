@@ -14,8 +14,7 @@
 
 (in-package :present-raster-test)
 
-(declaim (type gpu *g*) (type u32 *seed*))
-(defvar *g* (make-gpu))
+(declaim (type u32 *seed*))
 (defparameter *seed* #x2545F491)
 
 (defun rnd (n)
@@ -30,13 +29,9 @@
     (declare (type u32 o))
     (dotimes (j h)
       (dotimes (i w)
-        (host-vkp-put16 (+ at o) (vram-ref *g* (+ x i) (+ y j)))
+        (host-vkp-put16 (+ at o) (vram-ref *drawn-on* (+ x i) (+ y j)))
         (setq o (+ o 2))))
     (present-raster-upload x y w h at)))
-
-(defun gpu-drawn (gpu)
-  (present-raster-draw (gpu-gfx gpu))
-  nil)
 
 (defun gpu-written (gpu x y w h)
   (declare (type u32 x y w h) (ignorable gpu))
@@ -50,7 +45,7 @@
       (when (and (> w1 0) (> h1 0)) (upload 0 0 w1 h1))))
   nil)
 
-(defun put (w) (declare (type u32 w)) (gp0-write *g* w))
+(defun put (w) (declare (type u32 w)) (gp0-write *drawn-on* w))
 
 (defun xy (x y)
   "a vertex word: signed 11-bit coordinates"
@@ -132,7 +127,7 @@
   (let ((n 0) (first 0))
     (declare (type u32 n first))
     (dotimes (i 524288)
-      (unless (= (host-vkp-get (* 2 i) 2) (aref (gpu-vram *g*) i))
+      (unless (= (host-vkp-get (* 2 i) 2) (aref (gpu-vram *drawn-on*) i))
         (when (= n 0) (setq first i))
         (setq n (+ n 1))))
     (host-write-string "check ") (host-write-udec k)
@@ -150,7 +145,7 @@
   (let ((n 0))
     (declare (type u32 n))
     (dotimes (i 131072)
-      (unless (= (host-vkp-get (* 2 i) 2) (vram-ref *g* (+ 512 (logand i 511)) (+ 256 (ash i -9))))
+      (unless (= (host-vkp-get (* 2 i) 2) (vram-ref *drawn-on* (+ 512 (logand i 511)) (+ 256 (ash i -9))))
         (setq n (+ n 1))))
     (host-write-string "the lower right quarter, read after a read: ")
     (if (= n 0) (host-write-string "equal") (progn (host-write-udec n) (host-write-string " differ")))
@@ -161,7 +156,7 @@
   (if (or (/= (present-open 64 32 2) 0) (/= (present-raster-open 1024 512) 0))
       (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
       (progn
-        (gpu-reset *g*)
+        (gpu-reset *drawn-on*)
         ;; textures and CLUTs: random VRAM, through transfers
         (dotimes (k 64)
           (put #xA0000000) (put (logior (* 16 k) (ash (* 8 (rnd 64)) 16))) (put (logior 64 (ash 64 16)))
@@ -177,6 +172,6 @@
               (t (transfer))))
           (check (+ round 1)))
         (check-corner)
-        (host-write-string "drawn ") (host-write-udec (rs-draws *raster*))
-        (host-write-string " skipped ") (host-write-udec (rs-skipped *raster*)) (host-newline)
+        (host-write-string "drawn ") (host-write-udec *drawn*) (host-write-string ", cover nothing ") (host-write-udec *nothing*)
+        (host-write-string ", left to the processor ") (host-write-udec *left*) (host-newline)
         (present-close))))

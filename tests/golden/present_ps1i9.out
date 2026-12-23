@@ -1,12 +1,12 @@
 open /dev/dri/renderD128: fd 3
 present: on the i915 (freebsd-drm): device 3E98, context 1; the shared rasterizer, its fragment programs on the EU on gen 9
-raster-open: 0, pipelines 4, int64 0
+raster-open: 0, pipelines 1, int64 0
 batch-check 2D (4x3): 1 (86 dwords)
-atomic-and/or: pipe 5, 0 words apart
+atomic-and/or: pipe 2, 0 words apart
 upload+fill: 0 halfwords apart
-draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 0)
+draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 1)
 show 15-bit 32x16: 0 pixels apart
 show 24-bit 20x16: 0 pixels apart
-present: i915 raster: pipelines 5, dispatches 13, submissions 4 (early 0), uploads 2, reads 2, outputs 2, ring 2 slots, waits 3, hash-skips 0
+present: i915 raster: pipelines 11, dispatches 13, submissions 4 (early 0), uploads 2, reads 2, outputs 2, ring 2 slots, waits 3, hash-skips 0
 present: i915: on, fills 0, batches 0, pixels 0, failed 0, frames shown 2
 [exit 0]

@@ -4,8 +4,9 @@
 ;;;; What the GPU does to one pixel of a primitive ([PSXSPX] "GPU Rendering Attributes") is a chain of rules: its
 ;;;; colour, its texel's place, the texture window, the texel, the texture function, dithering, the narrowing to 5
 ;;;; bits, semi-transparency, the mask bits. Each is an instruction here, so that one text gives the processor's
-;;;; code and a GPU's graph (docs/plan.md, "Every machine's graphics as grv graphs, both ways"). The reference
-;;;; rasterizer (raster.lisp) is still what draws; the test psxgpu_pixel compares the two.
+;;;; code and a GPU's graph (docs/plan.md, "Every machine's graphics as grv graphs, both ways"). A graphics chip draws by
+;;;; them (src/present/pixeldraws.lisp); on the processor the reference rasterizer (raster.lisp) still does, and the tests
+;;;; psxgpu_pixel and present_ps1rules compare the two.
 ;;;;
 ;;;; An instruction's word is the number of its stage (*PX-STAGES*, 8 bits) above a register of the machine, 32 bits
 ;;;; as the machine holds them. The register's bits choose the instruction and are its fields:
