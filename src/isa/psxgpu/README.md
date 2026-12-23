@@ -135,7 +135,7 @@ window, drawing area, offset) and 7 (version 2).
 | Test | What |
 |---|---|
 | `psxgpu_cmd` | hand-made cases: transfers (wrapping, the download's packing), fills (masking, rounding), copies with the mask bits, GPUSTAT's bits, GP1(10h), display modes, IRQ1, the words of every command |
-| `psxgpu_pixel`, `lower_psxgpu_pixel` | the instructions of a pixel against the reference on random states: pixels alone against `plot`, with each of the 21 instructions left out in turn (which must be missed), then polygons, rectangles and lines. Not in it: a primitive that draws over its own texels or CLUT |
+| `psxgpu_pixel`, `lower_psxgpu_pixel` | the instructions of a pixel against the reference on random states: pixels alone against `plot`, with each of the 21 instructions left out in turn (which must be missed), then polygons, rectangles and lines; and what the instructions share with the reference (the dither matrix, the blends' table, the narrowing) against the manual's values. Not in it: a primitive that draws over its own texels or CLUT |
 | `psxgpu_rastdiff`, `lower_psxgpu_rastdiff` | random command streams (every polygon, line and rectangle flag; environment commands; fills; copies) from `rastdiff.c`, run on xps1emu's GPU built on the host from `XSPE_XPS1EMU_DIR` and through `gp0-write`; all of VRAM compared at checkpoints. Larger runs: `rastdiff N SEED EVERY` (2000 commands over five seeds, a checkpoint after each, match) |
 
 ## Not described yet

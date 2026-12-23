@@ -12,9 +12,13 @@
 ;;;;
 ;;;; For the last three the reference draws the command into *TODAY*, and the program runs at each pixel that the
 ;;;; primitive covers over *MADE*, the same VRAM without it. Coverage and the primitive's steps are not described as
-;;;; instructions yet: they are worked out here, with core's RASTER-SPANS-COVERS and the reference's GRADIENT; a
-;;;; line's pixel is the step its longer axis gives. The page and the CLUT lie outside the corner drawn into: a
+;;;; instructions yet: they are worked out here, the coverage with core's RASTER-SPANS-COVERS (which psxgpu_spans
+;;;; holds against the reference); a line's pixel is the step its longer axis gives. The page and the CLUT lie outside the corner drawn into: a
 ;;;; primitive that draws over its own texels reads them in the reference's order, which no pixel alone has.
+;;;;
+;;;; The instructions and the reference share three things, in which the judges would see no fault: the dither matrix
+;;;; (DITHER-OFFSET), the four blends (*PSX-SEMI-MODES*) and the narrowing to 5 bits (SAT5). SHARED-RULES runs those
+;;;; instructions against the values and formulas of [PSXSPX] "GPU Rendering Attributes", written out here again.
 
 (in-package :isa.psxgpu)
 
@@ -165,6 +169,16 @@
   (declare (type u8 i k))
   (case k (3 (aref *vx-u* i)) (4 (aref *vx-v* i)) (t (sext 32 (logand (ash (aref *vx-c* i) (* -8 k)) 255)))))
 
+(defun slope (a b c area k down)
+  "the step of attribute K over the plane of the triangle A B C of doubled area AREA, to the right or DOWN: 20.12, cut
+   toward 0. Written out here, not the reference's GRADIENT, so that a fault in that one is seen"
+  (declare (type u8 a b c k down) (type s64 area))
+  (let ((p (- (attribute b k) (attribute a k))) (q (- (attribute c k) (attribute a k)))
+        (bx (- (aref *vx-x* b) (aref *vx-x* a))) (by (- (aref *vx-y* b) (aref *vx-y* a)))
+        (cx (- (aref *vx-x* c) (aref *vx-x* a))) (cy (- (aref *vx-y* c) (aref *vx-y* a))))
+    (declare (type s64 p q bx by cx cy))
+    (if (= area 0) 0 (wrap 32 (truncate (* 4096 (if (= down 1) (- (* q bx) (* p cx)) (- (* p cy) (* q by)))) area)))))
+
 (defun triangle-steps (s a b c)
   "S := the first vertex and the steps of the triangle of the reference's vertices A B C, as RASTER-TRIANGLE has them"
   (declare (type (simple-array u32 (17)) s) (type u8 a b c))
@@ -173,11 +187,8 @@
     (declare (type s64 area))
     (setf (aref s 0) (wrap 32 (aref *vx-x* a)) (aref s 1) (wrap 32 (aref *vx-y* a)))
     (dotimes (k 5)
-      (let ((fa (attribute a k)) (fb (attribute b k)) (fc (attribute c k)))
-        (declare (type s32 fa fb fc))
-        (setf (aref s (+ 2 k)) (wrap 32 fa)
-              (aref s (+ 7 k)) (if (= area 0) 0 (wrap 32 (gradient a b c area fa fb fc 0)))
-              (aref s (+ 12 k)) (if (= area 0) 0 (wrap 32 (gradient a b c area fa fb fc 1)))))))
+      (setf (aref s (+ 2 k)) (wrap 32 (attribute a k))
+            (aref s (+ 7 k)) (slope a b c area k 0) (aref s (+ 12 k)) (slope a b c area k 1))))
   nil)
 
 (defun take-steps (s)
@@ -275,6 +286,45 @@
                      (setf (pixel-along *made*) (wrap 32 i))
                      (run-at x y))))))
 
+;;; ---- what the two texts share ----------------------------------------------------------------------
+
+(declaim (type (simple-array (signed-byte 32) (16)) *manual-dither*))
+(defvar *manual-dither* (make-array 16 :element-type '(signed-byte 32)
+                                       :initial-contents '(-4 0 -3 1  2 -2 3 -1  -3 1 -4 0  3 -1 2 -2)))
+
+(defmacro stepped (stage register) "the instruction of STAGE for REGISTER on *MADE*"
+  `(px-step *made* (logior ,(ash (px-stage stage) 32) ,register)))
+
+(defun shared-rules ()
+  "the dither matrix, the narrowing and the blends as instructions against the manual -> how many values differ"
+  (let ((bad 0) (p *made*))
+    (declare (type u32 bad))
+    (dotimes (y 4)
+      (dotimes (x 4)
+        (setf (pixel-x p) (+ x 8) (pixel-y p) (+ y 4) (pixel-r p) 100)
+        (stepped dither #x200)
+        (unless (= (sext 32 (pixel-r p)) (+ 100 (aref *manual-dither* (+ x (* 4 y))))) (setq bad (+ bad 1)))))
+    (dotimes (k 512)                      ; -8 to 503, more than the texture function and the matrix give
+      (let ((v (- k 8)))
+        (declare (type s32 v))
+        (setf (pixel-r p) (wrap 32 v))
+        (stepped narrow 0)
+        (unless (= (pixel-r5 p) (if (< v 0) 0 (if (> v 255) 31 (floor v 8)))) (setq bad (+ bad 1)))))
+    (setf (pixel-x p) 0 (pixel-y p) 0 (pixel-semi p) 1)
+    (dotimes (mode 4)
+      (dotimes (b 32)
+        (dotimes (f 32)
+          (halfword-of p 0 0
+            (vram-set p 0 0 (* b 1057))   ; B in all three channels
+            (setf (pixel-r5 p) f (pixel-g5 p) f (pixel-b5 p) f)
+            (stepped blend (ash mode 5)))
+          (let ((want (case mode (0 (floor (+ b f) 2)) (1 (min 31 (+ b f))) (2 (if (< b f) 0 (- b f))) (t (min 31 (+ b (floor f 4)))))))
+            (declare (type u32 want))
+            (unless (and (= (pixel-r5 p) want) (= (pixel-g5 p) want) (= (pixel-b5 p) want)) (setq bad (+ bad 1)))))))
+    (host-write-string "the shared rules against the manual: 16 dither values, 512 narrowed, 4096 blended; differ: ")
+    (host-write-udec bad) (host-newline)
+    bad))
+
 (define-entry main "main" ()
   (fill-vram)
-  (if (= (+ (psx-pixel) (psx-polygon) (psx-rectangle) (psx-line)) 0) 0 1))
+  (if (= (+ (shared-rules) (psx-pixel) (psx-polygon) (psx-rectangle) (psx-line)) 0) 0 1))
