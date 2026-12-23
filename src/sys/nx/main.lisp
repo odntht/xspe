@@ -187,6 +187,7 @@
 
 (defun machine-boot-program ()
   (host-wmem-reserve +aspace-bits+)
+  (aspace-say)
   (stage-reset)
   (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
     (if (<= n 0)

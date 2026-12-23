@@ -6,6 +6,7 @@ level, the ABI, rooted or not, and the window, audio and input back ends. Nothin
 ## Index
 
 * [Building](#building)
+* [A console with 512 GiB of addresses](#a-console-with-512-gib-of-addresses)
 * [The device's CPU facts](#the-devices-cpu-facts)
 * [Level bands](#level-bands)
 * [Rooted and non-rooted](#rooted-and-non-rooted)
@@ -54,6 +55,22 @@ against the NDK's clang at configure time so an unknown core fails before the bu
 (Snapdragon 662), `cortex-a76`, `oryon-1` (Snapdragon 8 Elite), `skylake` (`x86_64`), `silvermont` (`x86`).
 
 SDL 3 and FFmpeg are off on Android (they are refused if given ON).
+
+## A console with 512 GiB of addresses
+
+A program of the machines `nx` and `ounce` lives in an address space of 39 bits, which the kit reserves in one piece.
+Many Android kernels give a whole process 39 bits, so there is no such piece. A build for Android therefore takes the
+least space that the machine's regions fit in (`XSPE_MACHINE_SPACE_LEAST` in its `machine.cmake`): 37 bits (128 GiB) for
+`nx` and 38 (256 GiB) for `ounce`. The program is told the end of the space it has, and the kit says it when it starts.
+
+| Option | Default | |
+|---|---|---|
+| `XSPE_GUEST_SPACE_BITS` | auto | `auto`, or a number from the machine's least to 39 |
+| `XSPE_HOST_SPACE_BITS` | auto | the largest space the host gives in one piece, in bits: asked of the building system for a native build, not known for a cross build |
+
+A native build on a host of that kind (some ARM64 Linux kernels) does the same, by what `cmake/hostspace.c` finds;
+elsewhere `auto` keeps the console's 39 bits. A kit whose host refuses its space stops with the bits it asked for and
+the most that the host gives. The choice is `cmake/guestspace.cmake`. *(Not run on a phone yet.)*
 
 ## The device's CPU facts
 

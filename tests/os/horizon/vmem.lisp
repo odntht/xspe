@@ -20,6 +20,10 @@
 
 (defvar *fails* 0)
 (defconstant +info+ #x07FFF000)      ; QueryMemory's MemoryInfo: in the main stack
+;; the end of the space: the console's 39 bits, fewer in horizon_vmem_space (space37.lisp), and a place in it that no
+;; region has, for the views of code memory
+(defconstant +t-end+ (ash 1 (build-value :guest-space-bits 39)))
+(defconstant +t-free+ (if (= +t-end+ #x8000000000) #x4000000000 #x1400000000))
 (defun cpu0 () (aref *k-cpu* 0))
 (defun x (i) (aref (a64-x (cpu0)) i))
 (defun call (fn &rest args)
@@ -52,8 +56,8 @@
 (check "the data and BSS" (query #x08007FFF) '(0 #x08005000 #x3000 4 0 3))
 (check "the main stack" (query #x07F00000) '(0 #x07F00000 #x100000 #xB 0 3))
 (check "the TLS blocks" (query #x06000200) '(0 #x06000000 #x20000 #xC 0 3))
-(check "free after the module" (query #x08008000) (list 0 #x08008000 (- (ash 1 39) #x08008000) 0 0 0))
-(check "past the space" (query (ash 1 39)) (list 0 (ash 1 39) (- (ash 1 64) (ash 1 39)) #x10 0 0))
+(check "free after the module" (query #x08008000) (list 0 #x08008000 (- +t-end+ #x08008000) 0 0 0))
+(check "past the space" (query +t-end+) (list 0 +t-end+ (- (ash 1 64) +t-end+) #x10 0 0))
 (check "QueryMemory into free memory" (call #'svc-query-memory #x10000000 0 #x08000000) #xE601)
 (check "QueryMemory into the text (read and execute)" (call #'svc-query-memory #x08000000 0 #x08000000) #xE601)
 
@@ -97,7 +101,7 @@
 (check "  GetInfo 22, less the system resource" (progn (setf (aref (a64-x (cpu0)) 1) 22) (svc-get-info (cpu0)) (x 1))
        #x508000)
 (check "2 MiB: it shrinks" (heap #x200000) '(0 #x1100000000))
-(check "  the pages that went" (query #x1100200000) (list 0 #x1100200000 (- (ash 1 39) #x1100200000) 0 0 0))
+(check "  the pages that went" (query #x1100200000) (list 0 #x1100200000 (- +t-end+ #x1100200000) 0 0 0))
 (check "1 MiB (off the 2 MiB step)" (heap #x100000) '(#xCA01 0))
 (check "8 GiB (the limit)" (heap (ash 8 30)) '(#xCA01 0))
 (check "3284 MiB (more than the pool leaves)" (heap (* 3284 (ash 1 20))) '(#x10801 0))
@@ -108,7 +112,7 @@
        '(#xD401 0))
 (check "0, the page RW again" (progn (call #'svc-set-memory-permission #x1100000000 #x1000 3) (heap 0))
        '(0 #x1100000000))
-(check "  the heap region free" (query #x1100000000) (list 0 #x08008000 (- (ash 1 39) #x08008000) 0 0 0))
+(check "  the heap region free" (query #x1100000000) (list 0 #x08008000 (- +t-end+ #x08008000) 0 0 0))
 ;; more than 256 blocks (#828): 200 alternating guard pages in a 4 MiB heap (>400 blocks) and an nn allocator
 ;; mapping past +alloc-lo+ with an attribute split must all succeed without OutOfResource
 (heap #x400000)
@@ -256,7 +260,7 @@
        (call #'svc-unmap-physical-memory +t-alias+ #x400000) 0)
 (check "  the pages read as zero" (wr32 (+ +t-alias+ #x1000)) 0)
 (check "  the memory used" (used) #x1108000)
-(check "  the pages free" (query +t-alias+) (list 0 #x08008000 (- (ash 1 39) #x08008000) 0 0 0))
+(check "  the pages free" (query +t-alias+) (list 0 #x08008000 (- +t-end+ #x08008000) 0 0 0))
 ;; SetGpuMemoryAttribute (svc_mem.c, svc_set_gpu_mem_attr): only GpuSharable (0x20) and GpuShared (0x40)
 (check "a heap of 2 MiB" (heap #x200000) (list 0 +h+))
 (check "SetGpuMemoryAttribute GpuSharable" (call #'svc-set-gpu-memory-attribute +h+ #x1000 #x20 #x20) 0)
@@ -283,7 +287,7 @@
 ;; MapProcessMemory and UnmapProcessMemory (svc_mem.c, check_process_memory and svc_map_process_memory): a view of
 ;; the process's own memory, SharedCode RW (type 0xF), the source as it was; the bytes written through the view go
 ;; to the source at the unmap. The process is the pseudo-handle 0xFFFF8001; InvalidHandle 114 = E401
-(defconstant +t-view+ #x4000000000)
+(defconstant +t-view+ +t-free+)
 (defconstant +t-self+ #xFFFF8001)
 (let ((word (wr32 #x08000000)))
   (ww32 #x08000000 #x14000001)
@@ -355,8 +359,8 @@
 ;; CreateCodeMemory and ControlCodeMemory (svc_mem.c, svc_codemem_new_impl and svc_codemem_control): the source
 ;; Locked with no permission; the owner GeneratedCode (0x14) RW, the slave CodeOut (0x15) R or RX; the owner's bytes
 ;; go back to the source at its unmap; the last handle's close frees both and the source
-(defconstant +t-owner+ #x4000000000)
-(defconstant +t-slave+ #x4000100000)
+(defconstant +t-owner+ +t-free+)
+(defconstant +t-slave+ (+ +t-free+ #x100000))
 (ww32 +h+ #x44444444)
 (check "CreateCodeMemory at an address off a page" (call #'svc-create-code-memory 0 (+ +h+ 4) #x2000) #xCC01)
 (check "CreateCodeMemory of free memory" (call #'svc-create-code-memory 0 (+ +h+ #x400000) #x2000) #xD401)

@@ -40,6 +40,11 @@ through its tables.
     build-nx/kit.nx.a57.hle --headless game.nsp
     build-nx/kit.nx.a57.hle --headless --keys prod.keys --update update.nsp game.xci
 
+A program's address space is the console's 39 bits (512 GiB) where the host
+gives them. A host that cannot, or an Android build, gets 37 bits, and the
+kit says so (`XSPE_GUEST_SPACE_BITS`, cmake/guestspace.cmake;
+docs/android.md, "A console with 512 GiB of addresses").
+
 With `-DXSPE_SERVICES=OFF`
 (no kernel, no hardware) the main thread runs in the A64 interpreter until
 its first SVC, where it stops; the recompiler runs the kernel's threads, so

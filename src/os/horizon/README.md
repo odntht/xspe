@@ -11,7 +11,7 @@ port of ScarletNX's HLE (docs/refs.md, [SCARLETNX]).
 | File | What |
 |---|---|
 | `package.lisp` | `OS.HORIZON` |
-| `params.lisp` | the address space (39 bits, the core's wide space), the code region from 0x08000000, the threads' TLS blocks, the NPDM defaults, the offset of the ACID's magic (and the other machine's, refused), an NRR's header and if ldr:ro checks its certification's mask and pattern |
+| `params.lisp` | the address space (39 bits, the core's wide space; fewer in a build whose host cannot give them, cmake/guestspace.cmake), the code region from 0x08000000, the threads' TLS blocks, the NPDM defaults, the offset of the ACID's magic (and the other machine's, refused), an NRR's header and if ldr:ro checks its certification's mask and pattern |
 | `loader/lz4.lisp` | the wide space's accesses (`wr8` ... `ww64`), LZ4 blocks decoded from the flat staging area into it |
 | `loader/nso.lisp` | the module table (with `DT_INIT_ARRAY`/`DT_FINI_ARRAY` and 32-byte build IDs) and a row for a module that ldr:ro maps at run time: `module-place`; an NSO's non-overlapping segments below 4 GiB placed, LZ4, ZBIC or raw (the SHA-256s not checked yet) |
 | `loader/nro.lisp` | an NRO's image, build ID, and optional `control.nacp` asset span (`nro-assets`) |

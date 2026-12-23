@@ -63,6 +63,9 @@ if(NOT DEFINED CACHE{XSPE_A64_MODEL})
 endif()
 set(XSPE_MACHINE_OS horizon)
 set(XSPE_HORIZON_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
+# the least address space a program's regions fit in, in bits (cmake/guestspace.cmake): one more than the Switch's, for
+# the alias region twice as large
+set(XSPE_MACHINE_SPACE_LEAST 38)
 # the modes (cmake/switch.cmake): mle runs a program on Horizon's kernel and
 # SwIPC services as xspe answers them; hle adds the nn hooks of a game's SDK
 # functions on those. hle stays the default. No lle: xspe has no description

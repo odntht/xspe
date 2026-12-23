@@ -46,6 +46,10 @@ set(XSPE_LISP ${XSPE_LISP_SAVED})
 set(XSPE_HORIZON_PARAMS ${oz_params_build})
 xspe_eval_test(ounce_getinfo ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${oz_area_svc} ${hz_kernel_ipc}
     ${CMAKE_CURRENT_LIST_DIR}/info.lisp ${PROJECT_SOURCE_DIR}/tests/os/horizon/getinfo.lisp)
+# ... and with the least address space (space38.lisp right after core, cmake/guestspace.cmake)
+xspe_eval_test(ounce_getinfo_space ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/space38.lisp ${XSPE_LIB} ${XSPE_A64_EL0}
+    ${oz_area_svc} ${hz_kernel_ipc} ${CMAKE_CURRENT_LIST_DIR}/info.lisp
+    ${PROJECT_SOURCE_DIR}/tests/os/horizon/infospace.lisp ${PROJECT_SOURCE_DIR}/tests/os/horizon/getinfo.lisp)
 xspe_eval_test(ounce_mod_save ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${oz_area_svc}
     ${CMAKE_CURRENT_LIST_DIR}/mod_save.lisp)
 # ounce_nvn, in every build: NVN hooks (src/sys/nx/nvn through src/os/horizon/nn with

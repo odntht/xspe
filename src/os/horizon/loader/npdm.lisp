@@ -123,6 +123,12 @@
   "upper bound of the active process's address space (4 GiB for 32-bit, 2^+aspace-bits+ for 64-bit)"
   (if (= *npdm-is64* 0) #x100000000 (ash 1 +aspace-bits+)))
 
+(defun aspace-say ()
+  "a build's smaller address space said, with the console's (cmake/guestspace.cmake)"
+  (when (/= +aspace-bits+ 39)
+    (say 0 "horizon: the guest's address space is " (udec (ash +aspace-top+ -30)) " GiB (" (udec +aspace-bits+)
+         " bits), not the console's 512 GiB (39 bits): the build's XSPE_GUEST_SPACE_BITS")))
+
 (defun aspace-code-end ()
   "upper bound of the active process's code region (1 GiB for 32-bit, +code-end+ for 64-bit)"
   (if (= *npdm-is64* 0) #x40000000 +code-end+))

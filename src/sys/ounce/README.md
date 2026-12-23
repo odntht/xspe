@@ -26,6 +26,11 @@ build-ounce/kit.ounce.a78c.hle --headless --no-gpu game.nsp
 A game's NSP or XCI is read in place, with the user's keys, as on `nx`
 (src/sys/nx/README.md; src/os/horizon/loader/dump.lisp).
 
+A host that cannot give the console's 512 GiB of address space, or an
+Android build, gets 38 bits (256 GiB): one more than the Switch's least,
+for the larger alias region (docs/android.md, "A console with 512 GiB of
+addresses").
+
 | File | What |
 |---|---|
 | `machine.cmake`, `files.cmake` | the guests, the CPU model, `XSPE_MACHINE_GPUS` (`vk`, `dx12`), `XSPE_NN_HOOK_AREAS` (`sys/nx/nvn`), and the areas; Horizon's area first (`XSPE_MACHINE_BASE os/horizon`) with this machine's `params.lisp` (`XSPE_HORIZON_PARAMS`), then `../nx/gpudraw.lisp` and `../nx/gpuvk-prog.lisp` (or `../nx/gpupresent.lisp` when `-DXSPE_GPU=dx12`) |

@@ -34,7 +34,7 @@
     ;; NPDM (loader/npdm.lisp)
     #:npdm-read #:npdm-default #:*npdm-is64* #:*npdm-aspace* #:*npdm-prio* #:*npdm-core* #:*npdm-stack*
     #:*npdm-title* #:*npdm-name* #:*npdm-sysres* #:*npdm-core-mask* #:*npdm-prio-mask*
-    #:aspace-end #:aspace-code-end #:aspace-aslr-base #:aspace-aslr-size
+    #:aspace-end #:aspace-say #:aspace-code-end #:aspace-aslr-base #:aspace-aslr-size
     #:aspace-alias-base #:aspace-alias-size #:aspace-heap-base #:aspace-heap-size
     #:aspace-stack-base #:aspace-stack-size #:aspace-kern-base #:aspace-kern-size
     ;; relocations (loader/relocate.lisp)

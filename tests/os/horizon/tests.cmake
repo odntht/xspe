@@ -372,6 +372,24 @@ xspe_eval_test(horizon_nn_alloc_check ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} $
 # tests/sys/ounce, has the Switch 2's)
 xspe_eval_test(horizon_getinfo ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/infonx.lisp ${hz_t}/getinfo.lisp)
+# a build whose host cannot give 512 GiB (cmake/guestspace.cmake, space37.lisp right after core): GetInfo and the
+# memory map of a space of 37 bits
+xspe_eval_test(horizon_getinfo_space ${XSPE_CORE} ${hz_t}/space37.lisp ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
+    ${hz_kernel_ipc} ${hz_t}/infonx.lisp ${hz_t}/infospace.lisp ${hz_t}/getinfo.lisp)
+xspe_eval_test(horizon_vmem_space ${XSPE_CORE} ${hz_t}/space37.lisp ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
+    ${hz_kernel_ipc} ${hz_t}/vmem.lisp)
+# ... and the space itself, lowered, under a limit of 2^39 bytes of address space, which is what a process has on a
+# kernel of 39 bits: 37 bits are there, the console's 39 are refused with both values. The limit is Linux's and
+# FreeBSD's; an address sanitizer's shadow does not fit under it
+if(CMAKE_HOST_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$" AND NOT CMAKE_C_FLAGS MATCHES "fsanitize")
+    set(hz_limit sh -c "ulimit -v 536870912 && exec \"\$@\"" sh)
+    xspe_lower_run(lower_horizon_space37 horizon_space37 ${XSPE_CORE} ${hz_t}/space37.lisp ${XSPE_LIB}
+        ${XSPE_A64_EL0} ${hz_area_svc} ${hz_t}/spacerun.lisp NO_ECL RUN ${hz_limit})
+    xspe_lower_run(lower_horizon_space39 horizon_space39 ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
+        ${hz_t}/spacerun.lisp NO_ECL RUN ${hz_limit})
+    set_tests_properties(lower_horizon_space39 PROPERTIES PASS_REGULAR_EXPRESSION
+        "39[ \n]+bits[ \n]+.512[ \n]+GiB.[ \n]+in[ \n]+one[ \n]+piece.*most[ \n]+it[ \n]+gives[ \n]+is[ \n]+38[ \n]+bits[ \n]+.256[ \n]+GiB")
+endif()
 # the process's memory map (src/os/horizon/kernel/vmem.lisp): a module, the main stack and the TLS blocks at
 # the boot, then QueryMemory, SetMemoryPermission, SetMemoryAttribute and SetHeapSize with their refusals and
 # the account of GetInfo 7 and 22, each against ScarletNX's value; then the physical memory, the GPU's attributes,

@@ -1,0 +1,270 @@
+---- the map at the boot
+the text: 0 8000000 3000 3 0 5
+the read-only data: 0 8003000 2000 3 0 1
+the data and BSS: 0 8005000 3000 4 0 3
+the main stack: 0 7F00000 100000 B 0 3
+the TLS blocks: 0 6000000 20000 C 0 3
+free after the module: 0 8008000 1FF7FF8000 0 0 0
+past the space: 0 2000000000 FFFFFFE000000000 10 0 0
+QueryMemory into free memory: E601
+QueryMemory into the text (read and execute): E601
+---- SetMemoryPermission
+the data, R: 0
+  then: 0 8005000 1000 4 0 1
+  and the rest of the data: 0 8006000 2000 4 0 3
+the data, RW again: the blocks merge: 0 8005000 3000 4 0 3
+the read-only data (Code: no reprotect): D401
+free memory: D401
+RX: D801
+an address off a page: CC01
+a size of 0: CA01
+a size off a page: CA01
+a range that wraps: D401
+---- SetMemoryAttribute
+the data, PermissionLocked: 0
+  then: 0 8005000 1000 4 10 3
+  SetMemoryPermission on it: D401
+  PermissionLocked off: 0 8005000 3000 4 0 3
+Locked (not Uncached or PermissionLocked): E801
+an attribute out of the mask: E801
+the text (Code: no attribute change): D401
+---- SetHeapSize and the account
+the memory used: the module, the stack, the system resource: 1108000
+4 MiB: 0 1100000000
+  the heap: 0 1100000000 400000 5 0 3
+  the memory used: 1508000
+  GetInfo 22, less the system resource: 508000
+2 MiB: it shrinks: 0 1100000000
+  the pages that went: 0 1100200000 EFFE00000 0 0 0
+1 MiB (off the 2 MiB step): CA01 0
+8 GiB (the limit): CA01 0
+3284 MiB (more than the pool leaves): 10801 0
+the most the pool leaves, 3266 MiB: 0 1100000000
+  the memory used, within the pool: CD308000
+a heap page locked: the heap may not shrink: D401 0
+0, the page RW again: 0 1100000000
+  the heap region free: 0 8008000 1FF7FF8000 0 0 0
+200 alternating guard pages (>400 blocks): all succeed: 0
+  more than 256 blocks active: T
+  nn alloc window map at +alloc-lo+ (past 256 blocks): 1
+  SetMemoryAttribute inside the alloc window: 0
+  nn alloc window growth map (#828 pattern): 1
+  alloc window attribute cleared: 0
+  restored to one heap block: 0 1100000000 400000 5 0 3
+  heap freed: 0 1100000000
+no system resource: the limit, the application slab's 20000: 4E20
+nx: the memory map has 19999 blocks of its 20000 (the application's block slab, as on the console): a change of 1000 bytes at 1104E16000 needs 2 more, OutOfResource
+every other heap page R until the slab is full: the refusal, OutOfResource: CE01
+  the table then: no more than 20000 blocks, and no room for 2 more: T T
+  the changes that fitted, 2 blocks each: T
+  the pages RW again: the heap one block: 0 1100000000 A000000 5 0 3
+  the heap freed: 0 1100000000
+a system resource: past the slab's 20000, every change fits (VM-MAX, 65536): 0 5000 T
+  the pages RW again: the heap one block: 0 1100000000 A000000 5 0 3
+  the heap freed: 0 1100000000
+nx: [program] a line
+OutputDebugString of a buffer of 16 bytes: "a line", a newline, a NUL, then more: 0
+nx: [program] tail
+OutputDebugString of 16 bytes at 4 before the BSS ends: "tail": 0
+nx: [program] 
+OutputDebugString of free memory: an empty line: 0
+vm-mapped across stack and module: T
+vm-mapped straddling into free memory: 0
+vm-mapped-run across stack and module: 9000
+vm-mapped-run on free memory and past space: 0 0 0
+a heap of 2 MiB: 0 1100000000
+MapMemory to an address off a page: CC01
+MapMemory of size 0: CA01
+MapMemory into the heap region: DC01
+MapMemory of free memory: D401
+MapMemory of 2 heap pages into the stack region: 0
+  the view: Stack RW: 0 1300000000 2000 B 0 3
+  the source: Normal, Locked, no permission: 0 1100000000 2000 5 1 0
+  the view's first word: 12345678
+MapMemory of the source again: D401
+UnmapMemory with another source: D401
+UnmapMemory: 0
+  the source's first word, written through the view: ABCD1234
+  the view's first word: 0
+  the view's type and permission: 0 0 0
+  the heap one block again: 0 1100000000 200000 5 0 3
+MapMemory into the alias region: 0
+  the view: Normal RW: 0 100000000 1000 5 0 3
+UnmapMemory from the alias region: 0
+CreateTransferMemory with permission W: D801
+CreateTransferMemory at an address off a page: CC01
+CreateTransferMemory of free memory: D401
+CreateTransferMemory of a heap page, no permission: 0
+  the page: Normal, Locked, no permission: 0 1100000000 1000 5 1 0
+  another of the same page: D401
+  its handle closed: 0
+  the heap one block again: 0 1100000000 200000 5 0 3
+CreateTransferMemory, permission R: 0
+  the pages: R, Locked: 0 1100000000 2000 5 1 1
+25 CreateTransferMemory handles open simultaneously: T
+  the heap one block after closing all 25: 0 1100000000 200000 5 0 3
+the heap freed: 0 1100000000
+kernel: UnmapTransferMemory is not implemented (as in ScarletNX): NotImplemented
+UnmapTransferMemory: 4201
+MapPhysicalMemory at an address off a page: CC01
+MapPhysicalMemory of size 0: CA01
+MapPhysicalMemory of a range that wraps: DC01
+MapPhysicalMemory in the heap region: DC01
+MapPhysicalMemory with no system resource: FA01
+MapPhysicalMemory of 2 MiB: 0
+  the pages: Normal RW: 0 100000000 200000 5 0 3
+  the memory used: 1308000
+the same 2 MiB again: nothing more to map: 0
+  the memory used: 1308000
+2 MiB from 1 MiB in: the free half mapped: 0
+  the memory used: 1408000
+3300 MiB more: past the budget: 10801
+a heap of 3266 MiB beside the 3 MiB mapped: past the budget: 10801 0
+a page Uncached: 0
+UnmapPhysicalMemory over the Uncached page: D401
+UnmapPhysicalMemory of the 3 MiB and 1 MiB free after them: 0
+  the pages read as zero: 0
+  the memory used: 1108000
+  the pages free: 0 8008000 1FF7FF8000 0 0 0
+a heap of 2 MiB: 0 1100000000
+SetGpuMemoryAttribute GpuSharable: 0
+  the page: 0 1100000000 1000 5 20 3
+SetGpuMemoryAttribute GpuShared, GpuSharable off: 0
+  the page: 0 1100000000 1000 5 40 3
+SetGpuMemoryAttribute Uncached: E801
+SetGpuMemoryAttribute, an attribute out of the mask: E801
+SetGpuMemoryAttribute on the text: D401
+SetGpuMemoryAttribute, both off: 0 1100000000 200000 5 0 3
+SendSyncRequestWithUserBuffer at an address off a page: CC01
+SendSyncRequestWithUserBuffer of 0x800 bytes: CA01
+SendSyncRequestWithUserBuffer in the main stack: D401
+SendSyncRequestWithUserBuffer over a page made R: D401
+the buffer of 2 heap pages: the check passes: 0
+ipc: a request on handle 0x00000000, which is not a session: InvalidHandle
+  and the request on handle 0 is the session's refusal: E401
+MapProcessMemory with a thread's pseudo-handle: E401
+MapProcessMemory into the heap region: DC01
+MapProcessMemory of free memory: D401
+MapProcessMemory at an address off a page: CC01
+MapProcessMemory of the text: 0
+  the view: SharedCode RW: 0 1400000000 2000 F 0 3
+  the text as it was: 0 8000000 3000 3 0 5
+  the view's first word, the text's: 14000001
+MapProcessMemory to the view again: D401
+UnmapProcessMemory of free memory: D401
+UnmapProcessMemory: 0
+  the text's first word, written through the view: D503201F
+  the view's place free: 0 0 0
+MapProcessCodeMemory into the kernel's region: D401
+MapProcessCodeMemory into the heap region: D401
+MapProcessCodeMemory with handle 0: E401
+MapProcessCodeMemory of the text (not Normal): D401
+MapProcessCodeMemory of 4 heap pages: 0
+  the view: AliasCode, no permission: 0 1400000000 4000 8 0 0
+  the source: Normal, Locked, no permission: 0 1100000000 4000 5 1 0
+  the view's first word: 11111111
+MapProcessCodeMemory of the source again: D401
+SetProcessMemoryPermission RX on the view: 0
+  then: 0 1400000000 4000 8 0 5
+SetProcessMemoryPermission W: D801
+SetProcessMemoryPermission on the heap (no FlagCode): D401
+SetProcessMemoryPermission with handle 0: E401
+SetProcessMemoryPermission RW on the view's first page: 0
+  then: AliasCodeData RW: 0 1400000000 1000 9 0 3
+  RX on it again: D401
+UnmapProcessCodeMemory of the view's second page: 0
+  its place free: 0 0 0
+  its source: Normal RW: 0 1100001000 1000 5 0 3
+UnmapProcessCodeMemory of the third page with the fourth's source: DC01
+UnmapProcessCodeMemory of the freed page: D401
+UnmapProcessCodeMemory of the last two pages: 0
+  the word written through the view, in the source: 33333333
+UnmapProcessCodeMemory of the first page: 0
+  the heap one block again: 0 1100000000 200000 5 0 3
+  the table of code views empty: T
+CreateCodeMemory at an address off a page: CC01
+CreateCodeMemory of free memory: D401
+CreateCodeMemory of 2 heap pages: 0
+  the source: Normal, Locked, no permission: 0 1100000000 2000 5 1 0
+  another of the same pages: D401
+ControlCodeMemory with handle 0: E401
+MapOwner with R: D801
+MapSlave with RW: D801
+operation 4: F001
+MapOwner into the heap region: DC01
+MapOwner of another size: CA01
+MapOwner: 0
+  the owner: GeneratedCode RW: 0 1400000000 2000 14 0 3
+  its first word: 44444444
+MapOwner again: FA01
+MapSlave RX: 0
+  the slave: CodeOut RX: 0 1400100000 2000 15 0 5
+  its first word, the owner's: 55555555
+UnmapOwner at another address: D401
+UnmapOwner: 0
+  the source's first word, written through the owner: 55555555
+  the owner's place free: 0 0 0
+the handle closed: 0
+  the slave's place free: 0 0 0
+  the heap one block again: 0 1100000000 200000 5 0 3
+the heap freed: 0 1100000000
+FlushProcessDataCache: 0
+StoreProcessDataCache: 0
+InvalidateProcessDataCache: 0
+KernelDebug: X0 as it was: 7
+ChangeKernelTraceState: X0 as it was: 1
+the caller in slot 0, the other in slot 1: 0 1
+SetThreadActivity of a thread not started: FA01
+SetThreadActivity 2: F001
+SetThreadActivity of the caller: F401
+SetThreadActivity of handle 0: E401
+SetThreadActivity 0 of a thread not paused: FA01
+GetThreadContext3 of a thread not paused: FA01
+GetThreadContext3 of the caller: F401
+GetThreadContext3 into free memory: E601
+SetThreadActivity 1: 0
+  again: FA01
+  the pick, with the caller waiting: none: 100
+GetThreadContext3 of the paused thread, not run yet: 0
+  x0, its argument; x1; sp; pc, its entry: 7 0 7F00000 8000000
+GetThreadContext3 of the thread inside an SVC: 0
+  x0 (not kept), x19, lr: 0 1919 3030
+  pc, the SVC; pstate: 8000100 A0000000
+  V0 (not kept), V8's two halves: 0 6 5
+  fpcr, fpsr, tpidr: 3000000 10 7777
+GetThreadContext3 after its SVC returned: 0
+  x0 (the SVC's result), V0, pc past the SVC: 1234 9 8000104
+SetThreadActivity 0: 0
+  the pick, with the caller waiting: the thread: 1
+GetThreadContext3, the thread not paused: FA01
+SetThreadActivity of a thread that exited: FA01
+GetThreadContext3 of a thread that exited: zeros: 0 0 0
+SynchronizePreemptionState: the TLS's flag at 0x102 cleared: 101
+the limits: memory, threads, events, transfer memories, sessions: CD500000 60 320 100 40
+the limit of resource 5: F001
+the limit on a thread's handle: E401
+the limit on the process's pseudo-handle: E401
+the current values: memory, threads (the caller), events: 1108000 1 0
+the peak values, the same: 1108000 1 0
+GetSystemTick twice: the second not less: T
+Break with bit 31: the process goes on: 0
+nx: svcBreak, reason 00000000, info 0007FFE100, 16 bytes
+nx:   info: an assert's text
+Break with reason 0: the process ends: 1
+nx: ReturnFromException 0000CAFE with no exception handler: the process ends
+ReturnFromException: the process ends: 1
+more than 96 threads fit in thread-max: 64
+all 100 handles name thread slots below thread-max: T
+GetInfo 24 saturates at 0 when live threads pass 96: 0 0
+exception delivery returns 1: 1
+exception delivery state: 0 101 7FF0F80 7FF0F80 8000000 1
+exception context slots: 11 88 8001234 7FF1008 8000400 A0000000
+recursive exception delivery refused: 0 1
+ReturnFromException(0) restores context: 22 88 7FF1008 8000404 A 0 0
+emulator refusal not delivered directly: 0 5 8000408 7FF1008 0
+os-step preserves emulator refusal as fault: 5 T 8000408 7FF1008 0
+BRK exception delivery via os-step: 0 NIL 105 7FF0F80 7FF0F80 8000000 1 8000410
+ReturnFromException(0) restores after BRK: 33 7FF1008 8000410 0 0
+CreateIoRegion rejects physical-address+size wrap: 0 DC01
+0 wrong
+[exit 0]

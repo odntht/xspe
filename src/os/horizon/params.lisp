@@ -18,20 +18,30 @@
 ;;;; keep their trampolines in the 64 KiB at 0x7FE0000000, and the blocks of
 ;;;; their allocator from 0x7800000000 to there, which no program region
 ;;;; reaches either.
+;;;;
+;;;; A build for a host that cannot give 512 GiB has a smaller space
+;;;; (:guest-space-bits of the build model, cmake/guestspace.cmake): 37 bits
+;;;; at the least. The regions stay where they are, the windows above lie as
+;;;; far below the space's end as in one of 39 bits, and the program is told
+;;;; that end (the ASLR region's size, QueryMemory), as [SCARLETNX]'s
+;;;; src/nx/memory/mem.c does with the largest space that its host gives. An
+;;;; A64 block takes an address to 39 bits (DEFMEM :space 39): one past the
+;;;; smaller space, which no answer of the kernel gives, is not caught.
 
 (in-package :os.horizon)
 
 (defconstant +cores+ 4)
-(defconstant +aspace-bits+ 39)
+(defconstant +aspace-bits+ (build-value :guest-space-bits 39))
+(defconstant +aspace-top+ (ash 1 +aspace-bits+))
 (defconstant +code-base+ #x08000000)
-(defconstant +code-end+ #x2000000000)     ; the end of the code region of a 39-bit space
 (defconstant +stack-size-default+ #x100000)
 (defconstant +max-modules+ 13)            ; rtld, main, subsdk0-9, sdk
 (defconstant +tls-base+ #x06000000)       ; the threads' TLS blocks, 0x200 bytes a slot (the kernel's)
-(defconstant +shm-base+ #x7FF0000000)      ; the backing blocks of shared memory (the kernel's)
-(defconstant +hook-base+ #x7FE0000000)     ; the nn hooks' resume word and trampolines, 64 KiB
-(defconstant +alloc-lo+ #x7800000000)      ; the window of the nn hooks' allocator (malloc's blocks)
-(defconstant +alloc-hi+ #x7FE0000000)
+(defconstant +shm-base+ (- +aspace-top+ #x10000000))    ; the backing blocks of shared memory (the kernel's)
+(defconstant +hook-base+ (- +aspace-top+ #x20000000))   ; the nn hooks' resume word and trampolines, 64 KiB
+(defconstant +alloc-lo+ (- +aspace-top+ #x800000000))   ; the window of the nn hooks' allocator (malloc's blocks)
+(defconstant +alloc-hi+ +hook-base+)
+(defconstant +code-end+ (min #x2000000000 +alloc-lo+))  ; the end of the code region of a 39-bit space
 
 ;;; The regions of a 64-bit program's 39-bit space and its memory, as
 ;;; GetInfo gives them (src/os/horizon/kernel/info.lisp): the layout of a
@@ -48,13 +58,17 @@
 ;;; sizes, read there, not here). Every region ends below +alloc-lo+.
 
 (defconstant +aslr-region-base+ +code-base+)
-(defconstant +aslr-region-end+ (ash 1 +aspace-bits+))
+(defconstant +aslr-region-end+ +aspace-top+)
 (defconstant +alias-region-base+ #x100000000)
 (defconstant +alias-region-size+ (ash 64 30))
 (defconstant +heap-region-base+ (+ +alias-region-base+ +alias-region-size+))   ; #x1100000000
 (defconstant +heap-region-size+ (ash 8 30))
 (defconstant +stack-region-base+ (+ +heap-region-base+ +heap-region-size+))    ; #x1300000000
 (defconstant +stack-region-size+ (ash 2 30))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (when (> (+ +stack-region-base+ +stack-region-size+) +alloc-lo+)
+    (error "a guest space of ~D bits (:guest-space-bits): the program's regions end at ~X, past ~X, where the kit's own begin"
+           +aspace-bits+ (+ +stack-region-base+ +stack-region-size+) +alloc-lo+)))
 (defconstant +heap-size-max+ (ash 8 30))  ; SetHeapSize asks for less: [SCARLETNX] svc_mem.c, svc_set_heap_size
 (defconstant +application-pool+ (* 3285 (ash 1 20)))
 

@@ -862,7 +862,7 @@ set(XSPE_BE_RUN "" CACHE STRING "what runs XSPE_BE_CC's programs here (qemu-ppc6
 # KEEP regex: compare only the golden file's records that match it (goldcmp.cmake), for a build that runs part
 # ONLY regex: compare only the program's lines that match it (lowcmp.cmake), for a test of lines of its own
 function(xspe_lower_run test name)
-    cmake_parse_arguments(PARSE_ARGV 2 run "NO_ECL" "GOLDEN;KEEP;ONLY;PARTS;STDERR_DROP" "ARGS;ECL_ARGS")
+    cmake_parse_arguments(PARSE_ARGV 2 run "NO_ECL" "GOLDEN;KEEP;ONLY;PARTS;STDERR_DROP" "ARGS;ECL_ARGS;RUN")
     if(NOT run_GOLDEN)
         set(run_GOLDEN ${XSPE_GOLDEN_DIR}/${test}.out)
     endif()
@@ -879,6 +879,11 @@ function(xspe_lower_run test name)
     if(run_PARTS)
         string(REPLACE ";" "," parts_csv "${run_PARTS}")
         list(APPEND keep "-DPARTS=${parts_csv}")
+    endif()
+    # RUN: the program that runs the test's (a shell that sets a limit first)
+    if(run_RUN)
+        string(REPLACE ";" "\\;" runner "-DRUN=${run_RUN}")
+        list(APPEND keep "${runner}")
     endif()
     # ARGS: the program's command line, a setting's option among it (--fs-root DIR: src/core/setting.lisp), after
     # the files; ECL_ARGS the oracle's run's, when it differs (a root of its own)
@@ -999,6 +1004,9 @@ add_test(NAME cmake_host_ctil COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_D
 # every machine naming XSPE_MACHINE_REC finds its recompiler pairs onto each CPU host (cmake/recpairs.cmake)
 add_test(NAME cmake_rec_pairs COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rec_pairs.cmake)
+# the guest's address space that a build takes, by what the host gives (cmake/guestspace.cmake)
+add_test(NAME cmake_guest_space COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/guest_space.cmake)
 # the N64's triangles by the GPU: on where the GPU host can, refused by name where it cannot (the switch rdp-grv)
 add_test(NAME cmake_rdp_grv COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rdp_grv.cmake)

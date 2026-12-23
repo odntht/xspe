@@ -1924,6 +1924,29 @@ endif()
 # APGAKeyLo; XSPE_A64_PAC_ENABLE is the set of SCTLR_EL1's EnIA EnIB EnDA EnDB that the system sets (PACGA has
 # no enable bit). In lle the guest's own EL1 code writes the keys with MSR, so the build gives none.
 set(xspe_pac_lisp)
+# :guest-space-bits, only in a build whose guest has less than the console's address space (guestspace.cmake): every
+# other build's model stays as it was
+set(xspe_space_lisp)
+if(XSPE_MACHINE_SPACE_LEAST)
+    include(${CMAKE_CURRENT_LIST_DIR}/guestspace.cmake)
+    set(XSPE_GUEST_SPACE_BITS auto CACHE STRING "the bits of a 64-bit guest's address space: auto, or a number up to 39 (cmake/guestspace.cmake)")
+    set(XSPE_HOST_SPACE_BITS auto CACHE STRING "the bits of address space the host gives in one piece: auto (asked of the building system), or a number (cmake/guestspace.cmake)")
+    if(XSPE_HOST_SPACE_BITS STREQUAL "auto")
+        xspe_host_space(xspe_host_space_bits)
+    elseif(XSPE_HOST_SPACE_BITS MATCHES "^[1-9][0-9]*$")
+        set(xspe_host_space_bits ${XSPE_HOST_SPACE_BITS})
+    else()
+        message(FATAL_ERROR "XSPE_HOST_SPACE_BITS=${XSPE_HOST_SPACE_BITS}: auto, or a number of bits")
+    endif()
+    xspe_guest_space(xspe_space_bits "${XSPE_GUEST_SPACE_BITS}" ${XSPE_MACHINE_SPACE_LEAST} ${xspe_host_space_bits} "${XSPE_PLATFORM}")
+    if(xspe_space_bits_error)
+        message(FATAL_ERROR "${xspe_space_bits_error}")
+    endif()
+    if(NOT xspe_space_bits EQUAL XSPE_GUEST_SPACE_FULL)
+        message(STATUS "Guest address space: ${xspe_space_bits} bits, ${xspe_space_bits_why}")
+        set(xspe_space_lisp "\n  :guest-space-bits ${xspe_space_bits}")
+    endif()
+endif()
 if(XSPE_A64_PAC_KEYS)
     if(XSPE_MODE STREQUAL "lle")
         message(FATAL_ERROR "XSPE_A64_PAC_KEYS: in lle the guest's EL1 code writes the keys (MSR APIAKeyLo_EL1 ..); "
@@ -2000,7 +2023,7 @@ string(CONCAT xspe_build_text
     "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :display-fourcc ${xspe_display_fourcc}\n"
     "  :abi ${xspe_abi_lisp} :stack-ram ${xspe_stack_ram_lisp}\n"
     "  :platform :${xspe_platform_lisp} :os :${xspe_os_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"
-    "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}\n"
+    "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}${xspe_space_lisp}\n"
     "  :features (${xspe_on}))\n")
 # rewritten only when it changes, so that a reconfigure does not retranspile
 file(WRITE ${XSPE_BUILD_LISP}.new "${xspe_build_text}")

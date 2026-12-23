@@ -1,0 +1,65 @@
+GetInfo  2: 0 0000000100000000
+GetInfo  3: 0 0000002000000000
+GetInfo  4: 0 0000002100000000
+GetInfo  5: 0 0000000300000000
+GetInfo  6: 0 000000023C000000
+GetInfo  7: 0 0000000001000000
+GetInfo 12: 0 0000000008000000
+GetInfo 13: 0 0000003FF8000000
+GetInfo 14: 0 0000002400000000
+GetInfo 15: 0 0000000080000000
+GetInfo 16: 0 0000000001000000
+GetInfo 18: 0 0100000000010000
+GetInfo 21: 0 000000023B000000
+GetInfo 22: 0 0000000000000000
+GetInfo 23: 0 0000000000000001
+GetInfo 28: 0 0000000000000000
+GetInfo  0: 0 000000000000000F
+GetInfo  1: 0 FFFFFFFFFFFFFFF0
+GetInfo 17: 0 0000000000000000
+GetInfo 20: 0 0000000006020000
+GetInfo 24: 0 0000000000000060
+GetInfo 29: 0 0000000000000000
+GetInfo 30: 0 0000000000000000
+GetInfo 31: 0 0000000000000000
+GetInfo 32: 0 0000000000000000
+GetInfo 33: 0 0000000000001000
+GetInfo 36: 0 0000003FF8000000
+GetInfo 37: 0 0000000000000000
+GetInfo 38: 0 0000000000000000
+a subtype: F001
+a thread's pseudo-handle: E401
+a subtype and a handle: F001
+nx: GetInfo 0000001B (subtype 0000000000000000): unknown, InvalidEnumValue
+an id ScarletNX does not answer (27): F001, the run stops: 0
+nx: GetInfo 11 answers a SplitMix64 sequence seeded with the virtual clock, 0 us (no console's generator to read)
+GetInfo 11, subtype 0: 0 E220A8397B1DCDAF
+GetInfo 11, subtype 1: 0 6E789E6AA1B965F5
+GetInfo 11, subtype 2: 0 06C45D188009454F
+GetInfo 11, subtype 3: 0 F88BB8A8724C81ED
+GetInfo 11, subtype 4: E801
+GetInfo 11, the process's handle: E401
+DebuggerAttached (8): 0 0
+ResourceLimit (9), a handle: 0 8000
+ResourceLimit (9), the process's handle: E401 0
+ResourceLimit (9), a subtype: E801 0
+IdleTickCount (10), core 3: 0 0
+IdleTickCount (10), all: 0 0
+IdleTickCount (10), core 4: 0 0
+IdleTickCount (10), core +cores+: E801 0
+InitialProcessIdRange (19), 0: 0 1
+InitialProcessIdRange (19), 1: 0 50
+InitialProcessIdRange (19), 2: E801 0
+ThreadTickCount (25), the caller: 0
+ThreadTickCount (0xF0000002), core 0: 0
+ThreadTickCount (25), the process's handle: E401 0
+ThreadTickCount (25), core 4: 0 0
+ThreadTickCount (25), core +cores+: E801 0
+IsSvcPermitted (26), 0x36: 0 1
+IsSvcPermitted (26), 0x35: E801 0
+the current process (0xF0000001): a handle given
+GetInfo 2 of that handle: 0 100000000
+closed: 0
+the current process (0xF0000001), a subtype: E801 0
+0 wrong
+[exit 0]

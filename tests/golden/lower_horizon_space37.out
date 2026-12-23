@@ -1,0 +1,11 @@
+bits 37
+code 0008000000 kept
+alias region's end 10FFFFFFF8 kept
+heap region's end 12FFFFFFF8 kept
+stack region's end 137FFFFFF8 kept
+code region's end 17FFFFFFF8 kept
+allocator's window 1800000000 kept
+allocator's window's end 1FDFFFFFF8 kept
+hooks 1FE0000000 kept
+shared memory 1FF0000000 kept
+space's end 1FFFFFFFF8 kept

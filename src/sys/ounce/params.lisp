@@ -26,16 +26,17 @@
 
 ;; Ounce applications may use guest cores 0 through 5 ([SCARLETNX] src/nx/hle/kernel/kernel.h, NCORES)
 (defconstant +cores+ 6)
-(defconstant +aspace-bits+ 39)
+(defconstant +aspace-bits+ (build-value :guest-space-bits 39))   ; 38 at the least (cmake/guestspace.cmake)
+(defconstant +aspace-top+ (ash 1 +aspace-bits+))
 (defconstant +code-base+ #x08000000)
-(defconstant +code-end+ #x2000000000)     ; the end of the code region of a 39-bit space
 (defconstant +stack-size-default+ #x100000)
 (defconstant +max-modules+ 13)            ; rtld, main, subsdk0-9, sdk
 (defconstant +tls-base+ #x06000000)       ; the threads' TLS blocks, 0x200 bytes a slot (the kernel's)
-(defconstant +shm-base+ #x7FF0000000)      ; the backing blocks of shared memory (the kernel's)
-(defconstant +hook-base+ #x7FE0000000)     ; the nn hooks' resume word and trampolines, 64 KiB
-(defconstant +alloc-lo+ #x7800000000)      ; the window of the nn hooks' allocator (malloc's blocks)
-(defconstant +alloc-hi+ #x7FE0000000)
+(defconstant +shm-base+ (- +aspace-top+ #x10000000))    ; the backing blocks of shared memory (the kernel's)
+(defconstant +hook-base+ (- +aspace-top+ #x20000000))   ; the nn hooks' resume word and trampolines, 64 KiB
+(defconstant +alloc-lo+ (- +aspace-top+ #x800000000))   ; the window of the nn hooks' allocator (malloc's blocks)
+(defconstant +alloc-hi+ +hook-base+)
+(defconstant +code-end+ (min #x2000000000 +alloc-lo+))  ; the end of the code region of a 39-bit space
 
 ;;; The regions of a 64-bit program's 39-bit space and its memory, as
 ;;; GetInfo gives them (src/os/horizon/kernel/info.lisp). The Switch's
@@ -56,13 +57,17 @@
 ;;; (docs/design.md) drops more of these regions than of the Switch's.
 
 (defconstant +aslr-region-base+ +code-base+)
-(defconstant +aslr-region-end+ (ash 1 +aspace-bits+))
+(defconstant +aslr-region-end+ +aspace-top+)
 (defconstant +alias-region-base+ #x100000000)
 (defconstant +alias-region-size+ (ash 128 30))
 (defconstant +heap-region-base+ (+ +alias-region-base+ +alias-region-size+))   ; #x2100000000
 (defconstant +heap-region-size+ (ash 12 30))
 (defconstant +stack-region-base+ (+ +heap-region-base+ +heap-region-size+))    ; #x2400000000
 (defconstant +stack-region-size+ (ash 2 30))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (when (> (+ +stack-region-base+ +stack-region-size+) +alloc-lo+)
+    (error "a guest space of ~D bits (:guest-space-bits): the program's regions end at ~X, past ~X, where the kit's own begin"
+           +aspace-bits+ (+ +stack-region-base+ +stack-region-size+) +alloc-lo+)))
 (defconstant +heap-size-max+ (ash 12 30)) ; SetHeapSize asks for less: [SCARLETNX] svc_mem.c, large()
 (defconstant +application-pool+ (* 9152 (ash 1 20)))
 
