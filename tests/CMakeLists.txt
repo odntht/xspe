@@ -991,6 +991,9 @@ add_test(NAME cmake_host_ctil COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_D
 # every machine naming XSPE_MACHINE_REC finds its recompiler pairs onto each CPU host (cmake/recpairs.cmake)
 add_test(NAME cmake_rec_pairs COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rec_pairs.cmake)
+# the N64's triangles by the GPU: on where the GPU host can, refused by name where it cannot (the switch rdp-grv)
+add_test(NAME cmake_rdp_grv COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rdp_grv.cmake)
 # each script that tests/ and tools/ run with cmake -P sets its policy version: without one, CMake 3.x runs it with
 # the OLD behaviour of each policy (tests/cmake/script_policy.cmake)
 add_test(NAME cmake_script_policy COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}

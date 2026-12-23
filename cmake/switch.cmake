@@ -915,14 +915,18 @@ xspe_switch(pt-sparse VAR XSPE_PT_SPARSE HLE ON MLE OFF LLE OFF
     DOC "page tables (src/core/pt.lisp) in the sparse form: an index by u32 on a fixed arena, no permission checks, no faults but a recoverable format's; off, the fine form: each level walked, each permission checked")
 xspe_switch(voodoo VAR XSPE_VOODOO_GPU
     DOC "the N64 RDP's drawing goes to a 3dfx Voodoo2 (src/present/vdgfx.lisp, src/sys/n64/rdppair.lisp; the card, or the reference without one): the Voodoo in the build as a GPU host")
-if("rdp" IN_LIST XSPE_GUESTS AND XSPE_GPU MATCHES "^(amdgpu|adreno)$"
-   AND NOT XSPE_VOODOO_GPU AND NOT XSPE_MODE STREQUAL "lle")
+if("rdp" IN_LIST XSPE_GUESTS AND XSPE_GPU_DRAWS_GRV AND NOT XSPE_VOODOO_GPU AND NOT XSPE_MODE STREQUAL "lle")
     set(xspe_rdp_grv_default ON)
 else()
     set(xspe_rdp_grv_default OFF)
 endif()
 xspe_switch(rdp-grv VAR XSPE_RDP_GRV DEFAULT ${xspe_rdp_grv_default}
     DOC "the N64 RDP's drawing goes through the host-neutral core:grv presenter (src/sys/n64/rdpgrv.lisp)")
+if(XSPE_RDP_GRV AND NOT XSPE_GPU_DRAWS_GRV)
+    message(FATAL_ERROR "XSPE_RDP_GRV=ON (${XSPE_SWITCH_FROM_rdp-grv}): with XSPE_GPU=${XSPE_GPU} no GPU draws the RDP's "
+        "triangles from grv graphs; amdgpu, adreno and an i915 of generation 9 do (XSPE_GPU_DRAWS_GRV, src/files.cmake). "
+        "Without it the RDP's own rasteriser draws")
+endif()
 # the GPU host (XSPE_GPU, src/files.cmake) as a switch, so that a description tells the builds apart
 # at build time; set from XSPE_GPU only
 if(DEFINED CACHE{XSPE_GPU_VOODOO})

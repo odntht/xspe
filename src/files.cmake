@@ -137,6 +137,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/isa/i915/model.cmake)
 #   XSPE_GPU_HAS_VK     Vulkan presenter + isa.vk pairs are loaded
 #   XSPE_GPU_HAS_DX12   Direct3D 12 presenter + DXIL pairs are loaded
 #   XSPE_GPU_HAS_RASTER host provides the PRESENT-RASTER-* SX compute rasterizer surface (PS1, PS2)
+#   XSPE_GPU_DRAWS_GRV  the GPU draws a machine's triangles, its fragment programs compiled from grv graphs (am3d.lisp,
+#                       a8raster.lisp, the i915's of generation 9)
 if("vk" IN_LIST XSPE_GPU_ISAS)
     set(XSPE_GPU_HAS_VK ON)
 else()
@@ -152,6 +154,11 @@ if(XSPE_GPU MATCHES "^(vk|vk-cuda|cuda|vk-cuda-rop|vk-rocm|rocm|amdgpu|sw|adreno
     set(XSPE_GPU_HAS_RASTER ON)
 else()
     set(XSPE_GPU_HAS_RASTER OFF)
+endif()
+if(XSPE_GPU MATCHES "^(amdgpu|adreno)$" OR (XSPE_GPU STREQUAL "i915" AND XSPE_I915_GEN EQUAL 90))
+    set(XSPE_GPU_DRAWS_GRV ON)
+else()
+    set(XSPE_GPU_DRAWS_GRV OFF)
 endif()
 # ROCm's prefix: a kit with the ROCm host (vk-rocm, rocm) compiles the hsa resolute against its headers
 # (cmake/kit.cmake); the ROCm host's GPU tests run with its runtime (tests/isa/rdna/tests.cmake)
