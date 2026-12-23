@@ -140,7 +140,7 @@
     #:present-shot
     ;; a rasterizer's primitives drawn exactly by compute shaders (raster.lisp, sx.lisp)
     #:present-flush #:present-raster-open #:present-raster-draw #:present-raster-upload-begin
-    #:present-raster-upload #:present-raster-show #:present-raster-read #:*raster* #:rs-open #:rs-draws
+    #:present-raster-upload #:present-raster-show #:present-raster-read #:*raster* #:rs-open
     #:present-raster-put16 #:present-raster-put32 #:present-raster-put64 #:present-raster-up-get64
     #:present-raster-put-words
     #:present-raster-put-span #:present-raster-put-pages #:present-raster-put-span64 #:present-raster-get #:present-raster-get-span
@@ -153,7 +153,7 @@
     #:present-raster-recs-put32 #:present-raster-recs-word #:present-raster-dispatch-recs
     #:present-raster-want-x #:present-raster-want-y
     #:present-raster-want-w #:present-raster-want-h
-    #:rs-skipped #:rs-dispatches
+    #:rs-dispatches
     #:present-raster-int64-p #:present-raster-memory #:present-raster-module-pipeline
     #:present-raster-module-failed #:present-raster-block #:present-raster-block-data
     #:present-raster-data-word #:present-raster-dispatch #:rs-bits #:present-raster-output

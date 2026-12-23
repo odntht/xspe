@@ -31,6 +31,7 @@ set(XSPE_MACHINE_HLE_AREAS sys/ps1/bios)
 # the binary only: the picture shown through the presenter, the entry
 # the GPU hosts it is described for: Vulkan, the Voodoo (its pictures and draws through
 # the presenter's planner, src/present/vd*.lisp), and the 3DS's PICA200 (src/present/pc*.lisp)
+set(XSPE_MACHINE_PIXELS psxgpu:px)
 set(XSPE_MACHINE_GPUS vk mtl voodoo pica)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
 # for a host that gives guest memory a window of addresses and puts RAM behind the parts the machine uses alone

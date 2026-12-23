@@ -235,7 +235,8 @@ one front-end per pair:
   written in, the bodies that its executor runs (`define-pixel-nodes`): `src/core/bodycut.lisp` cuts each
   body at its memory reads, a value between two reads is a plan of the pass above, and a read is the
   host's, by the memory's name. A body that a graph could get wrong stops the build with its reason
-  (`isel_grvpixel`);
+  (`isel_grvpixel`). Where an instruction can read is declared as a rectangle (`src/core/pixelreach.lisp`) and
+  proved on its body there, so that a host can ask whether a primitive could read what it draws;
 * `src/core/pixelloops.lisp` makes the processor's code from the same bodies (`define-pixel-loops`): each instruction is
   a loop over a line of up to 64 pixels, written as steps on 32 bits, or on 16 where its values fit, that every C
   compiler makes vectors of. A program is

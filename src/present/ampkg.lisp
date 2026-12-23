@@ -42,7 +42,7 @@
     #:present-raster-hashes-settle #:present-raster-flush #:present-raster-status
     #:present-raster-open #:present-raster-draw #:present-raster-show
     #:present-raster-want-x #:present-raster-want-y #:present-raster-want-w #:present-raster-want-h
-    #:*raster* #:rs-open #:rs-draws #:rs-skipped #:rs-dispatches #:rs-bits
+    #:*raster* #:rs-open #:rs-dispatches #:rs-bits
     ;; the rasterizer (swraster.lisp, am3d.lisp): the abstract state's clears, draws and flips
     #:present-sw-clear #:present-sw-draw #:present-sw-flip #:present-sw-status #:present-sw-surface-pixel
     #:present-sw-write-back #:present-sw-gpu-show-guest

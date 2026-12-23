@@ -1,10 +1,10 @@
 present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
-raster-open: 0, pipelines 4
+raster-open: 0, pipelines 1
 upload+fill: 0 halfwords apart
-draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 0)
+draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 1)
 show 15-bit 32x16: 0 pixels apart
 show 24-bit 20x16: 0 pixels apart
 amdgpu submits 4, rdnaexec dispatches 16
 present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 2 (in place 0)
-present: amdgpu raster: pipelines 4, dispatches 12, submissions 4 (early 0), uploads 2, reads 2, outputs 2, ring 2 slots, waits 3, hash-skips 0
+present: amdgpu raster: pipelines 10, dispatches 12, submissions 4 (early 0), uploads 2, reads 2, outputs 2, ring 2 slots, waits 3, hash-skips 0
 [exit 0]

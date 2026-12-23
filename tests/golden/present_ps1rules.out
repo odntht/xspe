@@ -1,0 +1,7 @@
+60 more with their texture where they draw: 13 were left to the processor for that
+a quad whose first triangle meets its texture: 0 parts drawn, 2 left, 0 pixels differ
+74 polygons, 90 rectangles, 76 lines: 0 of them wrong
+their parts: 249 drawn, 82 that cover nothing, 17 left to the processor; 30 programs
+30 rules and settings of them, the rarest in 6 primitives; never there: none
+present: sw: draws 0, skipped 0, clears 0, triangles 0, fragments 0, flips 0, written back 0
+[exit 0]

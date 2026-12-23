@@ -6,4 +6,4 @@ check 4: equal
 check 5: equal
 check 6: equal
 the lower right quarter, read after a read: equal
-drawn 2240 skipped 387
+drawn 2450, cover nothing 629, left to the processor 0

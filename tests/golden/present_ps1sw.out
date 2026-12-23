@@ -1,6 +1,6 @@
-raster-open: 0, pipelines 4
+raster-open: 0, pipelines 1
 upload+fill: 0 halfwords apart
-draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 0)
+draws (tri+quad+rect+line): 0 halfwords apart (drawn 10, skipped 1)
 show 15-bit 32x16: 0 pixels apart
 show 24-bit 20x16: 0 pixels apart
 present: sw: draws 0, skipped 0, clears 0, triangles 0, fragments 0, flips 0, written back 0

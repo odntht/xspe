@@ -46,14 +46,15 @@ areas, before `src/isel` (whose pairs use it).
 | `vkgfx.lisp` | guest-agnostic `core:gfx` + `core:grv` Vulkan draw and compute replay layer (`vkgfx`, `*vkgfx*`, `present-vkgfx-module`, `-texture-image`, `-prepare-textures`, `-stage-draw-data`, `-draw`, `-dispatch`) |
 | `spvadapt.lisp` | SPIR-V shader interface type adapter (`present-spv-adapt-interface`) rewriting float-typed translated modules for UINT/SINT vertex attributes, colour targets, textures, and vertex position swizzles |
 | `raster.lisp` | Vulkan compute rasterizer primitives (`present-raster-memory`, `-module-pipeline`, `-block`, `-block-data`, `-dispatch`, `-upload*`, `-read`, `-output`, `-hash-*`) over `host-vkp-raster-*` |
-| `sxspr.lisp` | host-neutral PS1 SX compute rasterizer (`psx-spans`): shaders, primitive setup (`present-raster-open`, `-draw`, `-show`) shared across Vulkan, `amdgpu`, `sw`, `adreno`, and `i915` |
+| `sxspr.lisp` | the PS1's VRAM on the card, for Vulkan, `amdgpu`, `sw`, `adreno`, and `i915`: opened (`present-raster-open`), and the display area shown out of it (`present-raster-show`) |
 | `gputrack.lisp` | shared raw-GPU 4 KiB page/range tracker, static/dynamic splitter, budget predictor, and N-in-flight submission ring (`:GPUTRACK`) |
 | `amraster.lisp` | `amdgpu` compute rasterizer backend (`XSPE_GPU=amdgpu`): VRAM local memory, `gputrack` N-in-flight submission ring (disjoint per-slot IB/kernarg/upload/output slices, per-submit dispatch & wave32 work caps), 4 KiB dirty-chunk upload hash-skip and coalescing, `grvrdna` wave32 pipelines, PM4 2D dispatches, built-in 16/32-bit rect-copy kernels, readback, and pipelined deferred FNV-1a RGB hashes |
 | `swgrvraster.lisp` | CPU compute rasterizer backend (`XSPE_GPU=sw`, `adreno`): flat Data-Oriented snapshots of `grv` graphs executed on 8-lane `grvrun-wave` compute waves (`*GRV-GROUP-LOG2* = 3`), `gputrack` N-in-flight ring (disjoint per-slot upload/output slices), 4 KiB dirty-chunk upload hash-skip and coalescing, and pipelined deferred FNV-1a RGB hashes |
 | `i9raster.lisp` | Intel gen 9 compute rasterizer backend (`XSPE_GPU=i915`, `cfl`): `gputrack` N-in-flight submission ring (disjoint per-slot batch BOs, CURBE/upload/output slices), 4 KiB dirty-chunk upload hash-skip and coalescing, SIMD16 `grvi915` pipelines (`*GRV-GROUP-LOG2* = 4`), batched 2D `GPGPU_WALKER` dispatches with per-submit cap (`*i9r-max-submit-dispatches*`), stateless A32 bindings, and pipelined deferred FNV-1a RGB hashes |
 | `nvframe.lisp`, `nvcommon.lisp`, `nvgrv.lisp`, `nvrmframe.lisp`, `nvrmpkg.lisp`, `nvrmsw.lisp`, `d3dkmtframe.lisp`, `d3dkmtpkg.lisp` | the raw NVIDIA presenter, one for Linux (`XSPE_GPU=nvrm`) and Windows (`XSPE_GPU=d3dkmt_nv`): `nvframe.lisp`, with its clear, mask, swizzle and edge helpers (`nvcommon.lisp`) and the compiled shaders (`nvgrv.lisp`). It reaches the card through `src/core/gfx/gpucard.lisp` alone; `nvrmframe.lisp` and `d3dkmtframe.lisp` hold a system's constants, that is where things lie in its memory. Pictures show on `vdhosts.lisp`. On Linux a machine's clears, draws and flips are the software rasterizer's (`swshade.lisp`, `swraster.lisp`), all on the CPU, with the card or without it, and the card runs the compute programs (`nvrmsw.lisp`). A card whose 3D class does not come up is named once, and the compute class goes on alone (the presenter draws nothing with the 3D class yet) |
 | `pixelpicture.lisp` | `define-pixel-picture`: the picture of a machine that keeps what each line saw (`src/lib/picrows.lisp`), made from the machine's own rules (`core/grvpixel.lisp`) on every host that has `present-raster-*`: one draw for each run of lines with the same program (the CoCo, the MC-10, Midway's 8080 boards). Not for the PS2, the N64 or the DS's 3D engine, which draw many primitives into a picture that they read again |
-| `nopixelpicture.lisp` | `define-pixel-picture` for the hosts of `noraster.lisp`: says so once, and the processor makes the picture |
+| `pixeldraws.lisp` | `define-pixel-draws`: the primitives of a machine that draws into a memory which stays on the card and which it also reads (the PS1), from the machine's own rules: its pixel's program over the box that a primitive covers. A primitive that could read what it draws is left to the processor (`core/pixelreach.lisp`) |
+| `nopixelpicture.lisp` | both for the hosts of `noraster.lisp`: the processor makes the picture and draws |
 | `noraster.lisp` | fallback `present-raster-*` surface (`present-raster-open` -> `-1`) for hosts without a compute rasterizer (`mtl`, `d3dkmt_nv`, `nvrm`, `dx12`, non-`cfl` `i915`) |
 
 | The RSX's pair (`src/isel`) | Role |
@@ -339,22 +340,20 @@ the pages back through a read back when it reads them
 Why not Vulkan's own rasterization: its coverage (pixel centres, its edge
 arithmetic), its attribute interpolation and its blending (no 5-bit
 channels as stored, no `(A - B) * C >> 7` on them) cannot reproduce the
-PS1's. The compute shaders do (the triangle's spans are the reference's
-16.16 DDA rows, the colours and texel coordinates its 20.12 planes from
-the first vertex, recomputed per pixel from the per-primitive set-up the
-CPU makes: `present-raster-triangle` repeats `src/isa/psxgpu/raster.lisp`'s).
+PS1's. The GPU's own rules do: its primitive's set-up and each row's
+covered pixels are worked out on the processor by their instructions, and
+the pixel's instructions run on the card over the box of those pixels
+(`pixeldraws.lisp`).
 
-Exact except: a primitive that samples texels it draws itself (its
-pixels run in parallel; the reference draws rows in order, and the
-hardware has a texture cache that neither models). Drawn: the rules
-`psx-spans` into an `a1b5g5r5` target at 0, pitch 2048, textures
-`index4`, `index8`, `a1b5g5r5` in the same memory. The GS's (`gs-corners`,
-local memory layouts) are counted as skipped (TODO).
+A primitive that could read texels which it draws itself is drawn by the
+processor, row after row, and its rows are sent: a card runs the pixels at
+once. The hardware has a texture cache there, which neither models.
 
-The shaders are built once at `present-raster-open` with `sx` (`sxgrv.lisp`
+The shader that shows VRAM is built at `present-raster-open` with `sx` (`sxgrv.lisp`
 into `core:grv`, lowered through `grvspv.lisp` on Vulkan and the native back
-ends on raw GPU and CPU hosts). `sxspr.lisp`
-holds the host-neutral PS1 `psx-spans` shaders and primitive setup over the
+ends on raw GPU and CPU hosts). A primitive's comes from the GPU's own rules
+(`src/isa/psxgpu/prim.lisp`, `pixel.lisp`) when its program is first met
+(`pixeldraws.lisp`), over the
 `present-raster-*` compute surface implemented by `raster.lisp` (Vulkan),
 `amraster.lisp` (`amdgpu`), `swgrvraster.lisp` (`sw` and `adreno`), and
 `i9raster.lisp` (`i915` `cfl`); `src/sys/ps2/gsqueue.lisp` uses the same surface for
