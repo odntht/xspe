@@ -75,9 +75,10 @@
 ;; WAITCNT: bits 0-1 the save memory's waits, 2-3 and 4 the cartridge's first window's, 5-6 and 7 the second's, 8-9
 ;; and 10 the third's. The save memory's bus is 8 bits wide, and a wider access of it moves one byte, once
 (define-access-costs (waitcnt-set v)
-  ((0 1 3 4 7 16) :bus 32 :first 0                 :next 0)
-  ((2)            :bus 16 :first 2                 :next 2)
-  ((5 6)          :bus 16 :first 0                 :next 0)
+  ((0 1 3 4 7 16) :bus 32 :first 0                 :next 0
+   :memory ((3 +iwram-base+ +iwram-size+ :writes :code) (7 +oam-base+ #x400))) ; the OAM: a byte written is lost
+  ((2)            :bus 16 :first 2                 :next 2 :memory ((2 +ewram-base+ +ewram-size+ :writes :code)))
+  ((5 6)          :bus 16 :first 0                 :next 0 :memory ((5 +pal-base+ #x400))) ; a byte is written twice
   ((8 9)          :bus 16 :first (2 2 (4 3 2 8))   :next (4 1 (2 1))  :window #x20000)
   ((10 11)        :bus 16 :first (5 2 (4 3 2 8))   :next (7 1 (4 1))  :window #x20000)
   ((12 13)        :bus 16 :first (8 2 (4 3 2 8))   :next (10 1 (8 1)) :window #x20000)
@@ -409,13 +410,9 @@
 (defun peek (width a)
   "WIDTH bits of memory at A with no cycles and no register read: the open bus's look at the code"
   (declare (type u8 width) (type u32 a))
-  (case (if (>= a #x10000000) 16 (ash a -24))
+  (plain-memory-case ((if (>= a #x10000000) 16 (ash a -24)) :read width a)
     (0 *bios-op*)
-    (2 (mem-rd width (+ +ewram-base+ (logand a #x3FFFF))))
-    (3 (mem-rd width (+ +iwram-base+ (logand a #x7FFF))))
-    (5 (mem-rd width (+ +pal-base+ (logand a #x3FF))))
     (6 (let ((o (vram-offset a))) (if (= o +no-vram+) 0 (mem-rd width (+ +vram-base+ o)))))
-    (7 (mem-rd width (+ +oam-base+ (logand a #x3FF))))
     ((8 9 10 11 12 13) (rom-read width a))
     (t 0)))
 
@@ -449,14 +446,10 @@
   (declare (type u8 width) (type u32 a))
   (let ((al (aligned width a)))
     (declare (type u32 al))
-    (case (page-of a)
+    (plain-memory-case ((page-of a) :read width al)
       (0 (if (< al +bios-size+) (bit-field *bios-op* (* 8 (logand a (if (= width 8) 3 2))) width) (open-bus width a)))
-      (2 (mem-rd width (+ +ewram-base+ (logand al #x3FFFF))))
-      (3 (mem-rd width (+ +iwram-base+ (logand al #x7FFF))))
       (4 (io-read width al))
-      (5 (mem-rd width (+ +pal-base+ (logand al #x3FF))))
       (6 (let ((o (vram-offset al))) (if (= o +no-vram+) 0 (mem-rd width (+ +vram-base+ o)))))
-      (7 (mem-rd width (+ +oam-base+ (logand al #x3FF))))
       ((8 9 10 11 12) (rom-read width al))
       (13 (if (eeprom-at-p al) (eeprom-read) (rom-read width al)))
       ;; a wider read of the save memory gives the byte A names in every lane
@@ -468,9 +461,7 @@
   (declare (type u8 width) (type u32 a v))
   (let ((al (aligned width a)))
     (declare (type u32 al))
-    (case (page-of a)
-      (2 (code-store (code-line al)) (mem-wr width (+ +ewram-base+ (logand al #x3FFFF)) v))
-      (3 (code-store (code-line al)) (mem-wr width (+ +iwram-base+ (logand al #x7FFF)) v))
+    (plain-memory-case ((page-of a) :write width al v)
       (4 (io-write width al v))
       (5 (if (= width 8)
              (mem-write 16 (+ +pal-base+ (logand al #x3FE)) (* (logand v #xFF) #x0101) :le)

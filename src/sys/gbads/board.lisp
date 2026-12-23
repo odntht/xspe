@@ -90,15 +90,51 @@
     (setq *next-event* m))
   nil)
 
+;;; ---- an access of a width known at run time (8, 16 or 32 bits), little-endian ---------------------------
+
+(defmacro mem-rd (width g)
+  `(case ,width (8 (mem-read 8 ,g :le)) (16 (mem-read 16 ,g :le)) (t (mem-read 32 ,g :le))))
+(defmacro mem-wr (width g v)
+  `(case ,width (8 (mem-write 8 ,g (ldb (byte 8 0) ,v) :le)) (16 (mem-write 16 ,g (ldb (byte 16 0) ,v) :le))
+     (t (mem-write 32 ,g ,v :le))))
+
 ;;; ---- the cycles of an access, as facts of the machine's regions -------------------------------------------
-;;; (define-access-costs (SET V) ((REGION ...) :bus BITS :first WAITS :next WAITS [:window BYTES]) ...)
+;;; (define-access-costs (SET V) ((REGION ...) :bus BITS :first WAITS :next WAITS [:window BYTES] [:memory (...)]) ...)
 ;;; A REGION is an address's bits 27-24, or 16 for every address above them. An access takes, for each part of its
 ;;; region's bus width BITS, a cycle and the wait states: :next's where the part follows the access before it (the
 ;;; second part of a wide access does; a first one at a multiple of :window never does), else :first's. WAITS is a
 ;;; number, or (SHIFT SIZE (N ...)): the N that this field of the machine's wait state register selects.
 ;;; It defines *ACCESS-COSTS*, (SET V), the register written with V, and (ACCESS-CYCLES REGION WIDTH A SEQ), which
 ;;; the bus, the DMA and the sum of a recompiled block's fetches (FETCH-COSTS) all read.
+;;; :memory ((REGION BASE SIZE) ...) says which of them are plain memory and nothing else: SIZE bytes (a power of two) of guest
+;;; memory at BASE, repeated over the whole region, so that a read needs the memory alone. With :writes :code behind them a
+;;; write needs only that memory and its line of code told (CODE-STORE); without it a write needs more, and is the machine's.
+;;; PLAIN-MEMORY-CASE makes the bus's own functions from these rows; a recompiler's native accesses can come from the same.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *plain-memory* nil "the machine's regions of plain memory: ((REGION BASE SIZE WRITES) ...), WRITES :code or nil")
+  (defun plain-memory-rows (regions)
+    (loop for (pages . facts) in regions
+          append (loop for m in (getf facts :memory)
+                       collect (destructuring-bind (p base size &key writes) m
+                                 (let ((b (eval base)) (n (eval size)))
+                                   (unless (and (member p pages) (= (logand n (- n 1)) 0) (= (logand b (- n 1)) 0)
+                                                (member writes '(nil :code)))
+                                     (error "regions ~S: no plain memory of theirs: ~S" pages m))
+                                   (list p b n writes)))))))
+
+(defmacro plain-memory-case ((region op width a &optional v) &rest clauses)
+  "CASE of REGION: a region of plain memory reads (OP :read) or writes V (:write) WIDTH bits at A; CLAUSES for the others"
+  `(case ,region
+     ,@(sort
+        (append
+         (loop for (p base size writes) in *plain-memory* for at = `(+ ,base (logand ,a ,(- size 1)))
+               when (eq op :read) collect `(,p (mem-rd ,width ,at))
+               when (and (eq op :write) writes) collect `(,p (code-store (code-line ,a)) (mem-wr ,width ,at ,v)))
+         (copy-list clauses))             ; SORT is free to change the list it gets
+        #'< :key (lambda (c) (let ((k (car c))) (cond ((consp k) (car k)) ((integerp k) k) (t 99)))))))
+
 (defmacro define-access-costs ((set v) &rest regions)
+  (setq *plain-memory* (plain-memory-rows regions))
   (let ((window (reduce (lambda (a b) (if (or (null a) (null b) (= a b)) (or a b) (error "two windows: ~D, ~D" a b)))
                         (mapcar (lambda (r) (getf (rest r) :window)) regions)))
         (left (loop for i to 16 collect i)) (sets nil))
@@ -111,7 +147,8 @@
                      `(case (ldb (byte ,size ,shift) ,v)
                         ,@(loop for (n . more) on ns for i from 0 collect (list (if more i t) n)))))))
       (dolist (r regions)
-        (destructuring-bind (pages &key bus first next ((:window w))) r
+        (destructuring-bind (pages &key bus first next ((:window w)) memory) r
+          (declare (ignore memory))
           (unless (or w (equal first next)) (error "~S: a region whose waits differ names its :window" pages))
           (dolist (p pages)
             (unless (member p left) (error "region ~D is declared twice, or is none of 0 to 16" p))

@@ -49,10 +49,3 @@
 (defconstant +save-base+ #x0E000000)        ; the chip's bytes, then what its file has past them (SAVE-FILE-MAX)
 (defconstant +save-max+ #x20000)            ; 128 KiB, the largest flash
 
-;;; ---- an access of a width known at run time (8, 16 or 32 bits), little-endian ---------------------
-
-(defmacro mem-rd (width g)
-  `(case ,width (8 (mem-read 8 ,g :le)) (16 (mem-read 16 ,g :le)) (t (mem-read 32 ,g :le))))
-(defmacro mem-wr (width g v)
-  `(case ,width (8 (mem-write 8 ,g (ldb (byte 8 0) ,v) :le)) (16 (mem-write 16 ,g (ldb (byte 16 0) ,v) :le))
-     (t (mem-write 32 ,g ,v :le))))
