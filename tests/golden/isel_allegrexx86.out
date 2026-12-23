@@ -1,13 +1,16 @@
 allegrex -> x86-64, cost model x86v4, a register in a host register's low half
-add [252] when (/= rd 0) unless (= (add-overflow 32 (wrap 32 (reg rs)) (wrap 32 (reg rt))) 1)
+add [1764] when (/= rd 0)
+  (trap): (%1 (ofout1 add.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt))
-addi [252] when (/= rt 0) unless (= (add-overflow 32 (wrap 32 (reg rs)) (sext 16 imm)) 1)
+addi [1764] when (/= rt 0)
+  (trap): (%1 (ofout1 add.r/m32.imm32) (reg rs) (wrap 32 (sext 16 imm))) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
 addu [252] when (/= rd 0)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt))
 addiu [252] when (/= rt 0)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
-sub [252] when (/= rd 0) unless (/= (- (sext 32 (reg rs)) (sext 32 (reg rt))) (sext 32 (- (reg rs) (reg rt))))
+sub [1764] when (/= rd 0)
+  (trap): (%1 (ofout1 cmp.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
 subu [252] when (/= rd 0)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
@@ -18,13 +21,13 @@ or [252] when (/= rd 0)
 xor [252] when (/= rd 0)
   (gpr rd): (%1 xor.r/m32.r32 (reg rs) (reg rt))
 nor [504] when (/= rd 0)
-  (gpr rd): (%1 or.r/m64.r64 (reg rs) (reg rt)) (%2 not.r/m32 %1)
+  (gpr rd): (%1 or.r/m32.r32 (reg rs) (reg rt)) (%2 not.r/m32 %1)
 andi [252] when (/= rt 0)
   (gpr rt): (%1 and.r/m32.imm32 (reg rs) imm)
-ori [504] when (/= rt 0)
-  (gpr rt): (%1 mov.r/m32.r32 (reg rs)) (%2 or.r/m32.imm32 %1 imm)
-xori [504] when (/= rt 0)
-  (gpr rt): (%1 mov.r/m32.r32 (reg rs)) (%2 xor.r/m32.imm32 %1 imm)
+ori [252] when (/= rt 0)
+  (gpr rt): (%1 or.r/m32.imm32 (reg rs) imm)
+xori [252] when (/= rt 0)
+  (gpr rt): (%1 xor.r/m32.imm32 (reg rs) imm)
 lui [252] when (/= rt 0)
   (gpr rt):
 sll [502] when (/= rd 0)
@@ -47,18 +50,24 @@ slti [756] when (/= rt 0)
   (gpr rt): (%1 (cc cmp.r/m32.imm32 setl.r/m8) (reg rs) (wrap 32 (sext 16 imm)))
 sltiu [756] when (/= rt 0)
   (gpr rt): (%1 (cc cmp.r/m32.imm32 setb.r/m8) (reg rs) (wrap 32 (sext 16 imm)))
-movn [1006] when (/= rd 0)
-  (gpr rd): (%1 mov.r/m32.r32 (reg rs)) (%2 mov.r/m32.r32 (reg rd)) (%3 (cc cmp.r/m32.imm8 cmovne.r64.r/m64) (reg rt) 0 %1 %2)
-movz [1006] when (/= rd 0)
-  (gpr rd): (%1 mov.r/m32.r32 (reg rs)) (%2 mov.r/m32.r32 (reg rd)) (%3 (cc cmp.r/m32.imm8 cmove.r64.r/m64) (reg rt) 0 %1 %2)
-clo [1008] when (/= rd 0)
-  (gpr rd): (%1 mov.r/m32.r32 (reg rs)) (%2 xor.r/m32.imm32 %1 4294967295) (%3 lzcnt.r32.r/m32 %2)
+mfhi [252] when (/= rd 0)
+  (gpr rd):
+mflo [252] when (/= rd 0)
+  (gpr rd):
+movn [504] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m32.imm8 cmovne.r32.r/m32) (reg rt) 0 (reg rs) (reg rd))
+movz [504] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m32.imm8 cmove.r32.r/m32) (reg rt) 0 (reg rs) (reg rd))
+mfc1 [252] when (/= rt 0)
+  (gpr rt):
+clo [1006] when (/= rd 0)
+  (gpr rd): (%1 xor.r/m32.imm32 (reg rs) 4294967295) (%2 lzcnt.r32.r/m32 %1)
 clz [1004] when (/= rd 0)
   (gpr rd): (%1 lzcnt.r32.r/m32 (reg rs))
-max [1006] when (/= rd 0)
-  (gpr rd): (%1 mov.r/m32.r32 (reg rs)) (%2 mov.r/m32.r32 (reg rt)) (%3 (cc cmp.r/m32.r32 cmovg.r64.r/m64) (reg rs) (reg rt) %1 %2)
-min [1006] when (/= rd 0)
-  (gpr rd): (%1 mov.r/m32.r32 (reg rs)) (%2 mov.r/m32.r32 (reg rt)) (%3 (cc cmp.r/m32.r32 cmovl.r64.r/m64) (reg rs) (reg rt) %1 %2)
+max [504] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m32.r32 cmovg.r32.r/m32) (reg rs) (reg rt) (reg rs) (reg rt))
+min [504] when (/= rd 0)
+  (gpr rd): (%1 (cc cmp.r/m32.r32 cmovl.r32.r/m32) (reg rs) (reg rt) (reg rs) (reg rt))
 seb [252] when (/= rd 0)
   (gpr rd): (%1 movsx.r32.r/m8 (reg rt))
 seh [252] when (/= rd 0)
@@ -71,55 +80,104 @@ bitrev [4026] when (/= rd 0)
   (gpr rd): (%1 shr.r/m32.imm8 (reg rt) 1) (%2 and.r/m32.imm32 %1 1431655765) (%3 and.r/m32.imm32 (reg rt) 1431655765) (%4 sal.r/m32.imm8 %3 1) (%5 or.r/m32.r32 %2 %4) (%6 shr.r/m32.imm8 %5 2) (%7 and.r/m32.imm32 %6 858993459) (%8 and.r/m32.imm32 %5 858993459) (%9 sal.r/m32.imm8 %8 2) (%10 or.r/m32.r32 %7 %9) (%11 shr.r/m32.imm8 %10 4) (%12 and.r/m32.imm32 %11 252645135) (%13 and.r/m32.imm32 %10 252645135) (%14 sal.r/m32.imm8 %13 4) (%15 or.r/m32.r32 %12 %14) (%16 bswap.r32 %15)
 ror [502] when (/= rd 0)
   (gpr rd): (%1 ror.r/m32.imm8 (reg rt) sa)
-rorv [1258] when (/= rd 0)
-  (gpr rd): (%1 shrx.r32a.r/m32.r32b (reg rt) (reg rs)) (%2 mov.r/m32.r32 (reg rt)) (%3 neg.r/m32 (reg rs)) (%4 shlx.r32a.r/m32.r32b %2 %3) (%5 or.r/m64.r64 %1 %4)
+rorv [1007] when (/= rd 0)
+  (gpr rd): (%1 shrx.r32a.r/m32.r32b (reg rt) (reg rs)) (%2 neg.r/m32 (reg rs)) (%3 shlx.r32a.r/m32.r32b (reg rt) %2) (%4 or.r/m64.r64 %1 %3)
 ext [504] when (/= rt 0)
   (gpr rt): (%1 shr.r/m32.imm8 (reg rs) sa) (%2 and.r/m32.imm32 %1 (- (ash 1 (+ rd 1)) 1))
-ins [1259] when (/= rt 0)
-  (gpr rt): (%1 and.r/m32.imm32 (reg rt) (logxor (wrap 32 (ash (ash (- (ash 1 (+ rd 1)) 1) (- sa)) sa)) 4294967295)) (%2 and.r/m64.r64 (reg rs) (ash (- (ash 1 (+ rd 1)) 1) (- sa))) (%3 sal.r/m64.imm8 %2 sa) (%4 or.r/m32.r32 %1 %3)
-allegrex: 39 instructions with one GPR result, 39 covered
+ins [1007] when (/= rt 0)
+  (gpr rt): (%1 and.r/m32.imm32 (reg rt) (logxor (wrap 32 (ash (ash (- (ash 1 (+ rd 1)) 1) (- sa)) sa)) 4294967295)) (%2 and.r/m32.imm32 (reg rs) (ash (- (ash 1 (+ rd 1)) 1) (- sa))) (%3 sal.r/m64.imm8 %2 sa) (%4 or.r/m32.r32 %1 %3)
+cfc1 [252] when (/= rt 0) (or (eql rd '0) (if (eql rd '25) (eql rd '25) (if (eql rd '26) (eql rd '26) (if (eql rd '27) (eql rd '27) (eql rd '28)))) (eql rd '31))
+  (gpr rt): (%1 static (if (eql rd '25) (eql rd '25) (if (eql rd '26) (eql rd '26) (if (eql rd '27) (eql rd '27) (eql rd '28)))) 0 (slot fcr31)) (%2 static (eql rd '0) 13137 %1)
+allegrex: 43 instructions with one GPR result, 43 covered
 not covered:
-to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu movn movz clo clz max min seb seh wsbh wsbw bitrev ror rorv ext ins
+to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mfhi mflo movn movz mfc1 clo clz max min seb seh wsbh wsbw bitrev ror rorv ext ins cfc1
 add: proved
+add/2: proved
 addi: proved
+addi/2: proved
 addu: proved
+addu/r0: proved
 addiu: proved
+addiu/r0: proved
 sub: proved
+sub/2: proved
 subu: proved
+subu/r0: proved
 and: proved
+and/r0: proved
 or: proved
+or/r0: proved
 xor: proved
+xor/r0: proved
 nor: proved
+nor/r0: proved
 andi: proved
+andi/r0: proved
 ori: proved
+ori/r0: proved
 xori: proved
+xori/r0: proved
 lui: proved
+lui/r0: proved
 sll: proved
+sll/r0: proved
 srl: proved
+srl/r0: proved
 sra: proved
+sra/r0: proved
 sllv: proved
+sllv/r0: proved
 srlv: proved
+srlv/r0: proved
 srav: proved
+srav/r0: proved
 slt: proved
+slt/r0: proved
 sltu: proved
+sltu/r0: proved
 slti: proved
+slti/r0: proved
 sltiu: proved
+sltiu/r0: proved
+mfhi: proved
+mfhi/r0: proved
+mflo: proved
+mflo/r0: proved
 movn: proved
+movn/r0: proved
 movz: proved
+movz/r0: proved
+mfc1: proved
+mfc1/r0: proved
 clo: proved
+clo/r0: proved
 clz: proved
+clz/r0: proved
 max: proved
+max/r0: proved
 min: proved
+min/r0: proved
 seb: proved
+seb/r0: proved
 seh: proved
+seh/r0: proved
 wsbh: proved
+wsbh/r0: proved
 wsbw: proved
+wsbw/r0: proved
 bitrev: proved
+bitrev/r0: proved
 ror: proved
+ror/r0: proved
 rorv: proved
+rorv/r0: proved
 ext: proved
+ext/r0: proved
 ins: proved
-allegrex -> x86-64: 39 coverings, 39 proved, 0 refuted, 0 unknown, 0 unsupported
+ins/r0: proved
+cfc1: proved
+cfc1/r0: proved
+allegrex -> x86-64: 86 coverings, 86 proved, 0 refuted, 0 unknown, 0 unsupported
 beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 blez: when (<= (sext 32 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
@@ -214,6 +272,30 @@ lhu value: proved
 lw address: proved
 lw value: proved
 allegrex -> x86-64, loads: 10 coverings, 10 proved, 0 refuted, 0 unknown, 0 unsupported
+allegrex -> x86-64: 92 of 443 instructions with a proved plan (136 variants), 0 of them partial; 0 with only plans that write nothing (0 variants); 351 refused
+  261 no case: a write it cannot take: (:EFFECT ISA.MIPS::VFPU-EAT): vadd.s vadd.p vadd.t vadd.q vsub.s vsub.p vsub.t vsub.q vmul.s vmul.p vmul.t vmul.q vmov.s vmov.p vmov.t vmov.q vabs.s vabs.p vabs.t vabs.q vneg.s vneg.p vneg.t vneg.q vsat0.s vsat0.p vsat0.t vsat0.q vsat1.s vsat1.p vsat1.t vsat1.q vzero.s vzero.p vzero.t vzero.q vone.s vone.p vone.t vone.q vidt.p vidt.q vdiv.s vdiv.p vdiv.t vdiv.q vdot.s vdot.p vdot.t vdot.q vhdp.s vhdp.p vhdp.t vhdp.q vscl.s vscl.p vscl.t vscl.q vcmp.s vcmp.p vcmp.t vcmp.q vmin.s vmin.p vmin.t vmin.q vmax.s vmax.p vmax.t vmax.q vsge.s vsge.p vsge.t vsge.q vslt.s vslt.p vslt.t vslt.q vscmp.s vscmp.p vscmp.t vscmp.q vsgn.s vsgn.p vsgn.t vsgn.q vcmovt.s vcmovt.p vcmovt.t vcmovt.q vcmovf.s vcmovf.p vcmovf.t vcmovf.q vcst.s vcst.p vcst.t vcst.q vf2in.s vf2in.p vf2in.t vf2in.q vf2iz.s vf2iz.p vf2iz.t vf2iz.q vf2iu.s vf2iu.p vf2iu.t vf2iu.q vf2id.s vf2id.p vf2id.t vf2id.q vi2f.s vi2f.p vi2f.t vi2f.q viim.s vfim.s vmmul.s vmmul.p vmmul.t vmmul.q vmscl.p vmscl.t vmscl.q vmmov.p vmmov.t vmmov.q vmidt.p vmidt.t vmidt.q vmzero.p vmzero.t vmzero.q vmone.p vmone.t vmone.q vtfm2.p vtfm3.t vtfm4.q vhtfm2.p vhtfm3.t vhtfm4.q vtfm2.t vtfm2.q vtfm3.s vtfm3.q vtfm4.s vtfm4.p vrnds.s vrndi.s vrndi.p vrndi.t vrndi.q vrndf1.s vrndf1.p vrndf1.t vrndf1.q vrndf2.s vrndf2.p vrndf2.t vrndf2.q vf2h.p vf2h.q vh2f.s vh2f.p vuc2ifs.s vuc2ifs.q vc2i.s vc2i.q vus2i.s vus2i.p vs2i.s vs2i.p vi2uc.q vi2c.q vi2us.p vi2us.q vi2s.p vi2s.q vt4444.q vt5551.q vt5650.q vocp.s vocp.p vocp.t vocp.q vsocp.s vsocp.p vbfy1.p vbfy1.q vbfy2.q vsrt1.q vsrt2.q vsrt3.q vsrt4.q vcrs.t vdet.s vdet.p vdet.t vdet.q vfad.p vfad.t vfad.q vavg.p vavg.t vavg.q vcrsp.s vcrsp.p vcrsp.t vqmul.q vrcp.s vrcp.p vrcp.t vrcp.q vrsq.s vrsq.p vrsq.t vrsq.q vsin.s vsin.p vsin.t vsin.q vcos.s vcos.p vcos.t vcos.q vexp2.s vexp2.p vexp2.t vexp2.q vlog2.s vlog2.p vlog2.t vlog2.q vsqrt.s vsqrt.p vsqrt.t vsqrt.q vasin.s vasin.p vasin.t vasin.q vnrcp.s vnrcp.p vnrcp.t vnrcp.q vnsin.s vnsin.p vnsin.t vnsin.q vrexp2.s vrexp2.p vrexp2.t vrexp2.q vlgb.s vwbn.s vsbn.s vsbz.s
+  25 no case: a write it cannot take: (:EFFECT RAISE): syscall break dbreak jalx c3 c1 mfc0 mtc0 cfc0 ctc0 eret tlbp tlbr tlbwi tlbwr c0 bc0f bc0t bc0fl bc0tl mfc2 mtc2 cfc2 ctc2 c2
+  16 no case: a write it cannot take: (:PLACE (ISA.MIPS::MIPS-FCCO CPU)): c.f.s c.un.s c.eq.s c.ueq.s c.olt.s c.ult.s c.ole.s c.ule.s c.sf.s c.ngle.s c.seq.s c.ngl.s c.lt.s c.nge.s c.le.s c.ngt.s
+  11 no case: a write it cannot take: (:EFFECT ISA.MIPS::MIPS-FP-RAISE): add.s sub.s mul.s div.s sqrt.s cvt.s.w cvt.w.s round.w.s trunc.w.s ceil.w.s floor.w.s
+  7 no case: a value symexec cannot follow: :UNSUPPORTED: lvl.q lvr.q svl.q svr.q vrot.p vrot.t vrot.q
+  6 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32): sw swl swr swc1 sv.s sv.q
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-VFC): bvf bvt bvfl bvtl
+  4 no case: a write it cannot take: (:EFFECT ISA.MIPS::MIPS-FCCO): bc1f bc1t bc1fl bc1tl
+  3 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-READ32): lwl lwr lwc1
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) (ISA.MIPS::VFPU-LANE (LOGIOR ISA.MIPS:: lv.q
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) (LOGIOR ISA.MIPS::VML (ASH ISA.MIPS::V: lv.s
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFR CPU) ISA.MIPS::VD)): vmfvc
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 2)): vpfxd
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 1)): vpfxt
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-VFC CPU) 0)): vpfxs
+  1 no case: a write it cannot take: (:PLACE (AREF (ISA.MIPS:MIPS-DR CPU) ISA.MIPS::RD)): mtdr
+  1 no case: a next pc other than the step's: dret
+  1 no case: a value symexec cannot follow: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE32): sc
+  1 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-LLBIT CPU)): ll
+  1 no case: a write it cannot take: (:PLACE (ISA.MIPS:MIPS-IC CPU)): mtic
+  1 not proved: unknown: divu
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE16): sh
+  1 no case: a write it cannot take: (:EFFECT ISA.MIPS:MIPS-BUS-WRITE8): sb
 declared width of (mips-bus-read32 a): 32; of (mips-bus-read8 a): 8; of (list a): NIL
 the Allegrex's held GPR width: 32
 [exit 0]

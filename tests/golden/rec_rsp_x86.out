@@ -127,7 +127,7 @@ prog 30 at 000 budget 5: state C41E3AFD102FE491 same
 prog 31 at F80 budget 1000: state 23D6D30C90DBAE8B same
 prog 31 at F80 budget 6: state 23D6D30C90DBAE8B same
 blocks 717 (found by content 1367, IMEM writes over code 127), run 884
-instructions native 10174
-instructions fallback 845
-branches 615 (native slots 454)
+instructions native 10175
+instructions fallback 844
+branches 615 (native slots 455)
 native DMEM accesses: lb lbu lh lhu lw lwu sb sh sw

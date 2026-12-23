@@ -1,13 +1,16 @@
 vr4300 -> x86-64, cost model x86v4
-add [504] when (/= rd 0) unless (= (add-overflow 32 (reg rs) (reg rt)) 1)
+add [2016] when (/= rd 0)
+  (trap): (%1 (ofout1 add.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
-addi [504] when (/= rt 0) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1)
+addi [2016] when (/= rt 0)
+  (trap): (%1 (ofout1 add.r/m32.imm32) (reg rs) (wrap 32 (sext 16 imm))) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
 addu [504] when (/= rd 0)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
 addiu [504] when (/= rt 0)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
-sub [504] when (/= rd 0) unless (= (sub-overflow 32 (reg rs) (reg rt)) 1)
+sub [2016] when (/= rd 0)
+  (trap): (%1 (ofout1 cmp.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
 subu [504] when (/= rd 0)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
@@ -27,14 +30,14 @@ xori [252] when (/= rt 0)
   (gpr rt): (%1 xor.r/m64.imm32 (reg rs) imm)
 lui [252] when (/= rt 0)
   (gpr rt):
-sll [504] when (/= rd 0)
-  (gpr rd): (%1 sal.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
+sll [756] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 sal.r/m64.imm8 %1 sa) (%3 movsxd.r64.r/m32 %2)
 srl [504] when (/= rd 0)
   (gpr rd): (%1 shr.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
 sra [504] when (/= rd 0)
   (gpr rd): (%1 sar.r/m64.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
-sllv [504] when (/= rd 0)
-  (gpr rd): (%1 shlx.r32a.r/m32.r32b (reg rt) (reg rs)) (%2 movsxd.r64.r/m32 %1)
+sllv [756] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 shlx.r32a.r/m32.r32b %1 (reg rs)) (%3 movsxd.r64.r/m32 %2)
 srlv [504] when (/= rd 0)
   (gpr rd): (%1 shrx.r32a.r/m32.r32b (reg rt) (reg rs)) (%2 movsxd.r64.r/m32 %1)
 srav [756] when (/= rd 0)
@@ -51,15 +54,18 @@ mfhi [252] when (/= rd 0)
   (gpr rd):
 mflo [252] when (/= rd 0)
   (gpr rd):
-dadd [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (reg rt)) 1)
+dadd [1764] when (/= rd 0)
+  (trap): (%1 (ofout1 add.r/m64.r64) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
 daddu [252] when (/= rd 0)
   (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
-daddi [252] when (/= rt 0) unless (= (add-overflow 64 (reg rs) (sext 16 imm)) 1)
+daddi [1764] when (/= rt 0)
+  (trap): (%1 (ofout1 add.r/m64.imm32) (reg rs) (sext 16 imm)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
 daddiu [252] when (/= rt 0)
   (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-dsub [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (wrap 64 (lognot (reg rt))) 1) 1)
+dsub [2268] when (/= rd 0)
+  (trap): (%1 xor.r/m64.r64 (reg rt) (reg rs)) (%2 sub.r/m64.r64 (reg rs) (reg rt)) (%3 xor.r/m64.r64 (reg rs) %2) (%4 and.r/m64.r64 %1 %3) (%5 shr.r/m64.imm8 %4 63) (%6 and.r/m32.imm8 %5 1) (%7 (cc cmp.r/m8.imm8 sete.r/m8) %6 1)
   (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
 dsubu [252] when (/= rd 0)
   (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
@@ -88,12 +94,15 @@ vr4300: 42 instructions with one GPR result, 42 covered
 not covered:
 to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mfhi mflo daddu daddiu dsubu dsll dsrl dsra dsll32 dsrl32 dsra32 dsllv dsrlv dsrav
 add: proved
+add/2: proved
 addi: proved
+addi/2: proved
 addu: proved
 addu/r0: proved
 addiu: proved
 addiu/r0: proved
 sub: proved
+sub/2: proved
 subu: proved
 subu/r0: proved
 and: proved
@@ -137,12 +146,15 @@ mfhi/r0: proved
 mflo: proved
 mflo/r0: proved
 dadd: proved
+dadd/2: proved
 daddu: proved
 daddu/r0: proved
 daddi: proved
+daddi/2: proved
 daddiu: proved
 daddiu/r0: proved
 dsub: proved
+dsub/2: proved
 dsubu: proved
 dsubu/r0: proved
 dsll: proved
@@ -165,7 +177,7 @@ dsrav: proved
 dsrav/r0: proved
 cfc1: proved
 cfc1/2: proved
-vr4300 -> x86-64: 78 coverings, 78 proved, 0 refuted, 0 unknown, 0 unsupported
+vr4300 -> x86-64: 84 coverings, 84 proved, 0 refuted, 0 unknown, 0 unsupported
 beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
 bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))
 blez: when (<= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 64 (+ (wrap 64 (sext 32 (isa.mips:mips-npc cpu))) (sext 18 (ash isa.mips::offset 2))))

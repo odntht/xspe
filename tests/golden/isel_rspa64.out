@@ -6,29 +6,29 @@ addiu [1002] when (/= rt 0)
 subu [501] when (/= rd 0)
   (gpr rd): (%1 sub-addsub-shift-32 (reg rs) (reg rt))
 and [501] when (/= rd 0)
-  (gpr rd): (%1 and-log-shift-32 (reg rs) (reg rt))
+  (gpr rd): (%1 and-log-shift-64 (reg rs) (reg rt))
 or [501] when (/= rd 0)
-  (gpr rd): (%1 orr-log-shift-32 (reg rs) (reg rt))
+  (gpr rd): (%1 orr-log-shift-64 (reg rs) (reg rt))
 xor [501] when (/= rd 0)
-  (gpr rd): (%1 eor-log-shift-32 (reg rs) (reg rt))
+  (gpr rd): (%1 eor-log-shift-64 (reg rs) (reg rt))
 nor [1002] when (/= rd 0)
   (gpr rd): (%1 orr-log-shift-64 (reg rs) (reg rt)) (%2 orn-log-shift-32/rn31 %1)
 andi [1002] when (/= rt 0)
-  (gpr rt): (%1 and-log-shift-32 (reg rs) imm)
+  (gpr rt): (%1 and-log-shift-64 (reg rs) imm)
 ori [1002] when (/= rt 0)
-  (gpr rt): (%1 orr-log-shift-32 (reg rs) imm)
+  (gpr rt): (%1 orr-log-shift-64 (reg rs) imm)
 xori [1002] when (/= rt 0)
-  (gpr rt): (%1 eor-log-shift-32 (reg rs) imm)
+  (gpr rt): (%1 eor-log-shift-64 (reg rs) imm)
 lui [501] when (/= rt 0)
   (gpr rt):
-sll [1503] when (/= rd 0)
-  (gpr rd): (%1 lslv-64 (reg rt) sa) (%2 ubfm-64/ext32 %1)
+sll [2004] when (/= rd 0)
+  (gpr rd): (%1 ubfm-64/ext32 (reg rt)) (%2 lslv-64 %1 sa) (%3 ubfm-64/ext32 %2)
 srl [1503] when (/= rd 0)
   (gpr rd): (%1 ubfm-64/ext32 (reg rt)) (%2 lsrv-64 %1 sa)
 sra [2004] when (/= rd 0)
   (gpr rd): (%1 sbfm-64/ext32 (reg rt)) (%2 asrv-64 %1 sa) (%3 ubfm-64/ext32 %2)
-sllv [2004] when (/= rd 0)
-  (gpr rd): (%1 and-log-shift-32 (reg rs) 31) (%2 lslv-64 (reg rt) %1) (%3 ubfm-64/ext32 %2)
+sllv [2505] when (/= rd 0)
+  (gpr rd): (%1 ubfm-64/ext32 (reg rt)) (%2 and-log-shift-32 (reg rs) 31) (%3 lslv-64 %1 %2) (%4 ubfm-64/ext32 %3)
 srlv [2004] when (/= rd 0)
   (gpr rd): (%1 ubfm-64/ext32 (reg rt)) (%2 and-log-shift-32 (reg rs) 31) (%3 lsrv-64 %1 %2)
 srav [2505] when (/= rd 0)
@@ -47,10 +47,22 @@ addi [1002] when (/= rt 0)
   (gpr rt): (%1 add-addsub-shift-32 (reg rs) (wrap 32 (sext 16 imm)))
 sub [501] when (/= rd 0)
   (gpr rd): (%1 sub-addsub-shift-32 (reg rs) (reg rt))
-rsp: 30 instructions with one GPR result, 30 covered
-covered as window loads (their plans below): lb lbu lh lhu lw lwu
+lh [6890] when (/= rt 0)
+  (gpr rt): (%1 add-addsub-shift-64 (reg rs) imm) (%2 and-log-shift-32 %1 4095) (%3 add-addsub-shift-64 +rsp-dmem+ %2) (%4 (mem load 8) %3) (%5 sbfm-64/shl8 %4) (%6 add-addsub-imm-64 %2 1) (%7 and-log-shift-32 %6 4095) (%8 add-addsub-shift-64 +rsp-dmem+ %7) (%9 (mem load 8) %8) (%10 orr-log-shift-32 %5 %9) (%11 sbfm-32/ext16 %10)
+lhu [6389] when (/= rt 0)
+  (gpr rt): (%1 add-addsub-shift-64 (reg rs) imm) (%2 and-log-shift-32 %1 4095) (%3 add-addsub-shift-64 +rsp-dmem+ %2) (%4 (mem load 8) %3) (%5 sbfm-64/shl8 %4) (%6 add-addsub-imm-64 %2 1) (%7 and-log-shift-32 %6 4095) (%8 add-addsub-shift-64 +rsp-dmem+ %7) (%9 (mem load 8) %8) (%10 orr-log-shift-32 %5 %9)
+lw [12153] when (/= rt 0)
+  (gpr rt): (%1 add-addsub-shift-64 (reg rs) imm) (%2 and-log-shift-32 %1 4095) (%3 add-addsub-shift-64 +rsp-dmem+ %2) (%4 (mem load 8) %3) (%5 sbfm-64/shl24 %4) (%6 add-addsub-imm-64 %2 1) (%7 and-log-shift-32 %6 4095) (%8 add-addsub-shift-64 +rsp-dmem+ %7) (%9 (mem load 8) %8) (%10 sbfm-64/shl16 %9) (%11 orr-log-shift-32 %5 %10) (%12 add-addsub-imm-64 %2 2) (%13 and-log-shift-32 %12 4095) (%14 add-addsub-shift-64 +rsp-dmem+ %13) (%15 (mem load 8) %14) (%16 sbfm-64/shl8 %15) (%17 orr-log-shift-32 %11 %16) (%18 add-addsub-imm-64 %2 3) (%19 and-log-shift-32 %18 4095) (%20 add-addsub-shift-64 +rsp-dmem+ %19) (%21 (mem load 8) %20) (%22 orr-log-shift-32 %17 %21)
+lwu [12153] when (/= rt 0)
+  (gpr rt): (%1 add-addsub-shift-64 (reg rs) imm) (%2 and-log-shift-32 %1 4095) (%3 add-addsub-shift-64 +rsp-dmem+ %2) (%4 (mem load 8) %3) (%5 sbfm-64/shl24 %4) (%6 add-addsub-imm-64 %2 1) (%7 and-log-shift-32 %6 4095) (%8 add-addsub-shift-64 +rsp-dmem+ %7) (%9 (mem load 8) %8) (%10 sbfm-64/shl16 %9) (%11 orr-log-shift-32 %5 %10) (%12 add-addsub-imm-64 %2 2) (%13 and-log-shift-32 %12 4095) (%14 add-addsub-shift-64 +rsp-dmem+ %13) (%15 (mem load 8) %14) (%16 sbfm-64/shl8 %15) (%17 orr-log-shift-32 %11 %16) (%18 add-addsub-imm-64 %2 3) (%19 and-log-shift-32 %18 4095) (%20 add-addsub-shift-64 +rsp-dmem+ %19) (%21 (mem load 8) %20) (%22 orr-log-shift-32 %17 %21)
+mfc2 [3011] when (/= rt 0)
+  (gpr rt): (%1 tbl-advsimd/q1-len0 (rf rspvr vs) (if (= (- 15 e) 0) 21351050473470648687898014583954079760 (if (= (- 15 e) 1) 21351050473470648687898014583954080016 (if (= (- 15 e) 2) 21351050473470648687898014583954080272 (if (= (- 15 e) 3) 21351050473470648687898014583954080528 (if (= (- 15 e) 4) 21351050473470648687898014583954080784 (if (= (- 15 e) 5) 21351050473470648687898014583954081040 (if (= (- 15 e) 6) 21351050473470648687898014583954081296 (if (= (- 15 e) 7) 21351050473470648687898014583954081552 (if (= (- 15 e) 8) 21351050473470648687898014583954081808 (if (= (- 15 e) 9) 21351050473470648687898014583954082064 (if (= (- 15 e) 10) 21351050473470648687898014583954082320 (if (= (- 15 e) 11) 21351050473470648687898014583954082576 (if (= (- 15 e) 12) 21351050473470648687898014583954082832 (if (= (- 15 e) 13) 21351050473470648687898014583954083088 (if (= (- 15 e) 14) 21351050473470648687898014583954083344 21351050473470648687898014583954083600)))))))))))))))) (%2 tbl-advsimd/q1-len0 (rf rspvr vs) (if (= (- 15 (wrap 4 (+ e 1))) 0) 21351050473470648687898014583954083840 (if (= (- 15 (wrap 4 (+ e 1))) 1) 21351050473470648687898014583954083841 (if (= (- 15 (wrap 4 (+ e 1))) 2) 21351050473470648687898014583954083842 (if (= (- 15 (wrap 4 (+ e 1))) 3) 21351050473470648687898014583954083843 (if (= (- 15 (wrap 4 (+ e 1))) 4) 21351050473470648687898014583954083844 (if (= (- 15 (wrap 4 (+ e 1))) 5) 21351050473470648687898014583954083845 (if (= (- 15 (wrap 4 (+ e 1))) 6) 21351050473470648687898014583954083846 (if (= (- 15 (wrap 4 (+ e 1))) 7) 21351050473470648687898014583954083847 (if (= (- 15 (wrap 4 (+ e 1))) 8) 21351050473470648687898014583954083848 (if (= (- 15 (wrap 4 (+ e 1))) 9) 21351050473470648687898014583954083849 (if (= (- 15 (wrap 4 (+ e 1))) 10) 21351050473470648687898014583954083850 (if (= (- 15 (wrap 4 (+ e 1))) 11) 21351050473470648687898014583954083851 (if (= (- 15 (wrap 4 (+ e 1))) 12) 21351050473470648687898014583954083852 (if (= (- 15 (wrap 4 (+ e 1))) 13) 21351050473470648687898014583954083853 (if (= (- 15 (wrap 4 (+ e 1))) 14) 21351050473470648687898014583954083854 21351050473470648687898014583954083855)))))))))))))))) (%3 orr-advsimd-reg/q1 %1 %2) (%4 smov-advsimd/q0-i2 %3)
+cfc2 [501] when (/= rt 0)
+  (gpr rt): (%1 sbfm-32/ext16 (slot rspvco)) (%2 sbfm-32/ext16 (slot rspvcc)) (%3 static (eql (wrap 2 vs) '1) %2 (slot rspvce)) (%4 static (eql (wrap 2 vs) '0) %1 %3)
+rsp: 32 instructions with one GPR result, 32 covered
+covered as window loads (their plans below): lb lbu
 not covered:
-to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu add addi sub lb lbu lh lhu lw lwu
+to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu add addi sub lb lbu lh lhu lw lwu mfc2 cfc2
 addu: proved
 addu/r0: proved
 addiu: proved
@@ -101,11 +113,19 @@ sub: proved
 sub/r0: proved
 lb/r0: proved
 lbu/r0: proved
+lh: proved
 lh/r0: proved
+lhu: proved
 lhu/r0: proved
+lw: proved
 lw/r0: proved
+lwu: proved
 lwu/r0: proved
-rsp -> a64: 54 coverings, 54 proved, 0 refuted, 0 unknown, 0 unsupported
+mfc2: proved
+mfc2/r0: proved
+cfc2: proved
+cfc2/r0: proved
+rsp -> a64: 62 coverings, 62 proved, 0 refuted, 0 unknown, 0 unsupported
 beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 blez: when (<= (sext 32 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))

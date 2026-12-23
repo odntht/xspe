@@ -6,7 +6,7 @@
 ;; (cmake/pairplans.cmake: XSPE_AUTO_PAIR_mipsx86, tests/rec/eeplans.lisp), as the recompiler takes them
 ;; (MIPS-REC-ROWS), and its coverage of the rest of the R5900 follows
 (in-package :isel)
-(print-mips-rec :x86 'isa.mips::r5900 :auto t)
+(print-mips-rec :x86 'isa.mips::r5900)
 (print-mips-rec-branches :x86 'isa.mips::r5900)
 (print-mips-rec-loads :x86 'isa.mips::r5900)
 (print-mips-rec-stores :x86 'isa.mips::r5900)

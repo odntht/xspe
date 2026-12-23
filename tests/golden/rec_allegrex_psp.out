@@ -1,27 +1,27 @@
-prog 0: state 4579E8993A71F81E, pc 08900040, ran 6000, exc 0: same, entered 451 times, 432 through links
+prog 0: state 4579E8993A71F81E, pc 08900040, ran 6000, exc 0: same, entered 446 times, 436 through links
 prog 1: state C776D1A5FA38D149, pc 08900020, ran 6, exc 6: same, entered 3 times, 0 through links
 prog 2: state C8C638D7CCDD76A4, pc 88900080, ran 30, exc 6: same, entered 5 times, 0 through links
-prog 3: state 99D4F85D20530C32, pc 08900044, ran 6000, exc 0: same, entered 24 times, 7 through links
-prog 4: state 1B13C4EEA2A10F6D, pc 089000A4, ran 6000, exc 0: same, entered 626 times, 453 through links
-prog 5: state B00D25CCE78D1FEE, pc 88900070, ran 64, exc 4: same, entered 14 times, 1 through links
+prog 3: state 99D4F85D20530C32, pc 08900044, ran 6000, exc 0: same, entered 17 times, 8 through links
+prog 4: state 1B13C4EEA2A10F6D, pc 089000A4, ran 6000, exc 0: same, entered 316 times, 307 through links
+prog 5: state B00D25CCE78D1FEE, pc 88900070, ran 64, exc 4: same, entered 13 times, 2 through links
 prog 6: state CEA093DFF6600A61, pc 0890004C, ran 20, exc 6: same, entered 3 times, 0 through links
-prog 7: state AAD42F1B7843DE78, pc 08900068, ran 6000, exc 0: same, entered 147 times, 138 through links
-prog 8: state 252D220AB14DDE2A, pc 88900000, ran 6000, exc 0: same, entered 312 times, 298 through links
-prog 9: state 6A57B2479EF30431, pc 08900050, ran 6000, exc 0: same, entered 458 times, 294 through links
-prog 10: state ABF787025B4EE327, pc 0890004C, ran 6000, exc 0: same, entered 887 times, 351 through links
-prog 11: state 3CDC41DCFE3A52CB, pc 889000B0, ran 6000, exc 0: same, entered 170 times, 159 through links
+prog 7: state AAD42F1B7843DE78, pc 08900068, ran 6000, exc 0: same, entered 142 times, 139 through links
+prog 8: state 252D220AB14DDE2A, pc 88900000, ran 6000, exc 0: same, entered 311 times, 299 through links
+prog 9: state 6A57B2479EF30431, pc 08900050, ran 6000, exc 0: same, entered 164 times, 152 through links
+prog 10: state ABF787025B4EE327, pc 0890004C, ran 6000, exc 0: same, entered 886 times, 351 through links
+prog 11: state 3CDC41DCFE3A52CB, pc 889000B0, ran 6000, exc 0: same, entered 165 times, 159 through links
 prog 12: state 0C82C05CEA9DFAE3, pc 08900090, ran 30, exc 6: same, entered 7 times, 0 through links
-prog 13: state 3F370428A602A01F, pc 08900058, ran 6000, exc 0: same, entered 401 times, 258 through links
-prog 14: state 28EBC32A5E9DC277, pc 88900044, ran 6000, exc 0: same, entered 146 times, 135 through links
-prog 15: state CF4F76EBA367AF3A, pc 089000A8, ran 6000, exc 0: same, entered 726 times, 423 through links
-prog 16: state 903E961B45832D48, pc 08900038, ran 6000, exc 0: same, entered 166 times, 149 through links
-prog 17: state 19012BCAC1C7CAFC, pc 8890005C, ran 6000, exc 0: same, entered 624 times, 457 through links
-prog 18: state 25D3E58870265E88, pc 08900048, ran 6000, exc 0: same, entered 457 times, 149 through links
+prog 13: state 3F370428A602A01F, pc 08900058, ran 6000, exc 0: same, entered 398 times, 260 through links
+prog 14: state 28EBC32A5E9DC277, pc 88900044, ran 6000, exc 0: same, entered 141 times, 136 through links
+prog 15: state CF4F76EBA367AF3A, pc 089000A8, ran 6000, exc 0: same, entered 723 times, 425 through links
+prog 16: state 903E961B45832D48, pc 08900038, ran 6000, exc 0: same, entered 158 times, 150 through links
+prog 17: state 19012BCAC1C7CAFC, pc 8890005C, ran 6000, exc 0: same, entered 325 times, 315 through links
+prog 18: state 25D3E58870265E88, pc 08900048, ran 6000, exc 0: same, entered 306 times, 151 through links
 prog 19: state B97A7C081A72B0E7, pc 08900054, ran 22, exc 6: same, entered 1 times, 0 through links
 prog 20: state FBE59DDB5E823B61, pc 889000A4, ran 34, exc 5: same, entered 6 times, 0 through links
-prog 21: state B9E49B594559EA6F, pc 08900000, ran 6000, exc 0: same, entered 297 times, 279 through links
-prog 22: state 10C1979BC6A70179, pc 08900044, ran 6000, exc 0: same, entered 277 times, 136 through links
+prog 21: state B9E49B594559EA6F, pc 08900000, ran 6000, exc 0: same, entered 151 times, 144 through links
+prog 22: state 10C1979BC6A70179, pc 08900044, ran 6000, exc 0: same, entered 141 times, 136 through links
 prog 23: state 282284B7B5445623, pc 88900068, ran 23, exc 5: same, entered 5 times, 0 through links
 self-modifying loop: state A6DDB85D839DFAC8, pc 08902020, ran 6000, exc 0: same, entered 1709 times, 0 through links
-a loop rewritten from another line: state 97AB8C9608A20E93, pc 08904108, ran 6000, exc 0: same, entered 1798 times, 0 through links
-blocks 2765; instructions native 12523, interpreted 1758; branches 2765 (native slots 2656), lines dropped 1479, cells emptied for a dropped block 1452
+a loop rewritten from another line: state 97AB8C9608A20E93, pc 08904108, ran 6000, exc 0: same, entered 1205 times, 593 through links
+blocks 2765; instructions native 12878, interpreted 1403; branches 2765 (native slots 2719), lines dropped 1479, cells emptied for a dropped block 2318

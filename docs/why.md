@@ -181,10 +181,11 @@ one measure across pairs):
 | PowerPC (`cell`) to x86-64 | 268 of 377 instructions with native code | `isel_ppu` |
 | SPU to x86-64, a PS3 build | 177 of 194 instructions | `isel_spux86f` |
 | SPU to x86-64, flags kept as an `lle` build keeps them | 162 of 194 | `isel_spux86` |
-| VR4300 to x86-64 | 35 of 39 instructions with one register result | `isel_vr4300x86` |
-| VR4300 to IA-32 | 19 of 28 | `isel_vr4300i386` |
-| R3000A to x86-64 | 23 of 24 | `isel_r3000ax86` |
-| Allegrex to x86-64 | 36 of 39 | `isel_allegrexx86` |
+| VR4300 to x86-64 | 42 of 42 instructions with one register result | `isel_vr4300x86` |
+| VR4300 to IA-32 | 33 of 42 | `isel_vr4300i386` |
+| R3000A to x86-64 | 26 of 26 | `isel_r3000ax86` |
+| R3000A to IA-32 | 21 of 21, ADD, ADDI, SUB, MFHI and MFLO with no plan | `isel_r3000ai386` |
+| Allegrex to x86-64 | 43 of 43 | `isel_allegrexx86` |
 | RSP to x86-64 | 24 of 30 | `isel_rspx86` |
 | Alpha (`ev67`), the 680x0 (`m68020`), SuperH (`sh2`), the PDP-11 (`j11`) to x86-64 | 179 of 179, 41 of 41, 49 of 49, 25 of 25 with one register result or a store | `isel_alpha`, `isel_m68k`, `isel_sh`, `isel_p11` |
 | ARM7TDMI (A32 and T16) to x86-64 | 104 of 181 instructions | pull request #655 |
