@@ -812,6 +812,12 @@ files hold it as 32 hex digits). The loader asks the host for it
 A key is only ever read, never printed or logged. An image that is
 decrypted already (BLES02219's) needs no key.
 
+The other machines whose images are encrypted take a file with `--keys`,
+from the user's own console: the Switch and the Switch 2 (`prod.keys`), the
+3DS (`aes_keys.txt`), the Wii (a line `wii_common_key = 32 hex digits`, or
+the key's 16 bytes alone). Each machine's page says where the file is looked
+for when the option is not given, and what is refused without it.
+
 ## Window, pad and audio
 
 The frames are shown in a window when a display is there. Which window

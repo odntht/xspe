@@ -104,7 +104,7 @@
       (mem-write 8 (+ tmp 8 i) 0))
     (dotimes (i 16)
       (mem-write 8 (+ tmp #x10 i) (aref tkey i)))
-    (aes-set-key-table +wii-common-key+ 0 128)
+    (aes-set-key-table *wii-common-key* 0 128)
     (aes-set-iv tmp)
     (aes-cbc-encrypt (+ tmp #x10) 16)
     (dotimes (i 16)
@@ -215,6 +215,9 @@
 ;; 1. Boot the synthetic .wbfs container via dol-load + dol-boot
 (gc-reset)
 (mem-write 32 #x5000 #xDEADBEEF)
+;; the common key is one made up for this test, given as the 16 bytes that a console's tools write
+(ref-host-file-put "made-up.bin" (map 'vector #'identity (loop for i below 16 collect (+ #x40 (* 7 i)))))
+(let ((path (stage-alloc 16))) (wii-keys-load path (put-literal path "made-up.bin")))
 (ref-host-file-put "synthetic-wii.wbfs" (make-synthetic-wbfs))
 (setq *ref-host-args* '("synthetic-wii.wbfs"))
 

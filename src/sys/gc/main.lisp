@@ -24,15 +24,18 @@
 (defparameter *opt-hash* 0)
 (defparameter *opt-cpi* 1)
 (defparameter *opt-raster-check* 0)
+(declaim (type u32 *opt-keys*))
+(defparameter *opt-keys* arg-none)
 
 (define-machine-options "IMAGE: a DOL or GameCube/Wii disc image (.iso, .gcm, .rvz, .wia, .wbfs)"
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the VI's picture every N frames (default 0: never)")
   (:number "--cpi" *opt-cpi* "N" "core cycles an instruction takes, 1 to 64 (default 1)" :range (1 64))
-  (:number "--raster-check" *opt-raster-check* "N" "every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB against the reference rasterizer's (default 0: never)"))
+  (:number "--raster-check" *opt-raster-check* "N" "every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB against the reference rasterizer's (default 0: never)")
+  (:path "--keys" *opt-keys* "FILE" "the Wii's common key, from your own console, for an encrypted disc: a line wii_common_key = 32 hex digits, or the key's 16 bytes alone (default: none, and such a disc is refused)"))
 
 ;; the machine's state, for save states: the Gekko, the devices, MEM1 and ARAM in guest memory
 (define-state :packages (:sys.gc) :except (*di-fh* *di-size* *di-buf* *di-hdr-buf*
-                                         *di-sec-buf* *di-sec-cache* +wii-common-key+
+                                         *di-sec-buf* *di-sec-cache* *wii-common-key* *wii-key-read*
                                          *wbfs-active* *wbfs-sec-shift* *wbfs-n-blocks*
                                          *wbfs-file-size* *wbfs-wlba*
                                          *rvz-work* *rvz-stride* *rvz-cache*))
@@ -44,12 +47,14 @@
 
 (defun machine-options-check ()
   "the options that would be given for nothing -> 0, or -1 after saying which"
-  (if (and (/= *opt-raster-check* 0) (= *opt-no-gpu* 1))
-      (progn
-        (option-error
-          (host-write-string "--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared"))
-        -1)
-      0))
+  (cond ((and (/= *opt-raster-check* 0) (= *opt-no-gpu* 1))
+         (option-error
+           (host-write-string "--raster-check compares the EFB the GPU draws with the reference rasterizer's, and --no-gpu opens no GPU: nothing would be compared"))
+         -1)
+        ((and (/= *opt-keys* arg-none) (= +gc-wii+ 0))
+         (option-error (host-write-string "--keys is the Wii's: no GameCube disc is encrypted"))
+         -1)
+        (t 0)))
 
 (defun virtual-usec ()
   "the machine's time in microseconds (+cpu-hz+ / 1000000 core cycles each)"
@@ -70,6 +75,10 @@
 (defun machine-boot ()
   (apply-options)
   (gc-reset)
+  (when (= +gc-wii+ 1)
+    (let ((path (stage-path-arg *opt-keys*)))
+      (declare (type u32 path))
+      (wii-keys-load path *path-arg-len*)))
   (let ((r (dol-load *opt-image*)))
     (when (= r 0) (dol-boot))
     r))

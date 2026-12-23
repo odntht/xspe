@@ -1,0 +1,27 @@
+wii: the disc is encrypted, and there is no key for it: --keys FILE names a file with a line wii_common_key = 32 hex digits, or one of the key's 16 bytes alone, from your own console
+encrypted, no file named: no key, a disc is in no
+wii: cannot find or open DATA partition
+not encrypted, no file named: not a disc that can be opened, a disc is in no
+a line: read 1, the file's key yes, all zero no, left behind no
+wii: cannot find or open DATA partition
+encrypted, with the key: not a disc that can be opened, a disc is in no
+wii: the keys file none.keys (--keys) cannot be opened
+no such file: read 0, the file's key no, all zero yes, left behind no
+wii: the disc is encrypted, and there is no key for it: --keys FILE names a file with a line wii_common_key = 32 hex digits, or one of the key's 16 bytes alone, from your own console
+encrypted, after a file that is not there: no key, a disc is in no
+16 bytes: read 1, the file's key yes, all zero no, left behind no
+wii: the keys file short.bin (--keys) has no line wii_common_key = 32 hex digits, and is not the key's 16 bytes alone: it has 15 bytes
+15 bytes: read 0, the file's key no, all zero yes, left behind no
+wii: the keys file long.bin (--keys) has no line wii_common_key = 32 hex digits, and is not the key's 16 bytes alone: it has 17 bytes
+17 bytes: read 0, the file's key no, all zero yes, left behind no
+wii: the keys file empty.bin (--keys) has 0 bytes: a keys file has from 1 to 1048576
+nothing in it: read 0, the file's key no, all zero yes, left behind no
+wii: the keys file digits.keys (--keys) has a wii_common_key that is not 32 hex digits
+31 digits: read 0, the file's key no, all zero yes, left behind no
+wii: the keys file letter.keys (--keys) has a wii_common_key that is not 32 hex digits
+a letter that is no digit: read 0, the file's key no, all zero yes, left behind no
+wii: the keys file other.keys (--keys) has no line wii_common_key = 32 hex digits, and is not the key's 16 bytes alone: it has 52 bytes
+another key's line: read 0, the file's key no, all zero yes, left behind no
+wii: the disc is encrypted, and there is no key for it: --keys FILE names a file with a line wii_common_key = 32 hex digits, or one of the key's 16 bytes alone, from your own console
+encrypted, after a file without the key: no key, a disc is in no
+[exit 0]

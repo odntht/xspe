@@ -68,9 +68,9 @@
 (defconstant +di-err-invalid-field+ #x052400)
 
 (declaim (type (simple-array (unsigned-byte 32) (10)) *di-regs*)
-         (type (simple-array (unsigned-byte 8) (16)) +wii-common-key+ *wii-title-key*)
+         (type (simple-array (unsigned-byte 8) (16)) *wii-common-key* *wii-title-key*)
          (type (simple-array (unsigned-byte 16) (4608)) *wbfs-wlba*)
-         (type s32 *di-fh*)
+         (type s32 *di-fh*) (type u8 *wii-key-read*)
          (type u64 *di-size* *wii-part-off* *wii-part-data-off* *wii-part-data-size* *wii-part-tmd-off*
                *wbfs-file-size*)
          (type u32 *di-buf* *di-hdr-buf* *di-sec-buf* *di-sec-cache* *di-error*
@@ -78,10 +78,9 @@
                *wbfs-integrity-flags* *wbfs-oob-blocks*)
          (type u8 *di-said* *wii-disc-p* *wii-no-crypt* *wii-part-open*
                *wbfs-active* *wbfs-sec-shift*))
-(defparameter +wii-common-key+
-  (make-array 16 :element-type '(unsigned-byte 8)
-              :initial-contents '(#xEB #xE4 #x2A #x22 #x5E #x85 #x93 #xE4
-                                  #x48 #xD9 #xC5 #x45 #x73 #x81 #xAA #xF7)))
+(defparameter *wii-common-key*           ; the user's, from --keys (WII-KEYS-LOAD); zeros until then
+  (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
+(defparameter *wii-key-read* 0)          ; 1 once it is there
 (defparameter *di-regs* (make-array 10 :element-type '(unsigned-byte 32) :initial-element 0))
 (defparameter *di-fh* -1)                ; open host handle of the mounted disc image, or -1
 (defparameter *di-size* 0)               ; size in bytes of the mounted disc image
@@ -468,6 +467,56 @@
       -1
       (di-dma-read-handle (wrap 32 *di-fh*) disc-off mar len)))
 
+;;; ---- the common key: the user's, from a file --------------------------------------------------
+;;; A partition's title key lies in its ticket, encrypted with the console's common key. That key is the user's, from
+;;; their own console, and is read from the file that --keys names (lib's keyfile.lisp, the reader of every machine's
+;;; keys files): a line "wii_common_key = 32 hex digits", or a file of the key's 16 bytes alone, as a console's own
+;;; tools write it. No such line fits in 16 bytes, so the two are never taken for each other. Without the key an
+;;; encrypted disc is refused by name; no other one is tried.
+
+(defconstant +wii-keys-max+ #x100000)   ; a keys file is a few KiB: past 1 MiB it is not one
+
+(defun wii-keys-load (path len)
+  "the common key from the host file named by the LEN bytes staged at PATH (LEN 0: none was named) -> 1, or 0, with why
+   said when the file has none. The file's text is zeroed, and no key is ever said"
+  (declare (type u32 path len))
+  (setq *wii-key-read* 0)
+  (dotimes (i 16) (setf (aref *wii-common-key* i) 0))
+  (when (= len 0) (return-from wii-keys-load 0))
+  (let* ((top *stage-top*) (key (stage-alloc 16)) (text (keyfile-stage path len +wii-keys-max+)) (size *keyfile-len*) (r 0))
+    (declare (type u32 top key text size) (type s32 r))
+    (unless (= text 0)
+      (if (= size 16)
+          (progn (guest-move key text 16) (setq r 1))
+          (setq r (keyfile-find-name text size "wii_common_key" key 16)))
+      (guest-zero text size))
+    (if (= r 1)
+        (progn (dotimes (i 16) (setf (aref *wii-common-key* i) (mem-read 8 (+ key i))))
+               (setq *wii-key-read* 1))
+        (progn
+          (say-on 0 "wii: the keys file " (text path len) " (--keys) ")
+          (cond ((/= text 0)
+                 (if (= r 0)
+                     (say 0 "has no line wii_common_key = 32 hex digits, and is not the key's 16 bytes alone: it has "
+                          (udec size) " bytes")
+                     (say 0 "has a wii_common_key that is not 32 hex digits")))
+                ((= *keyfile-state* -2) (say 0 "cannot be opened"))
+                ((= *keyfile-state* -3)
+                 (say 0 "has " (udec (wrap 64 (max 0 *keyfile-size*))) " bytes: a keys file has from 1 to " (udec +wii-keys-max+)))
+                (t (say 0 "could not be read whole")))))
+    (guest-zero key 16)
+    (setq *stage-top* top)
+    *wii-key-read*))
+
+(defun wii-key-missing ()
+  "1 when the mounted disc is encrypted and there is no common key, with what is asked for said; else 0"
+  (if (or (/= *wii-no-crypt* 0) (= *wii-key-read* 1))
+      0
+      (progn
+        (say 0 "wii: the disc is encrypted, and there is no key for it: --keys FILE names a file with a line"
+             " wii_common_key = 32 hex digits, or one of the key's 16 bytes alone, from your own console")
+        1)))
+
 ;;; ---- Wii encrypted partition table, title-key decryption and cluster streaming --------------
 
 (defun wii-open-partition (part-off)
@@ -478,6 +527,7 @@
     (return-from wii-open-partition -1))
   (when (= *di-sec-buf* 0) (setq *di-sec-buf* (stage-alloc #x8100)))
   (setq *wii-part-open* 0 *di-sec-cache* #xFFFFFFFF)
+  (when (= (wii-key-missing) 1) (return-from wii-open-partition -1))
   (let* ((hu (wrap 32 *di-fh*))
          (got (di-image-read hu part-off *di-sec-buf* #x2C0)))
     (declare (type u32 hu) (type s64 got))
@@ -500,12 +550,14 @@
       (dotimes (i 8)
         (mem-write 8 (+ iv-ea i) (mem-read 8 (+ *di-sec-buf* #x1DC i)))
         (mem-write 8 (+ iv-ea 8 i) 0))
-      ;; Encrypted Title Key (ticket + 1BFh, 16 bytes) decrypted with Wii common key
+      ;; Encrypted Title Key (ticket + 1BFh, 16 bytes) decrypted with the common key; a disc without encryption has
+      ;; no use for it
       (dotimes (i 16)
         (mem-write 8 (+ key-ea i) (mem-read 8 (+ *di-sec-buf* #x1BF i))))
-      (aes-set-key-table +wii-common-key+ 0 128)
-      (aes-set-iv iv-ea)
-      (aes-cbc-decrypt key-ea 16)
+      (when (= *wii-no-crypt* 0)
+        (aes-set-key-table *wii-common-key* 0 128)
+        (aes-set-iv iv-ea)
+        (aes-cbc-decrypt key-ea 16))
       (dotimes (i 16) (setf (aref *wii-title-key* i) (mem-read 8 (+ key-ea i))))
       (setq *wii-title-id-hi* (mem-read 32 (+ *di-sec-buf* #x1DC))
             *wii-title-id-lo* (mem-read 32 (+ *di-sec-buf* #x1E0))

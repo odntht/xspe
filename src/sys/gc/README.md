@@ -65,6 +65,7 @@ Modes: `hle` (the only one; `-DXSPE_MODE`).
 | `--frame-hash N` | 0: never | print `frame F hash H size WxH` every N frames: an FNV-1a hash of the VI's picture (needs no GPU) |
 | `--cpi N` | 1 | the core cycles (486 MHz) an instruction takes, 1 to 64 |
 | `--raster-check N` | 0: never | every N-th EFB copy or CPU read of the EFB after a draw, the GPU's EFB read back and compared with the reference rasterizer's, which draws beside it (`raster check copy C: EFB equal`, or `N of M pixels differ, the first (x,y) gpu RRGGBB, reference RRGGBB`); the GPU's EFB then carries on from the reference's; refused with `--no-gpu` |
+| `--keys FILE` | none: an encrypted disc is refused | the Wii only: the common key, from your own console ([wii](../wii/README.md), "The common key") |
 
 `IMAGE` is a DOL or a GameCube disc image (`.iso`, `.gcm`, `.rvz` or `.wia`). Frames are the VI's fields (60 a second in NTSC). The pad is controller 1 on
 SI channel 0 (any connected host pad is the controller on its channel): A is Cross, B Square, X

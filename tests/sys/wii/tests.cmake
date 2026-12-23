@@ -28,6 +28,8 @@ if(XSPE_MACHINE STREQUAL "wii")
     xspe_eval_test(wii_ai_irq ${wii_lisp} ${wii_t}/../gc/ai_irq.lisp)
     xspe_eval_test(wii_exi_dma ${wii_lisp} ${wii_t}/../gc/exi_dma.lisp)
     xspe_eval_test(wii_disc ${wii_lisp} ${wii_t}/disc.lisp)
+    # the common key from the user's file, and an encrypted disc without it refused
+    xspe_eval_test(wii_keys ${wii_lisp} ${wii_t}/keys.lisp)
     xspe_eval_test(wii_di_ext ${wii_lisp} ${wii_t}/di_ext.lisp)
     xspe_eval_test(wii_ios ${wii_lisp} ${wii_t}/ios.lisp)
     xspe_eval_test(wii_es_ext ${wii_lisp} ${wii_t}/es_ext.lisp)

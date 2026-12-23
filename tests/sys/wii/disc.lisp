@@ -104,13 +104,13 @@
     ;; 50000h: partition header + ticket (Title ID 00010000-524D4745)
     (put-be32 img #x501DC #x00010000)
     (put-be32 img #x501E0 #x524D4745)
-    ;; Encrypt title key with +wii-common-key+ and IV = Title ID || 8 zero bytes
+    ;; Encrypt title key with the common key and IV = Title ID || 8 zero bytes
     (dotimes (i 8)
       (mem-write 8 (+ tmp i) (aref img (+ #x501DC i)))
       (mem-write 8 (+ tmp 8 i) 0))
     (dotimes (i 16)
       (mem-write 8 (+ tmp #x10 i) (aref tkey i)))
-    (aes-set-key-table +wii-common-key+ 0 128)
+    (aes-set-key-table *wii-common-key* 0 128)
     (aes-set-iv tmp)
     (aes-cbc-encrypt (+ tmp #x10) 16)
     (dotimes (i 16)
@@ -215,6 +215,9 @@
 ;; 1. Boot the synthetic encrypted Wii ISO via dol-load + dol-boot
 (gc-reset)
 (mem-write 32 #x5000 #xDEADBEEF)
+;; the common key is one made up for this test, given as a user gives theirs
+(ref-host-file-put "made-up.keys" (map 'vector #'char-code (format nil "wii_common_key = 000102030405060708090A0B0C0D0E0F~%")))
+(let ((path (stage-alloc 16))) (wii-keys-load path (put-literal path "made-up.keys")))
 (ref-host-file-put "synthetic-wii.iso" (make-synthetic-wii-iso))
 (setq *ref-host-args* '("synthetic-wii.iso"))
 

@@ -227,6 +227,11 @@
   (unless (di-mount-handle h size)
     (say 0 "wii: invalid or unsupported disc image")
     (return-from wii-disc-load-handle fmt-e-format))
+  ;; before anything past the disc's header is read (the check of a WBFS container has looked at the partition table,
+  ;; which is not encrypted)
+  (when (= (wii-key-missing) 1)
+    (di-unmount)
+    (return-from wii-disc-load-handle fmt-e-nokey))
   (setq size *di-size*)
   (let ((part-off (wii-find-data-partition)))
     (declare (type u64 part-off))

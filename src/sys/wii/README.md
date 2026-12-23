@@ -30,9 +30,22 @@ Hollywood MMIO and minimal synchronous IOS HLE over IPC.
   `/dev/sha`, and `/dev/aes`; unimplemented devices return `IPC_ENOENT` (`-6`) and unimplemented ioctls return
   `IPC_EINVAL` (`-1017`), logged once.
 
+## The common key
+
+A disc's partitions are encrypted, each with a title key that lies in its ticket, itself encrypted with the
+console's common key. That key is the user's, from their own console, and is read from the file that `--keys` names:
+
+- a line `wii_common_key = 32 hex digits`, in a file as the other machines' keys files are (`src/lib/keyfile.lisp`:
+  a name's case and other lines do not matter);
+- or a file of the key's 16 bytes and nothing more, as a console's own tools write it.
+
+Without it an encrypted disc is refused before anything past its header is read; only the check of a `.wbfs` container
+looks at the partition table before that, which is not encrypted. A disc whose header says that it is not encrypted, and a DOL, need no key. The key is never printed, is in no save state,
+and the file's text is zeroed once it is read.
+
 ## Gaps
 
-- Encrypted disc images, NAND filesystem backing, Bluetooth/USB/Wi-Fi resource managers, hardware AES/SHA engines,
+- NAND filesystem backing, Bluetooth/USB/Wi-Fi resource managers, hardware AES/SHA engines,
   and Starlet LLE (`src/isa/a32`, model `arm926ej`) are not described yet.
 
 ## Tests
@@ -41,6 +54,9 @@ In a `wii` build (`tests/sys/wii/tests.cmake`):
 
 - `wii_dev`: MEM2 accesses, Broadway high-BAT translation, Hollywood timer/revision/IRQ routing to PI `+int-acr+`,
   and synchronous IOS IPC (`/dev/es` open, `ES_GETDEVICEID` ioctlv, close, unknown device `-6`).
+- `wii_disc`, `wii_wbfs`: a made-up encrypted disc, its key given in each of the two forms, booted and read.
+- `wii_keys`: the key's file in both forms, files that hold none (each said with its reason), and an encrypted disc
+  refused without the key.
 - `wii_low` / `lower_wii_low`: a Broadway DOL assembled with `ppu-assemble` that verifies Broadway PVR, executes
   code in MEM2 through IBAT4, performs IOS IPC with external IRQ handling, and renders a 4-bar XFB in MEM2
   scanned out by VI.

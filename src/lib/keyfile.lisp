@@ -5,7 +5,8 @@
 ;;;; machine that reads them: the Switch's prod.keys and title.keys
 ;;;; (Lockpick_RCM's: src/os/horizon/loader/keys.lisp), a Switch keys file at
 ;;;; the SoC's boot (src/sys/nx/soc/boot.lisp), the 3DS's aes_keys.txt
-;;;; (Azahar's: src/sys/ctr/loader/crypt.lisp). A line is a name, then =,
+;;;; (Azahar's: src/sys/ctr/loader/crypt.lisp), the Wii's common key
+;;;; (src/sys/gc/di.lisp). A line is a name, then =,
 ;;;; spaces and tabs around both, then the key's hex digits to the line's end
 ;;;; (spaces and a CR after them taken); any other line (a comment, a
 ;;;; section, a value that is no key) is passed by. A name is compared
