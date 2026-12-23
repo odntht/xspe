@@ -95,3 +95,7 @@
             (<= (chn-dag-size new) 400) (not (dag-mentions-p new (let ((h (make-hash-table :test 'equal))) (setf (gethash '(mark (:reg ra)) h) t) h)))
             more asked)
     (format t "  a form not there: ~S~%" (dag-replace (lambda (y) (and (eq (car y) 'none) (list '(taken)))) new))))
+
+;; COND-AS-IF: a clause that is its test alone gives what the test gives, as COND does.
+(format t "cond-as-if: ~S, a clause of its test alone ~S~%" (cond-as-if '(cond ((= a 1) 2) (t 3)))
+        (cond-as-if '(cond ((= a 1)) (t (= b 2)))))
