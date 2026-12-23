@@ -717,9 +717,10 @@
       (setf (nvrml-ver-reply n) (nvrm-get 0 "nv_ioctl_rm_api_version" "reply")))
     rc))
 
-(defun nvrm-linux-query-card-info (n vendor-id)
-  "Query NV_ESC_CARD_INFO and populate N with the first valid card matching VENDOR-ID (0 = any) -> 1 or 0."
-  (declare (type nvrm-linux n) (type u32 vendor-id))
+(defun nvrm-linux-query-card-info (n vendor-id &optional (place #xFFFFFFFF))
+  "Query NV_ESC_CARD_INFO and populate N with the first valid card matching VENDOR-ID (0 = any) and, unless it is all
+ones, the PLACE on the bus (gpucard:pci-place) -> 1 or 0."
+  (declare (type nvrm-linux n) (type u32 vendor-id place))
   (host-nvrm-arg-clear)
   (let ((rc (host-nvrm-ioctl (nvrml-ctl-fd n) (nvrm-linux-const "NV_IOCTL_CARD_INFO"))))
     (declare (type s32 rc))
@@ -735,7 +736,12 @@
             (let* ((pbase (+ base (nvrm-off "nv_ioctl_card_info" "pci_info")))
                    (vid (wrap 32 (nvrm-get pbase "nv_pci_info" "vendor_id"))))
               (declare (type u32 pbase vid))
-              (when (or (= vendor-id 0) (= vid vendor-id))
+              (when (and (or (= vendor-id 0) (= vid vendor-id))
+                         (or (= place #xFFFFFFFF)
+                             (= place (wrap 32 (logior (ash (wrap 32 (nvrm-get pbase "nv_pci_info" "domain")) 16)
+                                                       (ash (wrap 32 (nvrm-get pbase "nv_pci_info" "bus")) 8)
+                                                       (ash (wrap 32 (nvrm-get pbase "nv_pci_info" "slot")) 3)
+                                                       (wrap 32 (nvrm-get pbase "nv_pci_info" "function")))))))
                 (setf (nvrml-pci-domain n) (nvrm-get pbase "nv_pci_info" "domain")
                       (nvrml-pci-bus n) (wrap 32 (nvrm-get pbase "nv_pci_info" "bus"))
                       (nvrml-pci-slot n) (wrap 32 (nvrm-get pbase "nv_pci_info" "slot"))
@@ -763,14 +769,15 @@
           (progn (setf (nvrml-dev-fd n) fd (nvrml-minor n) minor) 0)
           (progn (host-nvrm-close fd) rc)))))
 
-(defun nvrm-linux-open (n)
-  "Open /dev/nvidiactl, verify version, discover first NVIDIA GPU and open/register /dev/nvidiaN -> 1 or 0."
-  (declare (type nvrm-linux n))
+(defun nvrm-linux-open (n &optional (place #xFFFFFFFF))
+  "Open /dev/nvidiactl, verify version, discover the NVIDIA GPU at PLACE (nvrm-linux-query-card-info), or the first, and
+open/register /dev/nvidiaN -> 1 or 0."
+  (declare (type nvrm-linux n) (type u32 place))
   (when (= (nvrm-linux-open-ctl n) 0) (return-from nvrm-linux-open 0))
   (when (/= (nvrm-linux-check-version n) 0)
     (nvrm-linux-close n)
     (return-from nvrm-linux-open 0))
-  (when (= (nvrm-linux-query-card-info n (nvrm-const "PCI_VENDOR_NVIDIA")) 0)
+  (when (= (nvrm-linux-query-card-info n (nvrm-const "PCI_VENDOR_NVIDIA") place) 0)
     (nvrm-linux-close n)
     (return-from nvrm-linux-open 0))
   (when (/= (nvrm-linux-open-dev n (nvrml-minor n)) 0)

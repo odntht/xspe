@@ -1,6 +1,8 @@
 sm89: chip 89, compute C9C0
+gpucard: NVIDIA on Windows has no card-screen yet
 sm89: 3D 0000
 gpucard: no such effect of a block: 7
 sm89: PASS
 left: 0 allocations, 0 queues
+by its place: 0, an adapter is not chosen by its place on the bus yet
 [exit 0]

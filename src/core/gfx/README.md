@@ -30,7 +30,7 @@ Loaded in exact order by [src/present/files.cmake](../../present/files.cmake) af
 | [detilebody.lisp](detilebody.lisp) | `:present` | Sink-agnostic SX detile shader body shared by SPIR-V (`detile.lisp`) and `grv` (`detilegrv.lisp`) |
 | [texdeck.lisp](texdeck.lisp) | `:present` | The compressed texture codecs, one row each: the core function of a texel, its arguments and its result; the decoder graphs (`texdecg.lisp`), the codec numbers and names come from the rows |
 | [gputrack.lisp](gputrack.lisp) | `:gputrack` | Shared raw-GPU 4 KiB page/range tracker, static/dynamic splitter, budget predictor, and N-in-flight submission ring |
-| [gpucard.lisp](gpucard.lisp) | `:gpucard` | What a system gives a raw GPU presenter: open the card, memory, a channel, submit and wait. Names and promises; `src/hostisa/nvrm/card.lisp` (Linux) and `src/hostisa/d3dkmt/card.lisp` (Windows) define them, and no presenter uses them yet |
+| [gpucard.lisp](gpucard.lisp) | `:gpucard` | What a system gives a raw GPU presenter: open the card, memory, a channel, submit and wait. Names and promises; `src/hostisa/nvrm/card.lisp` (Linux) and `src/hostisa/d3dkmt/card.lisp` (Windows) define them for any number of cards, and no presenter uses them yet |
 | [bake.lisp](bake.lisp) | `:present` | Host register baking as affine/enumerated forms of run-time values from a state planner |
 | [line.lisp](line.lisp) | `:present` | Guest line-to-two-triangles expansion for hosts without matching line rules |
 | [noraster.lisp](noraster.lisp) | `:present` | Fallback `PRESENT-RASTER-*` surface for GPU hosts without a compute rasterizer |
