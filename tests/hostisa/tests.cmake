@@ -31,6 +31,16 @@ add_test(NAME hostisa_hostvar_c
         "-DMATCH=kit_probe_rec;kit_probe_sig;const: folded"
         "-DNOMATCH=dead: unfolded;kit_host_probe_count;kit_host_probe_total;kit_host_probe_flag;kit_host_probe_sig;kit_host_probe_const"
         -P ${xspe_tests}/cmatch.cmake)
+# Direct OS / ABI calls (CORE:DEFOS-CALL) and raw host memory primitives (HOST-BUF-ADDR, HOST-PEEK*/POKE*, HOST-ATOMIC-*)
+set(hostisa_oscall ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/oscall.lisp)
+xspe_lower_run(hostisa_oscall oscall ${hostisa_oscall})
+add_test(NAME hostisa_oscall_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/hostisa_oscall_c.rsp
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=hostisa_oscall_c
+        "-DINPUT=${hostisa_oscall}"
+        "-DMATCH=extern int32_t memcmp;ctil_atomic_store32;ctil_atomic_load32"
+        "-DNOMATCH=kit_host_os_test_memcmp"
+        -P ${xspe_tests}/cmatch.cmake)
 # The kit's frame wait (tools/ctil/resolute/unix/framewait.h, docs/hostisa.md "Wait hosts") in each wait host this
 # host builds (XSPE_WAIT_HOST's rows, each available or not as configure found it), with a table of its own
 # (tests/hostisa/framekit.h): deadline waits never early, a watched fd's wake, and on io_uring an fd not open left out

@@ -217,6 +217,62 @@
        ,@(or reference
              `((error "host function ~S has no reference implementation" ',name))))))
 
+;; (defos-call name c-name ((param type) ...) result-type [:conv :c|:stdcall] [:variadic n] [:effects ...] [:body (...)])
+;; Declare a direct host OS / ABI entry (no C wrapper function in tools/ctil/resolute/).
+;; TYPE is a fixed-width integer type or :ptr, :cptr, :size, :ssize, :long, :ulong.
+;; :VARIADIC N (or T for 1) emits a C variadic prototype with N fixed parameters before ", ...".
+;; ctil emits an extern C prototype only when the lowered program calls NAME.
+(defmacro defos-call (name c-name params result &key (conv :c) variadic effects body)
+  (let ((meta (list :extern c-name :conv conv :variadic variadic :effects effects)))
+    `(progn
+       (setq *ctil-hosts* (cons (list ',name ',params ',result ',meta)
+                                (remove ',name *ctil-hosts* :key #'car)))
+       (defun ,name ,(mapcar #'car params)
+         (declare (ignorable ,@(mapcar #'car params)))
+         ,@(or body
+               `((error "OS call ~S (~A) has no reference implementation" ',name ,c-name)))))))
+
+;; Raw host memory, pointer, errno and charset primitives for Lisp host layers.
+;; Lowered directly inline by ctil (tools/btil/src/lower.c); reference bodies below for ECL / --eval.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *host-raw-bufs* nil "Reference buffer table for HOST-BUF-ADDR / HOST-PEEK* / HOST-POKE*.")
+  (defvar *host-raw-errno* 0)
+  (defun host-raw-find (addr)
+    (dolist (e *host-raw-bufs* (error "host-raw: unknown address #x~X" addr))
+      (let ((base (car e)) (arr (cdr e)))
+        (when (and (>= addr base) (< addr (+ base (length arr))))
+          (return (values arr (- addr base))))))))
+
+(defun host-buf-addr (arr &optional (off 0))
+  (let ((e (find arr *host-raw-bufs* :key #'cdr :test #'eq)))
+    (unless e
+      (let ((base (* (+ (length *host-raw-bufs*) 1) #x1000000)))
+        (setq e (cons base arr))
+        (push e *host-raw-bufs*)))
+    (+ (car e) off)))
+
+(defun host-peek8 (addr)
+  (multiple-value-bind (arr i) (host-raw-find addr) (aref arr i)))
+(defun host-peek16 (addr)
+  (logior (host-peek8 addr) (ash (host-peek8 (+ addr 1)) 8)))
+(defun host-peek32 (addr)
+  (logior (host-peek16 addr) (ash (host-peek16 (+ addr 2)) 16)))
+(defun host-peek64 (addr)
+  (logior (host-peek32 addr) (ash (host-peek32 (+ addr 4)) 32)))
+(defun host-poke8 (addr v)
+  (multiple-value-bind (arr i) (host-raw-find addr) (setf (aref arr i) (logand v #xFF))) nil)
+(defun host-poke16 (addr v)
+  (host-poke8 addr v) (host-poke8 (+ addr 1) (ash v -8)) nil)
+(defun host-poke32 (addr v)
+  (host-poke16 addr v) (host-poke16 (+ addr 2) (ash v -16)) nil)
+(defun host-poke64 (addr v)
+  (host-poke32 addr v) (host-poke32 (+ addr 4) (ash v -32)) nil)
+(defun host-atomic-load32 (addr) (host-peek32 addr))
+(defun host-atomic-store32 (addr v) (host-poke32 addr v))
+(defun host-os-errno () *host-raw-errno*)
+(defun host-guest-to-host-byte (b) (logand b #xFF))
+(defun host-host-to-guest-byte (b) (logand b #xFF))
+
 ;; (define-state-mirror copy same type): two functions over TYPE, a DEFSTRUCT
 ;; of integer slots and arrays of integers (a guest's state): (copy dst src)
 ;; sets every slot of DST to SRC's, and (same a b) -> t when every slot
