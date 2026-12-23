@@ -79,11 +79,20 @@
       (outbuf #x10001400)
       (vec #x10001800)
       (bigbuf #x10010000))
-  ;; 1. /dev/es: ES_LAUNCHTITLE closes stale content handles; malformed in0 rejected
+  ;; 1. /dev/es: ES_LAUNCHTITLE closes stale content handles; malformed in0 rejected. The handle is of a title made up
+  ;; here (titles_made.lisp), launched first; from the open on it is a run without the titles' folder.
   (let ((esfd (ipc-open req path "/dev/es" 0)))
+    (file "t/0000000100000B07/title.tmd" (tmd #x0000000100000B07 1 (list (list 1 0 1 (octets 4 #x01020304)))))
+    (file "t/0000000100000B07/00000001.app" (octets 4 #x01020304))
+    (open-titles "t")
+    (w32 inbuf #x00000001)
+    (w32 (+ inbuf 4) #x00000B07)
+    (set-vec vec 0 inbuf 8)
+    (ipc-ioctlv req esfd #x08 1 0 vec)
     (w32 inbuf 0)
     (set-vec vec 0 inbuf 4)
     (let ((cfd (ipc-ioctlv req esfd #x09 1 0 vec)))
+      (setq *titles-n* 0)
       (w32 inbuf #x00010001)
       (w32 (+ inbuf 4) #x54455354)
       (set-vec vec 0 inbuf 8)
