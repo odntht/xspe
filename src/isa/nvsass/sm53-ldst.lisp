@@ -30,9 +30,12 @@
 
 ;; word with the byte or halfword at the byte address a made v's low bits
 (defmacro subword-put (word a size v)
-  `(if (< ,size 2)
-       (dpb ,v (byte 8 (* 8 (bit-field ,a 0 2))) ,word)
-       (dpb ,v (byte 16 (* 16 (bit-at ,a 1))) ,word)))
+  `(let* ((w ,word)
+          (b16 (bit-at ,size 1))
+          (sh (ash (logand (wrap 32 ,a) (- 3 b16)) 3))
+          (mask (ash (+ #xFF (* #xFF00 b16)) sh)))
+     (declare (type (unsigned-byte 32) w b16 sh mask))
+     (logior (logand w (lognot mask)) (logand (ash ,v sh) mask))))
 
 ;;; ---- LDG, STG: global memory ([sm53_memory.sail] execute_LDG) ---------------
 ;; the address is Ra plus the signed 24-bit offset; e (.E, bit 45, which the
