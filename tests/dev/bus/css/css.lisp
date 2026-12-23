@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The device of kind 1 answers: write (01) takes the data, read (02) gives
-;;;; the bytes 1, 2, 3 ..., sense (04) gives #x40 then zeros, NOP (03) ends,
+;;;; the bytes 1, 2, 3 ..., sense (04) gives #x40 then zeros, NOP (03) ends, command #x06 fails with unit check,
+;;;; command #x17 asks for attention while the channel runs it,
 ;;;; command #x0B waits until the test makes it ready and resumes it, command #x13 ends with the status
 ;;;; modifier. The cases ([S370POP] chapters 12 and 13): START I/O to no
 ;;;; device, a write chained to a read with data chaining over two CCWs, the
@@ -10,7 +11,9 @@
 ;;;; length and SLI, a first CCW that is a TIC, TIC, a TIC after a
 ;;;; TIC, a count of zero, the status
 ;;;; modifier skipping a CCW, IDA, protection, a waiting command and HALT
-;;;; I/O, TEST I/O and START I/O with status pending, attention, IPL.
+;;;; I/O, TEST I/O and START I/O with status pending, attention, IPL. The CCW that
+;;;; a CSW names when the data end inside a data chain (13-41, 13-42), what the
+;;;; instructions store of a CSW (13-19, 13-28), and programs with no end (13-71).
 
 (in-package :dev.bus.css)
 
@@ -35,6 +38,12 @@
   (declare (type u64 csw))
   (mem-write 64 64 csw :be))
 
+(defun css-store-status (status)
+  (declare (type u16 status))
+  (mem-write 16 68 status :be))
+
+(defun css-caw () (mem-read 32 72 :be))
+
 (defun css-check-block (a key write)
   "storage of 64K; the block at #x8000 has key 3, the others key 0"
   (declare (type u32 a) (type u8 key write) (ignore write))
@@ -51,6 +60,8 @@
          (logior #x0C (ash (if (> count 1) (- count 1) 0) 8)))
         ((= cmd #x0B) (if (= *ready* 0) +css-wait+ (logior #x0C (ash (- count 1) 8))))
         ((= cmd #x13) #x4C)
+        ((= cmd #x06) (dotimes (i 8) (setf (aref *css-buf* i) #xEE)) #x0E)
+        ((= cmd #x17) (setq *ready* (css-attention #x191)) #x0C)
         (t #x0C)))
 
 (defun ccw (a cmd data flags count)
@@ -62,6 +73,7 @@
   (mem-write 32 72 (logior (ash key 28) a) :be))
 
 (defun csw () (mem-read 64 64 :be))
+(defun csw-mark () "a CSW whose bytes tell which an instruction stores" (mem-write 64 64 #x1122334455667788 :be))
 
 (defun settle ()
   "the latency passes"
@@ -82,8 +94,10 @@
   (chk "SIO chain" (css-sio #x191) 0)
   (chk "write of 8 bytes" *wlen* 8)
   (chk "read data" (mem-read 64 #x3000 :be) #x0102030405060708)
-  (chk "SIO while pending" (css-sio #x191) 1)
-  (chk "CSW stored by SIO" (csw) #x000010180C000000)
+  ;; the ending is pending in the subchannel: START I/O finds it busy and leaves it (13-31), TEST I/O takes it
+  (chk "SIO while an ending is pending" (css-sio #x191) 2)
+  (chk "TIO while pending" (css-tio #x191) 1)
+  (chk "CSW stored by TIO" (csw) #x000010180C000000)
   (chk "TIO cleared" (css-tio #x191) 0)
   ;; the interruption after the latency
   (ccw #x1000 #x03 0 0 1)
@@ -111,8 +125,9 @@
   ;; a first CCW that is a TIC: the CSW stored by START I/O; TIC; a TIC after a TIC; a count of zero
   (ccw #x1000 #x08 #x1100 0 0)
   (caw 0 #x1000)
+  (csw-mark)
   (chk "SIO first TIC" (css-sio #x191) 1)
-  (chk "first TIC CSW" (csw) #x0000100800200000)
+  (chk "first TIC, the status alone" (csw) #x1122334400207788)
   (ccw #x1000 #x03 0 #x40 1)
   (ccw #x1008 #x08 #x1100 0 0)
   (ccw #x1100 #x03 0 0 1)
@@ -123,8 +138,64 @@
   (chk "TIC to TIC" (csw) #x0000110800200000)
   (ccw #x1000 #x03 0 0 0)
   (caw 0 #x1000)
+  (csw-mark)
   (chk "SIO count 0" (css-sio #x191) 1)
-  (chk "count 0" (csw) #x0000100800200000)
+  (chk "count 0" (csw) #x1122334400207788)
+  (ccw #x1000 #x03 0 1 1)
+  (chk "SIO flag bit 39" (css-sio #x191) 1)
+  (chk "flag bit 39" (csw) #x1122334400207788)
+  ;; the data end inside a data chain: the CSW is of the CCW they end in, with incorrect length whatever SLI says
+  (ccw #x1000 #x02 #x3000 #x80 4)
+  (ccw #x1008 #x00 #x3010 #xA0 16)
+  (ccw #x1010 #x00 #x3020 #x60 4)
+  (ccw #x1018 #x03 0 0 1)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "ends in the second CCW" (csw) #x000010100C40000C)
+  (chk "its data" (mem-read 32 #x3010 :be) #x05060708)
+  ;; with the last byte of a CCW the next takes over; it is the last, and SLI holds for it
+  (ccw #x1000 #x02 #x3000 #x80 8)
+  (ccw #x1008 #x00 #x3010 #x20 4)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "ends between two CCWs" (csw) #x000010100C000004)
+  ;; a TIC to itself inside a data chain
+  (ccw #x1000 #x02 #x3000 #x80 4)
+  (ccw #x1008 #x08 #x1008 0 0)
+  (caw 0 #x1000)
+  (csw-mark)
+  (chk "SIO, TIC to itself" (css-sio #x191) 1)
+  (chk "TIC to itself" (csw) #x1122334400207788)
+  ;; a unit check gives no data, and the whole count is left
+  (mem-write 64 #x3000 #x5555555555555555 :be)
+  (ccw #x1000 #x06 #x3000 0 8)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "unit check" (csw) #x000010080E000008)
+  (chk "no data with it" (mem-read 64 #x3000 :be) #x5555555555555555)
+  ;; 256 chained commands without data are a program check
+  (ccw #x1000 #x03 0 #x40 1)
+  (ccw #x1008 #x08 #x1000 0 0)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "no-operations for ever" (csw) #x0000100800200000)
+  ;; with data there is no such end: after its turn the program is busy, goes on, and HALT I/O ends it
+  (setq *css-turn* 300)
+  (ccw #x1000 #x01 #x2000 #x40 3)
+  (caw 0 #x1000)
+  (chk "SIO, writes for ever" (css-sio #x191) 0)
+  (chk "busy" (css-tio #x191) 2)
+  (css-go-on)
+  (chk "busy after another turn" (css-tio #x191) 2)
+  (csw-mark)
+  (chk "HIO of it" (css-hio #x191) 1)
+  (chk "HIO, the status alone" (csw) #x1122334400007788)
+  (settle)
+  (chk "its interruption" (css-take #x40000000) #x191)
+  (chk "its CSW" (csw) #x000010080C000003)
+  (setq *css-turn* 65536)
+  ;; attention asked for while the channel runs the program: not now, and the key of the program stays
+  (ccw #x1000 #x17 0 #x40 1)
+  (ccw #x1008 #x03 0 0 1)
+  (caw 3 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "attention in a program" *ready* 0)
+  (chk "the program's key" (csw) #x300010100C000000)
   ;; the status modifier skips the next CCW
   (ccw #x1000 #x13 0 #x40 1)
   (ccw #x1008 #x04 #x3000 0 1)
@@ -138,6 +209,14 @@
   (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
   (chk "IDA first" (mem-read 32 #x37FC :be) #x01020304)
   (chk "IDA second" (mem-read 32 #x4000 :be) #x05060708)
+  ;; an IDAW not on a word, and one with a bit of 0-7: program checks
+  (ccw #x1000 #x02 #x1802 #x04 8)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "IDAW off a word" (csw) #x000010080C200000)
+  (mem-write 32 #x1800 #x010037FC :be)
+  (ccw #x1000 #x02 #x1800 #x04 8)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "IDAW bits 0-7" (csw) #x000010080C200000)
   ;; protection: key 5 reading into the key-3 block; key 3 may
   (ccw #x1000 #x02 #x8000 0 8)
   (caw 5 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
@@ -150,8 +229,13 @@
   (chk "SIO wait" (css-sio #x191) 0)
   (chk "TIO busy" (css-tio #x191) 2)
   (chk "SIO busy" (css-sio #x191) 2)
+  (csw-mark)
   (chk "HIO" (css-hio #x191) 1)
-  (chk "HIO CSW" (csw) #x0000100800000000)
+  (chk "HIO CSW" (csw) #x1122334400007788)
+  (chk "HIO with the interruption pending" (css-hio #x191) 0)
+  (settle)
+  (chk "the halted program's interruption" (css-take #x40000000) #x191)
+  (chk "its CSW" (csw) #x000010080C000001)
   ;; resumed instead: the program goes on
   (ccw #x1008 #x03 0 0 1)
   (ccw #x1000 #x0B #x3000 #x40 1)
@@ -166,6 +250,12 @@
   (settle)
   (chk "attention taken" (css-take #x40000000) #x191)
   (chk "attention CSW" (csw) #x0000000080000000)
+  ;; START I/O with an attention pending: the status, busy, and nothing started (13-31)
+  (css-attention #x191)
+  (csw-mark)
+  (chk "SIO with an attention pending" (css-sio #x191) 1)
+  (chk "busy and attention" (csw) #x1122334490007788)
+  (chk "taken by it" (css-tio #x191) 0)
   (chk "TCH 1" (css-tch 1) 0)
   (chk "TCH 2" (css-tch 2) 3)
   ;; IPL: the implied read of 24 bytes at 0 (the device gives 8: SLI), chained to the NOP at 8
@@ -175,7 +265,7 @@
   (chk "IPL data" (mem-read 64 0 :be) #x0102030405060708)
   (chk "IPL leaves nothing pending" (css-tio #x191) 0)
   (chk "IPL to no device" (css-ipl #x192) #xFFFFFFFFFFFFFFFF)
-  (chk "programs" *css-programs* 17)
+  (chk "programs" *css-programs* 27)
   (host-write-string (if (= *fails* 0) "PASS" "FAILED")) (host-newline))
 
 (define-entry css-main "main" () (main))

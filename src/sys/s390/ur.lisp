@@ -319,7 +319,7 @@
                   (setf (aref *ur-sense* u) +sense-ir+) +uc+)
                  ((>= off size)
                   (if (/= (logand (aref *ur-flags* u) +ur-flag-eof+) 0)
-                      +ue+
+                      (logior +ue+ (ash count 8))     ; no card: nothing of the count is given
                       (progn (setf (aref *ur-sense* u) +sense-ir+) +uc+)))
                  (t
                   ;; the next line of the deck

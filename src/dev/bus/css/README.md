@@ -15,14 +15,17 @@ devices, from [S370POP] chapters 12 and 13. Package `:dev.bus.css`.
   defines their hooks (`s390-io-start` and the others) again, onto `css-sio` and the others.
 - **The machine defines the channels' hooks again.** `css-device-start`, `css-device-ccw` and `css-device-halt` give
   the commands to the machine's devices (for example `src/dev/storage/ckd`). `css-check-block` checks the storage keys,
-  `css-store-csw` and `css-store-chanid` write the assigned locations, and `css-now` gives the machine's time.
+  `css-caw`, `css-store-csw`, `css-store-status` and `css-store-chanid` read and write the assigned locations, and
+  `css-now` gives the machine's time.
 - **A channel program runs at START I/O.** Its ending status is an I/O interruption `*css-latency*` units of the
   machine's time later. A device that waits (a console read with no line) answers `+css-wait+`. The program stays
-  busy in the device until the machine calls `css-resume`.
+  busy in the device until the machine calls `css-resume`. A program of more than `*css-turn*` commands stays busy too,
+  and goes on when the machine calls `css-go-on`: one with no end leaves the CPU its turn to halt it. 256 chained
+  commands without data are a program check ([S370POP] 13-71).
 - **Fixed tables.** The table holds 512 devices and one data chain holds 64 CCWs and 65535 bytes. A longer chain ends
   with a program check, counted in `*css-checks*`.
 - **Not described.** The multiplexer channel's interleaving, channel-set switching, logout, a PCI interruption of its
-  own (the PCI flag shows in the ending CSW), read backward with data chaining, and the deferred condition code of
-  START I/O FAST RELEASE (it is START I/O).
+  own (the PCI flag shows in the ending CSW), read backward with data chaining, data read into the later CCWs of their
+  own data chain, and the deferred condition code of START I/O FAST RELEASE (it is START I/O).
 
 Tests: `tests/dev/bus/css` (`dev_css`).

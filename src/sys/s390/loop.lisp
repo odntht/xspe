@@ -89,6 +89,8 @@
   (let ((cpu *cpu*) (k 0))
     (declare (type u32 k))
     (con-poll)
+    (css-go-on)
+    (io-pending)
     (loop while (and (< k n) (= *stop-why* +stop-none+))
           do (if (s370-wait-p cpu)
                  (progn

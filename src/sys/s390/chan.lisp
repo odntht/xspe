@@ -6,8 +6,8 @@
 ;;;; (ur.lisp) and the CKD DASDs (src/dev/storage/ckd, unit N the Nth DASD of the
 ;;;; configuration). The channels' storage accesses are absolute; the storage keys
 ;;;; are the CPU's ([S370POP] 3-9, 12-30: a channel's key against the block's,
-;;;; fetch protection, the reference and change bits set), and the CSW and the
-;;;; channel ID go to real 64 and 168 (through the prefix).
+;;;; fetch protection, the reference and change bits set), and the CAW, the CSW and
+;;;; the channel ID are at real 72, 64 and 168 (through the prefix).
 ;;;;
 ;;;; A DASD's data are in its own buffer (*ckd-buf*): the channel's bytes are copied
 ;;;; there before each command, and the bytes the DASD gives are copied back.
@@ -30,6 +30,13 @@
   (declare (type u64 csw))
   (mem-write 64 (s370-absolute *cpu* 64) csw :be)
   nil)
+
+(defun dev.bus.css:css-store-status (status)
+  (declare (type u16 status))
+  (mem-write 16 (+ (s370-absolute *cpu* 64) 4) status :be)
+  nil)
+
+(defun dev.bus.css:css-caw () (mem-read 32 (s370-absolute *cpu* 72) :be))
 
 (defun dev.bus.css:css-store-chanid (word)
   (declare (type u32 word))

@@ -20,25 +20,36 @@
 ;;;;     I/O interruption *css-latency* units of the machine's time later
 ;;;;     (CSS-TICK), as a channel works beside the CPU. A device that waits (a
 ;;;;     console read with no line typed) answers +CSS-WAIT+: the program stays in
-;;;;     the device, busy, until the machine resumes it (CSS-RESUME).
+;;;;     the device, busy, until the machine resumes it (CSS-RESUME). So does a
+;;;;     program of more than *css-turn* commands in one go, until the machine's
+;;;;     next CSS-GO-ON: one that loops for ever then still leaves the CPU its turn
+;;;;     to halt it.
 ;;;;   * The CSW of an ending ([S370POP] 13-9): key, the address of the last CCW
 ;;;;     used + 8, the unit status, the channel status, the residual count. It is
 ;;;;     stored at real 64 (the machine's CSS-STORE-CSW) when the interruption is
-;;;;     taken, or by TEST I/O, START I/O or HALT I/O when they clear it.
+;;;;     taken, or by TEST I/O or CLEAR I/O when they clear it. START I/O and HALT
+;;;;     I/O store its two status bytes alone (CSS-STORE-STATUS; 13-19, 13-28).
+;;;;     A program that ends inside a data chain gives the CCW it was at: its
+;;;;     address and its own residual count, with incorrect length whatever its SLI
+;;;;     says (13-41, 13-42).
 ;;;;   * The condition codes are the manual's (13-20 to 13-35) as Hercules gives
-;;;;     them to MVS ([HYPERION] channel.c, startio, testio, haltio): START I/O 1
-;;;;     with the CSW stored when status is pending, 2 when the device is working,
-;;;;     else 0, and 1 with the CSW stored when the channel finds an error before
-;;;;     the device is given a command (a first CCW that is a TIC, 12-33); TEST I/O 2 working, 1 pending (stored and cleared), else 0; HALT I/O
-;;;;     1 with the CSW stored (a working device's program ended); TEST CHANNEL 1
-;;;;     when a device of the channel has an interruption pending.
+;;;;     them to MVS ([HYPERION] channel.c, startio, testio, haltio): START I/O 2
+;;;;     when the device is working or the ending of its last program is still
+;;;;     pending, which stays so; 1 with the status stored, busy, when an attention
+;;;;     is pending (13-31), and 1 when the channel finds an error before the
+;;;;     device is given a command (a first CCW that is a TIC, 13-71), else 0; TEST
+;;;;     I/O 2 working, 1 pending (stored and cleared), else 0; HALT I/O 0 with an
+;;;;     interruption pending, else 1 with zero status stored, and the interruption
+;;;;     of a halted program comes after it (13-24); TEST CHANNEL 1 when a device of
+;;;;     the channel has an interruption pending.
 ;;;;
 ;;;; Not described: the multiplexer channel's interleaving, channel-set switching,
 ;;;; logout, PCI as an interruption of its own (a PCI flag shows in the ending CSW's
 ;;;; channel status, as when the program ends before the PCI is taken, 12-42),
 ;;;; read backward with data chaining, and SIOF's deferred condition code (SIOF is
-;;;; SIO). Each refusal is counted in *css-checks* and ends the program with a
-;;;; program check.
+;;;; SIO), and data that a data chain reads into its own later CCWs (13-42: the chain
+;;;; is fetched before the device's data). Each refusal is counted in *css-checks* and
+;;;; ends the program with a program check.
 
 (in-package :dev.bus.css)
 
@@ -46,10 +57,20 @@
 (defconstant +css-none+ #xFFFF)
 (defconstant +css-wait+ #xFFFFFFFF)       ; a device's answer: the command waits
 (defconstant +css-max-segs+ 64)           ; the CCWs of one data chain
+(defconstant +css-idle+ 256)              ; the chained commands with no data that are a program check (13-71)
+
+;; *css-busy*: a program is in the device
+(defconstant +busy-waits+ 1)              ; its command waits (CSS-RESUME)
+(defconstant +busy-runs+ 2)               ; the channel runs it now
+(defconstant +busy-turn+ 3)               ; it had its turn (CSS-GO-ON)
+;; *css-pend*: a status is pending
+(defconstant +pend-end+ 1)                ; a program's ending, in the subchannel
+(defconstant +pend-attention+ 2)          ; the device's attention
 
 ;; unit status (12-48) and channel status (12-50) bits
 (defconstant +us-attention+ #x80)
 (defconstant +us-sm+ #x40)
+(defconstant +us-busy+ #x10)
 (defconstant +us-ce+ #x08)
 (defconstant +us-de+ #x04)
 (defconstant +us-uc+ #x02)
@@ -73,17 +94,17 @@
          (type (simple-array u64 (512)) *css-csw* *css-due*)
          (type (simple-array u32 (512)) *css-ccwa*)
          (type (simple-array u8 (65536)) *css-buf*)
-         (type (simple-array u32 (64)) *seg-addr* *seg-count*)
+         (type (simple-array u32 (64)) *seg-addr* *seg-count* *seg-ccw*)
          (type (simple-array u8 (64)) *seg-flags*)
-         (type u32 *css-count* *css-programs* *css-ccws* *css-checks* *css-npend* *css-given*)
+         (type u32 *css-count* *css-programs* *css-ccws* *css-checks* *css-npend* *css-given* *css-turn*)
          (type u64 *css-latency*))
 
 (defvar *css-map* (make-array 65536 :element-type 'u16 :initial-element +css-none+) "address -> slot")
 (defvar *css-addr* (make-array 512 :element-type 'u16 :initial-element 0))
 (defvar *css-unit* (make-array 512 :element-type 'u16 :initial-element 0))
 (defvar *css-kind* (make-array 512 :element-type 'u8 :initial-element 0))
-(defvar *css-busy* (make-array 512 :element-type 'u8 :initial-element 0) "1: a program waits in the device")
-(defvar *css-pend* (make-array 512 :element-type 'u8 :initial-element 0) "1: status pending (from *css-due*)")
+(defvar *css-busy* (make-array 512 :element-type 'u8 :initial-element 0) "a program is in the device: waiting, running or between its turns")
+(defvar *css-pend* (make-array 512 :element-type 'u8 :initial-element 0) "status pending (from *css-due*): a program's ending or an attention")
 (defvar *css-key* (make-array 512 :element-type 'u8 :initial-element 0))
 (defvar *css-chained* (make-array 512 :element-type 'u8 :initial-element 0))
 (defvar *css-csw* (make-array 512 :element-type 'u64 :initial-element 0) "the status to present")
@@ -92,6 +113,7 @@
 (defvar *css-buf* (make-array 65536 :element-type 'u8 :initial-element 0) "one command's data")
 (defvar *seg-addr* (make-array 64 :element-type 'u32 :initial-element 0))
 (defvar *seg-count* (make-array 64 :element-type 'u32 :initial-element 0))
+(defvar *seg-ccw* (make-array 64 :element-type 'u32 :initial-element 0) "8 past each CCW, as a CSW names it")
 (defvar *seg-flags* (make-array 64 :element-type 'u8 :initial-element 0))
 (defparameter *css-count* 0 "the slots attached")
 (defparameter *css-npend* 0 "the slots with status pending or due")
@@ -99,12 +121,13 @@
 (defparameter *css-ccws* 0 "commands given to devices")
 (defparameter *css-checks* 0 "programs ended with a program or protection check")
 (defparameter *css-given* 0 "1: the program now starting gave a command to its device")
+(defparameter *css-turn* 65536 "the commands of a program in one go")
 (defparameter *css-latency* 20480 "the machine's time from a program's end to its interruption")
 
 ;;; ---- what the machine defines again ------------------------------------------------------
 
 (declaim (notinline css-device-start css-device-ccw css-device-halt css-check-block css-store-csw css-now
-                    css-store-chanid))
+                    css-store-chanid css-store-status css-caw))
 
 (defun css-device-start (kind unit)
   "a channel program starts on device UNIT of KIND"
@@ -114,7 +137,7 @@
 (defun css-device-ccw (kind unit cmd count chained)
   "the device runs command CMD on COUNT bytes of *css-buf* (CHAINED 1: command-chained) -> its unit
    status in bits 0-7, the residual count in bits 8-23 and in bit 24 a one when the device had more data
-   than COUNT (incorrect length too); or +CSS-WAIT+"
+   than COUNT (incorrect length too); or +CSS-WAIT+. With unit check no data counts as given or taken"
   (declare (type u8 kind cmd chained) (type u16 unit) (type u32 count) (ignore kind unit cmd chained))
   (logior +us-ce+ +us-de+ (ash count 8)))
 
@@ -134,6 +157,15 @@
   "store the doubleword CSW at real 64"
   (declare (type u64 csw) (ignore csw))
   nil)
+
+(defun css-store-status (status)
+  "store the 16-bit STATUS, unit and channel, at real 68: the rest of the CSW stays"
+  (declare (type u16 status) (ignore status))
+  nil)
+
+(defun css-caw ()
+  "the channel address word at real 72"
+  0)
 
 (defun css-store-chanid (word)
   "store the channel ID word at real 168"
@@ -182,9 +214,11 @@
     (declare (type u8 key) (type u32 p idaw-a left o))
     ;; with IDA, A holds the first IDAW: its address, then one IDAW at each 2K boundary (12-35)
     (when ida
-      (let ((c (css-check-block idaw-a key 0)))
+      (let ((c (if (/= (logand idaw-a 3) 0) 2 (css-check-block idaw-a key 0))))
         (unless (= c 0) (return-from css-move (if (= c 1) +cs-prot+ +cs-prog+))))
-      (setq p (logand (mem-read 32 idaw-a :be) #xFFFFFF)))
+      (setq p (mem-read 32 idaw-a :be))
+      ;; bits 0-7 of an IDAW must be zero (13-71)
+      (when (> p #xFFFFFF) (return-from css-move +cs-prog+)))
     (loop while (> left 0)
           do (let* ((room (- #x800 (logand p #x7FF))) (n (min room left)))
                (declare (type u32 room n))
@@ -200,9 +234,9 @@
                  (setq idaw-a (+ idaw-a 4))
                  (let ((c (css-check-block idaw-a key 0)))
                    (unless (= c 0) (return-from css-move (if (= c 1) +cs-prot+ +cs-prog+))))
-                 (setq p (logand (mem-read 32 idaw-a :be) #xFFFFFF))
+                 (setq p (mem-read 32 idaw-a :be))
                  ;; an IDAW after the first must name a 2K boundary
-                 (unless (= (logand p #x7FF) 0) (return-from css-move +cs-prog+)))))
+                 (unless (= (logand p #xFF0007FF) 0) (return-from css-move +cs-prog+)))))
     0))
 
 ;;; ---- a channel program -----------------------------------------------------------------------
@@ -215,9 +249,8 @@
         (aref *css-csw* s) (logior (ash (aref *css-key* s) 60) (ash (logand ccwa #xFFFFFF) 32)
                                    (ash us 24) (ash cs 16) (logand resid #xFFFF))
         (aref *css-due* s) (+ (css-now) *css-latency*))
-  (when (= (aref *css-pend* s) 0)
-    (setf (aref *css-pend* s) 1)
-    (setq *css-npend* (+ *css-npend* 1)))
+  (when (= (aref *css-pend* s) 0) (setq *css-npend* (+ *css-npend* 1)))
+  (setf (aref *css-pend* s) +pend-end+)
   (unless (= (logand cs (logior +cs-prog+ +cs-prot+)) 0)
     (setq *css-checks* (+ *css-checks* 1)))
   nil)
@@ -233,8 +266,9 @@
   "run slot S's program from the CCW at CCWA until it ends or its device waits; FIRST, when not zero, is the
    first CCW itself (the IPL's implied CCW)"
   (declare (type u16 s) (type u32 ccwa) (type u64 first))
-  (let ((a ccwa) (prev-tic 0) (pci 0) (implied first))
-    (declare (type u32 a) (type u8 prev-tic pci) (type u64 implied))
+  (let ((a ccwa) (prev-tic 0) (pci 0) (implied first) (turn 0) (idle 0))
+    (declare (type u32 a turn idle) (type u8 prev-tic pci) (type u64 implied))
+    (setf (aref *css-busy* s) +busy-runs+)
     (loop
       (let ((w (if (/= implied 0) implied (css-fetch-ccw s a))))
         (declare (type u64 w))
@@ -249,14 +283,19 @@
              (when (or (= prev-tic 1) (= a ccwa) (/= (logand data 7) 0))
                (return-from css-run (css-end s (+ a 8) 0 +cs-prog+ 0)))
              (setq prev-tic 1 a data))
-            ((or (= (logand cmd #x0F) 0) (= count 0))
+            ;; bits 38 and 39 must be zero (no suspend function; 13-38, 13-71)
+            ((or (= (logand cmd #x0F) 0) (= count 0) (/= (bit-field w 24 2) 0))
              (return-from css-run (css-end s (+ a 8) 0 +cs-prog+ 0)))
+            ((>= turn *css-turn*)
+             (setf (aref *css-busy* s) +busy-turn+ (aref *css-ccwa* s) a)
+             (return-from css-run nil))
             (t
-             (setq prev-tic 0)
+             (setq prev-tic 0 turn (+ turn 1))
              ;; the data chain: this CCW and each after it while CD is one (12-30)
-             (let ((nseg 0) (total 0) (next (+ a 8)) (fl (bit-field w 24 8)))
-               (declare (type u32 nseg total next) (type u8 fl))
-               (setf (aref *seg-addr* 0) data (aref *seg-count* 0) count (aref *seg-flags* 0) fl)
+             (let ((nseg 0) (total 0) (next (+ a 8)) (fl (bit-field w 24 8)) (tic 0))
+               (declare (type u32 nseg total next) (type u8 fl tic))
+               (setf (aref *seg-addr* 0) data (aref *seg-count* 0) count (aref *seg-flags* 0) fl
+                     (aref *seg-ccw* 0) next)
                (setq nseg 1 total count)
                (loop while (/= (logand fl +f-cd+) 0)
                      do (let ((v (css-fetch-ccw s next)))
@@ -264,16 +303,19 @@
                           (when (= v #xFFFFFFFFFFFFFFFF)
                             (return-from css-run (css-end s (+ next 8) 0 +cs-prog+ 0)))
                           (if (= (bit-field v 56 4) 8)
-                              (setq next (bit-field v 32 24))
                               (progn
-                                (when (or (>= nseg +css-max-segs+) (= (bit-field v 0 16) 0)
+                                ;; not two after each other here either (13-53)
+                                (when (= tic 1) (return-from css-run (css-end s (+ next 8) 0 +cs-prog+ 0)))
+                                (setq tic 1 next (bit-field v 32 24)))
+                              (progn
+                                (when (or (>= nseg +css-max-segs+) (= (bit-field v 0 16) 0) (/= (bit-field v 24 2) 0)
                                           (> (+ total (bit-field v 0 16)) 65535))
-                                  (setq *css-checks* (+ *css-checks* 1))
                                   (return-from css-run (css-end s (+ next 8) 0 +cs-prog+ 0)))
-                                (setq fl (bit-field v 24 8))
+                                (setq fl (bit-field v 24 8) tic 0)
                                 (setf (aref *seg-addr* nseg) (bit-field v 32 24)
                                       (aref *seg-count* nseg) (bit-field v 0 16)
-                                      (aref *seg-flags* nseg) fl)
+                                      (aref *seg-flags* nseg) fl
+                                      (aref *seg-ccw* nseg) (+ next 8))
                                 (setq nseg (+ nseg 1) total (+ total (bit-field v 0 16)) next (+ next 8))))))
                (dotimes (i nseg)
                  (when (/= (logand (aref *seg-flags* i) +f-pci+) 0) (setq pci 1)))
@@ -285,20 +327,24 @@
                      (declare (type u32 off))
                      (dotimes (i nseg)
                        (let ((c (css-move s (aref *seg-addr* i) (aref *seg-count* i) (aref *seg-flags* i) off 1)))
-                         (unless (= c 0) (return-from css-run (css-end s next 0 c (- total off)))))
+                         (unless (= c 0) (return-from css-run (css-end s (aref *seg-ccw* i) 0 c (aref *seg-count* i)))))
                        (setq off (+ off (aref *seg-count* i))))))
                  (setq *css-ccws* (+ *css-ccws* 1) *css-given* 1)
                  (let ((r (css-device-ccw (aref *css-kind* s) (aref *css-unit* s) cmd total
                                           (aref *css-chained* s))))
                    (declare (type u32 r))
                    (when (= r +css-wait+)
-                     (setf (aref *css-busy* s) 1 (aref *css-ccwa* s) a)
+                     (setf (aref *css-busy* s) +busy-waits+ (aref *css-ccwa* s) a)
                      (return-from css-run nil))
                    (let* ((us (logand r #xFF))
-                          (resid (min total (bit-field r 8 16)))
-                          (moved (- total resid))
-                          (cs (if (= pci 1) +cs-pci+ 0)))
-                     (declare (type u8 us cs) (type u32 resid moved))
+                          (check (/= (logand us +us-uc+) 0))
+                          (moved (if check 0 (- total (min total (bit-field r 8 16)))))
+                          (cs (if (= pci 1) +cs-pci+ 0)) (cur 0) (past (aref *seg-count* 0)))
+                     (declare (type u8 us cs) (type u32 moved cur past))
+                     ;; the CCW the program is at: the one whose count is not used up, for the next takes over with
+                     ;; the last byte (13-42); PAST the bytes up to its end
+                     (loop while (and (< (+ cur 1) nseg) (>= moved past))
+                           do (setq cur (+ cur 1) past (+ past (aref *seg-count* cur))))
                      ;; a read's or sense's data to storage, over the chain's CCWs
                      (when (and (= write 0) (not control) (> moved 0))
                        (let ((off 0) (left moved))
@@ -308,21 +354,28 @@
                              (let* ((n (min left (aref *seg-count* i)))
                                     (c (css-move s (aref *seg-addr* i) n (aref *seg-flags* i) off 0)))
                                (declare (type u32 n))
-                               (unless (= c 0) (return-from css-run (css-end s next us (logior cs c) resid)))
+                               (unless (= c 0)
+                                 (return-from css-run
+                                   (css-end s (aref *seg-ccw* i) us (logior cs c) (- (aref *seg-count* i) n))))
                                (setq off (+ off n) left (- left n)))))))
-                     ;; incorrect length, unless SLI in the last CCW of the chain (12-44)
-                     (when (and (or (/= resid 0) (= (bit-at r 24) 1)) (= (logand fl +f-sli+) 0)
-                                (= (logand us (logior +us-uc+ +us-ue+)) 0))
+                     ;; incorrect length (13-41, 13-70): the CCW's count is not used up, or the device had more; not
+                     ;; with SLI, which counts for nothing where data chaining was to go on; not for a command
+                     ;; rejected at its start (a unit check: the devices give none after data)
+                     (when (and (not check) (or (/= moved past) (= (bit-at r 24) 1))
+                                (or (< (+ cur 1) nseg) (= (logand fl +f-sli+) 0)))
                        (setq cs (logior cs +cs-il+)))
+                     (setq idle (if (and (> moved 0) (/= cmd #x03)) 0 (+ idle 1)))    ; 03: no operation
                      (if (and (/= (logand fl +f-cc+) 0)
                               (= (logand us (logior +us-uc+ +us-ue+)) 0)
                               (= (logand cs +cs-il+) 0)
                               (= (logand us (logior +us-ce+ +us-de+)) (logior +us-ce+ +us-de+)))
                          ;; command chaining; the status modifier skips one CCW (12-38)
                          (progn
+                           (when (>= idle +css-idle+)
+                             (return-from css-run (css-end s next 0 (logior cs +cs-prog+) 0)))
                            (setf (aref *css-chained* s) 1)
                            (setq a (if (/= (logand us +us-sm+) 0) (+ next 8) next)))
-                         (return-from css-run (css-end s next us cs resid)))))))))))))
+                         (return-from css-run (css-end s (aref *seg-ccw* cur) us cs (- past moved))))))))))))))
   nil)
 
 ;;; ---- initial program loading ------------------------------------------------------------------
@@ -337,14 +390,14 @@
     (if (= s +css-none+)
         #xFFFFFFFFFFFFFFFF
         (progn
-          (when (= (aref *css-pend* s) 1)
+          (when (/= (aref *css-pend* s) 0)
             (setf (aref *css-pend* s) 0)
             (setq *css-npend* (- *css-npend* 1)))
           (setf (aref *css-key* s) 0 (aref *css-chained* s) 0 (aref *css-busy* s) 0)
           (setq *css-programs* (+ *css-programs* 1))
           (css-device-start (aref *css-kind* s) (aref *css-unit* s))
           (css-run s 0 (logior (ash #x02 56) (ash (logior +f-cc+ +f-sli+) 24) 24))
-          (if (= (aref *css-busy* s) 1)
+          (if (/= (aref *css-busy* s) 0)
               (progn (setf (aref *css-busy* s) 0) #xFFFFFFFFFFFFFFFF)
               (progn
                 (setf (aref *css-pend* s) 0)
@@ -353,25 +406,38 @@
 
 ;;; ---- the instructions --------------------------------------------------------------------------
 
-(defun css-take-csw (s)
-  "store slot S's pending CSW at 64 and clear it"
+(defun css-clear-pending (s)
   (declare (type u16 s))
-  (css-store-csw (aref *css-csw* s))
-  (when (= (aref *css-pend* s) 1)
+  (when (/= (aref *css-pend* s) 0)
     (setf (aref *css-pend* s) 0)
     (setq *css-npend* (- *css-npend* 1)))
   nil)
 
+(defun css-take-csw (s)
+  "store slot S's pending CSW at 64 and clear it"
+  (declare (type u16 s))
+  (css-store-csw (aref *css-csw* s))
+  (css-clear-pending s)
+  nil)
+
+(defun css-take-status (s busy)
+  "store the status bytes of slot S's pending CSW, with BUSY's unit status, and clear it"
+  (declare (type u16 s) (type u8 busy))
+  (css-store-status (logior (bit-field (aref *css-csw* s) 16 16) (ash busy 8)))
+  (css-clear-pending s)
+  nil)
+
 (defun css-sio (addr)
-  "START I/O to ADDR -> the condition code ([S370POP] 13-27)"
+  "START I/O to ADDR -> the condition code ([S370POP] 13-27 to 13-31)"
   (declare (type u16 addr))
   (let ((s (aref *css-map* addr)))
     (cond ((= s +css-none+) 3)
-          ((= (aref *css-busy* s) 1) 2)
-          ((= (aref *css-pend* s) 1) (css-take-csw s) 1)
+          ((/= (aref *css-busy* s) 0) 2)
+          ((= (aref *css-pend* s) +pend-end+) 2)
+          ((/= (aref *css-pend* s) 0) (css-take-status s +us-busy+) 1)
           (t
-           ;; the CAW at 72 (13-7): key bits 0-3, bits 4-7 zero, the CCW address in bits 8-31
-           (let ((caw (mem-read 32 72 :be)))
+           ;; the CAW at 72 (13-37): key bits 0-3, bits 4-7 zero, the CCW address in bits 8-31
+           (let ((caw (css-caw)))
              (declare (type u32 caw))
              (setf (aref *css-key* s) (ash caw -28) (aref *css-chained* s) 0)
              (setq *css-programs* (+ *css-programs* 1) *css-given* 0)
@@ -380,9 +446,9 @@
                  (css-end s 0 0 +cs-prog+ 0)
                  (css-run s (logand caw #xFFFFFF) 0))
              ;; an error found before the device was given a command: no operation was initiated, the
-             ;; CSW stored by START I/O (13-27, and 12-33 for a first CCW that is a TIC)
+             ;; status stored by START I/O (13-28, and 13-71 for a first CCW that is a TIC)
              (if (and (= *css-given* 0) (= (aref *css-busy* s) 0))
-                 (progn (css-take-csw s) 1)
+                 (progn (css-take-status s 0) 1)
                  0))))))
 
 (defun css-tio (addr)
@@ -390,35 +456,36 @@
   (declare (type u16 addr))
   (let ((s (aref *css-map* addr)))
     (cond ((= s +css-none+) 3)
-          ((= (aref *css-busy* s) 1) 2)
-          ((= (aref *css-pend* s) 1) (css-take-csw s) 1)
+          ((/= (aref *css-busy* s) 0) 2)
+          ((/= (aref *css-pend* s) 0) (css-take-csw s) 1)
           (t 0))))
 
 (defun css-hio (addr)
-  "HALT I/O or HALT DEVICE ([S370POP] 13-19, 13-23): a waiting program is ended, its CSW's status
-   bytes zero, stored with condition code 1"
+  "HALT I/O or HALT DEVICE ([S370POP] 13-19 to 13-25): zero status bytes stored with condition code 1; a program in
+   the device ends, and its interruption follows with channel end, device end and the count not used"
   (declare (type u16 addr))
   (let ((s (aref *css-map* addr)))
     (cond ((= s +css-none+) 3)
-          ((= (aref *css-busy* s) 1)
+          ((/= (aref *css-busy* s) 0)
            (css-device-halt (aref *css-kind* s) (aref *css-unit* s))
-           (setf (aref *css-busy* s) 0)
-           (css-store-csw (logior (ash (aref *css-key* s) 60) (ash (+ (aref *css-ccwa* s) 8) 32)))
+           (let ((a (aref *css-ccwa* s)))
+             (css-store-status 0)
+             (css-end s (+ a 8) (logior +us-ce+ +us-de+) 0 (mem-read 16 (+ a 6) :be)))
            1)
-          ((= (aref *css-pend* s) 1) 0)
-          (t (css-store-csw (logand (aref *css-csw* s) #xFFFFFFFF0000FFFF)) 1))))
+          ((/= (aref *css-pend* s) 0) 0)
+          (t (css-store-status 0) 1))))
 
 (defun css-clrio (addr)
   "CLEAR I/O ([S370POP] 13-17): as TEST I/O, a waiting program ended"
   (declare (type u16 addr))
   (let ((s (aref *css-map* addr)))
     (cond ((= s +css-none+) 3)
-          ((= (aref *css-busy* s) 1)
+          ((/= (aref *css-busy* s) 0)
            (css-device-halt (aref *css-kind* s) (aref *css-unit* s))
            (setf (aref *css-busy* s) 0)
            (css-store-csw (logior (ash (aref *css-key* s) 60) (ash (+ (aref *css-ccwa* s) 8) 32)))
            1)
-          ((= (aref *css-pend* s) 1) (css-take-csw s) 1)
+          ((/= (aref *css-pend* s) 0) (css-take-csw s) 1)
           (t 0))))
 
 (defun css-tch (chan)
@@ -430,7 +497,7 @@
     (dotimes (s *css-count*)
       (when (= (ash (aref *css-addr* s) -8) chan)
         (setq any 1)
-        (when (= (aref *css-pend* s) 1) (setq pend 1))))
+        (when (/= (aref *css-pend* s) 0) (setq pend 1))))
     (cond ((= any 0) 3) ((= pend 1) 1) (t 0))))
 
 (defun css-stidc (chan)
@@ -456,7 +523,7 @@
     (declare (type u64 now))
     (dotimes (s *css-count*)
       (let ((ch (ash (aref *css-addr* s) -8)))
-        (when (and (= (aref *css-pend* s) 1) (< ch 32) (= (bit-at mask (- 31 ch)) 1)
+        (when (and (/= (aref *css-pend* s) 0) (< ch 32) (= (bit-at mask (- 31 ch)) 1)
                    (>= now (aref *css-due* s)))
           (css-take-csw s)
           (return-from css-take (aref *css-addr* s)))))
@@ -466,19 +533,25 @@
   "the device at ADDR can go on with its waiting command: the program runs again from it"
   (declare (type u16 addr))
   (let ((s (aref *css-map* addr)))
-    (when (and (/= s +css-none+) (= (aref *css-busy* s) 1))
-      (setf (aref *css-busy* s) 0)
+    (when (and (/= s +css-none+) (= (aref *css-busy* s) +busy-waits+))
       (css-run s (aref *css-ccwa* s) 0)))
   nil)
 
+(defun css-go-on ()
+  "the programs that had their turn of *css-turn* commands have the next"
+  (dotimes (s *css-count*)
+    (when (= (aref *css-busy* s) +busy-turn+) (css-run s (aref *css-ccwa* s) 0)))
+  nil)
+
 (defun css-attention (addr)
-  "the device at ADDR presents attention (a console's request key), when it is idle and has no status
-   pending -> 1 when presented"
+  "the device at ADDR presents attention (a console's request key), when it has no program, not even the one the
+   channel runs now, and no status pending -> 1 when presented"
   (declare (type u16 addr))
   (let ((s (aref *css-map* addr)))
-    (if (or (= s +css-none+) (= (aref *css-busy* s) 1) (= (aref *css-pend* s) 1))
+    (if (or (= s +css-none+) (/= (aref *css-busy* s) 0) (/= (aref *css-pend* s) 0))
         0
         (progn
           (setf (aref *css-key* s) 0)
           (css-end s 0 +us-attention+ 0 0)
+          (setf (aref *css-pend* s) +pend-attention+)
           1))))
