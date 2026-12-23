@@ -20,5 +20,6 @@ DMA 262144 B -> 16 chunk(s), list=T, XDR get 22936 ns
 64 KiB MFC DMA (ns): LS=2753 XDR=5843 GDDR3-put=16577 GDDR3-get=8192193
 64 KiB SIMD batch: 1 SPU=33736 ns (tiles 1), 6 SPUs=12870 ns (tiles 1)
 2 MiB streaming (1 SPU): double-buf=390240 ns (37 tiles) vs single-buf=700903 ns (19 tiles)
+12 commands; a word to the SPU and its answer: store to the line 607 ns, sys_spu_thread_write_spu_mb 1460 ns, sys_spu_thread_write_snr 1469 ns
 spu_cost: ok
 [exit 0]

@@ -13,6 +13,7 @@
 | `exec.lisp` | `spu-execute`, `spu-decode`, `spu-step`, `spu-start`, `spu-run` |
 | `asm.lisp` | compile-time assembler `spu-assemble`, `spu-load-program` |
 | `cost.lisp` | declarative Cell SPE & MFC DMA cost model (`cell-spu`, `*spu-cost*`, `defcostkinds :spu`): 6 cores at 3.2 GHz, even/odd dual-pipe timings, strict 256 KiB Local Store residency & streaming/tiling, 16 KiB MFC DMA chunk/list pricing, `spu-insn-cost`, `spu-dma-time-ns`, `spu-work-cost-ns` (test `spu_cost`) |
+| `wait.lisp` | how work reaches an SPU: its commands with what each reads and writes, the event it gives or takes, and what a console took for it (docs/hostisa.md) |
 
 ## Coverage
 

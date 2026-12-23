@@ -90,4 +90,17 @@
     (format t "2 MiB streaming (1 SPU): double-buf=~D ns (~D tiles) vs single-buf=~D ns (~D tiles)~%"
             t-dbl (getf b-dbl :tiles) t-sgl (getf b-sgl :tiles))))
 
+;; How work reaches an SPU (wait.lisp): each event that a command gives is one that a wait or a poll takes, each resource that
+;; one reads somebody writes, and of the three ways to hand over a word the watched line is the soonest answered.
+(let ((calls (remove-if-not (lambda (c) (eq (caar c) :spu)) core::*api-calls*)))
+  (flet ((all (key) (remove-duplicates (loop for c in calls for v = (getf (cdr c) key) append (if (listp v) v (list v))))))
+    (check "each event is waited for" (and (null (set-difference (all :gives) (all :takes)))
+                                        (null (set-difference (all :takes) (all :gives)))))
+    (check "each resource read is written" (null (set-difference (all :reads) (all :writes)))))
+  (let ((ways (sort (loop for c in calls when (eq (getf (cdr c) :gives) 'answer) collect (cons (getf (cdr c) :after) (cdar c)))
+                    #'< :key #'car)))
+    (format t "~D commands; a word to the SPU and its answer:~{ ~A~^,~}~%" (length calls)
+            (mapcar (lambda (w) (format nil "~A ~D ns" (cdr w) (car w))) ways))
+    (check "the line is the soonest" (string= (cdr (first ways)) "store to the line"))))
+
 (format t "spu_cost: ok~%")
