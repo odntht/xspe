@@ -298,9 +298,14 @@ The build passes `XSPE_CTIL_CACHE` and `XSPE_CTIL_CACHE_MAX`
 (`kit.c`) and the plans and tables of `cmake/isplans.cmake`; and to every
 test that runs ctil ([tests.md](tests.md#the-run-cache-and-ccache)).
 
-* empty (the default): `<build>/ctil-cache`, so each tree
-  keeps its own: a branch switched back, a change taken back;
-* an absolute path: a folder that trees share. A new tree of sources that
+* empty (the default): the user's own folder, `xspe/ctil-cache` in
+  `$XDG_CACHE_HOME`, `~/.cache` or `%LOCALAPPDATA%`
+  (`cmake/usercache.cmake`), which every tree of the user shares. Where
+  there is none, or it cannot be written, the configure says so and the
+  tree keeps its own;
+* `BUILD`: `<build>/ctil-cache`, so the tree keeps its own: a branch
+  switched back, a change taken back;
+* an absolute path: another folder that trees share. A new tree of sources that
   another tree built takes its runs and runs no ctil step;
 * `OFF`: nothing kept, every run runs. Any other value stops the configure,
   named.

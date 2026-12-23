@@ -18,8 +18,8 @@ FILES = {
     'CMakeLists.txt': '''cmake_minimum_required(VERSION 3.20)
 project(fake NONE)
 enable_testing()
-set(XSPE_CTIL_CACHE "" CACHE STRING "ctil's run cache (empty: the tree's own)")
-set(XSPE_SEARCH_CACHE "" CACHE STRING "the plan searches' cache (empty: the tree's own)")
+set(XSPE_CTIL_CACHE "" CACHE STRING "ctil's run cache (empty: the user's)")
+set(XSPE_SEARCH_CACHE "" CACHE STRING "the plan searches' cache (empty: the user's)")
 option(XSPE_ACCEPT "write the goldens" OFF)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/made.txt
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/made.in ${CMAKE_BINARY_DIR}/made.txt
@@ -135,6 +135,9 @@ def main():
 
         # the tree's own caches: refused, unless asked for
         configure(repo, build)
+        rc, out = tool(build, '-R', '^t_pass$')
+        case('the user\'s caches', rc, out, 0, '1 of 1 passed')
+        configure(repo, build, '-DXSPE_CTIL_CACHE=BUILD')
         rc, out = tool(build, '-R', '^t_pass$')
         case('own caches', rc, out, 2, 'keeps its own', 'XSPE_CTIL_CACHE')
         rc, out = tool(build, '--local-cache', '-R', '^t_pass$')

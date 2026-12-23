@@ -695,9 +695,11 @@ whole. An entry is the plans printed with every symbol's package and
 the pair named. `XSPE_SEARCH_CACHE` says where, as `CPM_SOURCE_CACHE` does
 for CPM's sources:
 
-* empty (the default): `<build>/search-cache`, so each tree
-  keeps its own;
-* an absolute path: a folder that trees share (an entry serves the trees
+* empty (the default): the user's own folder, `xspe/search-cache` in
+  `$XDG_CACHE_HOME`, `~/.cache` or `%LOCALAPPDATA%`, which every tree of
+  the user shares. It has no limit yet: delete it to empty it;
+* `BUILD`: `<build>/search-cache`, so the tree keeps its own;
+* an absolute path: another folder that trees share (an entry serves the trees
   whose ctil has the same sources, on any machine:
   [ctil.md](ctil.md#the-input-digest));
 * `OFF`: nothing kept, every search runs. Any other value stops the

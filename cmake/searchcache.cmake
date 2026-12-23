@@ -3,26 +3,35 @@
 # PAIR-SEARCH), as CPM_SOURCE_CACHE keeps CPM's sources. Each entry is named by the digest of ctil and of
 # everything ctil read before the search (ctil's %INPUT-DIGEST, docs/ctil.md): a build or a test that
 # read the same takes the plans from there, and a change to any input is a new entry, searched whole.
-#   (empty)        <build>/search-cache: each tree keeps its own
-#   /an/abs/path   a folder that trees share (an entry serves the trees whose ctil is the same but for where
+#   (empty)        the user's own folder, xspe/search-cache beside the other caches (cmake/usercache.cmake), which every
+#                  tree of the user shares
+#   BUILD          <build>/search-cache: each tree keeps its own
+#   /an/abs/path   another folder that trees share (an entry serves the trees whose ctil is the same but for where
 #                  its sources are: the same sources, compiler and flags, docs/ctil.md)
 #   OFF            nothing kept: every search runs
-# Nothing is ever removed from it; delete the folder to empty it.
+# Nothing is ever removed from it, and it has no limit yet; delete the folder to empty it.
+include(${CMAKE_CURRENT_LIST_DIR}/usercache.cmake)
 set(XSPE_SEARCH_CACHE "" CACHE STRING
-    "the folder of the plan searches' cache (empty: <build>/search-cache; OFF: none)")
-if(XSPE_SEARCH_CACHE STREQUAL "")
+    "the folder of the plan searches' cache (empty: the user's, xspe/search-cache; BUILD: <build>/search-cache; OFF: none)")
+if(XSPE_SEARCH_CACHE STREQUAL "BUILD")
     set(xspe_search_cache ${CMAKE_BINARY_DIR}/search-cache)
+elseif(XSPE_SEARCH_CACHE STREQUAL "")
+    xspe_user_cache(xspe_search_cache search-cache)
+    if(NOT xspe_search_cache)
+        message(STATUS "the plan searches' cache: not the user's, as ${xspe_search_cache_WHY}: this tree keeps its own")
+        set(xspe_search_cache ${CMAKE_BINARY_DIR}/search-cache)
+    endif()
 elseif(XSPE_SEARCH_CACHE STREQUAL "OFF")
     set(xspe_search_cache "")
 elseif(IS_ABSOLUTE "${XSPE_SEARCH_CACHE}")
     set(xspe_search_cache ${XSPE_SEARCH_CACHE})
 else()
-    message(FATAL_ERROR "XSPE_SEARCH_CACHE=${XSPE_SEARCH_CACHE} is neither an absolute path nor OFF "
-        "(empty: ${CMAKE_BINARY_DIR}/search-cache)")
+    message(FATAL_ERROR "XSPE_SEARCH_CACHE=${XSPE_SEARCH_CACHE} is neither an absolute path nor BUILD nor OFF "
+        "(empty: the user's folder; BUILD: ${CMAKE_BINARY_DIR}/search-cache)")
 endif()
 if(xspe_search_cache)
     file(MAKE_DIRECTORY ${xspe_search_cache})
-    message(STATUS "the plan searches' cache: ${xspe_search_cache}")
+    message(STATUS "the plan searches' cache: ${xspe_search_cache} (no limit: delete it to empty it; -DXSPE_SEARCH_CACHE=OFF: none)")
 else()
     message(STATUS "the plan searches' cache: OFF (every search runs)")
 endif()

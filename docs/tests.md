@@ -70,8 +70,8 @@ tools/ci/run-tests.py --build build --accept -R '^isel_'  # write their goldens,
 * It builds only the targets the selected tests read (the map of [The tests a change
   reaches](#the-tests-a-change-reaches)); a test whose read it cannot place builds the whole tree, and says so.
 * It refuses a tree whose ctil run cache or plan-search cache is the tree's own: a test that runs ctil again on
-  inputs another tree has run already costs minutes. Configure with `-C cmake/dev-cache.cmake`, or give
-  `--local-cache`.
+  inputs another tree has run already costs minutes. The default is the user's, which all trees share;
+  `--local-cache` takes a tree with its own.
 * `--accept` configures `-DXSPE_ACCEPT=ON`, runs the selection, configures back to `OFF` (also when the run stops),
   lists the files the run wrote, and runs the selection again as the check. A selected test whose command passes
   no `-DACCEPT=ON` (`xspe_golden_args`, read by `tests/golden.cmake`) cannot write a golden: each is named in a

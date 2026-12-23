@@ -81,16 +81,16 @@ class Tree:
         return self.cache.get(key, ('', default))[1] or default
 
     def own_caches(self):
-        """the caches this tree keeps for itself, each with where it is: an empty setting is the tree's own folder
-        (cmake/searchcache.cmake, cmake/ctilcache.cmake), and so is a path inside the tree"""
+        """the caches this tree keeps for itself, each with where it is: BUILD is the tree's own folder
+        (cmake/searchcache.cmake, cmake/ctilcache.cmake), and so is a path inside the tree; empty is the user's"""
         own = []
         for key, folder in (('XSPE_CTIL_CACHE', 'ctil-cache'), ('XSPE_SEARCH_CACHE', 'search-cache')):
             v = self.value(key)
-            if v.upper() == 'OFF':
+            if v.upper() == 'OFF' or not v:
                 continue
-            path = os.path.realpath(v) if v else os.path.join(self.build, folder)
+            path = os.path.join(self.build, folder) if v == 'BUILD' else os.path.realpath(v)
             if path == self.build or path.startswith(self.build + os.sep):
-                own.append('%s=%s' % (key, v or '(empty: %s)' % path))
+                own.append('%s=%s' % (key, 'BUILD (%s)' % path if v == 'BUILD' else v))
         return own
 
     def props(self):
@@ -361,8 +361,8 @@ def main(argv):
         tree = Tree(a.build)
         own = tree.own_caches()
         if own and not a.local_cache:
-            raise Refused('%s keeps its own %s: configure it with the shared caches (-C cmake/dev-cache.cmake), or '
-                          'give --local-cache' % (tree.build, ', '.join(own)))
+            raise Refused('%s keeps its own %s: configure it with -DXSPE_CTIL_CACHE= -DXSPE_SEARCH_CACHE= (empty: '
+                          'the caches that all trees share), or give --local-cache' % (tree.build, ', '.join(own)))
         given = [x for x in (a.regex, a.label) if x] + ([a.what] if a.what else [])
         if len(given) != 1:
             raise Refused('give one selection: a commit range, -R REGEX, -L LABEL or test names (got %d). '

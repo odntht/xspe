@@ -988,6 +988,9 @@ add_test(NAME cmake_enable_testing COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOU
 # the ctil a step of the build runs, native and in a cross build (tools/ctil/host.cmake)
 add_test(NAME cmake_host_ctil COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -DBIN=${CMAKE_CURRENT_BINARY_DIR}/host_ctil -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/host_ctil.cmake)
+# the user's folder as the default of ctil's run cache and the plan searches' (cmake/usercache.cmake)
+add_test(NAME cmake_usercache COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/usercache
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/usercache.cmake)
 # every machine naming XSPE_MACHINE_REC finds its recompiler pairs onto each CPU host (cmake/recpairs.cmake)
 add_test(NAME cmake_rec_pairs COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/rec_pairs.cmake)
