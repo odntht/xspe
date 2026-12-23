@@ -170,11 +170,14 @@ int main(void)
 #ifndef HWCAP_SVE
 #define HWCAP_SVE (1UL << 22)
 #endif
-#ifndef HWCAP_FLAGM
-#define HWCAP_FLAGM (1UL << 24)
+#ifndef HWCAP_USCAT
+#define HWCAP_USCAT (1UL << 25)
 #endif
 #ifndef HWCAP_ILRCPC
 #define HWCAP_ILRCPC (1UL << 26)
+#endif
+#ifndef HWCAP_FLAGM
+#define HWCAP_FLAGM (1UL << 27)
 #endif
 #ifndef HWCAP_PACA
 #define HWCAP_PACA (1UL << 30)
@@ -242,7 +245,8 @@ int main(void)
     F(BIT(h1, 13), "jscvt");
     F(BIT(h1, 15), "rcpc");                   /* LRCPC: LDAPR */
     F(BIT(h1, 20), "dotprod");
-    F(BIT(h1, 24), "flagm");
+    F(BIT(h1, 25), "lse2");                   /* USCAT */
+    F(BIT(h1, 27), "flagm");                  /* FLAGM (bit 24 is DIT) */
     F(BIT(h1, 26), "rcpc2");                  /* ILRCPC: LDAPUR, STLUR */
     F(BIT(h1, 30) && BIT(h1, 31), "pauth");   /* PACA and PACG */
     F(BIT(h1, 22), "sve");
@@ -288,6 +292,7 @@ int main(void)
     F(has_sysctl("hw.optional.arm.FEAT_MTE"), "mte");
     F(has_sysctl("hw.optional.arm.FEAT_FRINTTS"), "frintts");
     F(has_sysctl("hw.optional.arm.FEAT_DGH"), "dgh");
+    F(has_sysctl("hw.optional.arm.FEAT_LSE2"), "lse2");
 #undef F
     return 0;
 }
@@ -321,7 +326,8 @@ int main(void)
     F(BIT(h1, 13), "jscvt");
     F(BIT(h1, 15), "rcpc");
     F(BIT(h1, 20), "dotprod");
-    F(BIT(h1, 24), "flagm");
+    F(BIT(h1, 25), "lse2");
+    F(BIT(h1, 27), "flagm");
     F(BIT(h1, 26), "rcpc2");
     F(BIT(h1, 30) && BIT(h1, 31), "pauth");
     F(BIT(h1, 22), "sve");
