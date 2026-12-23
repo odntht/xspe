@@ -103,16 +103,21 @@ uint8_t ***CTIL_N(wmem_soft);
 size_t CTIL_N(wmem_soft_n);
 #endif
 
-/* a program's entry named on_trap (define-entry NAME "on_trap" ()), when it has one: run once by a trap before the
-   abort, so the program closes what the kernel's teardown of a dead process does not settle (a GPU's work in flight
-   before its device: the i915 presenter's present-close). A trap inside it aborts at once */
-void CTIL_N(on_trap)(void) __attribute__((weak));
+/* a program's entry named on_trap (define-entry NAME "on_trap" ()): run once by a trap before the abort, so the program
+   closes what the kernel's teardown of a dead process does not settle (a GPU's work in flight before its device: the
+   i915 presenter's present-close). Weak: a program without one has nothing to close. A trap inside it aborts at once;
+   one of another thread waits meanwhile, for the first one's abort ends it too */
+__attribute__((weak)) void CTIL_N(on_trap)(void) {}
 static void trap_cleanup(void)
 {
-	static volatile int in_trap;
-	if (in_trap || !CTIL_N(on_trap))
+	static int in_trap;
+	static CTIL_TLS int mine;
+	if (mine)
 		return;
-	in_trap = 1;
+	if (__atomic_exchange_n(&in_trap, 1, __ATOMIC_ACQ_REL))
+		for (;;)
+			pause();
+	mine = 1;
 	fflush(stdout);
 	CTIL_N(on_trap)();
 	fflush(stdout);

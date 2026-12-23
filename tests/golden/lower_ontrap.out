@@ -1,0 +1,5 @@
+main, 7
+on_trap runs, 7
+aborted
+kit: trap: index out of bounds at ontrap.lisp:15
+kit: trap: index out of bounds at ontrap.lisp:15
