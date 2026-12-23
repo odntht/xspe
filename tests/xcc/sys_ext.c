@@ -4,7 +4,8 @@
  *       utimensat, futimens (explicit times), fsync, fdatasync, readlink, nftw, rmdir
  *   B2: mmap, mprotect, mincore, munmap, memfd_create (file-backed mmap)
  *   B4: nanosleep, sigprocmask (SIG_BLOCK / SIG_UNBLOCK), sigaction (SA_SIGINFO)
- *   B5: ioctl (FIONREAD on pipe), syscall (SYS_gettid), sysconf (_SC_PAGESIZE) */
+ *   B5: ioctl (FIONREAD on pipe), syscall (SYS_gettid), sysconf (_SC_PAGESIZE), getuid,
+ *       flock (two openers of one file) */
 #include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
@@ -13,10 +14,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/auxv.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -246,6 +250,46 @@ main(int argc, char **argv)
 
 	if (syscall(SYS_gettid) <= 0)
 		return fail(50, "syscall SYS_gettid");
+
+	/* the user the kernel gave the program at its start (AT_UID; 0 is root's, or a host that gives none) */
+	if (getuid() == (uid_t)-1 || (getauxval(11) != 0 && getauxval(11) != getuid()))
+		return fail(55, "getuid");
+
+	/* a lock is its opener's: a second opener of the file has to wait for it */
+	{
+		char lock[512];
+		int a, b;
+
+		snprintf(lock, sizeof lock, "%s/lock", argv[1]);
+		a = open(lock, O_CREAT | O_RDWR, 0600);
+		b = a < 0 ? -1 : open(lock, O_RDWR);
+		if (a < 0 || b < 0)
+			return fail(51, "flock: the file");
+		if (flock(a, LOCK_EX) != 0)
+			return fail(52, "flock LOCK_EX");
+		errno = 0;
+		if (flock(b, LOCK_EX | LOCK_NB) != -1 || errno != EWOULDBLOCK)
+			return fail(53, "flock LOCK_NB, held by another");
+		if (flock(a, LOCK_UN) != 0 || flock(b, LOCK_EX | LOCK_NB) != 0)
+			return fail(54, "flock LOCK_UN, then the other's");
+		close(a);
+		close(b);
+		unlink(lock);
+	}
+
+	/* a child in a group of its own is reached by the group's number */
+	{
+		int st = 0;
+		pid_t kid = fork();
+
+		if (kid == 0)
+			for (;;)
+				pause();
+		if (kid < 0 || setpgid(kid, kid) != 0)
+			return fail(56, "setpgid");
+		if (kill(-kid, SIGKILL) != 0 || waitpid(kid, &st, 0) != kid || !WIFSIGNALED(st) || WTERMSIG(st) != SIGKILL)
+			return fail(57, "the group's signal");
+	}
 
 	puts("sys_ext ok");
 	return 0;

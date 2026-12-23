@@ -30,13 +30,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #ifndef __xspe_cc__
-#include <sys/file.h>
 #include <sys/un.h>
 #endif
 #include <sys/wait.h>
@@ -634,9 +634,11 @@ uint64_t (*CTIL_N(cbc_thread_self_hook))(void);
 static uint64_t cbc_sig_fn[32];
 static uint8_t cbc_sig_is_info[32];
 
+/* a handler starts in the host's FP mode, not in the one that the guest's code had set: AArch64's kernel leaves FPCR as
+   it was. xcc writes no FPCR, so a kit by it for AArch64 handles a signal in the guest's mode */
 static void cbc_on_signal(int h)
 {
-#if defined(__aarch64__)
+#if defined(__aarch64__) && !defined(__xspe_cc__)
 	__asm__ __volatile__("msr fpcr, xzr" ::: "memory");
 #endif
 	int s = cbc_sig_of_host(h), e = errno;
@@ -648,7 +650,7 @@ static void cbc_on_signal(int h)
 
 static void cbc_on_siginfo(int h, siginfo_t *info, void *uctx)
 {
-#if defined(__aarch64__)
+#if defined(__aarch64__) && !defined(__xspe_cc__)
 	__asm__ __volatile__("msr fpcr, xzr" ::: "memory");
 #endif
 	int s = cbc_sig_of_host(h), e = errno;
@@ -1338,6 +1340,13 @@ static int64_t cbc_sys_ext(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, ui
 		return cbc_err(ENOSYS);
 #endif
 	case 55: /* syscall (nr, a0..a4): portable Linux x86-64 __NR_* translated to host kernel numbers */
+		/* those that every unix host has, with the same constants */
+		if (a0 == 73)
+			return flock((int)a1, (int)a2) < 0 ? cbc_err(errno) : 0;
+		if (a0 == 102)
+			return (int64_t)getuid();
+		if (a0 == 109)
+			return setpgid((pid_t)a1, (pid_t)a2) < 0 ? cbc_err(errno) : 0;
 #if defined(__linux__) && CTIL_WMEM_NATIVE
 		{
 			long hnr = -1, sr;
@@ -3312,7 +3321,7 @@ static const char *fs_root(void)
    beside others -> 0, or -1 when another run's lock excludes it. The root the run was given is made here, to be held;
    the default one is not (fs_root makes it once the guest asks for a file) */
 #ifdef __xspe_cc__
-int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)	/* its C library has no flock */
+int32_t CTIL_N(host_fs_root_hold)(uint32_t alone)	/* its C library has no O_DIRECTORY */
 {
 	if (alone)
 		fprintf(stderr, CTIL_NAME ": fs: this build (xcc's) holds no root: another run on it is not noticed\n");
@@ -7376,7 +7385,7 @@ static int guard_on; /* the handlers are there: set once, under the machine lock
  * default comes back and the access faults again, for good */
 static void guard_fault(int sig, siginfo_t *si, void *uc)
 {
-#if defined(__aarch64__)
+#if defined(__aarch64__) && !defined(__xspe_cc__)
 	/* Linux A64 enters signal handlers with the interrupted thread's FPCR (unlike x86-64 MXCSR);
 	 * reset to default before calling kit C code; sigreturn restores the guest's FPCR. */
 	__asm__ __volatile__("msr fpcr, xzr" ::: "memory");

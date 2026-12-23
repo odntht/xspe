@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* End-to-end B10 (sys 83 setitimer/getitimer + SIGALRM/SIGVTALRM/SIGPROF + CLOCK_PROCESS_CPUTIME_ID)
- * and B11 (sys 26/35/36 stat nanoseconds + sys 27 readdir d_ino/d_type) verification under xcc -o. */
+ * with pause (B4), and B11 (sys 26/35/36 stat nanoseconds + sys 27 readdir d_ino/d_type) verification under xcc -o. */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -72,6 +72,11 @@ static void test_itimer(void)
 	memset(&old, 0, sizeof old);
 	if (getitimer(ITIMER_REAL, &old) != 0 || old.it_interval.tv_usec != 10000)
 		fail("getitimer ITIMER_REAL");
+	/* the timer goes on, so a signal that comes before the pause is followed by one that ends it */
+	tries = alrm_hits;
+	errno = 0;
+	if (pause() != -1 || errno != EINTR || alrm_hits == tries)
+		fail("pause");
 	for (tries = 0; tries < 200 && alrm_hits < 1; tries++) {
 		slp.tv_sec = 0;
 		slp.tv_nsec = 5000000;

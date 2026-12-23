@@ -406,7 +406,7 @@ typedef long ssize_t; typedef long off_t; typedef int pid_t; typedef unsigned mo
 ")
         ("unistd.h"
          "#include <sys/types.h>
-ssize_t read(int fd, void *b, size_t n); ssize_t write(int fd, const void *b, size_t n); ssize_t pread(int fd, void *b, size_t n, off_t o); ssize_t pwrite(int fd, const void *b, size_t n, off_t o); int close(int fd); off_t lseek(int fd, off_t o, int w); int ftruncate(int fd, off_t l); int truncate(const char *p, off_t l); int fsync(int fd); int fdatasync(int fd); int pipe(int fd[2]); int dup(int fd); int dup2(int a, int b); pid_t fork(void); int execv(const char *p, char *const a[]); int execvp(const char *f, char *const a[]); _Noreturn void _exit(int s); pid_t getpid(void); pid_t getppid(void); uid_t getuid(void); uid_t geteuid(void); gid_t getgid(void); gid_t getegid(void); int isatty(int fd); int access(const char *p, int m); int unlink(const char *p); int rmdir(const char *p); int chdir(const char *p); char *getcwd(char *b, size_t n); ssize_t readlink(const char *restrict p, char *restrict b, size_t n); unsigned sleep(unsigned s); int usleep(unsigned u); long sysconf(int n); long pathconf(const char *p, int n); long fpathconf(int fd, int n); long syscall(long n, ...); unsigned alarm(unsigned s);
+ssize_t read(int fd, void *b, size_t n); ssize_t write(int fd, const void *b, size_t n); ssize_t pread(int fd, void *b, size_t n, off_t o); ssize_t pwrite(int fd, const void *b, size_t n, off_t o); int close(int fd); off_t lseek(int fd, off_t o, int w); int ftruncate(int fd, off_t l); int truncate(const char *p, off_t l); int fsync(int fd); int fdatasync(int fd); int pipe(int fd[2]); int dup(int fd); int dup2(int a, int b); pid_t fork(void); int execv(const char *p, char *const a[]); int execvp(const char *f, char *const a[]); _Noreturn void _exit(int s); pid_t getpid(void); pid_t getppid(void); uid_t getuid(void); int pause(void); int setpgid(pid_t p, pid_t g); uid_t geteuid(void); gid_t getgid(void); gid_t getegid(void); int isatty(int fd); int access(const char *p, int m); int unlink(const char *p); int rmdir(const char *p); int chdir(const char *p); char *getcwd(char *b, size_t n); ssize_t readlink(const char *restrict p, char *restrict b, size_t n); unsigned sleep(unsigned s); int usleep(unsigned u); long sysconf(int n); long pathconf(const char *p, int n); long fpathconf(int fd, int n); long syscall(long n, ...); unsigned alarm(unsigned s);
 #define _SC_PAGESIZE 30
 #define _SC_PAGE_SIZE 30
 #define _SC_NPROCESSORS_ONLN 84
@@ -685,6 +685,13 @@ typedef struct { unsigned long __bits[16]; } cpu_set_t; int sched_yield(void); i
 #define CPU_CLR(c, s) ((s)->__bits[(size_t)(c) / (8 * sizeof(unsigned long))] &= ~(1UL << ((size_t)(c) % (8 * sizeof(unsigned long)))))
 #define CPU_ISSET(c, s) (((s)->__bits[(size_t)(c) / (8 * sizeof(unsigned long))] >> ((size_t)(c) % (8 * sizeof(unsigned long)))) & 1UL)
 ")
+        ("sys/file.h"
+         "#define LOCK_SH 1
+#define LOCK_EX 2
+#define LOCK_NB 4
+#define LOCK_UN 8
+int flock(int fd, int op);
+")
         ("sys/ioctl.h"
          "int ioctl(int fd, unsigned long req, ...);
 #define FIONREAD 0x541b
@@ -726,10 +733,16 @@ typedef struct { unsigned long fds_bits[16]; } fd_set; int select(int nfds, fd_s
 #define FD_ISSET(d, s) (((s)->fds_bits[(unsigned)(d) / (8 * sizeof(unsigned long))] >> ((unsigned)(d) % (8 * sizeof(unsigned long)))) & 1UL)
 ")
         ("sys/syscall.h"
-         "#define __NR_gettid 186
+         "#define __NR_flock 73
+#define __NR_getuid 102
+#define __NR_setpgid 109
+#define __NR_gettid 186
 #define __NR_futex 202
 #define __NR_sched_setaffinity 203
 #define __NR_memfd_create 319
+#define SYS_flock __NR_flock
+#define SYS_getuid __NR_getuid
+#define SYS_setpgid __NR_setpgid
 #define SYS_gettid __NR_gettid
 #define SYS_futex __NR_futex
 #define SYS_sched_setaffinity __NR_sched_setaffinity

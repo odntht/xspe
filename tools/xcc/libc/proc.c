@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/auxv.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
@@ -500,6 +501,17 @@ nanosleep(const struct timespec *r, struct timespec *rem)
 	    0, 0, 0, 0));
 }
 
+/* a sleep that only a signal's handler ends (the host restarts one that a stop broke off) */
+int
+pause(void)
+{
+	struct timespec t = {1L << 30, 0};
+
+	while (nanosleep(&t, NULL) == 0)
+		;
+	return -1;
+}
+
 int sigprocmask(int how, const sigset_t *restrict set, sigset_t *restrict oldset);
 
 int
@@ -571,6 +583,24 @@ syscall(long nr, ...)
 		va_end(ap);
 	}
 	return (long)proc_ret(__xcc_sys(XCC_SYS_SYSCALL, (long long)nr, a0, a1, a2, a3, a4));
+}
+
+int
+flock(int fd, int op)
+{
+	return (int)proc_ret(__xcc_sys(XCC_SYS_SYSCALL, SYS_flock, fd, op, 0, 0, 0));
+}
+
+uid_t
+getuid(void)
+{
+	return (uid_t)proc_ret(__xcc_sys(XCC_SYS_SYSCALL, SYS_getuid, 0, 0, 0, 0, 0));
+}
+
+int
+setpgid(pid_t p, pid_t g)
+{
+	return (int)proc_ret(__xcc_sys(XCC_SYS_SYSCALL, SYS_setpgid, p, g, 0, 0, 0));
 }
 
 /* a directory: packed entries read at opendir via sys 27 (each entry: 8-byte LE d_ino,

@@ -65,11 +65,14 @@
 #define LNR_wait4             61
 #define LNR_kill              62
 #define LNR_fcntl             72
+#define LNR_flock             73
 #define LNR_fsync             74
 #define LNR_fdatasync         75
 #define LNR_ftruncate         77
 #define LNR_getcwd            79
 #define LNR_umask             95
+#define LNR_getuid            102
+#define LNR_setpgid           109
 #define LNR_getppid           110
 #define LNR_prctl             157
 #define LNR_gettid            186
@@ -98,6 +101,7 @@
 #define LNR_dup3              24
 #define LNR_fcntl             25
 #define LNR_ioctl             29
+#define LNR_flock             32
 #define LNR_mkdirat           34
 #define LNR_unlinkat          35
 #define LNR_renameat          38
@@ -133,10 +137,12 @@
 #define LNR_rt_sigaction      134
 #define LNR_rt_sigprocmask    135
 #define LNR_rt_sigreturn      139
+#define LNR_setpgid           154
 #define LNR_umask             166
 #define LNR_prctl             167
 #define LNR_getpid            172
 #define LNR_getppid           173
+#define LNR_getuid            174
 #define LNR_gettid            178
 #define LNR_socket            198
 #define LNR_socketpair        199
@@ -2387,6 +2393,9 @@ int64_t CTIL_N(host_cbc_sys)(uint32_t k, uint64_t a0, uint64_t a1, uint64_t a2, 
 	case 55: { /* portable Linux x86-64 __NR_* syscall passthrough */
 		long hnr;
 		switch (a0) {
+		case 73: hnr = LNR_flock; break;
+		case 102: hnr = LNR_getuid; break;
+		case 109: hnr = LNR_setpgid; break;
 		case 186: hnr = LNR_gettid; break;
 		case 202: hnr = LNR_futex; break;
 		case 203: hnr = LNR_sched_setaffinity; break;
