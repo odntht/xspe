@@ -1358,28 +1358,137 @@
   (rec-emit-epilogue)
   nil)
 
+(defmacro a64-atomic-ll-dispatch (wc-var rt rn)
+  "emit the LL instruction for WC (0=8, 1=16, 2=32, 3=64) derived from core:atomic-strategy on isa.a64::a64"
+  `(case ,wc-var
+     ,@(loop for (wc bits) in '((0 8) (1 16) (2 32) (t 64))
+             for ll = (choose-atomic-insn 'isa.a64::a64 :op :ll :width bits :order :acquire)
+             do (unless ll (error "emita64: no acquire LL instruction for width ~D" bits))
+             collect `(,wc (rec-a64 (a64w ,(insn-name ll) :rt ,rt :rn ,rn))))))
+
+(defmacro a64-atomic-sc-dispatch (wc-var rs rt rn)
+  "emit the SC instruction for WC (0=8, 1=16, 2=32, 3=64) derived from core:atomic-strategy on isa.a64::a64"
+  `(case ,wc-var
+     ,@(loop for (wc bits) in '((0 8) (1 16) (2 32) (t 64))
+             for sc = (choose-atomic-insn 'isa.a64::a64 :op :sc :width bits :order :release)
+             do (unless sc (error "emita64: no release SC instruction for width ~D" bits))
+             collect `(,wc (rec-a64 (a64w ,(insn-name sc) :rs ,rs :rt ,rt :rn ,rn))))))
+
 (defun rec-a64-aot-ldaxr (wc rt rn)
   (declare (type u8 wc rt rn))
-  (rec-a64 (case wc
-             (0 (a64w ldaxrb :rt rt :rn rn))
-             (1 (a64w ldaxrh :rt rt :rn rn))
-             (2 (a64w ldaxr-32 :rt rt :rn rn))
-             (t (a64w ldaxr-64 :rt rt :rn rn))))
+  (a64-atomic-ll-dispatch wc rt rn)
   nil)
 
 (defun rec-a64-aot-stlxr (wc rs rt rn)
   (declare (type u8 wc rs rt rn))
-  (rec-a64 (case wc
-             (0 (a64w stlxrb :rs rs :rt rt :rn rn))
-             (1 (a64w stlxrh :rs rs :rt rt :rn rn))
-             (2 (a64w stlxr-32 :rs rs :rt rt :rn rn))
-             (t (a64w stlxr-64 :rs rs :rt rt :rn rn))))
+  (a64-atomic-sc-dispatch wc rs rt rn)
   nil)
 
 (defun rec-a64-aot-again (loop)
   (declare (type u32 loop))
   (rec-a64 (a64w cbnz-32 :rt 12 :imm19 (ash (wrap 21 (- loop *rec-pos*)) -2)))
   nil)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a64-lse-insns-present-p ()
+    "true when the loaded isa.a64::a64 model defines FEAT_LSE direct RMW/CAS instructions across all widths"
+    (and (every (lambda (kw)
+                  (every (lambda (bits)
+                           (let ((st (atomic-strategy 'isa.a64::a64 :op kw :width bits
+                                                      :order :seq-cst :features '(:lse))))
+                             (and (member (getf st :kind) '(:direct :direct-clr))
+                                  (getf st :insn))))
+                         '(8 16 32 64)))
+                '(:cas :add :and :or :xor :swap))
+         t))
+  (defparameter *rec-a64-feature-bits* (if (a64-lse-insns-present-p) '(:lse) '())
+    "optional A64 host CPU feature keywords beyond ARMv8.0 baseline that the loaded model has forms for, bit-indexed for *rec-host-features*")
+  (defun rec-a64-feature-bit (kw) (position kw *rec-a64-feature-bits*)))
+
+(defconstant +rec-a64-feat-lse+ 1)
+
+;; Baseline A64 host code targets ARMv8.0 (Cortex-A53/A57/A72/A73 have no LSE; tools/xcc/README.md).
+;; Host target options (--march=armv8.1-a, --features=lse) set bits in *rec-host-features*; the
+;; emulated machine's guest A64 model (XSPE_A64_MODEL) never enables host LSE on its own.
+(setq *rec-host-features* 0)
+
+(defmacro a64-emit-atomic-body (op-var wc-var rd-var)
+  "expand sequentially-consistent atomic body from core:atomic-strategy on isa.a64::a64:
+   when the loaded A64 model defines FEAT_LSE encodings, selects single-instruction RCsc atomics
+   (CASAL/LDADDAL/LDCLRAL/LDSETAL/LDEORAL/SWPAL) if the host target enables +rec-a64-feat-lse+
+   in *rec-host-features*; otherwise emits the derived ARMv8.0 LDAXR/STLXR loop + DMB ISH."
+  (let ((llsc-body
+          ;; ARMv8.0 LL/SC loop + trailing DMB ISH (derived from :ll/:sc strategies)
+          `(progn
+             (let ((loop 0))
+               (declare (type u32 loop))
+               (cond ((= ,op-var #x24)
+                      (rec-load-gpr 10 ,rd-var)
+                      (case ,wc-var
+                        (0 (rec-a64 (a64w ubfm-32 :rd 10 :rn 10 :n 0 :immr 0 :imms 7)))
+                        (1 (rec-a64 (a64w ubfm-32 :rd 10 :rn 10 :n 0 :immr 0 :imms 15)))
+                        (2 (rec-a64 (a64w orr-log-shift-32 :rd 10 :rn +a64-zr+ :rm 10 :shift 0 :imm6 0))))
+                      (setq loop *rec-pos*)
+                      (rec-a64-aot-ldaxr ,wc-var +a64-ip1+ +a64-ip0+)
+                      (rec-a64 (a64w subs-addsub-shift-64 :rd +a64-zr+ :rn +a64-ip1+ :rm 10 :shift 0 :imm6 0))
+                      (let ((differ (rec-a64-bcond 1)) (done 0))
+                        (declare (type u32 differ done))
+                        (rec-a64-aot-stlxr ,wc-var 12 9 +a64-ip0+)
+                        (rec-a64-aot-again loop)
+                        (rec-a64 (a64w b-uncond :imm26 0))
+                        (setq done *rec-pos*)
+                        (rec-patch-rel32 differ)
+                        (rec-a64 (a64w clrex :crm 15))
+                        (rec-patch-rel32 done)))
+                     ((= ,op-var #x29)
+                      (setq loop *rec-pos*)
+                      (rec-a64-aot-ldaxr ,wc-var +a64-ip1+ +a64-ip0+)
+                      (rec-a64-aot-stlxr ,wc-var 12 9 +a64-ip0+)
+                      (rec-a64-aot-again loop))
+                     (t
+                      (setq loop *rec-pos*)
+                      (rec-a64-aot-ldaxr ,wc-var +a64-ip1+ +a64-ip0+)
+                      (rec-a64 (case ,op-var
+                                 (#x25 (a64w add-addsub-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
+                                 (#x26 (a64w and-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
+                                 (#x27 (a64w orr-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
+                                 (t (a64w eor-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))))
+                      (rec-a64-aot-stlxr ,wc-var 12 11 +a64-ip0+)
+                      (rec-a64-aot-again loop))))
+             ;; the STLXR keeps what is before it, but no LDR behind it: a seq_cst load is one, its own barrier after it
+             (rec-a64 (a64w dmb :crm 11)))))
+    (if (not (a64-lse-insns-present-p))
+        llsc-body
+        (labels ((one-lse-width (kw bits)
+                   (let* ((st (atomic-strategy 'isa.a64::a64 :op kw :width bits :order :seq-cst :features '(:lse)))
+                          (kind (getf st :kind))
+                          (insn (getf st :insn))
+                          (f (getf st :fields)))
+                     (unless insn (error "emita64: no direct LSE atomic for ~S width ~D" kw bits))
+                     (cond ((eq kw :cas)
+                            `(progn
+                               (rec-load-gpr +a64-ip1+ ,rd-var)
+                               (rec-a64 (a64w ,(insn-name insn) :rs +a64-ip1+ :rt 9 :rn +a64-ip0+ ,@f))))
+                           ((eq kind :direct-clr)
+                            `(progn
+                               (rec-a64 (a64w orn-log-shift-64 :rd 11 :rn +a64-zr+ :rm 9 :shift 0 :imm6 0))
+                               (rec-a64 (a64w ,(insn-name insn) :rs 11 :rt +a64-ip1+ :rn +a64-ip0+ ,@f))))
+                           (t
+                            `(rec-a64 (a64w ,(insn-name insn) :rs 9 :rt +a64-ip1+ :rn +a64-ip0+ ,@f)))))))
+          `(if (/= (logand *rec-host-features* +rec-a64-feat-lse+) 0)
+               ;; FEAT_LSE RCsc atomics derived from DEFINSN :atomic facts. No trailing DMB ISH is needed:
+               ;; in Arm's formal model [range([Exp & R & A]; amo; [Exp & W & L])]; po; [Exp & M] is in
+               ;; Barrier-ordered-before, so a later plain seq_cst LDR (with its own trailing barrier)
+               ;; cannot pass the atomic's store; a failed CASAL still carries acquire, and Rt is never XZR.
+               (case ,op-var
+                 ,@(loop for (code kw) in '((#x24 :cas) (#x25 :add) (#x26 :and) (#x27 :or) (#x28 :xor) (t :swap))
+                         collect `(,code
+                                   (case ,wc-var
+                                     (0 ,(one-lse-width kw 8))
+                                     (1 ,(one-lse-width kw 16))
+                                     (2 ,(one-lse-width kw 32))
+                                     (t ,(one-lse-width kw 64))))))
+               ,llsc-body)))))
 
 ;; A64 keeps none of the four ([ARMARM] B2.3); DMB's options for the inner shareable domain. LD and ST cost a little
 ;; less than the whole, two of them more
@@ -1389,7 +1498,7 @@
              ((:ll :ls :ss :sl) 3 (rec-a64 (a64w dmb :crm 11)))))
 
 (defun rec-aot-emit-atomic (op wc rd ra rb)
-  "emit ARMv8.0 LDAXR/STLXR atomic or DMB ISH fence with state already flushed"
+  "emit A64 sequentially-consistent atomic derived from core:atomic-strategy or DMB ISH fence with state flushed"
   (declare (type u8 op wc rd ra rb))
   (if (= op #x2A)
       (when (/= wc 3) (rec-a64 (a64w dmb :crm 11)))   ; every kind but the compiler's own
@@ -1397,43 +1506,7 @@
         (rec-load-gpr +a64-ip0+ ra)
         (rec-a64 (a64w add-addsub-shift-64 :rd +a64-ip0+ :rn (rec-reg :membase) :rm +a64-ip0+ :shift 0 :imm6 0))
         (rec-load-gpr 9 rb)
-        (let ((loop 0))
-          (declare (type u32 loop))
-          (cond ((= op #x24)
-                 (rec-load-gpr 10 rd)
-                 (case wc
-                   (0 (rec-a64 (a64w ubfm-32 :rd 10 :rn 10 :n 0 :immr 0 :imms 7)))
-                   (1 (rec-a64 (a64w ubfm-32 :rd 10 :rn 10 :n 0 :immr 0 :imms 15)))
-                   (2 (rec-a64 (a64w orr-log-shift-32 :rd 10 :rn +a64-zr+ :rm 10 :shift 0 :imm6 0))))
-                 (setq loop *rec-pos*)
-                 (rec-a64-aot-ldaxr wc +a64-ip1+ +a64-ip0+)
-                 (rec-a64 (a64w subs-addsub-shift-64 :rd +a64-zr+ :rn +a64-ip1+ :rm 10 :shift 0 :imm6 0))
-                 (let ((differ (rec-a64-bcond 1)) (done 0))
-                   (declare (type u32 differ done))
-                   (rec-a64-aot-stlxr wc 12 9 +a64-ip0+)
-                   (rec-a64-aot-again loop)
-                   (rec-a64 (a64w b-uncond :imm26 0))
-                   (setq done *rec-pos*)
-                   (rec-patch-rel32 differ)
-                   (rec-a64 (a64w clrex :crm 15))
-                   (rec-patch-rel32 done)))
-                ((= op #x29)
-                 (setq loop *rec-pos*)
-                 (rec-a64-aot-ldaxr wc +a64-ip1+ +a64-ip0+)
-                 (rec-a64-aot-stlxr wc 12 9 +a64-ip0+)
-                 (rec-a64-aot-again loop))
-                (t
-                 (setq loop *rec-pos*)
-                 (rec-a64-aot-ldaxr wc +a64-ip1+ +a64-ip0+)
-                 (rec-a64 (case op
-                            (#x25 (a64w add-addsub-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
-                            (#x26 (a64w and-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
-                            (#x27 (a64w orr-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))
-                            (t (a64w eor-log-shift-64 :rd 11 :rn +a64-ip1+ :rm 9 :shift 0 :imm6 0))))
-                 (rec-a64-aot-stlxr wc 12 11 +a64-ip0+)
-                 (rec-a64-aot-again loop))))
-        ;; the STLXR keeps what is before it, but no LDR behind it: a seq_cst load is one, its own barrier after it
-        (rec-a64 (a64w dmb :crm 11))
+        (a64-emit-atomic-body op wc rd)
         (rec-store-gpr rd +a64-ip1+)))
   nil)
 

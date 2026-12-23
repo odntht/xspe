@@ -756,6 +756,14 @@ xspe_eval_test(rec_a64emit ${XSPE_CORE} ${XSPE_PPC} ${XSPE_A64_EL0} ${XSPE_X86} 
     ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_t}/a64emit.lisp)
 set_tests_properties(rec_a64emit PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS rec_a64emit OPTS --workers ${XSPE_CTIL_WORKERS})
+# A64 FEAT_LSE derived single-instruction atomics (rec-aot-emit-atomic on a78c) executed bit-exact on isa.a64
+set(rec_a64lseemit_regmap)
+xspe_rec_auto_regmap(rec_a64lseemit_regmap "${rec_auto_gen}" cbc a64)
+xspe_eval_test(rec_a64lseemit ${XSPE_CORE} ${XSPE_CBC} ${XSPE_A64_A78C} ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64}
+    ${rec_core}/package.lisp ${rec_core}/regmap.lisp
+    ${rec_a64lseemit_regmap} ${rec_core}/hosts.lisp ${rec_core}/emit.lisp
+    ${rec_core}/emita64.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
+    ${rec_core}/gen.lisp ${rec_core}/gena64.lisp ${rec_t}/a64lseemit.lisp)
 # A64 host FP mode switching (FPCR), chain-entry offset (+12 bytes), and :v128 trap check encoding
 set(rec_fpmode_a64_regmap)
 xspe_rec_auto_regmap(rec_fpmode_a64_regmap "${rec_auto_gen}" spu a64)

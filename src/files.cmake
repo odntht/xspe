@@ -198,6 +198,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/weaken.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/lock.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/order.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/atomic.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/exc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/flow.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/call.lisp

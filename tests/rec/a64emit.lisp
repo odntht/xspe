@@ -544,3 +544,28 @@
           (incf bad) (format t "an exit's probe of a key the table does not hold: ~S~%" (run-exit k4))))))
   (format t "table probe stub in isa.a64: ~D cases, ~D probed, ~D differ from the table's rule~%" cases probed bad)
   (unless (= bad 0) (error "the A64 table probe's stub differs from block.lisp's rule")))
+
+;; Default el0 A64 model (no :lse feature): rec-aot-emit-atomic must expand and emit ARMv8.0 LL/SC + DMB ISH
+;; for every op and width without requiring FEAT_LSE encodings.
+(let ((old-base *rec-gpr-base*) (old-stride *rec-gpr-stride*) (old-bytes *rec-gpr-bytes*)
+      (old-feats *rec-host-features*) (checked 0))
+  (setq *rec-gpr-base* 0 *rec-gpr-stride* 8 *rec-gpr-bytes* 8)
+  (dolist (feats (list 0 +rec-a64-feat-lse+))
+    (setq *rec-host-features* feats)
+    (dolist (spec '((#x24 14 14 14 13) (#x25 9 9 9 9) (#x26 9 9 9 9)
+                    (#x27 9 9 9 9) (#x28 9 9 9 9) (#x29 8 8 8 8)))
+      (let ((op (first spec)))
+        (loop for wc from 0 to 3
+              for want-words in (rest spec)
+              do (setq *rec-pos* 0)
+                 (rec-aot-emit-atomic op wc 2 0 1)
+                 (unless (= *rec-pos* (* 4 want-words))
+                   (error "el0 atomic op=~X wc=~D feats=~X: got ~D bytes, want ~D"
+                          op wc feats *rec-pos* (* 4 want-words)))
+                 (incf checked)))))
+  (setq *rec-pos* 0)
+  (rec-aot-emit-atomic #x2A 0 0 0 0)
+  (unless (= *rec-pos* 4) (error "el0 fence: got ~D bytes, want 4" *rec-pos*))
+  (setq *rec-gpr-base* old-base *rec-gpr-stride* old-stride *rec-gpr-bytes* old-bytes
+        *rec-host-features* old-feats)
+  (format t "el0 aot atomics (no :lse): ~D op/width cases emit ARMv8.0 LL/SC + DMB ISH~%" checked))
