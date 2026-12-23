@@ -814,6 +814,10 @@ xspe_eval_test(rec_ppcemit_elfv2 ${XSPE_CORE} ${rec_t}/ppcelfv2.lisp ${XSPE_CBC}
 # executor (spuloop.lisp: the loop, for the tests that run it)
 xspe_eval_test(rec_spublock ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC}
     ${rec_core}/package.lisp ${rec_core}/emitspu.lisp ${rec_t}/spuloop.lisp ${rec_t}/spublock.lisp)
+# the RSP's loads and stores in its DMEM out of aligned quadwords, at each of the 4096 addresses against the RSP's own
+xspe_mips_files(rec_spumem_rsp rsp OFF)
+xspe_eval_test(rec_spumem ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${rec_spumem_rsp}
+    ${rec_core}/package.lisp ${rec_core}/emitspu.lisp ${rec_t}/spumem.lisp)
 # PS3 (PPU + SPU) on A64: full recompiler stack (src/rec/files.cmake with XSPE_HOST=a64),
 # verifying emitter coverage/decode and bit-exact differential execution through isa.a64
 block(PROPAGATE rec_a64)
