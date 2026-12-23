@@ -52,6 +52,21 @@
   (NV4097_SET_VERTEX_TEXTURE_IMAGE_RECT (#x0918 4 #x20))
   (NV4097_SET_VERTEX_TEXTURE_BORDER_COLOR (#x091C 4 #x20)))
 
+;; the head's table, as RSX-PART and RSX-WORD take it
+(define-rsx-fields
+  ((NV4097_SET_TEXTURE_FORMAT NV4097_SET_VERTEX_TEXTURE_FORMAT)
+   (location 0 2) (cube 2 1) (borderless 3 1) (dimension 4 4) (format 8 8) (levels 16 16))
+  ((NV4097_SET_TEXTURE_ADDRESS NV4097_SET_VERTEX_TEXTURE_ADDRESS)
+   (wrap-s 0 4) (aniso-bias 4 4) (wrap-t 8 4) (unsigned-remap 12 4) (wrap-r 16 4) (gamma 20 4) (signed-remap 24 4)
+   (compare 28 4))
+  ((NV4097_SET_TEXTURE_CONTROL0 NV4097_SET_VERTEX_TEXTURE_CONTROL0)
+   (alpha-kill 2 1) (anisotropy 4 3) (max-lod 7 12) (min-lod 19 12) (enable 31 1))
+  ((NV4097_SET_TEXTURE_CONTROL1) (sources 0 8) (choices 8 8) (order 16 16))
+  ((NV4097_SET_TEXTURE_FILTER NV4097_SET_VERTEX_TEXTURE_FILTER)
+   (lod-bias 0 13) (convolution 13 3) (min 16 3) (mag 24 3) (signed 28 4))
+  ((NV4097_SET_TEXTURE_IMAGE_RECT NV4097_SET_VERTEX_TEXTURE_IMAGE_RECT) (height 0 16) (width 16 16))
+  ((NV4097_SET_TEXTURE_CONTROL3 NV4097_SET_VERTEX_TEXTURE_CONTROL3) (pitch 0 20) (depth 20 12)))
+
 (define-rsx-enum address-mode
   (repeat 1) (mirrored-repeat 2) (clamp-to-edge 3) (clamp-to-border 4) (clamp 5)
   (mirror-clamp-to-edge 6) (mirror-once-clamp-to-border 7) (mirror-once-clamp 8))
@@ -132,24 +147,24 @@
 (defrsx-derive rsx-derive-texture-unit ((u u8) (offset u32) (format u32) (address u32) (control0 u32)
                                         (control1 u32) (filter u32) (rect u32) (border u32) (control3 u32))
   "texture unit U from its registers (a vertex unit passes the remap identity and no gamma)"
-  (let* ((f (ldb (byte 8 8) format))
+  (let* ((f (rsx-part NV4097_SET_TEXTURE_FORMAT format format))
          (code (rsx-texture-format-code f))
-         (cube (ldb (byte 1 2) format))
-         (dim (ldb (byte 4 4) format))
-         (width (max 1 (ldb (byte 16 16) rect)))
-         (height (if (= dim 1) 1 (max 1 (ldb (byte 16 0) rect))))
-         (zfunc (ldb (byte 4 28) address))
-         (kill (ldb (byte 1 2) control0))
+         (cube (rsx-part NV4097_SET_TEXTURE_FORMAT cube format))
+         (dim (rsx-part NV4097_SET_TEXTURE_FORMAT dimension format))
+         (width (max 1 (rsx-part NV4097_SET_TEXTURE_IMAGE_RECT width rect)))
+         (height (if (= dim 1) 1 (max 1 (rsx-part NV4097_SET_TEXTURE_IMAGE_RECT height rect))))
+         (zfunc (rsx-part NV4097_SET_TEXTURE_ADDRESS compare address))
+         (kill (rsx-part NV4097_SET_TEXTURE_CONTROL0 alpha-kill control0))
          (shadow (and (<= #x90 (logand f #x9F) #x93) (/= zfunc 0) (/= zfunc 7) (= kill 0)))
          (lo (rsx-remap-low (logand f #x9F) control1))
-         (hi (case (logand f #x9F) ((#x9A #x9B #x9C) #xAA) (otherwise (ldb (byte 8 8) control1))))
-         (signed (rsx-remap-mask lo hi (ldb (byte 4 28) filter)))         ; over outputs A R G B
-         (gamma (logand (ldb (byte 4 20) address) (lognot (rsx-argb-to-rgba signed))))
-         (bx2 (if (= (ldb (byte 4 12) address) 1)
+         (hi (case (logand f #x9F) ((#x9A #x9B #x9C) #xAA) (otherwise (rsx-part NV4097_SET_TEXTURE_CONTROL1 choices control1))))
+         (signed (rsx-remap-mask lo hi (rsx-part NV4097_SET_TEXTURE_FILTER signed filter)))         ; over outputs A R G B
+         (gamma (logand (rsx-part NV4097_SET_TEXTURE_ADDRESS gamma address) (lognot (rsx-argb-to-rgba signed))))
+         (bx2 (if (= (rsx-part NV4097_SET_TEXTURE_ADDRESS unsigned-remap address) 1)
                   (logand (rsx-argb-to-rgba (rsx-remap-mask lo hi #xF))
                           (lognot (logior (rsx-argb-to-rgba signed) gamma)))
                   0)))
-    (setf (gs texture u enable) (b2i (and (= (ldb (byte 1 31) control0) 1) (/= code 0)))
+    (setf (gs texture u enable) (b2i (and (= (rsx-part NV4097_SET_TEXTURE_CONTROL0 enable control0) 1) (/= code 0)))
           (gs texture u kind) (cond ((= code 0) (gfx-code texture-kind none))
                                     ((= dim 3) (gfx-code texture-kind d3))
                                     ((= cube 1) (if shadow (gfx-code texture-kind cube-shadow)
@@ -157,19 +172,19 @@
                                     (shadow (gfx-code texture-kind d2-shadow))
                                     (t (gfx-code texture-kind d2)))
           (gs texture u format) code
-          (gs texture u address) (rsx-address rsx (if (= (ldb (byte 2 0) format) 2) 1 0) (ldb (byte 31 0) offset))
+          (gs texture u address) (rsx-address rsx (if (= (rsx-part NV4097_SET_TEXTURE_FORMAT location format) 2) 1 0) (ldb (byte 31 0) offset))
           (gs texture u layout) (if (or (logbitp 5 f) (<= #x86 (logand f #x9F) #x88))
                                     (gfx-code texture-layout linear)
                                     (gfx-code texture-layout morton))
           ;; a DXT texture without LN is packed, its pitch register ignored [RPCS3]
           (gs texture u pitch) (if (and (<= #x86 (logand f #x9F) #x88) (not (logbitp 5 f)))
                                    0
-                                   (ldb (byte 20 0) control3))
+                                   (rsx-part NV4097_SET_TEXTURE_CONTROL3 pitch control3))
           (gs texture u width) width
           (gs texture u height) height
-          (gs texture u depth) (if (= dim 3) (max 1 (ldb (byte 12 20) control3)) 1)
-          (gs texture u levels) (rsx-texture-levels (logand f #x9F) width height (ldb (byte 16 16) format))
-          (gs texture u border) (- 1 (ldb (byte 1 3) format))
+          (gs texture u depth) (if (= dim 3) (max 1 (rsx-part NV4097_SET_TEXTURE_CONTROL3 depth control3)) 1)
+          (gs texture u levels) (rsx-texture-levels (logand f #x9F) width height (rsx-part NV4097_SET_TEXTURE_FORMAT levels format))
+          (gs texture u border) (- 1 (rsx-part NV4097_SET_TEXTURE_FORMAT borderless format))
           (gs texture u swizzle-r) (rsx-remap-swizzle lo hi 1)
           (gs texture u swizzle-g) (rsx-remap-swizzle lo hi 2)
           (gs texture u swizzle-b) (rsx-remap-swizzle lo hi 3)
@@ -178,21 +193,21 @@
           (gs texture u unnormalized) (ldb (byte 1 6) f)
           (gs texture u control) (logior bx2 (ash (rsx-argb-to-rgba signed) 4)
                                          (ash (ldb (byte 1 6) f) 12) (ash kill 13)))
-    (setf (gs sampler u address-u) (rsx->gfx address-mode (ldb (byte 4 0) address))
-          (gs sampler u address-v) (rsx->gfx address-mode (ldb (byte 4 8) address))
-          (gs sampler u address-w) (rsx->gfx address-mode (ldb (byte 4 16) address))
-          (gs sampler u mag-filter) (case (ldb (byte 3 24) filter)
+    (setf (gs sampler u address-u) (rsx->gfx address-mode (rsx-part NV4097_SET_TEXTURE_ADDRESS wrap-s address))
+          (gs sampler u address-v) (rsx->gfx address-mode (rsx-part NV4097_SET_TEXTURE_ADDRESS wrap-t address))
+          (gs sampler u address-w) (rsx->gfx address-mode (rsx-part NV4097_SET_TEXTURE_ADDRESS wrap-r address))
+          (gs sampler u mag-filter) (case (rsx-part NV4097_SET_TEXTURE_FILTER mag filter)
                                       (2 (gfx-code filter linear)) (4 (gfx-code filter convolution))
                                       (otherwise (gfx-code filter nearest)))
           (gs sampler u lod-bias) (rsx-fixed filter 13 8 1)
-          (gs sampler u min-lod) (rsx-fixed (ldb (byte 12 19) control0) 12 8 0)
-          (gs sampler u max-lod) (rsx-fixed (ldb (byte 12 7) control0) 12 8 0)
-          (gs sampler u anisotropy) (rsx-anisotropy (ldb (byte 3 4) control0))
+          (gs sampler u min-lod) (rsx-fixed (rsx-part NV4097_SET_TEXTURE_CONTROL0 min-lod control0) 12 8 0)
+          (gs sampler u max-lod) (rsx-fixed (rsx-part NV4097_SET_TEXTURE_CONTROL0 max-lod control0) 12 8 0)
+          (gs sampler u anisotropy) (rsx-anisotropy (rsx-part NV4097_SET_TEXTURE_CONTROL0 anisotropy control0))
           (gs sampler u compare-enable) (b2i shadow)
           (gs sampler u compare) (rsx-mirror-compare zfunc)
           (gs sampler u border-r) (rsx-unorm8 border 16) (gs sampler u border-g) (rsx-unorm8 border 8)
           (gs sampler u border-b) (rsx-unorm8 border 0) (gs sampler u border-a) (rsx-unorm8 border 24))
-    (rsx-min-filter rsx u (ldb (byte 3 16) filter))))
+    (rsx-min-filter rsx u (rsx-part NV4097_SET_TEXTURE_FILTER min filter))))
 
 (defconstant +rsx-tex-snorm-scale+ 255.0)     ; signed: b = v * 255
 (defconstant +rsx-tex-snorm-half+ 127.5)      ; b >= 127.5 is negative
@@ -277,6 +292,8 @@
 
 ;;; ---- where a texture's texels lie in guest memory --------------------------------------------------
 
+;; (A console read a square texture of 8 x 8 texels in rows, its second level, and one in Morton's order as this says:
+;; README.md, "Kills and textures of a draw of our own". The rest is by reading alone)
 ;; A face holds its levels one after another, each half the last (at least
 ;; one texel). A linear level's block rows are PITCH bytes apart (the
 ;; packed width when PITCH is 0), the same pitch at every level; with
