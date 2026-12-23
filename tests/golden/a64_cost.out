@@ -1,6 +1,6 @@
 a64: 835 instructions, 835 priced
-kind alu: 178
-kind bitcnt: 10
+kind alu: 180
+kind bitcnt: 12
 kind branch: 11
 kind cvt-f2i: 48
 kind cvt-i2f: 16
@@ -19,7 +19,7 @@ kind load: 132
 kind mul: 46
 kind mulh: 2
 kind setcc: 28
-kind shift: 167
+kind shift: 163
 kind store: 93
 add-addsub-imm-64: alu lat 1.5 rtp 0.375 units 377
 sub-addsub-shift-64: shift lat 1 rtp 0.5 units 501

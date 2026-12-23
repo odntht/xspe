@@ -1,15 +1,15 @@
-core2: 331 2005 27545 - - - -; lacks 1268 priced forms
+core2: 331 2005 27545 - - - -; lacks 1271 priced forms
 glc: 201 1003 10015 331 501 1010 504; lacks 0 priced forms
-nocona: 251 2510 52063 - - - -; lacks 1292 priced forms
-rpl: 201 1003 10015 331 501 1010 504; lacks 519 priced forms
-skl: 251 1003 21036 331 1001 1010 504; lacks 528 priced forms
+nocona: 251 2510 52063 - - - -; lacks 1295 priced forms
+rpl: 201 1003 10015 331 501 1010 504; lacks 522 priced forms
+skl: 251 1003 21036 331 1001 1010 504; lacks 531 priced forms
 skx: 251 1003 21036 331 1001 1010 504; lacks 25 priced forms
-x86v2: 251 1003 21036 - - - -; lacks 1204 priced forms
-x86v3: 251 1003 21036 331 1001 1010 504; lacks 544 priced forms
+x86v2: 251 1003 21036 - - - -; lacks 1207 priced forms
+x86v3: 251 1003 21036 331 1001 1010 504; lacks 547 priced forms
 x86v4: 251 1003 21036 331 1001 1010 504; lacks 41 priced forms
-znver1: 251 1003 9011 251 501 504 505; lacks 528 priced forms
-znver2: 251 1003 9041 251 501 504 505; lacks 528 priced forms
-znver3: 251 1003 9006 251 501 503 504; lacks 528 priced forms
+znver1: 251 1003 9011 251 501 504 505; lacks 531 priced forms
+znver2: 251 1003 9041 251 501 504 505; lacks 531 priced forms
+znver3: 251 1003 9006 251 501 503 504; lacks 531 priced forms
 znver4: 251 1003 9014 251 501 503 504; lacks 0 priced forms
 znver5: 191 333 9014 252 252 503 504; lacks 0 priced forms
 [exit 0]
