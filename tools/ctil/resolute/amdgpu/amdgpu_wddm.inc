@@ -686,6 +686,14 @@ int32_t CTIL_N(host_amdgpu_open)(const char *path, int32_t n)
     return 3;
 }
 
+/* the adapter's place on the bus is not asked for yet: none is found by it */
+int32_t CTIL_N(host_amdgpu_open_place)(uint32_t place)
+{
+    (void)place;
+    last_errno = ENODEV;
+    return -ENODEV;
+}
+
 int32_t CTIL_N(host_amdgpu_open_env)(void)
 {
     const char *p = CTIL_N(setting)("AMDGPU_DEVICE");

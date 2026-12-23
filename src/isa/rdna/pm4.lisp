@@ -151,6 +151,63 @@
     (setf (rdna-ib-pos ib) (+ p 1)))
   nil)
 
+;;; ---- the packets as a table ---------------------------------------------------------------------
+;;;
+;;; A packet is its opcode, the dwords of its body and the places of its fields. RDNA-CP-BODY writes packets with any
+;;; setter: a word buffer's (src/core/gfx/gpucard.lisp's DEFINE-WORDS), or an RDNA-IB's (RDNA-IB-CP). A field not given
+;;; is 0, one that the packet has not stops the build.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *rdna-cp-packets*
+    '((write-data #x37 4 (dst-sel 0 8 4) (one-address 0 16 1) (confirm 0 20 1) (address 1 :address) (data 3 0 32))
+      ;; SRC-SEL 0 an address, 2 DATA, 3 an address through the L2; DST-SEL 0 an address, 3 one through the L2
+      (dma-data #x50 6 (dst-sel 0 20 2) (src-sel 0 29 2) (sync 0 31 1) (data 1 0 32) (source 1 :address) (address 3 :address)
+       (bytes 5 0 26))
+      (event-write #x46 1 (event 0 0 6) (index 0 8 4))
+      (dispatch-direct #x15 4 (x 0 0 32) (y 1 0 32) (z 2 0 32) (initiator 3 0 32)))
+    "(name opcode body-dwords (field dword low-bit width) or (field dword :address) ...)")
+  (defun rdna-cp-header (opcode body-dwords ring)
+    (logior #xC0000000 (ash (- body-dwords 1) 16) (ash opcode 8) (ecase ring (:compute 2) (:gfx 0))))
+  (defun rdna-cp-packet (ring form)
+    "the words of FORM as forms: (NAME :field value ...), or (SET-SH-REG register value ...)"
+    (when (string= (first form) 'set-sh-reg)
+      (return-from rdna-cp-packet (cons (rdna-cp-header #x76 (length (rest form)) ring) (rest form))))
+    (let ((packet (or (find (first form) *rdna-cp-packets* :key #'first :test #'string=)
+                      (error "pm4: no packet ~A" (first form)))))
+      (destructuring-bind (name opcode dwords &rest fields) packet
+        (let ((words (make-list dwords :initial-element nil)))
+          (loop for (key value) on (rest form) by #'cddr
+                for (nil at low width) = (or (find key fields :key #'first :test #'string=) (error "pm4: ~A has no field ~A" name key))
+                do (if (eq low :address)
+                       (progn (push `(ldb (byte 32 0) ,value) (nth at words))
+                              (push `(ldb (byte 32 32) ,value) (nth (+ at 1) words)))
+                       (push (cond ((integerp value)
+                                    (unless (< -1 value (ash 1 width)) (error "pm4: ~A of ~A is ~D bits, not ~D" key name width value))
+                                    (ash value low))
+                                   ((= width 32) value)
+                                   (t `(ash (ldb (byte ,width 0) ,value) ,low)))
+                             (nth at words))))
+          (cons (rdna-cp-header opcode dwords ring)
+                (loop for parts in words
+                      for number = (reduce #'logior (remove-if-not #'integerp parts))
+                      for forms = (reverse (remove-if #'integerp parts))
+                      collect (cond ((null forms) number)
+                                    ((and (= number 0) (null (rest forms))) (first forms))
+                                    (t `(logior ,number ,@forms))))))))))
+
+(defmacro rdna-cp-body (set32 at ring &rest packets)
+  "PACKETS for RING (:compute or :gfx) from byte AT on, word after word by (SET32 at value) -> their bytes. Their values
+   may be evaluated twice: variables and constants"
+  (let ((words (loop for p in packets append (rdna-cp-packet ring p))) (from (gensym "AT")))
+    `(let ((,from ,at))
+       (declare (type u32 ,from) (ignorable ,from))
+       ,@(loop for w in words for i from 0 collect `(,set32 (+ ,from ,(* 4 i)) ,w))
+       ,(* 4 (length words)))))
+
+(defmacro rdna-ib-cp (ib ring &rest packets)
+  "PACKETS at the end of the RDNA-IB IB"
+  `(progn ,@(loop for p in packets append (loop for w in (rdna-cp-packet ring p) collect `(rdna-ib-emit ,ib ,w)))))
+
 (defun rdna-pm4-hdr (opcode body-dwords)
   "Type-3 compute PM4 header (bit 1 = compute shader_type)"
   (declare (type u32 opcode body-dwords))
@@ -183,18 +240,13 @@
 (defun rdna-ib-write-data32 (ib dst-va v)
   "PKT3_WRITE_DATA (DST_SEL=5 memory, WR_CONFIRM=1) of one 32-bit word V to DST-VA"
   (declare (type rdna-ib ib) (type u64 dst-va) (type u32 v))
-  (rdna-ib-emit ib (rdna-pm4-hdr +pm4-write-data+ 4))
-  (rdna-ib-emit ib #x00100500)
-  (rdna-ib-emit ib (ldb (byte 32 0) dst-va))
-  (rdna-ib-emit ib (ldb (byte 32 32) dst-va))
-  (rdna-ib-emit ib v)
+  (rdna-ib-cp ib :compute (write-data :dst-sel 5 :confirm 1 :address dst-va :data v))
   nil)
 
 (defun rdna-ib-cs-flush (ib)
   "PKT3_EVENT_WRITE CS_PARTIAL_FLUSH: wait for in-flight compute waves to finish"
   (declare (type rdna-ib ib))
-  (rdna-ib-emit ib (rdna-pm4-hdr +pm4-event-write+ 1))
-  (rdna-ib-emit ib +gfx10-event-cs-partial-flush+)
+  (rdna-ib-cp ib :compute (event-write :event 7 :index 4))
   nil)
 
 (defmacro rdna-emit-acquire-mem-range-body (ib hdr-fn base-va size-bytes gcr-cntl)
@@ -293,45 +345,38 @@
           do (rdna-ib-emit ib +pm4-nop-1dw+)))
   nil)
 
-(defmacro rdna-emit-dispatch-body (ib shader-va kernarg-va vgprs sgprs gx gy local-x float-mode rsrc2)
-  (if (< (rdna-gfx) 10)
-      `(let* ((vgran (if (> ,vgprs 0) (floor (- ,vgprs 1) 4) 0))
-              (sgran (if (> ,sgprs 0) (floor (- ,sgprs 1) 8) 0))
-              ;; GFX9 COMPUTE_PGM_RSRC1: VGPRS [5:0] granule 4, SGPRS [9:6] granule 8, FLOAT_MODE [19:12],
-              ;; DX10_CLAMP [21], IEEE_MODE [23]; no COMPUTE_PGM_RSRC3 on GFX9
-              (rsrc1 (logior +rdna-rsrc1-base+
-                             (ash (ldb (byte 8 0) ,float-mode) 12)
-                             (ash (ldb (byte 4 0) sgran) 6)
-                             (ldb (byte 6 0) vgran))))
-         (declare (type u32 vgran sgran rsrc1))
-         (rdna-ib-set-sh2 ,ib +sh-compute-pgm-lo+ (ldb (byte 32 8) ,shader-va) (ldb (byte 24 40) ,shader-va))
-         (rdna-ib-set-sh2 ,ib +sh-compute-pgm-rsrc1+ rsrc1 ,rsrc2)
-         (rdna-ib-set-sh1 ,ib +sh-compute-resource-limits+ 0)
-         (rdna-ib-set-sh1 ,ib +sh-compute-tmpring-size+ 0)
-         (rdna-ib-set-sh3 ,ib +sh-compute-start-x+ 0 0 0)
-         (rdna-ib-set-sh3 ,ib +sh-compute-num-thread-x+ ,local-x 1 1)
-         (rdna-ib-set-sh2 ,ib +sh-compute-user-data-0+ (ldb (byte 32 0) ,kernarg-va) (ldb (byte 32 32) ,kernarg-va))
-         (rdna-ib-emit ,ib (rdna-pm4-hdr +pm4-dispatch-direct+ 4))
-         (rdna-ib-emit ,ib ,gx)
-         (rdna-ib-emit ,ib ,gy)
-         (rdna-ib-emit ,ib 1)
-         (rdna-ib-emit ,ib +rdna-dispatch-init+))
-      `(let* ((gran (if (> ,vgprs 0) (floor (- ,vgprs 1) 8) 0))
-              (rsrc1 (logior +rdna-rsrc1-base+ (ash (ldb (byte 8 0) ,float-mode) 12) (ldb (byte 6 0) gran))))
-         (declare (type u32 gran rsrc1))
-         (rdna-ib-set-sh2 ,ib +sh-compute-pgm-lo+ (ldb (byte 32 8) ,shader-va) (ldb (byte 24 40) ,shader-va))
-         (rdna-ib-set-sh2 ,ib +sh-compute-pgm-rsrc1+ rsrc1 ,rsrc2)
-         (rdna-ib-set-sh1 ,ib +sh-compute-pgm-rsrc3+ 0)
-         (rdna-ib-set-sh1 ,ib +sh-compute-resource-limits+ 0)
-         (rdna-ib-set-sh1 ,ib +sh-compute-tmpring-size+ 0)
-         (rdna-ib-set-sh3 ,ib +sh-compute-start-x+ 0 0 0)
-         (rdna-ib-set-sh3 ,ib +sh-compute-num-thread-x+ ,local-x 1 1)
-         (rdna-ib-set-sh2 ,ib +sh-compute-user-data-0+ (ldb (byte 32 0) ,kernarg-va) (ldb (byte 32 32) ,kernarg-va))
-         (rdna-ib-emit ,ib (rdna-pm4-hdr +pm4-dispatch-direct+ 4))
-         (rdna-ib-emit ,ib ,gx)
-         (rdna-ib-emit ,ib ,gy)
-         (rdna-ib-emit ,ib 1)
-         (rdna-ib-emit ,ib +rdna-dispatch-init+))))
+(defmacro rdna-dispatch-packets (writer shader-va kernarg-va vgprs sgprs gx gy local-x float-mode rsrc2)
+  "a compute program's registers and its dispatch, given to WRITER, the head of a form that takes packets"
+  (let ((gfx9 (< (rdna-gfx) 10)))
+    `(let* (,@(if gfx9
+                  ;; GFX9 COMPUTE_PGM_RSRC1: VGPRS [5:0] granule 4, SGPRS [9:6] granule 8, FLOAT_MODE [19:12],
+                  ;; DX10_CLAMP [21], IEEE_MODE [23]; no COMPUTE_PGM_RSRC3 on GFX9
+                  `((vgran (if (> ,vgprs 0) (floor (- ,vgprs 1) 4) 0))
+                    (sgran (if (> ,sgprs 0) (floor (- ,sgprs 1) 8) 0))
+                    (rsrc1 (logior +rdna-rsrc1-base+ (ash (ldb (byte 8 0) ,float-mode) 12)
+                                   (ash (ldb (byte 4 0) sgran) 6) (ldb (byte 6 0) vgran))))
+                  `((vgran (if (> ,vgprs 0) (floor (- ,vgprs 1) 8) 0))
+                    (rsrc1 (logior +rdna-rsrc1-base+ (ash (ldb (byte 8 0) ,float-mode) 12) (ldb (byte 6 0) vgran))))))
+       (declare (type u32 vgran ,@(when gfx9 '(sgran)) rsrc1))
+       (,@writer
+        (set-sh-reg +sh-compute-pgm-lo+ (ldb (byte 32 8) ,shader-va) (ldb (byte 24 40) ,shader-va))
+        (set-sh-reg +sh-compute-pgm-rsrc1+ rsrc1 ,rsrc2)
+        ,@(unless gfx9 '((set-sh-reg +sh-compute-pgm-rsrc3+ 0)))
+        (set-sh-reg +sh-compute-resource-limits+ 0)
+        (set-sh-reg +sh-compute-tmpring-size+ 0)
+        (set-sh-reg +sh-compute-start-x+ 0 0 0)
+        (set-sh-reg +sh-compute-num-thread-x+ ,local-x 1 1)
+        (set-sh-reg +sh-compute-user-data-0+ (ldb (byte 32 0) ,kernarg-va) (ldb (byte 32 32) ,kernarg-va))
+        (dispatch-direct :x ,gx :y ,gy :z 1 :initiator +rdna-dispatch-init+)))))
+(defmacro rdna-emit-dispatch-body (ib &rest dispatch)
+  `(rdna-dispatch-packets (rdna-ib-cp ,ib :compute) ,@dispatch))
+(defmacro rdna-cp-dispatch-body (set32 at shader-va kernarg-va vgprs sgprs groups local-x)
+  "GROUPS groups of LOCAL-X threads, s[0:1] the arguments' address, s2 the group, v0 the thread, and the wait for their end
+   -> bytes, as RDNA-CP-BODY's"
+  `(rdna-dispatch-packets (rdna-cp-with ,set32 ,at (event-write :event 7 :index 4)) ,shader-va ,kernarg-va ,vgprs ,sgprs
+                          ,groups 1 ,local-x #xC0 #x00000084))
+(defmacro rdna-cp-with (set32 at last &rest packets)
+  `(rdna-cp-body ,set32 ,at :compute ,@packets ,last))
 
 (defun rdna-ib-dispatch-w64-mode (ib shader-va kernarg-va vgprs sgprs workgroups local-x float-mode)
   "emit wave64 compute dispatch (GFX9: 4-VGPR / 8-SGPR RSRC1 granules, no RSRC3, DISPATCH_INITIATOR=5)"
@@ -805,28 +850,14 @@
   "GFX10.3 PKT3_DMA_DATA (CP DMA copy via L2 with CP_SYNC=1); NBYTES <= 64 MiB - 32"
   (declare (type rdna-ib ib) (type u64 src-va dst-va) (type u32 nbytes))
   (when (= nbytes 0) (return-from rdna-ib-dma-copy nil))
-  ;; word0: CP_SYNC(1<<31) | SRC_SEL(TC_L2=3<<29) | DST_SEL(TC_L2=3<<20) = #xE0300000
-  (rdna-ib-emit ib (rdna-pm4-gfx-hdr +pm4-dma-data+ 6))
-  (rdna-ib-emit ib #xE0300000)
-  (rdna-ib-emit ib (ldb (byte 32 0) src-va))
-  (rdna-ib-emit ib (ldb (byte 32 32) src-va))
-  (rdna-ib-emit ib (ldb (byte 32 0) dst-va))
-  (rdna-ib-emit ib (ldb (byte 32 32) dst-va))
-  (rdna-ib-emit ib (logand nbytes #x03FFFFFF))
+  (rdna-ib-cp ib :gfx (dma-data :sync 1 :src-sel 3 :dst-sel 3 :source src-va :address dst-va :bytes nbytes))
   nil)
 
 (defun rdna-ib-dma-fill (ib dst-va val32 nbytes)
   "GFX10.3 PKT3_DMA_DATA (CP DMA 32-bit constant fill via L2 with CP_SYNC=1); NBYTES <= 64 MiB - 32"
   (declare (type rdna-ib ib) (type u64 dst-va) (type u32 val32 nbytes))
   (when (= nbytes 0) (return-from rdna-ib-dma-fill nil))
-  ;; word0: CP_SYNC(1<<31) | SRC_SEL(DATA=2<<29) | DST_SEL(TC_L2=3<<20) = #xC0300000
-  (rdna-ib-emit ib (rdna-pm4-gfx-hdr +pm4-dma-data+ 6))
-  (rdna-ib-emit ib #xC0300000)
-  (rdna-ib-emit ib val32)
-  (rdna-ib-emit ib 0)
-  (rdna-ib-emit ib (ldb (byte 32 0) dst-va))
-  (rdna-ib-emit ib (ldb (byte 32 32) dst-va))
-  (rdna-ib-emit ib (logand nbytes #x03FFFFFF))
+  (rdna-ib-cp ib :gfx (dma-data :sync 1 :src-sel 2 :dst-sel 3 :data val32 :address dst-va :bytes nbytes))
   nil)
 
 (defun rdna-ib-num-instances (ib count)

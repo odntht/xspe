@@ -1,0 +1,25 @@
+slot 0: 1002:1435 (gfx 0A0301) 8 units, vram 512 MiB
+  work begins and ends at multiples of 32 bytes
+slot 1: 1002:1435 (gfx 0A0301) 8 units, vram 512 MiB
+  work begins and ends at multiples of 32 bytes
+compute queue: copied 8192 bytes, 0 words differ
+compute queue: filled 12288 bytes, 0 words differ
+3D queue: copied 8192 bytes, 0 words differ
+3D queue: filled 12288 bytes, 0 words differ
+a program of 256 threads: 0 of 512 results differ
+compute queue: copied 8192 bytes, 0 words differ
+compute queue: filled 12288 bytes, 0 words differ
+3D queue: copied 8192 bytes, 0 words differ
+3D queue: filled 12288 bytes, 0 words differ
+a program of 256 threads: 0 of 512 results differ
+64 works of two openings in 0 us
+0 of 256 words differ
+blocks at once beside the workspace and one more: 14; then: no room for one more block than 16
+at an empty place: 0, no AMD card of this build's model at this place
+another family's place: 0, the card at this place is not amdgpu's, or not of this build's model
+3D without its channel: 0
+late: 0, its channel does not stop: 0
+lost: 2, errno 125, and now it stops: 1
+the packets, at 4: 28 bytes: C0033700 00100500 56789AB0 00001234 00000007 C0004600 00000407
+0 not so
+[exit 0]

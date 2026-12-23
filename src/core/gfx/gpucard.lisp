@@ -3,7 +3,8 @@
 ;;;;
 ;;;; The names and what they promise. What the words in the memory mean is the card's own affair and is written above
 ;;;; these calls, once for every system. A WAY to a card is the package that defines them for one system and one kind
-;;;; of card: hostisa/nvrm/card.lisp (NVIDIA on Linux), hostisa/d3dkmt/card.lisp (NVIDIA on Windows). It keeps nothing
+;;;; of card: hostisa/nvrm/card.lisp (NVIDIA on Linux), hostisa/d3dkmt/card.lisp (NVIDIA on Windows),
+;;;; hostisa/amdgpu/card.lisp (AMD on Linux). It keeps nothing
 ;;;; in a variable: its functions take a CARD structure of its own. DEFINE-CARDS says which cards a build has, one for
 ;;;; each GPU slot (docs/multigpu.md). In the calls below CARD is the slot's number. A constant one goes straight to its
 ;;;; way, and one that the build has not stops the build; any other is looked up at every call, also in a build with one
@@ -35,6 +36,9 @@
 ;;;;   (block-write-words card b offset words first count)
 ;;;;                               COUNT words of the array WORDS from its word FIRST on: a word buffer of the caller's
 ;;;;                               (DEFINE-WORDS), whose own call for this looks at its end
+;;;;
+;;;;   (work-align card)           where work begins in its block and how long it is are multiples of this many bytes, a power of
+;;;;                               two: what is left of the last one is filled by the caller, with what this card passes over
 ;;;;
 ;;;; Work. KIND is one of the kinds that CHANNEL-OPEN answered. Work of one kind ends in the order it was submitted in, so
 ;;;; that a value that passed says it of all before it; values of two kinds are not to be compared. A system that waits for
@@ -69,7 +73,7 @@
     #:+work-compute+ #:+work-3d+ #:+block-direct+ #:+block-upload+ #:+wait-late+ #:+wait-passed+ #:+wait-dead+ #:+any-place+
     #:pci-place #:define-cards #:lacks #:define-words #:+words+
     #:card-open #:card-close #:card-say-refusal #:card-say #:card-work #:card-chip #:card-screen
-    #:channel-open #:channel-room #:channel-stop
+    #:channel-open #:channel-room #:channel-stop #:work-align
     #:block-open #:block-close #:block-address #:block-bytes #:block-read32 #:block-write32 #:block-write-words
     #:block-share #:block-take #:block-from-guest #:block-to-guest #:block-of-guest
     ;; for the ways
@@ -162,7 +166,7 @@
   (defvar *card-calls*
     '((card-open 0 (place u32)) (card-close nil) (card-say-refusal nil) (card-say nil) (card-chip 0) (card-work 0 (kind u32))
       (card-screen 0)
-      (channel-open 0 (kinds u32) (bytes u32)) (channel-room 0) (channel-stop 0)
+      (channel-open 0 (kinds u32) (bytes u32)) (channel-room 0) (channel-stop 0) (work-align 4)
       (block-open 0 (bytes u32) (effect u32) (reads u32)) (block-close nil (b u32)) (block-address 0 (b u32))
       (block-bytes 0 (b u32)) (block-read32 0 (b u32) (offset u32)) (block-write32 nil (b u32) (offset u32) (value u32))
       (block-write-words nil (b u32) (offset u32) (words (simple-array u32 (4096))) (first u32) (count u32))
