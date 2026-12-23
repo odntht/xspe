@@ -1,0 +1,25 @@
+a branch to itself: the same end, turns counted
+a branch to itself, a register computed in its slot: the same end, turns counted
+JALR R1, R1: its first turn links, its second leaves: the same end, none counted, as it must be
+PI_STATUS until the DMA is over: the same end, turns counted
+the same, the load in the branch's slot: the same end, turns counted
+the same, a likely branch: the same end, turns counted
+the boot program's: 28 NOPs, then the question: the same end, turns counted
+MI_INTR until the PI's line: the same end, turns counted
+the VI's line until 200: the same end, turns counted
+two registers in a turn: the same end, turns counted
+a turn with a multiply: the same end, turns counted
+PI_STATUS while the RSP takes turns: the same end, turns counted
+SP_STATUS while the RSP takes turns: the same end, none counted, as it must be
+SP_STATUS while the RSP runs in step: the same end, none counted, as it must be
+PI_STATUS while the RSP runs in step, then stands still: the same end, turns counted
+the RSP's interrupt while PI_STATUS is asked, in step: the same end, turns counted
+the RSP's interrupt while PI_STATUS is asked, in turns: the same end, turns counted
+AI_LEN, which moves with time: the same end, none counted, as it must be
+the SP's semaphore, which a read takes: the same end, none counted, as it must be
+a turn that counts itself: the same end, none counted, as it must be
+a turn of 200 instructions: the same end, none counted, as it must be
+a turn that stores: the same end, none counted, as it must be
+a turn that asks Count: the same end, none counted, as it must be
+the cartridge, asked again: the same end, none counted, as it must be
+[exit 0]

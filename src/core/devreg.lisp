@@ -56,12 +56,15 @@
 ;;;; says whether a read does something, DEVREG-MOVES-P whether the value moves with time: where neither is so, a loop that only
 ;;;; waits for a register may wait for the next event, and a copy of it made before stays right until then.
 ;;;;
+;;;;   (define-quiet-reads NAME (DEVICE BASE BYTES) ...)     where each device's window is, repeated over BYTES from BASE:
+;;;;                                    (NAME address) -> 1 where a read changes nothing and what it gives stands still
+;;;;
 ;;;; Not built: a register narrower or wider than the bus's word.
 
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(defdevice defdevreg define-device-access devreg devfield set-devfield device-registers devreg-plain-store devreg-read-changes-p devreg-moves-p devreg-place))
+  (export '(defdevice defdevreg define-device-access define-quiet-reads devreg devfield set-devfield device-registers devreg-plain-store devreg-read-changes-p devreg-moves-p devreg-place))
 
   (defvar *devices* nil "((NAME . plist) ...): DEFDEVICE's options, :REGS the registers in offset order")
 
@@ -382,3 +385,17 @@
            ,(typed (if lanes '(word mask) '(word)))
            ,(dispatch (lambda (r i) (reg-write-forms device r i)) nil)
            nil)))))
+
+(defmacro define-quiet-reads (name &rest windows)
+  `(defun ,name (address)
+     "1 where a read of a declared device changes nothing and its value moves only by an access or an event"
+     (declare (type u32 address))
+     (cond ,@(loop for (device base bytes) in windows
+                   for size = (getf (cdr (device-entry device)) :size)
+                   do (when (> size 256) (error "define-quiet-reads: ~A's window is ~X bytes, and at most 100 are built" device size))
+                   collect `((< (wrap 32 (- address ,base)) ,bytes)
+                             (logand 1 (ash ,(loop for w below (ash size -2)
+                                                   unless (or (devreg-read-changes-p device (* 4 w)) (devreg-moves-p device (* 4 w)))
+                                                     sum (ash 1 w))
+                                            (- (ash (logand address ,(- size 1)) -2))))))
+           (t 0))))

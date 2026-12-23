@@ -172,8 +172,9 @@ the remaining flaws below are open, with the first written but not verified.
    The PS2's steps fit (`(:code :sys.ps1)` after the RAM steps); `rec-step` must then leave the block after an
    interpreted instruction that sets SR.IsC, so that native stores and loads never run isolated.
 4. **Device exits and steps for events** ([#672](https://github.com/scarletnx/xspe/issues/672)): 13.8 M device exits and 33.5 M steps for an event (80 M stepped in all).
-   Polling loops on I_STAT/GPUSTAT go block, exit, step, block. Open: a declared idle/poll loop (the N64's
-   `define-rec-self-loop` covers only a branch to itself).
+   Polling loops on I_STAT/GPUSTAT go block, exit, step, block. The N64 counts the turns of a loop that only waits
+   (`src/core/waitturn.lisp`), as its devices are declared. Open: the PS1's devices in that form, and a register that
+   says when it changes next, as most of these loops also ask timer 1, which moves with time.
 5. **Load delay through the state** (example: `lw v0,16(sp); nop; addiu v0,v0,-1`): each load writes ldv and ldr,
    and the next instruction copies ldv to lfv and the GPR and clears ldr: five memory operations per load. The
    ldr writes are dead when the landing is in the same block; the value is already in a host register.
@@ -213,7 +214,7 @@ are complete. What is left of the remaining items:
    which needs a sign-extension step and the byte swap on both hosts.
 5. **Flag liveness**: the backward pass is block.lisp's (`define-rec-fields-backward`), A32 gives its hooks. Open:
    PPC CR/XER, A64 NZCV, m68k CCR to give the hooks.
-6. **Idle loops**: the self-loop's recognition is mips.lisp's (`define-rec-self-loop`), the N64's only use.
+6. **Idle loops**: what one turn proves is `src/core/waitturn.lisp`'s, for any ISA and machine; the N64's only use.
     Cycle accounting stays glue: the PS1's and the Mega Drive's share no step (docs/rec.md).
 7. **AOT value numbering** (`aot.lisp`): done. Purity (no effect, no raise, no memory order) and the operands
     come from each instruction's description (`define-aot-vn`, isel's `guest-writes`), a node's operation is the

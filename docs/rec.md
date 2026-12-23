@@ -1226,14 +1226,18 @@ imm32), cdecl calls and 7 registers.
 | the run loop: blocks one after another while they fit in the budget (next event, Count = Compare, the limits), else one step | n64.lisp's `cpu-steps`, `rec-run-blocks`; `src/sys/n64/loop.lisp` |
 | code written in RDRAM (CPU, PI, SP DMA) drops the blocks that can hold it, per 256-byte line | `src/sys/n64/rdram.lisp`, `rec-code-check` |
 
-**The self-loop.** `J .` or `B .` with a NOP in its delay slot does
-nothing until an interrupt. A conditional branch to itself (a register
-poll) is stepped once with its slot; when it is taken, the rest of the
-budget runs at once in the same way. The run loop runs an even number of its
-instructions at once: the budget, so Count, the events and the
-instruction count are those of stepping. This is a named recognition of
-an instruction pair (as [OPTN64] docs/cpu.md, "Function units": an idle
-exit). It is not a peephole: the result is the same state as stepping.
+**A loop that only waits.** A program asks a device again and again until
+its register changes, or branches to itself until an interrupt. One turn of
+such a loop is run, and when it shows that it changes nothing, the turns
+after it up to the next thing the CPU would see (the budget) are counted:
+the same instructions, the same time (`src/core/waitturn.lisp`,
+`src/sys/n64/loop.lisp`). It is a proof and no shape: each instruction only
+computes in registers that are compared, by its own body, each read of a
+device changes nothing and stands still, by the device's table
+(`src/core/devreg.lisp`), and the turn ends with every register as it was.
+The bus gives the hint, when a quiet register is asked again; no block is
+linked into a branch to itself with a NOP in its slot, so that the run loop
+meets that one. `--no-idle-skip` runs every turn, the reference.
 
 **Deviations from the interpreter.** The RSP runs after a block, not
 between its instructions. An MMIO load in a block sees the devices as
@@ -1300,7 +1304,7 @@ and how xspe describes them:
 | fused prologue / epilogue as PUSH / POP | `try_fuse` | not describable now: PUSH moves ESP, which is a guest register only in [OPTN64]'s map |
 | absolute loads at constant KSEG0 addresses | identity map at host 80000000h | not describable: xspe does not own the host's address space (a fixed host address is a host fact, not a machine fact); a load from RDRAM adds guest memory's host address (`host-mem-base`) as the displacement, after a range test |
 | function units, block chaining, `jr $ra` lookup inline | yes | branches inside blocks; the run loop runs blocks one after another (no direct jumps between blocks yet) |
-| idle `beq $0,$0,.` | ends the slice | the self-loop recognition, named |
+| idle `beq $0,$0,.` | ends the slice | a loop that only waits, whatever its form: one turn proved, the others counted |
 | code tracking per 256-byte line | yes (`line_code`) | yes (`*code-lines*`) |
 | overflow traps, address errors | not modelled | modelled: those instructions stay in the interpreter |
 | x87 FPU | 53-bit control word | ctil's x87 lowering (one rounding); no FPU plans yet |

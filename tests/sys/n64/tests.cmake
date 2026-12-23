@@ -57,6 +57,9 @@ if(XSPE_MACHINE STREQUAL "n64")
         ${PROJECT_SOURCE_DIR}/tests/isa/rdp/asm.lisp ${n64_t}/rdpgrv.lisp)
     # an idle loop's turns counted at once against each one run (src/sys/n64/loop.lisp, *IDLE-SKIP*): the same end
     xspe_eval_test(n64_idle ${n64_lisp} ${n64_t}/idle.lisp)
+    # a loop that only waits for a device (core/waitturn.lisp): one turn proved and the others counted, against each one run;
+    # and loops of which no turn may be counted
+    xspe_eval_test(n64_waits ${n64_lisp} ${n64_t}/waits.lisp)
     if(XSPE_HLE AND XSPE_N64_GFX_HLE)
         # the graphics microcode in HLE (src/sys/n64/gfx) on hand-made display lists
         xspe_eval_test(n64_gfx ${n64_lisp} ${XSPE_GFX} ${n64_t}/gfx.lisp)

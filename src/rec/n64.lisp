@@ -235,7 +235,9 @@
 (declaim (type u8 *rec-enabled*))
 (defparameter *rec-enabled* 1 "0: the machine interprets, as without src/rec")
 (declaim (type u64 *rec-idle*))
-(defparameter *rec-idle* 0 "instructions of self-loops run at once (REC-SELF-LOOP-P)")
+(defparameter *rec-idle* 0 "instructions of loops that only wait, a self-loop or one that asks a device, counted and not run")
+(declaim (type u32 *rec-waited*))
+(defparameter *rec-waited* 0 "what the loop that waits ran and counted")
 
 ;; the drop of the blocks of a written code line, from the machine's DEFINE-CODE-WATCH (block.lisp)
 (define-rec-code-check :sys.n64 isa.mips::mips)
@@ -243,18 +245,11 @@
 ;; The self-loop: a branch or jump to its own address (B ., J to itself, or
 ;; a conditional branch with offset -1: a poll of a register, BEQ v0, r0, .)
 ;; whose delay slot is the canonical NOP (SLL r0, r0, 0, which writes r0:
-;; nothing). Once it is taken, nothing in the loop changes what it reads (its
-;; condition's registers; a link is the same value each time): each pair of
-;; steps is the same until an interrupt. So the run loop runs an even number
-;; of its instructions at once, as many as fit before the next thing the CPU
-;; would see (N64-BUDGET): the same instructions, Count and events as
-;; stepping them, in one step of the loop. A conditional one is stepped
-;; once first (the branch and its slot), and runs at once only when it was
-;; taken. A recognition of two words, named here (CLAUDE.md: a pattern only
-;; where the description has no rule; [OPTN64] core/hle/unit.s finds
-;; unconditional ones); what the words do is the description's, and the
-;; branch is one the blocks hold (REC-BRANCH-KIND, its static target).
-;; the recognition is mips.lisp's, any MIPS machine's (DEFINE-REC-SELF-LOOP), over RDRAM
+;; nothing). No block is linked into one, so that the run loop meets it. What
+;; it does there is every waiting loop's (sys.n64's WAIT-TURNS,
+;; core/waitturn.lisp): one turn is run and proved to change nothing, the
+;; others up to N64-BUDGET are counted. The recognition is mips.lisp's, any
+;; MIPS machine's (DEFINE-REC-SELF-LOOP), over RDRAM.
 (define-rec-self-loop sys.n64::*rdram-size*)
 
 (defun rec-step-one (cpu)
@@ -270,8 +265,8 @@
       nil))
 
 (defmacro rec-interp-steps (cpu cpi)
-  (if (fboundp 'sys.n64::cpu-interp-steps)
-      `(sys.n64::cpu-interp-steps ,cpu ,cpi)
+  (if (fboundp 'sys.n64::interp-steps)
+      `(sys.n64::interp-steps ,cpu ,cpi)
       `(rec-step-one ,cpu)))
 
 ;; sys.n64's CPU-STEPS (loop.lisp): a block at the pc when one may run there
@@ -289,27 +284,20 @@
       (cond ((= *rec-enabled* 0)
              (setq *rec-step-next* 0)
              (rec-interp-steps cpu cpi))
+            ;; a register asked again: a loop that only waits (sys.n64's WAIT-HINTED), or the program's next instructions
+            ((and (= sys.n64::*wait-hint* 1) (= *rec-step-next* 0)
+                  (progn (setq *rec-waited* (sys.n64::wait-hinted cpu cpi)) (/= *rec-waited* 0)))
+             (setq *rec-idle* (+ *rec-idle* *wait-counted*))
+             *rec-waited*)
             ((or (/= (isa.mips::mips-bd cpu) 0) (= (rec-phys pc) #xFFFFFFFF)
                  (= *rec-step-next* 1) (rec-repeat-armed-p))
              (setq *rec-step-next* 0)
              (rec-step-one cpu))
             ((/= (rec-self-loop pc) 0)
-             (let ((b (sys.n64::n64-budget cpu cpi)))
-               (cond ((< b 4) (rec-step-one cpu))
-                     ((= (rec-self-loop pc) 1)
-                      (let ((n (logand b #xFFFFFFFE))) (setq *rec-idle* (+ *rec-idle* n)) n))
-                     (t
-                      ;; the branch: taken, then its slot, then the rest at once
-                      (rec-step-one cpu)
-                      (if (or (= (isa.mips::mips-jmp cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4))))
-                          1
-                          (progn
-                            (rec-step-one cpu)
-                            (if (/= (isa.mips::mips-pc cpu) pc)
-                                2
-                                (let ((n (logand (- b 2) #xFFFFFFFE)))
-                                  (setq *rec-idle* (+ *rec-idle* n))
-                                  (+ n 2)))))))))
+             (let ((n (sys.n64::wait-turns cpu (sys.n64::n64-budget cpu cpi))))
+               (declare (type u32 n))
+               (setq *rec-idle* (+ *rec-idle* *wait-counted*))
+               (if (= n 0) (rec-step-one cpu) n)))
             (t (rec-run-blocks cpu (sys.n64::n64-budget cpu cpi)))))))
 
 ;; The RSP's thread (src/sys/n64/rspthr.lisp, a run on host threads)

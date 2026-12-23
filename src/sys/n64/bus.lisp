@@ -42,6 +42,30 @@
 
 (in-package :sys.n64)
 
+;;; ---- a program that asks a device again and again (core/waitturn.lisp; loop.lisp takes it from here) ----------
+
+;; where each declared device is; the others (the cartridge, SP memory, the RDRAM chips) are not quiet. What the RSP shares
+;; (0400_0000h to 043F_FFFFh) is quiet while the RSP stands still, or runs on its own thread, whose window RSP-SYNC ends
+;; before the first read: an RSP that takes turns, or runs in step, may change it before each
+(define-quiet-reads quiet-read-p
+  (sp #x04040000 #x40000) (sp-pc #x04080000 #x80000) (dpc #x04100000 #x100000) (mi #x04300000 #x100000) (vi #x04400000 #x100000)
+  (ai #x04500000 #x100000) (pi #x04600000 #x100000) (ri #x04700000 #x100000) (si #x04800000 #x100000))
+
+(declaim (type u8 *wait-hint*) (type u32 *wait-at*))
+(defparameter *wait-hint* 0 "1: a quiet register was just read at a pc at or a little before the last device's read, as a loop does")
+(defparameter *wait-at* 0 "the pc of the last read of a device")
+
+(defun device-read-noted (p)
+  "the CPU reads the device at P"
+  (declare (type u32 p))
+  (let ((at (mips-pc *cpu*)))
+    (if (or (= (quiet-read-p p) 0)
+            (and (< p #x04400000) (= (logand *sp-status* sp-halt) 0) (not (rsp-threaded-p))))
+        (setq *wait-broken* 1)
+        (when (<= (wrap 32 (- *wait-at* at)) 64) (setq *wait-hint* 1)))
+    (setq *wait-at* at))
+  nil)
+
 ;;; ---- the RCP's side: words with a byte mask ------------------------------------------------------
 
 (defun bus-read32 (p)
@@ -49,7 +73,7 @@
   (declare (type u32 p))
   (if (< p #x03F00000)
       (if (< p *rdram-size*) (mem-read 32 p) 0)
-      (case (ash p -20)
+      (case (progn (device-read-noted p) (ash p -20))
         (#x3F (rdram-reg-read p))
         ;; what the RSP shares: its window first ends (rspthr.lisp, RSP-SYNC)
         (#x40 (rsp-sync) (cond ((< p #x04040000) (sp-mem-read p)) ((< p #x04080000) (sp-read p)) (t (sp-pc-read p))))

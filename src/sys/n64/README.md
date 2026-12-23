@@ -217,7 +217,7 @@ Modes: `hle`, `lle` (the first is the default; `-DXSPE_MODE`).
 | `--vi-shot` | off | at the end, the VI's picture to `FS-ROOT/n64/vi-shot.ppm` (needs no presenter) |
 | `--trace N` | 0: none | print the CPU's next N instructions (count, pc, word, Status, Cause, BadVAddr, ra) |
 | `--trace-at N` | 0: the first | start `--trace` at the Nth instruction |
-| `--no-idle-skip` | off: an idle loop's turns up to the next event at once | run an idle loop (a branch to itself with the nop in its delay slot) instruction by instruction, in the interpreter |
+| `--no-idle-skip` | off: of a loop that only waits, one turn is run and those alike up to the next event are counted | run every turn, interpreted or recompiled: the reference for the other way (`core/waitturn.lisp`) |
 | `--pif FILE` | the HLE boot | only in an `lle` build: a PIF ROM image (1984 bytes), run from the reset vector |
 | `--rdp-software` | off: through the Voodoo2 | only in a build with the Voodoo2 pair: the RDP draws with its own rasteriser |
 | `--rdp-record FILE` | none written | the RDP's lists to FILE as Lisp forms, for a replay |
