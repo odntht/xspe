@@ -30,3 +30,11 @@
 (format t "a TLS (deftls): pointer ~A, ~D slots of ~D bytes; self ~D, errno at ~D, canary at ~D~%"
         (tls-fact 'tls-test :pointer) (tls-slot-count tls-test) (tls-slot-bytes tls-test)
         (tls-slot-index tls-test :self) (tls-slot-offset tls-test :errno) (tls-slot-offset tls-test :canary))
+;; frame geometry derived from DEFABI :frame facts (ABI-FRAME-LAYOUT, ABI-CALL-FRAME-LAYOUT)
+(dolist (name '(lp64d ppc64-elf ppc64-elfv2 aapcs64 sysv-x86-64 win64 sysv-i386))
+  (let ((fl (abi-frame-layout name :extra-slots 1))
+        (cl (abi-call-frame-layout name 5)))
+    (format t "frame ~(~A~): size ~D, call-area ~D, lr ~A, save-base ~D (~D regs), extra ~D, toc ~A; call5 size ~D base ~D~%"
+            name (getf fl :size) (getf fl :call-area) (getf fl :lr-off)
+            (getf fl :save-base) (length (getf fl :save-regs)) (getf fl :extra-base)
+            (getf fl :toc-save) (getf cl :size) (getf cl :save-base))))

@@ -70,20 +70,41 @@
   (setq *rec-pos* (+ *rec-pos* 4))
   nil)
 
-(defconstant +ppc-r0+  0  "r0: volatile scratch / LR temp (RA=0 reads as 0 in addi/ld/std)")
-(defconstant +ppc-sp+  1  "r1: stack pointer (16-byte aligned)")
-(defconstant +ppc-toc+ 2  "r2: TOC pointer (reserved)")
-(defconstant +ppc-a0+  3  "r3: arg0 (ctx) and integer return register")
-(defconstant +ppc-a1+  4  "r4: arg1 (membase)")
-(defconstant +ppc-a2+  5  "r5: arg2 (chain record)")
-(defconstant +ppc-t2+  6  "r6: volatile scratch (chain record in linked exits / probe stub)")
-(defconstant +ppc-t3+  7  "r7: volatile scratch (link cell in linked exits / probe stub)")
-(defconstant +ppc-t4+  8  "r8: volatile scratch (preloaded guest PC / tag)")
-(defconstant +ppc-t5+  9  "r9: volatile scratch (table base / temp)")
-(defconstant +ppc-t6+  10 "r10: volatile scratch (index / mask / temp)")
-(defconstant +ppc-ip0+ 11 "r11: emitter scratch 0 (also probe stub return value)")
-(defconstant +ppc-ip1+ 12 "r12: emitter scratch 1")
-(defconstant +ppc-tls+ 13 "r13: thread pointer (reserved)")
+;; calling-convention registers and frame geometry derived from DEFABI (ppc64-elf / ppc64-elfv2)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppc-abi () (abi-of-host :ppc))
+  ;; 3 extra slots: 16-byte vector/FP scratch at :extra-base (16-byte aligned under ELFv1 and ELFv2) + 8-byte chain slot
+  (defun ppc-frame () (abi-frame-layout (ppc-abi) :extra-slots 3))
+  (defun ppc-call-frame () (abi-call-frame-layout (ppc-abi) 5))
+  (defun ppc-host-call (key) (getf (abi (ppc-abi) :host-call) key)))
+
+(defmacro ppc-abi-val (kind &optional arg)
+  (ecase kind
+    (:reg           (abi-reg-number (ppc-abi) (abi (ppc-abi) arg)))
+    (:reserved      (abi-reg-number (ppc-abi) (abi-reserved (ppc-abi) arg)))
+    (:arg           (nth arg (abi-arg-numbers (ppc-abi))))
+    (:result        (nth arg (abi-result-numbers (ppc-abi))))
+    (:frame         (getf (ppc-frame) arg))
+    (:frame-neg-ds  (logand (ash (- (getf (ppc-frame) :size)) -2) #x3FFF))
+    (:lr-ds         (ash (getf (ppc-frame) :lr-off) -2))
+    (:cframe        (getf (ppc-call-frame) arg))
+    (:cframe-neg-ds (logand (ash (- (getf (ppc-call-frame) :size)) -2) #x3FFF))))
+
+(defconstant +ppc-r0+   0  "r0: volatile scratch / LR temp (RA=0 reads as 0 in addi/ld/std)")
+(defconstant +ppc-sp+   (ppc-abi-val :reg :sp) "stack pointer (DEFABI :sp)")
+(defconstant +ppc-toc+  (ppc-abi-val :reserved :toc) "TOC pointer (DEFABI :reserved :toc)")
+(defconstant +ppc-a0+   (ppc-abi-val :arg 0) "arg0 (DEFABI :args)")
+(defconstant +ppc-a1+   (ppc-abi-val :arg 1) "arg1 (DEFABI :args)")
+(defconstant +ppc-a2+   (ppc-abi-val :arg 2) "arg2 (DEFABI :args)")
+(defconstant +ppc-ret0+ (ppc-abi-val :result 0) "integer return register (DEFABI :results)")
+(defconstant +ppc-t2+   (ppc-abi-val :arg 3) "volatile scratch (chain record in linked exits / probe stub)")
+(defconstant +ppc-t3+   (ppc-abi-val :arg 4) "volatile scratch (link cell in linked exits / probe stub)")
+(defconstant +ppc-t4+   (ppc-abi-val :arg 5) "volatile scratch (preloaded guest PC / tag)")
+(defconstant +ppc-t5+   (ppc-abi-val :arg 6) "volatile scratch (table base / temp)")
+(defconstant +ppc-t6+   (ppc-abi-val :arg 7) "volatile scratch (index / mask / temp)")
+(defconstant +ppc-ip0+  11 "r11: emitter scratch 0 (also probe stub return value)")
+(defconstant +ppc-ip1+  12 "r12: emitter scratch 1 (ELFv2 entry-reg)")
+(defconstant +ppc-tls+  (ppc-abi-val :reserved :tls) "thread pointer (DEFABI :reserved :tls)")
 
 (defconstant +ppc-spr-lr+  256 "encoded SPR field for LR (8)")
 (defconstant +ppc-spr-ctr+ 288 "encoded SPR field for CTR (9)")
@@ -94,13 +115,19 @@
 (defconstant +ppc-bi-gt+     1 "CR0[GT]")
 (defconstant +ppc-bi-eq+     2 "CR0[EQ]")
 
-(defconstant +ppc-frame-size+     288 "PPC64 ELFv1 block stack frame size (16-byte aligned; includes 16-byte vector/FP scratch slot)")
-(defconstant +ppc-frame-neg-ds+   16312 "14-bit signed DS encoding of -288 (-72 & 0x3FFF)")
-;; how a block calls C code through a pointer: the facts of the build's PowerPC ABI (src/core/abi.lisp, :host-call)
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun ppc-host-call (key) (getf (abi (abi-of-host :ppc) :host-call) key)))
 (defmacro ppc-host-fact (key) (ppc-host-call key))
-(defconstant +ppc-toc-save-slot+ (ppc-host-fact :toc-save) "the caller's TOC save slot, from r1 (std/ld r2)")
+(defconstant +ppc-frame-size+         (ppc-abi-val :frame :size))
+(defconstant +ppc-frame-neg-ds+       (ppc-abi-val :frame-neg-ds))
+(defconstant +ppc-lr-caller-off+      (ppc-abi-val :frame :lr-caller-off))
+(defconstant +ppc-lr-restore-ds+      (ppc-abi-val :lr-ds))
+(defconstant +ppc-toc-save-slot+      (ppc-abi-val :frame :toc-save))
+(defconstant +ppc-vscratch-slot+      (ppc-abi-val :frame :extra-base)
+  "16-byte-aligned frame byte offset for VMX kit_u128 and scalar FP transfers")
+(defconstant +ppc-chain-slot+         (+ (ppc-abi-val :frame :extra-base) 16))
+(defconstant +ppc-save-base+          (ppc-abi-val :frame :save-base))
+(defconstant +ppc-arg-frame-size+     (ppc-abi-val :cframe :size))
+(defconstant +ppc-arg-frame-neg-ds+   (ppc-abi-val :cframe-neg-ds))
+(defconstant +ppc-arg-save-base+      (ppc-abi-val :cframe :save-base))
 (defmacro rec-ppc-call-target ()
   "CTR and what else the ABI's callee needs, from the pointer in r12: a descriptor's entry, and its TOC in r2; or the
    pointer itself, the code's address, which stays in r12 for the callee to find its TOC"
@@ -110,16 +137,10 @@
                 (rec-ppc (ppcw ld :rt +ppc-toc+ :ra +ppc-ip1+ :ds ,(ash (getf d :toc) -2)))
                 (rec-ppc (ppcw mtspr :rs +ppc-r0+ :spr +ppc-spr-ctr+)))
         (progn
-          (unless (= (abi-reg-number (abi-of-host :ppc) (ppc-host-call :entry-reg)) +ppc-ip1+)
-            (error "the ABI ~S wants the entry in ~A, and a call has it in r~D" (abi-of-host :ppc)
+          (unless (= (abi-reg-number (ppc-abi) (ppc-host-call :entry-reg)) +ppc-ip1+)
+            (error "the ABI ~S wants the entry in ~A, and a call has it in r~D" (ppc-abi)
                    (ppc-host-call :entry-reg) +ppc-ip1+))
           '(rec-ppc (ppcw mtspr :rs +ppc-ip1+ :spr +ppc-spr-ctr+))))))
-(defconstant +ppc-lr-restore-ds+  76 "DS offset of caller LR save slot (+288 + 16 = 304 -> 76)")
-(defconstant +ppc-chain-slot+     112 "frame byte offset of saved chain-record pointer")
-(defconstant +ppc-save-base+      120 "frame byte offset of saved r14..r31 (18 * 8 = 144 bytes)")
-(defconstant +ppc-vscratch-slot+  272 "16-byte-aligned frame byte offset for VMX kit_u128 and scalar FP transfers")
-(defconstant +ppc-arg-frame-size+ 160 "temporary ELFv1 call-arg save frame size (16-byte aligned)")
-(defconstant +ppc-arg-frame-neg-ds+ 16344 "14-bit signed DS encoding of -160 (-40 & 0x3FFF)")
 
 ;;; ---- MD-form shift/mask, branch, and cache/barrier helpers ------------------------------------------
 
@@ -431,12 +452,24 @@
 
 (defmacro ppc-skip () '(rec-ppc-b 0 0))
 
-;;; ---- the frame (PPC64 ELFv1, 16-byte aligned 272-byte frame saving LR + r14..r31) -------------------
+;;; ---- the frame (derived from DEFABI: ppc64-elf 272 bytes, ppc64-elfv2 192 bytes) --------------------
+
+(defmacro rec-ppc-emit-callee-saves (store-p)
+  "emit STD (STORE-P true) or LD for every callee-saved register in DEFABI at its derived frame offset"
+  (let* ((lay (ppc-frame))
+         (base (getf lay :save-base))
+         (step (getf lay :slot-bytes))
+         (regs (getf lay :save-regs)))
+    `(progn
+       ,@(loop for r in regs
+               for off from base by step
+               collect (if store-p
+                           `(rec-ppc (ppcw std :rs ,r :ra +ppc-sp+ :ds ,(ash off -2)))
+                           `(rec-ppc (ppcw ld  :rt ,r :ra +ppc-sp+ :ds ,(ash off -2))))))))
 
 (defun rec-emit-pops ()
-  "restore r14..r31, LR, and release the 272-byte stack frame"
-  (dotimes (k 18)
-    (rec-ppc (ppcw ld :rt (+ 14 k) :ra +ppc-sp+ :ds (ash (+ +ppc-save-base+ (* 8 k)) -2))))
+  "restore callee-saved registers and LR, and release the ABI stack frame"
+  (rec-ppc-emit-callee-saves nil)
   (rec-ppc (ppcw ld :rt +ppc-r0+ :ra +ppc-sp+ :ds +ppc-lr-restore-ds+))
   (rec-ppc (ppcw mtspr :rs +ppc-r0+ :spr +ppc-spr-lr+))
   (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-frame-size+))
@@ -446,20 +479,22 @@
   (when (= *rec-chain* 1)
     (rec-ppc (ppcw ld :rt +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-chain-slot+ -2)))
     (rec-ppc (ppcw lwz :rt +ppc-ip1+ :ra +ppc-ip0+ :d 0))
-    (rec-ppc (ppcw add :rt +ppc-a0+ :ra +ppc-a0+ :rb +ppc-ip1+))
-    (rec-ppc-clrldi +ppc-a0+ +ppc-a0+ 32))
+    (rec-ppc (ppcw add :rt +ppc-ret0+ :ra +ppc-ret0+ :rb +ppc-ip1+))
+    (rec-ppc-clrldi +ppc-ret0+ +ppc-ret0+ 32))
   (rec-emit-pops)
   (rec-ppc (ppcw bclr :bo 20 :bi 0 :bh 0 :lk 0))
   nil)
 
 (defmacro rec-ppc-chain-entry-off ()
-  "exact byte offset from a chained PPC64 block's C entry to its post-prologue chain entry
-   (22 frame/save words: mflr + std lr + stdu sp + 18 callee-saved + std chain, plus MOV ctx/membase)"
-  (let ((ctx (first (regmap-numbers :context)))
-        (mem (first (regmap-numbers-opt :membase))))
-    (+ 88
-       (if (eql ctx 3) 0 4)
-       (if (or (null mem) (eql mem 4)) 0 4))))
+  "exact byte offset from a chained PPC64 block's C entry to its post-prologue chain entry"
+  (let* ((abi (ppc-abi))
+         (args (abi-arg-numbers abi))
+         (nwords (+ 4 (length (getf (ppc-frame) :save-regs))))
+         (ctx (first (regmap-numbers :context)))
+         (mem (first (regmap-numbers-opt :membase))))
+    (+ (* 4 nwords)
+       (if (eql ctx (first args)) 0 4)
+       (if (or (null mem) (eql mem (second args))) 0 4))))
 
 (defconstant +rec-chain-entry-off+ (rec-ppc-chain-entry-off)
   "byte offset from a chained PPC64 block's C entry to its post-prologue chain entry")
@@ -475,10 +510,9 @@
   (let ((entry (rec-prologue-begin)))
     (declare (type u32 entry))
     (rec-ppc (ppcw mfspr :rt +ppc-r0+ :spr +ppc-spr-lr+))
-    (rec-ppc (ppcw std :rs +ppc-r0+ :ra +ppc-sp+ :ds 4))
+    (rec-ppc (ppcw std :rs +ppc-r0+ :ra +ppc-sp+ :ds (ash +ppc-lr-caller-off+ -2)))
     (rec-ppc (ppcw stdu :rs +ppc-sp+ :ra +ppc-sp+ :ds +ppc-frame-neg-ds+))
-    (dotimes (k 18)
-      (rec-ppc (ppcw std :rs (+ 14 k) :ra +ppc-sp+ :ds (ash (+ +ppc-save-base+ (* 8 k)) -2))))
+    (rec-ppc-emit-callee-saves t)
     (when (= *rec-chain* 1)
       (rec-ppc (ppcw std :rs +ppc-a2+ :ra +ppc-sp+ :ds (ash +ppc-chain-slot+ -2))))
     (rec-mov (rec-reg :context) +ppc-a0+)
@@ -930,13 +964,13 @@
   (declare (type u8 nargs a0 a1 a2 a3 a4))
   (rec-ppc (ppcw stdu :rs +ppc-sp+ :ra +ppc-sp+ :ds +ppc-arg-frame-neg-ds+))
   (dotimes (k nargs)
-    (rec-ppc (ppcw std :rs (rec-call-arg-reg k a0 a1 a2 a3 a4) :ra +ppc-sp+ :ds (ash (+ 112 (* 8 k)) -2))))
+    (rec-ppc (ppcw std :rs (rec-call-arg-reg k a0 a1 a2 a3 a4) :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ (* 8 k)) -2))))
   nil)
 
 (defun rec-ppc-restore-args (nargs)
   (declare (type u8 nargs))
   (dotimes (k nargs)
-    (rec-ppc (ppcw ld :rt (+ +ppc-a1+ k) :ra +ppc-sp+ :ds (ash (+ 112 (* 8 k)) -2))))
+    (rec-ppc (ppcw ld :rt (+ +ppc-a1+ k) :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ (* 8 k)) -2))))
   (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-arg-frame-size+))
   nil)
 
@@ -945,24 +979,24 @@
    a frame of its own, and branches out when the returned C bool is nonzero -> where that branch ends"
   (declare (type u64 fn-addr))
   (rec-ppc (ppcw stdu :rs +ppc-sp+ :ra +ppc-sp+ :ds +ppc-arg-frame-neg-ds+))
-  (rec-ppc (ppcw std :rs +ppc-t2+ :ra +ppc-sp+ :ds 28))                    ; 112(r1)
-  (rec-ppc (ppcw std :rs +ppc-t3+ :ra +ppc-sp+ :ds 30))                    ; 120(r1)
+  (rec-ppc (ppcw std :rs +ppc-t2+ :ra +ppc-sp+ :ds (ash +ppc-arg-save-base+ -2)))
+  (rec-ppc (ppcw std :rs +ppc-t3+ :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ 8) -2)))
   (rec-mov-imm +ppc-ip0+ (host-code-link-at 0))
   (rec-ppc (ppcw subf :rt +ppc-a1+ :ra +ppc-ip0+ :rb +ppc-t3+))
   (rec-ppc-srdi +ppc-a1+ +ppc-a1+ 5)                                       ; (cell - link0) / 32
   (rec-mov +ppc-a0+ (rec-reg :context))
   (rec-emit-entry-call fn-addr 0)
-  (rec-ppc (ppcw ld :rt +ppc-t2+ :ra +ppc-sp+ :ds 28))
-  (rec-ppc (ppcw ld :rt +ppc-t3+ :ra +ppc-sp+ :ds 30))
+  (rec-ppc (ppcw ld :rt +ppc-t2+ :ra +ppc-sp+ :ds (ash +ppc-arg-save-base+ -2)))
+  (rec-ppc (ppcw ld :rt +ppc-t3+ :ra +ppc-sp+ :ds (ash (+ +ppc-arg-save-base+ 8) -2)))
   (rec-ppc (ppcw addi :rt +ppc-sp+ :ra +ppc-sp+ :si +ppc-arg-frame-size+))
-  (rec-ppc (ppcw rlwinm :rs +ppc-a0+ :ra +ppc-a0+ :sh 0 :mb 24 :me 31))    ; the bool, a byte
-  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-a0+ :si 0))
+  (rec-ppc (ppcw rlwinm :rs +ppc-ret0+ :ra +ppc-ret0+ :sh 0 :mb 24 :me 31))    ; the bool, a byte
+  (rec-ppc (ppcw cmpi :bf 0 :l 1 :ra +ppc-ret0+ :si 0))
   (rec-ppc-bc +ppc-bo-false+ +ppc-bi-eq+ 0)
   *rec-pos*)
 
 (defun rec-ppc-step-continues ()
   "branch past early exit if C bool return in r3 (low byte) is 0 -> patch pos"
-  (rec-ppc (ppcw andi. :rs +ppc-a0+ :ra +ppc-ip0+ :ui #xFF))
+  (rec-ppc (ppcw andi. :rs +ppc-ret0+ :ra +ppc-ip0+ :ui #xFF))
   (rec-ppc-bc +ppc-bo-true+ +ppc-bi-eq+ 0)
   *rec-pos*)
 
@@ -981,7 +1015,7 @@
   (unless (= i 0) (rec-ppc (ppcw addi :rt r :ra r :si i)))
   nil)
 
-(define-rec-scalar-calls 3 4 5 3 rec-ppc-save-args rec-ppc-restore-args rec-ppc-step-continues rec-ppc-mask-clear
+(define-rec-scalar-calls +ppc-a0+ +ppc-a1+ +ppc-a2+ +ppc-ret0+ rec-ppc-save-args rec-ppc-restore-args rec-ppc-step-continues rec-ppc-mask-clear
   :fallback-chain t :call-chain t :chain-pos rec-ppc-chain-pos)
 
 ;;; ---- ahead-of-time host hooks (aot.lisp) ------------------------------------------------------------
