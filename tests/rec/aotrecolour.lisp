@@ -11,6 +11,10 @@
 
 (in-package :rec)
 
+;; the recompiler's (src/rec/emit.lisp, not loaded here): these functions keep no register for their caller
+(declaim (type u8 *rec-aot-nkept*))
+(defparameter *rec-aot-nkept* 0)
+
 (defun rclt-load (program)
   "PROGRAM (cbc-assemble's) as the image's code, one function, its blocks marked and its liveness worked out"
   (let ((words (isa.cbc::cbc-assemble program #x10000)))
