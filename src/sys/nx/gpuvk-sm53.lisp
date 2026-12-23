@@ -12,7 +12,7 @@
 ;;; size in words; a word past the size reads 0, a bank past 17 reads 0). LDC from a register reads a bank at an
 ;;; index read at run time (the array's tile, gpuxl.lisp): its module reads all 18 banks. The instructions are
 ;;; those step 9's tests cover (straight-line integer and float code, the attribute words); a program with
-;;; another is refused with the translator's reason (a branch: flow, step 9d). The float policy is the build's mode's (step 9's Q4): mle's exact, hle's
+;;; another is refused with the translator's reason (a branch: flow, step 9d). The float policy is the build's mode's (step 9's Q4): mle and lle are exact, hle is
 ;;; any NaN. Float control execution modes are gated on the build device's float32 properties so a shader
 ;;; never declares DenormFlushToZero or DenormPreserve where the device lacks it. Where the build's device has VK_KHR_shader_fma and shaderFmaFloat32, the hosts are the fused ones: FFMA
 ;;; is OpFmaKHR, one rounding as the guest's ([SPVFMA]). Without it, mle has no plan for FFMA, and hle takes it as the
@@ -34,10 +34,10 @@
     (return-from mx-define-spv nil))
   `(isel:define-spv-translator mxspv :isa isa.nvsass::sm53 :combine isa.nvsass::*sm53-modifier-sets*
      :hosts ,(let ((fma (and (isa.vk:vk-extension "VK_KHR_shader_fma") (isa.vk:vk-feature isa.vk::shader-fma-float32)))
-                   (mle (eq (build-value :mode :hle) :mle)))
-               (cond ((and fma mle) '(:spv-float-flush-fma :spv-float-fma))
+                   (exact (not (eq (build-value :mode :hle) :hle))))
+               (cond ((and fma exact) '(:spv-float-flush-fma :spv-float-fma))
                      (fma '(:spv-float-flush-any-fma :spv-float-any-fma))
-                     (mle '(:spv-float-flush :spv-float))
+                     (exact '(:spv-float-flush :spv-float))
                      (t '(:spv-float-flush-any :spv-float-any))))
      :device-modes ,(append (and (isa.vk:vk-limit isa.vk::shader-signed-zero-inf-nan-preserve-float32) '(:nan-preserve))
                             (and (isa.vk:vk-limit isa.vk::shader-denorm-preserve-float32) '(:denorm-preserve))

@@ -34,20 +34,24 @@
   (if (gethash 'isa.nvsass::sm53 core::*isas*) sm53 sm86))
 
 (defmacro define-mx-dx12-xl ()
-  (if (gethash 'isa.nvsass::sm53 core::*isas*)
-      `(progn
-         (define-handle-tracker mxdx12::mx-dx12-track-handle
-           :isa isa.nvsass::sm53 :decode isa.nvsass::sm53-decode :guard isa.nvsass::sm53-guard
-           :skip isa.nvsass::sm53-sched-p :code-words 8192 :arrays ((isa.nvsass::*sm53-cb* 16384)))
-         (define-grv-translator mxdxil :isa isa.nvsass::sm53 :hosts (:dxil-float-flush-any :dxil-float-any)
-           :backend :dxil :uniform-range 65536
-           :decode isa.nvsass::sm53-decode :guard isa.nvsass::sm53-guard :skip isa.nvsass::sm53-sched-p
-           :combine isa.nvsass::*sm53-modifier-sets* :io (:in isa.nvsass::ain :out isa.nvsass::aout :handles isa.nvsass::th)
-           :track-handle mxdx12::mx-dx12-track-handle :arrays ((isa.nvsass::*sm53-cb* :bank-words 16384 :banks 18))
-           :const-read dev.gpu.nvgpu:mx-vk-const-word
-           :code-words 8192
-           :names ,isa.nvsass:*sm53-xl-names*))
-      '(define-sm86-translator mxdxil :ir :dxil)))
+  (let* ((exact (not (eq (build-value :mode :hle) :hle)))
+         (dxil-hosts (if exact
+                         '(:dxil-float-flush :dxil-float)
+                         '(:dxil-float-flush-any :dxil-float-any))))
+    (if (gethash 'isa.nvsass::sm53 core::*isas*)
+        `(progn
+           (define-handle-tracker mxdx12::mx-dx12-track-handle
+             :isa isa.nvsass::sm53 :decode isa.nvsass::sm53-decode :guard isa.nvsass::sm53-guard
+             :skip isa.nvsass::sm53-sched-p :code-words 8192 :arrays ((isa.nvsass::*sm53-cb* 16384)))
+           (define-grv-translator mxdxil :isa isa.nvsass::sm53 :hosts ,dxil-hosts
+             :backend :dxil :uniform-range 65536
+             :decode isa.nvsass::sm53-decode :guard isa.nvsass::sm53-guard :skip isa.nvsass::sm53-sched-p
+             :combine isa.nvsass::*sm53-modifier-sets* :io (:in isa.nvsass::ain :out isa.nvsass::aout :handles isa.nvsass::th)
+             :track-handle mxdx12::mx-dx12-track-handle :arrays ((isa.nvsass::*sm53-cb* :bank-words 16384 :banks 18))
+             :const-read dev.gpu.nvgpu:mx-vk-const-word
+             :code-words 8192
+             :names ,isa.nvsass:*sm53-xl-names*))
+        `(define-sm86-translator mxdxil :ir :dxil :hosts ,dxil-hosts))))
 
 (define-mx-dx12-xl)
 

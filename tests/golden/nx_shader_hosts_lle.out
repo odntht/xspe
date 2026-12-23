@@ -1,0 +1,4 @@
+sm53-spv fma=NIL mode=LLE hosts=(:SPV-FLOAT-FLUSH :SPV-FLOAT)
+sm53-spv fma=T mode=LLE hosts=(:SPV-FLOAT-FLUSH-FMA :SPV-FLOAT-FMA)
+sm86-spv mode=LLE hosts=(:SPV-FLOAT-FLUSH :SPV-FLOAT)
+[exit 0]

@@ -1,0 +1,3 @@
+dxil isa=SM53 mode=MLE hosts=(:DXIL-FLOAT-FLUSH :DXIL-FLOAT)
+dxil isa=SM86 mode=MLE hosts=(:DXIL-FLOAT-FLUSH :DXIL-FLOAT)
+[exit 0]
