@@ -1,8 +1,8 @@
 present: d3dkmt_nv: device 10DE:2684 (sm89) driver 62147 compute C9C0 vram 24564 MiB ready
 present: d3dkmt_nv: gpu on, compute on, clears 6 (gpu 5, fallback 1), dispatches 19, draws skipped 0, frames 1
 present: d3dkmt_nv: device 10DE:2684 (sm89) driver 62147 compute C9C0 vram 24564 MiB ready
-present: d3dkmt_nv: the card is lost, reason 00000000; the card is not used any more
-present: d3dkmt_nv: gpu on, compute off, clears 0 (gpu 0, fallback 0), dispatches 1, draws skipped 0, frames 0
+present: d3dkmt_nv: the card is lost, reason FFFFFFFF; the card is not used any more
+present: d3dkmt_nv: gpu on, compute off, clears 0 (gpu 0, fallback 0), dispatches 1, draws skipped 0, frames 1
 present: d3dkmt_nv: device 10DE:2684 (sm89) driver 62147 compute C9C0 vram 24564 MiB ready
 present: d3dkmt_nv: gpu on, compute on, clears 0 (gpu 0, fallback 0), dispatches 0, draws skipped 0, frames 0
 d3dkmt_nv_present: PASS

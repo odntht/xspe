@@ -236,6 +236,12 @@
     (chk "lost-sync" (present-nv-sync) 0)
     (chk "lost-gpu" (present-nv-gpu) 0)
     (chk "lost-fill-refused" (present-nv-fill-gpu #x1000 4 2 4 1 #xFFFFFFFF) 0)
+    ;; the program goes on: a picture is still taken and shown
+    (chk "lost-picture" (present-picture 4 4) 1)
+    (present-picture-put 0 #x12345678)
+    (present-show)
+    (present-frame *present*)
+    (chk "lost-still" (present-nv-gpu) 0)
     (present-close)
     (chk "lost-allocations" (length hostisa.d3dkmt:*d3dkmt-ref-sysmems*) 0)
     (chk "open-again" (present-open 64 64 2) 0)

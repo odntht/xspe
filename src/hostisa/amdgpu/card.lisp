@@ -4,6 +4,10 @@
 ;;;; The kernel has a queue for each kind of work and counts each by itself, so that a value is the kernel's own and the
 ;;;; work writes none. Block B is the kernel layer's buffer B - 1; the workspace is the first that the channel makes. All
 ;;;; blocks are system memory that the processor keeps in its caches and the card looks into.
+;;;;
+;;;; Measured on a Radeon Vega (gfx 9.1, a laptop's Ryzen; Linux 7.3.9): a submission to the compute queue costs 1 to 2 ms
+;;;; and one to the 3D queue 25 to 85 us, whatever is in it: 100 works in one submission end in 2.4 ms, and in 100 of
+;;;; their own in 110. So work is gathered there, or goes to the 3D queue. RDNA 2 (a Steam Deck) has no such price.
 
 (in-package :hostisa.amdgpu)
 
@@ -99,6 +103,8 @@
 (defun channel-room (c)
   (declare (type card c) (ignore c)) 0)
 (defun work-align (c)
+  "as the kernel says it for each queue (AMDGPU_INFO_HW_IP_INFO: ib_start_alignment, ib_size_alignment), and not a number
+   of ours"
   (declare (type card c))
   (let ((g (cd-g c)))
     (max (amdgpu-ib-start-align g) (amdgpu-ib-size-align g) (amdgpu-gfx-ib-start-align g) (amdgpu-gfx-ib-size-align g) 4)))
