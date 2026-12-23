@@ -23,5 +23,7 @@
 (eval '(defmodel build :family build :role :build :machine :test :mode :hle))
 (note-weakening 'a-nan)
 (format t "noted: ~(~S~)~%" (weakenings-taken))
+;; as a run says them: one without a condition is marked
+(format t "said: ~{~A~^, ~}~%" (mapcar #'weakening-label '(a-nan first-flag a-lock)))
 ;; and a name that nobody declared stops the build
 (weakened-p third-flag)
