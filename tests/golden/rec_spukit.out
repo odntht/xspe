@@ -1,0 +1,18 @@
+32 emitters of 377 forms: 189 steps, 253 constants, 287 tables
+4 instructions: 192 bytes, digest 1D18EBE391D0AE58
+4 instructions: 480 bytes, digest 95C94E4CB406554C
+4 instructions: 272 bytes, digest F55CAD16DF2F5937
+4 instructions: 352 bytes, digest 6DE26518073B70B8
+16 instructions: 1840 bytes, digest 29B482C9E64D6910
+16 instructions: 1904 bytes, digest 905572DE9DBDF8B3
+16 instructions: 1712 bytes, digest AE774FD603DA8645
+16 instructions: 3456 bytes, digest 23940EDC62E1A81B
+48 instructions: 6368 bytes, digest 4934A8DE46E59579
+48 instructions: 6464 bytes, digest 8A7085366934267A
+48 instructions: 5104 bytes, digest 775A2A57A3C13F49
+48 instructions: 7152 bytes, digest 03692D5E14D6F709
+611 instructions in 351 blocks: 93176 bytes, digest EAB3017958242D02
+351 blocks of 113 different instructions, 611 of the RSP's in 10759 of the SPU's: 0 wrong
+8 of them beside genspu.lisp's program of the same words: 0 differ
+no emitter: beq bne blez bgtz bltz bgez j jr break mfc0 mtc0 jal jalr bltzal bgezal vrndp vrndn vnop vnull vrcp vrcpl vrsq vrsql ctc2 ltv stv
+[exit 0]

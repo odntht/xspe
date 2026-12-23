@@ -226,8 +226,10 @@
 
   (defun spu-derive-vec-tile (insn)
     "Derive one 128-bit :v128 tile (and its per-lane views) from SPU DEFINSN INSN, or nil when INSN
-     accesses memory, control flow, channels, or unmodelled state."
+     accesses memory, control flow, channels, or unmodelled state, or is described by a stand-in (its fact :stand-in):
+     what the machine computes there is something else."
     (let ((isa (insn-isa insn)))
+     (unless (getf (core::insn-props insn) :stand-in)
       (multiple-value-bind (w0 traps) (tile-writes insn (guest-assumptions insn))
         (let* ((w0 (latest-writes w0))
                (clob-fpscr (some #'spu-fpscr-write-p w0))
@@ -260,7 +262,7 @@
                                   :params params :okinds okinds
                                   :body body :raw rhs0 :lanes lanes
                                   :insn (insn-name insn))
-                            (when clob-fpscr (list :clobbers '(:fpscr)))))))))))))
+                            (when clob-fpscr (list :clobbers '(:fpscr))))))))))))))
 
   (defconstant +cell-word-place+ 96 "the bit where a vector register holds a scalar: the SPU's preferred word, VMX's element 0")
   (defvar *cell-word-tile* (list :op :word :rkind :i64 :params '(v) :okinds '(:v128) :body `(bit-field v ,+cell-word-place+ 32))
@@ -949,6 +951,85 @@
     :bind-target cell-vec-bind-target :unify-hook insn-unify-hook-64 :word-place 96
     :operand cell-vec-operand-value
     :lane-cover spu-vec-lane-cover)
+
+  ;; The SPU whole: its vector tiles, and scalars, which have no registers of their own: a number is the preferred word
+  ;; of a register, the other words anything. A tile that works on each 32-bit lane by itself is a scalar tile as it
+  ;; stands, as its result's preferred word hangs on its operands' preferred words alone
+  (defun spu-word-tiles ()
+    "the tiles over 32-bit lanes with no operand read whole, as tiles over numbers of 32 bits: the operation (:word op)"
+    (let ((lane (lane-kind 32)))
+      (loop for x in (spu-vec-width-tiles 32)
+            for kinds = (getf x :okinds) for params = (getf x :params)
+            when (every (lambda (k) (or (eq k lane) (and (consp k) (eq (car k) :imm)))) kinds)
+              collect (list :op (list :word (getf x :op)) :rkind :i64 :params params
+                            :okinds (substitute :i64 lane kinds)
+                            :body (simp `(wrap 32 ,(sublis (loop for p in params for k in kinds when (eq k lane) collect (cons p `(wrap 32 ,p)))
+                                                           (getf x :body))))
+                            :insn (getf x :insn) :clobbers (getf x :clobbers)))))
+
+  (defun spu-number-leaf-p (x)
+    "is X a register of the guest of at most 32 bits, or a constant"
+    (or (static-p x)
+        ;; (a GPR by what the guest's registers hold: its slot in the state may be wider)
+        (and (consp x) (eq (car x) :reg) *prove-isa* (<= (target-width *prove-isa* '(:gpr nil)) 32))
+        (and (consp x) (member (car x) '(:slot :rf)) (let ((u (uwidth x))) (and u (<= u 32))))))
+
+  (defvar *spu-word-tiles* nil "SPU-WORD-TILES's answer")
+  (defun spu-word-tiles-once () (or *spu-word-tiles* (setq *spu-word-tiles* (spu-word-tiles))))
+  (defun spu-tiles () (append (spu-vec-tiles) (spu-word-tiles-once)))
+  (defun spu-leaf-p (x kind leaves) (if (eq kind :i64) (spu-number-leaf-p x) (cell-vec-leaf-p x kind leaves)))
+  (defun spu-leaf-cost (x kind) (if (eq kind :i64) (if (static-p x) 1 0) (cell-vec-leaf-cost x kind)))
+  (defun spu-bind-target (tile var kind sub)
+    (if (eq kind :i64) (funcall (width-bind-target 32) tile var kind sub) (cell-vec-bind-target tile var kind sub)))
+  (defun spu-number-plan (plan args)
+    "PLAN, of a register whose words each compute a number, as one of that number alone: ARGS ((leaf . number) ...); nil
+     when a step of it moves something between the words"
+    (labels ((number (x)
+               (let ((a (assoc x args :test #'equal)))
+                 (cond (a (cdr a))
+                       ((and (consp x) (eq (car x) 'vsplat) (eql (second x) 32)) (third x))
+                       ((and (integerp x) (= x (* (ldb (byte 32 0) x) (floor (1- (ash 1 128)) (1- (ash 1 32)))))) (ldb (byte 32 0) x))
+                       (t (return-from spu-number-plan nil)))))
+             (walk (p kind)
+               (cond ((eq (car p) :leaf) (if (and (consp kind) (eq (car kind) :imm)) p (list :leaf (number (second p)))))
+                     ((eq (car p) :static) (list :static (second p) (walk (third p) kind) (walk (fourth p) kind)))
+                     (t (destructuring-bind (op rkind kinds &rest children) (cdr p)
+                          (declare (ignore rkind))
+                          (let ((x (find (list :word op) (spu-word-tiles-once) :key (lambda (x) (getf x :op)) :test #'equal)))
+                            (unless x (return-from spu-number-plan nil))
+                            (list* :op (list :word op) :i64 (substitute-if :i64 #'atom kinds) (mapcar #'walk children kinds))))))))
+      (walk plan :v128)))
+
+  (defun spu-number-cover (expr leaves)
+    "the plan of EXPR, a number of at most 32 bits: what each word of a register computes from the words beside it"
+    (let ((args nil))
+      (labels ((walk (x)
+                 (cond ((or (atom x) (eq (car x) 'quote) (static-p x)) x)
+                       ((spu-number-leaf-p x)
+                        (car (or (find x args :key #'cddr :test #'equal)
+                                 (let ((v (intern (format nil "%NUMBER-~D" (length args)) :isel))) (car (push (list* v (list :slot v) x) args))))))
+                       (t (cons (car x) (mapcar #'walk (cdr x)))))))
+        (let ((body (walk expr)) (u (uwidth expr)))
+          (when (and args u (<= u 32))
+            (let* ((outer *uwidth-leaf*)
+                   (*uwidth-leaf* (lambda (x) (cond ((assoc x args) 32) ((find x args :key #'cadr :test #'equal) 128) (outer (funcall outer x))))))
+              (multiple-value-bind (c plan)
+                  (vec-lane-cover-body (list 32 (mapcar #'car args) body (mapcar #'cadr args)) leaves (make-hash-table :test 'equal)
+                                       #'spu-vec-width-tiles #'cell-vec-leaf-cost (lambda (e k) (cell-lane-alternatives e k :spu)))
+                (let ((number (and c (spu-number-plan plan (mapcar #'cdr args))))) (and number (values c number))))))))))
+
+  (defun spu-cover (expr kind leaves memo)
+    (if (eq kind :i64) (spu-number-cover expr leaves) (spu-vec-lane-cover expr kind leaves memo)))
+  (when (find-package :isa.spu) (register-host-bytes :spu (intern "SPU" :isa.spu)))
+  (define-isel-host :spu
+    :tiles spu-tiles
+    :leaf-p spu-leaf-p
+    :leaf-cost spu-leaf-cost
+    :cost cell-vec-cost
+    :bind-target spu-bind-target
+    :unify-hook insn-unify-hook-64 :word-place 96 :gpr-width 32
+    :operand cell-vec-operand-value
+    :lane-cover spu-cover)
 
   (when (find-package :isa.ppc) (register-host-bytes :vmx (intern "PPU" :isa.ppc)))
   (define-isel-host :vmx
