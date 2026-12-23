@@ -90,7 +90,8 @@
             (when (> k 0) (incf native))
             (dotimes (j k) (isa.mips::rsp-step cpu))
             (loop for (what at bytes) in places for v in (seen-values cpu)
-                  unless (= v (isa.spu::spu-ls-load spu at bytes)) do (push what bad))
+                  ;; where nothing ran, nnpc may be another: a step sets it before anything reads it (isa/mips/exec.lisp)
+                  unless (or (= v (isa.spu::spu-ls-load spu at bytes)) (and (= k 0) (equal what "nnpc"))) do (push what bad))
             ;; DMEM: both sides against what it was, and then as it was again
             (dotimes (j 512)
               (let ((a (mem-read 64 (+ isa.mips::+rsp-dmem+ (* 8 j)))) (b (isa.spu::spu-ls-load spu (* 8 j) 8)) (was (aref dmem j)))
