@@ -60,7 +60,7 @@
     #:host-amdgpu-map-write32 #:host-amdgpu-map-write64 #:host-amdgpu-map-read32 #:host-amdgpu-map-read64
     #:host-amdgpu-map-put-span #:host-amdgpu-map-put-pages #:host-amdgpu-map-put-span64 #:host-amdgpu-map-get-span
     #:host-amdgpu-pages-addr #:host-amdgpu-is-ref
-    #:host-amdgpu-now-ns #:host-amdgpu-map-to-guest #:host-amdgpu-map-to-guest-rgba32 #:host-amdgpu-map-to-host #:amdgpu-const
+    #:host-amdgpu-now-ns #:host-amdgpu-map-to-guest #:host-amdgpu-map-from-guest #:host-amdgpu-map-to-guest-rgba32 #:host-amdgpu-map-to-host #:amdgpu-const
     ;; the encoder (encode.lisp): a kernel of our own written at build time (src/present/amframe.lisp)
     #:rdna-encode #:rdna-encode-vop3 #:rdna-inline-operand #:rdna-vgpr-operand
     #:rdna-ib #:make-rdna-ib #:rdna-ib-base #:rdna-ib-pos #:rdna-ib-reset #:rdna-ib-reset-at #:rdna-ib-emit #:rdna-cp-body #:rdna-cp-dispatch-body #:+pm4-nop-1dw+ #:rdna-ib-write-data32

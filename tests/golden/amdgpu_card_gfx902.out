@@ -6,11 +6,15 @@ compute queue: copied 8192 bytes, 0 words differ
 compute queue: filled 12288 bytes, 0 words differ
 3D queue: copied 8192 bytes, 0 words differ
 3D queue: filled 12288 bytes, 0 words differ
+compute queue: guest, written block, the card's own, read block, guest: 16384 bytes, 0 words differ
+3D queue: guest, written block, the card's own, read block, guest: 16384 bytes, 0 words differ
 a program of 256 threads: 0 of 512 results differ
 compute queue: copied 8192 bytes, 0 words differ
 compute queue: filled 12288 bytes, 0 words differ
 3D queue: copied 8192 bytes, 0 words differ
 3D queue: filled 12288 bytes, 0 words differ
+compute queue: guest, written block, the card's own, read block, guest: 16384 bytes, 0 words differ
+3D queue: guest, written block, the card's own, read block, guest: 16384 bytes, 0 words differ
 a program of 256 threads: 0 of 512 results differ
 64 works of two openings in 0 us
 0 of 256 words differ
