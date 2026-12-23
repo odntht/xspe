@@ -509,16 +509,19 @@
                     (nreverse out)))))))
 
   (defun guest-write-contract (isa)
-    "contract function (target -> (dead-fields slot mask)) for ISA's per-bit flag writes, or nil"
-    (let ((masks (guest-live-flags-mask isa)))
-      (when masks
+    "contract function (target -> its contract) for ISA's per-bit flag writes and the registers a block may leave out
+     whole (core's REGISTER-CONTRACTS), or nil"
+    (let ((masks (guest-live-flags-mask isa)) (slots (register-contracts isa #'guest-slot-sym)))
+      (when (or masks slots)
         (lambda (target)
-          (when (and (consp target) (eq (car target) :field))
-            (let ((entry (assoc (second target) masks)))
-              (when entry
-                (let ((mask (ash (- (ash 1 (fourth target)) 1) (third target))))
-                  (when (= (logand mask (lognot (cdr entry))) 0)
-                    (list 'dead-fields (second target) mask))))))))))
+          (case (and (consp target) (car target))
+            (:slot (cdr (assoc (second target) slots)))
+            (:field
+             (let ((entry (assoc (second target) masks)))
+               (when entry
+                 (let ((mask (ash (- (ash 1 (fourth target)) 1) (third target))))
+                   (when (= (logand mask (lognot (cdr entry))) 0)
+                     (list 'dead-fields (second target) mask)))))))))))
 
   (defvar *guest-effects-why* nil
     "why GUEST-EFFECTS last gave :fail (a string), for a refusal's reason (GUEST-SEARCH :why)")

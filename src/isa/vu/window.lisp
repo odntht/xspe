@@ -19,6 +19,11 @@
 (defparameter *vu-window-status* 0 "reads of status among them")
 (defparameter *vu-window-unknown* 0 "accesses of a register this file does not know")
 
+;; An hle build's recompiler may leave status out (the weakening VU-STATUS, src/isa/vu/state.lisp). Its sticky bits are
+;; then gone for good, so a read of it here has no right answer any more, and the machine stops the run
+(declaim (type (unsigned-byte 8) *vu-status-gone*))
+(defparameter *vu-status-gone* 0 "1: a program ran whose blocks left status out")
+
 (defun vu-window-read (u n)
   "the quadword N (0-63) of the window on the unit U"
   (declare (type vu u) (type (unsigned-byte 8) n))

@@ -123,6 +123,7 @@
 ;; VU1's registers in VU0's data memory, for its programs and macro mode (src/isa/vu/window.lisp)
 (defun isa.mips:vu0-window-read (n)
   (declare (type (unsigned-byte 8) n))
+  (when (and (= n 48) (/= isa.vu::*vu-status-gone* 0)) (vu1-status-refuse))
   (isa.vu:vu-window-read *vu1* n))
 (defun isa.mips:vu0-window-write (n dest v)
   (declare (type (unsigned-byte 8) n dest) (type (unsigned-byte 128) v))

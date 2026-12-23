@@ -3026,14 +3026,22 @@
     "a variant's guard G as the translator tests it: a field test as it is;
      a contract (isel's (dead-fields SLOT MASK): the bits MASK of SLOT a
      later instruction of the block writes before anything reads them) as
-     REC-FIELD-DEAD-P of the instruction's dead fields (*REC-DEAD-FIELDS*)"
-    (if (isel::contract-guard-p g)
-        (destructuring-bind (slot mask) (cdr g)
-          (unless (member slot *rec-note-slots*)
-            (error "a variant's contract ~S names the slot ~S, which the glue does not follow (*REC-NOTE-SLOTS* ~S)"
-                   g slot *rec-note-slots*))
-          `(rec-field-dead-p (rec-state-off ,slot) ,mask))
-        g))
+     REC-FIELD-DEAD-P of the instruction's dead fields (*REC-DEAD-FIELDS*);
+     (weakened NAME SLOT MASK) as the guest's own test of that weakening's
+     condition (*REC-WEAKENING-TESTS*), and the build is noted to take it"
+    (cond ((not (isel::contract-guard-p g)) g)
+          ((eq (car g) 'isel::weakened)
+           (let ((test (assoc (second g) *rec-weakening-tests* :test #'core::same-name-p)))
+             (unless test
+               (error "a variant's contract ~S: no recompiler of this machine tests the condition of the weakening ~(~A~) (*REC-WEAKENING-TESTS*)"
+                      g (second g)))
+             (core::note-weakening (second g))
+             (cdr test)))
+          (t (destructuring-bind (slot mask) (cdr g)
+               (unless (member slot *rec-note-slots*)
+                 (error "a variant's contract ~S names the slot ~S, which the glue does not follow (*REC-NOTE-SLOTS* ~S)"
+                        g slot *rec-note-slots*))
+               `(rec-field-dead-p (rec-state-off ,slot) ,mask)))))
   (defvar *rec-gen-word-type* 'u32
     "the type of the instruction word of the guest GEN-EMITTER writes for (REC-WORD-TYPE)")
 

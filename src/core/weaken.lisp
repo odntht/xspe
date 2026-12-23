@@ -23,7 +23,8 @@
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(defweakening weakened-p find-weakening weakenings note-weakening weakenings-taken))
+  (export '(defweakening weakened-p find-weakening weakenings note-weakening weakenings-taken register-weakening-name weakened
+            dead-fields contract-guard-p strip-contract-guards contract-dead-masks register-contracts))
 
   (defparameter *weakening-kinds* '(:field :lock :value) "what a weakening's :WHAT may begin with")
   (defparameter *weakening-conditions*
@@ -70,6 +71,49 @@
       (and (eq (getf (find-model 'build nil) :mode) :hle)
            (or (null switch) (member switch (build-features)))
            t)))
+
+  (defun register-weakening-name (isa slot)
+    "the weakening that counts in this build for the register SLOT (by name) of ISA's state, or nil"
+    (car (find-if (lambda (w)
+                    (destructuring-bind (kind &optional state register) (getf (cdr w) :what)
+                      (and (eq kind :field) register (same-name-p register slot) (same-name-p state (isa-key isa))
+                           (weakening-counts-p (car w)))))
+                  *weakenings*)))
+
+  ;; ---- contracts: a write that a plan leaves out, and what has to hold there ----
+  ;; (dead-fields SLOT MASK): the bits MASK of SLOT, which no later instruction of the block reads before one writes them;
+  ;; (weakened NAME SLOT MASK): a slot that an hle build leaves out under the weakening NAME. Each stands among the guards
+  ;; of the plan that left the write out (isel's search and proof, the recompiler's GEN-GUARD)
+
+  (defun contract-guard-p (g) (and (consp g) (member (car g) '(dead-fields weakened)) t))
+
+  (defun strip-contract-guards (guards)
+    "GUARDS without their contracts: the field tests a proof or a sample holds"
+    (remove-if #'contract-guard-p guards))
+
+  (defun contract-dead-masks (guards)
+    "((slot . mask) ...): the bits of each slot GUARDS' contracts say are dead, every slot once"
+    (let ((out nil))
+      (dolist (g guards (nreverse out))
+        (when (contract-guard-p g)
+          (destructuring-bind (slot mask) (nthcdr (- (length g) 2) g) ; both kinds end in them
+            (let ((e (assoc slot out)))
+              (if e (setf (cdr e) (logior (cdr e) mask)) (push (cons slot mask) out))))))))
+
+  (defun register-contracts (isa slot-of)
+    "((slot . contract) ...) for ISA's registers whose write a block may leave out whole, SLOT-OF a register's name its
+     slot: (weakened ...) for one that this build weakens, and beside it (dead-fields ...) for those that every writer
+     writes whole (DEFREGS' :whole). None where the build weakens none: a plan without the VU's MAC alone is 7 of 2252
+     bytes shorter, as status is computed from MAC's bits"
+    (let* ((files (remove-if #'rf-count (find-regs isa nil)))
+           (names (mapcar (lambda (f) (register-weakening-name isa (rf-name f))) files))
+           (*isa-context* isa))
+      (when (some #'identity names)
+        (loop for f in files for name in names
+              for slot = (funcall slot-of (rf-name f))
+              when (or name (rf-whole f))
+                collect (append (list slot) (if name (list 'weakened name) (list 'dead-fields))
+                                (list slot (1- (ash 1 (or (rf-storage f) (static-value (rf-width f) nil))))))))))
 
   (defun note-weakening (name)
     "something of this build takes the weakening NAME, which has to count in it"

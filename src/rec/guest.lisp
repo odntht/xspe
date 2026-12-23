@@ -180,7 +180,7 @@
                (dolist (x plans out)
                  (dolist (v (cdr x))
                    (dolist (g (second v))
-                     (when (isel::contract-guard-p g)
+                     (when (and (isel::contract-guard-p g) (eq (car g) 'isel::dead-fields))
                        (pushnew (second g) out)))))))
            (*rec-note-slots* (union *rec-note-slots* contract-slots))
            (*rec-gen-word-type* (rec-word-type guest (getf (guest-context guest) :insn-bytes)))

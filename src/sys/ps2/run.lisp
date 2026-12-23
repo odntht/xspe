@@ -115,6 +115,15 @@
          (hex (ram-read32 (ee-addr (mips-pc c))) 8) " ra " (hex (ldb (byte 32 0) (aref (mips-gpr c) 31)) 8)
          " thread " (udec *cur*))))
 
+(defun vu1-status-refuse ()
+  "VU0 read VU1's status where it is no longer known (isa.vu's *VU-STATUS-GONE*): the run ends, and says how it does not"
+  (when (= *run-stop* 0)
+    (say 0 "run: refused: VU0 reads VU1's status at 4300h of its data memory, and VU1's blocks have left it out (vu-status, "
+         "docs/relaxations.md): VU0's pc " (hex (isa.vu:vu-tpc *vu0*) 4) ", the EE's " (hex (mips-pc *ee*) 8)
+         "; run again with --exact vu-status")
+    (setq *run-stop* 2))
+  nil)
+
 ;; The EE's instructions at the pc, at most MAX, until one raises an exception -> how many ran (the one that raised
 ;; among them). The interpreter steps them; the recompiler (src/rec/ps2.lisp, loaded after this) redefines it to run
 ;; blocks.

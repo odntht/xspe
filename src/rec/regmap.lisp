@@ -483,6 +483,11 @@
      notes (emit.lisp, REC-NOTE-FIELD-WRITE), as their plans name them:
      AArch32's CPSR, whose flags its glue follows through a block")
 
+  (defvar *rec-weakening-tests* nil
+    "((NAME . form) ...): the condition of each weakening (src/core/weaken.lisp) that a recompiler of the machine
+     tests, a run-time form, as a plan made under NAME asks for it (GEN-GUARD). A plan whose weakening has no row
+     is refused when the kit is built")
+
   (defun regmap-numbers (role) (mapcar #'host-reg-number (regmap role)))
 
   (defun regmap-numbers-opt (role) (mapcar #'host-reg-number (regmap-opt role)))

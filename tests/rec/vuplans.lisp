@@ -13,14 +13,18 @@
 (defvar *vux86-upper* nil "the upper's plans and refusals: (plans . refusals)")
 (defvar *vux86-lower* nil "the lower's plans and refusals: (plans . refusals)")
 
+;; the uppers searched, nil: all (vuflags.lisp, where it is loaded, names a few)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vuplans-few () (and (boundp '*vuplans-few*) (symbol-value '*vuplans-few*))))
+
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (when (run-sharded-plans
-         (list (list :key "vux86" :what "vu-upper -> x86, every instruction" :isa 'isa.vu::vu-upper :parts 16 :auto t
+         (list (list :key "vux86" :what "vu-upper -> x86, every instruction" :isa 'isa.vu::vu-upper :parts (if (vuplans-few) 4 16) :auto t
                      :var '*vux86-upper* :limit 3600
                      :search (lambda (part parts cache-file)
                                (auto-pair-plans "vu-upper -> x86, every instruction" 'isa.vu::vu-upper
                                                 (isel-host :x86) :part part :parts parts :limit 3600
-                                                :cache-file cache-file)))
+                                                :names (vuplans-few) :cache-file cache-file)))
                (list :key "vux86-lower" :what "vu-lower -> x86, every instruction" :isa 'isa.vu::vu-lower :parts 1
                      :auto t :var '*vux86-lower* :limit 3600
                      :search (lambda (part parts cache-file)

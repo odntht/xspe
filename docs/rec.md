@@ -1670,6 +1670,13 @@ description.
 | its code is micro memory, which VIF1's MPG and the EE's stores write between programs: blocks are kept by their words (`lcode.lisp`, one instance of 16 KiB), compared with micro memory at a block's first run in each program, as the decode cache compares each pair's; nothing writes micro memory while a program runs | `vu-rec-block-at`, `vu-rec-block-found` |
 | VU1 runs inside the EE's run, which may be inside an EE block: a VU1 block that does not fit drops nothing, its pair runs in the interpreter | `vu-rec-run` |
 
+**Flags that nobody reads.** In an HLE build each upper that writes MAC and status has a plan more, without the two
+([relaxations.md](relaxations.md), "The VU's status flags"). A block takes it where MAC is written again before a pair could
+read it (`vu-rec-mac-dead-p`) and no program in micro memory reads status. Blocks of both kinds are kept side by side: the
+one without status under its address with bit 14 set. The run's summary says how many uppers were translated so, and in how
+many programs a reader stood in micro memory. `rec_vu1_flags` runs such blocks against the interpreter, status left out of
+the comparison and nothing else.
+
 **Tests.** `rec_vu1_x86`: 40 random micro programs (random uppers, lowers
 but branches and XGKICK, I bits, a counted loop, an E bit), half of them
 from a busy pipeline (lanes and Q on their way), each run by the

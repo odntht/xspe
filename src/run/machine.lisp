@@ -94,6 +94,7 @@
 (defparameter *opt-touch-overlay* 0)
 (defparameter *opt-video-aspect* 0)    ; the index of --video-aspect's word, in the machine's words (its first: the default)
 (declaim (type u64 *opt-interp*))
+(defparameter *opt-exact* 0)           ; --exact NAME: 1 + the weakening's place in EXACT-NAMES, 0 none
 (defparameter *opt-interp* 0)          ; --interp: the CPU interpreted in a build with its recompiler (CPU-RECOMPILED-P)
 (declaim (type u32 *opt-explore*))
 (defparameter *opt-explore* arg-none)  ; --explore FILE: the argument's index (a build with the explore switch)
@@ -184,6 +185,17 @@
                  (error ":rw on a machine's disks: the machine loads src/dev/storage/blk before src/run"))))
       (list :path-opt "--commit" (find-symbol "*OPT-COMMIT*" p) (find-symbol "*OPT-COMMIT-GIVEN*" p) "NAME"
             "commit the disks' overlays (IMAGE.xov) into their images before the run starts: all, or the one NAME names (hda..hdz or its image's path, the argument after --commit)")))
+  (defun exact-names ()
+    "the weakenings (src/core/weaken.lisp) that a run can switch off: those that this build takes and that a recompiler
+     tests while it runs. A lock's is the build's, by its switch"
+    (remove-if-not (lambda (n) (eq (first (getf (core::find-weakening n) :what)) :field)) (core::weakenings-taken)))
+  (defun exact-options ()
+    "--exact NAME, where the build has one"
+    (let ((names (exact-names)))
+      (when names
+        (list (list :word "--exact" '*opt-exact* "NAME"
+                    "keep exact what this build weakens under NAME (docs/relaxations.md; default none)"
+                    (cons "none" (mapcar (lambda (n) (string-downcase (symbol-name n))) names)))))))
   (defun shorthand-names (first last) (if last (range-names first last) (list first)))
   (defun shorthand-of (o)
     "a machine's (:shorthand ...) as cli.lisp's form, or O"
@@ -310,6 +322,7 @@
        (:group "options of every machine:")
        ,@*shared-options*
        ,(explore-option)
+       ,@(exact-options)
        ,@(when own `((:group "options of this machine:") ,@own))
        ,@(when host-settings
            `((:group "options of the platform (settings its resolutes read):")
@@ -336,6 +349,22 @@
            `(host-write-string "; cpu interpreted (-DXSPE_MACHINE_INTERP=ON)"))
           (host `(host-write-string ,(format nil "; cpu interpreted (no recompiler for this machine on ~(~A~))" host)))
           (t `(host-write-string "; cpu interpreted (no recompiler in this build)")))))
+
+(defmacro exact-p (name)
+  "did the user ask for NAME to be kept exact (--exact)? nil where this build does not take the weakening"
+  (let ((k (position name (exact-names) :test #'core::same-name-p)))
+    (and k `(= *opt-exact* ,(+ k 1)))))
+
+(defmacro say-exact ()
+  "a run's line with the weakening it keeps exact"
+  (let ((names (exact-names)))
+    (when names
+      `(when (/= *opt-exact* 0)
+         (host-write-string "run: kept exact (--exact): ")
+         (host-write-string (case *opt-exact*
+                              ,@(loop for n in names for k from 1 collect `(,k ,(string-downcase (symbol-name n))))
+                              (t "")))
+         (host-newline)))))
 
 (defmacro say-weakenings (before)
   "a line with BEFORE and the weakenings that this build takes (src/core/weaken.lisp), none where it takes none: so a
@@ -464,6 +493,7 @@
                          "; guest threads on host threads"))
   (host-newline)
   (say-weakenings "run: this build weakens: ")
+  (say-exact)
   nil)
 
 ;;; ---- the window's title ------------------------------------------------------------------------

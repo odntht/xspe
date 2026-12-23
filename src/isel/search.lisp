@@ -37,8 +37,7 @@
   (export '(search-variants cover-strategy normal-cover-strategy egraph-strategy synth-strategy one-write-result
             host-join-xfer-cost
             eg-tile *eg-rounds* *eg-limit* *p2-egraph-fuse-enabled* p2-feg-candidates
-            *write-contract* contract-guard-p contract-dropped-p contract-dead-masks strip-contract-guards
-            dead-fields *search-uncovered*))
+            *write-contract* contract-dropped-p *search-uncovered*))
 
   (defvar *search-uncovered* nil
     "nil, or a cell (a cons) whose car SEARCH-VARIANTS adds to: the target of
@@ -51,20 +50,6 @@
      leave TARGET's write out, (dead-fields SLOT MASK): the bits MASK of
      SLOT, which no later instruction of the block reads before one writes
      them (the recompiler's REC-FIELD-DEAD-P), or nil when it may not")
-
-  (defun contract-guard-p (g) (and (consp g) (eq (car g) 'dead-fields)))
-
-  (defun strip-contract-guards (guards)
-    "GUARDS without their contracts: the field tests a proof or a sample holds"
-    (remove-if #'contract-guard-p guards))
-
-  (defun contract-dead-masks (guards)
-    "((slot . mask) ...): the bits of each slot GUARDS' contracts say are dead, every slot once"
-    (let ((out nil))
-      (dolist (g guards (nreverse out))
-        (when (contract-guard-p g)
-          (let ((e (assoc (second g) out)))
-            (if e (setf (cdr e) (logior (cdr e) (third g))) (push (cons (second g) (third g)) out)))))))
 
   (defun contract-dropped-p (target guards contract)
     "is TARGET a write a variant of GUARDS leaves out, its contract (CONTRACT's

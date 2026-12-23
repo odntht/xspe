@@ -67,8 +67,21 @@
 
 ;;; ---- its emitters' context -----------------------------------------------------------------
 
+;; VU1's status is left out while no program in micro memory reads it (the weakening VU-STATUS, docs/relaxations.md):
+;; its condition, which the plans made under it ask for (VU-REC-STATUS-ASK, below)
+(declaim (type u8 *vu-rec-no-status* *vu-rec-untold*) (type u64 *vu-rec-flags-out*))
+(defparameter *vu-rec-no-status* 0 "1: the block being translated may leave status out")
+(defparameter *vu-rec-untold* 0 "1: such a block held a reader of status, so micro memory was written and nobody said so")
+(defparameter *vu-rec-flags-out* 0 "uppers translated whose MAC and status nobody reads")
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (push '(isa.vu::vu-status . (= *vu-rec-no-status* 1)) *rec-weakening-tests*))
+
 (define-rec-emitters :vu1 :isa isa.vu::vu-upper :prefix vu-rec :decode isa.vu::vu-decode-upper
   :plans (rec-host-tilings 'isa.vu::vu-upper 'isa.vu::vu) :native-p t)
+
+(defmacro vu-rec-weakens-p ()
+  "does a plan of this build leave status out (GEN-GUARD noted it)? A constant; nil in mle and lle"
+  (and (member 'isa.vu::vu-status (core::weakenings-taken)) t))
 
 ;; the lower's, from the same auto pair (its second guest ISA); a branch's goal is its write of nnpc, as its
 ;; bare entry's: the fast way runs a branch's pair after its step's begin (nnpc npc + 8) and moves npc to nnpc
@@ -89,8 +102,11 @@
     (declare (type u32 a))
     (logior (mem-read 32 a :le) (ash (mem-read 32 (+ a 4) :le) 32))))
 
-;; one instance: VU1's micro memory, 16 KiB
-(define-local-code isa.vu::vu :instances 1 :space 14 :fetch vu-rec-fetch :mem-type u32)
+;; one instance: VU1's micro memory, 16 KiB, twice: a block that may leave status out is kept at its address with
+;; bit 14 set (VU-REC-FETCH reads past it), so both ways of a program's blocks stay while its neighbours change
+(defconstant +vu-rec-pc-mask+ #x3FFF)
+(defconstant +vu-rec-no-status-bit+ #x4000)
+(define-local-code isa.vu::vu :instances 1 :space 15 :fetch vu-rec-fetch :mem-type u32)
 
 ;;; ---- the pairs' facts, at translation ------------------------------------------------------
 
@@ -150,17 +166,38 @@
     "does INSN's semantics read or write a VI (micro.lisp's VI, SET-VI, VIB, SET-VIB)?"
     (vu-rec-lower-names-p insn (lambda (n) (member n '("VI" "SET-VI" "VIB" "SET-VIB") :test #'string=)))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vu-rec-reads-status-p (insn)
+    "does the lower INSN read status (FSAND, FSEQ, FSOR)?"
+    (vu-rec-lower-names-p insn (lambda (n) (search "STATUS-SEEN" n))))
+  (defun vu-rec-writes-mac-p (insn)
+    "does the upper INSN write MAC whatever its fields and values, and so all of it (its DEFREGS' :whole)? One whose
+     write stands under a test is not counted: the write before it then stays"
+    (labels ((writes (x)
+               (cond ((atom x) nil)
+                     ((eq (car x) 'setf) (equal (second x) '(:rf isa.vu::mac)))
+                     ((eq (car x) 'progn) (some #'writes (cdr x)))
+                     ((member (car x) '(let let*)) (some #'writes (cddr x))))))
+      (and (some #'writes (isel::insn-canon insn)) t))))
+
 (defmacro define-vu-rec-vi-facts ()
-  (flet ((table (isa var doc)
+  (flet ((table (isa var doc &optional (test #'vu-rec-vi-p))
            (let ((insns (isa-insn-list isa)))
+             ;; a test that finds no instruction would leave the block's flags as they are, or status out where it is read
+             (unless (or (some test insns) (eq var '*vu-rec-upper-vi*))
+               (error "~S is empty, no instruction of ~S found for it: ~A" var isa doc))
              `((declaim (type (simple-array u8 (,(length insns))) ,var))
                (defparameter ,var
                  (make-array ,(length insns) :element-type '(unsigned-byte 8)
-                             :initial-contents ',(mapcar (lambda (i) (if (vu-rec-vi-p i) 1 0)) insns))
+                             :initial-contents ',(mapcar (lambda (i) (if (funcall test i) 1 0)) insns))
                  ,doc)))))
     `(progn
        ,@(table 'isa.vu::vu-upper '*vu-rec-upper-vi* "1 for each upper instruction that reads or writes a VI (none)")
-       ,@(table 'isa.vu::vu-lower '*vu-rec-lower-vi* "1 for each lower instruction that reads or writes a VI"))))
+       ,@(table 'isa.vu::vu-lower '*vu-rec-lower-vi* "1 for each lower instruction that reads or writes a VI")
+       ,@(table 'isa.vu::vu-lower '*vu-rec-lower-status* "1 for each lower instruction that reads status"
+                #'vu-rec-reads-status-p)
+       ,@(table 'isa.vu::vu-upper '*vu-rec-upper-mac* "1 for each upper instruction that writes MAC"
+                #'vu-rec-writes-mac-p))))
 
 (define-vu-rec-vi-facts)
 
@@ -193,6 +230,13 @@
   (let ((li (vu-rec-lower-index w)))
     (declare (type (signed-byte 32) li))
     (if (< li 0) 0 (aref *vu-rec-lower-facts* li))))
+
+(defun vu-rec-status-reader-p (w)
+  "does pair W's lower read status?"
+  (declare (type u64 w))
+  (let ((li (vu-rec-lower-index w)))
+    (declare (type (signed-byte 32) li))
+    (and (>= li 0) (= (aref *vu-rec-lower-status* li) 1))))
 
 (defun vu-rec-pair-word (w)
   "the S argument of pair W's calls: its stalls word, and in bits 63 and 60-56 whether and which register
@@ -511,6 +555,36 @@
           (when (and (= (aref *vu-rec-t* p) (+ c 4)) (vu-rec-seen-p p n)) (setq r t)))
         r)))
 
+;; the flags an upper writes and nobody sees: MAC, which the next upper that writes it writes whole. Status too is then
+;; dead but for its sticky bits, which the weakening VU-STATUS gives up
+(defun vu-rec-mac-dead-p (j n)
+  "is what the upper of the fast way's pair J of N writes to MAC written again before the flags ring takes it for a
+   read (VU-REC-HIST-LIVE-P)? No later block is looked at: the block's last write stays"
+  (declare (type u32 j n))
+  (let ((k (+ j 1)) (dead nil) (live (vu-rec-hist-live-p j (aref *vu-rec-t* j) n)))
+    (declare (type u32 k))
+    (loop
+      (when (or live (>= k n)) (return))
+      (let* ((now (aref *vu-rec-t* k)) (c (+ (aref *vu-rec-t* (- k 1)) 1))
+             (ui (isa.vu::vu-decode-upper (ldb (byte 32 32) (aref *vu-rec-w* k)))))
+        (declare (type u32 now c) (type (signed-byte 32) ui))
+        ;; the cycles pair K waited take the flags of before it (VU-REC-EMIT-FAST-PAIR)
+        (when (> (- now c) 4) (setq c (- now 4)))
+        (loop while (< c now) do
+          (when (vu-rec-hist-live-p k c n) (setq live t))
+          (setq c (+ c 1)))
+        (when live (return))
+        (when (and (>= ui 0) (= (aref *vu-rec-upper-mac* ui) 1)) (setq dead t) (return))
+        (when (vu-rec-hist-live-p k now n) (setq live t))
+        (setq k (+ k 1))))
+    dead))
+
+(defun vu-rec-flags-dead (j n)
+  "the bits of MAC dead after the upper of pair J of N, as the plans' contracts ask (*REC-DEAD-FIELDS*). Asked only
+   where status may go too: no plan leaves MAC out alone"
+  (declare (type u32 j n))
+  (if (and (= *vu-rec-no-status* 1) (vu-rec-mac-dead-p j n)) #xFFFFFFFF 0))
+
 (defun vu-rec-written-later (j n)
   "the 128 lanes' bits (the stalls words' writes, VF << 2 | lane) the pairs after J of N write: 2 64-bit words in
    *vu-rec-lanes*"
@@ -618,7 +692,9 @@
            (ui (isa.vu::vu-decode-upper upper)) (li (vu-rec-lower-index w)))
       (declare (type u64 w s) (type u32 upper lower) (type (signed-byte 32) ui li))
       (when (logbitp 63 s) (rec-vslot-ban (+ (vu-off vf) (* 16 (ldb (byte 5 56) s)))))
+      (setq *rec-dead-fields* (vu-rec-flags-dead j n))
       (unless (< ui 0) (vu-rec-count-insn 0 upper (aref *vu-rec-upper-vi* ui)))
+      (setq *rec-dead-fields* 0)
       (when (and (>= li 0) (not (logbitp 63 w))) (vu-rec-count-insn 1 lower (aref *vu-rec-lower-vi* li)))))
   (dotimes (g 16) (setf (aref *rec-uses* g) (vu-rec-worth (aref *rec-uses* g) (aref *vu-rec-gsegs* g))))
   (dotimes (k *rec-vslot-n*)
@@ -783,11 +859,15 @@
       (rec-sched-store-base (vu-off cycle) now))
     ;; pc and npc the pairs owed; step-begin: nnpc <- npc + 8
     (when (or first last (logbitp 2 facts) (logbitp 6 facts))
-      (rec-sched-advance-pc (vu-off npc) (vu-off tpc) (vu-off nnpc) *vu-rec-pc-owed* +lcode-addr-mask+)
+      (rec-sched-advance-pc (vu-off npc) (vu-off tpc) (vu-off nnpc) *vu-rec-pc-owed* +vu-rec-pc-mask+)
       (setq *vu-rec-pc-owed* 0))
     ;; ---- the upper, its destination kept for the lower where S says so (the header), the lower
     (when keep (rec-sched-copy16 0 vfd 1 0))
-    (unless (< ui 0) (vu-rec-emit-insn 0 upper pc (- n j) n (vu-rec-u-address ui) (aref *vu-rec-upper-vi* ui)))
+    (setq *rec-dead-fields* (vu-rec-flags-dead j n))
+    (unless (< ui 0)
+      (unless (= *rec-dead-fields* 0) (setq *vu-rec-flags-out* (wrap 64 (+ *vu-rec-flags-out* (aref *vu-rec-upper-mac* ui)))))
+      (vu-rec-emit-insn 0 upper pc (- n j) n (vu-rec-u-address ui) (aref *vu-rec-upper-vi* ui)))
+    (setq *rec-dead-fields* 0)
     (when keep (rec-sched-copy16 0 vfd 1 16) (rec-sched-copy16 1 0 0 vfd))
     (cond ((logbitp 63 w) (rec-sched-store-u32 (vu-off i) lower))
           ((>= li 0)
@@ -818,7 +898,7 @@
     ;; the cycle, the pairs counted, step-end (tpc <- npc cut to micro memory, npc <- nnpc): where the block
     ;; may be left
     (if (or first last (logbitp 2 facts) (logbitp 6 facts))
-        (rec-sched-retire-pc (vu-off npc) (vu-off tpc) (vu-off nnpc) +lcode-addr-mask+)
+        (rec-sched-retire-pc (vu-off npc) (vu-off tpc) (vu-off nnpc) +vu-rec-pc-mask+)
         (setq *vu-rec-pc-owed* (+ *vu-rec-pc-owed* 1)))
     (when (or first last)
       (rec-sched-store-base (vu-off cycle) (+ now 1))
@@ -832,7 +912,7 @@
     (when (logbitp 62 w) (rec-sched-store-u8 (vu-off running) 2))
     ;; on to the next pair, else the block is left (the first pair's tpc: npc may not have been its pc + 8)
     (when (and first (not last))
-      (let ((next (rec-sched-cmp-u32-eq (vu-off tpc) (logand (+ pc 8) +lcode-addr-mask+))))
+      (let ((next (rec-sched-cmp-u32-eq (vu-off tpc) (logand (+ pc 8) +vu-rec-pc-mask+))))
         (vu-rec-exit (+ j 1))
         (rec-patch-rel32 next))))
   nil)
@@ -851,14 +931,25 @@
 (declaim (type u64 *vu-rec-pairs-made*))
 (defparameter *vu-rec-pairs-made* 0 "pairs translated")
 
-(defun vu-rec-translate (inst mem pc)
-  "translate the block at PC of micro memory -> its slot, or +rec-no-room+"
-  (declare (type u32 inst mem pc))
+(defun vu-rec-translate (inst mem key)
+  "translate the block at KEY (its address in micro memory, and +VU-REC-NO-STATUS-BIT+ where it may leave status out)
+   -> its slot, or +rec-no-room+"
+  (declare (type u32 inst mem key))
+  (setq *vu-rec-no-status* (if (= (logand key +vu-rec-no-status-bit+) 0) 0 1))
+  (let ((slot (vu-rec-translate-at inst mem key (logand key +vu-rec-pc-mask+))))
+    (declare (type u32 slot))
+    (setq *vu-rec-no-status* 0 *rec-dead-fields* 0 *rec-track-off* #xFFFFFFFF *rec-track-mask* 0)
+    slot))
+
+(defun vu-rec-translate-at (inst mem key pc)
+  (declare (type u32 inst mem key pc))
   (setq *rec-dirty* 0 *rec-npc-set* 0)
   (setq *rec-chain* 0 *rec-cell-per-inst* 0 *rec-chain-guard* -1 *rec-call-hook-on* 0 *rec-call-hook* 0)
   ;; the plans' context (VU-REC-EMIT-INSN): VU1's, an empty pool; the registers held across the block are the
   ;; first pass's (VU-REC-COUNT)
   (vu-rec-begin)
+  ;; MAC is the slot whose dead bits the plans' contracts ask for (VU-REC-FLAGS-DEAD)
+  (setq *rec-track-off* (vu-off mac) *rec-track-mask* #xFFFFFFFF *rec-dead-fields* 0)
   (setq *rec-counting* 0 *rec-alias-scratch* 0 *rec-reserved* 0 *rec-npool* 0 *rec-nfix* 0
         *rec-valias-n* 0 *rec-valias-slots* 0 *rec-valias-mask* 0 *rec-vdirty* 0)
   ;; its extent: to a branch's delay slot, the pair after an E bit, or the most a block holds
@@ -867,10 +958,12 @@
     (loop
       (when (>= n +vu-rec-max-pairs+) (return))
       (let ((w (vu-rec-fetch mem (logand (+ pc (* 8 n)) +lcode-addr-mask+))))
+        (when (and (= *vu-rec-no-status* 1) (vu-rec-status-reader-p w)) (setq *vu-rec-untold* 1))
         (setf (aref *vu-rec-w* n) w (aref *vu-rec-s* n) (vu-rec-pair-word w))
         (setq n (+ n 1))
         (when (= last 1) (return))
         (when (vu-rec-pair-ends-p w) (setq last 1))))
+    (unless (= *vu-rec-untold* 0) (return-from vu-rec-translate-at +rec-no-room+))
     (vu-rec-schedule n)
     ;; the first pass: the hot registers (the block's registers' section)
     (vu-rec-count n)
@@ -883,7 +976,7 @@
         (rec-load-hot-entry))
       (setq *vu-rec-bk-owed* 0 *vu-rec-pc-owed* 0)
       (dotimes (j n)
-        (vu-rec-emit-fast-pair j n (aref *vu-rec-w* j) (aref *vu-rec-s* j) (logand (+ pc (* 8 j)) +lcode-addr-mask+)))
+        (vu-rec-emit-fast-pair j n (aref *vu-rec-w* j) (aref *vu-rec-s* j) (logand (+ pc (* 8 j)) +vu-rec-pc-mask+)))
       (vu-rec-exit n)
       ;; the slow way
       (dotimes (k *vu-rec-nchecks*) (rec-patch-rel32 (aref *vu-rec-checks* k)))
@@ -892,7 +985,7 @@
       (rec-sched-exit n)
       ;; the constants the plans read
       (rec-pool-flush)
-      (let ((slot (lcode-commit inst mem pc n entry 0)))
+      (let ((slot (lcode-commit inst mem key n entry 0)))
         (declare (type u32 slot))
         (unless (= slot +rec-no-room+) (setq *vu-rec-pairs-made* (wrap 64 (+ *vu-rec-pairs-made* n))))
         slot))))
@@ -903,9 +996,61 @@
 (defparameter *vu-rec-changed* 0 "entries whose block's words were no longer micro memory's")
 (defparameter *vu-rec-no-room* 0 "pairs stepped because their block did not fit in the code region")
 
+;;; ---- the condition of the weakening VU-STATUS -------------------------------------------------
+;;; Status is left out while no lower of the whole micro memory reads it: a reader may stand where no block has been
+;;; yet. The answer is kept until micro memory is written again (isa.vu's *VU-MICRO-WRITTEN*: the VIF's MPG, and the
+;;; machine's own ways there), and asked between programs, as micro memory does not change while one runs. A block
+;;; made without status never holds a reader: where one turns up, the write was not told, and the answer is asked anew.
+
+(declaim (type u8 *vu-rec-status-unread* *vu-rec-status-exact*) (type u64 *vu-rec-programs* *vu-rec-programs-read* *vu-rec-untold-n*))
+(defparameter *vu-rec-status-unread* 0 "1: no lower in micro memory reads status, and this build may leave it out")
+(defparameter *vu-rec-status-exact* 0 "1: the run keeps status (the weakening switched off)")
+(defparameter *vu-rec-programs* 0 "programs run")
+(defparameter *vu-rec-programs-read* 0 "those run with a reader of status in micro memory")
+(defparameter *vu-rec-untold-n* 0 "writes of micro memory that brought a reader of status and were not told")
+
+(defun vu-rec-status-ask ()
+  "whether the blocks of the program about to run may leave status out (*VU-REC-STATUS-UNREAD*)"
+  (when (vu-rec-weakens-p)
+    (setq *vu-rec-programs* (wrap 64 (+ *vu-rec-programs* 1)))
+    (unless (= isa.vu::*vu-micro-written* 0)
+      (setq isa.vu::*vu-micro-written* 0)
+      (let ((unread (- 1 *vu-rec-status-exact*)))
+        (declare (type u8 unread))
+        (dotimes (k 2048)
+          (when (= unread 0) (return))
+          (when (vu-rec-status-reader-p (vu-rec-fetch 0 (* 8 k))) (setq unread 0)))
+        (setq *vu-rec-status-unread* unread)))
+    (if (= *vu-rec-status-unread* 0)
+        (setq *vu-rec-programs-read* (wrap 64 (+ *vu-rec-programs-read* 1)))
+        (setq isa.vu::*vu-status-gone* 1)))
+  nil)
+
+(defun vu-rec-key (pc)
+  "what the block at PC is kept under"
+  (declare (type u32 pc))
+  (if (= *vu-rec-status-unread* 1) (logior pc +vu-rec-no-status-bit+) pc))
+
 (defun vu-rec-block-at (pc)
-  "the slot of the block whose words micro memory holds at PC, translated if need be, or +lcode-none+ when it
-   does not fit (the header: no block is dropped from here)"
+  "the slot of the block at PC (VU-REC-BLOCK-KEPT), micro memory looked through again where a reader of status
+   turned up in it untold"
+  (declare (type u32 pc))
+  (let ((slot (vu-rec-block-kept (vu-rec-key pc))))
+    (declare (type u32 slot))
+    (if (= *vu-rec-untold* 0)
+        slot
+        (progn
+          (when (= *vu-rec-untold-n* 0)
+            (host-write-string "vu1: a lower at ") (host-write-hex pc 4)
+            (host-write-string " or after it reads status, and no write of micro memory was told: blocks before it left status out (vu-status)")
+            (host-newline))
+          (setq *vu-rec-untold* 0 *vu-rec-untold-n* (wrap 64 (+ *vu-rec-untold-n* 1)) *vu-rec-status-unread* 0
+                *vu-rec-changed* (wrap 64 (+ *vu-rec-changed* 1)))
+          (vu-rec-block-kept pc)))))
+
+(defun vu-rec-block-kept (pc)
+  "the slot of the block whose words micro memory holds at PC (VU-REC-KEY's), translated if need be, or +lcode-none+
+   when it does not fit (the header: no block is dropped from here)"
   (declare (type u32 pc))
   (let ((slot (lcode-find 0 0 pc)))
     (declare (type u32 slot))
@@ -932,7 +1077,7 @@
   (vu-rec-reference-run entry cpu))
 
 (defun vu-rec-reference-run (entry cpu)
-  (let* ((pc (isa.vu:vu-tpc cpu)) (slot (lcode-find 0 0 pc)) (len (aref *lcode-len* slot)) (n 0))
+  (let* ((pc (isa.vu:vu-tpc cpu)) (slot (lcode-find 0 0 (vu-rec-key pc))) (len (aref *lcode-len* slot)) (n 0))
     (unless (= (aref *lcode-entry* slot) entry)
       (error "no VU1 block at ~X has entry ~D" pc entry))
     (loop
@@ -985,6 +1130,14 @@
     (dotimes (i (min n 2048)) (mem-write 64 (+ base (* 8 i)) (aref from i) :le)))
   nil)
 
+(defun vu-rec-status-ease (cpu ref)
+  "CPU, run by blocks that may have left status out, takes REF's: before the two are compared, as nobody reads it"
+  (declare (type isa.vu:vu cpu ref))
+  (when (and (vu-rec-weakens-p) (= *vu-rec-status-unread* 1))
+    (setf (isa.vu:vu-status cpu) (isa.vu:vu-status ref) (isa.vu::vu-status-seen cpu) (isa.vu::vu-status-seen ref))
+    (dotimes (i 4) (setf (aref (isa.vu::vu-status-hist cpu) i) (aref (isa.vu::vu-status-hist ref) i))))
+  nil)
+
 (defun vu-rec-check (cpu pc k)
   "lockstep: the interpreter runs the K pairs the block at PC ran, from the state and data memory before it;
    a difference is said and counted, and the run goes on from the interpreter's state"
@@ -996,6 +1149,7 @@
     (dotimes (j k) (isa.vu:vu-step ref))
     (setq isa.vu::*vu-kick-quiet* 0)
     (setq *vu-rec-checked* (wrap 64 (+ *vu-rec-checked* 1)))
+    (vu-rec-status-ease cpu ref)
     (unless (vu-rec-mirror-same cpu ref) (setq same nil))
     (let ((base (isa.vu:vu-data-base cpu)) (n (min 2048 (ash (+ (isa.vu:vu-data-mask cpu) 1) -3))))
       (declare (type u32 base n))
@@ -1050,6 +1204,7 @@
   (declare (type isa.vu:vu cpu) (type u32 pc))
   (isa.vu::vu-program-begin pc)
   (setq *vu-rec-micro* (isa.vu:vu-micro-base cpu))
+  (vu-rec-status-ask)
   (vu-rec-program-next)
   (let ((ran 0))
     (declare (type u32 ran))
@@ -1099,6 +1254,11 @@
     (host-write-string " (no room ") (host-write-udec *vu-rec-no-room*) (host-write-string ")")
     (host-newline)
     (host-write-string "rec: vu1 ") (vu-rec-say-ways)
+    (when (vu-rec-weakens-p)
+      (host-write-string "rec: vu1 without status (vu-status): ") (host-write-udec *vu-rec-flags-out*)
+      (host-write-string " uppers; programs ") (host-write-udec *vu-rec-programs*)
+      (host-write-string ", with a reader in micro memory ") (host-write-udec *vu-rec-programs-read*)
+      (host-write-string ", readers untold ") (host-write-udec *vu-rec-untold-n*) (host-newline))
     (unless (= *vu-rec-lockstep* 0)
       (host-write-string "run: vu1 lockstep: blocks checked ") (host-write-udec *vu-rec-checked*)
       (host-write-string ", mismatches ") (host-write-udec *vu-rec-mismatches*) (host-newline)))

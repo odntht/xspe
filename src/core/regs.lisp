@@ -75,6 +75,8 @@
     fields         ; ((name lsb width count stride) ...), topic 2
     codes          ; the names of those of its fields that are condition codes, t:
                    ; the whole register is (:codes)
+    whole          ; t: flags whose every writer writes all of them, so a write is dead when the next one comes
+                   ; before a read (a recompiler may leave it out: weaken.lisp, REGISTER-CONTRACTS)
     uniform        ; t: one file for a group of states that run together (a
                    ; warp's uniform registers): each state reads the same
                    ; values, and a write is the group's
@@ -309,7 +311,7 @@
 
   (defun make-regs-file (state spec)
     (destructuring-bind (name &key count width storage zero zero-reads slot role scratch names fields
-                              (codes nil codes-given) uniform alias join (memory nil memory-p) order below doc)
+                              (codes nil codes-given) uniform alias join (memory nil memory-p) order below whole doc)
         spec
       (unless width (error "register file ~S of ~S has no :width" name state))
       (when (and (eq role :flags) (not codes-given))
@@ -340,7 +342,7 @@
         (unless (or (null join) (and (consp join) (cdr join) (every #'symbolp join)))
           (error "register file ~S of ~S: :join ~S is not two files or more" name state join)))
       (make-regfile :name name :count count :width width :storage storage :zero zero
-                    :zero-reads zero-reads :role role :scratch scratch :names names :uniform uniform :doc doc
+                    :zero-reads zero-reads :role role :scratch scratch :names names :uniform uniform :whole whole :doc doc
                     :alias alias :join join :memory (and memory-p memory) :order order :below below
                     :slot (unless (or alias join)
                             (or slot (intern (concatenate 'string (symbol-name state) "-" (symbol-name name))
@@ -403,7 +405,7 @@
 
 (defmacro defregs (state &rest files)
   "declare the register files of the state type STATE (docs/norm.md, topic 1):
-   each (name &key count width storage zero zero-reads slot role scratch names fields uniform memory order below doc), or a view
+   each (name &key count width storage zero zero-reads slot role scratch names fields uniform memory order below whole doc), or a view
    of others' bits (name &key count width alias join doc), or (:when CONDITION FILE...) for the files a
    model has (CONDITION read when the description loads, with the model in scope)"
   `(eval-when (:compile-toplevel :load-toplevel :execute)

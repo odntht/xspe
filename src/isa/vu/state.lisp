@@ -89,7 +89,7 @@
   (vi :count 16 :width 16 :zero 0 :zero-reads 0 :role :gpr)
   (acc :width 128)
   (q :width 32) (p :width 32 :slot vu-preg) (i :width 32) (r :width 32)
-  (mac :width 32 :fields ((z 0 4) (s 4 4) (u 8 4) (o 12 4)))
+  (mac :width 32 :fields ((z 0 4) (s 4 4) (u 8 4) (o 12 4)) :whole t)
   (status :width 32 :fields ((z 0) (s 1) (u 2) (o 3) (i 4) (d 5) (zs 6) (ss 7) (us 8) (os 9) (is 10) (ds 11)))
   (clip :width 32)
   ;; the branch rule's window (micro.lisp's SET-VIB): the VI an integer op wrote, its value before, the

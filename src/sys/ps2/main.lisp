@@ -51,7 +51,8 @@
 (defmacro ps2-vu1-rec-options ()
   (let ((f (and (find-package :rec) (find-symbol "VU-REC-OPTIONS" :rec))))
     (and f (fboundp f)
-         `(,f (if (or (= *opt-interp* 1) (= *opt-vu1-interp* 1)) 0 1) (if (= *opt-vu1-lockstep* 1) 1 0)))))
+         `(progn (setq ,(find-symbol "*VU-REC-STATUS-EXACT*" :rec) (if (exact-p vu-status) 1 0))
+                 (,f (if (or (= *opt-interp* 1) (= *opt-vu1-interp* 1)) 0 1) (if (= *opt-vu1-lockstep* 1) 1 0))))))
 
 (defmacro ps2-vu1-rec-summary ()
   (let ((f (and (find-package :rec) (find-symbol "VU-REC-SUMMARY" :rec))))
@@ -68,6 +69,9 @@
 (defun clock-usec () (floor sys.ps2::*ee-cycles* 294))
 
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
+
+;; VU1's micro memory is another now, and its recompiler is told (src/rec/vu.lisp, VU-REC-STATUS-ASK)
+(defun machine-loaded () (setq isa.vu::*vu-micro-written* 1) nil)
 
 (defun machine-size () (+ 640 (* 65536 448)))
 ;; the GS on the device (src/sys/ps2/gsqueue.lisp) only writes the upload buffer: it may be device memory (ReBAR)

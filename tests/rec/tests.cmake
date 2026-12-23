@@ -230,6 +230,22 @@ set_tests_properties(rec_waitcode_drop PROPERTIES PASS_REGULAR_EXPRESSION
     xspe_ctil_opts(TESTS rec_vu1_x86 OPTS --workers ${xspe_rec_workers})
     set_property(GLOBAL PROPERTY xspe_input_rec_vu1_x86 "${rec_vu1_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp")
     xspe_rec_sharded_search(rec_vu1_x86_search 16 PAIR vux86 TESTS rec_vu1_x86 INPUT ${rec_vu1_search_lisp})
+    # the same as an hle build, whose blocks leave status out while no program reads it (the weakening VU-STATUS): a few
+    # uppers' plans (vuflags.lisp)
+    set(rec_vu1_flags_search_lisp ${rec_vu1_search_lisp})
+    list(TRANSFORM rec_vu1_flags_search_lisp
+        REPLACE "^(.*)/vuplans\\.lisp$" "\\1/eeps2.lisp;\\1/vuflags.lisp;\\1/vuplans.lisp")
+    set(rec_vu1_flags_lisp ${rec_vu1_flags_search_lisp} ${rec_vu1_x86_lisp})
+    list(REMOVE_DUPLICATES rec_vu1_flags_lisp)
+    add_test(NAME rec_vu1_flags
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/rec_vu1_flags.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+            "-DINPUT=${rec_vu1_flags_lisp};${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp" -DNAME=rec_vu1_flags
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vu1_flags.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+    set_tests_properties(rec_vu1_flags PROPERTIES LABELS golden ${xspe_rec_props})
+    xspe_ctil_opts(TESTS rec_vu1_flags OPTS --workers ${xspe_rec_workers})
+    set_property(GLOBAL PROPERTY xspe_input_rec_vu1_flags "${rec_vu1_flags_lisp};${CMAKE_CURRENT_LIST_DIR}/needs.lisp;${CMAKE_CURRENT_LIST_DIR}/vudiff.lisp")
+    xspe_rec_sharded_search(rec_vu1_flags_search 4 PAIR vux86 TESTS rec_vu1_flags INPUT ${rec_vu1_flags_search_lisp})
     # its blocks' bytes, hashed (bytes.lisp): the golden file names each block a change of the host layer touches
     # in the rec_bytes tests' pinned x86 selection (XSPE_X86_BYTES, tests/CMakeLists.txt)
     if(XSPE_REC_BYTES)

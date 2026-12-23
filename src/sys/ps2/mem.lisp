@@ -172,12 +172,16 @@
              ,(if (= n 8) '(mem-read 8 m) `(bswap ,n (mem-read ,n m)))
              (ee-device-read m ,n)))))
 
+(defmacro vu1-micro-note (p)
+  "flat P, no RAM, is written: VU1's micro memory changes there (isa.vu's *VU-MICRO-WRITTEN*)"
+  `(when (= (ash ,p -14) ,(ash +vu1-micro+ -14)) (setq isa.vu::*vu-micro-written* 1)))
+
 (defmacro ee-bus-write (n va v)
   `(if (< ,va +ram-size+)
        ,(if (= n 8) `(mem-write 8 ,va ,v) `(mem-write ,n ,va (bswap ,n ,v)))
        (let ((m (ee-map ,va)))
          (if (< m #x100000000)
-             ,(if (= n 8) `(mem-write 8 m ,v) `(mem-write ,n m (bswap ,n ,v)))
+             (progn (vu1-micro-note m) ,(if (= n 8) `(mem-write 8 m ,v) `(mem-write ,n m (bswap ,n ,v))))
              (ee-device-write m ,n ,v)))))
 
 (define-ee-bus 8)

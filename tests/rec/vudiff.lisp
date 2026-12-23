@@ -16,6 +16,11 @@
 ;; the recompiler, then again with every block checked in lockstep; then
 ;; each program is written over the last at the same address (no write told:
 ;; the blocks are compared by their words), and run again.
+;;
+;; Built twice: rec_vu1_x86 with no build model, exact; rec_vu1_flags as an hle build (vuflags.lisp), whose blocks
+;; leave status out while no lower in micro memory reads it (the weakening VU-STATUS). There no program's lower reads
+;; status, every fourth one has a reader past its end, which never runs and keeps status all the same, and status is
+;; compared only where it was kept.
 (in-package :rec)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -41,6 +46,7 @@
       (and (>= i 0)
            (let* ((insn (nth i (isa-insn-list 'isa.vu::vu-lower))) (name (symbol-name (insn-name insn))))
              (and (not (rec-branches-p insn 'isa.vu::vu))
+                  (not (and (vu-rec-weakens-p) (vu-rec-reads-status-p insn)))
                   (not (member name '("XGKICK" "XTOP" "XITOP") :test #'string=))
                   ;; the VI fields it writes or steps: it, id, and is of LQI LQD
                   (every (lambda (f)
@@ -190,6 +196,9 @@
       (5 (logior (logand (ash r -8) #x807FFFFF) #x7E800000))
       (t (logior (logand (ash r -8) #x807FFFFF) (ash (+ 120 (logand (ash r -40) 15)) 23))))))
 
+(declaim (type u8 *told*))
+(defparameter *told* 1 "1: a program's words are told to the recompiler (*VU-MICRO-WRITTEN*), as the VIF's MPG does")
+
 (defun put-program (k)
   "program K at the start of micro memory (the words as the guest's, its lower first)"
   (let ((at (aref *prog-at* k)))
@@ -197,6 +206,11 @@
       (let ((w (aref *prog-words* (+ at j))))
         (mem-write 32 (+ +micro+ (* 8 j)) (ldb (byte 32 0) w) :le)
         (mem-write 32 (+ +micro+ (* 8 j) 4) (ldb (byte 32 32) w) :le))))
+  (when (vu-rec-weakens-p)
+    ;; every fourth program's reader, at the end of micro memory: fsand vi1, 0; the others' NOP
+    (mem-write 32 (+ +micro+ #x3FF0) (if (= (logand k 3) 3) (logior (ash #x16 25) (ash 1 16)) +lnop+) :le)
+    (mem-write 32 (+ +micro+ #x3FF4) +unop+ :le)
+    (when (= *told* 1) (setq isa.vu::*vu-micro-written* 1)))
   nil)
 
 (defun start-state ()
@@ -258,6 +272,7 @@
   (host-write-string ": pairs ") (host-write-udec (isa.vu:vu-steps *a*))
   (host-write-string ", cycles ") (host-write-udec (isa.vu::vu-cycle *a*))
   (host-write-string ", stalls ") (host-write-udec (isa.vu::vu-stalls *a*))
+  (vu-rec-status-ease *b* *a*)
   (if (and (vu-rec-mirror-same *a* *b*) (data-same-p))
       (host-write-string " same")
       (host-write-string " DIFFER"))
@@ -294,8 +309,29 @@
   (host-write-string "blocks ") (host-write-udec *lcode-blocks*)
   (host-write-string ", found by content ") (host-write-udec (lcode-found))
   (host-write-string ", words changed ") (host-write-udec *vu-rec-changed*) (host-newline)
+  (when (vu-rec-weakens-p)
+    ;; a program whose second pair reads status, written untold over one that does not: the translator meets the reader,
+    ;; and status is kept again; then a program told
+    (setq *told* 0)
+    (put-program 0)
+    (mem-write 32 (+ +micro+ 8) (logior (ash #x16 25) (ash 2 16) #xFF) :le) ; fsand vi2, 0FFh
+    (mem-write 32 (+ +micro+ 12) +unop+ :le)
+    (run-one 0)
+    (setq *told* 1)
+    (put-program 1) (run-one 1)
+    (host-write-string "without status: uppers ") (host-write-udec *vu-rec-flags-out*)
+    (host-write-string ", programs ") (host-write-udec *vu-rec-programs*)
+    (host-write-string ", with a reader ") (host-write-udec *vu-rec-programs-read*)
+    (host-write-string ", readers untold ") (host-write-udec *vu-rec-untold-n*) (host-newline))
   (needs-say-taken-back)
   (vu-upper-needs)
-  (vu-lower-needs))
+  (vu-lower-needs)
+  (when (vu-rec-weakens-p)
+    ;; and the plans without MAC and status
+    (setq *vu-rec-no-status* 1 *rec-track-off* (vu-off mac) *rec-track-mask* #xFFFFFFFF *rec-dead-fields* #xFFFFFFFF)
+    (vu-upper-needs)
+    (setq *rec-dead-fields* 0)
+    (vu-lower-needs)
+    (setq *vu-rec-no-status* 0 *rec-track-off* #xFFFFFFFF *rec-track-mask* 0)))
 
 #-ctil (main)

@@ -113,6 +113,19 @@
   (check "VILWR: status" (ram-read32 #x200014) #x40)
   (check "no register unknown" isa.vu:*vu-window-unknown* 0)
   (check "nothing todo or unknown" (+ *kern-todo* *kern-unknown*) 0)
+  ;; ---- the EE's stores into VU1's micro memory are told to its recompiler, those beside it are not
+  (setq isa.vu::*vu-micro-written* 0)
+  (isa.mips::mips-bus-write32 #x1100C000 5)
+  (isa.mips::mips-bus-write32 #x11007FFC 5)
+  (check "a store beside micro memory is not told" isa.vu::*vu-micro-written* 0)
+  (isa.mips::mips-bus-write32 #xB100BFFC 0)
+  (check "a store into its last word is" isa.vu::*vu-micro-written* 1)
+  ;; ---- once VU1's blocks have left status out (the weakening VU-STATUS), a read of it ends the run
+  (setq *run-stop* 0 isa.vu::*vu-status-gone* 1)
+  (isa.mips:vu0-window-read 49)
+  (check "MAC is still read" *run-stop* 0)
+  (isa.mips:vu0-window-read 48)
+  (check "status is refused" *run-stop* 2)
   (host-write-string "failures ") (host-write-udec *fails*) (host-newline)
   nil)
 

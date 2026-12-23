@@ -18,4 +18,9 @@ ok VILWR: read back
 ok VILWR: status
 ok no register unknown
 ok nothing todo or unknown
+ok a store beside micro memory is not told
+ok a store into its last word is
+ok MAC is still read
+run: refused: VU0 reads VU1's status at 4300h of its data memory, and VU1's blocks have left it out (vu-status, docs/relaxations.md): VU0's pc 0470, the EE's 00100060; run again with --exact vu-status
+ok status is refused
 failures 0
