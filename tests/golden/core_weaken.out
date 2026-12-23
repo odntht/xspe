@@ -1,0 +1,15 @@
+(a-nan :what (:value :nan-payload) :when :always :checked-by nil :page "a nan")
+(first-flag :what (:field cpu flag) :when :unless-read-by-program :checked-by :rec-cpu :page "the first flag")
+no build model: NIL
+hle: T T
+mle: NIL NIL
+lle: NIL NIL
+(first-flag (:field cpu flag) :uncontended :x "p"): declared twice
+(x flag :always nil "p"): :what FLAG is not (KIND what...), KIND one of :FIELD, :LOCK, :VALUE
+(x (:field f) :sometimes :y "p"): :when :SOMETIMES is none of :UNLESS-READ-BY-PROGRAM, :UNCONTENDED, :ALWAYS
+(x (:field f) :uncontended nil "p"): no :checked-by for the condition :UNCONTENDED
+(x (:field f) :always :y "p"): :checked-by :Y, but :when :always says that nobody checks
+(x (:lock machine) :always nil nil): :page NIL names no section of docs/relaxations.md
+(x (:lock machine) :uncontended :sched "p"): a declaration
+ctil: <src>/src/core/weaken.lisp:<line>: no weakening THIRD-FLAG is declared (DEFWEAKENING): there are a-nan, first-flag: (ERROR "no weakening ~S is declared (DEFWEAKENING): there ~:[are~;is~] ~{~(~A~)~^, ~}" NAME (= (LENGTH *WEAKENINGS*) 1) (OR (MAPCAR #'CAR *WEAKENINGS*) '(NONE)))
+[exit 1]
