@@ -35,6 +35,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(search-variants cover-strategy normal-cover-strategy egraph-strategy synth-strategy one-write-result
+            host-join-xfer-cost
             eg-tile *eg-rounds* *eg-limit* *p2-egraph-fuse-enabled* p2-feg-candidates
             *write-contract* contract-guard-p contract-dropped-p contract-dead-masks strip-contract-guards
             dead-fields *search-uncovered*))
@@ -76,43 +77,43 @@
      flat e-graph (FEG-REWRITE-ALTS with SAT-proved Ruler rules), keeping
      whichever plan has strictly lower cost (never worse than baseline cover).")
 
+  (defun host-join-xfer-cost (&optional (host *isel-host*))
+    "HOST's declared transfer cost per split-register (:join) pack or unpack, 0 when unset"
+    (let ((c (and host (host-entry host :join-xfer-cost 0))))
+      (if (functionp c) (funcall c) (or c 0))))
+
   (defun search-variants (insn front strategy)
     "-> INSN's variants (cost guards writes assume): each case of FRONT
-     (insn -> ((assume effects guards) ...), GUARDS a list or a function
-     giving it, called once when a strategy or the variant needs it) whose
-     every write STRATEGY ((target expr assume guards-fn) -> cost and plan,
-     a nil cost when it has none, and the tree cover's own cost and plan when
-     the search engines replaced them) plans, or leaves out under its
-     contract (*WRITE-CONTRACT*), which joins the variant's guards. A case
-     with writes under a contract is first a variant without any of them,
-     under all their contracts (CASE-VARIANTS). A case with a write
-     STRATEGY has no plan for gives no variant (*SEARCH-UNCOVERED* names it)"
+     (insn -> ((assume effects guards [seed-guards [alt-effects]]) ...)) whose
+     every write STRATEGY plans or leaves out under *WRITE-CONTRACT*. When
+     ALT-EFFECTS is given (split writes beside a :join view), both are planned
+     and the cheaper winning variant list is kept."
     (let ((variants nil) (*static-memo* (make-hash-table :test 'eq)) (*uwidth-memo* (make-hash-table :test 'eq))
-          (*const-range-memo* (make-hash-table :test 'equal))
-          (*simp-memo* (list nil)) (*simp-lane-leaves* (list nil)) (*mentions-memo* (make-hash-table :test 'eq))
-          (*perm-memo* (make-hash-table :test 'equal))
-          (*port-cover-memo* (make-hash-table :test 'equal))
+          (*const-range-memo* (make-hash-table :test 'equal)) (*simp-memo* (list nil))
+          (*simp-lane-leaves* (list nil)) (*mentions-memo* (make-hash-table :test 'eq))
+          (*perm-memo* (make-hash-table :test 'equal)) (*port-cover-memo* (make-hash-table :test 'equal))
           (*plan-cost-scope* (list (insn-name insn))))
       (dolist (item (funcall front insn) (nreverse variants))
-        (destructuring-bind (assume effects guards &optional seed-guards) item
-          (let* ((planned nil) (ok t) (known :unset)
-                 (guards-fn (lambda ()
-                              (when (eq known :unset)
-                                (setq known (if (functionp guards) (funcall guards) guards)))
-                              known)))
-            (dolist (e effects)
-              (when ok
-                (multiple-value-bind (c plan c0 plan0) (funcall strategy (car e) (cdr e) assume guards-fn)
-                  (let ((contract (and *write-contract* (funcall *write-contract* (car e)))))
-                    (cond (c (push (list (car e) c plan (or c0 c) (if c0 plan0 plan) contract) planned))
-                          (contract (push (list (car e) nil nil nil nil contract) planned))
-                          (t (setq ok nil)
-                             (when *search-uncovered*
-                               (push (car e) (car *search-uncovered*)))))))))
-            (when ok
-              (dolist (v (case-variants (nreverse planned)))
-                (destructuring-bind (kept contracts) v
-                  (push (case-variant kept contracts assume (funcall guards-fn) seed-guards) variants)))))))))
+        (destructuring-bind (assume effects guards &optional seed-guards alt-effects) item
+          (let* ((known :unset)
+                 (guards-fn (lambda () (if (eq known :unset) (setq known (if (functionp guards) (funcall guards) guards)) known))))
+            (flet ((plan-effs (effs note-uncovered)
+                     (let ((planned nil) (ok t))
+                       (dolist (e effs)
+                         (when ok
+                           (multiple-value-bind (c plan c0 plan0) (funcall strategy (car e) (cdr e) assume guards-fn)
+                             (let ((contract (and *write-contract* (funcall *write-contract* (car e)))))
+                               (cond (c (push (list (car e) c plan (or c0 c) (if c0 plan0 plan) contract) planned))
+                                     (contract (push (list (car e) nil nil nil nil contract) planned))
+                                     (t (setq ok nil)
+                                        (when (and note-uncovered *search-uncovered*) (push (car e) (car *search-uncovered*)))))))))
+                       (when ok
+                         (loop for (kept contracts) in (case-variants (nreverse planned))
+                               collect (case-variant kept contracts assume (funcall guards-fn) seed-guards))))))
+              (let* ((vs1 (plan-effs effects (null alt-effects)))
+                     (vs2 (and alt-effects (plan-effs alt-effects (null vs1)))))
+                (dolist (v (if (and vs1 vs2 (< (first (car vs2)) (first (car vs1)))) vs2 (or vs1 vs2)))
+                  (push v variants)))))))))
 
   (defun case-variants (planned)
     "the variants of a case whose writes PLANNED ((target cost plan cost0 plan0 contract) ..., a nil cost
@@ -133,9 +134,13 @@
      cross-write sharing saving; on an additive host, WRITES-SHARED-COST
      directly, because lane and widened covers already return shared argument
      costs below WRITES-TREE-COST"
-    (if (or *plan-cost* (and *isel-host* (host-entry *isel-host* :share-saving nil)))
-        (- (reduce #'+ costs :initial-value 0) (writes-share-saving writes #'write-kind))
-        (writes-shared-cost writes #'write-kind)))
+    (+ (if (or *plan-cost* (and *isel-host* (host-entry *isel-host* :share-saving nil)))
+           (- (reduce #'+ costs :initial-value 0) (writes-share-saving writes #'write-kind))
+           (writes-shared-cost writes #'write-kind))
+       (let ((xc (host-join-xfer-cost)))
+         (if (and (> xc 0) *prove-isa*)
+             (* xc (join-xfer-count writes (mapcar #'first (join-views *prove-isa*))))
+             0))))
 
   (defun case-variant (kept contracts assume guards seed-guards)
     "the variant (cost guards writes assume) of the writes KEPT ((target cost plan cost0 plan0 contract) ...),

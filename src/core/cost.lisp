@@ -130,6 +130,49 @@
       (maphash (lambda (k v) (declare (ignore v)) (push k out)) (costm-classes (find-cost-model model)))
       out))
 
+  (defun cost-model-prop (model key &optional (default 0))
+    "property KEY of cost model MODEL (or DEFAULT when MODEL is unknown or lacks KEY)"
+    (let ((m (find-cost-model model nil)))
+      (if m (getf (costm-props m) key default) default)))
+
+  (defun join-xfer-count (writes join-names)
+    "split-register transfers across WRITES ((target . plan) ...): one per written target in JOIN-NAMES
+     plus one per distinct (:rf VIEW ...) leaf in JOIN-NAMES read across WRITES"
+    (if (null join-names)
+        0
+        (let ((count 0) (reads nil) (seen (make-hash-table :test 'eq)))
+          (labels ((join-rf-p (x)
+                     (and (consp x) (eq (car x) :rf)
+                          (member (second x) join-names :test #'same-name-p)))
+                   (walk (p)
+                     (when (and (consp p) (not (gethash p seen)))
+                       (setf (gethash p seen) t)
+                       (cond ((eq (car p) :leaf)
+                              (when (join-rf-p (second p))
+                                (pushnew (second p) reads :test #'equal)))
+                             ((eq (car p) :static) (walk (third p)) (walk (fourth p)))
+                             ((not (eq (car p) :call))
+                              (dolist (c (cddddr p)) (walk c)))))))
+            (dolist (w writes)
+              (when (join-rf-p (car w)) (incf count))
+              (walk (cdr w)))
+            (+ count (length reads))))))
+
+  (defun expr-field-range (expr field-widths)
+    "-> (values lo hi) of static EXPR over every combination of the fields of FIELD-WIDTHS it reads when
+     their total bit width is at most 16, else nil"
+    (labels ((has (x s)
+               (cond ((eq x s) t)
+                     ((consp x) (or (has (car x) s) (has (cdr x) s))))))
+      (let* ((fs (remove-if-not (lambda (f) (has expr (car f))) field-widths))
+             (bits (reduce #'+ fs :key #'cdr)))
+        (when (and fs (<= bits 16))
+          (let ((fn (eval `(lambda ,(mapcar #'car fs) ,expr))) (lo nil) (hi nil))
+            (dotimes (k (ash 1 bits) (values lo hi))
+              (let ((v (apply fn (loop with r = k for f in fs
+                                       collect (prog1 (ldb (byte (cdr f) 0) r) (setq r (ash r (- (cdr f)))))))))
+                (setq lo (if lo (min lo v) v) hi (if hi (max hi v) v)))))))))
+
   ;; DEFCOSTKINDS: what a kind of core's vocabulary (*COST-SEM-KINDS*: :fadd, :mul, :div32 ...) is in an ISA's cost
   ;; classes, so that one item of work, written once in core's kinds, has a price on a model of any ISA (a GPU slot
   ;; and the CPU's, docs/multigpu.md). An ISA without a map prices a kind as the class of its name (core's generic

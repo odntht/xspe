@@ -10,6 +10,7 @@
 (check "cell-ppu registered" (not (null (find-cost-model 'cell-ppu nil))))
 (check "*ppc-cost* is cell-ppu" (eq *ppc-cost* 'cell-ppu))
 (check "*cost-cpu* preserved as generic-cpu" (eq *cost-cpu* 'generic-cpu))
+(check "cell-ppu :lhs-stall-cycles is 40" (eql (cost-model-prop 'cell-ppu :lhs-stall-cycles) 40))
 
 ;; 2. Per-instruction classes and Cell PPE cycle timings
 (dolist (spec '((add      :alu      2   1.0)
