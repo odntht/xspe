@@ -17,6 +17,12 @@ target_include_directories(window_layout PRIVATE ${window_rt} ${PROJECT_SOURCE_D
 target_compile_definitions(window_layout PRIVATE CTIL_PREFIX=t_ CTIL_WINDOW_HOST="none" CTIL_WIN_N=1 CTIL_SCREENS=2
     CTIL_SCREEN_RECTS=0,0,256,192,0,192,256,192)
 add_test(NAME window_layout COMMAND window_layout)
+# pixels of guest memory in one call (screen/scrguest.h) against a put of each
+add_executable(window_scrguest ${window_t}/scrguest.c)
+target_include_directories(window_scrguest PRIVATE ${window_rt} ${window_rt}/../screen ${window_rt}/../common)
+# (a window's byte order, B G R X; no window is opened)
+target_compile_definitions(window_scrguest PRIVATE CTIL_PREFIX=t_ CTIL_SCREENS=2 CTIL_WINDOW_WAYLAND CTIL_WINDOW_NO_VULKAN)
+add_test(NAME window_scrguest COMMAND window_scrguest)
 # the back ends against real window systems (backend.c): the X11 ones (x11_raw, x11_xcb, x11_xlib) on an Xvfb of
 # their own, sdl3 on SDL's offscreen driver; one window, and two as a multiplexing build has them. Vulkan's surface
 # on lavapipe only. Each says "skipped" without its window system (no Xvfb, no SDL 3). The X11 ones run with the

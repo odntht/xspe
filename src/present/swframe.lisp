@@ -69,8 +69,7 @@
 (defun present-picture-guest (ea)
   "the picture's pixels from guest memory at EA, R G B A bytes, rows packed"
   (declare (type u32 ea))
-  (dotimes (i (* *sw-pic-w* *sw-pic-h*))
-    (host-scr-put i (mem-read 32 (wrap 32 (+ ea (* 4 i))) :le)))
+  (host-scr-put-guest 0 ea (* *sw-pic-w* *sw-pic-h*))
   nil)
 
 (defmacro maybe-prof-present (now-ns)

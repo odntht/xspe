@@ -21,6 +21,10 @@
 ;; store into the window's memory in its pixel order
 (defhost host-scr-put ((i u32) (rgba u32)) nil nil)
 (storeless-hosts host-scr-put)
+;; N pixels of the next picture from pixel I on, out of guest memory at EA: R G B A bytes, packed. One call a picture:
+;; what a store of one pixel asks each time (is there room, whose memory is it) is asked once
+(defhost host-scr-put-guest ((i u32) (ea u32) (n u32)) nil
+  (dotimes (k n) (host-scr-put (wrap 32 (+ i k)) (mem-read 32 (wrap 32 (+ ea (* 4 k))) :le))))
 ;; the picture of WIDTH x HEIGHT (rows packed) shown -> 0, or -1
 (defhost host-scr-show ((width u32) (height u32)) s32 0)
 ;; the address of the memory of the picture begun (HOST-SCR-BEGIN) when it takes N pixels in one span, rows packed

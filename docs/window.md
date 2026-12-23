@@ -190,7 +190,8 @@ declares its display memory. Only a build of one window has this way. A multiple
 
 The sw rasterizer's flip stores each pixel through `host-scr-put`, an inline store into the back end's memory in
 its pixel order (`CTIL_WIN_PIC`: B G R X for X11 and Win32 DIBs, R G B A for SDL). The swizzle happens at the
-store, with no pass of its own and no picture of its own.
+store, with no pass of its own and no picture of its own. A picture that is in guest memory already goes there by
+`host-scr-put-guest`, one call for all of it (`tools/ctil/resolute/screen/scrguest.h`).
 
 ## Blocking points (the calls as a command ISA)
 

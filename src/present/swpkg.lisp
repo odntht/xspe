@@ -48,6 +48,6 @@
     #:sw-fs-facing #:sw-fs-set-depth #:*sw-varying-mask* #:*sw-varying-interp* #:*sw-fs-kills*
     #:*sw-fs-writes-depth* #:*sw-vp-pass-clip* #:sw-shade #:+sw-reason-count+ #:sw-refuse
     ;; the platform's screen (vdhosts.lisp)
-    #:host-scr-open #:host-scr-begin #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
+    #:host-scr-open #:host-scr-begin #:host-scr-put #:host-scr-put-guest #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
     ;; what the run layer's title reads (vdhosts.lisp)
     #:host-vkp-title #:host-vkp-title-fact #:*present* #:pr-open #:pr-frames))

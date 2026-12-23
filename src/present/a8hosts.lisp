@@ -107,6 +107,12 @@
                                              (+ (* y *a8-pitch*) (* x 4)) rgba))))
   nil)
 
+(defun host-scr-put-guest (i ea n)
+  "N pixels of the picture from pixel I on, out of guest memory at EA (vdhosts.lisp's)"
+  (declare (type u32 i ea n))
+  (dotimes (k n) (host-scr-put (wrap 32 (+ i k)) (mem-read 32 (wrap 32 (+ ea (* 4 k))) :le)))
+  nil)
+
 (defun a8-buffers (w h)
   "the window's three scanout buffers of W x H XB24, in the model's layout, imported -> 1; 0 with no window yet;
    the screen off (said) when a step fails"

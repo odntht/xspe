@@ -138,4 +138,9 @@ void CTIL_N(host_scr_title)(uint32_t c);
 int32_t CTIL_N(host_scr_dump)(const char *path);
 void CTIL_N(host_scr_close)(void);
 
+/* a program that has guest memory (its resolute's header, unix.h, is before this one) */
+#ifdef CTIL_MEM_FITS
+#include "scrguest.h"
+#endif
+
 #endif
