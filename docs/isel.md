@@ -225,6 +225,11 @@ one front-end per pair:
   and the memoised cover with the lowest cost wins; `rsxgrv.lisp` covers
   the RSX programs' lane maps into `grv`, `ussegrv.lisp` the PS Vita's
   USSE programs' with the float and integer `grv` tiles;
+* `src/core/bodysteps.lisp` gives a pixel rule's body, written in whole numbers, as
+  steps on 32 bits, before `grvop.lisp` covers it with `grv` kinds (`src/core/bodyplan.lisp`): where a
+  sum is cut, which shift keeps a sign, which comparison is signed. Each
+  step is a row of a table with the range its operands need, taken from
+  `const-range`; every row is proved by SAT (`isel_grvbody`);
 * a host operation undefined for some operands, a tile body
   `(if GUARD (undefined w) DEFINED)` (the SPIR-V shifts at a shift of the
   width or more), covers a guest form that DEFINED matches when GUARD under

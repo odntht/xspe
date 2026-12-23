@@ -512,6 +512,11 @@ endif()
 # 64-bit integer and IEEE binary64 float kinds in grv: folding, rules, f64 expansions, and 8-lane grvrun compute
 xspe_eval_test(isel_grv64 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grv64.lisp)
+# a rule's body in whole numbers as steps on 32 bits (src/core/bodysteps.lisp, bodyplan.lisp; XSPE_CORE does not have them): each row of its tables proved, rows made
+# wrong refuted, and bodies of the tree planned on grv's kinds, their steps proved equal to them on all of their ranges
+xspe_eval_test(isel_grvbody ${XSPE_CORE} ${XSPE_PICA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/core/bodysteps.lisp ${PROJECT_SOURCE_DIR}/src/core/bodyplan.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/grvop.lisp ${CMAKE_CURRENT_LIST_DIR}/grvbody.lisp)
 # RSX fragment programs as grv graphs (src/isel/rsxgrv.lisp): FP-RUN against GRVRUN bit for bit, on random and
 # structured programs; the cover's identities proved
 xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
