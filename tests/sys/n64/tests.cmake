@@ -70,7 +70,7 @@ if(XSPE_MACHINE STREQUAL "n64")
         if(NOT XSPE_MACHINE_INTERP AND EXISTS ${PROJECT_SOURCE_DIR}/src/rec/n64.lisp)
             xspe_lower_test(n64_rsprec ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_RDP}
                 ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${XSPE_N64} ${XSPE_REC}
-                ${n64_t}/rsprec.lisp)
+                ${n64_t}/rspturns.lisp ${n64_t}/rsprec.lisp)
             # a hundred runs of a few hundred thousand PClocks: seconds; a lock that never comes ends it
             set_tests_properties(lower_n64_rsprec PROPERTIES TIMEOUT 600)
         endif()

@@ -168,13 +168,15 @@
   nil)
 
 (defun rsp-turn ()
-  "the RSP's turn on the CPU's thread: it runs the PClocks since its last one, up to *NOW*"
+  "the RSP's turn on the CPU's thread: it runs the PClocks since its last one, up to *NOW*. None when it has had them: an
+   event runs with *NOW* at its deadline (RUN-EVENTS), which the CPU and the RSP may both have passed"
   (let ((from *rsp-given*))
     (declare (type u64 from))
-    (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
-    (when (and (> *now* from) (= (logand *sp-status* sp-halt) 0))
-      (setq *rsp-windows* (+ *rsp-windows* 1))
-      (rsp-run-cycles (wrap 32 (- *now* from)))))
+    (when (> *now* from)
+      (setq *rsp-given* *now* *rsp-edge* (+ *now* +rsp-window+))
+      (when (= (logand *sp-status* sp-halt) 0)
+        (setq *rsp-windows* (+ *rsp-windows* 1))
+        (rsp-run-cycles (wrap 32 (- *now* from))))))
   nil)
 
 (defun rsp-thread-start ()

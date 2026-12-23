@@ -31,6 +31,7 @@
 
 ;; the RSP's thread (rspthr.lisp): none here, the RSP in step
 (defmacro rsp-sync () nil)
+(defmacro rsp-thread-rest () nil)
 (defmacro rsp-side-p () nil)
 
 (declaim (notinline cpu-steps))

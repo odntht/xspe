@@ -155,6 +155,11 @@
       (sched-in ev-sp-task 1))
   nil)
 
+(defmacro rsp-thread-rest ()
+  "before the host drops or changes what the RSP's thread runs: RSP-WAIT. Nothing for an RSP on the CPU's thread: when the
+   host does that is no time of the guest's, so it is no turn of the RSP's either"
+  (if (build-has :threads-host) '(when (rsp-threaded-p) (rsp-wait)) nil))
+
 (defmacro rsp-sync ()
   "before the CPU's thread touches what the RSP shares (header): RSP-WAIT or RSP-TURN, loop.lisp"
   (if (build-has :threads-host)

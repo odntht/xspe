@@ -17,8 +17,9 @@
 ;;;; RDRAM, SP_STATUS, MI_INTR, DPC_STATUS, the CPU's pc, its loop's sum and
 ;;;; its instructions. The runs: the RSP interpreted in step (the
 ;;;; reference), its blocks in step, then its blocks on its thread a hundred
-;;;; times. Lowered only (lower_n64_rsprec): a reference Lisp has no
-;;;; thread and runs no machine code.
+;;;; times. Then the blocks in turns with the CPU's, on one thread
+;;;; (rspturns.lisp). Lowered only (lower_n64_rsprec): a reference Lisp has
+;;;; no thread and runs no machine code.
 
 (in-package :sys.n64)
 
@@ -159,4 +160,6 @@
     (host-write-string ", every block dropped ")
     (host-write-string (if (> rec::*rec-resets* resets0) "yes" "no"))
     (host-newline))
+  ;; and in turns with the CPU, on one thread (rspturns.lisp)
+  (turns-main)
   0)

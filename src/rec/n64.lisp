@@ -317,12 +317,12 @@
 ;; the VR4300's, in the same code region. A translation of either takes the
 ;; translation lock (N64-REC-LOOKUP here, the RSP's lookup there), and every
 ;; block is dropped only while the RSP's thread is out of its window:
-;; REC-STOP-WORLD is RSP-SYNC, which waits for the window's end, and a block
+;; REC-STOP-WORLD is RSP-THREAD-REST, which waits for the window's end, and a block
 ;; the RSP's thread cannot fit drops nothing there: it asks this thread
 ;; (*REC-ROOM-WANTED*), which drops them at its next step (CPU-STEPS). In step
-;; (--deterministic, a build without host threads) there is one thread and
-;; RSP-SYNC does nothing.
-(defun rec-stop-world () (sys.n64::rsp-sync) nil)
+;; and in turns there is one thread and RSP-THREAD-REST does nothing: that a
+;; region is full is the host's affair, and the guest's time must not see it.
+(defun rec-stop-world () (sys.n64::rsp-thread-rest) nil)
 (defun rec-resume-world () nil)
 
 (declaim (type u8 *rec-room-wanted*) (type u32 *rec-room-gen*))

@@ -2,3 +2,8 @@ in step, interpreted: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0
 in step, blocks: rsp 80019 dmem 0BEB9AF0 rdram 0BEB9AF0 sp 0043 mi 21 dpc 0081 pc 80001008 sum 000013BA insns 400
 the same state
 the RSP's thread, blocks: 100 of 100 runs the same state; its blocks ran yes, every block dropped yes
+in step: the RSP at 1312000 after 1 fields, still running
+in turns: the RSP at 1312000 after 1 fields, still running
+in turns: the interrupt at t0 593 Count 00120CDC, then 142 rounds
+in turns, 2 KiB of code: the interrupt at t0 593 Count 00120CDC, then 142 rounds
+each PClock once: yes; every block dropped again and again: yes, and nothing changes by it: yes
