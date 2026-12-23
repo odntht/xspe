@@ -15,6 +15,12 @@
 ;;;; Who sees what when: the PPU writes the pages, then SYNC, then the job's word, which the SPU watches; the SPU writes the
 ;;;; pages, then its answer, which a fence keeps behind them; the PPU reads the answer, then SYNC, then the pages.
 ;;;;
+;;;; A job costs the PPU what 28 instructions of the RSP's cost it (+SPU-JOB-COSTS+), so where the RSP only waits, in a small loop
+;;;; or in turns of a few instructions, the PPU is the better one. No job goes out when not one block of it fits into the turn.
+;;;; And there is an account: a job pays in what it ran beyond its cost, a step of the PPU's takes one. When it is empty the PPU
+;;;; runs the RSP by its own blocks for a while, twice as long each time until jobs pay again (SPU-ACCOUNT). It counts
+;;;; instructions and asks no clock, so a run is the same each time.
+;;;;
 ;;;; --rsp-spu-check: the PPU runs each job's instructions again from the same start and compares registers and DMEM; its
 ;;;; own result stands. The first that differs is said, with where it began.
 ;;;;
@@ -35,6 +41,14 @@
 (defconstant +spu-programs+ #x04040000) ; the programs, each +SPU-PROGRAM-ROOM+ bytes, number 0 is none
 (defconstant +spu-program-room+ #x2B000)
 (defconstant +spu-program-most+ 46)
+
+;; measured on the console: a job without what it runs takes 4.2 microseconds of the PPU's, one of the RSP's instructions there
+;; 0.15 on the average of a game's pictures
+(defconstant +spu-job-costs+ 28)
+(defconstant +spu-account-most+ 4096)  ; what the account holds: some hundred jobs in a row that do not pay
+(defconstant +spu-account-again+ 128)  ; what it begins with after a while of the PPU's: to a block's end, and some jobs
+(defconstant +spu-while-least+ 1024)   ; that while, in instructions, the first time
+(defconstant +spu-while-most+ 16384)   ; and at most: a program that begins to work waits as long for the SPU, 2.5 ms
 
 (defmacro spu-rec (name &rest args) "NAME of the recompiler for the SPU, a second one in this kit" `(,(intern name :rec-spu) ,@args))
 (defmacro spu-rec-n (name) "its constant NAME" (intern name :rec-spu))
@@ -108,7 +122,8 @@
   `(when (/= (multiple-value-bind (r) (os.lv2::lv2-call (,call "the RSP's SPU") ,@args) r) 0)
      (return-from spu-thread-start -1)))
 
-(declaim (type u8 *spu-check* *spu-ready* *spu-away* *spu-jumped*) (type u64 *spu-until*)
+(declaim (type s32 *spu-account*) (type u32 *spu-while* *spu-next-while*) (type u64 *spu-whiles* *spu-while-ran*)
+         (type u8 *spu-check* *spu-ready* *spu-away* *spu-jumped*) (type u64 *spu-until*)
          (type u32 *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-bad* *spu-stop*)
          (type u64 *spu-inside* *spu-ppu-vectors* *spu-ppu-others* *spu-runs* *spu-ran* *spu-loads* *spu-checked* *spu-finds* *spu-short* *spu-no-code* *spu-dropped* *spu-pieces* *spu-no-run*
                *spu-us-find* *spu-us-write* *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take*))
@@ -122,6 +137,10 @@
 (defparameter *spu-away* 0 "1: the RSP's vector registers are on the state's page alone, as the last job left them")
 (defparameter *spu-jumped* 0 "1: the last job ended where there is no code yet")
 (defparameter *spu-inside* 0 "instructions that the PPU ran as a turn had ended in the middle of a block")
+(defparameter *spu-account* +spu-account-most+ "instructions that the jobs have saved the PPU")
+(defparameter *spu-while* 0 "instructions for which the PPU still runs the RSP by itself")
+(defparameter *spu-next-while* +spu-while-least+ "and for how many the next time")
+(defparameter *spu-whiles* 0 "how often") (defparameter *spu-while-ran* 0 "and its instructions in them")
 (defparameter *spu-count* 0 "the programs")
 (defparameter *spu-now* 0 "the program for what is in IMEM")
 (defparameter *spu-loaded* 0 "the program that the SPU has")
@@ -143,7 +162,7 @@
 (defparameter *spu-own* (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)
   "for each word of IMEM, it and the next (a branch's slot) when nothing could be written for them: the PPU's as long as they stand there")
 (defmacro spu-two-words (pc) `(logior (ash (the u64 (mem-read 32 (+ +imem+ (logand ,pc #xFFC)))) 32) (mem-read 32 (+ +imem+ (logand (+ ,pc 4) #xFFC)))))
-(define-run-variables *spu-jumped* *spu-inside* *spu-ppu-vectors* *spu-ppu-others* *spu-away* *spu-own* *spu-check* *spu-ready* *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-bad* *spu-stop* *spu-runs*
+(define-run-variables *spu-account* *spu-while* *spu-next-while* *spu-whiles* *spu-while-ran* *spu-jumped* *spu-inside* *spu-ppu-vectors* *spu-ppu-others* *spu-away* *spu-own* *spu-check* *spu-ready* *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-bad* *spu-stop* *spu-runs*
   *spu-ran* *spu-loads* *spu-checked* *spu-finds* *spu-short* *spu-no-code* *spu-dropped* *spu-pieces* *spu-no-run* *spu-us-find* *spu-us-write*
   *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take*)
 
@@ -236,7 +255,8 @@
   "the thread that takes the RSP's jobs, up to field CHECK with the PPU beside it -> 0; where LV2 gives none, that is said and
    the PPU runs the RSP, or with a CHECK, which then compares nothing, -1"
   (declare (type u32 check))
-  (setq *spu-until* check *spu-check* (if (> check 0) 1 0) *spu-count* 0 *spu-now* 0 *spu-loaded* 0 *spu-away* 0)
+  (setq *spu-until* check *spu-check* (if (> check 0) 1 0) *spu-count* 0 *spu-now* 0 *spu-loaded* 0 *spu-away* 0
+        *spu-account* +spu-account-most+ *spu-while* 0 *spu-next-while* +spu-while-least+)
   (dotimes (i 128) (mem-write 32 (+ +spu-line+ (* 4 i)) 0))
   (when (/= (spu-thread-start (spu-rec "RSP-SPU-JOBS-CODE" +spu-jobs+)) 0)
     (when (/= *spu-group* 0) (os.lv2::lv2-call ("sys_spu_thread_group_destroy" :quiet) *spu-group*) (setq *spu-group* 0))
@@ -252,6 +272,28 @@
   (say 1 "rsp: an SPU runs it, by programs that this kit writes (--no-rsp-spu: the PPU)")
   (when (= *spu-check* 1) (say 1 "rsp: up to field " (udec *spu-until*) " the PPU runs each job again, and its result stands"))
   0)
+
+(defmacro spu-program-at (k) `(+ +spu-programs+ (* +spu-program-room+ (- ,k 1))))
+
+(defun spu-account (n)
+  "N to the account; when it is empty the PPU runs the RSP for a while"
+  (declare (type s32 n))
+  (let ((v (+ *spu-account* n)))
+    (declare (type s32 v))
+    (if (< v 0)
+        (setq *spu-while* *spu-next-while* *spu-next-while* (min +spu-while-most+ (* 2 *spu-next-while*)) *spu-account* +spu-account-again+
+              *spu-whiles* (+ *spu-whiles* 1) *spu-stop* #xFFFFFFFF *spu-jumped* 0)
+        (progn (setq *spu-account* (min v +spu-account-most+))
+               (when (>= v (ash +spu-account-most+ -1)) (setq *spu-next-while* +spu-while-least+)))))
+  nil)
+
+(defun spu-too-long-p (pc max)
+  "has the block at PC, where there is code, more than MAX instructions? Its other words are inside it; one of the PPU's behind
+   it counts too"
+  (declare (type u32 pc max))
+  (and (< max 48)
+       (dotimes (k max t)
+         (unless (spu-rec "RSP-SPU-INSIDE-P" (spu-program-at *spu-now*) (+ pc (* 4 k) 4)) (return nil)))))
 
 (defun rsp-spu-run (cpu max)
   "one run of at most MAX instructions of the program that the SPU has -> how many ran"
@@ -305,9 +347,9 @@
       (1 (setq *spu-short* (+ *spu-short* 1)))
       (3 (setq *spu-no-code* (+ *spu-no-code* 1)))
       (t nil))
+    ;; last, as a while of the PPU's begins with neither of the two set
+    (spu-account (- (wrap 31 k) +spu-job-costs+))
     k))
-
-(defmacro spu-program-at (k) `(+ +spu-programs+ (* +spu-program-room+ (- ,k 1))))
 
 (defun spu-say-nearest ()
   "for a content that no program holds for: the one that differs in the fewest of its words, and where"
@@ -367,12 +409,23 @@
   nil)
 
 (defun rsp-spu-steps (cpu max)
-  "at most MAX instructions of the RSP's on the SPU -> how many ran; 0: the next is the PPU's"
+  "at most MAX instructions of the RSP's, on the SPU where that is worth a job -> how many ran; 0: the next is RSP-STEP's"
+  (declare (type mips cpu) (type u32 max))
+  (if (= *spu-while* 0)
+      (spu-or-step cpu max)
+      (let ((n (progn (rsp-spu-home cpu) (rsp-block-steps cpu max))))
+        (declare (type u32 n))
+        (setq *spu-while* (- *spu-while* (min *spu-while* (max n 1))) *spu-while-ran* (+ *spu-while-ran* (max n 1)))
+        n)))
+
+(defun spu-or-step (cpu max)
+  "at most MAX instructions on the SPU -> how many ran; 0: the next is the PPU's"
   (declare (type mips cpu) (type u32 max))
   (let* ((inside *spu-inside*) (n (spu-steps cpu max)) (own (if (= inside *spu-inside*) 1 0)))
     (declare (type u32 n own) (type u64 inside))
     ;; COP2, LWC2 and SWC2 alone name a vector
     (when (= n 0)
+      (spu-account -1)
       (case (ash (mem-read 32 (+ +imem+ (logand (mips-pc cpu) #xFFC))) -26)
         ((18 50 58) (setq *spu-ppu-vectors* (+ *spu-ppu-vectors* own)) (rsp-spu-home cpu))
         (t (setq *spu-ppu-others* (+ *spu-ppu-others* own)))))
@@ -409,6 +462,7 @@
         (setq *spu-pieces* (+ *spu-pieces* 1))
         (when (= *spu-loaded* *spu-now*)
           (spu-timed *spu-us-load* (when (or (= (spu-load from to) 0) (= (spu-load (spu-rec-n "+SPU-PROGRAM+") (spu-rec-n "+RSP-SPU-ENTRY+")) 0)) (setq ok 0))))))
+    (when (spu-too-long-p pc max) (return-from spu-steps 0))
     (when (and (= ok 1) (/= *spu-loaded* *spu-now*))
       (spu-timed *spu-us-load* (setq ok (wrap 8 (spu-load (spu-rec-n "+SPU-PROGRAM+") (spu-head (spu-program-at *spu-now*) "+RSP-SPU-USED+")))))
       (setq *spu-loaded* *spu-now* *spu-loads* (+ *spu-loads* 1)))
@@ -434,6 +488,7 @@
     (say 1 "rsp: jobs in which nothing ran " (udec *spu-no-run*) ", ended with too few left " (udec *spu-short*) ", with no code there " (udec *spu-no-code*)
          "; the PPU's instructions: with vectors " (udec *spu-ppu-vectors*) ", others " (udec *spu-ppu-others*)
          ", and in the middle of a block " (udec *spu-inside*))
+    (say 1 "rsp: where jobs did not pay the PPU ran it by itself " (udec *spu-whiles*) " times, " (udec *spu-while-ran*) " instructions")
     (say 1 "rsp: " (udec *spu-count*) " programs, " (udec bytes) " bytes: pieces " (udec pieces) ", blocks " (udec blocks) ", instructions " (udec insns)
          ", state quadwords loaded " (udec loads) " and stored " (udec stores) ", blocks left out " (udec full) "; written in all " (udec *spu-pieces*)
          " pieces, all dropped " (udec *spu-dropped*) " times")
