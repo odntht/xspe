@@ -398,7 +398,7 @@
           (setq *d3dkmt-ref-status* 0)
           0))))
 (defhost host-d3dkmt-destroy-hw-queue ((hhw-queue u32)) s32
-  (declare (ignore hhw-queue))
+  (setq *d3dkmt-ref-hwqs* (remove hhw-queue *d3dkmt-ref-hwqs* :key #'first))
   (if (not (eq *d3dkmt-ref-mode* :none)) 0 (sext 32 #xC00000BB)))
 (defhost host-d3dkmt-create-paging-queue ((hdevice u32) (priority u32) (phys-idx u32) (out-off u32)) s32
   (declare (ignore hdevice priority phys-idx))

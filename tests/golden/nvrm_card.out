@@ -1,0 +1,16 @@
+sm61: chip 61, compute C1C0
+sm61: 3D C197
+gpucard: no such effect of a block: 7
+sm61: PASS
+left: 0 objects, 0 maps
+sm86: chip 86, compute C7C0
+sm86: 3D C797
+gpucard: no such effect of a block: 7
+sm86: PASS
+left: 0 objects, 0 maps
+sm89: chip 89, compute C9C0
+sm89: 3D C997
+gpucard: no such effect of a block: 7
+sm89: PASS
+left: 0 objects, 0 maps
+[exit 0]

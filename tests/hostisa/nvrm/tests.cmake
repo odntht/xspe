@@ -48,6 +48,9 @@ xspe_eval_test(isel_hostisa_nvrm ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/pac
 xspe_eval_test(nvrm_present ${XSPE_CORE} ${XSPE_NVSASS_SM61} ${XSPE_HOSTISA_NVRM} ${XSPE_HOSTISA_NVRM_SM61REF}
     ${XSPE_PRESENT_NVRM} ${PROJECT_SOURCE_DIR}/src/core/gfx/noraster.lisp
     ${nvrm_t}/present.lisp)
+# the calls that a raw presenter stands on (src/core/gfx/gpucard.lisp), the same steps on both systems
+xspe_eval_test(nvrm_card ${XSPE_CORE} ${XSPE_HOSTISA_NVRM} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpucard.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/nvrm/card.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/gpu/card.lisp ${nvrm_t}/card.lisp)
 # every word that the presenter hands to the card, the same operations on both systems
 xspe_eval_test(nvrm_present_words ${XSPE_CORE} ${XSPE_NVSASS_SM61} ${XSPE_HOSTISA_NVRM} ${XSPE_HOSTISA_NVRM_SM61REF}
     ${XSPE_PRESENT_NVRM} ${PROJECT_SOURCE_DIR}/src/core/gfx/noraster.lisp

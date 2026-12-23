@@ -16,6 +16,9 @@ xspe_eval_test(isel_hostisa_d3dkmt ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/p
 xspe_eval_test(d3dkmt_nv_present ${XSPE_CORE} ${XSPE_HOSTISA_D3DKMT_NV}
     ${XSPE_PRESENT_D3DKMT_NV} ${PROJECT_SOURCE_DIR}/src/core/gfx/noraster.lisp
     ${d3dkmt_t}/present.lisp)
+# the calls that a raw presenter stands on (src/core/gfx/gpucard.lisp), the same steps on both systems
+xspe_eval_test(d3dkmt_nv_card ${XSPE_CORE} ${XSPE_HOSTISA_D3DKMT_NV} ${PROJECT_SOURCE_DIR}/src/core/gfx/gpucard.lisp
+    ${PROJECT_SOURCE_DIR}/src/hostisa/d3dkmt/card.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/gpu/card.lisp ${d3dkmt_t}/card.lisp)
 # every word that the presenter hands to the card, the same operations on both systems
 xspe_eval_test(d3dkmt_nv_present_words ${XSPE_CORE} ${XSPE_HOSTISA_D3DKMT_NV}
     ${XSPE_PRESENT_D3DKMT_NV} ${PROJECT_SOURCE_DIR}/src/core/gfx/noraster.lisp

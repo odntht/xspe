@@ -1,0 +1,6 @@
+sm89: chip 89, compute C9C0
+sm89: 3D 0000
+gpucard: no such effect of a block: 7
+sm89: PASS
+left: 0 allocations, 0 queues
+[exit 0]
