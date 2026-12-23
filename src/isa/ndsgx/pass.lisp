@@ -104,7 +104,7 @@
          between it is mixed, before the first and past the last it is theirs; 127 is whole")
   (let* ((from (* (reg fog-offset) #x200)) (at (wrap 32 (ash (ash (wrap 32 (- (reg z24) from)) -2) shift)))
          (n (ash at -17)) (part (logand at #x1FFFF)) (before (< (reg z24) from))
-         (lower (if before 0 (if (= n 0) 0 (min 31 (- n 1))))) (upper (if before 0 (min 31 n)))
+         (lower (if before 0 (if (> n 0) (min 31 (- n 1)) 0))) (upper (if before 0 (min 31 n)))
          (d (ash (+ (* (logand (reg fog-table lower) 127) (- #x20000 part)) (* (logand (reg fog-table upper) 127) part)) -17)))
     (set-reg density (if (= d 127) 128 d))))
 
