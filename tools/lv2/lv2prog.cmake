@@ -15,8 +15,11 @@
 #                               files declare (LV2_PRX), those files its setting callers (tools/lv2/lv2imp.lisp)
 #   xspe_lv2_program(OUT CTIL CTIL_OPTS CC LLD SRC CFLAGS... -- SOURCES...)   in a script: OUT from SOURCES and
 #                               start.c, lv2nums.h and lv2imp.S made beside it
-set(XSPE_LV2_CFLAGS --target=powerpc64-unknown-none-elf -mabi=elfv2 -mcpu=970 -ffreestanding -fno-pic
-    -fno-stack-protector -ftls-model=local-exec -nostdlibinc)
+# There is no C library, which __STDC_HOSTED__ 0 says to the files that ask, but not by -ffreestanding: that takes from
+# the compiler what it knows of memcpy, trunc and the others too, and each word of guest memory is a memcpy of 4 bytes,
+# which was then a call that copied byte by byte
+set(XSPE_LV2_CFLAGS --target=powerpc64-unknown-none-elf -mabi=elfv2 -mcpu=970 -U__STDC_HOSTED__ -D__STDC_HOSTED__=0
+    -Wno-builtin-macro-redefined -fno-pic -fno-stack-protector -ftls-model=local-exec -nostdlibinc)
 
 function(xspe_lv2_ldflags out ld)
     # LV2 maps a program's segments in pages of 64 KiB
