@@ -153,6 +153,7 @@ the body expands ([ARMARM5]):
 | a load of the pc (LDR, LDM, Thumb's POP) | without `:armv5t` | a branch in the current state (no interworking); ARMv5T interworks |
 | LDM's write-back of a base it loads | without `:armv7` | ARMv4 keeps the loaded value; ARMv5 and ARMv6 write back where the base is the only register or not the last *(unverified)*; ARMv7 UNPREDICTABLE |
 | LDM and STM ^ (User registers) with write-back | `:privileged` without `:armv6` | the User bank transferred, the new base written to the current mode's Rn after it ([ARMARM5]: UNPREDICTABLE; the ARM7TDMI's and ARM946E-S's behaviour as [SCARLETNX] and melonDS have it *(unverified)*); the arm11 raises `:unpredictable` |
+| STM ^ (User registers) in System mode | `:user-store-in-sys` (arm926ej) | the registers stored, which are System mode's own ([ARMARM5]: UNPREDICTABLE; the start code of a console with an ARM926EJ-S saves a thread's registers so); else `:unpredictable`, as LDM ^ is there on every model |
 | STM of the base, not the lowest, with write-back | without `:armv7` | the written-back value *(unverified)*; ARMv7 UNKNOWN |
 | a store of R15 (STR, STM) | `:pc-store-offset 12` (arm7tdmi) | the instruction's address + 12; else + 8 *(unverified for the ARM7TDMI)* |
 | TST, TEQ, CMP, CMN with Rd 1111 (ARMv2's and ARMv3's P forms) | `:psr-tests` (arm7tdmi) | the flags set, then CPSR := SPSR (User and System: the flags kept, the mode stays), no result, the pc not written (priv.lisp); else the words are undefined *(unverified: [GBATESTS] checks it)* |

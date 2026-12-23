@@ -25,8 +25,11 @@ keeps the ISAs `a32`, `t32`, `t16` and the functions `a32-execute`,
 `arm-step` ...; a later model gets `a32-<model>` ... and `arm-step-<model>`,
 reached as `(arm-step-of <model> cpu)`. So a machine lists first the model
 whose names the other areas use (the recompiler, the tests). Code outside an
-instruction that reads the model (the privileged state's entry, CP15, the
-FP helpers) is the first model's: a second model shares it.
+instruction that reads the model is written once with `defun-each-model`
+(`state.lisp`) and exists for each: CP15, and the entries of an exception,
+an interrupt and a reset, which a machine reaches as
+`arm-take-exception-of` and `arm-reset-of`. The FP helpers are the first
+model's: a second model shares them.
 
 | File | Contents |
 |---|---|
