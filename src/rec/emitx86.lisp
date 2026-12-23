@@ -977,6 +977,14 @@
              *rec-pos*)
     :i386 (0)))
 
+(defun rec-wide-leave ()
+  "before the block calls C code or is left, where an instruction of it has values in ymm registers (*REC-WIDE*;
+   none lives past its instruction): their upper halves cleared, which a legacy SSE form would merge into every
+   register it writes. Every form of a block with such values is a VEX or EVEX one"
+  (when (= *rec-wide* 1)
+    (rec-host-case :x86-64 ((rec-x86 (rec-form vzeroupper) 0 0 0 0)) :i386 (nil)))
+  nil)
+
 (defun rec-emit-link-guard-call (fn-addr)
   "link guard that calls C predicate FN-ADDR(context, cell-index), preserving membase, context, chain record
    and cell registers, and branches out when the returned C bool is nonzero -> where that branch ends"
@@ -994,6 +1002,7 @@
              (rec-mov 7 (rec-reg :context))                                ; rdi: the state
              (rec-x86 (rec-form mov.r64.imm64) 0 0 0 fn-addr)
              (rec-bytes-address 8)
+             (rec-wide-leave)
              (rec-x86 (rec-form call.r/m64) 0 0 0 0)
              (rec-x86 (rec-form pop.r64) 0 2 0 0)
              (rec-x86 (rec-form pop.r64) 0 1 0 0)
@@ -1153,6 +1162,7 @@
     (rec-x86-at (rec-form add.r32.r/m32) +x86-ret0+ 1 0 0))                ; eax += its total
   (when (and (= *rec-aot* 0) (/= *rec-fp-chain-word* +rec-fp-reset+))
     (rec-fp-mode-load (rec-fp-reset-word)))
+  (rec-wide-leave)
   (rec-emit-pops)
   (rec-x86 (rec-glue :return) 0 0 0 0))
 
@@ -1453,6 +1463,7 @@
                     (rec-x86 (rec-form add.r/m64.imm8) 0 0 0
                              (+ (rec-x86-chain-entry-off)
                                 (if (/= *rec-fp-chain-word* +rec-fp-reset+) 7 0)))
+                    (rec-wide-leave)
                     (rec-x86 (rec-glue :jump-reg) 0 0 0 0))
         :advance-way1 (rec-x86 (rec-form add.r/m64.imm8) 0 2 0 32)
         :store-missed (rec-x86-at (rec-glue :store 64) 2 1 8 0)
@@ -1610,10 +1621,12 @@
    noted as KIND (rec-aot-note)"
   (declare (type u64 addr) (type u8 kind))
   (if (= *rec-aot* 1)
-      (progn (rec-x86 (rec-form call.rel32) 0 0 0 0)
+      (progn (rec-wide-leave)
+             (rec-x86 (rec-form call.rel32) 0 0 0 0)
              (rec-aot-note addr kind))
       (progn (rec-x86 (rec-form mov.r64.imm64) 0 0 0 addr)
              (rec-bytes-address (rec-host-case :x86-64 (8) :i386 (4)))
+             (rec-wide-leave)
              (rec-x86 (rec-glue :call-reg) 0 0 0 0)))
   nil)
 
@@ -1723,6 +1736,7 @@
               (rec-insn-arg *rec-insn-word*)
               (rec-x86 (rec-form mov.r64.imm64) 0 0 0 *rec-call-hook*)
               (rec-bytes-address 8)
+              (rec-wide-leave)
               (rec-x86 (rec-glue :call-reg) 0 0 0 0)
               (when (oddp ,nargs) (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 8)))
      :i386 (nil)))
@@ -2623,6 +2637,7 @@
       (rec-x86 (rec-form mov.r32.imm32) 0 2 0 ,bytes-expr)
       (rec-x86 (rec-form mov.r64.imm64) 0 0 0 (entry-address rec-space-wrote))
       (rec-bytes-address 8)
+      (rec-wide-leave)
       (rec-x86 (rec-glue :call-reg) 0 0 0 0)
       (rec-x86 (rec-glue :pop) 0 (rec-reg :context) 0 0)
       (rec-x86 (rec-glue :pop) 0 (rec-reg :membase) 0 0)))
@@ -2638,6 +2653,7 @@
           (rec-mov 7 (rec-reg :context))
           (rec-x86 (rec-form mov.r64.imm64) 0 0 0 (entry-address rec-space-wrote))
           (rec-bytes-address 8)
+          (rec-wide-leave)
           (rec-x86 (rec-glue :call-reg) 0 0 0 0)
           (rec-x86 (rec-form add.r/m64.imm8) 0 4 0 8)
           (rec-x86 (rec-glue :pop) 0 (rec-reg :context) 0 0)
@@ -2943,12 +2959,6 @@
           (declare (type u8 r))
           (rec-x86-ctx (rec-vform vmovdqu.ymm.ymm/m256) r (rec-spill-off slot))
           r))
-
-      (defun rec-wide-end ()
-        "clear the upper halves an instruction's wide values left: a legacy SSE form of the C code a block calls
-         or returns to would merge them into every register it writes"
-        (rec-x86 (rec-vform vzeroupper) 0 0 0 0)
-        nil)
 
       (defun rec-vconst-cheap-p (hi lo)
         "true on x86: a 128-bit constant loads in one RIP-relative memory operand, so reserving a

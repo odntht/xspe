@@ -2642,9 +2642,6 @@
                                                     (not (eq (plan-kind (car w) (cdr w)) :v128)))
                                             collect (car w)))))
                           :test #'equal)))
-        ;; the wide values are dead once every write's is computed: none lives past its instruction, nor over a call
-        (when (some (lambda (w) (> (plan-count (cdr w) (lambda (p kind) (declare (ignore p)) (eq kind :v256))) 0)) writes)
-          (push '(rec-wide-end) emit))
         ;; a variant with no store: the test after its last plan
         (when (and trap (not trap-tested))
           (push `(setq ,slow ,(if (eq trap-kind :v128) `(rec-vtrap-check ,trap-root) `(rec-trap-check ,trap-root))) emit))

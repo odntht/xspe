@@ -696,7 +696,7 @@
 (declaim (type u8 *rec-counting* *rec-wide*))
 (defparameter *rec-wide* 0
   "1 when an instruction of the block, as its count pass takes it, has values wider than 128 bits (gen.lisp,
-   KIND-CLASS): a constant of theirs takes two entries of the pool (REC-POOL-INSN-ROOM)")
+   KIND-CLASS): its way out and its calls leave nothing in the registers' upper halves (REC-WIDE-LEAVE)")
 (defmacro rec-pool-insn-room ()
   "the pool's entries the block's next instruction may add: a wide constant takes two (REC-POOL-READ-TWICE)"
   '(* +rec-pool-insn+ (+ 1 *rec-wide*)))
