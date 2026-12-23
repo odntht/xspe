@@ -16,5 +16,6 @@ lle: NIL NIL
 (:hle (:weak-locks)): a-lock T, taken (a-lock)
 (:mle (:weak-locks)): a-lock NIL, taken nil
 noted: (a-nan)
+said: a-nan (always), first-flag, a-lock
 ctil: <src>/src/core/weaken.lisp:<line>: no weakening THIRD-FLAG is declared (DEFWEAKENING): there are a-lock, a-nan, first-flag: (ERROR "no weakening ~S is declared (DEFWEAKENING): there ~:[are~;is~] ~{~(~A~)~^, ~}" NAME (= (LENGTH *WEAKENINGS*) 1) (OR (MAPCAR #'CAR *WEAKENINGS*) '(NONE)))
 [exit 1]
