@@ -224,9 +224,8 @@
 ;;;
 ;;; A run on one host thread has nobody else to give the page back: only a
 ;;; run on host threads (src/core/sched/host.lisp) guards memory. The unix
-;;; resolute does it with mprotect and a handler of SIGSEGV and SIGBUS, and
-;;; Win32 does it with VirtualProtect and a vectored exception handler;
-;;; MS-DOS's answers -1, and so does the reference.
+;;; resolute does it with mprotect and a handler of SIGSEGV and SIGBUS;
+;;; MS-DOS's and Win32's answer -1, and so does the reference.
 
 (defhost host-mem-guard ((ea (unsigned-byte 32)) (size (unsigned-byte 32)) (on (unsigned-byte 8))) (signed-byte 32)
   -1)
