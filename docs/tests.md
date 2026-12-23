@@ -20,6 +20,7 @@
 * [The core/ and present/ boundary check](#the-core-and-present-boundary-check)
 * [The host functions check](#the-host-functions-check)
 * [The src/hostisa/ boundary check](#the-srchostisa-boundary-check)
+* [A kit's C before and after a change](#a-kits-c-before-and-after-a-change)
 
 The tests are configured only in a tree given `-DXSPE_ENABLE_TESTING=ON`: a new tree takes OFF, so a
 user's build makes no test target and registers no test (configure says so once). A tree configured before
@@ -591,3 +592,27 @@ removed: any duplicate fails, and any stale entry fails until it is removed.
 |---|---|
 | `hostisa_boundary_check` | the checkout |
 | `ci_check_hostisa_boundary` | the check itself (`tools/ci/test-check-hostisa-boundary.py`): a clean tree, the `src/hostisa/gpu/mtl.lisp` Metal duplicates, a new duplicate, stale entries, another API's command and a wrapper macro command |
+
+## A kit's C before and after a change
+
+A change that only moves, merges or renames Lisp files leaves the C of every kit as it was. `tools/ci/kit-c-compare.py`
+shows it: it makes the C of the machines it is given from two commits or two source trees, with a `ctil` that is there
+already, and compares.
+
+```sh
+tools/ci/kit-c-compare.py --ctil build/tools/ctil/ctil origin/main HEAD n64:sw+rec n64:sw+lle
+tools/ci/kit-c-compare.py build-before build-after     # two build folders, or two C files: no ctil runs
+```
+
+A machine is named as `check-machines.py` takes it; its file list comes from there, so nothing is configured or
+compiled, and a recompiler has a few sampled plans. The mode is an option too (`+hle`, `+mle`, `+lle`).
+
+A checked access carries the place of its form in the C (`"si.lisp:42"`), so the C of a moved file is never the same
+byte for byte. The places are masked. What is left is `SAME`; `ORDER`, when every type, variable and function is there
+and only their order, a function's number or its section is another; or `DIFFERS`, with the first difference: its form in
+both trees and the first line of C. The exit status is 1 for `DIFFERS` alone. A longer file name alone can move a function
+out of the hot section, for `ctil` reckons the section's size from the letters of the C, places and all.
+
+| Test | |
+|---|---|
+| `ci_kit_c_compare` | the script itself (`tools/ci/test-kit-c-compare.py`): small texts of C with one change each, and a tiny machine in a git repository, whose files are merged, whose entries change places and whose code is changed |

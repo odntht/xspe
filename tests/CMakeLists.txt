@@ -2285,6 +2285,9 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME ci_check_recompilers_selftest COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/tools/ci/test-check-recompilers.py $<TARGET_FILE:ctil>)
         set_tests_properties(ci_check_recompilers_selftest PROPERTIES PROCESSORS 4)
+        # a kit's C from two commits, compared without the places of its forms (tools/ci/kit-c-compare.py)
+        add_test(NAME ci_kit_c_compare COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tools/ci/test-kit-c-compare.py $<TARGET_FILE:ctil>)
     endif()
     # ctil's run cache held to runs without it (tools/ci/cache-verify.py, ctil --cache-verify): a few runs of this
     # build's ctil that the cache keeps, run again with nothing taken from a cache; then the check itself on a
