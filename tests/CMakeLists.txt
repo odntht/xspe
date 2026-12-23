@@ -1166,6 +1166,7 @@ foreach(area
         dev/storage/ckd
         dev/storage/nvme
         dev/storage/pflash
+        dev/storage/sdhci
         dev/timer/hpet
         dev/timer/rcnt
         dev/usb/core

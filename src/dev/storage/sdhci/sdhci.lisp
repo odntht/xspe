@@ -52,15 +52,20 @@
 ;;;; RESP word 3). The tuning command (CMD19, CMD21) with execute tuning
 ;;;; set reads one tuning block: buffer read ready, execute tuning cleared,
 ;;;; the sampling clock selected. A write the card refuses (no overlay) has
-;;;; a data timeout; PIO reads through the buffer data port (20h) stream from
-;;;; STAGE with BUFFER_READ_ENABLE / BUFFER_READ_READY, while PIO writes are
-;;;; refused, said once, with a data timeout.
+;;;; a data timeout; without DMA the data goes through the buffer data port
+;;;; (20h) by way of STAGE, a block at a time: a read with BUFFER_READ_ENABLE /
+;;;; BUFFER_READ_READY, a write with BUFFER_WRITE_ENABLE / BUFFER_WRITE_READY. A
+;;;; write whose block size is not the card's has a data timeout.
+;;;;
+;;;; The memory is the wide space, or the flat one where a machine sets SDHCI-FLAT: SDMA alone there, ADMA is refused, said
+;;;; once, with an ADMA error.
 
 (in-package :dev.storage.sdhci)
 
 (defconstant +int-cmd+ #x0001)
 (defconstant +int-xfer+ #x0002)
 (defconstant +int-dma+ #x0008)
+(defconstant +int-buf-wr+ #x0010)
 (defconstant +int-buf-rd+ #x0020)
 (defconstant +int-error+ #x8000)
 (defconstant +err-cmd-timeout+ #x0001)
@@ -76,7 +81,9 @@
   (pio-left 0 :type (unsigned-byte 32))    ; PIO read blocks still to move (including current)
   (pio-off 0 :type (unsigned-byte 32))     ; byte offset into STAGE for current PIO read block
   (pio-len 0 :type (unsigned-byte 32))     ; valid bytes in STAGE for current PIO read block (0 = idle)
+  (pio-out 0 :type (unsigned-byte 32))     ; the bytes of a PIO write's block that STAGE waits for (0 = none)
   (client 0 :type (unsigned-byte 32))      ; the machine's name of it as a DMA client (SDHCI-IOVA), 0 none
+  (flat 0 :type (unsigned-byte 32))        ; 1: the machine's memory is the flat space and not the wide one
   (vpage 0 :type (unsigned-byte 64))       ; the last 4 KiB page translated, all ones none
   (ppage 0 :type (unsigned-byte 64)))      ; its physical page
 
@@ -110,12 +117,16 @@
 
 (defun sdhci-to-flat (h a ea n)
   (declare (type sdhci h) (type u64 a) (type u32 ea n))
-  (dotimes (i n) (mem-write 8 (+ ea i) (dev-dma-read8 (sdhci-pa h (+ a i)))))
+  (if (= (sdhci-flat h) 1)
+      (dotimes (i n) (mem-write 8 (+ ea i) (mem-read 8 (wrap 32 (sdhci-pa h (+ a i))))))
+      (dotimes (i n) (mem-write 8 (+ ea i) (dev-dma-read8 (sdhci-pa h (+ a i))))))
   nil)
 
 (defun sdhci-from-flat (h a ea n)
   (declare (type sdhci h) (type u64 a) (type u32 ea n))
-  (dotimes (i n) (dev-dma-write8 (sdhci-pa h (+ a i)) (mem-read 8 (+ ea i))))
+  (if (= (sdhci-flat h) 1)
+      (dotimes (i n) (mem-write 8 (wrap 32 (sdhci-pa h (+ a i))) (mem-read 8 (+ ea i))))
+      (dotimes (i n) (dev-dma-write8 (sdhci-pa h (+ a i)) (mem-read 8 (+ ea i)))))
   nil)
 
 (defun sdhci-attach (h)
@@ -186,13 +197,15 @@
          (present (sd-present-p card))
          (busy (sdhci-paused h))
          (pio-rd (and (> (sdhci-pio-len h) 0) (< (sdhci-pio-off h) (sdhci-pio-len h))))
+         (pio-wr (> (sdhci-pio-out h) 0))
          ;; SDHCI 3.0 3.6.1: during CMD11 switch (sd-v18 = 1) DAT[3:0]/CMD drop low until 1.8 V + SD clock
          (lines (and (sdhci-powered-p h)
                      (not (and (= (sd-v18 card) 1)
                                (or (not (logbitp 2 (sdhci-r h #x2C)))
                                    (not (logbitp 19 (sdhci-r h #x3C)))))))))
-    (logior (if (or (= busy 1) pio-rd) #x6 0)
+    (logior (if (or (= busy 1) pio-rd pio-wr) #x6 0)
             (if pio-rd #xA00 0)
+            (if pio-wr #x500 0)          ; a write goes on, and the port takes its data
             (if present #x70000 0)
             #x80000
             (if lines #x1F00000 0))))
@@ -215,7 +228,7 @@
   "the transfer done: the auto CMD12 the transfer mode asks for, then transfer complete"
   (declare (type sdhci h))
   (setf (sdhci-paused h) 0 (sdhci-left h) 0
-        (sdhci-pio-left h) 0 (sdhci-pio-off h) 0 (sdhci-pio-len h) 0)
+        (sdhci-pio-left h) 0 (sdhci-pio-off h) 0 (sdhci-pio-len h) 0 (sdhci-pio-out h) 0)
   (let ((mode (ldb (byte 16 0) (sdhci-r h #x0C))) (card (sdhci-card h)))
     (when (and (logbitp 5 mode) (= (ldb (byte 2 2) mode) 1))
       (when (/= (sd-command card 12 0) +sd-rsp-none+)
@@ -348,6 +361,34 @@
                 (sdhci-finish h)))
           w))))
 
+(defun sdhci-pio-out-start (h)
+  "start a PIO write (DMA=0): the port waits for the first block"
+  (declare (type sdhci h))
+  (let ((cnt (sdhci-block-count h)) (bs (sdhci-blksize h)))
+    (declare (type u32 cnt bs))
+    (cond ((= cnt 0) (sdhci-finish h))
+          ((or (= bs 0) (> bs 512) (/= bs (sd-data-size (sdhci-card h)))) (sdhci-error h +err-data-timeout+))
+          (t (setf (sdhci-pio-left h) cnt (sdhci-pio-off h) 0 (sdhci-pio-len h) 0 (sdhci-pio-out h) bs)
+             (sdhci-raise h +int-buf-wr+))))
+  nil)
+
+(defun sdhci-pio-write (h v mask)
+  "the lanes MASK selects of V through BUFFER_DATA_PORT (20h): a block that is full goes to the card"
+  (declare (type sdhci h) (type u32 v mask))
+  (dotimes (k 4)
+    (when (and (/= (logand mask (ash #xFF (* 8 k))) 0) (< (sdhci-pio-off h) (sdhci-pio-out h)))
+      (mem-write 8 (+ (sdhci-stage h) (sdhci-pio-off h)) (ldb (byte 8 (* 8 k)) v))
+      (setf (sdhci-pio-off h) (+ (sdhci-pio-off h) 1))))
+  (when (and (> (sdhci-pio-out h) 0) (>= (sdhci-pio-off h) (sdhci-pio-out h)))
+    (setf (sdhci-pio-off h) 0)
+    (if (= (sd-data-write (sdhci-card h) (sdhci-stage h)) 0)
+        (progn (setf (sdhci-pio-out h) 0 (sdhci-pio-left h) 0) (sdhci-error h +err-data-timeout+))
+        (progn
+          (sdhci-count-down h)
+          (setf (sdhci-pio-left h) (- (sdhci-pio-left h) 1))
+          (if (= (sdhci-pio-left h) 0) (sdhci-finish h) (sdhci-raise h +int-buf-wr+)))))
+  nil)
+
 (defun sdhci-data (h)
   "the data phase of the command just sent"
   (declare (type sdhci h))
@@ -358,12 +399,13 @@
           ((not (logbitp 0 mode))
            (if (logbitp 4 mode)
                (sdhci-pio-start h)
-               (progn
-                 (dev-refuse h 1 "sdhci: PIO writes through the buffer data port (no DMA) are not described yet")
-                 (sdhci-error h +err-data-timeout+))))
+               (sdhci-pio-out-start h)))
           ((= (ldb (byte 2 3) (sdhci-r h #x28)) 0)
            (setf (sdhci-left h) (sdhci-block-count h) (sdhci-addr h) (sdhci-dma-addr h))
            (sdhci-sdma h))
+          ((= (sdhci-flat h) 1)
+           (dev-refuse h 1 "sdhci: ADMA over a memory in the flat space is not described yet")
+           (sdhci-error h +err-adma+))
           (t (sdhci-adma h))))
   nil)
 
@@ -410,7 +452,7 @@
     (setf (sdhci-r h #x30) (logand (sdhci-r h #x30) (lognot #x00700020))))
   (when (/= 0 (logand mask 5))
     (setf (sdhci-paused h) 0 (sdhci-left h) 0
-          (sdhci-pio-left h) 0 (sdhci-pio-off h) 0 (sdhci-pio-len h) 0))
+          (sdhci-pio-left h) 0 (sdhci-pio-off h) 0 (sdhci-pio-len h) 0 (sdhci-pio-out h) 0))
   (sdhci-update-irq h))
 
 (defun sdhci-read (h off)
@@ -433,8 +475,7 @@
          (when (logbitp 31 mask) (sdhci-command h)))
         ((or (and (>= off #x10) (< off #x20)) (= off #x24) (and (>= off #x40) (< off #x50)) (= off #xFC))
          nil)                                              ; read only
-        ((= off #x20)
-         (dev-refuse h 1 "sdhci: transfers through the buffer data port (no DMA) are not described yet"))
+        ((= off #x20) (sdhci-pio-write h v mask))
         ((= off #x28)
          (let ((was (logbitp 8 (sdhci-r h #x28))))
            (dev-store h off v mask)

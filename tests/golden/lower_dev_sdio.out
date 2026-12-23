@@ -1,0 +1,46 @@
+ok 1. CMD5: 90000000
+ok 1. CMD3's address: 00010000
+ok 1. CMD7: 00001E00
+ok 2. function 1 not ready: 00001000
+ok 2. enabled: 00001002
+ok 2. ready: 00001002
+ok 2. device byte 5: 00001015
+ok 2. written, read after: 000010A7
+ok 2. function 2: 00001200
+ok 3. R5: 00001000
+ok 3. command, read ready: 00000021
+ok 3. present: data to read: 00000A00
+ok 3. bytes 0-3: 33323130
+ok 3. bytes 4-5: 00003534
+ok 3. complete: 00000002
+ok 4. R5: 00001000
+ok 4. command, write ready: 00000011
+ok 4. present: room to write: 00000500
+ok 4. not complete yet: 00000000
+ok 4. complete: 00000002
+ok 4. device 40h: 04030201
+ok 4. device 44h: 57560605
+ok 4. present: no more: 00000000
+ok 5. block size: 00001008
+ok 5. R5: 00001000
+ok 5. write ready again: 00000010
+ok 5. complete: 00000002
+ok 5. device 60h: 11111111
+ok 5. device 6Ch: 44444444
+ok 5. device 70h kept: 83828180
+ok 6. half a word: not complete: 00000011
+ok 6. device 80h: 939291D4
+ok 7. data timeout: 00108001
+ok 7. device 90h kept: A3A2A1A0
+ok 8. read complete: 00000003
+ok 8. memory: 00000037
+ok 8. write complete: 00000003
+ok 8. device A4h: C7C6C5C4
+sdhci: ADMA over a memory in the flat space is not described yet
+ok 8. ADMA refused: 02008001
+ok 9. not enabled: 00000000
+ok 9. enabled: 00000001
+ok 9. nobody asks: 00000000
+ok 10. CMD52 before an address: a command timeout: 00018000
+ok 10. function 1 not ready: 00001000
+failures: 0

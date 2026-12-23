@@ -85,6 +85,8 @@
 (defconstant +sd-src-buf+ 1)
 (defconstant +sd-src-blocks+ 2)
 (defconstant +sd-src-write+ 3)     ; the card takes blocks (CMD24, CMD25)
+(defconstant +sd-src-io-read+ 4)   ; an IO function gives or takes bytes (CMD53, sdio.lisp)
+(defconstant +sd-src-io-write+ 5)
 
 (defconstant +r1-out-of-range+ #x80000000)
 (defconstant +r1-wp-violation+ #x04000000)
@@ -121,6 +123,15 @@
   (mmc 0 :type (unsigned-byte 32))        ; 1: an eMMC
   (boot 0 :type (unsigned-byte 32))       ; 1: in JEDEC eMMC alternative boot-stream mode
   (window 0 :type (unsigned-byte 64))     ; the eMMC's first block (BOOT0's) in the image
+  (io 0 :type (unsigned-byte 32))         ; the IO functions of a card without memory (sdio.lisp), 0: a memory card
+  (io-ea 0 :type (unsigned-byte 32))      ; flat room for a byte
+  (io-fn 0 :type (unsigned-byte 32))      ; a CMD53's function, address, whether it rises, block size, blocks left
+  (io-at 0 :type (unsigned-byte 32))
+  (io-rising 0 :type (unsigned-byte 32))
+  (io-size 0 :type (unsigned-byte 32))
+  (io-left 0 :type (unsigned-byte 32))
+  (io-regs (make-array 2048 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (2048))) ; function 0's registers
   (part 0 :type (unsigned-byte 32))       ; the eMMC's partition: 0 the user area, 1 BOOT0, 2 BOOT1
   (ext (make-array 512 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (512))))  ; the eMMC's EXT_CSD
@@ -178,7 +189,7 @@
 
 (defun sd-present-p (c)
   (declare (type sdcard c))
-  (blk-present-p (sd-med c)))
+  (or (/= (sd-io c) 0) (blk-present-p (sd-med c))))
 
 (defun sd-power-up (c)
   "power applied: idle, no RCA, 3.3 V signalling, one data line"
@@ -186,6 +197,7 @@
   (setf (sd-state c) +sd-idle+ (sd-rca c) 0 (sd-ocr c) 0 (sd-app c) 0 (sd-errors c) 0
         (sd-width c) 1 (sd-v18 c) 0 (sd-access c) 0 (sd-count c) 0 (sd-left c) 0
         (sd-src c) +sd-src-none+ (sd-boot c) 0)
+  (when (/= (sd-io c) 0) (sdio-reset c))
   nil)
 
 (defun sd-status (c)
@@ -313,15 +325,17 @@
   "the card takes command CMD (an ACMD after CMD55) with argument ARG -> +SD-RSP-...+; the response
    in SD-RESP, a data source set up for a data command"
   (declare (type sdcard c) (type u32 cmd arg))
-  (if (not (sd-present-p c))
-      +sd-rsp-none+
+  (cond
+    ((not (sd-present-p c)) +sd-rsp-none+)
+    ((/= (sd-io c) 0) (sdio-command c cmd arg))
+    (t
       (let ((st (sd-state c)))
         (if (= (sd-app c) 1)
             ;; an ACMD: APP_CMD stays set in its own R1, then clears
             (let ((r (sd-acmd c cmd arg st)))
               (setf (sd-app c) 0)
               r)
-            (if (= (sd-mmc c) 1) (sd-mmc-cmd c cmd arg st) (sd-cmd c cmd arg st))))))
+            (if (= (sd-mmc c) 1) (sd-mmc-cmd c cmd arg st) (sd-cmd c cmd arg st)))))))
 
 (defun sd-acmd (c cmd arg st)
   (declare (type sdcard c) (type u32 cmd arg st))
@@ -426,13 +440,15 @@
   "the bytes of the next block the card sends: 512, a register's length, or 0 when it sends nothing"
   (declare (type sdcard c))
   (cond ((= (sd-src c) +sd-src-buf+) (sd-buflen c))
+        ((>= (sd-src c) +sd-src-io-read+) (sd-io-size c))
         ((and (or (= (sd-src c) +sd-src-blocks+) (= (sd-src c) +sd-src-write+)) (/= (sd-left c) 0)) 512)
         (t 0)))
 
 (defun sd-data-read (c ea)
   "the card's next block to the flat space at EA -> the bytes moved (0: it had none)"
   (declare (type sdcard c) (type u32 ea))
-  (cond ((= (sd-src c) +sd-src-buf+)
+  (cond ((= (sd-src c) +sd-src-io-read+) (sdio-chunk c ea 0))
+        ((= (sd-src c) +sd-src-buf+)
          (let ((n (sd-buflen c)))
            (dotimes (i n) (mem-write 8 (+ ea i) (aref (sd-buf c) i)))
            (setf (sd-src c) +sd-src-none+)
@@ -450,8 +466,9 @@
         (t 0)))
 
 (defun sd-data-write (c ea)
-  "the host's next block, 512 bytes at flat EA, to the card -> 512, or 0 when the card takes none"
+  "the host's next block at flat EA to the card -> its bytes, 512 of a memory card, or 0 when the card takes none"
   (declare (type sdcard c) (type u32 ea))
+  (when (= (sd-src c) +sd-src-io-write+) (return-from sd-data-write (sdio-chunk c ea 1)))
   (if (and (= (sd-src c) +sd-src-write+) (/= (sd-left c) 0))
       (progn
         (sd-block-write c (sd-addr c) ea)

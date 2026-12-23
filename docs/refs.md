@@ -8389,6 +8389,17 @@ code is never translated or copied. Cite the file and the commit.
   return lengths btbcm checks, and the subversion table (2230Fh is the
   BCM4356A2; the Switch's 2409h is not in it). Used by src/dev/net/bt.
 
+- **[LINUXSDIO]** The Linux kernel, tag v6.12 (these files are GPL-2.0-or-later),
+  include/linux/mmc/sdio.h (SHA-256
+  c2657f975c3f38c5c1071c63c7638913cc227296794010d3745d15e1fe414cbe),
+  drivers/mmc/core/sdio.c (SHA-256
+  8d987907e9ec106d3b3eab4b99bd8f368448acd0af62244b486d25205044b5f7) and
+  sdio_ops.c (SHA-256
+  23e6cd52c802263e69e95eacc4054a9afcd751da746ef6fa53f8312f93a7aa29), read
+  2026-12-23 for facts only: the commands of an SD card with IO functions
+  (CMD5, CMD52, CMD53), their arguments and responses, and the numbers of
+  function 0's registers. Used by src/dev/storage/sdcard/sdio.lisp.
+
 - **[LINUXHCIBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/bluetooth/hci_bcm.c (SHA-256
   dade33a665826c1002d7604b1683978a87886f364fbe220ea13418b6ab404183), read
