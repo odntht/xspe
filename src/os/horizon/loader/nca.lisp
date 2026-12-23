@@ -24,8 +24,11 @@
 ;;;;   update's, dump.lisp); 100h an update's tables (dump.lisp); 140h the
 ;;;;   counter's upper half, its 8 bytes reversed.
 ;;;; AES-CTR: the counter of the block at offset X of the NCA is that upper
-;;;; half, then X / 16 big-endian. An NCA0, a section in AES-XTS, a sparse
-;;;; section and a compressed one (an NCZ's) are refused by name.
+;;;; half, then X / 16 big-endian. An NCA0 and a section in AES-XTS are
+;;;; refused by name.
+;;;; An NCZ (its first 4000h bytes the NCA's, then a table of sections and
+;;;; one zstd stream or blocks of it) reads as the NCA it was made from, and
+;;;; a sparse section through its table, zeros where the NCA holds nothing.
 ;;;;
 ;;;; Slots: 0 the program, 1 its update's program, 2 the NCA being looked
 ;;;; at. Each holds its container's host file, where the NCA starts in it,

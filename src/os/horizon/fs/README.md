@@ -30,10 +30,20 @@ folders of 8 digits, and a user's save is `user/` and four folders of 8
 digits: `/nx/save/01000000/000ab000/user/01234567/89abcdef/...`. The map is
 the same on each run, and no two ids share a path.
 
-Not ported yet: the journal of a save (Commit has nothing to do), the
-save's size and extra data, the
-mods' RomFS laid over the game's (an update's is, in a dump:
-src/os/horizon/loader/dump.lisp). Read-only saves (`OpenReadOnlySaveDataFileSystem`) refuse writes with `WriteUnpermitted`.
+A save has a journal (`fss-open-save`, `fss-commit`, files.lisp). Its
+folder holds `0/`, the last commit, `1/`, the copy that the program works
+in, and the mark `.journaled`; opening it for writing makes `1/` from
+`0/` again, so what a run wrote and did not commit is gone. A commit
+copies `1/` to `syncing/`, removes `0/` and gives `syncing/` its name; it
+is refused while a file of the save is open for writing. A save folder
+that already holds files and no mark is an older one, written in place,
+its Commit with nothing to do. The temporary storage has no journal.
+Read-only saves (`OpenReadOnlySaveDataFileSystem`) refuse writes with
+`WriteUnpermitted`.
+
+Not ported yet: a save's quota (the free space is a constant), and its
+extra data kept between runs (what is read is made from the attribute,
+the owner and the sizes: `fsp-extra-byte`, service/fsp.lisp).
 
 The launch (`fs-launch`, files.lisp): the step that boots the kernel in the
 kit binary (src/os/horizon/kernel/boot.lisp, from src/sys/nx/main.lisp)

@@ -19,9 +19,10 @@
 ;;;;     The map is the same on each run, and no two ids share a path. The
 ;;;;     names of a game's own files and folders in a save are not mapped:
 ;;;;     the maintainer chose this for now (PR #119, answer 8), and a map
-;;;;     file in each save stays open (issue #156). The files are kept as they are, with no
-;;;;     journal: Commit has nothing to do. The temporary storage is
-;;;;     emptied at each launch (fs-launch).
+;;;;     file in each save stays open (issue #156). A save has a journal
+;;;;     (README.md): 0/ the last commit, 1/ the copy the program works in.
+;;;;     The temporary storage has none, and is emptied at each launch
+;;;;     (fs-launch).
 ;;;;   * the SD card: /nx/sdmc.
 ;;;;
 ;;;; A path is the normalized one of path.lisp's slot 0 (and slot 1 for a
@@ -55,8 +56,7 @@
 ;;;; Limits: FSS-MAX file systems, FILE-MAX files and DIR-MAX directories
 ;;;; open; one more is refused with OutOfHandles, as a full table of IPC
 ;;;; objects is (said once).
-;;;; Not ported: the journal (ScarletNX's 0/ and 1/ copies), the save's
-;;;; size and its extra data, a read-only save that refuses writes.
+;;;; Not ported: a save's quota, and its extra data kept between runs.
 
 (in-package :os.horizon.fs)
 
