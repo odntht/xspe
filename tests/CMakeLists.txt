@@ -1461,6 +1461,14 @@ add_test(NAME lower_indep_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/indep.lisp"
         "-DMATCH=CTIL_PAR_FOR\\(.*_parfn1, ;CTIL_PAR_FOR\\(f_core__id_split_[0-9]+_parfn1, ;CTIL_LANES$;struct .*_par1 { int8_t p_core__bias; int8_t p_core__scale;"
         -P ${xspe_tests}/cmatch.cmake)
+# arithmetic modulo 2^32 in an independent loop is of 32 bits in the C, so that a host without wider lanes has vectors of it:
+# each operation on edge values against the ordinary loop's (lower_narrow), and in the C the 32-bit shifts (lower_narrow_c)
+xspe_lower_test(narrow ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/narrow.lisp)
+add_test(NAME lower_narrow_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_narrow_c.rsp -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=narrow_c
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/narrow.lisp"
+        "-DMATCH=\\(uint32_t\\)\\(.*\\) << \\(;\\(int32_t\\)\\(.*\\) >> \\(;\\(int32_t\\)\\(.*\\) >> 5\\)"
+        -P ${xspe_tests}/cmatch.cmake)
 # independent loops recognised from their accesses (tools/btil/src/recog.inc), with no (declare (independent)): the
 # sums as the ordinary loops' (lower_recog; its golden is the program lowered without --recognise), and in the C the
 # recognised loops' plans and the hybrid guard of a count, a reduction's parts, none for the dependent loops, and

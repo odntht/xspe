@@ -2307,6 +2307,27 @@ static char *lw_rot(fctx *c, L form, int n)
 	return NULL;
 }
 
+/* In the body of an independent loop what is wanted modulo 2^32 is computed in 32 bits, not as the low half of 64, so that
+   the C compiler has lanes of 32 bits; a host may have no others (VMX), and carries wider ones out one by one */
+static int indep_depth;
+
+/* E, a uint64_t, as an operand of arithmetic modulo 2^N, and what comes of it as a uint64_t */
+static char *mod_arg(char *e, int n) { return indep_depth && n <= 32 ? fmt("(uint32_t)%s", e) : e; }
+static char *mod_res(char *e, int n) { return indep_depth && n <= 32 ? fmt("((uint64_t)%s)", e) : e; }
+
+/* true when FORM is (logand ... K ...) with a constant K of 0 to 31 */
+static int below_32(fctx *c, L form)
+{
+	L a;
+	iv k;
+	if (!CONSP(form) || !sym_is(CAR(form), NV(LOGAND)))
+		return 0;
+	for (a = CDR(form); CONSP(a); a = CDR(a))
+		if (const_int(c, CAR(a), &k) && !iv_negp(k) && iv_fits_u64(k) && iv_lo(k) <= 31)
+			return 1;
+	return 0;
+}
+
 static char *lw_mod(fctx *c, L form, int n)
 {
 	iv k;
@@ -2349,16 +2370,18 @@ static char *lw_mod(fctx *c, L form, int n)
 				e = t;
 			}
 			sb_add(&b, first ? "(" : o);
-			sb_add(&b, e);
+			sb_add(&b, mod_arg(e, n));
 			first = 0;
 		}
 		sb_add(&b, ")");
-		return sb_take(&b);
+		return mod_res(sb_take(&b), n);
 	}
 	if (sym_is(op, NV(minus))) {
 		L a = CDR(form);
 		if (CDR(a) == NIL)
-			return fmt("((uint64_t)0 - %s)", lw_mod(c, CAR(a), n));
+			return mod_res(fmt(indep_depth && n <= 32 ? "((uint32_t)0 - %s)" : "((uint64_t)0 - %s)",
+					   mod_arg(lw_mod(c, CAR(a), n), n)),
+				       n);
 		{
 			sbuf b = {0, 0, 0};
 			int first = 1;
@@ -2370,11 +2393,11 @@ static char *lw_mod(fctx *c, L form, int n)
 					e = t;
 				}
 				sb_add(&b, first ? "(" : " - ");
-				sb_add(&b, e);
+				sb_add(&b, mod_arg(e, n));
 				first = 0;
 			}
 			sb_add(&b, ")");
-			return sb_take(&b);
+			return mod_res(sb_take(&b), n);
 		}
 	}
 	if (sym_is(op, NV(LOGNOT)))
@@ -2395,6 +2418,13 @@ static char *lw_mod(fctx *c, L form, int n)
 				}
 				return fmt("(%s << %d)", lw_mod(c, x, n - sh), sh);
 			}
+			/* of a signed value of 32 bits likewise in 32 bits */
+			if (indep_depth && sh > -32 && CONSP(x) && SYMBOLP(CAR(x)) && !strcmp(SYM_NAME(CAR(x)), "SEXT") && CONSP(CDR(x)) &&
+			    INTP(CAR(CDR(x))) && iv_lo(INT_IV(CAR(CDR(x)))) <= 32) {
+				cv xv = need_int(lw(c, x, 1), form);
+				if (!is_wide(xv) && xv.t->sgn && xv.t->bits <= 32)
+					return fmt("((uint64_t)(int64_t)((int32_t)(%s) >> %d))", xv.e, -sh);
+			}
 			if (n - sh <= 64)
 				return fmt("(%s >> %d)", lw_mod(c, x, n - sh), -sh);
 			{
@@ -2407,8 +2437,27 @@ static char *lw_mod(fctx *c, L form, int n)
 				return fmt("((uint64_t)" PFX "shr((uint64_t)(%s), %d))", xv.e, -sh);
 			}
 		}
+		/* to the right by at most 31: of a value of 32 bits a shift of 32 bits, whose loop is vectors on a host that has
+		   no lanes of 64 */
+		if (indep_depth && CONSP(kf) && sym_is(CAR(kf), NV(minus)) && CONSP(CDR(kf)) && CDR(CDR(kf)) == NIL &&
+		    (pure_form(c, kf, 0) || below_32(c, CAR(CDR(kf))))) {
+			cv rv = need_int(lw(c, CAR(CDR(kf)), 1), form);
+			if (!is_wide(rv) && !rv.t->sgn && rv.t->bits <= 5) {
+				cv xv = need_int(lw(c, x, 1), form);
+				if (is_wide(xv))
+					return fmt("%s(%s(%s, (uint64_t)(%s)))", LO64(wcls(xv)),
+						   WN(wcls(xv), xv.t->sgn ? PFX "sar128" : PFX "shr128"), xv.e, rv.e);
+				if (xv.t->bits > 32)
+					return xv.t->sgn ? fmt("((uint64_t)" PFX "sar((int64_t)(%s), (uint64_t)(%s)))", xv.e, rv.e)
+							 : fmt("((uint64_t)(%s) >> (%s))", xv.e, rv.e);
+				return xv.t->sgn ? fmt("((uint64_t)(int64_t)((int32_t)(%s) >> (%s)))", xv.e, rv.e)
+						 : fmt("((uint64_t)((uint32_t)(%s) >> (%s)))", xv.e, rv.e);
+			}
+		}
 		{
 			cv kv = need_int(lw(c, kf, 1), form);
+			if (indep_depth && !kv.t->sgn && kv.t->bits <= 5 && n <= 32)
+				return fmt("((uint64_t)((uint32_t)(%s) << (%s)))", lw_mod(c, x, n), kv.e);
 			kv.e = cnt64(kv, form);
 			if (!kv.t->sgn)
 				return fmt(PFX "shl(%s, (uint64_t)(%s))", lw_mod(c, x, n), kv.e);
@@ -7585,7 +7634,7 @@ static void sb_add_depth(sbuf *dst, const char *src, int depth)
 static int pg_member(L x, L list);
 static int pg_exits(L form, L fenv, L blocks, L tags, int depth);
 
-static int indep_depth;      /* independent loops around the form being lowered, in this function */
+/* indep_depth (above lw_mod): independent loops around the form being lowered, in this function */
 static L indep_reds = NIL;   /* local reductions of the independent loop being lowered: ((sym . op) ...), recog.inc */
 static L indep_greds = NIL;  /* global scalar reductions of the independent loop: ((sym . op) ...), recog.inc */
 static sbuf *par_out;        /* the outlined functions of the spec being lowered */
