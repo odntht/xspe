@@ -113,20 +113,21 @@ endif()
 
 # a second host in the same kit, whose code goes to a memory of its own: XSPE_REC_SECOND its package, in place of REC,
 # XSPE_REC_SECOND_LISP the recompiler's files for it, XSPE_REC_SECOND_ISA and _ISEL what they need beside the kit's own
-# (cmake/kit.cmake). The one there is: the N64's RSP on one of the Cell's SPUs (rspspu.lisp)
+# (cmake/kit.cmake). The machine asks for it by the name of the guest's glue there, XSPE_MACHINE_REC_SECOND (machine.cmake);
+# the one host of this kind is the Cell's SPU (spurun.lisp)
 set(XSPE_REC_SECOND)
 set(XSPE_REC_SECOND_ISA)
 set(XSPE_REC_SECOND_ISEL)
 set(XSPE_REC_SECOND_LISP)
-if(XSPE_N64_RSP_SPU AND XSPE_MACHINE STREQUAL "n64")
+if(XSPE_MACHINE_REC_SECOND)
     if(XSPE_MACHINE_INTERP)
-        message(FATAL_ERROR "XSPE_N64_RSP_SPU=${XSPE_N64_RSP_SPU} writes the RSP's blocks with the recompiler, and this kit "
-            "has none: XSPE_MACHINE_INTERP=${XSPE_MACHINE_INTERP}; give -DXSPE_MACHINE_INTERP=OFF")
+        message(FATAL_ERROR "XSPE_MACHINE_REC_SECOND=${XSPE_MACHINE_REC_SECOND} (src/sys/${XSPE_MACHINE_PATH}/machine.cmake) writes blocks "
+            "with the recompiler, and this kit has none: XSPE_MACHINE_INTERP=${XSPE_MACHINE_INTERP}; give -DXSPE_MACHINE_INTERP=OFF")
     endif()
     set(XSPE_REC_SECOND rec-spu)
     set(XSPE_REC_SECOND_ISA ${XSPE_SPU})
     set(XSPE_REC_SECOND_ISEL ${XSPE_ISEL_CELLVEC})
-    foreach(f package emitspu spuguest genspu regmap rspspum hosts emit spurun vec space gen spurungen rspspu)
+    foreach(f package emitspu spuguest genspu regmap ${XSPE_MACHINE_REC_SECOND}m hosts emit spurun vec space gen spurungen ${XSPE_MACHINE_REC_SECOND})
         list(APPEND XSPE_REC_SECOND_LISP ${CMAKE_CURRENT_LIST_DIR}/${f}.lisp)
     endforeach()
 endif()

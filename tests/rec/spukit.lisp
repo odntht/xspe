@@ -12,15 +12,6 @@
 ;;; ---- the blocks ---------------------------------------------------------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *spu-kit-seed* 1)
-  (defun spu-kit-random () (setq *spu-kit-seed* (ldb (byte 31 0) (+ (* *spu-kit-seed* 1103515245) 12345))) (ldb (byte 16 12) *spu-kit-seed*))
-  (defun spu-kit-word (isa insn)
-    "a random word of INSN's that its emitter takes, or nil after 200 tries: its fields small in a third, so that registers meet"
-    (dotimes (k 200 nil)
-      (let ((w (insn-match insn)))
-        (loop for (nil pos width) in (insn-fields insn)
-              do (setq w (logior w (ash (ldb (byte width 0) (if (= 0 (mod (spu-kit-random) 3)) (mod (spu-kit-random) 4) (logior (ash (spu-kit-random) 16) (spu-kit-random)))) pos))))
-        (when (and (eq (word-insn isa w) insn) (progn (rsp-spu-start) (rsp-spu-native w nil))) (return w)))))
   (defun spu-kit-blocks (isa)
     "each instruction that has an emitter three times alone, then blocks of 4, 16 and 48 of them -> ((word ...) ...)"
     (let ((insns nil) (blocks nil))
@@ -47,9 +38,9 @@
   (declare (type u32 at n behind))
   (dotimes (i 1024)
     (mem-write 32 (+ isa.mips:+rsp-imem+ (* 4 i)) (cond ((< i n) (aref *spu-kit-words* (+ at i))) ((= i n) 13) (t (wrap 32 (* behind (+ i 1)))))))
-  (multiple-value-bind (bytes entry) (rsp-spu-write 0 +spu-kit-to+ 65536)
-    (declare (type u32 bytes entry))
-    (when (/= entry +spu-program+) (host-write-string "no block, or it starts elsewhere") (host-newline))
+  (multiple-value-bind (bytes entry words) (rsp-spu-write 0 +spu-kit-to+ 65536)
+    (declare (type u32 bytes entry words))
+    (when (or (/= entry +spu-program+) (/= words n)) (host-write-string "no block, or it starts elsewhere, or is of other words") (host-newline))
     bytes))
 
 (defun spu-kit-digest (n)
