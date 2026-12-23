@@ -62,6 +62,12 @@
      :spu-signal-ns 80
      :mfc-atomic-ns 95
      :branch-mispredict-cycles 18
+     ;; a hinted branch costs its issue alone when the hint stands at least this many instructions (four pairs)
+     ;; and then this many cycles before it; nearer than the instructions it has no effect, between the two the
+     ;; branch waits. It holds until the next hint, so before a loop it serves every turn ([CBEPH] 1.11, 24.3.3.3
+     ;; to 24.3.3.5, p. 702-705)
+     :hint-lead-insns 8
+     :hint-lead-cycles 11
      ;; Domain descriptor for heterogeneous DAG solvers
      :domain :spu
      :capabilities (:simd :branchless :dma-stream :mfc-atomic :spu-signal :fp32-vec :int-vec)

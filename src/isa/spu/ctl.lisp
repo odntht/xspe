@@ -87,10 +87,21 @@
   (when (/= (lane-be 16 (reg gpr rt) 1) 0) (branch-ind (slot32 ra))))
 
 ;;; ---- branch hints: no architectural effect ------------------------------------------
+;;;
+;;; What a hint names is a fact of its encoding (:props :hint): the branch, a distance from the hint, and the
+;;; address it goes to, a distance too, an address, or a register's word. A number of words is given by its pieces,
+;;; (field width low-bit), the lowest first; the highest bit is its sign ([SPUISA], "Hint for Branch"; [CBEPH] 1.11,
+;;; Table 24-3). What a hint costs and saves is the cost model's (cost.lisp, :hint-...).
 
-(defspu hbr :rr #x1ac (rb ra) nil)
-(defspu hbra :ri18 #x08 (rt i18) nil)
-(defspu hbrr :ri18 #x09 (rt i18) nil)
+(defspu hbr :rr #x1ac (rb ra)
+  (:props :hint (:branch ((rt 7 0) (rb 2 0)) :register ra))
+  nil)
+(defspu hbra :ri18 #x08 (rt i18)
+  (:props :hint (:branch ((rt 7 0) (i18 2 16)) :address ((i18 16 0))))
+  nil)
+(defspu hbrr :ri18 #x09 (rt i18)
+  (:props :hint (:branch ((rt 7 0) (i18 2 16)) :distance ((i18 16 0))))
+  nil)
 
 ;;; ---- stop, halt, no-ops, SPRs ---------------------------------------------------
 

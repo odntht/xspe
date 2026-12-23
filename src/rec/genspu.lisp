@@ -295,8 +295,8 @@
     (let ((x (third way))) (and (integerp x) (logand x *spu-pc-mask*))))
 
   (defun spu-guest-leaders (words entries)
-    "the guest addresses at which a block starts: ENTRIES, what a branch goes to, what follows a branch, and what
-     follows an instruction of the caller's"
+    "the guest addresses at which a block starts: ENTRIES, what a branch goes to, what follows a branch, and where
+     the caller comes back after an instruction of its own"
     (let ((leaders nil) (seen nil) (todo (copy-list entries)))
       (loop while todo
             do (let ((pc (pop todo)))
@@ -306,7 +306,15 @@
                      (when (member pc seen) (return))
                      (push pc seen)
                      (let ((unit (spu-guest-unit words pc)))
-                       (cond ((null unit) (push (spu-guest-next pc 4) todo) (return))
+                       (cond ((null unit)
+                              ;; where the caller comes back to: behind it, and for a branch whose slot is the caller's
+                              ;; what it goes to and what follows the slot
+                              (let ((way (spu-guest-way (aref words (ash pc -2)) pc)))
+                                (when (eq (car way) :branch)
+                                  (let ((target (spu-guest-target way))) (when target (push target todo)))
+                                  (push (spu-guest-next pc 8) todo)))
+                              (push (spu-guest-next pc 4) todo)
+                              (return))
                              ((eq (car unit) :branch)
                               (let ((target (spu-guest-target (second unit)))) (when target (push target todo)))
                               (push (spu-guest-next pc 8) todo)
@@ -344,6 +352,16 @@
                 ((or as-is (null (cdr i)) (member (car (car (spu-facts (car i)))) '(:branch :jump)) (spu-goes-on-p i)) (done) (push i out))
                 (t (push i piece)))))))
 
+  (defun spu-guest-hinted (items)
+    "ITEMS, a block's in order, with a hint when it ends in a branch to another block that is always taken, or taken
+     where it goes back: a loop's"
+    (let* ((last (car (last (remove-if-not #'cdr items)))) (to (cdr (find-if #'spu-label-p (cdr last) :key #'cdr)))
+           (from (find-if (lambda (i) (and (null (cdr i)) (eq (car (car i)) :at))) items)))
+      (if (and (consp to) (eq (car to) :at)
+               (or (eq (car (car (spu-facts (car last)))) :branch) (<= (second to) (second (car from)))))
+          (spu-hinted items)
+          items)))
+
   (defun spu-goes-on-p (item)
     "is ITEM a branch to another block of the guest's"
     (some (lambda (o) (and (consp (cdr o)) (eq (cadr o) :at))) (cdr item)))
@@ -377,9 +395,10 @@
       (cond (caller (spu-stop-code at +spu-stop-caller+ 0) nil)
             (on at))))
 
-  (defun spu-guest-program (isa words entries)
+  (defun spu-guest-program (isa words entries &key (hints t))
     "the SPU's program of ISA's code WORDS, a vector from the guest's address 0, where a run may start at each of
-     ENTRIES -> its words from +SPU-PROGRAM+ on, the local store address to start at, the table's address"
+     ENTRIES -> its words from +SPU-PROGRAM+ on, the local store address to start at, the table's address; without
+     HINTS no branch has one, for a comparison"
     (setq *spu-guest* isa *spu-code* nil *spu-cold* nil *spu-registers* (list (cons 'caller-stack 1) (cons 'link 0)))
     (let ((leaders (spu-guest-leaders words entries)) (control (find-control isa)) (parts nil))
       (flet ((part () (spu-number-registers) (push *spu-code* parts) (setq *spu-code* nil))
@@ -391,7 +410,7 @@
             (let ((next (spu-guest-block words pc leaders)))
               ;; the next block stands right after this one unless its address is lower
               (unless (or (null next) (eql next (second (member pc leaders)))) (spu-do :branch (list :at next))))
-            (setq all (append (spu-guest-tidy *spu-code*) all)))
+            (setq all (append (let ((code (spu-guest-tidy *spu-code*))) (if hints (reverse (spu-guest-hinted (reverse code))) code)) all)))
           (setq *spu-code* all))
         (spu-program-end)
         ;; the way out: `pc` and `reason` say where and why

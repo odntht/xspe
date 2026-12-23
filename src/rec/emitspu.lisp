@@ -16,7 +16,6 @@
 ;;;; Still by hand, and the fact that would remove it:
 ;;;;   - the order of a program's instructions: the two pipes and in-order issue as facts of the cost model
 ;;;;     (src/isa/spu/cost.lisp), then core's list scheduler (portcost.lisp);
-;;;;   - no branch is hinted: what a hint names (the branch, its target) and what it saves, facts beside HBR;
 ;;;;   - a register's number, in the order of first use: one file for scalars and vectors as a fact of the host's
 ;;;;     layer (regmap.lisp).
 
@@ -126,7 +125,7 @@
   (defun spu-number-registers ()
     "give each register that *SPU-CODE* names its number"
     (dolist (item (reverse *spu-code*))
-      (unless (member (car item) '(:align :data))
+      (unless (member (car item) '(:align :data :hint))
         (loop for (nil . v) in (cdr item) unless (or (integerp v) (spu-label-p v)) do (spu-register v)))))
 
   (defun spu-program-top ()
@@ -289,6 +288,34 @@
                    (spu-let (car w) (cdr w))
                    (setq writes (remove w writes :test #'eq)))))))
 
+  (defun spu-hint-insn ()
+    "-> the instruction that names a branch and what it goes to by their distances from itself, and its fact :hint"
+    (dolist (i (isa-insn-list 'isa.spu::spu) (error "no SPU instruction hints a branch"))
+      (let ((hint (getf (core::insn-props i) :hint)))
+        (when (getf hint :distance) (return (values (insn-name i) hint))))))
+
+  (defun spu-pieces (v pieces)
+    "((field value low-bit) ...): the signed number V in PIECES, (field width low-bit), the lowest first"
+    (let ((bits (reduce #'+ (mapcar #'second pieces))))
+      (unless (<= (- (ash 1 (1- bits))) v (1- (ash 1 (1- bits)))) (error "a hint reaches ~D bits of instructions, not ~D" bits v))
+      (loop for (field width low) in pieces
+            collect (list field (ldb (byte width 0) v) low)
+            do (setq v (ash v (- width))))))
+
+  (defun spu-hint-fields (branch target)
+    "the fields ((field . value) ...) of the hint for the branch BRANCH instructions after it, which goes to TARGET
+     instructions after it"
+    (let* ((hint (nth-value 1 (spu-hint-insn))) (fields nil))
+      (loop for (f v low) in (append (spu-pieces branch (getf hint :branch)) (spu-pieces target (getf hint :distance)))
+            do (let ((e (or (assoc f fields) (car (push (cons f 0) fields))))) (setf (cdr e) (logior (cdr e) (ash v low)))))
+      fields))
+
+  (defun spu-hint-lead ()
+    "the instructions between a hint and its branch after which the branch waits for nothing, whatever they are: those a
+     hint needs at least, and two for each cycle it needs after them"
+    (let ((m (core::costm-props (core::find-cost-model 'isa.spu:cell-spu))))
+      (+ (getf m :hint-lead-insns) (* 2 (getf m :hint-lead-cycles)))))
+
   (defun spu-item-bytes (item here)
     "the bytes of ITEM of a program at the address HERE: a label none, (:align n) up to a multiple of n, (:data
      word-or-label ...), an instruction"
@@ -311,6 +338,12 @@
         (case (car item)
           (:align (dotimes (k (floor (spu-item-bytes item here) 4)) (push 0 words)))
           (:data (dolist (w (cdr item)) (push (if (integerp w) w (gethash w labels 0)) words)))
+          ;; (:hint branch target): two labels
+          (:hint (flet ((words-to (label) (ash (- (or (gethash label labels) (error "no label ~S" label)) here) -2)))
+                   (push (apply #'isa-encode 'isa.spu::spu (spu-hint-insn)
+                                (loop for (f . v) in (spu-hint-fields (words-to (second item)) (words-to (third item)))
+                                      append (list (intern (symbol-name f) :keyword) v)))
+                         words)))
           (t (when (cdr item)
                (let ((insn (find-insn 'isa.spu::spu (car item))))
                  (push (apply #'isa-encode 'isa.spu::spu (car item)
@@ -629,6 +662,16 @@
                 (spu-moves (moves final))
                 (setq code (reverse *spu-code*))))
             code)))))
+
+  (defun spu-hinted (items)
+    "ITEMS, the instructions of a piece in order, with a hint for the branch to a label that ends it: before it by
+     SPU-HINT-LEAD instructions, or first when the piece is shorter"
+    (let* ((at (position-if (lambda (i) (and (cdr i) (member (car (car (spu-facts (car i)))) '(:branch :branch-if-nonzero :branch-if-zero)))) items :from-end t))
+           (target (and at (cdr (find-if #'spu-label-p (cdr (nth at items)) :key #'cdr)))))
+      (if (null target)
+          items
+          (let* ((label (spu-label)) (start (or (position-if #'cdr items) 0)) (from (max start (- at (spu-hint-lead)))))
+            (append (subseq items 0 from) (list (list :hint label target)) (subseq items from at) (list (list label)) (nthcdr at items))))))
 
   (defun spu-program-end ()
     "the parts out of line after the program"
