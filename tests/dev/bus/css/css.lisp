@@ -46,7 +46,7 @@
   (declare (type u8 kind cmd chained) (type u16 unit) (type u32 count) (ignore kind unit chained))
   (cond ((= cmd #x01) (setq *wlen* count) (logior #x0C 0))
         ((= cmd #x02) (dotimes (i 8) (setf (aref *css-buf* i) (+ i 1)))
-         (logior #x0C (ash (if (> count 8) (- count 8) 0) 8)))
+         (logior #x0C (ash (if (> count 8) (- count 8) 0) 8) (if (< count 8) #x1000000 0)))
         ((= cmd #x04) (setf (aref *css-buf* 0) #x40)
          (logior #x0C (ash (if (> count 1) (- count 1) 0) 8)))
         ((= cmd #x0B) (if (= *ready* 0) +css-wait+ (logior #x0C (ash (- count 1) 8))))
@@ -101,6 +101,13 @@
   (ccw #x1000 #x02 #x3000 #x20 16)
   (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
   (chk "SLI" (csw) #x000010080C000008)
+  ;; a read of 4 of the 8 bytes: incorrect length (the device had more); with SLI none
+  (ccw #x1000 #x02 #x3000 #x00 4)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "IL, more data" (csw) #x000010080C400000)
+  (ccw #x1000 #x02 #x3000 #x20 4)
+  (caw 0 #x1000) (css-sio #x191) (settle) (css-take #x40000000)
+  (chk "SLI, more data" (csw) #x000010080C000000)
   ;; a first CCW that is a TIC: the CSW stored by START I/O; TIC; a TIC after a TIC; a count of zero
   (ccw #x1000 #x08 #x1100 0 0)
   (caw 0 #x1000)
@@ -168,7 +175,7 @@
   (chk "IPL data" (mem-read 64 0 :be) #x0102030405060708)
   (chk "IPL leaves nothing pending" (css-tio #x191) 0)
   (chk "IPL to no device" (css-ipl #x192) #xFFFFFFFFFFFFFFFF)
-  (chk "programs" *css-programs* 15)
+  (chk "programs" *css-programs* 17)
   (host-write-string (if (= *fails* 0) "PASS" "FAILED")) (host-newline))
 
 (define-entry css-main "main" () (main))

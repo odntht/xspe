@@ -113,7 +113,8 @@
 
 (defun css-device-ccw (kind unit cmd count chained)
   "the device runs command CMD on COUNT bytes of *css-buf* (CHAINED 1: command-chained) -> its unit
-   status in bits 0-7 and the residual count in bits 8-23, or +CSS-WAIT+"
+   status in bits 0-7, the residual count in bits 8-23 and in bit 24 a one when the device had more data
+   than COUNT (incorrect length too); or +CSS-WAIT+"
   (declare (type u8 kind cmd chained) (type u16 unit) (type u32 count) (ignore kind unit cmd chained))
   (logior +us-ce+ +us-de+ (ash count 8)))
 
@@ -310,7 +311,7 @@
                                (unless (= c 0) (return-from css-run (css-end s next us (logior cs c) resid)))
                                (setq off (+ off n) left (- left n)))))))
                      ;; incorrect length, unless SLI in the last CCW of the chain (12-44)
-                     (when (and (/= resid 0) (= (logand fl +f-sli+) 0)
+                     (when (and (or (/= resid 0) (= (bit-at r 24) 1)) (= (logand fl +f-sli+) 0)
                                 (= (logand us (logior +us-uc+ +us-ue+)) 0))
                        (setq cs (logior cs +cs-il+)))
                      (if (and (/= (logand fl +f-cc+) 0)
