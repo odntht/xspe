@@ -9,6 +9,8 @@
 
 (format t "#include <stdint.h>~%struct rsx_item { const char *name; uint16_t at, n; }; /* a method's words in its list */~%")
 (defvar *draw-size* 128 "the surface: so many pixels each way")
+(defvar *draw-height* nil "or *DRAW-SIZE* of them to the right and so many down")
+(defvar *draw-window* nil "true: a pixel is drawn only inside (x y width height)")
 (defvar *draw-pixel* 4 "bytes of one")
 (defvar *draw-format* 8 "CELL_GCM_SURFACE_: 8 A8R8G8B8, 12 four floats")
 (defparameter *draw-surface* #x1000000 "its place in the RSX's memory, behind the display's buffers")
@@ -59,7 +61,8 @@
   "the state of a draw, everything that this file knows a draw to read; VERTEX the program's words, INPUTS and OUTPUTS its
    masks, FRAGMENT where the other one is, MORE methods of this draw's own. The surface: *DRAW-SIZE* pixels each way,
    *DRAW-FORMAT*, *DRAW-PIXEL* bytes each"
-  (let* ((n *draw-size*) (half (/ n 2.0)) (log2 (1- (integer-length n))) (local #xFEED0000) (main #xFEED0001) (extent (ash n 16)))
+  (let* ((n *draw-size*) (down (or *draw-height* n)) (half (/ n 2.0)) (half-down (/ down 2.0)) (local #xFEED0000) (main #xFEED0001)
+         (extent (ash n 16)) (extent-down (ash down 16)) (window (or *draw-window* (list 0 0 n down))))
     (draw-out
      name
      (append
@@ -72,20 +75,21 @@
        (draw-m "NV4097_SET_CONTEXT_DMA_NOTIFIES" #x66604200)
        (draw-m "NV4097_SET_CONTEXT_DMA_A" local main local 0 local local local main #x66606660 #x66626660 0 0 local local)
        ;; the surface: a depth format though no depth is used, linear
-       (draw-m "NV4097_SET_SURFACE_FORMAT" (logior *draw-format* (ash 2 5) (ash 1 8) (ash log2 16) (ash log2 24)))
+       (draw-m "NV4097_SET_SURFACE_FORMAT" (logior *draw-format* (ash 2 5) (ash 1 8) (ash (integer-length (1- n)) 16) (ash (integer-length (1- down)) 24)))
        (draw-m "NV4097_SET_SURFACE_PITCH_A" (* *draw-pixel* n)) (draw-m "NV4097_SET_SURFACE_COLOR_AOFFSET" *draw-surface*)
        (draw-m "NV4097_SET_SURFACE_ZETA_OFFSET" *draw-depth*) (draw-m "NV4097_SET_SURFACE_PITCH_Z" (* 4 n))
        (draw-m "NV4097_SET_SURFACE_PITCH_B" 64) (draw-m "NV4097_SET_SURFACE_PITCH_C" 64) (draw-m "NV4097_SET_SURFACE_PITCH_D" 64)
        (draw-m "NV4097_SET_SURFACE_COLOR_TARGET" 1)
        (draw-m "NV4097_SET_WINDOW_OFFSET" 0)
-       (draw-m "NV4097_SET_SURFACE_CLIP_HORIZONTAL" extent) (draw-m "NV4097_SET_SURFACE_CLIP_VERTICAL" extent)
-       (draw-m "NV4097_SET_SHADER_WINDOW" (logior n (ash 1 12)))
+       (draw-m "NV4097_SET_SURFACE_CLIP_HORIZONTAL" extent) (draw-m "NV4097_SET_SURFACE_CLIP_VERTICAL" extent-down)
+       (draw-m "NV4097_SET_SHADER_WINDOW" (logior down (ash 1 12)))
        ;; every pixel of it, in the picture's own rows from the top
-       (draw-m "NV4097_SET_VIEWPORT_HORIZONTAL" extent) (draw-m "NV4097_SET_VIEWPORT_VERTICAL" extent)
-       (draw-m "NV4097_SET_SCISSOR_HORIZONTAL" extent) (draw-m "NV4097_SET_SCISSOR_VERTICAL" extent)
+       (draw-m "NV4097_SET_VIEWPORT_HORIZONTAL" extent) (draw-m "NV4097_SET_VIEWPORT_VERTICAL" extent-down)
+       (draw-m "NV4097_SET_SCISSOR_HORIZONTAL" (logior (ash (third window) 16) (first window)))
+       (draw-m "NV4097_SET_SCISSOR_VERTICAL" (logior (ash (fourth window) 16) (second window)))
        (draw-m "NV4097_SET_CLIP_MIN" 0.0) (draw-m "NV4097_SET_CLIP_MAX" 1.0)
-       (draw-m "NV4097_SET_VIEWPORT_OFFSET" half half 0.5 0.0)
-       (draw-m "NV4097_SET_VIEWPORT_SCALE" half (- half) 0.5 0.0)
+       (draw-m "NV4097_SET_VIEWPORT_OFFSET" half half-down 0.5 0.0)
+       (draw-m "NV4097_SET_VIEWPORT_SCALE" half (- half-down) 0.5 0.0)
        (draw-m "NV4097_SET_COLOR_MASK" #x01010101) (draw-m "NV4097_SET_COLOR_MASK_MRT" 0)
        (draw-m "NV4097_SET_DEPTH_TEST_ENABLE" 0) (draw-m "NV4097_SET_DEPTH_MASK" 0) (draw-m "NV4097_SET_STENCIL_TEST_ENABLE" 0)
        (draw-m "NV4097_SET_BLEND_ENABLE" 0) (draw-m "NV4097_SET_ALPHA_TEST_ENABLE" 0) (draw-m "NV4097_SET_LOGIC_OP_ENABLE" 0)
@@ -103,20 +107,20 @@
       ;; eight windows that cut nothing away
       (loop for i below 8
             collect (draw-m (list "NV4097_SET_WINDOW_CLIP_HORIZONTAL" i) (ash (1- n) 16))
-            collect (draw-m (list "NV4097_SET_WINDOW_CLIP_VERTICAL" i) (ash (1- n) 16)))
+            collect (draw-m (list "NV4097_SET_WINDOW_CLIP_VERTICAL" i) (ash (1- down) 16)))
       ;; no attribute from memory: 16 of no component
       (loop for i below 16 collect (draw-m (list "NV4097_SET_VERTEX_DATA_ARRAY_FORMAT" i) 2))
       more))))
 
 (defun draw-triangle (name corners colours)
   "CORNERS in pixels, attribute 3 one of COLOURS each before the position, which makes the vertex"
-  (let ((half (/ *draw-size* 2.0)))
+  (let ((half (/ *draw-size* 2.0)) (half-down (/ (or *draw-height* *draw-size*) 2.0)))
     (draw-out
      name
      (append (list (draw-m "NV4097_SET_BEGIN_END" 5))
              (loop for (x y) in corners for c in (or colours '(nil nil nil))
                    append (append (and c (list (apply #'draw-m '("NV4097_SET_VERTEX_DATA4F_M" 12) c)))
-                                  (list (draw-m '("NV4097_SET_VERTEX_DATA4F_M" 0) (/ (- x half) half) (/ (- half y) half) 0.0 1.0))))
+                                  (list (draw-m '("NV4097_SET_VERTEX_DATA4F_M" 0) (/ (- x half) half) (/ (- half-down y) half-down) 0.0 1.0))))
              (list (draw-m "NV4097_SET_BEGIN_END" 0) (draw-m "NV4097_WAIT_FOR_IDLE" 0))))))
 
 (defun draw-copy ()
@@ -125,7 +129,7 @@
     (draw-out "draw_copy"
               (list (draw-m "NV0039_SET_OBJECT" #x31337303)
                     (draw-m "NV0039_SET_CONTEXT_DMA_BUFFER_IN" #xFEED0000 #xFEED0001)
-                    (draw-m "NV0039_OFFSET_IN" *draw-surface* 0 pitch pitch pitch *draw-size* #x101 0)))
+                    (draw-m "NV0039_OFFSET_IN" *draw-surface* 0 pitch pitch pitch (or *draw-height* *draw-size*) #x101 0)))
     (format t "enum { DRAW_COPY_TO = 7 };~%")
     (format t "#define DRAW_REFERENCE 0x~Xu /* NV406E_SET_REFERENCE, one word */~%" (isa.rsx::rmi-base (isa.rsx::rsx-find-method "NV406E_SET_REFERENCE")))
     (format t "enum { DRAW_SIZE = ~D, DRAW_SURFACE = 0x~X, DRAW_FRAGMENT = 0x~X };~%" *draw-size* *draw-surface* *draw-fragment*)))
