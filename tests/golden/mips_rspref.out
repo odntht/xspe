@@ -4,4 +4,5 @@ vlt read as vge: told apart
 vch read as vcr: told apart
 vrndp read as vrndn: told apart
 vmulf read as vmulu: told apart
+12 loads and stores, 160 states each: 0 wrong
 [exit 0]

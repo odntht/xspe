@@ -602,11 +602,22 @@
 ;; the address: "r[base] + off * ls_scale[op]", SCALE the form's
 (defmacro rsp-vaddr (scale) `(wrap 32 (+ (reg gpr rs) (* (sext 7 offset) ,scale))))
 
+;; A load puts some bytes in a row of DMEM into some in a row of vt and keeps the others: the bytes as a value from
+;; the register's top (byte 0) on, moved down to byte B, with a mask of the bytes it has.
+(defmacro rsp-put-bytes (bytes mask b)
+  `(let ((new ,bytes) (has ,mask) (down (* 8 ,b)) (old (reg rspvr vt)))
+     (declare (type (unsigned-byte 128) new has old) (type (unsigned-byte 32) down))
+     (set-reg rspvr vt (logior (ash new (- down)) (logand old (logxor (ash has (- down)) #xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF))))))
+;; the 16 bytes of DMEM around offset A
+(defmacro dmem-quad (a) `(mem-read 128 (+ +rsp-dmem+ (logand ,a #xFF0))))
+
 ;; LBV LSV LLV LDV: "for (b = e; b < e + size && b < 16; b++) vr_set_byte(vt, b, dmem_r8(addr++))"
 (defmacro rsp-load-bytes (size)
-  `(let ((a (rsp-vaddr ,size)))
-     (loop for b from e below (min (+ e ,size) 16)
-           do (set-vbyte vt b (dmem8 (+ a (- b e)))))))
+  `(let ((a (wrap 12 (rsp-vaddr ,size))))
+     (rsp-put-bytes (ash (the (unsigned-byte ,(* 8 size))
+                              ,(if (= size 1) '(dmem8 a) `(if (<= a ,(- 4096 size)) (mem-read ,(* 8 size) (+ +rsp-dmem+ a)) (rsp-dmem-read ,(* 8 size) a))))
+                         ,(- 128 (* 8 size)))
+                    ,(ash (1- (ash 1 (* 8 size))) (- 128 (* 8 size))) e)))
 
 (defmips lbv (:only :rsp) (:asm "lbv" vt e (simm offset) rs) (:doc "Load Byte into Vector")
   (rsp-load-bytes 1))
@@ -620,16 +631,15 @@
 ;; LQV: "up to the 16-byte boundary": "end = 16 + e - (addr & 15), at most
 ;; 16; for (b = e; b < end; b++) vr_set_byte(vt, b, dmem_r8(addr++))"
 (defmips lqv (:only :rsp) (:asm "lqv" vt e (simm offset) rs) (:doc "Load Quad into Vector (to the 16-byte boundary)")
-  (let ((a (rsp-vaddr 16)))
-    (loop for b from e below (min 16 (- (+ 16 e) (wrap 4 a)))
-          do (set-vbyte vt b (dmem8 (+ a (- b e)))))))
+  (let* ((a (rsp-vaddr 16)) (k (* 8 (wrap 4 a))))
+    (declare (type (unsigned-byte 32) k))
+    (rsp-put-bytes (wrap 128 (ash (dmem-quad a) k)) (wrap 128 (ash #xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF k)) e)))
 
 ;; LRV: "the part before the boundary": "start = 16 - ((addr & 15) - e);
 ;; addr &= ~15; for (b = start; b < 16; b++) vr_set_byte(vt, b, dmem_r8(addr++))"
 (defmips lrv (:only :rsp) (:asm "lrv" vt e (simm offset) rs) (:doc "Load Quad Right into Vector (before the 16-byte boundary)")
-  (let* ((a (rsp-vaddr 16)) (start (- (+ 16 e) (wrap 4 a))) (base (logandc2 a 15)))
-    (loop for b from start below 16
-          do (set-vbyte vt b (dmem8 (+ base (- b start)))))))
+  (let* ((a (rsp-vaddr 16)) (n (wrap 4 a)))
+    (when (> n e) (rsp-put-bytes (dmem-quad a) #xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF (- 16 (- n e))))))
 
 ;; LPV, LUV, LHV: "index = (addr & 7) - e; addr &= ~7", lane n from
 ;; "dmem_r8(addr + ((index + n * STEP) & 15)) << SHIFT"
@@ -686,8 +696,10 @@
 ;; dmem_w8(addr++, vr_byte(vt, b & 15))"
 (defmips sqv (:only :rsp) (:asm "sqv" vt e (simm offset) rs) (:doc "Store Quad from Vector (to the 16-byte boundary)")
   (let ((a (rsp-vaddr 16)))
-    (loop for b from e below (+ e (- 16 (wrap 4 a)))
-          do (set-dmem8 (+ a (- b e)) (vbyte vt b)))))
+    (if (= (wrap 4 a) 0)
+        (mem-write 128 (+ +rsp-dmem+ (wrap 12 a)) (rotl 128 (reg rspvr vt) (* 8 e)))
+        (loop for b from e below (+ e (- 16 (wrap 4 a)))
+              do (set-dmem8 (+ a (- b e)) (vbyte vt b))))))
 
 ;; SRV: "end = e + (addr & 15); base = 16 - (addr & 15); addr &= ~15; for
 ;; (b = e; b < end; b++) dmem_w8(addr++, vr_byte(vt, (b + base) & 15))"
