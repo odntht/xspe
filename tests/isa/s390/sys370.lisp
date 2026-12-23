@@ -258,6 +258,8 @@
   (s3-check 'sigp-emergency (list (s390-cc cpu) (s390-extpend cpu)) '(0 12))
   (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 0)) :steps 1)
   (s3-check 'sigp-invalid (list (s390-cc cpu) (aref (s390-g cpu) 1)) '(1 2))
+  (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 4)) :steps 1)        ; start: it operates already
+  (s3-check 'sigp-start (list (s390-cc cpu) (s390-extpend cpu)) '(0 12))
   (setf (aref (s390-g cpu) 2) 1)
   (s3-run cpu '((sigp :r1 1 :r2 2 :b1 0 :d1 3)) :steps 1)
   (s3-check 'sigp-other (s390-cc cpu) 3)

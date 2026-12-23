@@ -166,17 +166,17 @@
 (defs390 sigp (:since :s370) (:until :s370) (:doc "Signal Processor")
   (privileged)
   ;; one CPU: any other address is not operational (CC 3, 10-46). To itself ([S370POP] 4-38 to 4-42): sense (1),
-  ;; external call (2) and emergency signal (3), an external interruption each; an order that is not assigned, or
-  ;; whose function this CPU has not, is invalid (status bit 30). The orders that start, stop or reset a CPU (4 to 9)
-  ;; are not described. The status is stored, with CC 1, only when it is not zero
+  ;; external call (2) and emergency signal (3), an external interruption each; start (4), which has no effect on a
+  ;; CPU that operates; an order that is not assigned, or whose function this CPU has not, is invalid (status bit
+  ;; 30). The orders that stop, restart or reset a CPU (5 to 9) are not described. The status is stored, with CC 1, only when it is not zero
   (let* ((order (logand (ea-bd b1 d1) #xFF)) (p (s390-extpend cpu)) (status 0))
     (declare (type (unsigned-byte 8) order p) (type (unsigned-byte 32) status))
     (cond ((/= (logand (g32 r2) #xFFFF) (s390-cpuad cpu)) (set-cc 3))
-          ((and (>= order 4) (<= order 9)) (refuse +refused-undescribed+))
+          ((and (>= order 5) (<= order 9)) (refuse +refused-undescribed+))
           (t
            (cond ((or (= order 1) (= order 2))
                   (when (/= (logand p +extpend-call+) 0) (setq status #x80)))      ; bit 24: an external call pending
-                 ((/= order 3) (setq status 2)))
+                 ((and (/= order 3) (/= order 4)) (setq status 2)))
            (cond ((/= status 0) (set-g32 r1 status) (set-cc 1))
                  (t
                   (when (= order 2) (setf (s390-extpend cpu) (logior p +extpend-call+)))
