@@ -23,7 +23,7 @@
     (if (and known (not again))
         (third known)
         (let ((entries (cons pc (second known))))
-          (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem entries :cells *rsp-cells*)
+          (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem entries :cells *rsp-cells* :hints *rsp-hints*)
             (let ((p (list (coerce code 'list) table entry)))
               (format t "  new code, from~{ ~3,'0X~}: ~D bytes of the local store~%" entries (* 4 (length code))) (finish-output)
               (setq *task-programs* (cons (list imem entries p) (remove known *task-programs*)))
