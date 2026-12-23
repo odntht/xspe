@@ -159,7 +159,8 @@
     "-> COST and WRITES, or a cheaper set of the same values. Each write took its cheapest plan alone, so two of
      them may compute one thing in two forms (a 32-bit and a 64-bit SUB of the same registers, the result and its
      flags): where two operations of one kind have the same operands, one is written for both if it makes the
-     whole cheaper and each write that changes is proved the same. COSTS: the writes' own"
+     whole cheaper and each write that changes is proved the same. Most pairs are not the same, so each is first run
+     on drawn inputs (PORT-PROVE-PLAN's :samples), and only one that agrees there is a question. COSTS: the writes' own"
     (loop
       (let ((ids (plan-id-table (mapcar #'cdr writes))) (seen (make-hash-table :test 'eql))
             (keys (make-hash-table :test 'equal)) (groups nil) (won nil) (tiles nil))
@@ -188,7 +189,7 @@
                  (proved-p (new old)
                    (let ((h (catch 'unprovable (host-plan-expr old *isel-host*))))
                      (and (not (and (consp h) (eq (car h) :unsupported)))
-                          (port-prove-plan h :i64 64 new :fields *field-widths* :reg-width 64
+                          (port-prove-plan h :i64 64 new :fields *field-widths* :reg-width 64 :samples 4
                                                          :slots (port-active-slots) :isa *prove-isa*))))
                  (plain-p (op)
                    (let ((tile (find op (or tiles (setq tiles (host-plan-tiles *isel-host*))) :key (lambda (x) (getf x :op)) :test #'equal))

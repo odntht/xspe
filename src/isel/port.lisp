@@ -128,9 +128,12 @@
        (list 'if (port-unstatic (second x)) (port-unstatic (third x)) (port-unstatic (fourth x))))
       (t (cons (car x) (mapcar #'port-unstatic (cdr x))))))
 
-  (defun port-prove-plan (orig-expr kind width cand-plan &key fields reg-width slots isa guards-fn)
+  (defun port-prove-plan (orig-expr kind width cand-plan &key fields reg-width slots isa guards-fn samples)
     "Prove CAND-PLAN's host semantics equal to ORIG-EXPR via PROVE-SAME (or
-     PROVE-STORE-SAME for :effect). Returns T iff proved."
+     PROVE-STORE-SAME for :effect). Returns T iff proved. SAMPLES: a value (no
+     :effect) is first run on so many drawn inputs, and refused with no question
+     where the two differ (SAMPLES-DIFFER-P; only without GUARDS-FN, under whose
+     guards an input may not occur)."
     (when (and cand-plan *isel-host*)
       (let ((h (catch 'unprovable (host-plan-expr cand-plan *isel-host*))))
         (unless (and (consp h) (eq (car h) :unsupported))
@@ -151,8 +154,12 @@
                     (t nil)))
                 (let* ((spec (list 'wrap width orig))
                        (got (list 'wrap width h))
-                       (pr (prove-same spec got :fields fields :reg-width rw
-                                       :slots slots :isa isa)))
+                       (pr (if (and samples (null guards-fn)
+                                    (samples-differ-p spec got :fields fields :reg-width rw
+                                                               :slots slots :isa isa :samples samples))
+                               '(:refuted)
+                               (prove-same spec got :fields fields :reg-width rw
+                                           :slots slots :isa isa))))
                   (cond
                     ((eq (car pr) :proved) t)
                     ((and guards-fn (eq (car pr) :refuted))

@@ -2,4 +2,14 @@ the result and its sign: cheaper, sub.r/m32.r32, shr.r/m32.imm8 of sub.r/m32.r32
 a result of 64 bits beside one of 32: as given, sub.r/m32.r32, sub.r/m64.r64
 an immediate written two ways: cheaper, add.r/m32.imm32, shr.r/m32.imm8 of add.r/m32.imm32
 a load that moves its base: as given, mem mov.r32.r/m32 of add.r/m32.r32, add.r/m64.r64
+a sum and a difference: different
+a sum, its operands swapped: no difference seen
+a register named by two fields: no difference seen
+a rare difference: no difference seen
+a single sum and a difference: different
+a side that does not run: no difference seen
+a result of 64 bits beside one of 32: as given, sub.r/m32.r32, sub.r/m64.r64
+questions to the prover: 0
+the result and its sign: cheaper, sub.r/m32.r32, shr.r/m32.imm8 of sub.r/m32.r32
+questions to the prover: 1
 [exit 0]

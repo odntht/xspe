@@ -3,7 +3,8 @@
 ;;;;
 ;;;; Each write takes its cheapest plan alone, and a 32-bit and a 64-bit SUB cost the same. So the flags' write may
 ;;;; subtract with the one where the result's subtracts with the other. Here such pairs of x86-64 plans are given,
-;;;; and what comes back is printed: one form where a proof allows it, both where the values differ.
+;;;; and what comes back is printed: one form where a proof allows it, both where the values differ. Then how many
+;;;; pairs of values reach the prover: those that differ on drawn inputs do not (SAMPLES-DIFFER-P).
 
 (in-package :isel)
 
@@ -44,3 +45,26 @@
     (one-show "a load that moves its base"
               (list :op '(:mem isa.x86::mov.r32.r/m32) :i64 '(:i64) (one-op2 'isa.x86::add.r/m32.r32 (one-reg 5) (one-reg 6)))
               (one-op2 'isa.x86::add.r/m64.r64 (one-reg 5) (one-reg 6)))))
+
+(let ((*print-pretty* nil) (*field-widths* '((ra . 5) (rb . 5) (imm . 12))) (asked 0) (prove (fdefinition 'prove-same)))
+  (flet ((differ (what a b)
+           (format t "~A: ~:[no difference seen~;different~]~%" what (samples-differ-p a b :fields *field-widths*))))
+    (differ "a sum and a difference" '(wrap 64 (+ (:reg ra) (:reg rb))) '(wrap 64 (- (:reg ra) (:reg rb))))
+    (differ "a sum, its operands swapped" '(wrap 64 (+ (:reg ra) (:reg rb))) '(wrap 64 (+ (:reg rb) (:reg ra))))
+    ;; two fields that name one register read one value: a difference of a register and itself is 0 at every input
+    (let ((*field-widths* '((ra . 0) (rb . 0))))
+      (differ "a register named by two fields" '(wrap 64 (- (:reg ra) (:reg rb))) 0))
+    ;; no input that is drawn has both 32-bit halves equal: a difference that only the prover finds
+    (differ "a rare difference" '(if (= (wrap 32 (:reg ra)) (wrap 32 (ash (:reg ra) -32))) 1 0) 0)
+    (differ "a single sum and a difference" '(fadd :f32 :rne (wrap 32 (:reg ra)) (wrap 32 (:reg rb)))
+            '(fsub :f32 :rne (wrap 32 (:reg ra)) (wrap 32 (:reg rb))))
+    (differ "a side that does not run" '(wrap 64 (:reg ra)) '(undefined)))
+  (setf (fdefinition 'prove-same) (lambda (&rest a) (incf asked) (apply prove a)))
+  (with-isel-host ((isel-host :x86))
+    (one-show "a result of 64 bits beside one of 32" (one-op2 'isa.x86::sub.r/m32.r32 (one-reg 5) (one-reg 6))
+              (one-op2 'isa.x86::sub.r/m64.r64 (one-reg 5) (one-reg 6)))
+    (format t "questions to the prover: ~D~%" asked)
+    (one-show "the result and its sign" (one-op2 'isa.x86::sub.r/m32.r32 (one-reg 5) (one-reg 6))
+              (one-sign (one-op2 'isa.x86::sub.r/m64.r64 (one-reg 5) (one-reg 6))))
+    (format t "questions to the prover: ~D~%" asked))
+  (setf (fdefinition 'prove-same) prove))

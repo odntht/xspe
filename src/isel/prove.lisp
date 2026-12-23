@@ -805,6 +805,8 @@
   (defvar *prove-run-inputs* nil "alist: leaf -> its value in the counterexample being run")
   (defvar *prove-run-bytes* nil "((space . ((address . byte) ...)) ...): the memory of the counterexample being run")
   (defvar *prove-run-fed* nil "the host float forms the run fed operands whose IEEE result is a NaN: ((form . operands) ...)")
+  (defvar *prove-run-draw* nil
+    "true while two sides are compared on drawn inputs (SAMPLES-DIFFER-P): a leaf with no value yet gets a random one")
   (defvar *prove-run-other* nil "t: a host float form fed such a value gives the complement of the primitive's (its result is any value)")
 
   (defun unprovable (why x)
@@ -813,11 +815,23 @@
   (defun leaf-input (key width)
     (if *prove-run*
         ;; a leaf the model never read (the run took another branch) is 0: any value is an input
-        (bv-const (ldb (byte width 0) (or (cdr (assoc key *prove-run-inputs* :test #'equal)) 0)))
+        (bv-const (ldb (byte width 0) (or (cdr (assoc key *prove-run-inputs* :test #'equal))
+                                          (if *prove-run-draw* (run-draw key width) 0))))
         (or (cdr (assoc key *prove-inputs* :test #'equal))
             (let ((v (bv-input width)))
               (push (cons key v) *prove-inputs*)
               v))))
+
+  (defun run-draw (key width)
+    "a random value of WIDTH bits for leaf KEY, kept for the rest of the run (*PROVE-RUN-INPUTS*). A register's is
+     kept under its number, so that two fields that name one register read one value"
+    (let ((n (and (consp key) (case (car key) (:reg (second key)) (:rf (third key))))))
+      (flet ((keep (k) (let ((v (ldb (byte width 12) (rnd (+ width 12))))) (push (cons k v) *prove-run-inputs*) v)))
+        (cond ((or (null n) (integerp n)) (keep key))
+              ((and (symbolp n) (assoc n *prove-fields*))
+               (let ((k (subst (bv-constant (leaf-input n (cdr (assoc n *prove-fields*)))) n key)))
+                 (or (cdr (assoc k *prove-run-inputs* :test #'equal)) (keep k))))
+              (t (throw 'prove-run "a register whose number is no field"))))))
 
   (defun prove-file (x)
     "the register file X ((:rf F ...) or (:flag F ...)) names, of *PROVE-ISA*"
@@ -2621,6 +2635,19 @@
           (values a2 b2 vars (and same `(and ,@same)))))))
 
   (defvar *prove-abstract-common* t)
+
+  (defun samples-differ-p (a b &key fields (reg-width 64) slots (isa *prove-isa*) (samples 4))
+    "true when integer expressions A (the guest's side) and B (the host's) have different values on one of SAMPLES
+     drawn inputs, memory all 0: PROVE-SAME, which this asks nothing, could then only refute them. nil says nothing:
+     they agree there, or a side does not run (RUN-ONCE). For a caller with many candidates of which most are wrong:
+     a run folds constants, a question makes both circuits and solves them"
+    (with-prover (fields reg-width slots isa)
+      (let ((*seed* 20261223) (*prove-run-draw* t)
+            (sides (lambda () (list (bv-constant (blast a nil nil))
+                                    (let ((*prove-host* t)) (bv-constant (blast b nil nil)))))))
+        (loop repeat samples
+              thereis (let ((r (run-once nil nil sides nil nil)))
+                        (and (eq (car r) :values) (/= (second r) (third r))))))))
 
   (defun prove-same (a b &key fields (reg-width 64) slots assume (isa *prove-isa*))
     "-> (:proved), (:refuted counterexample [:values (a b)] [:fed forms]
