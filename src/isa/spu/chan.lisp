@@ -29,7 +29,7 @@
 ;;;   :carries   what a command (mfc.lisp) or a wait takes there. A command's own are invalid once it is queued and are
 ;;;              written again for the next, in any order, the command last (9.2, p. 125)
 ;;;   :else      the value of one that is not written for a command (p. 125, note 1)
-;;;   :kept      it stays as written until it is written again
+;;;   :kept      it stays as written until it is written again (SRR0 does not: an interrupt writes it, too)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *spu-channels* nil "DEFINE-SPU-CHANNELS's rows")
@@ -58,7 +58,7 @@
   (spu-rdeventmask      11 :read         159)
   (mfc-rdtagmask        12 :read         131)
   (spu-rdmachstat       13 :read         147)
-  (spu-wrsrr0           14 :write        148 :kept t)
+  (spu-wrsrr0           14 :write        148)
   (spu-rdsrr0           15 :read         148)
   (mfc-lsa              16 :write        121 :carries :local)
   (mfc-eah              17 :write        124 :carries :main-high :else 0)
