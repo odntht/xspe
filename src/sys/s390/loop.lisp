@@ -36,6 +36,10 @@
     (let ((k (logand (+ *ring-at* i) (- +ring+ 1))))
       (declare (type u32 k))
       (say 2 "  at " (hex (aref *ring-pc* k) 6) " PSW " (hex (aref *ring-psw* k) 8))))
+  (dotimes (r 4)
+    (say 2 "  GR" (dec (* r 4)) "-" (dec (+ (* r 4) 3)) " " (hex (aref (s390-g *cpu*) (* r 4)) 8) " "
+         (hex (aref (s390-g *cpu*) (+ (* r 4) 1)) 8) " " (hex (aref (s390-g *cpu*) (+ (* r 4) 2)) 8) " "
+         (hex (aref (s390-g *cpu*) (+ (* r 4) 3)) 8)))
   nil)
 
 (defun s390-say-psw (what)
