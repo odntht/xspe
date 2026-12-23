@@ -4,7 +4,7 @@
 ;; counts of 0 to 31: a loop declared independent, whose C is arithmetic of 32 bits, and the same body in an ordinary
 ;; loop, whose C is arithmetic of 64. The words of both are compared one by one, and their sum is ECL's (lower_narrow).
 ;; What stays wide in an independent loop is here too: a product wanted modulo 2^64, a shift of a value of 40 bits.
-;; The C of the first has the 32-bit shifts (lower_narrow_c). tests/CMakeLists.txt.
+;; The C of the first has the 32-bit shifts (lower_narrow_c). NW-HEAVY is a loop for lanes alone. tests/CMakeLists.txt.
 (in-package :core)
 
 (declaim (type (simple-array (unsigned-byte 32) (1024)) *nw-a* *nw-b* *nw-x* *nw-y*)
@@ -59,6 +59,24 @@
 (nw-op nw-long-left t (wrap 64 (ash a n)))
 (nw-op nw-long-signed t (wrap 64 (ash (sext 32 a) (- n))))
 
+(defmacro nw-rounds (h n)
+  "N rounds of a hash of H, written out"
+  (let ((names (loop for k to n collect (intern (format nil "NW~D" k) :core))))
+    `(let* ((,(first names) ,h)
+            ,@(loop for (x y) on names for k from 0 while y
+                    collect `(,y (wrap 32 (+ (* ,(+ (* 2 k) 2654435761) (logxor ,x (ash ,x ,(- (1+ (mod k 13)))))) ,k)))))
+       (declare (type (unsigned-byte 32) ,@names))
+       ,(car (last names)))))
+(defun nw-heavy (n)
+  "a body dear enough for workers, in a loop that is declared for lanes alone (lower_narrow_c: the C has no worker)"
+  (declare (type (integer 0 1024) n))
+  (dotimes (i n)
+    (declare (independent :lanes))
+    (let ((h (aref *nw-a* i))) (declare (type (unsigned-byte 32) h)) (setf (aref *nw-x* i) (nw-rounds h 2000))))
+  (let ((sum 0))
+    (declare (type (unsigned-byte 32) sum))
+    (dotimes (i n sum) (setq sum (wrap 32 (+ (* sum 31) (aref *nw-x* i)))))))
+
 (define-entry main "main" ()
   (dotimes (i 1024)
     (setf (aref *nw-a* i) (nw-edge (logand i 31)) (aref *nw-b* i) (nw-edge (ash i -5))))
@@ -66,4 +84,5 @@
     (declare (type (unsigned-byte 32) bad))
     (setq bad (+ (nw-sum) (nw-difference) (nw-minus) (nw-product) (nw-bits) (nw-low) (nw-left) (nw-right) (nw-right-signed)
                  (nw-right-by-5) (nw-right-of-17) (nw-right-by-31) (nw-long-product) (nw-long-shift) (nw-long-left) (nw-long-signed)))
+    (host-write-string "lanes alone ") (host-write-udec (nw-heavy 1024)) (host-newline)
     (host-write-string "all, differ ") (host-write-udec bad) (host-newline)))
