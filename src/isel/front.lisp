@@ -1775,7 +1775,7 @@
           (verify-guest-wide-variant isa host name variant samples limb-width limbs stride
                                      :slots slots :files files :extra-readers extra-readers
                                      :addr-slots addr-slots))))
-    (let ((sl (or slots (guest-slots isa)))
+    (let ((sl (or slots (guest-slots isa :exclude (loop for f in (core::find-regs isa nil) when (eq (core::rf-role f) :lane) collect (core::rf-name f)))))
           (fl (if files files (guest-files isa))))
       (destructuring-bind (cost guards writes assume) variant
         (declare (ignore cost))

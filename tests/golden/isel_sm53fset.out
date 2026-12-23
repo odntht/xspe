@@ -1,0 +1,5 @@
+fset-i ftz+bf+abs-a: ok
+fset-r ftz+bf+abs-a+neg-b: ok
+fset-i/fset-r fragment translate: ok
+isel_sm53fset: 0 failures
+[exit 0]
