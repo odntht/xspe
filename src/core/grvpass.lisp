@@ -105,6 +105,13 @@
     (declare (type u32 idx))
     (if (< idx *grv-p-nouts*) (aref *grv-p-outs-tab* idx) +grv-none+)))
 
+(defun grv-p-read-out (g k)
+  "output K of sample G when the graph reads it, else +GRV-NONE+"
+  (declare (type u32 g k))
+  (let ((o (grv-p-out g k)))
+    (declare (type u32 o))
+    (if (and (/= o +grv-none+) (grv-live-p o)) o +grv-none+)))
+
 (defun grv-p-own-out-p (g o)
   "1 when O is an OUT node belonging to γ or θ G (not an invariant value GRV-OUT folded through)"
   (declare (type u32 g o))
@@ -4818,7 +4825,7 @@
   (let ((syms '(*grv-p-absorbed* *grv-p-uses* *grv-p-s-uses* *grv-p-fuse* *grv-p-pos* *grv-p-end* *grv-p-alias*
                 *grv-p-out-at* *grv-p-outs-tab* *grv-p-nouts* *grv-p-umin* *grv-p-umax* *grv-p-k0* *grv-p-k1*
                 *grv-p-umin64* *grv-p-umax64* *grv-p-k0-64* *grv-p-k1-64* *grv-p-smin* *grv-p-smax* grv-p-s32
-                grv-p-smin grv-p-smax grv-p-atomic-kind-p grv-p-out-type grv-p-out grv-p-own-out-p grv-p-theta-out
+                grv-p-smin grv-p-smax grv-p-atomic-kind-p grv-p-out-type grv-p-out grv-p-read-out grv-p-own-out-p grv-p-theta-out
                 grv-p-alias grv-p-compress-aliases grv-p-outs grv-p-count-uses grv-p-fuse-pattern-tests
                 define-grv-fuse-switches define-grv-expand-table define-grv-plans grv-p-fuse grv-p-uses-of grv-p-liveness-reset grv-p-def-pos grv-p-use-pos
                 grv-p-theta-extend grv-p-gamma-states-same-p grv-p-gamma-sel-p grv-p-theta-carry-p

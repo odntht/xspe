@@ -77,6 +77,7 @@
 
 (defconstant +shade-sample-project+ 1)  ; coordinates divided by w (or the last component) first
 (defconstant +shade-sample-shadow+ 2)   ; a depth compare against the reference in the coordinates
+(defconstant +shade-sample-texels+ 8)   ; of a plain sample: coordinates in texels, not from 0 to 1
 (defconstant +shade-sample-array+ 4)    ; a layered texture: the coordinate after the last of DIM is the layer
 
 ;;; ---- float constants and transcendental functions: LOCAL HELPERS --------------------------
