@@ -176,7 +176,10 @@
       ;; R0 volatile/LR temp (RA=0 reads literal 0), R3 call arg0/result, R11/R12 emitter scratch (emitppc.lisp)
       (:ppc :name "PPC64" :word-bits 64 :cmake-host :ppc :isel-host :ppc :layer "emitppc.lisp" :membase t :bulk-mem nil :lcode-chain nil :min-scratch 6
             :own ("R0" "R3" "R11" "R12") :big-endian t
-            :vector-file (:package "ISA.PPC" :state "PPU" :file "VR" :prefix "V" :alias :pool)))
+            :vector-file (:package "ISA.PPC" :state "PPU" :file "VR" :prefix "V" :alias :pool))
+      ;; one file of 128 registers for numbers and vectors; R124 to R126 spurun.lisp's own, R0 the way back
+      (:spu :name "SPU" :word-bits 32 :cmake-host :spu :isel-host :spu :layer "spurun.lisp" :membase nil :bulk-mem nil :lcode-chain nil
+            :min-scratch 6 :own ("R0" "R124" "R125" "R126") :big-endian t))
     "the recompiler's host layers' own facts, by host key: :word-bits the integer register width; :cmake-host the build/file tag; :isel-host the
      isel pair suffix; :membase whether its maps keep one; :bulk-mem whether the host layer emits inline bulk
      memory plans (REC-EMIT-BULK-MEM); :lcode-chain whether local-code tables chain across per-instance cells;
