@@ -119,8 +119,8 @@
 
   (defun spu-label-p (x)
     "is X, an operand, a label: a keyword, or a list that begins with one, but for the registers of a constant, of an old
-     value and of a plan's temporary"
-    (or (keywordp x) (and (consp x) (keywordp (car x)) (not (member (car x) '(:constant :old :temp))))))
+     value, of a plan's temporary, of a step and of a label's address"
+    (or (keywordp x) (and (consp x) (keywordp (car x)) (not (member (car x) '(:constant :old :temp :step :place-of))))))
 
   (defun spu-number-registers ()
     "give each register that *SPU-CODE* names its number"

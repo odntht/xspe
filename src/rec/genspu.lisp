@@ -101,11 +101,15 @@
           (t (cons (spu-guest-names (car x)) (spu-guest-names (cdr x))))))
 
   (defun spu-fold (x)
-    "X with every operation on numbers alone done"
+    "X with every operation on numbers alone done, of those of Lisp and core: a function of the machine is a call that
+     the guest makes when it runs"
     (if (or (atom x) (member (car x) '(quote :reg)))
         x
         (let ((y (cons (if (consp (car x)) (spu-fold (car x)) (car x)) (mapcar #'spu-fold (cdr x)))))
-          (if (and (cdr y) (symbolp (car y)) (every #'integerp (cdr y))) (eval y) y))))
+          (if (and (cdr y) (symbolp (car y)) (member (symbol-package (car y)) (list (find-package :cl) (find-package :core)))
+                   (every #'integerp (cdr y)))
+              (eval y)
+              y))))
 
   (defun spu-guest-fill (x fields pc)
     "X, over the fields of an instruction, for the values FIELDS at the guest address PC"
@@ -238,12 +242,30 @@
         (spu-out-of-line away (spu-stop-code pc +spu-stop-caller+ back))
         (spu-do (if (eq kind :load) :load-at :store-at) name 'guest-at 0))))
 
+  (defvar *spu-guest-cells* nil
+    "((function address (number ...)) ...): what a function of the machine that the guest's instructions call is where
+     the program runs: (FUNCTION n) reads, and (FUNCTION n value) writes, the word at the local store's ADDRESS + 4 n,
+     for the NUMBERs alone; any other call is the caller's")
+
+  (defun spu-guest-cell (writes)
+    "-> (:cell-load register address) or (:cell-store expression address) when WRITES, an instruction's, are one call
+     of a function of *SPU-GUEST-CELLS* for one of its numbers; else nil"
+    (loop for (f address numbers) in *spu-guest-cells*
+          do (let* ((call (cdr (assoc (list :effect f) writes :test #'equal))) (n (and (consp call) (second call)))
+                    (rest (remove (list :effect f) writes :key #'car :test #'equal)))
+               (when (and (consp call) (eq (car call) f) (member n numbers))
+                 (let ((at (+ address (* 4 n))))
+                   (return (cond ((and (null rest) (= (length call) 3) (spu-guest-plain-p (third call))) (list :cell-store (third call) at))
+                                 ((and (= (length call) 2) (= (length rest) 1) (eq (car (car (first rest))) :reg) (equal (cdr (first rest)) call))
+                                  (list :cell-load (second (car (first rest))) at)))))))))
+
   (defvar *spu-guest-ways* (make-hash-table :test 'equal) "(isa word pc) -> SPU-GUEST-FIND-WAY's")
 
   (defun spu-guest-way (word pc)
     "how the guest's WORD at PC runs here: (:branch test target link), expressions, TEST nil for always; (:quad kind
-     register address), SPU-GUEST-QUAD's; (:window insn fields); (:let writes), SPU-LET-ALL's; nil: it is the caller's"
-    (let ((key (list *spu-guest* word pc)))
+     register address), SPU-GUEST-QUAD's; SPU-GUEST-CELL's; (:window insn fields); (:let writes), SPU-LET-ALL's; nil: it
+     is the caller's"
+    (let ((key (list *spu-guest* word pc *spu-guest-cells*)))
       (multiple-value-bind (way found) (gethash key *spu-guest-ways*)
         (if found way (setf (gethash key *spu-guest-ways*) (spu-guest-find-way word pc))))))
 
@@ -266,15 +288,33 @@
                       ((every #'spu-guest-register-write-p writes)
                        (list :let (loop for (place . x) in writes for name = (second place)
                                         unless (spu-guest-zero-p name) collect (cons name (spu-guest-wide name x)))))
-                      (t (let ((quad (spu-guest-quad insn fields pc))) (and quad (cons :quad quad))))))))))
+                      (t (or (spu-guest-cell writes)
+                             (let ((quad (spu-guest-quad insn fields pc))) (and quad (cons :quad quad)))))))))))
+
+  (defvar *spu-guest-tables* nil "the tables the program reads: (name bits)")
+
+  (defun spu-guest-steps (writes)
+    "append WRITES (SPU-LET-ALL's), first the steps among them, in order: ((:step n) . expression), and ((:step n) :table
+     name bits offset), the 16 aligned bytes at the byte OFFSET, a register's word, of the numbers of BITS bits in NAME's
+     value, big-endian"
+    (flet ((step-p (w) (and (consp (car w)) (eq (car (car w)) :step))))
+      (dolist (w (remove-if-not #'step-p writes))
+        (if (and (consp (cdr w)) (eq (second w) :table))
+            (destructuring-bind (name bits offset) (cddr w)
+              (pushnew (list name bits) *spu-guest-tables* :test #'equal)
+              (spu-do :load (car w) (list :place-of (list :table name)) offset))
+            (spu-let (car w) (cdr w))))
+      (spu-let-all (remove-if #'step-p writes))))
 
   (defun spu-guest-insn (word pc)
     "append the guest's WORD at PC, no branch"
     (let ((way (spu-guest-way word pc)))
       (ecase (car way)
-        (:let (spu-let-all (second way)))
+        (:let (spu-guest-steps (second way)))
         ;; (its part out of line comes back in the middle: SPU-GUEST-TIDY leaves it as it is)
         (:window (push '(:as-is) *spu-code*) (spu-guest-window (second way) (third way) pc) (push '(:tidy) *spu-code*))
+        (:cell-load (unless (spu-guest-zero-p (second way)) (spu-fixed-load (second way) 4 (third way))))
+        (:cell-store (spu-let 'guest-value (spu-words (second way))) (spu-fixed-store 'guest-value 4 (third way)))
         (:quad (spu-guest-run-quad (cdr way))))))
 
   ;;; ---- a program ---------------------------------------------------------------------------------------------
@@ -395,11 +435,20 @@
       (cond (caller (spu-stop-code at +spu-stop-caller+ 0) nil)
             (on at))))
 
-  (defun spu-guest-program (isa words entries &key (hints t))
+  (defun spu-words-of (numbers bits)
+    "NUMBERS, each of BITS bits, one after the other from the highest bit down, as words"
+    (let ((per (floor 32 bits)) (word 0) (n 0) (out nil))
+      (loop for v across (coerce numbers 'vector)
+            do (setq word (logior (ash word bits) (ldb (byte bits 0) v)) n (1+ n))
+               (when (= n per) (push word out) (setq word 0 n 0)))
+      (when (> n 0) (push (ash word (* bits (- per n))) out))
+      (nreverse out)))
+
+  (defun spu-guest-program (isa words entries &key (hints t) cells)
     "the SPU's program of ISA's code WORDS, a vector from the guest's address 0, where a run may start at each of
      ENTRIES -> its words from +SPU-PROGRAM+ on, the local store address to start at, the table's address; without
-     HINTS no branch has one, for a comparison"
-    (setq *spu-guest* isa *spu-code* nil *spu-cold* nil *spu-registers* (list (cons 'caller-stack 1) (cons 'link 0)))
+     HINTS no branch has one, for a comparison. CELLS: *SPU-GUEST-CELLS*"
+    (setq *spu-guest* isa *spu-guest-cells* cells *spu-guest-tables* nil *spu-code* nil *spu-cold* nil *spu-registers* (list (cons 'caller-stack 1) (cons 'link 0)))
     (let ((leaders (spu-guest-leaders words entries)) (control (find-control isa)) (parts nil))
       (flet ((part () (spu-number-registers) (push *spu-code* parts) (setq *spu-code* nil))
              (held () (spu-number-registers) (loop for (name . nil) in *spu-registers* when (spu-guest-file name) collect name))
@@ -449,11 +498,21 @@
         (let ((in *spu-code*))
           (setq *spu-code* (list '(:start)))
           (dolist (c (spu-program-constants)) (spu-do :load-rel (spu-constant (cdr c)) (list :pool (car c))))
+          (dolist (table *spu-guest-tables*) (spu-do :load-rel (list :place-of (list :table (first table))) (list :pool (first table))))
           (setq *spu-code* (append in *spu-code*)))
         (push '(:align 16) *spu-code*)
         (loop for (r . v) in (spu-program-constants)
               do (push (list (list :pool r)) *spu-code*)
                  (push (cons :data (loop for k from 3 downto 0 collect (ldb (byte 32 (* 32 k)) v))) *spu-code*))
+        ;; the guest's tables, and the address of each as a register finds it
+        (loop for (name bits) in *spu-guest-tables*
+              do (push (list (list :pool name)) *spu-code*)
+                 (push (list :data (list :table name) 0 0 0) *spu-code*))
+        (loop for (name bits) in *spu-guest-tables*
+              do (push '(:align 16) *spu-code*)
+                 (push (list (list :table name)) *spu-code*)
+                 (push (cons :data (spu-words-of (symbol-value name) bits)) *spu-code*)
+                 (push '(:align 16) *spu-code*))
         (part)
         ;; the table in front
         (setq *spu-code* (append (first parts) (second parts)
