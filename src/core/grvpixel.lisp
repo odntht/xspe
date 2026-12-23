@@ -230,6 +230,33 @@
                        collect (if (eq (car w) :write) `(setf (aref nodes ,(position (second w) registers :test #'equal)) ,(node (third w))) w))
                nil)))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun pixel-reach-wrong (isa key cut)
+    "nil when the reads of the instruction of CUT stay in the rectangles that DEFINE-PIXEL-REACH says, or what is wrong"
+    (destructuring-bind (insn steps operands) cut
+      (let* ((named (multiple-value-list (pixel-word-fields steps))) (steps (second named)) (fields (append (insn-fields insn) (first named)))
+             (widths (append (loop for ((file) . v) in operands collect (cons v (pixel-width key file))) (loop for (f nil w) in fields collect (cons f w)))))
+        (labels ((whole (x)
+                   (cond ((consp x) (cons (car x) (mapcar #'whole (cdr x))))
+                         (t (let ((s (find-if (lambda (s) (and (eq (car s) :value) (eq (second s) x))) steps))) (if (and x s) (whole (third s)) x))))))
+          (dolist (s steps)
+            (when (eq (car s) :read)
+              (destructuring-bind (v memory place when) (cdr s)
+                (declare (ignore v when))
+                (let ((r (pixel-reach-of isa memory)))
+                  (when r
+                    (destructuring-bind (columns rows &rest insns) (cddr r)
+                      (let ((own (or (assoc (insn-name insn) insns :test #'same-name-p)
+                                     (return-from pixel-reach-wrong (format nil "~A reads ~A, and its reach is not declared" (insn-name insn) memory)))))
+                        (destructuring-bind (x y w h) (rest own)
+                          (let* ((at (whole place)) (k (1- (integer-length columns)))
+                                 (inside `(b2i (and (< (logand (- (logand ,at ,(- columns 1)) ,x) ,(- columns 1)) ,w)
+                                                    (< (logand (- (ash ,at ,(- k)) ,y) ,(- rows 1)) ,h)))))
+                            (unless (eq (car (funcall *body-prover* inside 1 widths nil 32)) :proved)
+                              (return-from pixel-reach-wrong
+                                (format nil "~A can read ~A outside of the reach declared for it: ~A" (insn-name insn) memory (rest own)))))))))))))
+        nil)))))
+
 (defmacro define-pixel-nodes (name isa &key read)
   (let* ((cuts (pixel-cuts isa)) (key (isa-state (find-isa isa))) (*pixel-stored* (pixel-stored-names cuts))
          (registers (remove-duplicates (loop for (nil steps operands) in cuts
@@ -241,6 +268,7 @@
                                                          when (eq (car s) :read) collect (body-storage key (third s))
                                                          when (eq (car s) :store) collect (body-storage key (second s))))))
          (both (find-if (lambda (r) (member (car r) storages)) registers)))
+    (dolist (c cuts) (let ((wrong (pixel-reach-wrong isa key c))) (when wrong (error "~S: ~A" isa wrong))))
     ;; a memory read or written at a constant number is a register to BODY-CUT: a computed place would not see it
     (when both (error "~S: the file ~S is used both as registers (~S) and at computed places" isa (car both) both))
     `(progn

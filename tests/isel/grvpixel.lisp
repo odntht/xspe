@@ -220,3 +220,28 @@
 (pplaces "one place by the same field" '(put-low 1) '(put-low 1))
 (pplaces "two places by one name" '(put-low 1) '(put-low 2))
 (pplaces "a neighbour's word by a view's name" '(put) '(again 1))
+
+;;; ---- what an instruction can reach (src/core/pixelreach.lisp) --------------------------------------
+
+;; MEM as 8 rows of 8 words: the instruction reads two rows of it, from row 2 B on
+(defisa treach :width 8 :word 16 :endian :little :state tpx :doc "a reader")
+(definsn treach fetch "0001 b:2 ----------" (:doc "a word of two rows")
+  (let* ((v (reg mem (logior (ash b 4) (logand (reg part 0) 15))))) (set-reg c v)))
+(definsn treach idle "0010 ------------" (:doc "reads nothing") (set-reg c 0))
+(defun preach (name &rest insns)
+  (eval `(define-pixel-reach treach-meets treach (mem 8 8) ,@insns))
+  (format t "~A: ~A~%" name (or (some (lambda (c) (core::pixel-reach-wrong 'treach 'tpx c)) (core::pixel-cuts 'treach)) "proved")))
+(preach "two rows" '(fetch 0 (ash b 1) 8 2))
+(preach "one row" '(fetch 0 (ash b 1) 8 1))
+(preach "seven words of them" '(fetch 0 (ash b 1) 7 2))
+(preach "not declared")
+(preach "two rows again" '(fetch 0 (ash b 1) 8 2))
+(let ((wrong 0) (met 0))
+  ;; every box of the memory, also around its edges, against the words themselves
+  (dotimes (b 4)
+    (dotimes (x 8) (dotimes (y 8) (loop for w from 1 to 8 by 3 do (loop for h from 1 to 8 by 3 do
+      (let ((want 0) (got (treach-meets (logior #x1000 (ash b 10)) x y (+ x w) (+ y h))))
+        (dotimes (i w) (dotimes (j h) (when (= (floor (mod (+ y j) 8) 2) b) (setq want 1))))
+        (incf met got)
+        (unless (= got want) (incf wrong))))))))
+  (format t "boxes of the memory that meet the two rows: ~D of 2304, ~D wrong; an instruction that reads nothing: ~D~%" met wrong (treach-meets #x2000 0 0 8 8)))

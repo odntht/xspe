@@ -62,4 +62,10 @@ two places of a memory that this program does not store to: a graph
 one place by the same field: a graph
 two places by one name: no graph, a second place
 a neighbour's word by a view's name: a graph
+two rows: proved
+one row: FETCH can read MEM outside of the reach declared for it: (0 (ASH B 1) 8 1)
+seven words of them: FETCH can read MEM outside of the reach declared for it: (0 (ASH B 1) 7 2)
+not declared: FETCH reads MEM, and its reach is not declared
+two rows again: proved
+boxes of the memory that meet the two rows: 1440 of 2304, 0 wrong; an instruction that reads nothing: 0
 [exit 0]

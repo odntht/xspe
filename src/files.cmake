@@ -190,6 +190,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/par.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/mem.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/isa.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/pixelreach.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/model.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/branch.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/setting.lisp
