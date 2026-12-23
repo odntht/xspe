@@ -51,7 +51,7 @@
 (defconstant +hw-irq-timer+ #x00000001) ; bit 0 of HW_PPCIRQFLAG/MASK: timer alarm (UNVERIFIED live)
 (defconstant +hw-irq-nand+  #x00000002) ; bit 1 of HW_PPCIRQFLAG/MASK: NAND complete (UNVERIFIED live)
 (defconstant +hw-irq-aes+   #x00000004) ; bit 2 of HW_PPCIRQFLAG/MASK: AES complete (UNVERIFIED live)
-(defconstant +hw-irq-di+    #x00040000) ; bit 18 of HW_ARMIRQFLAG/MASK: the disc interface ([WIIBREW] Hollywood/Interrupts)
+(defconstant +hw-irq-di+    #x00040000) ; bit 18 of HW_ARMIRQFLAG/MASK: the disc interface ([WIIBREW] Hollywood/IRQs)
 (defconstant +hw-irq-sha+   #x00000008) ; bit 3 of HW_PPCIRQFLAG/MASK: SHA complete (UNVERIFIED live)
 (defconstant +hw-irq-ehci+  #x00000010) ; bit 4 of HW_PPCIRQFLAG/MASK: USB EHCI (UNVERIFIED live)
 (defconstant +hw-irq-ohci0+ #x00000020) ; bit 5 of HW_PPCIRQFLAG/MASK: USB OHCI0 (UNVERIFIED live)

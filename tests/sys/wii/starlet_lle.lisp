@@ -77,6 +77,8 @@
   (loop for a in '(#xFFFE0000 #xFFFE7FFC #xFFFEFFFC #xFFFF0000 #xFFFF7FFC #xFFFFFFFC) collect (arm-bus-read32 a)))
 (let ((n *starlet-unmapped*))
   (format t "srnprot-mirror: set~{ ~8,'0X~}~%" (mirror #x20))
+  ;; the bit clear: what the code does, and no source: *(unverified)*. [WIIBREW] says of the bit "Enables the SRAM mirror at
+  ;; 0xfffe0000 when set", by which the first three words here would be answered by nothing
   (format t "srnprot-mirror: clr~{ ~8,'0X~}~%" (mirror #x00))
   (sys.gc::hw-write32 #x060 #x20)
   (format t "srnprot-mirror: ~D of the 12 answered by nothing~%" (- *starlet-unmapped* n))

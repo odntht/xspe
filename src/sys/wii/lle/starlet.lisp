@@ -16,7 +16,10 @@
 ;;;;   0D800000-0D8FFFFF  Hollywood MMIO (primary)
 ;;;;   10000000-13FFFFFF  MEM2 (64 MiB, shared with Broadway)
 ;;;;   FFFE0000-FFFFFFFF  the SRAM again: with HW_SRNPROT bit 5 set its 64 KiB at FFFF0000h and its 32 KiB at
-;;;;                      FFFE0000h, with it clear the other way round
+;;;;                      FFFE0000h. With it clear the other way round *(unverified, and [WIIBREW] says otherwise: "Enables
+;;;;                      the SRAM mirror at 0xfffe0000 when set", so there would be nothing then)*. [MINI] dma_addr
+;;;;                      changes 0D4xxxxxh and 0DCxxxxxh over with the bit too; here 0D400000h stays and 0DC00000h
+;;;;                      answers nothing *(unverified)*
 ;;;;   FFFF0000-FFFF0FFF  boot0 ROM (4 KiB, read-only) over it while HW_BOOT0 bit 12 is clear
 
 (in-package :sys.wii.lle)
@@ -48,7 +51,8 @@
 
 (defun starlet-high-sram-offset (addr)
   "where the SRAM's mirror at FFFE0000h-FFFFFFFFh has ADDR, from the SRAM's start: bit 5 of HW_SRNPROT changes its two
-   parts over ([MINI] memory.c dma_addr); at +STARLET-SRAM-SIZE+ or past it nothing is there"
+   parts over ([MINI] memory.c dma_addr, for the bit set; clear *(unverified)*, see the header); at
+   +STARLET-SRAM-SIZE+ or past it nothing is there"
   (declare (type u32 addr))
   (logand (if (/= (logand sys.gc::*hw-srnprot* #x20) 0) (logxor addr #x10000) addr) #x1FFFF))
 

@@ -28,7 +28,7 @@
 (starlet-sram-write32 #x1C #xEAFFFFFE)  ; FIQ   -> B .
 
 ;; Starlet reset handler at FFFF0040h:
-;;   enable HW_IPC_ARMCTRL.IY1 (#x10), HW_ARMIRQMASK = +hw-irq-ipc+, clear CPSR.I, enter WFI loop
+;;   enable HW_IPC_ARMCTRL.IY1 (#x10), HW_ARMIRQMASK = +hw-irq-arm-ipc+, clear CPSR.I, enter WFI loop
 (starlet-sram-write32 #x40 #xE59F0020)  ; LDR R0, [PC, #0x20]   ; -> 0D800000h
 (starlet-sram-write32 #x44 #xE3A01010)  ; MOV R1, #0x10         ; IY1
 (starlet-sram-write32 #x48 #xE580100C)  ; STR R1, [R0, #0x0C]   ; HW_IPC_ARMCTRL
