@@ -1,13 +1,16 @@
 r3000a -> x86-64, cost model x86v4, a register in a host register's low half
-add [252] when (/= rd 0) unless (= (add-overflow 32 (wrap 32 (reg rs)) (wrap 32 (reg rt))) 1)
+add [1764] when (/= rd 0)
+  (trap): (%1 (ofout1 add.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt))
-addi [252] when (/= rt 0) unless (= (add-overflow 32 (wrap 32 (reg rs)) (sext 16 imm)) 1)
+addi [1764] when (/= rt 0)
+  (trap): (%1 (ofout1 add.r/m32.imm32) (reg rs) (wrap 32 (sext 16 imm))) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
 addu [252] when (/= rd 0)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt))
 addiu [252] when (/= rt 0)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
-sub [252] when (/= rd 0) unless (= (sub-overflow 32 (wrap 32 (reg rs)) (wrap 32 (reg rt))) 1)
+sub [1764] when (/= rd 0)
+  (trap): (%1 (ofout1 cmp.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
 subu [252] when (/= rd 0)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
@@ -55,12 +58,15 @@ r3000a: 26 instructions with one GPR result, 26 covered
 not covered:
 to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mfhi mflo
 add: proved
+add/2: proved
 addi: proved
+addi/2: proved
 addu: proved
 addu/r0: proved
 addiu: proved
 addiu/r0: proved
 sub: proved
+sub/2: proved
 subu: proved
 subu/r0: proved
 and: proved
@@ -103,7 +109,7 @@ mfhi: proved
 mfhi/r0: proved
 mflo: proved
 mflo/r0: proved
-r3000a -> x86-64: 49 coverings, 49 proved, 0 refuted, 0 unknown, 0 unsupported
+r3000a -> x86-64: 52 coverings, 52 proved, 0 refuted, 0 unknown, 0 unsupported
 beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 blez: when (<= (sext 32 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))

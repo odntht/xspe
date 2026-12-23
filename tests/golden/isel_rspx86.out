@@ -21,14 +21,14 @@ xori [252] when (/= rt 0)
   (gpr rt): (%1 xor.r/m64.imm32 (reg rs) imm)
 lui [252] when (/= rt 0)
   (gpr rt):
-sll [502] when (/= rd 0)
-  (gpr rd): (%1 sal.r/m32.imm8 (reg rt) sa)
+sll [504] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 sal.r/m32.imm8 %1 sa)
 srl [502] when (/= rd 0)
   (gpr rd): (%1 shr.r/m32.imm8 (reg rt) sa)
 sra [502] when (/= rd 0)
   (gpr rd): (%1 sar.r/m32.imm8 (reg rt) sa)
-sllv [502] when (/= rd 0)
-  (gpr rd): (%1 shlx.r32a.r/m32.r32b (reg rt) (reg rs))
+sllv [504] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 shlx.r32a.r/m32.r32b %1 (reg rs))
 srlv [502] when (/= rd 0)
   (gpr rd): (%1 shrx.r32a.r/m32.r32b (reg rt) (reg rs))
 srav [502] when (/= rd 0)
@@ -47,6 +47,10 @@ addi [252] when (/= rt 0)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm)))
 sub [252] when (/= rd 0)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt))
+lb [2860] when (/= rt 0)
+  (gpr rt): (%1 add.r/m64.imm32 (reg rs) imm) (%2 and.r/m32.imm32 %1 4095) (%3 add.r/m64.r64 +rsp-dmem+ %2) (%4 (mem movzx.r32.r/m8) %3) (%5 vmovd.xmm.r32/m32 %4) (%6 vpshufb.xmm.xmm.xmm/m128~2 %5 170808403787765189503184116671632670720) (%7 vmovd.r32/m32.xmm %6) (%8 movsx.r32.r/m8 %7)
+lbu [2608] when (/= rt 0)
+  (gpr rt): (%1 add.r/m64.imm32 (reg rs) imm) (%2 and.r/m32.imm32 %1 4095) (%3 add.r/m64.r64 +rsp-dmem+ %2) (%4 (mem movzx.r32.r/m8) %3) (%5 vmovd.xmm.r32/m32 %4) (%6 vpshufb.xmm.xmm.xmm/m128~2 %5 170808403787765189503184116671632670720) (%7 vmovd.r32/m32.xmm %6)
 lh [3778] when (/= rt 0)
   (gpr rt): (%1 add.r/m64.imm32 (reg rs) imm) (%2 and.r/m32.imm32 %1 4095) (%3 add.r/m64.r64 +rsp-dmem+ %2) (%4 (mem movzx.r32.r/m8) %3) (%5 sal.r/m64.imm8 %4 8) (%6 inc.r/m64 %2) (%7 and.r/m32.imm32 %6 4095) (%8 add.r/m64.r64 +rsp-dmem+ %7) (%9 (mem movzx.r32.r/m8) %8) (%10 or.r/m32.r32 %5 %9) (%11 movsx.r32.r/m16 %10)
 lhu [3526] when (/= rt 0)
@@ -60,7 +64,6 @@ mfc2 [2016] when (/= rt 0)
 cfc2 [504] when (/= rt 0)
   (gpr rt): (%1 movsx.r32.r/m16 (slot rspvco)) (%2 movsx.r32.r/m16 (slot rspvcc)) (%3 static (eql (wrap 2 vs) '1) %2 (slot rspvce)) (%4 static (eql (wrap 2 vs) '0) %1 %3)
 rsp: 32 instructions with one GPR result, 32 covered
-covered as window loads (their plans below): lb lbu
 not covered:
 to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu add addi sub lb lbu lh lhu lw lwu mfc2 cfc2
 addu: proved
@@ -111,7 +114,9 @@ addi: proved
 addi/r0: proved
 sub: proved
 sub/r0: proved
+lb: proved
 lb/r0: proved
+lbu: proved
 lbu/r0: proved
 lh: proved
 lh/r0: proved
@@ -125,7 +130,7 @@ mfc2: proved
 mfc2/r0: proved
 cfc2: proved
 cfc2/r0: proved
-rsp -> x86-64: 62 coverings, 62 proved, 0 refuted, 0 unknown, 0 unsupported
+rsp -> x86-64: 64 coverings, 64 proved, 0 refuted, 0 unknown, 0 unsupported
 beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 blez: when (<= (sext 32 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))

@@ -886,7 +886,7 @@ xspe_ctil_opts(TESTS isel_vr4300x86 OPTS --workers ${XSPE_CTIL_WORKERS})
 # VR4300 -> A64 (el0 baseline), an HLE build's: a guest register a host register (guest-mips.lisp); the
 # branches' conditions and the loads from RDRAM a block holds; every plan proved
 xspe_eval_test(isel_vr4300a64 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_vr} ${XSPE_A64_EL0}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64} ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp ${CMAKE_CURRENT_LIST_DIR}/vr4300a64.lisp)
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64} ${XSPE_ISEL_MIPSA64} ${CMAKE_CURRENT_LIST_DIR}/vr4300a64.lisp)
 set_tests_properties(isel_vr4300a64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_vr4300a64 OPTS --workers ${XSPE_CTIL_WORKERS})
 # R3000A -> x86-64 (the tests' znver4 and every feature), a PS1 build's: its loads through a machine's bus
@@ -898,6 +898,12 @@ xspe_eval_test(isel_r3000ax86 ${XSPE_CORE} ${isel_r3k} ${XSPE_X86}
     ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/r3000ax86.lisp)
 set_tests_properties(isel_r3000ax86 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_r3000ax86 OPTS --workers ${XSPE_CTIL_WORKERS})
+# R3000A -> IA-32 (i486), a PS1 build's for the Windows 98 kit: the same plans in 32-bit registers
+xspe_eval_test(isel_r3000ai386 ${XSPE_CORE} ${isel_r3k} ${isel_vr_i386}
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost/i486.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/ia32/cost.lisp
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_I386} ${XSPE_ISEL_MIPSI386} ${CMAKE_CURRENT_LIST_DIR}/r3000ai386.lisp)
+set_tests_properties(isel_r3000ai386 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
+xspe_ctil_opts(TESTS isel_r3000ai386 OPTS --workers ${XSPE_CTIL_WORKERS})
 # R3000A -> A64 with no pair file (src/isel/autopair.lisp): every instruction searched alone, sampled and proved on
 # the A64 host's isel table; which have a proved plan, and each refusal's reason (the plans only: no recompiler yet)
 xspe_eval_test(isel_r3ka64auto ${XSPE_CORE} ${isel_r3k} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
@@ -1042,7 +1048,7 @@ if(Python3_EXECUTABLE)
     add_test(NAME isel_plansetslow COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/plansetslow.py ${PROJECT_SOURCE_DIR}
         ${CMAKE_CURRENT_BINARY_DIR}/plansetslow ${CMAKE_COMMAND})
 endif()
-# the recompiler's rows (MIPS-REC-ROWS): a partial auto row never takes a whole hand row's place
+# the recompiler's rows (MIPS-REC-ROWS): a partial row under its guard, and the r0 form alone
 xspe_eval_test(isel_eerows ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/eerows.lisp)
 # verify-plans :join views (unfolding reads, splitting outputs, hi[zero]=0 sampling) and R5900 gprq variants
@@ -1067,7 +1073,7 @@ xspe_ctil_opts(TESTS isel_rspx86 OPTS --workers ${XSPE_CTIL_WORKERS})
 # The N64's RSP -> A64 (el0 baseline): each instruction with one GPR result, the conditions of the branches a
 # block holds, and the loads and stores of DMEM (a window, guest-mips.lisp); every plan proved
 xspe_eval_test(isel_rspa64 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tests/isa/mips/vrhle.lisp ${isel_rsp} ${XSPE_A64_EL0}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64} ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp ${CMAKE_CURRENT_LIST_DIR}/rspa64.lisp)
+    ${XSPE_ISEL_CORE} ${XSPE_ISEL_A64} ${XSPE_ISEL_MIPSA64} ${CMAKE_CURRENT_LIST_DIR}/rspa64.lisp)
 set_tests_properties(isel_rspa64 PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_rspa64 OPTS --workers ${XSPE_CTIL_WORKERS})
 # and its vector instructions -> the Cell's vector hosts: the SPU, VMX, and PowerPC with VMX's tiles beside its own

@@ -1,9 +1,9 @@
 vr4300 -> i386 i586 +mmx (p5): halves (insns, cycles) and MMX whole (plan, proof, insns, cycles)
-add: halves 7 4.00; MMX none
-addi: halves 6 4.00; MMX none
+add: halves 17 11.00; MMX none
+addi: halves 17 12.00; MMX none
 addu: halves 7 4.00; MMX none
 addiu: halves 6 4.00; MMX none
-sub: halves 7 4.00; MMX none
+sub: halves 16 11.00; MMX none
 subu: halves 7 4.00; MMX none
 and: halves 8 4.00; MMX (%1 pand.mm.mm/m64 (reg rs) (reg rt)) proved 4 3.00
 or: halves 8 4.00; MMX (%1 por.mm.mm/m64 (reg rs) (reg rt)) proved 4 3.00
@@ -25,7 +25,16 @@ dadd: halves 13 9.00; MMX none
 daddu: halves 13 9.00; MMX none
 daddi: halves 11 8.00; MMX none
 daddiu: halves 11 8.00; MMX none
+mfhi: halves 2 1.00; MMX none
+mflo: halves 2 1.00; MMX none
+dadd: halves 45 35.00; MMX none
+daddu: halves 13 9.00; MMX none
+daddi: halves 44 34.00; MMX none
+daddiu: halves 11 8.00; MMX none
+dsub: halves 55 42.00; MMX none
+dsubu: halves 12 8.00; MMX none
 dsll32: halves 5 3.00; MMX none
 dsra32: halves 6 4.00; MMX none
-28 instructions with a GPR result: 3 covered whole in MMX, 3 proved, 3 in fewer instructions, 3 in fewer cycles
+cfc1: halves 10 6.00; MMX none
+33 instructions with a GPR result: 3 covered whole in MMX, 3 proved, 3 in fewer instructions, 3 in fewer cycles
 [exit 0]

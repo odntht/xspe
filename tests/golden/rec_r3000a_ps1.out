@@ -27,7 +27,7 @@ a loop rewritten from another line: state 2628F2BF31EA1972, pc 80014104, insns 6
 the stack: state 8E4CA30381E935D4, pc 8001602C, insns 6025, now 12918: same, entered 647 times, 0 through links
 both sides of a branch: state 57273D9133DCBDBA, pc 80018020, insns 6599, now 14537: same, entered 907 times, 834 through links
 blocks 6535
-instructions native 159804
-instructions fallback 5237
+instructions native 159909
+instructions fallback 5132
 branches 4452 (native slots 4088); device exits 434, lines dropped 1737, stepped for an event 7457, cells emptied for a dropped block 2042
 through sp: loads 442, stores 462 direct, 5317 generic; sp ranges changed 16

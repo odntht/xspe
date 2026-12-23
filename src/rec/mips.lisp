@@ -12,7 +12,7 @@
 ;;;; in its map (REC-PHYS, REC-FETCH, REC-MEM-READ), the step entry that a
 ;;;; block calls the interpreter through (REC-STEP), and its run loop. The
 ;;;; emitters come from the isel plans of the host's pair for the model
-;;;; (src/isel/mipsx86.lisp, mipsi386.lisp: MIPS-REC-VARIANTS and the others,
+;;;; (src/isel/guest-mips.lisp: MIPS-REC-ROWS and the others,
 ;;;; by the host's key and the model); an instruction with none runs in the
 ;;;; interpreter, called from the block (emit.lisp, rec-emit-fallback). The
 ;;;; rest of src/rec is guest-neutral.
@@ -206,10 +206,8 @@
         (let ((d (or (find f (insn-fields insn) :key #'first) (error "~A: ~S is no field" (insn-name insn) f))))
           `(ldb (byte ,(third d) ,(second d)) insn))))
 
-;; The auto pair's plans (isel's DEFINE-AUTO-PAIR: every instruction of the model searched, sampled and
-  ;; proved by the generic front, no list) where the build declares one for the model and host: an
-  ;; instruction's native emitter takes them where they cost no more than the hand pair's (MIPS-REC-VARIANTS),
-  ;; and a branch's
+  ;; The derived pair's plans (isel's DEFINE-AUTO-PAIR: every instruction of the model searched, sampled and
+  ;; proved by the generic front, no list): an instruction's native emitter takes them, and a branch's
   ;; condition its (:branch T 1 likely) plan. What the block's own glue runs stays its: the loads and stores
   ;; (the machine's map: REC-MEM-READ, REC-MEM-WRITE and its write tracking), a branch's target, delay slot,
   ;; link and likely skip, and a register jump.
@@ -254,11 +252,11 @@
                                 (t nil))
                               (mips-plan-leaves-ok-p (cdr w))))
                        (third v)))))
-      (and (every ok (cdr row)) (some #'third (cdr row)) (cdr row))))
+      (and (every ok (cdr row)) (cdr row))))
 
   (defun mips-auto-branch-variants (row)
     "the variants of ROW (MIPS-AUTO-ROWS), a delay-slot branch's, as the block's condition plans: each one's
-     (:branch T 1 likely) write, the condition 0 or 1, to nnpc (the hand pair's MIPS-REC-BRANCH-WRITES'
+     (:branch T 1 likely) write, the condition 0 or 1, to nnpc (MIPS-REC-BRANCH-WRITES'
      place), keeping any (:trap) check (COP1 unusable) and leaving its links (the glue's) out; nil when a
      variant has no such write or another one"
     (let ((out (loop for v in (cdr row)
@@ -583,7 +581,7 @@
               (push `(,k ,(mips-static-code (cdr l) i)) lvals)))
           (when info
             (let* ((always (eq (getf info :cond) t))
-                   ;; the auto pair's condition first (MIPS-AUTO-BRANCH-VARIANTS), else the hand pair's
+                   ;; the derived pair's condition first (MIPS-AUTO-BRANCH-VARIANTS), else the block's glue's
                    (vs (or (and a (some (fits-on isa) a) a)
                            (second (assoc (insn-name i) variants))))
                    (fits (and vs (some (fits-on isa) vs))))
@@ -663,38 +661,29 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun mips-auto-taken (isa access r)
-    "the variants of R, an auto pair's row, when an emitter of ISA's may take them: no load, store or branch, which
-     the block's glue runs, and every place one a block commits (MIPS-AUTO-NATIVE-VARIANTS)"
+    "the variants of R, a row of the derived pair's, that an emitter of ISA's takes: no load, store or branch, which
+     the block's glue runs (of a window's load only the form to r0, which takes no code), and every place one a
+     block commits (MIPS-AUTO-NATIVE-VARIANTS)"
     (let ((i (find-insn isa (first r))))
-      (and (member access '(:memory :window))
-           (if (eq access :window)
-               (and (not (isel:window-load-info i)) (not (isel:window-store-info i)))
-               (and (not (isel:mips-load-info i)) (not (isel:mips-store-info i))))
-           (not (mips-branch-info i))
-           ;; on the R3000A, COP0 writes (MTC0/RFE: SR.IsC and interrupts) and (on the PS1)
-           ;; multiplier/divider timing (timing3k.lisp) stay on REC-STEP inside blocks
-           (not (and (eq isa 'isa.mips::r3000a)
-                     (or (some (lambda (v)
-                                 (some (lambda (w) (and (eq (caar w) :rf) (core::same-name-p (second (car w)) 'cop0)))
-                                       (third v)))
-                               (cdr r))
-                         (rec-ps1-timed-p (insn-match i)))))
-           (let ((raw (mips-auto-native-variants r)))
-             (and raw (variants-static-split raw))))))
+      (unless (or (mips-branch-info i)
+                  (if (eq access :window) (isel:window-store-info i) (or (isel:mips-load-info i) (isel:mips-store-info i)))
+                  ;; on the R3000A, COP0 writes (MTC0/RFE: SR.IsC and interrupts) and (on the PS1)
+                  ;; multiplier/divider timing (timing3k.lisp) stay on REC-STEP inside blocks
+                  (and (eq isa 'isa.mips::r3000a)
+                       (or (some (lambda (v)
+                                   (some (lambda (w) (and (eq (caar w) :rf) (core::same-name-p (second (car w)) 'cop0)))
+                                         (third v)))
+                                 (cdr r))
+                           (rec-ps1-timed-p (insn-match i)))))
+        (if (and (eq access :window) (isel:window-load-info i))
+            (remove-if #'third (cdr r))
+            (variants-static-split (mips-auto-native-variants r))))))
 
   (defun mips-emitter-rows (isa key access)
-    "(name variants traps) of each instruction of ISA with a native emitter: the auto pair's variants
-     (MIPS-AUTO-TAKEN, their trap conditions a (:trap) write of their own, so no TRAPS) where the build has an
-     auto pair onto KEY, the CPU's accesses are the machine's or a window's (ACCESS :memory or :window) and
-     they cost no more, else the hand pair's (MIPS-REC-VARIANTS). A hand row with a trap condition has no native
-     code (DEFINE-MIPS-EMITTERS), and its price leaves the condition out: the auto pair's takes its place at any
-     price"
-    (let ((fits (fits-on isa)) (auto (mips-auto-rows isa key)))
-      (mapcar (lambda (r)
-                (let* ((a (and (third r) (assoc (first r) auto)))
-                       (vs (and a (let ((isel::*prove-isa* isa)) (mips-auto-taken isa access a)))))
-                  (if (some fits vs) (list (first r) vs nil) (subseq r 0 3))))
-              (isel:mips-rec-rows key isa :fits fits :take (lambda (r) (mips-auto-taken isa access r)))))))
+    "(name variants) of each instruction of ISA with a native emitter: the derived pair's variants onto host KEY
+     (MIPS-AUTO-TAKEN; a trap condition is a (:trap) write of their own). ACCESS is whose memory the block's glue
+     runs the loads and stores in, :memory or :window"
+    (isel:mips-rec-rows key isa :fits (fits-on isa) :take (lambda (r) (mips-auto-taken isa access r)))))
 
 ;; The emitters of a guest of the model whose ISA is ISA (the build's CPU
 ;; when absent) from its pair KEY's plans (the host's), named from PREFIX
@@ -712,19 +701,17 @@
     (dolist (i (isa-insn-list isa))
       (when (mips-outside-p i) (push (insn-index i) outside)))
     (dolist (x (mips-emitter-rows isa key access))
-      (destructuring-bind (name variants traps) x
-        ;; a trap condition is the interpreter's (no plan tests one yet)
-        (when (and variants (null traps) (some (fits-on isa) variants))
-          (let ((insn (find-insn isa name))
-                (fn (mips-rec-name prefix "NATIVE/" (symbol-name name))))
-            (unless (member (insn-index insn) outside)
-              (push (gen-emitter fn insn variants) defs)
-              (push `(,(insn-index insn) (,fn insn emit)) cases)
-              ;; a way through the interpreter besides its native code (a trap condition, isel's (:trap))
-              (when (some (lambda (v) (find :trap (third v) :key #'caar)) variants)
-                (push (insn-index insn) twoways))
-              ;; covered by the tiles, not only in its r0 form (isel's MIPS-R0-NOOP)
-              (when (some #'third variants) (push name names)))))))
+      (destructuring-bind (name variants) x
+        (let ((insn (find-insn isa name))
+              (fn (mips-rec-name prefix "NATIVE/" (symbol-name name))))
+          (unless (member (insn-index insn) outside)
+            (push (gen-emitter fn insn variants) defs)
+            (push `(,(insn-index insn) (,fn insn emit)) cases)
+            ;; a way through the interpreter besides its native code (a trap condition, isel's (:trap))
+            (when (some (lambda (v) (find :trap (third v) :key #'caar)) variants)
+              (push (insn-index insn) twoways))
+            ;; covered by the tiles, not only in its r0 form (isel's MIPS-NOOP-VARIANT-P)
+            (when (some #'third variants) (push name names))))))
     ;; an instruction whose description writes nothing and has no trap condition (SYNC, PREF, the R5900's
     ;; CACHE) changes no state: native with no code, where a call of the interpreter would run nothing
     (dolist (i (isa-insn-list isa))

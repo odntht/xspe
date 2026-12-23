@@ -59,7 +59,7 @@
 (let ((*print-pretty* nil) (rows 0) (covered 0) (proved 0) (cheaper 0) (fewer 0))
   (format t "vr4300 -> i386 ~(~A~)~{ +~(~A~)~} (~(~A~)): halves (insns, cycles) and MMX whole (plan, proof, insns, cycles)~%"
           (isa.i386::i386-model) isa.i386::*i386-extra-features* *cost-cpu*)
-  (dolist (row (mips-rec-variants :i386 'isa.mips::vr4300))
+  (dolist (row (mips-rec-rows :i386 'isa.mips::vr4300))
     (let ((v (find-if-not #'mips-noop-variant-p (second row))))
       (when v
         (incf rows)

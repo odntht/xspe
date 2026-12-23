@@ -1,21 +1,22 @@
-;;;; eerows.lisp - a partial row of an auto pair never takes a whole hand row's place in MIPS-REC-ROWS.
+;;;; eerows.lisp - what MIPS-REC-ROWS takes of a derived pair: a partial row, and one that takes no code.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The auto pair of the R5900 is replaced by one of a single row for ADDU: the hand pair's own variant
-;;;; with one more guard (rs = 0), at the hand row's cost. Its plans do not say that the other cases are
-;;;; dropped; its refusals do ("partial: "). With that refusal the hand row stays, as the general case
-;;;; would else go to the interpreter; with none the auto row (as cheap) is taken.
+;;;; The derived pair of the R5900 is replaced by one of two rows, no search: ADDU's with a guard more than it needs
+;;;; (rs = 0), and OR's with nothing written (the r0 form alone). The partial row is taken with its guard, so
+;;;; that every other case is the interpreter's; the r0 form is taken though no plan of it FITS.
 
 (in-package :isel)
 
 (let* ((isa 'isa.mips::r5900)
-       (hand (find 'isa.mips::addu (mips-rec-variants :x86 isa) :key #'first))
-       (v (find-if (lambda (v) (third v)) (second hand)))
-       (partial (list (first v) (cons '(= isa.mips::rs 0) (second v)) (third v) nil)))
-  (flet ((taken-p (refusals)
-           (let ((*auto-pairs* (list (list isa :x86 (lambda () (list (list 'isa.mips::addu partial)))
-                                           "eerows" (lambda () refusals)))))
-             (eq (fourth (find 'isa.mips::addu (mips-rec-rows :x86 isa) :key #'first)) :auto))))
-    (format t "addu, the auto row partial: ~:[the hand row kept~;the auto row taken~]~%"
-            (taken-p '((isa.mips::addu "partial: no covering of one of its cases"))))
-    (format t "addu, the auto row whole: ~:[the hand row kept~;the auto row taken~]~%" (taken-p nil))))
+       (partial (list 252 '((/= isa.mips::rd 0) (= isa.mips::rs 0))
+                      '(((:gpr isa.mips::rd) :leaf (sext32 (:reg isa.mips::rt)))) nil))
+       (noop (list 0 '((= isa.mips::rd 0)) nil nil)))
+  (flet ((rows (plans &rest more)
+           (let ((*auto-pairs* (list (list isa :x86 (lambda () plans) "eerows"
+                                           (lambda () '((isa.mips::addu "partial: no covering of one of its cases")))))))
+             (apply #'mips-rec-rows :x86 isa more)))
+         (guards (rows n) (second (first (second (assoc n rows))))))
+    (let ((both (list (list 'isa.mips::addu partial) (list 'isa.mips::or noop))))
+      (format t "addu, partial: ~:[not taken~;taken under its guard~]~%"
+              (member '(= isa.mips::rs 0) (guards (rows both) 'isa.mips::addu) :test #'equal))
+      (format t "when no plan fits:~{ ~(~A~)~}~%" (mapcar #'first (rows both :fits (constantly nil)))))))

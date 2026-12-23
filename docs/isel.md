@@ -643,7 +643,7 @@ rec_diff and rec_bench from minutes to 20-30 s.
 
 The searches of the generic front (`guest-search`: the SPU, the PPU, AArch32, A64)
 and of the MIPS recompiler's emitters
-(`mips-rec-variants`, which a kit's lowering runs) give the instructions to
+(`mips-rec-rows`, which a kit's lowering runs) give the instructions to
 worker processes (`worker-map`, `src/core/worker.lisp`; `ctil --workers`,
 [ctil.md](ctil.md)). The build's own searches use `XSPE_CTIL_WORKERS`
 workers (by default one for each physical core, at most one for each 2 GiB

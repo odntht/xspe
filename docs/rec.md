@@ -1216,7 +1216,7 @@ imm32), cdecl calls and 7 registers.
 |---|---|
 | the pair: a register as two 32-bit halves, `(:reg g)` the low half and `(:reg (+ 32 g))` the high half | `src/isel/guest-mips.lisp` (`mips-rec-host-derive`, `wide-split`) |
 | the fact "high = sign of low", proved per plan; then the high half is `SAR 31` of the new low half, a `(:gpr-then n)` write after the other commits | `wide-sext-p`, `gen.lisp` |
-| the auto pair (every VR4300 instruction searched, sampled and proved, no list) where the build has the model: an instruction's native code and a branch's condition from its plans before the hand pair's; HI and LO as host words (`HI-HI` the bits 32 up, at the register's word + 4); a trap condition (overflow, the trap instructions, COP1's unusable check) tested before the commits, else the interpreter; such an instruction is not native in a delay slot | `cmake/pairplans.cmake` (`XSPE_AUTO_PAIR_mipsi386`), `mips-emitter-rows`, `rec-state-off` |
+| the derived pair (every VR4300 instruction searched, sampled and proved, no list): an instruction's native code and a branch's condition from its plans; HI and LO as host words (`HI-HI` the bits 32 up, at the register's word + 4); a trap condition (overflow, the trap instructions, COP1's unusable check) tested before the commits, else the interpreter; such an instruction is not native in a delay slot | `cmake/pairplans.cmake` (`XSPE_AUTO_PAIR_mipsi386`), `mips-emitter-rows`, `rec-state-off` |
 | EBP the state; ESI EDI two hot registers; EAX ECX EDX EBX four temporaries (a 64-bit compare holds four values; SETcc writes only these four); no membase | `src/rec/regmap.lisp` (`define-auto-regmap`) |
 | the block table: 2^16 slots (1.3 MiB) on IA-32, for a 16 MiB i486; 2^20 on x86-64; no more than twice a small guest's instruction starts | the register map's `:slot-bits`, `src/rec/block.lisp` |
 | blocks at aligned KSEG0/KSEG1 RDRAM addresses; COP0 moves, TLB, CACHE and register jumps are outside a block; an instruction that leaves the straight path (an exception, a jump, an interrupt, code written) leaves the block | `src/rec/mips.lisp` (`mips-outside-p`), `src/rec/n64.lisp` (`rec-step`) |
@@ -1239,12 +1239,12 @@ exit). It is not a peephole: the result is the same state as stepping.
 between its instructions. An MMIO load in a block sees the devices as
 they were at the start of the block. Both are also true of [OPTN64].
 
-**Coverage.** The isel covers and proves 19 of 28 integer instructions
-(`isel_vr4300i386`): ADDU ADDIU SUB SUBU AND OR XOR NOR ANDI ORI XORI
-LUI SLL SRL SLT SLTU SLTIU DSLL32 DSRA32. The emitters take 18 (not SUB:
-its overflow trap is the interpreter's). Not covered: SRA SLTI DADDU
-DADDIU DSUBU DSLL DSRL DSRA DSRL32 (they need ADC/SBB and SHRD/SHLD
-tiles on IA-32). Also proved: the 16 branch conditions and 7 loads (LB
+**Coverage.** The isel covers and proves 33 of the 42 instructions with one
+GPR result (`isel_vr4300i386`): ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR NOR
+ANDI ORI XORI LUI SLL SRL SLLV SRLV SLT SLTU SLTI SLTIU MFHI MFLO DADD DADDU
+DADDI DADDIU DSUB DSUBU DSLL32 DSRA32 CFC1, an overflow tested before the
+commit. Not covered but to r0: SRA SRAV DSLL DSRL DSRA DSRL32 DSLLV DSRLV
+DSRAV. Also proved: the 16 branch conditions and 7 loads (LB
 LBU LH LHU LW LD LWU). Stores (SB SH SW SD) are in blocks, but call the
 interpreter.
 
@@ -1330,9 +1330,9 @@ and doubleword read). The two isel pairs share their searches, proofs,
 listings and host-neutral terms (`src/isel/guest-mips.lisp`,
 `mips-rec-host-derive`, by host `:gpr-width` and guest `:xlen`), with
 zero-file pairing (`cmake/recpairs.cmake`: `XSPE_REC_PAIR_MODELS_mipsx86`,
-`cmake/pairplans.cmake`: `XSPE_AUTO_PAIR_mipsi386` for the VR4300, `XSPE_AUTO_PAIR_mipsx86` for the R5900, VR4300, R3000A and RSP). An
-instruction's emitter takes the auto pair's plan where it costs no more than the shared front's, else the
-front's (`mips-rec-rows`).
+`cmake/pairplans.cmake`: `XSPE_AUTO_PAIR_mipsi386` for the VR4300 and the R3000A, `XSPE_AUTO_PAIR_mipsx86`
+for the R5900, VR4300, R3000A, RSP and Allegrex). An instruction's emitter takes the derived pair's plan
+(`mips-rec-rows`); a guest with no such pair on the host is an error of the build, not an interpreter.
 
 | Part | Where |
 |---|---|
@@ -1341,18 +1341,17 @@ front's (`mips-rec-rows`).
 | loads from RDRAM: the address is a plan (64 bits); the block tests that it is a sign-extended 32-bit KSEG0 or KSEG1 address in RDRAM, aligned, reads `[membase + offset]` and `BSWAP`s; any other access through the interpreter | `rec-emit-load` |
 | libultra's functions found by their code (`:via :match`, src/sys/n64/libultra.lisp: one tree over every pattern, run over the megabyte at the entry point when the CPU first reaches it): a `:thunk` site is the run loop's (`ultra-step` calls the HLE and returns to ra; blocks stop there), an `:inline` one (or `:any`) is a block of one word, `+ultra-word+`, which ends the block and whose interpreter call is the HLE (blocks link into it as into any other); a site is checked against its pattern before each use | `rec-fetch`, `rec-step`, `rec-ends-block-p`, `cpu-steps` |
 
-**Coverage** (`isel_vr4300x86`, every plan proved by SAT): 35 of 39
+**Coverage** (`isel_vr4300x86`, every plan proved by SAT): 42 of 42
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SRL SRLV SLT SLTU SLTI SLTIU DADD DADDU DADDI DADDIU
-DSUB DSUBU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 DSLLV DSRLV DSRAV. The
-emitters take the 29 without an overflow trap (no plan tests one yet). Not
-covered: SLL SRA SLLV SRAV. Also proved: the 16 branch conditions and the
+NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV SLT SLTU SLTI SLTIU MFHI
+MFLO DADD DADDU DADDI DADDIU DSUB DSUBU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32
+DSLLV DSRLV DSRAV CFC1, an overflow tested before the commit. Also proved: the 16 branch conditions and the
 7 loads (LB LBU LH LHU LW LD LWU: the address and the value, 14 plans).
 Stores, COP0, COP1 and the multiplier call the interpreter. On both hosts an
 instruction whose one result goes to r0 and that cannot trap takes no code
 when symexec with that field 0 finds it writes nothing (the description's r0
 keeps 0): NOP (SLL r0, r0, 0) is native, as are the covered instructions'
-forms to r0 (isel's `mips-r0-noop`); in the 3D platform game's 1800
+forms to r0 (isel's `mips-noop-variant-p`); in the 3D platform game's 1800
 frames 73% of the delay slots are native, 20% before.
 
 **Tests.** `rec_vr4300_x86`: the programs of `rec_vr4300_i486`, drawn from
@@ -1409,12 +1408,13 @@ for instruction, its time included.
 | the stack (the machine's `XSPE_MACHINE_ABI mips-o32` and `XSPE_MACHINE_STACK_RAM`: RAM's first 2 MiB through KUSEG, KSEG0, KSEG1): a load or store at a static offset from `sp`, aligned, is one host access at that offset from `rbp` (`:stack-host`), a store after a look at its code line (one that holds translated code goes the interpreter's way); the run loop drops the blocks when `sp` leaves the range they were made for, and a block that wrote `sp` otherwise than by an aligned ADDIU tests it before a link (docs/relaxations.md, "The guest stack is always ours") | `mips.lisp` ("The direct guest stack": `rec-stack-after`, `rec-emit-stack-load`, `rec-emit-stack-store`), ps1.lisp's `rec-sp-mode`, `rec-stack-store-check`, `rec-emit-link-guard` |
 | blocks link (above, "A guest through block.lisp's hooks") within the cycles before the next event, less one, each block counted at the most all its instructions may cost (`rec-chain-cost`); the exit tests what a normal end may leave otherwise than a block's start asks: a load in flight (the last instruction a load) and SR.IsC (an interpreted MTC0); the run's cycles are charged block after block, found by their cells, and an interpreted instruction gets its place in the run | `rec-emit-link-guard`, `rec-account`, `rec-run-block` |
 
-**Coverage** (`isel_r3000ax86`, every plan proved by SAT): 23 of 24
+**Coverage** (`isel_r3000ax86`, every plan proved by SAT): 26 of 26
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU; not
-covered: SRAV. The emitters take the 20 without an overflow trap, and the
-21 that cannot trap (SRAV too) take no code in their forms to r0
-(`mips-r0-noop`, as the VR4300's: NOP is native). Also proved: the 8 branch conditions (J and JAL
+NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV SLT SLTU SLTI SLTIU MFHI
+MFLO. On IA-32 (`isel_r3000ai386`) the 21 without ADD ADDI SUB MFHI MFLO. On a PS1
+MFHI and MFLO are the step's, which charges their wait. Those that cannot trap
+take no code in their forms to r0
+(`mips-noop-variant-p`, as the VR4300's: NOP is native). Also proved: the 8 branch conditions (J and JAL
 need none) and 5 loads (LB LBU LH LHU LW: the address, the value in
 flight and the address error). Natively, 35 of the 58 instructions of the
 CPU; stores but those through `sp` (above), LWL and LWR, SYSCALL and BREAK,
@@ -1456,17 +1456,17 @@ instruction.
 | code written in RAM (a store of the CPU, an HLE call's: `hle-write`) drops the blocks that can hold it, per 256-byte line; a block's store into one leaves it | `src/sys/psp/bus.lisp` (`code-write`), `rec-code-check` |
 | blocks link (above, "A guest through block.lisp's hooks") within what is left of the slice: a normal end leaves no delay slot, no hazard and no store into code (an instruction that would leaves) | `sys.psp::cpu-steps` |
 
-**Coverage** (`isel_allegrexx86`, every plan proved by SAT): 36 of 39
+**Coverage** (`isel_allegrexx86`, every plan proved by SAT): 43 of 43
 instructions with one GPR result: ADD ADDI ADDU ADDIU SUB SUBU AND OR XOR
-NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SLT SLTU SLTI SLTIU MOVN MOVZ
-CLO CLZ MAX MIN SEB SEH WSBH WSBW ROR EXT INS; not covered: SRAV, BITREV,
-RORV (IA-32's search has SRAV and RORV, with CL: `isel_alxi386`). The
-emitters take the 33 without an overflow trap, and those that cannot trap
-take no code in their forms to r0 (`mips-r0-noop`). Also proved: the 16
+NOR ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV SLT SLTU SLTI SLTIU MFHI
+MFLO MOVN MOVZ MFC1 CFC1 CLO CLZ MAX MIN SEB SEH WSBH WSBW BITREV ROR RORV
+EXT INS. The derived pair's own report, 92 of the 443 instructions with a
+proved plan (261 of the others are the VFPU's), follows it. Those that cannot trap
+take no code in their forms to r0 (`mips-noop-variant-p`). Also proved: the 16
 branch conditions (likely ones and those that link; J and JAL need none)
 and 5 loads (LB LBU LH LHU LW: the address, the value and the address
-error). Natively, 56 of the CPU's 99 instructions; stores, LWL and LWR,
-JR and JALR (outside a block), SYSCALL and BREAK, the multiplier, the FPU,
+error). Stores, LWL and LWR,
+JR and JALR (outside a block), SYSCALL and BREAK, DIVU, the FPU's arithmetic and compares,
 the VFPU and COP0 call the interpreter.
 
 **Tests.** `rec_allegrex_psp` (a PSP build): random programs of 48
@@ -1624,9 +1624,8 @@ saturation algebra, `sat-value-alts` in `src/core/bits.lisp`, spells them as
 VPADDD/VPSUBD with the overflow mask, and VPMINUD/VPMAXUD),
 and the moves of elements PEXTL/PEXTU W/H/B, PPACW/H/B, PINTH, PINTEH,
 PCPYLD, PCPYUD, PCPYH, PEXCH, PEXCW, PEXEH, PEXEW, PREVH, PROT3W (byte
-gathers: isel.md). The
-emitters take the 32 without an overflow trap, and those that cannot trap
-take no code in their forms to r0 (`mips-r0-noop`). Also proved: the 18
+gathers: isel.md). Those that cannot trap
+take no code in their forms to r0 (`mips-noop-variant-p`). Also proved: the 18
 branch conditions (likely ones and those that link; J and JAL need none;
 BC1FL and BC1TL read FCR31's C as bit 23 of its state slot, the generic
 front's view, `guest-state-view`; BC1F and BC1T, which change the branch

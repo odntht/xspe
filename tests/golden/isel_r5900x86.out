@@ -1,13 +1,16 @@
 r5900 -> x86-64, cost model x86v4
-add [504] when (/= rd 0) unless (= (add-overflow 32 (reg rs) (reg rt)) 1)
+add [2016] when (/= rd 0)
+  (trap): (%1 (ofout1 add.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
-addi [504] when (/= rt 0) unless (= (add-overflow 32 (reg rs) (sext 16 imm)) 1)
+addi [2016] when (/= rt 0)
+  (trap): (%1 (ofout1 add.r/m32.imm32) (reg rs) (wrap 32 (sext 16 imm))) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
 addu [504] when (/= rd 0)
   (gpr rd): (%1 add.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
 addiu [504] when (/= rt 0)
   (gpr rt): (%1 add.r/m32.imm32 (reg rs) (wrap 32 (sext 16 imm))) (%2 movsxd.r64.r/m32 %1)
-sub [504] when (/= rd 0) unless (= (sub-overflow 32 (reg rs) (reg rt)) 1)
+sub [2016] when (/= rd 0)
+  (trap): (%1 (ofout1 cmp.r/m32.r32) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
 subu [504] when (/= rd 0)
   (gpr rd): (%1 sub.r/m32.r32 (reg rs) (reg rt)) (%2 movsxd.r64.r/m32 %1)
@@ -27,14 +30,14 @@ xori [252] when (/= rt 0)
   (gpr rt): (%1 xor.r/m64.imm32 (reg rs) imm)
 lui [252] when (/= rt 0)
   (gpr rt):
-sll [504] when (/= rd 0)
-  (gpr rd): (%1 sal.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
+sll [756] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 sal.r/m64.imm8 %1 sa) (%3 movsxd.r64.r/m32 %2)
 srl [504] when (/= rd 0)
   (gpr rd): (%1 shr.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
 sra [504] when (/= rd 0)
   (gpr rd): (%1 sar.r/m32.imm8 (reg rt) sa) (%2 movsxd.r64.r/m32 %1)
-sllv [504] when (/= rd 0)
-  (gpr rd): (%1 shlx.r32a.r/m32.r32b (reg rt) (reg rs)) (%2 movsxd.r64.r/m32 %1)
+sllv [756] when (/= rd 0)
+  (gpr rd): (%1 mov.r/m32.r32 (reg rt)) (%2 shlx.r32a.r/m32.r32b %1 (reg rs)) (%3 movsxd.r64.r/m32 %2)
 srlv [504] when (/= rd 0)
   (gpr rd): (%1 shrx.r32a.r/m32.r32b (reg rt) (reg rs)) (%2 movsxd.r64.r/m32 %1)
 srav [504] when (/= rd 0)
@@ -51,15 +54,18 @@ mfhi [252] when (/= rd 0)
   (gpr rd):
 mflo [252] when (/= rd 0)
   (gpr rd):
-dadd [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (reg rt)) 1)
+dadd [1764] when (/= rd 0)
+  (trap): (%1 (ofout1 add.r/m64.r64) (reg rs) (reg rt)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
 daddu [252] when (/= rd 0)
   (gpr rd): (%1 add.r/m64.r64 (reg rs) (reg rt))
-daddi [252] when (/= rt 0) unless (= (add-overflow 64 (reg rs) (sext 16 imm)) 1)
+daddi [1764] when (/= rt 0)
+  (trap): (%1 (ofout1 add.r/m64.imm32) (reg rs) (sext 16 imm)) (%2 (cc cmp.r/m8.imm8 sete.r/m8) %1 1)
   (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
 daddiu [252] when (/= rt 0)
   (gpr rt): (%1 add.r/m64.imm32 (reg rs) (sext 16 imm))
-dsub [252] when (/= rd 0) unless (= (add-overflow 64 (reg rs) (wrap 64 (lognot (reg rt))) 1) 1)
+dsub [2268] when (/= rd 0)
+  (trap): (%1 xor.r/m64.r64 (reg rt) (reg rs)) (%2 sub.r/m64.r64 (reg rs) (reg rt)) (%3 xor.r/m64.r64 (reg rs) %2) (%4 and.r/m64.r64 %1 %3) (%5 shr.r/m64.imm8 %4 63) (%6 and.r/m32.imm8 %5 1) (%7 (cc cmp.r/m8.imm8 sete.r/m8) %6 1)
   (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
 dsubu [252] when (/= rd 0)
   (gpr rd): (%1 sub.r/m64.r64 (reg rs) (reg rt))
@@ -132,7 +138,7 @@ psubuh [502] when (/= rd 0)
 psubub [502] when (/= rd 0)
   (rf gprq rd): (%1 vpsubusb.xmm.xmm.xmm/m128~2 (rf gprq rs) (rf gprq rt))
 padsbh [19434] when (/= rd 0)
-  (rf gprq rd): (%1 vpextrw.reg.xmm.imm8 (rf gprq rs) 7) (%2 vpextrw.reg.xmm.imm8 (rf gprq rt) 7) (%3 add.r/m64.r64 %1 %2) (%4 vmovq.xmm.r64/m64 %3) (%5 vpslldq.xmm.xmm/m128.imm8 %4 14) (%6 vpextrw.reg.xmm.imm8 (rf gprq rs) 6) (%7 vpextrw.reg.xmm.imm8 (rf gprq rt) 6) (%8 add.r/m64.r64 %6 %7) (%9 movzx.r32.r/m16 %8) (%10 vmovd.xmm.r32/m32 %9) (%11 vpslldq.xmm.xmm/m128.imm8 %10 12) (%12 vpextrw.reg.xmm.imm8 (rf gprq rs) 5) (%13 vpextrw.reg.xmm.imm8 (rf gprq rt) 5) (%14 add.r/m64.r64 %12 %13) (%15 movzx.r32.r/m16 %14) (%16 vmovd.xmm.r32/m32 %15) (%17 vpslldq.xmm.xmm/m128.imm8 %16 10) (%18 vpextrw.reg.xmm.imm8 (rf gprq rs) 3) (%19 vpextrw.reg.xmm.imm8 (rf gprq rt) 3) (%20 sub.r/m64.r64 %18 %19) (%21 movzx.r32.r/m16 %20) (%22 sal.r/m64.imm8 %21 48) (%23 vpsubq.xmm.xmm.xmm/m128~2 (rf gprq rs) (rf gprq rt)) (%24 vpandq.xmm.xmm.xmm/m128 (vsplat 64 65535) %23) (%25 vmovq.xmm.xmm/m64~2 %24) (%26 vmovd.r32/m32.xmm %25) (%27 vpextrw.reg.xmm.imm8 (rf gprq rs) 1) (%28 vpextrw.reg.xmm.imm8 (rf gprq rt) 1) (%29 sub.r/m64.r64 %27 %28) (%30 movzx.r32.r/m16 %29) (%31 sal.r/m32.imm8 %30 16) (%32 or.r/m32.r32 %26 %31) (%33 vpextrw.reg.xmm.imm8 (rf gprq rs) 2) (%34 vpextrw.reg.xmm.imm8 (rf gprq rt) 2) (%35 sub.r/m64.r64 %33 %34) (%36 movzx.r32.r/m16 %35) (%37 sal.r/m64.imm8 %36 32) (%38 or.r/m64.r64 %32 %37) (%39 or.r/m64.r64 %22 %38) (%40 vmovq.xmm.r64/m64 %39) (%41 vpextrw.reg.xmm.imm8 (rf gprq rs) 4) (%42 vpextrw.reg.xmm.imm8 (rf gprq rt) 4) (%43 add.r/m64.r64 %41 %42) (%44 movzx.r32.r/m16 %43) (%45 vmovd.xmm.r32/m32 %44) (%46 vpunpcklqdq.xmm.xmm.xmm/m128~2 %40 %45) (%47 vpor.xmm.xmm.xmm/m128 %17 %46) (%48 vpor.xmm.xmm.xmm/m128 %11 %47) (%49 vpor.xmm.xmm.xmm/m128 %5 %48)
+  (rf gprq rd): (%1 vpsubq.xmm.xmm.xmm/m128~2 (rf gprq rs) (rf gprq rt)) (%2 vpandq.xmm.xmm.xmm/m128 (vsplat 64 65535) %1) (%3 vmovq.xmm.xmm/m64~2 %2) (%4 vmovd.r32/m32.xmm %3) (%5 vpextrw.reg.xmm.imm8 (rf gprq rs) 1) (%6 vpextrw.reg.xmm.imm8 (rf gprq rt) 1) (%7 sub.r/m64.r64 %5 %6) (%8 movzx.r32.r/m16 %7) (%9 sal.r/m32.imm8 %8 16) (%10 or.r/m32.r32 %4 %9) (%11 vpextrw.reg.xmm.imm8 (rf gprq rs) 2) (%12 vpextrw.reg.xmm.imm8 (rf gprq rt) 2) (%13 sub.r/m64.r64 %11 %12) (%14 movzx.r32.r/m16 %13) (%15 sal.r/m64.imm8 %14 32) (%16 or.r/m64.r64 %10 %15) (%17 vpextrw.reg.xmm.imm8 (rf gprq rs) 3) (%18 vpextrw.reg.xmm.imm8 (rf gprq rt) 3) (%19 sub.r/m64.r64 %17 %18) (%20 movzx.r32.r/m16 %19) (%21 sal.r/m64.imm8 %20 48) (%22 or.r/m64.r64 %16 %21) (%23 vmovq.xmm.r64/m64 %22) (%24 vpextrw.reg.xmm.imm8 (rf gprq rs) 4) (%25 vpextrw.reg.xmm.imm8 (rf gprq rt) 4) (%26 add.r/m64.r64 %24 %25) (%27 movzx.r32.r/m16 %26) (%28 vmovd.xmm.r32/m32 %27) (%29 vpunpcklqdq.xmm.xmm.xmm/m128~2 %23 %28) (%30 vpextrw.reg.xmm.imm8 (rf gprq rs) 5) (%31 vpextrw.reg.xmm.imm8 (rf gprq rt) 5) (%32 add.r/m64.r64 %30 %31) (%33 movzx.r32.r/m16 %32) (%34 vmovd.xmm.r32/m32 %33) (%35 vpslldq.xmm.xmm/m128.imm8 %34 10) (%36 vpor.xmm.xmm.xmm/m128 %29 %35) (%37 vpextrw.reg.xmm.imm8 (rf gprq rs) 6) (%38 vpextrw.reg.xmm.imm8 (rf gprq rt) 6) (%39 add.r/m64.r64 %37 %38) (%40 movzx.r32.r/m16 %39) (%41 vmovd.xmm.r32/m32 %40) (%42 vpslldq.xmm.xmm/m128.imm8 %41 12) (%43 vpor.xmm.xmm.xmm/m128 %36 %42) (%44 vpextrw.reg.xmm.imm8 (rf gprq rs) 7) (%45 vpextrw.reg.xmm.imm8 (rf gprq rt) 7) (%46 add.r/m64.r64 %44 %45) (%47 vmovd.xmm.r32/m32 %46) (%48 vpslldq.xmm.xmm/m128.imm8 %47 14) (%49 vpor.xmm.xmm.xmm/m128 %43 %48)
 pceqw [503] when (/= rd 0)
   (rf gprq rd): (%1 vpcmpeqd.xmm.xmm.xmm/m128 (rf gprq rt) (rf gprq rs))
 pceqh [503] when (/= rd 0)
@@ -158,13 +164,13 @@ pabsw [2339] when (/= rd 0)
 pabsh [2339] when (/= rd 0)
   (rf gprq rd): (%1 vpcmpeqw.xmm.xmm.xmm/m128 (rf gprq rt) (vsplat 16 32768)) (%2 vpabsw.xmm.xmm/m128~2 (rf gprq rt)) (%3 vpandnd.xmm.xmm.xmm/m128 %1 %2) (%4 vpandd.xmm.xmm.xmm/m128 (vsplat 16 32767) %1) (%5 vpord.xmm.xmm.xmm/m128 %3 %4)
 pand [336] when (/= rd 0)
-  (rf gprq rd): (%1 vpand.xmm.xmm.xmm/m128 (rf gprq rt) (rf gprq rs))
+  (rf gprq rd): (%1 vpand.xmm.xmm.xmm/m128 (rf gprq rs) (rf gprq rt))
 por [336] when (/= rd 0)
-  (rf gprq rd): (%1 vpor.xmm.xmm.xmm/m128 (rf gprq rt) (rf gprq rs))
+  (rf gprq rd): (%1 vpor.xmm.xmm.xmm/m128 (rf gprq rs) (rf gprq rt))
 pxor [336] when (/= rd 0)
-  (rf gprq rd): (%1 vpxor.xmm.xmm.xmm/m128 (rf gprq rt) (rf gprq rs))
+  (rf gprq rd): (%1 vpxor.xmm.xmm.xmm/m128 (rf gprq rs) (rf gprq rt))
 pnor [1004] when (/= rd 0)
-  (rf gprq rd): (%1 vpor.xmm.xmm.xmm/m128 (rf gprq rt) (rf gprq rs)) (%2 vpxor.xmm.xmm.xmm/m128 340282366920938463463374607431768211455 %1)
+  (rf gprq rd): (%1 vpor.xmm.xmm.xmm/m128 (rf gprq rs) (rf gprq rt)) (%2 vpxor.xmm.xmm.xmm/m128 %1 340282366920938463463374607431768211455)
 psllh [502] when (/= rd 0)
   (rf gprq rd): (%1 vpsllw.xmm.xmm/m128.imm8 (rf gprq rt) (wrap 4 sa))
 psrlh [502] when (/= rd 0)
@@ -200,13 +206,13 @@ pextub [1002] when (/= rd 0)
 ppacw [1003] when (/= rd 0)
   (rf gprq rd): (%1 vshufps.xmm.xmm.xmm/m128.imm8~2 (rf gprq rt) (rf gprq rs) 136)
 ppach [2668] when (/= rd 0)
-  (rf gprq rd): (%1 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rs) 17342454684570322742451582866450055296) (%2 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rt) 170808403787765189494864710900620984576) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
+  (rf gprq rd): (%1 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rt) 170808403787765189494864710900620984576) (%2 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rs) 17342454684570322742451582866450055296) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
 ppacb [2668] when (/= rd 0)
-  (rf gprq rd): (%1 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rs) 18671702963074331999213641812351680640) (%2 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rt) 170808403787765189494936769594187317760) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
+  (rf gprq rd): (%1 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rt) 170808403787765189494936769594187317760) (%2 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rs) 18671702963074331999213641812351680640) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
 pinth [2337] when (/= rd 0)
-  (rf gprq rd): (%1 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rs) 20013718386465713982407509839113126016) (%2 vpmovzxwd.xmm.xmm/m64~2 (rf gprq rt)) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
+  (rf gprq rd): (%1 vpmovzxwd.xmm.xmm/m64~2 (rf gprq rt)) (%2 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rs) 20013718386465713982407509839113126016) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
 pinteh [1668] when (/= rd 0)
-  (rf gprq rd): (%1 vpshldd.xmm.xmm.xmm/m128.imm8 (rf gprq rs) 0 16) (%2 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rt) 170806062120193353731201315781203722496) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
+  (rf gprq rd): (%1 vpshufb.xmm.xmm.xmm/m128~2 (rf gprq rt) 170806062120193353731201315781203722496) (%2 vpshldd.xmm.xmm.xmm/m128.imm8 (rf gprq rs) 0 16) (%3 vpor.xmm.xmm.xmm/m128 %1 %2)
 pcpyld [1002] when (/= rd 0)
   (rf gprq rd): (%1 vpunpcklqdq.xmm.xmm.xmm/m128~2 (rf gprq rt) (rf gprq rs))
 pcpyud [1002] when (/= rd 0)
@@ -234,9 +240,9 @@ pmfhi [3012] when (/= rd 0)
 pmflo [3012] when (/= rd 0)
   (rf gprq rd): (%1 vmovq.xmm.r64/m64 (slot lo)) (%2 vmovq.xmm.r64/m64 (slot lo1)) (%3 vpunpcklqdq.xmm.xmm.xmm/m128~2 %1 %2)
 pmfhl.uw [11050] when (/= rd 0)
-  (rf gprq rd): (%1 vmovq.xmm.r64/m64 (slot hi)) (%2 vmovq.xmm.r64/m64 (slot hi1)) (%3 vpunpcklqdq.xmm.xmm.xmm/m128~2 %1 %2) (%4 vpsrldq.xmm.xmm/m128.imm8 %3 12) (%5 vpslldq.xmm.xmm/m128.imm8 %4 12) (%6 vpextrd.r32/m32.xmm.imm8 %3 1) (%7 sal.r/m64.imm8 %6 32) (%8 vmovq.xmm.r64/m64 (slot lo)) (%9 vmovq.xmm.r64/m64 (slot lo1)) (%10 vpunpcklqdq.xmm.xmm.xmm/m128~2 %8 %9) (%11 vpextrd.r32/m32.xmm.imm8 %10 1) (%12 or.r/m64.r64 %7 %11) (%13 vmovq.xmm.r64/m64 %12) (%14 vpsrldq.xmm.xmm/m128.imm8 %10 12) (%15 vpunpcklqdq.xmm.xmm.xmm/m128~2 %13 %14) (%16 vpor.xmm.xmm.xmm/m128 %5 %15)
+  (rf gprq rd): (%1 vmovq.xmm.r64/m64 (slot lo)) (%2 vmovq.xmm.r64/m64 (slot lo1)) (%3 vpunpcklqdq.xmm.xmm.xmm/m128~2 %1 %2) (%4 vpextrd.r32/m32.xmm.imm8 %3 1) (%5 vmovq.xmm.r64/m64 (slot hi)) (%6 vmovq.xmm.r64/m64 (slot hi1)) (%7 vpunpcklqdq.xmm.xmm.xmm/m128~2 %5 %6) (%8 vpextrd.r32/m32.xmm.imm8 %7 1) (%9 sal.r/m64.imm8 %8 32) (%10 or.r/m64.r64 %4 %9) (%11 vmovq.xmm.r64/m64 %10) (%12 vpsrldq.xmm.xmm/m128.imm8 %3 12) (%13 vpunpcklqdq.xmm.xmm.xmm/m128~2 %11 %12) (%14 vpsrldq.xmm.xmm/m128.imm8 %7 12) (%15 vpslldq.xmm.xmm/m128.imm8 %14 12) (%16 vpor.xmm.xmm.xmm/m128 %13 %15)
 pmfhl.sh [28216] when (/= rd 0)
-  (rf gprq rd): (%1 vmovq.xmm.r64/m64 (slot hi)) (%2 vmovq.xmm.r64/m64 (slot hi1)) (%3 vpunpcklqdq.xmm.xmm.xmm/m128~2 %1 %2) (%4 vpextrd.r32/m32.xmm.imm8 %3 3) (%5 movsxd.r64.r/m32 %4) (%6 movzx.r32.r/m16 %5) (%7 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %5 32767 32767 %6) (%8 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %5 -32768 32768 %7) (%9 movzx.r32.r/m16 %8) (%10 vmovd.xmm.r32/m32 %9) (%11 vpslldq.xmm.xmm/m128.imm8 %10 14) (%12 vpextrq.r64/m64.xmm.imm8 %3 1) (%13 movsxd.r64.r/m32 %12) (%14 movzx.r32.r/m16 %13) (%15 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %13 32767 32767 %14) (%16 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %13 -32768 32768 %15) (%17 movzx.r32.r/m16 %16) (%18 vmovd.xmm.r32/m32 %17) (%19 vpslldq.xmm.xmm/m128.imm8 %18 12) (%20 vmovq.xmm.r64/m64 (slot lo)) (%21 vmovq.xmm.r64/m64 (slot lo1)) (%22 vpunpcklqdq.xmm.xmm.xmm/m128~2 %20 %21) (%23 vpextrd.r32/m32.xmm.imm8 %22 3) (%24 movsxd.r64.r/m32 %23) (%25 movzx.r32.r/m16 %24) (%26 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %24 32767 32767 %25) (%27 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %24 -32768 32768 %26) (%28 movzx.r32.r/m16 %27) (%29 vmovd.xmm.r32/m32 %28) (%30 vpslldq.xmm.xmm/m128.imm8 %29 10) (%31 vmovq.r64/m64.xmm %3) (%32 sar.r/m64.imm8 %31 32) (%33 movzx.r32.r/m16 %32) (%34 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %32 32767 32767 %33) (%35 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %32 -32768 32768 %34) (%36 movzx.r32.r/m16 %35) (%37 sal.r/m64.imm8 %36 48) (%38 vmovd.r32/m32.xmm %22) (%39 movsxd.r64.r/m32 %38) (%40 movzx.r32.r/m16 %39) (%41 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %39 32767 32767 %40) (%42 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %39 -32768 32768 %41) (%43 movzx.r32.r/m16 %42) (%44 vmovq.r64/m64.xmm %22) (%45 sar.r/m64.imm8 %44 32) (%46 movzx.r32.r/m16 %45) (%47 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %45 32767 32767 %46) (%48 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %45 -32768 32768 %47) (%49 movzx.r32.r/m16 %48) (%50 sal.r/m32.imm8 %49 16) (%51 or.r/m32.r32 %43 %50) (%52 vmovd.r32/m32.xmm %3) (%53 movsxd.r64.r/m32 %52) (%54 movzx.r32.r/m16 %53) (%55 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %53 32767 32767 %54) (%56 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %53 -32768 32768 %55) (%57 movzx.r32.r/m16 %56) (%58 sal.r/m64.imm8 %57 32) (%59 or.r/m64.r64 %51 %58) (%60 or.r/m64.r64 %37 %59) (%61 vmovq.xmm.r64/m64 %60) (%62 vpextrq.r64/m64.xmm.imm8 %22 1) (%63 movsxd.r64.r/m32 %62) (%64 movzx.r32.r/m16 %63) (%65 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %63 32767 32767 %64) (%66 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %63 -32768 32768 %65) (%67 movzx.r32.r/m16 %66) (%68 vmovd.xmm.r32/m32 %67) (%69 vpunpcklqdq.xmm.xmm.xmm/m128~2 %61 %68) (%70 vpor.xmm.xmm.xmm/m128 %30 %69) (%71 vpor.xmm.xmm.xmm/m128 %19 %70) (%72 vpor.xmm.xmm.xmm/m128 %11 %71)
+  (rf gprq rd): (%1 vmovq.xmm.r64/m64 (slot lo)) (%2 vmovq.xmm.r64/m64 (slot lo1)) (%3 vpunpcklqdq.xmm.xmm.xmm/m128~2 %1 %2) (%4 vmovd.r32/m32.xmm %3) (%5 movsxd.r64.r/m32 %4) (%6 movzx.r32.r/m16 %5) (%7 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %5 32767 32767 %6) (%8 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %5 -32768 32768 %7) (%9 movzx.r32.r/m16 %8) (%10 vmovq.r64/m64.xmm %3) (%11 sar.r/m64.imm8 %10 32) (%12 movzx.r32.r/m16 %11) (%13 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %11 32767 32767 %12) (%14 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %11 -32768 32768 %13) (%15 movzx.r32.r/m16 %14) (%16 sal.r/m32.imm8 %15 16) (%17 or.r/m32.r32 %9 %16) (%18 vmovq.xmm.r64/m64 (slot hi)) (%19 vmovq.xmm.r64/m64 (slot hi1)) (%20 vpunpcklqdq.xmm.xmm.xmm/m128~2 %18 %19) (%21 vmovd.r32/m32.xmm %20) (%22 movsxd.r64.r/m32 %21) (%23 movzx.r32.r/m16 %22) (%24 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %22 32767 32767 %23) (%25 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %22 -32768 32768 %24) (%26 movzx.r32.r/m16 %25) (%27 sal.r/m64.imm8 %26 32) (%28 or.r/m64.r64 %17 %27) (%29 vmovq.r64/m64.xmm %20) (%30 sar.r/m64.imm8 %29 32) (%31 movzx.r32.r/m16 %30) (%32 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %30 32767 32767 %31) (%33 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %30 -32768 32768 %32) (%34 movzx.r32.r/m16 %33) (%35 sal.r/m64.imm8 %34 48) (%36 or.r/m64.r64 %28 %35) (%37 vmovq.xmm.r64/m64 %36) (%38 vpextrq.r64/m64.xmm.imm8 %3 1) (%39 movsxd.r64.r/m32 %38) (%40 movzx.r32.r/m16 %39) (%41 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %39 32767 32767 %40) (%42 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %39 -32768 32768 %41) (%43 movzx.r32.r/m16 %42) (%44 vmovd.xmm.r32/m32 %43) (%45 vpunpcklqdq.xmm.xmm.xmm/m128~2 %37 %44) (%46 vpextrd.r32/m32.xmm.imm8 %3 3) (%47 movsxd.r64.r/m32 %46) (%48 movzx.r32.r/m16 %47) (%49 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %47 32767 32767 %48) (%50 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %47 -32768 32768 %49) (%51 movzx.r32.r/m16 %50) (%52 vmovd.xmm.r32/m32 %51) (%53 vpslldq.xmm.xmm/m128.imm8 %52 10) (%54 vpor.xmm.xmm.xmm/m128 %45 %53) (%55 vpextrq.r64/m64.xmm.imm8 %20 1) (%56 movsxd.r64.r/m32 %55) (%57 movzx.r32.r/m16 %56) (%58 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %56 32767 32767 %57) (%59 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %56 -32768 32768 %58) (%60 movzx.r32.r/m16 %59) (%61 vmovd.xmm.r32/m32 %60) (%62 vpslldq.xmm.xmm/m128.imm8 %61 12) (%63 vpor.xmm.xmm.xmm/m128 %54 %62) (%64 vpextrd.r32/m32.xmm.imm8 %20 3) (%65 movsxd.r64.r/m32 %64) (%66 movzx.r32.r/m16 %65) (%67 (cc cmp.r/m64.imm32 cmovg.r32.r/m32) %65 32767 32767 %66) (%68 (cc cmp.r/m64.imm32 cmovl.r32.r/m32) %65 -32768 32768 %67) (%69 movzx.r32.r/m16 %68) (%70 vmovd.xmm.r32/m32 %69) (%71 vpslldq.xmm.xmm/m128.imm8 %70 14) (%72 vpor.xmm.xmm.xmm/m128 %63 %71)
 cfc1 [756] when (/= rt 0)
   (gpr rt): (%1 or.r/m32.imm32 (slot fcr31) +fcr31-ones+) (%2 movsxd.r64.r/m32 %1) (%3 static (< rd 16) (wrap 64 (sext 32 +fcr0+)) %2)
 cfc2 [504] when (/= rt 0)
@@ -247,12 +253,15 @@ r5900: 122 instructions with one GPR result, 122 covered
 not covered:
 to r0, nothing written (no code): addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu mfhi mflo daddu daddiu dsubu dsll dsrl dsra dsll32 dsrl32 dsra32 dsllv dsrlv dsrav movn movz mfc1 mfhi1 mflo1 mfsa mfc0 paddw paddh paddb psubw psubh psubb paddsw paddsh paddsb psubsw psubsh psubsb padduw padduh paddub psubuw psubuh psubub padsbh pceqw pceqh pceqb pcgtw pcgth pcgtb pmaxw pmaxh pminw pminh pabsw pabsh pand por pxor pnor psllh psrlh psrah psllw psrlw psraw psllvw psrlvw psravw plzcw pextlw pextuw pextlh pextuh pextlb pextub ppacw ppach ppacb pinth pinteh pcpyld pcpyud pcpyh pexch pexcw pexeh pexew prevh prot3w pext5 ppac5 pmfhi pmflo pmfhl.uw pmfhl.sh cfc1 cfc2 cfc2.i
 add: proved
+add/2: proved
 addi: proved
+addi/2: proved
 addu: proved
 addu/r0: proved
 addiu: proved
 addiu/r0: proved
 sub: proved
+sub/2: proved
 subu: proved
 subu/r0: proved
 and: proved
@@ -296,12 +305,15 @@ mfhi/r0: proved
 mflo: proved
 mflo/r0: proved
 dadd: proved
+dadd/2: proved
 daddu: proved
 daddu/r0: proved
 daddi: proved
+daddi/2: proved
 daddiu: proved
 daddiu/r0: proved
 dsub: proved
+dsub/2: proved
 dsubu: proved
 dsubu/r0: proved
 dsll: proved
@@ -484,7 +496,7 @@ cfc2: proved
 cfc2/r0: proved
 cfc2.i: proved
 cfc2.i/r0: proved
-r5900 -> x86-64: 238 coverings, 238 proved, 0 refuted, 0 unknown, 0 unsupported
+r5900 -> x86-64: 244 coverings, 244 proved, 0 refuted, 0 unknown, 0 unsupported
 beq: when (= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 bne: when (/= (:reg isa.mips::rs) (:reg isa.mips::rt)), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
 blez: when (<= (sext 64 (:reg isa.mips::rs)) 0), target (wrap 32 (+ (isa.mips:mips-pc cpu) 4 (ash (sext 16 isa.mips::offset) 2)))
