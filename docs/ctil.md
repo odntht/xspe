@@ -888,7 +888,8 @@ with the known ones. A back end that is left out opens no device and loads no li
 places that open one), so it has no slot and shadows none: with `vk` alone, a device that a raw back end would shadow
 runs through its Vulkan driver. A ctil probes at run time with no option given (a loop priced past the probe's floor,
 STOKE's chains with no pin), so on a machine whose GPU also draws a desktop and must take no command buffer of
-ctil's own, configure with `-DXSPE_CTIL_GPU_BACKENDS=vk` or `none`. The list is part of ctil's digest. A
+ctil's own, configure with `-DXSPE_CTIL_GPU_BACKENDS=vk` or `none`. The list is in no name of a kept search: a plan
+that is proved is the same whoever proposed it. A
 calibration names slots by their number: make it and plan from it with one list.
 
 A device is one process's. `gpudisp.c` closes each before a `fork` (`pthread_atfork`), so ctil and its workers each open
@@ -941,13 +942,16 @@ from a calibration that prices an effort step (its `step` line: `tests/isel/gpuc
 searches, core's `EFFORT-CHECK` steps over their time), ctil carries the chain loop's table (`%LOOP-PRICES`, the
 engine's `struct ctil_loop_prices`), and a search gets the largest count up to 256 whose least price over the domains
 is within the effort the pass has spent on the instruction so far (`EFFORT-SPENT`) at that price
-(`pp-rt-items-within`, the same solve). `--set isel-stoke-chains=N` pins the count (the CMake option
-`XSPE_ISEL_STOKE_CHAINS` puts it in the build's options); with no calibration, or outside a pass's budget, it is 8,
-the option's default. Every test's options pin 8 (`isel_stokepin` fails without it), so that a test's output is the
+(`pp-rt-items-within`, the same solve). A build with no calibration has the table too: ctil's own, with the
+processor's prices. A slot that a run probes itself is not in it. The table is part of the name of each kept search
+that the count can change, and a run's own timings would give each run other names. The dispatcher may still run the
+chains on that slot. `--set isel-stoke-chains=N` pins the count (the CMake option
+`XSPE_ISEL_STOKE_CHAINS` puts it in the build's options); outside a pass's budget it is 8, the option's default. Every test's options pin 8 (`isel_stokepin` fails without it), so that a test's output is the
 same on every machine; with one calibration and one pin it is the same with any count of workers
 (`isel_stokeworkers`, `isel_stokeworkers_w4`). `--plan-debug` says each search's count and why.
 
-The engines' build plans no GPU by default. With `-DXSPE_CTIL_GPU_CAL=FILE` (a calibration), `ctil3` (the third
+The engines' C has no plan fixed on a GPU by default: it carries the kernels, and the dispatcher picks at run time
+(above). With `-DXSPE_CTIL_GPU_CAL=FILE` (a calibration), `ctil3` (the third
 stage, the first with kernplan) lowers the engines again with `--gpu-cal FILE` into a fourth stage, `ctil`, the one
 every other step runs, and `ctil_stages_<engine>` holds the fourth's C to `ctil`'s with the same file: like with
 like, whatever the probes say on another run. The dispatcher runs every

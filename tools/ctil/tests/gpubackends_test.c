@@ -2,7 +2,8 @@
  * left out opens no device and loads no library, whatever asks: a discovery, a probe, a price, a dispatch. gpudisp.c is
  * compiled in here with open, ioctl, mmap and dlopen of the test's own, a machine with one RDNA2 GPU at renderD128
  * that gives contexts and buffers and refuses each command buffer, so the test needs no GPU and touches none. And a
- * fork: no process has a device that another opened.
+ * fork: no process has a device that another opened. And the names of the kept searches: a slot's times in this run
+ * are in none (names()).
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #define _POSIX_C_SOURCE 200809L
@@ -11,6 +12,7 @@
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -210,6 +212,79 @@ static void with(const char *list, unsigned raw, int node, int lib)
 	check(list, "Vulkan's library was loaded", libs > 0, (unsigned)lib);
 }
 
+/* a slot whose timings differ from run to run: LAUNCH and PER are this one's */
+static void probed(uint64_t launch, uint64_t per)
+{
+	gpu_lock();
+	g_vk.probed = 1;
+	g_vk.nslots = g_vk.nprobes = 1;
+	memset(&g_vk.slots[0], 0, sizeof g_vk.slots[0]);
+	memset(&g_vk.probes[0], 0, sizeof g_vk.probes[0]);
+	g_vk.slots[0].backend = "vk";
+	g_vk.slots[0].compute_queues = 1;
+	g_vk.probes[0].ok = 1;
+	g_vk.probes[0].launch_fs = launch;
+	g_vk.probes[0].op_fs = g_vk.probes[0].lane_fs = per;
+	rt_clear_obs_locked();
+	rt_observe_kernel_locked(0, 7, 100, 64, per * 1000);
+	gpu_unlock();
+}
+
+/* what Lisp gets of the slots (%LOOP-PRICES), which goes into the names of the kept searches, into OUT as a text; what a
+ * dispatch is priced by into SEEN */
+static void named(char *out, char *seen, size_t cap)
+{
+	struct ctil_rt_domain d[2];
+	uint32_t n, i, k;
+	for (k = 0; k < 2; k++) {
+		char *to = k ? seen : out;
+		size_t at = 0;
+		uint64_t cy = 0, st = 0;
+		memset(d, 0, sizeof d);
+		n = ctil_gpu_rt_domains(7, (int)k, &cy, &st, d, 2);
+		at += (size_t)snprintf(to + at, cap - at, "%u slots, step %llu", n, (unsigned long long)st);
+		for (i = 0; i < n && at < cap; i++)
+			at += (size_t)snprintf(to + at, cap - at, ", %llu %llu %llu %llu %llu", (unsigned long long)d[i].launch_fs,
+			                       (unsigned long long)d[i].op_fs, (unsigned long long)d[i].lane_fs,
+			                       (unsigned long long)d[i].klat_fs, (unsigned long long)d[i].kper_fs);
+	}
+}
+
+/* two runs that time one slot differently: the same names, with no calibration file and with one */
+static void names(void)
+{
+	static const char cal[] = "cpu 260000\nslot 0 60000000000 700 18000000 9800 1 64\nstep 14000000\n";
+	char a[256], b[256], sa[256], sb[256], path[] = "/tmp/ctil-gpucal.XXXXXX";
+	int fd = -1, k;
+	for (k = 0; k < 2; k++) {
+		const char *what = k ? "a calibration file" : "no calibration file";
+		probed(450102149, 325931676);
+		named(a, sa, sizeof a);
+		probed(178374385, 178046588);
+		named(b, sb, sizeof b);
+		printf("%s: a name has \"%s\" and \"%s\"; a dispatch \"%s\" and \"%s\"\n", what, a, b, sa, sb);
+		check(what, "the names are the same", !strcmp(a, b), 1);
+		check(what, "a dispatch has the run's own times", strcmp(sa, sb) != 0, 1);
+		if (k)
+			break;
+		fd = mkstemp(path);
+		if (fd < 0 || write(fd, cal, sizeof cal - 1) != (ssize_t)(sizeof cal - 1) || !ctil_gpu_load_cal(path)) {
+			printf("no calibration file %s\n", path);
+			failed++;
+			break;
+		}
+	}
+	if (fd >= 0) {
+		close(fd);
+		unlink(path);
+	}
+	gpu_lock();
+	memset(&g_rt_cal, 0, sizeof g_rt_cal);
+	g_vk.probed = 0;
+	g_vk.nslots = g_vk.nprobes = 0;
+	gpu_unlock();
+}
+
 static void unknown(const char *list, const char *name)
 {
 	char bad[64] = "?";
@@ -333,6 +408,7 @@ int main(void)
 #ifdef CTIL_HAVE_PROC_GPU_LOCK
 	proc_lock_test();
 #endif
+	names();
 	unknown("glide", "glide");
 	unknown("vk,glide", "glide");
 	unknown("vk,", "");

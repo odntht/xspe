@@ -3849,7 +3849,9 @@ static uint64_t lp_fs_to_mc(uint64_t fs, uint64_t cy)
  * (engine.h's ctil_loop_prices): (:step S :fixed-in B :item-in B :item-out B :domains ((:avail :mem :kind :slot
  * :launch :per :lat) ...) :xfer-kib (K ...)), each price in the build CPU model's thousandths of a cycle.
  * When the engine carries machine-independent loop facts (lp->step == 0, Phase 1.5 ruling 2(b)), merges the
- * CPU domains dynamically with runtime-probed / --gpu-cal GPU/accelerator domains via ctil_gpu_rt_domains. */
+ * CPU domains with those of a --gpu-cal file (ctil_gpu_rt_domains). A slot that this run probes is not among them: a
+ * loop's count follows from this table, and the table is in the names of the kept searches (PASSPLAN-COUNT-NAME), so with
+ * a run's own timings no later run would find them. ctil_passplan_pick still takes such a slot, dispatch by dispatch. */
 DEF(p_loop_prices)
 {
 	const char *fn = str_arg(A0, form);
@@ -3894,8 +3896,8 @@ DEF(p_loop_prices)
 			pl = plist_u64(pl, ":STEP", lp->step);
 			return pl;
 		}
-		/* Dynamic runtime passplan table (2(b)): CPU domains from machine-independent engine facts +
-		 * runtime-probed / calibrated GPU/accelerator domains converted via runtime cpu_cycle_fs. */
+		/* Runtime passplan table (2(b)): CPU domains from machine-independent engine facts + a calibration file's
+		 * GPU/accelerator domains converted via its cpu_cycle_fs. */
 		{
 			struct ctil_rt_domain rtd[CTIL_LOOP_DOMS];
 			uint64_t cy = 0, step_fs = 0, step_mc;
@@ -3903,10 +3905,8 @@ DEF(p_loop_prices)
 			uint32_t cpu_nd = lp->ndom > 2u ? 2u : lp->ndom;
 			uint32_t ng = 0, max_g = CTIL_LOOP_DOMS > cpu_nd ? CTIL_LOOP_DOMS - cpu_nd : 0u;
 			uint64_t ops = lp->ops_per_item ? lp->ops_per_item : UINT64_C(1);
-			/* Avoid triggering Vulkan probe during pinned CPU tests (--set isel-stoke-chains=N) */
-			int allow_probe = lp->gpu_eligible && (ctil_setting("isel-stoke-chains") == NULL);
 			memset(xfer_kib, 0, sizeof xfer_kib);
-			ng = ctil_gpu_rt_domains(lp->kernel_key, allow_probe, &cy, &step_fs, rtd,
+			ng = ctil_gpu_rt_domains(lp->kernel_key, 0, &cy, &step_fs, rtd,
 			                         lp->gpu_eligible ? max_g : 0u);
 			step_mc = step_fs > 0 ? lp_fs_to_mc(step_fs, cy) : UINT64_C(250000000);
 			if (step_mc == 0)

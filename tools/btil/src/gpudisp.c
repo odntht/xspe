@@ -6054,13 +6054,15 @@ static uint64_t rt_kdesc_key(const struct ctil_gpu_kernel_desc *kd, const char *
 	return ctil_gpu_kernel_key((const uint32_t *)kb->code, kb->code_bytes / 4u);
 }
 
-static int rt_find_kernel_locked(uint32_t slot, uint64_t key, uint64_t *lat_out, uint64_t *per_out)
+/* the times of the kernel KEY on SLOT: the calibration file's, or, SEEN, those that this run's dispatches took */
+static int rt_find_kernel_locked(uint32_t slot, uint64_t key, int seen, uint64_t *lat_out, uint64_t *per_out)
 {
 	uint32_t i;
 	if (key == 0)
 		return 0;
 	for (i = 0; i < g_rt_cal.nkernels; i++) {
-		if (g_rt_cal.kernels[i].slot == slot && g_rt_cal.kernels[i].key == key) {
+		if (g_rt_cal.kernels[i].slot == slot && g_rt_cal.kernels[i].key == key &&
+		    (seen || g_rt_cal.kernels[i].from_file)) {
 			if (lat_out)
 				*lat_out = g_rt_cal.kernels[i].lat_fs;
 			if (per_out)
@@ -6203,7 +6205,7 @@ uint32_t ctil_gpu_rt_domains(uint64_t kernel_key, int allow_probe,
 			uint64_t kl = 0, kp = 0;
 			if (g_force_slot != UINT32_MAX && d.slot != g_force_slot)
 				continue;
-			if (rt_find_kernel_locked(d.slot, kernel_key, &kl, &kp)) {
+			if (rt_find_kernel_locked(d.slot, kernel_key, allow_probe, &kl, &kp)) {
 				d.klat_fs = kl;
 				d.kper_fs = kp;
 			}
@@ -6212,8 +6214,9 @@ uint32_t ctil_gpu_rt_domains(uint64_t kernel_key, int allow_probe,
 			n++;
 		}
 	}
-	if (n == 0) {
-		(void)gpudisp_ensure_probed_locked(allow_probe, &slots, &nslots, &probes, &nprobes, &cpr);
+	/* without ALLOW_PROBE the calibration file's alone, not the slots that a dispatch of this run has probed */
+	if (n == 0 && allow_probe) {
+		(void)gpudisp_ensure_probed_locked(1, &slots, &nslots, &probes, &nprobes, &cpr);
 		if (cy == 0)
 			cy = cpr.ok ? (cpr.cycle_fs ? cpr.cycle_fs : cpr.op_fs) : 0;
 		for (i = 0; i < nprobes && n < max_out; i++) {
@@ -6241,7 +6244,7 @@ uint32_t ctil_gpu_rt_domains(uint64_t kernel_key, int allow_probe,
 			d.op_fs = probes[i].op_fs;
 			d.lane_fs = probes[i].lane_fs;
 			d.mbps = rt_probe_mbps(&probes[i]);
-			if (rt_find_kernel_locked(idx, kernel_key, &kl, &kp)) {
+			if (rt_find_kernel_locked(idx, kernel_key, 1, &kl, &kp)) {
 				d.klat_fs = kl;
 				d.kper_fs = kp;
 			}
@@ -6251,7 +6254,7 @@ uint32_t ctil_gpu_rt_domains(uint64_t kernel_key, int allow_probe,
 		}
 	}
 	if (cy == 0) {
-		if (!allow_probe) {
+		if (!allow_probe && n > 0) {
 			ctil_cpu_probe(&cpr);
 			cy = cpr.ok ? (cpr.cycle_fs ? cpr.cycle_fs : cpr.op_fs) : UINT64_C(200000);
 		} else {
@@ -6323,7 +6326,7 @@ int ctil_passplan_pick(uint32_t n, const struct ctil_gpu_kernel_desc *kdesc,
 			continue;
 		bk = rt_kdesc_key(kdesc, bname);
 		gpu_lock();
-		(void)rt_find_kernel_locked(d->slot, bk, &kl, &kp);
+		(void)rt_find_kernel_locked(d->slot, bk, 1, &kl, &kp);
 		gpu_unlock();
 		xfer_bytes = kdesc_xfer_bytes_for_slot(d->slot, kdesc, n);
 		xfer = rt_xfer_fs(xfer_bytes, d->mbps);
@@ -6659,7 +6662,7 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 		uint64_t rlat = 0, rper = 0;
 		int has_rt;
 		gpu_lock();
-		has_rt = rt_find_kernel_locked(slot.index, kkey, &rlat, &rper);
+		has_rt = rt_find_kernel_locked(slot.index, kkey, 1, &rlat, &rper);
 		gpu_unlock();
 		if (has_rt && (rlat > 0 || rper > 0)) {
 			uint64_t fixed = probe_batch_fs(&probe, 0u, 0u, up_bytes + rb_bytes);
