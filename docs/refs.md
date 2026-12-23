@@ -3603,6 +3603,35 @@ they belong to.
   Instruction formats (RR, RX, RS, SI, SS, RRE, RRF, RI, RIL, RXY, RSY,
   SIY, SIL, RIE, RRS, RIS, RXE), condition codes, 24/31/64-bit addressing
   modes, IEEE 754 binary floating-point and packed BCD conversions.
+- **[S370POP]** IBM. *IBM System/370 Principles of Operation*,
+  GA22-7000-10, eleventh edition, September 1987 (the scan from
+  bitsavers, `pdf/ibm/370/princOps/GA22-7000-10_370_Principles_of_Operation_Sep87.pdf`,
+  SHA-256 `8d3e8d98c7ec3e3d15ba7421dfc254b4bfc06db25c2aacb04ad677528c903d20`,
+  kept outside git). The S/370 model and the s390 machine (`src/sys/s390`):
+  the BC- and EC-mode PSW, the assigned storage locations, the
+  interruptions, dynamic address translation, storage keys, prefixing,
+  the TOD clock, the clock comparator, the CPU timer and the interval
+  timer, the control registers, the channel I/O instructions (SIO, SIOF,
+  TIO, HIO, HDV, TCH, CLRIO, STIDC), the CAW, the CSW and format-0 CCWs,
+  the decimal and hexadecimal floating-point instructions. Cited by
+  chapter and page (for example `[S370POP] 4-6`).
+- **[HYPERION]** SDL Hercules 4.x (Hyperion), the System/370, ESA/390
+  and z/Architecture emulator, `github.com/SDL-Hercules-390/hyperion`,
+  commit `e4b3c8b8a65cbbcaa81f41601ddfae5f99903c27`, Q Public Licence 1.0.
+  Read for facts only; no code is copied. The facts the S/370 manual
+  does not give: the CKD and CCKD image formats (`ckd.h`, `cckd.h`,
+  `cckddasd.c`), the device characteristics, sense and Sense ID bytes of
+  the 2314, 3330, 3340, 3350, 3375, 3380 and 3390 (`dasdtab.c`,
+  `ckddasd.c`), the 3215 console (`con1052c.c`, `console.c`), and the
+  cross-check of the S/370 instructions.
+- **[TK4]** OS/VS2 MVS 3.8j Tur(n)key 4- System, version 1.00 update 08
+  (Jürgen Winkelmann, from Volker Bandke's TK3), as packed in the
+  container `goldimage/tk4:v0.4.12` (layer
+  `sha256:12e0a1f76758e21301e58b5d87a82bda1020de44a2e9cf3f377fe2de089b980d`),
+  kept outside git. Its Hercules configuration (`conf/tk4-.cnf`: the
+  3033, 16 MiB, the devices and their addresses) and its IPL script
+  (`scripts/ipl.rc`: IPL from 148, the reply to IEA101A) say what the
+  machine must have to boot it.
 
 ### DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)
 
