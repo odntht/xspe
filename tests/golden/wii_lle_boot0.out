@@ -1,5 +1,5 @@
 pre-reset: in-reset 1 ppc-pc 80004000 mem1 00000000 boot0-reg 00000000 boot0-w0 E59FA140
 boot0-stage: nand-irq 00000002 aes-irq 00000004 sha-irq 00000008 sha-ok 1 boot0-reg 00001000 ffff0000 00000000
 boot1-ppc: boot1-magic B0071001 in-reset 0 resets FFFFFFFF mem1 CAFE0001 arm-unmap 0 gc-unmap 0
-sram-mirror-dma: id-le 9510DCEC
+sram-mirror-dma: id ECDC1095
 [exit 0]

@@ -16,9 +16,6 @@
 (starlet-set-ipc-lle 1)
 ;; Disable boot0 ROM so Starlet executes internal SRAM at FFFF0000h.
 (sys.gc::hw-write32 #x18C #x1000)
-;; Enable Starlet big-endian mode (CP15 SCTLR.B = 1) to match Broadway MEM2 word order.
-(setf (aref (arm-cp15 *starlet*) +cp15-control+)
-      (logior (aref (arm-cp15 *starlet*) +cp15-control+) #x80))
 
 ;; Starlet vector table at FFFF0000h (SRAM offset 0):
 (starlet-sram-write32 #x00 #xEA00000E)  ; Reset -> FFFF0040h
@@ -35,7 +32,7 @@
 (starlet-sram-write32 #x40 #xE59F0020)  ; LDR R0, [PC, #0x20]   ; -> 0D800000h
 (starlet-sram-write32 #x44 #xE3A01010)  ; MOV R1, #0x10         ; IY1
 (starlet-sram-write32 #x48 #xE580100C)  ; STR R1, [R0, #0x0C]   ; HW_IPC_ARMCTRL
-(starlet-sram-write32 #x4C #xE3A01101)  ; MOV R1, #0x40000000   ; +hw-irq-ipc+
+(starlet-sram-write32 #x4C #xE3A01102)  ; MOV R1, #0x80000000   ; +hw-irq-arm-ipc+
 (starlet-sram-write32 #x50 #xE580103C)  ; STR R1, [R0, #0x3C]   ; HW_ARMIRQMASK
 (starlet-sram-write32 #x54 #xE321F053)  ; MSR CPSR_c, #0x53     ; SVC, IRQ enabled
 (starlet-sram-write32 #x58 #xE3A00000)  ; MOV R0, #0
@@ -55,7 +52,7 @@
 (starlet-sram-write32 #x98 #xE5801008)  ; STR R1, [R0, #0x08]   ; HW_IPC_ARMMSG
 (starlet-sram-write32 #x9C #xE3A03015)  ; MOV R3, #0x15         ; IY1|Y1|X1
 (starlet-sram-write32 #xA0 #xE580300C)  ; STR R3, [R0, #0x0C]   ; HW_IPC_ARMCTRL
-(starlet-sram-write32 #xA4 #xE3A03101)  ; MOV R3, #0x40000000   ; +hw-irq-ipc+
+(starlet-sram-write32 #xA4 #xE3A03102)  ; MOV R3, #0x80000000   ; +hw-irq-arm-ipc+
 (starlet-sram-write32 #xA8 #xE5803038)  ; STR R3, [R0, #0x38]   ; W1C HW_ARMIRQFLAG
 (starlet-sram-write32 #xAC #xE25EF004)  ; SUBS PC, LR, #4
 (starlet-sram-write32 #xB0 #x0D800000)  ; Hollywood MMIO base

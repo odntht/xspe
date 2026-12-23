@@ -15,15 +15,12 @@
         (sys.gc::hw-get-seeprom-word 0)
         (aref sys.gc::*hw-nand-data* (ash 1 11)))
 
-;; 2. Seed 128-byte plaintext boot2 payload (32 LE words = 8 AES blocks = 2 SHA-1 blocks) in MEM2 staging.
+;; 2. Seed 128-byte plaintext boot2 payload (32 words = 8 AES blocks = 2 SHA-1 blocks) in MEM2 staging.
 (let ((magic #xB0072002))
   (dotimes (i 32)
     (let ((w (if (= i 0) magic (wrap 32 (+ #x20020000 i))))
           (pa (+ #x10008000 (ash i 2))))
-      (sys.gc::gc-write8 pa       (logand w #xFF))
-      (sys.gc::gc-write8 (+ pa 1) (logand (ash w -8) #xFF))
-      (sys.gc::gc-write8 (+ pa 2) (logand (ash w -16) #xFF))
-      (sys.gc::gc-write8 (+ pa 3) (logand (ash w -24) #xFF)))))
+      (sys.gc::gc-write32 pa w))))
 
 ;; Compute expected SHA-1 digest of plaintext boot2 (2 blocks = 128B) and store in OTP words 0..4.
 (sys.gc::hw-write32 #x30008 #x67452301)

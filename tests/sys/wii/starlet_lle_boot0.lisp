@@ -13,7 +13,7 @@
 (sys.gc::dol-boot)
 (starlet-reset)
 
-;; 1. Seed plaintext boot1 (64 bytes = 16 LE ARM words = 4 AES blocks = 1 SHA-1 block) into MEM2 staging:
+;; 1. Seed plaintext boot1 (64 bytes = 16 ARM words = 4 AES blocks = 1 SHA-1 block) into MEM2 staging:
 ;;      0D400400: LDR R0, [PC, #0x18]  ; -> 0D400800h (status scratch)
 ;;      0D400404: LDR R1, [PC, #0x18]  ; -> B0071001h (boot1 magic)
 ;;      0D400408: STR R1, [R0, #0]
@@ -28,10 +28,7 @@
                      #x00000000 #x00000000 #x00000000 #x00000000))
       (off 0))
   (dolist (w boot1-words)
-    (sys.gc::gc-write8 (+ #x10008000 off)       (logand w #xFF))
-    (sys.gc::gc-write8 (+ #x10008000 (+ off 1)) (logand (ash w -8) #xFF))
-    (sys.gc::gc-write8 (+ #x10008000 (+ off 2)) (logand (ash w -16) #xFF))
-    (sys.gc::gc-write8 (+ #x10008000 (+ off 3)) (logand (ash w -24) #xFF))
+    (sys.gc::gc-write32 (+ #x10008000 off) w)
     (setq off (+ off 4))))
 
 ;; Compute expected SHA-1 digest of plaintext boot1 and store in OTP words 0..4.
@@ -149,5 +146,5 @@
 ;; 6. Verify Hollywood NAND Read ID DMA into high SRAM mirror FFFF0000h (now exposed after HW_BOOT0 bit 12).
 (sys.gc::hw-write32 #x10010 #xFFFF0000)
 (sys.gc::hw-write32 #x10000 #x90900004) ; EXEC | RD | CMD=90h | LEN=4
-(format t "sram-mirror-dma: id-le ~8,'0X~%"
+(format t "sram-mirror-dma: id ~8,'0X~%"
         (starlet-sram-read32 0))

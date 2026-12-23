@@ -4,14 +4,20 @@
 ;;;; Loaded only in XSPE_MODE=lle (XSPE_DEVICES=ON, XSPE_A32_BUS=ON, XSPE_A32_MODELS=arm926ej).
 ;;;; XSPE_MODE=hle builds do not load this file and reference no ARM symbols.
 ;;;;
-;;;; Starlet physical memory map (UNVERIFIED live):
+;;;; Starlet is big-endian, from reset on (the ARM926EJ-S's pin BIGENDINIT): its programs are big-endian ELF
+;;;; files ([MINI] mini.ld OUTPUT_FORMAT, starlet.mk), and what they share with Broadway, a big-endian CPU, lies in
+;;;; memory as it is ([MINI] ipc.c). A word is a word on the bus; a half or a byte of a register counts from the
+;;;; top: [MINI] hollywood.h has two halves of one word at 0D8B4228h and 0D8B422Ah.
+;;;;
+;;;; Starlet physical memory map ([MINI] mini.ld MEMORY, memory.c mem_initialize and dma_addr; the rest *(unverified)*):
 ;;;;   00000000-017FFFFF  MEM1 (24 MiB, shared with Broadway)
 ;;;;   0D000000-0D0FFFFF  Hollywood MMIO (shared mirror)
-;;;;   0D400000-0D417FFF  Starlet internal SRAM (96 KiB)
+;;;;   0D400000-0D417FFF  Starlet internal SRAM: 64 KiB, then 32 KiB
 ;;;;   0D800000-0D8FFFFF  Hollywood MMIO (primary)
 ;;;;   10000000-13FFFFFF  MEM2 (64 MiB, shared with Broadway)
-;;;;   FFFF0000-FFFF0FFF  boot0 ROM (4 KiB, read-only) while HW_BOOT0 bit 12 is clear
-;;;;   FFFF0000-FFFF7FFF  Starlet internal SRAM mirror (32 KiB; HW_SRNPROT bit 5 selects low/high)
+;;;;   FFFE0000-FFFFFFFF  the SRAM again: with HW_SRNPROT bit 5 set its 64 KiB at FFFF0000h and its 32 KiB at
+;;;;                      FFFE0000h, with it clear the other way round
+;;;;   FFFF0000-FFFF0FFF  boot0 ROM (4 KiB, read-only) over it while HW_BOOT0 bit 12 is clear
 
 (in-package :sys.wii.lle)
 
@@ -40,35 +46,27 @@
   "1 if HW_BOOT0 bit 12 (boot0 disable) is clear, else 0."
   (if (= (logand sys.gc::*hw-boot0* #x1000) 0) 1 0))
 
-(defun starlet-be-p ()
-  "1 if CP15 SCTLR bit 7 (B, big-endian) is set, else 0.
-Note: isa.a32 cp15.lisp currently refuses guest MCR writes to B (returns :unpredictable)
-and executes LE instructions only; this hook selects BE/LE bus data byte order."
-  (if (/= (logand (aref (arm-cp15 *starlet*) +cp15-control+) #x80) 0)
-      1
-      0))
-
-(defun starlet-bswap16 (v)
-  (declare (type u16 v))
-  (logior (ash (logand v #xFF) 8)
-          (logand (ash v -8) #xFF)))
-
-(defun starlet-bswap32 (v)
-  (declare (type u32 v))
-  (logior (ash (logand v #xFF) 24)
-          (ash (logand (ash v -8) #xFF) 16)
-          (ash (logand (ash v -16) #xFF) 8)
-          (logand (ash v -24) #xFF)))
-
 (defun starlet-high-sram-offset (addr)
-  "Offset inside *STARLET-SRAM* for high mirror FFFF0000h-FFFF7FFFh (HW_SRNPROT bit 5, SRAM_MIRROR)."
+  "where the SRAM's mirror at FFFE0000h-FFFFFFFFh has ADDR, from the SRAM's start: bit 5 of HW_SRNPROT changes its two
+   parts over ([MINI] memory.c dma_addr); at +STARLET-SRAM-SIZE+ or past it nothing is there"
   (declare (type u32 addr))
-  (let ((off (logand addr #x7FFF)))
-    (declare (type u32 off))
-    (if (/= (logand sys.gc::*hw-srnprot* #x20) 0)
-        off
-        (+ #x10000 off))))
+  (logand (if (/= (logand sys.gc::*hw-srnprot* #x20) 0) (logxor addr #x10000) addr) #x1FFFF))
 
+(defun starlet-high-p (addr)
+  "true if ADDR lies in the SRAM's mirror (or in boot0's ROM over it)"
+  (declare (type u32 addr))
+  (and (>= addr #xFFFE0000) (< (starlet-high-sram-offset addr) +starlet-sram-size+)))
+
+(defun starlet-boot0-p (addr)
+  "true if ADDR reads boot0's ROM now"
+  (declare (type u32 addr))
+  (and (>= addr +starlet-high-base+) (< (- addr +starlet-high-base+) +starlet-boot0-size+)
+       (= (starlet-boot0-active-p) 1)))
+
+(defun starlet-mmio-shift (addr bytes)
+  "how far the half (BYTES 2) or the byte (1) at ADDR lies above its register's bit 0"
+  (declare (type u32 addr bytes))
+  (ash (- 4 bytes (logand addr (- 4 bytes))) 3))
 (defun starlet-mmio-p (addr)
   "1 if ADDR lies in Hollywood MMIO (0D000000h-0D0FFFFFh or 0D800000h-0D8FFFFFh)."
   (declare (type u32 addr))
@@ -102,29 +100,23 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
   nil)
 
 (defun starlet-sram-read32 (off)
-  "Read 32-bit word from Starlet internal SRAM at OFF (honors CP15 SCTLR.B)."
+  "the 32-bit word at OFF of Starlet's internal SRAM"
   (declare (type u32 off))
   (if (<= (+ off 4) +starlet-sram-size+)
-      (let ((w (logior (aref *starlet-sram* off)
-                       (ash (aref *starlet-sram* (+ off 1)) 8)
-                       (ash (aref *starlet-sram* (+ off 2)) 16)
-                       (ash (aref *starlet-sram* (+ off 3)) 24))))
-        (declare (type u32 w))
-        (if (= (starlet-be-p) 1) (starlet-bswap32 w) w))
+      (logior (ash (aref *starlet-sram* off) 24)
+              (ash (aref *starlet-sram* (+ off 1)) 16)
+              (ash (aref *starlet-sram* (+ off 2)) 8)
+              (aref *starlet-sram* (+ off 3)))
       0))
-
 (defun starlet-sram-write32 (off val)
-  "Write 32-bit word VAL to Starlet internal SRAM at OFF (honors CP15 SCTLR.B)."
+  "write the 32-bit word VAL at OFF of Starlet's internal SRAM"
   (declare (type u32 off val))
   (when (<= (+ off 4) +starlet-sram-size+)
-    (let ((w (if (= (starlet-be-p) 1) (starlet-bswap32 val) val)))
-      (declare (type u32 w))
-      (setf (aref *starlet-sram* off)       (logand w #xFF)
-            (aref *starlet-sram* (+ off 1)) (logand (ash w -8) #xFF)
-            (aref *starlet-sram* (+ off 2)) (logand (ash w -16) #xFF)
-            (aref *starlet-sram* (+ off 3)) (logand (ash w -24) #xFF))))
+    (setf (aref *starlet-sram* off)       (logand (ash val -24) #xFF)
+          (aref *starlet-sram* (+ off 1)) (logand (ash val -16) #xFF)
+          (aref *starlet-sram* (+ off 2)) (logand (ash val -8) #xFF)
+          (aref *starlet-sram* (+ off 3)) (logand val #xFF)))
   nil)
-
 (defun starlet-boot0-read8 (off)
   (declare (type u32 off))
   (if (< off +starlet-boot0-size+)
@@ -132,15 +124,14 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
       0))
 
 (defun starlet-boot0-write32 (off val)
-  "Write little-endian 32-bit word VAL into boot0 ROM image at OFF."
+  "write the 32-bit word VAL into the boot0 ROM image at OFF"
   (declare (type u32 off val))
   (when (<= (+ off 4) +starlet-boot0-size+)
-    (setf (aref *starlet-boot0* off)       (logand val #xFF)
-          (aref *starlet-boot0* (+ off 1)) (logand (ash val -8) #xFF)
-          (aref *starlet-boot0* (+ off 2)) (logand (ash val -16) #xFF)
-          (aref *starlet-boot0* (+ off 3)) (logand (ash val -24) #xFF)))
+    (setf (aref *starlet-boot0* off)       (logand (ash val -24) #xFF)
+          (aref *starlet-boot0* (+ off 1)) (logand (ash val -16) #xFF)
+          (aref *starlet-boot0* (+ off 2)) (logand (ash val -8) #xFF)
+          (aref *starlet-boot0* (+ off 3)) (logand val #xFF)))
   nil)
-
 (defun starlet-load-boot0 (src len)
   "Copy up to 4 KiB from flat guest memory address SRC (length LEN) into boot0 ROM."
   (declare (type u32 src len))
@@ -182,10 +173,25 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
 ;;; ---- SRAM-Capable Hollywood DMA Hooks (NAND / AES / SHA) --------------------------------
 
 (defun starlet-sram-addr-p (pa)
-  "true if PA points to Starlet internal SRAM (0D400000h-0D417FFFh or FFFF0000h-FFFF7FFFh mirror)."
+  "true if PA points to Starlet internal SRAM (0D400000h-0D417FFFh or its mirror)."
   (declare (type u32 pa))
   (or (and (>= pa +starlet-sram-base+) (< pa (+ +starlet-sram-base+ +starlet-sram-size+)))
-      (and (>= pa +starlet-high-base+) (< pa (+ +starlet-high-base+ #x8000)))))
+      (starlet-high-p pa)))
+(defun starlet-sram-byte (pa)
+  "the byte at PA of the SRAM or its mirror, boot0's ROM where it lies over it"
+  (declare (type u32 pa))
+  (cond ((< pa +starlet-high-base+)
+         (starlet-sram-read8 (if (>= pa #xFFFE0000) (starlet-high-sram-offset pa) (- pa +starlet-sram-base+))))
+        ((starlet-boot0-p pa) (starlet-boot0-read8 (- pa +starlet-high-base+)))
+        (t (starlet-sram-read8 (starlet-high-sram-offset pa)))))
+
+(defun starlet-sram-set-byte (pa val)
+  "write the byte VAL at PA of the SRAM or its mirror; boot0's ROM keeps what it has"
+  (declare (type u32 pa) (type u8 val))
+  (cond ((< pa #xFFFE0000) (starlet-sram-write8 (- pa +starlet-sram-base+) val))
+        ((starlet-boot0-p pa) nil)
+        (t (starlet-sram-write8 (starlet-high-sram-offset pa) val)))
+  nil)
 
 (defun sys.gc::hw-dma-ram-p (pa)
   "true if PA points to MEM1, MEM2, or Starlet internal SRAM."
@@ -197,29 +203,12 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
 (defun sys.gc::hw-dma-read8 (pa)
   "read 1 byte from MEM1, MEM2, or Starlet internal SRAM for Hollywood DMA engines."
   (declare (type u32 pa))
-  (cond
-    ((and (>= pa +starlet-sram-base+) (< pa (+ +starlet-sram-base+ +starlet-sram-size+)))
-     (starlet-sram-read8 (- pa +starlet-sram-base+)))
-    ((and (>= pa +starlet-high-base+) (< pa (+ +starlet-high-base+ #x8000)))
-     (if (and (< pa (+ +starlet-high-base+ +starlet-boot0-size+))
-              (= (starlet-boot0-active-p) 1))
-         (starlet-boot0-read8 (- pa +starlet-high-base+))
-         (starlet-sram-read8 (starlet-high-sram-offset pa))))
-    (t (sys.gc::gc-read8 pa))))
-
+  (if (starlet-sram-addr-p pa) (starlet-sram-byte pa) (sys.gc::gc-read8 pa)))
 (defun sys.gc::hw-dma-write8 (pa val)
   "write 1 byte VAL to MEM1, MEM2, or Starlet internal SRAM for Hollywood DMA engines."
   (declare (type u32 pa) (type u8 val))
-  (cond
-    ((and (>= pa +starlet-sram-base+) (< pa (+ +starlet-sram-base+ +starlet-sram-size+)))
-     (starlet-sram-write8 (- pa +starlet-sram-base+) val))
-    ((and (>= pa +starlet-high-base+) (< pa (+ +starlet-high-base+ #x8000)))
-     (unless (and (< pa (+ +starlet-high-base+ +starlet-boot0-size+))
-                  (= (starlet-boot0-active-p) 1))
-       (starlet-sram-write8 (starlet-high-sram-offset pa) val)))
-    (t (sys.gc::gc-write8 pa val)))
+  (if (starlet-sram-addr-p pa) (starlet-sram-set-byte pa val) (sys.gc::gc-write8 pa val))
   nil)
-
 (defun starlet-mmio-read32 (addr)
   (declare (type u32 addr))
   (sys.gc::hw-read32 (logand addr #xFFFFF)))
@@ -268,160 +257,97 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
          (starlet-update-irqs))))
   nil)
 
+(defun starlet-mem-p (addr)
+  "true if ADDR lies in MEM1 or MEM2, whose words Broadway's accessors read (big-endian, as Starlet's)"
+  (declare (type u32 addr))
+  (or (< addr +mem1-size+) (and (>= addr +mem2-base+) (< addr (+ +mem2-base+ +mem2-size+)))))
+
+(defun starlet-no-device ()
+  "an address nothing answers: counted, it reads 0"
+  (setq *starlet-unmapped* (+ *starlet-unmapped* 1))
+  nil)
+
 (defun starlet-phys-read8 (addr)
   (declare (type u32 addr))
-  (cond
-    ((< addr +mem1-size+)
-     (sys.gc::gc-read8 addr))
-    ((and (>= addr +mem2-base+) (< addr (+ +mem2-base+ +mem2-size+)))
-     (sys.gc::gc-read8 addr))
-    ((and (>= addr +starlet-sram-base+) (< addr (+ +starlet-sram-base+ +starlet-sram-size+)))
-     (starlet-sram-read8 (- addr +starlet-sram-base+)))
-    ((and (>= addr +starlet-high-base+) (< addr (+ +starlet-high-base+ #x8000)))
-     (if (and (< addr (+ +starlet-high-base+ +starlet-boot0-size+))
-              (= (starlet-boot0-active-p) 1))
-         (starlet-boot0-read8 (- addr +starlet-high-base+))
-         (starlet-sram-read8 (starlet-high-sram-offset addr))))
-    ((= (starlet-mmio-p addr) 1)
-     (let ((shift (ash (logand addr 3) 3)))
-       (declare (type u32 shift))
-       (logand (ash (starlet-mmio-read32 (logand addr #xFFFFFFFC)) (- shift)) #xFF)))
-    (t (setq *starlet-unmapped* (+ *starlet-unmapped* 1)) 0)))
+  (cond ((starlet-mem-p addr) (sys.gc::gc-read8 addr))
+        ((starlet-sram-addr-p addr) (starlet-sram-byte addr))
+        ((= (starlet-mmio-p addr) 1)
+         (logand (ash (starlet-mmio-read32 (logand addr #xFFFFFFFC)) (- (starlet-mmio-shift addr 1))) #xFF))
+        (t (starlet-no-device) 0)))
+
+(defun starlet-mmio-write-part (addr val bytes)
+  "a half or a byte of a register written: the rest of its word goes with it as it reads"
+  (declare (type u32 addr val bytes))
+  (let* ((aligned (logand addr #xFFFFFFFC)) (shift (starlet-mmio-shift addr bytes))
+         (mask (wrap 32 (ash (if (= bytes 1) #xFF #xFFFF) shift))))
+    (declare (type u32 aligned shift mask))
+    (starlet-mmio-write32 aligned (logior (logandc2 (starlet-mmio-read32 aligned) mask)
+                                          (logand (wrap 32 (ash val shift)) mask))))
+  nil)
 
 (defun starlet-phys-write8 (addr val)
   (declare (type u32 addr) (type u8 val))
-  (cond
-    ((< addr +mem1-size+)
-     (sys.gc::gc-write8 addr val))
-    ((and (>= addr +mem2-base+) (< addr (+ +mem2-base+ +mem2-size+)))
-     (sys.gc::gc-write8 addr val))
-    ((and (>= addr +starlet-sram-base+) (< addr (+ +starlet-sram-base+ +starlet-sram-size+)))
-     (starlet-sram-write8 (- addr +starlet-sram-base+) val))
-    ((and (>= addr +starlet-high-base+) (< addr (+ +starlet-high-base+ #x8000)))
-     (unless (and (< addr (+ +starlet-high-base+ +starlet-boot0-size+))
-                  (= (starlet-boot0-active-p) 1))
-       (starlet-sram-write8 (starlet-high-sram-offset addr) val)))
-    ((= (starlet-mmio-p addr) 1)
-     (let* ((aligned (logand addr #xFFFFFFFC))
-            (shift (ash (logand addr 3) 3))
-            (mask (logand (ash #xFF shift) #xFFFFFFFF))
-            (cur (starlet-mmio-read32 aligned)))
-       (declare (type u32 aligned shift mask cur))
-       (starlet-mmio-write32 aligned (logior (logandc2 cur mask)
-                                             (ash (logand val #xFF) shift)))))
-    (t (setq *starlet-unmapped* (+ *starlet-unmapped* 1))))
+  (cond ((starlet-mem-p addr) (sys.gc::gc-write8 addr val))
+        ((starlet-sram-addr-p addr) (starlet-sram-set-byte addr val))
+        ((= (starlet-mmio-p addr) 1) (starlet-mmio-write-part addr val 1))
+        (t (starlet-no-device)))
   nil)
 
 (defun starlet-phys-read16 (addr)
   (declare (type u32 addr))
   (let ((a (logand addr #xFFFFFFFE)))
     (declare (type u32 a))
-    (cond
-      ((or (and (< a +mem1-size+) (<= (+ a 2) +mem1-size+))
-           (and (>= a +mem2-base+) (<= (+ a 2) (+ +mem2-base+ +mem2-size+))))
-       (let ((h (logior (sys.gc::gc-read8 a)
-                        (ash (sys.gc::gc-read8 (wrap 32 (+ a 1))) 8))))
-         (declare (type u16 h))
-         (if (= (starlet-be-p) 1) (starlet-bswap16 h) h)))
-      ((= (starlet-mmio-p a) 1)
-       (let ((shift (ash (logand a 2) 3)))
-         (declare (type u32 shift))
-         (logand (ash (starlet-mmio-read32 (logand a #xFFFFFFFC)) (- shift)) #xFFFF)))
-      (t
-       (let ((h (logior (starlet-phys-read8 a)
-                        (ash (starlet-phys-read8 (wrap 32 (+ a 1))) 8))))
-         (declare (type u16 h))
-         (if (= (starlet-be-p) 1) (starlet-bswap16 h) h))))))
+    (cond ((starlet-mem-p a) (sys.gc::gc-read16 a))
+          ((= (starlet-mmio-p a) 1)
+           (logand (ash (starlet-mmio-read32 (logand a #xFFFFFFFC)) (- (starlet-mmio-shift a 2))) #xFFFF))
+          (t (logior (ash (starlet-phys-read8 a) 8) (starlet-phys-read8 (wrap 32 (+ a 1))))))))
 
 (defun starlet-phys-write16 (addr val)
   (declare (type u32 addr) (type u16 val))
   (let ((a (logand addr #xFFFFFFFE)))
     (declare (type u32 a))
-    (cond
-      ((or (and (< a +mem1-size+) (<= (+ a 2) +mem1-size+))
-           (and (>= a +mem2-base+) (<= (+ a 2) (+ +mem2-base+ +mem2-size+))))
-       (let ((h (if (= (starlet-be-p) 1) (starlet-bswap16 val) val)))
-         (declare (type u16 h))
-         (sys.gc::gc-write8 a (logand h #xFF))
-         (sys.gc::gc-write8 (wrap 32 (+ a 1)) (logand (ash h -8) #xFF))))
-      ((= (starlet-mmio-p a) 1)
-       (let* ((aligned (logand a #xFFFFFFFC))
-              (shift (ash (logand a 2) 3))
-              (mask (logand (ash #xFFFF shift) #xFFFFFFFF))
-              (cur (starlet-mmio-read32 aligned)))
-         (declare (type u32 aligned shift mask cur))
-         (starlet-mmio-write32 aligned (logior (logandc2 cur mask)
-                                               (ash (logand val #xFFFF) shift)))))
-      (t
-       (let ((h (if (= (starlet-be-p) 1) (starlet-bswap16 val) val)))
-         (declare (type u16 h))
-         (starlet-phys-write8 a (logand h #xFF))
-         (starlet-phys-write8 (wrap 32 (+ a 1)) (logand (ash h -8) #xFF))))))
+    (cond ((starlet-mem-p a) (sys.gc::gc-write16 a val))
+          ((= (starlet-mmio-p a) 1) (starlet-mmio-write-part a val 2))
+          (t (starlet-phys-write8 a (logand (ash val -8) #xFF))
+             (starlet-phys-write8 (wrap 32 (+ a 1)) (logand val #xFF)))))
   nil)
 
 (defun starlet-phys-read32 (addr)
   (declare (type u32 addr))
   (let ((a (logand addr #xFFFFFFFC)))
     (declare (type u32 a))
-    (cond
-      ((= (starlet-mmio-p a) 1)
-       (starlet-mmio-read32 a))
-      ((and (>= a +starlet-sram-base+) (<= (+ a 4) (+ +starlet-sram-base+ +starlet-sram-size+)))
-       (starlet-sram-read32 (- a +starlet-sram-base+)))
-      ((and (>= a +starlet-high-base+) (<= (+ a 4) (+ +starlet-high-base+ #x8000)))
-       (if (and (< a (+ +starlet-high-base+ +starlet-boot0-size+))
-                (= (starlet-boot0-active-p) 1))
-           (let* ((o (- a +starlet-high-base+))
-                  (w (logior (aref *starlet-boot0* o)
-                             (ash (aref *starlet-boot0* (+ o 1)) 8)
-                             (ash (aref *starlet-boot0* (+ o 2)) 16)
-                             (ash (aref *starlet-boot0* (+ o 3)) 24))))
-             (declare (type u32 o w))
-             (if (= (starlet-be-p) 1) (starlet-bswap32 w) w))
-           (starlet-sram-read32 (starlet-high-sram-offset a))))
-      ((or (and (< a +mem1-size+) (<= (+ a 4) +mem1-size+))
-           (and (>= a +mem2-base+) (<= (+ a 4) (+ +mem2-base+ +mem2-size+))))
-       (let ((w (logior (sys.gc::gc-read8 a)
-                        (ash (sys.gc::gc-read8 (wrap 32 (+ a 1))) 8)
-                        (ash (sys.gc::gc-read8 (wrap 32 (+ a 2))) 16)
-                        (ash (sys.gc::gc-read8 (wrap 32 (+ a 3))) 24))))
-         (declare (type u32 w))
-         (if (= (starlet-be-p) 1) (starlet-bswap32 w) w)))
-      (t (setq *starlet-unmapped* (+ *starlet-unmapped* 1)) 0))))
+    (cond ((starlet-mem-p a) (sys.gc::gc-read32 a))
+          ((= (starlet-mmio-p a) 1) (starlet-mmio-read32 a))
+          ((starlet-sram-addr-p a)
+           (cond ((starlet-boot0-p a)
+                  (logior (ash (starlet-sram-byte a) 24) (ash (starlet-sram-byte (+ a 1)) 16)
+                          (ash (starlet-sram-byte (+ a 2)) 8) (starlet-sram-byte (+ a 3))))
+                 ((>= a #xFFFE0000) (starlet-sram-read32 (starlet-high-sram-offset a)))
+                 (t (starlet-sram-read32 (- a +starlet-sram-base+)))))
+          (t (starlet-no-device) 0))))
 
 (defun starlet-phys-write32 (addr val)
   (declare (type u32 addr val))
   (let ((a (logand addr #xFFFFFFFC)))
     (declare (type u32 a))
-    (cond
-      ((= (starlet-mmio-p a) 1)
-       (starlet-mmio-write32 a val))
-      ((and (>= a +starlet-sram-base+) (<= (+ a 4) (+ +starlet-sram-base+ +starlet-sram-size+)))
-       (starlet-sram-write32 (- a +starlet-sram-base+) val))
-      ((and (>= a +starlet-high-base+) (<= (+ a 4) (+ +starlet-high-base+ #x8000)))
-       (unless (and (< a (+ +starlet-high-base+ +starlet-boot0-size+))
-                    (= (starlet-boot0-active-p) 1))
-         (starlet-sram-write32 (starlet-high-sram-offset a) val)))
-      ((or (and (< a +mem1-size+) (<= (+ a 4) +mem1-size+))
-           (and (>= a +mem2-base+) (<= (+ a 4) (+ +mem2-base+ +mem2-size+))))
-       (let ((w (if (= (starlet-be-p) 1) (starlet-bswap32 val) val)))
-         (declare (type u32 w))
-         (sys.gc::gc-write8 a (logand w #xFF))
-         (sys.gc::gc-write8 (wrap 32 (+ a 1)) (logand (ash w -8) #xFF))
-         (sys.gc::gc-write8 (wrap 32 (+ a 2)) (logand (ash w -16) #xFF))
-         (sys.gc::gc-write8 (wrap 32 (+ a 3)) (logand (ash w -24) #xFF))))
-      (t (setq *starlet-unmapped* (+ *starlet-unmapped* 1)))))
+    (cond ((starlet-mem-p a) (sys.gc::gc-write32 a val))
+          ((= (starlet-mmio-p a) 1) (starlet-mmio-write32 a val))
+          ((starlet-sram-addr-p a)
+           (cond ((starlet-boot0-p a) nil)
+                 ((>= a #xFFFE0000) (starlet-sram-write32 (starlet-high-sram-offset a) val))
+                 (t (starlet-sram-write32 (- a +starlet-sram-base+) val))))
+          (t (starlet-no-device))))
   nil)
 
 (defun starlet-read8 (addr)
   (declare (type u32 addr))
-  (let ((pa (starlet-mmu-translate *starlet* *starlet-sram* addr 0)))
+  (let ((pa (starlet-mmu-translate *starlet* addr 0)))
     (declare (type s64 pa))
     (if (< pa 0) 0 (starlet-phys-read8 (wrap 32 pa)))))
 
 (defun starlet-write8 (addr val)
   (declare (type u32 addr) (type u8 val))
-  (let ((pa (starlet-mmu-translate *starlet* *starlet-sram* addr 0)))
+  (let ((pa (starlet-mmu-translate *starlet* addr 0)))
     (declare (type s64 pa))
     (when (>= pa 0)
       (starlet-phys-write8 (wrap 32 pa) val)))
@@ -431,7 +357,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
   (declare (type u32 addr))
   (let* ((fetch-p *starlet-fetch-pending*)
          (pa (progn (setq *starlet-fetch-pending* 0)
-                    (starlet-mmu-translate *starlet* *starlet-sram* addr fetch-p))))
+                    (starlet-mmu-translate *starlet* addr fetch-p))))
     (declare (type u8 fetch-p) (type s64 pa))
     (if (< pa 0)
         (if (= fetch-p 1) #x46C0 0)
@@ -439,7 +365,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
 
 (defun starlet-write16 (addr val)
   (declare (type u32 addr) (type u16 val))
-  (let ((pa (starlet-mmu-translate *starlet* *starlet-sram* addr 0)))
+  (let ((pa (starlet-mmu-translate *starlet* addr 0)))
     (declare (type s64 pa))
     (when (>= pa 0)
       (starlet-phys-write16 (wrap 32 pa) val)))
@@ -449,7 +375,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
   (declare (type u32 addr))
   (let* ((fetch-p *starlet-fetch-pending*)
          (pa (progn (setq *starlet-fetch-pending* 0)
-                    (starlet-mmu-translate *starlet* *starlet-sram* addr fetch-p))))
+                    (starlet-mmu-translate *starlet* addr fetch-p))))
     (declare (type u8 fetch-p) (type s64 pa))
     (if (< pa 0)
         (if (= fetch-p 1) #xE1A00000 0)
@@ -457,7 +383,7 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
 
 (defun starlet-write32 (addr val)
   (declare (type u32 addr val))
-  (let ((pa (starlet-mmu-translate *starlet* *starlet-sram* addr 0)))
+  (let ((pa (starlet-mmu-translate *starlet* addr 0)))
     (declare (type s64 pa))
     (when (>= pa 0)
       (starlet-phys-write32 (wrap 32 pa) val)))
@@ -473,8 +399,9 @@ and executes LE instructions only; this hook selects BE/LE bus data byte order."
   (setf (arm-cpsr *starlet*) #xD3
         (arm-pc *starlet*) +starlet-high-base+
         (arm-vbase *starlet*) +starlet-high-base+
+        ;; V, the high vectors, and B, big-endian: two pins of the core, and no program may change B later (cp15.lisp)
         (aref (arm-cp15 *starlet*) +cp15-control+)
-        (logior (aref (arm-cp15 *starlet*) +cp15-control+) #x2000))
+        (logior (aref (arm-cp15 *starlet*) +cp15-control+) #x2080))
   (setq *starlet-insns* 0
         *starlet-unmapped* 0
         *starlet-ppc-was-reset* 0

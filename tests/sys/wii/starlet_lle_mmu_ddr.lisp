@@ -12,23 +12,23 @@
 ;; Build ARMv5TEJ 2-level page tables in MEM1:
 ;;   L1 table: 00004000h (16 KiB, 4096 entries)
 ;;   L2 table: 00008000h (1 KiB, 256 entries, coarse table for VA 30000000h..300FFFFFh)
-(mem-write 32 #x00007FFC #xFFF00C02 :le) ; L1[0xFFF]: VA FFF00000h -> PA FFF00000h (1 MiB section, dom 0)
-(mem-write 32 #x00004360 #x0D800C02 :le) ; L1[0x0D8]: VA 0D800000h -> PA 0D800000h (1 MiB section, dom 0)
-(mem-write 32 #x00004800 #x00100C02 :le) ; L1[0x200]: VA 20000000h -> PA 00100000h (1 MiB section, dom 0)
-(mem-write 32 #x00004C00 #x00008001 :le) ; L1[0x300]: VA 30000000h -> Coarse L2 at 00008000h (dom 0)
-(mem-write 32 #x00005400 #x00300C22 :le) ; L1[0x500]: VA 50000000h -> PA 00300000h (1 MiB section, dom 1)
+(mem-write 32 #x00007FFC #xFFF00C02) ; L1[0xFFF]: VA FFF00000h -> PA FFF00000h (1 MiB section, dom 0)
+(mem-write 32 #x00004360 #x0D800C02) ; L1[0x0D8]: VA 0D800000h -> PA 0D800000h (1 MiB section, dom 0)
+(mem-write 32 #x00004800 #x00100C02) ; L1[0x200]: VA 20000000h -> PA 00100000h (1 MiB section, dom 0)
+(mem-write 32 #x00004C00 #x00008001) ; L1[0x300]: VA 30000000h -> Coarse L2 at 00008000h (dom 0)
+(mem-write 32 #x00005400 #x00300C22) ; L1[0x500]: VA 50000000h -> PA 00300000h (1 MiB section, dom 1)
 
 ;; L2[1]: 4 KiB small page: VA 30001000h -> PA 00205000h (MEM1)
-(mem-write 32 #x00008004 #x00205FF2 :le)
+(mem-write 32 #x00008004 #x00205FF2)
 ;; L2[0x10..0x1F]: 64 KiB large page: VA 30010000h..3001FFFFh -> PA 10020000h..1002FFFFh (MEM2)
 (dotimes (i 16)
-  (mem-write 32 (+ #x00008040 (ash i 2)) #x10020FF1 :le))
+  (mem-write 32 (+ #x00008040 (ash i 2)) #x10020FF1))
 
 ;; Place remapped code at physical MEM1 00100200h (executed via VA 20000200h):
 ;;   MOV R11, #0x42
 ;;   BX  LR
-(mem-write 32 #x00100200 #xE3A0B042 :le)
-(mem-write 32 #x00100204 #xE12FFF1E :le)
+(mem-write 32 #x00100200 #xE3A0B042)
+(mem-write 32 #x00100204 #xE12FFF1E)
 
 ;; Vector table at FFFF0000h (Starlet SRAM offset 0):
 (starlet-sram-write32 #x00 #xEA000006) ; Reset -> B 0x20
@@ -103,8 +103,8 @@
         (starlet-phys-read32 #x10023450))
 
 ;; 2. Remap L2[1] from PA 00205000h to PA 00206000h and verify TLB hit before c8 invalidate & new PA after.
-(mem-write 32 #x00206234 #xCAFEBABE :le)
-(mem-write 32 #x00008004 #x00206FF2 :le)
+(mem-write 32 #x00206234 #xCAFEBABE)
+(mem-write 32 #x00008004 #x00206FF2)
 (let ((stale (arm-bus-read32 #x30001234)))
   (starlet-step 3)
   (format t "mmu-tlb: stale ~8,'0X fresh ~8,'0X~%"

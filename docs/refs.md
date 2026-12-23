@@ -7716,6 +7716,16 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   the sequence's published first words from seed 0 (0xE220A8397B1DCDAF,
   0x6E789E6AA1B965F4, 0x06C45D188009454F; tests/sys/ps3/lv2/libs.lisp). The
   bytes of `sys_get_random_number` (src/sys/ps3/lv2/prx4user.lisp).
+- **[MINI]** mini, "Mini Is Not IOS", the open replacement firmware of the
+  Wii's Starlet, by Team Twiizers (`github.com/fail0verflow/mini`, commit
+  `fc1234b22df95948d463203823d9ccda9833065a`, 2022-12-19), GPL-2.0-only:
+  facts only, no code ported. The byte order and the memory map (`mini.ld`,
+  `starlet.mk`, `memory.c`), the interrupts' bits (`irq.h`) and the
+  registers' places (`hollywood.h`). src/sys/wii.
+- **[WIIBREW]** WiiBrew, the Wii homebrew community's wiki
+  (`wiibrew.org/wiki/Hardware`, read 2026-12-23): facts only, no text
+  taken. The table of the Hollywood's interrupts ("Hardware/Hollywood
+  IRQs": the drive interface is 18, Starlet's IPC 31). src/sys/wii.
 - **[ZIMMERMANN99]** P. Zimmermann. Karatsuba square root. INRIA Research
   Report RR-3805, 1999 *(report number from memory, unverified)*. The
   square root and remainder of a number of four digits from those of its

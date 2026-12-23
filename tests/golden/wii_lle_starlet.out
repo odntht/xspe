@@ -1,10 +1,12 @@
-starlet-hivecs: 1
+starlet-reset: hivecs 1 big-endian 1
 boot0-active: before B0070001 after-write B0070001
 boot0-disabled: ffff0000 E59F0020 sram0 E59F0020
-starlet-run: insns 8 mem1-le CAFEBABE mem1-be BEBAFECA armmsg 00001000 ppcctrl 14 irqflag 40000000 pi 00014000
+starlet-run: insns 8 mem1 CAFEBABE armmsg 00001000 ppcctrl 14 irqflag 40000000 pi 00014000
 starlet-irq: raised 1 cleared 0 unmapped 0
-srnprot-mirror: set E59F0020 clr AABBCCDD restored E59F0020
-starlet-endian: le32 11223344 le16 3344 be32 44332211 be16 4433 be-mem1 55667788 sram-be 99AA sram-le AA99
-mmio-subword: val ABCD1234 unmapped 0
+srnprot-mirror: set AABBCCDD 17FF7FFC 00000000 E59F0020 00000000 0FF0FFFC
+srnprot-mirror: clr E59F0020 00000000 0FF0FFFC AABBCCDD 17FF7FFC 00000000
+srnprot-mirror: 2 of the 12 answered by nothing
+starlet-endian: mem1 11223344 55660088 half 1122 3344 byte 11 44 sram 99AA CC
+mmio-subword: val 3412ABCD halves 3412 ABCD unmapped 0
 starlet-fiq: raised 1 cleared 0 unmapped 0
 [exit 0]

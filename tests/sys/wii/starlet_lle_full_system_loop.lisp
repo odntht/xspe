@@ -25,9 +25,6 @@
 
 ;; Disable boot0 ROM so Starlet executes internal SRAM at FFFF0000h.
 (sys.gc::hw-write32 #x18C #x1000)
-;; Enable Starlet big-endian mode (CP15 SCTLR.B = 1) to match Broadway MEM2 word order.
-(setf (aref (arm-cp15 *starlet*) +cp15-control+)
-      (logior (aref (arm-cp15 *starlet*) +cp15-control+) #x80))
 ;; Hold Broadway in reset until Starlet IOS releases HW_RESETS.
 (sys.gc::hw-write32 #x194 (logandc2 #xFFFFFFFF #x30))
 ;; Clear initial PI & Hollywood IRQ flags.
@@ -59,7 +56,7 @@
 (starlet-sram-write32 #x40 #xE59F0028)
 (starlet-sram-write32 #x44 #xE3A01030)
 (starlet-sram-write32 #x48 #xE580100C)
-(starlet-sram-write32 #x4C #xE3A01101)
+(starlet-sram-write32 #x4C #xE3A01102)
 (starlet-sram-write32 #x50 #xE580103C)
 (starlet-sram-write32 #x54 #xE321F053)
 (starlet-sram-write32 #x58 #xE5901194)
@@ -93,7 +90,7 @@
 (starlet-sram-write32 #xD0 #xE5812024)
 (starlet-sram-write32 #xD4 #xE3A03038)
 (starlet-sram-write32 #xD8 #xE580300C)
-(starlet-sram-write32 #xDC #xE3A03101)
+(starlet-sram-write32 #xDC #xE3A03102)
 (starlet-sram-write32 #xE0 #xE5803038)
 (starlet-sram-write32 #xE4 #xE25EF004)
 (starlet-sram-write32 #xF0 #x0D800000)
@@ -189,7 +186,7 @@
 (let ((sr (starlet-phys-read32 #x0D806000))
       (irq0 (sys.gc::hw-read32 #x038)))
   (starlet-phys-write32 #x0D806000 #x1A)
-  (sys.gc::hw-write32 #x038 #x04)
+  (sys.gc::hw-write32 #x038 sys.gc::+hw-irq-di+)
   (format t "di: sr ~8,'0X irq ~8,'0X/~8,'0X m1 ~8,'0X~%"
           sr irq0 (sys.gc::hw-read32 #x038) (sys.gc::gc-read32 #x00010000)))
 

@@ -45,8 +45,12 @@ and the file's text is zeroed once it is read.
 
 ## Gaps
 
-- NAND filesystem backing, Bluetooth/USB/Wi-Fi resource managers, hardware AES/SHA engines,
-  and Starlet LLE (`src/isa/a32`, model `arm926ej`) are not described yet.
+- NAND filesystem backing, Bluetooth/USB/Wi-Fi resource managers and hardware AES/SHA engines are not
+  described yet.
+- `lle`: Starlet (`lle/`, `src/isa/arm/a32`, model `arm926ej`) is described for the evaluator tests: its CPU,
+  big-endian, its MMU, its memory map and part of its devices. The `lle` kit has no way in for a Starlet
+  program yet: it runs Broadway over the same services as `hle`. An open firmware ([MINI]) runs until it
+  waits for its flash, whose command word is still a guess here.
 
 ## Tests
 

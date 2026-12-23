@@ -2,5 +2,5 @@ mmu-phase1: r3 11223344 r4 55667788 r5 99AABBCC r7 00000001 r8 00010055 r11 42 p
 mmu-tlb: stale 55667788 fresh CAFEBABE
 mmu-tfault: pc FFFF0010 mode 17 lr FFFF00A0 dfsr 00000005 far 40000000 faults 1
 mmu-dfault: exc 5 dfsr 00000019 far 50000000 faults 2
-ddr-regs: prot 00070055 range 13FF1000 init 00000011 phy 00000001 unmapped 0 unknown 0
+ddr-regs: prot 00010007 range 100013FF init 00000011 phy 00000001 unmapped 0 unknown 0
 [exit 0]

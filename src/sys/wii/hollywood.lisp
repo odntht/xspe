@@ -51,7 +51,7 @@
 (defconstant +hw-irq-timer+ #x00000001) ; bit 0 of HW_PPCIRQFLAG/MASK: timer alarm (UNVERIFIED live)
 (defconstant +hw-irq-nand+  #x00000002) ; bit 1 of HW_PPCIRQFLAG/MASK: NAND complete (UNVERIFIED live)
 (defconstant +hw-irq-aes+   #x00000004) ; bit 2 of HW_PPCIRQFLAG/MASK: AES complete (UNVERIFIED live)
-(defconstant +hw-irq-di+    #x00000004) ; bit 2 of HW_ARMIRQFLAG/MASK: Starlet DI interrupt (UNVERIFIED live)
+(defconstant +hw-irq-di+    #x00040000) ; bit 18 of HW_ARMIRQFLAG/MASK: the disc interface ([WIIBREW] Hollywood/Interrupts)
 (defconstant +hw-irq-sha+   #x00000008) ; bit 3 of HW_PPCIRQFLAG/MASK: SHA complete (UNVERIFIED live)
 (defconstant +hw-irq-ehci+  #x00000010) ; bit 4 of HW_PPCIRQFLAG/MASK: USB EHCI (UNVERIFIED live)
 (defconstant +hw-irq-ohci0+ #x00000020) ; bit 5 of HW_PPCIRQFLAG/MASK: USB OHCI0 (UNVERIFIED live)
@@ -62,6 +62,7 @@
 (defconstant +hw-irq-sdhc1+ #x00000100) ; bit 8 alias: SDHC1/Wi-Fi interrupt (UNVERIFIED live)
 (defconstant +hw-irq-gpio+  #x00000400) ; bit 10 of HW_PPCIRQFLAG/MASK: GPIOB interrupt (UNVERIFIED live)
 (defconstant +hw-irq-ipc+   #x40000000) ; bit 30 of HW_PPCIRQFLAG/MASK: IPC interrupt
+(defconstant +hw-irq-arm-ipc+ #x80000000) ; bit 31 of HW_ARMIRQFLAG/MASK: IPC interrupt, Starlet's side ([MINI] irq.h)
 (defconstant +sdhc-caps+    #x010032B2) ; SDHC v1.0 capabilities (UNVERIFIED live)
 (defconstant +hw-sdhc-data-size+ 8192)  ; 16 * 512B sectors per channel (UNVERIFIED live)
 (defconstant +hw-timer-div+ 384)        ; 729 MHz / 384 = 243 MHz / 128 (~1.8984375 MHz)
@@ -1382,7 +1383,7 @@
                      *ipc-armctrl* (logior (logand *ipc-armctrl* #x30) (logand ctrl #x0F)))
                (when (or (and (/= (logand v #x01) 0) (/= (logand *ipc-armctrl* #x10) 0))
                          (and (/= (logand v #x08) 0) (/= (logand *ipc-armctrl* #x20) 0)))
-                 (setq *hw-arm-irq-flag* (logior *hw-arm-irq-flag* +hw-irq-ipc+)))
+                 (setq *hw-arm-irq-flag* (logior *hw-arm-irq-flag* +hw-irq-arm-ipc+)))
                (hw-update-irqs))
              ;; HLE IPC mode (default): IY1 (bit 4) and IY2 (bit 5) are R/W; Y2 (bit 1) and Y1 (bit 2) are W1C
              (let ((ctrl (logior (logandc2 (logand *ipc-ppcctrl* #x06) (logand v #x06))

@@ -29,7 +29,7 @@
 (starlet-sram-write32 #x1C #xEAFFFFFE) ; FIQ   -> B .
 
 ;; Main Starlet ARM926EJ-S program at FFFF0020h:
-;; Phase 1: DI (0D806000h & 0D006000h mirror) Inquiry (12000000h) -> +hw-irq-di+ (bit 2) + W1C ack.
+;; Phase 1: DI (0D806000h & 0D006000h mirror) Inquiry (12000000h) -> +hw-irq-di+ (bit 18) + W1C ack.
 ;; Phase 2: SD0 (0D070000h) CAPABILITIES/HOST_VERSION/CLOCK_CONTROL + CMD0/CMD8 -> +hw-irq-sdhc+ (bit 7) + W1C ack.
 (starlet-sram-write32 #x20 #xE59FA0F8) ; LDR R10, =0D800000h (HW_BASE)
 (starlet-sram-write32 #x24 #xE59FB0F8) ; LDR R11, =0D806000h (DI_BASE)
@@ -37,7 +37,7 @@
 (starlet-sram-write32 #x2C #xE59F90F8) ; LDR R9,  =0D070000h (SD0_BASE)
 (starlet-sram-write32 #x30 #xE59F00FC) ; LDR R0,  =FFFFFFFFh
 (starlet-sram-write32 #x34 #xE58A0038) ; STR R0, [R10, #0x38] (clear HW_ARMIRQFLAG)
-(starlet-sram-write32 #x38 #xE3A00084) ; MOV R0, #0x84 (+hw-irq-di+ | +hw-irq-sdhc+)
+(starlet-sram-write32 #x38 #xE59F010C) ; LDR R0, =00040080h (+hw-irq-di+ | +hw-irq-sdhc+)
 (starlet-sram-write32 #x3C #xE58A003C) ; STR R0, [R10, #0x3C] (HW_ARMIRQMASK)
 (starlet-sram-write32 #x40 #xE59C1004) ; LDR R1, [R12, #0x04] (DI_CVR via mirror -> 0)
 (starlet-sram-write32 #x44 #xE3A00008) ; MOV R0, #0x08 (TCINTMSK)
@@ -51,10 +51,10 @@
 (starlet-sram-write32 #x64 #xE3A00003) ; MOV R0, #0x03 (DMA | TSTART)
 (starlet-sram-write32 #x68 #xE58B001C) ; STR R0, [R11, #0x1C] (DI_CR execute)
 (starlet-sram-write32 #x6C #xE59B2000) ; LDR R2, [R11, #0x00] (DI_SR -> 00000018)
-(starlet-sram-write32 #x70 #xE59A3038) ; LDR R3, [R10, #0x38] (HW_ARMIRQFLAG -> 00000004)
+(starlet-sram-write32 #x70 #xE59A3038) ; LDR R3, [R10, #0x38] (HW_ARMIRQFLAG -> 00040000)
 (starlet-sram-write32 #x74 #xE3A00018) ; MOV R0, #0x18 (W1C TCINT, keep TCINTMSK)
 (starlet-sram-write32 #x78 #xE58B0000) ; STR R0, [R11, #0x00] (DI_SR ack)
-(starlet-sram-write32 #x7C #xE3A00004) ; MOV R0, #0x04 (W1C +hw-irq-di+)
+(starlet-sram-write32 #x7C #xE3A00701) ; MOV R0, #0x40000 (W1C +hw-irq-di+)
 (starlet-sram-write32 #x80 #xE58A0038) ; STR R0, [R10, #0x38] (HW_ARMIRQFLAG ack)
 (starlet-sram-write32 #x84 #xE59A4038) ; LDR R4, [R10, #0x38] (HW_ARMIRQFLAG -> 00000000)
 (starlet-sram-write32 #x88 #xE5995040) ; LDR R5, [R9, #0x40] (CAPABILITIES -> 010032B2)
@@ -102,6 +102,7 @@
 (starlet-sram-write32 #x140 #x000E0101) ; SD_CLK_EN
 (starlet-sram-write32 #x144 #x000001AA) ; SD_CMD8_ARG
 (starlet-sram-write32 #x148 #x08020000) ; SD_CMD8_CMD
+(starlet-sram-write32 #x14C #x00040080) ; DI and SD0 interrupts
 
 (starlet-step 60)
 

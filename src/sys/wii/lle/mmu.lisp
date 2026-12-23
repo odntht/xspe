@@ -10,6 +10,8 @@
 ;;;;                 type 2/3: 4 KiB Small / Extended Small page -> (L2 & FFFFF000h) | (VA & 00000FFFh)
 ;;;;       type 0 or domain 00/10 (no-access): record DFSR/IFSR & FAR and raise Data/Prefetch abort.
 ;;;;   - 64-entry direct-mapped 4 KiB software TLB flushed on CP15 c8 / TTBR0 / DACR / SCTLR write.
+;;;;   - The descriptors are words of the CPU's own byte order, big-endian here: [MINI] memory.c map_section writes
+;;;;     them with plain stores, into a table in the SRAM's mirror (mini.ld pagetable, FFFE4000h).
 ;;;;   - Zero overhead when SCTLR.M = 0 (identity VA -> PA).
 
 (in-package :sys.wii.lle)
@@ -32,36 +34,6 @@
     (setf (aref *starlet-tlb-valid* i) 0))
   nil)
 
-(defun starlet-mmu-ptw-read32 (pa sram)
-  "Read a 32-bit little-endian page-table descriptor from physical address PA (MEM1, MEM2, or Starlet SRAM)."
-  (declare (type u32 pa)
-           (type (simple-array u8 (#x18000)) sram))
-  (let ((a (logand pa #xFFFFFFFC)))
-    (declare (type u32 a))
-    (cond
-      ((or (and (< a +mem1-size+) (<= (+ a 4) +mem1-size+))
-           (and (>= a +mem2-base+) (<= (+ a 4) (+ +mem2-base+ +mem2-size+))))
-       (logior (sys.gc::gc-read8 a)
-               (ash (sys.gc::gc-read8 (wrap 32 (+ a 1))) 8)
-               (ash (sys.gc::gc-read8 (wrap 32 (+ a 2))) 16)
-               (ash (sys.gc::gc-read8 (wrap 32 (+ a 3))) 24)))
-      ((and (>= a #x0D400000) (<= (+ a 4) #x0D418000))
-       (let ((o (- a #x0D400000)))
-         (declare (type u32 o))
-         (logior (aref sram o)
-                 (ash (aref sram (+ o 1)) 8)
-                 (ash (aref sram (+ o 2)) 16)
-                 (ash (aref sram (+ o 3)) 24))))
-      ((and (>= a #xFFFF0000) (<= (+ a 4) #xFFFF8000))
-       (let* ((off (logand a #x7FFF))
-              (o (if (/= (logand sys.gc::*hw-srnprot* #x20) 0) off (+ #x10000 off))))
-         (declare (type u32 off o))
-         (logior (aref sram o)
-                 (ash (aref sram (+ o 1)) 8)
-                 (ash (aref sram (+ o 2)) 16)
-                 (ash (aref sram (+ o 3)) 24))))
-      (t 0))))
-
 (defun starlet-mmu-fault (cpu va fsr fetch-p)
   "Record ARM926EJ-S MMU fault in CP15 DFSR/IFSR & FAR and raise Data/Prefetch abort; -> -1."
   (declare (type arm cpu) (type u32 va fsr) (type u8 fetch-p))
@@ -76,11 +48,10 @@
   (setq *starlet-mmu-faults* (+ *starlet-mmu-faults* 1))
   -1)
 
-(defun starlet-mmu-translate (cpu sram va fetch-p)
+(defun starlet-mmu-translate (cpu va fetch-p)
   "Translate Starlet virtual address VA using ARM926EJ-S 2-level MMU.
 Returns translated 32-bit PA as s64 (>= 0), or -1 on translation/domain fault."
   (declare (type arm cpu)
-           (type (simple-array u8 (#x18000)) sram)
            (type u32 va)
            (type u8 fetch-p))
   (let ((sctlr (aref (arm-cp15 cpu) +cp15-control+)))
@@ -95,7 +66,7 @@ Returns translated 32-bit PA as s64 (>= 0), or -1 on translation/domain fault."
               (logior (ash (aref *starlet-tlb-ppage* idx) 12) (logand va #xFFF))
               (let* ((ttbr0 (logand (aref (arm-cp15 cpu) +cp15-ttbr0+) #xFFFFC000))
                      (l1-pa (logior ttbr0 (ash (ash va -20) 2)))
-                     (l1 (starlet-mmu-ptw-read32 l1-pa sram))
+                     (l1 (starlet-phys-read32 l1-pa))
                      (l1-type (logand l1 3))
                      (domain (logand (ash l1 -5) #xF))
                      (dacr (aref (arm-cp15 cpu) +cp15-dacr+))
@@ -116,7 +87,7 @@ Returns translated 32-bit PA as s64 (>= 0), or -1 on translation/domain fault."
                   ((= l1-type 1)
                    (let* ((l2-pa (logior (logand l1 #xFFFFFC00)
                                          (ash (logand (ash va -12) #xFF) 2)))
-                          (l2 (starlet-mmu-ptw-read32 l2-pa sram))
+                          (l2 (starlet-phys-read32 l2-pa))
                           (l2-type (logand l2 3)))
                      (declare (type u32 l2-pa l2 l2-type))
                      (cond
