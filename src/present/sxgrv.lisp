@@ -12,7 +12,8 @@
 ;;;; + - * logand logior logxor lognot, (ash x k) of a literal K, (shl x n) (shr x n) (lsr x n) by a node
 ;;;; (shr arithmetic), (truncate a b) and (rem a b) (signed), < <= > >= = /= (signed; a bool), and or not,
 ;;;; (if c a b), min max (signed), (clamp x lo hi), let, (i64 x) (u64 x) (i32 x), (f32 x) (f64 x) (bits-f32 x),
-;;;; f+ f- f* f/ f< f<= f> f>= f= fmax fabs ffloor floor-i32 floor-i64, (param k), (up k), (mem x y).
+;;;; f+ f- f* f/ f< f<= f> f>= f= fmax fabs ffloor floor-i32 floor-i64, (param k), (up k), (mem x y),
+;;;; (ldb (byte n p) x) of constant places, and a call of a function that DEFUN-IN-PLACE defines, read as its body.
 ;;;;
 ;;;; Bindings (4, matching sx.lisp):
 ;;;;   0  local memory (mem, sx-mem-read/write/and/or): linear u32 words of row stride *SX-MEM-W*
@@ -719,6 +720,7 @@
   (defparameter *sxg-float-compare*
     '((f< 0 "flt" "flt64") (f<= 0 "fle" "fle64") (f> 1 "flt" "flt64") (f>= 1 "fle" "fle64") (f= 0 "feq" "feq64")))
 
+  (defvar *sxg-in-place* nil "true in the body of a function read in place")
   (defun sxg-compile (f)
     (cond
       ((integerp f) `(sxg-const ,(ldb (byte 32 0) f)))
@@ -755,7 +757,7 @@
            ((member head '(min max))
             `(sxg-minmax ,(sxg-compile (first args)) ,(sxg-compile (second args)) ,(if (eq head 'max) 1 0)))
            ((eq head 'clamp) (sxg-compile `(max (min ,(first args) ,(third args)) ,(second args))))
-           ((eq head 'let)
+           ((member head '(let let*))
             `(let* ,(mapcar (lambda (b) (list (first b) (sxg-compile (second b)))) (first args))
                ,@(butlast (cdr args))
                ,(sxg-compile (car (last (cdr args))))))
@@ -790,6 +792,12 @@
                 `(sxg-param ,(sxg-compile (first args)))))
            ((eq head 'up) `(sxg-up ,(sxg-compile (first args))))
            ((eq head 'mem) `(sx-mem-read ,(sxg-compile (first args)) ,(sxg-compile (second args))))
+           ;; a field at a constant place
+           ((and (eq head 'ldb) (every #'integerp (cdr (first args))))
+            (destructuring-bind (n p) (cdr (first args)) (sxg-compile `(logand (lsr ,(second args) ,p) ,(1- (ash 1 n))))))
+           ;; a function of core that can be read where it is called (DEFUN-IN-PLACE), and the macros of its body
+           ((get head :in-place) (let ((*sxg-in-place* t)) (sxg-compile (macroexpand-1 (cons (get head :in-place) args)))))
+           ((and *sxg-in-place* (macro-function head)) (sxg-compile (macroexpand-1 f)))
            ((assoc head *sx-expanders*)
             (destructuring-bind (params body) (cdr (assoc head *sx-expanders*))
               (sxg-compile (sublis (mapcar #'cons params args) body))))

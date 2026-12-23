@@ -50,80 +50,7 @@
 ;; +GB-TRIANGLE+)
 (define-sx-params (5 :ps-x1) :ps-y1 :ps-kind)
 
-;;; ---- gs-swizzle in SX: the bit interleavings of texfmt.lisp, on ids ------------------------------
-
-(defun sxb (v lo n)
-  "(ldb (byte N LO) V) of the i32 id V"
-  (declare (type u32 v lo n))
-  (sx (logand (lsr v (sx-const lo)) (sx-const (- (ash 1 n) 1)))))
-
-(defun gs-blk32 (bx by)
-  (declare (type u32 bx by))
-  (sx (logior (sxb bx 0 1) (ash (sxb by 0 1) 1) (ash (sxb bx 1 1) 2) (ash (sxb by 1 1) 3) (ash (sxb bx 2 1) 4))))
-
-(defun gs-blk16 (bx by)
-  (declare (type u32 bx by))
-  (sx (logior (sxb by 0 1) (ash (sxb bx 0 1) 1) (ash (sxb by 1 1) 2) (ash (sxb bx 1 1) 3) (ash (sxb by 2 1) 4))))
-
-(defun gs-blk16s (bx by)
-  (declare (type u32 bx by))
-  (sx (logior (sxb by 0 1) (ash (sxb bx 0 1) 1) (ash (sxb by 2 1) 2) (ash (sxb by 1 1) 3) (ash (sxb bx 1 1) 4))))
-
-(defun gs-col32 (x y)
-  (declare (type u32 x y))
-  (sx (logior (sxb x 0 1) (ash (sxb y 0 1) 1) (ash (sxb x 1 1) 2) (ash (sxb x 2 1) 3) (ash (sxb y 1 1) 4)
-              (ash (sxb y 2 1) 5))))
-
-(defun gs-col16 (x y)
-  (declare (type u32 x y))
-  (sx (logior (sxb x 3 1) (ash (sxb x 0 1) 1) (ash (sxb y 0 1) 2) (ash (sxb x 1 1) 3) (ash (sxb x 2 1) 4)
-              (ash (sxb y 1 1) 5) (ash (sxb y 2 1) 6))))
-
-(defun gs-col8 (x y)
-  "x 0..15, y 0..15: 4 columns of 16 x 4"
-  (declare (type u32 x y))
-  (let ((c (sxb y 2 2)) (r (sxb y 0 2)))
-    (sx (logior (ash c 6) (ash (sxb x 0 1) 2) (ash (sxb x 1 1) 4)
-                (ash (logxor (sxb x 2 1) (ash r -1) (logand c 1)) 5)
-                (ash (sxb x 3 1) 1) (ash (logand r 1) 3) (ash r -1)))))
-
-(defun gs-col4 (x y)
-  "x 0..31, y 0..15: 4 columns of 32 x 4"
-  (declare (type u32 x y))
-  (let ((c (sxb y 2 2)) (r (sxb y 0 2)))
-    (sx (logior (ash c 7) (ash (sxb x 0 1) 3) (ash (sxb x 1 1) 5)
-                (ash (logxor (sxb x 2 1) (ash r -1) (logand c 1)) 6)
-                (ash (sxb x 3 1) 1) (ash (sxb x 4 1) 2) (ash (logand r 1) 4) (ash r -1)))))
-
-(defun gs-addr32 (bp bw x y z)
-  "the word of pixel (X, Y) of a 32-bit buffer (Z an id, 0 or 1: a Z format) -> an i32 id"
-  (declare (type u32 bp bw x y z))
-  (let* ((page (sx (+ (* (sxb y 5 6) bw) (sxb x 6 6))))
-         (block (sx (logand (logxor (+ bp (* 32 page) (gs-blk32 (sxb x 3 3) (sxb y 3 2))) (* z #x18)) #x3FFF))))
-    (sx (+ (* block 64) (gs-col32 (sxb x 0 3) (sxb y 0 3))))))
-
-(defun gs-addr16 (bp bw x y s z)
-  "the halfword of pixel (X, Y) of a 16-bit buffer (S: PSMCT16S's block order, Z: a Z format; ids)"
-  (declare (type u32 bp bw x y s z))
-  (let* ((page (sx (+ (* (sxb y 6 6) bw) (sxb x 6 6))))
-         (bx (sxb x 4 2)) (by (sxb y 3 3))
-         (blk (sx (if (= s 1) (gs-blk16s bx by) (gs-blk16 bx by))))
-         (block (sx (logand (logxor (+ bp (* 32 page) blk) (* z #x18)) #x3FFF))))
-    (sx (+ (* block 128) (gs-col16 (sxb x 0 4) (sxb y 0 3))))))
-
-(defun gs-addr8 (bp bw x y)
-  "the byte of pixel (X, Y) of an 8-bit buffer"
-  (declare (type u32 bp bw x y))
-  (let* ((page (sx (+ (* (sxb y 6 6) (ash bw -1)) (sxb x 7 6))))
-         (block (sx (logand (+ bp (* 32 page) (gs-blk32 (sxb x 4 3) (sxb y 4 2))) #x3FFF))))
-    (sx (+ (* block 256) (gs-col8 (sxb x 0 4) (sxb y 0 4))))))
-
-(defun gs-addr4 (bp bw x y)
-  "the nibble of pixel (X, Y) of a 4-bit buffer"
-  (declare (type u32 bp bw x y))
-  (let* ((page (sx (+ (* (sxb y 7 6) (ash bw -1)) (sxb x 7 6))))
-         (block (sx (logand (+ bp (* 32 page) (gs-blk16 (sxb x 5 2) (sxb y 4 3))) #x3FFF))))
-    (sx (+ (* block 512) (gs-col4 (sxb x 0 5) (sxb y 0 4))))))
+;;; ---- gs-swizzle: core's four layouts (texfmt.lisp), read in place by SX --------------------------------
 
 ;; A pixel of a buffer is a field of a word: KIND says which layout finds the word (0 the 32-bit one,
 ;; 1 the 16-bit one, 2 the 8-bit one, 3 the 4-bit one), SHIFT and MASK the field in it for kind 0
@@ -135,8 +62,8 @@
 (defun gs-pixel-word (kind z s bp bw x y)
   "the word index of pixel (X, Y) (an id); *GS-BIT* is set to the id of the bit its field starts at"
   (declare (type u32 kind z s bp bw x y))
-  (let* ((a32 (gs-addr32 bp bw x y z)) (a16 (gs-addr16 bp bw x y s z))
-         (a8 (gs-addr8 bp bw x y)) (a4 (gs-addr4 bp bw x y)))
+  (let* ((a32 (sx (texfmt-gs-addr32 bp bw x y z))) (a16 (sx (texfmt-gs-addr16 bp bw x y s z)))
+         (a8 (sx (texfmt-gs-addr8 bp bw x y))) (a4 (sx (texfmt-gs-addr4 bp bw x y))))
     (setq *gs-bit* (sx (if (= kind 0) 0 (if (= kind 1) (shl (logand a16 1) 4) (if (= kind 2) (shl (logand a8 3) 3)
                                                                                  (shl (logand a4 7) 2))))))
     (sx (if (= kind 0) a32 (if (= kind 1) (lsr a16 1) (if (= kind 2) (lsr a8 2) (lsr a4 3)))))))
