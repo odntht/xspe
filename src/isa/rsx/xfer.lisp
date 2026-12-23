@@ -57,6 +57,9 @@
          (fmt (mreg NV0039_FORMAT))
          (in-inc (max 1 (ldb (byte 8 0) fmt)))
          (out-inc (max 1 (ldb (byte 8 8) fmt))))
+    ;; a surface that was drawn is in memory before it is read
+    (setf (rsx-sync-addr rsx) in)
+    (rsx-event rsx +rsx-event-sync+)
     (dotimes (line (mreg NV0039_LINE_COUNT))
       (let ((src (wrap 32 (+ in (* line pitch-in)))) (dst (wrap 32 (+ out (* line pitch-out)))))
         (rsx-display-wrote rsx dst (* length out-inc))
