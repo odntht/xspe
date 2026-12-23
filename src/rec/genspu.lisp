@@ -6,8 +6,6 @@
 ;;;;
 ;;;;   - what it writes (GUEST-WRITES with the word's fields filled in) goes to SPU-LET-ALL (emitspu.lisp); a
 ;;;;     vector's values are SPU-GUEST-VECTOR-WRITES' (spuguest.lisp);
-;;;;   - a load or store of a register's bytes is a window's (WINDOW-LOAD-INFO, WINDOW-STORE-INFO,
-;;;;     isel/guest-mips.lisp);
 ;;;;   - one that moves bytes between registers and the window, however many and wherever they go, is run on random
 ;;;;     bytes for each of the 16 places an address has in a quadword; what each byte that it writes is, among all that
 ;;;;     it could be, is a row of a table, and the access a gather by that row (SPU-GUEST-BYTES). Bytes that move
@@ -171,20 +169,6 @@
     "guest-at: the address VA, 32 bits over the guest's registers, in the window"
     (spu-let 'guest-at (spu-words (isel::simp `(logand ,va ,+spu-window-mask+)))))
 
-  (defun spu-guest-window (insn fields pc)
-    "append INSN, which loads a register from the window or stores one there"
-    (let ((ld (isel::window-load-info insn)) (st (isel::window-store-info insn)))
-      (flet ((filled (x) (spu-guest-fill x fields pc)))
-        (if ld
-            (let ((to (list (spu-guest-gprs) (cdr (assoc (getf ld :dest) fields)))))
-              (unless (spu-guest-zero-p to)
-                (spu-guest-address (filled (getf ld :va)))
-                (spu-window-load to (floor (getf ld :n) 8) (and (spu-subform 'sext (getf ld :value)) t) 'guest-at)))
-            (progn
-              (spu-guest-address (filled (getf st :va)))
-              (spu-let 'guest-value (spu-words (isel::simp `(wrap 32 ,(filled (getf st :value))))))
-              (spu-window-store 'guest-value (floor (getf st :n) 8) 'guest-at))))))
-
   (defun spu-assigned-p (v x)
     "does the code X assign the variable V"
     (and (consp x)
@@ -304,13 +288,24 @@
       (loop for p from (1- bytes) downto 0
             collect (gethash (mapcar (lambda (v) (ldb (byte 8 (* 8 p)) v)) values) signals :other))))
 
+  (defun spu-traced-word (x names signals)
+    "X, a value of 32 bits: (:word down signed (:mem n) ...), the 1, 2 or 4 bytes of the window that it is, which stand
+     on top of a word that then goes DOWN bits down, with its sign where SIGNED; nil for any other"
+    (let* ((row (spu-traced x 4 names signals)) (n (or (position-if-not (lambda (w) (and (consp w) (eq (car w) :mem))) (reverse row)) 4)))
+      (when (member n '(1 2 4))
+        (let ((rest (subseq row 0 (- 4 n))) (from (nthcdr (- 4 n) row)))
+          (cond ((every (lambda (w) (eq w :zero)) rest) (list* :word (- 32 (* 8 n)) nil from))
+                ((loop for trial below 32
+                       always (let ((v (spu-trial x trial names))) (= v (ldb (byte 32 0) (sext (* 8 n) (ldb (byte (* 8 n) 0) v))))))
+                 (list* :word (- 32 (* 8 n)) t from)))))))
+
   (defun spu-guest-bytes (insn fields pc)
     "how INSN moves bytes between registers and the window: (:load address (register row ...) ...) or (:store address row
      ...), a row for each place 0 to 15 of the address in its quadword. A load's row says what each of the register's 16
      bytes becomes, a store's what each of the window's 32 bytes from the quadword's first on does (SPU-SIGNALS), nil:
-     what it was; (:nothing) when it writes nowhere, at any place (LRV, element 15). Found by running INSN's body on random
+     what it was, or for a register of 32 bits SPU-TRACED-WORD's; (:nothing) when it writes nowhere, at any place (LRV, element 15). Found by running INSN's body on random
      bytes; nil for an instruction that does anything else"
-    (let ((form (spu-inline-lets-after (first (isel::insn-canon insn)))) (loads nil) (stores nil) (all nil) (names nil))
+    (let ((form (spu-address-let (first (isel::insn-canon insn)))) (loads nil) (stores nil) (all nil) (names nil))
       (unless form (return-from spu-guest-bytes nil))
       (destructuring-bind (a address body) form
         (dotimes (k 16)
@@ -334,22 +329,32 @@
                       ((not (eq (car (car w)) :reg)) (return-from spu-guest-bytes nil))))
               (push row stores))
             (dolist (w (isel::latest-writes (remove :reg writes :key #'caar :test-not #'eq)))
-              (let* ((name (second (car w))) (row (and (= (spu-guest-bits name) 128) (spu-traced (cdr w) 16 names signals))))
+              (let* ((name (second (car w))) (word (= (spu-guest-bits name) 32))
+                     (row (cond (word (spu-traced-word (cdr w) names signals))
+                                ((= (spu-guest-bits name) 128) (spu-traced (cdr w) 16 names signals)))))
                 (when (or (null row) (member :other row)) (return-from spu-guest-bytes nil))
                 (let ((e (or (assoc name loads :test #'equal) (car (push (cons name (make-list 16 :initial-element nil)) loads)))))
-                  (setf (nth k (cdr e)) (loop for what in row for p from 0 collect (if (equal what (list :reg name p)) nil what))))))
+                  (setf (nth k (cdr e)) (if word row (loop for what in row for p from 0 collect (if (equal what (list :reg name p)) nil what)))))))
             (decf k)))
         (let ((at (spu-guest-fill address fields pc)) (loads (loop for (name . rows) in loads collect (cons name (mapcar (lambda (row) (or row (make-list 16 :initial-element nil))) rows)))))
           (cond ((every #'null all) (list :nothing))
                 ((notany (lambda (row) (some #'identity row)) stores) (and loads (list* :load at loads)))
                 ((null loads) (list* :store at stores)))))))
 
-  (defun spu-inline-lets-after (form)
-    "FORM, (let ((a address) ...) body ...), as (a address body), what else it binds and the LETs in its body gone; nil
-     for another form"
-    (when (and (consp form) (member (car form) '(let let*)) (consp (first (second form))) (or (eq (car form) 'let*) (null (rest (second form)))))
-      (destructuring-bind (a address) (first (second form))
-        (list a address (spu-inline-lets `(let* ,(rest (second form)) ,@(cddr form)))))))
+  (defun spu-address-let (form)
+    "FORM, a body, as (a address body): A the first name in it that a LET binds to a value of a register, and what is
+     done with it, the other LETs gone; nil when there is none. (A LET's bindings one after the other: none names another.)"
+    (labels ((find-let (x)
+               (cond ((atom x) nil)
+                     ((and (member (car x) '(let let*)) (consp (second x)) (consp (first (second x)))
+                           (spu-subform :reg (list 'progn (second (first (second x))))))
+                      x)
+                     (t (or (find-let (car x)) (find-let (cdr x)))))))
+      (let ((let (find-let form)))
+        (when let
+          (destructuring-bind (a address) (first (second let))
+            (list a address (spu-inline-lets (subst (if (or (rest (second let)) (rest (cddr let))) `(let* ,(rest (second let)) ,@(cddr let)) (third let))
+                                                    let form :test #'eq))))))))
 
   (defun spu-table (numbers bits)
     "the register with the address of the table of NUMBERS, each of BITS bits, which the program has once"
@@ -379,8 +384,30 @@
       (spu-window-address 'next 'guest-at 16)
       (spu-do :load-at 'q2 'next 0)))
 
+  (defun spu-guest-run-word (at name rows)
+    "append a load of the register NAME of 32 bits that SPU-GUEST-BYTES found"
+    (destructuring-bind (down signed) (subseq (first rows) 1 3)
+      (let* ((places (mapcar (lambda (row) (mapcar #'second (nthcdr 3 row))) rows)) (far (some (lambda (p) (some (lambda (n) (>= n 16)) p)) places)))
+        (unless (every (lambda (row) (equal (subseq row 0 3) (subseq (first rows) 0 3))) rows) (spu-refuse "a word of one kind here and of another there: ~S" rows))
+        (spu-guest-quads at far)
+        (spu-gather (if (= down 0) name 'bytes) 'q (if far 'q2 'q)
+                    (spu-by-place (mapcar (lambda (p) (append p (make-list (- 16 (length p)) :initial-element 0))) places)))
+        (unless (= down 0) (spu-word-down name 'bytes down signed)))))
+
+  (defun spu-word-down (to from down signed)
+    "TO: each word of the register FROM, DOWN bits down, with its sign where SIGNED"
+    (spu-let to (if signed
+                    `(vmap 32 (lambda (x) (wrap 32 (ash (sext 32 x) ,(- down)))) (:reg ,from))
+                    `(vmap 32 (lambda (x) (ash x ,(- down))) (:reg ,from)))))
+
   (defun spu-guest-run-load (at loads)
     "append a load that SPU-GUEST-BYTES found: LOADS ((register row ...) ...)"
+    (if (and (null (rest loads)) (eq (car (find-if #'consp (rest (first loads)))) :word))
+        (unless (spu-guest-zero-p (car (first loads))) (spu-guest-run-word at (car (first loads)) (rest (first loads))))
+        (spu-guest-run-vectors at loads)))
+
+  (defun spu-guest-run-vectors (at loads)
+    "the same for registers of 128 bits"
     (flet ((kind (what) (if (consp what) (car what) what)))
       (let* ((all (loop for (nil . rows) in loads append rows)) (kinds (remove-duplicates (loop for row in all append (mapcar #'kind row))))
              (split (or (member :high kinds) (member :low kinds))) (far nil)
@@ -466,10 +493,7 @@
     "append MOVED (SPU-GUEST-MOVED) into the register NAME"
     (destructuring-bind (a b control down signed) moved
       (spu-gather (if (= down 0) name 'bytes) a b (spu-control (lambda (p) (nth p control))))
-      (unless (= down 0)
-        (spu-let name (if signed
-                          `(vmap 32 (lambda (x) (wrap 32 (ash (sext 32 x) ,(- down)))) (:reg bytes))
-                          `(vmap 32 (lambda (x) (ash x ,(- down))) (:reg bytes)))))))
+      (unless (= down 0) (spu-word-down name 'bytes down signed))))
 
   (defvar *spu-guest-cells* nil
     "((function address (number ...)) ...): what a function of the machine that the guest's instructions call is where
@@ -492,7 +516,7 @@
 
   (defun spu-guest-way (word pc)
     "how the guest's WORD at PC runs here: (:branch test target link), expressions, TEST nil for always; (:bytes ...),
-     SPU-GUEST-BYTES's; SPU-GUEST-CELL's; (:window insn fields); (:let writes), SPU-LET-ALL's; nil: it
+     SPU-GUEST-BYTES's; SPU-GUEST-CELL's; (:let writes), SPU-LET-ALL's; nil: it
      is the caller's"
     (let ((key (list *spu-guest* word pc *spu-guest-cells*)))
       (multiple-value-bind (way found) (gethash key *spu-guest-ways*)
@@ -521,7 +545,6 @@
           (or (let ((v (spu-guest-vector-writes word)))
                 ;; (one that reads the window is an access: below)
                 (and v (every #'spu-guest-step-p v) (list :let v)))
-              (and (or (isel::window-load-info insn) (isel::window-store-info insn)) (list :window insn fields))
               (let* ((writes (spu-guest-insn-writes insn fields pc))
                      (control (find-control *spu-guest*))
                      (next (assoc (list :place (getf control :nnpc)) writes :test #'equal))
@@ -564,8 +587,6 @@
     (progn
       (ecase (car way)
         (:let (spu-guest-steps (second way)))
-        ;; (its part out of line comes back in the middle: SPU-GUEST-TIDY leaves it as it is)
-        (:window (push '(:as-is) *spu-code*) (spu-guest-window (second way) (third way) pc) (push '(:tidy) *spu-code*))
         (:cell-load (unless (spu-guest-zero-p (second way)) (spu-fixed-load (second way) 4 (third way))))
         (:cell-store (spu-let 'guest-value (spu-words (second way))) (spu-fixed-store 'guest-value 4 (third way)))
         (:bytes (destructuring-bind (kind at &rest rows) (cdr way) (if (eq kind :load) (spu-guest-run-load at rows) (spu-guest-run-store at rows))))
@@ -638,27 +659,34 @@
             (test (spu-do :branch-if-nonzero 'taken (list :at (spu-guest-target way))) t)
             (t (spu-do :branch (list :at (spu-guest-target way))) nil))))
 
-  (defun spu-guest-tidy (code)
-    "CODE, a block's items, last first, each straight piece of it through SPU-TIDY -> the same order"
-    (let ((out nil) (piece nil) (as-is nil))
-      (flet ((done ()
-               (dolist (i (spu-tidy (nreverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target)))))) (push i out))
+  (defun spu-guest-tidy (code hints)
+    "CODE, a block's items, last first, each straight piece of it through SPU-TIDY -> the same order; with HINTS, its
+     last branch has one where SPU-GUEST-HINT says"
+    (let ((out nil) (piece nil) (hint (and hints (spu-guest-hint code))))
+      (when hint
+        ;; a label at the branch, and the hint in the last straight piece before it
+        (setq code (list* (first code) (list (second hint)) (rest code))))
+      (flet ((done (&optional last)
+               (when (or piece (and last hint))
+                 ;; (the label of the block, too, stands at a pair's begin)
+                 (setq out (if (and out (null (cdr (first out)))) (list* (first out) '(:even 8) (rest out)) (cons '(:even 8) out)))
+                 (dolist (i (spu-tidy (nreverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
+                                      :hint (and last hint)))
+                   (push i out)))
                (setq piece nil)))
         (dolist (i (reverse code) (progn (done) out))
-          (cond ((equal i '(:as-is)) (done) (setq as-is t))
-                ((equal i '(:tidy)) (setq as-is nil))
-                ((or as-is (null (cdr i)) (member (car (car (spu-facts (car i)))) '(:branch :jump)) (spu-goes-on-p i)) (done) (push i out))
+          (cond ((and hint (eq (car i) (second hint))) (done t) (push i out))
+                ((or (null (cdr i)) (member (car (car (spu-facts (car i)))) '(:branch :jump)) (spu-goes-on-p i)) (done) (push i out))
                 (t (push i piece)))))))
 
-  (defun spu-guest-hinted (items)
-    "ITEMS, a block's in order, with a hint when it ends in a branch to another block that is always taken, or taken
-     where it goes back: a loop's"
-    (let* ((last (car (last (remove-if-not #'cdr items)))) (to (cdr (find-if #'spu-label-p (cdr last) :key #'cdr)))
-           (from (find-if (lambda (i) (and (null (cdr i)) (eq (car (car i)) :at))) items)))
-      (if (and (consp to) (eq (car to) :at)
-               (or (eq (car (car (spu-facts (car last)))) :branch) (<= (second to) (second (car from)))))
-          (spu-hinted items)
-          items)))
+  (defun spu-guest-hint (code)
+    "the hint, (:hint label target), of CODE, a block's items, last first, for the branch that ends it when it goes to
+     another block always, or goes back: a loop's; else nil"
+    (let* ((last (first code)) (to (cdr (find-if #'spu-label-p (cdr last) :key #'cdr)))
+           (from (find-if (lambda (i) (and (null (cdr i)) (consp (car i)) (eq (car (car i)) :at))) code)))
+      (and (consp to) (eq (car to) :at)
+           (or (eq (car (car (spu-facts (car last)))) :branch) (<= (second to) (second (car from))))
+           (list :hint (spu-label) to))))
 
   (defun spu-goes-on-p (item)
     "is ITEM a branch to another block of the guest's"
@@ -731,7 +759,7 @@
             (let ((next (spu-guest-block words pc leaders)))
               ;; the next block stands right after this one unless its address is lower
               (unless (or (null next) (eql next (second (member pc leaders)))) (spu-do :branch (list :at next))))
-            (setq all (append (let ((code (spu-guest-tidy *spu-code*))) (if hints (reverse (spu-guest-hinted (reverse code))) code)) all)))
+            (setq all (append (spu-guest-tidy *spu-code* hints) all)))
           (setq *spu-code* all))
         (spu-program-end)
         ;; the way out: `pc` and `reason` say where and why

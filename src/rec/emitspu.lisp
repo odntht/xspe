@@ -14,8 +14,9 @@
 ;;;;   - the words are the encodings' (ISA-ENCODE).
 ;;;;
 ;;;; Still by hand, and the fact that would remove it:
-;;;;   - the order of a program's instructions: the two pipes and in-order issue as facts of the cost model
-;;;;     (src/isa/spu/cost.lisp), then core's list scheduler (portcost.lisp);
+;;;;   - the rule by which two instructions are issued at once, in SPU-ORDERED: a fact of the cost model beside the pipes
+;;;;     (src/isa/spu/cost.lisp), which core's list scheduler (portcost.lisp) would have to know: it takes any two ready
+;;;;     operations of different ports, wherever they stand;
 ;;;;   - a register's number, in the order of first use: one file for scalars and vectors as a fact of the host's
 ;;;;     layer (regmap.lisp).
 
@@ -135,7 +136,7 @@
   (defun spu-number-registers ()
     "give each register that *SPU-CODE* names its number"
     (dolist (item (reverse *spu-code*))
-      (unless (member (car item) '(:align :data :hint))
+      (unless (member (car item) '(:align :even :idle :data :hint))
         (loop for (nil . v) in (cdr item) unless (or (integerp v) (spu-label-p v)) do (spu-register v)))))
 
   (defun spu-program-top ()
@@ -387,11 +388,16 @@
     (let ((m (core::costm-props (core::find-cost-model 'isa.spu:cell-spu))))
       (+ (getf m :hint-lead-insns) (* 2 (getf m :hint-lead-cycles)))))
 
+  (defun spu-idle-insn (pipe)
+    "the instruction that does nothing but fill a place of PIPE"
+    (insn-name (or (find pipe (isa-insn-list 'isa.spu::spu) :key (lambda (i) (getf (core::insn-props i) :fills)))
+                   (error "no SPU instruction fills a place of the ~(~A~) pipe" pipe))))
+
   (defun spu-item-bytes (item here)
-    "the bytes of ITEM of a program at the address HERE: a label none, (:align n) up to a multiple of n, (:data
-     word-or-label ...), an instruction"
+    "the bytes of ITEM of a program at the address HERE: a label none, (:align n) and, where code runs through it,
+     (:even n) up to a multiple of n, (:data word-or-label ...), an instruction; (:idle pipe) is one that fills a place"
     (cond ((null (cdr item)) 0)
-          ((eq (car item) :align) (mod (- here) (second item)))
+          ((member (car item) '(:align :even)) (mod (- here) (second item)))
           (t (* 4 (if (eq (car item) :data) (length (cdr item)) 1)))))
 
   (defun spu-program-labels (origin)
@@ -409,6 +415,8 @@
         (case (car item)
           (:align (dotimes (k (floor (spu-item-bytes item here) 4)) (push 0 words)))
           (:data (dolist (w (cdr item)) (push (if (integerp w) w (gethash w labels 0)) words)))
+          (:even (unless (= (spu-item-bytes item here) 0) (push (isa-encode 'isa.spu::spu (spu-idle-insn :odd)) words)))
+          (:idle (push (isa-encode 'isa.spu::spu (spu-idle-insn (second item))) words))
           ;; (:hint branch target): two labels
           (:hint (flet ((words-to (label) (ash (- (or (gethash label labels) (error "no label ~S" label)) here) -2)))
                    (push (apply #'isa-encode 'isa.spu::spu (spu-hint-insn)
@@ -651,14 +659,87 @@
     "append MOVES ((to . from) ...), all from the registers' old values"
     (spu-let-all (loop for (to . from) in moves unless (equal to from) collect (cons to (list :reg from)))))
 
-  (defun spu-tidy (items kept)
+  (defun spu-window-access-p (item)
+    "may ITEM, a load, read what a store of the piece writes: any but a table's or a constant's"
+    (notany (lambda (o) (and (consp (cdr o)) (or (eq (cadr o) :pool) (eq (cadr o) :table)))) (cdr item)))
+
+  (defun spu-ordered (steps items-of names)
+    "STEPS of SPU-TIDY, in order, those of ITEMS-OF's values among them, in an order that waits less, with (:idle pipe)
+     where one keeps a pair aligned. The first stands at a multiple of 8. As the SPU issues them: one after the other,
+     two at once when the first of an aligned pair is of the even pipe and the second of the odd one ([CBEPH] 1.11,
+     B.1.3.2). At each cycle the ready one of each pipe goes that has the longest way to the end behind it. NAMES says
+     what a value stands for that comes from a table"
+    (let* ((n (length steps)) (step (coerce steps 'vector)) (maker (make-hash-table)) (after (make-array n :initial-element nil))
+           (waits (make-array n :initial-element 0)) (from (make-array n :initial-element 0)) (height (make-array n :initial-element 0))
+           (pipes (make-array n :initial-element :odd)) (cycles (make-array n :initial-element 1)) (store nil) (loads nil) (leave nil))
+      (labels ((item (s) (if (eq (car s) :let) (aref items-of (second s)) (second s)))
+               (tie (a b c) (push (cons b c) (aref after a)) (incf (aref waits b)))
+               (reads (s) (remove-duplicates (loop for (nil . o) in (cdr (item s)) when (and (consp o) (eq (car o) :value)) collect (second o)))))
+        (dotimes (i n)
+          (let ((s (aref step i)))
+            (unless (eq (car s) :hint)
+              (setf (aref pipes i) (isa.spu:spu-insn-pipe (car (item s))) (aref cycles i) (floor (spu-latency (car (item s)))))
+              (dolist (v (reads s)) (let ((m (gethash v maker))) (when m (tie m i (aref cycles m)))))
+              (ecase (car s)
+                (:let (when (spu-facts-effect (car (item s)))
+                        (when (and store (notany (lambda (v) (funcall names v)) (reads s)) (spu-window-access-p (item s))) (tie store i 1))
+                        (push i loads))
+                      (setf (gethash (second s) maker) i))
+                (:do (when store (tie store i 1))
+                     (when leave (tie leave i 1))
+                     (dolist (l loads) (tie l i 0))
+                     (setq store i loads nil))
+                (:leave (dolist (e (third s)) (let ((m (gethash (cdr e) maker))) (when m (tie m i 1))))
+                        (when store (tie store i 0))
+                        (when leave (tie leave i 1))
+                        (setq leave i))))))
+        (loop for i from (1- n) downto 0
+              do (setf (aref height i) (reduce #'max (mapcar (lambda (e) (+ (max 1 (cdr e)) (aref height (car e)))) (aref after i))
+                                               :initial-value (if (eq (car (aref step i)) :hint) 100000 (aref cycles i)))))
+        (let ((ready (loop for i below n when (= (aref waits i) 0) collect i)) (now 0) (out nil) (count 0))
+          (flet ((best (pipe)
+                   (let ((b nil))
+                     (dolist (i ready b)
+                       (when (and (eq (aref pipes i) pipe) (<= (aref from i) now)
+                                  ;; a hint reaches so far and no farther
+                                  (or (not (eq (car (aref step i)) :hint)) (<= (- n count) 200))
+                                  (or (null b) (> (aref height i) (aref height b)) (and (= (aref height i) (aref height b)) (< i b))))
+                         (setq b i)))))
+                 (put (i)
+                   (push (aref step i) out) (incf count)
+                   (setq ready (remove i ready))
+                   (loop for (j . c) in (aref after i)
+                         do (setf (aref from j) (max (aref from j) (+ now c)))
+                            (when (= (decf (aref waits j)) 0) (push j ready)))))
+            (loop while ready
+                  do (let ((e (best :even)) (o (best :odd)))
+                       (cond ((and e o)
+                              ;; the pair needs an even place
+                              (when (oddp count)
+                                (let ((last (first out)))
+                                  (if (eq (cond ((eq (car last) :idle) (second last)) ((eq (car last) :hint) :odd) (t (isa.spu:spu-insn-pipe (car (item last))))) :even)
+                                      (push '(:idle :odd) out)
+                                      (setq out (list* last '(:idle :even) (rest out)))))
+                                (incf count))
+                              (put e) (put o))
+                             (e (put e))
+                             (o (put o)))
+                       (setq now (if (or e o) (1+ now)
+                                     (max (1+ now) (reduce #'min (or (mapcar (lambda (i) (aref from i)) ready) (list 0))))))))
+            (nreverse out))))))
+
+  (defun spu-facts-effect (name) (car (spu-facts name)))
+
+  (defun spu-tidy (items kept &key hint)
     "ITEMS, instructions in order, as fewer that leave the same in the registers for which KEPT holds, in memory and at
-     each way out -> the items in order; the parts out of line (*SPU-COLD*) get the moves of their way out"
+     each way out -> the items in order (SPU-ORDERED), with HINT, an item, among them; the parts out of line (*SPU-COLD*)
+     get the moves of their way out"
     (let ((n 0) (items-of (make-array (+ (* 4 (length items)) 256) :initial-element nil)) ; a value: (:in name), or its item
-          (now (make-hash-table :test 'equal)) (known (make-hash-table :test 'equal)) (tested nil)
+          (now (make-hash-table :test 'equal)) (firsts (make-hash-table :test 'equal)) (known (make-hash-table :test 'equal)) (tested nil)
           (steps nil) (copy (second (spu-move-plan))))
       (labels ((new (x) (setf (aref items-of n) x) (prog1 n (incf n)))
-               (held (name) (or (gethash name now) (setf (gethash name now) (new (list :in name)))))
+               (first-of (name) (or (gethash name firsts) (setf (gethash name firsts) (new (list :in name)))))
+               (held (name) (or (gethash name now) (setf (gethash name now) (first-of name))))
                (changed ()
                  (let ((out nil))
                    (maphash (lambda (name v)
@@ -685,6 +766,19 @@
                                  ((and (null effect) (gethash key known)))
                                  (t (let ((v (new key))) (unless effect (setf (gethash key known) v)) (push (list :let v) steps) v)))))
                    (setf (gethash to now) v))))))
+        (loop for (name . nil) in (changed) do (first-of name))
+        ;; what is read at all, then in the best order
+        (let ((read (make-array n :initial-element nil)))
+          (flet ((mark (x) (loop for (nil . o) in (cdr x) when (and (consp o) (eq (car o) :value)) do (setf (aref read (second o)) t))))
+            (loop for (nil . v) in (changed) do (setf (aref read v) t))
+            (dolist (step steps)
+              (ecase (first step)
+                (:let (when (aref read (second step)) (mark (aref items-of (second step)))))
+                (:do (mark (second step)))
+                (:leave (mark (second step)) (loop for (nil . v) in (third step) do (setf (aref read v) t))))))
+          (setq steps (remove-if (lambda (s) (and (eq (first s) :let) (not (aref read (second s))))) steps)))
+        (setq steps (reverse (spu-ordered (append (and hint (list (list :hint hint))) (reverse steps)) items-of
+                                          (lambda (v) (let ((x (aref items-of v))) (and (eq (car x) :in) (consp (second x)) (eq (car (second x)) :place-of)))))))
         ;; backwards: what is read, and where last
         (let* ((end (length steps)) (last (make-array n :initial-element -1)) (final (changed)) (at end) (code nil)
                (reg (make-array n :initial-element nil)) (made (make-array n :initial-element -1)) (free nil) (temps 0))
@@ -695,8 +789,11 @@
               (decf at)
               (ecase (first step)
                 (:let (let ((v (second step))) (when (>= (aref last v) 0) (setf (aref made v) at) (need-operands (aref items-of v) at))))
+                ((:idle :hint) nil)
                 (:do (need-operands (second step) at))
-                (:leave (need-operands (second step) at) (loop for (nil . v) in (third step) do (need v at)))))
+                (:leave (need-operands (second step) at)
+                        ;; a register that has not changed yet here has its old value where the way out goes
+                        (loop for (name . nil) in final do (need (or (cdr (assoc name (third step) :test #'equal)) (first-of name)) at)))))
             ;; a value that a kept register ends with is made in it, unless its old value is still read later
             (dotimes (v n) (when (eq (car (aref items-of v)) :in) (setf (aref reg v) (second (aref items-of v)))))
             (loop for (name . v) in final
@@ -721,6 +818,8 @@
                                 (push v held))
                               (let ((x (item (aref items-of v))))
                                 (push (list* (car x) (cons (cdr (spu-facts (car x))) (aref reg v)) (cdr x)) *spu-code*)))))
+                    (:idle (push step *spu-code*))
+                    (:hint (push (second step) *spu-code*))
                     (:do (push (item (second step)) *spu-code*))
                     (:leave
                      (let* ((x (item (second step))) (label (cdr (find-if #'spu-label-p (cdr x) :key #'cdr))) (map (moves (third step))))

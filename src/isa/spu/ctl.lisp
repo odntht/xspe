@@ -125,8 +125,10 @@
 (defspu hlgti :ri10 #x5f (ra i10)
   (when (> (slot32 ra) (wrap 32 (sext 10 i10))) (spu-halt cpu)))
 
-(definsn spu lnop "00000000001 ---------------------" (:asm "lnop") nil)
-(defspu nop :rr #x201 () nil)
+;; the two that only fill a place in an aligned pair, one for each pipe (:props :fills; SYNC and DSYNC do no more to the
+;; state, but wait)
+(definsn spu lnop "00000000001 ---------------------" (:asm "lnop") (:props :fills :odd) nil)
+(defspu nop :rr #x201 () (:props :fills :even) nil)
 ;; SYNC and DSYNC end every load, store and channel access before any after them ([CBEHB] 20.1.3.1, 20.1.3.2): an order
 ;; for who else reads or writes this local store. SYNC's C bit (channels) and its fetch are no-ops; where the guest's
 ;; threads never run at once both are
