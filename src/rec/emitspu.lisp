@@ -251,6 +251,31 @@
                               (return plan)))))))))
       (spu-emit-plan (subst from 'from plan) to)))
 
+  (defvar *spu-gather* nil "SPU-GATHER-PLAN's")
+
+  (defun spu-gather-plan ()
+    "one instruction that makes each byte of a register one of the 32 of (:reg a) and (:reg b), the one whose number,
+     from A's highest byte on, the same byte of (:reg c) gives: found on samples, then proved"
+    (or *spu-gather*
+        (flet ((lane (x k) `(lane-le 8 ,x ,k)))
+          (let* ((want `(logior ,@(loop for p below 16
+                                        for c = (lane '(:reg c) (- 15 p)) for i = `(- 15 (bit-field ,c 0 4))
+                                        collect `(ash (if (logbitp 4 ,c) ,(lane '(:reg b) i) ,(lane '(:reg a) i)) ,(* 8 (- 15 p))))))
+                 (a #x000102030405060708090A0B0C0D0E0F) (b #x101112131415161718191A1B1C1D1E1F))
+            (dolist (tile (spu-vec-tiles) (error "no SPU instruction gathers bytes of two registers"))
+              (when (equal (getf tile :okinds) '(:v128 :v128 :v128))
+                (dolist (order '((a b c) (b a c) (a c b) (b c a) (c a b) (c b a)))
+                  (when (every (lambda (c) (eql (spu-tile-value tile (sublis (list (cons 'a a) (cons 'b b) (cons 'c c)) order)) c))
+                               '(#x1F000E11021D0C130415061708190A1B #x05161718191A1B1C0D0E0F1001020304))
+                    (return-from spu-gather-plan
+                      (setq *spu-gather*
+                            (spu-prove want `(:op ,(getf tile :op) :v128 (:v128 :v128 :v128) ,@(mapcar (lambda (n) `(:leaf (:reg ,n))) order))
+                                       `(= (logand (:reg c) #xE0E0E0E0E0E0E0E0E0E0E0E0E0E0E0E0) 0))))))))))))
+
+  (defun spu-gather (to a b control)
+    "TO: bytes of the registers A and B as the register CONTROL says (SPU-GATHER-PLAN)"
+    (spu-emit-plan (sublis `(((:reg a) . (:reg ,a)) ((:reg b) . (:reg ,b)) ((:reg c) . (:reg ,control))) (spu-gather-plan) :test #'equal) to))
+
   (defun spu-immediate-plan (v)
     "the plan of one instruction that makes the 128 bits V of an immediate alone, or nil"
     (dolist (tile (spu-vec-tiles))
