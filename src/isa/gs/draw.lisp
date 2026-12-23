@@ -574,11 +574,12 @@
   "V0 + (E1 D1 + E2 D2) / AREA, rounded down: what a triangle's vertices give a pixel, from the value at vertex 0, the
    other two's differences from it, and the areas E1 and E2 that the pixel makes with the edges beside those two. The
    quotient in whole numbers, so every processor and every GPU can have the same one (floats missed it by one step
-   in one colour of 100000 and one depth of 20 million). Inside the triangle E1 + E2 is at most AREA: the sum is
-   below AREA times the largest difference, which 64 bits hold for a colour, and for a depth while AREA is below 2^31"
+   in one colour of 100000 and one depth of 20 million, and gave one pixel in 26 of a sprite drawn texel for pixel the
+   texel beside its own). Inside the triangle E1 + E2 is at most AREA, itself below 2^35: the sum is below AREA times the
+   largest difference, which 64 bits hold for a colour and for a texel's place, and for a depth while AREA is below 2^31"
   (declare (type (unsigned-byte 32) v0) (type (signed-byte 64) d1 d2 e1 e2 area))
   (the (unsigned-byte 32)
-       (+ v0 (if (or (< area #x80000000) (< (max (abs d1) (abs d2)) 256))
+       (+ v0 (if (or (< area #x80000000) (< (max (abs d1) (abs d2)) 65536))
                  (floor (the (signed-byte 64) (+ (* e1 d1) (* e2 d2))) area)
                  (floor (+ (* (the (signed-byte 128) e1) d1) (* (the (signed-byte 128) e2) d2)) area)))))
 
@@ -593,31 +594,33 @@
     out))
 
 (defun gs-sprite (g d)
-  "a sprite: the rectangle between vertices 0 and 1, attributes of vertex 1, coordinates interpolated"
+  "a sprite: the rectangle between vertices 0 and 1, attributes of vertex 1, coordinates interpolated: U and V, which
+   are whole sixteenths of a texel, as GS-PLANE has them across one side; S and T, which are floats, in floats"
   (declare (type gsm g) (type gd d))
-  (let* ((x0 (aref (gsm-vx g) 0)) (y0 (aref (gsm-vy g) 0)) (x1 (aref (gsm-vx g) 1)) (y1 (aref (gsm-vy g) 1))
+  (let* ((vx (gsm-vx g)) (vy (gsm-vy g)) (fst (gd-fst d))
+         (l (if (> (aref vx 0) (aref vx 1)) 1 0)) (r (- 1 l)) (top (if (> (aref vy 0) (aref vy 1)) 1 0)) (low (- 1 top))
+         (x0 (aref vx l)) (y0 (aref vy top)) (x1 (aref vx r)) (y1 (aref vy low))
          (z (aref (gsm-vz g) 1)) (c (aref (gsm-vc g) 1)) (f (aref (gsm-vf g) 1))
-         (fst (gd-fst d))
-         (u0 (if (= fst 1) (float (aref (gsm-vu g) 0) 1.0) (/ (aref (gsm-vs g) 0) (max 1.0e-30 (aref (gsm-vq g) 1)))))
-         (v0 (if (= fst 1) (float (aref (gsm-vv g) 0) 1.0) (/ (aref (gsm-vt g) 0) (max 1.0e-30 (aref (gsm-vq g) 1)))))
-         (u1 (if (= fst 1) (float (aref (gsm-vu g) 1) 1.0) (/ (aref (gsm-vs g) 1) (max 1.0e-30 (aref (gsm-vq g) 1)))))
-         (v1 (if (= fst 1) (float (aref (gsm-vv g) 1) 1.0) (/ (aref (gsm-vt g) 1) (max 1.0e-30 (aref (gsm-vq g) 1))))))
-    (when (> x0 x1)
-      (let ((tx x0) (tu u0)) (setq x0 x1 x1 tx u0 u1 u1 tu)))
-    (when (> y0 y1)
-      (let ((ty y0) (tv v0)) (setq y0 y1 y1 ty v0 v1 v1 tv)))
-    (let ((px0 (max (gd-scx0 d) (ash (+ x0 15) -4))) (px1 (min (+ 1 (gd-scx1 d)) (ash (+ x1 15) -4)))
-          (py0 (max (gd-scy0 d) (ash (+ y0 15) -4))) (py1 (min (+ 1 (gd-scy1 d)) (ash (+ y1 15) -4)))
-          (dx (float (max 1 (- x1 x0)) 1.0)) (dy (float (max 1 (- y1 y0)) 1.0)))
+         (px0 (max (gd-scx0 d) (ash (+ x0 15) -4))) (px1 (min (+ 1 (gd-scx1 d)) (ash (+ x1 15) -4)))
+         (py0 (max (gd-scy0 d) (ash (+ y0 15) -4))) (py1 (min (+ 1 (gd-scy1 d)) (ash (+ y1 15) -4)))
+         (dx (max 1 (- x1 x0))) (dy (max 1 (- y1 y0)))
+         (u0 (aref (gsm-vu g) l)) (u1 (aref (gsm-vu g) r)) (v0 (aref (gsm-vv g) top)) (v1 (aref (gsm-vv g) low))
+         (q (max 1.0e-30 (aref (gsm-vq g) 1)))
+         (s0 (/ (aref (gsm-vs g) l) q)) (s1 (/ (aref (gsm-vs g) r) q)) (t0 (/ (aref (gsm-vt g) top) q)) (t1 (/ (aref (gsm-vt g) low) q)))
+    (declare (type (unsigned-byte 8) l r top low) (type (signed-byte 32) x0 y0 x1 y1 px0 px1 py0 py1 dx dy))
+    (macrolet ((across (k size whole0 whole1 float0 float1 extent)      ; the coordinate K sixteenths of a pixel into a side SIZE long
+                 `(if (= fst 1)
+                      (gs-plane ,whole0 (- ,whole1 ,whole0) 0 ,k 0 ,size)
+                      (gs-texel-floor (* (+ ,float0 (* (- ,float1 ,float0) (/ (float ,k 1.0) (float ,size 1.0))))
+                                         (float (* 16 (,extent d)) 1.0))))))
       (loop for py from py0 below py1 do
-        (let* ((fy (/ (float (the (signed-byte 32) (- (* py 16) y0)) 1.0) dy))
-               (tv (+ v0 (* (- v1 v0) fy))))
+        (let* ((ky (- (* py 16) y0)) (iv (across ky dy v0 v1 t0 t1 gd-th)))
+          (declare (type (signed-byte 32) ky iv))
           (loop for px from px0 below px1 do
-            (let* ((fx (/ (float (the (signed-byte 32) (- (* px 16) x0)) 1.0) dx))
-                   (tu (+ u0 (* (- u1 u0) fx)))
-                   (iu (if (= fst 1) (floor tu) (gs-texel-floor (* tu (float (* 16 (gd-tw d)) 1.0)))))
-                   (iv (if (= fst 1) (floor tv) (gs-texel-floor (* tv (float (* 16 (gd-th d)) 1.0))))))
-              (gs-pixel g d px py z (gs-shade g d c iu iv) f))))))))
+            (let* ((kx (- (* px 16) x0)) (iu (across kx dx u0 u1 s0 s1 gd-tw)))
+              (declare (type (signed-byte 32) kx iu))
+              (gs-pixel g d px py z (gs-shade g d c iu iv) f)))))))
+  nil)
 
 (defun gs-edge (ax ay bx by px py)
   "twice the signed area of (A, B, P): positive when P is to the left of A -> B (y down)"
@@ -648,7 +651,7 @@
            (by1 (min (gd-scy1 d) (ash (max y0 y1 y2) -4)))
            (tl0 (gs-top-left-p x1 y1 x2 y2)) (tl1 (gs-top-left-p x2 y2 x0 y0)) (tl2 (gs-top-left-p x0 y0 x1 y1))
            (fa (float area 1.0)) (fst (gd-fst d)) (gouraud (gd-iip d)) (tme (gd-tme d))
-           (weighed (or (= tme 1) (= (gd-fge d) 1)))      ; the fog and the texture are still weighed in floats
+           (weighed (or (and (= tme 1) (= fst 0)) (= (gd-fge d) 1)))      ; the fog, S, T and Q are weighed in floats
            (c0 (aref (gsm-vc g) 0)) (c1 (aref (gsm-vc g) i1)) (c2 (aref (gsm-vc g) i2))
            ;; flat: the colour of the vertex that kicked, the last queued, however the triangle is wound
            (cf (aref (gsm-vc g) 2)))
@@ -669,11 +672,10 @@
                 (if (= tme 0)
                     (gs-pixel g d px py z color fog)
                     (if (= fst 1)
-                        (let ((u (+ (* w0 (float (aref (gsm-vu g) 0) 1.0)) (* w1 (float (aref (gsm-vu g) i1) 1.0))
-                                    (* w2 (float (aref (gsm-vu g) i2) 1.0))))
-                              (v (+ (* w0 (float (aref (gsm-vv g) 0) 1.0)) (* w1 (float (aref (gsm-vv g) i1) 1.0))
-                                    (* w2 (float (aref (gsm-vv g) i2) 1.0)))))
-                          (gs-pixel g d px py z (gs-shade g d color (floor u) (floor v)) fog))
+                        (let* ((u0 (aref (gsm-vu g) 0)) (v0 (aref (gsm-vv g) 0))
+                               (u (gs-plane u0 (- (aref (gsm-vu g) i1) u0) (- (aref (gsm-vu g) i2) u0) e1 e2 area))
+                               (v (gs-plane v0 (- (aref (gsm-vv g) i1) v0) (- (aref (gsm-vv g) i2) v0) e1 e2 area)))
+                          (gs-pixel g d px py z (gs-shade g d color u v) fog))
                         (let ((s (+ (* w0 (aref (gsm-vs g) 0)) (* w1 (aref (gsm-vs g) i1)) (* w2 (aref (gsm-vs g) i2))))
                               (tt (+ (* w0 (aref (gsm-vt g) 0)) (* w1 (aref (gsm-vt g) i1)) (* w2 (aref (gsm-vt g) i2))))
                               (q (+ (* w0 (aref (gsm-vq g) 0)) (* w1 (aref (gsm-vq g) i1)) (* w2 (aref (gsm-vq g) i2)))))

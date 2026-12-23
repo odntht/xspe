@@ -475,6 +475,27 @@
                 (exact-triangle 255 374 0 #xC355717E 1307 5266 #xDD4F6906 0 5838 4707 #x71A223A8 0 5929 7869 #xE6F87300 0)
                 (exact-triangle 402 197 0 #x89302276 7340 8189 #x7E163635 0 2394 3576 #xDF746A2D 0 7504 3 #x6D609BAF 0))))
 
+;; tests/isa/gs/gs.lisp's other finding: texel for pixel from U V 0, 37 x 29, this shader's floats alone miss texels
+(defun test-uv-exact ()
+  (dotimes (triangle 2)
+    (setup-draw-context 10 11 4 1025 1)
+    (p! :gd-abe 0) (p! :gd-ztst 1)
+    (gs-write *ref* #x47 (logior (ash 1 16) (ash 1 17)))
+    (gs-write *ref* #x00 (logior (if (= triangle 1) 3 6) (ash 1 4) (ash 1 8))) (gs-write *ref* #x01 #x80808080)
+    (gs-write *ref* #x03 0) (gs-write *ref* #x05 (logior (* 2048 16) (ash (* 2048 16) 16)))
+    (when (= triangle 1) (gs-write *ref* #x03 592) (gs-write *ref* #x05 (logior (+ (* 2048 16) 592) (ash (* 2048 16) 16))))
+    (gs-write *ref* #x03 (logior (if (= triangle 1) 0 592) (ash 464 16)))
+    (gs-write *ref* #x05 (logior (+ (* 2048 16) (if (= triangle 1) 0 592)) (ash (+ (* 2048 16) 464) 16)))
+    (if (= triangle 1)
+        (progn (setup-triangle-params 0 0 0 #x80808080 0 0 592 0 0 #x80808080 592 0 0 464 0 #x80808080 0 464) (gs-triangle-shader))
+        (progn (p! :gd-ox 0) (p! :gd-oy 0) (p! :pv-x0 0) (p! :pv-y0 0) (p! :pv-x1 592) (p! :pv-y1 464)
+               (p! :pv-z1 0) (p! :pv-c1 #x80808080) (p! :pv-f1 0) (p! :pv-fu0 0) (p! :pv-fv0 0)
+               (p! :pv-fu1 (f32-bits 592.0)) (p! :pv-fv1 (f32-bits 464.0)) (p! :pv-fdx (f32-bits 592.0)) (p! :pv-fdy (f32-bits 464.0))
+               (gs-sprite-shader)))
+    (let ((why (dispatch-grv 37 (if (= triangle 1) 30 29))))
+      (if (= triangle 1) (say-check "triangle (texel for pixel)" why (diff-pages 10 2)) (say-check "sprite (texel for pixel)" why (diff-pages 10 2)))))
+  nil)
+
 ;;; ---- 9. Line shader (f64 depth + f32 step) --------------------------------------------------------------
 
 (defun test-line ()
@@ -601,6 +622,7 @@
 (test-sprite)
 (test-triangle)
 (test-triangle-exact)
+(test-uv-exact)
 (test-line)
 (test-batch)
 (test-paged)

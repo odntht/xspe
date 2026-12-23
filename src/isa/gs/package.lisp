@@ -31,4 +31,4 @@
     #:gs-span-alone-p #:gs-xfer-alone-p #:gs-batch-key #:gs-buf-page
     #:gs-psm-of #:gs-compare-code #:gs-wrap-code #:gs-absdiff #:gs-near-kind-p
     #:gs-clamp-texel #:gs-texel-wrap #:gs-texel-floor16 #:gs-texel-set #:gs-wrap-keeps-p
-    #:gs-sprite-texel-row #:with-gs-sprite))
+    #:with-gs-sprite))

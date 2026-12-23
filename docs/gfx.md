@@ -358,16 +358,18 @@ the reference's steps. The picture's hash (`--frame-hashes`) is the device layer
 copy the frame makes at its end, taken when the device has run that frame (two frames are in
 flight, so its line comes a picture or two later, in order), with no wait of its own; `--gs
 check` and the summary's last picture hash read theirs back at once. A triangle's colour and
-depth are whole numbers on both sides, the exact quotients of its planes rounded down (the
+depth, and a triangle's and a sprite's U and V, are whole numbers on both sides, the exact
+quotients of its planes rounded down (the
 maintainer's choice of 2026-12-22): the reference divides (`gs-plane`, src/isa/gs/draw.lisp), and
 the shader guesses the quotient in floats and puts it right by the remainder, so every device
 gives the same ones. Floats had missed the colour by one step in about one value of 100000, and
-doubles the depth in one of 20 million. The other float steps (a triangle's texture coordinates
-and fog, sprites, lines) are, in an HLE build, the GPU's own floats, OpFDiv's 2.5 ULP included
+doubles the depth in one of 20 million; a sprite drawn texel for pixel by U and V had 3.8 % of
+its pixels on the texel beside their own, in repeated columns. The other float steps (S, T and Q,
+fog, lines) are, in an HLE build, the GPU's own floats, OpFDiv's 2.5 ULP included
 (the maintainer's choice of 2026-12-05): on lavapipe, whose floats are IEEE's, the device's memory
 equals the reference's; on RADV a few words a thousand primitives land a float step
 apart (tests/present `present_gsraster`), and a quotient a step under an
-exact integer (S/Q, a sprite's or a triangle's position over its size)
+exact integer (S/Q, a line's position over its length)
 moves a texel or a line's pixel one over, which the PS2's `--gs check`
 counts as far. Quotients taken in f64 instead made RADV's memory equal the
 reference's over a game's menus; their cost is measured again once the game

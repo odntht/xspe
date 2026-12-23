@@ -494,29 +494,21 @@
   "the fragment through the texture function and the pixel pipeline"
   (gs-pixel-pipeline *gf-px* *gf-py* *gf-z* (gs-shade *gf-color* *gf-iu* *gf-iv*) *gf-fog* *gf-cover*))
 
+(defun gs-sprite-texel (p x0 fdx f0 f1 size16)
+  "the texel coordinate of pixel P along a side from X0, FDX long, that runs from F0 to F1 (GS-SPRITE; F: f32 ids)"
+  (declare (type u32 p x0 fdx f0 f1 size16))
+  (let* ((k (sx (- (* p 16) x0))) (tc (sx (f+ f0 (f* (f- f1 f0) (f/ (f32 k) fdx))))) (a (sx (floor-i32 f0))))
+    (sx (if (= (pf :gd-fst) 1) (gs-plane-i32 tc a (sx (floor-i32 f1)) a (sx (i64 k)) (sx (i64 0)) (sx (i64 (floor-i32 fdx))))
+            (gs-texel-floor (sx (f* tc size16)))))))
+
 (defun gs-sprite-frag (px py inv)
   "the sprite's fragment at pixel (PX, PY), INV (a bool id) false outside its pixels: corners and coordinates
    sorted by the CPU (GS-SPRITE)"
   (declare (type u32 px py inv))
-  (let* ((fy (sx (f/ (f32 (- (* py 16) (pf :pv-y0))) (bits-f32 (pf :pv-fdy)))))
-         (fv0 (sx (bits-f32 (pf :pv-fv0)))) (tv (sx (f+ fv0 (f* (f- (bits-f32 (pf :pv-fv1)) fv0) fy))))
-         (fx (sx (f/ (f32 (- (* px 16) (pf :pv-x0))) (bits-f32 (pf :pv-fdx)))))
-         (fu0 (sx (bits-f32 (pf :pv-fu0)))) (tu (sx (f+ fu0 (f* (f- (bits-f32 (pf :pv-fu1)) fu0) fx))))
-         (fst (sx (= (pf :gd-fst) 1)))
-         (iu (sx (if fst (floor-i32 tu) (sx (gs-texel-floor (sx (f* tu (bits-f32 (pf :pv-tw16)))))))))
-         (iv (sx (if fst (floor-i32 tv) (sx (gs-texel-floor (sx (f* tv (bits-f32 (pf :pv-th16))))))))))
-    (setq *gf-px* px *gf-py* py *gf-z* (pf :pv-z1) *gf-color* (pf :pv-c1) *gf-iu* iu *gf-iv* iv *gf-fog* (pf :pv-f1)
-          *gf-cover* inv))
+  (macrolet ((side (p x0 fdx f0 f1 size16) `(gs-sprite-texel ,p (pf ,x0) ,@(loop for f in (list fdx f0 f1 size16) collect `(sx (bits-f32 (pf ,f)))))))
+    (setq *gf-px* px *gf-py* py *gf-z* (pf :pv-z1) *gf-color* (pf :pv-c1) *gf-fog* (pf :pv-f1) *gf-cover* inv
+          *gf-iu* (side px :pv-x0 :pv-fdx :pv-fu0 :pv-fu1 :pv-tw16) *gf-iv* (side py :pv-y0 :pv-fdy :pv-fv0 :pv-fv1 :pv-th16)))
   nil)
-
-(defun gs-sprite-shader ()
-  "a sprite over its pixels from :GD-OX, :GD-OY (GS-SPRITE-FRAG)"
-  (sx-begin)
-  (let* ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
-         (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h))))))
-    (gs-sprite-frag px py inv)
-    (gs-frag-pipeline))
-  (sx-end))
 
 (defun gs-edge (ax ay bx by px py)
   "twice the signed area of (A, B, P) as an i64 (GS-EDGE)"
@@ -530,15 +522,19 @@
   (let ((rest (sx (+ (* (- v0 est) area) (* e1 (- v1 v0)) (* e2 (- v2 v0))))))
     (sx (if (< rest (i64 0)) (- est (i64 1)) (if (< rest area) est (+ est (i64 1)))))))
 
+(defun gs-plane-i32 (est v0 v1 v2 e1 e2 area)
+  "the same of i32 ids V0 V1 V2, EST an f32 id not yet rounded down"
+  (declare (type u32 est v0 v1 v2 e1 e2 area))
+  (sx (i32 (gs-plane-exact (sx (i64 (floor-i32 est))) (sx (i64 v0)) (sx (i64 v1)) (sx (i64 v2)) e1 e2 area))))
+
 (defun gs-plane-color (c0 c1 c2 w1 w2 e1 e2 area)
   "GS-PLANE-COLOR: W1 W2 f32 ids, the weights E1 and E2 over AREA"
   (declare (type u32 c0 c1 c2 w1 w2 e1 e2 area))
   (let ((out (sx 0)))
     (dotimes (k 4)
-      (let* ((sh (sx-const (* 8 k))) (b0 (sx (logand (lsr c0 sh) 255))) (b1 (sx (logand (lsr c1 sh) 255))) (b2 (sx (logand (lsr c2 sh) 255)))
-             (est (sx (floor-i32 (f+ (f+ (f32 b0) (f* w1 (f32 (- b1 b0)))) (f* w2 (f32 (- b2 b0)))))))
-             (v (gs-plane-exact (sx (i64 est)) (sx (i64 b0)) (sx (i64 b1)) (sx (i64 b2)) e1 e2 area)))
-        (setq out (sx (logior out (shl (logand (i32 v) 255) sh))))))
+      (let* ((sh (sx-const (* 8 k))) (b0 (sx (logand (lsr c0 sh) 255))) (b1 (sx (logand (lsr c1 sh) 255))) (b2 (sx (logand (lsr c2 sh) 255))))
+        (setq out (sx (logior out (shl (logand (gs-plane-i32 (sx (f+ (f+ (f32 b0) (f* w1 (f32 (- b1 b0)))) (f* w2 (f32 (- b2 b0)))))
+                                                             b0 b1 b2 e1 e2 area) 255) sh))))))
     out))
 
 (defun gs-triangle-frag (px py inv)
@@ -567,19 +563,21 @@
          (q (sx (f+ (f+ (f* w0 (bits-f32 (pf :pv-q0))) (f* w1 (bits-f32 (pf :pv-q1)))) (f* w2 (bits-f32 (pf :pv-q2))))))
          (fst (sx (= (pf :gd-fst) 1)))
          (tw16 (sx (bits-f32 (pf :pv-tw16)))) (th16 (sx (bits-f32 (pf :pv-th16))))
-         (iu (sx (if fst (floor-i32 u) (gs-texcoord s q tw16))))
-         (iv (sx (if fst (floor-i32 v) (gs-texcoord tt q th16)))))
+         (iu (sx (if fst (gs-plane-i32 u (pf :pv-u0) (pf :pv-u1) (pf :pv-u2) e1 e2 area) (gs-texcoord s q tw16))))
+         (iv (sx (if fst (gs-plane-i32 v (pf :pv-v0) (pf :pv-v1) (pf :pv-v2) e1 e2 area) (gs-texcoord tt q th16)))))
     (setq *gf-px* px *gf-py* py *gf-z* z *gf-color* color *gf-iu* iu *gf-iv* iv *gf-fog* fog *gf-cover* cover))
   nil)
 
-(defun gs-triangle-shader ()
-  "a triangle over its bounding box from :GD-OX, :GD-OY (GS-TRIANGLE-FRAG)"
+(defun gs-box-shader (triangle)
+  "a sprite over its pixels, or with TRIANGLE a triangle over its bounding box, from :GD-OX, :GD-OY"
   (sx-begin)
-  (let* ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
-         (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h))))))
-    (gs-triangle-frag px py inv)
+  (let ((px (sx (+ (pf :gd-ox) (sx-gid 0)))) (py (sx (+ (pf :gd-oy) (sx-gid 1))))
+        (inv (sx (and (< (sx-gid 0) (param :w)) (< (sx-gid 1) (param :h))))))
+    (if triangle (gs-triangle-frag px py inv) (gs-sprite-frag px py inv))
     (gs-frag-pipeline))
   (sx-end))
+(defun gs-sprite-shader () (gs-box-shader nil))
+(defun gs-triangle-shader () (gs-box-shader t))
 
 (defun gs-line-frag (i inv)
   "the line's fragment at step I of :PV-N (or vertex 0 alone when :PV-N is 0) (GS-LINE)"

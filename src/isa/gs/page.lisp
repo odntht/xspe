@@ -151,14 +151,6 @@
   (declare (type s32 c0 c1) (type u32 size mode lo hi))
   (case mode ((0 1) (if (and (>= c0 0) (< c1 size)) 1 0)) (2 (if (and (>= c0 lo) (<= c1 hi)) 1 0)) (t 0)))
 
-(defun gs-sprite-texel-row (pr v0 v1 y0 dy fst th)
-  (declare (type s32 pr y0) (type single-float v0 v1 dy) (type u32 fst th))
-  (let ((tv (+ v0 (* (- v1 v0) (/ (float (- (* pr 16) y0) 1.0) dy)))))
-    (if (= fst 1) (ash (floor tv) -4)
-        (let ((t16 (* tv (float (* 16 th) 1.0))))
-          (cond ((< (abs t16) 1073741824.0) (floor (* tv (float th 1.0))))
-                ((> t16 0.0) #x4000000) ((< t16 0.0) #x-4000000) (t 0))))))
-
 (defmacro with-gs-sprite ((g fst x0 y0 x1 y1 u0 v0 u1 v1 dx dy) &body body)
   "Bind canonicalized sprite coordinates/UVs and spans (X0<=X1, Y0<=Y1) from immediate vertices 0 and 1 of G."
   (let ((gv (gensym "G")) (q1 (gensym "Q1")) (tx (gensym "TX")) (tu (gensym "TU")) (ty (gensym "TY")) (tv (gensym "TV")))

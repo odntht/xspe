@@ -123,4 +123,12 @@ ok exact B and A, 24 pixels
 ok exact R, 21 pixels
 ok exact depth, 290 pixels
 ok exact depth, 512 pixels
+ok texels of a sprite, 22 wide
+ok texels of a sprite, 23 wide
+ok texels of a sprite, 29 high
+ok texels of a sprite, 37 wide, its corners the other way
+ok texels of a sprite, 23 wide, from right to left
+ok texels of a sprite, 3 texels on 4 pixels, 44 wide
+ok texels of a triangle, half of 22 x 22
+ok texels of a triangle, half of 37 x 29
 [exit 0]

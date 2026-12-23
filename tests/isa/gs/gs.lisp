@@ -413,3 +413,28 @@
          (loop for (vx vy z c) in vertices do (gs-write *g* #x01 c) (gs-write *g* #x05 (logior vx (ash vy 16) (ash z 32))))
          (check (format nil "exact ~A" label)
                 (if color (gs-read-pixel *g* +psmct32+ 0 8 x y) (gs-read-pixel *g* +psmz32+ (* 128 32) 8 x y)) (or color depth)))
+
+;; U and V are the exact quotients too. Drawn texel for pixel from U V 0, a single float put the pixel 13 of a sprite 22
+;; wide on texel 12, and so in 847 of the widths 1 to 1000; and in a triangle likewise. The texture's texel (X, Y) is
+;; X + 256 Y. Of each: the pixels drawn, those that show another texel than the one the last column names
+(gs-write *g* #x47 0) (gs-write *g* #x4E (ash 1 32)) (gs-write *g* #x40 (logior (ash 511 16) (ash 511 48))) (gs-write *g* #x14 0) (gs-write *g* #x08 0)
+(gs-write *g* #x06 (logior (* 32 60) (ash 1 14) (ash +psmct32+ 20) (ash 6 26) (ash 5 30) (ash 1 34) (ash 1 35)))      ; TEX0: 64 x 32, decal
+(dotimes (y 32) (dotimes (x 64) (setf (aref (gsm-mem *g*) (texfmt-gs-addr32 (* 32 60) 1 x y 0)) (logior x (ash y 8)))))
+(loop for (label prim drawn texel . vertices) in
+      '(("sprite, 22 wide" 6 176 (+ x (* 256 y)) (0 0 0 0) (352 128 352 128))
+        ("sprite, 23 wide" 6 184 (+ x (* 256 y)) (0 0 0 0) (368 128 368 128))
+        ("sprite, 29 high" 6 232 (+ x (* 256 y)) (0 0 0 0) (128 464 128 464))
+        ("sprite, 37 wide, its corners the other way" 6 296 (+ x (* 256 y)) (592 128 592 128) (0 0 0 0))
+        ("sprite, 23 wide, from right to left" 6 184 (+ (- 23 x) (* 256 y)) (0 0 368 0) (368 128 0 128))
+        ("sprite, 3 texels on 4 pixels, 44 wide" 6 352 (+ (floor (* 3 x) 4) (* 256 y)) (0 0 0 0) (704 128 528 128))
+        ("triangle, half of 22 x 22" 3 253 (+ x (* 256 y)) (0 0 0 0) (352 0 352 0) (0 352 0 352))
+        ("triangle, half of 37 x 29" 3 569 (+ x (* 256 y)) (0 0 0 0) (592 0 592 0) (0 464 0 464)))
+      do (dotimes (y 64) (dotimes (x 64) (setf (aref (gsm-mem *g*) (texfmt-gs-addr32 0 8 x y 0)) #xFFFFFFFF)))
+         (gs-write *g* #x00 (logior prim (ash 1 4) (ash 1 8)))          ; PRIM: textured, by U and V
+         (loop for (vx vy u v) in vertices do (gs-write *g* #x03 (logior u (ash v 16))) (gs-write *g* #x05 (logior vx (ash vy 16))))
+         (let ((n 0) (other 0) (want (eval `(lambda (x y) (declare (ignorable x y)) ,texel))))
+           (dotimes (y 64)
+             (dotimes (x 64)
+               (let ((got (gs-read-pixel *g* +psmct32+ 0 8 x y)))
+                 (unless (= got #xFFFFFFFF) (incf n) (unless (= got (funcall want x y)) (incf other))))))
+           (check (format nil "texels of a ~A" label) (list n other) (list drawn 0))))
