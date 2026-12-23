@@ -101,8 +101,8 @@ not covered:
 no result (writes): 67 lconst_0 lconst_1 dconst_0 dconst_1 lload wide-lload dload wide-dload lload_0 lload_1 lload_2 lload_3 dload_0 dload_1 dload_2 dload_3 lstore wide-lstore dstore wide-dstore lstore_0 lstore_1 lstore_2 lstore_3 dstore_0 dstore_1 dstore_2 dstore_3 nop pop pop2 dup dup_x1 dup_x2 dup2 dup2_x1 dup2_x2 swap ladd lsub lmul ldiv lrem lneg lshl lshr lushr land lor lxor dadd dsub dmul ddiv drem dneg i2l i2d l2d f2l f2d d2l laload daload ldc2_w athrow monitorenter
 no result (control): 31 ifeq ifne iflt ifge ifgt ifle if_icmpeq if_icmpne if_icmplt if_icmpge if_icmpgt if_icmple if_acmpeq if_acmpne ifnull ifnonnull goto goto_w jsr jsr_w ret wide-ret tableswitch aastore invokestatic invokespecial invokevirtual invokeinterface invokedynamic checkcast instanceof
 no result (state): 2 ldc ldc_w
-no result (sp): 2 getstatic getfield
-no result (unknown): 14 lookupswitch newarray anewarray multianewarray putstatic putfield ireturn freturn areturn lreturn dreturn return new monitorexit
+no result (sp): 4 getstatic putstatic getfield putfield
+no result (unknown): 12 lookupswitch newarray anewarray multianewarray ireturn freturn areturn lreturn dreturn return new monitorexit
 jdk102 -> se21: 77 se21 stack tiles, 20 moves to a local (prices: 1, 2 for a trap)
 aconst_null [1] -> p0: (%1 aconst_null)
 iconst_m1 [1] -> p0: (%1 iconst_m1)
@@ -205,6 +205,6 @@ not covered: bastore
 no result (writes): 67 lconst_0 lconst_1 dconst_0 dconst_1 lload wide-lload dload wide-dload lload_0 lload_1 lload_2 lload_3 dload_0 dload_1 dload_2 dload_3 lstore wide-lstore dstore wide-dstore lstore_0 lstore_1 lstore_2 lstore_3 dstore_0 dstore_1 dstore_2 dstore_3 nop pop pop2 dup dup_x1 dup_x2 dup2 dup2_x1 dup2_x2 swap ladd lsub lmul ldiv lrem lneg lshl lshr lushr land lor lxor dadd dsub dmul ddiv drem dneg i2l i2d l2d f2l f2d d2l laload daload ldc2_w athrow monitorenter
 no result (control): 30 ifeq ifne iflt ifge ifgt ifle if_icmpeq if_icmpne if_icmplt if_icmpge if_icmpgt if_icmple if_acmpeq if_acmpne ifnull ifnonnull goto goto_w jsr jsr_w ret wide-ret tableswitch aastore invokestatic invokespecial invokevirtual invokeinterface checkcast instanceof
 no result (state): 2 ldc ldc_w
-no result (sp): 2 getstatic getfield
-no result (unknown): 14 lookupswitch newarray anewarray multianewarray putstatic putfield ireturn freturn areturn lreturn dreturn return new monitorexit
+no result (sp): 4 getstatic putstatic getfield putfield
+no result (unknown): 12 lookupswitch newarray anewarray multianewarray ireturn freturn areturn lreturn dreturn return new monitorexit
 [exit 0]

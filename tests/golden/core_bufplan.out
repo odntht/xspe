@@ -63,20 +63,20 @@ vk gs-picture: 1146880 bytes from raster-out
   class (none):
     producer writes rgba8/optimal
     screen: convert (blit)
-    price 2007040000 fs, today 2007040000 fs
+    price 1809776640 fs, today 1809776640 fs
     obligations: fence-before-read release-before-reuse; check ok (13 states)
     not taken: screen storage for rgba8/optimal: its mechanism is not written yet
   class swapchain-storage:
     producer writes rgba8/optimal
     screen: convert (blit)
-    price 2007040000 fs, today 2007040000 fs
+    price 1809776640 fs, today 1809776640 fs
     obligations: fence-before-read release-before-reuse; check ok (13 states)
     not taken: screen storage for rgba8/optimal: its mechanism is not written yet
   class frame-hashes:
     producer writes rgba8/optimal
     screen: convert (blit)
     hash: convert (readback)
-    price 4014080000 fs + 1146880 cpu-read-cached + 1146880 cpu-hash, today 4014080000 fs + 1146880 cpu-read-cached + 1146880 cpu-hash
+    price 3619553280 fs + 1146880 cpu-read-cached + 1146880 cpu-hash, today 3619553280 fs + 1146880 cpu-read-cached + 1146880 cpu-hash
     obligations: fence-before-read release-before-reuse; check ok (13 states)
     not taken: screen storage for rgba8/optimal: its mechanism is not written yet
     not taken: hash in-place for rgba8/optimal: the CPU cannot reach the source
@@ -84,7 +84,7 @@ vk gs-picture: 1146880 bytes from raster-out
     producer writes rgba8/optimal
     screen: convert (blit)
     hash: convert (readback)
-    price 4014080000 fs + 1146880 cpu-read-cached + 1146880 cpu-hash, today 4014080000 fs + 1146880 cpu-read-cached + 1146880 cpu-hash
+    price 3619553280 fs + 1146880 cpu-read-cached + 1146880 cpu-hash, today 3619553280 fs + 1146880 cpu-read-cached + 1146880 cpu-hash
     obligations: fence-before-read release-before-reuse; check ok (13 states)
     not taken: screen storage for rgba8/optimal: its mechanism is not written yet
     not taken: hash in-place for rgba8/optimal: the CPU cannot reach the source

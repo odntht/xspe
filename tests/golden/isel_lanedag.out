@@ -2,6 +2,6 @@ let-free T, conses 292 (the body 370)
 mentions x T, free symbols T
 subst shares: (NIL 337)
 kept T, changed ((A (B C) (Z E)) T)
-simp memo 7 answers (at most 8), the same answer T
-simp memo multi-ctx peak <= 16: T (peak 16), ctxs <= 16: T
+simp memo at most 8 + 255 answers: T, the same answer T
+simp memo of 16 contexts at most 16 + 255 answers: T, contexts left 1
 [exit 0]

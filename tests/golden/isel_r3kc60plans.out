@@ -1,5 +1,5 @@
-r3000a -> cdc6600, instruction by instruction: 21 of 115 instructions with a proved plan (35 variants), 1 of them partial; 9 with only plans that write nothing (9 variants); 85 refused
-  41 no covering: the host's tiles cover none of its cases: add addi sub mult multu div divu bne blez bgtz bltz bgez bltzal bgezal jal mtc0 rfe c0 lwc0 swc0 mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 bc2f bc2t c2
+r3000a -> cdc6600, instruction by instruction: 22 of 115 instructions with a proved plan (36 variants), 1 of them partial; 9 with only plans that write nothing (9 variants); 84 refused
+  40 no covering: the host's tiles cover none of its cases: add addi sub mult multu div divu bne blez bgtz bltz bgez bltzal bgezal jal rfe c0 lwc0 swc0 mfc1 mtc1 cfc1 ctc1 bc1f bc1t lwc1 swc1 c1 mfc3 mtc3 cfc3 ctc3 bc3f bc3t lwc3 swc3 c3 bc2f bc2t c2
   8 no case: a write it cannot take: (:EFFECT ISA.MIPS::GTE-NC): ncs nct nccs ncct ncds ncdt cc cdp
   6 trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RD): sll sra sllv srav slt sltu
   4 no case: a write it cannot take: (:EFFECT RAISE): syscall break bc0f bc0t
@@ -28,7 +28,7 @@ r3000a -> cdc6600, instruction by instruction: 21 of 115 instructions with a pro
   addu (9 ((/= ISA.MIPS::RD 0)) (((:GPR ISA.MIPS::RD) :OP ISA.CDC60::BXANDN :I64 (:I64 :I64) (:OP ISA.CDC60::IX :I64 (:I64 :I64) (:LEAF (:REG ISA.MIPS::RS)) (:LEAF (:REG ISA.MIPS::RT))) (:OP (:MX-CONST ISA.CDC60::MX 28) :I64 NIL))) ((ISA.MIPS::RS . 2) (ISA.MIPS::RT . 3) (ISA.MIPS::RD . 1)))
   addu (0 ((= ISA.MIPS::RD 0)) NIL ((ISA.MIPS::RD . 0) (ISA.MIPS::RS . 2) (ISA.MIPS::RT . 3)))
   addiu (0 ((= ISA.MIPS::RT 0)) NIL ((ISA.MIPS::RT . 0) (ISA.MIPS::RS . 2)))
-  subu (21 ((/= ISA.MIPS::RD 0)) (((:GPR ISA.MIPS::RD) :OP ISA.CDC60::BXANDN :I64 (:I64 :I64) (:OP ISA.CDC60::IX :I64 (:I64 :I64) (:OP ISA.CDC60::IX :I64 (:I64 :I64) (:LEAF (:REG ISA.MIPS::RS)) (:OP ISA.CDC60::BXXOR :I64 (:I64 :I64) (:LEAF (:REG ISA.MIPS::RT)) (:OP ISA.CDC60::BXNOT :I64 (:I64) (:OP (:MX-CONST ISA.CDC60::MX 28) :I64 NIL)))) (:OP (:ZERO ISA.CDC60::SX-BK ISA.CDC60::J 0) :I64 ((:FIELD 18)) (:LEAF 1))) (:OP (:MX-CONST ISA.CDC60::MX 28) :I64 NIL))) ((ISA.MIPS::RS . 2) (ISA.MIPS::RT . 3) (ISA.MIPS::RD . 1)))
+  subu (18 ((/= ISA.MIPS::RD 0)) (((:GPR ISA.MIPS::RD) :OP ISA.CDC60::BXANDN :I64 (:I64 :I64) (:OP ISA.CDC60::IX :I64 (:I64 :I64) (:OP ISA.CDC60::IXS :I64 (:I64 :I64) (:LEAF (:REG ISA.MIPS::RS)) (:OP ISA.CDC60::BXXOR :I64 (:I64 :I64) (:LEAF (:REG ISA.MIPS::RT)) (:OP (:MX-CONST ISA.CDC60::MX 28) :I64 NIL))) (:OP (:ZERO ISA.CDC60::SX-BK ISA.CDC60::J 0) :I64 ((:FIELD 18)) (:LEAF 1))) (:OP (:MX-CONST ISA.CDC60::MX 28) :I64 NIL))) ((ISA.MIPS::RS . 2) (ISA.MIPS::RT . 3) (ISA.MIPS::RD . 1)))
   subu (0 ((= ISA.MIPS::RD 0)) NIL ((ISA.MIPS::RD . 0) (ISA.MIPS::RS . 2) (ISA.MIPS::RT . 3)))
   and (3 ((/= ISA.MIPS::RD 0)) (((:GPR ISA.MIPS::RD) :OP ISA.CDC60::BXAND :I64 (:I64 :I64) (:LEAF (:REG ISA.MIPS::RS)) (:LEAF (:REG ISA.MIPS::RT)))) ((ISA.MIPS::RS . 2) (ISA.MIPS::RT . 3) (ISA.MIPS::RD . 1)))
   and (0 ((= ISA.MIPS::RD 0)) NIL ((ISA.MIPS::RD . 0) (ISA.MIPS::RS . 2) (ISA.MIPS::RT . 3)))
@@ -69,4 +69,5 @@ r3000a -> cdc6600, instruction by instruction: 21 of 115 instructions with a pro
   jr (0 NIL (((:JUMP-REG 1) :LEAF (:REG ISA.MIPS::RS))) ((ISA.MIPS::RS . 2)))
   jalr (0 ((= ISA.MIPS::RD 0)) (((:JUMP-REG 1) :LEAF (:REG ISA.MIPS::RS))) ((ISA.MIPS::RD . 0) (ISA.MIPS::RS . 2)))
   mfc0 (3 ((= ISA.MIPS::RT 0) (NOT (IF (< ISA.MIPS::RD 3) (< ISA.MIPS::RD 3) (IF (= ISA.MIPS::RD 4) (= ISA.MIPS::RD 4) (= ISA.MIPS::RD 10)))) (NOT (< ISA.MIPS::RD 16))) (((:TRAP) :STATIC (< ISA.MIPS::RD 16) NIL (:OP (:ZERO ISA.CDC60::SX-BK ISA.CDC60::J 0) :I64 ((:FIELD 18)) (:LEAF 0)))) ((ISA.MIPS::RT . 0)))
+  mtc0 (3 ((NOT (< ISA.MIPS::RD 16)) (IF (EQL ISA.MIPS::RD '3) (EQL ISA.MIPS::RD '3) (IF (EQL ISA.MIPS::RD '5) (EQL ISA.MIPS::RD '5) (IF (EQL ISA.MIPS::RD '9) (EQL ISA.MIPS::RD '9) (EQL ISA.MIPS::RD '11))))) (((:TRAP) :STATIC (< ISA.MIPS::RD 16) NIL (:OP (:ZERO ISA.CDC60::SX-BK ISA.CDC60::J 0) :I64 ((:FIELD 18)) (:LEAF 0))) ((:RF COP0 ISA.MIPS::RD) :STATIC (IF (EQL ISA.MIPS::RD '3) (EQL ISA.MIPS::RD '3) (IF (EQL ISA.MIPS::RD '5) (EQL ISA.MIPS::RD '5) (IF (EQL ISA.MIPS::RD '9) (EQL ISA.MIPS::RD '9) (EQL ISA.MIPS::RD '11)))) (:LEAF (:REG ISA.MIPS::RT)) NIL)) ((ISA.MIPS::RT . 3)))
 [exit 0]

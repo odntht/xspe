@@ -31,18 +31,21 @@
 (let ((x '(a (b c) (d e))))
   (format t "kept ~S, changed ~S~%" (eq (dag-subst 'z 'q x) x)
           (let ((y (dag-subst 'z 'd x))) (list y (eq (second y) (second x))))))
-;; the search's memos keep *MEMO-LIMIT* answers at most: the cover makes forms of its own all the time
-(let ((*simp-memo* (list nil)) (*memo-limit* 8))
-  (dotimes (i 100) (simp (list 'add (list 'lane-le 32 'x i) 0)))
-  (format t "simp memo ~D answers (at most 8), the same answer ~S~%"
-          (hash-table-count (cdr (first (car *simp-memo*))))
+;; the search's memos keep *MEMO-LIMIT* answers and 255 more at most, as LRU-CTX-PUT looks at every 256th: the cover
+;; makes forms of its own all the time
+(let ((*simp-memo* (list nil)) (*memo-limit* 8) (peak 0))
+  (dotimes (i 1000)
+    (simp (list 'add (list 'lane-le 32 'x i) 0))
+    (setq peak (max peak (hash-table-count (cdr (first (car *simp-memo*)))))))
+  (format t "simp memo at most ~D + 255 answers: ~S, the same answer ~S~%" *memo-limit* (<= peak (+ *memo-limit* 255))
           (equal (simp '(add (lane-le 32 x 3) 0)) (let ((*simp-memo* nil)) (simp '(add (lane-le 32 x 3) 0))))))
-;; across many contexts, *SIMP-MEMO* bounds total entries globally (LRU eviction) rather than per context
-(let ((*simp-memo* (list nil)) (*memo-limit* 16) (peak 0))
+;; across many contexts, *SIMP-MEMO* bounds the answers of all together (LRU eviction) and not of each: a new context
+;; looks at once
+(let ((*simp-memo* (list nil)) (*memo-limit* 16) (peak 0) (left 0))
   (dotimes (c 16)
     (let ((*field-widths* (list (cons 'x (+ 8 c)))))
-      (dotimes (i 12)
-        (simp (list 'add (list 'lane-le 32 'x (mod i 4)) c))
-        (setq peak (max peak (loop for e in (car *simp-memo*) sum (hash-table-count (cdr e))))))))
-  (format t "simp memo multi-ctx peak <= 16: ~S (peak ~D), ctxs <= 16: ~S~%"
-          (<= peak 16) peak (<= (length (car *simp-memo*)) 16)))
+      (dotimes (i 200)
+        (simp (list 'add (list 'lane-le 32 'x i) c))
+        (setq peak (max peak (loop for e in (car *simp-memo*) sum (hash-table-count (cdr e))))))
+      (setq left (max left (length (car *simp-memo*))))))
+  (format t "simp memo of 16 contexts at most 16 + 255 answers: ~S, contexts left ~D~%" (<= peak (+ 16 255)) left))
