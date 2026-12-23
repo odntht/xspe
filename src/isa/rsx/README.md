@@ -200,6 +200,46 @@ So nothing is shown before the second flip that waits, and everything after
 it. Why the first does not do is not known. `rsx-display-waits` models that:
 the flips of a dark display are done, and the presenter is not told of them.
 
+### A draw on a console
+
+What a PS3 with system software 4.92 showed on 2026-12-22, by lists of a program that opens the RSX with LV2's syscalls
+(`tests/lv2/draw.c`, `whole.c`); each cost a standstill of the chip or a wrong picture before it was known:
+
+- **Every memory that the 3D class reads or writes through is named first,** all of `SET_CONTEXT_DMA_*`. A state with a
+  fragment program and without `CONTEXT_DMA_A` and `B` stopped the chip; with all of them named it is taken. (Which of
+  its methods stopped it was not seen.)
+- **A flip changes the 3D state.** After one, a clear and a triangle went into the display's buffer, 1280 x 720, with the
+  programs and corners of the list before it and neither its surface nor its viewport. So a draw's state is given anew
+  after each flip. That the system draws its own menu there is a guess.
+- **Nothing that waits stands between `SET_BEGIN_END` and its end.** The reference counter behind a triangle's third corner
+  never came, though the triangle was on the screen; behind the first and the second it had come, and behind the end it does.
+
+A standstill lasts beyond the program: `sys_rsx_context_free` answers 0 and wakes nothing, and the console has to be
+switched off. LV2's page for the program (`sys_rsx_context_allocate`) then had 7 at `0DD8h`, 1 at `12F0h` and `103h` at
+`12F4h`, and FFFFh in 15 words 18h apart from `0C5Ch` on. What they say is not known.
+
+With that, two triangles were drawn by programs that `src/isel/grvrsx.lisp` made. The one of a single colour is ours in
+each of the 16384 pixels. The one with a colour a corner has the same shape, and in the row compared 7 of 60 pixels are
+one step lower in one colour.
+
+### The fragment program's floats on a console
+
+The exact bits from a surface of four 32-bit floats (`whole.c`), the same day:
+
+| What | The console | Seen |
+|---|---|---|
+| ADD, MUL, FLR, SLT, SGE, SEQ on whole numbers up to 2^24 | exact | 68 of 68 |
+| ADD where the sum has more than 24 bits | cut off, toward zero | the 6 that can tell |
+| MUL where the product has more | the nearest, but of two ties one was odd (4097 * 4097 is 4B801001) | 1 of 10 is another than the nearest even |
+| MAD | rounded twice | 4 of 4 |
+| RCP of 3, 7, 4096, 16777215 | the nearest | 4 of 4 |
+| a number below 2^-126 | 0 in ADD and MUL, as an operand and as a result; MOV keeps its bits | 2 and 2 |
+| a varying with one value at all corners | that value in each pixel, up to 2^24 | 16 of 16 |
+| a varying that grows by 1 a pixel | a little low in each pixel (3F7FFFFE for 1); with FLR(v + 0.5) right | 4 of 4 |
+
+Our interpreter (`fp.lisp`) rounds sums to the nearest and keeps small numbers, and our rasterizer loses the last bit of
+a varying from some 2^18 on: both differ from the console there.
+
 ## The command processor (`fifo.lisp`)
 
 `(rsx-run rsx limit)` runs commands from GET to PUT (IO offsets in the
