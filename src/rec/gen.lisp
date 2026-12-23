@@ -2820,6 +2820,20 @@
                                                 (1+ depth)))))))))
       (loop for v in variants append (split v 0))))
 
+  (defun variant-spills-p (variant)
+    "do the variant's plans fit through the spill area alone (WRITES-ORDER's :spill)?"
+    (multiple-value-bind (order writes fits plan) (writes-order (third variant))
+      (declare (ignore order writes))
+      (and fits (consp plan) (getf (cdr plan) :spill) t)))
+
+  (defun variants-split-spilled (variants)
+    "VARIANTS, one whose plans need the spill area (VARIANT-SPILLS-P) taken apart on its static choices
+     (VARIANTS-STATIC-SPLIT) where each part then fits without it. To fit is not to be cheap: a value that several
+     choices read is computed in each of them, and a part has it once (the VU's ADD: 8.7 KiB whole, 1.7 a part)"
+    (loop for v in variants
+          append (let ((parts (and (variant-spills-p v) (variants-static-split (list v)))))
+                   (if (and parts (every #'variant-fits-p parts) (notany #'variant-spills-p parts)) parts (list v)))))
+
   (defun variant-fits-p (variant)
     "do the variant's plans fit in some order (WRITES-ORDER)?"
     (multiple-value-bind (order writes fits) (writes-order (third variant))

@@ -269,8 +269,8 @@
   nil)
 
 ;; every upper's and lower's emitter within the registers its count says (needs.lisp)
-(define-needs-check vu-upper-needs isa.vu::vu-upper vu-rec isa.vu::vu-decode-upper isa.vu::mul)
-(define-needs-check vu-lower-needs isa.vu::vu-lower vu-rec-lower isa.vu::vu-decode-lower isa.vu::div)
+(define-needs-check vu-upper-needs isa.vu::vu-upper vu-rec isa.vu::vu-decode-upper isa.vu::mul :most 4096)
+(define-needs-check vu-lower-needs isa.vu::vu-lower vu-rec-lower isa.vu::vu-decode-lower isa.vu::div :most 1024)
 
 (define-entry main "main" ()
   ;; each program, then each again in lockstep, then each again over the last (found or made by their words)

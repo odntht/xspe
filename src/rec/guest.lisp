@@ -200,6 +200,8 @@
           ;; variants none of which fits: taken apart on their static choices, which may fit (VARIANTS-STATIC-SPLIT)
           (when (and variants (notany fits-p variants))
             (setq variants (variants-static-split variants)))
+          ;; and one that fits through the spill area alone, where its parts need none
+          (setq variants (let ((isel::*prove-isa* isa)) (variants-split-spilled variants)))
           ;; when an AOT build's fitting variants all require post-baseline CPU features, append proved baseline fallbacks
           (when (and variants (fboundp 'host-baseline-variants) (fboundp 'host-variant-feature-mask))
             (let ((fit (remove-if-not fits-p variants)))

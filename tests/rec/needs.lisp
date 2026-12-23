@@ -11,6 +11,7 @@
 ;;;; taken back (gen.lisp, WITH-REC-UNDO). It says each instruction that passes its count, once; its lines hold no number
 ;;;; of the plans', which change with the search. Its code is thrown away: nothing runs it. Last, the instruction FULL
 ;;;; is emitted twice with every register held: it must be refused by name, once, and the block's state be as it was.
+;;;; MOST: how many instructions' code is longer than that, a plan written the dear way (gen.lisp, VARIANTS-SPLIT-SPILLED).
 ;;;; NATIVE, a function of the same shape, is checked in PREFIX's dispatch's place (the MIPS glue's address and value
 ;;;; parts of loads and stores, which nothing takes back: FULL nil), WHAT its name in the lines.
 (in-package :rec)
@@ -52,7 +53,7 @@
   (host-write-string "instructions taken back for want of registers ") (host-write-udec *rec-overruns*) (host-newline)
   nil)
 
-(defmacro define-needs-check (name isa prefix decode full &key (samples 32) (begin t) native (what "emitters"))
+(defmacro define-needs-check (name isa prefix decode full &key (samples 32) (begin t) native (what "emitters") most)
   (let* ((words (needs-words isa samples)) (n (length words)) (names (mapcar #'insn-name (isa-insn-list isa)))
          (table (intern (format nil "*~A-WORDS*" (symbol-name name)) :rec))
          ;; the guest's context set first (none in the MIPS glue: its build has the map's)
@@ -62,8 +63,8 @@
        (declaim (type (simple-array u64 (,n)) ,table))
        (defparameter ,table (make-array ,n :element-type '(unsigned-byte 64) :initial-contents ',(mapcar #'car words)))
        (defun ,name ()
-         (let ((said #xFFFFFFFF) (over 0) (tried 0) (full 0) (taken *rec-overruns*))
-           (declare (type u32 said over tried full) (type u64 taken) (ignorable full))
+         (let ((said #xFFFFFFFF) (long-said #xFFFFFFFF) (long 0) (over 0) (tried 0) (full 0) (taken *rec-overruns*))
+           (declare (type u32 said long-said long over tried full) (type u64 taken) (ignorable full long long-said))
            (dotimes (k ,n)
              (let* ((w (aref ,table k)) (insn (wrap 32 w)) (ix (,decode insn)) (nt 0) (nv 0) (ct 0) (cv 0))
                (declare (type u64 w) (type u32 insn) (type (signed-byte 32) ix) (type u8 nt nv ct cv))
@@ -95,11 +96,16 @@
                  (rec-choose-hot)
                  (needs-code-start)
                  (rec-begin-insn)
-                 (,native insn t))))
+                 (,native insn t)
+                 ,@(when most
+                     `((when (and (> *rec-pos* ,most) (/= long-said (wrap 32 ix)))
+                         (setq long-said (wrap 32 ix) long (+ long 1))))))))
            (host-write-string ,(format nil "~(~A~) ~A: " isa what))
            (host-write-string (if (= tried 0) "NONE TRIED" "each instruction's words tried"))
            (host-write-string ", over their count ") (host-write-udec over)
            (host-write-string ", taken back in a full block ") (host-write-udec (wrap 64 (- *rec-overruns* taken)))
+           ,@(when most
+               `((host-write-string ,(format nil ", with more than ~D bytes of code " most)) (host-write-udec long)))
            (host-newline)
            ;; FULL with nothing left to take
            ,@(when full
