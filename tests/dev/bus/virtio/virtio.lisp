@@ -440,7 +440,7 @@
     (ev (vio-take-event *d*))
     r))
 
-(defun le32 () (logior (aref *vio-ccw-buf* 0) (ash (aref *vio-ccw-buf* 1) 8) (ash (aref *vio-ccw-buf* 2) 16)
+(defun ccw-le32 () (logior (aref *vio-ccw-buf* 0) (ash (aref *vio-ccw-buf* 1) 8) (ash (aref *vio-ccw-buf* 2) 16)
                        (ash (aref *vio-ccw-buf* 3) 24)))
 
 (defun feat (cmd idx v)
@@ -462,7 +462,7 @@
   (chk "4.3.2.1 SET_VIRTIO_REV 2" (cc #x83 4) #x0C)
   (chk "4.3.2.1 a second one: rejected" (cc #x83 4) #x40E)
   (feat #x12 1 0)
-  (chk "4.3.2.4 READ_FEAT 1: VERSION_1, RING_PACKED, NOTIFICATION_DATA (no RING_RESET on CCW)" (le32) #x45)
+  (chk "4.3.2.4 READ_FEAT 1: VERSION_1, RING_PACKED, NOTIFICATION_DATA (no RING_RESET on CCW)" (ccw-le32) #x45)
   (stat 1) (stat 3)
   (feat #x11 1 1)
   (feat #x11 0 0)
@@ -504,7 +504,7 @@
   (vio-ccw-init *d* 1)
   (feat #x12 0 0)
   (chk "4.3.2.1.3 no SET_VIRTIO_REV, transitional: revision 0" (vio-ccw-revision *d*) 0)
-  (chk "READ_FEAT 0 of revision 0: the legacy bits" (le32) #x39000000)
+  (chk "READ_FEAT 0 of revision 0: the legacy bits" (ccw-le32) #x39000000)
   (bput 0 8 #x10000) (bput 8 4 4096) (bput 12 2 0) (bput 14 2 16)
   (chk "4.3.2.2 SET_VQ, the legacy block" (cc #x13 16) #x0C)
   (bput 0 8 #x5300)
