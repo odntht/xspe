@@ -22,9 +22,10 @@
 ;;;;     without the feature, are driver errors.
 ;;;;   * A chain's buffers: the readable ones first, then the writable ones
 ;;;;     (2.7.4.2, 2.8.17); a readable one after a writable one, a chain
-;;;;     longer than the table (a loop), an index past the table, or more than
-;;;;     +VIO-SEGS+ buffers are driver errors: the device sets
-;;;;     DEVICE_NEEDS_RESET (virtio.lisp) and takes no more.
+;;;;     longer than the table (a loop), an index past the table, more than
+;;;;     +VIO-SEGS+ buffers or 2^32 bytes (2.7.5.2), or a buffer or a table that
+;;;;     is not all in the guest's memory (VIO-MEM-P) are driver errors: the
+;;;;     device sets DEVICE_NEEDS_RESET (virtio.lisp) and takes no more.
 ;;;;   * The packed ring (2.8, RING_PACKED, 1.1+): one ring of descriptors
 ;;;;     (addr, len, id, flags with AVAIL bit 7 and USED bit 15), the driver's
 ;;;;     and the device's event suppression structures (off_wrap, flags). The
@@ -97,6 +98,9 @@
            (chain-error d "a chain of more than " (udec +vio-segs+) " buffers"))
           ((and (= writable 0) (> (vo-nout d) 0))
            (chain-error d "a readable buffer after a writable one ([VIRTIO13] 2.7.4.2)"))
+          ((and (> len 0) (not (vio-mem-p d addr len))) (vio-outside d addr len))
+          ((> (+ (vo-in-len d) (vo-out-len d) len) #x100000000)
+           (chain-error d "a chain of more than 2^32 bytes ([VIRTIO13] 2.7.5.2)"))
           (t (setf (aref (vo-seg-addr d) k) addr (aref (vo-seg-len d) k) len)
              (if (= writable 0)
                  (setf (vo-nin d) (+ (vo-nin d) 1) (vo-in-len d) (+ (vo-in-len d) len))
@@ -126,7 +130,8 @@
                       (return (chain-error d "an indirect descriptor without INDIRECT_DESC")))
                      ((logbitp 0 flags) (return (chain-error d "a descriptor both INDIRECT and NEXT")))
                      ((or (= len 0) (/= (logand len 15) 0))
-                      (return (chain-error d "an indirect table of " (udec len) " bytes"))))
+                      (return (chain-error d "an indirect table of " (udec len) " bytes")))
+                     ((not (vio-mem-p d addr len)) (return (vio-outside d addr len))))
                (setq tab addr n (ash len -4) i 0 count 0 ind 1))
               (t (unless (chain-add d addr len (if (logbitp 1 flags) 1 0)) (return nil))
                  (if (logbitp 0 flags)
@@ -205,7 +210,8 @@
                      ((> (+ (vo-nin d) (vo-nout d)) 0)
                       (return-from packed-pop (chain-error d "an indirect descriptor in a NEXT list ([VIRTIO13] 2.8.19)")))
                      ((or (= len 0) (/= (logand len 15) 0))
-                      (return-from packed-pop (chain-error d "an indirect table of " (udec len) " bytes"))))
+                      (return-from packed-pop (chain-error d "an indirect table of " (udec len) " bytes")))
+                     ((not (vio-mem-p d addr len)) (return-from packed-pop (vio-outside d addr len))))
                ;; the table's descriptors in order; WRITE is their only flag (2.8.7)
                (dotimes (k (ash len -4))
                  (let ((b (wrap 64 (+ addr (* 16 k)))))
@@ -269,13 +275,29 @@
   (declare (type vio d) (type u32 q))
   (and (< q (vo-nq d)) (= (aref (vo-q-on d) q) 1) (> (aref (vo-q-size d) q) 0) (vio-live-p d)))
 
+(defun vio-ring-p (d q)
+  "queue Q's three areas are memory, each as a whole ([VIRTIO13] 2.7, 2.8); else a driver error. Asked before each chain,
+   since the driver can write their addresses at any time"
+  (declare (type vio d) (type u32 q))
+  (let* ((n (aref (vo-q-size d) q)) (packed (vio-packed-p d))
+         (desc (aref (vo-q-desc d) q)) (drv (aref (vo-q-drv d) q)) (dev (aref (vo-q-dev d) q))
+         (desc-n (* 16 n)) (drv-n (if packed 4 (+ 6 (* 2 n)))) (dev-n (if packed 4 (+ 6 (* 8 n)))))
+    (declare (type u32 n desc-n drv-n dev-n) (type u64 desc drv dev))
+    (cond ((not (vio-mem-p d desc desc-n)) (vio-outside d desc desc-n))
+          ((not (vio-mem-p d drv drv-n)) (vio-outside d drv drv-n))
+          ((not (vio-mem-p d dev dev-n)) (vio-outside d dev dev-n))
+          (t t))))
+
 (defun vio-pop (d q)
   "the next chain of queue Q taken -> T (its buffers in the chain, VIO-CHAIN its identity), NIL when none is available,
    the queue is not ready, or after a driver error"
   (declare (type vio d) (type u32 q))
   (and (vio-queue-ready-p d q)
-       (progn (setf (vo-life d) (aref (vo-q-life d) q)) t)
-       (if (vio-packed-p d) (packed-pop d q) (split-pop d q))))
+       (vio-ring-p d q)
+       (if (vio-packed-p d) (packed-pop d q) (split-pop d q))
+       (not (logbitp 6 (vo-status d)))                      ; a position past a ring that was made smaller
+       ;; only now: where nothing was taken, the chain in hand is still another queue's
+       (progn (setf (vo-life d) (aref (vo-q-life d) q)) t)))
 
 (defun vio-more-p (d q)
   "the driver has made more available in queue Q than the device has taken; nothing is taken"

@@ -84,13 +84,16 @@ virtio 4: descriptor 65535 of queue 0 is past its table of 16: DEVICE_NEEDS_RESE
 ok 2.7.6 a head past the table: 4F00
 virtio 4: the available idx of queue 0 moved from 0 to 17, more than its size 16: DEVICE_NEEDS_RESET
 ok 2.7.13 the available idx 17 ahead of 0, a queue of 16: 4F00
+virtio 4: 4294967280 bytes at guest address 0000000000005000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok 2.7.5.3 an indirect table of 4 GiB, which no memory holds: 4F00
 virtio 4: a chain of more than 1024 buffers: DEVICE_NEEDS_RESET
-ok 2.7.5.3 an indirect table of 4 GiB whose NEXT is itself: a chain of 1024 buffers at most: 4F00
+ok 2.7.5.3 one of 2048 whose NEXT is itself: a chain of 1024 buffers at most: 4F00
 virtio 4: an indirect descriptor inside an indirect table: DEVICE_NEEDS_RESET
 ok 2.7.5.3.1 an indirect table in an indirect table: 4F00
-ok a writable buffer of 4 GiB - 1 across the end of the 64 bits: 4 bytes used: F01
-ok its bytes: 64636261
-ok rings across the end of the 64 bits: the device lives: F00
+virtio 4: 4294967295 bytes at guest address FFFFFFFFFFFFFFFE are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok a writable buffer of 4 GiB - 1 across the end of the 64 bits: DEVICE_NEEDS_RESET, nothing used: 4F00
+virtio 4: 256 bytes at guest address FFFFFFFFFFFFFFF0 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok rings across the end of the 64 bits: DEVICE_NEEDS_RESET: 4F00
 ok a queue, a feature word and a region of all ones: nothing there: 00
 virtio 4: the driver notified queue 65535, which the device does not have
 ok a notification of queue FFFFh: nothing: 00
@@ -99,6 +102,47 @@ virtio 4: the driver wrote features after FEATURES_OK ([VIRTIO13] 3.1.1): ignore
 ok 3.1.1 RING_PACKED accepted after FEATURES_OK: ignored: 01
 ok the split ring still works: F01
 ok 2.1.2 no DRIVER_OK, no legacy interface: nothing used: 00
+ok a buffer that ends where the memory ends: used: F01
+virtio 4: 4 bytes at guest address 000000000001FFFD are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok one that ends a byte past it: 4F00
+ok one that ends where its region ends: used: F01
+virtio 4: 4 bytes at guest address 000000000000FFFD are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok one that passes from its region into what is no memory: 4F00
+virtio 4: 40960 bytes at guest address 000000000000F000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok one over two regions and what lies between them: 4F00
+virtio 4: 4 bytes at guest address 0000000000012000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok one between the regions: 4F00
+virtio 4: 4 bytes at guest address 00000002000EE000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok a readable one at 2000EE000h, past 4 GiB: 4F00
+virtio 4: 4 bytes at guest address 00000002000EE000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok a writable one there: 4F00
+virtio 4: 4 bytes at guest address 0000200000000000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok a readable one at 200000000000h: 4F00
+virtio 4: 4294967295 bytes at guest address 0000000000000000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok one of 4 GiB - 1 from the memory's start: 4F00
+virtio 4: 8 bytes at guest address FFFFFFFFFFFFFFFC are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok one whose end wraps to the memory's start: 4F00
+ok one of no bytes anywhere: used: F01
+ok 2.7.5.2 a chain of 2^32 bytes: used: F01
+virtio 4: a chain of more than 2^32 bytes ([VIRTIO13] 2.7.5.2): DEVICE_NEEDS_RESET
+ok 2.7.5.2 one of a byte more: 4F00
+virtio 4: 32 bytes at guest address 000000000001FFF0 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok 2.7.5.3 an indirect table that ends past the memory: 4F00
+virtio 4: 256 bytes at guest address 0000200000000000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok the descriptors at 200000000000h: 4F
+virtio 4: 38 bytes at guest address 0000200000000000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok the available ring there: 4F
+virtio 4: 134 bytes at guest address 0000200000000000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok the used ring there: 4F
+virtio 4: 134 bytes at guest address 000000000001FFFC are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok the used ring's first bytes in the memory and its entries past it: 4F
+virtio 4: 32 bytes at guest address 000000000001FFF0 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok 2.8.7 an indirect table past the memory, a packed ring: 4F
+ok 2.8.5 a buffer at 200000000000h, a packed ring: 4F
+ok a device that was given no memory has none: 00
+virtio 4: a memory region of 0000000000000002 bytes at FFFFFFFFFFFFFFFF is empty or passes the end of the 64 bits: left out
+ok a region may end with the 64 bits, and not pass them: 11
+ok the hooks saw no address outside the memory: 00
 ok 16 chains available in a ring of 16: one turn, no other asked for: 10
 ok 40 requests that each make the next one available, a ring of 16: turns of 16, 16 and 8: 2210
 ok all of them used: 28
@@ -114,6 +158,10 @@ ok 2.4.1 the new ring's own chain is used: 11
 ok its id: 09
 ok 2.6.1.1.1 used after a reset of its queue: nothing used, not notified: 00
 ok 2.6.1.2 the queue enabled again works: 11
+ok queue 0 has a chain: 01
+ok queue 1 has none: 00
+ok queue 0's chain, still in hand, is used: 105
+ok and notified: 01
 ok 4.3.1 SENSE ID: channel end, device end: 0C
 ok 4.3.1 FFh, control unit 3832h, model 4: FF383204
 virtio 4: the virtio-ccw command 12 is rejected (unit check, command reject)
@@ -134,6 +182,8 @@ ok 4.3.2.6.3 indicator bit_nr 3 + queue 0 (MSB-0), the summary 01h: 1001
 ok 4.3.3.1.2.1 one adapter interruption, ISC 2: 12
 ok 4.3.3.1.2.1 the summary still set: no second interruption: 21
 ok 4.3.3.1.1 configuration indicator bit 0, an interruption: 11
+virtio 4: 8 bytes at guest address 0000200000000000 are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET
+ok 4.3.2.6.2 configuration indicators at 200000000000h: DEVICE_NEEDS_RESET, no hook called: 400
 ok 4.3.2.1.3 no SET_VIRTIO_REV, transitional: revision 0: 00
 ok READ_FEAT 0 of revision 0: the legacy bits: 39000000
 ok 4.3.2.2 SET_VQ, the legacy block: 0C

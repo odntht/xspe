@@ -5,7 +5,8 @@
 ;;;; and transitional PCI ID 1005h, one queue of 16, a configuration space
 ;;;; of a writable 32-bit field at 0 and a 16-bit one at 4) copies a chain's
 ;;;; readable bytes to its writable ones. Guest memory is the test's array
-;;;; of 128 KiB behind the hooks. Each value from the section of the source
+;;;; of 128 KiB behind the hooks, which count an address outside it: the
+;;;; package has to test each one before a hook sees it. Each value from the section of the source
 ;;;; the label names ([VIRTIO13] unless said):
 ;;;;  - modern PCI (4.1): the IDs, the capability list, the features of
 ;;;;    revision 1.3 on PCI, FEATURES_OK refused (2.2.2, 6.2); the split ring
@@ -24,15 +25,18 @@
 ;;;;  - CCW (4.3): SENSE ID, SET_VIRTIO_REV, the features, the status,
 ;;;;    rejects and BASIC SENSE, adapter indicators with the summary; revision
 ;;;;    0 with classic indicators and a big-endian guest;
-;;;;  - a driver that lies: chains, indices, addresses and selectors; requests
+;;;;  - a driver that lies: chains, indices, addresses and selectors; buffers,
+;;;;    tables, rings and indicators outside the memory; requests
 ;;;;    that each make the next one available, on both rings, of which a
 ;;;;    notification takes a ring's worth;
 ;;;;  - a device that keeps its chains (SLOW), and uses one after a reset of the
-;;;;    device or of the queue (2.4.1, 2.6.1.1.1).
+;;;;    device or of the queue (2.4.1, 2.6.1.1.1);
+;;;;  - a device of two queues (DUO), whose chain in hand outlives a look at the
+;;;;    other queue.
 
 (in-package :dev.bus.virtio)
 
-(declaim (type u32 *fails* *test-be* *signals* *ccw-irqs* *ccw-airs* *ccw-isc* *be* *echoes*) (type u64 *kept*)
+(declaim (type u32 *fails* *test-be* *signals* *ccw-irqs* *ccw-airs* *ccw-isc* *be* *echoes* *outside*) (type u64 *kept*)
          (type u64 *rd* *ra* *ru*) (type u32 *rn*))
 (defparameter *fails* 0)
 (defparameter *test-be* 0)
@@ -46,6 +50,7 @@
 (defparameter *rn* 16)
 (defparameter *be* 0)
 (defparameter *echoes* 0)                   ; the chains that ECHO-REQ had
+(defparameter *outside* 0)                  ; the hooks' calls with an address outside the memory
 (defparameter *kept* 0)                     ; the chain that SLOW-REQ keeps
 
 (declaim (type (simple-array u8 (131072)) *mem*))
@@ -56,13 +61,19 @@
 
 ;;; ---- the machine's hooks -----------------------------------------------------------------
 
+(defconstant +mem+ 131072)
+
 (defun vio-dma-read8 (d a)
   (declare (type vio d) (type u64 a) (ignore d))
-  (aref *mem* (logand a #x1FFFF)))
+  (if (< a +mem+)
+      (aref *mem* (logand a #x1FFFF))
+      (progn (setq *outside* (+ *outside* 1)) 0)))
 
 (defun vio-dma-write8 (d a v)
   (declare (type vio d) (type u64 a) (type u32 v) (ignore d))
-  (setf (aref *mem* (logand a #x1FFFF)) (logand v #xFF))
+  (if (< a +mem+)
+      (setf (aref *mem* (logand a #x1FFFF)) (logand v #xFF))
+      (setq *outside* (+ *outside* 1)))
   nil)
 
 (defun vio-legacy-be (d) (declare (type vio d) (ignore d)) *test-be*)
@@ -88,12 +99,22 @@
   :config ((word 0 4 :rw t :init #x11223344) (half 4 2 :init #x5566))
   :request echo-req)
 
+(defun echo-new (rev)
+  "an echo device of revision REV that may reach all the test's memory"
+  (declare (type u32 rev))
+  (echo-setup *d* rev)
+  (vio-memory *d* 0 +mem+))
+
 ;; a device that answers later
 (defun slow-req (d q)
   (declare (type vio d) (type u32 q) (ignore q))
   (setq *kept* (vio-chain d))
   +vio-later+)
 (defvirtio slow :type :rng :queues 1 :queue-size 16 :request slow-req)
+
+;; a device of two queues that the test works by hand
+(defun duo-kick (d q) (declare (type vio d) (type u32 q) (ignore d q)) nil)
+(defvirtio duo :type :rng :queues 2 :queue-size 16 :kick duo-kick)
 
 ;;; ---- helpers -------------------------------------------------------------------------------
 
@@ -190,7 +211,7 @@
 
 (defun test-pci-ids ()
   (setq *test-be* 0)
-  (echo-setup *d* 13)
+  (echo-new 13)
   (vio-pci-init *d* +vio-pci-modern+)
   (chk "4.1.2.1 vendor 1AF4h, device 1040h + 4" (cr 0) #x10441AF4)
   (chk "4.1.2.1 revision 1, the class code" (cr 8) #xFF000001)
@@ -226,7 +247,7 @@
 
 (defun test-pci-split ()
   (setq *test-be* 0)
-  (echo-setup *d* 13)
+  (echo-new 13)
   (vio-pci-init *d* +vio-pci-modern+)
   (ring #x4000 #x4100 #x4200 16 0)
   (start-pci 0 1 16)
@@ -308,7 +329,7 @@
 
 (defun test-packed ()
   (setq *test-be* 0)
-  (echo-setup *d* 13)
+  (echo-new 13)
   (vio-pci-init *d* +vio-pci-modern+)
   (mzero #x4000 #x300)
   (start-pci #x20000000 5 4)
@@ -363,7 +384,7 @@
 
 (defun test-pci-legacy ()
   (setq *test-be* 1)
-  (echo-setup *d* 9)
+  (echo-new 9)
   (vio-pci-init *d* +vio-pci-legacy+)
   (chk "[VIRTIO095] 2.1 vendor 1AF4h, device 1005h" (cr 0) #x10051AF4)
   (chk "[VIRTIO095] 2.1 revision 0" (cr 8) #xFF000000)
@@ -392,7 +413,7 @@
 
 (defun test-mmio ()
   (setq *test-be* 0)
-  (echo-setup *d* 10)
+  (echo-new 10)
   (vio-mmio-init *d* 1)
   (chk "4.2.4 MagicValue" (mr 0) #x74726976)
   (chk "4.2.4 Version 1, DeviceID, VendorID" (logior (ash (mr 4) 48) (ash (mr 8) 32) (mr #xC)) #x0001000400001AF4)
@@ -412,7 +433,7 @@
   (mw #x64 1)
   (chk "4.2.2 InterruptACK: clear, the line down" (logior (ash (mr #x60) 4) (vo-irq *d*)) 0)
   ;; version 2
-  (echo-setup *d* 12)
+  (echo-new 12)
   (vio-mmio-init *d* 2)
   (mw #x14 1)
   (chk "4.2.2 Version 2; features 32-63: VERSION_1, RING_PACKED, NOTIFICATION_DATA, RING_RESET"
@@ -446,7 +467,7 @@
   "a modern driver's start on virtio-mmio version 2, INDIRECT_DESC and EVENT_IDX accepted, queue 0 of 16 at DESC,
    AVAIL and USED"
   (declare (type u64 desc avail used))
-  (echo-setup *d* 12)
+  (echo-new 12)
   (vio-mmio-init *d* 2)
   (mw #x70 1) (mw #x70 3)
   (mw #x24 1) (mw #x20 1) (mw #x24 0) (mw #x20 #x30000000)
@@ -486,7 +507,12 @@
   (mzero #x5000 64)
   (sdx #x5000 0 #x1000 4 1 0)
   (sa 0)
-  (chk "2.7.5.3 an indirect table of 4 GiB whose NEXT is itself: a chain of 1024 buffers at most" (broken) #x4F00)
+  (chk "2.7.5.3 an indirect table of 4 GiB, which no memory holds" (broken) #x4F00)
+  (start-mmio #x4000 #x4100 #x4200)
+  (sdx *rd* 0 #x5000 #x8000 4 0)
+  (sdx #x5000 0 #x1000 4 1 0)
+  (sa 0)
+  (chk "2.7.5.3 one of 2048 whose NEXT is itself: a chain of 1024 buffers at most" (broken) #x4F00)
   (start-mmio #x4000 #x4100 #x4200)
   (sdx *rd* 0 #x5000 #x20 4 0)
   (sdx #x5000 0 #x5000 #x20 4 0)
@@ -497,11 +523,10 @@
   (sdx *rd* 0 #x1000 4 1 1)
   (sdx *rd* 1 #xFFFFFFFFFFFFFFFE #xFFFFFFFF 2 0)
   (sa 0)
-  (chk "a writable buffer of 4 GiB - 1 across the end of the 64 bits: 4 bytes used" (broken) #x0F01)
-  (chk "its bytes" (mget #x1FFFE 4 0) #x64636261)
+  (chk "a writable buffer of 4 GiB - 1 across the end of the 64 bits: DEVICE_NEEDS_RESET, nothing used" (broken) #x4F00)
   ;; the rings themselves at the end of the 64 bits
   (start-mmio #xFFFFFFFFFFFFFFF0 #xFFFFFFFFFFFFFFFE #xFFFFFFFFFFFFFFFC)
-  (chk "rings across the end of the 64 bits: the device lives" (logand (broken) #xBF00) #x0F00)
+  (chk "rings across the end of the 64 bits: DEVICE_NEEDS_RESET" (logand (broken) #xFF00) #x4F00)
   ;; the selectors
   (start-mmio #x4000 #x4100 #x4200)
   (mw #x30 #xFFFFFFFF) (mw #x14 #xFFFFFFFF) (mw #x24 #xFFFFFFFF) (mw #xAC #xFFFFFFFF)
@@ -517,12 +542,92 @@
   (echo-chain 0)
   (chk "the split ring still works" (broken) #x0F01)
   ;; a driver that enables a queue and never says who it is
-  (echo-setup *d* 12)
+  (echo-new 12)
   (vio-mmio-init *d* 2)
   (mw #x30 0) (mw #x38 16) (mw #x80 #x4000) (mw #x90 #x4100) (mw #xA0 #x4200) (mw #x44 1)
   (ring #x4000 #x4100 #x4200 16 0)
   (echo-chain 0)
   (chk "2.1.2 no DRIVER_OK, no legacy interface: nothing used" (broken) 0))
+
+;;; ---- the guest's memory ----------------------------------------------------------------------
+
+(defun reach (raddr rlen waddr wlen)
+  "one chain of RLEN readable bytes at RADDR and WLEN writable ones at WADDR, on a device whose memory is the first
+   10000h bytes and those from 18000h to the end -> the status and the used idx"
+  (declare (type u64 raddr waddr) (type u32 rlen wlen))
+  (start-mmio #x4000 #x4100 #x4200)
+  (setf (vo-nmem *d*) 0)
+  (vio-memory *d* 0 #x10000)
+  (vio-memory *d* #x18000 #x8000)
+  (sdx *rd* 0 raddr rlen 1 1) (sdx *rd* 1 waddr wlen 2 0)
+  (sa 0)
+  (broken))
+
+(defun reach-far (rlen wlen)
+  "a chain of RLEN readable bytes at 0 and WLEN writable ones at 1100h, on a device that was given 8 GiB -> as REACH"
+  (declare (type u32 rlen wlen))
+  (start-mmio #x4000 #x4100 #x4200)
+  (setf (vo-nmem *d*) 0)
+  (vio-memory *d* 0 #x200000000)
+  (sdx *rd* 0 0 rlen 1 1) (sdx *rd* 1 #x1100 wlen 2 0)
+  (sa 0)
+  (broken))
+
+(defun ring-at (desc avail used)
+  "a queue with its rings there and one chain in the memory where they should be -> the status"
+  (declare (type u64 desc avail used))
+  (start-mmio #x4000 #x4100 #x4200)
+  (echo-chain 0)
+  (mw #x44 0)
+  (mw #x80 (wrap 32 desc)) (mw #x84 (wrap 32 (ash desc -32)))
+  (mw #x90 (wrap 32 avail)) (mw #x94 (wrap 32 (ash avail -32)))
+  (mw #xA0 (wrap 32 used)) (mw #xA4 (wrap 32 (ash used -32)))
+  (mw #x44 1)
+  (mw #x50 0)
+  (mr #x70))
+
+(defun test-memory ()
+  (setq *test-be* 0 *outside* 0)
+  (chk "a buffer that ends where the memory ends: used" (reach #x1000 4 #x1FFFC 4) #x0F01)
+  (chk "one that ends a byte past it" (reach #x1000 4 #x1FFFD 4) #x4F00)
+  (chk "one that ends where its region ends: used" (reach #xFFFC 4 #x1100 8) #x0F01)
+  (chk "one that passes from its region into what is no memory" (reach #xFFFD 4 #x1100 8) #x4F00)
+  (chk "one over two regions and what lies between them" (reach #xF000 #xA000 #x1100 8) #x4F00)
+  (chk "one between the regions" (reach #x12000 4 #x1100 8) #x4F00)
+  (chk "a readable one at 2000EE000h, past 4 GiB" (reach #x2000EE000 4 #x1100 4) #x4F00)
+  (chk "a writable one there" (reach #x1000 4 #x2000EE000 4) #x4F00)
+  (chk "a readable one at 200000000000h" (reach #x200000000000 4 #x1100 4) #x4F00)
+  (chk "one of 4 GiB - 1 from the memory's start" (reach 0 #xFFFFFFFF #x1100 4) #x4F00)
+  (chk "one whose end wraps to the memory's start" (reach #xFFFFFFFFFFFFFFFC 8 #x1100 4) #x4F00)
+  (chk "one of no bytes anywhere: used" (reach #x200000000000 0 #x1100 4) #x0F01)
+  (chk "2.7.5.2 a chain of 2^32 bytes: used" (reach-far #xFFFFFFFF 1) #x0F01)
+  (chk "2.7.5.2 one of a byte more" (reach-far #xFFFFFFFF 2) #x4F00)
+  (start-mmio #x4000 #x4100 #x4200)
+  (sdx *rd* 0 #x1FFF0 32 4 0)
+  (sa 0)
+  (chk "2.7.5.3 an indirect table that ends past the memory" (broken) #x4F00)
+  (chk "the descriptors at 200000000000h" (ring-at #x200000000000 #x4100 #x4200) #x4F)
+  (chk "the available ring there" (ring-at #x4000 #x200000000000 #x4200) #x4F)
+  (chk "the used ring there" (ring-at #x4000 #x4100 #x200000000000) #x4F)
+  (chk "the used ring's first bytes in the memory and its entries past it" (ring-at #x4000 #x4100 #x1FFFC) #x4F)
+  (echo-new 13)
+  (vio-pci-init *d* +vio-pci-modern+)
+  (mzero #x4000 #x300)
+  (start-pci #x10000000 5 4)
+  (pd 0 #x1FFF0 32 0 #x84)
+  (notify-pci)
+  (chk "2.8.7 an indirect table past the memory, a packed ring" (status-r) #x4F)
+  (start-pci 0 5 4)
+  (pd 0 #x200000000000 4 0 #x80)
+  (notify-pci)
+  (chk "2.8.5 a buffer at 200000000000h, a packed ring" (status-r) #x4F)
+  (echo-setup *d* 12)
+  (vio-mmio-init *d* 2)
+  (chk "a device that was given no memory has none" (if (vio-mem-p *d* 0 1) 1 0) 0)
+  (vio-memory *d* #xFFFFFFFFFFFFFFFF 1)
+  (vio-memory *d* #xFFFFFFFFFFFFFFFF 2)
+  (chk "a region may end with the 64 bits, and not pass them" (logior (vo-nmem *d*) (if (vio-mem-p *d* #xFFFFFFFFFFFFFFFF 1) 16 0)) #x11)
+  (chk "the hooks saw no address outside the memory" *outside* 0))
 
 ;;; ---- requests without an end -----------------------------------------------------------------
 
@@ -559,7 +664,7 @@
    8000h + 32 K holds slot K + 1's descriptor, the address of node K + 1 and that of slot K + 2, and its request copies
    them to the slot and into the table"
   (declare (type u32 n))
-  (echo-setup *d* 13)
+  (echo-new 13)
   (vio-pci-init *d* +vio-pci-modern+)
   (mzero #x4000 #x300)
   (start-pci #x10000000 5 4)
@@ -622,6 +727,7 @@
 (defun test-later ()
   (setq *test-be* 0)
   (slow-setup *d* 12)
+  (vio-memory *d* 0 +mem+)
   (vio-mmio-init *d* 2)
   (slow-start)
   (let ((chain (slow-chain 5)))
@@ -642,6 +748,38 @@
     (slow-queue)
     (chk "2.6.1.1.1 used after a reset of its queue: nothing used, not notified" (slow-answer chain) 0)
     (chk "2.6.1.2 the queue enabled again works" (slow-answer (slow-chain 1)) #x11)))
+
+;;; ---- a chain in hand, and another queue ---------------------------------------------------------
+
+(defun duo-queue (q at)
+  "queue Q of 16 at AT, AT + 100h and AT + 200h, its rings empty, enabled"
+  (declare (type u32 q at))
+  (vio-mmio-write *d* #x30 q #xFFFFFFFF) (vio-mmio-write *d* #x38 16 #xFFFFFFFF)
+  (vio-mmio-write *d* #x80 at #xFFFFFFFF) (vio-mmio-write *d* #x90 (+ at #x100) #xFFFFFFFF)
+  (vio-mmio-write *d* #xA0 (+ at #x200) #xFFFFFFFF)
+  (ring at (+ at #x100) (+ at #x200) 16 0)
+  (vio-mmio-write *d* #x44 1 #xFFFFFFFF)
+  nil)
+
+(defun test-duo ()
+  (setq *test-be* 0)
+  (duo-setup *d* 12)
+  (vio-memory *d* 0 +mem+)
+  (vio-mmio-init *d* 2)
+  (vio-mmio-write *d* #x70 1 #xFFFFFFFF) (vio-mmio-write *d* #x70 3 #xFFFFFFFF)
+  (vio-mmio-write *d* #x24 1 #xFFFFFFFF) (vio-mmio-write *d* #x20 #x101 #xFFFFFFFF)
+  (vio-mmio-write *d* #x70 #xB #xFFFFFFFF)
+  (duo-queue 1 #x5000)
+  (duo-queue 0 #x4000)
+  (vio-mmio-write *d* #x70 #xF #xFFFFFFFF)
+  (vio-mmio-write *d* #xC0 1 #xFFFFFFFF)                      ; queue 0 alone reset: enabled once more than queue 1
+  (duo-queue 0 #x4000)
+  (echo-chain 5)
+  (chk "queue 0 has a chain" (if (vio-pop *d* 0) 1 0) 1)
+  (chk "queue 1 has none" (if (vio-pop *d* 1) 1 0) 0)
+  (vio-done *d* 0 4)
+  (chk "queue 0's chain, still in hand, is used" (logior (ash (used-idx) 8) (used-id 0)) #x105)
+  (chk "and notified" (mr #x60) 1))
 
 ;;; ---- CCW -----------------------------------------------------------------------------------
 
@@ -674,7 +812,7 @@
 
 (defun test-ccw ()
   (setq *test-be* 0 *ccw-irqs* 0 *ccw-airs* 0)
-  (echo-setup *d* 13)
+  (echo-new 13)
   (vio-ccw-init *d* 0)
   (chk "4.3.1 SENSE ID: channel end, device end" (cc #xE4 256) #x0C)
   (chk "4.3.1 FFh, control unit 3832h, model 4" (bget 0 4) #xFF383204)
@@ -717,11 +855,17 @@
   (cc #x53 8)
   (mzero #x5200 8)
   (vio-config-notify *d*)
-  (chk "4.3.3.1.1 configuration indicator bit 0, an interruption" (logior (ash (mget #x5207 1 0) 4) *ccw-irqs*) #x11))
+  (chk "4.3.3.1.1 configuration indicator bit 0, an interruption" (logior (ash (mget #x5207 1 0) 4) *ccw-irqs*) #x11)
+  (bput 0 8 #x200000000000)
+  (cc #x53 8)
+  (setq *outside* 0)
+  (vio-config-notify *d*)
+  (chk "4.3.2.6.2 configuration indicators at 200000000000h: DEVICE_NEEDS_RESET, no hook called"
+       (logior (ash (logand (vo-status *d*) #x40) 4) *outside*) #x400))
 
 (defun test-ccw-legacy ()
   (setq *test-be* 1 *ccw-irqs* 0)
-  (echo-setup *d* 10)
+  (echo-new 10)
   (vio-ccw-init *d* 1)
   (feat #x12 0 0)
   (chk "4.3.2.1.3 no SET_VIRTIO_REV, transitional: revision 0" (vio-ccw-revision *d*) 0)
@@ -747,8 +891,10 @@
   (test-pci-legacy)
   (test-mmio)
   (test-hostile)
+  (test-memory)
   (test-turns)
   (test-later)
+  (test-duo)
   (test-ccw)
   (test-ccw-legacy)
   (host-write-string (if (= *fails* 0) "PASS" "FAILED")) (host-newline))

@@ -45,13 +45,20 @@
 ;;;;     no more buffers until it is reset.
 ;;;;
 ;;;; The machine's hooks (notinline, defined again by the machine, as
-;;;; src/dev/bus/css does): VIO-DMA-READ8 and VIO-DMA-WRITE8, the device's
-;;;; access to the guest's memory (by default the core's wide space,
+;;;; src/dev/bus/css does): VIO-DMA-READ8 and VIO-DMA-WRITE8, which move a
+;;;; byte of the guest's memory (by default the core's wide space,
 ;;;; little-endian, as DEV-DMA-*); VIO-LEGACY-BE, 1 when the legacy interface
 ;;;; is big-endian (the guest's order: an s390 or a PowerPC); VIO-SIGNAL,
 ;;;; called when the device's interrupt state changed (an MMIO line, a PCI
 ;;;; INTx level or a queued MSI-X message); VIO-CCW-IRQ and
 ;;;; VIO-CCW-ADAPTER-IRQ (ccw.lisp).
+;;;;
+;;;; The guest's memory: every address that a device uses is the guest's word.
+;;;; The machine says once where its memory is (VIO-MEMORY), and nothing is
+;;;; read or written outside it: VIO-MEM-P tests a range before the hooks see
+;;;; an address of it, so a hook need not. A descriptor's buffer or table, a
+;;;; ring or an indicator outside it is a driver error. A device that was given
+;;;; no memory reaches none.
 ;;;;
 ;;;; Events: a transport's register write returns an event (VIO-EV-*): a
 ;;;; queue's index (an available buffer notification), the configuration
@@ -73,6 +80,7 @@
 (defconstant +vio-fwords+ 4)
 (defconstant +vio-deps+ 32)
 (defconstant +vio-shms+ 3)
+(defconstant +vio-mems+ 4)
 (defconstant +vio-no-vector+ #xFFFF)
 
 ;; the device status ([VIRTIO13] 2.1)
@@ -118,6 +126,7 @@
 (defconstant +rf-status+ 17)
 (defconstant +rf-qenable+ 18)
 (defconstant +rf-stale+ 19)
+(defconstant +rf-memory+ 20)
 
 (defstruct (vio (:include dev) (:conc-name vo-))
   ;; what the device is
@@ -191,6 +200,10 @@
   (cap-first 0 :type u32)                   ; the first virtio capability's offset
   (vendor-cap 0 :type u32)                  ; a VENDOR_CFG capability's vendor ID, 0: none
   (iosize 0 :type u32)                      ; the legacy I/O BAR's size
+  ;; the guest's memory (VIO-MEMORY)
+  (nmem 0 :type u32)
+  (mem-base (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (4)))
+  (mem-len (make-array 4 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (4)))
   ;; shared memory regions (PCI BAR 2, MMIO's SHM registers)
   (nshm 0 :type u32)
   (shm-id (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (3)))
@@ -211,12 +224,13 @@
 (declaim (notinline vio-dma-read8 vio-dma-write8 vio-legacy-be vio-signal))
 
 (defun vio-dma-read8 (d a)
-  "device D's read of the byte at guest physical address A (by default the wide space, as DEV-DMA-READ8)"
+  "the byte of device D's memory at guest physical address A, which VIO-MEM-P has tested (by default the wide space, as
+   DEV-DMA-READ8)"
   (declare (type vio d) (type u64 a) (ignore d))
   (dev-dma-read8 a))
 
 (defun vio-dma-write8 (d a v)
-  "device D's write of byte V at guest physical address A"
+  "byte V written to device D's memory at guest physical address A, which VIO-MEM-P has tested"
   (declare (type vio d) (type u64 a) (type u32 v) (ignore d))
   (dev-dma-write8 a (logand v #xFF))
   nil)
@@ -231,32 +245,69 @@
   (declare (type vio d) (ignore d))
   nil)
 
-;;; ---- guest memory ------------------------------------------------------------------------
-
-(defun vio-rd (d a n be)
-  "the N-byte value at guest address A, big-endian when BE is 1"
-  (declare (type vio d) (type u64 a) (type u32 n be))
-  (let ((v 0))
-    (declare (type u64 v))
-    (dotimes (i n)
-      (let ((b (vio-dma-read8 d (wrap 64 (+ a i)))))
-        (declare (type u32 b))
-        (setq v (if (= be 1) (logior (wrap 64 (ash v 8)) b) (logior v (wrap 64 (ash b (* 8 i))))))))
-    v))
-
-(defun vio-wr (d a n v be)
-  "the N-byte value V written at guest address A, big-endian when BE is 1"
-  (declare (type vio d) (type u64 a v) (type u32 n be))
-  (dotimes (i n)
-    (vio-dma-write8 d (wrap 64 (+ a i))
-                    (logand (ash v (- (* 8 (if (= be 1) (- n 1 i) i)))) #xFF)))
-  nil)
-
 ;;; ---- refusals ----------------------------------------------------------------------------
 
 (defmacro vio-refuse (d bit &rest items)
   "say ITEMS the first time device D refuses reason BIT (DEV-REFUSE with the device's ID)"
   `(dev-refuse ,d ,bit "virtio " (udec (vo-id ,d)) ": " ,@items))
+
+;;; ---- guest memory ------------------------------------------------------------------------
+
+(defun vio-memory (d base len)
+  "the LEN bytes at guest physical address BASE are memory that device D may reach (+VIO-MEMS+ such regions at most); the
+   machine calls it after NAME-SETUP. A buffer or a ring lies in one region"
+  (declare (type vio d) (type u64 base len))
+  (let ((k (vo-nmem d)))
+    (declare (type u32 k))
+    (cond ((or (= len 0) (> (- len 1) (- #xFFFFFFFFFFFFFFFF base)))
+           (vio-refuse d +rf-setup+ "a memory region of " (hex len 16) " bytes at " (hex base 16)
+                       " is empty or passes the end of the 64 bits: left out"))
+          ((>= k +vio-mems+)
+           (vio-refuse d +rf-setup+ "more than " (udec +vio-mems+) " memory regions: the one at " (hex base 16) " is left out"))
+          (t (setf (aref (vo-mem-base d) k) base (aref (vo-mem-len d) k) len (vo-nmem d) (+ k 1)))))
+  nil)
+
+(defun vio-mem-p (d a n)
+  "the N bytes at guest address A are memory, all of them in one region; no sum here can wrap"
+  (declare (type vio d) (type u64 a n))
+  (let ((ok nil))
+    (dotimes (k (vo-nmem d))
+      (let ((base (aref (vo-mem-base d) k)) (len (aref (vo-mem-len d) k)))
+        (declare (type u64 base len))
+        (when (and (>= a base) (<= (- a base) len) (<= n (- len (- a base)))) (setq ok t))))
+    ok))
+
+(defun vio-outside (d a n)
+  "the driver has the device reach the N bytes at guest address A, which are no memory: DEVICE_NEEDS_RESET"
+  (declare (type vio d) (type u64 a n))
+  (vio-refuse d +rf-memory+ (udec n) " bytes at guest address " (hex a 16)
+              " are outside the memory that the machine gave the device: DEVICE_NEEDS_RESET")
+  (vio-broken d)
+  nil)
+
+(defun vio-rd (d a n be)
+  "the N-byte value at guest address A, big-endian when BE is 1; 0 and a driver error where that is no memory"
+  (declare (type vio d) (type u64 a) (type u32 n be))
+  (let ((v 0))
+    (declare (type u64 v))
+    (if (vio-mem-p d a n)
+        (dotimes (i n)
+          (let ((b (vio-dma-read8 d (wrap 64 (+ a i)))))
+            (declare (type u32 b))
+            (setq v (if (= be 1) (logior (wrap 64 (ash v 8)) b) (logior v (wrap 64 (ash b (* 8 i))))))))
+        (vio-outside d a n))
+    v))
+
+(defun vio-wr (d a n v be)
+  "the N-byte value V written at guest address A, big-endian when BE is 1; nothing and a driver error where that is no
+   memory"
+  (declare (type vio d) (type u64 a v) (type u32 n be))
+  (if (vio-mem-p d a n)
+      (dotimes (i n)
+        (vio-dma-write8 d (wrap 64 (+ a i))
+                        (logand (ash v (- (* 8 (if (= be 1) (- n 1 i) i)))) #xFF)))
+      (vio-outside d a n))
+  nil)
 
 ;;; ---- features ----------------------------------------------------------------------------
 
@@ -456,12 +507,13 @@
   nil)
 
 (defun vio-init (d id rev)
-  "device D, of type ID, following revision REV (9 for 0.9.5, 10 to 13 for 1.0 to 1.3): no feature, no field, no queue"
+  "device D, of type ID, following revision REV (9 for 0.9.5, 10 to 13 for 1.0 to 1.3): no feature, no field, no queue,
+   no memory"
   (declare (type vio d) (type u32 id rev))
   (dev-reset d)
   (setf (vo-id d) id (vo-rev d) (max 9 (min 13 rev)) (vo-tid d) 0 (vo-pclass d) #xFF0000 (vo-svid d) #x1AF4
         (vo-sid d) 0 (vo-transport d) +vio-none+ (vo-kind d) 0 (vo-legacy d) 0 (vo-modern d) 1
-        (vo-ndep d) 0 (vo-cfg-size d) 0 (vo-nfld d) 0 (vo-nq d) 0 (vo-nshm d) 0 (vo-vendor-cap d) 0
+        (vo-ndep d) 0 (vo-cfg-size d) 0 (vo-nfld d) 0 (vo-nq d) 0 (vo-nshm d) 0 (vo-nmem d) 0 (vo-vendor-cap d) 0
         (vo-gen d) 0 (vo-dirty d) 0 (vo-refused d) 0)
   (unless (= rev (vo-rev d))
     (vio-refuse d +rf-setup+ "revision " (udec rev) " is not one of 9 (0.9.5), 10 to 13 (1.0 to 1.3): "

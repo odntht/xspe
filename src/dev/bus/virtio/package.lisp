@@ -24,7 +24,7 @@
     #:+vio-s-failed+
     #:+vio-ev-none+ #:+vio-ev-config+ #:+vio-ev-reset+ #:+vio-ev-live+ #:+vio-ev-qreset+ #:+vio-later+
     #:vio-dma-read8 #:vio-dma-write8 #:vio-legacy-be #:vio-signal
-    #:vio-rd #:vio-wr #:vio-init #:vio-queue #:vio-shm #:vio-field #:vio-offer #:vio-offer-legacy #:vio-withdraw
+    #:vio-memory #:vio-mem-p #:vio-rd #:vio-wr #:vio-init #:vio-queue #:vio-shm #:vio-field #:vio-offer #:vio-offer-legacy #:vio-withdraw
     #:vio-need #:vio-offered-p #:vio-has #:vio-legacy-p #:vio-packed-p #:vio-cfg-get #:vio-cfg-put #:vio-reset
     #:vio-take-event #:vio-live-p
     #:vo-id #:vo-rev #:vo-status #:vo-gen #:vo-isr #:vo-nq #:vo-be #:vo-head #:vo-ndesc #:vo-irq #:vo-refused

@@ -28,9 +28,20 @@ this area yet.
   VERSION_1) uses the guest's order: the machine says it with the hook
   `vio-legacy-be`. The order applies to the rings and to the multi-byte
   fields of the configuration space.
+- **Every address is the guest's word.** The machine says where the guest's
+  memory is, `(vio-memory d base len)` after `NAME-SETUP`, for each region. The
+  package tests every ring, table, buffer and indicator against it before it
+  calls a hook, with no sum that can wrap. What is not all in one region is a
+  driver error: it is said once, DEVICE_NEEDS_RESET is set, and nothing is read
+  or written. A device that was given no memory reaches none. A type that finds
+  an address in a request's own data uses `vio-rd` and `vio-wr`, or asks
+  `vio-mem-p` first; it never calls a hook with it.
+- A length is the guest's word too. A chain has 2^32 bytes at most
+  ([VIRTIO13] 2.7.5.2), and its buffers may all be the same memory, so a type
+  bounds the work of one request by itself.
 - Every table has a fixed size: 64 queues of 1024 entries at most, 1024
   buffers in a chain, 256 bytes of configuration space, 3 shared memory
-  regions, 32 MSI-X vectors. A device beyond these is refused, said once.
+  regions, 4 regions of guest memory, 32 MSI-X vectors. A device beyond these is refused, said once.
 - A driver error that the device cannot recover from (a bad chain, an idx
   too far ahead) sets DEVICE_NEEDS_RESET and sends the configuration change
   notification ([VIRTIO13] 2.1.2). Other errors are refused, said once,
@@ -65,9 +76,13 @@ this area yet.
 
 Declared `notinline` with defaults. A machine or a test defines them again.
 
-- `(vio-dma-read8 d a)`, `(vio-dma-write8 d a v)`: guest physical memory
-  (default `dev-dma-read8` and `dev-dma-write8`). Address translation
-  (ACCESS_PLATFORM, an IOMMU) belongs in these hooks.
+- `(vio-dma-read8 d a)`, `(vio-dma-write8 d a v)`: one byte of guest physical
+  memory (default `dev-dma-read8` and `dev-dma-write8`). They only move it: `a`
+  is always in a region of `vio-memory`. They reach memory and never a register:
+  a guest could lay a buffer over the device's own notify register otherwise,
+  and one request would run inside another. Address translation (ACCESS_PLATFORM,
+  an IOMMU) belongs in them. The regions are then those of the bus addresses, and
+  the hook has to test what it translates them to.
 - `(vio-legacy-be d)`: 1 when the guest is big-endian.
 - `(vio-signal d)`: the interrupt state changed (MMIO's `dev-irq` bit 0,
   PCI's INTx level, MSI-X messages queued in `src/dev/bus/pci`).
@@ -83,13 +98,14 @@ Declared `notinline` with defaults. A machine or a test defines them again.
 ```
 
 This defines `ECHO-SETUP (d rev)`, `ECHO-EVENT (d ev)`, `+ECHO-CFG-WORD+`,
-`ECHO-CFG-WORD` and `ECHO-CFG-SET-WORD`. The machine calls `ECHO-SETUP`, then
-`vio-pci-init`, `vio-mmio-init` or `vio-ccw-init`. A request handler
+`ECHO-CFG-WORD` and `ECHO-CFG-SET-WORD`. The machine calls `ECHO-SETUP`,
+`vio-memory`, then `vio-pci-init`, `vio-mmio-init` or `vio-ccw-init`. A request handler
 `(fn d q)` reads the chain with `vio-in8` .. `vio-in64` (`vio-vin16` ..
 in the device's order), writes with `vio-out8` .. `vio-out64`, and returns
 the bytes it wrote, or `+vio-later+` to push the chain itself later with
 `vio-push` and `vio-flush` (what it keeps for that is `vio-chain`, one 64-bit
-word; the buffers are there only until the next chain is taken). A queue that the device fills (a receive queue) uses
+word; the buffers are there only until the next chain is taken). FFFFFFFFh is
+`+vio-later+`, so a request writes fewer bytes than that. A queue that the device fills (a receive queue) uses
 `:kick` and calls `vio-pop`, `vio-push` and `vio-flush` when it has data.
 
 ## Not described
