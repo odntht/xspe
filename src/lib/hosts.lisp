@@ -180,7 +180,8 @@
       (cdr (setq *ref-host-dir-cache* (cons dir (ref-host-dir-list dir))))))
 
 (defun ref-host-dir-list (dir)
-  (let ((pre (concatenate 'string dir "/")) (names nil))
+  ;; (a stroke at its end, as of a drive's root, C:/, is the one before the names)
+  (let ((pre (if (and (> (length dir) 0) (char= #\/ (char dir (- (length dir) 1)))) dir (concatenate 'string dir "/"))) (names nil))
     (maphash (lambda (k v)
                (declare (ignore v))
                (when (and (> (length k) (length pre)) (string= pre k :end2 (length pre)))

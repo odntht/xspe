@@ -551,6 +551,35 @@ opt.gba.hle.--by-hand=7
     (case-of "discs_by_one" ("games.0=GAMES/disc")))
   nil)
 
+(defun drives (ui)
+  "Windows' drives in the browser: from a folder of games up to its drive, up to the drives, down another one, and a file on it. (Here
+   C: and D: are folders of the test's own)"
+  (declare (type xmb ui))
+  (setq *system* (system-number "windows"))
+  (folder "C:") (folder "C:/games") (folder "D:") (folder "D:/discs")
+  (file "C:/games/One.gba") (file "D:/discs/Two.cue") (file "D:/firmware.bin")
+  (macrolet ((walk (name &rest keys)
+               `(progn ,@(loop for k in keys collect `(key-press ,k))
+                       (host-write-string ,(format nil "-- ~a" name)) (host-newline)
+                       (write-text *list-title*) (host-write-string ": ") (write-text *list-status*) (host-newline)
+                       (write-rows *rows* (ui-row ui) 1 0))))
+    (case-to ("games.0=C:/games") pgdn enter pgdn enter)
+    (walk "the folder of games")
+    (walk "its drive" key-down key-enter)
+    (walk "the drives" key-down key-enter)
+    (walk "the other drive" key-down key-enter)
+    (walk "a folder on it" key-pgdn key-enter)
+    (walk "taken" key-enter)
+    (host-write-udec (ui-games ui)) (host-write-string " games") (host-newline)
+    ;; a file on a drive's root: the browser comes back to C:/ and not to C:, which is another folder there
+    (label-at ui 9 "D:/firmware.bin")
+    (setf (ui-pick ui) pick-option-file)
+    (browse-from ui (slot-address ui 9))
+    (list-folders ui)
+    (host-write-string "from a file on the root: ") (write-text (slot-address ui 2)) (host-newline))
+  (setq *system* (system-number "unix"))
+  nil)
+
 (define-entry main "main" ()
   (setq *system* (system-number "unix"))
   (test-files)
@@ -569,6 +598,7 @@ opt.gba.hle.--by-hand=7
   (fitted *menu*)
   (many-names *menu*)
   (all-games *menu*)
+  (drives *menu*)
   (systems *menu*)
   0)
 
