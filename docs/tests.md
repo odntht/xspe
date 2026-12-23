@@ -10,6 +10,7 @@
 * [The ECL oracle](#the-ecl-oracle)
 * [The lowered tests on a big-endian computer](#the-lowered-tests-on-a-big-endian-computer)
 * [Other tests](#other-tests)
+* [Who can test on what](#who-can-test-on-what)
 * [Discs: Amberlith](#discs-amberlith)
 * [Game runs](#game-runs)
 * [Continuous integration](#continuous-integration)
@@ -317,6 +318,19 @@ cmake -B build "-DXSPE_BE_CC=clang;--target=powerpc64-linux-musl;--sysroot=<root
   `tests/sys/ps3/auto/tests.cmake`.
 The autotests run the `kit` target ([run.md](run.md)), which `cmake --build
 build` builds with everything else.
+
+## Who can test on what
+
+Each test runs one time, by the author of a change (`AGENTS.md`). When a pull request needs hardware that its
+author does not have, its `Unverified / Skipped` section names the card or the console, and the author asks the
+person in this table. Correct your own row when it changes.
+
+| Hardware or system | Ask |
+|---|---|
+| Windows with an RTX 4090, the Switch | gidoneon |
+| GTX 1050, GTX 1060, RTX 3060 Ti, Steam Deck, UHD 630, Vega, all on Linux | Frankbot |
+| RX 9070 XT (RDNA 4), Radeon 610M and RTX 2080, on Linux | Phee |
+| RX 6700 XT, a PS3 as host, Adreno phones, FreeBSD, Kaby Lake graphics | Aogo |
 
 ## Discs: Amberlith
 

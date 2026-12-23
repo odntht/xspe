@@ -63,6 +63,16 @@ benchmarks live in `.claude/rules/`.
   - Skip tree-wide `ci_*`, `cmake_*` and `claude_*` lint unless their inputs changed. Mark the PR ready when green.
   - Update golden files that your change moved in the same PR, with reasons. Never update goldens that fail on `main`
     at the base ("fails on main", tell the author). A timeout is a failure.
+- **Run each test one time. Do not verify everything before a merge.**
+  - The author runs the tests of the changed area. Write the command, the commit and the counts under `Verification`.
+    Write what nobody ran under `Unverified / Skipped`, with the name of the card, console or system that it needs.
+  - The reviewer trusts that list and does not run it again. Run the unverified tests if you have the hardware. Then
+    look for new faults: plant a fault, use a random model, or run on another machine or build.
+  - One review is enough. Put a small known fault in an issue with an owner and merge.
+  - Some changes wait for all their tests. These are major changes, and changes that can break the build for all, lose
+    user data or hang a machine.
+  - After a rebase without a conflict, run no test again. After a conflict, run the tests of the files in conflict.
+  - `docs/tests.md`, "Who can test on what", tells whom to ask for hardware. Do not build the same kit two times.
 - **Every fix needs a test that fails without it.** Assemble or generate the test program. Never copy game content.
 - **Refuse, count or name what the kit cannot do, one time.** A silent wrong result is a bug (PRs #25, #30, #48, #53).
 - **Golden tests use Vulkan `spec` limits (`xspe_vk_test_limits`).** Test optional features in a separate test with
