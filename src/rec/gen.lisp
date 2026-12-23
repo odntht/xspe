@@ -3194,10 +3194,11 @@
 (defmacro define-rec-refused (name isa)
   "(NAME ix): say, once an instruction, that the emitter of ISA's instruction IX (its decoder's index) was taken
    back (WITH-REC-UNDO)"
-  (let* ((insns (isa-insn-list isa)) (said (intern (format nil "*~A-SAID*" (symbol-name name)) :rec)))
+  (let* ((insns (isa-insn-list isa)) (said (intern (format nil "*~A-SAID*" (symbol-name name)) :rec))
+         (n (max 1 (length insns)))) ; a machine's CPU may have none of a set (T32), and C has no empty array
     `(progn
-       (declaim (type (simple-array u8 (,(length insns))) ,said))
-       (defparameter ,said (make-array ,(length insns) :element-type '(unsigned-byte 8) :initial-element 0))
+       (declaim (type (simple-array u8 (,n)) ,said))
+       (defparameter ,said (make-array ,n :element-type '(unsigned-byte 8) :initial-element 0))
        (defun ,name (ix)
          (declare (type u32 ix))
          (when (= (aref ,said ix) 0)
