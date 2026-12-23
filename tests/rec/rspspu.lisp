@@ -15,32 +15,47 @@
   (let ((f (find-if (lambda (f) (<= (second f) i)) isa.mips::*rsp-state-offsets* :from-end t)))
     (if (fourth f) (format nil "~(~A~) ~D" (first f) (floor (- i (second f)) (third f))) (format nil "~(~A~)" (first f)))))
 
-(defun rsp-on-spu (cpu words entry constants)
-  "WORDS at 4000h run from ENTRY on CPU's state and DMEM -> the state's page, DMEM's page, the SPU, its instructions run"
-  (let ((spu (isa.spu::make-spu)) (dmem (isa.mips::rsp-dmem-page)) (state (isa.mips::rsp-state-page cpu)))
-    (dotimes (i 4096)
-      (setf (aref (isa.spu::spu-ls spu) i) (aref dmem i) (aref (isa.spu::spu-ls spu) (+ #x2000 i)) (aref state i)))
-    (loop for (r . v) in constants do (setf (aref (isa.spu::spu-gpr spu) r) v))
-    (isa.spu::spu-load-words spu words #x4000)
-    (isa.spu::spu-load-words spu (isa.spu::spu-assemble '((isa.spu::stop 0))) #x3000)
-    (setf (aref (isa.spu::spu-gpr spu) 0) (ash #x3000 96))
-    (isa.spu::spu-start spu entry)
-    (let ((n (isa.spu::spu-run spu 1000000)))
-      (unless (and (= (isa.spu::spu-status spu) isa.spu::+spu-stopped+) (= (logand (isa.spu::spu-pc spu) #x3FFF8) #x3000))
-        (error "the program did not come back: status ~X at ~5,'0X after ~D" (isa.spu::spu-status spu) (isa.spu::spu-pc spu) n))
-      (values (subseq (isa.spu::spu-ls spu) #x2000 #x3000) (subseq (isa.spu::spu-ls spu) 0 #x1000) spu (- n 1)))))
+(defconstant +rsp-left+ #x2F80)          ; how many instructions may run; behind it, why the run stopped and how many ran
+(defconstant +rsp-back+ #x2FC0)          ; where the program comes back to
 
-(defun rsp-judge (name make words entry constants)
+(defun rsp-on-spu (cpu program left)
+  "PROGRAM, (words origin entry), run on CPU's state and DMEM for LEFT instructions at most -> the state's page, DMEM's
+   page, why it stopped, the RSP's instructions run, the SPU's"
+  (destructuring-bind (words origin entry) program
+    (let ((spu (isa.spu::make-spu)) (dmem (isa.mips::rsp-dmem-page)) (state (isa.mips::rsp-state-page cpu)))
+      (flet ((word (at) (isa.spu::spu-ls-load spu at 4)))
+        (dotimes (i 4096)
+          (setf (aref (isa.spu::spu-ls spu) i) (aref dmem i) (aref (isa.spu::spu-ls spu) (+ #x2000 i)) (aref state i)))
+        (isa.spu::spu-ls-store spu +rsp-left+ 4 left)
+        (isa.spu::spu-load-words spu words origin)
+        (isa.spu::spu-load-words spu (isa.spu::spu-assemble '((isa.spu::stop 0))) +rsp-back+)
+        (setf (aref (isa.spu::spu-gpr spu) 0) (ash +rsp-back+ 96))
+        (isa.spu::spu-start spu entry)
+        (let ((n (isa.spu::spu-run spu 1000000)))
+          (unless (and (= (isa.spu::spu-status spu) isa.spu::+spu-stopped+)
+                       (= (logand (isa.spu::spu-pc spu) #x3FFF8) +rsp-back+))
+            (error "the program did not come back: status ~X at ~5,'0X after ~D" (isa.spu::spu-status spu)
+                   (isa.spu::spu-pc spu) n))
+          (values (subseq (isa.spu::spu-ls spu) #x2000 #x3000) (subseq (isa.spu::spu-ls spu) 0 #x1000)
+                  (word (+ +rsp-left+ 4)) (word (+ +rsp-left+ 8)) (- n 1)))))))
+
+(defun rsp-program (words)
+  "the RSP's WORDS, from IMEM address 0 on, as (words origin entry) for an SPU"
+  (let ((imem (make-array 1024 :initial-element 0)))
+    (loop for w in words for i from 0 do (setf (aref imem i) w))
+    (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem '(0))
+      (list (coerce code 'list) table entry))))
+
+(defun rsp-judge (name make program)
   "MAKE's start (a function of a fresh CPU) on both sides, each result compared -> T when nothing differs"
   (let ((cpu (isa.mips::make-mips)))
     (funcall make cpu)
-    (multiple-value-bind (state dmem spu n) (rsp-on-spu cpu words entry constants)
-      (declare (ignore spu))
+    (multiple-value-bind (state dmem why k n) (rsp-on-spu cpu program 100000)
       (let* ((ran (isa.mips::rsp-mix-run cpu))
              (s (rsp-bytes-differ state (isa.mips::rsp-state-page cpu) isa.mips::*rsp-state-seen*))
              (d (rsp-bytes-differ dmem (isa.mips::rsp-dmem-page) '((0 . 4096)))))
-        (format t "~A: ~D instructions of the RSP's in ~D of the SPU's; ~D bytes of the state differ, ~D of DMEM~%"
-                name ran n (length s) (length d))
+        (format t "~A: ~D instructions of the RSP's in ~D of the SPU's, stopped for ~D after ~D; ~D bytes of the state differ, ~D of DMEM~%"
+                name ran n why k (length s) (length d))
         (when s (format t "  the state: ~{~A~^, ~}~%" (remove-duplicates (mapcar #'rsp-field-at s) :test #'string=)))
         (when d (format t "  DMEM from ~3,'0X~%" (first d)))
-        (and (null s) (null d))))))
+        (and (null s) (null d) (= k ran))))))

@@ -28,6 +28,14 @@ static uint8_t in[PAGES] __attribute__((aligned(128))), out[PAGES] __attribute__
 static volatile uint32_t line[64] __attribute__((aligned(128))); /* the PPU's, then the SPU's */
 static uint32_t jobs;
 
+/* the word of the run's own answer at OFF behind the state: how it ended (src/rec/genspu.lisp) */
+static uint32_t said(uint32_t off)
+{
+	const uint8_t *p = out + 4096 + 0xF80 + off;
+
+	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
 /* one job of KIND -> 0 when no answer came within two seconds */
 static int job(uint32_t kind)
 {
@@ -75,13 +83,13 @@ void CTIL_N(main)(void)
 	uint64_t run = 0, all = 0, least = ~0ull;
 
 	segments[0].type = segments[1].type = 1; /* copies */
-	segments[0].ls = 0x3000;
-	segments[0].size = sizeof spu_jobs;
-	segments[0].from = lv2_ptr(spu_jobs);
-	segments[1].ls = 0x4000;
-	segments[1].size = sizeof spu_code;
-	segments[1].from = lv2_ptr(spu_code);
-	image.entry = 0x3000;
+	segments[0].ls = SPU_CODE_LS;
+	segments[0].size = sizeof spu_code;
+	segments[0].from = lv2_ptr(spu_code);
+	segments[1].ls = SPU_JOBS_LS;
+	segments[1].size = sizeof spu_jobs;
+	segments[1].from = lv2_ptr(spu_jobs);
+	image.entry = SPU_JOBS_LS;
 	image.segments = lv2_ptr(segments);
 	image.count = 2;
 	group_attr[0] = thread_attr[1] = 4;
@@ -110,8 +118,11 @@ void CTIL_N(main)(void)
 		for (word = 0; word < PAGES; word += 128)
 			out[word] = 0xAA;
 		k = job(RUN);
-		if (k && (i < 4 || i == RUNS - 1))
+		if (k && (i < 4 || i == RUNS - 1)) {
 			CHECK(!(bad = wrong(rsp_want)), bad);
+			CHECK(said(8) == RSP_INSNS, said(8));
+			CHECK(said(4) == 2, said(4)); /* an instruction for the caller: BREAK */
+		}
 		run += line[33];
 		all += line[34];
 		if (line[33] < least)

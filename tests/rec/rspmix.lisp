@@ -3,7 +3,7 @@
 ;;;;
 ;;;; Two streams of eight 16-bit lanes at DMEM 000h and 100h are mixed, each with a gain of 300h's lanes (VMUDH, VMADH),
 ;;;; and their product is added in fractions (VMACF); both results go to 400h on, sixteen turns, a counted branch with
-;;;; its delay slot. BREAK ends it. RSP-MIX-STATE is what a run begins with, RSP-MIX-RUN the RSP's own executor.
+;;;; its delay slot. BREAK ends it, and is the caller's: a run stops before it. RSP-MIX-STATE is what a run begins with, RSP-MIX-RUN the RSP's own executor.
 
 (in-package :isa.mips)
 
@@ -42,5 +42,5 @@
   cpu)
 
 (defun rsp-mix-run (cpu)
-  "*RSP-MIX* to its BREAK in the RSP's executor -> the instructions run"
-  (rsp-run cpu #xFFFFFFFF 100000))
+  "*RSP-MIX* up to its BREAK, which has not run, in the RSP's executor -> the instructions run"
+  (rsp-run cpu (* 4 (1- (length *rsp-mix*))) 100000))
