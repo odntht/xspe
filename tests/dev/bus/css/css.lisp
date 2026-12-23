@@ -10,7 +10,7 @@
 ;;;; length and SLI, a first CCW that is a TIC, TIC, a TIC after a
 ;;;; TIC, a count of zero, the status
 ;;;; modifier skipping a CCW, IDA, protection, a waiting command and HALT
-;;;; I/O, TEST I/O and START I/O with status pending, attention.
+;;;; I/O, TEST I/O and START I/O with status pending, attention, IPL.
 
 (in-package :dev.bus.css)
 
@@ -161,7 +161,14 @@
   (chk "attention CSW" (csw) #x0000000080000000)
   (chk "TCH 1" (css-tch 1) 0)
   (chk "TCH 2" (css-tch 2) 3)
-  (chk "programs" *css-programs* 14)
+  ;; IPL: the implied read of 24 bytes at 0 (the device gives 8: SLI), chained to the NOP at 8
+  (dotimes (i 24) (mem-write 8 i 0))
+  (ccw 8 #x03 0 0 1)
+  (chk "IPL" (css-ipl #x191) #x000000100C000000)
+  (chk "IPL data" (mem-read 64 0 :be) #x0102030405060708)
+  (chk "IPL leaves nothing pending" (css-tio #x191) 0)
+  (chk "IPL to no device" (css-ipl #x192) #xFFFFFFFFFFFFFFFF)
+  (chk "programs" *css-programs* 15)
   (host-write-string (if (= *fails* 0) "PASS" "FAILED")) (host-newline))
 
 (define-entry css-main "main" () (main))

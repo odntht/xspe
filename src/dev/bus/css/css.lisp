@@ -228,14 +228,16 @@
       #xFFFFFFFFFFFFFFFF
       (mem-read 64 a :be)))
 
-(defun css-run (s ccwa)
-  "run slot S's program from the CCW at CCWA until it ends or its device waits"
-  (declare (type u16 s) (type u32 ccwa))
-  (let ((a ccwa) (prev-tic 0) (pci 0))
-    (declare (type u32 a) (type u8 prev-tic pci))
+(defun css-run (s ccwa first)
+  "run slot S's program from the CCW at CCWA until it ends or its device waits; FIRST, when not zero, is the
+   first CCW itself (the IPL's implied CCW)"
+  (declare (type u16 s) (type u32 ccwa) (type u64 first))
+  (let ((a ccwa) (prev-tic 0) (pci 0) (implied first))
+    (declare (type u32 a) (type u8 prev-tic pci) (type u64 implied))
     (loop
-      (let ((w (css-fetch-ccw s a)))
+      (let ((w (if (/= implied 0) implied (css-fetch-ccw s a))))
         (declare (type u64 w))
+        (setq implied 0)
         (when (= w #xFFFFFFFFFFFFFFFF)
           (return-from css-run (css-end s (+ a 8) 0 +cs-prog+ 0)))
         (let ((cmd (bit-field w 56 8)) (data (bit-field w 32 24)) (count (bit-field w 0 16)))
@@ -322,6 +324,32 @@
                          (return-from css-run (css-end s next us cs resid)))))))))))))
   nil)
 
+;;; ---- initial program loading ------------------------------------------------------------------
+
+(defun css-ipl (addr)
+  "the IPL's channel program on the device at ADDR ([S370POP] 4-35): an implied CAW of key 0 and an implied
+   first CCW, a read (02) of 24 bytes at 0 with command chaining and SLI, then the CCWs at 8 and 16 and on.
+   No interruption is left for its ending -> its CSW, or #xFFFFFFFFFFFFFFFF when the device is not operational
+   or waits"
+  (declare (type u16 addr))
+  (let ((s (aref *css-map* addr)))
+    (if (= s +css-none+)
+        #xFFFFFFFFFFFFFFFF
+        (progn
+          (when (= (aref *css-pend* s) 1)
+            (setf (aref *css-pend* s) 0)
+            (setq *css-npend* (- *css-npend* 1)))
+          (setf (aref *css-key* s) 0 (aref *css-chained* s) 0 (aref *css-busy* s) 0)
+          (setq *css-programs* (+ *css-programs* 1))
+          (css-device-start (aref *css-kind* s) (aref *css-unit* s))
+          (css-run s 0 (logior (ash #x02 56) (ash (logior +f-cc+ +f-sli+) 24) 24))
+          (if (= (aref *css-busy* s) 1)
+              (progn (setf (aref *css-busy* s) 0) #xFFFFFFFFFFFFFFFF)
+              (progn
+                (setf (aref *css-pend* s) 0)
+                (setq *css-npend* (- *css-npend* 1))
+                (aref *css-csw* s)))))))
+
 ;;; ---- the instructions --------------------------------------------------------------------------
 
 (defun css-take-csw (s)
@@ -349,7 +377,7 @@
              (css-device-start (aref *css-kind* s) (aref *css-unit* s))
              (if (/= (bit-field caw 24 4) 0)
                  (css-end s 0 0 +cs-prog+ 0)
-                 (css-run s (logand caw #xFFFFFF)))
+                 (css-run s (logand caw #xFFFFFF) 0))
              ;; an error found before the device was given a command: no operation was initiated, the
              ;; CSW stored by START I/O (13-27, and 12-33 for a first CCW that is a TIC)
              (if (and (= *css-given* 0) (= (aref *css-busy* s) 0))
@@ -439,7 +467,7 @@
   (let ((s (aref *css-map* addr)))
     (when (and (/= s +css-none+) (= (aref *css-busy* s) 1))
       (setf (aref *css-busy* s) 0)
-      (css-run s (aref *css-ccwa* s))))
+      (css-run s (aref *css-ccwa* s) 0)))
   nil)
 
 (defun css-attention (addr)

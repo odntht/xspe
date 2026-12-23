@@ -7,7 +7,7 @@
     ;; the devices on the channels
     #:css-reset #:css-attach #:css-slot #:*css-buf* #:+css-none+ #:+css-wait+
     ;; the S/370 I/O instructions' answers (condition codes)
-    #:css-sio #:css-tio #:css-hio #:css-clrio #:css-tch #:css-stidc #:css-take
+    #:css-ipl #:css-sio #:css-tio #:css-hio #:css-clrio #:css-tch #:css-stidc #:css-take
     ;; the machine's time and the devices' own events
     #:css-tick #:css-pending-p #:css-resume #:css-attention #:*css-latency*
     ;; what the machine defines again (notinline)
