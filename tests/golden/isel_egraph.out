@@ -90,6 +90,10 @@ b2i-fsubnormal-p-32-bits: proved, 1 instances
 b2i-fsubnormal-p-64-bits: proved, 1 instances
 fsign-32-is-bit-31: proved, 1 instances
 fsign-64-is-bit-63: proved, 1 instances
+gather-bits-8: proved, 1 instances
+gather-bits-16: proved, 1 instances
+gather-bits-32: proved, 1 instances
+gather-bits-16-8: proved, 1 instances
 carry-out-compare: proved for operands of its :widths ((a w)), 4 instances (wider operands: refuted)
 carry-out-compare-wide: proved, 4 instances
 carry-out-zero-cin: proved, 4 instances
@@ -145,7 +149,7 @@ add-lt-is-borrow: proved for operands of its :widths ((c w) (d w)), 4 instances 
 add-carry-lt-is-carry-out: proved for operands of its :widths ((c w)), 4 instances (wider operands: refuted)
 sub-lt-is-borrow-flat: proved for operands of its :widths ((c w) (d w)), 4 instances (wider operands: refuted)
 sub-lt-is-borrow-group: proved for operands of its :widths ((c w) (d w)), 4 instances (wider operands: refuted)
-axioms: 147, 0 not proved
+axioms: 151, 0 not proved
 a false axiom, (a | b) & m = a | (b & m): refuted
 a false axiom on a test, b2i (b2i t = 1) = b2i (not t): refuted
 a false axiom, sext n (x >> k) = sext (n + k - 1) x >> k: refuted
