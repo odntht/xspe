@@ -942,12 +942,19 @@
     (string-equal (if (stringp a) a (symbol-name a))
                   (if (stringp b) b (symbol-name b))))
 
+  (defun departure-op-match-p (a b)
+    "is operation A of a departure B of a tile: the same name, or the same (<set> \"<name>\") whatever package
+     the set's symbol was read in ((glsl \"Fma\"))"
+    (or (equal a b)
+        (and (consp a) (consp b) (symbolp (car a)) (symbolp (car b)) (string= (symbol-name (car a)) (symbol-name (car b)))
+             (equal (cdr a) (cdr b)))))
+
   (defun find-departure (isa op &key (driver *departure-driver*) (version *departure-version*)
                                      (chip *departure-chip*) (when-clause nil))
     "first active departure for ISA and OP matching WHEN-CLAUSE (nil: unconditional departures only)"
     (find-if (lambda (d)
                (and (departure-isa-match-p (getf d :isa) isa)
-                    (equal (getf d :op) op)
+                    (departure-op-match-p (getf d :op) op)
                     (equal (getf d :when) when-clause)
                     (departure-active-p d :driver driver :version version :chip chip)))
              *departures*))
@@ -957,7 +964,7 @@
     "first active :when departure for ISA and OP, or nil"
     (find-if (lambda (d)
                (and (departure-isa-match-p (getf d :isa) isa)
-                    (equal (getf d :op) op)
+                    (departure-op-match-p (getf d :op) op)
                     (getf d :when)
                     (departure-active-p d :driver driver :version version :chip chip)))
              *departures*))
@@ -1007,7 +1014,8 @@
                 ((getf d :off) nil)
                 ((getf d :gives)
                  (let ((copy (copy-list tl)))
-                   (setf (getf copy :body) (getf d :gives))
+                   ;; the measured body is what the hardware does, not a bound on it
+                   (setf (getf copy :body) (getf d :gives) (getf copy :approx) nil (getf copy :open) nil)
                    (when (getf d :params) (setf (getf copy :params) (getf d :params)))
                    (push copy out)))
                 ((getf d :open)
@@ -1016,11 +1024,24 @@
                    (push copy out)))
                 (t (push tl out))))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun departure-fault (plist)
+    "what is wrong with PLIST, DEFDEPARTURE's, or nil: a key it does not know, not one thing said (:gives, :off or
+     :open), or no source (:seen, where it was measured, or :guide)"
+    (let ((says (remove-if-not (lambda (k) (getf plist k)) '(:gives :off :open)))
+          (unknown (loop for (k nil) on plist by #'cddr
+                         unless (member k '(:when :driver :versions :chip :gives :off :open :guide :seen)) collect k)))
+      (cond (unknown (format nil "unknown key ~S" (first unknown)))
+            ((/= (length says) 1) (format nil "it says ~S, and one of :gives, :off and :open is asked" (or says "nothing")))
+            ((not (or (getf plist :seen) (getf plist :guide))) "neither :seen (where it was measured) nor :guide")))))
+
 (defmacro defdeparture (isa op &rest spec)
   "register a hardware or driver departure from ISA's specification for OP"
   (let* ((has-params (and spec (listp (car spec)) (not (keywordp (car spec)))))
          (params (if has-params (car spec) nil))
          (plist (if has-params (cdr spec) spec)))
+    (let ((fault (departure-fault plist)))
+      (when fault (error "defdeparture ~A ~S: ~A" isa op fault)))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *departures*
              (append *departures*
