@@ -37,7 +37,7 @@
   ;; ---- the lane body of an xmm form ----------------------------------------------
 
   (defvar *x86-vec-bits* 128
-    "the vector register whose lanes are read: 128 (xmm, the :v128 tiles), 256 (ymm: grvx64.lisp's lanes)")
+    "the vector register whose lanes are read: 128 (xmm, the :v128 tiles), 256 (ymm: X86-YMM-TILES)")
 
   (defun x86-vec-operand-p (o)
     "is operand O, (name role class width access . options), a vector register of *X86-VEC-BITS* (or its
@@ -78,6 +78,12 @@
     (cond ((symbolp e) (let ((b (assoc e env))) (if b (cdr b) e)))
           ((atom e) e)
           ((eq (car e) 'quote) e)
+          ;; a map of both halves of a ymm (flags.lisp's macro), as the two maps it is
+          ((eq (car e) 'isa.x86::x86-vmap256)
+           (destructuring-bind (w fn &rest vs) (cdr e)
+             (x86-dag-expr `(dpb (vmap ,w ,fn ,@(mapcar (lambda (v) `(bit-field ,v 128 128)) vs)) (byte 128 128)
+                                 (vmap ,w ,fn ,@(mapcar (lambda (v) `(wrap 128 ,v)) vs)))
+                           env)))
           ((eq (car e) 'lambda)
            (list* 'lambda (second e)
                   (mapcar (lambda (y) (x86-dag-expr y (remove-if (lambda (b) (member (car b) (second e))) env)))
@@ -466,18 +472,23 @@
   (defvar *x86-made-tiles* nil "((name (form list . host features) . tiles) ...): X86-MADE-TILES' answers")
 
   (defun x86-made-tiles (name bits tile)
-    "TILE of each form of BITS bits that the build CPU runs and the cost model prices, where it gives one, kept
-     under NAME for the forms and the host's features it was made with"
+    "TILE of each form of BITS bits (*X86-VEC-BITS*) that the build CPU runs and the cost model prices, where it
+     gives one, kept under NAME for the forms and the host's features it was made with"
     (let ((key (cons isa.x86::*x86-form-list* (isa.x86:x86-host-features))) (e (assoc name *x86-made-tiles*)))
       (unless (and e (equal (second e) key))
         (setq e (list* name key (loop for f in (isa.x86:x86-form-list)
                                       for tl = (and (eql (isa.x86:x86f-vlen f) bits) (null (isa.x86:x86f-unread f))
                                                     (isa.x86:x86f-body f) (isa.x86:x86-form-host-p f)
                                                     (isa.x86::x86-form-cost-units (isa.x86:x86f-name f))
-                                                    (funcall tile f))
+                                                    (let ((*x86-vec-bits* bits)) (funcall tile f)))
                                       when tl collect tl))
               *x86-made-tiles* (cons e (remove name *x86-made-tiles* :key #'first))))
       (cddr e)))
+
+  (defun x86-ymm-tile-of (f)
+    "form F's tile on ymm registers (x86lane.lisp), made alone: a kit asks for the few that its plans name"
+    (and (eql (isa.x86:x86f-vlen f) 256) (isa.x86:x86f-body f)
+         (let ((*x86-vec-bits* 256)) (catch 'not-lanes (x86-ymm-tile f)))))
 
   (defun x86-scalar-float-tiles ()
     "the scalar float tiles (above)"
@@ -674,56 +685,36 @@
 
   (defun x86-vec-widened-cover (w params body arg-plans)
     "-> cost and plan of BODY, a W-bit lane (W in 8, 16, 32) over PARAMS (their
-     operands' plans ARG-PLANS), computed in 2*W-bit lanes: each half (or even/odd)
-     zero-extended, covered at 2*W bits, and packed back; the cost counts a
-     repeated subplan once (WRITES-SHARED-COST)"
-    (let* ((w2 (* 2 w))
-           (wb (floor w 8))
-           (half-lanes (floor 8 wb))
+     operands' plans ARG-PLANS), computed in 2*W-bit lanes: each half (or even/odd, or
+     both in a ymm) zero-extended, covered at 2*W bits, and packed back, the cheapest
+     of them; the cost counts a repeated subplan once (WRITES-SHARED-COST)"
+    (let* ((w2 (* 2 w)) (wb (floor w 8)) (tiles (x86-vec-width-tiles w2))
            ;; the cheapest of the tiles whose lane body is the or of its two operands (POR, VPOR, ORPD ...: since
            ;; #906 their bodies are one spelling, so the first in the table is not the cheapest)
-           (por (let ((best nil) (best-c nil))
-                  (dolist (tl (x86-vec-width-tiles 64) best)
-                    (when (equal (getf tl :body) (list 'logior (first (getf tl :params)) (second (getf tl :params))))
-                      (let ((c (funcall *tile-cost* (getf tl :op) :v128)))
-                        (when (or (null best-c) (< c best-c)) (setq best tl best-c c))))))))
-      (when por
-        (multiple-value-bind (lc lplan)
-            (cover-lane-body body w2 params (x86-vec-width-tiles w2)
-                             #'x86-vec-leaf-cost #'x86-lane-alternatives :leaf-width w)
-          (when lc
-            (flet ((price (plan)
-                     ;; its subplans priced once each, as a variant's are (tile.lisp's WALK-SHARED)
-                     (writes-shared-cost (list (cons '(:v128) plan)) (lambda (target) (declare (ignore target)) :v128))))
-              (let* ((eo (vec-even-odd-plan w params body lplan arg-plans))
-                     (ec (and eo (price eo))))
-                (when (and eo (< w 32))
-                  (return-from x86-vec-widened-cover (values ec eo)))
-                (flet ((half (k) (let ((m (make-list 16)))
-                                   (dotimes (j half-lanes)
-                                     (dotimes (b wb)
-                                       (setf (nth (+ (* 2 wb j) b) m) (+ (* 8 k) (* wb j) b))))
-                                   m))
-                       (pack-map (base) (let ((m (make-list 16)))
-                                          (dotimes (j half-lanes)
-                                            (dotimes (b wb)
-                                              (setf (nth (+ base (* wb j) b) m) (+ (* 2 wb j) b))))
-                                          m))
-                       (gplan (p m) (perm-plan (x86-tiles) p m)))
-                  (let* ((halves (loop for k below 2
-                                       collect (let ((args (mapcar (lambda (ap) (cons (car ap) (gplan (cdr ap) (half k))))
-                                                                   arg-plans))
-                                                     (*v128-plan-memo* (make-hash-table :test 'eq)))
-                                                 (and (every #'cdr args)
-                                                      (lane-plan-v128 lplan (lane-kind w2) w2 args)))))
-                         (lo (and (first halves) (gplan (first halves) (pack-map 0))))
-                         (hi (and (second halves) (gplan (second halves) (pack-map 8))))
-                         (plan (and lo hi (list :op (getf por :op) :v128 '(:v128 :v128) lo hi)))
-                         (c (and plan (price plan))))
-                    (cond ((and ec (or (null c) (< ec c)))
-                           (values ec eo))
-                          (plan (values c plan))
-                          (t (values nil nil))))))))))))
+           (por (cheapest-tile (lambda (tl) (equal (getf tl :body) (list 'logior (first (getf tl :params)) (second (getf tl :params))))) (x86-vec-width-tiles 64) *tile-cost*))
+           (lane (and por (nth-value 1 (cover-lane-body body w2 params tiles #'x86-vec-leaf-cost #'x86-lane-alternatives
+                                                        :leaf-width w)))))
+      (labels ((moved (plan to from)
+                 ;; the bytes of PLAN's value that a half holds, from FROM + STEP * lane on, put at TO's; the others 0
+                 (let ((m (make-list 16)))
+                   (dotimes (j (floor 8 wb))
+                     (dotimes (b wb) (setf (nth (+ (first to) (* (second to) j) b) m) (+ (first from) (* (second from) j) b))))
+                   (perm-plan (x86-tiles) plan m)))
+               (half (at)
+                 (let ((args (mapcar (lambda (ap) (cons (car ap) (moved (cdr ap) (list 0 (* 2 wb)) (list at wb)))) arg-plans))
+                       (*v128-plan-memo* (make-hash-table :test 'eq)))
+                   (and (every #'cdr args)
+                        (moved (lane-plan-v128 lane (lane-kind w2) w2 args) (list at wb) (list 0 (* 2 wb))))))
+               (halves () (let* ((lo (half 0)) (hi (and lo (half 8))))
+                            (and hi (list :op (getf por :op) :v128 '(:v128 :v128) lo hi)))))
+        (when lane
+          (let ((eo (vec-even-odd-plan w params body lane arg-plans)) (best nil) (bc nil))
+            (dolist (plan (list (and (not (and eo (< w 32))) (halves)) eo (vec-wide-plan w lane arg-plans tiles (x86-ymm-tiles) *tile-cost*))
+                          (values bc best))
+              (when plan
+                ;; its subplans priced once each, as a variant's are (tile.lisp's WALK-SHARED)
+                (let ((c (writes-shared-cost (list (cons '(:v128) plan)) (lambda (target) (declare (ignore target)) :v128))))
+                  (when (or (null bc) (< c bc)) (setq best plan bc c))))))))))
 
   ;; ---- semantic discovery for bit-gather and bit-expand tiles ------------------------------
   ;; Replaces hardcoded x86 mnemonic lookups (VPSLLW/PSLLW, VPMOVB2M, VPMOVMSKB/PMOVMSKB,

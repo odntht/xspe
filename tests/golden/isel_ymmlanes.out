@@ -1,0 +1,8 @@
+lanes of 16 bits in a ymm: 153 forms proved; no ymm form: pavgw.xmm.xmm/m128
+lanes of 32 bits in a ymm: 177 forms proved; no ymm form: cmpps.xmm.xmm/m128.imm8 vcvtps2udq.xmm.xmm/m128 vcvttps2udq.xmm.xmm/m128 vcvtudq2ps.xmm.xmm/m128 vdpbf16ps.xmm.xmm.xmm/m128 vpmaddwd.xmm.xmm.xmm/m128~2 vpsravd.xmm.xmm.xmm/m128~2
+lanes of 64 bits in a ymm: 116 forms proved; no ymm form: cmppd.xmm.xmm/m128.imm8 vcvtpd2qq.xmm.xmm/m128 vcvtpd2uqq.xmm.xmm/m128 vcvtqq2pd.xmm.xmm/m128 vcvttpd2qq.xmm.xmm/m128 vcvttpd2uqq.xmm.xmm/m128 vcvtuqq2pd.xmm.xmm/m128 vrcp14pd.xmm.xmm/m128 vrsqrt14pd.xmm.xmm/m128
+one mean: cost 1340, xmm, :PROVED
+six steps: cost 9724, ymm, :PROVED
+a wrong widening: :REFUTED
+a tile alone: the list's, lists made for it: 0
+[exit 0]

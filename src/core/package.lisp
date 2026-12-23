@@ -212,6 +212,7 @@
     #:set-reg-load #:end-block #:step-begin #:step-end
     ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
     #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be #:lanes-at-once #:lanes-one-by-one #:gather-bits #:vext #:vext-form #:lane-sub-kind
+    #:lane-kind #:lane-kind-width #:lane-plan-v128 #:*v128-plan-memo* #:*lane-constant* #:cheapest-tile #:vec-wide-plan
     #:iota-p #:lane-as-field #:narrowing-vlanes-vmap
     #:field-of #:field-low-zeros #:field-merge
     #:sat-single-top-rewrite #:sat-flags-differ-form #:sat-value-alts #:sat-flag-alts #:mulh-double-alts

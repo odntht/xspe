@@ -300,9 +300,9 @@
 (defun rec-tcold-room-p ()
   "does *REC-CODE* and the constant pool have room for one cold-end exact variant plus space stubs and pool?"
   (and (<= (+ *rec-pos* +rec-insn-max-bytes+ (* 96 (+ *rec-scold-n* 1))
-              15 (* 16 (+ *rec-npool* +rec-pool-insn+)))
+              15 (* 16 (+ *rec-npool* (rec-pool-insn-room))))
            (length *rec-code*))
-       (<= (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
+       (<= (+ *rec-npool* (rec-pool-insn-room)) +rec-pool-max+)
        (<= (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+)))
 
 (defun rec-room-p ()
@@ -315,11 +315,11 @@
   (and (<= (+ *rec-pos* +rec-insn-max-bytes+ (* 15 (+ *rec-nalias* 32 (* 2 *rec-probe-room*)))
               (* 96 (+ *rec-scold-n* 1))
               (* 512 (+ *rec-tcold-n* 1))
-              15 (* 16 (+ *rec-npool* +rec-pool-insn+))
+              15 (* 16 (+ *rec-npool* (rec-pool-insn-room)))
               ;; and the stubs of the block's prefix exits, the next instruction's too (block.lisp)
               (* (rec-prefix-stub-bytes) (+ *rec-prefix-n* *rec-prefix-exit*)))
            *rec-code-limit*)
-       (<= (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
+       (<= (+ *rec-npool* (rec-pool-insn-room)) +rec-pool-max+)
        (<= (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+)))
 
   (defun rec-predicate-emitters (isa state prefix &optional (emit-vars t))

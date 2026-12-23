@@ -503,11 +503,11 @@
     (let ((hit (assoc op *x86-plan-tiles* :test #'equal))) (when hit (return-from x86-tile-of (cdr hit))))
     (let* ((fn (cond ((and (symbolp op) (not (keywordp op))) op) ((and (consp op) (member (car op) '(:mem :smem :xmm :fpflags)) (symbolp (second op))) (second op))))
            (f (and fn (null *x86-tiles*) (isa.x86::x86-form-named fn)))
-           (tl (and f (find op (x86-tile f) :key (lambda (ti) (getf ti :op)) :test #'equal))))
+           (tl (and f (find op (cons (x86-ymm-tile-of f) (x86-tile f)) :key (lambda (ti) (getf ti :op)) :test #'equal))))
       (when tl (push (cons op tl) *x86-plan-tiles*) (return-from x86-tile-of tl)))
     (or (values (gethash op (cdr (setq *x86-scalar-tiles-by-op* (tiles-by-op (x86-scalar-tiles) *x86-scalar-tiles-by-op*)))))
         (values (gethash op (cdr (setq *x86-tiles-by-op* (tiles-by-op (x86-tiles) *x86-tiles-by-op*)))))
-        (x86-div-tile-of op)))
+        (find op (x86-ymm-tiles) :key (lambda (tl) (getf tl :op))) (x86-div-tile-of op)))
 
   (defun x86-plan-tiles (plans)
     "((op . tile) ...) for every tile PLANS use"
@@ -899,8 +899,8 @@
     "((form-list avx evex) . table): X86-VEC-ENCODING-PENALTY's answers")
 
   (defun x86-vec-encoding-penalty (op)
-    "Prefer EVEX when AVX-512VL is present (32 XMM registers) and VEX over
-     legacy SSE when AVX is present (avoids SSE/AVX domain transitions)."
+    "Prefer EVEX when AVX-512VL is present (32 XMM registers) and VEX over legacy SSE when AVX is
+     present (avoids SSE/AVX domain transitions); a ymm form has no other of its work to be preferred to."
     (let* ((avx (isa.x86:model-has-all 'isa.x86::host '(:avx)))
            (evex (isa.x86:model-has-all 'isa.x86::host '(:avx512f :avx512vl)))
            (memo *x86-vec-penalties*))
@@ -918,7 +918,7 @@
                   (let* ((mem (and (consp op) (member (car op) '(:mem :smem))))
                          (name (if mem (second op) (and (symbolp op) (not (keywordp op)) op)))
                          (f (and name (isa.x86:find-x86-form name))))
-                    (if (and f (x86-vector-form-p f))
+                    (if (and f (x86-vector-form-p f) (/= (isa.x86:x86f-vlen f) 256))
                         (let ((e (isa.x86::x86f-enc f)))
                           (+ (if (and (= (isa.x86::x86e isa.x86::vex e) 0)
                                       (= (isa.x86::x86e isa.x86::evex e) 0))
@@ -1006,7 +1006,7 @@
     (and (consp p) (eq (car p) :leaf)
          (let ((x (second p)))
            (or (and (lane-kind-width kind) (integerp x))
-               (and (eq kind :v128)
+               (and (member kind '(:v128 :v256))
                     (or (not (and (consp x) (keywordp (car x)))) (eq (car x) :pool)))))))
 
   (defun x86-plan-pool-leaves (plan kind)
@@ -1079,7 +1079,7 @@
                       (let ((mark added))
                         (prog1 (lower-1 p k)
                           (loop until (eq added mark) do (remhash (pop added) seen)))))
-                     ((not (member k '(:i64 :v128 :k64 :lane8 :lane16 :lane32 :lane64))) (lower-1 p k))
+                     ((not (member k '(:i64 :v128 :v256 :k64 :lane8 :lane16 :lane32 :lane64))) (lower-1 p k))
                      (t (let ((key (cons k (gethash p (second copy-reads)))))
                           (multiple-value-bind (hit found) (gethash key seen)
                             (if found
@@ -1524,7 +1524,7 @@
     :plan-cost x86-plan-cost :held-leaves x86-plan-pool-leaves :share-saving x86-share-saving :leaf-cost x86-leaf-cost :unify-hook x86-unify-hook :bind-target x86-bind-target
     :tile-local-choice x86-tile-local-choice
     :operand x86-operand-value :lane-cover x86-vec-lane-cover :imm-forms x86-imm-forms :lane-forms x86-lane-forms
-    :lane-form-runs-p x86-lane-form-runs-p
+    :lane-form-runs-p x86-lane-form-runs-p :wide-tiles x86-ymm-tiles
     :memory (:order :le :read le-mem :write le-store :address-width 32 :space-read x86-smem :space-write x86-sstore)
     :emitter (:rec "GEN-EMITTER")))
 

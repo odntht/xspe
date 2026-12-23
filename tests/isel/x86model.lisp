@@ -12,7 +12,7 @@
   (eval `(let ,(mapcar (lambda (f) (list (car f) (cdr f))) *model-fields*) ,e)))
 
 (defun x86-model-run (plan regs cpu &optional (memo (make-hash-table :test 'eq)))
-  "PLAN's 128-bit value, each tile's form run by its function on CPU (an x86
+  "PLAN's value, 128 bits or a :v256 node's, each tile's form run by its function on CPU (an x86
    model: MXCSR at its reset value); REGS: alist (:reg r) -> value. A subplan
    the plan repeats (the same list) runs once (MEMO), as the emitter computes it"
   (if (and (consp plan) (eq (car plan) :op))
@@ -49,14 +49,14 @@
                                   (let ((r (incf next)))
                                     (if (eq (third o) 'isa.x86::gpr)
                                         (setf (aref (isa.x86::x86-gprs cpu) r) (if k (nth k args) 0))
-                                        (setf (aref (isa.x86::x86-xmm cpu) r) (if k (nth k args) 0)))
+                                        (isa.x86::x86-set-vreg cpu r (fourth o) (if k (nth k args) 0) t))
                                     (when (eq o dest) (setq dest-reg r))
                                     r))))))
        (unless dest-reg (error "x86-model-run: ~S writes no xmm/gpr operand" (second plan)))
        (apply (symbol-function (isa.x86::x86-fn-name (second plan))) cpu call-args)
        (if (eq (third dest) 'isa.x86::gpr)
            (aref (isa.x86::x86-gprs cpu) dest-reg)
-           (aref (isa.x86::x86-xmm cpu) dest-reg))))
+           (isa.x86::x86-vreg cpu dest-reg (fourth dest)))))
     ;; a choice on the fields
     ((eq (car plan) :static)
      (x86-model-run (if (model-static-value (second plan)) (third plan) (fourth plan)) regs cpu memo))

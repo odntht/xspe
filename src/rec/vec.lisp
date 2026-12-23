@@ -66,7 +66,7 @@
                *rec-valias-slots* *rec-valias-mask* *rec-vdirty*)
          (type u8 *rec-vtemps-max* *rec-valias-n* *rec-kfree* *rec-kpinned* *rec-vrp-n*
                *rec-vslot-n* *rec-vban-n* *rec-vconst-n*)
-         (type u16 *rec-vloop-scale* *rec-vcalls* *rec-vuclobs*)
+         (type u16 *rec-vloop-scale* *rec-vcalls*)
          (type (simple-array u8 (128)) *rec-vuses* *rec-vfirst* *rec-valias* *rec-valias-slot*)
          (type (simple-array u16 (128)) *rec-vreads* *rec-vwrites*)
          (type (simple-array u8 (64)) *rec-vrp-gpr*)
@@ -80,7 +80,7 @@
          (type (simple-array u64 (1024)) *rec-pool*))
 (define-tls *rec-vfree* *rec-kfree* *rec-kpinned* *rec-vtemps-max*
             *rec-vuses* *rec-vfirst* *rec-vreads* *rec-vwrites*
-            *rec-vloop-scale* *rec-vcalls* *rec-vuclobs* *rec-vrp-gpr* *rec-vrp-n*
+            *rec-vloop-scale* *rec-vcalls* *rec-vrp-gpr* *rec-vrp-n*
             *rec-valias* *rec-valias-slot* *rec-valias-gpr* *rec-valias-xmm*
             *rec-valias-off* *rec-valias-first* *rec-valias-width*
             *rec-vslot-n* *rec-vslot-off* *rec-vslot-uses* *rec-vslot-first*
@@ -103,7 +103,6 @@
   "guest 128-bit GPR -> weighted pass-1 write count for RP-RT-CHOOSE")
 (defparameter *rec-vloop-scale* 1 "execution weight multiplier for pass-1 vector counts (RP-WT-LOOP-SCALE)")
 (defparameter *rec-vcalls* 0 "weighted call/fallback barriers seen in this block")
-(defparameter *rec-vuclobs* 0 "weighted upper-lane-zeroing barriers seen in this block")
 (defparameter *rec-vrp-gpr* (make-array 64 :element-type '(unsigned-byte 8) :initial-element 0)
   "active placement slot -> guest 128-bit GPR")
 (defparameter *rec-vrp-n* 0 "active guest 128-bit GPRs packed for RP-RT-CHOOSE")
@@ -160,7 +159,7 @@
 
 (defun rec-vbegin-block ()
   "reset per-block 128-bit register, state-slot, and constant use counts and vector scratch peak"
-  (setq *rec-vtemps-max* 0 *rec-vcalls* 0 *rec-vuclobs* 0 *rec-vloop-scale* 1 *rec-vrp-n* 0
+  (setq *rec-vtemps-max* 0 *rec-wide* 0 *rec-vcalls* 0 *rec-vloop-scale* 1 *rec-vrp-n* 0
         *rec-vslot-n* 0 *rec-vban-n* 0 *rec-vconst-n* 0)
   (when (= *rec-gpr-bytes* 16)
     (dotimes (g (min *rec-vgprs* 128))
@@ -334,8 +333,7 @@
           (setq live (logior live (ash 1 i)))
           (rp-wt-read i (aref *rec-vreads* g))
           (rp-wt-write i (aref *rec-vwrites* g))))
-      (when (> *rec-vcalls* 0) (rp-wt-call live *rec-vcalls*))
-      (when (> *rec-vuclobs* 0) (rp-wt-upper-clobber live *rec-vuclobs*)))
+      (when (> *rec-vcalls* 0) (rp-wt-call live *rec-vcalls*)))
     (rp-wt-emit-to-chooser read-role write-role call-role uclob-role)
     n))
 
@@ -623,27 +621,53 @@
   (setf (aref *rec-pool* (+ (* 2 +rec-pool-max+) *rec-npool*)) 0)
   nil)
 
-(defun rec-pool-read (hi lo imm-bytes)
+(defun rec-pool-fix (k imm-bytes)
   "record a pool fixup located IMM-BYTES before the end of the 4-byte field just emitted at *REC-POS*,
-   pointing to the 128-bit constant HI:LO in the block's pool, patched by REC-POOL-FLUSH"
+   pointing to entry K of the block's pool, patched by REC-POOL-FLUSH"
+  (declare (type u32 k) (type u8 imm-bytes))
+  (setf (aref *rec-pool-fix* (* 2 *rec-nfix*)) (- *rec-pos* (+ 4 imm-bytes))
+        (aref *rec-pool-fix* (+ (* 2 *rec-nfix*) 1)) (logior k (ash (the u32 imm-bytes) 16)))
+  (setq *rec-nfix* (+ *rec-nfix* 1))
+  nil)
+
+(defun rec-pool-entry-p (k hi lo)
+  "is entry K of the block's pool, one it has, the 128-bit constant HI:LO?"
+  (declare (type u32 k) (type u64 hi lo))
+  (and (< k *rec-npool*) (= (aref *rec-pool* (* 2 k)) lo) (= (aref *rec-pool* (+ (* 2 k) 1)) hi)))
+
+(defun rec-pool-add (hi lo)
+  "the 128-bit constant HI:LO as the pool's next entry"
+  (declare (type u64 hi lo))
+  (when (or (>= *rec-npool* +rec-pool-max+) (>= *rec-nfix* +rec-pool-loads+)) (rec-pool-full))
+  (setf (aref *rec-pool* (* 2 *rec-npool*)) lo
+        (aref *rec-pool* (+ (* 2 *rec-npool*) 1)) hi)
+  (setq *rec-npool* (+ *rec-npool* 1))
+  nil)
+
+(defun rec-pool-read (hi lo imm-bytes)
+  "a pool fixup (REC-POOL-FIX) of the 128-bit constant HI:LO, one entry for each value"
+  (declare (type u64 hi lo) (type u8 imm-bytes))
+  (let ((k 0))
+    (declare (type u32 k))
+    (loop (when (or (>= k *rec-npool*) (rec-pool-entry-p k hi lo)) (return)) (setq k (+ k 1)))
+    (when (>= *rec-nfix* +rec-pool-loads+) (rec-pool-full))
+    (when (= k *rec-npool*) (rec-pool-add hi lo))
+    (rec-pool-fix k imm-bytes)))
+
+(defun rec-pool-read-twice (hi lo imm-bytes)
+  "a pool fixup of 256 bits whose halves are both the constant HI:LO: two entries one after the other"
   (declare (type u64 hi lo) (type u8 imm-bytes))
   (let ((k 0))
     (declare (type u32 k))
     (loop
-      (when (or (>= k *rec-npool*)
-                (and (= (aref *rec-pool* (* 2 k)) lo) (= (aref *rec-pool* (+ (* 2 k) 1)) hi)))
-        (return))
+      (when (or (>= k *rec-npool*) (and (rec-pool-entry-p k hi lo) (rec-pool-entry-p (+ k 1) hi lo))) (return))
       (setq k (+ k 1)))
-    (when (or (and (= k *rec-npool*) (>= k +rec-pool-max+)) (>= *rec-nfix* +rec-pool-loads+))
-      (rec-pool-full))
+    (when (>= *rec-nfix* +rec-pool-loads+) (rec-pool-full))
     (when (= k *rec-npool*)
-      (setf (aref *rec-pool* (* 2 k)) lo
-            (aref *rec-pool* (+ (* 2 k) 1)) hi)
-      (setq *rec-npool* (+ *rec-npool* 1)))
-    (setf (aref *rec-pool-fix* (* 2 *rec-nfix*)) (- *rec-pos* (+ 4 imm-bytes))
-          (aref *rec-pool-fix* (+ (* 2 *rec-nfix*) 1)) (logior k (ash (the u32 imm-bytes) 16)))
-    (setq *rec-nfix* (+ *rec-nfix* 1))
-    nil))
+      ;; the last entry may be the value already
+      (if (and (> k 0) (rec-pool-entry-p (- k 1) hi lo)) (setq k (- k 1)) (rec-pool-add hi lo))
+      (rec-pool-add hi lo))
+    (rec-pool-fix k imm-bytes)))
 
 (defmacro rec-pool-write-entry (base k)
   "write 128-bit pool constant K at byte offset BASE + 16*K in host byte order"

@@ -105,7 +105,7 @@
             *rec-track-off* *rec-track-mask* *rec-noted-writes* *rec-noted-read* *rec-dead-fields*
             *rec-tfree* *rec-reserved* *rec-kept* *rec-loaded* *rec-pinned* *rec-vpinned*
             *rec-alias-scratch* *rec-call-hook* *rec-call-hook-on* *rec-insn-word*
-            *rec-call-result* *rec-insn-bytes* *rec-counting* *rec-held-host*
+            *rec-call-result* *rec-insn-bytes* *rec-counting* *rec-wide* *rec-held-host*
             *rec-aot-nrel* *rec-aot-rel-pos* *rec-aot-rel-addr* *rec-aot-rel-kind* *rec-aot-ipos*
             *rec-two-ways*
             *rec-blk-n* *rec-blk-entry* *rec-blk-mask* *rec-blk-hook*
@@ -693,7 +693,13 @@
       (when (and (= (aref *rec-scratch* i) r) (logbitp i *rec-alias-scratch*)) (setq a t)))
     a))
 
-(declaim (type u8 *rec-counting*))
+(declaim (type u8 *rec-counting* *rec-wide*))
+(defparameter *rec-wide* 0
+  "1 when an instruction of the block, as its count pass takes it, has values wider than 128 bits (gen.lisp,
+   KIND-CLASS): a constant of theirs takes two entries of the pool (REC-POOL-INSN-ROOM)")
+(defmacro rec-pool-insn-room ()
+  "the pool's entries the block's next instruction may add: a wide constant takes two (REC-POOL-READ-TWICE)"
+  '(* +rec-pool-insn+ (+ 1 *rec-wide*)))
 (defparameter *rec-counting* 1
   "0 while a glue asks an emitter only whether an instruction is native and what it notes (a32x86.lisp's
    liveness), counting none of its registers")

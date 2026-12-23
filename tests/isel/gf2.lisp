@@ -120,7 +120,7 @@
              (multiple-value-bind (c p) (cover (simp e) :v128 nil (make-hash-table :test 'equal))
                (if c
                    (format t "~A [~D]: ~(~A~)~{ ~A~}, ~(~A~)~%" name c (second p) (operand-texts p)
-                           (car (prove-same e (plan-expr p (x86-tiles) #'x86-operand-value)
+                           (car (prove-same e (host-plan-expr p *isel-host*)
                                             :fields '(((:reg a) . 128)))))
                    (format t "~A: no plan~%" name)))))
       (try "rbit" '(vmap 8 (lambda (x) (bitrev 8 x)) (:reg a)))

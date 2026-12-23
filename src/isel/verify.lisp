@@ -86,10 +86,11 @@
 
   (defun host-plan-tiles (host)
     "HOST's (a table) tiles a plan may use: a search's, an instruction's results taken together (host.lisp's
-     projections), and those that trap (:trap-tiles)"
+     projections), those that trap (:trap-tiles), and those on wider registers (:wide-tiles, VEC-WIDE-PLAN's)"
     (append (funcall (host-entry host :search-tiles (host-entry host :tiles)))
             (funcall (host-entry host :projections (lambda () nil)))
-            (let ((traps (host-entry host :trap-tiles nil))) (and traps (funcall traps)))))
+            (let ((traps (host-entry host :trap-tiles nil))) (and traps (funcall traps)))
+            (funcall (host-entry host :wide-tiles (lambda () nil)))))
 
   (defun host-plan-expr (plan host &rest keys)
     "PLAN-EXPR of PLAN with HOST's (a table) tiles (HOST-PLAN-TILES) and operand view; KEYS as PLAN-EXPR's"
