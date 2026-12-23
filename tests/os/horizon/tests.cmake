@@ -313,6 +313,9 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
     xspe_eval_test(horizon_nnverify_run ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel} ${hz_nn}
         ${hz_out}/npaths.lisp ${hz_t}/nnverifyr.lisp)
     set_tests_properties(horizon_nnverify_run PROPERTIES FIXTURES_REQUIRED horizon_fix)
+    xspe_lower_run(lower_horizon_nnverify horizon_nnverify ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc}
+        ${hz_kernel} ${hz_nn} ${hz_out}/npaths.lisp ${hz_t}/nnverifyh.lisp NO_ECL)
+    set_tests_properties(lower_horizon_nnverify PROPERTIES FIXTURES_REQUIRED horizon_fix TIMEOUT 300)
 endif()
 # Horizon's IPC (src/os/horizon/ipc): CMIF and TIPC messages written into
 # guest memory, served, and the replies of sm, set and set:sys, the kernel's
