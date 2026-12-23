@@ -37,3 +37,4 @@ registers changed: r6 to r11
 2 quadwords: 0 wrong bytes, 16 instructions
 7 quadwords: 0 wrong bytes, 41 instructions
 256 quadwords: 0 wrong bytes, 1286 instructions
+[exit 0]
