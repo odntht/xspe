@@ -13,7 +13,7 @@
 (in-package :core)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(+fraig-nodes+ +fraig-table+
+  (export '(+fraig-nodes+ +fraig-room+ +fraig-cone+ +fraig-table+
             +fraig-probe+ +fraig-pair-budget+ +fraig-solve-cap+
             +fraig-max-calls+ +fraig-max-confl+ +fraig-max-norig+
             satfg *satfg*
@@ -22,8 +22,12 @@
             satk-fraig-ht-slot satk-fraig-ht-insert
             define-sat-fraig)))
 
-(defconstant +fraig-nodes+ 1048576 "maximum AIG nodes tracked by fraiging (matches +SAT-NODES+)")
-(defconstant +fraig-table+ (* 2 +fraig-nodes+) "slots of the simulation-class hash table (power of two)")
+;; These tables are in ctil's image whether a run sweeps or not, and Windows starts no image of 0x77000000 bytes or more
+;; (tests/ctil/imagesize.py): so they are as large as what is swept, not as the solver's graph.
+(defconstant +fraig-nodes+ 98304 "nodes of the graph that a sweep can take, those that it adds too: a larger one is solved unswept")
+(defconstant +fraig-room+ 32768 "of them, those left for what a sweep adds: at most a gate for each of the cone's")
+(defconstant +fraig-cone+ 32768 "nodes of a swept cone, its inputs too: +FRAIG-MAX-NORIG+ clauses are 13,653 gates, of as many inputs and one")
+(defconstant +fraig-table+ 65536 "heads of the simulation classes' chains (power of two)")
 (defconstant +fraig-probe+ 2048 "CDCL conflicts before triggering AIG fraiging on a hard proof")
 (defconstant +fraig-pair-budget+ 16 "per-candidate SAT conflict budget inside AIG fraiging")
 (defconstant +fraig-solve-cap+ 16384 "maximum CDCL conflicts spent on the fraiged cone before falling back to the original")
@@ -40,9 +44,9 @@
   ;; topological cone order, canonical literal map, primary inputs, kept canonical gates,
   ;; and node-number-independent canonical visit ranks (FRANK) for swept-cone clause ordering
   (fmap +fraig-nodes+) (fmark +fraig-nodes+ (unsigned-byte 8))
-  (ford +fraig-nodes+) (fnord)
-  (fpin +fraig-nodes+) (fnpin)
-  (fkept +fraig-nodes+) (fnkept)
+  (ford +fraig-cone+) (fnord)
+  (fpin +fraig-cone+) (fnpin)
+  (fkept +fraig-cone+) (fnkept)
   (frank +fraig-nodes+) (frank-at +fraig-nodes+) (fnrank)
   ;; polarity-canonical simulation class hash table (generation-stamped)
   (fht +fraig-table+) (fht-at +fraig-table+) (fstamp)
@@ -157,7 +161,7 @@
           (+sat-unsat+ (s "+SAT-UNSAT+")) (+sat-unknown+ (s "+SAT-UNKNOWN+"))
           (+sat-failed+ (s "+SAT-FAILED+")) (+sat-bad-model+ (s "+SAT-BAD-MODEL+"))
           (+sat-clauses+ (s "+SAT-CLAUSES+"))
-          (+sat-arena+ (s "+SAT-ARENA+")) (+sat-nodes+ (s "+SAT-NODES+"))
+          (+sat-arena+ (s "+SAT-ARENA+"))
           (satk-grow-nv (s "SATK-GROW-NV")) (satk-add-clause-inc (s "SATK-ADD-CLAUSE-INC"))
           (satk-ensure-cone (s "SATK-ENSURE-CONE")) (satk-fraig-cone (s "SATK-FRAIG-CONE"))
           (satk-solve-assump (s "SATK-SOLVE-ASSUMP"))
@@ -584,7 +588,7 @@
                                 (satk-fraig-ht-insert v))
                               (let* ((na (logxor (satfg fmap (ash a -1)) (logand a 1)))
                                      (nb (logxor (satfg fmap (ash b -1)) (logand b 1)))
-                                     (cand (if (>= (,satg ,(s "N")) (- ,+sat-nodes+ 16384))
+                                     (cand (if (>= (,satg ,(s "N")) (- +fraig-nodes+ 1024))
                                                (progn (setq aborted t) 0)
                                                (,satk-and na nb))))
                                 (declare (type u32 na nb cand))
@@ -714,7 +718,7 @@
                     (setf (,satx 0 ,(s "NORIG")) norig0 (,satx 0 ,(s "NORAR")) (,satx 0 ,(s "NAR")))
                     (,satk-red-limits 0)
                     (cond ((/= (,satk-bad 0) 0) ,+sat-failed+)
-                          ((or (> norig0 +fraig-max-norig+) (>= (,satg ,(s "N")) (- ,+sat-nodes+ 65536)))
+                          ((or (> norig0 +fraig-max-norig+) (>= (,satg ,(s "N")) (- +fraig-nodes+ +fraig-room+)))
                            ;; large cone: run untouched single-shot CDCL with full budget
                            (let ((r (,satk-solve 0 budget)))
                              (declare (type u32 r))

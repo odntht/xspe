@@ -933,7 +933,7 @@
     k))
 
 (define-sat-fraig)
-(sat-entry aig-fraig "fraig" (goal budget) "fraig GOAL's cone -> equivalent literal" (declare (type u32 goal) (type u64 budget)) (satk-fraig goal budget))
+(sat-entry aig-fraig "fraig" (goal budget) "fraig GOAL's cone -> equivalent literal" (declare (type u32 goal) (type u64 budget)) (if (< (satg n) +fraig-cone+) (satk-fraig goal budget) goal))
 (sat-entry aig-fraig-merges "fraig_merges" () "merges in the last AIG-FRAIG" (satfg fmerges))
 (sat-entry aig-fraig-sat-calls "fraig_sat_calls" () "SAT queries in the last AIG-FRAIG" (satfg fsat-calls))
 (sat-entry aig-fraig-conflicts "fraig_conflicts" () "conflicts in the last AIG-FRAIG" (satfg fconfl))

@@ -2269,6 +2269,10 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME claude_ste100_checker COMMAND sh ${PROJECT_SOURCE_DIR}/.claude/skills/ste100/test/test-check.sh)
     add_test(NAME claude_guard COMMAND sh ${PROJECT_SOURCE_DIR}/.claude/hooks/test-guard.sh)
     # the CI's choice of machines and heavy tests for a change (tools/ci/suite-set.py), on fixed trees
+    # ctil's static containers against the largest program that Windows starts, on every host
+    if(TARGET ctil)
+        add_test(NAME ctil_image_size COMMAND ${Python3_EXECUTABLE} ${xspe_tests}/ctil/imagesize.py $<TARGET_FILE:ctil> ${CMAKE_NM})
+    endif()
     add_test(NAME ci_suite_set COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test-suite-set.py)
     # the tests a commit range reaches in a configured tree (tools/ci/affected-tests.py), on a throwaway project
     # configured with this build's CMake, and its Ninja where the build has one

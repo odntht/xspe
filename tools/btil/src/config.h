@@ -25,8 +25,8 @@
 /* ---- the containers' bounds: the objects of each kind alive at once (between two collections, what
  * was alive at the last one and what was made since); the evaluator's stack is CTIL_MAX_FRAME_SLOTS of
  * the conses. Each sizes static arrays (lisp.h's struct ctil_objs, about 780 MiB of zero pages with these
- * values, touched only as used): on x86-64 their sum must stay under 2 GiB, the small code model's reach
- * ---- */
+ * values, touched only as used): on x86-64 the whole image must stay under 0x77000000 bytes, for Windows starts
+ * none larger (tests/ctil/imagesize.py holds it, with room), and under 2 GiB, the small code model's reach ---- */
 #ifndef CTIL_MAX_CONS
 #define CTIL_MAX_CONS (3u << 24)
 #endif
@@ -37,7 +37,7 @@
 #define CTIL_MAX_SYMBOLS (1u << 21)
 #endif
 #ifndef CTIL_MAX_BIGNUMS
-#define CTIL_MAX_BIGNUMS (1u << 21)
+#define CTIL_MAX_BIGNUMS (7u << 18)
 #endif
 #ifndef CTIL_MAX_FLOATS
 #define CTIL_MAX_FLOATS (1u << 20)
