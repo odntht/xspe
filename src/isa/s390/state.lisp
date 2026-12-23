@@ -75,6 +75,8 @@
 (defconstant +exc-data+ 7)
 (defconstant +exc-fixed-overflow+ 8)
 (defconstant +exc-fixed-divide+ 9)
+(defconstant +exc-decimal-overflow+ #x0A)
+(defconstant +exc-decimal-divide+ #x0B)
 (defconstant +exc-segment+ #x10)               ; segment translation ([S370POP] 6-17)
 (defconstant +exc-page+ #x11)                  ; page translation
 (defconstant +exc-xlate-spec+ #x12)            ; translation specification
@@ -109,6 +111,8 @@
           (:data +exc-data+)
           (:overflow +exc-fixed-overflow+)
           (:divide-error +exc-fixed-divide+)
+          (:decimal-overflow +exc-decimal-overflow+)
+          (:decimal-divide +exc-decimal-divide+)
           (:segment-fault +exc-segment+)
           (:page-fault +exc-page+)
           (:translation-spec +exc-xlate-spec+)

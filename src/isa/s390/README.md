@@ -23,6 +23,7 @@ One description for the IBM System/360 through z/Architecture lineage (package `
 | `branch.lisp` | Conditional/relative branches, BAL/BAS/BRAS/BSM/BASSM (24/31/64-bit link & addressing-mode switching), BCT/BXH/BXLE/BRCT, compare-and-branch (CRJ/CIJ/CRB/CIB), load/store on condition |
 | `float.lisp` | FPR loads/stores, FPC access, IEEE 754 binary floating-point (BFP) arithmetic, comparisons and integer/float conversions |
 | `sys.lisp` | SVC, SPM/IPM, SAM24/SAM31/SAM64/TAM, access/control register transfers, LPSW/LPSWE, packed BCD CVB/CVD |
+| `decimal.lisp` | S/370 decimal instructions from [S370POP] chapters 7 and 8: AP/SP/ZAP/CP/MP/DP/SRP (packed operands up to 16 bytes as u128, data, decimal-overflow and decimal-divide exceptions), PACK/UNPK/MVO/MVN/MVZ (byte by byte, overlap as the manual gives it), ED/EDMK |
 | `exec.lisp` | Per-model decoders (`<model>-decode16/32/48`), executors, `<model>-step`, `<model>-run`, `<model>-start` |
 | `asm.lisp`, `enc.lisp` | Compile-time test assembler (`s390-encode`, `s390-assemble`) and run-time encoders (`s390-enc/<name>`) |
 
