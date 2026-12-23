@@ -2273,16 +2273,16 @@
                       (setq same (aig-or same (float-operands-equal (list* (second xs) (first xs) (cddr xs)) ys))))
                     (setq r (aig-and r (aig-or (logxor 1 (aig-and same inf)) (bv-eq (third a) (third b))))))))))))))
 
-  (defun float-ackermann ()
+  (defun float-ackermann (&optional (swapped t))
     "the literal: float applications of one operation on equal operands
-     (swapped for a sum, a product, an equality or a fused multiply-add's
-     factors) are equal"
+     (SWAPPED: or swapped ones, for a sum, a product, an equality or a fused
+     multiply-add's factors) are equal"
     (let ((r 1))
       (loop for (a . rest) on *prove-floats*
             do (dolist (b rest)
                  (when (equal (first a) (first b))
                    (let* ((xs (second a)) (ys (second b)) (same (float-operands-equal xs ys)))
-                     (when (member (car (first a)) '(fadd fmul ffma feq))
+                     (when (and swapped (member (car (first a)) '(fadd fmul ffma feq)))
                        (setq same (aig-or same (float-operands-equal (list* (second xs) (first xs) (cddr xs)) ys))))
                      (setq r (aig-and r (aig-or (logxor 1 same) (bv-eq (third a) (third b)))))))))
       r))
@@ -2417,9 +2417,14 @@
      counterexample is REFUTE's to judge (SIDES and ASSUME-TEST: RUN-ONCE's)"
     ;; the underflow flags' residual spelling, where the plan reads them so (fpflags.lisp)
     (when (fboundp 'fflags-residual-facts) (fflags-residual-facts))
-    (let* ((context (aig-and assume (aig-and (ackermann) (aig-and (float-ackermann) (aig-and (float-directed-facts) (float-facts))))))
-           (goal (aig-and differ context))
-           (r (aig-sat-memo goal *prove-budget*)))
+    (let* ((facts (aig-and assume (aig-and (ackermann) (aig-and (float-directed-facts) (float-facts)))))
+           (context (aig-and facts (float-ackermann)))
+           ;; first with each sum's and product's operands in their order alone, a fact less (its proof is one):
+           ;; where both sides keep the order, two orders a pair are what the search loses itself in
+           (r (or (and *prove-floats*
+                       (eq (aig-sat-memo (aig-and differ (aig-and facts (float-ackermann nil))) (min *prove-budget* 2000)) :unsat)
+                       :unsat)
+                  (aig-sat-memo (aig-and differ context) *prove-budget*))))
       (case r
         (:unsat (let ((lemma (host-float-lemma context))
                       ;; each exact case the proof trusted, sampled in this run (fexact.lisp)
