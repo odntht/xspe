@@ -273,7 +273,8 @@
     (let ((way (spu-guest-way word pc)))
       (ecase (car way)
         (:let (spu-let-all (second way)))
-        (:window (spu-guest-window (second way) (third way) pc))
+        ;; (its part out of line comes back in the middle: SPU-GUEST-TIDY leaves it as it is)
+        (:window (push '(:as-is) *spu-code*) (spu-guest-window (second way) (third way) pc) (push '(:tidy) *spu-code*))
         (:quad (spu-guest-run-quad (cdr way))))))
 
   ;;; ---- a program ---------------------------------------------------------------------------------------------
@@ -331,6 +332,22 @@
             (test (spu-do :branch-if-nonzero 'taken (list :at (spu-guest-target way))) t)
             (t (spu-do :branch (list :at (spu-guest-target way))) nil))))
 
+  (defun spu-guest-tidy (code)
+    "CODE, a block's items, last first, each straight piece of it through SPU-TIDY -> the same order"
+    (let ((out nil) (piece nil) (as-is nil))
+      (flet ((done ()
+               (dolist (i (spu-tidy (nreverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target)))))) (push i out))
+               (setq piece nil)))
+        (dolist (i (reverse code) (progn (done) out))
+          (cond ((equal i '(:as-is)) (done) (setq as-is t))
+                ((equal i '(:tidy)) (setq as-is nil))
+                ((or as-is (null (cdr i)) (member (car (car (spu-facts (car i)))) '(:branch :jump)) (spu-goes-on-p i)) (done) (push i out))
+                (t (push i piece)))))))
+
+  (defun spu-goes-on-p (item)
+    "is ITEM a branch to another block of the guest's"
+    (some (lambda (o) (and (consp (cdr o)) (eq (cadr o) :at))) (cdr item)))
+
   (defun spu-guest-block (words pc leaders)
     "append the block at PC -> the guest address of what runs after it, or nil"
     (let ((units nil) (at pc) (n 0) (caller nil) (on t))
@@ -368,10 +385,14 @@
       (flet ((part () (spu-number-registers) (push *spu-code* parts) (setq *spu-code* nil))
              (held () (spu-number-registers) (loop for (name . nil) in *spu-registers* when (spu-guest-file name) collect name))
              (pc-place (key) (values (spu-slot (car (getf control key))))))
-        (dolist (pc leaders)
-          (let ((next (spu-guest-block words pc leaders)))
-            ;; the next block stands right after this one unless its address is lower
-            (unless (or (null next) (eql next (second (member pc leaders)))) (spu-do :branch (list :at next)))))
+        (let ((all nil))
+          (dolist (pc leaders)
+            (setq *spu-code* nil)
+            (let ((next (spu-guest-block words pc leaders)))
+              ;; the next block stands right after this one unless its address is lower
+              (unless (or (null next) (eql next (second (member pc leaders)))) (spu-do :branch (list :at next))))
+            (setq all (append (spu-guest-tidy *spu-code*) all)))
+          (setq *spu-code* all))
         (spu-program-end)
         ;; the way out: `pc` and `reason` say where and why
         (push '(:stop) *spu-code*)
