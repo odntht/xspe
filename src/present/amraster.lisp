@@ -942,12 +942,17 @@
   (amr-param-shadow-clear)
   nil)
 
+(defconstant +amr-gfx+ (isa.rdna:rdna-gfx) "the build's GFX generation (9 to 12)")
 (defun present-raster-memory (width height bits)
   "allocate the rasterizer's VRAM local memory (WIDTH x HEIGHT x BITS, 16 or 32, powers of two) and
    gputrack-budgeted compute ring BOs (single IB/kernarg/upload byte rings under :bytes; per-slot slices
    under :slots; N disjoint frame output slices) on the amdgpu device -> 0, -1 without GPU, -2 on failure"
   (declare (type u32 width height bits))
   (when (or (= *am-open* 0) (= *am-gpu* 0))
+    (return-from present-raster-memory -1))
+  ;; never tried there, and am3d.lisp's first job hung a Radeon Vega 8
+  (when (and (< +amr-gfx+ 10) (= (host-amdgpu-is-ref) 0))
+    (host-write-string "present: the amdgpu rasterizer does not draw on a GFX9 card yet") (host-newline)
     (return-from present-raster-memory -1))
   (when (or (= width 0) (= height 0)
             (/= (logand width (- width 1)) 0)

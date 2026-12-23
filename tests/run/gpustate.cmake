@@ -3,10 +3,11 @@
 # through the machine's graphics processor and loops; a run with the GPU presenter shows it and saves a state
 # (--control), a run from the state (--load-state) shows the same picture. What the save leaves on the device
 # is lost at the load. DREW is a line of the first run's summary that says the device held it. DEVICE is the
-# presenter's line for a device it opened (default: Vulkan's); prints "SKIP: ..." without one. OTHER: options that a
+# presenter's line for a device it opened (default: Vulkan's); prints "SKIP: ..." without one, and where OFF, the
+# presenter's line for a device it does not draw on, is said. OTHER: options that a
 # run from the same state is given besides, a list of "OPTIONS|REGEX": the same picture again, and REGEX in its output.
 # cmake -DKIT=<kit> -DMC=<llvm-mc> -DOBJCOPY=<llvm-objcopy> -DASM=<file.s> -DTRIPLE=<triple> [-DMCPU=<cpu>]
-#       -DDREW=<regex> [-DDEVICE=<regex>] [-DOTHER=<options|regex>;...] -DOUT=dir -P gpustate.cmake
+#       -DDREW=<regex> [-DDEVICE=<regex>] [-DOFF=<regex>] [-DOTHER=<options|regex>;...] -DOUT=dir -P gpustate.cmake
 cmake_minimum_required(VERSION 3.28)
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT}/data)
@@ -40,6 +41,10 @@ endfunction()
 session(before "run 4\nshot\nsave a.state\nquit\n")
 if(NOT before MATCHES "${DEVICE}")
     message("SKIP: no device (no line \"${DEVICE}\"):\n${before}")
+    return()
+endif()
+if(OFF AND before MATCHES "${OFF}")
+    message("SKIP: \"${OFF}\":\n${before}")
     return()
 endif()
 if(NOT before MATCHES "${DREW}")
