@@ -247,6 +247,9 @@
     ;; CPU models (model.lisp): docs/norm.md, topic 9
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
     #:build-case #:build-has #:build-value
+    ;; branch odds, core :branch facts and branch cost (branch.lisp)
+    #:branch-odds #:branch-invert-odds #:insn-branch-hint #:isa-branch-hint-insns
+    #:model-branch-info #:branch-surprise-chance #:branch-cost #:choose-branch-form
     ;; calling conventions as data (abi.lisp)
     #:deftls #:tls-fact #:tls-slot-index #:tls-slot-offset #:tls-slot-count #:tls-slot-bytes
     #:defabi #:defabi-isa #:abi #:abi-c-model #:abi-object-model #:abi-om #:define-rtti #:rtti-name-hash #:abi-reg-number #:abi-reg-dwarf #:abi-args #:abi-results #:abi-reserved

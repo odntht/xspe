@@ -1138,6 +1138,12 @@ xspe_eval_test(core_reloc ${XSPE_CORE} ${XSPE_X86} ${XSPE_PPC} ${XSPE_A64_EL0} $
 # parallel-move solver and DEFABI thunk frame planner (src/core/pmove.lisp)
 xspe_eval_test(core_pmove ${XSPE_CORE} ${xspe_tests}/core/pmove.lisp)
 xspe_eval_test(core_pmove_bad ${XSPE_CORE} ${xspe_tests}/core/pmove_bad.lisp)
+# branch odds, model :branch facts, DEFINSN :branch-hint and branch form cost (src/core/branch.lisp)
+xspe_eval_test(core_branch ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_A64_EL0}
+    ${PROJECT_SOURCE_DIR}/src/isa/ppc/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/spu/cost.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/arm/a64/cost.lisp
+    ${xspe_tests}/core/branch.lisp)
 # can the compiler build and run a 32-bit i486 program (the lower_*_i486 tests below, rec_vr4300_i486)?
 include(CheckCSourceRuns)
 set(CMAKE_REQUIRED_FLAGS "-m32 -march=i486")

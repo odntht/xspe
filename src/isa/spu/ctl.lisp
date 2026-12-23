@@ -88,9 +88,21 @@
 
 ;;; ---- branch hints: no architectural effect ------------------------------------------
 
-(defspu hbr :rr #x1ac (rb ra) nil)
-(defspu hbra :ri18 #x08 (rt i18) nil)
-(defspu hbrr :ri18 #x09 (rt i18) nil)
+(defspu hbr :rr #x1ac (rb ra)
+  (:props :branch-hint (:kind :ahead :branch-field (rb rt) :target-reg ra
+                        :insns 8 :cycles 11 :reach-fwd 255 :reach-bwd 256
+                        :ref "[SPUISA] / [CBEPH] 20.3"))
+  nil)
+(defspu hbra :ri18 #x08 (rt i18)
+  (:props :branch-hint (:kind :ahead :branch-field (i18 rt) :target-field i18 :absolute t
+                        :insns 8 :cycles 11 :reach-fwd 255 :reach-bwd 256
+                        :ref "[SPUISA] / [CBEPH] 20.3"))
+  nil)
+(defspu hbrr :ri18 #x09 (rt i18)
+  (:props :branch-hint (:kind :ahead :branch-field (i18 rt) :target-field i18 :relative t
+                        :insns 8 :cycles 11 :reach-fwd 255 :reach-bwd 256
+                        :ref "[SPUISA] / [CBEPH] 20.3"))
+  nil)
 
 ;;; ---- stop, halt, no-ops, SPRs ---------------------------------------------------
 
