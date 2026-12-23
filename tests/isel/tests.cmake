@@ -969,6 +969,9 @@ xspe_eval_test(isel_cellvec ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${isel_ppc_
     ${CMAKE_CURRENT_LIST_DIR}/cellvec.lisp)
 set_tests_properties(isel_cellvec PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_cellvec OPTS --workers ${XSPE_CTIL_WORKERS})
+# a lane map done on all lanes at once (core's VMAP): each step of it proved against the map lane by lane
+xspe_eval_test(isel_lanesatonce ${XSPE_CORE} ${isel_ppc_cell} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC} ${XSPE_ISEL_CELLVEC}
+    ${CMAKE_CURRENT_LIST_DIR}/lanesatonce.lisp)
 # Arbitrary cross-ISA automatic isel matrix with zero pair files and zero hand-written host tiles,
 # plus neutral host-core hook checks (*never-static*, register-host-space-memory, :call-cost)
 xspe_sh_files(isel_cross_sh4 "sh4" OFF)

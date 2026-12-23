@@ -7,9 +7,10 @@
 ;;;; (LOGXOR is addition, LOGAND with a constant a projection). Lanes are
 ;;;; numbered big-endian, as both Cell manuals do: lane 0 of width w is the
 ;;;; most significant w bits. Lane-wise operations are written with VMAP or
-;;;; VLANES: those are the canonical forms that ctil matches against host
-;;;; vector operations (x86 SSE/AVX, SPIR-V vector ops), so write a lane-wise
-;;;; operation with them rather than with hand-made shifts.
+;;;; VLANES: those are the canonical forms that a selector matches against host
+;;;; vector operations (src/isel), and VMAP does a map on all lanes at once in
+;;;; the C where it can, so write a lane-wise operation with them rather than
+;;;; with hand-made shifts.
 
 (in-package :core)
 
@@ -33,16 +34,113 @@
 
 ;; (vmap w (lambda (a b ...) expr) va vb ...): apply expr lane-wise; each
 ;; argument is bound to the lane value as (unsigned-byte w)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun lanes-at-once (w body vars)
+    "BODY, a lane of W bits over the lane variables of VARS ((lane . vector) ...), for all lanes of a v128 together, as
+     sums, logic and constant shifts of 128 bits, no lane taken out [LAMPORT75]; nil when a form of it has no such
+     spelling here (a product, a shift by a count, a call).
+     Two kinds of 128-bit value, and each step keeps to them, so a body is right as its steps are, whatever it is made
+     of (tests/isel/lanesatonce.lisp proves each step for every operand): LANE's holds each lane's value; TEST's holds
+     a test of each lane in the lane's top bit, 0 beside it. A sum keeps the lanes' top bits apart, so that no carry
+     and no borrow leaves its lane"
+    (let* ((ones (1- (ash 1 128))) (top (1- w)))
+      (labels ((splat (k) (loop for at from 0 below 128 by w sum (ash (ldb (byte w 0) k) at)))
+               (high () (splat (ash 1 top)))
+               (low () (splat (1- (ash 1 top))))
+               (none () (return-from lanes-at-once nil))
+               (named (x fn)            ; X computed once: FN's form over its name
+                 (if (atom x) (funcall fn x)
+                     (let ((v (gensym "L"))) `(let ((,v ,x)) (declare (type (unsigned-byte 128) ,v)) ,(funcall fn v)))))
+               (tops (x) `(logand ,x ,(high)))
+               (flip (x) `(logxor ,x ,(high)))
+               (spread (x)              ; a test as lanes of all ones and of 0
+                 (named x (lambda (x) `(logior ,x (wrap 128 (- ,x (ash ,x ,(- top))))))))
+               (add (a b)
+                 (named a (lambda (a) (named b (lambda (b) `(logxor (wrap 128 (+ (logand ,a ,(low)) (logand ,b ,(low)))) ,(tops `(logxor ,a ,b))))))))
+               (sub (a b)
+                 (named a (lambda (a) (named b (lambda (b) `(logxor (wrap 128 (- (logior ,a ,(high)) (logand ,b ,(low)))) ,(tops `(logxor ,a ,b ,ones))))))))
+               (above (a b)             ; A > B, unsigned: the borrow of B - A
+                 (named a (lambda (a)
+                            (named b (lambda (b)
+                                       (named (sub b a) (lambda (d) (tops `(logior (logand ,a (logxor ,b ,ones)) (logand (logior ,a (logxor ,b ,ones)) ,d))))))))))
+               (nonzero (x) (named x (lambda (x) (tops `(logior ,x (wrap 128 (+ (logand ,x ,(low)) ,(low))))))))
+               (differ (a b) (nonzero (cond ((eql b 0) (lane a)) ((eql a 0) (lane b)) (t `(logxor ,(lane a) ,(lane b))))))
+               (down (x k) `(logand (ash ,x ,(- k)) ,(splat (1- (ash 1 (- w k))))))
+               (signed-p (x) (and (consp x) (eq (car x) 'sext) (eql (second x) w)))
+               (lane (x)                ; a value of 0 to 2^W - 1
+                 (cond ((integerp x) (if (<= 0 x (1- (ash 1 w))) (splat x) (none)))
+                       ((atom x) (or (cdr (assoc x vars)) (none)))
+                       (t (case (car x)
+                            ((logand logior logxor) (cons (car x) (mapcar #'lane (cdr x))))
+                            (if (choice (spread (test (second x))) (third x) (fourth x)))
+                            (wrap (cond ((eql (second x) w) (cut (third x)))
+                                        ((and (integerp (second x)) (< 0 (second x) w)) `(logand ,(cut (third x)) ,(splat (1- (ash 1 (second x))))))
+                                        (t (none))))
+                            (ash (if (and (integerp (third x)) (< (- w) (third x) 0)) (down (lane (second x)) (- (third x))) (none)))
+                            (t (none))))))
+               (choice (m a b)
+                 (cond ((and (eql a (1- (ash 1 w))) (eql b 0)) m)
+                       ((and (eql a 0) (eql b (1- (ash 1 w)))) `(logxor ,m ,ones))
+                       ((eql b 0) `(logand ,m ,(lane a)))
+                       ((eql a 0) `(logand (logxor ,m ,ones) ,(lane b)))
+                       (t (named (lane b) (lambda (b) `(logxor ,b (logand ,m (logxor ,(lane a) ,b))))))))
+               (cut (x)                 ; any value, modulo 2^W
+                 (cond ((integerp x) (splat x))
+                       ((atom x) (lane x))
+                       (t (case (car x)
+                            (+ (reduce #'add (mapcar #'cut (cdr x))))
+                            (- (if (cddr x) (reduce #'sub (mapcar #'cut (cdr x))) (sub 0 (cut (second x)))))
+                            (lognot `(logxor ,(cut (second x)) ,ones))
+                            (sext (if (signed-p x) (cut (third x)) (none)))
+                            (ash (let ((k (third x)))
+                                   (cond ((not (integerp k)) (none))
+                                         ((<= 0 k top) `(ash (logand ,(cut (second x)) ,(splat (1- (ash 1 (- w k))))) ,k))
+                                         ((and (signed-p (second x)) (< (- w) k 0)) ; the sign over the K bits left free
+                                          (named (cut (third (second x)))
+                                                 (lambda (v) `(logior ,(down v (- k)) (logand ,(spread (tops v)) ,(splat (- (ash 1 w) (ash 1 (+ w k)))))))))
+                                         (t (lane x)))))
+                            (t (lane x))))))
+               (order (a b)             ; the test A > B
+                 (flet ((side (x) (cond ((signed-p x) (flip (cut (third x)))) ((and (integerp x) (<= (- (ash 1 top)) x (1- (ash 1 top)))) (flip (splat x))) (t (none)))))
+                   (if (or (signed-p a) (signed-p b)) (above (side a) (side b)) (above (lane a) (lane b)))))
+               (test (x)
+                 (if (atom x) (none)
+                     (case (car x)
+                       (> (order (second x) (third x)))
+                       (< (order (third x) (second x)))
+                       (<= (flip (order (second x) (third x))))
+                       (>= (flip (order (third x) (second x))))
+                       (/= (differ (second x) (third x)))
+                       (= (flip (differ (second x) (third x))))
+                       (logbitp (if (and (integerp (second x)) (<= 0 (second x) top)) (tops `(ash ,(lane (third x)) ,(- top (second x)))) (none)))
+                       (not (flip (test (second x))))
+                       (and (if (cdr x) (cons 'logand (mapcar #'test (cdr x))) (none)))
+                       (or (if (cdr x) (cons 'logior (mapcar #'test (cdr x))) (none)))
+                       (t (none))))))
+        (lane body)))))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun lanes-one-by-one (w fn vectors)
+    "what (vmap W FN VECTORS...) is: each lane of the vectors taken out, FN's body on them, its value put back. The
+     prover reads a lane map so, whatever VMAP makes of it"
+    (let ((vars (loop for v in vectors collect (gensym "V"))) (i (gensym "I")))
+      `(let ,(mapcar #'list vars vectors)
+         (vlanes ,w (,i)
+           (let ,(mapcar (lambda (p v) `(,p (lane ,w ,v ,i))) (cadr fn) vars)
+             (declare (type (unsigned-byte ,w) ,@(cadr fn)))
+             ,@(cddr fn)))))))
+
+;; Lanes of 8 and of 16 bits are taken together where they can be; those of 32 and of 64 are quicker one by one, as a C
+;; compiler vectorizes four or two of them itself.
 (defmacro vmap (w fn &rest vectors)
   (unless (and (consp fn) (eq (car fn) 'lambda))
     (error "VMAP wants a literal (lambda ...), got ~S" fn))
-  (let ((vars (loop for v in vectors collect (gensym "V")))
-        (i (gensym "I")))
-    `(let ,(mapcar #'list vars vectors)
-       (vlanes ,w (,i)
-         (let ,(mapcar (lambda (p v) `(,p (lane ,w ,v ,i))) (cadr fn) vars)
-           (declare (type (unsigned-byte ,w) ,@(cadr fn)))
-           ,@(cddr fn))))))
+  (let* ((vars (loop for v in vectors collect (gensym "V")))
+         (all (and (member w '(8 16)) (= (length fn) 3) (lanes-at-once w (third fn) (mapcar #'cons (cadr fn) vars)))))
+    (if all
+        `(let ,(mapcar #'list vars vectors) (declare (type (unsigned-byte 128) ,@vars) (ignorable ,@vars)) ,all)
+        (lanes-one-by-one w fn vectors))))
 
 ;; splat: x in every lane of width w
 (defmacro vsplat (w x)
