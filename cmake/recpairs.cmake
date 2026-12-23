@@ -49,6 +49,17 @@ function(xspe_rec_pairs out recdir host cpu)
     set(${out} ${pairs} PARENT_SCOPE)
 endfunction()
 
+# xspe_rec_spu_default(OUT PLATFORM INTERP GLUE)  whether a kit's recompiler also writes a guest's code for one of the
+# Cell's SPUs, when nobody says (the switch rec-spu, cmake/switch.cmake): ON where the kit runs beside SPUs of its own (LV2),
+# recompiles, and its machine names the guest's glue there (XSPE_MACHINE_REC_SPU, src/rec/<glue>.lisp)
+function(xspe_rec_spu_default out platform interp glue)
+    if(platform STREQUAL "lv2" AND NOT interp AND NOT glue STREQUAL "")
+        set(${out} ON PARENT_SCOPE)
+    else()
+        set(${out} OFF PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(xspe_rec_write_if_changed path content)
     set(_existing "")
     if(EXISTS "${path}")

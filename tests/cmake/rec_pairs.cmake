@@ -199,6 +199,17 @@ check_default(left-out "-DXSPE_HOST=x86;-DLEFT_OUT=ON"
     "interpreted: no recompiler onto x86, for this test leaves it out .interp, from the default")
 check_default(left-out-asked "-DXSPE_HOST=x86;-DLEFT_OUT=ON;-DXSPE_MACHINE_INTERP=OFF"
     "XSPE_MACHINE_INTERP=OFF .-DXSPE_MACHINE_INTERP.: test has no recompiler onto XSPE_HOST=x86: this test leaves it out" REFUSED)
+# the switch rec-spu: on by itself where the kit recompiles on LV2 and the machine names a guest for the SPUs, nowhere
+# else; asked for elsewhere, it is refused with the reason
+set(lv2 "-DXSPE_HOST=ppc;-DXSPE_PLATFORM=lv2;-DXSPE_MACHINE_MEM_PARTS=0x0+1")
+set(interp "-DXSPE_MACHINE_INTERP=ON")
+set(spu "-DXSPE_MACHINE_REC_SPU=glue")
+check_default(spu "${lv2};${spu}" ".*Cell's SPUs: code for them by glue .rec-spu, from the default")
+check_default(spu-off "${lv2};${spu};-DXSPE_REC_SPU=OFF" ".*Cell's SPUs: no code for them, glue left out .rec-spu, from -DXSPE_REC_SPU")
+check_default(spu-interp "${lv2};${interp};${spu}" ".*Cell's SPUs: no code for them, glue left out .rec-spu, from the default")
+check_default(spu-interp-asked "${lv2};${interp};${spu};-DXSPE_REC_SPU=ON" "this kit has no recompiler, XSPE_MACHINE_INTERP=ON" REFUSED)
+check_default(spu-no-guest "${lv2};-DXSPE_REC_SPU=ON" "test names no guest for them" REFUSED)
+check_default(spu-x86 "-DXSPE_HOST=x86;${spu};-DXSPE_REC_SPU=ON" "XSPE_PLATFORM=[a-z0-9]* has none, only lv2 does" REFUSED)
 if(NOT fails EQUAL 0)
     message(FATAL_ERROR "${fails} builds are not recompiled or interpreted as this script says")
 endif()
