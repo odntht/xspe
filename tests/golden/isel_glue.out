@@ -40,10 +40,10 @@ x86-64: 20 of 22 goals covered, 12 proved
   x86-64 rec-glue store 8: mov.r/m8.r8
   x86-64 rec-glue move 64: mov.r/m64.r64
 A64: the glue on 64-bit words
-  load cost 1503 proved (:OP (:SMEM :LOAD 64) :I64 (:I64 :SPACE) (:OP "add-addsub-shift-64" :I64 (:I64 :I64) (:LEAF (:REG BASE)) (:LEAF D)) (:LEAF :WIDE))
-  load32 cost 1503 proved (:OP (:SMEM :LOAD 32) :I64 (:I64 :SPACE) (:OP "add-addsub-shift-64" :I64 (:I64 :I64) (:LEAF (:REG BASE)) (:LEAF D)) (:LEAF :WIDE))
-  store cost 1503 proved (:OP (:SMEM :STORE 64) :EFFECT (:I64 :I64 :SPACE) (:LEAF (:REG V)) (:OP "add-addsub-shift-64" :I64 (:I64 :I64) (:LEAF (:REG BASE)) (:LEAF D)) (:LEAF :WIDE))
-  store32 cost 1503 proved (:OP (:SMEM :STORE 32) :EFFECT (:I64 :I64 :SPACE) (:LEAF (:REG V)) (:OP "add-addsub-shift-64" :I64 (:I64 :I64) (:LEAF (:REG BASE)) (:LEAF D)) (:LEAF :WIDE))
+  load cost 501 proved (:OP (:SMEM :LOAD 64 :DISP) :I64 (:I64 (:IMM 32 :SEXT)) (:LEAF (:REG BASE)) (:LEAF D))
+  load32 cost 501 proved (:OP (:SMEM :LOAD 32 :DISP) :I64 (:I64 (:IMM 32 :SEXT)) (:LEAF (:REG BASE)) (:LEAF D))
+  store cost 501 proved (:OP (:SMEM :STORE 64 :DISP) :EFFECT (:I64 :I64 (:IMM 32 :SEXT)) (:LEAF (:REG V)) (:LEAF (:REG BASE)) (:LEAF D))
+  store32 cost 501 proved (:OP (:SMEM :STORE 32 :DISP) :EFFECT (:I64 :I64 (:IMM 32 :SEXT)) (:LEAF (:REG V)) (:LEAF (:REG BASE)) (:LEAF D))
   const cost 501 proved (:LEAF IMM)
   add-imm cost 1002 proved (:OP "add-addsub-shift-64" :I64 (:I64 :I64) (:LEAF (:REG A)) (:LEAF (WRAP 64 (SEXT 32 IMM))))
   move cost 0 proved (:LEAF (:REG A))

@@ -61,7 +61,7 @@ x86-64 xmm forms: 351, maps: 566
 
 === A64 NEON 128-bit Lane Maps -> Cell SPU & VMX ===
 A64 NEON exact lane tiles: 772
-  Cell SPU: 312/772 covered, 312 proved, 0 refuted
+  Cell SPU: 313/772 covered, 313 proved, 0 refuted
   Cell VMX: 390/772 covered, 390 proved, 0 refuted
   Cell (SPU or VMX): 395/772 covered
 
