@@ -1,0 +1,29 @@
+model cfl: Coffee Lake GT2 (gen 9.5): Intel UHD Graphics 630, gen 90, the Pre_Xe encoding, device 8086:3E98
+its own: GT 2, 1 slice of 3 subslices of 8 EUs, 4 L3 banks
+its generation's: num-thread-per-eu 7 grf-size 32 has-llc T has-64bit-float T has-64bit-int T timestamp-frequency 12000000 max-vs-threads 336 max-gs-threads 336 max-tcs-threads 336 max-tes-threads 336 max-cs-threads 56
+open /dev/dri/renderD128: fd 3
+ioctl DRM_IOCTL_VERSION (C0406400) on fd 3: version_major=0 version_minor=0 version_patchlevel=0 name_len=40 name=7F0000000100 date_len=0 date=0 desc_len=0 desc=0
+open: 1
+before the check: 3 subslices, 24 EUs
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=4 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=21 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=22 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=11 value=7F0000000100
+the model's own device: 1
+the chip's: 3 subslices, 23 EUs
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=4 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=21 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=22 value=7F0000000100
+i915: the chip's EUs: error (errno 19)
+i915: the model's count is taken: 24
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=11 value=7F0000000100
+no EU count from the kernel: 1, 24 EUs
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=4 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=21 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=22 value=7F0000000100
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=11 value=7F0000000100
+device 3E9B, the model's too, 23 EUs of its own: taken
+ioctl DRM_IOCTL_I915_GETPARAM (C0106446) on fd 3: param=4 value=7F0000000100
+i915: the GPU is device 5921, the build's model 3E98 or 3E9B
+device 5921: 0
+[exit 0]

@@ -74,7 +74,7 @@
 ;;; ---- module state (Data-Oriented, zero runtime allocation) ---------------------------------------
 
 (declaim (type gfx *rg-gfx*)
-         (type u32 *rg-draws* *rg-batches* *rg-tris* *rg-clears* *rg-fallbacks*
+         (type u32 *rg-draws* *rg-batches* *rg-card* *rg-cpu* *rg-tris* *rg-clears* *rg-fallbacks*
                *rg-tex-hits* *rg-tex-misses* *rg-writebacks* *rg-direct-flips*
                *rg-tmem-gen* *rg-tmem-hash-gen*
                *rg-tex-n* *rg-tex-next* *rg-nverts* *rg-own*
@@ -108,6 +108,8 @@
 (defvar *rg-gfx* (make-gfx))
 (defparameter *rg-draws* 0)
 (defparameter *rg-batches* 0)
+(defparameter *rg-card* 0 "the batches the presenter's card drew")
+(defparameter *rg-cpu* 0 "the batches the processor drew")
 (defparameter *rg-tris* 0)
 (defparameter *rg-clears* 0)
 (defparameter *rg-fallbacks* 0)
@@ -239,13 +241,15 @@
 
 (defun rg-counts-reset ()
   (dotimes (i +rg-reasons+) (setf (aref *rg-reason-n* i) 0))
-  (setq *rg-draws* 0 *rg-batches* 0 *rg-tris* 0 *rg-clears* 0 *rg-fallbacks* 0
+  (setq *rg-draws* 0 *rg-batches* 0 *rg-card* 0 *rg-cpu* 0 *rg-tris* 0 *rg-clears* 0 *rg-fallbacks* 0
         *rg-tex-hits* 0 *rg-tex-misses* 0 *rg-writebacks* 0 *rg-direct-flips* 0)
   nil)
 
 (defun rg-summary ()
   (host-write-string "rdpgrv: draws ") (host-write-udec *rg-draws*)
   (host-write-string ", batches ") (host-write-udec *rg-batches*)
+  (host-write-string " (by the card ") (host-write-udec *rg-card*)
+  (host-write-string ", by the processor ") (host-write-udec *rg-cpu*) (host-write-string ")")
   (host-write-string ", tris ") (host-write-udec *rg-tris*)
   (host-write-string ", clears ") (host-write-udec *rg-clears*)
   (host-write-string ", fallbacks ") (host-write-udec *rg-fallbacks*)
@@ -1288,7 +1292,12 @@
                     (aref present::*sw-tx-hash* u) (if (= u 0) *rg-batch-tx0-hash* *rg-batch-tx1-hash*)))
             (setf (gs texture u enable) 0
                   (aref present::*sw-tx-hash* u) 0))))
-    (present:present-sw-draw gfx)
+    (let ((card present::*sw-card-draws*))
+      (declare (type u32 card))
+      (when (= (present:present-sw-draw gfx) 1)
+        (if (= card present::*sw-card-draws*)
+            (setq *rg-cpu* (wrap 32 (+ *rg-cpu* 1)))
+            (setq *rg-card* (wrap 32 (+ *rg-card* 1))))))
     (setq *rg-batches* (wrap 32 (+ *rg-batches* 1))
           *rg-tris* (wrap 32 (+ *rg-tris* (floor *rg-nverts* 3)))))
   (setq *rg-batch-open* 0 *rg-nverts* 0)
