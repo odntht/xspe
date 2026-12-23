@@ -7,7 +7,7 @@
 ;;;; own (SUM-FACTOR), so one wrong word always shows. (PRINT-ALL-STATES) is printed once, then (PRINT-ALL-INSN name) for each.
 (in-package :rec)
 
-(eval-when (:compile-toplevel :load-toplevel :execute) (defconstant +states+ 32))
+(eval-when (:compile-toplevel :load-toplevel :execute) (defconstant +states+ 32) (defconstant +all-left+ 1000))
 (defparameter *all-dmem-seed* 77)
 
 (defun sum-factor (at) "the factor of the word at the byte AT of both pages" (ldb (byte 32 0) (* (+ 1 (* 2 (ash at -2))) #x9E3779B1)))
@@ -42,6 +42,7 @@
         (format t "},~%"))
       (format t "};~%static const uint32_t all_seen[][2] = {~{{~{~D, ~D~}}~^, ~}};~%"
               (mapcar (lambda (p) (list (car p) (cdr p))) isa.mips::*rsp-state-seen*))
+      (format t "#define LEFT ~Du~%" +all-left+)
       (format t "#define AT_PC ~Du~%#define AT_NPC ~Du~%#define AT_NNPC ~Du~%" (isa.mips::rsp-state-offset 'isa.mips::pc)
               (isa.mips::rsp-state-offset 'isa.mips::npc) (isa.mips::rsp-state-offset 'isa.mips::nnpc)))))
 
@@ -54,28 +55,34 @@
 (defun print-all-insn (name)
   "NAME in lower case, as C has it"
   (let* ((insn (find-insn 'isa.mips::rsp (intern (string-upcase name) :isa.mips))) (imem (make-array 1024 :initial-element #xD))
-         (*seed* (+ 1 (insn-match insn))) (cpu (isa.mips::make-mips)) (places (seen-places)) (dmem (all-dmem)) (dsum 0)
+         (*seed* (+ 1 (insn-match insn))) (cpu (isa.mips::make-mips)) (places (seen-places)) (dmem (all-dmem)) (dsum 0) (program nil)
          (first (mod (insn-match insn) +states+)))
     (dotimes (i 16) (setf (aref imem (* 8 i)) (rsp-random-word insn i) (aref imem (+ 1 (* 8 i))) 0))
     (dotimes (i 1024) (mem-write 32 (+ isa.mips::+rsp-imem+ (* 4 i)) (aref imem i)))
     (dotimes (j 512) (incf dsum (sum-value (* 8 j) 8 (aref dmem j))))
-    (multiple-value-bind (code entry) (spu-guest-program 'isa.mips::rsp imem (loop for i below 16 collect (* 32 i)) :cells *rsp-cells*)
+    (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem (loop for i below 16 collect (* 32 i)) :cells *rsp-cells*)
       (print-words (format nil "jobs_~A" name) (coerce (spu-job-program entry) 'list))
       (let ((words (coerce code 'list)))
+        (setq program (list words table entry))
         (print-words (format nil "code_~A" name) (append words (loop repeat (mod (- (length words)) 4) collect 0)))))
     (format t "static const uint32_t want_~A[] = {~%" name)
     (dotimes (i 16)
       (dotimes (s 8)
         (all-state cpu (mod (+ first (* 8 i) s) +states+) (* 32 i))
-        (let ((k 0) (sum dsum))
-          (loop until (callers-word-p (aref imem (ash (isa.mips::mips-pc cpu) -2))) do (isa.mips::rsp-step cpu) (incf k))
+        (let ((k 0) (why 2) (sum dsum))
+          (loop until (or (= k +all-left+) (callers-word-p (aref imem (ash (isa.mips::mips-pc cpu) -2)))) do (isa.mips::rsp-step cpu) (incf k))
+          ;; a jump to itself never ends: how far +ALL-LEFT+ takes it is the program's to say, in whole blocks
+          (when (= k +all-left+)
+            (all-state cpu (mod (+ first (* 8 i) s) +states+) (* 32 i))
+            (setf (values why k) (multiple-value-bind (state dmem why k) (rsp-on-spu cpu program +all-left+) (declare (ignore state dmem)) (values why k)))
+            (dotimes (j k) (isa.mips::rsp-step cpu)))
           (dotimes (j 512)
             (let ((v (mem-read 64 (+ isa.mips::+rsp-dmem+ (* 8 j)))) (was (aref dmem j)))
               (unless (= v was)
                 (incf sum (- (sum-value (* 8 j) 8 v) (sum-value (* 8 j) 8 was)))
                 (mem-write 64 (+ isa.mips::+rsp-dmem+ (* 8 j)) was))))
           ;; and how it says it ended: 2, an instruction for the caller, after K
-          (incf sum (+ (state-sum cpu places) (sum-value #x1F84 4 2) (sum-value #x1F88 4 k)))
+          (incf sum (+ (state-sum cpu places) (sum-value #x1F84 4 why) (sum-value #x1F88 4 k)))
           (format t "0x~8,'0Xu,~:[ ~;~%~]" (ldb (byte 32 0) sum) (= s 7)))))
     (format t "};~%/*ROW*/ {{\"~A\", jobs_~A, code_~A, ~D, sizeof jobs_~A, ~D, sizeof code_~A}, want_~A, ~D},~%"
             name name name +spu-jobs+ name #x3000 name name first)

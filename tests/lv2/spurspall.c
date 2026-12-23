@@ -89,7 +89,7 @@ void CTIL_N(main)(void)
 
 	for (i = 0; i < 4096; i++)
 		in[i] = all_dmem[i];
-	put(0xF80, 100000); /* as many instructions as it likes */
+	put(0xF80, LEFT);
 	if (LV2_CALL(0, "rsp", sys_spu_initialize, 1, 0))
 		check_failed++;
 	else
