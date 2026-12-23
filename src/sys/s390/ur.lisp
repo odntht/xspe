@@ -40,6 +40,7 @@
 (defconstant +ok+ #x0C)                 ; channel end and device end
 (defconstant +uc+ #x0E)                 ; with unit check
 (defconstant +ue+ #x0D)                 ; with unit exception
+(defconstant +imm+ (logior #x0C +css-immed+))   ; an immediate command: no data ([S370POP] 13-55)
 (defconstant +sense-cr+ #x80)           ; command reject
 (defconstant +sense-ir+ #x40)           ; intervention required
 (defconstant +ur-flag-eof+ 1)
@@ -255,7 +256,7 @@
   (declare (type u32 u count) (type u8 cmd))
   (cond ((= cmd #x01) (con-write count 0) +ok+)
         ((= cmd #x09) (con-write count 1) +ok+)
-        ((or (= cmd #x03) (= cmd #x0B)) +ok+)
+        ((or (= cmd #x03) (= cmd #x0B)) +imm+)          ; immediate ([HYPERION] con1052c.c)
         ((= cmd #x0A) (con-read count))
         ((= cmd #x04) (ur-sense u count))
         ((= cmd #xE4) (ur-sense-id u count))
@@ -301,11 +302,12 @@
            (prt-move u cmd)
            +ok+))
         ((= cmd #x04) (ur-sense u count))
-        ((= cmd #x03) +ok+)
+        ;; the control commands are immediate ([HYPERION] printer.c, its table of immediate commands)
+        ((= cmd #x03) +imm+)
         ((or (= cmd #x23) (= cmd #x43) (= cmd #x63) (= cmd #x6B) (= cmd #x73) (= cmd #x7B) (= cmd #x83)
              (= cmd #xEB) (= cmd #xF3) (= cmd #xFB))
-         +ok+)
-        ((= (logand cmd 3) 3) (prt-move u cmd) +ok+)
+         +imm+)
+        ((= (logand cmd 3) 3) (prt-move u cmd) +imm+)
         (t (ur-reject u))))
 
 ;;; ---- the card reader and punch ----------------------------------------------------------------
@@ -338,6 +340,13 @@
                           (setq col (+ col 1)))))
                     (ur-give 80 count))))))
         ((= cmd #x04) (ur-sense u count))
+        ;; with no deck every other command ends as a read would ([HYPERION] cardrdr.c)
+        ((= (logand (aref *ur-flags* u) +ur-flag-deck+) 0)
+         (logior (if (/= (logand (aref *ur-flags* u) +ur-flag-eof+) 0)
+                     +ue+
+                     (progn (setf (aref *ur-sense* u) +sense-ir+) +uc+))
+                 (if (= cmd #x03) +css-immed+ 0)))
+        ((= cmd #x03) +imm+)
         ((= (logand cmd 3) 3) +ok+)
         (t (ur-reject u))))
 
@@ -355,6 +364,7 @@
            (ur-newline u)
            +ok+))
         ((= cmd #x04) (ur-sense u count))
+        ((= cmd #x03) +imm+)
         ((= (logand cmd 3) 3) +ok+)
         (t (ur-reject u))))
 
