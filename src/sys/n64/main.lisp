@@ -23,7 +23,8 @@
 
 (in-package :sys.n64.main)
 
-(declaim (type u64 *opt-vi-shot* *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio* *opt-no-idle-skip*))
+(declaim (type u64 *opt-vi-shot* *opt-trace* *opt-trace-at* *opt-hash* *opt-cpi* *opt-every* *opt-rdram* *opt-cic* *opt-tv* *opt-saves* *opt-quiet-audio* *opt-no-idle-skip* *opt-no-rsp-spu*
+               *opt-rsp-spu-check*))
 (defparameter *opt-vi-shot* 0)
 (defparameter *opt-trace* 0)
 (defparameter *opt-trace-at* 0)
@@ -36,6 +37,8 @@
 (defparameter *opt-saves* 0)
 (defparameter *opt-quiet-audio* 0)
 (defparameter *opt-no-idle-skip* 0)
+(defparameter *opt-no-rsp-spu* 0)
+(defparameter *opt-rsp-spu-check* 0)
 (declaim (type u32 *opt-rdp-software*))
 (defparameter *opt-rdp-software* 0)
 
@@ -51,6 +54,8 @@
      (:flag "--saves" *opt-saves* "the saves in files: FS-ROOT/n64/<CRC1>.sra, .eep, .mpk (default: kept in memory for the run)")
      (:flag "--no-audio" *opt-quiet-audio* "no audio out (default: the AI's samples played)")
      (:flag "--vi-shot" *opt-vi-shot* "at the end: the VI's picture to FS-ROOT/n64/vi-shot.ppm (no presenter needed)")
+     (:flag "--no-rsp-spu" *opt-no-rsp-spu* "on a PS3: the RSP on the PPU (default: on an SPU, in a kit that writes code for them)")
+     (:number "--rsp-spu-check" *opt-rsp-spu-check* "N" "on a PS3: up to field N the PPU runs each of the SPU's jobs again to compare (default 0: never)")
      (:number "--trace" *opt-trace* "N" "print the CPU's next N instructions (pc, word, Status, Cause; default 0: none)")
      (:number "--trace-at" *opt-trace-at* "N" "start --trace at the Nth instruction (default 0: the first)")
      (:flag "--no-idle-skip" *opt-no-idle-skip* "run an idle loop (a branch to itself, a nop in its slot) instruction by instruction (default: its turns up to the next event at once)")
@@ -178,7 +183,12 @@
                      (say 1 "boot: the PIF ROM from the reset vector")
                      (progn (say 0 "run: cannot read the PIF ROM image (" (dec p) ")") (setq r p)))))))
       (when (and (= r 0) (= *opt-saves* 1)) (setq r (n64-saves-open)))
-      (when (= r 0) (rsp-thread-start)))
+      (when (= r 0) (rsp-thread-start))
+      (when (= r 0)
+        (cond ((= *opt-no-rsp-spu* 0) (setq r (rsp-spu-open (wrap 32 *opt-rsp-spu-check*))))
+              ((> *opt-rsp-spu-check* 0)
+               (say 0 "rsp: --rsp-spu-check " (udec *opt-rsp-spu-check*) " compares an SPU's jobs, and --no-rsp-spu gives it none")
+               (setq r -1)))))
     r))
 
 
@@ -187,15 +197,16 @@
   (declare (type u64 until) (ignore until))
   (setq *frame-limit* (+ *frames* 1) *insn-limit* *opt-insns* *n64-stop* 0)
   (n64-run)
-  (if (= *n64-stop* 3)
-      ;; the CPU's description refused a thing (src/isa/mips/vrdefs.lisp): its gap named
-      (progn (host-write-string "run: the VR4300 refused at pc ")
-             (host-write-hex (mips-pc *cpu*) 8)
-             (host-write-string ": ")
-             (vr4300-gap-name (mips-why *cpu*))
-             (host-newline)
-             +run-fault+)
-      +run-go+))
+  (case *n64-stop*
+    ;; the CPU's description refused a thing (src/isa/mips/vrdefs.lisp): its gap named
+    (3 (host-write-string "run: the VR4300 refused at pc ")
+       (host-write-hex (mips-pc *cpu*) 8)
+       (host-write-string ": ")
+       (vr4300-gap-name (mips-why *cpu*))
+       (host-newline)
+       +run-fault+)
+    (4 +run-fault+)
+    (t +run-go+)))
 
 
 (defun machine-status ()
@@ -230,6 +241,7 @@
       (say 1 "run: idle loops while the RSP ran in step: " (udec *rsp-idle-skips*) " batches, "
            (udec *rsp-idle-insns*) " instructions counted without running"))
     (n64-rec-summary)
+    (rsp-spu-close)
     (n64-gfx-summary)
     (n64-pair-summary)
     (when (rsp-windowed-p)

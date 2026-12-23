@@ -635,12 +635,12 @@
               (list (cons +rsp-spu-cop0+ (+ +rsp-spu-cop0+ 64)) (cons (- +spu-line+ +spu-state+) (+ (- +spu-line+ +spu-state+) 16)))))))
 
 ;; COPY brings code or tables to the local store: from, how many bytes, to. RUN brings DMEM and the state, enters the
-;; program, and takes them back
+;; program, says that it begins to write, and takes them back
 (defmacro define-rsp-spu-jobs (enter)
   `(define-spu-jobs rsp-spu-jobs
      :at #x3F000 :own #x3F800 :given (data state line) :wait :line :queue line :mark (line 128)
      :kinds ((copy (:get (:word 3) (:word 1) (:word 2)))
              (run (:get 0 data #x1000) (:get ,+spu-state+ state (:ranges ,@(rsp-spu-reached))) (:enter ,(eval enter))
-                  (:put 0 data #x1000) (:put ,+spu-state+ state (:ranges ,@(rsp-spu-reached))))
+                  (:begin (line 256)) (:put 0 data #x1000) (:put ,+spu-state+ state (:ranges ,@(rsp-spu-reached))))
              (end (:leave #x102)))))
 (define-rsp-spu-jobs +rsp-spu-entry+)

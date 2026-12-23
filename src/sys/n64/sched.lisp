@@ -43,7 +43,7 @@
 (defparameter *frames* 0)              ; vertical periods the VI completed
 (defparameter *frame-limit* 0)         ; 0: none
 (defparameter *insn-limit* 0)          ; 0: none
-(defparameter *n64-stop* 0)            ; 1: the run ends at a limit; 3 a fault
+(defparameter *n64-stop* 0)            ; 1: the run ends at a limit; 3 a fault of the CPU's; 4 one that was said where it was
 
 ;;; ---- events ------------------------------------------------------------------------------------
 

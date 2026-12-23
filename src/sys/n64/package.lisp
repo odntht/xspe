@@ -30,4 +30,6 @@
     #:sched-in #:ev-sp-task #:mi-update #:sp-dma-written #:rsp-hle-event
     ;; the RSP on its own thread (rspthr.lisp)
     #:*rsp-thread* #:*rsp-windows* #:+rsp-window+ #:rsp-thread-start #:rsp-threaded-p #:rsp-windowed-p
-    #:*rsp-turns* #:*rsp-given* #:*rsp-edge*))
+    #:*rsp-turns* #:*rsp-given* #:*rsp-edge*
+    ;; the RSP on an SPU (rspspu.lisp)
+    #:rsp-spu-open #:rsp-spu-close))

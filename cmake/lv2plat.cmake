@@ -28,9 +28,16 @@ message(STATUS "LV2: ${xspe_lv2_mib} MiB of guest memory in a window of ${XSPE_H
 include(${PROJECT_SOURCE_DIR}/tools/lv2/lv2prog.cmake)
 
 # the host functions that src/os/lv2/host.lisp has are its, in the place of the same ones in C
-option(XSPE_LV2_LISP_HOST "LV2: the host functions written in Lisp (src/os/lv2/host.lisp) in the place of the C ones" OFF)
+# on when the machine has something of its own over LV2's calls, which stands on them
+set(xspe_lv2_lisp_default OFF)
+if(XSPE_MACHINE_LV2_LISP)
+    set(xspe_lv2_lisp_default ON)
+endif()
+option(XSPE_LV2_LISP_HOST "LV2: the host functions written in Lisp (src/os/lv2/host.lisp) in the place of the C ones" ${xspe_lv2_lisp_default})
 if(XSPE_LV2_LISP_HOST)
     xspe_lv2_lisp_host(xspe_host_layers ${PROJECT_SOURCE_DIR})
+    # what the machine has over LV2's calls itself
+    list(APPEND xspe_host_layers ${XSPE_MACHINE_LV2_LISP})
 endif()
 
 function(lv2_kit_target kit_c kit_host_h)
