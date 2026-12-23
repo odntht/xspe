@@ -824,6 +824,11 @@
     (error "plan-vconst-leaves misclassified word-0 flag leaf (ash (:slot rspvco) 96) as a 128-bit constant"))
   (unless (equal (rec::plan-vconst-leaves '(:leaf #x0123456789ABCDEF) :v128) '(#x0123456789ABCDEF))
     (error "plan-vconst-leaves dropped a genuine 128-bit constant leaf"))
+  ;; the same for the state slots that the writes' plans read: 2^60 ways to the slot
+  (let ((dag '(:leaf (:slot hi))))
+    (dotimes (i 60) (setq dag (list :op 'vxor :v128 '(:v128 :v128) dag dag)))
+    (let ((slots (rec::writes-slot-reads (list (cons '(:reg rd) dag) (cons '(:reg rs) '(:leaf (:slot lo)))))))
+      (unless (equal slots '(hi lo)) (error "writes-slot-reads failed on shared DAG: got ~S" slots))))
   ;; A 25-deep diamond DAG has 2^25 tree paths to the leaf but only 26 DAG nodes:
   ;; walking without an EQ seen table blows up cons space, while DAG walking counts it once.
   (let ((dag (list :op 'vxor :v128 '(:v128) '(:leaf #x0123456789ABCDEF0123456789ABCDEF))))

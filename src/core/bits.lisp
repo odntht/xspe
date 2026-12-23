@@ -388,17 +388,30 @@
              (consp (second g)) (eq (car (second g)) '=) (= (length (second g)) 3)
              (member `(/= ,(second (second g)) ,(third (second g))) guards :test #'equal))))
 
+  (defun equal-lists-walk ()
+    "a function of a list, or of anything -> (number . it with its equal lists one list each): what has the same number is the
+     same tree, conses and vectors element by element, strings by their characters, the rest EQL. Each list is walked once,
+     however often it is shared: a plan is a graph, and as a tree it may be a million times its size. A list's rest is
+     walked in the same call: a call for each cons went past the evaluator's 16384 frames on a long plan"
+    (let ((atoms (make-hash-table :test 'equal)) (pairs (make-hash-table :test 'equal)) (seen (make-hash-table :test 'eq)) (n 0))
+      (labels ((leaf (y) (cons (or (gethash y atoms) (setf (gethash y atoms) (incf n))) y))
+               (walk (y)
+                 (let ((spine nil) (end nil))
+                   (loop while (and (consp y) (not (gethash y seen))) do (push y spine) (setq y (cdr y)))
+                   (setq end (cond ((consp y) (gethash y seen))
+                                   ((and (vectorp y) (not (stringp y)))
+                                    (or (gethash y seen)
+                                        (setf (gethash y seen) (cons (car (walk (list :vector (length y) (coerce y 'list)))) y))))
+                                   (t (leaf y))))
+                   (dolist (c spine end)
+                     (let* ((a (walk (car c))) (key (cons (car a) (car end))))
+                       (setq end (or (gethash key pairs) (setf (gethash key pairs) (cons (incf n) (cons (cdr a) (cdr end))))))
+                       (setf (gethash c seen) end))))))
+        #'walk)))
+
   (defun same-plans-p (a b)
-    "A and B the same tree: conses and vectors element by element, strings by their characters, the
-     rest EQL. A list's rest is compared in the same call: a call for each cons went past the evaluator's
-     16384 frames on a long plan"
-    (loop while (and (consp a) (consp b))
-          do (unless (same-plans-p (car a) (car b)) (return-from same-plans-p nil))
-             (setq a (cdr a) b (cdr b)))
-    (cond ((or (consp a) (consp b)) nil)
-          ((stringp a) (and (stringp b) (string= a b)))
-          ((vectorp a) (and (vectorp b) (= (length a) (length b)) (every #'same-plans-p a b)))
-          (t (eql a b))))
+    "A and B the same tree (EQUAL-LISTS-WALK)"
+    (let ((walk (equal-lists-walk))) (eql (car (funcall walk a)) (car (funcall walk b)))))
 
   (defun search-cache-text (plans)
     "PLANS serialized with explicit packages and read-back circularity"
@@ -558,15 +571,7 @@
   (defun equal-lists-once (x)
     "X with its equal lists one list each, so that it prints with the same #n= labels however it was made: which of them
      a search shares follows from what its worker did before"
-    (let ((atoms (make-hash-table :test 'equal)) (pairs (make-hash-table :test 'equal)) (seen (make-hash-table :test 'eq)) (n 0))
-      (labels ((walk (y)                ; -> (number . list), one number for all that is equal
-                 (if (atom y)
-                     (cons (or (gethash y atoms) (setf (gethash y atoms) (incf n))) y)
-                     (or (gethash y seen)
-                         (setf (gethash y seen)
-                               (let* ((a (walk (car y))) (d (walk (cdr y))) (key (cons (car a) (car d))))
-                                 (or (gethash key pairs) (setf (gethash key pairs) (cons (incf n) (cons (cdr a) (cdr d)))))))))))
-        (cdr (walk x)))))
+    (cdr (funcall (equal-lists-walk) x)))
 
   (defun plan-set-entry (set name)
     "(plans . refusals) of the instruction NAME alone in SET, as a text that is the same for equal plans; nil when SET does not
