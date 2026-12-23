@@ -1,0 +1,14 @@
+present: on the amdgpu (its render node): 1002:15D8 (gfx 09000C) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
+commands 74
+gpu hash 6B429DFE, cpu fallback fragments 875
+rdnaexec submits 3, dispatches 4
+present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
+present: sw: draws 8, skipped 0, clears 2, triangles 12, fragments 875, flips 1, written back 1
+present: RSX on the CPU: flips 1, shown from guest memory 0
+present: amdgpu 3D: 0 draws, 2 clears, 4 dispatches, 3 submissions; programs 0 compiled, 2 refused; CPU: program 8
+present: on the amdgpu (its render node): 1002:15D8 (gfx 09000C) 8 units, vram 512 MiB; the RSX's clears filled by the GPU, its draws not yet
+cpu hash 6B429DFE, pixels apart 0 of 768
+present: amdgpu: on, fills 0, submissions 0 (early 0), pixels 0, bytes copied by the GPU to the readback 0, by the CPU to guest memory 0, failed 0, frames shown 1 (in place 0)
+present: RSX on the CPU: flips 2, shown from guest memory 0
+present: amdgpu 3D: 0 draws, 2 clears, 4 dispatches, 3 submissions; programs 0 compiled, 2 refused; CPU: off 8 program 8
+[exit 0]

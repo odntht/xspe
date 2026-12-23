@@ -54,6 +54,20 @@
       (host-amdgpu-map-write32 map-id (+ byte-off (* i 4))
                                (rdna-exec-mem-read32 (+ base-va byte-off (* i 4)))))))
 
+(defun check-start (va rsrc1 initiator)
+  "a program starts with the registers it uses and in the waves of the build's model: else the card hangs"
+  (let ((uses (cond ((= va present::*am3d-clear-va*) present::*am3d-clear-vgprs*)
+                    ((= va present::*am3d-clearw-va*) present::*am3d-clearw-vgprs*)
+                    ((= va present::*am3d-copy-va*) present::*am3d-copy-vgprs*)
+                    ((= va present::*am3d-rtt2tex-va*) present::*am3d-rtt2tex-vgprs*)
+                    (t (let ((i (position va present::*am3d-p-va*))) (if i (aref present::*am3d-p-vgprs* i) 0)))))
+        (gfx9 (< (rdna-gfx) 10)))
+    (let ((vgprs (* (if gfx9 4 8) (+ 1 (ldb (byte 6 0) rsrc1)))))
+      (when (< vgprs uses) (error "a program of ~D VGPRs starts with ~D" uses vgprs)))
+    (when (and gfx9 (< (* 8 (+ 1 (ldb (byte 4 6) rsrc1))) 104))
+      (error "a program starts with ~D SGPRs of 104" (* 8 (+ 1 (ldb (byte 4 6) rsrc1)))))
+    (unless (= initiator (if gfx9 5 #x8005)) (error "a program starts with ~X" initiator))))
+
 (defun present::am3d-on-submit (ib-dwords)
   "validate bindings/bounds and execute every PKT3_DISPATCH_DIRECT in the 3D PM4 IB on rdnaexec.lisp"
   (declare (type u32 ib-dwords))
@@ -81,7 +95,7 @@
          (rb-m (aref (amdgpu-bo-map g) present::*am3d-bo-rb*))
          (rb-va (aref (amdgpu-bo-va g) present::*am3d-bo-rb*))
          (rb-sz (aref (amdgpu-bo-bytes g) present::*am3d-bo-rb*))
-         (pgm-lo 0) (pgm-hi 0) (local-x 32) (ka-lo 0) (ka-hi 0) (pos 0))
+         (pgm-lo 0) (pgm-hi 0) (rsrc1 0) (local-x 32) (ka-lo 0) (ka-hi 0) (pos 0))
     (rdna-exec-reset-mem)
     (rdna-exec-map-va c-va c-sz)
     (rdna-exec-map-va z-va z-sz)
@@ -111,6 +125,7 @@
                               (case r
                                 (#x20C (setq pgm-lo v))
                                 (#x20D (setq pgm-hi v))
+                                (#x212 (setq rsrc1 v))
                                 (#x207 (setq local-x v))
                                 (#x240 (setq ka-lo v))
                                 (#x241 (setq ka-hi v)))))))
@@ -125,6 +140,7 @@
                                (b2 (logior (rdna-exec-mem-read32 (+ d-ka-va 16)) (ash (rdna-exec-mem-read32 (+ d-ka-va 20)) 32)))
                                (p0 (rdna-exec-mem-read32 (+ d-ka-va 64)))
                                (wave (make-rdna)))
+                          (check-start sh-va rsrc1 (host-amdgpu-map-read32 ib-m (* (+ pos 4) 4)))
                           ;; Strict hardware VM-fault guard: never dispatch draw with active colour/depth and NULL VA
                           (when (and (/= sh-va present::*am3d-clear-va*) (/= sh-va present::*am3d-copy-va*))
                             (let ((st-bits (rdna-exec-mem-read32 (+ b2 p0 28))))
@@ -159,7 +175,7 @@
   nil)
 
 (setq isa.rdna::*amdgpu-ref-mode* :amdgpu
-      isa.rdna::*amdgpu-ref-nodes* '((152 #x7590) (149 #x13C0))
+      isa.rdna::*amdgpu-ref-nodes* (if (< (rdna-gfx) 10) '((152 #x7590) (142 #x15D8)) '((152 #x7590) (149 #x13C0)))
       isa.rdna::*amdgpu-ref-trace* nil
       present::*am3d-ib-bytes*    65536
       present::*am3d-sh-bytes*    524288
@@ -194,6 +210,8 @@
                   (mod i +w+) (floor i +w+) (aref gpu-px i) (aref cpu-px i)))
         (incf diff)))
     (format t "cpu hash ~8,'0X, pixels apart ~D of ~D~%" (hash-pixels cpu-px) diff (* +w+ +h+))
-    (unless (and (= diff 0) (= gpu-frags 0))
+    ;; GFX9: the clears are the card's; the draws' programs need more than its 102 SGPRs (a wave64 mask takes two), so
+    ;; the CPU draws them
+    (unless (and (= diff 0) (or (= gpu-frags 0) (< (rdna-gfx) 10)) (> *ib-dispatches* 0))
       (error "present_ps3am: mismatch (diff=~D, gpu-frags=~D)" diff gpu-frags)))
   (present-close))

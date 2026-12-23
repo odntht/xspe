@@ -1148,7 +1148,23 @@ xspe_eval_test(am_raster_ring ${XSPE_CORE} ${XSPE_RDNA_GFX1036}
     ${present_t}/amring.lisp)
 # PS3 RSX 3D draws on XSPE_GPU=amdgpu: raster + rsxgrv + rastergrv + grvrdna + am3d + rdnaexec (no GPU needed)
 if(present_rsx)
+    # a Vega's kit's files: gfx1036's with its own model and tables
+    set(XSPE_RDNA_GFX902_KIT ${XSPE_RDNA_GFX1036})
+    list(TRANSFORM XSPE_RDNA_GFX902_KIT REPLACE "/model/gfx1036\\.lisp$" "/model/gfx902.lisp")
+    list(TRANSFORM XSPE_RDNA_GFX902_KIT REPLACE "/gen/(fmt-|sem-|unread-|)rdna2\\.lisp$" "/gen/\\1gfx9.lisp")
     xspe_eval_test(present_ps3am ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_RDNA_GFX1036}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+        ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
+        ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp
+        ${PROJECT_SOURCE_DIR}/src/core/gfx/gputrack.lisp ${XSPE_PRESENT_AMPKG}
+        ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/texfmt/bc.lisp ${PROJECT_SOURCE_DIR}/src/present/swshade.lisp
+        ${PROJECT_SOURCE_DIR}/src/present/swraster.lisp ${PROJECT_SOURCE_DIR}/src/present/am3d.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/raster.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/rastergrv.lisp
+        ${present_t}/rsxscene.lisp ${present_t}/ps3am.lisp)
+    # the same on a Vega's model: wave64, GFX9's register counts and start bits
+    xspe_eval_test(present_ps3am_gfx902 ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_RDNA_GFX902_KIT}
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp
         ${CMAKE_CURRENT_BINARY_DIR}/grvrdnapl.lisp

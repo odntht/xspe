@@ -345,19 +345,22 @@
           do (rdna-ib-emit ib +pm4-nop-1dw+)))
   nil)
 
+(defmacro rdna-compute-rsrc1 (vgprs sgprs float-mode)
+  "COMPUTE_PGM_RSRC1 of a program: how many registers it starts with, in the steps of the build's model"
+  (if (< (rdna-gfx) 10)
+      ;; GFX9: VGPRS [5:0] granule 4, SGPRS [9:6] granule 8, FLOAT_MODE [19:12], DX10_CLAMP [21], IEEE_MODE [23]
+      `(let ((vgran (if (> ,vgprs 0) (floor (- ,vgprs 1) 4) 0)) (sgran (if (> ,sgprs 0) (floor (- ,sgprs 1) 8) 0)))
+         (declare (type u32 vgran sgran))
+         (logior +rdna-rsrc1-base+ (ash (ldb (byte 8 0) ,float-mode) 12) (ash (ldb (byte 4 0) sgran) 6) (ldb (byte 6 0) vgran)))
+      `(let ((vgran (if (> ,vgprs 0) (floor (- ,vgprs 1) 8) 0)))
+         (declare (type u32 vgran))
+         (logior +rdna-rsrc1-base+ (ash (ldb (byte 8 0) ,float-mode) 12) (ldb (byte 6 0) vgran)))))
+
 (defmacro rdna-dispatch-packets (writer shader-va kernarg-va vgprs sgprs gx gy local-x float-mode rsrc2)
   "a compute program's registers and its dispatch, given to WRITER, the head of a form that takes packets"
   (let ((gfx9 (< (rdna-gfx) 10)))
-    `(let* (,@(if gfx9
-                  ;; GFX9 COMPUTE_PGM_RSRC1: VGPRS [5:0] granule 4, SGPRS [9:6] granule 8, FLOAT_MODE [19:12],
-                  ;; DX10_CLAMP [21], IEEE_MODE [23]; no COMPUTE_PGM_RSRC3 on GFX9
-                  `((vgran (if (> ,vgprs 0) (floor (- ,vgprs 1) 4) 0))
-                    (sgran (if (> ,sgprs 0) (floor (- ,sgprs 1) 8) 0))
-                    (rsrc1 (logior +rdna-rsrc1-base+ (ash (ldb (byte 8 0) ,float-mode) 12)
-                                   (ash (ldb (byte 4 0) sgran) 6) (ldb (byte 6 0) vgran))))
-                  `((vgran (if (> ,vgprs 0) (floor (- ,vgprs 1) 8) 0))
-                    (rsrc1 (logior +rdna-rsrc1-base+ (ash (ldb (byte 8 0) ,float-mode) 12) (ldb (byte 6 0) vgran))))))
-       (declare (type u32 vgran ,@(when gfx9 '(sgran)) rsrc1))
+    `(let ((rsrc1 (rdna-compute-rsrc1 ,vgprs ,sgprs ,float-mode)))
+       (declare (type u32 rsrc1))
        (,@writer
         (set-sh-reg +sh-compute-pgm-lo+ (ldb (byte 32 8) ,shader-va) (ldb (byte 24 40) ,shader-va))
         (set-sh-reg +sh-compute-pgm-rsrc1+ rsrc1 ,rsrc2)
