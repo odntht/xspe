@@ -273,7 +273,10 @@ convention from it. A function called with two signatures is refused by name,
 with both. Host calls accept up to 12 scalar arguments on x86-64 SysV
 and 8 on other targets. The x86-64 SysV caller uses CBC registers r0
 through r11 and places excess integer or floating arguments on the native
-stack. Variadic calls and struct parameters or results are refused. An object that no file defines is the host's too: its entry's
+stack. A call with variable arguments has its own arguments' classes, when
+those are integers and pointers (`syscall`); with a floating one it is
+refused, and so is each such call on Apple's AArch64, and a struct parameter
+or result. An object that no file defines is the host's too: its entry's
 signature is `*` and its third word its address, which an ahead-of-time
 object's link fills; the code reads the address there. A thread-local one is
 refused by name (each host thread has its own), and so is a static object's
