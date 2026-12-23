@@ -1,4 +1,5 @@
-ok the build model names the machine, the mode and the host
+ok the build names the machine, the mode and the host
+ok the build model says nothing of the kernel's or the compiler's version
 ok the words: the machine, its CPU's model where it names one, the mode
 ok the title at 50 frames a second: the run's time and scheduler, the commit, the host, the device, the cost models
 ok a ps2 build's title and a ps3 build's, whole

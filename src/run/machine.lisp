@@ -358,8 +358,8 @@
 
 (defmacro build-host-words ()
   "the host this build is for, at build time: its system and its C compiler with their versions, \"FreeBSD 15.0 clang
-   22.1.8\""
-  (format nil "~A" (build-value :host "an unknown host")))
+   22.1.8\" (<build>/gen/hostwords.lisp)"
+  (getf (find-model 'core::host-words) :words))
 
 (defmacro build-cost-words ()
   "the cost models the build selected (XSPE_COST_GPU, XSPE_COST_CPU), at build time, as \", gpu ga104, cpu znver4\":

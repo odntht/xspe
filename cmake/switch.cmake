@@ -39,12 +39,10 @@
 # Lisp, <build>/gen/build.lisp: the build as a model,
 #
 #   (defmodel build :family build :role :build :machine :ps1 :cpu :r3000a :mode :hle
-#     :host "Linux 6.18.60 clang 22.1.8" :features (:hle :interp :mips-bus))
+#     :os :unix :features (:hle :interp :mips-bus))
 #
 # with the machine's main CPU model where its machine.cmake names one
-# (XSPE_MACHINE_CPU) and the host's system and C compiler with their versions,
-# which a window's title says (src/run/machine.lisp),
-# whose features are the switches that are on, read at transpile time with
+# (XSPE_MACHINE_CPU), whose features are the switches that are on, read at transpile time with
 # build-has, build-case and build-value (src/core/model.lisp). A switch puts
 # code in the build or keeps it out; what a run does with it is the run's
 # (threads-host: a run picks host threads or, with --deterministic, the
@@ -1879,6 +1877,13 @@ if(xspe_host_os_version)
 else()
     set(xspe_host_words "${CMAKE_SYSTEM_NAME} ${xspe_host_cc} ${CMAKE_C_COMPILER_VERSION}")
 endif()
+# in a file of its own, loaded with the run interface (src/run/files.cmake): a kept plan search is named by all that
+# ctil read before it (docs/ctil.md), and no plan depends on a kernel's or a compiler's version
+set(XSPE_HOST_WORDS_LISP ${XSPE_GEN_DIR}/hostwords.lisp)
+file(CONFIGURE OUTPUT ${XSPE_HOST_WORDS_LISP} @ONLY CONTENT [[;;;; hostwords.lisp - the host in a window's title (cmake/switch.cmake). GENERATED.
+(in-package :core)
+(defmodel host-words :role :facts :words "@xspe_host_words@")
+]])
 # the A64 system counter's frequency (CNTFRQ_EL0 and the rate of CNTPCT_EL0, src/isa/arm/a64/sys.lisp): a machine
 # whose counter is not the Switch's 19.2 MHz sets XSPE_A64_CNTFRQ in its machine.cmake (sys/ounce: 31.25 MHz), the
 # build model's :a64-cntfrq
@@ -1970,7 +1975,7 @@ string(CONCAT xspe_build_text
     "\n(in-package :core)\n\n"
     "(defmodel build :family build :role :build :machine :${xspe_machine_id}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
     "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
-    "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
+    "  :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
     "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :display-fourcc ${xspe_display_fourcc}\n"
     "  :abi ${xspe_abi_lisp} :stack-ram ${xspe_stack_ram_lisp}\n"
     "  :platform :${xspe_platform_lisp} :os :${xspe_os_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"

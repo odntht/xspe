@@ -29,11 +29,7 @@
   (defun dx12-wchar-bytes ()
     "width in bytes (= alignment) of wchar_t/WCHAR on the host C ABI:
      2 on Windows (<windows.h>), 4 under wsl/winadapter.h on LP64 POSIX hosts"
-    (let* ((b (core::find-model 'core::build nil))
-           (host (and b (getf b :host))))
-      (if (and (stringp host) (>= (length host) 7) (string= host "Windows" :end1 7))
-          2
-          4)))
+    (if (eq (getf (core::find-model 'core::build nil) :os) :win32) 2 4))
 
   (defun dx12-dim (d)
     (if (integerp d) d (dx12-find-value d)))

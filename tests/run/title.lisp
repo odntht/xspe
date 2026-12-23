@@ -79,12 +79,15 @@
          (cpu (build-value :cpu nil))
          (mode (string-downcase (symbol-name (build-value :mode :none))))
          (words (if cpu (format nil "~A-~(~A~)-~A" machine cpu mode) (format nil "~A-~A" machine mode)))
-         (host (build-value :host nil))
+         (host (getf (find-model 'core::host-words) :words))
          (cost (build-cost-words))
          (threads (if (build-has :threads-host) "host threads" "deterministic scheduler"))
          (tail (format nil "paced, ~A, 0000000, ~A, the reference device~A" threads host cost)))
-    (check "the build model names the machine, the mode and the host" (list (string= machine "none") (string= mode "none") (stringp host))
+    (check "the build names the machine, the mode and the host" (list (string= machine "none") (string= mode "none") (stringp host))
            '(nil nil t))
+    ;; a kept plan search is named by what ctil read before it, the build model too: with a kernel's version in it, two
+    ;; machines share no plan
+    (check "the build model says nothing of the kernel's or the compiler's version" (build-value :host nil) nil)
     (check "the words: the machine, its CPU's model where it names one, the mode" (build-title-words) words)
     (check "the title at 50 frames a second: the run's time and scheduler, the commit, the host, the device, the cost models"
            (title-of 50) (format nil "~A (50 FPS) - ~A" words tail))
