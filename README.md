@@ -51,6 +51,7 @@ repository, shows how much of each ISA and machine is described.
 | [docs/ps3-host.md](docs/ps3-host.md) | PS3 (Cell PPU/RSX/SPU) as a host (`XSPE_PLATFORM=lv2`, auto `XSPE_HOST=ppc`): zero-SDK LV2 resolute, big-endian audit, declarative PPC64 JIT/`cbcaot_ppc64`, and raw RSX/SPU roadmap |
 | [docs/window.md](docs/window.md) | The abstract window state: per-window state, events, wants, screen multiplexing and the window back ends (`XSPE_WINDOW_HOST`) |
 | [docs/gfx.md](docs/gfx.md) | The abstract graphics state: one model of rasterization the RSX, the PS1 GPU, the GS and Vulkan write; combining, texels, formats and layouts, rasterization rules, exactness |
+| [docs/draw-facts.md](docs/draw-facts.md) | What repeats from draw to draw, as ScarletNX counted it, and 25 ideas for a cheaper draw that were measured and gained nothing |
 | [docs/xbox-gfx.md](docs/xbox-gfx.md) | The Xbox Series X\|S's D3D12 frames on the abstract graphics state: the design and its first slice (clears and present) |
 | [docs/gpustate.md](docs/gpustate.md) | Declarative raw GPU state shadowing, context-roll elimination, hazard-safe draw-batch grouping, and fast-clear/compression metadata state machine (`src/core/gfx/gpustate.lisp`) |
 | [docs/audio.md](docs/audio.md) | The abstract audio state: voices, buses, effects and streams machines write, the exact resampling to the host's rate, the host's ring written in place, the hosts (the reference, SDL 3's mixer, the Sound Blaster 16's design), copies and latency, the machines on it, cross-verification |

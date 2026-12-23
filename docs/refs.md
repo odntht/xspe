@@ -2247,6 +2247,14 @@ they belong to.
   compiler's, inlined; pthread_cond_* on a mutex of the family's waits as
   the condition variable's own, on any other runs the function's own
   code).
+- **[SCARLETNX-DRAWS]** ScarletNX, https://github.com/scarletnx/ScarletNX, commit
+  `e1ceb819bd2b48d11322bafc7852584c6c0a5c84` (2026-12-20), Copyright 2026 the
+  ScarletNX contributors, GPL-3.0-or-later: `docs/dev/draw-path-rewrite.md`
+  ("Measurements"), `docs/dev/gpu-draw-path.md` ("The problem", "Tried and
+  dropped") and `docs/dev/draw-templates.md` ("The problem", the runs of the
+  continuation draws, "Tried and dropped"), read 2026-12-23: the counts, the
+  times and the dropped tries of docs/draw-facts.md, said again in our words.
+  Its commits named there are in the same repository.
 - **[SCARLETNX-ANDROID]** ScarletNX, https://github.com/scarletnx/ScarletNX, commit
   `0f247545850ba123ba0e30045d08fa2c74bbc99e` (2026-12-14), GPL-3.0-or-later:
   `src/android/framework`, the Java side of its Android app driver (its `android.*`,
