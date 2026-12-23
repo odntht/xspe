@@ -912,7 +912,7 @@
           (case (car expr)
             (fneg `(logxor ,x ,sign))
             (fabs `(logand ,x ,mag))
-            (fsign (if (eq (second expr) :f64) `(ash ,x -63) `(bit-at ,x 31)))
+            (fsign (if (eq (second expr) :f64) `(ash (wrap 64 ,x) -63) `(bit-at ,x 31)))
             (fzero-p `(= (logand ,x ,mag) 0))
             (finf-p `(= (logand ,x ,mag) ,inf))
             (fsubnormal-p `(and (= (logand ,x ,inf) 0) (/= (logand ,x ,frac) 0)))
