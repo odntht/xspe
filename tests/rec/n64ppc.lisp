@@ -896,7 +896,7 @@
 (defmacro rv-wide-set (off place) `(let ((v (rv-lanes)) (o ,off)) (declare (type u128 v) (type u32 o)) (setf ,place v) (ppc-write-u128-ctx o (wrap 64 v) (wrap 64 (ash v -64)))))
 (defmacro rv-wide-same (off place)
   `(let ((v ,place) (o ,off)) (declare (type u128 v) (type u32 o))
-     (unless (and (= (mem-read 64 (+ +ppc-ctx-base+ o)) (wrap 64 v)) (= (mem-read 64 (+ +ppc-ctx-base+ o 8)) (wrap 64 (ash v -64)))) (setq same 0))))
+     (unless (and (= (mem-read 64 (+ +ppc-ctx-base+ o 8)) (wrap 64 v)) (= (mem-read 64 (+ +ppc-ctx-base+ o)) (wrap 64 (ash v -64)))) (setq same 0))))
 
 (defun rv-block (what n rounds)
   "the N words of *RV-PROG* as one block, on ROUNDS states: 0 where it calls the C, 1 as the RSP's executor, 2 otherwise"
