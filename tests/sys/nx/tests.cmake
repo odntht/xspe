@@ -3,9 +3,9 @@
 # (the lle mode): its CCPLEX blocks reached at their physical
 # addresses as fusee's SetupCpu and StartCpu reach them, no CPU.
 # The machine's files without its presenter glue (gpudraw.lisp and gpuvk-prog.lisp, which need the
-# Maxwell ISA and the presenter, since 0c32d8b6): these tests drive no GPU.
+# Maxwell ISA and the presenter, since 0c32d8b6; raster.lisp of a build on the software rasterizer): these tests drive no GPU.
 set(nx_t_machine ${XSPE_NX})
-list(FILTER nx_t_machine EXCLUDE REGEX "/gpu(comp|comp-sm53|vk|vk-sm53|dx12|draw|vk-prog|present|wb)\\.lisp$|/isa/nvsass/")
+list(FILTER nx_t_machine EXCLUDE REGEX "/raster\\.lisp$|/gpu(comp|comp-sm53|vk|vk-sm53|dx12|draw|vk-prog|present|wb)\\.lisp$|/isa/nvsass/")
 if(XSPE_SOC)
     xspe_eval_test(nx_soc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64} ${XSPE_HORIZON} ${nx_t_machine}
         ${XSPE_DEV} ${XSPE_GIC} ${XSPE_I2C} ${XSPE_SPI} ${XSPE_SERIAL} ${XSPE_BT} ${XSPE_GPIO} ${XSPE_FB} ${XSPE_BLK} ${XSPE_SDCARD} ${XSPE_SDHCI} ${XSPE_TEGRA}

@@ -575,6 +575,9 @@
     (tse-write s #x000 #x00001 +all+)
     (tse-write s #x000 #x10007 +all+)
     (check "se SE_SECURITY: PERKEY_SETTING sticky, SOFT_SETTING free" (tse-read s #x000) #x10003)
+    (check "se ENG_DIS: an operation fails" (logand (se-run s (ash 1 12) (ash 1 8) (make-list 16 :initial-element 0)) #x10000) #x10000)
+    (tse-write s #x000 #x10001 +all+)                             ; ENG_DIS off again
+    (tse-write s #x804 #xFFFFFFFF +all+)                          ; and its error with it
     (tse-write s #x280 #xFFDF +all+)
     (tse-write s #x280 #xFFFFFFFF +all+)
     (check "se CRYPTO_SECURITY_PERKEY: sticky, 16 bits" (tse-read s #x280) #xFFDF)

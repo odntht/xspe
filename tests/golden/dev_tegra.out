@@ -126,6 +126,7 @@ ok se KEYTABLE_DST: KEYUPDATE off drops RNG to slot 4
 ok se KEYTABLE_DST: RNG writes key to slot 6 when allowed
 ok se security registers at reset
 ok se SE_SECURITY: PERKEY_SETTING sticky, SOFT_SETTING free
+ok se ENG_DIS: an operation fails
 ok se CRYPTO_SECURITY_PERKEY: sticky, 16 bits
 ok se SHA-256 "abc"
 ok se SHA-256 of FIPS 180's two-block message
@@ -144,7 +145,7 @@ ok tsec DMA: idle
 tegra tsec: the Falcon is not described (no ISA, signed firmware): it halts at once
 ok tsec STARTCPU: refused, halted, the mailboxes unchanged
 ok tsec HALT irqstat & dev-irq, cleared by IRQSCLR
-tegra tsec: HLE: STARTCPU answered as a keygen firmware succeeds (MAILBOX1 B0B0B0B0h), the firmware not run (an open issue)
+tegra tsec: HLE: STARTCPU answered as a keygen firmware succeeds (MAILBOX0 0h, MAILBOX1 B0B0B0B0h), the firmware not run (an open issue)
 ok tsec STARTCPU answered (HLE): halted, MAILBOX1 B0B0B0B0h, counted
 ok gm20b: NV_PMC_BOOT_0 reads 12B000A1h, read only; other registers kept
 ok gm20b: GPCPLL_CFG: in IDDQ, no lock
