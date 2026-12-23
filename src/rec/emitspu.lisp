@@ -204,21 +204,54 @@
       (unless (eq (car p) :proved) (spu-refuse "~S is not proved ~S: ~S" plan expr p))
       plan))
 
-  (defvar *spu-plans* (make-hash-table :test 'equal) "an expression, its registers by number -> its plan, proved")
+  (defvar *spu-kept*
+    #+ctil (let ((dir (core::%setting "search-cache")))
+             (and dir (string/= dir "") (format nil "~A/~A" dir (subseq (core::%input-digest "values of the SPU, 1") 0 48))))
+    #-ctil nil
+    "where the build's search cache keeps what this file finds (KEPT-SEARCH), the name's begin: the digest of all that was
+     read before it (the SPU's description, the tiles, the cover, the prover), which is what a plan follows from. The
+     number is this file's own way to ask them")
+
+  (defun spu-kept (key find)
+    "FIND's value for KEY, a form, from the build's search cache when it has it"
+    (let ((text (let ((*print-pretty* nil) (*package* (find-package :rec))) (format nil "~S" key))) (h #xCBF29CE484222325))
+      (loop for c across text do (setq h (ldb (byte 64 0) (* (logxor h (char-code c)) #x100000001B3))))
+      (let ((kept (kept-search "SPU" (and *spu-kept* (format nil "~A~(~16,'0X~).lisp" *spu-kept* h)) (lambda () (list key (funcall find))))))
+        ;; two keys of one name: the other one's is not this one's
+        (if (equal (first kept) key) (second kept) (funcall find)))))
+
+  (defvar *spu-plans* (make-hash-table :test 'equal) "an expression, its registers by number -> its plan, proved, or why it has none")
+
+  (defun spu-find-plan (expr)
+    "the cheapest plan of EXPR, proved, or, as text, why there is none"
+    (let ((plan nil))
+      (or (spu-refused
+            (setq plan (spu-prove expr (or (spu-with-prover (host (spu-registers-in expr))
+                                             (declare (ignorable host))
+                                             (nth-value 1 (isel::cover (isel::simp expr) :v128 isel::*field-widths* (make-hash-table :test 'equal))))
+                                           (spu-refuse "no SPU instructions for ~S" expr)))))
+          plan)))
+
+  (defun spu-with-names (x)
+    "X with a name for each symbol without a package, the variables of a macro's LAMBDA, by the order they come in: a form
+     that reads back as it prints, and is EQUAL to every other that differs in them alone"
+    (let ((names nil))
+      (labels ((walk (x)
+                 (cond ((consp x) (cons (walk (car x)) (walk (cdr x))))
+                       ((and x (symbolp x) (null (symbol-package x)))
+                        (or (cdr (assoc x names)) (let ((n (intern (format nil "%V~D" (length names)) :rec))) (push (cons x n) names) n)))
+                       (t x))))
+        (walk x))))
 
   (defun spu-plan (expr)
     "the cheapest plan of EXPR, 128 bits over (:reg name), proved; each asked for once, whatever its registers' names"
     (let* ((names (spu-registers-in expr))
            (to (loop for n in names for k from 0
                       collect (cons (list :reg n) (list :reg (or (nth k '(ra1 rb1 rc1 rd1 re1 rf1 rg1 rh1)) (spu-refuse "~S reads more than 8 registers" expr))))))
-           (key (sublis to expr :test #'equal)))
+           (key (spu-with-names (sublis to expr :test #'equal))))
       (sublis (mapcar (lambda (p) (cons (cdr p) (car p))) to)
-              (or (gethash key *spu-plans*)
-                  (setf (gethash key *spu-plans*)
-                        (spu-prove key (or (spu-with-prover (host (spu-registers-in key))
-                                             (declare (ignorable host))
-                                             (nth-value 1 (isel::cover (isel::simp key) :v128 isel::*field-widths* (make-hash-table :test 'equal))))
-                                           (spu-refuse "no SPU instructions for ~S" key)))))
+              (let ((plan (or (gethash key *spu-plans*) (setf (gethash key *spu-plans*) (spu-kept key (lambda () (spu-find-plan key)))))))
+                (if (stringp plan) (spu-refuse "~A" plan) plan))
               :test #'equal)))
 
   (defun spu-tile-value (tile values)
@@ -246,19 +279,22 @@
     "TO: the register FROM"
     (spu-emit-plan (subst from 'from (spu-move-plan)) to))
 
-  (defvar *spu-turns* nil "((bytes . plan) ...): (:reg from) turned left by BYTES")
+  (defvar *spu-turns* nil "((bits . plan) ...): (:reg from) turned left by BITS")
 
-  (defun spu-turn (to from bytes)
-    "TO: the register FROM turned left by BYTES, by one instruction with an immediate, found on a sample, then proved"
-    (let ((plan (or (cdr (assoc bytes *spu-turns*))
-                    (let ((v #x0123456789ABCDEFFEDCBA9876543210) (want `(rotl 128 (:reg from) ,(* 8 bytes))))
-                      (dolist (tile (spu-vec-tiles) (error "no SPU instruction turns a register by ~D bytes" bytes))
+  (defun spu-turn (to from bits)
+    "TO: the register FROM turned left by BITS, by one instruction with an immediate, found on a sample, then proved"
+    (let ((plan (or (cdr (assoc bits *spu-turns*))
+                    (let ((v #x0123456789ABCDEFFEDCBA9876543210) (want `(rotl 128 (:reg from) ,bits)))
+                      (dolist (tile (spu-vec-tiles) (spu-refuse "no SPU instruction turns a register by ~D bits" bits))
                         (let ((okinds (getf tile :okinds)))
-                          (when (and (= (length okinds) 2) (eq (first okinds) :v128) (consp (second okinds))
-                                     (eql (spu-tile-value tile (list v bytes)) (rotl 128 v (* 8 bytes))))
-                            (let ((plan (spu-prove want `(:op ,(getf tile :op) :v128 ,okinds (:leaf (:reg from)) (:leaf ,bytes)))))
-                              (push (cons bytes plan) *spu-turns*)
-                              (return plan)))))))))
+                          (when (and (= (length okinds) 2) (eq (first okinds) :v128) (consp (second okinds)))
+                            ;; the immediate counts bytes or bits
+                            (let ((i (find-if (lambda (i) (eql (spu-tile-value tile (list v i)) (rotl 128 v bits)))
+                                              (if (= (mod bits 8) 0) (list (ash bits -3) bits) (list bits)))))
+                              (when i
+                                (let ((plan (spu-prove want `(:op ,(getf tile :op) :v128 ,okinds (:leaf (:reg from)) (:leaf ,i)))))
+                                  (push (cons bits plan) *spu-turns*)
+                                  (return plan)))))))))))
       (spu-emit-plan (subst from 'from plan) to)))
 
   (defvar *spu-gather* nil "SPU-GATHER-PLAN's")
@@ -401,7 +437,7 @@
     "TO: the 4, 2 or 1 BYTES at the local store's ADDRESS, a multiple of BYTES, with zeros before them"
     (let ((turn (logand address 15)) (down (- (* 8 bytes) 32)) (front (if (< bytes 4) 'front to)))
       (spu-do :load-abs (if (= turn 0) front 'q) (ash (logandc2 address 15) -2))
-      (unless (= turn 0) (spu-turn front 'q turn))
+      (unless (= turn 0) (spu-turn front 'q (* 8 turn)))
       (when (< bytes 4) (spu-let to `(vmap 32 (lambda (x) (ash x ,down)) (:reg front))))))
 
   (defun spu-fixed-store (value bytes address)
@@ -482,7 +518,7 @@
   (defun spu-store-plan (bytes)
     "SPU-FIND-STORE-PLAN's, looked for once"
     (cdr (or (assoc bytes *spu-store-plans*)
-             (car (push (cons bytes (spu-find-store-plan bytes)) *spu-store-plans*)))))
+             (car (push (cons bytes (spu-kept (list :store bytes) (lambda () (spu-find-store-plan bytes)))) *spu-store-plans*)))))
 
   (defun spu-find-store-plan (bytes)
     "the cheapest plan of two instructions of the quadword (:reg q) after an aligned store (SPU-GUEST-STORE), proved:
