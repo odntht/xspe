@@ -3,7 +3,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A job is four words in a line that the SPU watches: its number times 4 and its kind, then for kind 0, a program: its
-;;;; address, its bytes, where a run starts in it. Kind 1 is a run: the state and DMEM in, the program, both back; 2 the end.
+;;;; address, its bytes, where a run starts in it. Kind 1 is a run: the state and DMEM in, the program, both back; 3 is 0 and then 1; 2 the end.
 ;;;; The answer goes to the line behind, once both have arrived: the job's word.
 (in-package :rec)
 
@@ -33,6 +33,7 @@
        (isa.spu::ila 16 #x4000) (isa.spu::clgt 7 11 16) (isa.spu::selb 17 11 16 7)
        ,@(dma #x40 13 10) ,@(done)
        (isa.spu::a 13 13 17) (isa.spu::a 10 10 17) (isa.spu::sf 11 17 11) (isa.spu::brnz 11 piece)
+       (isa.spu::ceqi 7 24 3) (isa.spu::brnz 7 run)
        (isa.spu::br answer)
        run
        (isa.spu::lqd 10 0 20) (isa.spu::lqd 11 16 20) (isa.spu::il 13 0) (isa.spu::ila 16 #x2000)
