@@ -105,6 +105,28 @@ disks disk_hda; run disk_hda $D --key down --key down --key down --key down --ke
 disks disk_marked; run disk_marked $D --key down --key down --key down --key down --key down --key enter --key right --key enter
 disks disk_bad; run disk_bad $D --key down --key down --key down --key down --key down --key down --key down --key down
 
+# a disk marked to commit: the run gets --commit, and the next one does not. Marked, then another image chosen: no run
+# commits anything, for the mark was for the first image. The same when the settings changed outside of the menu, and for
+# a mark of before it named its image (=1). Each case starts twice: the second time nothing is left of the mark
+T="$D --key down --key down --key down --key down --key down --key down --key down --key down"
+one() { printf 'opt.xpsh266.lle.--hda=%s\nui.picker=builtin\n%s' "$work/d/$2.img" "$3" > "$work/$1.cfg"; }
+S7="--key down --key down --key down --key down --key down --key down --key down"
+G="--key enter --key right --key right --key right --key enter" # Start it, then the messages
+R="$G --key esc --key left --key left --key left --key enter $S7 $G"
+O="--key enter --key right --key enter --key enter --key enter --key down --key down --key down --key enter" # mark, another
+one disk_mark win ''; run disk_mark $T --key enter --key right --key enter
+one disk_mark_run win ''; run disk_mark_run $T --key enter --key right --key enter --key up $R
+one disk_mark_other win ''; run disk_mark_other $T $O --key down --key down --key down --key down --key down --key down \
+	--key down --key down
+one disk_mark_other_run win ''; run disk_mark_other_run $T $O $S7 $R
+one disk_mark_emptied win "games.0=$work/d
+"; run disk_mark_emptied $T --key enter --key right --key enter --key enter --key right --key right \
+	--key right --key enter --key enter --key down --key down --key down --key down --key down --key down --key enter $S7 $R
+one disk_mark_outside data "commit.xpsh266.lle.hda=$work/d/win.img
+"; run disk_mark_outside $T --key up $R
+one disk_mark_old win 'commit.xpsh266.lle.hda=1
+'; run disk_mark_old $T --key up $R
+
 # the RAM from the board's table (its banks in the row's words) and the cards: changed after ENTER, given to the run
 mem() { printf 'opt.xpsh266.lle.-m=24\n' > "$work/$1.cfg"; }
 M4="$D --key down --key down --key down --key down"

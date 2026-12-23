@@ -1395,6 +1395,48 @@ int fe_overlay(const char *image, long long *blocks)
 	return 1;
 }
 
+/* A mark to commit a disk at the next run, commit.<machine>.<mode>.hdX=IMAGE, is for the image that it names: the run
+   writes the overlay's changes into that file, which cannot be undone. The disk's image in the settings
+   (opt.<machine>.<mode>.--hdX, or .--hdX-rw) may be another one by now: chosen in this menu or in another, or written
+   there by hand. Then the mark is worth nothing (nor is one of before it named an image, whose value is 1) */
+int fe_commit_marked(const Fe *a, const char *key)
+{
+	const char *image = fe_conf_get(a, key), *name = strrchr(key, '.');
+	if (!image || strncmp(key, "commit.", 7) || !name)
+		return 0;
+	size_t who = (size_t)(name - key - 7), n = strlen(++name);
+	for (int i = 0; i < a->nconf; i++) {
+		const char *k = a->ckey[i];
+		if (strncmp(k, "opt.", 4) || strncmp(k + 4, key + 7, who) || k[4 + who] != '.')
+			continue;
+		for (k += 5 + who; *k == '-';)
+			k++;
+		if (!strncmp(k, name, n) && (!k[n] || !strcmp(k + n, "-rw")) && !strcmp(a->cval[i], image))
+			return 1;
+	}
+	return 0;
+}
+
+/* the marks whose key begins with PRE and whose disk has another image than the marked one: taken out, and said */
+static void fe_commit_drop(Fe *a, const char *pre)
+{
+	for (int i = a->nconf - 1; i >= 0; i--) {
+		char k[200], s[PATH_MAX + 300];
+		if (i >= a->nconf || strncmp(a->ckey[i], pre, strlen(pre)) || fe_commit_marked(a, a->ckey[i]))
+			continue;
+		snprintf(k, sizeof k, "%s", a->ckey[i]);
+		const char *disk = strrchr(k, '.') ? strrchr(k, '.') + 1 : k;
+		if (!strcmp(a->cval[i], "1"))
+			snprintf(s, sizeof s, "== %s was marked to be committed, and the mark does not say which image it was "
+				 "for: it is taken out, mark the disk again", disk);
+		else
+			snprintf(s, sizeof s, "== %s was marked to be committed when it had %s, and it has another image now: "
+				 "the mark is taken out", disk, a->cval[i]);
+		fe_log_add(a, s);
+		fe_conf_put(a, k, NULL);
+	}
+}
+
 /* the disks to commit for MACH in MODE (commit.<machine>.<mode>.hdX, Disks in xmb): the first one's name into
    OUT, its key taken out -> 1, or 0 when none. One at a time: --commit NAME names one disk, and --commit alone
    would commit the disks that the user keeps too */
@@ -1402,6 +1444,7 @@ static int fe_commit_next(Fe *a, const char *mach, const char *mode, char *out, 
 {
 	char pre[96];
 	snprintf(pre, sizeof pre, "commit.%s.%s.", a->owner[0] ? a->owner : mach, mode);
+	fe_commit_drop(a, pre);
 	for (int i = 0; i < a->nconf; i++)
 		if (!strncmp(a->ckey[i], pre, strlen(pre))) {
 			snprintf(out, size, "%s", a->ckey[i] + strlen(pre));
@@ -2154,6 +2197,7 @@ int fe_picked(Fe *a, int st, const char *path)
 	int r = FE_PICK_NONE;
 	if (st == 1 && a->pick_key[0]) {
 		fe_conf_put(a, a->pick_key, path);
+		fe_commit_drop(a, "commit.");
 		r = FE_PICK_SETTING;
 		if (a->need_go) {
 			a->need_go = 0;

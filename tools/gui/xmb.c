@@ -1512,7 +1512,8 @@ static const char *disk_image(const App *a, const MOpt *o, int k, int *rw)
 	return NULL;
 }
 
-/* the key that marks disk K to commit at the next run: commit.<machine>.<mode>.hdX (fe_game_start) */
+/* the key that marks disk K to commit at the next run, its value the image that is marked:
+   commit.<machine>.<mode>.hdX (fe_commit_marked, fe_game_start) */
 static void commit_key(const App *a, const MOpt *o, int k, char *key, size_t size)
 {
 	char opt[40], s[40];
@@ -1536,7 +1537,7 @@ static void disk_rows(App *a, int i)
 		char opt[40], s[40], key[200], sub[320], val[160];
 		disk_name(o, k, opt, sizeof opt, s, sizeof s);
 		commit_key(a, o, k, key, sizeof key);
-		int mark = fe_conf_get(&a->f, key) != NULL;
+		int mark = fe_commit_marked(&a->f, key);
 		long long blocks;
 		int ov = fe_overlay(img, &blocks);
 		const char *base = strrchr(img, '/') ? strrchr(img, '/') + 1 : img;
@@ -1583,7 +1584,7 @@ static int disk_buttons(App *a, const char **b)
 	a->dbtn[n] = DB_CHOOSE, b[n++] = "Choose another image";
 	if (ov == 1 && blocks && o->rw)
 		a->dbtn[n] = DB_COMMIT,
-		b[n++] = fe_conf_get(&a->f, key) ? "Keep the changes apart" : "Commit at the next run";
+		b[n++] = fe_commit_marked(&a->f, key) ? "Keep the changes apart" : "Commit at the next run";
 	if (o->rw)
 		a->dbtn[n] = DB_RW, b[n++] = rw ? "Write to its overlay" : "Write in place";
 	a->dbtn[n] = DB_REMOVE, b[n++] = "Remove";
@@ -1611,7 +1612,7 @@ static void disk_press(App *a, int db)
 		start_pick(a, 0);
 		break;
 	case DB_COMMIT:
-		fe_conf_put(f, ck, fe_conf_get(f, ck) ? NULL : "1");
+		fe_conf_put(f, ck, fe_commit_marked(f, ck) ? NULL : keep);
 		break;
 	case DB_RW:
 		fe_conf_put(f, key, NULL);

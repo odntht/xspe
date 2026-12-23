@@ -289,6 +289,8 @@ int fe_gdir_add(Fe *a, const char *dir);
 void fe_gdir_remove(Fe *a, int i);
 void fe_gdir_move(Fe *a, int i, int d);
 const char *fe_conf_get(const Fe *a, const char *key);
+/* 1 when KEY, commit.<machine>.<mode>.hdX, marks the image that this disk has now (its value names the image) */
+int fe_commit_marked(const Fe *a, const char *key);
 /* the name of the options in the configuration (opt.NAME.<mode>.<option>, commit.NAME...): the user's own
    machine shown now (owner, "BASE~N"), else the machine's */
 const char *fe_owner(const Fe *a);
