@@ -24,6 +24,9 @@ clamp 1, clip 0: 1018
 clamp 0, clip 1: 1800
 clamp 1, clip 1: 1000
 320 viewports and scissors to methods and back; differ: 0, with too small a clip rectangle: 0
+170 vertex formats, not found: 0, under another name of the same bits: 18
+refused for: 1 2 3 4 4 0
+20 vertex inputs to methods and back; differ: 0, refused: 0
 act by themselves: NIL
 SET-BLEND-COLOR-OP made to act: ((COLOUR SET-BLEND-COLOR-OP PLANTED))
 SET-DEPTH-FUNC made to act: ((TESTS SET-DEPTH-FUNC PLANTED))

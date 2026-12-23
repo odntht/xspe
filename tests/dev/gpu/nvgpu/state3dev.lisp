@@ -7,6 +7,8 @@
 (raster-states-test 300)
 (clip-test)
 (viewport-states-test 20)
+(formats-test)
+(input-states-test 20)
 ;; the methods may go in any order, since each only stores: dispatch.lisp stops the build at one that acts
 ;; (MX-STATE-ONLY-STORES). One planted in each group is found
 (format t "act by themselves: ~S~%" (mx-state-acting))

@@ -86,7 +86,7 @@ endif()
 # replaced, and from a state back to methods; the host's class tables beside the guest's
 include(${PROJECT_SOURCE_DIR}/src/dev/gpu/nvgpu/hostcls.cmake)
 set(nvgpu_state3d ${XSPE_CORE} ${nvgpu_gm20b} ${xspe_nvhost_c797} ${nvgpu_t}/state3d.lisp ${nvgpu_t}/tests3d.lisp
-    ${nvgpu_t}/raster3d.lisp)
+    ${nvgpu_t}/raster3d.lisp ${PROJECT_SOURCE_DIR}/src/dev/gpu/nvgpu/input3d.lisp ${nvgpu_t}/input3d.lisp)
 xspe_eval_test(maxwell_state3d ${nvgpu_state3d} ${nvgpu_t}/state3dev.lisp)
 xspe_lower_test(maxwell_state3d ${nvgpu_state3d} ${nvgpu_t}/state3dlow.lisp)
 # the 2D engine's blit (blit.lisp): seven blits (pitch and block linear, a 2D array's layer, a 3D slice, scaled with

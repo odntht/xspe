@@ -53,6 +53,7 @@ foreach(m ${xspe_nvgpu_models})
         ${CMAKE_CURRENT_LIST_DIR}/gen/${xspe_nvgpu_qmd}.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen/tex.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gen/sph.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/fmtname.lisp
         ${CMAKE_CURRENT_LIST_DIR}/fmtgfx.lisp
         ${CMAKE_CURRENT_LIST_DIR}/upload.lisp
         ${CMAKE_CURRENT_LIST_DIR}/m3d.lisp
