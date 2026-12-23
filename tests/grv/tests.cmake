@@ -12,7 +12,7 @@ xspe_lower_test(grv_judge_faults ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/pac
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND)
     add_test(NAME grv_judge_plant
-        COMMAND ${CMAKE_COMMAND} -DPYTHON=${Python3_EXECUTABLE} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DPYTHON=${Python3_EXECUTABLE} -DCTIL=$<TARGET_FILE:ctil> -DRUN_CACHE=OFF ${XSPE_CC_ARG}
             "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/src/isel/package.lisp;${grv_judge};${grv_t}/planted.lisp"
             -DPLANT=tests/grv/planted.lisp:planted-pixel,halved,planted-even-p -DOUT=${CMAKE_CURRENT_BINARY_DIR}/grv_judge_plant
             -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/grv_judge_plant.out -DACCEPT=${XSPE_ACCEPT}
