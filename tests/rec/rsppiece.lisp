@@ -71,7 +71,8 @@
             (let* ((word (aref imem (ash (isa.mips::mips-pc cpu) -2))) (name (if (= why 3) "no code" (piece-name word)))
                    (e (assoc name left-out :test #'string=)))
               (loop do (isa.mips::rsp-step cpu) (incf ran) (if e (incf (cdr e)) (progn (setq e (cons name 1)) (push e left-out)))
-                    until (= (isa.mips::mips-bd cpu) 0))))))
+                    ;; a piece may end between a branch and its slot
+                    until (or (>= ran n) (= (isa.mips::mips-bd cpu) 0)))))))
       (let ((state (isa.mips::rsp-state-page cpu)) (dmem (isa.mips::rsp-dmem-page)))
         (piece-put want end)
         (let ((s (rsp-bytes-differ state (isa.mips::rsp-state-page want) isa.mips::*rsp-state-seen*))
