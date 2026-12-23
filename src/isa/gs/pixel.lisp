@@ -10,7 +10,7 @@
 ;;;; The state of a pixel (GSPX) is what one stage leaves for a later one: the place, the depth, the colour, the
 ;;;; texel, the target's pixel, and what the tests still let it write. A rule that needs two registers is two stages
 ;;;; with a value between them (TEX0's size for CLAMP, FRAME's width for ZBUF). An instruction reads the state
-;;;; before it: all its values are made before its first write (GS-SET).
+;;;; before it: all its values are made before its first write (SET-REGISTERS).
 ;;;;
 ;;;; A memory is a register file with a name, never an array: VRAM where a texel is read, CLUT, TARGET (FRAME's
 ;;;; buffer) and DEPTH (ZBUF's). A host may give each one a place of its own. In the GS all but CLUT are local
@@ -93,20 +93,6 @@
                   collect `(defgspixel ,(intern (format nil "~A~D" name k) :isa.gs) ,(+ stage k) ,reg ,doc
                              ,@(subst (ash k -1) 'dv (subst (logand k 1) 'du body))))))
 
-(defmacro gs-set (&rest writes)
-  "the registers written, each (register value), ((file n) value) or, for R G B, ((file i 3) value) with I 0 to 2 in
-   VALUE: every value is made before the first write"
-  (let ((all (loop for (place value) in writes
-                   append (if (and (consp place) (cddr place))
-                              (loop for k below (third place) collect (list (list (first place) k) (subst k (second place) value)))
-                              (list (list (if (consp place) place (list place)) value)))))
-        (n -1))
-    (let ((names (mapcar (lambda (w) (declare (ignore w)) (intern (format nil "%V~D" (incf n)) :isa.gs)) all)))
-      `(let* ,(mapcar (lambda (name w) (list name (second w))) names all)
-         (declare (type (unsigned-byte 32) ,@names))
-         ,@(mapcar (lambda (name w) `(set-reg ,@(first w) ,name)) names all)
-         nil))))
-
 ;;; ---- a pixel of a buffer: a field of a word -----------------------------------------------------------
 
 (defmacro gs-place-word (psm bp bw x y)
@@ -151,19 +137,19 @@
 ;;; ---- which pixels -------------------------------------------------------------------------------------
 
 (defgspixel scissor #x01 SCISSOR "the scissor rectangle"
-  (gs-set (keep (if (or (< (reg x) scax0) (> (reg x) scax1) (< (reg y) scay0) (> (reg y) scay1)) 0 (reg keep)))))
+  (set-registers (keep (if (or (< (reg x) scax0) (> (reg x) scax1) (< (reg y) scay0) (> (reg y) scay1)) 0 (reg keep)))))
 
 (defgspixel scanmsk #x02 SCANMSK "the lines left out: 2 the even ones, 3 the odd ones"
-  (gs-set (keep (if (and (>= msk 2) (= (logand (reg y) 1) (- msk 2))) 0 (reg keep)))))
+  (set-registers (keep (if (and (>= msk 2) (= (logand (reg y) 1) (- msk 2))) 0 (reg keep)))))
 
 ;;; ---- the texel ---------------------------------------------------------------------------------------
 
 (defgspixel texsize #x10 TEX0 "the texture's size, for CLAMP"
-  (gs-set (tw (- (ash 1 (min 10 tw)) 1)) (th (- (ash 1 (min 10 th)) 1))))
+  (set-registers (tw (- (ash 1 (min 10 tw)) 1)) (th (- (ash 1 (min 10 th)) 1))))
 
 (defgspixel texpoint #x11 TEX1
     "the texel under the point; LINEAR: the first of the four around it, whose centres are at half a texel"
-  (gs-set (fu (logand (- (reg u) 8) 15))
+  (set-registers (fu (logand (- (reg u) 8) 15))
           (fv (logand (- (reg v) 8) 15))
           (iu (wrap 32 (ash (sext 32 (wrap 32 (- (reg u) (if (= mmag 1) 8 0)))) -4)))
           (iv (wrap 32 (ash (sext 32 (wrap 32 (- (reg v) (if (= mmag 1) 8 0)))) -4)))))
@@ -175,12 +161,12 @@
      (case ,mode (0 (logand c ,last)) (1 (max 0 (min c ,last))) (2 (max ,lo (min c ,hi))) (t (logior (logand c ,lo) ,hi)))))
 
 (defgspixel4 clamp #x14 CLAMP "the wrap modes, on one of the four texels"
-  (gs-set (tu (gs-clamped (+ (reg iu) du) wms (reg tw) minu maxu)) (tv (gs-clamped (+ (reg iv) dv) wmt (reg th) minv maxv))))
+  (set-registers (tu (gs-clamped (+ (reg iu) du) wms (reg tw) minu maxu)) (tv (gs-clamped (+ (reg iv) dv) wmt (reg th) minv maxv))))
 
 (defgspixel texel #x18 TEX0 "the texel in local memory, or its CLUT entry (CSA: which 16 of them a 4-bit one has)"
   (let ((s (gs-place-read vram psm tbp0 tbw (reg tu) (reg tv))))
     (declare (type (unsigned-byte 32) s))
-    (gs-set (raw (case psm
+    (set-registers (raw (case psm
                    ((#x13 #x1B) (logand (reg clut (logand s 255)) (if (= cpsm 0) #xFFFFFFFF #xFFFF)))
                    ((#x14 #x24 #x2C) (logand (reg clut (logand (+ (* 16 csa) s) 255)) (if (= cpsm 0) #xFFFFFFFF #xFFFF)))
                    (t s)))
@@ -190,7 +176,7 @@
                     (t 0))))))
 
 (defgspixel texa #x19 TEXA "the stored texel as R G B A of 8 bits; the alpha it lacks is TA0, TA1, or 0 (AEM, a black one)"
-  (gs-set ((te 0) (if (= (reg kind) 2) (ash (ldb (byte 5 0) (reg raw)) 3) (ldb (byte 8 0) (reg raw))))
+  (set-registers ((te 0) (if (= (reg kind) 2) (ash (ldb (byte 5 0) (reg raw)) 3) (ldb (byte 8 0) (reg raw))))
           ((te 1) (if (= (reg kind) 2) (ash (ldb (byte 5 5) (reg raw)) 3) (ldb (byte 8 8) (reg raw))))
           ((te 2) (if (= (reg kind) 2) (ash (ldb (byte 5 10) (reg raw)) 3) (ldb (byte 8 16) (reg raw))))
           ((te 3) (case (reg kind)
@@ -203,11 +189,11 @@
     (declare (type (unsigned-byte 32) w))
     ;; DU and DV are the stage's own: one of the two is left
     (if (= (+ du dv) 2)
-        (gs-set ((te i 4) (wrap 8 (ash (+ (reg sum i) (* w (reg te i))) -8))))
-        (gs-set ((sum i 4) (wrap 16 (+ (if (= (+ du dv) 0) 0 (reg sum i)) (* w (reg te i)))))))))
+        (set-registers ((te i 4) (wrap 8 (ash (+ (reg sum i) (* w (reg te i))) -8))))
+        (set-registers ((sum i 4) (wrap 16 (+ (if (= (+ du dv) 0) 0 (reg sum i)) (* w (reg te i)))))))))
 
 (defgspixel tfx #x20 TEX0 "the texture function: 0 modulate, 1 decal, 2 highlight, 3 highlight2; TCC: the texel's alpha counts"
-  (gs-set ((c i 3) (case tfx
+  (set-registers ((c i 3) (case tfx
                      (0 (min 255 (ash (* (reg c i) (reg te i)) -7)))
                      (1 (reg te i))
                      (t (min 255 (+ (ash (* (reg c i) (reg te i)) -7) (reg c 3))))))
@@ -219,7 +205,7 @@
                        (t (reg te 3)))))))
 
 (defgspixel fog #x21 FOGCOL "towards the fog's colour: (F C + (255 - F) FOGCOL) >> 8"
-  (gs-set ((c 0) (wrap 8 (ash (+ (* (reg f) (reg c 0)) (* (- 255 (reg f)) fcr)) -8)))
+  (set-registers ((c 0) (wrap 8 (ash (+ (* (reg f) (reg c 0)) (* (- 255 (reg f)) fcr)) -8)))
           ((c 1) (wrap 8 (ash (+ (* (reg f) (reg c 1)) (* (- 255 (reg f)) fcg)) -8)))
           ((c 2) (wrap 8 (ash (+ (* (reg f) (reg c 2)) (* (- 255 (reg f)) fcb)) -8)))))
 
@@ -232,7 +218,7 @@
                         (5 (>= (reg c 3) alpha-ref)) (6 (> (reg c 3) alpha-ref)) (t (/= (reg c 3) alpha-ref))))
                   1 0)))
     (declare (type (unsigned-byte 1) pass))
-    (gs-set (keep (if (or (= pass 1) (/= afail 0)) (reg keep) 0))
+    (set-registers (keep (if (or (= pass 1) (/= afail 0)) (reg keep) 0))
             (wz (if (or (= pass 1) (= afail 2)) (reg wz) 0))
             (wc (if (or (= pass 1) (/= afail 2)) (reg wc) 0))
             (wa (if (or (= pass 1) (/= afail 3)) (reg wa) 0)))))
@@ -240,7 +226,7 @@
 (defgspixel fload #x29 FRAME "the target's pixel: as stored, and as R G B A (a 24-bit one's alpha is 80h)"
   (let ((d (gs-place-read target psm (* 32 fbp) fbw (logand (reg x) 2047) (logand (reg y) 2047))))
     (declare (type (unsigned-byte 32) d))
-    (gs-set (dst d)
+    (set-registers (dst d)
             (fw fbw)
             (dbit (case psm (#x01 2) ((#x02 #x0A) (ldb (byte 1 15) d)) (t (ldb (byte 1 31) d))))
             ((dc 0) (case psm ((#x02 #x0A #x32 #x3A) (ash (ldb (byte 5 0) d) 3)) (t (ldb (byte 8 0) d))))
@@ -250,46 +236,46 @@
                       ((#x02 #x0A #x32 #x3A) (ash (ldb (byte 1 15) d) 7)) ((#x01 #x31) #x80) (t (ldb (byte 8 24) d)))))))
 
 (defgspixel date #x2A TEST "the destination alpha test: a target with an alpha passes where its top bit is DATM"
-  (gs-set (keep (if (and (= date 1) (/= (reg dbit) 2) (/= (reg dbit) datm)) 0 (reg keep)))))
+  (set-registers (keep (if (and (= date 1) (/= (reg dbit) 2) (/= (reg dbit) datm)) 0 (reg keep)))))
 
 (defgspixel zload #x2B ZBUF "the depth held to what ZBUF's format keeps, and the one there; ZMSK: none is written"
   (let ((form (logior #x30 psm)))
     (declare (type (unsigned-byte 8) form))
-    (gs-set (z (case form (#x30 (reg z)) (#x31 (min (reg z) #xFFFFFF)) (t (min (reg z) #xFFFF))))
+    (set-registers (z (case form (#x30 (reg z)) (#x31 (min (reg z) #xFFFFFF)) (t (min (reg z) #xFFFF))))
             (zd (gs-place-read depth form (* 32 zbp) (reg fw) (logand (reg x) 2047) (logand (reg y) 2047)))
             (wz (if (= zmsk 1) 0 (reg wz))))))
 
 (defgspixel ztest #x2C TEST "the depth test: never, always, not farther, nearer"
-  (gs-set (keep (if (case ztst (0 nil) (1 t) (2 (>= (reg z) (reg zd))) (t (> (reg z) (reg zd)))) (reg keep) 0))))
+  (set-registers (keep (if (case ztst (0 nil) (1 t) (2 (>= (reg z) (reg zd))) (t (> (reg z) (reg zd)))) (reg keep) 0))))
 
 ;;; ---- the colour written ------------------------------------------------------------------------------
 
 (defgspixel pabe #x30 PABE "blended only where the source alpha's top bit is set"
-  (gs-set (mix (if (and (= pabe 1) (< (reg c 3) 128)) 0 (reg mix)))))
+  (set-registers (mix (if (and (= pabe 1) (< (reg c 3) 128)) 0 (reg mix)))))
 
 (defmacro gs-side (k i) "ALPHA's A, B or D: the source's channel I, the target's, or 0" `(case ,k (0 (reg c ,i)) (1 (reg dc ,i)) (t 0)))
 
 (defgspixel blend #x31 ALPHA "((A - B) * C >> 7) + D, not held to 8 bits yet"
   (let ((k (case c (0 (reg c 3)) (1 (reg dc 3)) (t fix))))
     (declare (type (unsigned-byte 8) k))
-    (gs-set ((o i 3) (if (= (reg mix) 1)
+    (set-registers ((o i 3) (if (= (reg mix) 1)
                          (wrap 32 (+ (ash (* (- (gs-side a i) (gs-side b i)) k) -7) (gs-side d i)))
                          (reg c i))))))
 
 (defgspixel plain #x32 PRIM "no blending (ABE 0): the colour as it is"
-  (gs-set ((o i 3) (reg c i))))
+  (set-registers ((o i 3) (reg c i))))
 
 (defgspixel dither #x33 DIMX "the dither matrix's value for the pixel's place, signed 3 bits: two of its rows are 32 bits"
   (let* ((rows (if (= (logand (reg y) 2) 0) (ldb (byte 32 0) insn) (ldb (byte 32 32) insn)))
          (m (logand (ash rows (- (+ (* 16 (logand (reg y) 1)) (* 4 (logand (reg x) 3))))) 7)))
     (declare (type (unsigned-byte 32) rows) (type (unsigned-byte 3) m))
-    (gs-set ((o i 3) (wrap 32 (+ (reg o i) (if (>= m 4) (- m 8) m)))))))
+    (set-registers ((o i 3) (wrap 32 (+ (reg o i) (if (>= m 4) (- m 8) m)))))))
 
 (defgspixel colclamp #x34 COLCLAMP "back to 8 bits: held at 0 and 255, or wrapped"
-  (gs-set ((c i 3) (if (= clamp 1) (satu 8 (sext 32 (reg o i))) (logand (reg o i) 255)))))
+  (set-registers ((c i 3) (if (= clamp 1) (satu 8 (sext 32 (reg o i))) (logand (reg o i) 255)))))
 
 (defgspixel fba #x35 FBA "the stored alpha's top bit set"
-  (gs-set ((c 3) (if (= fba 1) (logior (reg c 3) #x80) (reg c 3)))))
+  (set-registers ((c 3) (if (= fba 1) (logior (reg c 3) #x80) (reg c 3)))))
 
 ;;; ---- the stores --------------------------------------------------------------------------------------
 
