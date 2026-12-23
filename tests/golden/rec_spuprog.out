@@ -1,28 +1,28 @@
 32 emitters of 377 forms: 189 steps, 253 constants, 287 tables
-program 0: 2336 bytes of code, blocks 13, instructions 36, quadwords of the state loaded 72 and stored 40, digest 25DF3525FDAFBBA2
-program 1: 3648 bytes of code, blocks 13, instructions 44, quadwords of the state loaded 96 and stored 64, digest CB413B78E5699078
-program 2: 2448 bytes of code, blocks 12, instructions 43, quadwords of the state loaded 79 and stored 49, digest F411C43049FD734F
-program 3: 2992 bytes of code, blocks 13, instructions 42, quadwords of the state loaded 82 and stored 42, digest 4424CA77858CA186
-program 4: 2752 bytes of code, blocks 12, instructions 38, quadwords of the state loaded 85 and stored 45, digest EC3071F1A1FB68C2
-program 5: 2992 bytes of code, blocks 14, instructions 48, quadwords of the state loaded 105 and stored 60, digest 53FA17B30A1C96A2
-program 6: 3664 bytes of code, blocks 13, instructions 47, quadwords of the state loaded 103 and stored 65, digest B66A29916DB389CB
-program 7: 2992 bytes of code, blocks 13, instructions 43, quadwords of the state loaded 95 and stored 49, digest 59BDB03B95C118A2
-program 8: 3168 bytes of code, blocks 12, instructions 46, quadwords of the state loaded 90 and stored 56, digest 5F2D38A9204A9476
-program 9: 3472 bytes of code, blocks 13, instructions 50, quadwords of the state loaded 114 and stored 64, digest 69922CF65CA85059
-program 10: 5024 bytes of code, blocks 14, instructions 50, quadwords of the state loaded 143 and stored 79, digest AD4EC9E2D1E42FCD
-program 11: 3376 bytes of code, blocks 13, instructions 48, quadwords of the state loaded 91 and stored 52, digest BBAB1B134A91E197
-program 0: 56 instructions, 1 of them the caller's steps; 5 runs, ended 1 times for too few left, 1 for the caller, 3 for no code; 3 pieces; 15.2 SPU instructions for each: right
-program 1: 29 instructions, 0 of them the caller's steps; 2 runs, ended 0 times for too few left, 1 for the caller, 1 for no code; 1 pieces; 17.6 SPU instructions for each: right
-program 2: 73 instructions, 2 of them the caller's steps; 7 runs, ended 2 times for too few left, 1 for the caller, 4 for no code; 4 pieces; 16.2 SPU instructions for each: right
-program 3: 67 instructions, 0 of them the caller's steps; 2 runs, ended 0 times for too few left, 1 for the caller, 1 for no code; 1 pieces; 17.1 SPU instructions for each: right
-program 4: 38 instructions, 1 of them the caller's steps; 4 runs, ended 1 times for too few left, 1 for the caller, 2 for no code; 2 pieces; 18.9 SPU instructions for each: right
-program 5: 23 instructions, 0 of them the caller's steps; 2 runs, ended 0 times for too few left, 1 for the caller, 1 for no code; 1 pieces; 16.8 SPU instructions for each: right
-program 6: 3173 instructions, 28 of them the caller's steps; 44 runs, ended 28 times for too few left, 0 for the caller, 16 for no code; 16 pieces; 1.5 SPU instructions for each: right
-program 7: 63 instructions, 1 of them the caller's steps; 5 runs, ended 1 times for too few left, 1 for the caller, 3 for no code; 3 pieces; 18.7 SPU instructions for each: right
-program 8: 3345 instructions, 30 of them the caller's steps; 40 runs, ended 30 times for too few left, 0 for the caller, 10 for no code; 10 pieces; 14.8 SPU instructions for each: right
-program 9: 85 instructions, 0 of them the caller's steps; 3 runs, ended 0 times for too few left, 1 for the caller, 2 for no code; 2 pieces; 15.3 SPU instructions for each: right
-program 10: 22 instructions, 1 of them the caller's steps; 4 runs, ended 1 times for too few left, 1 for the caller, 2 for no code; 2 pieces; 34.0 SPU instructions for each: right
-program 11: 87 instructions, 2 of them the caller's steps; 7 runs, ended 2 times for too few left, 1 for the caller, 4 for no code; 4 pieces; 19.4 SPU instructions for each: right
+program 0: 2320 bytes of code, blocks 13, instructions 36, quadwords of the state loaded 72 and stored 40, digest 36592B8C3514105F
+program 1: 3504 bytes of code, blocks 13, instructions 44, quadwords of the state loaded 92 and stored 62, digest 2D5E0B6B47E5A5AC
+program 2: 2400 bytes of code, blocks 12, instructions 43, quadwords of the state loaded 79 and stored 49, digest 235B4FD308763AA2
+program 3: 2864 bytes of code, blocks 13, instructions 42, quadwords of the state loaded 78 and stored 41, digest FA141F2299A747A0
+program 4: 2768 bytes of code, blocks 12, instructions 38, quadwords of the state loaded 85 and stored 45, digest 7C0946ABEBAC7CF6
+program 5: 2976 bytes of code, blocks 14, instructions 48, quadwords of the state loaded 105 and stored 60, digest A3AAE3AE0D5D8AFE
+program 6: 3568 bytes of code, blocks 13, instructions 47, quadwords of the state loaded 103 and stored 65, digest 2665FB7330A60610
+program 7: 2992 bytes of code, blocks 13, instructions 43, quadwords of the state loaded 95 and stored 49, digest 31C24771D2AD2E25
+program 8: 3088 bytes of code, blocks 12, instructions 46, quadwords of the state loaded 90 and stored 56, digest CA7854A1509E016F
+program 9: 3408 bytes of code, blocks 13, instructions 50, quadwords of the state loaded 114 and stored 64, digest E768C587B08A666F
+program 10: 4688 bytes of code, blocks 14, instructions 50, quadwords of the state loaded 131 and stored 75, digest 3FA70B997B8684F0
+program 11: 3280 bytes of code, blocks 13, instructions 48, quadwords of the state loaded 91 and stored 52, digest 86A1F71E5ACFE20F
+program 0: 56 instructions, 10 of them the caller's steps, 6 of those on to a block's end; 37 written of 37 words; 11 runs, ended 2 times for too few left, 1 for the caller, 8 for no code; 2 pieces; 21.4 SPU instructions for each: right
+program 1: 29 instructions, 0 of them the caller's steps, 0 of those on to a block's end; 44 written of 45 words; 2 runs, ended 0 times for too few left, 1 for the caller, 1 for no code; 1 pieces; 17.2 SPU instructions for each: right
+program 2: 73 instructions, 7 of them the caller's steps, 5 of those on to a block's end; 46 written of 44 words; 9 runs, ended 1 times for too few left, 1 for the caller, 7 for no code; 2 pieces; 17.6 SPU instructions for each: right
+program 3: 67 instructions, 0 of them the caller's steps, 0 of those on to a block's end; 42 written of 41 words; 2 runs, ended 0 times for too few left, 1 for the caller, 1 for no code; 1 pieces; 15.9 SPU instructions for each: right
+program 4: 38 instructions, 9 of them the caller's steps, 5 of those on to a block's end; 38 written of 39 words; 9 runs, ended 2 times for too few left, 1 for the caller, 6 for no code; 1 pieces; 27.6 SPU instructions for each: right
+program 5: 23 instructions, 0 of them the caller's steps, 0 of those on to a block's end; 48 written of 47 words; 2 runs, ended 0 times for too few left, 1 for the caller, 1 for no code; 1 pieces; 16.4 SPU instructions for each: right
+program 6: 3001 instructions, 855 of them the caller's steps, 829 of those on to a block's end; 359 written of 359 words; 854 runs, ended 23 times for too few left, 0 for the caller, 831 for no code; 2 pieces; 17.1 SPU instructions for each: right
+program 7: 63 instructions, 3 of them the caller's steps, 1 of those on to a block's end; 49 written of 46 words; 5 runs, ended 1 times for too few left, 1 for the caller, 3 for no code; 2 pieces; 19.1 SPU instructions for each: right
+program 8: 3276 instructions, 110 of them the caller's steps, 63 of those on to a block's end; 46 written of 47 words; 89 runs, ended 25 times for too few left, 0 for the caller, 64 for no code; 1 pieces; 14.9 SPU instructions for each: right
+program 9: 85 instructions, 0 of them the caller's steps, 0 of those on to a block's end; 59 written of 52 words; 3 runs, ended 0 times for too few left, 1 for the caller, 2 for no code; 2 pieces; 15.0 SPU instructions for each: right
+program 10: 22 instructions, 3 of them the caller's steps, 1 of those on to a block's end; 50 written of 50 words; 4 runs, ended 1 times for too few left, 1 for the caller, 2 for no code; 1 pieces; 32.0 SPU instructions for each: right
+program 11: 87 instructions, 17 of them the caller's steps, 11 of those on to a block's end; 53 written of 54 words; 17 runs, ended 3 times for too few left, 1 for the caller, 13 for no code; 2 pieces; 26.2 SPU instructions for each: right
 12 of 12 programs right
 12 of 12 right in 4 KiB for the code
 [exit 0]

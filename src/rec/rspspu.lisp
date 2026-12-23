@@ -147,6 +147,16 @@
            (t nil))))
 (define-rsp-spu-native isa.mips::rsp)
 
+(defmacro define-rsp-spu-goes-on (isa)
+  "(rsp-spu-goes-on-p insn): does the instruction after INSN run next, whoever runs INSN: it is no branch and raises nothing"
+  `(defun rsp-spu-goes-on-p (insn)
+     (declare (type u32 insn))
+     (and (= (rsp-spu-branch-kind insn) 0)
+          (not (or ,@(loop for i in (isa-insn-list isa)
+                           when (assoc '(:effect raise) (isel::guest-writes i (isel::guest-assumptions i)) :test #'equal)
+                             collect `(= (logand insn ,(insn-mask i)) ,(insn-match i))))))))
+(define-rsp-spu-goes-on isa.mips::rsp)
+
 ;;; ---- a block ------------------------------------------------------------------------------------------------
 
 (defconstant +rsp-spu-most+ 48 "the instructions of a block")
@@ -253,6 +263,11 @@
 ;;;
 ;;; Where the program is full, a pc may stay without code: the caller then makes its steps until there is some again
 ;;; (RSP-SPU-CODE), or an instruction is its own anyway.
+;;;
+;;; A block runs whole or not at all. Where too few are left the caller makes the steps, and is then in the middle of a
+;;; block (RSP-SPU-INSIDE-P): it goes on until it is not, a block's length at most. A piece from there would be the rest of
+;;; that block once more, for each instruction where a turn may end. Only where the program itself has jumped into the
+;;; middle of a block, reason +SPU-STOP-NO-CODE+ after some instructions, is a piece from there one that comes back.
 
 (defconstant +rsp-spu-head+ 4352)
 (defconstant +rsp-spu-used+ 0)      ; the local store address behind the code
@@ -301,6 +316,13 @@
     (rsp-spu-head-set at (logior (rsp-spu-head at) (wrap 32 (ash 1 (logand k 31)))))
     (rsp-spu-head-set (+ +rsp-spu-words+ (* 4 k)) (rsp-spu-word pc)))
   nil)
+
+(defun rsp-spu-inside-p (program pc)
+  "is PC in PROGRAM only as a part of a block that begins before it, or the caller's instruction at its end"
+  (declare (type u32 program pc))
+  (setq *rsp-spu-p* program)
+  (let ((i (ash (logand pc #xFFC) -2)))
+    (and (= (rsp-spu-code pc) 0) (logbitp (logand i 31) (rsp-spu-head (+ +rsp-spu-made-of+ (* 4 (ash i -5))))))))
 
 (defun rsp-spu-holds-p (program)
   "is each word that PROGRAM was made of in IMEM as it was"
@@ -460,7 +482,10 @@
               (loop
                 (let ((u (rsp-spu-unit at)))
                   (declare (type u32 u))
-                  (when (= u 0) (return))
+                  (when (= u 0)
+                    ;; the caller's: it comes back behind it
+                    (when (rsp-spu-goes-on-p (rsp-spu-word at)) (rsp-spu-leads (+ at 4)))
+                    (return))
                   (when (> u 1)
                     (let ((w (rsp-spu-word at)))
                       (declare (type u32 w))
