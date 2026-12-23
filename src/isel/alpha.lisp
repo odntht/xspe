@@ -214,31 +214,18 @@
     (or (insn-leaf-p expr kind fields)
         (and (eq kind :i64) (static-p expr))))
 
-  (defun alpha-constant-range (expr)
-    "-> lo, hi of the constant EXPR: over every value of the fields it reads
-     (*FIELD-WIDTHS*) when they are 16 bits or fewer together, else
-     CONST-RANGE's"
-    (let* ((fs (remove-if-not (lambda (f) (tree-has (car f) expr)) *field-widths*))
-           (bits (reduce #'+ fs :key #'cdr)))
-      (if (and fs (<= bits 16))
-          (let ((fn (eval `(lambda ,(mapcar #'car fs) ,expr))) (lo nil) (hi nil))
-            (dotimes (k (ash 1 bits) (values lo hi))
-              (let ((v (apply fn (loop with r = k for f in fs
-                                       collect (prog1 (ldb (byte (cdr f) 0) r) (setq r (ash r (- (cdr f)))))))))
-                (setq lo (if lo (min lo v) v) hi (if hi (max hi v) v)))))
-          (const-range expr))))
-
   (defun alpha-leaf-cost (isa)
     "a leaf's price on model ISA: a register and an immediate field nothing;
-     a constant its load from R31 by the values it can take
-     (ALPHA-CONSTANT-RANGE): LDA's 16-bit displacement, LDAH and LDA for 32
-     bits, else the two halves and the shift between (LDAH LDA SLL LDAH LDA)"
+     a constant its load from R31 by the values it can take (EXPR-FIELD-RANGE /
+     CONST-RANGE): LDA's 16-bit displacement, LDAH and LDA for 32 bits, else
+     the two halves and the shift between (LDAH LDA SLL LDAH LDA)"
     (let ((m (intern (symbol-name isa) :keyword)))
       (flet ((price (op) (or (isa.alpha::alpha-insn-cost-units m (intern (symbol-name op) :isa.alpha)) 1)))
         (lambda (expr kind)
           (if (or (not (eq kind :i64)) (insn-leaf-p expr kind nil))
               0
-              (multiple-value-bind (lo hi) (alpha-constant-range expr)
+              (multiple-value-bind (lo hi) (expr-field-range expr *field-widths*)
+                (unless lo (multiple-value-setq (lo hi) (const-range expr)))
                 (cond ((and lo (<= (- (ash 1 15)) lo) (< hi (ash 1 15))) (price 'lda))
                       ((and lo (<= (- (ash 1 31)) lo) (< hi (ash 1 31))) (+ (price 'ldah) (price 'lda)))
                       (t (+ (* 2 (+ (price 'ldah) (price 'lda))) (price 'sll.i))))))))))

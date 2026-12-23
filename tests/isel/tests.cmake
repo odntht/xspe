@@ -937,6 +937,13 @@ xspe_ppc_files(isel_ppc_cell cell OFF)
 xspe_eval_test(isel_r3kppc ${XSPE_CORE} ${isel_r3k_flat} ${isel_ppc_cell} ${XSPE_ISEL_CORE}
     ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp ${XSPE_ISEL_PPC}
     ${CMAKE_CURRENT_LIST_DIR}/r3kppc.lisp)
+# host-neutral :join split-register transfer costing (cell-ppu :lhs-stall-cycles vs split scalar)
+xspe_mips_files(isel_r59_flat r5900 OFF)
+add_test(NAME isel_join_xfer
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel_join_xfer.rsp --eval ${xspe_ctil_cache_args}
+        ${XSPE_CORE} ${isel_r59_flat} ${isel_ppc_cell} ${XSPE_X86} ${XSPE_ISEL_CORE}
+        ${XSPE_ISEL_X86} ${XSPE_ISEL_PPC} ${CMAKE_CURRENT_LIST_DIR}/joinxfer.lisp)
+set_tests_properties(isel_join_xfer PROPERTIES PASS_REGULAR_EXPRESSION "joinxfer: PASS")
 # a guest's conditional branch on a host with no select (the PPU): its next pc as a flag and a mask
 # (tests/isel/branchsel.lisp)
 xspe_eval_test(isel_branchsel ${XSPE_CORE} ${XSPE_RV64} ${isel_ppc_cell} ${XSPE_ISEL_CORE} ${XSPE_ISEL_PPC}

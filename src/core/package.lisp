@@ -62,7 +62,8 @@
     #:defcostmodel #:cost-entry #:make-cost-entry #:cost-entry-p #:cost-lat #:cost-rtp #:cost-uops
     #:cost-ports #:cost-src #:cost-model #:cost-model-p #:costm-name #:costm-isa #:costm-role #:costm-unit
     #:costm-doc #:costm-props #:*cost-models* #:*cost-cpu* #:*cost-gpu* #:*cost-gpu-device* #:find-cost-model
-    #:cost-class-entry #:cost-model-classes #:cost-units #:cost-key-hash
+    #:cost-class-entry #:cost-model-classes #:cost-model-prop #:join-xfer-count #:expr-field-range
+    #:cost-units #:cost-key-hash
     #:defcostkinds #:*cost-kinds* #:cost-kind-units #:defvkcost #:defapicall #:*api-call-fields* #:*api-calls* #:register-api-call #:api-call-props #:costm-commands #:cost-command-groups #:cost-fit-price #:cost-command-price
     #:*driver-bans* #:driver-banned #:driver-ban
     #:defdeparture #:*departures* #:*departure-driver* #:*departure-version* #:*departure-chip*
@@ -510,7 +511,7 @@
     #:alpha-equal #:choice-as-lane-map #:cond-as-if #:let-inline #:sublis-shared #:mentions-form-p #:plan-node-id #:vmap-param-order
     #:dag-walk #:dag-rewrite #:dag-subst #:dag-sublis #:dag-tree-size #:dag-hoist #:dag-plan-fill #:plan-tile-ops #:plans-ops-once #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace #:exclusive-flags
     #:cheapest-cover
-    #:guest-proof-guard-implied-p #:same-plans-p #:search-cache-text #:search-cache-plans
+    #:guest-proof-guard-implied-p #:same-plans-p #:simplify-bit-slice #:search-cache-text #:search-cache-plans
     #:kept-search #:search-entry-foreign-p #:*search-doubt* #:keyed-plans #:plan-set-file #:plan-set-read #:plan-set-write #:plan-set-search #:plan-set-entry #:equal-lists-once #:plan-set-plans #:plan-set-held #:plan-set-holds #:search-cache-form-file #:checked-plans #:plans-kept #:keep-plans #:*keyed-plans-kept* #:*keyed-plans-searched* #:insn-form-tag #:insn-in-part-p #:insn-part-names
     #:asm-operand-names #:resolve-field-alias #:parse-split-register-form
     #:resolve-split-register #:walk-with-field-aliases #:guest-combined-assumptions

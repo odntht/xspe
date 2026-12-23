@@ -51,6 +51,9 @@
      :in-order-ipc-milli 330
      ;; Control-flow and OS penalties (23-stage in-order pipeline)
      :branch-mispredict-cycles 23
+     ;; Store-to-load forwarding (LHS) stall when 8-byte std feeds 16-byte lvx or stvx feeds ld
+     ;; ([CBEPH], *(unverified: to be measured on console)*)
+     :lhs-stall-cycles 40
      :syscall-cycles 1600
      :dispatch-overhead-ns 40
      ;; Cross-domain transfer & sync parameters (79.8 MHz mftb real-silicon calibrated)

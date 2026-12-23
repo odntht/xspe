@@ -382,33 +382,30 @@
               ((and tl (getf tl :traps)) 2)
               (t 1)))))
 
-  (defun ppc-constant-range (expr)
-    "-> lo, hi of static expression EXPR over *FIELD-WIDTHS*"
-    (let* ((fs (remove-if-not (lambda (f) (tree-has (car f) expr)) *field-widths*))
-           (bits (reduce #'+ fs :key #'cdr)))
-      (if (and fs (<= bits 16))
-          (let ((fn (eval `(lambda ,(mapcar #'car fs) ,expr))) (lo nil) (hi nil))
-            (dotimes (k (ash 1 bits) (values lo hi))
-              (let ((v (apply fn (loop with r = k for f in fs
-                                       collect (prog1 (ldb (byte (cdr f) 0) r) (setq r (ash r (- (cdr f)))))))))
-                (setq lo (if lo (min lo v) v) hi (if hi (max hi v) v)))))
-          (const-range expr))))
-
   (defun ppc-leaf-p (expr kind fields)
-    "INSN-LEAF-P, plus static expressions on :i64 (materialised into a GPR with li / lis+ori)"
+    "INSN-LEAF-P, plus <=64-bit guest :rf leaves and static expressions on :i64"
     (or (insn-leaf-p expr kind fields)
-        (and (eq kind :i64) (static-p expr))))
+        (and (eq kind :i64)
+             (or (static-p expr)
+                 (and (consp expr) (eq (car expr) :rf)
+                      (let ((w (uwidth expr))) (and w (<= w 64))))))))
 
   (defun ppc-leaf-cost (expr kind)
     "cost of a leaf: registers and immediate fields are free; a static constant on :i64 pays 1 for signed
      16-bit (li), 2 for 32-bit (lis + ori / oris + ori), and 5 for a full 64-bit constant"
-    (if (or (not (eq kind :i64)) (insn-leaf-p expr kind nil))
+    (if (or (not (eq kind :i64)) (insn-leaf-p expr kind nil)
+            (and (consp expr) (eq (car expr) :rf)))
         0
-        (multiple-value-bind (lo hi) (ppc-constant-range expr)
+        (multiple-value-bind (lo hi) (expr-field-range expr *field-widths*)
+          (unless lo (multiple-value-setq (lo hi) (const-range expr)))
           (cond ((and lo (<= (- (ash 1 15)) lo) (< hi (ash 1 15))) 1)
                 ((and lo (<= (- (ash 1 31)) lo) (< hi (ash 1 31))) 2)
                 ((and lo (<= 0 lo) (< hi (ash 1 32))) 2)
                 (t 5)))))
+
+  (defun ppc-join-xfer-cost ()
+    "store-to-load forwarding (LHS) stall cycles for a GPR<->VMX :join transfer on CELL-PPU"
+    (cost-model-prop 'isa.ppc::cell-ppu :lhs-stall-cycles 0))
 
   (defun ppc-host (&key (isa 'isa.ppc::ppu) base offset-width)
     "the host table (tile.lisp) of PowerPC model ISA: its derived tiles, big-endian 64-bit memory (at BASE
@@ -423,6 +420,7 @@
                  :cost (ppc-tile-cost isa)
                  :leaf-p #'ppc-leaf-p
                  :leaf-cost #'ppc-leaf-cost
+                 :join-xfer-cost #'ppc-join-xfer-cost
                  :memory mem)))
 
   ;; ---- host facts: SAT self-check and sample encoding of derived tiles ----------------------------------
@@ -584,6 +582,7 @@
     :leaf-p ppc-leaf-p
     :cost ppc-default-cost
     :leaf-cost ppc-leaf-cost
+    :join-xfer-cost ppc-join-xfer-cost
     :bind-target ppc-default-bind-target :unify-hook insn-unify-hook-64
     :operand insn-operand-value
     :memory (:order :be :read mem-read :write mem-write :address-width 64)))
