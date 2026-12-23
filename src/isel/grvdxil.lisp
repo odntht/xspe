@@ -1411,11 +1411,15 @@
   (isa.dxil:dxil-emit-ret-void *gd-m*)
   (let ((n (isa.dxil:dxil-finish *gd-m*))) (declare (type u32 n)) (if (or (= n 0) (/= (isa.dxil:dxm-overflow *gd-m*) 0)) 0 n)))
 
+(defmacro gd-exact-floats-p ()
+  "are the float operations with no exact plan expanded into exact ones: a call that is not relaxed, in a build whose plans are exact"
+  (if (eq *grv-float-model* :unsafe) nil '(= *gd-relaxed* 0)))
+
 (defun grvdxil-compile-stage (stage)
   "Lower the active grv graph for DXIL STAGE (cs/vs/ps) -> DXBC/DXIL bytes in (dxm-out *gd-m*), or 0."
   (declare (type u32 stage))
   (setq *grvdxil-why* 0 *grvdxil-why-kind* 0 *gd-bytes* 0)
-  (if (= *gd-relaxed* 1) (grv-expand-graph *grvdxil-expanded* +grvdxil-expand-slot+) (grv-expand-graph (grv-exact-expand-fill *grvdxil-expanded*) 0))
+  (if (gd-exact-floats-p) (grv-expand-graph (grv-exact-expand-fill *grvdxil-expanded*) 0) (grv-expand-graph *grvdxil-expanded* +grvdxil-expand-slot+))
   (when (/= *grv-full* 0) (gd-refuse 4 0) (return-from grvdxil-compile-stage 0))
   (grv-dead)
   (when (= (grv-p-outs 1 1 1) 1) (gd-refuse 4 0) (return-from grvdxil-compile-stage 0))
