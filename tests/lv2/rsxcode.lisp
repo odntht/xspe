@@ -31,8 +31,11 @@
   (when (= n 0) (error "drawcode: no program, reason ~D, kind ~D" *grx-why* *grx-why-kind*))
   (loop for i below (* 4 n) collect (funcall word i)))
 (defun draw-vertex (outs &rest graph)
+  "the words of the vertex program of GRAPH (DRAW-GRAPH's), whose output registers are OUTS"
   (apply #'draw-graph graph)
-  (draw-words (grvrsx-vp-compile 0 outs) (lambda (i) (aref *grx-code* i))))
+  (prog1 (draw-words (grvrsx-vp-compile 0 outs) (lambda (i) (aref *grx-code* i)))
+    ;; a number of the graph's would be a constant register's, which these lists do not send
+    (when (> *grx-nlits* 0) (error "rsxcode: the vertex program has ~D numbers of its own" *grx-nlits*))))
 (defun draw-control (&optional kills)
   "what a draw tells the chip of the fragment program just made: its registers, never less than two; its colour is in R0
    whole; KILLS whether it has a kill"
@@ -97,8 +100,11 @@
        (draw-m "NV4097_SET_USER_CLIP_PLANE_CONTROL" 0) (draw-m "NV4097_SET_SHADE_MODE" #x1D01)
        (draw-m "NV4097_SET_ZMIN_MAX_CONTROL" #x10)
        ;; the programs. 32 registers and a limit of 65535 instructions
-       (draw-m "NV4097_SET_TRANSFORM_PROGRAM_LOAD" 0) (draw-m "NV4097_SET_TRANSFORM_PROGRAM_START" 0)
-       (apply #'draw-m '("NV4097_SET_TRANSFORM_PROGRAM" 0) vertex)
+       (draw-m "NV4097_SET_TRANSFORM_PROGRAM_LOAD" 0) (draw-m "NV4097_SET_TRANSFORM_PROGRAM_START" 0))
+      ;; the method has 32 words, eight instructions; the next ones go behind them
+      (loop for from from 0 below (length vertex) by 32
+            collect (apply #'draw-m '("NV4097_SET_TRANSFORM_PROGRAM" 0) (subseq vertex from (min (length vertex) (+ from 32)))))
+      (list
        (draw-m "NV4097_SET_VERTEX_ATTRIB_INPUT_MASK" inputs) (draw-m "NV4097_SET_VERTEX_ATTRIB_OUTPUT_MASK" outputs)
        (draw-m "NV4097_SET_TRANSFORM_TIMEOUT" #x0020FFFF)
        (draw-m "NV4097_SET_SHADER_PROGRAM" (logior fragment 1))
