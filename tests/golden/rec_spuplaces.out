@@ -1,0 +1,7 @@
+32 emitters of 377 forms: 189 steps, 253 constants, 287 tables
+377 forms, 11296 runs, wrong: NIL
+bytes of the state's page changed outside of what the RSP has there: NIL
+4 blocks of 48: bytes changed from the line's fourth word on: (12172 12173 12174 12175)
+decode: 5560 words, taken for another instruction: NIL
+377 forms: at most 18 steps, 3 constants, 2 tables, 6 temporaries; vector temporaries 15; a block has at most 48, the list of tables 128
+[exit 0]
