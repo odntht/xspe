@@ -147,7 +147,7 @@
 (define-words theme "ui.theme" ("Electric Blue" nil) ("Midnight" "Midnight") ("Forest" "Forest") ("Sunset" "Sunset")
   ("Graphite" "Graphite"))
 (define-words ground-of "ui.bg" ("Gradient and wave" nil) ("Gradient" "gradient") ("One colour" "flat")
-  ("Two thin waves" "waves"))
+  ("Two thin waves" "waves") ("Gradient and wave" "wave"))
 
 (defun settings-load (ui)
   (declare (type xmb ui))
@@ -196,8 +196,7 @@
   (declare (type xmb ui))
   (let ((v (edited ui act-ground set-ground)))
     (declare (type s32 v))
-    (cond ((= v 1) ground-gradient) ((= v 2) ground-flat) ((= v 3) ground-waves)
-          ((= 1 (editing ui act-ground 0)) ground-wave)
+    (cond ((= v 1) ground-gradient) ((= v 2) ground-flat) ((= v 3) ground-waves) ((= v 4) ground-wave)
           (t *measured*))))
 
 (defun edit-start (ui act arg val)
@@ -217,7 +216,9 @@
                   ((= act act-scale) (next gui.ui:+ed-round+ 0 (- scale-count 1)))
                   ((= act act-picker) (next gui.ui:+ed-round+ 0 (- picker-count 1)))
                   ((= act act-theme) (next gui.ui:+ed-round+ 0 (- theme-count 1)))
-                  ((= act act-ground) (next gui.ui:+ed-round+ 0 (- ground-of-count 1)))
+                  ;; the wave by its name is a choice of its own where the start did not take it by itself
+                  ((= act act-ground)
+                   (next gui.ui:+ed-round+ 0 (- ground-of-count (if (= *measured* ground-wave) 2 1))))
                   ((= act act-category)
                    (let ((c (aref *cat-order* (ui-ed-arg ui))))
                      (if (= c cat-settings)
