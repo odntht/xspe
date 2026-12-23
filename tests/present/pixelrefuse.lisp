@@ -3,7 +3,7 @@
 ;;;;
 ;;;; A chip of the test's own, one instruction a program: its picture is made, then one by one a program that stores, and a
 ;;;; register that nothing gives. A value and a memory's word too wide are said once, and both makers take their low bits
-;;;; (src/lib/picrows.lisp). A memory of another size than its register file is no picture at all.
+;;;; (src/lib/picrows.lisp). A line out of its order is said. A memory of another size than its register file is no picture at all.
 
 (defpackage :pixel-refuse-test (:use :cl :core :lib :present))
 (in-package :pixel-refuse-test)
@@ -50,5 +50,8 @@
 (setq *dot-rows-said* 0)
 (shown "cells up to 256" 0 7 241)
 (shown "a cell and the tone" 0 7 9)
-(dolist (m '((cells 16 i 0) (cells 15 i 0) (cells 16 i 0 :page 6) (cells 16 i 0 :page 2) (cells 16 i 0 :page 4 :copies 3)))
+;; a line that is left out: said once, and the picture ends there
+(dolist (last '(3 9)) (dolist (y (list 0 1 last)) (dot-rows-line y)) (format t "lines 0, 1 and ~D: ~D lines~%" last *dot-rows-next*))
+(shown "a cell and the tone" 0 7 9)
+(dolist (m '((cells 16 i 0) (cells 15 i 0) (cells 16 i 0 :page 6) (cells 16 i 0 :page 2) (cells 16 i 0 :page 4 :copies 3) (cells 16 i 0 :page 4 :words 8)))
   (format t "~A~%" (or (lib::rows-memory-wrong 'dot-rows 'dot m) "right")))

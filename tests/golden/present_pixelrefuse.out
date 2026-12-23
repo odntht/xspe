@@ -11,9 +11,14 @@ cells up to 255: made
 picture rows: dot-rows's memory CELLS holds 000000FF at most and is given 00000100: its low bits are taken
 cells up to 256: made
 a cell and the tone: made
+picture rows: dot-rows is given line 3 where line 2 comes next: the picture stays as it is from there on
+lines 0, 1 and 3: 2 lines
+lines 0, 1 and 9: 2 lines
+a cell and the tone: made
 right
 define-picture-rows DOT-ROWS: the memory CELLS has 16 words, 15 are given
 define-picture-rows DOT-ROWS: the memory CELLS has pages of 6 words; a power of two is taken, at least a packed word's and at most 4096 pages of 16 words
 define-picture-rows DOT-ROWS: the memory CELLS has pages of 2 words; a power of two is taken, at least a packed word's and at most 4096 pages of 16 words
 define-picture-rows DOT-ROWS: the memory CELLS has room for 3 copies, and a line may see its 4 pages
+define-picture-rows DOT-ROWS: the memory CELLS has pages, and what the picture has of it is their matter: no :WORDS
 [exit 0]
