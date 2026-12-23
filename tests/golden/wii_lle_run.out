@@ -3,7 +3,8 @@ load 0, Starlet's 1
 starts at 11000010, resets FFFFFFCF, boot0 00001000, SRAM 20, Broadway in reset T
 alone: turns 183, timer 10, Broadway's count 0 as Starlet saw it 0, cycles 3840, Starlet's instructions 1280
 both: turns 366, timer 20, Broadway's count 958 as Starlet saw it 958, cycles 7680, Starlet's instructions 2560
-run: Starlet: instructions 2560, pc 11000024, unmapped accesses 0, MMU faults 0
+a long turn: 5000 cycles, Starlet 1666, left 2; two: 10000, 3333, 1
+run: Starlet: instructions 5893, pc 11000028, unmapped accesses 0, MMU faults 0
 run: Broadway was let go
 a line of its log
 after it: pc FFFF0008, stop 0

@@ -25,7 +25,7 @@
   (setq *ref-host-args* (list name)))
 (defun turns (n)
   "N slices of both CPUs"
-  (dotimes (i n) (broadway-slice sys.gc::*cpu* (+ sys.gc::*now* +slice+)) (starlet-run (floor +slice+ 3))))
+  (dotimes (i n) (both-slice sys.gc::*cpu*)))
 (defun left (what)
   (format t "~A: turns ~D, timer ~D, Broadway's count ~D as Starlet saw it ~D, cycles ~D, Starlet's instructions ~D~%" what
           (gc-read32 #x2000) (gc-read32 #x2004) (gc-read32 #x2008) (gc-read32 #x200C) sys.gc::*now* *starlet-insns*))
@@ -52,6 +52,15 @@
 (sys.gc::hw-write32 #x194 #xFFFFFFFF)
 (turns 40)
 (left "both")
+;; A turn of Broadway that ends far past the slice, as a recompiled block does: Starlet gets the time that has passed, a third
+;; of the cycles, and what is left over counts for the next turn
+(let ((now sys.gc::*now*) (insns *starlet-insns*))
+  (setq sys.gc::*cpi* 5000)
+  (turns 1)
+  (format t "a long turn: ~D cycles, Starlet ~D, left ~D;" (- sys.gc::*now* now) (- *starlet-insns* insns) *starlet-owed*)
+  (turns 1)
+  (format t " two: ~D, ~D, ~D~%" (- sys.gc::*now* now) (- *starlet-insns* insns) *starlet-owed*)
+  (setq sys.gc::*cpi* 1))
 (sys.gc::gc-say-other)
 
 ;; A program's own log, the semihosting call 4 (Arm state: SVC 123456h), shown with --log 2

@@ -124,6 +124,24 @@
              (when (and (= sys.gc::*gc-stop* 0) (>= sys.gc::*now* sys.gc::*next-event*)) (sys.gc::run-events))))
   nil)
 
+(declaim (type u64 *starlet-owed*))
+(defparameter *starlet-owed* 0)         ; Broadway's cycles that Starlet has not had yet
+
+(defun both-slice (cpu)
+  "Broadway a slice, then Starlet for the time that has passed: a slice of a recompiled Broadway ends with its block, which may
+   be far past the slice's end"
+  (declare (type isa.ppc:ppu cpu))
+  (let ((before sys.gc::*now*))
+    (declare (type u64 before))
+    (broadway-slice cpu (+ before +slice+))
+    (when (>= sys.gc::*now* sys.gc::*usb-event*) (sys.gc::usb-sync))
+    (setq *starlet-owed* (+ *starlet-owed* (- sys.gc::*now* before)))
+    (let ((n (wrap 32 (min (floor *starlet-owed* 3) #xFFFFFFFF))))
+      (declare (type u32 n))
+      (setq *starlet-owed* (- *starlet-owed* (* 3 n)))
+      (starlet-run n)))
+  nil)
+
 (defun sys.gc::gc-run ()
   "LOOP.LISP's, with Starlet beside Broadway where IMAGE is a program for it"
   (let ((cpu sys.gc::*cpu*))
@@ -131,9 +149,7 @@
         (sys.gc::gc-run-alone)
         (run-until-frame-end (sys.gc::*gc-stop* sys.gc::*frame-done* sys.gc::*insns* sys.gc::*insn-limit*
                               sys.gc::*frames* sys.gc::*frame-limit*)
-            (progn (broadway-slice cpu (+ sys.gc::*now* +slice+))
-                   (when (>= sys.gc::*now* sys.gc::*usb-event*) (sys.gc::usb-sync))
-                   (starlet-run (floor +slice+ 3))))))
+            (both-slice cpu))))
   nil)
 
 (defun sys.gc::gc-say-other ()
