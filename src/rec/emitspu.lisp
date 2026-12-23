@@ -659,16 +659,114 @@
     "append MOVES ((to . from) ...), all from the registers' old values"
     (spu-let-all (loop for (to . from) in moves unless (equal to from) collect (cons to (list :reg from)))))
 
+  ;;; A few instructions that together only move bytes of two registers are one gather (SPU-GATHER-PLAN), which the odd
+  ;;; pipe does while the even one computes: the halves of two registers of words packed into one, for one.
+
+  (defvar *spu-tiles-by-op* (make-hash-table :test 'eq))
+
+  (defun spu-tile (op)
+    (or (gethash op *spu-tiles-by-op*)
+        (setf (gethash op *spu-tiles-by-op*) (or (find op (spu-vec-tiles) :key (lambda (x) (getf x :op))) :none))))
+
+  (defun spu-tree-value (tree values)
+    "the value of TREE, (op (field . tree) ...), a number, or (:leaf n), the Nth of VALUES"
+    (cond ((integerp tree) tree)
+          ((eq (car tree) :leaf) (nth (second tree) values))
+          (t (let ((tile (spu-tile (car tree))))
+               (spu-tile-value tile (mapcar (lambda (p) (spu-tree-value (cdr (assoc p (cdr tree))) values)) (getf tile :params)))))))
+
+  (defun spu-tree-plan (tree)
+    "TREE as a plan over (:reg a) and (:reg b)"
+    (cond ((integerp tree) `(:leaf ,tree))
+          ((eq (car tree) :leaf) `(:leaf (:reg ,(nth (second tree) '(a b)))))
+          (t (let ((tile (spu-tile (car tree))))
+               `(:op ,(car tree) :v128 ,(getf tile :okinds) ,@(mapcar (lambda (p) (spu-tree-plan (cdr (assoc p (cdr tree))))) (getf tile :params)))))))
+
+  (defun spu-random-register (trial k)
+    (let ((v 0) (x (+ 1 (* 2 trial) (* 64 k))))
+      (dotimes (i 16 v)
+        (setq x (ldb (byte 32 0) (* (logxor (+ x i 77) (ash x -13)) 2654435761)) v (logior (ash v 8) (ldb (byte 8 17) x))))))
+
+  (defvar *spu-gather-zero* nil "the number in a control for which a gather gives a byte of zeros, or :none")
+
+  (defun spu-gather-value (a b control)
+    (let ((plan (spu-gather-plan)))
+      (spu-tile-value (spu-tile (second plan))
+                      (mapcar (lambda (l) (ecase (second (second l)) (a a) (b b) (c control))) (nthcdr 4 plan)))))
+
+  (defun spu-gather-zero ()
+    (or *spu-gather-zero*
+        (setq *spu-gather-zero*
+              (or (loop for c from 32 below 256
+                        when (= 0 (spu-gather-value (spu-random-register 1 0) (spu-random-register 2 1) (* c #x01010101010101010101010101010101))) return c)
+                  :none))))
+
+  (defun spu-find-gather (tree)
+    "the 128 bits of a control with which one gather of (:leaf 0) and (:leaf 1) gives TREE's value, proved, or :no"
+    (let* ((trials (loop for trial below 6 collect (list (spu-random-register trial 0) (spu-random-register trial 1))))
+           (values (mapcar (lambda (vs) (spu-tree-value tree vs)) trials)) (control 0) (zero (spu-gather-zero)))
+      (dotimes (p 16)
+        (flet ((same-p (f) (every (lambda (vs v) (= (funcall f vs) (ldb (byte 8 (* 8 (- 15 p))) v))) trials values)))
+          (let ((c (or (loop for i below 32 when (same-p (lambda (vs) (ldb (byte 8 (* 8 (- 15 (logand i 15)))) (nth (ash i -4) vs)))) return i)
+                       (and (integerp zero) (same-p (constantly 0)) zero)
+                       (return-from spu-find-gather :no))))
+            (setq control (logior (ash control 8) c)))))
+      (let ((gather (sublis `(((:reg c) . ,control)) (spu-gather-plan) :test #'equal)))
+        (if (eq (car (spu-with-prover (host '(a b))
+                       (prove-same (isel::host-plan-expr (spu-tree-plan tree) host) (isel::host-plan-expr gather host) :reg-width 128)))
+                :proved)
+            control
+            :no))))
+
+  (defvar *spu-gathers* (make-hash-table :test 'equal) "a tree -> SPU-FIND-GATHER's")
+
+  (defun spu-tree-gather (tree)
+    (let ((c (or (gethash tree *spu-gathers*)
+                 (setf (gethash tree *spu-gathers*) (spu-kept (list :gather tree) (lambda () (spu-find-gather tree)))))))
+      (and (integerp c) c)))
+
+  (defun spu-regather (v items-of constant)
+    "-> (a b control) when one gather of the values A and B gives the value V of ITEMS-OF, now made by two instructions or
+     more; else nil. CONSTANT: the 128 bits of a value that is one, or nil"
+    (let ((best nil) (best-size 1) (seen nil))
+      (labels ((node (o)
+                 ;; an operand: a number, a constant's bits, or a value
+                 (cond ((not (and (consp o) (eq (car o) :value))) o)
+                       ((funcall constant (second o)))
+                       (t o)))
+               (open-item (v)
+                 (let ((x (aref items-of v)))
+                   (and (not (keywordp (car x))) (null (spu-facts-effect (car x))) (not (eq (spu-tile (car x)) :none))
+                        (cons (car x) (loop for (f . o) in (cdr x) collect (cons f (node o)))))))
+               (leaves (tree) (let ((out nil))
+                                (labels ((walk (x) (cond ((atom x) nil) ((eq (car x) :value) (pushnew (second x) out)) (t (dolist (e (cdr x)) (walk (cdr e)))))))
+                                  (walk tree))
+                                (nreverse out)))
+               (size (tree) (if (or (atom tree) (eq (car tree) :value)) 0 (1+ (loop for e in (cdr tree) sum (size (cdr e))))))
+               (try (tree)
+                 (unless (or (member tree seen :test #'equal) (> (length seen) 24))
+                   (push tree seen)
+                   (let ((ls (leaves tree)) (n (size tree)))
+                     (when (and (<= 1 (length ls) 2) (> n best-size))
+                       (let ((c (spu-tree-gather (sublis (loop for l in ls for i from 0 collect (cons (list :value l) (list :leaf i))) tree :test #'equal))))
+                         (when c (setq best (list (first ls) (or (second ls) (first ls)) c) best-size n))))
+                     (when (< n 5)
+                       (dolist (l ls) (let ((x (open-item l))) (when x (try (subst x (list :value l) tree :test #'equal))))))))))
+        (let ((x (open-item v))) (when x (try x))))
+      best))
+
   (defun spu-window-access-p (item)
     "may ITEM, a load, read what a store of the piece writes: any but a table's or a constant's"
     (notany (lambda (o) (and (consp (cdr o)) (or (eq (cadr o) :pool) (eq (cadr o) :table)))) (cdr item)))
 
-  (defun spu-ordered (steps items-of names)
+  (defun spu-ordered (steps items-of names finals)
     "STEPS of SPU-TIDY, in order, those of ITEMS-OF's values among them, in an order that waits less, with (:idle pipe)
      where one keeps a pair aligned. The first stands at a multiple of 8. As the SPU issues them: one after the other,
      two at once when the first of an aligned pair is of the even pipe and the second of the odd one ([CBEPH] 1.11,
-     B.1.3.2). At each cycle the ready one of each pipe goes that has the longest way to the end behind it. NAMES says
-     what a value stands for that comes from a table"
+     B.1.3.2). At each cycle the ready one of each pipe goes that has the longest way to the end behind it, a way out
+     and what it reads before all others: until then the registers keep their old values. So one of FINALS, the values
+     that a register ends with, waits for the ways out before it, which spares a copy. NAMES says of a value whether it
+     is a table's address"
     (let* ((n (length steps)) (step (coerce steps 'vector)) (maker (make-hash-table)) (after (make-array n :initial-element nil))
            (waits (make-array n :initial-element 0)) (from (make-array n :initial-element 0)) (height (make-array n :initial-element 0))
            (pipes (make-array n :initial-element :odd)) (cycles (make-array n :initial-element 1)) (store nil) (loads nil) (leave nil))
@@ -684,6 +782,7 @@
                 (:let (when (spu-facts-effect (car (item s)))
                         (when (and store (notany (lambda (v) (funcall names v)) (reads s)) (spu-window-access-p (item s))) (tie store i 1))
                         (push i loads))
+                      (when (and leave (member (second s) finals)) (tie leave i 0))
                       (setf (gethash (second s) maker) i))
                 (:do (when store (tie store i 1))
                      (when leave (tie leave i 1))
@@ -695,7 +794,7 @@
                         (setq leave i))))))
         (loop for i from (1- n) downto 0
               do (setf (aref height i) (reduce #'max (mapcar (lambda (e) (+ (max 1 (cdr e)) (aref height (car e)))) (aref after i))
-                                               :initial-value (if (eq (car (aref step i)) :hint) 100000 (aref cycles i)))))
+                                               :initial-value (case (car (aref step i)) (:hint 100000) (:leave 10000) (t (aref cycles i))))))
         (let ((ready (loop for i below n when (= (aref waits i) 0) collect i)) (now 0) (out nil) (count 0))
           (flet ((best (pipe)
                    (let ((b nil))
@@ -730,11 +829,12 @@
 
   (defun spu-facts-effect (name) (car (spu-facts name)))
 
-  (defun spu-tidy (items kept &key hint)
+  (defun spu-tidy (items kept &key hint read-only)
     "ITEMS, instructions in order, as fewer that leave the same in the registers for which KEPT holds, in memory and at
      each way out -> the items in order (SPU-ORDERED), with HINT, an item, among them; the parts out of line (*SPU-COLD*)
-     get the moves of their way out"
-    (let ((n 0) (items-of (make-array (+ (* 4 (length items)) 256) :initial-element nil)) ; a value: (:in name), or its item
+     get the moves of their way out. For the kept names READ-ONLY, that nothing but the instruction after ITEMS reads,
+     no copy is made: the second value says which register has each, ((name . register) ...)"
+    (let ((n 0) (items-of (make-array (+ (* 5 (length items)) 256) :initial-element nil)) ; a value: (:in name), or its item
           (now (make-hash-table :test 'equal)) (firsts (make-hash-table :test 'equal)) (known (make-hash-table :test 'equal)) (tested nil)
           (steps nil) (copy (second (spu-move-plan))))
       (labels ((new (x) (setf (aref items-of n) x) (prog1 n (incf n)))
@@ -767,6 +867,18 @@
                                  (t (let ((v (new key))) (unless effect (setf (gethash key known) v)) (push (list :let v) steps) v)))))
                    (setf (gethash to now) v))))))
         (loop for (name . nil) in (changed) do (first-of name))
+        ;; what is one gather of two registers, the last first
+        (let* ((plan (spu-gather-plan)) (dests (mapcar (lambda (l) (second (second l))) (nthcdr 4 plan))) (params (getf (spu-tile (second plan)) :params)))
+          (dolist (step steps)
+            (when (eq (car step) :let)
+              (let ((g (spu-regather (second step) items-of
+                                     (lambda (v) (let ((x (aref items-of v))) (and (eq (car x) :in) (consp (second x)) (eq (car (second x)) :constant) (second (second x))))))))
+                (when g
+                  (destructuring-bind (a b control) g
+                    (setf (aref items-of (second step))
+                          (cons (second plan)
+                                (loop for p in params for d in dests
+                                      collect (cons p (list :value (ecase d (a a) (b b) (c (first-of (spu-constant control)))))))))))))))
         ;; what is read at all, then in the best order
         (let ((read (make-array n :initial-element nil)))
           (flet ((mark (x) (loop for (nil . o) in (cdr x) when (and (consp o) (eq (car o) :value)) do (setf (aref read (second o)) t))))
@@ -778,7 +890,8 @@
                 (:leave (mark (second step)) (loop for (nil . v) in (third step) do (setf (aref read v) t))))))
           (setq steps (remove-if (lambda (s) (and (eq (first s) :let) (not (aref read (second s))))) steps)))
         (setq steps (reverse (spu-ordered (append (and hint (list (list :hint hint))) (reverse steps)) items-of
-                                          (lambda (v) (let ((x (aref items-of v))) (and (eq (car x) :in) (consp (second x)) (eq (car (second x)) :place-of)))))))
+                                          (lambda (v) (let ((x (aref items-of v))) (and (eq (car x) :in) (consp (second x)) (eq (car (second x)) :place-of))))
+                                          (mapcar #'cdr (changed)))))
         ;; backwards: what is read, and where last
         (let* ((end (length steps)) (last (make-array n :initial-element -1)) (final (changed)) (at end) (code nil)
                (reg (make-array n :initial-element nil)) (made (make-array n :initial-element -1)) (free nil) (temps 0))
@@ -801,7 +914,7 @@
                        (when (and (null (aref reg v)) (or (null old) (<= (aref last old) (aref made v)))) (setf (aref reg v) name))))
             ;; forwards again: registers by last use
             (setq at -1)
-            (let ((held nil) (*spu-code* nil))
+            (let ((held nil) (*spu-code* nil) (elsewhere nil))
               (labels ((name (o) (if (and (consp o) (eq (car o) :value)) (aref reg (second o)) o))
                        (item (x) (cons (car x) (loop for (f . o) in (cdr x) collect (cons f (name o)))))
                        (let-go ()
@@ -829,9 +942,15 @@
                                          (error "SPU-TIDY: no part out of line at ~S" label)))
                                (extra (let ((*spu-code* nil)) (spu-moves map) *spu-code*)))
                            (setf *spu-cold* (substitute (append (butlast part) extra (last part)) part *spu-cold* :test #'eq))))))))
-                (spu-moves (moves final))
-                (setq code (reverse *spu-code*))))
-            code)))))
+                (let ((moves (moves final)))
+                  (flet ((read-only-p (m) (member (car m) read-only)))
+                    (setq elsewhere (remove-if-not #'read-only-p moves))
+                    (let ((moves (remove-if #'read-only-p moves)))
+                      (spu-moves moves)
+                      ;; a register that one of those moves has just written has it under its new name
+                      (setq elsewhere (mapcar (lambda (e) (cons (car e) (or (car (rassoc (cdr e) moves :test #'equal)) (cdr e)))) elsewhere)))))
+                (setq code (reverse *spu-code*)))
+              (values code elsewhere)))))))
 
   (defun spu-hinted (items)
     "ITEMS, the instructions of a piece in order, with a hint for the branch to a label that ends it: before it by

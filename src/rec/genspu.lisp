@@ -662,7 +662,7 @@
   (defun spu-guest-tidy (code hints)
     "CODE, a block's items, last first, each straight piece of it through SPU-TIDY -> the same order; with HINTS, its
      last branch has one where SPU-GUEST-HINT says"
-    (let ((out nil) (piece nil) (hint (and hints (spu-guest-hint code))))
+    (let ((out nil) (piece nil) (elsewhere nil) (hint (and hints (spu-guest-hint code))))
       (when hint
         ;; a label at the branch, and the hint in the last straight piece before it
         (setq code (list* (first code) (list (second hint)) (rest code))))
@@ -670,13 +670,19 @@
                (when (or piece (and last hint))
                  ;; (the label of the block, too, stands at a pair's begin)
                  (setq out (if (and out (null (cdr (first out)))) (list* (first out) '(:even 8) (rest out)) (cons '(:even 8) out)))
-                 (dolist (i (spu-tidy (nreverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
-                                      :hint (and last hint)))
-                   (push i out)))
+                 (multiple-value-bind (items where)
+                     (spu-tidy (nreverse piece) (lambda (name) (or (spu-guest-file name) (member name '(left given link pc reason taken target))))
+                               :hint (and last hint) :read-only '(taken))
+                   (setq elsewhere where)
+                   (dolist (i items) (push i out))))
                (setq piece nil)))
         (dolist (i (reverse code) (progn (done) out))
           (cond ((and hint (eq (car i) (second hint))) (done t) (push i out))
-                ((or (null (cdr i)) (member (car (car (spu-facts (car i)))) '(:branch :jump)) (spu-goes-on-p i)) (done) (push i out))
+                ((spu-goes-on-p i)
+                 ;; the branch that ends the block reads `taken` where it is
+                 (done)
+                 (push (cons (car i) (loop for (f . o) in (cdr i) collect (cons f (or (cdr (assoc o elsewhere)) o)))) out))
+                ((or (null (cdr i)) (member (car (car (spu-facts (car i)))) '(:branch :jump))) (done) (push i out))
                 (t (push i piece)))))))
 
   (defun spu-guest-hint (code)
