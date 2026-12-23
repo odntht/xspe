@@ -448,6 +448,7 @@
 (defun title-content-right (i)
   "is the content of record I what its metadata says, by its size and its SHA-1? -> 1, or 0 with the reason said"
   (declare (type u32 i))
+  (when (>= i (title-count)) (return-from title-content-right (title-content-read i 0 0 0)))
   (let ((h (title-content-open i)) (size (title-content-size i)) (pos 0) (buf (title-buffer)) (have 0))
     (declare (type s32 h) (type u64 size pos have) (type u32 buf))
     (when (>= h 0) (setq have (host-file-size (wrap 32 h))) (host-file-close (wrap 32 h)))
@@ -473,11 +474,13 @@
 
 ;;; ---- the shared contents ------------------------------------------------------------------------------------------
 
+(defun title-shared-sums () "the SHA-1 of the shared contents that TITLE-SHARED's last walk met, 20 bytes each" (+ *title-work* 4352))
+
 (defun title-shared (want)
   "the content WANT of those that titles share, each once, in the titles' order -> its record, its title loaded; or
    +TITLE-NONE+ past the last one, how many there are in *TITLE-SHARED-N*"
   (declare (type u32 want))
-  (let ((n 0) (seen (+ *title-work* 4352)))
+  (let ((n 0) (seen (title-shared-sums)))
     (declare (type u32 n seen))
     (dotimes (s *titles-n*)
       (when (= (title-load s) 1)

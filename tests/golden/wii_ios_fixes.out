@@ -1,7 +1,7 @@
 sdhc-survive: s0 01234560/11223344 s1 10400000/AABBCCDD cl 0
 stm-eh-close: cl 0 rel 0 arm 10001000 eh DEADBEEF/DEADBEEF pend 0/0
 di-fixes: id-short FFFFFC07 bca-short FFFFFC07 bca 1/00000000/00000001/1/00000000 cvr-wait 80000001/1
-es-fixes: open3 0/7 open16 1/3 b2-short FFFFFC07 b2 0/4
+es-fixes: open3 FFFFFC07 open1 FFFFFF96 b2-short FFFFFC07 b2 0/4
 fs-fixes: unk FFFFFF9B
 usbv5-chg: v1 0/00000000 v2 12/DEADBEEF h1 0/00000000 h2 12/DEADBEEF
 title-dir: parent 0 data 0

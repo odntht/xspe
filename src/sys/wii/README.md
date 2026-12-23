@@ -37,7 +37,7 @@ Hollywood MMIO and minimal synchronous IOS HLE over IPC.
 sent, which needs the common key (below). They are the user's own, from his console, and are read in place
 (`title.lisp`). `/dev/es` then answers from them (`es_titles.lisp`): the lists of titles and tickets, a title's
 metadata, its ticket's view, its contents, and the contents that titles share. Without the folder it knows one title,
-the running one, with made-up metadata. A title that is started has to be the image that is given: `/dev/es` does not
+the running one, with made-up metadata and no content to open. A title that is started has to be the image that is given: `/dev/es` does not
 start another one yet.
 
 ## The common key

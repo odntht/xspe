@@ -202,26 +202,12 @@
                 (set-vec vec 0 in 8) (set-vec vec 1 (+ out #x200) 520)
                 (ipc-ioctlv req esfd #x35 1 1 vec)
                 (let ((sig (r32 (+ out #x200))) (ncnt (r16 (+ out #x200 #x1DE))))
-                  ;; Content open/read/seek/read/close
+                  ;; without the user's titles the running title has no content to open
                   (w32 in 0)
                   (set-vec vec 0 in 4)
                   (let ((cfd (ipc-ioctlv req esfd #x09 1 0 vec)))
-                    (w32 in cfd)
-                    (set-vec vec 0 in 4) (set-vec vec 1 (+ out #x500) 4)
-                    (let* ((n1 (ipc-ioctlv req esfd #x0A 1 1 vec))
-                           (b1 (r32 (+ out #x500))))
-                      (w32 in cfd) (w32 (+ in 4) 16) (w32 (+ in 8) 0)
-                      (set-vec vec 0 in 4) (set-vec vec 1 (+ in 4) 4) (set-vec vec 2 (+ in 8) 4)
-                      (let ((sk (ipc-ioctlv req esfd #x23 3 0 vec)))
-                        (w32 in cfd)
-                        (set-vec vec 0 in 4) (set-vec vec 1 (+ out #x504) 4)
-                        (let* ((n2 (ipc-ioctlv req esfd #x0A 1 1 vec))
-                               (b2 (r32 (+ out #x504))))
-                          (w32 in cfd)
-                          (set-vec vec 0 in 4)
-                          (let ((rc (ipc-ioctlv req esfd #x0B 1 0 vec)))
-                            (format t "es: dev ~8,'0X tid ~8,'0X/~8,'0X dir ~A views ~D ~8,'0X tmd ~D ~8,'0X/~D cfd ~D rd ~D/~8,'0X sk ~D rd ~D/~8,'0X cl ~D~%"
-                                    devid tid-hi tid-lo tdir vcnt vtid tmdsz sig ncnt cfd n1 b1 sk n2 b2 rc)))))))))))))
+                    (format t "es: dev ~8,'0X tid ~8,'0X/~8,'0X dir ~A views ~D ~8,'0X tmd ~D ~8,'0X/~D open ~8,'0X~%"
+                            devid tid-hi tid-lo tdir vcnt vtid tmdsz sig ncnt cfd)))))))))
     (ipc-close req esfd)))
 
 ;; 4. /dev/stm/eventhook deferred ioctl #x1000
