@@ -558,6 +558,15 @@
                              plans))
            (writes (if canon (let ((*assume* assume)) (symexec canon)) (guest-writes insn assume)))
            (plan-ranks (core::canon-write-ranks isa (or canon (insn-canon insn)) (mapcar #'car plans)))
+           ;; where a plan's static choice is its register's own old value it writes nothing, as in the recompiled
+           ;; code (gen.lisp, PLAN-SAME): what another write leaves there stands (LDM with its base in the list)
+           (kept-fns (mapcar (lambda (w)
+                               (let ((old (and (null exprs) (target-old-leaf (car w)))))
+                                 (labels ((kept (p) (case (car p)
+                                                      (:leaf (equal (second p) old))
+                                                      (:static (list 'if (second p) (kept (third p)) (kept (fourth p)))))))
+                                   (and old (eq (cadr w) :static) (state-function (kept (cdr w)) isa args)))))
+                             plans))
            (accesses (guest-accesses writes))
            (span-fns (mapcar (lambda (m) (cons (state-function (third m) isa args) (floor (second m) 8))) accesses))
            (address-fields (register-fields-read (mapcar #'third accesses) fields))
@@ -786,7 +795,9 @@
                                           (cond ((null prev) (push (list* k val rk) expect))
                                                 ((>= rk (cddr prev)) (setf (car (cdr prev)) val (cdr (cdr prev)) rk))))))
                                (loop for (target . nil) in plans for v in results for fn in plan-fns for rk in plan-ranks
-                                     do (cond ((member (car target) '(:store :sstore))
+                                     for kept in kept-fns
+                                     do (cond ((and kept (apply kept host-view vals)))
+                                              ((member (car target) '(:store :sstore))
                                                ;; the stores one after another, from the memory the instruction
                                                ;; found: together they leave the guest's bytes (below)
                                                (let ((*host-trapped* nil))
