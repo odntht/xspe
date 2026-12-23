@@ -287,29 +287,55 @@ xspe_eval_test(lib_net_off ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/ne
 # The host backend's glue (src/lib/nethost.lisp) in a build with net-host (netbld.lisp, right after core), on the
 # reference bodies of its HOST-NET- functions (the loopback stack): the addresses in and out, IPv4 and IPv6, the
 # tick and what it wakes, lan's reach, what is said once, the reset of each host socket at a state's load
-# The resolute's host functions (tools/ctil/resolute/unix/net.c, win32/net.c on Windows) on the host's 127.0.0.1
-# and ::1 alone, in a build with the host's network: datagrams, a stream, a refused connect, the poll, the errors,
-# and the form of the host's interface
+# The unified Lisp host sockets layer (src/hostisa/netbody.lisp) on the host's 127.0.0.1 and ::1 alone, in a
+# build with the host's network: datagrams, a stream, a refused connect, the poll, the errors, and the host's interface
 if(XSPE_NET_HOST_ON)
+    include(${PROJECT_SOURCE_DIR}/cmake/hostos.cmake)
+    set(lib_nh_lisp ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/hostisa/body.lisp)
     if(WIN32)
-        add_executable(lib_net_host ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32/net.c)
-        target_link_libraries(lib_net_host PRIVATE ws2_32 iphlpapi)
+        set(_nh_mode wsapoll)
+        set(_nh_res win32)
     else()
-        add_executable(lib_net_host ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/net.c)
+        set(_nh_mode sockets)
+        set(_nh_res unix)
+    endif()
+    set(_nh_hostos ${CMAKE_CURRENT_BINARY_DIR}/nethost_${_nh_mode}_hostos.lisp)
+    xspe_write_hostos(${_nh_hostos} "${_nh_mode}")
+    set(_nh_c ${CMAKE_CURRENT_BINARY_DIR}/nethost_${_nh_mode}.c)
+    add_custom_command(OUTPUT ${_nh_c}
+        COMMAND $<TARGET_FILE:ctil> --emit ${_nh_c} -R ${_nh_res} --prefix ${XSPE_PREFIX}
+            ${lib_nh_lisp} ${_nh_hostos} ${PROJECT_SOURCE_DIR}/src/hostisa/netbody.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/nethost_entry.lisp
+        DEPENDS ctil ${lib_nh_lisp} ${_nh_hostos} ${PROJECT_SOURCE_DIR}/src/hostisa/netbody.lisp
+            ${CMAKE_CURRENT_LIST_DIR}/nethost_entry.lisp
+        COMMENT "ctil: lowering Lisp host sockets (${_nh_mode}) for lib_net_host"
+        VERBATIM)
+    add_executable(lib_net_host ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${_nh_c})
+    if(WIN32)
+        target_link_libraries(lib_net_host PRIVATE ws2_32 iphlpapi)
     endif()
     target_compile_definitions(lib_net_host PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_include_directories(lib_net_host PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
-        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
+        ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32)
     add_test(NAME lib_net_host COMMAND lib_net_host)
     set_tests_properties(lib_net_host PROPERTIES TIMEOUT 60)
-    # the same checks on unix/netpoll.h's io_uring poll when this host can run it (XSPE_NET_HOST's row, available or
-    # not as configure found it)
+    # the same checks on netbody.lisp's io_uring_raw poll when this host can run it
     if(NOT WIN32)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (NOT DEFINED XSPE_HOST_AVAIL_XSPE_NET_HOST_io_uring_raw
                 OR XSPE_HOST_AVAIL_XSPE_NET_HOST_io_uring_raw))
-            add_executable(lib_net_host_io_uring_raw ${CMAKE_CURRENT_LIST_DIR}/nethost.c
-                ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/net.c)
-            target_compile_definitions(lib_net_host_io_uring_raw PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_NET_IO_URING_RAW)
+            set(_nh_u_hostos ${CMAKE_CURRENT_BINARY_DIR}/nethost_uring_hostos.lisp)
+            xspe_write_hostos(${_nh_u_hostos} "io_uring_raw")
+            set(_nh_u_c ${CMAKE_CURRENT_BINARY_DIR}/nethost_uring.c)
+            add_custom_command(OUTPUT ${_nh_u_c}
+                COMMAND $<TARGET_FILE:ctil> --emit ${_nh_u_c} -R unix --prefix ${XSPE_PREFIX}
+                    ${lib_nh_lisp} ${_nh_u_hostos} ${PROJECT_SOURCE_DIR}/src/hostisa/netbody.lisp
+                    ${CMAKE_CURRENT_LIST_DIR}/nethost_entry.lisp
+                DEPENDS ctil ${lib_nh_lisp} ${_nh_u_hostos} ${PROJECT_SOURCE_DIR}/src/hostisa/netbody.lisp
+                    ${CMAKE_CURRENT_LIST_DIR}/nethost_entry.lisp
+                COMMENT "ctil: lowering Lisp host sockets (io_uring_raw) for lib_net_host_io_uring_raw"
+                VERBATIM)
+            add_executable(lib_net_host_io_uring_raw ${CMAKE_CURRENT_LIST_DIR}/nethost.c ${_nh_u_c})
+            target_compile_definitions(lib_net_host_io_uring_raw PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
             target_include_directories(lib_net_host_io_uring_raw PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
                 ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
             add_test(NAME lib_net_host_io_uring_raw COMMAND lib_net_host_io_uring_raw)

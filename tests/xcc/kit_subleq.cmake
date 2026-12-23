@@ -2,7 +2,7 @@
 # End-to-end verification of building and running a real xspe kit (subleq) 100% with xcc:
 # 1. Configure xspe with -DCMAKE_C_COMPILER=${XCC} (zero system C compiler), verifying XSPE_WAIT_HOST=auto -> poll.
 # 2. Emit subleq's kit.c and generated headers/plans with ${CTIL}.
-# 3. Compile kit.c + unix.c + media.c + net.c + screen.c and link standalone kit.subleq with PATH=/nonexistent ${XCC}.
+# 3. Compile kit.c + unix.c + media.c + screen.c and link standalone kit.subleq with PATH=/nonexistent ${XCC}.
 # 4. Run kit.subleq on cat.num, mul.num, and an address-fault program and check exact outputs.
 # 5. Also verify XSPE_KIT_CC=xcc's AOT object path (cmake/kitcc-aot.cmake: kit.c -> kit.img -> kit.aot.o).
 # cmake -DXCC=... -DCBCAOT=... -DCTIL=... -DRUN_CACHE=... [-DRUN_CACHE_MAX=...] -DSRC=... -DOUT=... -P kit_subleq.cmake
@@ -98,7 +98,6 @@ foreach(src
         ${OUT}/cfg/kit.c
         ${SRC}/tools/ctil/resolute/unix/unix.c
         ${SRC}/tools/ctil/resolute/unix/media.c
-        ${SRC}/tools/ctil/resolute/unix/net.c
         ${SRC}/tools/ctil/resolute/screen/screen.c)
     get_filename_component(base ${src} NAME)
     set(obj ${OUT}/${base}.o)

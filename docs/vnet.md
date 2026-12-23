@@ -44,11 +44,11 @@ The user decided these on 2026-12-11:
 | Value | Platforms | What it is | State |
 | --- | --- | --- | --- |
 | `none` | all | no host network: a run has `--net loop` and `off` alone | written |
-| `sockets` | unix | BSD sockets, non-blocking, polled by `poll(2)` on the machine's tick (`tools/ctil/resolute/unix/net.c`) | written |
-| `io_uring_raw` | Linux | the sockets' polls as one-shot `POLL_ADD` on io_uring's rings, one `io_uring_enter` a tick, by the raw system calls `io_uring_setup` and `io_uring_enter` (`unix/netpoll.h`). Sends and receives stay non-blocking system calls | written |
+| `sockets` | unix | BSD sockets, non-blocking, polled by `poll(2)`/`ppoll(2)` on the machine's tick (`src/hostisa/netbody.lisp`) | written |
+| `io_uring_raw` | Linux | the sockets' polls as one-shot `POLL_ADD` on io_uring's rings, one `io_uring_enter` a tick, by the raw system calls `io_uring_setup` and `io_uring_enter` (`src/hostisa/netbody.lisp`). Sends and receives stay non-blocking system calls | written |
 | `io_uring` | Linux | alias for `io_uring_raw` | |
 | `raw` | Linux, FreeBSD, macOS | the console's L2 frames on a TAP device, AF_PACKET or BPF: a MAC of its own, an emulated stack | declared |
-| `wsapoll` | Windows | Winsock sockets, non-blocking, `WSAPoll` on the tick (`tools/ctil/resolute/win32/net.c`) | written |
+| `wsapoll` | Windows | Winsock sockets, non-blocking, `WSAPoll` on the tick (`src/hostisa/netbody.lisp`) | written |
 | `iocp` | Windows | Winsock with I/O completion ports | declared |
 | `rio` | Windows 8 and later | Winsock's Registered I/O: completion queues and registered buffers | declared |
 | `auto` | | the platform's best that builds: on native Linux `io_uring` (raw system calls) when the kernel and headers allow it, then `sockets`; on non-native/CI Linux and other unix systems `sockets`; on Windows `iocp` then `wsapoll`; on DOS/Android/i386 `none` | |
@@ -65,7 +65,7 @@ Each back end is a command ISA (docs/hostisa.md): its calls, their kinds (issue,
 and its cost. The frame's solver then places the network's poll with the frame's other waits (the `io_uring`
 back end is to share the ring of the `io_uring` wait host).
 
-Two gaps of the `io_uring` back ends, as written now: the poll is C in the resolute (`unix/netpoll.h`), not yet a
+Two gaps of the `io_uring` back end, as written now: the poll is in the host layer (`src/hostisa/netbody.lisp`), not yet a
 command table that the solver reads, and its ring is its own, not the wait host's. A socket's poll is one-shot: a
 socket that closes with a poll in flight gets a new generation, so that a completion of the old socket never
 reaches the handle's next socket (`lib_net_host_io_uring_raw`).
