@@ -271,4 +271,11 @@
     (s3-check 'ext-order-code (list (s390-load 16 134) (s390-load 16 132)) want))
   (s3-check 'ext-order-left (s390-extpend cpu) 0))
 
+;; ---- BRANCH AND SAVE (7-9): the updated address with eight zeros on the left; BASR 0 does not branch ----
+(let ((cpu (s3-cpu)))
+  (setf (aref (s390-g cpu) 3) #xFF000000)
+  (s3-run cpu '((basr :r1 3 :r2 0) (bas :r1 4 :x2 0 :b1 0 :d1 #x100A) (svc :i2 0) (svc :i2 0) (svc :i2 0)))
+  (s3-check 'basr-link (aref (s390-g cpu) 3) #x1002)
+  (s3-check 'bas-link (aref (s390-g cpu) 4) #x1006))
+
 (format t "PASS s390_sys370~%")

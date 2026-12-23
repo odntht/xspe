@@ -59,11 +59,11 @@
     (s390-save-link-bal cpu r1)
     (branch-to target)))
 
-(defs390 basr (:since :s370xa) (:doc "Branch and Save Register")
+(defs390 basr (:since :s370) (:doc "Branch and Save Register (S/370 with the branch-and-save facility, [S370POP] 7-9)")
   (let ((target (if (= r2 0) 0 (s390-mask-addr cpu (g64 r2)))))
     (s390-save-link-bas cpu r1)
     (when (/= r2 0) (branch-to target))))
-(defs390 bas  (:since :s370xa) (:doc "Branch and Save")
+(defs390 bas  (:since :s370) (:doc "Branch and Save (S/370 with the branch-and-save facility, [S370POP] 7-9)")
   (let ((target (ea-xbd x2 b1 d1)))
     (s390-save-link-bas cpu r1)
     (branch-to target)))
