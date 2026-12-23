@@ -33,8 +33,18 @@
                 (grv "add" (grv "mul" a b) (grv "xor" a (grv "shl" b (grv "and" a (grv "const" :imm 31)))))
                 (grv "add" (grv "udiv" a (grv "or" b (grv "const" :imm 1))) (grv "add" (grv "popcnt" a) (grv "clz" b)))))
 ;; floats: exact forms, a NaN made the kit's quiet one; fdiv and fsqrt (DXBC's div and sqrt are bounded only)
-;; expanded
+;; expanded; i2f and u2f compiled via grvexp.lisp's exact RNE expansions when no native tile is present
 (gxt "float" (grv "select" (grv "flt" a b) (grv "fmul" (grv "fadd" a b) b) (grv "fdiv" (grv "fsqrt" a) b)))
+(let ((prev-i2f (aref *grvdxbc-expanded* (grv-kind "i2f")))
+      (prev-u2f (aref *grvdxbc-expanded* (grv-kind "u2f"))))
+  (setf (aref *grvdxbc-expanded* (grv-kind "i2f")) 1
+        (aref *grvdxbc-expanded* (grv-kind "u2f")) 1)
+  (grv-register-expand-table :dxbc *grvdxbc-expanded*)
+  (unwind-protect
+      (gxt "i2f-u2f-exp" (grv "fadd" (grv "i2f" a) (grv "u2f" b)))
+    (setf (aref *grvdxbc-expanded* (grv-kind "i2f")) prev-i2f
+          (aref *grvdxbc-expanded* (grv-kind "u2f")) prev-u2f)
+    (grv-register-expand-table :dxbc *grvdxbc-expanded*)))
 ;; refused by name: a decision (γ), an address that is not a constant, a kind with no exact DXBC form
 (gxt "gamma" (let ((r (grv-region-open)))
                (grv-stage 0 (grv "add" a b)) (grv-region-close r 1)

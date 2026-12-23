@@ -65,6 +65,9 @@
     #:cost-class-entry #:cost-model-classes #:cost-units #:cost-key-hash
     #:defcostkinds #:*cost-kinds* #:cost-kind-units #:defvkcost #:defapicall #:*api-call-fields* #:*api-calls* #:register-api-call #:api-call-props #:costm-commands #:cost-command-groups #:cost-fit-price #:cost-command-price
     #:*driver-bans* #:driver-banned #:driver-ban
+    #:defdeparture #:*departures* #:*departure-driver* #:*departure-version* #:*departure-chip*
+    #:departure-active-p #:find-departure #:apply-departures-to-tiles
+    #:unmeasured-departures #:report-unmeasured-departures
     #:*cost-sem-kinds* #:cost-sem-kinds #:cost-sem-entry #:generic-cpu #:generic-gpu
     ;; per-port pressure, macro-fusion and pipeline-interleaving cost model (portcost.lisp)
     #:model-port-caps #:model-port-op #:macro-fuse-ops #:gate-sequence-cost

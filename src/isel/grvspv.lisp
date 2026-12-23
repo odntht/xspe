@@ -114,7 +114,7 @@
                               (loop for (k v) on tl by #'cddr
                                     unless (member k '(:op :rkind :okinds)) append (list k v)))
                       out))))
-          (setq *grvspv-tiles* (nreverse out)))))
+          (setq *grvspv-tiles* (apply-departures-to-tiles 'isa.spirv (nreverse out))))))
 
   (defun grvspv-leaf-p (expr kind leaves)
     "a free operand of a cover: an operand of the kind (a u32 node's value; a float's bits) or a constant. A
