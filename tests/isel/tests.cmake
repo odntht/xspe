@@ -1926,6 +1926,11 @@ add_test(NAME isel_vufront COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/isel
     ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_VUX86}
     ${CMAKE_CURRENT_LIST_DIR}/vufront.lisp)
 set_tests_properties(isel_vufront PROPERTIES PASS_REGULAR_EXPRESSION "PASS: vufront")
+# which cases of an instruction have a plan, by its fields, for a few whose plans depend on what is known of a lane's sign
+xspe_eval_test(isel_casesplanned_vu ${XSPE_CORE} ${isel_eebus} ${XSPE_VU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${XSPE_ISEL_VUX86} ${CMAKE_CURRENT_LIST_DIR}/casesplanned.lisp)
+xspe_eval_test(isel_casesplanned_a64 ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+    ${XSPE_ISEL_A64X86} ${CMAKE_CURRENT_LIST_DIR}/casesplanned.lisp)
 # Backend-neutral Maxwell 3D -> core:gfx state sync, operations, and interface helpers (src/isel/mxgfx.lisp)
 xspe_eval_test(isel_mxgfx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_NVMME_MME} ${XSPE_DEV_GPU_NVGPU_GM20B}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/mxgfx.lisp

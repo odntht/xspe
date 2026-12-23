@@ -1,0 +1,17 @@
+itof n 0 ft 0 fs 0: planned
+itof n 0 ft 0 fs 6: planned
+itof n 0 ft 5 fs 0: called
+itof n 0 ft 5 fs 6: planned
+itof n 1 ft 0 fs 0: planned
+itof n 1 ft 0 fs 6: planned
+itof n 1 ft 5 fs 0: called
+itof n 1 ft 5 fs 6: planned
+itof n 2 ft 0 fs 0: planned
+itof n 2 ft 0 fs 6: planned
+itof n 2 ft 5 fs 0: called
+itof n 2 ft 5 fs 6: planned
+itof n 3 ft 0 fs 0: planned
+itof n 3 ft 0 fs 6: planned
+itof n 3 ft 5 fs 0: called
+itof n 3 ft 5 fs 6: planned
+[exit 0]
