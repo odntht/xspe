@@ -178,7 +178,8 @@ struct target {
 	uint32_t host_transfer;                  /* 1: created with VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT */
 };
 
-#define RASTER_PIPES 16 /* the rasterizers' compute pipelines kept (raster.lisp makes 4, gsvk.lisp 9) */
+#define RASTER_PIPES 64 /* the rasterizers' compute pipelines kept (raster.lisp makes 4, gsvk.lisp 9; a machine's
+			   picture made from its rules one a program, 32 at most: pixelpicture.lisp) */
 #define FRAMES_IN_FLIGHT 2 /* double-buffered command buffers, fences, pools, and retire lists */
 #define QUERY_POOL_CAP 256 /* occlusion queries per frame-in-flight slot */
 #define PIPE_CACHE_MAX_BYTES (32u << 20) /* 32 MiB cap for persisted VkPipelineCache blobs */

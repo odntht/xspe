@@ -247,6 +247,13 @@ set(XSPE_CORE_GRV
     ${CMAKE_CURRENT_LIST_DIR}/core/grvalloc.lisp)
 # the work of a grv program in the cost models' kinds: build time only, loaded after XSPE_CORE_GRV by what prices one
 set(XSPE_CORE_GRVWORK ${CMAKE_CURRENT_LIST_DIR}/core/grvwork.lisp)
+# a machine's pixel as instructions -> its graph (core/grvpixel.lisp, all of it a kit has), and what makes the graph's
+# function once for a build: the pass over a rule's body, the search's cover, and the script that writes the function
+set(XSPE_CORE_GRVPIXEL ${CMAKE_CURRENT_LIST_DIR}/core/grvpixel.lisp)
+set(XSPE_PIXEL_SEARCH
+    ${CMAKE_CURRENT_LIST_DIR}/core/bodysteps.lisp ${CMAKE_CURRENT_LIST_DIR}/core/bodyplan.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/bodycut.lisp ${XSPE_CORE_GRVPIXEL}
+    ${CMAKE_CURRENT_LIST_DIR}/isel/grvop.lisp ${PROJECT_SOURCE_DIR}/cmake/pixelnodes.lisp)
 
 # the machine: XSPE_GUESTS (its guest ISAs, src/isa/<isa>),
 # XSPE_MACHINE_AREAS (its system, src/sys/<machine>/...), of which
@@ -271,6 +278,10 @@ set(XSPE_MACHINE_BASE)
 set(XSPE_MACHINE_OS)
 set(XSPE_MACHINE_GPUS)
 set(XSPE_MACHINE_MEM_PARTS)
+# the machine's pictures that a graphics chip makes from its rules (src/present/pixelpicture.lisp): <isa>:<instruction
+# set> of each (the ISA is one of XSPE_GUESTS), whose nodes' function core::<isa>-<set>-nodes the kit's build writes
+# (cmake/kit.cmake)
+set(XSPE_MACHINE_PIXELS)
 # a family's models of the build (cmake/models.cmake): a machine's machine.cmake sets its list's default, and
 # every ISA's files.cmake reads it
 include(${PROJECT_SOURCE_DIR}/cmake/models.cmake)

@@ -17,7 +17,7 @@
 
 (defconstant +put-span-words+ 262144 "maximum u32 span words copied in one call (matching hosts.lisp)")
 (defconstant +swg-param-bytes+ 512 "parameter block alignment & size (matching raster.lisp)")
-(defconstant +swg-max-pipes+ 16 "maximum snapshotted grv compute pipelines")
+(defconstant +swg-max-pipes+ 64 "maximum snapshotted grv compute pipelines")
 (defconstant +swg-max-nodes+ 131072 "total grv nodes across all snapshotted pipelines")
 (defconstant +swg-max-args+ 393216 "total grv arg slots across all snapshotted pipelines")
 (defconstant +swg-max-regions+ 4096 "total grv regions across all snapshotted pipelines")
@@ -44,7 +44,7 @@
          (type (simple-array u32 (1048576)) *swg-rb*)
          (type (simple-array u32 (8192)) *swg-frame*)
          (type (simple-array u32 (4096)) *swg-banks*)
-         (type (simple-array u32 (16)) *swg-p-n0* *swg-p-n* *swg-p-a0* *swg-p-a* *swg-p-r0* *swg-p-r*)
+         (type (simple-array u32 (64)) *swg-p-n0* *swg-p-n* *swg-p-a0* *swg-p-a* *swg-p-r0* *swg-p-r*)
          (type (simple-array (unsigned-byte 16) (131072)) *swg-n-kind* *swg-n-region*)
          (type (simple-array (unsigned-byte 8) (131072)) *swg-n-type* *swg-n-flags* *swg-n-nargs*)
          (type (simple-array u32 (131072)) *swg-n-arg0* *swg-n-next-out*)
@@ -72,12 +72,12 @@
 (defvar *swg-frame* (make-array 8192 :element-type 'u32 :initial-element 0))
 (defvar *swg-banks* (make-array 4096 :element-type 'u32 :initial-element 0))
 
-(defvar *swg-p-n0* (make-array 16 :element-type 'u32 :initial-element 0))
-(defvar *swg-p-n* (make-array 16 :element-type 'u32 :initial-element 0))
-(defvar *swg-p-a0* (make-array 16 :element-type 'u32 :initial-element 0))
-(defvar *swg-p-a* (make-array 16 :element-type 'u32 :initial-element 0))
-(defvar *swg-p-r0* (make-array 16 :element-type 'u32 :initial-element 0))
-(defvar *swg-p-r* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *swg-p-n0* (make-array +swg-max-pipes+ :element-type 'u32 :initial-element 0))
+(defvar *swg-p-n* (make-array +swg-max-pipes+ :element-type 'u32 :initial-element 0))
+(defvar *swg-p-a0* (make-array +swg-max-pipes+ :element-type 'u32 :initial-element 0))
+(defvar *swg-p-a* (make-array +swg-max-pipes+ :element-type 'u32 :initial-element 0))
+(defvar *swg-p-r0* (make-array +swg-max-pipes+ :element-type 'u32 :initial-element 0))
+(defvar *swg-p-r* (make-array +swg-max-pipes+ :element-type 'u32 :initial-element 0))
 
 (defvar *swg-n-kind* (make-array 131072 :element-type '(unsigned-byte 16) :initial-element 0))
 (defvar *swg-n-region* (make-array 131072 :element-type '(unsigned-byte 16) :initial-element 0))
@@ -385,7 +385,7 @@
   nil)
 
 (defun present-raster-module-pipeline ()
-  "prepare and snapshot the current grv graph into the flat pipeline pool -> 1-based handle (1..16), or 0"
+  "prepare and snapshot the current grv graph into the flat pipeline pool -> 1-based handle, or 0"
   (when (or (= *swg-open* 0) (/= isel::*grv-full* 0) (>= *swg-npipes* +swg-max-pipes+))
     (setq *swg-cur-pipe* 0)
     (return-from present-raster-module-pipeline 0))

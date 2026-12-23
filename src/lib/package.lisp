@@ -26,6 +26,7 @@
     #:*lsda-cs* #:*lsda-cs-end* #:*lsda-start* #:*lsda-end* #:*lsda-pad* #:*lsda-action* #:*lsda-lp*
     ;; a machine's event slots (sched.lisp), its picture's hash and show (picture.lisp)
     #:define-event-slots #:run-until-frame-end #:run-frames #:run-slice #:rgb565-to-rgb888 #:define-picture-hash #:define-picture-show #:picture-frame-end
+    #:*picture-hash-due* #:*picture-hash-made*
     #:picture-hash-rgba8-span #:picture-blit-rgba8 #:picture-blit-rgb565-rgba8 #:picture-blit-rgba5551-rgba8
     ;; arch-neutral periodic runtime profiling counters (prof.lisp)
     #:+prof-max-sites+ #:+prof-max-skip-reasons+ #:+prof-max-wait-callers+ #:+prof-max-phases+

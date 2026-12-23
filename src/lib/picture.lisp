@@ -179,11 +179,18 @@
                                        w)))
   nil)
 
+(declaim (type u32 *picture-hash-due*) (type u64 *picture-hash-made*))
+(defparameter *picture-hash-due* 0 "1 while a frame is shown whose hash is wanted")
+(defparameter *picture-hash-made* 0
+  "that hash, when the graphics chip made the picture and what showed it hashed the chip's own pixels; 0 when not")
+
 (defmacro picture-frame-end (frames present-every show hash-every hash size)
-  `(progn
+  `(let ((due (and (/= ,hash-every 0) (= (mod ,frames ,hash-every) 0))))
+     (setq *picture-hash-made* 0 *picture-hash-due* (if due 1 0))
      (when (= (mod ,frames ,present-every) 0)
        (,show))
-     (when (and (/= ,hash-every 0) (= (mod ,frames ,hash-every) 0))
+     (setq *picture-hash-due* 0)
+     (when due
        (let ((s ,size))
-         (say 0 "frame " (udec ,frames) " hash " (hex (,hash) 16) " size "
+         (say 0 "frame " (udec ,frames) " hash " (hex (if (= *picture-hash-made* 0) (,hash) *picture-hash-made*) 16) " size "
               (udec (logand s #xFFFF)) "x" (udec (ash s -16)))))))

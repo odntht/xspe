@@ -299,6 +299,28 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         math(EXPR at "${at} + 1")
         list(INSERT kit_lisp ${at} ${XSPE_GRVSPV_PLANS})
     endif()
+    # the nodes of the machine's pixels, written out once a build (cmake/pixelnodes.lisp), and the pictures that the GPU
+    # makes of them, before the machine's own entry; a host with no compute rasterizer shows the processor's
+    if(XSPE_MACHINE_PIXELS)
+        set(kit_pixels ${PROJECT_SOURCE_DIR}/src/present/nopixelpicture.lisp)
+        set(kit_pixel_rules)
+        if(XSPE_GPU_HAS_RASTER)
+            set(kit_pixels ${XSPE_CORE_GRVPIXEL} ${PROJECT_SOURCE_DIR}/src/present/pixelpicture.lisp)
+            set(kit_pixel_rules ${XSPE_MACHINE_PIXELS})
+        endif()
+        foreach(p ${kit_pixel_rules})
+            string(REPLACE ":" ";" p "${p}")
+            list(GET p 0 isa)
+            list(GET p 1 rules)
+            string(TOUPPER ${isa} ISA)
+            set(kit_pixel_nodes ${XSPE_GEN_DIR}/${isa}-${rules}-nodes.lisp)
+            xspe_bulk_append_section(kit_bulk_manifest_exact kit_bulk_outs kit_bulk_deps "${kit_pixel_nodes}"
+                FORM "(dump-pixel-nodes 'core::${isa}-${rules}-nodes 'isa.${isa}::${rules})"
+                LOAD ${XSPE_${ISA}} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${XSPE_PIXEL_SEARCH})
+            list(APPEND kit_pixels ${kit_pixel_nodes})
+        endforeach()
+        list(APPEND kit_lisp ${kit_pixels})
+    endif()
     # grv's plans on DXIL (src/isel/grvrules.lisp, cmake/grvdxil.lisp), when grvdxil.lisp is in the kit
     list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvdxil.lisp at)
     if(at GREATER_EQUAL 0)

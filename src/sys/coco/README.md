@@ -20,7 +20,7 @@ loader.
 | `vdg.lisp` | Motorola MC6847 VDG 9-colour palette and 256x192 SG4/CG2/CG3/CG6/RG6 scanout |
 | `mem.lisp` | 64 KiB memory map, dual MC6821 PIAs, MC6883 SAM control bits, and `m6809` bus hooks |
 | `loader.lisp` | CoCo Disk BASIC `.BIN` chunked binary and Program Pak ROM loader |
-| `present.lisp`, `show.lisp` | 256x192 picture hashing and presenter hook |
+| `present.lisp`, `show.lisp` | 256x192 picture hashing and presenter hook; the picture is the graphics chip's own from the MC6847's rules (`src/isa/mc6847`), or `vdg.lisp`'s on a host without a compute rasterizer and with `--no-gpu` |
 | `loop.lisp`, `main.lisp` | Power-on reset, Field Sync VSync IRQ loop, and CLI entry |
 
 ## Options

@@ -1,0 +1,5 @@
+coco-judge: 24 states, 12288 pixels; differ: the instructions 0, the graph 0, the optimized graph 0
+coco-judge: 10 instructions left out one by one, not missed: 0
+mc10-judge: 24 states, 12288 pixels; differ: the instructions 0, the graph 0, the optimized graph 0
+mc10-judge: 10 instructions left out one by one, not missed: 0
+[exit 0]

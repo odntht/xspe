@@ -19,6 +19,9 @@
 ;;;; name that the body uses. A buffer, a texture, a constant bank or the target itself: the same body serves each.
 ;;;; PIXEL-BUFFER-WORD is the reading of a buffer.
 ;;;;
+;;;; A kit has no search in it: the function is written out for it once a build (cmake/pixelnodes.lisp), its reads calls of
+;;;; PIXEL-WORD, which the host defines again.
+;;;;
 ;;;; Which instruction a word is, DECODE-TREE says, as for the executor: of two that take it, the more exact one. All of a
 ;;;; body is known when this is expanded: BODY-CUT's steps, each value's plan by BODY-PLAN on the ranges of
 ;;;; its operands, a register's and a memory's from its width (DEFREGS), a step's from the step itself. So a register says
@@ -47,7 +50,7 @@
 (defvar *pixel-own-use* (make-array 16 :element-type 'u32 :initial-element 0) "bit 0 the program stores by that name, bit 1 it has two places")
 (defparameter *pixel-store-n* 0)
 (defparameter *pixel-why* 0 "0, or why a program is no graph: 1 a word of no instruction, 2 too many stores, 3 a memory that it stores
- to has a second place under the same name")
+ to has a second place under the same name, 4 no host reads its memories")
 
 (defun pixel-begin ()
   "a new pixel's program: no stores yet"
@@ -88,6 +91,15 @@
                       (aref *pixel-store-value* i) word))))
   word)
 
+(declaim (notinline pixel-word))
+(defun pixel-word (memory width place)
+  "the node of the word of WIDTH bits at the node PLACE of the memory number MEMORY (its place among the storages of
+   *PIXEL-PROGRAMS*): the host's, defined again by the presenter that has the memories"
+  (declare (type u32 memory width place) (ignore memory width place))
+  (host-write-string "pixel-word: no host of a pixel's memories is loaded") (host-newline)
+  (setq *pixel-why* 4)
+  0)
+
 (defun pixel-const (x) (declare (type u32 x)) (grv-node (grv-kind "const") +grv-u32+ x 0 0 0 0))
 
 (defun pixel-buffer-word (binding width place)
@@ -104,7 +116,7 @@
              (pixel-const (- (ash 1 width) 1))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(define-pixel-nodes pixel-register pixel-registers pixel-storage *pixel-store-storage* pixel-begin pixel-const pixel-buffer-word *pixel-store-n*
+  (export '(define-pixel-nodes pixel-register pixel-registers pixel-storage *pixel-store-storage* pixel-begin pixel-const pixel-word pixel-buffer-word *pixel-store-n*
             *pixel-store-place* *pixel-store-value* *pixel-store-when* *pixel-why*))
 
   (defvar *pixel-programs* nil "((name isa ((file . number) ...) (storage ...)) ...): DEFINE-PIXEL-NODES's")
