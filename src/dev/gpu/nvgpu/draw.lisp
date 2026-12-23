@@ -170,19 +170,11 @@
                      `(,(mapcar (lambda (n) (mx-value-of engine method field n)) (car c)) ,@(cdr c))))
                clauses)))
 
-;; the methods that share a value table: the first one's table is named in the descriptions below
+;; the methods that share a value table: the first one's table is named in the descriptions below (those of state3d.lisp's
+;; clauses are looked at there)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (dolist (g '((set-depth-func set-alpha-func set-stencil-func set-back-stencil-func)
-               (set-stencil-op-fail set-stencil-op-zfail set-stencil-op-zpass set-back-stencil-op-fail
-                set-back-stencil-op-zfail set-back-stencil-op-zpass)
-               (set-blend-color-source-coeff set-blend-color-dest-coeff set-blend-alpha-source-coeff
-                set-blend-alpha-dest-coeff set-blend-per-target-color-source-coeff
-                set-blend-per-target-color-dest-coeff set-blend-per-target-alpha-source-coeff
-                set-blend-per-target-alpha-dest-coeff)
-               (set-blend-color-op set-blend-alpha-op set-blend-per-target-color-op set-blend-per-target-alpha-op)
-               (set-front-polygon-mode set-back-polygon-mode)))
+  (dolist (g '((set-front-polygon-mode set-back-polygon-mode)))
     (dolist (m (rest g))
-      ;; each value of M is the one of that name in the first (the destination factors lack D3D's BOTH* two)
       (dolist (x (mx-values-of :3d m 'v))
         (unless (member x (mx-values-of :3d (first g) 'v) :test #'equal)
           (error "the value ~A of ~A is not that of ~A" x m (first g))))))
@@ -568,11 +560,6 @@
   (declare (type (unsigned-byte 32) ch) (type gfx gfx))
   (mx-state-derive colour ch gfx)
   nil)
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (unless (and (= (mx-value-of :3d 'set-logic-op-func 'v 'clear) #x1500)
-               (= (mx-value-of :3d 'set-logic-op-func 'v 'set) #x150F))
-    (error "the logic operations are not #x1500 to #x150F")))
 
 ;;; The program, a vertex stream's and the index buffer's sizes: what the GPU models set with methods of their own
 ;;; (model/<name>.lisp). The GM20B's MAXWELL_B: a program at its offset (SET_PIPELINE_PROGRAM) from the program

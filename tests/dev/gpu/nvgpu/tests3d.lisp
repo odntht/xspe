@@ -108,6 +108,20 @@
              collect `(unless (= (gfx-ref ,a ,@place) (gfx-ref ,b ,@place)) (setq bad (+ bad 1))))
      bad))
 
+;; what a card shows, said without DEFINE-MX-STATE-FREE
+(defun shown-test-differences (a b)
+  (declare (type gfx a b))
+  (macrolet ((same (group &rest fields)
+               `(and ,@(mapcar (lambda (f) `(= (gfx-ref a ,@group ,f) (gfx-ref b ,@group ,f))) fields)))
+             (face (i) `(same (stencil-face ,i) fail-op pass-op depth-fail-op compare compare-mask write-mask reference)))
+    (if (and (same (depth) test write bounds-test) (same (stencil) test) (same (alpha-test) enable)
+             (or (= (gfx-ref a depth test) 0) (same (depth) compare))
+             (or (= (gfx-ref a depth bounds-test) 0) (same (depth) bounds-min bounds-max))
+             (or (= (gfx-ref a alpha-test enable) 0) (same (alpha-test) compare reference))
+             (or (= (gfx-ref a stencil test) 0) (and (face 0) (face 1))))
+        0
+        1)))
+
 (defun send-tests (gfx)
   "the methods of GFX's tests, written into channel 0's registers and *SENT*"
   (declare (type gfx gfx))
@@ -153,13 +167,15 @@
       (mx-derive-tests 0 *is*)
       (unless (= (- is-odd was-odd) (- *mx-odd-values* is-odd)) (setq odd (+ odd 1)))
       (when (/= (test-differences *was* *is*) 0) (setq forward (+ forward 1)))
+      ;; a reference over 8 bits that is not shown
+      (when (= (gfx-ref *is* stencil test) 0) (setf (gfx-ref *is* stencil-face 1 reference) 256))
       (when (= (mx-state-known-p tests :3d *is* 1) 0) (setq unknown (+ unknown 1)))
       (some-test-registers)
       (send-tests *is*)
       (setq words (+ words *at*) least (min least *at*) most (max most *at*))
       (when (= (reg-3d 0 set-two-sided-stencil-test) 0) (setq one-side (+ one-side 1)))
       (mx-derive-tests 0 *back*)
-      (when (/= (test-differences *is* *back*) 0) (setq back (+ back 1)))
+      (when (/= (shown-test-differences *is* *back*) 0) (setq back (+ back 1)))
       (send-tests-other *is*)
       (dotimes (i *at*) (unless (= (aref *sent* i) (aref *sent-other* i)) (setq other (+ other 1)))))
     (host-write-udec states) (host-write-string " states of the tests; differ from the functions before: ")
@@ -172,7 +188,7 @@
     (host-write-string " of them; words: ") (host-write-udec least) (host-write-string " to ") (host-write-udec most)
     (host-write-string ", in all ") (host-write-udec words) (host-newline)
     ;; what the class cannot say: a reference over 8 bits, a depth that is a constant (the RSX's)
-    (setf (gfx-ref *is* stencil-face 1 reference) 256)
+    (setf (gfx-ref *is* stencil test) 1 (gfx-ref *is* stencil-face 1 reference) 256)
     (host-write-string "a reference of 256: ") (host-write-udec (mx-state-known-p tests :3d *is* 1))
     (setf (gfx-ref *is* stencil-face 1 reference) 255)
     (host-write-string ", of 255: ") (host-write-udec (mx-state-known-p tests :3d *is* 1))
