@@ -17,15 +17,15 @@
     "the cost-model units of a value of KIND (:i64, :v128) kept in the spill area and read READS times: its
      first reader stores it (rec-spill-out) and each other reader loads it (rec-spill-in), with the forms
      those emit on the build's host"
-    (let ((store (form-units (if (eq kind :v128) (rec-vmove-form-name :store) (rec-glue-form-name :store 64))))
-          (load (form-units (if (eq kind :v128) (rec-vmove-form-name :load) (rec-glue-form-name :load 64)))))
+    (let ((store (form-units (if (eq (kind-class kind) :v128) (rec-vmove-form-name :store kind) (rec-glue-form-name :store 64))))
+          (load (form-units (if (eq (kind-class kind) :v128) (rec-vmove-form-name :load kind) (rec-glue-form-name :load 64)))))
       (+ store (* (max 0 (1- reads)) load))))
 
   (defun copy-units (kind)
     "the cost-model units of the copy of a value of KIND (:i64, :v128) that a tied form takes (gen.lisp,
      SPILL-KEY-COST): the form REC-MOV or REC-VMOV writes on the build's host; 0 for another kind"
     (case kind
-      (:v128 (form-units (rec-vmove-form-name :mov)))
+      ((:v128 :v256) (form-units (rec-vmove-form-name :mov kind)))
       (:i64 (form-units (rec-glue-form-name :move nil)))
       (t 0)))
 
@@ -60,7 +60,7 @@
          (isa.x86::x86e isa.x86::imm2 e))))
   (defun pool-operand-form-p (op i)
     "may operand I of the plain form OP be the block's pool, read where it
-     lies: its r/m, 128 bits of memory there, only read, with no second
+     lies: its r/m, a whole register's bits of memory there, only read, with no second
      immediate or is4 register byte (REC-X86-POOL patches disp32 before
      any trailing immediate)?"
     (and (not (rec-i386-p)) (symbolp op)
@@ -68,7 +68,7 @@
                 (form (and tile (not (getf tile :mem)) (x86-form-host-p op) (find-x86-form op)))
                 (ops (and form (x86f-operands form)))
                 (o (and ops (find (nth i (getf tile :params)) ops :key #'first))))
-           (and o (eq o (isa.x86::x86-mem-operand ops)) (= (isa.x86::x86-mem-width o) 128)
+           (and o (eq o (isa.x86::x86-mem-operand ops)) (member (fourth o) '(128 256)) (= (isa.x86::x86-mem-width o) (fourth o))
                 (not (member (fifth o) '(:w :rw)))
                 (notany (lambda (f)
                           (destructuring-bind (w pos) (isa.x86::x86-enc-field f)
@@ -130,6 +130,9 @@
                   (not (or (equal (third expr) a) (equal (third expr) b)
                            (equal (fourth expr) a) (equal (fourth expr) b))))))
           (t nil)))
+  (defun tile-expr (tile)
+    "what TILE computes, as an expression to read: a wide one's lane, the same in each (isel's X86-YMM-TILES)"
+    (if (eq (getf tile :rkind) :v256) (third (first (getf tile :lanes))) (getf tile :body)))
   (defvar *comm-pool-swap* (make-hash-table :test 'eq) "x86 op -> COMM-POOL-SWAP-P")
   (defun comm-pool-swap-p (op)
     "may a 2-operand x86 form OP commute its operands so a pool constant at operand 0 moves into
@@ -145,7 +148,7 @@
                          (let* ((tile (tile-lookup op))
                                 (params (and tile (getf tile :params))))
                            (and (= (length params) 2)
-                                (symmetric-2-expr-p (getf tile :body) (first params) (second params))))))))))
+                                (symmetric-2-expr-p (tile-expr tile) (first params) (second params))))))))))
   (defvar *pool-operands* (make-hash-table :test 'eq)
     "plan node -> POOL-OPERANDS of it: a subplan the plans repeat as one list stays one list")
   (defun pool-operands (plan)
@@ -162,14 +165,14 @@
                        (if (and (eq a (third plan)) (eq b (fourth plan))) plan (list :static (second plan) a b)))
                      (destructuring-bind (op rkind okinds &rest children) (cdr plan)
                        (if (and (= (length children) 2)
-                                (eq (first okinds) :v128) (eq (second okinds) :v128)
+                                (eq (kind-class (first okinds)) :v128) (eq (kind-class (second okinds)) :v128)
                                 (pool-leaf-p (first children) :v128) (not (mem-leaf-p (first children)))
                                 (not (pool-leaf-p (second children) :v128))
                                 (comm-pool-swap-p op))
                            (list :op op rkind okinds (pool-operands (second children))
                                  (list :leaf (list :pool (second (first children)))))
                            (let ((new (loop for c in children for k in okinds for i from 0
-                                            collect (if (and (eq k :v128) (pool-leaf-p c k) (not (mem-leaf-p c))
+                                            collect (if (and (pool-leaf-p c k) (not (mem-leaf-p c))
                                                              (pool-operand-form-p op i))
                                                         (list :leaf (list :pool (second c)))
                                                         (pool-operands c)))))
@@ -208,7 +211,7 @@
             (t nil))))
   (defvar *bitwise-2-kind* (make-hash-table :test 'eq) "x86 op -> BITWISE-2-EXPR-KIND")
   (defun bitwise-2-kind (op)
-    "declarative bitwise class of 2-operand :v128 x86 tile OP, or nil"
+    "declarative bitwise class of x86 tile OP of two whole vector registers, or nil"
     (if (not (symbolp op))
         nil
         (multiple-value-bind (v hit) (gethash op *bitwise-2-kind*)
@@ -216,11 +219,12 @@
               v
               (setf (gethash op *bitwise-2-kind*)
                     (let* ((tile (tile-lookup op))
-                           (params (and tile (eq (getf tile :rkind) :v128) (not (getf tile :mem))
-                                        (equal (getf tile :okinds) '(:v128 :v128))
+                           (v (getf tile :rkind))
+                           (params (and tile (eq (kind-class v) :v128) (not (getf tile :mem))
+                                        (equal (getf tile :okinds) (list v v))
                                         (getf tile :params))))
                       (and (= (length params) 2)
-                           (bitwise-2-expr-kind (getf tile :body) (first params) (second params)))))))))
+                           (bitwise-2-expr-kind (tile-expr tile) (first params) (second params)))))))))
   (defvar *ternlog-available* :unknown "cached T/NIL for TERNLOG-AVAILABLE-P")
   (defun ternlog-available-p ()
     "does the build host support 128-bit EVEX VPTERNLOGD?"
@@ -277,7 +281,7 @@
                      (same-node-p (a b)
                        (equal (node-id a) (node-id b)))
                    (bitop-p (n)
-                     (and (consp n) (eq (car n) :op) (eq (third n) :v128)
+                     (and (consp n) (eq (car n) :op) (eq (kind-class (third n)) :v128)
                           (bitwise-2-kind (second n))))
                    (collapsible-p (n)
                      (and (bitop-p n) (<= (gethash n rc 0) 1)))
@@ -395,9 +399,12 @@
                                                (cond ((= imm #xF0) r0)
                                                      ((= imm #xCC) r1)
                                                      ((= imm #xAA) (if fold-x2 (fuse x2) r2))
-                                                     (t (list :op 'isa.x86::vpternlogd.xmm.xmm.xmm/m128.imm8
-                                                              :v128 '(:v128 :v128 :v128 (:imm 8 :zext))
-                                                              r0 r1 r2 (list :leaf imm)))))
+                                                     (t (let ((v (third p)))
+                                                          (list :op (if (eq v :v256)
+                                                                        'isa.x86::vpternlogd.ymm.ymm.ymm/m256.imm8
+                                                                        'isa.x86::vpternlogd.xmm.xmm.xmm/m128.imm8)
+                                                                v (list v v v '(:imm 8 :zext))
+                                                                r0 r1 r2 (list :leaf imm))))))
                                              (destructuring-bind (op rkind okinds &rest children) (cdr p)
                                                (let ((new (mapcar #'fuse children)))
                                                  (if (every #'eq new children) p (list* :op op rkind okinds new))))))))
@@ -652,11 +659,12 @@
                 (disp (let ((i (position 'isel::disp params))) (if i `(sext 64 ,(nth i args)) 0)))
                 (dest (find-if (lambda (o) (member (fifth o) '(:w :rw))) ops))
                 (store (and mem (eq mem (first dest))))
-                (vec (eq rkind :v128))
+                (vec (eq (kind-class rkind) :v128))
+                (wide (eq rkind :v256))
                 (kreg (eq rkind :k64))
                 (evex (and (> +rec-nvalias-extra+ 0)
                            (= (isa.x86::x86e isa.x86::evex (isa.x86::x86f-enc form)) 1)))
-                (bounce (and (> +rec-nvalias-extra+ 0) (not evex) (or vec (member :v128 okinds))))
+                (bounce (and (> +rec-nvalias-extra+ 0) (not evex) (or (eq rkind :v128) (member :v128 okinds))))
                 (call-args (if bounce
                                (loop for a in args for k in okinds
                                      collect (if (and a (eq k :v128)) (funcall new-var 'u8) a))
@@ -680,7 +688,8 @@
              (loop for a in args for ca in call-args for k in okinds
                    when (and a (eq k :v128))
                      do (funcall emit `(setq ,ca (rec-vlow ,a)))))
-           (when c (funcall emit `(setq ,c (wrap 128 ,(second (second pool))))))
+           (when c
+             (let ((x (second (second pool)))) (funcall emit `(setq ,c (wrap 128 ,(or (wide-constant x) x))))))
            (when comm
              (let ((o1 (first regargs)))
                (funcall emit
@@ -691,7 +700,7 @@
                              (setq ,sw-rw ,o1 ,sw-o1 ,rwin)
                              (setq ,sw-rw ,rwin ,sw-o1 ,o1)))))
            (unless store
-             (funcall emit `(setq ,r (,(cond (vec 'rec-vdest) (kreg 'rec-kdest) (t 'rec-dest))
+             (funcall emit `(setq ,r (,(cond (wide 'rec-wide-dest) (vec 'rec-vdest) (kreg 'rec-kdest) (t 'rec-dest))
                                       ,(if (and bounce vec) `(rec-vlow-want ,want) want)
                                       ,sw-rw ,sw-o1 ,(or (second regargs) 255)))))
            (flet ((role (role)
@@ -706,7 +715,8 @@
                       (cond (spilled-pool
                              `(rec-x86-spill (x86-form-index ,name) ,(role :reg) ,spilled-pool ,(role :vvvv) ,(role :imm)))
                             (pool
-                             `(rec-x86-pool (x86-form-index ,name) ,(role :reg)
+                             `(,(if (wide-constant (second (second pool))) 'rec-x86-pool-wide 'rec-x86-pool)
+                                            (x86-form-index ,name) ,(role :reg)
                                             (ldb (byte 64 64) ,c) (ldb (byte 64 0) ,c) ,(role :vvvv)
                                             ,(role :imm) ,(form-imm-bytes form)))
                             (space
@@ -738,7 +748,7 @@
            (loop for a in args for ca in call-args for k in okinds
                  do (cond ((null a))
                           ((eq k :i64) (funcall emit `(rec-temp-free ,a ,(if (or vec kreg) 255 (or r 255)))))
-                          ((eq k :v128) (funcall emit `(rec-vtemp-free ,ca ,(if vec r 255))))
+                          ((eq (kind-class k) :v128) (funcall emit `(rec-vtemp-free ,ca ,(if vec r 255))))
                           ((eq k :k64) (funcall emit `(rec-ktemp-free ,a ,(if kreg r 255))))))
            r)))))
 

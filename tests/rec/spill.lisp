@@ -155,3 +155,27 @@
        (tvt (writes-temps ws :v128)))
   (unless (and (>= svt 4) (>= tvt 4))
     (error "word0-slot-write-p undercounted held :v128 roots: shared=~D trees=~D (expected >= 4)" svt tvt)))
+
+;; Values of 256 bits (isel's VEC-WIDE-PLAN) are held in the same registers and take two slots each: 20 of them, each
+;; ra's or rb's lanes widened and a constant and'ed, or'ed in one order then in the other, as above
+(let* ((insn (find-insn 'isa.spu::spu 'isa.spu::a))
+       (isel::*prove-isa* 'isa.spu::spu)
+       (wide (loop for r in '(isa.spu::ra isa.spu::rb)
+                   collect (op-node 'isa.x86::vpmovzxdq.ymm.xmm/m128 `(:leaf (:reg ,r)))))
+       (s (loop for i below 20
+                collect (let ((c `(vsplat 64 ,(+ #x30000 (mod i 10)))))
+                          (op-node 'isa.x86::vpand.ymm.ymm.ymm/m256 (nth (floor i 10) wide)
+                                   `(:leaf (dpb ,c (byte 128 128) ,c))))))
+       (chain (lambda (xs) (reduce (lambda (a b) (op-node 'isa.x86::vpaddq.ymm.ymm.ymm/m256 a b)) xs)))
+       (r (op-node 'isa.x86::vpmovqd.xmm/m128.ymm
+                   (op-node 'isa.x86::vpxor.ymm.ymm.ymm/m256 (funcall chain s) (funcall chain (reverse s)))))
+       (v (list 0 nil (list (cons '(:gpr isa.spu::rt) r)) nil))
+       (*rec-gen-spill-slots* 64) (sp (variant-spill-need (third v))))
+  (format t "wide values, a spill area of 64 slots: ~A~%" (or (rec-unfit-line insn (list v)) "fits"))
+  (format t "the spill holds ~D vector registers, reads ~D pool entries ~D times, keeps ~D values in ~D slots~%"
+          (getf (cdr sp) :vtemps) (getf (cdr sp) :values) (getf (cdr sp) :loads)
+          (length (getf (cdr sp) :spill-keys)) (getf (cdr sp) :slots))
+  (multiple-value-bind (emit count) (gen-variant (third v))
+    (format t "its code: ~D values stored, ~D loaded back; the block is one with wide values: ~A~%"
+            (count-forms 'rec-wide-spill-out emit) (count-forms 'rec-wide-spill-in emit)
+            (if (member '(setq *rec-wide* 1) count :test #'equal) "yes" "NO"))))

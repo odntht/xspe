@@ -718,10 +718,10 @@
                     ((> (+ *rec-pos* +vu-rec-insn-max-bytes+ (* 384 rem) (* 128 total)
                            ;; each pair's two calls may store and load every alias around them
                            (* 48 rem (+ *rec-nalias* *rec-valias-n*))
-                           (* 16 (+ *rec-npool* +rec-pool-insn+)) 256)
+                           (* 16 (+ *rec-npool* (rec-pool-insn-room))) 256)
                         +vu-rec-code-limit+)
                      2)
-                    ((or (> (+ *rec-npool* +rec-pool-insn+) +rec-pool-max+)
+                    ((or (> (+ *rec-npool* (rec-pool-insn-room)) +rec-pool-max+)
                          (> (+ *rec-nfix* +rec-pool-insn-loads+) +rec-pool-loads+))
                      4)
                     (t 6)))

@@ -5,4 +5,7 @@ the spill holds 16 XMM, reads 10 values 20 times, takes 8 slots
 its code: 8 subplans stored, 8 loaded back, 0 values copied, 0 forms on a copy
 a spill area of 4 slots: rec spu a: covered by isel, no variant fits an instruction's 32 pool values (needs 40): interpreted
 the SPU's spill slots: 127, its scratch word: (+ (slot-offset isa.spu:spu isa.spu::rec-spill) 2032)
+wide values, a spill area of 64 slots: fits
+the spill holds 16 vector registers, reads 10 pool entries 20 times, keeps 7 values in 14 slots
+its code: 7 values stored, 15 loaded back; the block is one with wide values: yes
 [exit 0]

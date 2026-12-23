@@ -301,10 +301,32 @@
     "a value of the pool a form reads from memory (POOL-OPERANDS)"
     (and (eq (car p) :leaf) (consp (second p)) (eq (car (second p)) :pool)))
 
+  (defun kind-class (kind)
+    "the class of scratch registers a value of KIND lives in: a :v256 value (isel's VEC-WIDE-PLAN) in a :v128
+     one's, all of whose bits it takes; every other kind's own"
+    (if (eq kind :v256) :v128 kind))
+
+  (defun kind-slots (kind)
+    "the 16-byte slots of the spill area a value of KIND takes"
+    (if (eq kind :v256) 2 1))
+
+  (defun spill-out-form (slot kind r)
+    "the form that keeps register R, a value of KIND, in the spill area from SLOT on"
+    (if (eq kind :v256) `(rec-wide-spill-out ,slot ,r) `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r)))
+
+  (defun spill-in-form (slot kind)
+    "the form whose value is a temporary loaded with the value of KIND the spill area has from SLOT on"
+    (if (eq kind :v256) `(rec-wide-spill-in ,slot) `(rec-spill-in ,slot ,(if (eq kind :v128) 1 0))))
+
+  (defun wide-constant (x)
+    "the 128-bit value both halves of the static :v256 leaf X hold (tile.lisp, LANE-PLAN-V128: (dpb V (byte 128
+     128) V)), else nil"
+    (and (consp x) (eq (car x) 'dpb) (equal (third x) '(byte 128 128)) (equal (second x) (fourth x)) (second x)))
+
   (defun pool-leaf-p (p kind)
-    "a 128-bit static leaf: a value of the block's constant pool, loaded
+    "a static leaf of a vector's kind: a value of the block's constant pool, loaded
      into a register or read where it lies (MEM-LEAF-P)"
-    (and (eq (car p) :leaf) (eq kind :v128)
+    (and (eq (car p) :leaf) (eq (kind-class kind) :v128)
          (or (mem-leaf-p p) (not (and (consp (second p)) (keywordp (car (second p))))))))
 
   (defun pool-leaf-value (p)
@@ -510,8 +532,8 @@
     "-> the most scratch registers of CLASS PLAN (a value of KIND) holds at once,
      and how many its result holds (0 or 1), memoized in MEMO"
     (cond ((or (null plan) (eq (car plan) :call)) (values 0 0))
-          ((eq (car plan) :leaf) (if (and (eq kind class) (not (mem-leaf-p plan))) (values 1 1) (values 0 0)))
-          (t (let* ((tab (cond ((eq class :i64) (first memo)) ((eq class :v128) (second memo)) (t (third memo))))
+          ((eq (car plan) :leaf) (if (and (eq (kind-class kind) class) (not (mem-leaf-p plan))) (values 1 1) (values 0 0)))
+          (t (let* ((mine (eq (kind-class kind) class)) (tab (cond ((eq class :i64) (first memo)) ((eq class :v128) (second memo)) (t (third memo))))
                     (hit (assoc kind (gethash plan tab))))
                (if hit
                    (values (cadr hit) (cddr hit))
@@ -519,7 +541,7 @@
                        (if (eq (car plan) :static)
                            (let ((a (plan-temps-1 (third plan) kind class memo))
                                  (b (plan-temps-1 (fourth plan) kind class memo)))
-                             (values (max a b) (if (eq kind class) 1 0)))
+                             (values (max a b) (if mine 1 0)))
                            (let* ((need 0) (held 0)
                                   (needs (loop for c in (cddddr plan) for k in (fourth plan)
                                                collect (multiple-value-list (plan-temps-1 c k class memo))))
@@ -540,9 +562,9 @@
                                                   (+ 1 (loop for (n h) in needs
                                                              for w in (getf (tile-of (second plan)) :widths)
                                                              unless w sum h)))
-                                             (if (eq kind class) 1 0)))
+                                             (if mine 1 0)))
                                  (let ((vbounce (if (eq class :v128) (non-evex-vec-bounce-count plan) 0)))
-                                   (cond ((not (eq kind class)) (values (max need (+ held vbounce)) 0))
+                                   (cond ((not mine) (values (max need (+ held vbounce)) 0))
                                          ;; a form with fixed registers (MUL's RAX and RDX, a shift's CL): its
                                          ;; result passes over them, an operand may be copied out (FIXED-TEMPS)
                                          ((fixed-temps (second plan)) (values (max need (+ held (fixed-temps (second plan)))) 1))
@@ -726,7 +748,7 @@
 
   (defun plan-kkey (kind id)
     "compact integer key for (KIND . PLAN-ID) to avoid consing and EQUAL hashing"
-    (logior (ash id 2) (case kind (:i64 0) (:v128 1) (:k64 2) (t 3))))
+    (logior (ash id 2) (case (kind-class kind) (:i64 0) (:v128 1) (:k64 2) (t 3))))
 
   (defun make-kind-of (kinds)
     "O(1) target -> kind lookup function backed by an EQUAL hash table"
@@ -783,8 +805,8 @@
                (prog1
                 (cond ((eq first :static)
                        ;; its register is a branch's: freed by its reader only if either's would be
-                       (if (eq kind class) (min (or (first args) 1) (or (second args) 1)) 0))
-                      ((not (eq kind class))
+                       (if (eq (kind-class kind) class) (min (or (first args) 1) (or (second args) 1)) 0))
+                      ((not (eq (kind-class kind) class))
                        (unless (or (eq (car p) :leaf) (null first))
                          (let ((vbounce (if (eq class :v128) (form-vec-temps p) 0)))
                            (take vbounce)
@@ -887,7 +909,7 @@
                                          (when (> v o) (setf (gethash k counts) v))))
                                      ca)
                             undo)))
-                       ((not (member kind '(:i64 :v128 :k64)))
+                       ((not (member (kind-class kind) '(:i64 :v128 :k64)))
                         (if (eq (car p) :leaf) undo (walk-ops p undo)))
                        (t
                         (let ((kk (plan-kkey kind (gethash p ids))))
@@ -1109,7 +1131,7 @@
     "is the value KEY (kind . subplan) one the spill keeps in the spill area when it is read again: a
      general or XMM register's, not a leaf's (read again where it lives), nor a write's result (held for
      the commits)?"
-    (and (member (car key) '(:i64 :v128)) (not (eq (car (cdr key)) :leaf))
+    (and (member (kind-class (car key)) '(:i64 :v128)) (not (eq (car (cdr key)) :leaf))
          (not (member key roots :test #'equal))))
 
   (defun spill-operand-p (child kind roots first)
@@ -1117,7 +1139,7 @@
      subplan read again), one stored as soon as it is computed and loaded back for its form, when it is
      not the form's last operand computed? A general or XMM register's value, computed here: not a leaf,
      a pool operand, a value read again (loaded where it is read) or a write's result (held)"
-    (and (member kind '(:i64 :v128)) first (not (eq first :static))
+    (and (member (kind-class kind) '(:i64 :v128)) first (not (eq first :static))
          (not (member (car child) '(:leaf :call :static)))
          (not (member (cons kind child) roots :test #'equal))))
 
@@ -1143,15 +1165,15 @@
                        (incf (third f))
                        (when (and (= level 2) (= isel::*walk-static* 0) (< (third f) (second f))
                                   (spill-operand-p p kind roots first))
-                         (incf (fifth f))
-                         (setq depth (1+ depth) deepest (max deepest depth))
-                         (when (eq kind class)
+                         (incf (fifth f) (kind-slots kind))
+                         (setq depth (+ depth (kind-slots kind)) deepest (max deepest depth))
+                         (when (eq (kind-class kind) class)
                            (decf live r)
                            (incf (fourth f) r))))))
                  (value (p kind first args)
                    (let ((kk (kkey kind p)))
-                     (cond ((eq first :static) (if (eq kind class) (min (or (first args) 1) (or (second args) 1)) 0))
-                           ((not (eq kind class))
+                     (cond ((eq first :static) (if (eq (kind-class kind) class) (min (or (first args) 1) (or (second args) 1)) 0))
+                           ((not (eq (kind-class kind) class))
                             (unless (or (member (car p) '(:leaf :call)) (null first))
                               (let ((vb (if (eq class :v128) (form-vec-temps p) 0)))
                                 (take vb)
@@ -1205,7 +1227,7 @@
                          (lambda (p kind first args)
                            (declare (ignore args))
                            (when (and first (not (eq first :static))
-                                      (member kind '(:i64 :v128)) (not (eq (car p) :leaf)))
+                                      (member (kind-class kind) '(:i64 :v128)) (not (eq (car p) :leaf)))
                              (let* ((kk (plan-kkey kind (gethash p ids)))
                                     (e (gethash kk use-by-kk)))
                                (when (and e (> (cdr e) 1) (not (gethash kk root-kks)) (not (gethash kk seen-kk)))
@@ -1286,7 +1308,7 @@
 
   (defun spill-value-name (i) (intern (format nil "K~D" i) :keyword))
 
-  (defun spill-key-file (key) (if (eq (car key) :v128) :v128 :i64))
+  (defun spill-key-file (key) (if (eq (kind-class (car key)) :v128) :v128 :i64))
 
   (defun spill-reduce-sparse (order names b spans spikes class &optional cap)
     "Single-pass sparse equivalent of SPILL-REDUCE-CLASS from SPANS/SPIKES.
@@ -1774,9 +1796,9 @@
            ;; overflow an instruction's pool-fixup share; otherwise read [rip+pool] directly and
            ;; save the runtime copy prologue (rec-spill-const) and spill slots.
            (consts (when (> total-reads +rec-pool-insn-loads+)
-                     (loop for (v . n) in reads when (> n 1) collect v)))
-           (loads (if consts (length reads) total-reads))
-           (shared (count-if (lambda (e) (and (> (cdr e) 1) (spill-key-p (car e) roots))) uses))
+                     (loop for (v . n) in reads when (and (> n 1) (not (wide-constant v))) collect v)))
+           (loads (loop for (v . n) in reads sum (if (member v consts :test #'equal) 1 n)))
+           (shared (loop for e in uses when (and (> (cdr e) 1) (spill-key-p (car e) roots)) sum (kind-slots (caar e))))
            (opbase (+ (length consts) shared))
            (ktemps (shared-temps writes kinds uses :k64)))
       (values writes kinds uses roots reads consts loads shared opbase ktemps)))
@@ -1798,7 +1820,7 @@
       ;; held in their registers as the shared plans hold them
       (return-from variant-spill-need-1
         (multiple-value-bind (keys temps vtemps fit) (spill-choose writes kinds uses roots)
-          (let ((n (+ (length consts) (length keys))))
+          (let ((n (+ (length consts) (loop for k in keys sum (kind-slots (car k))))))
             (list :share :uses uses :defs nil :spill 1 :spill-keys keys :roots roots :consts consts
                   :next (length consts) :opbase n :opnext n
                   :temps temps :vtemps (max vtemps (if consts 1 0))
@@ -2089,7 +2111,7 @@
      it has none, as it is where one always comes"
     (labels ((settle (fs)
                (loop for f in fs
-                     for held = (and (consp f) (member (car f) '(rec-pin rec-vpin rec-kpin rec-spill-out progn))
+                     for held = (and (consp f) (member (car f) '(rec-pin rec-vpin rec-kpin rec-spill-out rec-wide-spill-out progn))
                                      (member :held f))
                      append (cond (held
                                    (let ((readers (cddr (assoc (second held) (getf (cdr share) :readers))))
@@ -2143,23 +2165,28 @@
                               (setf (nth i out) v)
                               (when (and (eql spill 2) (not static) v (< at (length order))
                                          (spill-operand-p c k (getf (cdr share) :roots) (not last-repeat)))
-                                (let ((slot (getf (cdr share) :opnext)) (code (if (eq k :v128) 1 0)))
-                                  (setf (getf (cdr share) :opnext) (1+ slot))
-                                  (push `(rec-spill-out ,slot ,code ,v) forms)
-                                  (push (if (eq k :v128) `(rec-vtemp-free ,v 255) `(rec-temp-free ,v 255)) forms)
-                                  (push (list i slot code) stored)))))
+                                (let ((slot (getf (cdr share) :opnext)))
+                                  (setf (getf (cdr share) :opnext) (+ slot (kind-slots k)))
+                                  (push (spill-out-form slot k v) forms)
+                                  (push (if (eq (kind-class k) :v128) `(rec-vtemp-free ,v 255) `(rec-temp-free ,v 255)) forms)
+                                  (push (list i slot k) stored)))))
                    (dolist (e (reverse stored))
-                     (destructuring-bind (i slot code) e
+                     (destructuring-bind (i slot k) e
                        (let ((w (new-var 'u8)))
-                         (push `(setq ,w (rec-spill-in ,slot ,code)) forms)
+                         (push `(setq ,w ,(spill-in-form slot k)) forms)
                          (setf (nth i out) w))))
-                   (when stored (decf (getf (cdr share) :opnext) (length stored)))
+                   (dolist (e stored) (decf (getf (cdr share) :opnext) (kind-slots (third e))))
                    out))
                (leaf (x kind &optional (want 255))
                  (cond
                    ((eq kind :space)
                     (let ((v (new-var 'u64)))
                       (push `(setq ,v ,(if (integerp x) x 0)) forms)
+                      v))
+                   ((eq kind :v256)
+                    (let ((v (new-var 'u8)) (c (new-var '(unsigned-byte 128))))
+                      (push `(setq ,c (wrap 128 ,(or (wide-constant x) (error "no emitter for the 256-bit leaf ~S" x)))) forms)
+                      (push `(setq ,v (rec-wide-const-in (ldb (byte 64 64) ,c) (ldb (byte 64 0) ,c))) forms)
                       v))
                    ((and (eq kind :v128) (> +rec-nvscratch+ 0))
                     (let ((v (new-var 'u8)))
@@ -2215,7 +2242,7 @@
                (node (p kind want)
                  (let* ((pid (and s-ids (gethash p s-ids)))
                         (kk (and pid (plan-kkey kind pid)))
-                        (uses (and kk (member kind share-kinds) (not (eq (car p) :static))
+                        (uses (and kk (member (kind-class kind) share-kinds) (not (eq (car p) :static))
                                    (not (pool-leaf-p p kind))
                                    (gethash kk s-uses)))
                         ;; under the spill a leaf is read again where it lives, held by no register
@@ -2223,7 +2250,7 @@
                         (spilled (and shared
                                       (case spill
                                         (1 (gethash kk s-spill))
-                                        (2 (and (member kind '(:i64 :v128))
+                                        (2 (and (member (kind-class kind) '(:i64 :v128))
                                                 (not (eq (car p) :leaf))
                                                 (not (gethash kk s-roots)))))))
                         (kdefs (and shared (gethash kk s-defs)))
@@ -2234,7 +2261,7 @@
                    (when def (share-read share (fifth def) path))
                    (cond ((and spilled def)
                           (let ((v (new-var 'u8)))
-                            (push `(setq ,v (rec-spill-in ,(third def) ,(if (eq kind :v128) 1 0))) forms)
+                            (push `(setq ,v ,(spill-in-form (third def) kind)) forms)
                             (setq last-repeat t)
                             v))
                          (spilled
@@ -2243,9 +2270,9 @@
                                            (prog1 (node-1 p kind want) (pop frames)))))
                             (dolist (du (nreverse (second frame)))
                               (let ((dk (car du)) (dr (cdr du)))
-                                (push `(,(ecase dk (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin)) ,dr) forms)
-                                (push `(,(ecase dk (:v128 'rec-vtemp-free) (:k64 'rec-ktemp-free) (:i64 'rec-temp-free))
-                                        ,dr ,(if (and r (eq dk kind)) r 255))
+                                (push `(,(ecase (kind-class dk) (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin)) ,dr) forms)
+                                (push `(,(ecase (kind-class dk) (:v128 'rec-vtemp-free) (:k64 'rec-ktemp-free) (:i64 'rec-temp-free))
+                                        ,dr ,(if (and r (eq (kind-class dk) (kind-class kind))) r 255))
                                       forms)))
                             ;; computed where no definition reaches (one made in a static choice's other
                             ;; branch, or in a branch before this place): this is the one of the readers after
@@ -2253,8 +2280,8 @@
                             (let* ((old (first (gethash kk s-defs)))
                                    (slot (if old (third old) (getf (cdr share) :next)))
                                    (entry (list (cons kind p) path slot :spill (share-hold share path))))
-                              (unless old (setf (getf (cdr share) :next) (1+ slot)))
-                              (push `(rec-spill-out ,slot ,(if (eq kind :v128) 1 0) ,r :held ,(fifth entry)) forms)
+                              (unless old (setf (getf (cdr share) :next) (+ slot (kind-slots kind))))
+                              (push `(,@(spill-out-form slot kind r) :held ,(fifth entry)) forms)
                               (push entry (gethash kk s-defs))
                               (push entry (getf (cdr share) :defs)))
                             (setq last-repeat nil)
@@ -2269,7 +2296,7 @@
                                     (progn
                                       (setf (fourth def) nil)
                                       (push (cons kind (third def)) (second outer)))
-                                    (push `(,(ecase kind (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin))
+                                    (push `(,(ecase (kind-class kind) (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin))
                                             ,(third def))
                                           forms)))))
                           (when (and shared frames) (push kk (first (first frames))))
@@ -2282,15 +2309,15 @@
                                              (pop frames)))))
                             (dolist (du (nreverse (second frame)))
                               (let ((dk (car du)) (dr (cdr du)))
-                                (push `(,(ecase dk (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin)) ,dr) forms)
-                                (push `(,(ecase dk (:v128 'rec-vtemp-free) (:k64 'rec-ktemp-free) (:i64 'rec-temp-free))
-                                        ,dr ,(if (and r (eq dk kind)) r 255))
+                                (push `(,(ecase (kind-class dk) (:v128 'rec-vunpin) (:k64 'rec-kunpin) (:i64 'rec-unpin)) ,dr) forms)
+                                (push `(,(ecase (kind-class dk) (:v128 'rec-vtemp-free) (:k64 'rec-ktemp-free) (:i64 'rec-temp-free))
+                                        ,dr ,(if (and r (eq (kind-class dk) (kind-class kind))) r 255))
                                       forms)))
                             (when (and shared frames) (push kk (first (first frames))))
                             ;; a definition of its own here too, where none reaches (above)
                             (when shared
                               (let ((entry (list (cons kind p) path r (and (null path) (1- uses)) (share-hold share path))))
-                                (push `(,(ecase kind (:v128 'rec-vpin) (:k64 'rec-kpin) (:i64 'rec-pin)) ,r
+                                (push `(,(ecase (kind-class kind) (:v128 'rec-vpin) (:k64 'rec-kpin) (:i64 'rec-pin)) ,r
                                         :held ,(fifth entry))
                                       forms)
                                 (push entry (gethash kk s-defs))
@@ -2615,6 +2642,9 @@
                                                     (not (eq (plan-kind (car w) (cdr w)) :v128)))
                                             collect (car w)))))
                           :test #'equal)))
+        ;; the wide values are dead once every write's is computed: none lives past its instruction, nor over a call
+        (when (some (lambda (w) (> (plan-count (cdr w) (lambda (p kind) (declare (ignore p)) (eq kind :v256))) 0)) writes)
+          (push '(rec-wide-end) emit))
         ;; a variant with no store: the test after its last plan
         (when (and trap (not trap-tested))
           (push `(setq ,slow ,(if (eq trap-kind :v128) `(rec-vtrap-check ,trap-root) `(rec-trap-check ,trap-root))) emit))
@@ -2636,6 +2666,8 @@
                                    (rec-trap-queue ,slow insn ,pre-dirty ,pre-vdirty ,pre-fp ,(if cold-exact-p 1 0))
                                    (rec-trap-join ,slow insn)))))
                 `(,@(and trap '((setq *rec-two-ways* 1)))
+                  ,@(and (some (lambda (w) (> (plan-count (cdr w) (lambda (p kind) (declare (ignore p)) (eq kind :v256))) 0)) writes)
+                         '((setq *rec-wide* 1)))
                   ,@(loop for w in writes
                           when (and (eq (caar w) :slot) (string= (symbol-name (second (car w))) "NPC"))
                             collect (let ((same (plan-same (cdr w) (car w))))

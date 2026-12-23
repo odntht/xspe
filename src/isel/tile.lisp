@@ -1411,7 +1411,7 @@
                                (sr (let ((*walk-static* (1+ *walk-static*)))
                                      (in-branch (lambda () (walk (sixth p) :effect))))))
                           (funcall fn p kind t (list cr sr))))
-                       (t (let ((tag (position kind '(:i64 :v128 :lane8 :lane16 :lane32 :lane64))))
+                       (t (let ((tag (position kind '(:i64 :v128 :lane8 :lane16 :lane32 :lane64 :v256 :v512))))
                             (if (null tag)
                                 (let ((form (not (member (car p) '(:leaf :call)))))
                                   (when (and enter form) (funcall enter p kind))
@@ -2186,6 +2186,8 @@
             (loop for l in lanes for k from 0 do (setq v (logior v (ash (ldb (byte w 0) (eval l)) (* w k)))))
             v)
           (cons 'logior (loop for l in lanes for k from 0 collect `(ash (wrap ,w ,l) ,(* w k)))))))
+
+  (setq *lane-constant* (lambda (x w) (and (lane-constant-p x) (lane-constant x w))))
 
   (defun lane-range (expr w)
     "the least and greatest value of EXPR, a lane's: over its lanes where it is a constant vector
@@ -4481,14 +4483,6 @@
 
   (defparameter *lane-widths* '(8 16 32 64))
 
-  (defun lane-kind (w)
-    "the kind of a W-bit lane"
-    (ecase w (8 :lane8) (16 :lane16) (32 :lane32) (64 :lane64)))
-
-  (defun lane-kind-width (kind)
-    "the width of lane KIND, or nil when KIND is no lane's"
-    (case kind (:lane8 8) (:lane16 16) (:lane32 32) (:lane64 64) (t nil)))
-
   (defun whole-only-p (p body)
     "is P in BODY only the register of (lane-le w P idx) forms?"
     (labels ((walk (x)
@@ -4509,35 +4503,6 @@
     (and (consp x) (not (eq (car x) 'quote))
          (or (and (member (car x) '(fadd fsub fmul fdiv ffma fsqrt)) (eq (second x) :f64))
              (some #'binary64-op-p (cdr x)))))
-
-  (defvar *v128-plan-memo* nil
-    "an EQ table: a lane plan node -> its :v128 plan, so shared subplans stay shared")
-
-  (defun lane-plan-v128 (plan kind w args)
-    "a lane PLAN of width W as the :v128 plan doing it on whole registers: each form the same,
-     a lane variable the plan of its operand (ARGS, alist), a lane known at translation its value
-     splatted (or constant vector via LANE-CONSTANT), an immediate itself"
-    (if (and *v128-plan-memo* (consp plan) (eq (car plan) :op))
-        (or (gethash plan *v128-plan-memo*)
-            (setf (gethash plan *v128-plan-memo*) (lane-plan-v128-1 plan kind w args)))
-        (lane-plan-v128-1 plan kind w args)))
-
-  (defun lane-plan-v128-1 (plan kind w args)
-    (cond ((null plan) nil)
-          ((eq (car plan) :leaf)
-           (let ((x (second plan)))
-             (cond ((and (eq kind :v128) (assoc x args)) (cdr (assoc x args)))
-                   ((not (lane-kind-width kind)) plan)
-                   ((assoc x args) (cdr (assoc x args)))
-                   ((lane-constant-p x) (list :leaf (lane-constant x w)))
-                   (t (list :leaf `(vsplat ,w ,x))))))
-          ((eq (car plan) :static)
-           (list :static (second plan) (lane-plan-v128 (third plan) kind w args)
-                 (lane-plan-v128 (fourth plan) kind w args)))
-          (t (list* :op (second plan) :v128
-                    (mapcar (lambda (k) (if (lane-kind-width k) :v128 k)) (fourth plan))
-                    (loop for c in (cddddr plan) for k in (fourth plan)
-                          collect (lane-plan-v128 c k w args))))))
 
   (defvar *whole-leaves* nil "the symbols standing for whole :v128 registers in a lane cover")
 
