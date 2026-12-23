@@ -482,13 +482,15 @@
 ;;; ---- bounded elementary functions (exact IEEE fadd/fsub/fmul/fround/f2i/i2f + integer ops)
 ;;; Each meets strict error bounds without native approximate transcendental instructions,
 ;;; and handles subnormal inputs/outputs in integers so results remain accurate even under FTZ:
-;;;   fex2   <= 0.93 ULP on [-150, 128], exact +-0/+-inf/NaN/subnormals
-;;;   flg2   <= 2^-23.7 abs on (0.5, 2) and rel elsewhere, exact +-0/1/+inf/neg/NaN/subnormals
-;;;   fsin   <= 2^-23.5 abs on [-100pi, 100pi], exact +-0/+-inf/NaN
-;;;   fcos   <= 2^-23.5 abs on [-100pi, 100pi], exact +-0/+-inf/NaN
+;;; (the greatest errors over every input, the same with subnormals kept and flushed):
+;;;   fex2   1.08 ULP, 2^-23.4 rel (normal results), exact +-0/+-inf/NaN
+;;;   flg2   2^-23.5 abs and 1.75 ULP on (0.5, 2), 2^-23.6 rel elsewhere, exact +-0/1/+inf/neg/NaN
+;;;   fsin   2^-23.3 abs on [-100pi, 100pi], exact +-0/+-inf/NaN
+;;;   fcos   2^-23.1 abs on [-100pi, 100pi], exact +-0/+-inf/NaN
+;;; Past 100pi the sine's error grows, 2^-11 by 10000 and 2^-5 by 2^20; past 2^20 the angle is taken for 0.
 
 (defun grvx-fex2 (a)
-  "2^A in binary32 (<= 0.93 ULP) using degree-6 minimax polynomial on [-0.5, 0.5] and integer exponent scaling"
+  "2^A in binary32 (<= 1.08 ULP) using degree-6 minimax polynomial on [-0.5, 0.5] and integer exponent scaling"
   (declare (type u32 a))
   (let* ((aa (grv "and" a (gx #x7FFFFFFF)))
          (nan (grv "ult" (gx #x7F800000) aa))
@@ -532,7 +534,7 @@
 (defgrv-expand-bounded "fex2" (a) (grvx-fex2 a))
 
 (defun grvx-flg2 (a)
-  "log2(A) in binary32 (<= 2^-23.7 abs on (0.5, 2) and rel elsewhere) via integer normalization and degree-9 minimax"
+  "log2(A) in binary32 (<= 2^-23.5 abs on (0.5, 2), 2^-23.6 rel elsewhere) via integer normalization and degree-9 minimax"
   (declare (type u32 a))
   (let* ((aa (grv "and" a (gx #x7FFFFFFF)))
          (zero (grv "eq" aa (gx 0)))
@@ -569,7 +571,7 @@
 (defgrv-expand-bounded "flg2" (a) (grvx-flg2 a))
 
 (defun grvx-ftrig (a is-cos)
-  "sin(A) (IS-COS 0) or cos(A) (IS-COS 1) in binary32 (<= 2^-23.5 abs on [-100pi, 100pi]) via 3-part Cody-Waite reduction"
+  "sin(A) (IS-COS 0) or cos(A) (IS-COS 1) in binary32 (<= 2^-23.1 abs on [-100pi, 100pi]) via 3-part Cody-Waite reduction"
   (declare (type u32 a is-cos))
   (let* ((aa (grv "and" a (gx #x7FFFFFFF)))
          (bad (grv "ule" (gx #x7F800000) aa))
@@ -628,15 +630,15 @@
            ((and (eq k 'fdiv) (= (length op) 5) (eq (second op) :f32) (member (third op) '(0 :rne))
                  (or (eql (fourth op) #x3F800000) (equal (fourth op) '(fconst :f32 1.0))))
             (if (and (consp (fifth op)) (eq (car (fifth op)) 'fsqrt) (eq (second (fifth op)) :f32))
-                (or (eq unit :none) (and (eq unit :ulp) (>= bound 10)) (and (eq unit :rel) (>= bound -230)))
+                (or (eq unit :none) (and (eq unit :ulp) (>= bound 15)) (and (eq unit :rel) (>= bound -230)))
                 (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240)))))
            ((and (eq k 'fsqrt) (= (length op) 4) (eq (second op) :f32) (member (third op) '(0 :rne)))
             (or (eq unit :none) (and (eq unit :ulp) (>= bound 5)) (and (eq unit :rel) (>= bound -240))))
            ((and (eq k 'fexp2) (= (length op) 3) (eq (second op) :f32))
-            (or (eq unit :none) (and (eq unit :ulp) (>= bound 10)) (and (eq unit :rel) (>= bound -230))))
+            (or (eq unit :none) (and (eq unit :ulp) (>= bound 11)) (and (eq unit :rel) (>= bound -230))))
            ((and (eq k 'flog2) (= (length op) 3) (eq (second op) :f32))
             (or (eq unit :none) (and (eq unit :abs) (>= bound -230)) (and (eq unit :rel) (>= bound -230))
-                (and (eq unit :ulp) (>= bound 15))))
+                (and (eq unit :ulp) (>= bound 18))))
            ((and (member k '(fsin fcos)) (= (length op) 3) (eq (second op) :f32))
             (or (eq unit :none) (and (eq unit :abs) (>= bound -220))))
            (t nil))))
