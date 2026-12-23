@@ -112,6 +112,9 @@
 
 (declaim (type gd *gd*))
 (defvar *gd* (make-gd))
+;; at the start of a cache line: the scissor is written as one and read back at once as its four numbers, and a store
+;; that crosses a line or a page gives its value to no load
+(define-aligned *gd* 64)
 
 (defun gs-setup (g attr)
   "decode the registers of the primitive's context into *GD*"
