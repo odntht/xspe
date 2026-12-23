@@ -57,15 +57,15 @@ uint32_t CTIL_N(host_cpuid)(uint32_t leaf, uint32_t sub, uint32_t reg) { (void)l
 uint64_t CTIL_N(host_xgetbv0)(void) { return 0; }
 #endif
 
-/* Portable AArch64 AT_HWCAP / AT_HWCAP2 -> normalized 17-bit feature mask (matches cmake/hostcpu.c
- * and src/isa/a64/model/g4.lisp):
+/* Portable AArch64 AT_HWCAP / AT_HWCAP2 -> normalized 18-bit feature mask (matches cmake/hostcpu.c
+ * and src/isa/arm/a64/model/g4.lisp):
  *   bit  0: fp16     (HWCAP FPHP[9] & ASIMDHP[10])
  *   bit  1: lse      (HWCAP ATOMICS[8])
  *   bit  2: rdm      (HWCAP ASIMDRDM[12])
  *   bit  3: jscvt    (HWCAP JSCVT[13])
  *   bit  4: rcpc     (HWCAP LRCPC[15])
  *   bit  5: dotprod  (HWCAP ASIMDDP[20])
- *   bit  6: flagm    (HWCAP FLAGM[24])
+ *   bit  6: flagm    (HWCAP FLAGM[27])
  *   bit  7: rcpc2    (HWCAP ILRCPC[26])
  *   bit  8: pauth    (HWCAP PACA[30] & PACG[31])
  *   bit  9: sve      (HWCAP SVE[22])
@@ -75,7 +75,8 @@ uint64_t CTIL_N(host_xgetbv0)(void) { return 0; }
  *   bit 13: bti      (HWCAP2 BTI[17])
  *   bit 14: mte      (HWCAP2 MTE[18])
  *   bit 15: frintts  (HWCAP2 FRINT[8])
- *   bit 16: dgh      (HWCAP2 DGH[15]) */
+ *   bit 16: dgh      (HWCAP2 DGH[15])
+ *   bit 17: lse2     (HWCAP USCAT[25]) */
 uint64_t CTIL_N(host_a64_features_from_hwcap)(uint64_t h1, uint64_t h2)
 {
 	uint64_t f = 0;
@@ -86,7 +87,7 @@ uint64_t CTIL_N(host_a64_features_from_hwcap)(uint64_t h1, uint64_t h2)
 	if ((h1 >> 13) & 1ULL) f |= 1ULL << 3;                           /* jscvt */
 	if ((h1 >> 15) & 1ULL) f |= 1ULL << 4;                           /* rcpc */
 	if ((h1 >> 20) & 1ULL) f |= 1ULL << 5;                           /* dotprod */
-	if ((h1 >> 24) & 1ULL) f |= 1ULL << 6;                           /* flagm */
+	if ((h1 >> 27) & 1ULL) f |= 1ULL << 6;                           /* flagm */
 	if ((h1 >> 26) & 1ULL) f |= 1ULL << 7;                           /* rcpc2 */
 	if (((h1 >> 30) & 1ULL) && ((h1 >> 31) & 1ULL)) f |= 1ULL << 8;  /* pauth */
 	if ((h1 >> 22) & 1ULL) f |= 1ULL << 9;                           /* sve */
@@ -97,10 +98,11 @@ uint64_t CTIL_N(host_a64_features_from_hwcap)(uint64_t h1, uint64_t h2)
 	if ((h2 >> 18) & 1ULL) f |= 1ULL << 14;                          /* mte */
 	if ((h2 >> 8) & 1ULL) f |= 1ULL << 15;                           /* frintts */
 	if ((h2 >> 15) & 1ULL) f |= 1ULL << 16;                          /* dgh */
+	if ((h1 >> 25) & 1ULL) f |= 1ULL << 17;                          /* lse2 */
 	return f;
 }
 
-/* Portable macOS / iOS sysctlbyname("hw.optional.arm.FEAT_*") -> normalized 17-bit A64 feature mask.
+/* Portable macOS / iOS sysctlbyname("hw.optional.arm.FEAT_*") -> normalized 18-bit A64 feature mask.
  * HAS_FEAT(name, ctx) returns nonzero when sysctl key NAME is present and nonzero. */
 static inline uint64_t ctil_a64_features_from_apple_probe(int (*has_feat)(const char *, void *), void *ctx)
 {
@@ -126,6 +128,7 @@ static inline uint64_t ctil_a64_features_from_apple_probe(int (*has_feat)(const 
 	if (has_feat("hw.optional.arm.FEAT_MTE", ctx))     f |= 1ULL << 14; /* mte */
 	if (has_feat("hw.optional.arm.FEAT_FRINTTS", ctx)) f |= 1ULL << 15; /* frintts */
 	if (has_feat("hw.optional.arm.FEAT_DGH", ctx))     f |= 1ULL << 16; /* dgh */
+	if (has_feat("hw.optional.arm.FEAT_LSE2", ctx))    f |= 1ULL << 17; /* lse2 */
 	return f;
 }
 
@@ -141,7 +144,7 @@ static inline uint64_t ctil_a64_features_from_apple_probe(int (*has_feat)(const 
 #define CTIL_PF_ARM_V82_I8MM     66U /* PF_ARM_V82_I8MM_INSTRUCTIONS_AVAILABLE */
 #define CTIL_PF_ARM_V82_FP16     67U /* PF_ARM_V82_FP16_INSTRUCTIONS_AVAILABLE */
 
-/* Portable Windows ARM64 IsProcessorFeaturePresent(PF_ARM_*) -> normalized 17-bit A64 feature mask. */
+/* Portable Windows ARM64 IsProcessorFeaturePresent(PF_ARM_*) -> normalized 18-bit A64 feature mask. */
 static inline uint64_t ctil_a64_features_from_win32_probe(int (*has_pf)(uint32_t, void *), void *ctx)
 {
 	uint64_t f = 0;

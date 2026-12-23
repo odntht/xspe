@@ -214,11 +214,11 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *a64-hwcap-feature-order*
     '(:fp16 :lse :rdm :jscvt :rcpc :dotprod :flagm :rcpc2 :pauth
-      :sve :sve2 :i8mm :bf16 :bti :mte :frintts :dgh)
+      :sve :sve2 :i8mm :bf16 :bti :mte :frintts :dgh :lse2)
     "bit-order of normalized A64 host features in HOST-A64-FEATURES-FROM-HWCAP (cpuidrt.h)")
 
   (defun a64-hwcap-feature-mask (h1 h2)
-    "normalized 17-bit A64 feature bitmask from Linux/Android AT_HWCAP (H1) and AT_HWCAP2 (H2)"
+    "normalized 18-bit A64 feature bitmask from Linux/Android AT_HWCAP (H1) and AT_HWCAP2 (H2)"
     (let ((f 0))
       (when (and (logbitp 9 h1) (logbitp 10 h1)) (setq f (logior f (ash 1 0))))  ; :fp16
       (when (logbitp 8 h1)  (setq f (logior f (ash 1 1))))                        ; :lse
@@ -226,7 +226,7 @@
       (when (logbitp 13 h1) (setq f (logior f (ash 1 3))))                        ; :jscvt
       (when (logbitp 15 h1) (setq f (logior f (ash 1 4))))                        ; :rcpc
       (when (logbitp 20 h1) (setq f (logior f (ash 1 5))))                        ; :dotprod
-      (when (logbitp 24 h1) (setq f (logior f (ash 1 6))))                        ; :flagm
+      (when (logbitp 27 h1) (setq f (logior f (ash 1 6))))                        ; :flagm (HWCAP_FLAGM; bit 24 is DIT)
       (when (logbitp 26 h1) (setq f (logior f (ash 1 7))))                        ; :rcpc2
       (when (and (logbitp 30 h1) (logbitp 31 h1)) (setq f (logior f (ash 1 8)))) ; :pauth
       (when (logbitp 22 h1) (setq f (logior f (ash 1 9))))                        ; :sve
@@ -237,6 +237,7 @@
       (when (logbitp 18 h2) (setq f (logior f (ash 1 14))))                       ; :mte
       (when (logbitp 8 h2)  (setq f (logior f (ash 1 15))))                       ; :frintts
       (when (logbitp 15 h2) (setq f (logior f (ash 1 16))))                       ; :dgh
+      (when (logbitp 25 h1) (setq f (logior f (ash 1 17))))                       ; :lse2 (HWCAP_USCAT)
       f))
 
   (defun a64-hwcap-features (h1 h2)
