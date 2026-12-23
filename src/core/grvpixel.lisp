@@ -13,7 +13,14 @@
 ;;;;                                              *PIXEL-STORE-STORAGE*, the number of its memory
 ;;;;   (pixel-storage NAME file)                  that number for a memory, by any of its names
 ;;;;
+;;;;   (NAME-kind word)                           which instruction WORD is, a number, or -1
+;;;;
 ;;;; *PIXEL-WHY* is 0 after a program, or why it is no graph.
+;;;;
+;;;; A word's fields are constants of the graph, so that each word is a program of its own. Where many words of one
+;;;; instruction come by (a primitive's colour, its texture's page), the host gives the word as nodes instead, 32 bits each
+;;;; from the lowest: *PIXEL-WORD-N* how many, *PIXEL-WORD-NODES* what they are. Then the fields are read from those, WORD
+;;;; only chooses the instruction, and programs of the same NAME-KINDs are one graph.
 ;;;;
 ;;;; READ is the host's: (READ memory place) is the form of the node of the word of MEMORY at the node PLACE, MEMORY the
 ;;;; name that the body uses. A buffer, a texture, a constant bank or the target itself: the same body serves each.
@@ -114,6 +121,20 @@
 
 (defun pixel-const (x) (declare (type u32 x)) (grv-node (grv-kind "const") +grv-u32+ x 0 0 0 0))
 
+(declaim (type (simple-array u32 (4)) *pixel-word-nodes*) (type (integer 0 4) *pixel-word-n*))
+(defvar *pixel-word-nodes* (make-array 4 :element-type 'u32 :initial-element 0) "the nodes of the instruction's word, the lowest 32 bits first")
+(defparameter *pixel-word-n* 0 "how many of them there are, or 0: the word's fields are constants")
+
+(defun pixel-field (value at width)
+  "the node of a field of the instruction's word, WIDTH bits from bit AT on, whose value in the word itself is VALUE"
+  (declare (type u32 value) (type (integer 0 127) at) (type (integer 1 32) width))
+  (if (= *pixel-word-n* 0)
+      (pixel-const value)
+      (let* ((k (ash at -5)) (s (logand at 31)) (low (grv "shr" (aref *pixel-word-nodes* k) (pixel-const s)))
+             (all (if (> (+ s width) 32) (grv "or" low (grv "shl" (aref *pixel-word-nodes* (+ k 1)) (pixel-const (- 32 s)))) low)))
+        (declare (type u32 k s low all))
+        (if (= width 32) all (grv "and" all (pixel-const (- (ash 1 width) 1)))))))
+
 (defun pixel-buffer-word (binding width place)
   "the node of the word of WIDTH bits (8, 16, 32) number PLACE of the buffer BINDING: a load is a dword, the lowest first"
   (declare (type u32 binding width place))
@@ -128,7 +149,7 @@
              (pixel-const (- (ash 1 width) 1))))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(define-pixel-nodes pixel-register pixel-registers pixel-storage *pixel-store-storage* pixel-begin pixel-const pixel-word pixel-given +pixel-unset+ *pixel-unset* pixel-buffer-word *pixel-store-n*
+  (export '(define-pixel-nodes pixel-register pixel-registers pixel-storage *pixel-store-storage* pixel-begin pixel-const pixel-word pixel-field *pixel-word-nodes* *pixel-word-n* pixel-given +pixel-unset+ *pixel-unset* pixel-buffer-word *pixel-store-n*
             *pixel-store-place* *pixel-store-value* *pixel-store-when* *pixel-why*))
 
   (defvar *pixel-programs* nil "((name isa ((file . number) ...) (storage ...)) ...): DEFINE-PIXEL-NODES's")
@@ -140,7 +161,7 @@
       names))
 
   (defun pixel-insn-form (cut isa registers storages read)
-    "the form that puts in NODES what the instruction of CUT writes, its fields constants of the word INSN; nil when it is
+    "the form that puts in NODES what the instruction of CUT writes, its fields those of the word INSN; nil when it is
      refused (*BODY-CUT-WHY*)"
     (setq *body-cut-why* nil)
     (catch 'body-cut (pixel-insn-form-1 cut isa registers storages read)))
@@ -155,7 +176,7 @@
              (ranges (append (loop for ((file) . v) in operands collect (list v 0 (1- (ash 1 (pixel-width key file)))))
                              (loop for (f nil w) in fields collect (list f 0 (1- (ash 1 w))))))
              (binds (append (loop for (r . v) in operands collect (let ((n (position r registers :test #'equal))) (list v `(pixel-given (aref nodes ,n) ,n))))
-                            (loop for (f at w) in fields collect (list f `(pixel-const (ldb (byte ,w ,at) insn))))))
+                            (loop for (f at w) in fields collect (list f `(pixel-field (ldb (byte ,w ,at) insn) ,at ,w)))))
              (writes nil))
         (labels ((in-p (v x) (if (consp x) (some (lambda (y) (in-p v y)) x) (eq v x)))
                  (node (v) (if (integerp v) `(pixel-const ,(ldb (byte 32 0) v)) v))
@@ -232,7 +253,11 @@
                        (lambda (i) (or (pixel-insn-form (find i cuts :key #'first) isa registers storages read)
                                        (error "~S's ~S has no nodes: ~S" isa (insn-name i) *body-cut-why*)))
                        '(setq *pixel-why* 1))
-         nil))))
+         nil)
+       (defun ,(intern (format nil "~A-KIND" name) (symbol-package name)) (insn)
+         ,(format nil "which instruction of ~(~A~) INSN is, a number, or -1" isa)
+         (declare (type (unsigned-byte ,(isa-word-bits (find-isa isa))) insn))
+         ,(decode-tree (isa-insn-list isa) 0 #'insn-index -1)))))
 
 (defmacro pixel-registers (name) "how many registers NAME's NODES holds" (length (third (assoc name *pixel-programs*))))
 (defmacro pixel-register (name file &optional number)

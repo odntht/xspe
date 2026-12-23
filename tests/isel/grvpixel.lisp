@@ -101,6 +101,11 @@
 (defvar *pbanks* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defun pout (k l) (aref *pframe* (+ +gf-out+ (* 8 k) l)))
 
+(defvar *pfields* nil "true: a word's fields come from a node, and the graph is made from other words of the same instructions")
+(defun pother (w)
+  "a word of W's instruction with other fields"
+  (loop (let ((o (logxor w (logand (pany 65536) (lognot (insn-mask (nth (tpix-number w) (isa-insn-list 'tpix))))))))
+          (when (= (tpix-number o) (tpix-number w)) (return o)))))
 (defun ppixels (program &optional without)
   "PROGRAM on 8 random pixels, a memory each -> are the graph's registers and memory the executor's? :NONE when the
    program is no graph, for a second place of a memory that it stores to"
@@ -110,7 +115,12 @@
     (grv-reset)
     (pixel-begin)
     (dotimes (k 7) (setf (pnode k) (grv-node (grv-kind "input") +grv-u32+ k 0 0 0 0)))
-    (loop for w in program for i from 0 do (unless (eql i without) (tpix-nodes w *pnodes*)))
+    (loop for w in program for i from 0
+          do (when *pfields*
+               (unless (= (tpix-nodes-kind w) (tpix-number w)) (error "~X is the instruction ~D" w (tpix-nodes-kind w)))
+               (setf (aref *pbanks* (+ +gf-bank+ i)) w (aref *pixel-word-nodes* 0) (grv "cbank" (pixel-const i) :imm 1) *pixel-word-n* 1))
+             (unless (eql i without) (tpix-nodes (if *pfields* (pother w) w) *pnodes*)))
+    (setq *pixel-word-n* 0)
     (when (= *pixel-why* 3) (return-from ppixels :none))
     (unless (= *pixel-why* 0) (error "no graph: ~D" *pixel-why*))
     (let ((s (grv "state0" :imm 0)) (slot 0))
@@ -145,10 +155,33 @@
   (flet ((program () (loop repeat (+ 2 (pany 6)) collect (pword (nth (pany (length insns)) insns)))))
     (let ((r (loop repeat 300 collect (ppixels (program)))))
       (format t "random programs: ~D of 300 as the executor, ~D that are no graph, ~D wrong~%" (count t r) (count :none r) (count nil r)))
+    (setq *pfields* t)
+    (let ((r (loop repeat 300 collect (ppixels (program)))))
+      (format t "with the fields from a node: ~D of 300 as the executor, ~D that are no graph, ~D wrong~%" (count t r) (count :none r) (count nil r)))
+    (setq *pfields* nil)
     (format t "a store read back by the other name, and by its own: ~A~%"
             (loop repeat 40 always (ppixels (list (pword (find-insn 'tpix 'put)) (logior #x8000 (logand (pany 65536) 511)) (pword (find-insn 'tpix 'test))))))
     (format t "with an instruction left out of the graph: ~A~%"
             (if (> (loop repeat 100 count (not (let ((p (program))) (ppixels p (pany (length p)))))) 50) "seen" "NOT SEEN"))))
+
+;;; ---- a field's bits, from a word of several nodes ----------------------------------------------------
+
+(let ((wrong 0) (word (logior (pany (ash 1 40)) (ash (pany (ash 1 40)) 40) (ash (pany (ash 1 40)) 80))))
+  (dotimes (k 4) (setf (aref *pbanks* (+ +gf-bank+ k)) (ldb (byte 32 (* 32 k)) word)))
+  (dotimes (at 96)
+    (let ((widths '(1 5 16 24 31 32)))
+      (grv-reset)
+      (dotimes (k 4) (setf (aref *pixel-word-nodes* k) (grv "cbank" (pixel-const k) :imm 1)))
+      (setq *pixel-word-n* 4)
+      (let ((s (grv "state0" :imm 0)))
+        (loop for w in widths for slot from 0 do (setq s (grv-node (grv-kind "output") +grv-state+ slot s (pixel-field 0 at w) 0 2)))
+        (grv-root s))
+      (setq *pixel-word-n* 0)
+      (setf (aref *pframe* +gf-ctl+) 255 (aref *pframe* (+ +gf-ctl+ 1)) 255)
+      (grvrun-prepare)
+      (unless (= (grvrun-wave *pframe* *pbanks* 0 0 0 0) 0) (error "the graph was not run"))
+      (loop for w in widths for slot from 0 do (unless (= (pout slot 0) (ldb (byte w at) word)) (incf wrong)))))
+  (format t "fields of 6 widths at 96 places of a word of 128 bits: ~D wrong~%" wrong))
 
 ;;; ---- the refusals ---------------------------------------------------------------------------------
 
