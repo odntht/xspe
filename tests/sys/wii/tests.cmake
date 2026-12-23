@@ -100,6 +100,16 @@ if(XSPE_MACHINE STREQUAL "wii")
             ${PROJECT_SOURCE_DIR}/src/dev/usb/core/usbdev.lisp
             ${PROJECT_SOURCE_DIR}/src/dev/usb/ohci/package.lisp
             ${PROJECT_SOURCE_DIR}/src/dev/usb/ohci/ohci.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/storage/blk/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/storage/blk/blk.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/storage/sdcard/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/storage/sdcard/sdcard.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/storage/sdcard/sdio.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/storage/sdhci/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/storage/sdhci/sdhci.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/net/wlan/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/dev/net/wlan/bcm4318.lisp
+            ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/wlan.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/btusb.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/usb.lisp
             ${PROJECT_SOURCE_DIR}/src/sys/wii/lle/run.lisp

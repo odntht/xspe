@@ -262,6 +262,11 @@
   "the flags whose device's line is up set again"
   nil)
 
+;; the second SD controller, the wireless card's; the lle kit has the shared one and the card in its place (lle/wlan.lisp)
+(declaim (notinline hw-wlan-read32 hw-wlan-write32))
+(defun hw-wlan-read32 (reg) (declare (type u32 reg)) (hw-sdhc-read32 1 reg))
+(defun hw-wlan-write32 (reg v) (declare (type u32 reg v)) (hw-sdhc-write32 1 reg v))
+
 ;; the two full-speed USB controllers; the lle kit has the shared OHCI in their place (lle/usb.lisp)
 (declaim (notinline hw-ohci-read hw-ohci-write))
 (defun hw-ohci-read (off)
@@ -1372,7 +1377,7 @@
         ((and (>= off #x50000) (< off #x70000)) (hw-ohci-read off))
         ;; SDHC0 (0D070000h) / SDHC1 (0D080000h) MMIO windows (UNVERIFIED live)
         ((and (>= off #x70000) (< off #x71000)) (hw-sdhc-read32 0 (logand off #xFFC)))
-        ((and (>= off #x80000) (< off #x81000)) (hw-sdhc-read32 1 (logand off #xFFC)))
+        ((and (>= off #x80000) (< off #x81000)) (hw-wlan-read32 (logand off #xFFC)))
         ;; Hollywood MEM2/DDR controller (0D8B4000h-0D8B43FFh; UNVERIFIED live)
         ;; 0D8B4228h: the upper half asks for a flush, the lower one says which are done: at once here, no write waits
         ;; ([MINI] memory.c ahb_flush_from, hollywood.h MEM_FLUSHREQ, MEM_FLUSHACK)
@@ -1620,7 +1625,7 @@
         ((and (>= off #x6C00) (< off #x6C10)) (ai-write32 (- off #x6C00) v))
         ;; SDHC0 (0D070000h) / SDHC1 (0D080000h) MMIO windows (UNVERIFIED live)
         ((and (>= off #x70000) (< off #x71000)) (hw-sdhc-write32 0 (logand off #xFFC) v))
-        ((and (>= off #x80000) (< off #x81000)) (hw-sdhc-write32 1 (logand off #xFFC) v))
+        ((and (>= off #x80000) (< off #x81000)) (hw-wlan-write32 (logand off #xFFC) v))
         ;; Hollywood MEM2/DDR controller (0D8B4000h-0D8B43FFh; UNVERIFIED live)
         ;; 0D8B4220h (MEM_DDR_INIT) & 0D8B4288h (DDR PHY status) retain bit 0 ready.
         ((and (>= off #xB4000) (< off #xB4400))

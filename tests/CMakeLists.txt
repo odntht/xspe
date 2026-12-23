@@ -1178,6 +1178,7 @@ foreach(area
         dev/irq/gic
         dev/net/bt
         dev/net/c3705
+        dev/net/wlan
         dev/soc/tegra
         dev/storage/ahci
         dev/storage/ata

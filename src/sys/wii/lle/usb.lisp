@@ -31,7 +31,7 @@
 
 (defun hw-lines-again ()
   "HOLLYWOOD.LISP's: the lines are levels, so a flag that was cleared while its line is up is set again"
-  (let ((bits (usb-asks)))
+  (let ((bits (logior (usb-asks) (wlan-asks))))
     (declare (type u32 bits))
     (setq *hw-ppc-irq-flag* (logior *hw-ppc-irq-flag* bits) *hw-arm-irq-flag* (logior *hw-arm-irq-flag* bits)))
   nil)

@@ -1,0 +1,37 @@
+ok 1. the chip: 04224318
+ok 1. core 0, chip common: 4243800D
+ok 1. core 1, 802.11: 42438129
+ok 1. core 2, PCI: 4243804C
+ok 1. core 3, PCMCIA: 424380D7
+ok 1. no core 4: 00000000
+ok 2. the window at 19000000h: nothing: 00000000
+ok 2. back at 18000000h: 04224318
+ok 2. at 18008000h: nothing: 00000000
+ok 3. core 1 has a PHY for 2.4 GHz: 00010000
+ok 3. its reset and clock word: 00050000
+ok 3. who it is stays: 42438129
+ok 4. shared word 3: 55AAAA55
+ok 4. its upper half written alone: BEEFAA55
+ok 4. read with the step: BEEFAA55
+ok 4. and the next word: 11223344
+ok 4. the place after two steps: 02010005
+ok 4. the scratch store's word 3 is another: 00000000
+wlan: word 2000 of store 01 is not described: 5 stores of 2000h words are
+ok 4. behind a store's end nothing is kept: 00000000
+ok 5. 604h, the lower half of 18Ch: 0000BBBB
+ok 5. 606h, the upper: 0000CCCC
+ok 6. the PHY: 3, 2, 7: 00003207
+ok 6. the radio's lower half: 0000017F
+ok 6. and upper: 00008205
+ok 6. a register of the PHY: 0000008C
+ok 6. one of the radio: 00000077
+tuples: 20/4 21/2 22/4 80/2 80/5 80/2 80/5 80/10 80/2 80/2 80/2 80/5 22/8
+ok 7. the maker and the card: 044B02D0
+ok 7. the address, its first four bytes: 02AABBCC
+ok 7. and its last two: 0000DDEE
+ok 7. function 1's starts at 2000h: 00000021
+ok 7. nothing between: 000000FF
+ok 8. the memory after a reset: 00000000
+ok 8. the clock word after it: 00010000
+failures: 0
+[exit 0]

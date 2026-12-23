@@ -8427,6 +8427,38 @@ code is never translated or copied. Cite the file and the commit.
   (CMD5, CMD52, CMD53), their arguments and responses, and the numbers of
   function 0's registers. Used by src/dev/storage/sdcard/sdio.lisp.
 
+- **[LINUXSSB]** The Linux kernel, tag v6.12, read 2026-12-23 for facts only,
+  no code taken: drivers/ssb/sdio.c (SHA-256
+  95a69140000a340d1d3e423b88b7fca83c83cd11e17b7423197f2b3b0ec85095) and
+  scan.c (SHA-256
+  0d56d396aad9fd2b4543e4d435e05841f04973ac106aa00285d743fb7334f5be), both
+  "GNU/GPL"; include/linux/ssb/ssb_regs.h (GPL-2.0, SHA-256
+  0dae88c2296d4fcbf7e0b4664b5f3ab00b11a7f3b4011ce0635408868f634e44),
+  ssb_driver_chipcommon.h (GPL-2.0-only, SHA-256
+  63daccd1ad68b321a229c7b61d3c16eae985c6de9c8a843d663bdcc2e0006eeb);
+  include/linux/mmc/sdio_ids.h (GPL-2.0, SHA-256
+  26a7853e7eee97104bda55f1d64fb3e381aa6632d20e7097252713c005c1c358). How an
+  SD card's IO function reaches the chip's backplane, the words that say who
+  a core is, the tuples of the card's description, its maker's and card's
+  numbers. Used by src/dev/net/wlan.
+
+- **[LINUXB43]** The Linux kernel, tag v6.12, read 2026-12-23 for facts only,
+  no code taken: drivers/net/wireless/broadcom/b43/main.c (GPL-2.0-or-later,
+  SHA-256 8038c05badeb8aa4288d7ffb250114aa0154cdb64c98b62c58da824cd96ca199)
+  and b43.h (GPL-2.0, SHA-256
+  538e144403fbaa90de37bdcec6a135aa99c7ec9dc54bde6f7fa0dd33eaaaa0ba). The
+  numbers of the wireless core's registers, how its memory is addressed, and
+  the check that a driver makes of them. Used by src/dev/net/wlan.
+
+- **[WIILOGS]** Two Wii consoles' own Linux boot logs, read 2026-12-23
+  through a page reader: `pastebin.com/2ZkQHycB` (the four cores with their
+  numbers, revisions and vendor; the card's tuples by length) and a thread of
+  the b43 list, `yhbt.net/lore/all/CAHsu+b9XNO5roFZNETAgs8_5OLymCaKNcTU1XUsc2
+  fXBu+4kpg@mail.gmail.com` (the chip's number, revision and package). The
+  PHY's and the radio's revisions are in neither: they are from logs of PCI
+  cards with the same chip, such as `ubuntuforums.org/showthread.php?t=910727`.
+  Used by src/dev/net/wlan.
+
 - **[LINUXHCIBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/bluetooth/hci_bcm.c (SHA-256
   dade33a665826c1002d7604b1683978a87886f364fbe220ea13418b6ab404183), read

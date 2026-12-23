@@ -64,6 +64,7 @@
   "the machine as the first boot stage leaves it, Starlet at the program's loader"
   (starlet-reset)
   (sys.gc::usb-reset)
+  (sys.gc::wlan-start)
   (starlet-set-ipc-lle 1)
   (sys.gc::hw-write32 #x18C #x1000)
   (sys.gc::hw-write32 #x060 (logior sys.gc::*hw-srnprot* #x20))
