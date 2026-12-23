@@ -105,7 +105,12 @@
   (cond ((= *stop-why* +stop-none+) +run-go+)
         ((= *stop-why* +stop-wait+) (s390-say-psw 1) +run-exit+)
         ((= *stop-why* +stop-refused+)
-         (say 0 "s390: an instruction the model refuses, refusal " (udec (s390-refused *cpu*)))
+         (let ((a (logand (s390-pc *cpu*) #xFFFFFF)))
+           (declare (type u32 a))
+           ;; the instruction's bytes, at the PC as a real address (its absolute place when DAT is off)
+           (say 0 "s390: an instruction the model refuses, refusal " (udec (s390-refused *cpu*)) ", at "
+                (hex a 6) ": " (hex (if (< (+ a 6) *mainsize*) (mem-read 32 (s370-absolute *cpu* a) :be) 0) 8)
+                " " (hex (if (< (+ a 6) *mainsize*) (mem-read 16 (s370-absolute *cpu* (+ a 4)) :be) 0) 4)))
          (s390-say-psw 2)
          +run-fault+)
         (t +run-fault+)))
