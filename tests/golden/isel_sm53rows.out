@@ -1,0 +1,45 @@
+add: none
+sub: none
+mul: none
+and: none
+or: none
+xor: none
+not: none
+shl: b
+shr: a b
+asr: b
+eq: a b
+ne: a b
+ult: a b
+ule: a b
+slt: none
+sle: none
+popcnt: a
+clz: a
+select: none
+brev: a
+ubfe: a
+ibfe: a
+ubfe: a o w
+ibfe: a o w
+(+ p 1): low bits yes, whole no
+(wrap 32 (- p q)): low bits yes, whole yes
+(wrap 40 (+ p 1)): low bits yes, whole no
+(sext 16 p): low bits yes, whole yes
+(sext 40 p): low bits yes, whole no
+(ash p 3): low bits yes, whole no
+(ash p -3): low bits no, whole no
+(ash q p): low bits no, whole no
+(ash p (- q)): low bits no, whole no
+(logand p 255): low bits yes, whole yes
+(logand p -256): low bits yes, whole no
+(if (= q 1) p 0): low bits yes, whole no
+(if (= p 1) q 0): low bits no, whole no
+(floor p q): low bits no, whole no
+vset: 4 rows, proved 4
+vsetp: 3 rows, proved 3
+vmnmx: 6 rows, proved 6
+shr-r: 6 rows, proved 6
+shl-r: 3 rows, proved 3
+bfe-r: 8 rows, proved 8
+[exit 0]

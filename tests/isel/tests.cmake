@@ -1344,6 +1344,9 @@ xspe_eval_test(isel_sm53brx ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LI
 xspe_eval_test(isel_sm53ldg ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53ldg.lisp)
 xspe_eval_test(isel_sm53quad ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53quad.lisp)
 xspe_eval_test(isel_sm53fset ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53fset.lisp)
+# the translator's cover on grv: which uint operands each kind reads past their low 32 bits (core's LOW-BITS-ONLY-P), and
+# each row of the instructions that compare, shift or take fields proved (VSET, VSETP, VMNMX: a signed immediate)
+xspe_eval_test(isel_sm53rows ${sm53spv_lisp} ${grvspv_xl_lisp} ${CMAKE_CURRENT_LIST_DIR}/sm53rows.lisp)
 xspe_eval_test(isel_sm53spv ${sm53spv_lisp} ${PROJECT_SOURCE_DIR}/src/isel/gpuxl.lisp ${CMAKE_CURRENT_LIST_DIR}/sm53spv.lisp)
 xspe_ctil_opts(TESTS isel_sm53spv OPTS --workers ${XSPE_CTIL_WORKERS})
 set_tests_properties(isel_sm53spv PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS})

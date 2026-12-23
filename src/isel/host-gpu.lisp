@@ -52,8 +52,7 @@
     (declare (ignorable leaves))
     (case kind
       (:u32 (or (and (integerp expr) (<= 0 expr #xFFFFFFFF))
-                (and (consp expr) (member (car expr) '(:reg :rf :slot)))
-                (gpu-scalar-array-word-p expr)
+                (gpu-scalar-word-p expr)
                 ;; a field (a symbol) or a form of fields and constants
                 (and (or (symbolp expr) (consp expr)) *static-p* (funcall *static-p* expr)
                      (not (mentions-p expr '(if))))))
@@ -69,6 +68,9 @@
                         (or (integerp (second expr)) (and *static-p* (funcall *static-p* (second expr)))))
                    (gpu-scalar-array-word-p expr)))
       (t nil)))
+
+  (defun gpu-scalar-word-p (expr) "a register, a slot or a word of an array: 32 bits, whatever is in it"
+    (or (and (consp expr) (member (car expr) '(:reg :rf :slot))) (gpu-scalar-array-word-p expr)))
 
   (defun gpu-scalar-array-word-p (expr)
     "is EXPR a word of a guest's global array of 32-bit words at an index
