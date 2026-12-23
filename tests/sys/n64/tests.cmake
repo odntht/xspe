@@ -7,8 +7,9 @@
 # CPU's description (n64_refuse); an idle loop's turns counted at once
 # against each one run (n64_idle); in an hle build, the graphics microcode
 # in HLE on hand-made display lists (n64_gfx); the RSP on an SPU of a PS3
-# (n64_rspspu); with host threads, the RSP
-# on its own thread against the RSP in step (n64_rspthr, lower_n64_rspthr).
+# (n64_rspspu); with host threads, the RSP on its own thread against the
+# RSP in step (n64_rspthr, lower_n64_rspthr); without them, the RSP in
+# turns with the CPU (lower_n64_rspturns).
 if(XSPE_MACHINE STREQUAL "n64")
     set(n64_t ${CMAKE_CURRENT_LIST_DIR})
     set(n64_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_RDP} ${XSPE_N64})
@@ -90,6 +91,11 @@ if(XSPE_MACHINE STREQUAL "n64")
             # a hundred runs of a few hundred thousand PClocks: seconds; a lock that never comes ends it
             set_tests_properties(lower_n64_rsprec PROPERTIES TIMEOUT 600)
         endif()
+    elseif(NOT XSPE_MACHINE_INTERP AND EXISTS ${PROJECT_SOURCE_DIR}/src/rec/n64.lisp)
+        # a build without host threads is the one whose RSP always takes turns: rsprec.lisp's last part alone
+        xspe_lower_test(n64_rspturns ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_MIPS} ${XSPE_RDP}
+            ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86} ${XSPE_N64} ${XSPE_REC}
+            ${n64_t}/rspturns.lisp ${n64_t}/rspturnsrun.lisp)
     endif()
 endif()
 
