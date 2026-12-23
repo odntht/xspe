@@ -209,32 +209,19 @@
 
 (declaim (type isa.dxil:dxil-module *gd-m*)
          (type shade-iface *gd-iface*)
-         (type (simple-array u32 (65536)) *gd-id* *gd-slot-base*)
-         (type (simple-array u32 (16)) *gd-uav*)
-         (type (simple-array (unsigned-byte 8) (16)) *gd-uav-used*)
-         (type (simple-array u32 (20)) *gd-cbank* *gd-srv* *gd-smp*)
-         (type (simple-array (unsigned-byte 8) (20)) *gd-cbank-used* *gd-tex-shape* *gd-tex-dim*
-               *gd-tex-flags* *gd-tex-has-dim* *gd-tex-need-smp* *gd-tex-need-cmp*)
-         (type (simple-array (unsigned-byte 8) (32)) *gd-in-mask* *gd-out-mask* *gd-in-sig-i32* *gd-out-sig-i32*)
-         (type (simple-array u32 (32)) *gd-in-sig* *gd-out-sig*)
-         (type (simple-array u32 (16384)) *gd-slots*)
          (type u64 *gd-tex-types*)
          (type u32 *grvdxil-why* *grvdxil-why-kind* *gd-stage* *gd-float* *gd-approx*
                *gd-int64* *gd-cbv* *gd-cbv-used* *gd-slot-n* *gd-bytes*
                *gd-use-iface* *gd-in-attr-types* *gd-out-rt-types* *gd-relaxed* *gd-cbank-range*
-               *gd-flip-y* *gd-origin-bottom* *gd-depth-neg-one* *gd-pos-slot* *gd-pos-z* *gd-pos-w* *gd-local-used* *gd-local-ptr*))
-(defvar *gd-m* (isa.dxil:make-dxil-module)) (defvar *gd-iface* (make-shade-iface))
-(defvar *gd-id* (make-array 65536 :element-type 'u32 :initial-element +gd-unset+)) (defvar *gd-slot-base* (make-array 65536 :element-type 'u32 :initial-element +gd-unset+))
-(defvar *gd-uav* (make-array 16 :element-type 'u32 :initial-element 0)) (defvar *gd-uav-used* (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0))
-(defvar *gd-cbank* (make-array 20 :element-type 'u32 :initial-element 0)) (defvar *gd-cbank-used* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
-(defvar *gd-srv* (make-array 20 :element-type 'u32 :initial-element 0)) (defvar *gd-smp* (make-array 20 :element-type 'u32 :initial-element 0))
-(defvar *gd-tex-shape* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0)) (defvar *gd-tex-dim* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
-(defvar *gd-tex-flags* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0)) (defvar *gd-tex-has-dim* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
-(defvar *gd-tex-need-smp* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0)) (defvar *gd-tex-need-cmp* (make-array 20 :element-type '(unsigned-byte 8) :initial-element 0))
-(defvar *gd-in-mask* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)) (defvar *gd-out-mask* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
-(defvar *gd-in-sig* (make-array 32 :element-type 'u32 :initial-element 0)) (defvar *gd-out-sig* (make-array 32 :element-type 'u32 :initial-element 0))
-(defvar *gd-in-sig-i32* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0)) (defvar *gd-out-sig-i32* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
-(defvar *gd-slots* (make-array 16384 :element-type 'u32 :initial-element 0))
+               *gd-flip-y* *gd-origin-bottom* *gd-depth-neg-one* *gd-pos-slot* *gd-pos-z* *gd-pos-w* *gd-local-ptr*))
+(defvar *gd-m* (isa.dxil:make-dxil-module))
+(defvar *gd-iface* (make-shade-iface))
+(define-grv-tables u32 +gd-unset+ (*gd-id* 65536) (*gd-slot-base* 65536))
+(define-grv-tables u32 0 (*gd-uav* 16) (*gd-cbank* 20) (*gd-srv* 20) (*gd-smp* 20) (*gd-in-sig* 32) (*gd-out-sig* 32)
+  (*gd-slots* 16384))
+(define-grv-tables (unsigned-byte 8) 0
+  (*gd-uav-used* 16) (*gd-cbank-used* 20) (*gd-tex-shape* 20) (*gd-tex-dim* 20) (*gd-tex-flags* 20) (*gd-tex-has-dim* 20)
+  (*gd-tex-need-smp* 20) (*gd-tex-need-cmp* 20) (*gd-in-mask* 32) (*gd-out-mask* 32) (*gd-in-sig-i32* 32) (*gd-out-sig-i32* 32))
 (defparameter *grvdxil-why* 0 "0 on success, else refusal reason (1..5 matching *grvspv-why*; 4=buf overflow, 6=table overflow)")
 (defparameter *grvdxil-why-kind* 0)
 (defparameter *gd-stage* isa.dxil:+dxil-stage-cs+)
@@ -244,7 +231,7 @@
 (defparameter *gd-tex-types* 0) (defparameter *gd-relaxed* 0) (defparameter *gd-cbank-range* 65536)
 (defparameter *gd-flip-y* 0) (defparameter *gd-origin-bottom* 0) (defparameter *gd-depth-neg-one* 0)
 (defparameter *gd-pos-slot* +gd-unset+) (defparameter *gd-pos-z* +gd-unset+) (defparameter *gd-pos-w* +gd-unset+)
-(defparameter *gd-local-used* 0) (defparameter *gd-local-ptr* 0)
+(defparameter *gd-local-ptr* 0)
 
 (defun gd-refuse (why kind)
   (declare (type u32 why kind))
@@ -385,6 +372,11 @@
   (declare (type u32 a))
   (isa.dxil:dxil-emit-binop *gd-m* (gd-inst-code "lshr") isa.dxil:+ty-i32+ a
                             (isa.dxil:dxil-const-i32 *gd-m* 2)))
+
+(defun gd-local-word (x)
+  "the pointer to the word of the invocation's own memory that node X loads or stores: the graph keeps its place in the array"
+  (declare (type u32 x))
+  (isa.dxil:dxil-emit-gep-local *gd-m* *gd-local-ptr* (gd-word-idx (gd-val (grv-arg-of x 1)))))
 
 (defun gd-param (k)
   (declare (type u32 k))
@@ -1145,11 +1137,8 @@
              (declare (type u32 b idx))
              (when (< b +gd-bindings+)
                (isa.dxil:dxil-emit-uav-store-handle m (gd-uav b) idx (gd-val (grv-arg-of x 2))))))
-          ((or (= k (grv-kind "local-load")) (= k (grv-kind "local-store")))
-           (let* ((idx (isa.dxil:dxil-emit-binop m isa.dxil::+binop-and+ isa.dxil:+ty-i32+ (gd-word-idx (gd-val (grv-arg-of x 1))) (isa.dxil:dxil-const-i32 m 4095)))
-                  (ptr (isa.dxil:dxil-emit-gep-local m *gd-local-ptr* idx)))
-             (declare (type u32 idx ptr))
-             (if (= k (grv-kind "local-load")) (setf (aref *gd-id* x) (isa.dxil:dxil-emit-load m isa.dxil:+ty-i32+ ptr)) (isa.dxil:dxil-emit-store m ptr (gd-val (grv-arg-of x 2))))))
+          ((= k (grv-kind "local-load")) (setf (aref *gd-id* x) (isa.dxil:dxil-emit-load m isa.dxil:+ty-i32+ (gd-local-word x))))
+          ((= k (grv-kind "local-store")) (isa.dxil:dxil-emit-store m (gd-local-word x) (gd-val (grv-arg-of x 2))))
           ((= k (grv-kind "barrier"))
            (isa.dxil:dxil-emit-barrier m 3))
           ((= (grv-p-atomic-kind-p k) 1) (gd-atomic x))
@@ -1262,7 +1251,7 @@
       (setf (aref *gd-in-mask* i) 0 (aref *gd-out-mask* i) 0 (aref *gd-in-sig* i) 0 (aref *gd-out-sig* i) 0
             (aref *gd-in-sig-i32* i) 0 (aref *gd-out-sig-i32* i) 0))
     (dotimes (x *grv-n*) (setf (aref *gd-id* x) +gd-unset+ (aref *gd-slot-base* x) +gd-unset+))
-    (setq *gd-float* 0 *gd-approx* 0 *gd-int64* 0 *gd-cbv* 0 *gd-cbv-used* 0 *gd-slot-n* 0 *gd-local-used* 0 *gd-local-ptr* 0
+    (setq *gd-float* 0 *gd-approx* 0 *gd-int64* 0 *gd-cbv* 0 *gd-cbv-used* 0 *gd-slot-n* 0 *gd-local-ptr* 0
           *gd-pos-z* +gd-unset+ *gd-pos-w* +gd-unset+
           *gd-pos-slot* (if (and (= *gd-use-iface* 0) (= stage isa.dxil:+dxil-stage-vs+)) 0 +gd-unset+))
     ;; Pre-scan used UAV/CBV/SRV/Sampler bindings, signatures, and gamma/theta slots so handles & allocas live in entry block 0
@@ -1327,7 +1316,8 @@
                                (setf (aref *gd-tex-need-smp* unit) 1))
                              (when (logtest flags +shade-sample-shadow+)
                                (setf (aref *gd-tex-need-cmp* unit) 1)))))))
-                ((or (= k (grv-kind "local-load")) (= k (grv-kind "local-store"))) (setq *gd-local-used* 1))
+                ((or (= k (grv-kind "local-load")) (= k (grv-kind "local-store")))
+                 (when (= *gd-local-ptr* 0) (setq *gd-local-ptr* (isa.dxil:dxil-emit-alloca-local m))))
                 ((or (= k (grv-kind "load")) (= k (grv-kind "store")) (= (grv-p-atomic-kind-p k) 1))
                  (let ((b (grv-imm-of x)))
                    (declare (type u32 b))
@@ -1355,7 +1345,6 @@
                      (let ((ty (gd-theta-slot-ty x args i)))
                        (declare (type u32 ty))
                        (when (/= ty 0) (gd-alloc-slots-for ty))))))))))
-    (when (= *gd-local-used* 1) (setq *gd-local-ptr* (isa.dxil:dxil-emit-alloca-local m)))
     (when (and (= *grvdxil-why* 0) (/= stage isa.dxil:+dxil-stage-cs+))
       (if (= *gd-use-iface* 1)
           (gd-setup-gfx-sigs-iface stage)
