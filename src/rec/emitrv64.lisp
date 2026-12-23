@@ -253,22 +253,7 @@
   (declare (type u32 target))
   (rec-rv64-jal +rv64-zr+ (wrap 64 (- target *rec-pos*))))
 
-(defun rec-patch-rel32 (at)
-  "patch the JAL (opcode #x6F) or B-type branch (opcode #x63) ending at AT to branch to *rec-pos*"
-  (declare (type u32 at))
-  (let* ((p (- at 4))
-         (w (logior (aref *rec-code* p) (ash (aref *rec-code* (+ p 1)) 8)
-                    (ash (aref *rec-code* (+ p 2)) 16) (ash (aref *rec-code* (+ p 3)) 24)))
-         (d (wrap 64 (- *rec-pos* p)))
-         (opc (logand w #x7F)))
-    (declare (type u32 p) (type u64 w d) (type u8 opc))
-    (setq w (if (= opc #x6F)
-                (logior (logand w #x00000FFF) (ash (rv64-jimm d) 12))
-                (logior (logand w #x01FFF07F)
-                        (ash (rv64-bimm-hi d) 25)
-                        (ash (rv64-bimm-lo d) 7))))
-    (dotimes (k 4) (setf (aref *rec-code* (+ p k)) (ldb (byte 8 (* 8 k)) w))))
-  nil)
+(define-rec-reloc-patcher :rv64 isa.rv64::rv64)
 
 (defmacro rv64-skip () '(rec-rv64-jal +rv64-zr+ 0))
 
@@ -633,38 +618,7 @@
   (rec-rv64 (rv64w addi :rd r :rs1 r :imm12 0))
   nil)
 
-(defun rec-aot-patch-branch (w at target)
-  "patch RV64 AUIPC/JALR (+/-2 GiB), JAL (+/-1 MiB), or B-type (+/-4 KiB) word W at AT to TARGET -> u64 (bit 32 = overflow)"
-  (declare (type u64 w) (type u32 at target))
-  (let ((op (logand w #x7F)))
-    (declare (type u8 op))
-    (cond ((= op #x17)
-           ;; AUIPC (first half of AUIPC + JALR +-2 GiB jump pair)
-           (let ((d (wrap 64 (- target at))))
-             (declare (type u64 d))
-             (if (and (>= d #x7FFFF800) (< d #xFFFFFFFF80000000))
-                 (ash 1 32)
-                 (logior (logand w #x00000FFF) (ash (ldb (byte 20 12) (+ d #x800)) 12)))))
-          ((= op #x67)
-           ;; JALR (second half of AUIPC + JALR +-2 GiB jump pair; AUIPC sits at AT - 4)
-           (let ((d (wrap 64 (- target (- at 4)))))
-             (declare (type u64 d))
-             (if (and (>= d #x7FFFF800) (< d #xFFFFFFFF80000000))
-                 (ash 1 32)
-                 (logior (logand w #x000FFFFF) (ash (ldb (byte 12 0) d) 20)))))
-          (t
-           (let* ((jal (= op #x6F))
-                  (far (if (>= target at) (- target at) (- at target)))
-                  (room (if jal #x100000 #x1000))
-                  (d (wrap 64 (- target at))))
-             (declare (type u64 far room d))
-             (if (or (> far room) (and (= far room) (>= target at)))
-                 (ash 1 32)
-                 (if jal
-                     (logior (logand w #x00000FFF) (ash (rv64-jimm d) 12))
-                     (logior (logand w #x01FFF07F)
-                             (ash (rv64-bimm-hi d) 25)
-                             (ash (rv64-bimm-lo d) 7)))))))))
+;; rec-aot-patch-branch is derived above by DEFINE-REC-RELOC-PATCHER from DEFABI-RELOCS + DEFINSN.
 
 (defun rec-aot-emit-jump (pc kind)
   "emit an unconditional AUIPC t0 + JALR x0, t0 (+/-2 GiB) jump to PC noted as KIND"

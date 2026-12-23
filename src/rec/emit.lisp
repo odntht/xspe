@@ -1800,3 +1800,85 @@
      (defun rec-aot-emit-ret (kept) (declare (type u8 kept) (ignore kept)) nil)
      (defun rec-aot-emit-jr-check (fn-lo fn-size far)
        (declare (type u64 fn-lo fn-size) (type u8 far) (ignore fn-lo fn-size far)) nil)))
+
+(defmacro define-rec-reloc-patcher (host-key isa-sym &key (roles '(:jump :cond-branch :far-hi :far-lo :literal)) on-overflow)
+  "derive REC-AOT-PATCH-BRANCH and REC-PATCH-REL32 from DEFABI-RELOCS and ISA-SYM's DEFINSN encodings
+   (opcode masks, field positions, bit slices, signed reach, alignment and byte order)"
+  (let* ((abi-name (abi-of-host host-key))
+         (be-p (eq (core::isa-endian (core::find-isa isa-sym)) :big))
+         (load-word (if be-p
+                        '(logior (ash (aref *rec-code* p) 24)
+                                 (ash (aref *rec-code* (+ p 1)) 16)
+                                 (ash (aref *rec-code* (+ p 2)) 8)
+                                 (aref *rec-code* (+ p 3)))
+                        '(logior (aref *rec-code* p)
+                                 (ash (aref *rec-code* (+ p 1)) 8)
+                                 (ash (aref *rec-code* (+ p 2)) 16)
+                                 (ash (aref *rec-code* (+ p 3)) 24))))
+         (store-word (if be-p
+                         '(setf (aref *rec-code* p)       (ldb (byte 8 24) nw)
+                                (aref *rec-code* (+ p 1)) (ldb (byte 8 16) nw)
+                                (aref *rec-code* (+ p 2)) (ldb (byte 8 8)  nw)
+                                (aref *rec-code* (+ p 3)) (ldb (byte 8 0)  nw))
+                         '(dotimes (k 4)
+                            (setf (aref *rec-code* (+ p k)) (ldb (byte 8 (* 8 k)) nw))))))
+    `(progn
+       (defun rec-aot-patch-branch (w at target)
+         "patch branch/relocation word W at AT to TARGET from DEFABI-RELOCS + DEFINSN -> u64 (bit 32 = overflow)"
+         (declare (type u64 w) (type u32 at target))
+         ,(reloc-dispatch-form abi-name isa-sym 'w 'at 'target :roles roles))
+
+       (defun rec-patch-rel32 (at)
+         "patch the branch ending at AT in *rec-code* to *rec-pos* via DEFABI-RELOCS + DEFINSN"
+         (declare (type u32 at))
+         (let* ((p (- at 4))
+                (target *rec-pos*)
+                (w ,load-word)
+                (nw (rec-aot-patch-branch w p target)))
+           (declare (type u32 p target) (type u64 w nw))
+           ,(if on-overflow
+                `(if (/= (ash nw -32) 0)
+                     ,on-overflow
+                     ,store-word)
+                store-word))
+         nil))))
+
+(defmacro rec-patch-code-reloc (host-key isa-sym reloc-name at-expr target-expr &key on-overflow)
+  "patch the single 32-bit word at AT-EXPR in *rec-code* to TARGET-EXPR using named relocation RELOC-NAME
+   derived from DEFABI-RELOCS and ISA-SYM's DEFINSN"
+  (let* ((abi-name (abi-of-host host-key))
+         (entry (or (abi-reloc abi-name reloc-name)
+                    (error "rec-patch-code-reloc: no reloc ~S on ABI ~S" reloc-name abi-name)))
+         (resolved (reloc-resolve entry isa-sym))
+         (be-p (eq (getf resolved :endian) :big))
+         (p-var (gensym "P"))
+         (t-var (gensym "T"))
+         (w-var (gensym "W"))
+         (nw-var (gensym "NW"))
+         (load-word (if be-p
+                        `(logior (ash (aref *rec-code* ,p-var) 24)
+                                 (ash (aref *rec-code* (+ ,p-var 1)) 16)
+                                 (ash (aref *rec-code* (+ ,p-var 2)) 8)
+                                 (aref *rec-code* (+ ,p-var 3)))
+                        `(logior (aref *rec-code* ,p-var)
+                                 (ash (aref *rec-code* (+ ,p-var 1)) 8)
+                                 (ash (aref *rec-code* (+ ,p-var 2)) 16)
+                                 (ash (aref *rec-code* (+ ,p-var 3)) 24))))
+         (store-word (if be-p
+                         `(setf (aref *rec-code* ,p-var)       (ldb (byte 8 24) ,nw-var)
+                                (aref *rec-code* (+ ,p-var 1)) (ldb (byte 8 16) ,nw-var)
+                                (aref *rec-code* (+ ,p-var 2)) (ldb (byte 8 8)  ,nw-var)
+                                (aref *rec-code* (+ ,p-var 3)) (ldb (byte 8 0)  ,nw-var))
+                         `(dotimes (b 4)
+                            (setf (aref *rec-code* (+ ,p-var b)) (ldb (byte 8 (* 8 b)) ,nw-var))))))
+    `(let* ((,p-var ,at-expr)
+            (,t-var ,target-expr)
+            (,w-var ,load-word)
+            (,nw-var ,(reloc-patch-word-form resolved w-var p-var t-var :check-range (not (null on-overflow)))))
+       (declare (type u32 ,p-var ,t-var) (type u64 ,w-var ,nw-var))
+       ,(if on-overflow
+            `(if (/= (ash ,nw-var -32) 0)
+                 ,on-overflow
+                 ,store-word)
+            store-word)
+       nil)))

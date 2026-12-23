@@ -1,0 +1,26 @@
+aapcs64 (elf machine=183 abs64=257 call=283 addr=275 addr-lo=277 pad=#x0):
+  b26 (jump): mask=#x7C000000 match=#x14000000 clear=#xFC000000 reach=[-134217728,134217724] align=4 live=atomic-word
+  b19-cond (cond-branch): mask=#xFF000010 match=#x54000000 clear=#xFF00001F reach=[-1048576,1048572] align=4 live=atomic-word
+  b19-cbz (cond-branch): mask=#x7E000000 match=#x34000000 clear=#xFF00001F reach=[-1048576,1048572] align=4 live=atomic-word
+  ldr19 (literal): mask=#x3F000000 match=#x1C000000 clear=#xFF00001F reach=[-1048576,1048572] align=4 live=no
+lp64d (elf machine=243 abs64=2 call=19 addr=23 addr-lo=24 pad=#x0):
+  auipc-hi20 (far-hi): mask=#x0000007F match=#x00000017 clear=#x00000FFF reach=[-2147483648,2147481599] align=1 live=no
+  jalr-lo12 (far-lo): mask=#x0000707F match=#x00000067 clear=#x000FFFFF reach=[-2147483648,2147481599] align=1 live=no
+  jal (jump): mask=#x0000007F match=#x0000006F clear=#x00000FFF reach=[-1048576,1048574] align=2 live=atomic-word
+  branch (cond-branch): mask=#x0000007F match=#x00000063 clear=#x01FFF07F reach=[-4096,4094] align=2 live=atomic-word
+ppc64-elf (elf machine=21 abs64=38 call=10 addr=252 addr-lo=250 pad=#x0):
+  b24 (jump): mask=#xFC000000 match=#x48000000 clear=#xFC000003 reach=[-33554432,33554428] align=4 live=atomic-word
+  bc14 (cond-branch): mask=#xFC000000 match=#x40000000 clear=#xFFFF0003 reach=[-32768,32764] align=4 live=atomic-word
+  pool-ha (pool-hi): mask=#xFC000000 match=#x3C000000 clear=#xFFFF0000 reach=[-2147483648,2147450879] align=1 live=no
+  pool-lo (pool-lo): mask=#xFC000000 match=#x38000000 clear=#xFFFF0000 reach=[-2147483648,2147450879] align=1 live=no
+ppc64-elfv2 (elf machine=21 abs64=38 call=10 addr=252 addr-lo=250 pad=#x0):
+  b24 (jump): mask=#xFC000000 match=#x48000000 clear=#xFC000003 reach=[-33554432,33554428] align=4 live=atomic-word
+  bc14 (cond-branch): mask=#xFC000000 match=#x40000000 clear=#xFFFF0003 reach=[-32768,32764] align=4 live=atomic-word
+  pool-ha (pool-hi): mask=#xFC000000 match=#x3C000000 clear=#xFFFF0000 reach=[-2147483648,2147450879] align=1 live=no
+  pool-lo (pool-lo): mask=#xFC000000 match=#x38000000 clear=#xFFFF0000 reach=[-2147483648,2147450879] align=1 live=no
+sysv-x86-64 (elf machine=62 abs64=1 call=4/-4 addr=2/-4 pad=#xCC)
+win64 (elf machine=62 abs64=1 call=4/-4 addr=2/-4 pad=#xCC)
+a64 patcher: B(+16,-8,ov) B.EQ(ok,ov) CBZ(-4) LDR-lit(+32) NOP(refused) ok
+rv64 patcher: JAL(+16,-4,-2,ov) BNE(-4,ov) AUIPC+JALR(+0x1F00,ov) ok
+ppc64 patcher: B(+32,-4,ov) BC(+32K-4,-32K,ov,misaligned) ok
+[exit 0]

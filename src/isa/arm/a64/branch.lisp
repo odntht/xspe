@@ -47,3 +47,24 @@
   (set-x rd 64 (wrap 64 (pc-rel (sext 21 (logior (ash immhi 2) immlo))))))
 (defa64 adrp (:doc "adrp")
   (set-x rd 64 (wrap 64 (+ (logand (insn-pc) (lognot #xFFF)) (sext 33 (ash (logior (ash immhi 2) immlo) 12))))))
+
+;;; ---- ABI relocation facts (src/core/reloc.lisp) --------------------------------
+
+(defabi-relocs aapcs64
+  :isa a64
+  :ref "[AAELF64] 5.7 (Relocations); [ARMARM] B2.2.5 (Concurrent modification and execution of instructions)"
+  :elf (:machine 183 :abs64 257 :call-reloc 283 :call-addend 0
+        :addr-reloc 275 :addr-addend 0 :addr-lo-reloc 277 :addr-lo-pcrel nil :pad-byte 0)
+  :entries
+  ((:name :b26 :role :jump :insns (b-uncond bl)
+    :slices ((imm26 (2 26))) :live-patch :atomic-word
+    :ref "[AAELF64] R_AARCH64_JUMP26/CALL26; [ARMARM] B2.2.5")
+   (:name :b19-cond :role :cond-branch :insns (b-cond)
+    :slices ((imm19 (2 19))) :live-patch :atomic-word
+    :ref "[AAELF64] R_AARCH64_CONDBR19; [ARMARM] B2.2.5")
+   (:name :b19-cbz :role :cond-branch :insns (cbz-32 cbnz-32 cbz-64 cbnz-64)
+    :slices ((imm19 (2 19))) :live-patch :atomic-word
+    :ref "[AAELF64] R_AARCH64_CONDBR19; [ARMARM] B2.2.5")
+   (:name :ldr19 :role :literal :insns (ldr-lit-fpsimd)
+    :slices ((imm19 (2 19))) :live-patch nil
+    :ref "[AAELF64] R_AARCH64_LD_PREL_LO19")))

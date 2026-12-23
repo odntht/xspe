@@ -310,7 +310,10 @@ changes a role with a pin; build-time checks keep the roles apart and keep `rsp`
 
 **From the ABIs.** What a host's code must keep and which registers its ABI gives the stack are the host's ABI,
 declared once in `src/core/abi.lisp` (`defabi`: System V AMD64, System V i386, AAPCS64; the guests' conventions in
-the same file, each machine naming its own in `XSPE_MACHINE_ABI`). `regmap.lisp` reads them: the callee-saved
+the same file, each machine naming its own in `XSPE_MACHINE_ABI`). Relocation facts live beside them in
+`src/core/reloc.lisp` (`defabi-relocs`: ELF relocation types, live-patchability, and instruction displacement slices);
+`define-rec-reloc-patcher` and `rec-patch-code-reloc` (`src/rec/emit.lisp`) derive opcode masks, field clear masks,
+bit packing, signed reach, alignment and endianness directly from `definsn` rather than hardcoding them per host. `regmap.lisp` reads them: the callee-saved
 registers a block's trampolines save (`host-callee-saved`), the stack pointer no role may take, A64's reserved
 registers (X16 and X17, X18, the frame record's X29 and X30). Where a machine declares a well-behaved stack
 (`XSPE_MACHINE_STACK_RAM`, docs/relaxations.md "The guest stack is always ours"; on by default in an `hle` build

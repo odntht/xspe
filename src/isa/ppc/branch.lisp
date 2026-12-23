@@ -270,3 +270,43 @@
 (defppu dstst ((31 6) "..... ..... ....." (374 10) ".") (:asm "dstst") (:feature :vmx)
   (:doc "Data Stream Touch for Store"))
 (defppu dss ((31 6) "..... ..... ....." (822 10) ".") (:asm "dss") (:feature :vmx) (:doc "Data Stream Stop"))
+
+;;; ---- ABI relocation facts (src/core/reloc.lisp) ---------------------------
+
+(defabi-relocs ppc64-elf
+  :isa ppc
+  :ref "[PPC64ELF] 4.5 (Relocation); [PPCISA] Book II 1.8"
+  :elf (:machine 21 :abs64 38 :call-reloc 10 :call-addend 0
+        :addr-reloc 252 :addr-addend 0 :addr-lo-reloc 250 :addr-lo-pcrel nil :pad-byte 0)
+  :entries
+  ((:name :b24 :role :jump :insns (b)
+    :slices ((li (2 24))) :live-patch :atomic-word
+    :ref "[PPC64ELF] R_PPC64_REL24; [PPCISA] Book I 2.4")
+   (:name :bc14 :role :cond-branch :insns (bc)
+    :slices ((bd (2 14))) :live-patch :atomic-word
+    :ref "[PPC64ELF] R_PPC64_REL14; [PPCISA] Book I 2.4")
+   (:name :pool-ha :role :pool-hi :insns (addis)
+    :slices ((si (16 16))) :bias #x8000 :pc-delta -4 :reach (-2147483648 2147450879) :align 1 :live-patch nil
+    :ref "[PPC64ELF] R_PPC64_REL16_HA")
+   (:name :pool-lo :role :pool-lo :insns (addi)
+    :slices ((si (0 16))) :pc-delta -8 :reach (-2147483648 2147450879) :align 1 :live-patch nil
+    :ref "[PPC64ELF] R_PPC64_REL16_LO")))
+
+(defabi-relocs ppc64-elfv2
+  :isa ppc
+  :ref "[PPC64ELFV2] 3.5 (Relocation); [PPCISA] Book II 1.8"
+  :elf (:machine 21 :abs64 38 :call-reloc 10 :call-addend 0
+        :addr-reloc 252 :addr-addend 0 :addr-lo-reloc 250 :addr-lo-pcrel nil :pad-byte 0)
+  :entries
+  ((:name :b24 :role :jump :insns (b)
+    :slices ((li (2 24))) :live-patch :atomic-word
+    :ref "[PPC64ELFV2] R_PPC64_REL24; [PPCISA] Book I 2.4")
+   (:name :bc14 :role :cond-branch :insns (bc)
+    :slices ((bd (2 14))) :live-patch :atomic-word
+    :ref "[PPC64ELFV2] R_PPC64_REL14; [PPCISA] Book I 2.4")
+   (:name :pool-ha :role :pool-hi :insns (addis)
+    :slices ((si (16 16))) :bias #x8000 :pc-delta -4 :reach (-2147483648 2147450879) :align 1 :live-patch nil
+    :ref "[PPC64ELFV2] R_PPC64_REL16_HA")
+   (:name :pool-lo :role :pool-lo :insns (addi)
+    :slices ((si (0 16))) :pc-delta -8 :reach (-2147483648 2147450879) :align 1 :live-patch nil
+    :ref "[PPC64ELFV2] R_PPC64_REL16_LO")))
