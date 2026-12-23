@@ -449,7 +449,8 @@
                     (shade-srgb-decode (vec4-ref u 2)) (vec4-ref u 3)))))
 (deffp dp2a #x2E "a.x * b.x + a.y * b.y + c.z"
   (fp-write (vec4-splat (fadd :f32 :rne (vec4-dot 2 (fp-src 0) (fp-src 1)) (vec4-ref (fp-src 2) 2)))))
-(deffp txl #x2F "Texture sample at an explicit level (source 1's x, unverified)"
+(deffp txl #x2F "Texture sample at an explicit level: source 1's x (a console was given the level in all four lanes, so which one it
+   reads is unverified)"
   (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod explicit) (vec4-ref (fp-src 1) 0) 0 0 0)))
 (deffp txb #x31 "Texture sample with a level bias (source 1's x, unverified)"
   (fp-write (fp-sample cpu insn (fp-src 0) (gfx-code shade-lod bias) (vec4-ref (fp-src 1) 0) 0 0 0)))

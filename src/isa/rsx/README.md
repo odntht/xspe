@@ -200,6 +200,46 @@ So nothing is shown before the second flip that waits, and everything after
 it. Why the first does not do is not known. `rsx-display-waits` models that:
 the flips of a dark display are done, and the presenter is not told of them.
 
+### Kills and textures of a draw of our own
+
+`src/isel/grvrsx.lisp` writes grv's `sample` as the instruction whose `DEFINSN` gives `FP-SAMPLE` the same level and flags
+(TEX, TXP, TXL, TXB), at coordinates that are one register's or are moved into one. How many dimensions the texture has,
+whether its texel is compared with the third coordinate and whether its coordinates are normalised is the unit's state, so
+the instruction does not say it. Refused are a sample with gradients (TXD), one in a vertex program, one of a layer of a
+texture, and what is no plain sample (a fetch, a gather, a size), for which the chip has no instruction.
+
+`DEFINE-RSX-FIELDS` names the parts of a method's value once: `RSX-PART` reads one where the method's effect on the abstract
+state is derived (`texture.lisp`), `RSX-WORD` puts a value together where commands are made.
+
+`tests/lv2/texture.c` ran on a PS3 with system software 4.92 on 2026-12-23. Each draw covers 64 x 64 pixels with an 8 x 8
+texture of A8R8G8B8 in the chip's own memory, so every texture is enlarged, by eight:
+
+| Asked | The console |
+|---|---|
+| KIL by a varying, with bit 7 of `SET_SHADER_CONTROL` | right in each pixel |
+| TEX, the nearest texel, a texture in rows of 64 bytes | right in each pixel |
+| the same without LN in its format: Morton's order, x the lowest bit | right in each pixel |
+| TEX at coordinates that the program worked out | right in each pixel |
+| KIL by the alpha that TEX has just given | right in each pixel: the chip waited for the texel by itself |
+| TXP, with r and q both 2 | right in each pixel |
+| TXL at level 1, which lies behind level 0 with the same pitch | right in each pixel |
+| the filter between the texels of an enlarged texture | at most 2 of 255 from the exact mean |
+
+That shows these parts of a unit's words as `texture.lisp` has them: the offset and the location, LN against Morton's order,
+the pitch, the remap `AAE4h` as a whole, two levels, the nearest texel and the filter for enlarging. What no draw could tell
+apart, and what is therefore still by reading:
+
+- **the size:** width and height were both 8, so their halves could be the other way round; no size was other than a power of 2;
+- **a texture made smaller:** its filter was never used, nor the level that the chip chooses by itself;
+- **TXP:** that the chip divides, but not that it does so by q and not by r. Nor that TEX does not divide: q was 1 there;
+- **the depth,** always 1, and **the address modes:** one of eight, clamp to edge, reached in the last draw alone;
+- **`INVALIDATE_L2`:** no texture changed after the chip had read it;
+- **bit 7 of `SET_SHADER_CONTROL`:** no kill was tried without it;
+- **a unit without the state that the firmware's library sends first** (`SET_TEXTURE_CONTROL2` among it): each list began with it.
+
+Between the texels our rasterizer gives the exact mean and the chip does not. Weights cut down to 8 or 9 bits give 231 of the
+256 channels of the row that was logged, and the others 1 away; that is a fit, not the rule.
+
 ### A draw on a console
 
 What a PS3 with system software 4.92 showed on 2026-12-22, by lists of a program that opens the RSX with LV2's syscalls
