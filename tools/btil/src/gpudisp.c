@@ -6015,6 +6015,34 @@ static void pack_kernel_args(uint32_t *dst, const void *ctx, const struct ctil_g
 		dst[pos++] = buf_byte_offs[i];
 }
 
+static int g_gpu_stats_on;
+
+void ctil_gpu_stats_say(void)
+{
+	const struct ctil_gpu_stats *s = &g_gpu_stats;
+	if (!g_gpu_stats_on || s->gpu_dispatches + s->cpu_fallbacks + s->cpu_priced_skips + s->trap_fallbacks + s->long_fallbacks == 0)
+		return;
+	fprintf(stderr, "ctil: GPU: %llu batches taken from it (last on %s), %.3f s there and back; on the CPU %llu for the price, "
+	        "%llu too long, %llu trapped, %llu failed\n", (unsigned long long)s->gpu_dispatches,
+	        s->last_backend ? s->last_backend : "none", (double)s->device_ns / 1e9, (unsigned long long)s->cpu_priced_skips,
+	        (unsigned long long)s->long_fallbacks, (unsigned long long)s->trap_fallbacks, (unsigned long long)s->cpu_fallbacks);
+	fflush(stderr);
+}
+
+#ifdef GPU_FORKS
+/* a worker says its own, not what ctil did before it */
+static void gpu_stats_child(void) { memset(&g_gpu_stats, 0, sizeof g_gpu_stats); }
+#endif
+
+void ctil_gpu_stats_on(void)
+{
+	g_gpu_stats_on = 1;
+	atexit(ctil_gpu_stats_say);
+#ifdef GPU_FORKS
+	(void)pthread_atfork(NULL, NULL, gpu_stats_child);
+#endif
+}
+
 void ctil_gpu_get_stats(struct ctil_gpu_stats *out)
 {
 	if (!out)
@@ -6978,6 +7006,7 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
 		}
 	}
 	g_gpu_stats.gpu_dispatches++;
+	g_gpu_stats.device_ns += t_disp1 > t_disp0 ? t_disp1 - t_disp0 : 0;
 	g_gpu_stats.ro_resident_hits += ro_hit_cnt;
 	g_gpu_stats.ro_resident_uploads += nro_uploads;
 	g_gpu_stats.last_xfer_bytes = up_bytes + rb_bytes;

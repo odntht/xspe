@@ -42,6 +42,7 @@
  *   --gpu-cal FILE     the same, from FILE's measures (ctil --gpu-calibrate FILE writes them), not this run's
  *   --gpu-backends L   the back ends that may open a GPU: all, none, or a list of vk,amdgpu,amdgpu_gfx9,d3dkmt_nv
  *                      (default: the build's XSPE_CTIL_GPU_BACKENDS)
+ *   --gpu-stats        what a GPU did for ctil and for each worker, said at each one's end
  *   --profile FILE     the Lisp functions' CPU time, sampled in ctil and its workers, to FILE (prof.c)
  *   --profile-us N     the interval of its samples that ctil asks, microseconds (1000)
  *
@@ -80,7 +81,7 @@ static void usage(void)
 	      "  options of every mode: --workers N, --set NAME=VALUE, --time, --gc-stats, --gc-stress N,\n"
 	      "                         --independent serial|workers|lanes|gpu|all, --indep-debug, --plan-debug,\n"
 	      "                         --recognise, --multi-target, --gpu-plan, --gpu-cal FILE, --profile FILE [--profile-us N],\n"
-	      "                         --gpu-backends all|none|LIST (vk,amdgpu,amdgpu_gfx9,d3dkmt_nv)\n",
+	      "                         --gpu-backends all|none|LIST (vk,amdgpu,amdgpu_gfx9,d3dkmt_nv), --gpu-stats\n",
 	      stderr);
 	exit(2);
 }
@@ -601,7 +602,9 @@ static void take_options(int *argc, char **argv)
 				exit(2);
 			}
 			i++;
-		} else if (v && !strcmp(a, "--profile"))
+		} else if (!strcmp(a, "--gpu-stats"))
+			ctil_gpu_stats_on();
+		else if (v && !strcmp(a, "--profile"))
 			ctil_opt.profile = v, i++;
 		else if (v && !strcmp(a, "--profile-us"))
 			ctil_opt.profile_us = opt_count(a, v, 100, 1000000), i++;

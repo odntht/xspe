@@ -901,6 +901,9 @@ that takes more than 100 ms in a lane stays on the CPU: such a batch lasts as lo
 ends send a batch at once. Tests: `isel_gpuwait` (an endless kernel, on lavapipe only) and `isel_gpukern` (each kernel
 in parts of one work group).
 
+`ctil --gpu-stats` says at the end of ctil and of each worker what a GPU did for it: the batches whose results it took,
+their time, and those that stayed on the CPU, with the reason.
+
 A device is one process's. `gpudisp.c` closes each before a `fork` (`pthread_atfork`), so ctil and its workers each open
 their own at their next dispatch, from the prices probed once: a copied one would be one mapped command buffer that
 two processes write. The test `ctil_gpubackends` runs `gpudisp.c` on a machine of its own, with no GPU: the lists, and a

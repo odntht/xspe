@@ -38,6 +38,7 @@
 #if !defined(__FreeBSD__)
 #define _POSIX_C_SOURCE 200809L
 #endif
+#include "gpudisp.h"
 #include "lisp.h"
 
 #include <errno.h>
@@ -366,6 +367,7 @@ static void worker_end(const char *text, int status)
 	close(worker_fd);
 	fflush(stdout);
 	fflush(stderr);
+	ctil_gpu_stats_say();
 	_exit(bad ? 2 : status);
 }
 
