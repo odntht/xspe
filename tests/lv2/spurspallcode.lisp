@@ -74,7 +74,7 @@
           ;; a jump to itself never ends: how far +ALL-LEFT+ takes it is the program's to say, in whole blocks
           (when (= k +all-left+)
             (all-state cpu (mod (+ first (* 8 i) s) +states+) (* 32 i))
-            (setf (values why k) (multiple-value-bind (state dmem why k) (rsp-on-spu cpu program +all-left+) (declare (ignore state dmem)) (values why k)))
+            (let ((end (multiple-value-list (rsp-on-spu cpu program +all-left+)))) (setq why (third end) k (fourth end)))
             (dotimes (j k) (isa.mips::rsp-step cpu)))
           (dotimes (j 512)
             (let ((v (mem-read 64 (+ isa.mips::+rsp-dmem+ (* 8 j)))) (was (aref dmem j)))
