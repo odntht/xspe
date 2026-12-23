@@ -10895,17 +10895,22 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 		if (wcls_t(t) == 512) {
 			const iv wide = INT_IV(v);
 			const uint64_t *w = wide.w;
-			sb_printf(b, "{{{UINT64_C(0x%llx), UINT64_C(0x%llx)}, {UINT64_C(0x%llx), UINT64_C(0x%llx)}}, "
-				  "{{UINT64_C(0x%llx), UINT64_C(0x%llx)}, {UINT64_C(0x%llx), UINT64_C(0x%llx)}}}",
+			sb_printf(b,
+				  "{.lo = {.lo = {.lo = UINT64_C(0x%llx), .hi = UINT64_C(0x%llx)}, "
+				  ".hi = {.lo = UINT64_C(0x%llx), .hi = UINT64_C(0x%llx)}}, "
+				  ".hi = {.lo = {.lo = UINT64_C(0x%llx), .hi = UINT64_C(0x%llx)}, "
+				  ".hi = {.lo = UINT64_C(0x%llx), .hi = UINT64_C(0x%llx)}}}",
 				  (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2],
 				  (unsigned long long)w[3], (unsigned long long)w[4], (unsigned long long)w[5],
 				  (unsigned long long)w[6], (unsigned long long)w[7]);
 		} else if (wcls_t(t) == 256)
-			sb_printf(b, "{{UINT64_C(0x%llx), UINT64_C(0x%llx)}, {UINT64_C(0x%llx), UINT64_C(0x%llx)}}",
+			sb_printf(b,
+				  "{.lo = {.lo = UINT64_C(0x%llx), .hi = UINT64_C(0x%llx)}, "
+				  ".hi = {.lo = UINT64_C(0x%llx), .hi = UINT64_C(0x%llx)}}",
 				  (unsigned long long)INT_IV(v).w[0], (unsigned long long)INT_IV(v).w[1], (unsigned long long)INT_IV(v).w[2],
 				  (unsigned long long)INT_IV(v).w[3]);
 		else if (is_wide_t(t))
-			sb_printf(b, "{UINT64_C(0x%llx), UINT64_C(0x%llx)}", (unsigned long long)INT_IV(v).w[0],
+			sb_printf(b, "{.lo = UINT64_C(0x%llx), .hi = UINT64_C(0x%llx)}", (unsigned long long)INT_IV(v).w[0],
 				  (unsigned long long)INT_IV(v).w[1]);
 		else {
 			cv lit = int_lit(INT_IV(v));

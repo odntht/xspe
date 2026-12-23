@@ -1169,9 +1169,8 @@
 ;;; Scalar FPRs f0..f13 are volatile (f14..f31 callee-saved, untouched) and managed in a separate temp pool
 ;;; so VMX and scalar FP never collide on Cell PPU's disjoint VR and FPR register files.
 ;;;
-;;; Memory layout note: ctil's kit_u128 is struct { uint64_t lo, hi; } (8-byte aligned), while VMX lvx/stvx
-;;; loads/stores 16-byte-aligned big-endian (hi << 64 | lo). REC-VCTX-LOAD and REC-VCTX-STORE bounce through
-;;; the 16-byte-aligned frame scratch slot +ppc-vscratch-slot+(r1), swapping lo/hi and working at any offset.
+;;; Memory layout note: ctil's kit_u128 is 16-byte aligned and laid out as { uint64_t hi, lo; } on
+;;; big-endian hosts, matching VMX lvx/stvx (hi << 64 | lo) directly with no stack bounce or LHS stall.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun rec-vec-host-tables ()
@@ -1308,27 +1307,31 @@
           (rec-g2f width r +ppc-ip0+)
           r)))))
 
-(defun rec-vctx-load (r off)
-  "load 128-bit kit_u128 {lo, hi} at [context + OFF] into big-endian VMX register R = (hi << 64 | lo)"
-  (declare (type u8 r) (type u32 off))
-  (rec-ppc-ctx 8 1 +ppc-ip0+ (+ off 8))
-  (rec-ppc (ppcw std :rs +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))
-  (rec-ppc-ctx 8 1 +ppc-ip0+ off)
-  (rec-ppc (ppcw std :rs +ppc-ip0+ :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))
-  (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
-  (rec-ppc (ppcw lvx :vd r :ra +ppc-sp+ :rb +ppc-ip0+))
+(defun rec-ppc-vctx (load r off)
+  "128-bit direct VMX load (LOAD 1: lvx) or store (stvx) of register R at 16-byte-aligned [context + OFF]"
+  (declare (type u8 load r) (type u32 off))
+  (let ((c (rec-reg :context)))
+    (declare (type u8 c))
+    (if (= off 0)
+        (rec-ppc (if (= load 1) (ppcw lvx :vd r :ra 0 :rb c) (ppcw stvx :vd r :ra 0 :rb c)))
+        (progn
+          (if (< off 32768)
+              (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si off))
+              (rec-mov-imm +ppc-ip0+ off))
+          (rec-ppc (if (= load 1)
+                       (ppcw lvx :vd r :ra c :rb +ppc-ip0+)
+                       (ppcw stvx :vd r :ra c :rb +ppc-ip0+))))))
   nil)
 
-(defun rec-vctx-store (r off)
-  "store big-endian VMX register R = (hi << 64 | lo) into 128-bit kit_u128 {lo, hi} at [context + OFF]"
+(defun rec-vctx-load (r off)
+  "load 16-byte-aligned big-endian kit_u128 {hi, lo} at [context + OFF] into VMX register R"
   (declare (type u8 r) (type u32 off))
-  (rec-ppc (ppcw addi :rt +ppc-ip0+ :ra 0 :si +ppc-vscratch-slot+))
-  (rec-ppc (ppcw stvx :vd r :ra +ppc-sp+ :rb +ppc-ip0+))
-  (rec-ppc (ppcw ld :rt +ppc-ip0+ :ra +ppc-sp+ :ds (ash +ppc-vscratch-slot+ -2)))
-  (rec-ppc-ctx 8 0 +ppc-ip0+ (+ off 8))
-  (rec-ppc (ppcw ld :rt +ppc-ip0+ :ra +ppc-sp+ :ds (ash (+ +ppc-vscratch-slot+ 8) -2)))
-  (rec-ppc-ctx 8 0 +ppc-ip0+ off)
-  nil)
+  (rec-ppc-vctx 1 r off))
+
+(defun rec-vctx-store (r off)
+  "store VMX register R into 16-byte-aligned big-endian kit_u128 {hi, lo} at [context + OFF]"
+  (declare (type u8 r) (type u32 off))
+  (rec-ppc-vctx 0 r off))
 
 (defun rec-vctx-load-word0 (r off width)
   "load narrow WIDTH-bit (8/16/32) state slot at [context + OFF] into VMX word 0 (bits 96..127), other words 0"

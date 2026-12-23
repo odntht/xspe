@@ -1132,11 +1132,19 @@ CTIL_INLINE double CTIL_N(ddiv)(double x, double y)
 	return CTIL_N(rf64)(r);
 }
 
-/* ---- 128-bit unsigned values (v128 and wide exact results) ------------ */
+/* ---- 128-bit unsigned values (v128 and wide exact results) ------------
+ *
+ * 16-byte aligned so SIMD host emitters (e.g. PPC64 VMX lvx/stvx) can load
+ * and store state slots directly without a stack bounce. On big-endian hosts
+ * { hi, lo } matches native 128-bit register byte order (hi << 64 | lo). */
 
 typedef struct {
+#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) || defined(__BIG_ENDIAN__)
+	uint64_t hi, lo;
+#else
 	uint64_t lo, hi;
-} CTIL_N(u128);
+#endif
+} CTIL_ALIGN(16) CTIL_N(u128);
 
 CTIL_INLINE CTIL_N(u128) CTIL_N(mk128)(uint64_t hi, uint64_t lo)
 {
