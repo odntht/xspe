@@ -658,13 +658,13 @@
       (t nil)))
 
   (defun writes-slot-reads (writes)
-    "the state slots WRITES' plans read ((:slot name) anywhere in them), each once"
-    (let ((out nil))
+    "the state slots WRITES' plans read ((:slot name) anywhere in them), each once; a shared piece is walked once"
+    (let ((out nil) (seen (make-hash-table :test 'eq)))
       (labels ((walk (x)
-                 (cond ((atom x))
+                 (cond ((or (atom x) (gethash x seen)))
                        ((and (eq (car x) :slot) (consp (cdr x)) (symbolp (second x)) (null (cddr x)))
                         (pushnew (second x) out))
-                       (t (walk (car x)) (walk (cdr x))))))
+                       (t (setf (gethash x seen) t) (walk (car x)) (walk (cdr x))))))
         (dolist (w writes) (walk (cdr w))))
       (nreverse out)))
 
