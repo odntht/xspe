@@ -93,6 +93,7 @@ DEFAULT_CASES = (
     ('wii', 'vk', ()),
     ('android/arm64', 'sw', ()),
     ('adsp', 'vk', ()),
+    ('s390', 'sw', ()),
     ('gba', 'sw+lv2', ()),
     ('gba', 'sw+lv2+lisp', ()),
     ('n64', 'sw+lv2', ()),
