@@ -2889,12 +2889,31 @@
 
       (defun rec-x86-pool (form reg hi lo vvvv imm imm-bytes)
         "form FORM (with optional trailing immediate IMM of IMM-BYTES bytes) whose memory operand is
-         the 128-bit constant HI:LO in the block's 16-aligned pool: [rip + d]"
+         the 128-bit constant HI:LO in the block's 16-aligned pool: [rip + d], or [the pool's register + a byte]
+         for one of the first sixteen, where the block has that register and the word is no EVEX one (the encoder
+         gives EVEX no one-byte displacement)"
         (declare (type u32 form) (type u8 reg vvvv imm-bytes) (type u64 hi lo imm))
         ;; IA-32 has no rip-relative operand, and no plan of its reads the pool (rec-vform)
         (rec-host-case
-          :x86-64 ((rec-emit-m form reg 16 (rec-no-index) 1 0 vvvv imm)))
-        (rec-pool-read hi lo imm-bytes))
+          :x86-64 ((let ((k (rec-pool-index hi lo)))
+                     (declare (type u32 k))
+                     (if (and (/= *rec-pool-base-at* 0) (< k 16)
+                              (= (isa.x86::x86e isa.x86::evex (aref isa.x86::*x86-enc* (rec-short-form form t reg vvvv))) 0))
+                         (rec-emit-m form reg *rec-pool-base* (rec-no-index) 1 (- (* 16 k) +rec-pool-bias+) vvvv imm)
+                         (progn (rec-emit-m form reg 16 (rec-no-index) 1 0 vvvv imm)
+                                (rec-pool-read hi lo imm-bytes)))))
+          :i386 ((rec-pool-read hi lo imm-bytes)))
+        nil)
+
+      (defun rec-host-pool-base-load ()
+        "the register the block took for its constants (*REC-POOL-BASE*) = the pool + the bias: LEA r, [rip + d],
+         its displacement written with the pool (REC-POOL-FLUSH)"
+        (rec-host-case
+          :x86-64 ((when (/= *rec-pool-base* +no-reg+)
+                     (rec-emit-m (rec-form lea.r64.m) *rec-pool-base* 16 (rec-no-index) 1 0 0 0)
+                     (setq *rec-pool-base-at* *rec-pos*)))
+          :i386 (nil))
+        nil)
 
       (defun rec-vconst-cheap-p (hi lo)
         "true on x86: a 128-bit constant loads in one RIP-relative memory operand, so reserving a
@@ -2919,7 +2938,8 @@
          on x86-64; no-op on IA-32"
         (declare (type u32 word) (ignorable word))
         (rec-host-case
-          :x86-64 ((rec-x86-pool (rec-form ldmxcsr.m32) 0 0 word 0 0 0))
+          :x86-64 ((rec-emit-m (rec-form ldmxcsr.m32) 0 16 (rec-no-index) 1 0 0 0)
+                   (rec-pool-read 0 word 0))
           :i386 (nil))
         nil)
 

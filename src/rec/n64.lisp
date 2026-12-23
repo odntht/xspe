@@ -527,7 +527,7 @@
          (let ((n 0) (end nil) (at pc))
            (declare (type u32 n at))
            (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
-           (setq *rec-temps-max* 0 *rec-chain* 0 *rec-step-pos* 0)
+           (setq *rec-temps-max* 0 *rec-pool-reads* 0 *rec-chain* 0 *rec-step-pos* 0)
            (rec-vbegin-block)
            (rsp-rec-block-begin 0)
            (loop

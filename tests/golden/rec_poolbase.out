@@ -1,0 +1,10 @@
+2 constants read twice: 54 bytes, with the register 42
+8 constants read twice: 180 bytes, with the register 132
+16 constants read twice: 348 bytes, with the register 252
+24 constants read twice: 516 bytes, with the register 420
+3 reads: none
+4 reads: rbp
+4 reads, 7 scratch registers taken: rbp
+40 reads, all 8 taken: none
+40 reads ahead of time: none
+failures 0

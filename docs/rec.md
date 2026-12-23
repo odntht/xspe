@@ -264,7 +264,14 @@ displacement. A form that reads 128 bits of its r/m, with no immediate
 after the displacement, reads a pool value where it lies (`pool-operands`,
 `rec-x86-pool`: PANDN xmm, [rip + d]; the pool is 16-aligned and so is a
 block's start, which the forms without VEX need); any other occurrence is
-loaded into a temporary where it is read. A pool value is never held in a
+loaded into a temporary where it is read. On x86-64 a block whose first pass
+counts more than three such reads (`rec-need-pool`) keeps a register that
+points into its pool (`rec-choose-pool-base`): RBP or RBX, a scratch register
+that none of its instructions takes, else an alias register that no guest
+register got, one that a call keeps in either case, loaded once at the
+entry. A read is then [register + one byte], three bytes shorter, for the
+first sixteen values and for every form but an EVEX one; the others stay
+[rip + d]. A pool value is never held in a
 register for a later reader, so it adds nothing to what a variant holds at
 once. An instruction's plans may read 32 values 96 times (`+rec-pool-insn+`,
 `+rec-pool-insn-loads+`, `variant-fits-p`; the SPU's fs reads 17 values 62

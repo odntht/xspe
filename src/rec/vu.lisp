@@ -611,7 +611,7 @@
   (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
   (dotimes (g 16) (setf (aref *vu-rec-gsegs* g) 0 (aref *vu-rec-glast* g) 0))
   (dotimes (k +rec-vslot-max+) (setf (aref *vu-rec-vsegs* k) 0 (aref *vu-rec-vlast* k) 0))
-  (setq *rec-temps-max* 0 *rec-counting* 1 *vu-rec-gseg* 1 *vu-rec-vseg* 1)
+  (setq *rec-temps-max* 0 *rec-pool-reads* 0 *rec-counting* 1 *vu-rec-gseg* 1 *vu-rec-vseg* 1)
   (rec-vbegin-block)
   (dotimes (j n)
     (let* ((w (aref *vu-rec-w* j)) (s (aref *vu-rec-s* j)) (upper (ldb (byte 32 32) w)) (lower (ldb (byte 32 0) w))
@@ -631,7 +631,7 @@
   nil)
 
 (defun vu-rec-aliases-p ()
-  "does the block hold a register in a host register?"
+  "does the block hold a register of the VU in a host register?"
   (or (/= *rec-valias-n* 0) (let ((a nil)) (dotimes (g 16) (unless (= (aref *rec-alias* g) +no-reg+) (setq a t))) a)))
 
 (defun vu-rec-store-gprs (all)
@@ -878,9 +878,10 @@
       (declare (type u32 entry))
       (vu-rec-emit-checks n)
       ;; the hot registers, past the checks: the slow way reads the state
-      (when (vu-rec-aliases-p)
-        (rec-mov (rec-reg :context) (rec-sched-state-reg))
-        (rec-load-hot-entry))
+      (if (vu-rec-aliases-p)
+          (progn (rec-mov (rec-reg :context) (rec-sched-state-reg))
+                 (rec-load-hot-entry))
+          (rec-pool-base-load))
       (setq *vu-rec-bk-owed* 0 *vu-rec-pc-owed* 0)
       (dotimes (j n)
         (vu-rec-emit-fast-pair j n (aref *vu-rec-w* j) (aref *vu-rec-s* j) (logand (+ pc (* 8 j)) +lcode-addr-mask+)))

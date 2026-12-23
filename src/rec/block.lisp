@@ -791,7 +791,7 @@
     ;; pass 1: the block's extent and its register uses (set the guest context before clearing *rec-uses*)
     (rec-block-begin key)
     (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
-    (setq *rec-temps-max* 0)
+    (setq *rec-temps-max* 0 *rec-pool-reads* 0)
     (rec-vbegin-block)
     (loop
       (when (or end (>= n +rec-max-insns+)) (return))

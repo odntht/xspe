@@ -94,7 +94,7 @@
             *rec-aot-plan* *rec-aot-inner* *rec-aot-ended*
             *rec-aot-extra-n* *rec-aot-extra-suspended* *rec-aot-fused* *rec-aot-in-frame-store*
             *rec-aot-block-n* *rec-aot-extra-reg* *rec-aot-extra-idx* *rec-aot-extra-gpr*
-            *rec-temps-max* *rec-push* *rec-npush*
+            *rec-temps-max* *rec-push* *rec-npush* *rec-pool-reads* *rec-pool-base* *rec-pool-base-at*
             *rec-chain* *rec-link-ways* *rec-cell-now* *rec-space-cold-on* *rec-scold-n*
             *rec-chain-guard* *rec-link-ctx-off* *rec-guard-jump* *rec-guard-own* *rec-cell-imm* *rec-dv-cell-imm*
             *rec-link-known* *rec-link-probe* *rec-probe-room* *rec-probe-stub* *rec-lcode-probe-stub*
@@ -712,6 +712,32 @@
   (when (and (= *rec-counting* 1) (> n *rec-temps-max*)) (setq *rec-temps-max* (min n +rec-nscratch+)))
   nil)
 
+(declaim (type u32 *rec-pool-reads* *rec-pool-base-at*) (type u8 *rec-pool-base*))
+(defparameter *rec-pool-reads* 0 "the reads of the constant pool in the block's plans (the first pass)")
+(defparameter *rec-pool-base* +no-reg+
+  "the host register that points into the block's constants (REC-CHOOSE-POOL-BASE), so that their addresses are short")
+(defparameter *rec-pool-base-at* 0 "the end of its load at the block's entry (REC-POOL-FLUSH patches it), 0 before it")
+
+(defconstant +rec-pool-bias+ 128
+  "where in the pool its register points (*REC-POOL-BASE*): a signed byte reaches the first sixteen constants")
+
+(defmacro rec-pool-base-load ()
+  "the load of the pool's register at the block's entry, where the block took one (the host layer's)"
+  (when (host-layer (rec-host-key) :pool-base) '(rec-host-pool-base-load)))
+
+(defun rec-need-pool (n)
+  "an instruction of the block reads the constant pool N times (the first pass)"
+  (declare (type u32 n))
+  (when (= *rec-counting* 1) (setq *rec-pool-reads* (+ *rec-pool-reads* n)))
+  nil)
+
+(defun rec-saved-p (r)
+  "does a called function keep host register R (*REC-SAVED*)?"
+  (declare (type u8 r))
+  (let ((s nil))
+    (dotimes (i (length *rec-saved*)) (when (= (aref *rec-saved* i) r) (setq s t)))
+    s))
+
 (defun rec-gpr-in (g)
   "a host register holding guest GPR G: its alias, or a temporary loaded from the state"
   (declare (type u16 g))
@@ -794,6 +820,48 @@
 
 ;;; ---- hot registers ---------------------------------------------------------------------------------
 
+(defun rec-scratch-p (r)
+  "is host register R one of the scratch registers?"
+  (declare (type u8 r))
+  (let ((s nil))
+    (dotimes (i +rec-nscratch+) (when (= (aref *rec-scratch* i) r) (setq s t)))
+    s))
+
+(defmacro define-rec-choose-pool-base ()
+  "REC-CHOOSE-POOL-BASE, by the host's fact :pool-base (regmap.lisp)"
+  (let ((bytes (host-layer (rec-host-key) :pool-base)))
+    (if (null bytes)
+        '(defun rec-choose-pool-base () "this host's reads of the pool are no shorter from a register" nil)
+        `(progn
+         (declaim (type u32 *rec-pool-base-cost*))
+         (defparameter *rec-pool-base-cost* ,(second bytes)
+           "the bytes the pool's register costs a block (:pool-base): in the kit's data, so that a copy of the kit with
+            a cost no block reaches runs without the register and is else the same")
+         (defun rec-choose-pool-base ()
+           "the register that points into the block's constants (*REC-POOL-BASE*), where the bytes that shorter
+            addresses save (the first pass's *REC-POOL-READS*) are more than it costs: a scratch register that no
+            instruction of the block takes, or an alias register that no guest register got, one that a call keeps
+            in either case, so it is loaded once and no guest register gives way to it. The last such scratch
+            register: a map lists RBX and RBP last, and a scheduled frame, which saves both, keeps the state in the
+            first of them. None ahead of time, whose frames hold their registers over many blocks"
+           (when (and (= *rec-aot* 0) (> (* ,(first bytes) *rec-pool-reads*) *rec-pool-base-cost*))
+             (dotimes (i +rec-nscratch+)
+               (let ((r (aref *rec-scratch* i)))
+                 (when (and (>= i *rec-temps-max*) (not (logbitp i *rec-alias-scratch*)) (rec-saved-p r)
+                            (not (logbitp r *rec-held-host*)))
+                   (setq *rec-pool-base* r))))
+             (when (= *rec-pool-base* +no-reg+)
+               (dotimes (k *rec-nalias*)
+                 (let ((r (aref *rec-alias-regs* k)))
+                   (when (and (rec-saved-p r) (not (rec-reg-used-p r)) (not (rec-scratch-p r)))
+                     (setq *rec-pool-base* r)))))
+             ;; no instruction gets it as a temporary (REC-BEGIN-INSN)
+             (dotimes (i +rec-nscratch+)
+               (when (= (aref *rec-scratch* i) *rec-pool-base*)
+                 (setq *rec-alias-scratch* (logior *rec-alias-scratch* (ash 1 i))))))
+           nil)))))
+(define-rec-choose-pool-base)
+
 (defun rec-choose-hot ()
   "give the most used guest GPRs (two uses at least) the alias registers. A
    register the map gives both roles (an alias and a scratch one, regmap.lisp)
@@ -801,6 +869,7 @@
    first pass's *rec-temps-max*: rec-temp takes the scratch registers in
    order), else an alias. A block of an ahead-of-time function's frame takes
    the function's (*rec-aot-plan*)"
+  (setq *rec-pool-base* +no-reg+ *rec-pool-base-at* 0)
   (dotimes (g *rec-gprs-held*) (setf (aref *rec-alias* g) +no-reg+))
   (setq *rec-alias-scratch* 0)
   (when (= *rec-aot-frame* 1)
@@ -830,6 +899,7 @@
             (setf (aref *rec-alias* best) r)
             (when (< idx +rec-nscratch+)
               (setq *rec-alias-scratch* (logior *rec-alias-scratch* (ash 1 idx)))))))))
+  (rec-choose-pool-base)
   (rec-choose-vhot)
   nil)
 
@@ -846,6 +916,7 @@
     (when (/= (aref *rec-alias* g) +no-reg+)
       (rec-load-gpr (aref *rec-alias* g) g)))
   (when (= *rec-aot-frame* 1) (rec-aot-fp-load-frame))
+  (rec-pool-base-load)
   (rec-vload-entry)
   nil)
 
@@ -939,6 +1010,7 @@
    instructions takes, or one its glue holds"
   (declare (type u8 r))
   (let ((used (and (< r 32) (or (logbitp r (rec-base-mask)) (logbitp r *rec-held-host*)))))
+    (when (= r *rec-pool-base*) (setq used t))
     (dotimes (g *rec-gprs-held*) (when (= (aref *rec-alias* g) r) (setq used t)))
     (dotimes (i *rec-temps-max*) (when (= (aref *rec-scratch* i) r) (setq used t)))
     used))
@@ -946,15 +1018,15 @@
 (defun rec-aliases-saved ()
   "a bit for each host register the block gives a guest GPR as its alias that a called function keeps
    (*REC-SAVED*, the ABI's callee-saved): what a block entered as a function, not through a trampoline, saves
-   itself (the scheduled frame, REC-SCHED-FRAME-BEGIN)"
+   itself (the scheduled frame, REC-SCHED-FRAME-BEGIN); the alias register that points into the block's constants too"
   (let ((m 0))
     (declare (type u32 m))
+    (dotimes (k *rec-nalias*)
+      (when (= (aref *rec-alias-regs* k) *rec-pool-base*) (setq m (logior m (ash 1 *rec-pool-base*)))))
     (dotimes (g *rec-gprs-held*)
       (let ((a (aref *rec-alias* g)))
         (declare (type u8 a))
-        (when (/= a +no-reg+)
-          (dotimes (i (length *rec-saved*))
-            (when (= (aref *rec-saved* i) a) (setq m (logior m (ash 1 a))))))))
+        (when (and (/= a +no-reg+) (rec-saved-p a)) (setq m (logior m (ash 1 a))))))
     m))
 
 ;; the ahead-of-time output's state (aot.lisp, rec-aot-note below)

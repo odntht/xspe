@@ -623,10 +623,9 @@
   (setf (aref *rec-pool* (+ (* 2 +rec-pool-max+) *rec-npool*)) 0)
   nil)
 
-(defun rec-pool-read (hi lo imm-bytes)
-  "record a pool fixup located IMM-BYTES before the end of the 4-byte field just emitted at *REC-POS*,
-   pointing to the 128-bit constant HI:LO in the block's pool, patched by REC-POOL-FLUSH"
-  (declare (type u64 hi lo) (type u8 imm-bytes))
+(defun rec-pool-index (hi lo)
+  "the 128-bit constant HI:LO's place in the block's pool, a new one's at its end"
+  (declare (type u64 hi lo))
   (let ((k 0))
     (declare (type u32 k))
     (loop
@@ -640,6 +639,14 @@
       (setf (aref *rec-pool* (* 2 k)) lo
             (aref *rec-pool* (+ (* 2 k) 1)) hi)
       (setq *rec-npool* (+ *rec-npool* 1)))
+    k))
+
+(defun rec-pool-read (hi lo imm-bytes)
+  "record a pool fixup located IMM-BYTES before the end of the 4-byte field just emitted at *REC-POS*,
+   pointing to the 128-bit constant HI:LO in the block's pool, patched by REC-POOL-FLUSH"
+  (declare (type u64 hi lo) (type u8 imm-bytes))
+  (let ((k (rec-pool-index hi lo)))
+    (declare (type u32 k))
     (setf (aref *rec-pool-fix* (* 2 *rec-nfix*)) (- *rec-pos* (+ 4 imm-bytes))
           (aref *rec-pool-fix* (+ (* 2 *rec-nfix*) 1)) (logior k (ash (the u32 imm-bytes) 16)))
     (setq *rec-nfix* (+ *rec-nfix* 1))
@@ -664,8 +671,9 @@
                  (aref *rec-code* (+ dst 8 b))     (ldb (byte 8 (* 8 b)) hi))))))
 
 (defun rec-pool-flush ()
-  "append the block's 16-byte-aligned 128-bit literal pool after its exit and patch every recorded load"
-  (when (> *rec-nfix* 0)
+  "append the block's 16-byte-aligned 128-bit literal pool after its exit and patch every recorded load, and the
+   load of the register that points into it"
+  (when (> *rec-npool* 0)
     (rec-pool-pad)
     (let ((base *rec-pos*))
       (declare (type u32 base))
@@ -679,7 +687,9 @@
                (ib (ash meta -16))
                (target (+ base (* 16 k))))
           (declare (type u32 at meta k ib target))
-          (rec-pool-patch at target ib)))))
+          (rec-pool-patch at target ib)))
+      (when (/= *rec-pool-base-at* 0)
+        (rec-pool-patch (- *rec-pool-base-at* 4) (+ base +rec-pool-bias+) 0))))
   (setq *rec-npool* 0 *rec-nfix* 0)
   nil)
 

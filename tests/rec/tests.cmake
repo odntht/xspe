@@ -950,6 +950,15 @@ if(XSPE_REC_V4)
 elseif(XSPE_HOST STREQUAL "x86")
     message(STATUS "rec_shortwords not registered: the building CPU's features (XSPE_X86_FEATURES) lack x86-64-v4's")
 endif()
+# the register that points into a block's constants (REC-CHOOSE-POOL-BASE): run natively, and when a block takes one
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    xspe_lower_run(rec_poolbase rec_poolbase NO_ECL
+        ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
+        ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp
+        ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_emitx86} ${rec_core}/vec.lisp
+        ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/genx86.lisp ${rec_core}/guest.lisp
+        ${rec_t}/poolbase.lisp)
+endif()
 # host FP mode state machine, (host-mode ...) guards, :v128 traps, and cold-end exact fallback executed natively on x86-64
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     xspe_lower_run(rec_fpmode rec_fpmode NO_ECL

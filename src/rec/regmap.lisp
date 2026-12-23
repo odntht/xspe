@@ -162,7 +162,10 @@
     '((:x86-64 :name "x86-64" :word-bits 64 :cmake-host :x86 :isel-host :x86 :layer "emitx86.lisp" :membase t :bulk-mem t :lcode-chain t :min-scratch 6
                ;; xmm16..xmm31: only an EVEX form names them (src/isa/x86/state.lisp, DEFREACH), on a host
                ;; with AVX-512VL
-               :vector-file (:package "ISA.X86" :state "X86" :file "XMM" :prefix "XMM" :model "HOST" :alias :wide))
+               :vector-file (:package "ISA.X86" :state "X86" :file "XMM" :prefix "XMM" :model "HOST" :alias :wide)
+               ;; a constant at [rip + disp32] is 3 bytes longer than at [register + disp8]; the register takes
+               ;; LEA r64, [rip + disp32], and a PUSH and a POP where the block did not save it
+               :pool-base (3 9))
       ;; no membase: a guest address's host offset is the displacement's base, HOST-EA's window, or a call;
       ;; only EAX..EBX have 8-bit low forms (SETcc), and ESI/EDI double as hot aliases or overflow scratch
       (:i386 :name "IA-32" :word-bits 32 :cmake-host :i386 :isel-host :i386 :layer "emitx86.lisp" :membase nil :bulk-mem nil :lcode-chain nil :min-scratch 3
@@ -185,7 +188,9 @@
      at least; :own the GPRs (names, or :fp :link, the ABI's) its blocks keep for themselves, no role's;
      :vector-file the host ISA's file of vector registers (:package, :state and :file its DEFREGS, :prefix
      their names', :model the host's model where the encodings depend on one) and which of them are the
-     vector aliases (:alias, HOST-VECTOR-SPLIT)")
+     vector aliases (:alias, HOST-VECTOR-SPLIT);
+     :pool-base, where a register that points into the block's constants makes their reads shorter: the bytes a
+     read saves, and the bytes the register costs a block (REC-CHOOSE-POOL-BASE)")
 
   (defparameter *regmap-scratch-want* 8
     "the scratch registers a derived map keeps before it gives a register to an alias: the plans' temporaries (at

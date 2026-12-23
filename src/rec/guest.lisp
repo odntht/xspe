@@ -788,7 +788,7 @@
             (declare (type u32 n) (type u8 first-hook) ,@(when dv-exit '((type u8 dvk dvw) (type u64 dvt))))
             ;; pass 1: the block's extent and its register uses
             (dotimes (g *rec-gprs-held*) (setf (aref *rec-uses* g) 0))
-            (setq *rec-temps-max* 0)
+            (setq *rec-temps-max* 0 *rec-pool-reads* 0)
             (rec-vbegin-block)
             ;; the devirtualisation fold over the same instructions: the decision at the last one, its target
             ,@(when dv-exit `((,(first dv))))
