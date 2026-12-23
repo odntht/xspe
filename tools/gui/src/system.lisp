@@ -57,8 +57,10 @@
 (define-abilities
   (can-build ("unix" "windows")
     "Needs a compiler, which this system has not: its emulators come ready made.")
+  (can-make ()
+    "This menu does not make emulators yet: the C menu does, and has the messages of it.")
   (can-fetch ()
-    "This menu cannot fetch xspe's sources yet: update them with git, or with the C menu.")
+    "This menu cannot fetch xspe's sources yet: on a computer the C menu does.")
   (can-ask ()
     "This menu has its own list of folders on every system, and no other one."))
 

@@ -94,8 +94,8 @@ is left out, and no system has a list of its own.
 
 In the Lisp menu a row names what it needs (`:needs can-build`, `src/lists.lisp`),
 and `src/system.lisp` alone says which systems have it. Two tests hold the rule:
-`gui_panels` makes each list on each system and prints the rows' number, a sum of
-their words in order, and how many are grey, so a missing row is seen;
+`gui_panels` makes each list and dialog on each system, holds its rows and their
+order against the first system's, and prints how many are grey;
 `gui_panels_same` wants the text cases of the C menu (`tests/xmb.txt`) from the Lisp
 menu, word for word.
 

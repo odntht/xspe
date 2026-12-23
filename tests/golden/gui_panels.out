@@ -11,7 +11,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
   item Look = Electric Blue
@@ -23,7 +23,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
   item Look = Electric Blue
@@ -35,7 +35,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
   item Look = Electric Blue
@@ -47,7 +47,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
     about: Standard limits make an emulator that runs on any computer.
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
   item Look = Electric Blue
@@ -59,7 +59,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
 > item Compiler = xcc
     about: The C compiler for builds. Auto uses the system cc if present, else xcc.
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
   item Look = Electric Blue
@@ -103,7 +103,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
 > item Look = Electric Blue
@@ -128,7 +128,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
 > item Look = Midnight
@@ -153,7 +153,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
 > item Look = Electric Blue
@@ -178,7 +178,7 @@ bar: Games Arcade Home consoles Handhelds Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
 > item Look = Electric Blue
@@ -203,7 +203,7 @@ bar: Games Home consoles Arcade Computers Other machines Making Messages [Settin
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
 > item Look = Electric Blue
@@ -228,7 +228,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
 > item Look = Electric Blue
@@ -253,7 +253,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   item Graphics limits = Standard
   item Compiler = Auto
   item Render scale = Auto
-  item File picker = Auto
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
 > item Look = Electric Blue
@@ -280,25 +280,138 @@ bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Mess
     about: Add, remove and order the folders that xspe lists games from.
 == last_cat
 bar: Games Home consoles Handhelds Arcade Computers Other machines [Making] Messages Settings
-> item Nothing is being made
-    about: Open a console in Consoles, then select Make it.
-== set_picker
+> off Nothing is being made
+    about: This menu does not make emulators yet: the C menu does, and has the messages of it.
+system files
+== set_keep
 bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messages [Settings]
-  item Jobs at once = 4
-  item Graphics limits = Standard
+  item Jobs at once = 6
+> item Graphics limits = This computer's
+    about: Standard limits make an emulator that runs on any computer.
   item Compiler = Auto
   item Render scale = Auto
-> item File picker = Built-in
-    about: How xspe chooses files and folders. Auto uses the system dialog, or the built-in browser when unavailable.
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
   item Look = Electric Blue
   item Quit
-system 0 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:0 2:625723248:0 9:1390315293:2 2:1806056830:0 12:3330319435:0
-system 1 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:0 2:625723248:0 9:1390315293:2 2:1806056830:0 12:3330319435:0
-system 2 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:5 2:1806056830:0 12:3330319435:0
-system 3 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:5 2:1806056830:0 12:3330319435:0
-system 4 3:1865868158:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:5 2:1806056830:0 12:3330319435:0
+-- the file after set_keep
+| games.0=WORK/g1
+| jobs=6
+| vk=device
+started again: the same
+== look_hide
+bar: Games Home consoles Arcade Computers Other machines Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+> row Handhelds = Hidden
+    about: Its place on the bar, and whether it is there.
+  row Arcade = Shown
+  row Computers = Shown
+  row Other machines = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+-- the file after look_hide
+| games.0=WORK/g1
+| jobs=4
+| ui.order=games,home,handheld,arcade,computer,program,making,messages,settings
+| ui.hide=handheld
+started again: the same
+== look_move
+bar: Games Home consoles Handhelds Other machines Arcade Computers Making Messages [Settings]
+  item Jobs at once = 4
+  item Graphics limits = Standard
+  item Compiler = Auto
+  item Render scale = Auto
+  off File picker = Auto
+  off Update xspe sources
+  off Sources branch
+> item Look = Electric Blue
+  item Quit
+list: Look
+  row Colours = Electric Blue
+  row Background = Gradient and wave
+  info Categories of the bar
+  row Games = Shown
+  row Home consoles = Shown
+  row Handhelds = Shown
+> row Other machines = Shown
+    about: Its place on the bar, and whether it is there.
+  row Arcade = Shown
+  row Computers = Shown
+  row Making = Shown
+  row Messages = Shown
+  row Settings = Always shown
+-- the file after look_move
+| games.0=WORK/g1
+| jobs=4
+| ui.order=games,home,handheld,program,arcade,computer,making,messages,settings
+started again: the same
+== folders_move
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Delta = .Z64
+  item Gamma = .GBA
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Games folders = 2 folders
+list: Games folders (4 games)
+> row g2 = 2 games
+    about: WORK/g2
+  row g1 = 2 games
+  row Add a folder
+-- the file after folders_move
+| games.0=WORK/g2
+| games.1=WORK/g1
+started again: the same
+== folders_remove
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Delta = .Z64
+  item Gamma = .GBA
+> item Games folders = 1 folder
+list: Games folders (2 games)
+> row g2 = 2 games
+    about: WORK/g2
+  row Add a folder
+-- the file after folders_remove
+| games.0=WORK/g2
+started again: the same
+== hidden_by_the_c_menu
+bar: [Games] Home consoles Handhelds Arcade Computers Making Messages Settings
+> item Alpha = .CUE
+    about: Disc image (.cue)
+  item Beta = .ISO
+  item Games folders = 1 folder
+Jobs at once = All processors: Not kept: the settings file has 128 settings, and this would be one more than the 128 there is room for
+Jobs at once = All processors: nothing said
+> row g1 = 2 games
+    about: WORK/g1
+  row g2 = 2 games
+  row Add a folder
+Not moved: the settings file could not be written
+Jobs at once = 4: Not kept: the settings file could not be written
+-- the file after refusals
+| games.0=WORK/g1
+| games.1=WORK/g2
+| jobs=4
+system 0 5:800616523:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:3 3:3372832695:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
+system 1 5:800616523:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:3 3:3372832695:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
+system 2 5:800616523:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:6 3:3372832695:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
+system 3 5:800616523:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:6 3:3372832695:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
+system 4 5:800616523:0 2:628062995:0 1:1399237183:0 1:3289968109:0 1:3316986538:0 2:1842906089:0 1:3528253935:1 2:625723248:2 9:1390315293:6 3:3372832695:0 2:935521245:0 1:1757566700:0 12:3330319435:0 2:1387963044:0 4:1981536191:0 as the first
 Gradient 3 gradient
 One colour 4 flat
 Two thin waves 2 waves
@@ -310,7 +423,7 @@ bar: Games Home consoles Handhelds Arcade Computers Other machines Making Messag
   off Graphics limits = Standard
   off Compiler = Auto
   item Render scale = Auto
-  item File picker = Built-in
+  off File picker = Auto
   off Update xspe sources
   off Sources branch
   item Look = Electric Blue

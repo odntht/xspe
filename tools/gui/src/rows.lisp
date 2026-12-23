@@ -3,7 +3,7 @@
 ;;;;
 ;;;; There are two tables: the items of a category, and the rows of the open list. Each is made new when something
 ;;;; changed (lists.lisp), and the picture, the keys, a press and --dump all read it. ROW adds one:
-;;;;   (row TABLE (ACT ARG) SIGN TITLE VALUE ABOUT :state S :needs ABILITY)
+;;;;   (row TABLE (ACT ARG) SIGN TITLE VALUE ABOUT :state S :needs ABILITY, or several: the first that lacks says why)
 ;;;; TITLE, VALUE and ABOUT are lists of parts as LINE-OF takes them (look.lisp).
 (in-package :gui.xmb)
 
@@ -69,10 +69,12 @@
 (defmacro row (tb (act &optional (arg 0)) sign title &optional value about &key (state 'row-normal) needs)
   (flet ((kept (parts) (if parts `(progn (line-parts ,@parts) (table-text ,tb)) `(tb-at ,tb))))
     (if needs
-        `(let ((has (able ,needs)))
-           (declare (type u32 has))
-           (table-row ,tb ,act ,arg ,sign (if (= has 1) ,state row-grey) ,(kept title) ,(kept value)
-                      (if (= has 1) ,(kept about) (progn (why-not ,needs) (table-text ,tb)))))
+        `(let ((lacks (cond ,@(loop for n in (if (listp needs) needs (list needs))
+                                    collect `((= 0 (able ,n)) ,n))
+                            (t 99))))
+           (declare (type u32 lacks))
+           (table-row ,tb ,act ,arg ,sign (if (= lacks 99) ,state row-grey) ,(kept title) ,(kept value)
+                      (if (= lacks 99) ,(kept about) (progn (why-not lacks) (table-text ,tb)))))
         `(table-row ,tb ,act ,arg ,sign ,state ,(kept title) ,(kept value) ,(kept about)))))
 
 (defun add-kept (k)
