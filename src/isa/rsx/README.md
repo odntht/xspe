@@ -240,6 +240,18 @@ apart, and what is therefore still by reading:
 Between the texels our rasterizer gives the exact mean and the chip does not. Weights cut down to 8 or 9 bits give 231 of the
 256 channels of the row that was logged, and the others 1 away; that is a fit, not the rule.
 
+### A machine's screen from its own rules
+
+The RSX has floats alone and a machine's pixel is whole numbers, so a pixel's program goes through three passes that know
+nothing of the RSX but its limit: the rules' bodies become a graph (`src/core/grvpixel.lisp`), each number a float that is it
+exactly (`src/core/grvwhole.lisp`), the graph a fragment program (`src/isel/grvrsx.lisp`). A word that a rule reads is a
+sample at the middle of its texel. `tests/lv2/screen.c` does that for the MC6847 (`src/isa/mc6847`): eight settings of its pins
+are programs of 90 to 147 instructions with 5 registers, and in our software rasterizer all 49152 pixels of each are the
+processor's. **No console has run it yet.**
+
+What is missing for a machine that draws many primitives: a pixel that reads its own target, and a memory larger than one
+texture.
+
 ### A draw on a console
 
 What a PS3 with system software 4.92 showed on 2026-12-22, by lists of a program that opens the RSX with LV2's syscalls
