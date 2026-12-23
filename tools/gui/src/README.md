@@ -63,7 +63,10 @@ compiler, no sources or no builder, the row is grey and says so.
 A computer's memory, cards and disks are rows too (`own.lisp`), and a copy of all
 choices can be kept as a machine of the user's own, `mine.N`. The keys are the C
 menu's. A disk marked to be committed is committed by the next run only while it has
-the image that it had when it was marked.
+the image that it had when it was marked. A disk with both keys, `--hdX` and
+`--hdX-rw`, has the image of the second one, in its row, for its mark and for the run.
+The mark goes out of the settings before the run. When they can't be written, nothing
+is committed, the mark stays, and Messages says why.
 
 An option that only another build has is grey, and names the switch. A build says its
 switches in `gen/build.lisp` beside the emulator, as for the C menu; one that says

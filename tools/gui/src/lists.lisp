@@ -189,6 +189,28 @@
         (setf (ui-keys ui) (- (ui-keys ui) 1))))
     1))
 
+(defun save-reason ()
+  "more on the line: why the settings file could not be written"
+  (line-more "the settings file could not be written, ")
+  (cond ((= *save-end* save-unread) (line-more "as it could not be read at the start"))
+        ((= *save-end* save-no-beside) (line-more "as no file can be made beside it"))
+        ((= *save-end* save-no-room) (line-more "as the disk has no room for it"))
+        ((= *save-end* save-no-file) (line-more "as it may not be changed"))
+        (t (line-more "as it would be too long")))
+  nil)
+
+(defmacro say-unsaved (ui what)
+  "WHAT did not come to pass with the reason, in the menu, and once in the messages until a save comes through"
+  `(progn (line-parts ,what ": " (save-reason)) (say-status ,ui) (log-unsaved ,ui)))
+
+(defun log-unsaved (ui)
+  (declare (type xmb ui))
+  (when (= 0 *save-said*)
+    (setq *save-said* 1)
+    (line-parts "== " (:text (slot-address ui 1)) ": " (save-reason) ". It is as it was")
+    (log-add *line* *line-n*))
+  nil)
+
 (defun setting-keep (ui n)
   "the line as the value of the key in slot 3, or no such key when N is 0; the file written -> 1, or 0: it could not be,
    which is said, and this one setting is what it was. Nothing is read again: what memory has is all there is, when the
@@ -207,10 +229,24 @@
     (when (= 0 (config-save ui))
       (copy-text (slot-address ui 11) (slot-address ui 12) was-n)
       (setting-put ui was-n)
-      (line-parts "Not kept: the settings file could not be written")
-      (say-status ui)
+      (say-unsaved ui "Not kept")
       (return-from setting-keep 0)))
   1)
+
+(defun setting-rename (ui)
+  "the setting of the key in slot 3 gets the key in slot 11 instead, in one save -> 1, or 0: there is no such setting, or the file
+   could not be written, which is said, and the setting is what it was"
+  (declare (type xmb ui))
+  (let ((i (config-index ui (slot-address ui 3))) (new (slot-address ui 11)) (old (slot-address ui 3)))
+    (declare (type u32 i new old))
+    (when (= i 0) (return-from setting-rename 0))
+    (let ((key (slot-address ui (+ key-slots -1 i))))
+      (declare (type u32 key))
+      (copy-text key new (cstr-len new slot-size))
+      (when (= 1 (config-save ui)) (return-from setting-rename 1))
+      (copy-text key old (cstr-len old slot-size))
+      (say-unsaved ui "Not kept")
+      0)))
 
 (defmacro keep-as (ui key &rest parts) `(progn (line-parts ,@parts) (label-at ,ui 3 ,key) (setting-keep ,ui *line-n*)))
 
@@ -618,8 +654,7 @@
   (let ((ok (config-save ui)))
     (when (= ok 0)
       (folder-swap ui i j)
-      (line-parts "Not moved: the settings file could not be written")
-      (say-status ui))
+      (say-unsaved ui "Not moved"))
     (scan-games ui)
     ok))
 

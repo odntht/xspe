@@ -13,6 +13,8 @@
   (let ((disks '("opt.xpsh266.lle.--hda=WORK/d/win.img" "opt.xpsh266.lle.--hdb=WORK/d/data.img"
                  "opt.xpsh266.lle.--hdc-rw=WORK/d/raw.img" "opt.xpsh266.lle.--hdd=WORK/d/bad.img"))
         (one-disk '("opt.xpsh266.lle.--hda=WORK/d/win.img" "ui.picker=builtin"))
+        (two-keys '("ui.picker=builtin" "opt.xpsh266.lle.--hda=WORK/d/win.img" "opt.xpsh266.lle.--hda-rw=WORK/d/data.img"
+                    "commit.xpsh266.lle.hda=WORK/d/win.img"))
         (mem '("opt.xpsh266.lle.-m=24"))
         (mine '("opt.xpsh266.lle.-m=24" "mine.1=xpsh266" "mine.1.name=My XPS" "opt.xpsh266~1.lle.-m=48"
                 "opt.xpsh266~1.lle.-device#ne2k=ne2k"))
@@ -55,6 +57,8 @@
        (case-of "disk_bad" ,disks page (down 8))
        (case-of "disk_mark" ,one-disk page (down 8) enter right enter)
        (case-of "disk_mark_other" ,one-disk page (down 8) enter right enter enter enter (down 3) enter (down 8))
+       (case-of "disk_two_page" ,two-keys page (down 8))
+       (case-of "disk_two_overlay" ,(butlast two-keys) page (down 8) enter right enter)
        (case-of "mem_banks" ,mem page (down 4))
        (case-of "mem_preview" ,mem page (down 4) enter right)
        (case-of "mem_drop" ,mem page (down 4) enter right right esc)
@@ -70,22 +74,6 @@
        (case-of "browse_file" ("games.0=WORK/d" "ui.picker=builtin") page (down 8) enter down enter)
        (case-of "browse_cancel" ,one pgdn enter down enter esc)
        (case-of "last_cat" ("games=WORK/g1" "ui.cat=making")))))
-
-(defun write-file (name)
-  "the settings file as it is now, each line behind a bar"
-  (declare (type string name))
-  (host-write-string "-- the file after ") (host-write-string name) (host-newline)
-  (let ((h (host-file-open #x3000 13)))
-    (declare (type s32 h))
-    (when (>= h 0)
-      (let ((n (host-file-read (wrap 32 h) 0 #x4000 16384)) (first 1))
-        (declare (type s64 n) (type u32 first))
-        (host-file-close (wrap 32 h))
-        (dotimes (i (wrap 32 (max 0 (min 300 n))))
-          (when (= first 1) (host-write-string "| ") (setq first 0))
-          (let ((c (mem-read 8 (+ #x4000 i)))) (host-write-char c) (when (= c 10) (setq first 1))))
-        (when (> n 300) (host-write-udec (wrap 32 n)) (host-write-string " bytes") (host-newline)))))
-  nil)
 
 (defmacro written (name settings &rest keys)
   "the file that a case leaves, and that a menu started on it shows the same lists"

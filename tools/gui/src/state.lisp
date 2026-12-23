@@ -185,12 +185,19 @@
     (setq size (config-read ui p (cstr-len p slot-size)))
     (cond ((= size host-file-enoent) 1) ((< size 0) 0) (t (parse-config ui (wrap 32 size))))))
 
+;;; why the settings were not written the last time (lists.lisp says it), SAVE-FINE when they were
+(defconstant save-fine 0) (defconstant save-unread 1) (defconstant save-no-beside 2) (defconstant save-no-room 3)
+(defconstant save-no-file 4) (defconstant save-long 5)
+(declaim (type u32 *save-end* *save-said*))
+(defparameter *save-end* 0)
+(defparameter *save-said* 0 "1 when the messages say it already")
+
 (defun write-whole (name n buf size)
-  "the SIZE bytes at BUF as the N-byte file NAME -> 1, or 0: not all of them"
+  "the SIZE bytes at BUF as the N-byte file NAME -> 1, 0: not all of them, or 2: it can't be made or opened, and is what it was"
   (declare (type u32 name n buf size))
   (let ((h (host-file-create name n)))
     (declare (type s32 h))
-    (when (< h 0) (return-from write-whole 0))
+    (when (< h 0) (return-from write-whole 2))
     (let ((written (if (= size 0) 0 (host-file-write (wrap 32 h) 0 buf size))))
       (declare (type s64 written))
       (if (and (= 0 (host-file-close (wrap 32 h))) (= written size)) 1 0))))
@@ -198,9 +205,16 @@
 (defun config-save (ui)
   "the settings into the file -> 1, or 0: they could not be written, and the file is as it was. A file is emptied before
    it is written, so they go whole into one beside it first, whose last line says so; a disk with no room is found out
-   there. (A rename would do it in one step, but a PS3's file system has none over a file that is there)"
+   there. (A rename would do it in one step, but a PS3's file system has none over a file that is there.) *SAVE-END* is why"
   (declare (type xmb ui))
-  (when (= 0 (ui-writable ui)) (return-from config-save 0))
+  (setq *save-end* (config-write ui))
+  (when (= *save-end* save-fine) (setq *save-said* 0))
+  (if (= *save-end* save-fine) 1 0))
+
+(defun config-write (ui)
+  "CONFIG-SAVE's work -> SAVE-FINE, or why not"
+  (declare (type xmb ui))
+  (when (= 0 (ui-writable ui)) (return-from config-write save-unread))
   (let ((p (slot-address ui 1)) (buf (slot-address ui file-slots)) (n 0))
     (declare (type u32 p buf n))
     (dotimes (i (ui-keys ui))
@@ -210,12 +224,19 @@
           (setq n (+ n size))
           (mem-write 8 (+ buf n) (if (= j 0) 61 10))
           (setq n (+ n 1)))))
-    (when (>= (+ n whole-n) config-limit) (return-from config-save 0))
+    (when (>= (+ n whole-n) config-limit) (return-from config-write save-long))
     (let ((beside (beside-name ui)) (name (slot-address ui 31)))
       (declare (type u32 beside name))
       (put-literal (+ buf n) "#whole")
       (mem-write 8 (+ buf n 6) 10)
-      (when (or (= beside 0) (= 0 (write-whole name beside buf (+ n whole-n)))) (return-from config-save 0))
-      (when (= 0 (write-whole p (cstr-len p slot-size) buf n)) (return-from config-save 0))
-      (write-whole name beside buf 0)
-      1)))
+      (when (= beside 0) (return-from config-write save-long))
+      (let ((done (write-whole name beside buf (+ n whole-n))))
+        (declare (type u32 done))
+        (when (= done 2) (return-from config-write save-no-beside))
+        ;; (what is there of it goes, on a disk that has no room for it)
+        (when (= done 0) (write-whole name beside buf 0) (return-from config-write save-no-room))
+        (setq done (write-whole p (cstr-len p slot-size) buf n))
+        ;; the file was emptied and the disk was full only then: the one beside it has them all, and the next menu reads that
+        (when (= done 0) (return-from config-write save-fine))
+        (write-whole name beside buf 0)
+        (if (= done 2) save-no-file save-fine)))))

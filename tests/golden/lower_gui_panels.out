@@ -653,6 +653,54 @@ list: XPS H266 of the tests (Ready)
   info Short name = xpsh266 (lle mode)
   info Emulator file = (not known)
   info Build folder = xpsh266.lle
+== disk_two_page
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Written in place (--hda-rw).
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_two_overlay
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Its overlay data.img.xov has no changes.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
 == mem_banks
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready
@@ -1016,9 +1064,9 @@ Jobs at once = All processors: Not kept: the settings file has 256 settings, and
     about: WORK/g1
   row g2 = 2 games
   row Add a folder
-Not moved: the settings file could not be written
-Jobs at once = 4: Not kept: the settings file could not be written
-Jobs at once = 4: Not kept: the settings file could not be written
+Not moved: the settings file could not be written, as it could not be read at the start
+Jobs at once = 4: Not kept: the settings file could not be written, as it could not be read at the start
+Jobs at once = 4: Not kept: the settings file could not be written, as no file can be made beside it
 > row g1 = 2 games
     about: WORK/g1
   row g2 = 2 games
@@ -1028,7 +1076,7 @@ Jobs at once = 4: Not kept: the settings file could not be written
 | games.1=WORK/g2
 | jobs=4
 | ui.theme=Forest
-Jobs at once = 6: Not kept: the settings file could not be written
+Jobs at once = 6: Not kept: the settings file could not be written, as no file can be made beside it
 -- the file after the next one
 | games.0=WORK/g1
 | jobs=6
@@ -1358,8 +1406,8 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
   Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
 -- the file after the disks
 | games.0=WORK/g1
-| opt.xpsh266.lle.--hdb=WORK/d/data.img
 | opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+| opt.xpsh266.lle.--hdb=WORK/d/data.img
 == disk_mark_of_another
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
@@ -1367,14 +1415,14 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
   Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
   start 1
   arg kit.xpsh266
-  arg --hdb
-  arg WORK/d/data.img
   arg --hda-rw
   arg WORK/d/bad.img
+  arg --hdb
+  arg WORK/d/data.img
 -- the file after the start
 | games.0=WORK/g1
-| opt.xpsh266.lle.--hdb=WORK/d/data.img
 | opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
+| opt.xpsh266.lle.--hdb=WORK/d/data.img
   log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
   log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
   log == hdb was marked to be committed, and the mark does not say which image it was for: it is taken out, mark the disk again
@@ -1386,12 +1434,12 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
   Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
-  said: Not kept: the settings file could not be written
+  said: Not kept: the settings file could not be written, as it could not be read at the start
 == mine_not_written
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
   Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
-  said: Not saved: the settings file could not be written
+  said: Not saved: the settings file could not be written, as it could not be read at the start
 == mine_written
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
@@ -1415,7 +1463,7 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
   Remove my machine = : Its choices go. Its disks' images and their files stay.
-  said: Not removed: the settings file could not be written
+  said: Not removed: the settings file could not be written, as it could not be read at the start
 == mine_removed
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov

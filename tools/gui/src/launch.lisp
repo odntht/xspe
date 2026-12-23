@@ -56,8 +56,8 @@
           (let ((o (+ key n)) (len 0) (v (cstr-len value slot-size)))
             (declare (type u32 o len v))
             (loop while (and (/= 0 (mem-read 8 (+ o len))) (/= 35 (mem-read 8 (+ o len)))) do (setq len (+ len 1)))
-            ;; one that is grey on the page is not given: the emulator does not know it
-            (when (= 0 (option-held m mode o (cstr-len o slot-size)))
+            ;; one that is grey on the page is not given: the emulator does not know it; nor is a disk's key whose row has another
+            (when (and (= 0 (option-held m mode o (cstr-len o slot-size))) (= 0 (disk-hidden ui i)))
               (when (or (= 0 (argv-add ui o len))
                         (and (not (and (= v 1) (= 49 (mem-read 8 value)))) (= 0 (argv-add ui value v))))
                 (return 0)))))))))
@@ -117,6 +117,7 @@
       (say-status ui)
       (return-from start-prepare 0))
     (setf (ui-launch-argv-len ui) 0)
+    (when (< c machine-total) (disk-one ui c mode))
     (macrolet ((word (at n) `(when (= 0 (argv-add ui ,at ,n)) (setq ok 0))))
       (word (slot-address ui 1152) klen)
       (when (and (< c machine-total) (= 0 (argv-options ui c mode))) (setq ok 0))

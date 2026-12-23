@@ -16,6 +16,7 @@
   "a menu of its own on the settings in WORK/case.cfg"
   (declare (type xmb ui))
   (stage-reset)
+  (setq *save-end* save-fine *save-said* 0)
   (setq *log-at* 0 *names-at* 0)        ; (they were in what is given back)
   (setf (tb-at *items*) 0 (tb-at *rows*) 0 (ui-panel ui) 0 (ui-dialog ui) 0 (ui-ed-act ui) 0 (ui-keys ui) 0 (ui-folders ui) 0
         (ui-quit ui) 0 (ui-row ui) 1 (ui-status ui) 0)
@@ -77,4 +78,20 @@
   (overlay (put-literal #x1000 "WORK/d/win.img.xov") 12) (overlay (put-literal #x1000 "WORK/d/data.img.xov") 0)
   (file "WORK/d/bad.img.xov" "not an overlay")
   (file "WORK/g1/Alpha.cue") (file "WORK/g1/Beta.iso") (file "WORK/g2/sub/Gamma.gba") (file "WORK/g2/Delta.z64")
+  nil)
+
+(defun write-file (name)
+  "the settings file as it is now, each line behind a bar"
+  (declare (type string name))
+  (host-write-string "-- the file after ") (host-write-string name) (host-newline)
+  (let ((h (host-file-open #x3000 13)))
+    (declare (type s32 h))
+    (when (>= h 0)
+      (let ((n (host-file-read (wrap 32 h) 0 #x4000 16384)) (first 1))
+        (declare (type s64 n) (type u32 first))
+        (host-file-close (wrap 32 h))
+        (dotimes (i (wrap 32 (max 0 (min 300 n))))
+          (when (= first 1) (host-write-string "| ") (setq first 0))
+          (let ((c (mem-read 8 (+ #x4000 i)))) (host-write-char c) (when (= c 10) (setq first 1))))
+        (when (> n 300) (host-write-udec (wrap 32 n)) (host-write-string " bytes") (host-newline)))))
   nil)
