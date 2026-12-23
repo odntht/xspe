@@ -1,4 +1,4 @@
-;;;; rsxcode.lisp - programs and commands for the RSX printed as C, for the tests that ask a console (drawcode, wholecode)
+;;;; rsxcode.lisp - programs and commands for the RSX printed as C, for the tests that ask a console (drawcode, wholecode, texturecode)
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Every program is grv's, through src/isel/grvrsx.lisp and the build's plans.
@@ -31,12 +31,15 @@
 (defun draw-vertex (outs &rest graph)
   (apply #'draw-graph graph)
   (draw-words (grvrsx-vp-compile 0 outs) (lambda (i) (aref *grx-code* i))))
+(defun draw-control (&optional kills)
+  "what a draw tells the chip of the fragment program just made: its registers, never less than two; its colour is in R0
+   whole; KILLS whether it has a kill"
+  (isa.rsx:rsx-word NV4097_SET_SHADER_CONTROL :registers (max 2 *grx-registers*) :bit-10 1 :whole 1 :kills (if kills 1 0)))
 (defun draw-fragment (name value)
-  "the fragment program whose colour is VALUE, printed as NAME -> what a draw tells the chip of it: its registers, never
-   less than two; bit 10 as [PSL1GHT]'s library has it, whose meaning nobody here knows; the colour is in R0 whole"
+  "the fragment program whose colour is VALUE, printed as NAME -> DRAW-CONTROL's of it"
   (draw-graph (list 0 value))
   (draw-c name (draw-words (grvrsx-fp-compile 1) #'grvrsx-fp-memory-word))
-  (logior (ash (max 2 *grx-registers*) 24) #x400 #x40))
+  (draw-control))
 (defun draw-m (name &rest args)
   "a write of ARGS to method NAME, or (NAME element)"
   (cons (if (consp name) (list (intern (first name) :isa.rsx) (second name)) (intern name :isa.rsx)) args))
@@ -52,9 +55,10 @@
           (incf at n))))
     (format t "};~%")))
 
-(defun draw-state (name vertex inputs outputs fragment control)
+(defun draw-state (name vertex inputs outputs fragment control &optional more)
   "the state of a draw, everything that this file knows a draw to read; VERTEX the program's words, INPUTS and OUTPUTS its
-   masks, FRAGMENT where the other one is. The surface: *DRAW-SIZE* pixels each way, *DRAW-FORMAT*, *DRAW-PIXEL* bytes each"
+   masks, FRAGMENT where the other one is, MORE methods of this draw's own. The surface: *DRAW-SIZE* pixels each way,
+   *DRAW-FORMAT*, *DRAW-PIXEL* bytes each"
   (let* ((n *draw-size*) (half (/ n 2.0)) (log2 (1- (integer-length n))) (local #xFEED0000) (main #xFEED0001) (extent (ash n 16)))
     (draw-out
      name
@@ -101,7 +105,8 @@
             collect (draw-m (list "NV4097_SET_WINDOW_CLIP_HORIZONTAL" i) (ash (1- n) 16))
             collect (draw-m (list "NV4097_SET_WINDOW_CLIP_VERTICAL" i) (ash (1- n) 16)))
       ;; no attribute from memory: 16 of no component
-      (loop for i below 16 collect (draw-m (list "NV4097_SET_VERTEX_DATA_ARRAY_FORMAT" i) 2))))))
+      (loop for i below 16 collect (draw-m (list "NV4097_SET_VERTEX_DATA_ARRAY_FORMAT" i) 2))
+      more))))
 
 (defun draw-triangle (name corners colours)
   "CORNERS in pixels, attribute 3 one of COLOURS each before the position, which makes the vertex"
