@@ -192,6 +192,7 @@ struct ctil_gpu_stats {
 	uint64_t cpu_priced_skips;
 	uint64_t trap_fallbacks; /* dispatches an iteration of trapped on the GPU: run again on the CPU */
 	uint64_t long_fallbacks; /* dispatches with a part too long for a device that may draw a screen: run again on the CPU */
+	uint64_t device_ns;      /* the wall time of the dispatches whose results were taken, uploads and readbacks too */
 	uint32_t last_slot;
 	uint32_t last_groups_x;
 	uint32_t last_exec_counter;
@@ -222,6 +223,10 @@ void ctil_gpu_for(void (*fn)(void *, uint32_t), void *ctx, uint32_t n,
                   uint64_t gl, uint64_t gp, uint64_t cp);
 
 void ctil_gpu_get_stats(struct ctil_gpu_stats *out);
+/* ctil --gpu-stats: this process, and each worker that it forks, says at its end what a GPU did for it, when any loop had a
+ * kernel (stderr). ctil_gpu_stats_say is a worker's end, which runs no atexit. */
+void ctil_gpu_stats_on(void);
+void ctil_gpu_stats_say(void);
 void ctil_gpu_reset_stats(void);
 /* Force GPU fallback for testing: 0 = normal, 1 = pre-launch fallback, 2 = post-launch/pre-commit fallback. */
 void ctil_gpu_force_fail(int fail);
