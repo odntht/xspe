@@ -33,7 +33,7 @@
     (when (= (arm-take-exception *arm11-1*) 0)
       (setq *lle-fault* 1 *lle-stop* 1)))
   (when (/= (arm-exc *arm9*) 0)
-    (when (= (arm-take-exception *arm9*) 0)
+    (when (= (arm-take-exception-of arm946e *arm9*) 0)
       (setq *lle-fault* 1 *lle-stop* 1)))
   nil)
 

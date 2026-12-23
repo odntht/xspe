@@ -28,7 +28,9 @@
 ;;;; at User mode. The machine then chooses: ARM-TAKE-EXCEPTION enters the
 ;;;; exception at its vector (the architecture's behaviour), or the machine
 ;;;; runs it itself (an HLE BIOS's SWI). ARM-ENTER-EXCEPTION enters any
-;;;; vector, for a reset or an abort a device gives. The entry:
+;;;; vector, for a reset or an abort a device gives. In a build with several
+;;;; models each has its own (ARM-TAKE-EXCEPTION-OF, exec.lisp), since A is
+;;;; ARMv6's. The entry:
 ;;;;
 ;;;;   R14_<mode> := the return link    SPSR_<mode> := CPSR
 ;;;;   CPSR.M := the vector's mode      CPSR.T := 0, I := 1
@@ -171,11 +173,10 @@
         (setf (aref (arm-r cpu) 13) value)
         (setf (aref (arm-bank cpu) k) value))))
 
-(defun arm-enter-exception (cpu vector link)
+(defun-each-model arm-enter-exception (:privileged) (cpu vector link)
   "enter the exception of VECTOR (+VEC-RESET+ ... +VEC-FIQ+) with LINK in its R14 (the header)"
   (declare (type arm cpu) (type (unsigned-byte 32) vector) (type (unsigned-byte 32) link))
-  (with-isa (a32)
-   (let* ((mode (cond ((or (= vector +vec-reset+) (= vector +vec-svc+)) +mode-svc+)
+  (let* ((mode (cond ((or (= vector +vec-reset+) (= vector +vec-svc+)) +mode-svc+)
                      ((= vector +vec-undef+) +mode-und+)
                      ((or (= vector +vec-pabt+) (= vector +vec-dabt+)) +mode-abt+)
                      ((= vector +vec-irq+) +mode-irq+)
@@ -183,33 +184,33 @@
          (old (arm-cpsr cpu))
          (f (if (or (= vector +vec-reset+) (= vector +vec-fiq+)) #x40 0))
          (a (feature-case (:armv6 (if (or (= vector +vec-undef+) (= vector +vec-svc+)) 0 #x100)) (t 0))))
-      (arm-switch-mode cpu mode)
-      (setf (aref (arm-spsr cpu) (arm-bank-of mode)) old)
-      (setf (aref (arm-r cpu) 14) link)
-      ;; T and E cleared (E := SCTLR.EE, 0: no big-endian data here), I set, F and A as above
-      (setf (arm-cpsr cpu) (logior (logand (arm-cpsr cpu) #xFFFFFDDF) #x80 f a))
-      (setf (arm-pc cpu) (wrap 32 (+ (arm-vbase cpu) vector)))
-      (setf (arm-exc cpu) 0))))
+    (arm-switch-mode cpu mode)
+    (setf (aref (arm-spsr cpu) (arm-bank-of mode)) old)
+    (setf (aref (arm-r cpu) 14) link)
+    ;; T and E cleared (E := SCTLR.EE, 0: no big-endian data here), I set, F and A as above
+    (setf (arm-cpsr cpu) (logior (logand (arm-cpsr cpu) #xFFFFFDDF) #x80 f a))
+    (setf (arm-pc cpu) (wrap 32 (+ (arm-vbase cpu) vector)))
+    (setf (arm-exc cpu) 0)))
 
-(defun arm-take-exception (cpu)
+(defun-each-model arm-take-exception (:privileged) (cpu)
   "enter the exception the last step raised (its ARM-EXC): :illegal the undefined
    instruction's, :syscall SVC's, :breakpoint a prefetch abort's (BKPT), :alignment a
    data abort's; -> 1, or 0 for none or :unpredictable (the machine's choice)"
   (declare (type arm cpu))
   (let ((e (arm-exc cpu)) (pc (arm-pc cpu)))
-    (cond ((= e +exc-illegal+) (arm-enter-exception cpu +vec-undef+ (arm-npc cpu)) 1)
-          ((= e +exc-syscall+) (arm-enter-exception cpu +vec-svc+ (arm-npc cpu)) 1)
-          ((= e +exc-breakpoint+) (arm-enter-exception cpu +vec-pabt+ (wrap 32 (+ pc 4))) 1)
-          ((= e +exc-alignment+) (arm-enter-exception cpu +vec-dabt+ (wrap 32 (+ pc 8))) 1)
+    (cond ((= e +exc-illegal+) (of-model arm-enter-exception cpu +vec-undef+ (arm-npc cpu)) 1)
+          ((= e +exc-syscall+) (of-model arm-enter-exception cpu +vec-svc+ (arm-npc cpu)) 1)
+          ((= e +exc-breakpoint+) (of-model arm-enter-exception cpu +vec-pabt+ (wrap 32 (+ pc 4))) 1)
+          ((= e +exc-alignment+) (of-model arm-enter-exception cpu +vec-dabt+ (wrap 32 (+ pc 8))) 1)
           (t 0))))
 
-(defun arm-take-interrupt (cpu)
+(defun-each-model arm-take-interrupt (:privileged) (cpu)
   "FIQ, else IRQ, where its line is 1 and CPSR.F or CPSR.I is 0: entered before the
    instruction at the pc -> 1; else 0"
   (declare (type arm cpu))
   (let ((c (arm-cpsr cpu)) (link (wrap 32 (+ (arm-pc cpu) 4))))
-    (cond ((and (= (arm-fiq-line cpu) 1) (= (logand c #x40) 0)) (arm-enter-exception cpu +vec-fiq+ link) 1)
-          ((and (= (arm-irq-line cpu) 1) (= (logand c #x80) 0)) (arm-enter-exception cpu +vec-irq+ link) 1)
+    (cond ((and (= (arm-fiq-line cpu) 1) (= (logand c #x40) 0)) (of-model arm-enter-exception cpu +vec-fiq+ link) 1)
+          ((and (= (arm-irq-line cpu) 1) (= (logand c #x80) 0)) (of-model arm-enter-exception cpu +vec-irq+ link) 1)
           (t 0))))
 
 (defun arm-exception-return (cpu)
@@ -221,9 +222,9 @@
         0
         (progn (arm-write-cpsr cpu (aref (arm-spsr cpu) k)) 1))))
 
-(defun arm-reset (cpu)
+(defun-each-model arm-reset (:privileged) (cpu)
   "the reset: Supervisor mode, A32, IRQ and FIQ masked, the pc at the vector base"
   (declare (type arm cpu))
-  (arm-enter-exception cpu +vec-reset+ 0))
+  (of-model arm-enter-exception cpu +vec-reset+ 0))
 
 ) ; when-a32-has

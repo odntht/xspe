@@ -123,6 +123,10 @@
 ;;;;   4:c15, c0, 0  CBAR, the private memory region's base (+CP15-CBAR+: the
 ;;;;                 machine writes it); the rest of c15 reads 0, ignores writes
 ;;;;
+;;;; Each function below is one for each of the build's models with :cp15
+;;;; (DEFUN-EACH-MODEL, state.lisp): a machine with two such CPUs (the 3DS's
+;;;; ARM11 and ARM9) has the registers of each.
+;;;;
 ;;;; The registers are stored: the MMU, the caches and the TLB are not
 ;;;; described (the memory is the machine's flat map), nor the control
 ;;;; register's U and A (the alignment is the model's: ARMv6 with U 0).
@@ -207,244 +211,238 @@
   nil)
 
 ;; the CP15 array's index of KEY (a register the model stores), else -1
-(defun arm-cp15-index (key)
+(defun-each-model arm-cp15-index (:cp15) (key)
   (declare (type (unsigned-byte 16) key))
-  (with-isa (a32)
-    (let ((crn (logand (ash key -8) 15)) (crm (logand (ash key -4) 15)) (op2 (logand key 7)))
-      (model-case
-        (:arm946e
-         (cond ((>= key #x1000) -1)
-               ((= key #x0100) +cp15-control+)
-               ((= key #x0200) +cp15-dcacheable+)
-               ((= key #x0201) +cp15-icacheable+)
-               ((= key #x0300) +cp15-bufferable+)
-               ((and (= crn 5) (= crm 0) (< op2 4)) (+ +cp15-dap+ op2))
-               ((and (= crn 6) (< op2 2)) (+ +cp15-region+ (logand crm 7)))
-               ((= key #x0900) +cp15-dlock+)
-               ((= key #x0901) +cp15-ilock+)
-               ((= key #x0910) +cp15-dtcm+)
-               ((= key #x0911) +cp15-itcm+)
-               ((and (= crn 13) (= op2 1) (< crm 2)) +cp15-trace+)
-               (t -1)))
-        (:arm926ej
-         (cond ((>= key #x1000) -1)
-               ((= key #x0100) +cp15-control+)
-               ((= key #x0200) +cp15-ttbr0+)
-               ((= key #x0300) +cp15-dacr+)
-               ((= key #x0500) +cp15-dfsr+)
-               ((= key #x0501) +cp15-ifsr+)
-               ((= key #x0600) +cp15-far+)
-               ((= key #x0900) +cp15-dlock+)
-               ((= key #x0901) +cp15-ilock+)
-               ((= key #x0910) +cp15-dtcm+)
-               ((= key #x0911) +cp15-itcm+)
-               ((= key #x0A00) +cp15-tlblock+)
-               ((= key #x0D00) +cp15-fcse+)
-               ((= key #x0D01) +cp15-contextid+)
-               (t -1)))
-        (:arm11
-         (cond ((= key #x0005) +cp15-mpidr+)
-               ((= key #x0100) +cp15-control+)
-               ((= key #x0101) +cp15-auxctrl+)
-               ((= key #x0102) +cp15-cpacr+)
-               ((= key #x0200) +cp15-ttbr0+)
-               ((= key #x0201) +cp15-ttbr1+)
-               ((= key #x0202) +cp15-ttbcr+)
-               ((= key #x0300) +cp15-dacr+)
-               ((= key #x0500) +cp15-dfsr+)
-               ((= key #x0501) +cp15-ifsr+)
-               ((= key #x0600) +cp15-far+)
-               ((= key #x0601) +cp15-wfar+)
-               ((= key #x0A20) +cp15-prrr+)
-               ((= key #x0A21) +cp15-nmrr+)
-               ((= key #x0D00) +cp15-fcse+)
-               ((= key #x0D01) +cp15-contextid+)
-               ((= key #x0D04) +cp15-tpidrprw+)
-               (t -1)))
-        (:a9sys
-         (cond ((= key #x0005) +cp15-mpidr+)
-               ((= key #x2000) +cp15-csselr+)
-               ((= key #x0100) +cp15-control+)
-               ((= key #x0101) +cp15-auxctrl+)
-               ((= key #x0102) +cp15-cpacr+)
-               ((= key #x0110) +cp15-scr+)
-               ((= key #x0111) +cp15-sder+)
-               ((= key #x0112) +cp15-nsacr+)
-               ((= key #x0200) +cp15-ttbr0+)
-               ((= key #x0201) +cp15-ttbr1+)
-               ((= key #x0202) +cp15-ttbcr+)
-               ((= key #x0300) +cp15-dacr+)
-               ((= key #x0500) +cp15-dfsr+)
-               ((= key #x0501) +cp15-ifsr+)
-               ((= key #x0510) +cp15-adfsr+)
-               ((= key #x0511) +cp15-aifsr+)
-               ((= key #x0600) +cp15-far+)
-               ((= key #x0602) +cp15-wfar+)
-               ((= key #x0740) +cp15-par+)
-               ((= key #x09C0) +cp15-pmcr+)
-               ((= key #x0A00) +cp15-tlblock+)
-               ((= key #x0A20) +cp15-prrr+)
-               ((= key #x0A21) +cp15-nmrr+)
-               ((= key #x0C00) +cp15-vbar+)
-               ((= key #x0C01) +cp15-mvbar+)
-               ((= key #x0D00) +cp15-fcse+)
-               ((= key #x0D01) +cp15-contextid+)
-               ((= key #x0D04) +cp15-tpidrprw+)
-               ((= key #x0F00) +cp15-power+)
-               ((= key #x0F01) +cp15-diag+)
-               ((= key #x4F00) +cp15-cbar+)
-               (t -1)))
-        (t -1)))))
+  (let ((crn (logand (ash key -8) 15)) (crm (logand (ash key -4) 15)) (op2 (logand key 7)))
+    (model-case
+      (:arm946e
+       (cond ((>= key #x1000) -1)
+             ((= key #x0100) +cp15-control+)
+             ((= key #x0200) +cp15-dcacheable+)
+             ((= key #x0201) +cp15-icacheable+)
+             ((= key #x0300) +cp15-bufferable+)
+             ((and (= crn 5) (= crm 0) (< op2 4)) (+ +cp15-dap+ op2))
+             ((and (= crn 6) (< op2 2)) (+ +cp15-region+ (logand crm 7)))
+             ((= key #x0900) +cp15-dlock+)
+             ((= key #x0901) +cp15-ilock+)
+             ((= key #x0910) +cp15-dtcm+)
+             ((= key #x0911) +cp15-itcm+)
+             ((and (= crn 13) (= op2 1) (< crm 2)) +cp15-trace+)
+             (t -1)))
+      (:arm926ej
+       (cond ((>= key #x1000) -1)
+             ((= key #x0100) +cp15-control+)
+             ((= key #x0200) +cp15-ttbr0+)
+             ((= key #x0300) +cp15-dacr+)
+             ((= key #x0500) +cp15-dfsr+)
+             ((= key #x0501) +cp15-ifsr+)
+             ((= key #x0600) +cp15-far+)
+             ((= key #x0900) +cp15-dlock+)
+             ((= key #x0901) +cp15-ilock+)
+             ((= key #x0910) +cp15-dtcm+)
+             ((= key #x0911) +cp15-itcm+)
+             ((= key #x0A00) +cp15-tlblock+)
+             ((= key #x0D00) +cp15-fcse+)
+             ((= key #x0D01) +cp15-contextid+)
+             (t -1)))
+      (:arm11
+       (cond ((= key #x0005) +cp15-mpidr+)
+             ((= key #x0100) +cp15-control+)
+             ((= key #x0101) +cp15-auxctrl+)
+             ((= key #x0102) +cp15-cpacr+)
+             ((= key #x0200) +cp15-ttbr0+)
+             ((= key #x0201) +cp15-ttbr1+)
+             ((= key #x0202) +cp15-ttbcr+)
+             ((= key #x0300) +cp15-dacr+)
+             ((= key #x0500) +cp15-dfsr+)
+             ((= key #x0501) +cp15-ifsr+)
+             ((= key #x0600) +cp15-far+)
+             ((= key #x0601) +cp15-wfar+)
+             ((= key #x0A20) +cp15-prrr+)
+             ((= key #x0A21) +cp15-nmrr+)
+             ((= key #x0D00) +cp15-fcse+)
+             ((= key #x0D01) +cp15-contextid+)
+             ((= key #x0D04) +cp15-tpidrprw+)
+             (t -1)))
+      (:a9sys
+       (cond ((= key #x0005) +cp15-mpidr+)
+             ((= key #x2000) +cp15-csselr+)
+             ((= key #x0100) +cp15-control+)
+             ((= key #x0101) +cp15-auxctrl+)
+             ((= key #x0102) +cp15-cpacr+)
+             ((= key #x0110) +cp15-scr+)
+             ((= key #x0111) +cp15-sder+)
+             ((= key #x0112) +cp15-nsacr+)
+             ((= key #x0200) +cp15-ttbr0+)
+             ((= key #x0201) +cp15-ttbr1+)
+             ((= key #x0202) +cp15-ttbcr+)
+             ((= key #x0300) +cp15-dacr+)
+             ((= key #x0500) +cp15-dfsr+)
+             ((= key #x0501) +cp15-ifsr+)
+             ((= key #x0510) +cp15-adfsr+)
+             ((= key #x0511) +cp15-aifsr+)
+             ((= key #x0600) +cp15-far+)
+             ((= key #x0602) +cp15-wfar+)
+             ((= key #x0740) +cp15-par+)
+             ((= key #x09C0) +cp15-pmcr+)
+             ((= key #x0A00) +cp15-tlblock+)
+             ((= key #x0A20) +cp15-prrr+)
+             ((= key #x0A21) +cp15-nmrr+)
+             ((= key #x0C00) +cp15-vbar+)
+             ((= key #x0C01) +cp15-mvbar+)
+             ((= key #x0D00) +cp15-fcse+)
+             ((= key #x0D01) +cp15-contextid+)
+             ((= key #x0D04) +cp15-tpidrprw+)
+             ((= key #x0F00) +cp15-power+)
+             ((= key #x0F01) +cp15-diag+)
+             ((= key #x4F00) +cp15-cbar+)
+             (t -1)))
+      (t -1))))
 
 ;; the bits of a register that MCR writes, and those that read as 1
-(defun arm-cp15-mask (index)
+(defun-each-model arm-cp15-mask (:cp15) (index)
   (declare (type (signed-byte 16) index))
-  (with-isa (a32)
-    (model-case
-      (:arm946e (cond ((= index +cp15-control+) #x000FF085)
-                      ((= index +cp15-dtcm+) #xFFFFF03E)
-                      ((= index +cp15-itcm+) #x0000003E)
-                      (t #xFFFFFFFF)))
-      (:arm926ej (cond ((= index +cp15-control+) #x0005F387)
-                       ((= index +cp15-ttbr0+) #xFFFFC000)
-                       ((or (= index +cp15-dtcm+) (= index +cp15-itcm+)) #xFFFFF03F)
-                       (t #xFFFFFFFF)))
-      (:arm11 (if (= index +cp15-mpidr+) 0 #xFFFFFFFF))
-      (:a9sys (cond ((or (= index +cp15-mpidr+) (= index +cp15-cbar+)) 0)
-                    ((or (= index +cp15-vbar+) (= index +cp15-mvbar+)) #xFFFFFFE0)
-                    ((= index +cp15-csselr+) #xF)
+  (model-case
+    (:arm946e (cond ((= index +cp15-control+) #x000FF085)
+                    ((= index +cp15-dtcm+) #xFFFFF03E)
+                    ((= index +cp15-itcm+) #x0000003E)
                     (t #xFFFFFFFF)))
-      (t #xFFFFFFFF))))
-(defun arm-cp15-ones (index)
+    (:arm926ej (cond ((= index +cp15-control+) #x0005F387)
+                     ((= index +cp15-ttbr0+) #xFFFFC000)
+                     ((or (= index +cp15-dtcm+) (= index +cp15-itcm+)) #xFFFFF03F)
+                     (t #xFFFFFFFF)))
+    (:arm11 (if (= index +cp15-mpidr+) 0 #xFFFFFFFF))
+    (:a9sys (cond ((or (= index +cp15-mpidr+) (= index +cp15-cbar+)) 0)
+                  ((or (= index +cp15-vbar+) (= index +cp15-mvbar+)) #xFFFFFFE0)
+                  ((= index +cp15-csselr+) #xF)
+                  (t #xFFFFFFFF)))
+    (t #xFFFFFFFF)))
+(defun-each-model arm-cp15-ones (:cp15) (index)
   (declare (type (signed-byte 16) index))
-  (with-isa (a32)
-    (model-case
-      (:arm946e (if (= index +cp15-control+) #x78 0))
-      (:arm926ej (if (= index +cp15-control+) #x78 0))
-      (:arm11 (if (= index +cp15-control+) #x00050078 0))
-      (:a9sys (if (= index +cp15-control+) #x00C50078 0))
-      (t 0))))
+  (model-case
+    (:arm946e (if (= index +cp15-control+) #x78 0))
+    (:arm926ej (if (= index +cp15-control+) #x78 0))
+    (:arm11 (if (= index +cp15-control+) #x00050078 0))
+    (:a9sys (if (= index +cp15-control+) #x00C50078 0))
+    (t 0)))
 ;; the control register's bits that ask for big-endian data (refused)
-(defun arm-cp15-big-endian (v)
+(defun-each-model arm-cp15-big-endian (:cp15) (v)
   (declare (type (unsigned-byte 32) v))
-  (with-isa (a32)
-    (model-case
-      (:arm11 (/= (logand v #x02000080) 0))
-      (:a9sys (/= (logand v #x02000080) 0))
-      (t (/= (logand v #x80) 0)))))
+  (model-case
+    (:arm11 (/= (logand v #x02000080) 0))
+    (:a9sys (/= (logand v #x02000080) 0))
+    (t (/= (logand v #x80) 0))))
 
-(defun arm-cp15-read (cpu key)
+(defun-each-model arm-cp15-read (:cp15) (cpu key)
   "MRC p15: the register KEY's value; an UNDEFINED one raises :illegal"
   (declare (type arm cpu) (type (unsigned-byte 16) key))
-  (with-isa (a32)
-    (let ((i (arm-cp15-index key)) (user (= (logand (arm-cpsr cpu) 31) +mode-usr+)))
-      (model-case
-        (:arm946e
-         (cond (user (raise :illegal) 0)
-               ((>= i 0) (logior (aref (arm-cp15 cpu) i) (arm-cp15-ones i)))
-               ((= key #x0000) #x41059461)
-               ((= key #x0001) #x0F0D2112)
-               ((= key #x0002) #x00140180)
-               (t (raise :illegal) 0)))
-        (:arm926ej
-         (cond (user (raise :illegal) 0)
-               ((>= i 0) (logior (aref (arm-cp15 cpu) i) (arm-cp15-ones i)))
-               ((= key #x0000) #x41069265)
-               ((= key #x0001) #x1D112152)
-               ((= key #x0002) #x00000000)
-               ((or (= key #x07A3) (= key #x07E3)) #x40000000)
-               (t (raise :illegal) 0)))
-        (:arm11
-         (cond ((= key #x0D02) (arm-tpidrurw cpu))
-               ((= key #x0D03) (arm-tpidruro cpu))
-               (user (raise :illegal) 0)
-               ((>= i 0) (logior (aref (arm-cp15 cpu) i) (arm-cp15-ones i)))
-               ((= key #x0000) #x410FB025)
-               ((= key #x0001) #x1D192992)
-               ((= key #x0003) #x00000800)
-               (t (raise :illegal) 0)))
-        (:a9sys
-         (cond ((= key #x0D02) (arm-tpidrurw cpu))
-               ((= key #x0D03) (arm-tpidruro cpu))
-               (user (raise :illegal) 0)
-               ((>= i 0) (logior (aref (arm-cp15 cpu) i) (arm-cp15-ones i)))
-               ((= key #x0000) #x414FC091)
-               ((= key #x0001) #x83338003)
-               ((or (= key #x0002) (= key #x0003) (= key #x0006)) 0)
-               ((= key #x0004) #x414FC091)        ; c0, c0, 4 and 7: aliases of MIDR ([ARMARM7] B4.1.105)
-               ((= key #x0007) #x414FC091)
-               ((= key #x0010) #x00001031)        ; ID_PFR0
-               ((= key #x0011) #x00000011)        ; ID_PFR1
-               ((= key #x0012) #x00010444)        ; ID_DFR0
-               ((= key #x0013) 0)                 ; ID_AFR0
-               ((= key #x0014) #x00100103)        ; ID_MMFR0
-               ((= key #x0015) #x20000000)        ; ID_MMFR1
-               ((= key #x0016) #x01230000)        ; ID_MMFR2
-               ((= key #x0017) #x00102111)        ; ID_MMFR3
-               ((= key #x0020) #x00101111)        ; ID_ISAR0
-               ((= key #x0021) #x13112111)        ; ID_ISAR1
-               ((= key #x0022) #x21232041)        ; ID_ISAR2
-               ((= key #x0023) #x11112131)        ; ID_ISAR3
-               ((= key #x0024) #x00011142)        ; ID_ISAR4
-               ((< key #x0030) 0)                 ; the rest of c0, c1-c2: reserved, RAZ
-               ;; CCSIDR of the cache CSSELR selects: the data (0) or instruction (1) cache, 32 KiB, 4 ways,
-               ;; 32-byte lines: NumSets 255, Associativity 3, LineSize 1; WT WB RA WA for the data cache
-               ((= key #x1000) (if (logbitp 0 (aref (arm-cp15 cpu) +cp15-csselr+)) #x200FE019 #xE00FE019))
-               ((= key #x1001) #x09200003)        ; CLIDR: L1 separate, LoUU 1, LoC 1
-               ((= key #x1007) 0)                 ; AIDR
-               ((= (logand key #x0F00) #x0900) 0)  ; the other performance monitors and c9's
-               ((= key #x0C10) 0)                 ; ISR
-               ((= (logand key #x0F00) #x0F00) 0) ; the rest of c15
-               (t (raise :illegal) 0)))
-        (t (raise :illegal) 0)))))
+  (let ((i (of-model arm-cp15-index key)) (user (= (logand (arm-cpsr cpu) 31) +mode-usr+)))
+    (model-case
+      (:arm946e
+       (cond (user (raise :illegal) 0)
+             ((>= i 0) (logior (aref (arm-cp15 cpu) i) (of-model arm-cp15-ones i)))
+             ((= key #x0000) #x41059461)
+             ((= key #x0001) #x0F0D2112)
+             ((= key #x0002) #x00140180)
+             (t (raise :illegal) 0)))
+      (:arm926ej
+       (cond (user (raise :illegal) 0)
+             ((>= i 0) (logior (aref (arm-cp15 cpu) i) (of-model arm-cp15-ones i)))
+             ((= key #x0000) #x41069265)
+             ((= key #x0001) #x1D112152)
+             ((= key #x0002) #x00000000)
+             ((or (= key #x07A3) (= key #x07E3)) #x40000000)
+             (t (raise :illegal) 0)))
+      (:arm11
+       (cond ((= key #x0D02) (arm-tpidrurw cpu))
+             ((= key #x0D03) (arm-tpidruro cpu))
+             (user (raise :illegal) 0)
+             ((>= i 0) (logior (aref (arm-cp15 cpu) i) (of-model arm-cp15-ones i)))
+             ((= key #x0000) #x410FB025)
+             ((= key #x0001) #x1D192992)
+             ((= key #x0003) #x00000800)
+             (t (raise :illegal) 0)))
+      (:a9sys
+       (cond ((= key #x0D02) (arm-tpidrurw cpu))
+             ((= key #x0D03) (arm-tpidruro cpu))
+             (user (raise :illegal) 0)
+             ((>= i 0) (logior (aref (arm-cp15 cpu) i) (of-model arm-cp15-ones i)))
+             ((= key #x0000) #x414FC091)
+             ((= key #x0001) #x83338003)
+             ((or (= key #x0002) (= key #x0003) (= key #x0006)) 0)
+             ((= key #x0004) #x414FC091)        ; c0, c0, 4 and 7: aliases of MIDR ([ARMARM7] B4.1.105)
+             ((= key #x0007) #x414FC091)
+             ((= key #x0010) #x00001031)        ; ID_PFR0
+             ((= key #x0011) #x00000011)        ; ID_PFR1
+             ((= key #x0012) #x00010444)        ; ID_DFR0
+             ((= key #x0013) 0)                 ; ID_AFR0
+             ((= key #x0014) #x00100103)        ; ID_MMFR0
+             ((= key #x0015) #x20000000)        ; ID_MMFR1
+             ((= key #x0016) #x01230000)        ; ID_MMFR2
+             ((= key #x0017) #x00102111)        ; ID_MMFR3
+             ((= key #x0020) #x00101111)        ; ID_ISAR0
+             ((= key #x0021) #x13112111)        ; ID_ISAR1
+             ((= key #x0022) #x21232041)        ; ID_ISAR2
+             ((= key #x0023) #x11112131)        ; ID_ISAR3
+             ((= key #x0024) #x00011142)        ; ID_ISAR4
+             ((< key #x0030) 0)                 ; the rest of c0, c1-c2: reserved, RAZ
+             ;; CCSIDR of the cache CSSELR selects: the data (0) or instruction (1) cache, 32 KiB, 4 ways,
+             ;; 32-byte lines: NumSets 255, Associativity 3, LineSize 1; WT WB RA WA for the data cache
+             ((= key #x1000) (if (logbitp 0 (aref (arm-cp15 cpu) +cp15-csselr+)) #x200FE019 #xE00FE019))
+             ((= key #x1001) #x09200003)        ; CLIDR: L1 separate, LoUU 1, LoC 1
+             ((= key #x1007) 0)                 ; AIDR
+             ((= (logand key #x0F00) #x0900) 0)  ; the other performance monitors and c9's
+             ((= key #x0C10) 0)                 ; ISR
+             ((= (logand key #x0F00) #x0F00) 0) ; the rest of c15
+             (t (raise :illegal) 0)))
+      (t (raise :illegal) 0))))
 
-(defun arm-cp15-write (cpu key value)
+(defun-each-model arm-cp15-write (:cp15) (cpu key value)
   "MCR p15: VALUE into the register KEY, or the operation KEY; then the machine's hook.
    An UNDEFINED one raises :illegal"
   (declare (type arm cpu) (type (unsigned-byte 16) key) (type (unsigned-byte 32) value))
-  (with-isa (a32)
-    (let ((i (arm-cp15-index key)) (user (= (logand (arm-cpsr cpu) 31) +mode-usr+))
-          (crn (logand (ash key -8) 15)))
-      (cond ((model-case (:arm11 (= key #x0D02)) (:a9sys (= key #x0D02)) (t nil))
-             (setf (arm-tpidrurw cpu) value)
-             (arm-cp15-written cpu key value))
-            ;; the arm11's barriers, User mode too: nothing more on one thread (sync.lisp)
-            ((model-case (:arm11 (or (= key #x0754) (= key #x07A4) (= key #x07A5)))
-                         (:a9sys (or (= key #x0754) (= key #x07A4) (= key #x07A5))) (t nil)) nil)
-            (user (raise :illegal))
-            ((= key #x0D03) (model-case (:arm11 (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
-                                        (:a9sys (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
-                                        (t (raise :illegal))))
-            ((and (>= i 0) (/= (arm-cp15-mask i) 0))
-             (let ((v (logior (logand value (arm-cp15-mask i)) (arm-cp15-ones i))))
-               (if (and (= i +cp15-control+) (arm-cp15-big-endian v))
-                   (raise :unpredictable)          ; big-endian data: refused (the header)
-                   (progn
-                     (setf (aref (arm-cp15 cpu) i) v)
-                     ;; the vectors: SCTLR.V's high ones, else 0 (the a9sys: VBAR)
-                     (when (or (= i +cp15-control+) (model-case (:a9sys (= i +cp15-vbar+)) (t nil)))
-                       (let ((c (aref (arm-cp15 cpu) +cp15-control+)))
-                         (setf (arm-vbase cpu)
-                               (if (= (logand c #x2000) 0)
-                                   (model-case (:a9sys (aref (arm-cp15 cpu) +cp15-vbar+)) (t 0))
-                                   #xFFFF0000))))
-                     (arm-cp15-written cpu key v)))))
-            ;; wait for interrupt
-            ((or (= key #x0704) (model-case (:arm946e (= key #x0782)) (t nil)))
-             (setf (arm-halted cpu) 1)
-             (arm-cp15-written cpu key value))
-            ;; the a9sys's address translations (c7, c8, 0-7): PAR the address as the MMU off gives it (the
-            ;; machine's hook may set it otherwise)
-            ((model-case (:a9sys (= (logand key #xFFF8) #x0780)) (t nil))
-             (setf (aref (arm-cp15 cpu) +cp15-par+) (logand value #xFFFFF000))
-             (arm-cp15-written cpu key value))
-            ;; the cache operations (c7), and the arm11's TLB operations (c8): no cache, no TLB here; the
-            ;; a9sys's TLB operations and the rest of its c9 and c15 told to the machine's hook
-            ((and (= crn 7) (< key #x1000)) nil)
-            ((model-case ((:arm926ej :arm11) (and (= crn 8) (< key #x1000))) (t nil))
-             (arm-cp15-written cpu key value))
-            ((model-case (:a9sys (and (or (= crn 8) (= crn 9) (= crn 15)) (< key #x8000))) (t nil))
-             (arm-cp15-written cpu key value))
-            (t (raise :illegal))))))
+  (let ((i (of-model arm-cp15-index key)) (user (= (logand (arm-cpsr cpu) 31) +mode-usr+))
+        (crn (logand (ash key -8) 15)))
+    (cond ((model-case (:arm11 (= key #x0D02)) (:a9sys (= key #x0D02)) (t nil))
+           (setf (arm-tpidrurw cpu) value)
+           (arm-cp15-written cpu key value))
+          ;; the arm11's barriers, User mode too: nothing more on one thread (sync.lisp)
+          ((model-case (:arm11 (or (= key #x0754) (= key #x07A4) (= key #x07A5)))
+                       (:a9sys (or (= key #x0754) (= key #x07A4) (= key #x07A5))) (t nil)) nil)
+          (user (raise :illegal))
+          ((= key #x0D03) (model-case (:arm11 (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
+                                      (:a9sys (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
+                                      (t (raise :illegal))))
+          ((and (>= i 0) (/= (of-model arm-cp15-mask i) 0))
+           (let ((v (logior (logand value (of-model arm-cp15-mask i)) (of-model arm-cp15-ones i))))
+             (if (and (= i +cp15-control+) (of-model arm-cp15-big-endian v))
+                 (raise :unpredictable)          ; big-endian data: refused (the header)
+                 (progn
+                   (setf (aref (arm-cp15 cpu) i) v)
+                   ;; the vectors: SCTLR.V's high ones, else 0 (the a9sys: VBAR)
+                   (when (or (= i +cp15-control+) (model-case (:a9sys (= i +cp15-vbar+)) (t nil)))
+                     (let ((c (aref (arm-cp15 cpu) +cp15-control+)))
+                       (setf (arm-vbase cpu)
+                             (if (= (logand c #x2000) 0)
+                                 (model-case (:a9sys (aref (arm-cp15 cpu) +cp15-vbar+)) (t 0))
+                                 #xFFFF0000))))
+                   (arm-cp15-written cpu key v)))))
+          ;; wait for interrupt
+          ((or (= key #x0704) (model-case (:arm946e (= key #x0782)) (t nil)))
+           (setf (arm-halted cpu) 1)
+           (arm-cp15-written cpu key value))
+          ;; the a9sys's address translations (c7, c8, 0-7): PAR the address as the MMU off gives it (the
+          ;; machine's hook may set it otherwise)
+          ((model-case (:a9sys (= (logand key #xFFF8) #x0780)) (t nil))
+           (setf (aref (arm-cp15 cpu) +cp15-par+) (logand value #xFFFFF000))
+           (arm-cp15-written cpu key value))
+          ;; the cache operations (c7), and the arm11's TLB operations (c8): no cache, no TLB here; the
+          ;; a9sys's TLB operations and the rest of its c9 and c15 told to the machine's hook
+          ((and (= crn 7) (< key #x1000)) nil)
+          ((model-case ((:arm926ej :arm11) (and (= crn 8) (< key #x1000))) (t nil))
+           (arm-cp15-written cpu key value))
+          ((model-case (:a9sys (and (or (= crn 8) (= crn 9) (= crn 15)) (< key #x8000))) (t nil))
+           (arm-cp15-written cpu key value))
+          (t (raise :illegal)))))
 
 ) ; when-a32-has

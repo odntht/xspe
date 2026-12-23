@@ -37,3 +37,6 @@ xspe_eval_test(a32_v6 ${XSPE_CORE} ${a32_arm11} ${a32_t}/tdefs.lisp ${a32_t}/v6.
 # both models' ISAs, each model its step (ARM-STEP, ARM-STEP-OF), the same words giving each model's results
 xspe_isa_with_models(a32_two a32 ${a32_d} "arm946e;arm7tdmi" ${XSPE_A32})
 xspe_eval_test(a32_two ${XSPE_CORE} ${a32_two} ${a32_t}/two.lisp)
+# arm11 first and arm946e second, as the 3DS's lle has them: each with its own CP15 and exception entry
+xspe_isa_with_models(a32_two_cp15 a32 ${a32_d} "arm11;arm946e" ${XSPE_A32})
+xspe_eval_test(a32_two_cp15 ${XSPE_CORE} ${a32_two_cp15} ${a32_t}/twonine.lisp)

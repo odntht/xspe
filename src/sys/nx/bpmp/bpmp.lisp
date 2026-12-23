@@ -137,7 +137,7 @@
                      (t 0))))
     (if (and (/= kind 0) (or (/= (evp-cop-vector kind) 0) (= *soc-irom-loaded* 1)))
         (progn
-          (arm-take-exception cpu)
+          (arm-take-exception-of arm7tdmi cpu)
           (bpmp-evp-dispatch cpu kind))
         (bpmp-stop-exception)))
   nil)

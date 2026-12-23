@@ -7,13 +7,7 @@
   (declare (type arm cpu) (ignore insn))
   (with-isa (a32) (raise :illegal)))
 
-;; each model's (package.lisp): the build's first model's under these names, another's under NAME-<model>
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun a32-model-name (base model)
-    "BASE's name for MODEL: BASE for the build's first model, BASE-<MODEL> for another"
-    (if (or (null (a32-models)) (null model) (string= (symbol-name model) (symbol-name (first (a32-models)))))
-        base
-        (intern (format nil "~A-~A" (symbol-name base) (symbol-name model)) :isa.a32))))
+;; each model's (package.lisp), by its name (state.lisp, A32-MODEL-NAME)
 (with-family-models (m a32)
   `(progn
      ,@(loop for (name set) in '((a32-execute a32) (t32-execute t32) (t16-execute t16))
@@ -120,15 +114,19 @@
           ;; both lines 0, as before nearly every instruction: no interrupt to look for, and a halted CPU stays so
           (when (if (= (logior (arm-irq-line cpu) (arm-fiq-line cpu)) 0)
                     (= (arm-halted cpu) 0)
-                    (progn (setf (arm-halted cpu) 0) (= (arm-take-interrupt cpu) 0)))
+                    (progn (setf (arm-halted cpu) 0) (= (of-model arm-take-interrupt cpu) 0)))
             (arm-step-insn ,m)))
          (t (arm-step-insn ,m))))))
 
-;; (arm-step-of model cpu): one step of CPU on MODEL, one of the build's AArch32 models
-(defmacro arm-step-of (model cpu)
-  (unless (member (symbol-name model) (a32-models) :key #'symbol-name :test #'string=)
-    (error "ARM-STEP-OF: ~(~A~) is not one of the build's AArch32 models (~{~(~A~)~^ ~})" model (a32-models)))
-  `(,(a32-model-name 'arm-step model) ,cpu))
+;; (arm-step-of model cpu), (arm-take-exception-of model cpu): one step of CPU, or its exception's entry
+;; (mode.lisp), on MODEL, one of the build's AArch32 models
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun a32-call-of (name model cpu)
+    (unless (member (symbol-name model) (a32-models) :key #'symbol-name :test #'string=)
+      (error "~A-OF: ~(~A~) is not one of the build's AArch32 models (~{~(~A~)~^ ~})" name model (a32-models)))
+    `(,(a32-model-name name model) ,cpu)))
+(defmacro arm-step-of (model cpu) (a32-call-of 'arm-step model cpu))
+(defmacro arm-take-exception-of (model cpu) (a32-call-of 'arm-take-exception model cpu))
 
 (defmacro arm-handle-exception (cpu (&key swi (vectors t)) &body fault)
   "After ARM-STEP, intercept SVC when SWI names a hook dispatcher. Other
