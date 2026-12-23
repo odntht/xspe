@@ -727,6 +727,20 @@ xspe_eval_test(rec_sputidy ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISE
 xspe_mips_files(rec_spumem_rsp rsp OFF)
 xspe_eval_test(rec_spumem ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${rec_spumem_rsp}
     ${PROJECT_SOURCE_DIR}/src/rec/package.lisp ${PROJECT_SOURCE_DIR}/src/rec/emitspu.lisp ${CMAKE_CURRENT_LIST_DIR}/spumem.lisp)
+# the RSP's blocks written for the SPU by the kit's own recompiler (spukit.lisp): the bytes, and each block run against
+# the RSP's own step and against genspu.lisp's program of the same words; then the writer lowered to C, whose bytes are
+# the evaluator's
+set(rec_spukit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_ISEL_CELLVEC} ${rec_spumem_rsp} ${PROJECT_SOURCE_DIR}/src/isel/guest-mips.lisp)
+foreach(f package emitspu spuguest genspu regmap)
+    list(APPEND rec_spukit ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+endforeach()
+foreach(f rspspum hosts emit spurun vec space gen spurungen)
+    list(APPEND rec_spukit ${PROJECT_SOURCE_DIR}/src/rec/${f}.lisp)
+endforeach()
+list(APPEND rec_spukit ${CMAKE_CURRENT_LIST_DIR}/spukitplans.lisp ${PROJECT_SOURCE_DIR}/src/rec/rspspu.lisp)
+list(APPEND rec_spukit ${CMAKE_CURRENT_LIST_DIR}/spukit.lisp)
+xspe_eval_test(rec_spukit ${rec_spukit} ${CMAKE_CURRENT_LIST_DIR}/rspstate.lisp ${CMAKE_CURRENT_LIST_DIR}/rspspu.lisp ${CMAKE_CURRENT_LIST_DIR}/spukitrun.lisp)
+xspe_lower_run(rec_spukitc rec_spukitc NO_ECL ${rec_spukit})
 
 if(NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
