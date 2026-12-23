@@ -28,5 +28,7 @@ undefined-decides: undefined values read: 16, the first by shl; lines that need 
 refused-graph: 4 states, 128 pixels; differ: the graph 0, the optimized graph 0; no instructions were run
 refused-graph: a graph was not run, GRVRUN's reason 1
 no-fault-memory: 4 states, 128 pixels; differ: the graph 0, the optimized graph 0; no instructions were run
+refused-word: 4 states, 128 pixels; differ: the instructions 0; no graph was compared
+refused-word: refused 128 times
 every fault found
 [exit 0]

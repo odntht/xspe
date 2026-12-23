@@ -64,6 +64,11 @@
 (define-judge some-drawn :size (16 8) :states 1 :lines 8 :today ((x y) (when (= (mod x 4) 0) (judge-drawn)) y) :made ((x y) y))
 ;; an instruction that no state reaches
 (toy-judge idle-instruction :made ((x y) (toy-program x y)) :without 4)
+;; a word that is no instruction, whose number is a decoder's -1: the program runs it, for the machine to refuse
+(declaim (type u32 *toy-refused*))
+(defparameter *toy-refused* 0 "how often the machine refused it")
+(toy-judge refused-word :made ((x y) (progn (unless (judge-left-out-p (wrap 32 -1)) (setq *toy-refused* (+ *toy-refused* 1)))
+                                            (toy-program x y))))
 ;; a graph that GRVRUN does not run
 (toy-judge refused-graph :graph ((grv "image-load" (grv "state0" :imm 0) (judge-x) (judge-y))))
 ;; today's code gives 0 for a shift by 32 or more, and so does the evaluator: only the second run sees it
@@ -105,7 +110,12 @@
       ;; 2 lines need one, in both graphs; what a back end draws there is its own affair
       (gives undefined-decides 4 :more)
       (gives refused-graph 1 0 4)
-      (gives no-fault-memory 0))
+      (gives no-fault-memory 0)
+      (gives refused-word 0)
+      (host-write-string "refused-word: refused ") (host-write-udec *toy-refused*) (host-write-string " times") (host-newline)
+      (unless (= *toy-refused* 128)
+        (setq faults (+ faults 1))
+        (host-write-string "FAULT: a word that is no instruction must be refused in each of the 128 pixels") (host-newline)))
     (when (= faults 0) (host-write-string "every fault found") (host-newline))
     (if (= faults 0) 0 1)))
 

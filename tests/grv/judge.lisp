@@ -89,7 +89,11 @@
 (defun judge-give (k v) (declare (type u32 k v)) (setf (aref *judge-words* (+ *judge-into* (logand k 3))) v) nil)
 (defun judge-give-node (k node) (declare (type u32 k node)) (setf (aref *judge-nodes* (logand k 3)) node) nil)
 (defun judge-drawn () (setq *judge-drawn* 1) nil)
-(defun judge-left-out-p (k) (declare (type u32 k)) (= k *judge-left-out*))
+(defun judge-left-out-p (k)
+  "does the program skip the instruction K? A word that is no instruction has the number -1 (DEFINE-DECODER), which is
+   +JUDGE-NONE+: it is run, so that the machine refuses it"
+  (declare (type u32 k))
+  (and (/= k +judge-none+) (= k *judge-left-out*)))
 
 (defun judge-short ()
   "the program's first argument, a planted fault's number (plant.py), 0 without one; with one, only whether a pixel
