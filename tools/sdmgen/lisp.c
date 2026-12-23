@@ -3643,7 +3643,10 @@ static char* section_for(Cx* c, const char* op) {
                 for (k2 = 0; k2 < c->f->nops; ++k2) fimm |= c->f->op[k2].cls == CL_IMM;
                 if (fimm != (ihas(qual, "imm8") != 0)) continue;
                 if (ihas(qual, "ymm") && c->f->vlen != 256) continue;
-                if (!ihas(qual, "ymm") && ihas(qual, "xmm") && c->f->vlen == 256) continue;
+                /* 'VPSRAQ (EVEX Versions, xmm/m128)' names the count alone, an xmm at every vector length */
+                if (!ihas(qual, "ymm") && ihas(qual, "xmm") && c->f->vlen == 256 &&
+                    !(c->f->evex && ihas(qual, "Versions, xmm/m128)")))
+                    continue;
                 score += 1;
             }
             if (c->f->vex && !pass) {

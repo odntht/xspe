@@ -40,10 +40,24 @@ static int hex2(const char* s, int* out) {
 }
 
 /* the opcode column: NULL, or why it isn't read */
-/* the EVEX.256 forms read: the 128-bit lane moves of a ymm (Vol. 2C, VINSERTI128/VINSERTI32x4/..., and
-   VEXTRACTI128/VEXTRACTI32x4/...), which reach xmm16-xmm31's upper halves, as no VEX form does. The other
-   EVEX.256 forms stay unread */
-static const char* const k_evex256[] = {"VINSERTI32X4", "VINSERTI64X2", "VEXTRACTI32X4", "VEXTRACTI64X2"};
+/* the EVEX.256 forms read, each because no VEX.256 form does the same: the 128-bit lane moves of a ymm (Vol. 2C,
+   VINSERTI128/VINSERTI32x4/..., and VEXTRACTI128/VEXTRACTI32x4/...), which reach xmm16-xmm31's upper halves; the
+   integer operations on a ymm's lanes that AVX-512 brought, whose EVEX.128 forms the vector plans have; and the
+   moves of each lane's low half, a ymm's lanes into an xmm's. The other EVEX.256 forms stay unread: those a VEX.256
+   form repeats, the permutes across lanes, and masks */
+static const char* const k_evex256[] = {
+    /* the lane moves */
+    "VINSERTI32X4", "VINSERTI64X2", "VEXTRACTI32X4", "VEXTRACTI64X2",
+    /* any function of three bits; the shifts of 16-bit lanes, and VPSRAD's and VPSRAVD's at 64 bits */
+    "VPTERNLOGD", "VPTERNLOGQ", "VPSLLVW", "VPSRLVW", "VPSRAVW", "VPSRAQ", "VPSRAVQ",
+    /* the double shifts, the rotates */
+    "VPSHLDW", "VPSHLDD", "VPSHLDQ", "VPSHLDVW", "VPSHLDVD", "VPSHLDVQ", "VPSHRDW", "VPSHRDD", "VPSHRDQ",
+    "VPSHRDVW", "VPSHRDVD", "VPSHRDVQ", "VPROLD", "VPROLQ", "VPROLVD", "VPROLVQ", "VPRORD", "VPRORQ", "VPRORVD",
+    "VPRORVQ",
+    /* arithmetic AVX2 has no form of */
+    "VPLZCNTD", "VPLZCNTQ", "VPMULLQ", "VPABSQ", "VPMINSQ", "VPMINUQ", "VPMAXSQ", "VPMAXUQ",
+    /* each lane's low half, into an xmm */
+    "VPMOVQD", "VPMOVDW", "VPMOVWB"};
 
 /* Unmasked EVEX.512 lane moves already modelled by the x86 register file. */
 static int evex512_read(const char* mnem) {
