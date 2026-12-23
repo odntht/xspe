@@ -196,3 +196,24 @@
 
 (defrv ebreak (:asm "ebreak") (:doc "Environment Breakpoint")
   (raise :ebreak))
+
+;;; ---- ABI relocation facts (src/core/reloc.lisp) ---------------------------
+
+(defabi-relocs lp64d
+  :isa rv64
+  :ref "[RVPSABI] Relocations; [RVUNPRIV] 2.3 (Immediate Encoding Variants)"
+  :elf (:machine 243 :abs64 2 :call-reloc 19 :call-addend 0
+        :addr-reloc 23 :addr-addend 0 :addr-lo-reloc 24 :addr-lo-pcrel t :pad-byte 0)
+  :entries
+  ((:name :auipc-hi20 :role :far-hi :insns (auipc)
+    :slices ((imm20 (12 20))) :bias #x800 :reach (-2147483648 2147481599) :align 1 :live-patch nil
+    :ref "[RVPSABI] R_RISCV_PCREL_HI20")
+   (:name :jalr-lo12 :role :far-lo :insns (jalr)
+    :slices ((imm12 (0 12))) :pc-delta -4 :reach (-2147483648 2147481599) :align 1 :live-patch nil
+    :ref "[RVPSABI] R_RISCV_PCREL_LO12_I")
+   (:name :jal :role :jump :insns (jal)
+    :slices ((jimm20 (20 1) (1 10) (11 1) (12 8))) :live-patch :atomic-word
+    :ref "[RVPSABI] R_RISCV_JAL; [RVUNPRIV] 2.3")
+   (:name :branch :role :cond-branch :insns (beq bne blt bge bltu bgeu)
+    :slices ((bimm12hi (12 1) (5 6)) (bimm12lo (1 4) (11 1))) :live-patch :atomic-word
+    :ref "[RVPSABI] R_RISCV_BRANCH; [RVUNPRIV] 2.3")))

@@ -1132,6 +1132,9 @@ xspe_eval_test(core_reglanes ${XSPE_CORE} ${XSPE_X86} ${XSPE_A64_EL0} ${xspe_tes
 # DEFINSN :atomic facts and derived atomic-strategy across A64 (v8.0, LSE, LSE2), RV64G and PPC64
 xspe_rv64_files(core_atomic_rv64 rv64g)
 xspe_eval_test(core_atomic ${XSPE_CORE} ${XSPE_PPC} ${XSPE_A64_A78C} ${core_atomic_rv64} ${xspe_tests}/core/atomic.lisp)
+# ABI relocation facts and DEFINSN-derived patchers across A64, RV64, PPC64 and x86-64 ELF tables
+xspe_rv64_files(core_reloc_rv64 rv64g)
+xspe_eval_test(core_reloc ${XSPE_CORE} ${XSPE_X86} ${XSPE_PPC} ${XSPE_A64_EL0} ${core_reloc_rv64} ${xspe_tests}/core/reloc.lisp)
 # can the compiler build and run a 32-bit i486 program (the lower_*_i486 tests below, rec_vr4300_i486)?
 include(CheckCSourceRuns)
 set(CMAKE_REQUIRED_FLAGS "-m32 -march=i486")

@@ -296,20 +296,7 @@
   (declare (type u32 target))
   (rec-a64-b target))
 
-(defun rec-patch-rel32 (at)
-  "the branch whose word ends at AT goes to the current position: a B's imm26 (its bits 31-26 000101), else a
-   B.cond's, CBZ's or CBNZ's imm19 (bits 23-5)"
-  (declare (type u32 at))
-  (let* ((p (- at 4))
-         (w (logior (aref *rec-code* p) (ash (aref *rec-code* (+ p 1)) 8) (ash (aref *rec-code* (+ p 2)) 16)
-                    (ash (aref *rec-code* (+ p 3)) 24)))
-         (d (ash (wrap 28 (- *rec-pos* p)) -2)))
-    (declare (type u32 p) (type u64 w d))
-    (setq w (if (= (ldb (byte 6 26) w) 5)
-                (logior (logand w #xFC000000) (logand d #x3FFFFFF))
-                (logior (logand w #xFF00001F) (ash (logand d #x7FFFF) 5))))
-    (dotimes (k 4) (setf (aref *rec-code* (+ p k)) (ldb (byte 8 (* 8 k)) w))))
-  nil)
+(define-rec-reloc-patcher :a64 isa.a64::a64)
 
 (defun rec-a64-bcond (cond)
   "B.COND with its target left for REC-PATCH-REL32 -> where it ends"
@@ -1215,19 +1202,7 @@
   (rec-a64 (a64w add-addsub-imm-64 :rd r :rn r :sh 0 :imm12 0))
   nil)
 
-(defun rec-aot-patch-branch (w at target)
-  "patch A64 B (imm26, 128 MiB) or B.cond/CBZ/CBNZ (imm19, 1 MiB) word W at AT to TARGET -> u64 (bit 32 set if out of range)"
-  (declare (type u64 w) (type u32 at target))
-  (let* ((b (= (ldb (byte 6 26) w) 5))
-         (far (if (>= target at) (- target at) (- at target)))
-         (room (if b #x8000000 #x100000))
-         (d (wrap 64 (- target at))))
-    (declare (type u64 far room d))
-    (if (or (> far room) (and (= far room) (>= target at)))
-        (ash 1 32)
-        (if b
-            (logior (logand w #xFC000000) (ldb (byte 26 2) d))
-            (logior (logand w #xFF00001F) (ash (ldb (byte 19 2) d) 5))))))
+;; rec-aot-patch-branch is derived above by DEFINE-REC-RELOC-PATCHER from DEFABI-RELOCS + DEFINSN.
 
 (defun rec-aot-emit-jump (pc kind)
   "emit an unconditional A64 branch to PC noted as KIND"
@@ -1884,13 +1859,7 @@
   nil)
 
 (defun rec-pool-patch (at target ib)
-  "patch the LDR Qt, #imm19 instruction at AT to point to TARGET"
+  "patch the LDR Qt, #imm19 instruction at AT to point to TARGET via DEFABI-RELOCS :ldr19 + DEFINSN"
   (declare (type u32 at target ib) (ignore ib))
-  (let ((d (ash (wrap 21 (- target at)) -2))
-        (w (logior (aref *rec-code* at) (ash (aref *rec-code* (+ at 1)) 8)
-                   (ash (aref *rec-code* (+ at 2)) 16) (ash (aref *rec-code* (+ at 3)) 24))))
-    (declare (type u64 d w))
-    (setq w (logior (logand w #xFF00001F) (ash (logand d #x7FFFF) 5)))
-    (dotimes (b 4)
-      (setf (aref *rec-code* (+ at b)) (ldb (byte 8 (* 8 b)) w))))
+  (rec-patch-code-reloc :a64 isa.a64::a64 :ldr19 at target)
   nil)

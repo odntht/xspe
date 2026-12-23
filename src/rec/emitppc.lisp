@@ -414,41 +414,18 @@
   (setf (aref *rec-code* (+ (length *rec-code*) opc)) 0)
   nil)
 
-(defun rec-ppc-branch-ok-p (opc p target)
-  "1 when PPC64 B (opc 18, +/-32 MiB) or BC (opc 16, +/-32 KiB) at P reaches TARGET, else 0"
-  (declare (type u8 opc) (type u32 p target))
-  (let ((far (if (>= target p) (- target p) (- p target)))
-        (room (if (= opc 18) #x2000000 #x8000)))
-    (declare (type u64 far room))
-    (if (or (and (/= opc 18) (/= opc 16))
-            (/= (logand far 3) 0)
-            (> far room)
-            (and (= far room) (>= target p)))
-        0
-        1)))
+(define-rec-reloc-patcher :ppc isa.ppc::ppu
+  :roles (:jump :cond-branch)
+  :on-overflow (rec-ppc-branch-overflow p target (ldb (byte 6 26) w)))
 
-(defun rec-patch-rel32 (at)
-  "patch the B (opcode 18, +/-32 MiB) or BC (opcode 16, +/-32 KiB) ending at AT to branch to *rec-pos*"
-  (declare (type u32 at))
-  (let* ((p (- at 4))
-         (target *rec-pos*)
-         (w (logior (ash (aref *rec-code* p) 24)
-                    (ash (aref *rec-code* (+ p 1)) 16)
-                    (ash (aref *rec-code* (+ p 2)) 8)
-                    (aref *rec-code* (+ p 3))))
-         (opc (ldb (byte 6 26) w))
-         (d (wrap 64 (- target p))))
-    (declare (type u32 p target) (type u64 w d) (type u8 opc))
-    (when (= (rec-ppc-branch-ok-p opc p target) 0)
-      (rec-ppc-branch-overflow p target opc))
-    (setq w (if (= opc 18)
-                (logior (logand w #xFC000003) (ash (ldb (byte 24 2) d) 2))
-                (logior (logand w #xFFFF0003) (ash (ldb (byte 14 2) d) 2))))
-    (setf (aref *rec-code* p)       (ldb (byte 8 24) w)
-          (aref *rec-code* (+ p 1)) (ldb (byte 8 16) w)
-          (aref *rec-code* (+ p 2)) (ldb (byte 8 8)  w)
-          (aref *rec-code* (+ p 3)) (ldb (byte 8 0)  w)))
-  nil)
+(defun rec-ppc-branch-ok-p (opc p target)
+  "1 when PPC64 B (opc 18) or BC (opc 16) at P reaches TARGET (derived from DEFABI-RELOCS + DEFINSN), else 0"
+  (declare (type u8 opc) (type u32 p target))
+  (let ((w opc))
+    (declare (type u64 w))
+    (let ((r (rec-aot-patch-branch (ash w 26) p target)))
+      (declare (type u64 r))
+      (if (= (ash r -32) 0) 1 0))))
 
 (defmacro ppc-skip () '(rec-ppc-b 0 0))
 
@@ -1020,17 +997,7 @@
 
 ;;; ---- ahead-of-time host hooks (aot.lisp) ------------------------------------------------------------
 
-(defun rec-aot-patch-branch (w at target)
-  "patch PPC64 B/BL (+/-32 MiB) or BC (+/-32 KiB) word W at AT to TARGET -> u64 (bit 32 = overflow)"
-  (declare (type u64 w) (type u32 at target))
-  (let* ((opc (ldb (byte 6 26) w))
-         (d (wrap 64 (- target at))))
-    (declare (type u8 opc) (type u64 d))
-    (if (= (rec-ppc-branch-ok-p opc at target) 0)
-        (ash 1 32)
-        (if (= opc 18)
-            (logior (logand w #xFC000003) (ash (ldb (byte 24 2) d) 2))
-            (logior (logand w #xFFFF0003) (ash (ldb (byte 14 2) d) 2))))))
+;; rec-aot-patch-branch is derived above by DEFINE-REC-RELOC-PATCHER from DEFABI-RELOCS + DEFINSN.
 
 (defun rec-aot-emit-jump (pc kind)
   "emit an unconditional B (+/-32 MiB) jump to PC noted as KIND"
@@ -1496,30 +1463,11 @@
   nil)
 
 (defun rec-pool-patch (at target ib)
-  "patch the ADDIS/ADDI pair at AT and AT+4 to point to 16-byte-aligned literal pool entry TARGET
-   relative to LR = mflr address (AT - 4), using sign-adjusted ha16/lo16 for +/-2 GiB reach"
+  "patch the ADDIS/ADDI pair at AT and AT+4 to point to literal pool entry TARGET relative to AT-4
+   via DEFABI-RELOCS :pool-ha / :pool-lo + DEFINSN"
   (declare (type u32 at target ib) (ignore ib))
-  (let* ((base (- at 4))
-         (d (wrap 64 (- target base)))
-         (sd (sext 64 d))
-         (w0 (logior (ash (aref *rec-code* at) 24) (ash (aref *rec-code* (+ at 1)) 16)
-                     (ash (aref *rec-code* (+ at 2)) 8) (aref *rec-code* (+ at 3))))
-         (w1 (logior (ash (aref *rec-code* (+ at 4)) 24) (ash (aref *rec-code* (+ at 5)) 16)
-                     (ash (aref *rec-code* (+ at 6)) 8) (aref *rec-code* (+ at 7)))))
-    (declare (type u32 base) (type u64 d w0 w1) (type (signed-byte 64) sd))
-    (if (or (< sd -2147483648) (> sd 2147483647))
-        (rec-ppc-branch-overflow at target 15)
-        (let* ((lo (ldb (byte 16 0) d))
-               (ha (ldb (byte 16 0) (ash (wrap 64 (+ d #x8000)) -16)))
-               (nw0 (logior (logand w0 #xFFFF0000) ha))
-               (nw1 (logior (logand w1 #xFFFF0000) lo)))
-          (declare (type u64 lo ha nw0 nw1))
-          (setf (aref *rec-code* at)       (ldb (byte 8 24) nw0)
-                (aref *rec-code* (+ at 1)) (ldb (byte 8 16) nw0)
-                (aref *rec-code* (+ at 2)) (ldb (byte 8 8)  nw0)
-                (aref *rec-code* (+ at 3)) (ldb (byte 8 0)  nw0)
-                (aref *rec-code* (+ at 4)) (ldb (byte 8 24) nw1)
-                (aref *rec-code* (+ at 5)) (ldb (byte 8 16) nw1)
-                (aref *rec-code* (+ at 6)) (ldb (byte 8 8)  nw1)
-                (aref *rec-code* (+ at 7)) (ldb (byte 8 0)  nw1)))))
+  (rec-patch-code-reloc :ppc isa.ppc::ppu :pool-ha at target
+                        :on-overflow (rec-ppc-branch-overflow at target 15))
+  (rec-patch-code-reloc :ppc isa.ppc::ppu :pool-lo (+ at 4) target
+                        :on-overflow (rec-ppc-branch-overflow at target 15))
   nil)

@@ -252,6 +252,9 @@
     #:defabi #:defabi-isa #:abi #:abi-c-model #:abi-object-model #:abi-om #:define-rtti #:rtti-name-hash #:abi-reg-number #:abi-reg-dwarf #:abi-args #:abi-results #:abi-reserved
     #:abi-frame #:abi-arg-numbers #:abi-result-numbers #:abi-callee-saved-numbers #:abi-frame-layout #:abi-call-frame-layout #:abi-reserved-number
     #:abi-fixed-regs #:abi-callee-saved-slots #:abi-of-build #:abi-hosts #:abi-isa-names #:abi-of-host #:abi-number #:abi-dwarf
+    ;; ABI relocation facts and DEFINSN-derived patching (reloc.lisp)
+    #:defabi-relocs #:abi-relocs #:abi-reloc #:abi-reloc-elf #:abi-live-patchable-p
+    #:reloc-resolve #:reloc-reach #:reloc-patch-word-form #:reloc-dispatch-form
     #:host-model #:host-dynamic-p #:host-model-case #:host-model-of
     ;; the host locks and the sections that run without one (lock.lisp)
     #:deflock #:weak-section #:strongly #:weak-globals #:lock-free-hosts
