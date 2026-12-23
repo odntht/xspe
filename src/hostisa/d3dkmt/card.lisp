@@ -8,7 +8,7 @@
   (chan (make-d3dkmt-nv-exec) :type d3dkmt-nv-exec)
   (b2 (make-d3dkmt-nv-buf) :type d3dkmt-nv-buf)
   (b3 (make-d3dkmt-nv-buf) :type d3dkmt-nv-buf)
-  (refusal 0 :type u32)                ; 1 no adapter, 2 a place was asked for
+  (refusal 0 :type u32)                ; 1 no adapter, 2 a place was asked for, 3 no channel
   (status 0 :type u32))
 
 (defun card-close (c)
@@ -33,6 +33,7 @@
   (case (cd-refusal c)
     (0 (host-write-string "no reason"))
     (1 (host-write-string "no NVIDIA WDDM adapter, status ") (host-write-hex (wrap 32 (host-d3dkmt-last-status)) 8))
+    (3 (host-write-string "no channel, status ") (host-write-hex (wrap 32 (host-d3dkmt-last-status)) 8))
     (t (host-write-string "an adapter is not chosen by its place on the bus yet")))
   nil)
 (defun card-chip (c)
@@ -45,9 +46,9 @@
 
 (defun channel-open (c kinds bytes)
   (declare (type card c) (type u32 kinds bytes))
-  (if (or (= (logand kinds gpucard:+work-compute+) 0) (= (d3dkmt-nv-exec-open (cd-chan c) (cd-dev c) bytes) 0))
-      0
-      gpucard:+work-compute+))
+  (cond ((= (logand kinds gpucard:+work-compute+) 0) 0)
+        ((= (d3dkmt-nv-exec-open (cd-chan c) (cd-dev c) bytes) 0) (setf (cd-refusal c) 3) 0)
+        (t gpucard:+work-compute+)))
 (defun channel-room (c)
   (declare (type card c)) 0)
 (defun channel-stop (c)

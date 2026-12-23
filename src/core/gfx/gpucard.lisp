@@ -8,7 +8,7 @@
 ;;;; each GPU slot (docs/multigpu.md), and makes the calls below: CARD is the slot's number, and which way a call goes
 ;;;; is known when the build is made. With one card there is no test.
 ;;;;
-;;;;   (card-open card place)      1, or 0: CARD-SAY-REFUSAL prints why. PLACE is PCI-PLACE's number for where the card
+;;;;   (card-open card place)      1, or 0: CARD-SAY-REFUSAL prints why, as it does after CHANNEL-OPEN. PLACE is PCI-PLACE's number for where the card
 ;;;;                               is on the bus; +ANY-PLACE+: the first one that this way finds
 ;;;;   (card-close card)           everything given back, whatever is open
 ;;;;   (card-chip card)            the chip's generation, a number that only its own description knows the meaning of

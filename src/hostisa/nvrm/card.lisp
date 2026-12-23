@@ -8,7 +8,7 @@
   (chan (make-nvrm-linux-exec) :type nvrm-linux-exec)
   (b2 (make-nvrm-linux-mem) :type nvrm-linux-mem)
   (b3 (make-nvrm-linux-mem) :type nvrm-linux-mem)
-  (refusal 0 :type u32)                ; 1 no device, 2 RM's objects, 3 no compute class for the chip, 4 none at the place
+  (refusal 0 :type u32)                ; 1 no device, 2 RM's objects, 3 no compute class for the chip, 4 none at the place, 5 no channel
   (fence 0 :type u64))
 
 (defun card-close (c)
@@ -39,6 +39,8 @@
     (1 (host-write-string "/dev/nvidia* unavailable, errno ") (host-write-udec (wrap 32 (host-nvrm-errno))))
     (2 (host-write-string "RM gave no device"))
     (4 (host-write-string "no NVIDIA card opens at this place, errno ") (host-write-udec (wrap 32 (host-nvrm-errno))))
+    (5 (host-write-string "no channel, step ") (host-write-udec (nvrmx-fail-step (cd-chan c)))
+       (host-write-string " err ") (host-write-hex (wrap 32 (nvrmx-last-err (cd-chan c))) 8))
     (t (host-write-string "no compute class for sm") (host-write-udec (nvrml-sm (cd-dev c)))))
   nil)
 (defun card-chip (c)
@@ -55,7 +57,7 @@
   (when (= (logand kinds gpucard:+work-compute+) 0) (return-from channel-open 0))      ; the compute class is always there
   (setf (cd-fence c) 1)                ; the channel's own first work released 1
   (if (= (nvrm-linux-exec-open (cd-chan c) (cd-dev c) bytes) 0)
-      0
+      (progn (setf (cd-refusal c) 5) 0)
       (logand kinds (logior gpucard:+work-compute+ (if (= (nvrmx-h3d (cd-chan c)) 0) 0 gpucard:+work-3d+)))))
 (defun channel-room (c)
   (declare (type card c)) (nvrmx-cmd-base (cd-chan c)))

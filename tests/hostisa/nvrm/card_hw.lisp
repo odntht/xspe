@@ -23,6 +23,7 @@
   (let ((kinds (channel-open card (logior +work-compute+ +work-3d+) #x10000)))
     (declare (type u32 kinds))
     (want "a channel for compute" (= (logand kinds +work-compute+) +work-compute+))
+    (when (= kinds 0) (host-write-string "  ") (card-say-refusal card) (host-newline) (return-from card-up 1))
     (setf (aref *blk* card) (block-open card 65536 +block-direct+ 1))
     (want "a block" (/= (aref *blk* card) 0))
     (host-write-string "slot ") (host-write-udec card)
@@ -47,6 +48,7 @@
 
 (define-entry main "main" ()
   (when (or (= (card-up 0) 0) (= (card-up 1) 0)) (return-from main nil))
+  (when (/= *bad* 0) (card-close 0) (card-close 1) (host-write-string "nvrm_card_hw: FAIL") (host-newline) (return-from main nil))
   (let ((start (hostisa.nvrm::host-nvrm-now-ns)) (differ 0))
     (declare (type u64 start) (type u32 differ))
     (dotimes (i 4096) (work 0 i) (work 1 i))
