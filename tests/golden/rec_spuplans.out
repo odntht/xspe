@@ -1,0 +1,43 @@
+proved: addu addiu subu and or xor nor andi ori xori lui sll srl sra sllv srlv srav slt sltu slti sltiu beq bne blez bgtz bltz bgez j jr mfc0 add addi sub jal jalr bltzal bgezal lb lbu lh lhu lw lwu vmulf vmulu vmudl vmudm vmudn vmudh vmacf vmacu vmadl vmadm vmadn vmadh vrndp vrndn vmulq vmacq vadd vsub vabs vaddc vsubc vsar vlt veq vne vge vmrg vch vcl vcr vand vnand vor vnor vxor vnxor vsut vaddb vsubb vaccb vsucb vsad vsac vsum v30 v31 v46 v47 v70 v71 v72 v73 v74 v75 v76 vnop vnull vrcph vrsqh vmov mfc2 cfc2 ctc2
+break: no case: a write it cannot take: (:EFFECT RAISE)
+mtc0: no case: a write it cannot take: (:EFFECT ISA.MIPS:RSP-COP0-WRITE)
+lb: trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT)
+lbu: trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT)
+lh: trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT)
+lhu: trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT)
+lw: trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT)
+lwu: trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT)
+sb: no covering: the host's tiles cover none of its cases
+sh: no covering: the host's tiles cover none of its cases
+sw: no covering: the host's tiles cover none of its cases
+vrcp: no covering: a shift by a register count, which the host's tiles do not cover
+vrcpl: no covering: a shift by a register count, which the host's tiles do not cover
+vrsq: no covering: a shift by a register count, which the host's tiles do not cover
+vrsql: no covering: a shift by a register count, which the host's tiles do not cover
+mfc2: trivial: no covering of one of its cases: a write to (:GPR ISA.MIPS::RT)
+mtc2: no covering: the host's tiles cover none of its cases
+lbv: no covering: the host's tiles cover none of its cases
+lsv: no covering: the host's tiles cover none of its cases
+llv: no covering: the host's tiles cover none of its cases
+ldv: no covering: the host's tiles cover none of its cases
+lqv: no covering: a shift by a register count, which the host's tiles do not cover
+lrv: no covering: a shift by a register count, which the host's tiles do not cover
+lpv: no covering: the host's tiles cover none of its cases
+luv: no covering: the host's tiles cover none of its cases
+lhv: no covering: the host's tiles cover none of its cases
+lfv: no case: a value symexec cannot follow: :UNSUPPORTED
+ltv: no covering: the host's tiles cover none of its cases
+sbv: no covering: the host's tiles cover none of its cases
+ssv: no covering: the host's tiles cover none of its cases
+slv: no covering: the host's tiles cover none of its cases
+sdv: no covering: the host's tiles cover none of its cases
+sqv: no case: a value symexec cannot follow: :UNSUPPORTED
+srv: no case: a value symexec cannot follow: :UNSUPPORTED
+spv: no case: a value symexec cannot follow: :UNSUPPORTED
+suv: no case: a value symexec cannot follow: :UNSUPPORTED
+shv: no covering: the host's tiles cover none of its cases
+sfv: no covering: the host's tiles cover none of its cases
+swv: no covering: the host's tiles cover none of its cases
+stv: no covering: the host's tiles cover none of its cases
+106 instructions with a proved plan, 99 without a refusal
+[exit 0]
