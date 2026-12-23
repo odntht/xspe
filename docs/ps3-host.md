@@ -183,6 +183,8 @@ In such a kit the N64's RSP runs on an SPU (`src/sys/n64/rspspu.lisp`): one SPU 
 an instruction that is the PPU's, such as the start of a DMA. `--no-rsp-spu` leaves the RSP to the PPU. Where LV2 gives no SPU
 the log has the call and its error, and the PPU runs the RSP. `--rsp-spu-check N` lets the PPU run each job again up to field
 N and says what differs.
+A job costs the PPU about 28 of the RSP's instructions. Where jobs run less than that, as in a loop that only waits, the PPU
+runs the RSP by itself for a while; the log's end says how often.
 
 ## Build configuration
 

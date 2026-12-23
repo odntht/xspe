@@ -8,6 +8,9 @@
 ;;;;
 ;;;; Then the same with --rsp-spu-check; and what a user sees where LV2 gives no SPU, at the first call and at a later one.
 ;;;;
+;;;; And a program that only waits, in a small loop, while the CPU asks for its state every few instructions: hardly a job may
+;;;; go out for it, none in which nothing runs, and the SPU has to be back when a program works again.
+;;;;
 ;;;; And where an SPU no longer answers. LV2 may only have held it back, so it wakes later and goes on with the job it has:
 ;;;; the PPU, which runs the RSP by then, must have ended it before. What its end finds: nothing of the job written, all
 ;;;; of it, or a part, where nobody can say what the RSP's memory is and the run ends.
@@ -109,6 +112,21 @@
   (sp-reg-write #x10 1)                               ; SP_STATUS: run
   nil)
 
+(defparameter *link-wait*
+  (isa.mips::mips-assemble :rsp
+    '(top (lw 2 #x100 0) (addi 3 3 1) (andi 4 3 7) (addu 6 6 4) (sll 7 6 2) (xor 6 6 7) (beq 2 0 top) (addi 5 5 1) (sw 6 #x104 0) (break 0 0))
+    0))
+(defparameter *link-wait-turns* 3000)
+
+(defun link-wait-run ()
+  "the program that waits, 4 PClocks a turn, then what it waits for -> what is seen every 500 turns and at the end"
+  (link-start)
+  (loop for w in *link-wait* for i from 0 do (mem-write 32 (+ +imem+ (* 4 i)) w))
+  (rsp-imem-changed 0 4096)
+  (mem-write 32 (+ +dmem+ #x100) 0)
+  (append (loop for i below *link-wait-turns* do (rsp-run-cycles 4) when (= (mod i 500) 499) collect (link-look))
+          (progn (mem-write 32 (+ +dmem+ #x100) 1) (loop repeat 20 do (rsp-run-cycles 4)) (list (link-look)))))
+
 (defun link-digest (v) (let ((h 7)) (dotimes (i (length v) h) (setq h (ldb (byte 60 0) (+ (* h 1000003) (aref v i)))))))
 (defun link-look ()
   "what anybody may see of the RSP between two of its runs"
@@ -130,10 +148,10 @@
   (when *link-spu*
     (isa.spu::spu-run *link-spu* 2000)
     (format t "the thread ended with ~X~%" (isa.spu::spu-stop-code *link-spu*)))
-  (setq *link-spu* nil *link-asleep* nil *link-last* nil *n64-stop* 0 *rsp-runner* 0 *spu-seq* 0 *spu-ran* 0 *spu-runs* 0))
+  (setq *spu-no-run* 0 *spu-whiles* 0 *link-spu* nil *link-asleep* nil *link-last* nil *n64-stop* 0 *rsp-runner* 0 *spu-seq* 0 *spu-ran* 0 *spu-runs* 0))
 
 (setq *fmt-verbose* 0)                                ; what a user sees without asking for more
-(let ((steps (progn (link-start) (link-run))) (*print-pretty* nil))
+(let ((waits (link-wait-run)) (steps (progn (link-start) (link-run))) (*print-pretty* nil))
   (link-start)
   (format t "open: ~D~%" (rsp-spu-open 0))
   (link-say "by itself" steps (link-run))
@@ -142,6 +160,14 @@
   (format t "open with a comparison: ~D~%" (rsp-spu-open 5))
   (link-say "compared" steps (link-run))
   (format t "~:[SOME~;all~] of them compared, ~D jobs differ~%" (= *spu-checked* *spu-ran*) *spu-bad*)
+  (link-close)
+  (link-start)
+  (rsp-spu-open 0)
+  (link-say "a program that waits" waits (link-wait-run))
+  (format t "~:[MORE THAN 20~;at most 20~] jobs for it, ~D in which nothing ran; the PPU ran it by itself ~:[NEVER~;for a while~]~%" (<= *spu-runs* 20) *spu-no-run* (> *spu-whiles* 0))
+  (link-start)
+  (setq *spu-ran* 0)
+  (link-say "and one that works after it" steps (link-run))
   (link-close)
   (dolist (refused '(169 170 172))
     (link-start)
