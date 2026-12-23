@@ -7905,6 +7905,9 @@ code is never translated or copied. Cite the file and the commit.
   The Wii's network time (src/sys/wii/ios_net.lisp):
   Source/Core/Core/IOS/Network/KD/NetKDTime.cpp (the calls' numbers, what each
   takes and gives).
+  The Wii's titles (src/sys/wii/title.lisp): Source/Core/Core/IOS/ES/Formats.h
+  and Formats.cpp (the metadata, its content records and the ticket), ES.cpp
+  (the title key's first block and a content's).
 
 - **[VITA3K]** Vita3K, https://github.com/Vita3K/Vita3K, GPL-2.0-or-later,
   commit `f68b6ee` for the shader facts (src/isa/usse, above):

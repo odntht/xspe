@@ -1,0 +1,37 @@
+wii: titles: t/0000000100000E05/1 has no metadata of the title it is named after: left out
+wii: titles: 4 in t
+titles: 4
+  0000000100000A01 version 10 contents 2
+  0000000100000C03 version 1 contents 1
+  0000000100000D04 version 1 contents 1
+  0000000100000B02 version 5 contents 5
+wii: titles: 0 in nothing
+none: 0, not there: 0
+wii: titles: t/0000000100000E05/1 has no metadata of the title it is named after: left out
+wii: titles: 4 in t
+without the common key:
+wii: the title 0000000100000A01 has encrypted contents: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console
+  00000010 content 0: 0
+wii: the title 0000000100000A01 has encrypted contents: give them decrypted (.app), or --keys FILE with a line wii_common_key = 32 hex digits, from your own console
+  0000001F content 1: 0
+  00000001 content 0: 1
+  00000002 content 1: 1
+  00000003 content 2: 1
+wii: the title 0000000100000B02 lacks its content 00000004 (00000004.app)
+  00000004 content 3: 0
+  00000005 content 4: 0
+with it:
+  00000010 content 0: 1
+  0000001F content 1: 1
+wii: the title 0000000100000C03 has encrypted contents and no ticket (tik) beside them
+  00000001 content 0: 0
+wii: the title's key is under the common key 1, and only key 0 is asked for: its contents are not read
+  00000001 content 0: 0
+piece: 1 T
+end: 1 T
+past: 0
+by index: 1 4294967295
+shared: 4294967295 of 2
+  0: title 00000A01 content 0000001F T
+  1: title 00000B02 content 00000003 T
+[exit 0]
