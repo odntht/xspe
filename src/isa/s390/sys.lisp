@@ -50,6 +50,7 @@
       (setq r (logand (+ r 1) 15)))))
 
 (defs390 lctl (:since :s370) (:doc "Load Control (32)")
+  (privileged)
   (let ((addr (ea-bd b1 d1)) (r r1))
     (loop
       (let ((hi (logand (reg cr r) #xFFFFFFFF00000000)))
@@ -59,6 +60,8 @@
       (setq r (logand (+ r 1) 15)))))
 
 (defs390 stctl (:since :s370) (:doc "Store Control (32)")
+  (privileged)
+  (probe-store (ea-bd b1 d1) (* 4 (+ (logand (- r2 r1) 15) 1)))
   (let ((addr (ea-bd b1 d1)) (r r1))
     (loop
       (set-mem 32 addr (wrap 32 (reg cr r)))
@@ -84,7 +87,7 @@
 
 ;;; ---- Load PSW (64-bit S/360..ESA/390 and 128-bit z/Architecture) -----------
 
-(defs390 lpsw (:since :s360) (:doc "Load PSW (64-bit)")
+(defs390 lpsw (:since :s370xa) (:doc "Load PSW (64-bit, S/370-XA and ESA/390; the S/370's is in ctl370.lisp)")
   (let* ((a (ea-bd b1 d1)) (hi (mem 32 a)) (lo (mem 32 (s390-mask-addr cpu (wrap 64 (+ a 4))))))
     (setf (s390-psw-hi cpu) (logior (ash hi 32) lo))
     (set-cc (bit-field hi 12 2))

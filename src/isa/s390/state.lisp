@@ -16,6 +16,15 @@
 ;;;;   pc/npc  instruction address and next instruction address
 ;;;;   ilc     instruction length code (1 = 2 B, 2 = 4 B, 3 = 6 B)
 ;;;;   exc     pending program/SVC interruption code (0 = none)
+;;;;
+;;;; The system state of the S/370 model ([S370POP] chapters 3, 4 and 6; psw.lisp, dat.lisp):
+;;;;   tod     the TOD clock (bit 51 LSB-0 12 is one microsecond); ckc the clock comparator; cpt the CPU timer
+;;;;   px      the prefix (a multiple of 4096); tea the translation-exception address of the last DAT fault
+;;;;   keys    the storage keys, one a 2K block of the first 16 MiB: ACC (bits 7..4), F, R, C (bits 3..1)
+;;;;   msize   the main storage's bytes (0: no limit, the flat memory of the ISA's tests)
+;;;;   cpuid   the doubleword STORE CPU ID stores; cpuad the CPU address
+;;;;   iopend  1 when the channels hold an I/O interruption (the machine sets it, io.lisp)
+;;;;   extpend the external interruptions pending besides the timers: 1 the interrupt key
 
 (in-package :isa.s390)
 
@@ -41,7 +50,19 @@
   (exc 0 :type (unsigned-byte 16))
   (svc-code 0 :type (unsigned-byte 8))
   (stop 0 :type (unsigned-byte 8))
-  (refused 0 :type (unsigned-byte 8)))
+  (refused 0 :type (unsigned-byte 8))
+  (tod 0 :type (unsigned-byte 64))
+  (ckc 0 :type (unsigned-byte 64))
+  (cpt 0 :type (unsigned-byte 64))
+  (px 0 :type (unsigned-byte 32))
+  (tea 0 :type (unsigned-byte 32))
+  (keys (make-array 8192 :element-type '(unsigned-byte 8) :initial-element 0)
+   :type (simple-array (unsigned-byte 8) (8192)))
+  (msize 0 :type (unsigned-byte 32))
+  (cpuid 0 :type (unsigned-byte 64))
+  (cpuad 0 :type (unsigned-byte 16))
+  (iopend 0 :type (unsigned-byte 8))
+  (extpend 0 :type (unsigned-byte 8)))
 
 ;;; Program interruption codes (Principles of Operation, ch. 6) and control codes
 (defconstant +exc-none+ 0)
@@ -54,9 +75,17 @@
 (defconstant +exc-data+ 7)
 (defconstant +exc-fixed-overflow+ 8)
 (defconstant +exc-fixed-divide+ 9)
+(defconstant +exc-segment+ #x10)               ; segment translation ([S370POP] 6-17)
+(defconstant +exc-page+ #x11)                  ; page translation
+(defconstant +exc-xlate-spec+ #x12)            ; translation specification
+(defconstant +exc-special-op+ #x13)            ; special operation
+(defconstant +exc-monitor+ #x40)               ; monitor event (MONITOR CALL)
 (defconstant +exc-svc+ #x100)
 (defconstant +exc-refused+ #x200)
 (defconstant +refused-undescribed+ 1)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *s390-bus-on* nil "true when a machine's bus is loaded (bus.lisp, XSPE_S390_BUS)"))
 
 (defregs s390
   (gpr :count 16 :width 64 :role :gpr :slot s390-g)
@@ -80,15 +109,21 @@
           (:data +exc-data+)
           (:overflow +exc-fixed-overflow+)
           (:divide-error +exc-fixed-divide+)
+          (:segment-fault +exc-segment+)
+          (:page-fault +exc-page+)
+          (:translation-spec +exc-xlate-spec+)
+          (:special-operation +exc-special-op+)
+          (:monitor +exc-monitor+)
           (:syscall +exc-svc+)
           (:not-described +exc-refused+)))
 
 (defmacro refuse (what)
   `(progn (setf (s390-refused cpu) ,what) (raise :not-described)))
 
-;; Big-endian memory helpers for loaders and tests
-(defmacro s390-load (n a) `(with-isa (s390) (mem ,n ,a)))
-(defmacro s390-store (n a v) `(with-isa (s390) (set-mem ,n ,a ,v)))
+;; Big-endian memory helpers for loaders and tests: the flat memory at absolute address A, never
+;; through a machine's bus (bus.lisp), which translates and checks keys for the instructions only
+(defmacro s390-load (n a) `(mem-read ,n (wrap 32 ,a) :be))
+(defmacro s390-store (n a v) `(mem-write ,n (wrap 32 ,a) ,v :be))
 
 ;;; ---- Register accessors ----------------------------------------------------
 

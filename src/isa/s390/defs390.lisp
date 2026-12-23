@@ -14,8 +14,9 @@
 ;;;;
 ;;;; which expands to (definsn <model>-<bits> ar "..." ...) for every model in
 ;;;; XSPE_S390_MODELS whose architecture rank is at least :since (default :s360
-;;;; for :esa encodings, :zarch for :zarch-only encodings) and whose binutils mode
-;;;; and max-cpu admit the encoding.
+;;;; for :esa encodings, :zarch for :zarch-only encodings), at most :until when
+;;;; given (a form of the S/370 that later architectures changed), and whose
+;;;; binutils mode and max-cpu admit the encoding.
 
 (in-package :isa.s390)
 
@@ -29,42 +30,50 @@
   (defun s390-encoding (name)
     (second (s390-encoding-entry name)))
 
+  (defun s390-enc-in-model-p (m e)
+    "true when model M has encoding entry E: its binutils mode and CPU, and its ARCHS when it has them"
+    (and (s390-model-has-enc-p m (sixth e) (fifth e))
+         (or (null (ninth e)) (member (s390-model-prop m :arch) (ninth e)))))
+
   (defun s390-encodings (&optional m len)
     "All encodings (optionally filtered to model M and/or byte length LEN) in table order."
     (remove-if-not
      (lambda (e)
        (and (or (null len) (= (third e) len))
-            (or (null m) (s390-model-has-enc-p m (sixth e) (fifth e)))))
+            (or (null m) (s390-enc-in-model-p m e))))
      (reverse *s390-encodings*))))
 
-(defmacro defs390enc (name encoding &key len fmt cpu modes doc also)
+(defmacro defs390enc (name encoding &key len fmt cpu modes doc also archs)
+  "an encoding; ARCHS, when given, the only architecture levels that have it (an S/370 instruction
+   that S/370-XA took away: s370enc.lisp)"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
-     (let ((entry (list ',name ,encoding ,len ',fmt ',cpu ',modes ,doc ',also)))
+     (let ((entry (list ',name ,encoding ,len ',fmt ',cpu ',modes ,doc ',also ',archs)))
        (setq *s390-encodings*
              (cons entry (remove ',name *s390-encodings* :key #'first)))
        (setf (gethash ',name *s390-enc-by-name*) entry))
      ',name))
 
 (defmacro defs390 (name &rest options-and-body)
-  (let ((opts nil) (since nil) (body options-and-body))
+  (let ((opts nil) (since nil) (until nil) (body options-and-body))
     (loop while (and (consp (car body)) (keywordp (caar body)))
           do (let ((o (pop body)))
-               (if (eq (car o) :since)
-                   (setq since (second o))
-                   (push o opts))))
+               (cond ((eq (car o) :since) (setq since (second o)))
+                     ((eq (car o) :until) (setq until (second o)))
+                     (t (push o opts)))))
     (setq opts (nreverse opts))
     (let ((e (s390-encoding-entry name)))
       (unless e (error "DEFS390 ~S: no such encoding in gen/opcodes.lisp" name))
       (let* ((enc (second e))
              (len (third e))
-             (cpu (fifth e))
              (modes (sixth e))
              (min-arch (or since (if (member :esa modes) :s360 :zarch)))
              (min-rank (s390-arch-rank min-arch)))
         `(progn
            ,@(loop for m in (s390-models)
                    when (and (>= (s390-arch-rank (s390-model-prop m :arch)) min-rank)
-                             (s390-model-has-enc-p m modes cpu))
+                             (or (null until)
+                                 (<= (s390-arch-rank (s390-model-prop m :arch)) (s390-arch-rank until)))
+                             (s390-enc-in-model-p m e))
                      collect `(definsn ,(s390-model-isa m len) ,name ,enc ,@opts
                                 (block s390-sem ,@body 0)))
            ',name)))))
