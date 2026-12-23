@@ -40,10 +40,10 @@ else()
     set(xspe_ctil_rsp_text "")
 endif()
 # STOKE's chains in the build's searches (src/isel/port.lisp, ISEL-STOKE-CHAINS): XSPE_ISEL_STOKE_CHAINS pins
-# them (--set isel-stoke-chains=N); empty, the default: the solve's with ctil's engines lowered from a calibration
-# that prices an effort step (XSPE_CTIL_GPU_CAL), else 8, the option's default. The tests pin 8 whatever it is
+# them (--set isel-stoke-chains=N); empty, the default: the solve's within the effort that a pass has spent, at the
+# processor's prices, or at those of a calibration (XSPE_CTIL_GPU_CAL). The tests pin 8 whatever it is
 # (tests/CMakeLists.txt), so that their outputs are the same on every machine
-set(XSPE_ISEL_STOKE_CHAINS "" CACHE STRING "STOKE's chains in the build's searches, 1 to 256 (empty: the solve's with a calibration, else 8)")
+set(XSPE_ISEL_STOKE_CHAINS "" CACHE STRING "STOKE's chains in the build's searches, 1 to 256 (empty: the solve's, within the effort spent)")
 if(NOT XSPE_ISEL_STOKE_CHAINS STREQUAL "")
     if(NOT XSPE_ISEL_STOKE_CHAINS MATCHES "^[0-9]+$" OR XSPE_ISEL_STOKE_CHAINS LESS 1 OR XSPE_ISEL_STOKE_CHAINS GREATER 256)
         message(FATAL_ERROR "XSPE_ISEL_STOKE_CHAINS=${XSPE_ISEL_STOKE_CHAINS}: STOKE's chains are an integer from 1 to 256")
@@ -53,7 +53,7 @@ if(NOT XSPE_ISEL_STOKE_CHAINS STREQUAL "")
 elseif(XSPE_CTIL_GPU_CAL)
     message(STATUS "STOKE's chains: the solve's, from the calibration ${XSPE_CTIL_GPU_CAL} when it prices an effort step")
 else()
-    message(STATUS "STOKE's chains: dynamic runtime passplan from effort budget and probed device prices (default 8 outside a pass)")
+    message(STATUS "STOKE's chains: the solve's, from the effort spent and the processor's prices (8 outside a pass)")
 endif()
 file(CONFIGURE OUTPUT ${xspe_ctil_rsp} CONTENT "${xspe_ctil_rsp_text}")
 file(CONFIGURE OUTPUT ${xspe_ctilw_rsp} CONTENT "${xspe_ctil_rsp_text}--workers ${XSPE_CTIL_WORKERS}\n")
