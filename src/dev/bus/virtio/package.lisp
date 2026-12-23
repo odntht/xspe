@@ -30,7 +30,7 @@
     #:vo-id #:vo-rev #:vo-status #:vo-gen #:vo-isr #:vo-nq #:vo-be #:vo-head #:vo-ndesc #:vo-irq #:vo-refused
     ;; ring.lisp: the request API
     #:vio-pop #:vio-push #:vio-flush #:vio-done #:vio-queue-ready-p #:vio-need-event
-    #:vio-chain-head #:vio-chain-count #:vio-in-len #:vio-out-len #:vio-seg-count #:vio-seg-in-count
+    #:vio-chain #:vio-more-p #:vio-in-len #:vio-out-len #:vio-seg-count #:vio-seg-in-count
     #:vio-seg-addr #:vio-seg-len
     #:vio-in8 #:vio-in16 #:vio-in32 #:vio-in64 #:vio-out8 #:vio-out16 #:vio-out32 #:vio-out64
     #:vio-vin16 #:vio-vin32 #:vio-vin64 #:vio-vout16 #:vio-vout32 #:vio-vout64

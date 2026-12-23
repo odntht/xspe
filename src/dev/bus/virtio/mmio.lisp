@@ -23,8 +23,9 @@
 ;;;;   0C0h QueueReset (1.2+, RING_RESET; it reads 0, the reset being done at
 ;;;;   once), 0FCh ConfigGeneration. QueueReady 0 stops the queue (4.2.2.2).
 ;;;;
-;;;; The control registers take 32-bit accesses only (4.2.2.2); another width
-;;;; is refused, said once, and ignored. The configuration space takes any.
+;;;; The control registers take 32-bit accesses only (4.2.2.2): a write of
+;;;; another width is refused, said once, and ignored; a read gives the whole
+;;;; word whatever its lanes. The configuration space takes any.
 ;;;; ADMIN_VQ is not on MMIO (4.2.5). A shared memory region's base is the
 ;;;; machine's (VIO-MMIO-SHM-BASE).
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # virtio (src/dev/bus/virtio) in every build: an echo device of the test's own on modern, legacy PCI, MMIO version 1
-# and 2 and CCW revisions 2 and 0, the split and packed rings in the test's guest memory, and a driver that lies.
+# and 2 and CCW revisions 2 and 0, the split and packed rings in the test's guest memory, a driver that lies, and a
+# device that keeps its chains over a reset.
 # dev_virtio evaluates it, lower_dev_virtio lowers it and runs the program; both print the same.
 set(xspe_virtio_saved ${XSPE_LISP})
 set(XSPE_LISP)

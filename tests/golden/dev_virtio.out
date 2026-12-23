@@ -99,6 +99,21 @@ virtio 4: the driver wrote features after FEATURES_OK ([VIRTIO13] 3.1.1): ignore
 ok 3.1.1 RING_PACKED accepted after FEATURES_OK: ignored: 01
 ok the split ring still works: F01
 ok 2.1.2 no DRIVER_OK, no legacy interface: nothing used: 00
+ok 16 chains available in a ring of 16: one turn, no other asked for: 10
+ok 40 requests that each make the next one available, a ring of 16: turns of 16, 16 and 8: 2210
+ok all of them used: 28
+ok 400 of them: 16 a turn, and it still asks for one after 8: 30
+ok 10 in a packed ring of 4: turns of 4, 4 and 2: 884
+ok the packed ring lives: 0F
+ok kept: nothing used yet: 00
+ok used later: the used idx, notified: 11
+ok its id: 05
+virtio 4: the device used a chain that it took from queue 0 before a reset ([VIRTIO13] 2.4.1): left out
+ok 2.4.1 used after a reset and a new start: nothing used, not notified: 00
+ok 2.4.1 the new ring's own chain is used: 11
+ok its id: 09
+ok 2.6.1.1.1 used after a reset of its queue: nothing used, not notified: 00
+ok 2.6.1.2 the queue enabled again works: 11
 ok 4.3.1 SENSE ID: channel end, device end: 0C
 ok 4.3.1 FFh, control unit 3832h, model 4: FF383204
 virtio 4: the virtio-ccw command 12 is rejected (unit check, command reject)

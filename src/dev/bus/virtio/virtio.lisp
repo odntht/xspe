@@ -57,7 +57,11 @@
 ;;;; queue's index (an available buffer notification), the configuration
 ;;;; written by the driver, the device reset, DRIVER_OK set, a queue reset.
 ;;;; The device package's NAME-EVENT (from DEFVIRTIO) acts on it; the machine
-;;;; passes it on: (blk-event d (vio-pci-write d bar off v mask)).
+;;;; passes it on: (blk-event d (vio-pci-write d bar off v mask)). A
+;;;; notification has at most as many chains taken as the ring has entries: a
+;;;; device's own output may make the next chain available, and so without an
+;;;; end. NAME-EVENT then gives the event back, and the machine passes it on
+;;;; again at its next turn.
 
 (in-package :dev.bus.virtio)
 
@@ -113,6 +117,7 @@
 (defconstant +rf-shm+ 16)
 (defconstant +rf-status+ 17)
 (defconstant +rf-qenable+ 18)
+(defconstant +rf-stale+ 19)
 
 (defstruct (vio (:include dev) (:conc-name vo-))
   ;; what the device is
@@ -162,6 +167,7 @@
   (q-pfn (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (64)))
   (q-align (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (64)))
   (q-nd (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (64)))
+  (q-life (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (64)))  ; times enabled
   (cfg-vec #xFFFF :type u32)
   ;; the transports' selectors
   (dfsel 0 :type u32)
@@ -175,6 +181,7 @@
   (in-len 0 :type u64) (out-len 0 :type u64)
   (head 0 :type u32)                        ; split: the chain's head; packed: its buffer ID
   (ndesc 0 :type u32)                       ; packed: the ring's descriptors it took
+  (life 0 :type u32)                        ; its queue's Q-LIFE when it was taken
   (icur 0 :type u32) (ibase 0 :type u64) (ocur 0 :type u32) (obase 0 :type u64)
   ;; PCI (pci.lisp)
   (pcfg (make-pci-cfg) :type pci-cfg)
@@ -565,9 +572,11 @@
        (or (logbitp 2 (vo-status d)) (and (= (vo-legacy d) 1) (vio-legacy-p d)))))
 
 (defun vio-queue-enable (d q)
-  "queue Q enabled from its areas: the device's positions from the start ([VIRTIO13] 2.6.1.2)"
+  "queue Q enabled from its areas: the device's positions from the start ([VIRTIO13] 2.6.1.2). A chain taken before is not
+   one of this ring's (VIO-PUSH)"
   (declare (type vio d) (type u32 q))
   (setf (aref (vo-q-on d) q) 1
+        (aref (vo-q-life d) q) (wrap 32 (+ (aref (vo-q-life d) q) 1))
         (aref (vo-q-avail d) q) 0 (aref (vo-q-awrap d) q) 1
         (aref (vo-q-used d) q) 0 (aref (vo-q-uwrap d) q) 1 (aref (vo-q-sig d) q) 0)
   nil)
@@ -637,15 +646,17 @@
                   offset, NAME-CFG-FIELD and NAME-CFG-SET-FIELD read and set it (the device's view)
      :queues      N, or (FIELD MUL ADD): MUL x the field's value (set by :init) + ADD queues
      :queue-size  each queue's maximum size
-     :request     (FN d q): a chain of queue Q taken (VIO-POP); -> the bytes written, or +VIO-LATER+
+     :request     (FN d q): a chain of queue Q taken (VIO-POP); -> the bytes written, or +VIO-LATER+ when it kept VIO-CHAIN
      :kick        (FN d q): called for an available buffer notification instead of taking chains (a receive queue)
      :config-write, :reset, :live: (FN d) on the driver's configuration write, the device reset, DRIVER_OK
      :queue-reset (FN d q) on a queue reset
-   It defines NAME-SETUP (d rev) and NAME-EVENT (d ev)."
+   It defines NAME-SETUP (d rev), and NAME-EVENT (d ev) -> the event to pass on again at the machine's next turn, or
+   +VIO-EV-NONE+."
   (let* ((e (and type (vio-type type)))
          (vid (or id (second e) (error "defvirtio ~A: no :type or :id" name)))
          (tid (or (sixth e) 0))
          (d (vio-sym "D")) (ev (vio-sym "EV")) (q (vio-sym "Q")) (len (vio-sym "LEN")) (rev (vio-sym "REV"))
+         (left (vio-sym "LEFT")) (chain (vio-sym "CHAIN")) (again (vio-sym "AGAIN"))
          (fbit (lambda (f) (or (second (find (symbol-name f) features :key (lambda (x) (symbol-name (first x)))
                                              :test #'string=))
                                (error "defvirtio ~A: no feature ~A" name f))))
@@ -699,22 +710,27 @@
          (setf (vo-dirty ,d) 0)
          nil)
        (defun ,(vio-sym "~A-EVENT" name) (,d ,ev)
-         ,(format nil "the ~A acts on a transport's event EV" name)
+         ,(format nil "the ~A acts on a transport's event EV -> EV, to be passed on again later, or none" name)
          (declare (type vio ,d) (type u32 ,ev))
-         (cond ((< ,ev #x10000)
-                ,(if kick
-                     `(,kick ,d ,ev)
-                     `(progn
-                        (loop while (vio-pop ,d ,ev)
-                              do (let ((,len ,(if request `(,request ,d ,ev) 0)))
-                                   (declare (type u32 ,len))
-                                   (unless (= ,len +vio-later+)
-                                     (vio-push ,d ,ev (vo-head ,d) (vo-ndesc ,d) ,len))))
-                        (vio-flush ,d ,ev))))
-               ((= ,ev +vio-ev-config+) ,(if config-write `(,config-write ,d) nil))
-               ((= ,ev +vio-ev-reset+) ,(if reset `(,reset ,d) nil))
-               ((= ,ev +vio-ev-live+) ,(if live `(,live ,d) nil))
-               ((and (>= ,ev +vio-ev-qreset+) (< ,ev (+ +vio-ev-qreset+ #x10000)))
-                ,(if queue-reset `(,queue-reset ,d (- ,ev +vio-ev-qreset+)) nil))
-               (t nil))
-         nil))))
+         (let ((,again +vio-ev-none+))
+           (declare (type u32 ,again))
+           (cond ((< ,ev #x10000)
+                  ,(if kick
+                       `(,kick ,d ,ev)
+                       ;; a ring's worth of chains and no more: what a request writes may make the next one available
+                       `(let ((,left (if (vio-queue-ready-p ,d ,ev) (aref (vo-q-size ,d) ,ev) 0)))
+                          (declare (type u32 ,left))
+                          (loop while (and (> ,left 0) (vio-pop ,d ,ev))
+                                do (let* ((,chain (vio-chain ,d)) (,len ,(if request `(,request ,d ,ev) 0)))
+                                     (declare (type u64 ,chain) (type u32 ,len))
+                                     (setq ,left (- ,left 1))
+                                     (unless (= ,len +vio-later+) (vio-push ,d ,ev ,chain ,len))))
+                          (vio-flush ,d ,ev)
+                          (when (and (= ,left 0) (vio-more-p ,d ,ev)) (setq ,again ,ev)))))
+                 ((= ,ev +vio-ev-config+) ,(if config-write `(,config-write ,d) nil))
+                 ((= ,ev +vio-ev-reset+) ,(if reset `(,reset ,d) nil))
+                 ((= ,ev +vio-ev-live+) ,(if live `(,live ,d) nil))
+                 ((and (>= ,ev +vio-ev-qreset+) (< ,ev (+ +vio-ev-qreset+ #x10000)))
+                  ,(if queue-reset `(,queue-reset ,d (- ,ev +vio-ev-qreset+)) nil))
+                 (t nil))
+           ,again)))))

@@ -270,17 +270,38 @@
   (and (< q (vo-nq d)) (= (aref (vo-q-on d) q) 1) (> (aref (vo-q-size d) q) 0) (vio-live-p d)))
 
 (defun vio-pop (d q)
-  "the next chain of queue Q taken -> T (its buffers in the chain, VO-HEAD and VO-NDESC its identity), NIL when none
-   is available, the queue is not ready, or after a driver error"
+  "the next chain of queue Q taken -> T (its buffers in the chain, VIO-CHAIN its identity), NIL when none is available,
+   the queue is not ready, or after a driver error"
   (declare (type vio d) (type u32 q))
   (and (vio-queue-ready-p d q)
+       (progn (setf (vo-life d) (aref (vo-q-life d) q)) t)
        (if (vio-packed-p d) (packed-pop d q) (split-pop d q))))
 
-(defun vio-push (d q head ndesc len)
-  "the chain of HEAD (packed: buffer ID HEAD over NDESC descriptors) of queue Q used, LEN bytes written"
-  (declare (type vio d) (type u32 q head ndesc len))
+(defun vio-more-p (d q)
+  "the driver has made more available in queue Q than the device has taken; nothing is taken"
+  (declare (type vio d) (type u32 q))
+  (and (vio-queue-ready-p d q)
+       (if (vio-packed-p d)
+           (packed-avail-p (vio-rd d (wrap 64 (+ (aref (vo-q-desc d) q) (* 16 (aref (vo-q-avail d) q)) 14)) 2 0)
+                           (aref (vo-q-awrap d) q))
+           (/= (vio-rd d (wrap 64 (+ (aref (vo-q-drv d) q) 2)) 2 (vo-be d)) (aref (vo-q-avail d) q)))))
+
+(defun vio-chain (d)
+  "the chain taken last, as VIO-PUSH takes it: its head (packed: its buffer ID) in bits 0-15, the ring's descriptors it
+   took in bits 16-31, and in bits 32-63 the life of its queue that it belongs to"
+  (declare (type vio d))
+  (logior (logand (vo-head d) #xFFFF) (ash (logand (vo-ndesc d) #xFFFF) 16) (wrap 64 (ash (vo-life d) 32))))
+
+(defun vio-push (d q chain len)
+  "CHAIN (VIO-CHAIN) of queue Q used, LEN bytes written. One that was taken before the device or the queue was reset is
+   left out: the ring there now is another one, and the driver never put it there ([VIRTIO13] 2.4.1, 2.6.1.1.1)"
+  (declare (type vio d) (type u64 chain) (type u32 q len))
   (when (vio-queue-ready-p d q)
-    (if (vio-packed-p d) (packed-push d q head ndesc len) (split-push d q head len)))
+    (cond ((/= (ash chain -32) (aref (vo-q-life d) q))
+           (vio-refuse d +rf-stale+ "the device used a chain that it took from queue " (udec q)
+                       " before a reset ([VIRTIO13] 2.4.1): left out"))
+          ((vio-packed-p d) (packed-push d q (logand chain #xFFFF) (logand (ash chain -16) #xFFFF) len))
+          (t (split-push d q (logand chain #xFFFF) len))))
   nil)
 
 (defun vio-flush (d q)
@@ -293,11 +314,9 @@
 (defun vio-done (d q len)
   "the chain taken last used, LEN bytes written, and notified"
   (declare (type vio d) (type u32 q len))
-  (vio-push d q (vo-head d) (vo-ndesc d) len)
+  (vio-push d q (vio-chain d) len)
   (vio-flush d q))
 
-(defun vio-chain-head (d) (declare (type vio d)) (vo-head d))
-(defun vio-chain-count (d) (declare (type vio d)) (vo-ndesc d))
 (defun vio-in-len (d) "the chain's readable bytes" (declare (type vio d)) (vo-in-len d))
 (defun vio-out-len (d) "its writable bytes" (declare (type vio d)) (vo-out-len d))
 (defun vio-seg-count (d) "its buffers, readable first" (declare (type vio d)) (+ (vo-nin d) (vo-nout d)))

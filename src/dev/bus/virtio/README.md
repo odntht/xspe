@@ -40,6 +40,24 @@ this area yet.
   `+vio-ev-qreset+` plus the queue. The machine gives the event to the
   type's `NAME-EVENT`. The device handles a queue when the machine calls
   `NAME-EVENT`, not inside the register access.
+- One notification has at most as many chains taken as the ring has entries.
+  What a request writes may make the next chain available, so a guest could
+  hold the machine for ever otherwise. When more is available, `NAME-EVENT`
+  gives the event back instead of `+vio-ev-none+`, and the machine passes it on
+  again at its next turn: not in a loop, and not never, since with EVENT_IDX the
+  driver need not notify again.
+- A chain ends with the reset of its device or its queue. `vio-push` leaves out
+  one that was taken before it ([VIRTIO13] 2.4.1, 2.6.1.1.1). A type that keeps
+  chains for later forgets them, and every guest address with them, in `:reset`
+  and `:queue-reset`: the driver may use that memory for something else.
+- **The device runs on the thread of the guest's processor, or while the
+  processors stand still.** The rings are read and written a byte at a time
+  through the hooks, in the order that the specification asks for, with no
+  barrier. A processor on another host thread could see half of an index, or an
+  index before what it stands for, and the device could take half of the
+  available index for a driver error. A machine that runs its processors beside
+  its devices first needs hooks that read and write 16 bits at once, in order.
+  There are none yet.
 - The transport is a field of the device, not a build choice: one machine
   can have virtio devices on PCI and on MMIO. `xport.lisp` branches on it.
 
@@ -70,8 +88,8 @@ This defines `ECHO-SETUP (d rev)`, `ECHO-EVENT (d ev)`, `+ECHO-CFG-WORD+`,
 `(fn d q)` reads the chain with `vio-in8` .. `vio-in64` (`vio-vin16` ..
 in the device's order), writes with `vio-out8` .. `vio-out64`, and returns
 the bytes it wrote, or `+vio-later+` to push the chain itself later with
-`vio-push` and `vio-flush` (the chain's identity is `vio-chain-head` and
-`vio-chain-count`). A queue that the device fills (a receive queue) uses
+`vio-push` and `vio-flush` (what it keeps for that is `vio-chain`, one 64-bit
+word; the buffers are there only until the next chain is taken). A queue that the device fills (a receive queue) uses
 `:kick` and calls `vio-pop`, `vio-push` and `vio-flush` when it has data.
 
 ## Not described

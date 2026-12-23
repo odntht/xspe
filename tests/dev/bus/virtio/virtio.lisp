@@ -23,11 +23,16 @@
 ;;;;    QueueReset, a 16-bit access refused;
 ;;;;  - CCW (4.3): SENSE ID, SET_VIRTIO_REV, the features, the status,
 ;;;;    rejects and BASIC SENSE, adapter indicators with the summary; revision
-;;;;    0 with classic indicators and a big-endian guest.
+;;;;    0 with classic indicators and a big-endian guest;
+;;;;  - a driver that lies: chains, indices, addresses and selectors; requests
+;;;;    that each make the next one available, on both rings, of which a
+;;;;    notification takes a ring's worth;
+;;;;  - a device that keeps its chains (SLOW), and uses one after a reset of the
+;;;;    device or of the queue (2.4.1, 2.6.1.1.1).
 
 (in-package :dev.bus.virtio)
 
-(declaim (type u32 *fails* *test-be* *signals* *ccw-irqs* *ccw-airs* *ccw-isc* *be*)
+(declaim (type u32 *fails* *test-be* *signals* *ccw-irqs* *ccw-airs* *ccw-isc* *be* *echoes*) (type u64 *kept*)
          (type u64 *rd* *ra* *ru*) (type u32 *rn*))
 (defparameter *fails* 0)
 (defparameter *test-be* 0)
@@ -40,6 +45,8 @@
 (defparameter *ru* 0)
 (defparameter *rn* 16)
 (defparameter *be* 0)
+(defparameter *echoes* 0)                   ; the chains that ECHO-REQ had
+(defparameter *kept* 0)                     ; the chain that SLOW-REQ keeps
 
 (declaim (type (simple-array u8 (131072)) *mem*))
 (defparameter *mem* (make-array 131072 :element-type 'u8 :initial-element 0))
@@ -73,12 +80,20 @@
   (declare (type vio d) (type u32 q) (ignore q))
   (let ((n (wrap 32 (min (vio-in-len d) (vio-out-len d)))))
     (declare (type u32 n))
+    (setq *echoes* (+ *echoes* 1))
     (dotimes (i n) (vio-out8 d i (vio-in8 d i)))
     n))
 
 (defvirtio echo :type :rng :queues 1 :queue-size 16
   :config ((word 0 4 :rw t :init #x11223344) (half 4 2 :init #x5566))
   :request echo-req)
+
+;; a device that answers later
+(defun slow-req (d q)
+  (declare (type vio d) (type u32 q) (ignore q))
+  (setq *kept* (vio-chain d))
+  +vio-later+)
+(defvirtio slow :type :rng :queues 1 :queue-size 16 :request slow-req)
 
 ;;; ---- helpers -------------------------------------------------------------------------------
 
@@ -279,11 +294,14 @@
 
 ;;; ---- the packed ring, MSI-X ----------------------------------------------------------------
 
+(defun pdx (a addr len id flags)
+  "a packed descriptor at A"
+  (declare (type u32 len id flags) (type u64 a addr))
+  (mput a 8 addr 0) (mput (+ a 8) 4 len 0) (mput (+ a 12) 2 id 0) (mput (+ a 14) 2 flags 0))
+
 (defun pd (i addr len id flags)
   (declare (type u32 i len id flags) (type u64 addr))
-  (let ((a (+ #x4000 (* 16 i))))
-    (declare (type u64 a))
-    (mput a 8 addr 0) (mput (+ a 8) 4 len 0) (mput (+ a 12) 2 id 0) (mput (+ a 14) 2 flags 0)))
+  (pdx (+ #x4000 (* 16 i)) addr len id flags))
 
 (defun pd-used (i) "descriptor I's flags, id and len" (declare (type u32 i))
   (logior (ash (mget (+ #x400E (* 16 i)) 2 0) 32) (ash (mget (+ #x400C (* 16 i)) 2 0) 16) (mget (+ #x4008 (* 16 i)) 4 0)))
@@ -506,6 +524,125 @@
   (echo-chain 0)
   (chk "2.1.2 no DRIVER_OK, no legacy interface: nothing used" (broken) 0))
 
+;;; ---- requests without an end -----------------------------------------------------------------
+
+(defun turns (ev)
+  "EV given to the device, and what it gives back given to it again at the next turn, 8 turns at most -> the chains of
+   each turn, 5 bits each, the first turn's lowest, and in bits 40 on whether it still asks for one"
+  (declare (type u32 ev))
+  (let ((e ev) (r 0))
+    (declare (type u32 e) (type u64 r))
+    (dotimes (k 8)
+      (unless (= e +vio-ev-none+)
+        (setq *echoes* 0 e (echo-event *d* e))
+        (setq r (logior r (wrap 64 (ash (logand *echoes* 31) (* 5 k)))))))
+    (logior r (if (= e +vio-ev-none+) 0 (ash 1 40)))))
+
+(defun self-made-split (n)
+  "a split ring of 16 in which N requests each make the next one: node K at 8000h + 10 K holds the available idx after
+   it and the address of node K + 1, and its request copies them to the idx and to the chain's own source"
+  (declare (type u32 n))
+  (start-mmio #x4000 #x4100 #x4200)
+  (dotimes (k n)
+    (let ((a (+ #x8000 (* 10 k))))
+      (mput a 2 (if (< k (- n 1)) (+ k 2) n) 0) (mput (+ a 2) 8 (+ a 10) 0)))
+  (sdx *rd* 0 #x8000 10 1 1) (sdx *rd* 1 #x4102 2 3 2) (sdx *rd* 2 #x4000 8 2 0)
+  (mput (+ *ra* 2) 2 1 0))
+
+(defun slot-flags (k)
+  "the flags of an indirect descriptor in slot K, counted over the laps of a ring of 4, made available by its driver"
+  (declare (type u32 k))
+  (if (logbitp 2 k) #x8004 #x84))
+
+(defun self-made-packed (n)
+  "a packed ring of 4, each slot an indirect table at 2000h, in which N requests each make the next one: node K at
+   8000h + 32 K holds slot K + 1's descriptor, the address of node K + 1 and that of slot K + 2, and its request copies
+   them to the slot and into the table"
+  (declare (type u32 n))
+  (echo-setup *d* 13)
+  (vio-pci-init *d* +vio-pci-modern+)
+  (mzero #x4000 #x300)
+  (start-pci #x10000000 5 4)
+  (dotimes (k n)
+    (let ((a (+ #x8000 (* 32 k))))
+      (pdx a #x2000 64 (+ k 1) (if (< k (- n 1)) (slot-flags (+ k 1)) 0))
+      (mput (+ a 16) 8 (+ a 32) 0) (mput (+ a 24) 8 (+ #x4000 (* 16 (logand (+ k 2) 3))) 0)))
+  (pdx #x2000 #x8000 32 0 0) (pdx #x2010 #x4010 16 0 2) (pdx #x2020 #x2000 8 0 2) (pdx #x2030 #x2010 8 0 2)
+  (pd 0 #x2000 64 0 (slot-flags 0)))
+
+(defun test-turns ()
+  (setq *test-be* 0)
+  (start-mmio #x4000 #x4100 #x4200)
+  (dotimes (k 8) (echo-chain (* 2 k)))
+  (dotimes (k 8) (sa (* 2 k)))
+  (chk "16 chains available in a ring of 16: one turn, no other asked for" (turns (vio-mmio-write *d* #x50 0 #xFFFFFFFF)) 16)
+  (self-made-split 40)
+  (chk "40 requests that each make the next one available, a ring of 16: turns of 16, 16 and 8"
+       (turns (vio-mmio-write *d* #x50 0 #xFFFFFFFF)) (logior 16 (ash 16 5) (ash 8 10)))
+  (chk "all of them used" (used-idx) 40)
+  (self-made-split 400)
+  (chk "400 of them: 16 a turn, and it still asks for one after 8" (ash (turns (vio-mmio-write *d* #x50 0 #xFFFFFFFF)) -35) 48)
+  (self-made-packed 10)
+  (chk "10 in a packed ring of 4: turns of 4, 4 and 2" (turns (vio-pci-write *d* 4 #x3000 0 #xFFFF)) (logior 4 (ash 4 5) (ash 2 10)))
+  (chk "the packed ring lives" (status-r) #xF))
+
+;;; ---- a chain kept over a reset ------------------------------------------------------------------
+
+(defun smw (off v)
+  (declare (type u32 off v))
+  (let ((e (vio-mmio-write *d* off v #xFFFFFFFF)))
+    (declare (type u32 e))
+    (unless (= e +vio-ev-none+) (slow-event *d* e)))
+  nil)
+
+(defun slow-queue ()
+  "queue 0 of 16 at 4000h, 4100h and 4200h, its rings empty, enabled"
+  (smw #x30 0) (smw #x38 16) (smw #x80 #x4000) (smw #x90 #x4100) (smw #xA0 #x4200)
+  (ring #x4000 #x4100 #x4200 16 0)
+  (smw #x44 1))
+
+(defun slow-start ()
+  "a modern driver's reset and start, RING_RESET accepted"
+  (smw #x70 0) (smw #x70 1) (smw #x70 3) (smw #x24 1) (smw #x20 #x101) (smw #x24 0) (smw #x20 0) (smw #x70 #xB)
+  (slow-queue)
+  (smw #x70 #xF))
+
+(defun slow-chain (i)
+  "chain I made available and taken -> what the device kept of it"
+  (declare (type u32 i))
+  (echo-chain i) (smw #x50 0)
+  *kept*)
+
+(defun slow-answer (chain)
+  "CHAIN used with 4 bytes -> the used idx in bits 4 on, InterruptStatus"
+  (declare (type u64 chain))
+  (vio-push *d* 0 chain 4) (vio-flush *d* 0)
+  (logior (ash (used-idx) 4) (mr #x60)))
+
+(defun test-later ()
+  (setq *test-be* 0)
+  (slow-setup *d* 12)
+  (vio-mmio-init *d* 2)
+  (slow-start)
+  (let ((chain (slow-chain 5)))
+    (declare (type u64 chain))
+    (chk "kept: nothing used yet" (used-idx) 0)
+    (chk "used later: the used idx, notified" (slow-answer chain) #x11)
+    (chk "its id" (used-id 0) 5))
+  (let ((chain (slow-chain 7)))
+    (declare (type u64 chain))
+    (slow-start)
+    (chk "2.4.1 used after a reset and a new start: nothing used, not notified" (slow-answer chain) 0)
+    (chk "2.4.1 the new ring's own chain is used" (slow-answer (slow-chain 9)) #x11)
+    (chk "its id" (used-id 0) 9))
+  (let ((chain (slow-chain 3)))
+    (declare (type u64 chain))
+    (smw #x64 1)
+    (smw #xC0 1)
+    (slow-queue)
+    (chk "2.6.1.1.1 used after a reset of its queue: nothing used, not notified" (slow-answer chain) 0)
+    (chk "2.6.1.2 the queue enabled again works" (slow-answer (slow-chain 1)) #x11)))
+
 ;;; ---- CCW -----------------------------------------------------------------------------------
 
 (defun bput (off n v)
@@ -610,6 +747,8 @@
   (test-pci-legacy)
   (test-mmio)
   (test-hostile)
+  (test-turns)
+  (test-later)
   (test-ccw)
   (test-ccw-legacy)
   (host-write-string (if (= *fails* 0) "PASS" "FAILED")) (host-newline))
