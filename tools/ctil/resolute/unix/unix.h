@@ -730,6 +730,7 @@ void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size);
  * fault's handler, on the thread that made it: 1, the access is made again; 0, the fault is reported as any other.
  * -> 0, or -1 with nothing changed */
 int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on);
+int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on);
 
 CTIL_INLINE uint8_t CTIL_N(host_mem_read8)(uint32_t ea) { return *CTIL_N(mem_at)(ea); }
 CTIL_INLINE void CTIL_N(host_mem_write8)(uint32_t ea, uint8_t v) { *CTIL_N(mem_at)(ea) = v; }

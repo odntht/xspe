@@ -1,0 +1,61 @@
+;;;; wmem_guard.lisp - verify 64-bit host-wmem-guard + wmem_fault on 39-bit wide memory.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(in-package :core)
+
+(declaim (type u32 *wmg-faults*) (type u64 *wmg-last-ea*))
+(defvar *wmg-faults* 0)
+(defvar *wmg-last-ea* 0)
+
+(define-entry wmem-fault "wmem_fault" (ea)
+  (declare (type u64 ea))
+  (setq *wmg-faults* (+ *wmg-faults* 1)
+        *wmg-last-ea* ea)
+  (cond
+    ((and (>= ea #x100010000) (< ea #x100020000))
+     (host-wmem-guard #x100010000 #x10000 0)
+     ;; Simulate GPU landing the authoritative bytes before guest read resumes
+     (wmem-write 32 #x100010000 #x12345678)
+     1)
+    ((and (>= ea #x100020000) (< ea #x100030000))
+     (host-wmem-guard #x100020000 #x10000 0)
+     1)
+    ((and (>= ea #x100100000) (< ea #x100200000))
+     (host-wmem-guard #x100100000 #x100000 0)
+     (wmem-write 32 #x100180000 #xDEADBEEF)
+     1)
+    (t 0)))
+
+(define-entry main "main" ()
+  (host-wmem-reserve 39)
+  (wmem-write 32 #x100010000 #xAAAAAAAA)
+  (wmem-write 32 #x100020000 #x55555555)
+  (let ((g1 (host-wmem-guard #x100010000 #x10000 1))
+        (g2 (host-wmem-guard #x100020000 #x10000 1))
+        ;; Guard a 1 MiB (16 x 64 KiB) completely untouched wide-memory range
+        (g3 (host-wmem-guard #x100100000 #x100000 1))
+        ;; Guard a separate range while accessing a fresh untouched page outside it
+        (g4 (host-wmem-guard #x100300000 #x10000 1)))
+    (declare (type s32 g1 g2 g3 g4))
+    (let ((v1 (wmem-read 32 #x100010000)))
+      (declare (type u32 v1))
+      (wmem-write 32 #x100020000 #xCAFEBABE)
+      (let ((v2 (wmem-read 32 #x100020000))
+            (v3 (wmem-read 32 #x100180000))
+            ;; Fresh untouched wmem page at #x100400000 must commit via mem_veh without triggering wmem_fault
+            (u0 (wmem-read 32 #x100400000)))
+        (declare (type u32 v2 v3 u0))
+        (wmem-write 32 #x100400000 #x13579BDF)
+        (let ((u1 (wmem-read 32 #x100400000)))
+          (declare (type u32 u1))
+          (host-wmem-guard #x100300000 #x10000 0)
+          (host-write-string "guard ") (host-write-dec g1)
+          (host-write-string " ") (host-write-dec g2)
+          (host-write-string " ") (host-write-dec g3)
+          (host-write-string " ") (host-write-dec g4) (host-newline)
+          (host-write-string "read ") (host-write-hex v1 8) (host-newline)
+          (host-write-string "write ") (host-write-hex v2 8) (host-newline)
+          (host-write-string "read1m ") (host-write-hex v3 8) (host-newline)
+          (host-write-string "fresh ") (host-write-hex u0 8)
+          (host-write-string " ") (host-write-hex u1 8) (host-newline)
+          (host-write-string "faults ") (host-write-udec *wmg-faults*) (host-newline))))))

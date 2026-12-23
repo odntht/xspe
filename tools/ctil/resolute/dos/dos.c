@@ -2428,6 +2428,12 @@ int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on)
 	return -1;
 }
 
+int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
+{
+	(void)ea, (void)size, (void)on;
+	return -1;
+}
+
 #ifndef CTIL_HOST_BODY_HOST_CAS_LOCK
 void CTIL_N(host_cas_lock)(void) {}
 #endif

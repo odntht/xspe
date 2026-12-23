@@ -230,6 +230,17 @@
 (defhost host-mem-guard ((ea (unsigned-byte 32)) (size (unsigned-byte 32)) (on (unsigned-byte 8))) (signed-byte 32)
   -1)
 
+;;; 64-bit wide guest memory (HOST-WMEM-RESERVE) page guard: same contract as
+;;; HOST-MEM-GUARD, dispatching faults in wide memory to the program's entry
+;;; "wmem_fault" with (ea (unsigned-byte 64)) -> (unsigned-byte 32) (1 = retry,
+;;; 0 = host fault).  Unix uses mprotect + SIGSEGV/SIGBUS; Win32 uses
+;;; VirtualProtect + VEH; MS-DOS and the reference answer -1.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export 'host-wmem-guard))
+
+(defhost host-wmem-guard ((ea (unsigned-byte 64)) (size (unsigned-byte 64)) (on (unsigned-byte 8))) (signed-byte 32)
+  -1)
+
 ;;; ---- byte order (docs/norm.md, topic 8) ----------------------------------------
 ;;;
 ;;; The order in which an n-bit HOST-MEM-READ assembles bytes is the core

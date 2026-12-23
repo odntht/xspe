@@ -7423,14 +7423,18 @@ void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size)
 
 /* ---- guest memory with nothing behind it (src/core/mem.lisp, HOST-MEM-GUARD) ---- */
 
-/* the entry that an access to a guarded page runs; weak: a program that guards nothing has none */
+/* the entries that an access to a guarded page runs; weak: a program that guards nothing has none */
 #if defined(__APPLE__)
 __attribute__((weak)) uint32_t CTIL_N(mem_fault)(uint32_t ea) { (void)ea; return 0; }
+__attribute__((weak)) uint32_t CTIL_N(wmem_fault)(uint64_t ea) { (void)ea; return 0; }
 #elif defined(__GNUC__) || defined(__xspe_cc__)
 __attribute__((weak))
 uint32_t CTIL_N(mem_fault)(uint32_t ea);
+__attribute__((weak))
+uint32_t CTIL_N(wmem_fault)(uint64_t ea);
 #else
 uint32_t CTIL_N(mem_fault)(uint32_t ea);
+uint32_t CTIL_N(wmem_fault)(uint64_t ea);
 #endif
 
 static struct sigaction guard_old_segv, guard_old_bus;
@@ -7450,11 +7454,22 @@ static void guard_fault(int sig, siginfo_t *si, void *uc)
 	__asm__ __volatile__("msr fpcr, xzr" ::: "memory");
 #endif
 	struct sigaction *old = sig == SIGBUS ? &guard_old_bus : &guard_old_segv;
-	uintptr_t off = (uintptr_t)si->si_addr - (uintptr_t)CTIL_N(mem);
+	uintptr_t fault = (uintptr_t)si->si_addr;
 	int e = errno;
 	code_chain_t chain = code_chain;
 	uint32_t resets = CTIL_N(host_code_resets)();
-	if (off <= (uintptr_t)CTIL_MEM_TOP && CTIL_N(mem_fault)((uint32_t)off)) {
+	int handled = 0;
+	if (CTIL_N(mem) && fault >= (uintptr_t)CTIL_N(mem)) {
+		uintptr_t off = fault - (uintptr_t)CTIL_N(mem);
+		if (off <= (uintptr_t)CTIL_MEM_TOP && CTIL_N(mem_fault))
+			handled = CTIL_N(mem_fault)((uint32_t)off) != 0;
+	}
+	if (!handled && CTIL_N(wmem) && fault >= (uintptr_t)CTIL_N(wmem)) {
+		uint64_t woff = (uint64_t)(fault - (uintptr_t)CTIL_N(wmem));
+		if (woff < wmem_size && CTIL_N(wmem_fault))
+			handled = CTIL_N(wmem_fault)(woff) != 0;
+	}
+	if (handled) {
 		if (code_inside && CTIL_N(host_code_resets)() != resets)
 			CTIL_N(trap)("the recompiled code was dropped while its block waited in the middle of an access",
 				     "the page fault");
@@ -7462,6 +7477,7 @@ static void guard_fault(int sig, siginfo_t *si, void *uc)
 		errno = e;
 		return;
 	}
+	code_chain = chain;
 	errno = e;
 	if (old->sa_flags & SA_SIGINFO)
 		old->sa_sigaction(sig, si, uc);
@@ -7473,28 +7489,46 @@ static void guard_fault(int sig, siginfo_t *si, void *uc)
 	}
 }
 
+static int guard_install(void)
+{
+	struct sigaction sa;
+	memset(&sa, 0, sizeof sa);
+	sa.sa_sigaction = guard_fault;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_flags = SA_SIGINFO | SA_NODEFER; /* a wait in the handler is long, and a fault in it is not ours */
+	if (sigaction(SIGSEGV, &sa, &guard_old_segv) != 0)
+		return -1;
+	if (sigaction(SIGBUS, &sa, &guard_old_bus) != 0) {
+		(void)sigaction(SIGSEGV, &guard_old_segv, NULL);
+		return -1;
+	}
+	guard_on = 1;
+	return 0;
+}
+
 int32_t CTIL_N(host_mem_guard)(uint32_t ea, uint32_t size, uint8_t on)
 {
 	uint32_t page = (uint32_t)sysconf(_SC_PAGESIZE);
 	if (size == 0)
 		return 0;
-	if (!CTIL_N(mem_fault) || (ea | size) & (page - 1) || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
+	if (!CTIL_N(mem) || !CTIL_N(mem_fault) || (ea | size) & (page - 1) || (uint64_t)ea + size - 1 > CTIL_MEM_TOP)
 		return -1;
-	if (on && !guard_on) {
-		struct sigaction sa;
-		memset(&sa, 0, sizeof sa);
-		sa.sa_sigaction = guard_fault;
-		sigemptyset(&sa.sa_mask);
-		sa.sa_flags = SA_SIGINFO | SA_NODEFER; /* a wait in the handler is long, and a fault in it is not ours */
-		if (sigaction(SIGSEGV, &sa, &guard_old_segv) != 0)
-			return -1;
-		if (sigaction(SIGBUS, &sa, &guard_old_bus) != 0) {
-			(void)sigaction(SIGSEGV, &guard_old_segv, NULL);
-			return -1;
-		}
-		guard_on = 1;
-	}
+	if (on && !guard_on && guard_install() != 0)
+		return -1;
 	return mprotect(CTIL_N(mem) + ea, size, on ? PROT_NONE : PROT_READ | PROT_WRITE) == 0 ? 0 : -1;
+}
+
+int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
+{
+	uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE);
+	if (size == 0)
+		return 0;
+	if (!CTIL_N(wmem) || !CTIL_N(wmem_fault) || ((ea | size) & (page - 1)) ||
+	    ea >= wmem_size || size > wmem_size - ea)
+		return -1;
+	if (on && !guard_on && guard_install() != 0)
+		return -1;
+	return mprotect(CTIL_N(wmem) + ea, (size_t)size, on ? PROT_NONE : PROT_READ | PROT_WRITE) == 0 ? 0 : -1;
 }
 
 /* guest memory is mapped again (a state load): no range is shared, and no alias is left */
