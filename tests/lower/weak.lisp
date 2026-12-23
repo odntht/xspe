@@ -29,7 +29,8 @@
     (setf (aref *wk-held* 0) 1))
   nil)
 
-(deflock wk :take host-wk-lock :release host-wk-unlock :upgrade wk-upgrade :strength :weakenable)
+(defweakening wk-lock :what (:lock wk) :when :uncontended :checked-by :ctil :switch :weak-locks :page "a test")
+(deflock wk :take host-wk-lock :release host-wk-unlock :upgrade wk-upgrade :weakening wk-lock)
 
 (defun wk-add (ea)
   "the word at EA one higher, or at the limit one more overflow -> 1 when raised"

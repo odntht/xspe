@@ -106,14 +106,20 @@
                            (timeout-us (unsigned-byte 64))) (signed-byte 32)
   -1)
 
-;; The machine lock is weakenable (src/core/lock.lisp): where the build has
+;; The machine lock is one a build may weaken (src/core/lock.lisp, weaken.lisp): where the build has
 ;; the weak-locks switch, a guest thread runs a call's uncontended path
 ;; without it (host.lisp, sched-host-weak), and a STRONGLY there takes it
 ;; (sched-strengthen). The clock, the thread's own who, and syncpoint handles
 ;; need no machine lock.
+(defweakening machine-lock
+  :what (:lock machine)
+  :when :uncontended
+  :checked-by :ctil
+  :switch :weak-locks
+  :page "The machine lock")
 (deflock machine :take host-sched-lock :release host-sched-unlock
   :waits (host-sched-wait host-sched-signal host-sched-broadcast)
-  :upgrade sched-strengthen :strength :weakenable)
+  :upgrade sched-strengthen :weakening machine-lock)
 (lock-free-hosts host-sched-self host-sched-usec host-sched-held
                  host-ntsync-avail host-ntsync-event-create host-ntsync-sem-create
                  host-ntsync-close host-ntsync-event-set host-ntsync-event-reset
