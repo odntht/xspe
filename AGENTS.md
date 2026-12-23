@@ -57,7 +57,8 @@ benchmarks live in `.claude/rules/`.
 - **PR test gate and golden policy** (`xspe-test`, `xspe-pr`):
   - Open a draft PR right after the commit. Run `python3 tools/ci/check-placement.py --base origin/main` and
     `python3 tools/ci/affected-tests.py --build build origin/main...HEAD`.
-  - Pass `-DXSPE_ISEL_SUPEROPT=OFF`, a shared `XSPE_CTIL_CACHE` and `-DXSPE_CTIL_WORKERS=6` on local builds.
+  - Pass a shared `XSPE_CTIL_CACHE` and `-DXSPE_CTIL_WORKERS=6` on local builds. The kit takes the published plans
+    (`XSPE_PLAN_SET`, [docs/isel.md](docs/isel.md)) and proves each one, so the search is the one that users have.
   - Run only the `-L golden` tests and the tests of the changed files in one targeted `ctest -j6 -R <regex>` job.
   - Never run full `ctest` on a small change. Restore `-DXSPE_ACCEPT=OFF` on the final check.
   - Skip tree-wide `ci_*`, `cmake_*` and `claude_*` lint unless their inputs changed. Mark the PR ready when green.
@@ -104,7 +105,7 @@ benchmarks live in `.claude/rules/`.
 ## Build and test
 
 ```sh
-cmake -S . -B build -G Ninja -DXSPE_ISEL_SUPEROPT=OFF -DXSPE_ACCEPT=OFF -DXSPE_CTIL_WORKERS=6 && cmake --build build
+cmake -S . -B build -G Ninja -DXSPE_ACCEPT=OFF -DXSPE_CTIL_WORKERS=6 && cmake --build build
 python3 tools/ci/check-placement.py --base origin/main
 python3 tools/ci/affected-tests.py --build build origin/main...HEAD
 ctest --test-dir build -j6 -R '^(...)$' --output-on-failure
