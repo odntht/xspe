@@ -14,3 +14,8 @@ xspe_lower_test(nds2d_agb ${XSPE_CORE} ${XSPE_NDS2D} ${nds2d_t}/agb.lisp)
 # lines (random.lisp): each frame's hash, so a rewrite of how a line is made shows any pixel it changes; lowered only
 # (lower_nds2d_random: the DS's engines, then the GBA's display, in one program).
 xspe_lower_test(nds2d_random ${XSPE_CORE} ${XSPE_NDS2D} ${nds2d_t}/random.lisp)
+# a pixel's instructions (pixel.lisp) against the line's own code on random states: some evaluated, many lowered
+set(nds2d_judge ${XSPE_CORE} ${XSPE_NDS2D} ${XSPE_NDS2D_PIXEL} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${XSPE_PIXEL_SEARCH})
+xspe_eval_test(nds2d_pixel ${nds2d_judge} ${nds2d_t}/few.lisp ${nds2d_t}/pixel.lisp ${nds2d_t}/run.lisp)
+xspe_lower_test(nds2d_pixel ${nds2d_judge} ${nds2d_t}/many.lisp ${nds2d_t}/pixel.lisp)
