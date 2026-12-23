@@ -391,6 +391,15 @@ add_test(NAME isel_grvrdna_llvm_gfx1201
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_grvrdna_llvm_gfx1201
         -P ${rdna_t}/grvllvm.cmake)
 set_tests_properties(isel_grvrdna_llvm_gfx1201 PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
+# the forms that a kit's plans are proved on, by the files of each model that a raw AMD build can have (cmake/rdnaplans.cmake)
+include(${PROJECT_SOURCE_DIR}/cmake/rdnaplans.cmake)
+foreach(m GFX902 GFX90C GFX1036 GFX1103_COMPUTE GFX1201_COMPUTE)
+    string(TOLOWER ${m} n)
+    xspe_rdna_plan_files(files ${XSPE_RDNA_${m}})
+    xspe_eval_test(rdna_plan_forms_${n} ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/surface.lisp ${files} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp
+        ${XSPE_ISEL_GRV} ${rdna_t}/planforms.lisp)
+endforeach()
 # GCN 5.1 / Vega (gfx90c, wave64): grvrdna, built-in fill/copy/rect-copy kernels, C99 lowering, and llvm-mc -mcpu=gfx90c
 set(rdna_gfx9_base ${XSPE_CORE} ${XSPE_RDNA_GFX90C} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/rdnaforms.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrdna.lisp ${rdna_grvplans}

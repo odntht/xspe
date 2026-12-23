@@ -282,6 +282,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 list(APPEND kit_rdna_files ${f})
             endif()
         endforeach()
+        include(${PROJECT_SOURCE_DIR}/cmake/rdnaplans.cmake)
+        xspe_rdna_plan_files(kit_rdna_files ${kit_rdna_files})
         xspe_bulk_append_section(kit_bulk_manifest_unsafe kit_bulk_outs kit_bulk_deps "${kit_grvrdnaplans}"
             SCRIPT "${PROJECT_SOURCE_DIR}/cmake/grvrdna.lisp"
             RELOAD ${PROJECT_SOURCE_DIR}/src/core/fmodelunsafe.lisp

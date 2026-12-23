@@ -1217,6 +1217,9 @@
   "allocate 3D compute rasterizer BOs on *AM* and compile clear/copy kernels -> 1 ok, 0 off"
   (when (or (= *am-open* 0) (= *am-gpu* 0))
     (return-from am3d-open (am3d-off "no amdgpu device")))
+  ;; its first job, two clears, hung a Radeon Vega 8 (gfx902, 23/12/2026), and the driver's resets did not free the desktop
+  (when (and (< +am3d-rdna-gfx+ 10) (= (host-amdgpu-is-ref) 0))
+    (return-from am3d-open (am3d-off "it does not draw on a GFX9 card yet, the processor does")))
   (setq *am3d-bo-ib*    (am-bo *am3d-ib-bytes*)
         *am3d-bo-sh*    (am-bo *am3d-sh-bytes*)
         *am3d-bo-ka*    (am-bo *am3d-ka-bytes*)
