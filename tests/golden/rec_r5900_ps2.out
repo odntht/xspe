@@ -40,7 +40,7 @@ register jumps: state 7D0064E6D3D2B88B, pc 00905148, ran 6000, exc 0: same, ente
 a register jump to a misaligned address: state 0DA8E27C039F98CF, pc 00905203, ran 5, exc 5: same, entered 1 times, 0 through links
 loads and stores in delay slots: state 0255FF6D392DCF33, pc 00905344, ran 6000, exc 0: same, entered 714 times, 354 through links
   their interpreter calls 705
-blocks 3133; instructions native 22995, interpreted 408 (through the step that decodes 0), interpreter calls run 19569; branches 3133 (native slots 3059), lines dropped 1487, cells emptied for a dropped block 2318
+blocks 3133; instructions native 23126, interpreted 277 (through the step that decodes 0), interpreter calls run 15709; branches 3133 (native slots 3059), lines dropped 1487, cells emptied for a dropped block 2318
 instructions taken back for want of registers 0
 r5900 emitters: each instruction's words tried, over their count 0, taken back in a full block 0
 rec: r5900 daddu at 0000000000000118 holds more registers at once than the map's 8 general scratch registers: interpreted

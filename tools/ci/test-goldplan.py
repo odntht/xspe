@@ -193,6 +193,27 @@ for label, got, want_rc, words in (
     if (rc == 0) != (want_rc == 0):
         bad.append('goldcmp, %s: exit %d (want %s), output:\n%s' % (label, rc, want_rc, out))
 
+# the same counts within one line, as the R5900's and the Allegrex's tests print them: a gain passes when nothing else
+# of the line moved; a count that got worse is lost, another number that moved is no gain
+LINE_BASE = ('blocks 300; instructions native 2000, interpreted 90 (through the step that decodes 0), interpreter calls '
+             'run 700; branches 300 (native slots 250), lines dropped 14, cells emptied for a dropped block 23\n'
+             'branches 60 (native slots 40)\n[exit 0]\n')
+for label, got, want_rc, words in (
+    ('rec line gain', LINE_BASE.replace('native 2000, interpreted 90', 'native 2010, interpreted 80')
+     .replace('run 700', 'run 600').replace('slots 40', 'slots 41'), 0,
+     ['instructions native 2000 -> 2010', 'interpreted 90 -> 80', 'interpreter calls run 700 -> 600',
+      'native slots 40 -> 41']),
+    ('rec line fewer native', LINE_BASE.replace('native 2000', 'native 1990'), 1, ['FAIL', 'lost', '2000 -> 1990']),
+    ('rec line more interpreted', LINE_BASE.replace('interpreted 90', 'interpreted 91'), 1, ['FAIL', 'lost', '90 -> 91']),
+    ('rec line fewer slots', LINE_BASE.replace('slots 40', 'slots 39'), 1, ['FAIL', 'lost', '40 -> 39']),
+    ('rec line gain beside another number', LINE_BASE.replace('native 2000', 'native 2010').replace('dropped 14', 'dropped 15'),
+     1, ['FAIL', 'other']),
+):
+    d = tempfile.mkdtemp(prefix='goldplan-')
+    rc, out = plan(d, got, base=LINE_BASE)
+    if rc != want_rc or any(w not in out for w in words):
+        bad.append('goldplan.py, %s: exit %d (want %d), output:\n%s' % (label, rc, want_rc, out))
+
 # VU1 held-register summary line: floor on VI and VF/ACC, small slack on synced calls across host CPU models
 VU_BASE = "held: VI 363, VF and ACC 16; calls synced 228\n[exit 0]\n"
 for label, got, want_rc, words in (

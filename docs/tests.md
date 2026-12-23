@@ -117,7 +117,7 @@ the checkout lives. A mismatch leaves the output in
 A plan golden file (`isel_*.out`, `rec_*.out`) is one-sided: `tools/ci/goldplan.py` reads each moved line as a
 priced plan record (`name [price]`, `...: cost N`, `name=price`, `bytes addr N hash`), a variant of one (its write
 and guard), a proof's status, a list of what has no plan (`with a plan:`, `not covered:`, `not native:`) or a count
-of plans and proofs. The test fails on a lost plan, variant or proof, a dearer plan or variant, a refuted proof
+of plans, proofs or a recompiler's native instructions. The test fails on a lost plan, variant or proof, a dearer plan or variant, a refuted proof
 (a claim marked `(false` or `(not proved` is expected to be refuted), a changed exit status, a new `timed out`
 line (machine-local: run it again on an unloaded machine) or a moved line goldplan cannot read. When every moved
 line is the same price, cheaper or gained, it passes, prints the improvements and keeps the `.got` to accept:
