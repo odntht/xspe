@@ -142,6 +142,86 @@
              (* xc (join-xfer-count writes (mapcar #'first (join-views *prove-isa*))))
              0))))
 
+  (defun leaf-values (expr)
+    "what tells a static leaf from another by its value and not by how it is written: the low 32 bits of EXPR's
+     value at a few values of the instruction's fields (*FIELD-WIDTHS*), each below 64, as a field may be a
+     shift's count; EXPR itself where it is not static"
+    (if (and (consp expr) *field-widths* (static-p expr))
+        (list :static (loop for k in '(#x9E3779B97F4A7C15 #x5A3C96E1D2B4870F #x0123456789ABCDEF)
+                            collect (let ((v (eval `(let ,(loop for (f . w) in *field-widths* for i from 1
+                                                                when (tree-has f expr)
+                                                                  collect (list f (ldb (byte (min w 6) (mod (* 7 i) 48)) k)))
+                                                      ,expr))))
+                                      (if (integerp v) (ldb (byte 32 0) v) v))))
+        expr))
+
+  (defun writes-one-form (cost costs writes)
+    "-> COST and WRITES, or a cheaper set of the same values. Each write took its cheapest plan alone, so two of
+     them may compute one thing in two forms (a 32-bit and a 64-bit SUB of the same registers, the result and its
+     flags): where two operations of one kind have the same operands, one is written for both if it makes the
+     whole cheaper and each write that changes is proved the same. COSTS: the writes' own"
+    (loop
+      (let ((ids (plan-id-table (mapcar #'cdr writes))) (seen (make-hash-table :test 'eql))
+            (keys (make-hash-table :test 'equal)) (groups nil) (won nil) (tiles nil))
+        (labels ((walk (p)
+                   (unless (or (null p) (member (car p) '(:leaf :call)) (gethash (gethash p ids) seen))
+                     (setf (gethash (gethash p ids) seen) t)
+                     (if (eq (car p) :static)
+                         (progn (walk (third p)) (walk (fourth p)))
+                         (let* ((key (cons (third p) (loop for c in (cddddr p) for k in (fourth p)
+                                                           collect (if (consp k) :imm k)
+                                                           collect (if (eq (car c) :leaf) (leaf-values (second c)) (gethash c ids)))))
+                                (g (gethash key keys)))
+                           (when (eq (third p) :i64)
+                             (if g (push p (cdr g)) (push (setf (gethash key keys) (list key p)) groups)))
+                           (mapc #'walk (cddddr p))))))
+                 (whole-p (w) (eq (write-kind (car w)) :i64))
+                 (with-form (p q)
+                   (mapcar (lambda (w)
+                             (if (whole-p w)
+                                 (cons (car w) (core:dag-walk (lambda (x) (if (and (consp x) (eql (gethash x ids) (gethash p ids)))
+                                                                              (values q t)
+                                                                              (values nil nil)))
+                                                              (cdr w)))
+                                 w))
+                           writes))
+                 (proved-p (new old)
+                   (let ((h (catch 'unprovable (host-plan-expr old *isel-host*))))
+                     (and (not (and (consp h) (eq (car h) :unsupported)))
+                          (port-prove-plan h :i64 64 new :fields *field-widths* :reg-width 64
+                                                         :slots (port-active-slots) :isa *prove-isa*))))
+                 (plain-p (op)
+                   (let ((tile (find op (or tiles (setq tiles (host-plan-tiles *isel-host*))) :key (lambda (x) (getf x :op)) :test #'equal))
+                         (mem (host-entry *isel-host* :memory nil)))
+                     (and tile (not (getf tile :finite)) (not (getf tile :widths))
+                          (notany (lambda (k) (tree-has (getf mem k k) (getf tile :body))) '(:read :write :space-read :space-write)))))
+                 ;; what a tile asks of an operand beside its value in the body (an address's upper bits are 0, a number
+                 ;; is finite: the host's :bind-target) is no part of the proof of the whole: under a form that reads or
+                 ;; writes memory, or asks such a thing, the operand itself stays the same, all 64 bits of it
+                 (operands-p (new old q)
+                   (or (eq new old) (eq new q)
+                       (case (car new)
+                         (:static (and (operands-p (third new) (third old) q) (operands-p (fourth new) (fourth old) q)))
+                         (:op (loop with plain = (plain-p (second new))
+                                    for n in (cddddr new) for o in (cddddr old) for k in (fourth new)
+                                    always (or (eq n o)
+                                               (and (eq k :i64) (or plain (proved-p n o)) (operands-p n o q))))))))
+                 (same-p (new old q) (or (eq new old) (and (operands-p new old q) (proved-p new old)))))
+          (dolist (w writes) (walk (cdr w)))
+          (loop named pairs for (nil . forms) in (nreverse groups)
+                do (dolist (q (reverse forms))
+                     (dolist (p (reverse forms))
+                       (unless (eq p q)
+                         (let* ((new (with-form p q))
+                                (new-costs (loop for w in new for old in writes for c in costs
+                                                 collect (if (or (eq (cdr w) (cdr old)) (null *plan-cost*)) c
+                                                             (funcall *plan-cost* (cdr w) :i64))))
+                                (c (variant-writes-cost new-costs new)))
+                           (when (and (< c cost) (every (lambda (w old) (same-p (cdr w) (cdr old) q)) new writes))
+                             (setq cost c costs new-costs writes new won t)
+                             (return-from pairs))))))))
+        (unless won (return (values cost writes))))))
+
   (defun case-variant (kept contracts assume guards seed-guards)
     "the variant (cost guards writes assume) of the writes KEPT ((target cost plan cost0 plan0 contract) ...),
      the others left out under CONTRACTS, after the case's GUARDS and SEED-GUARDS"
@@ -150,10 +230,13 @@
            ;; a subplan several writes or forms read is computed once (tile.lisp), so the
            ;; engines' cheaper plan for one write may cost the variant a subplan the
            ;; cover's plans shared: the variant keeps whichever is cheaper whole
-           (cost (variant-writes-cost (mapcar #'second kept) writes)))
+           (costs (mapcar #'second kept))
+           (cost (variant-writes-cost costs writes)))
       (unless (equal writes0 writes)
         (let ((c0 (variant-writes-cost (mapcar #'fourth kept) writes0)))
-          (when (< c0 cost) (setq cost c0 writes writes0))))
+          (when (< c0 cost) (setq cost c0 costs (mapcar #'fourth kept) writes writes0))))
+      (when (and *isel-host* *p2-egraph-fuse-enabled* (isel-superopt-enabled-p))
+        (multiple-value-setq (cost writes) (writes-one-form cost costs writes)))
       ;; a seed's guard (front.lisp) after the field tests: the strategies never saw it
       (list cost (append guards seed-guards (mapcan (lambda (w) (plan-static-guards (cdr w))) writes) contracts)
             writes assume)))
