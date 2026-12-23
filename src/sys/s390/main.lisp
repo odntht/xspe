@@ -103,7 +103,7 @@
   (s390-run-slice +slice+)
   (setq *slices* (+ *slices* 1))
   (cond ((= *stop-why* +stop-none+) +run-go+)
-        ((= *stop-why* +stop-wait+) (s390-say-psw 1) +run-exit+)
+        ((= *stop-why* +stop-wait+) (s390-say-psw 1) (s390-say-ring) +run-exit+)
         ((= *stop-why* +stop-refused+)
          (let ((a (logand (s390-pc *cpu*) #xFFFFFF)))
            (declare (type u32 a))

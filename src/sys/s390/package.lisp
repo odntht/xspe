@@ -13,4 +13,4 @@
     #:conf-load
     ;; the run (loop.lisp)
     #:s390-ipl #:s390-run-slice #:*stop-why* #:+stop-none+ #:+stop-wait+ #:+stop-refused+ #:+stop-check+
-    #:s390-say-psw))
+    #:s390-say-psw #:s390-say-ring))

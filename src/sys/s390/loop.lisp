@@ -20,9 +20,23 @@
 (defconstant +stop-refused+ 2)
 (defconstant +stop-check+ 3)
 
-(declaim (type u8 *stop-why*) (type u64 *waits*))
+(defconstant +ring+ 64)
+
+(declaim (type u8 *stop-why*) (type u64 *waits*) (type u32 *ring-at*)
+         (type (simple-array u32 (64)) *ring-pc*) (type (simple-array u64 (64)) *ring-psw*))
 (defparameter *stop-why* +stop-none+)
 (defparameter *waits* 0 "TOD units spent in the wait state")
+(defvar *ring-pc* (make-array 64 :element-type 'u32 :initial-element 0) "the last instructions' addresses")
+(defvar *ring-psw* (make-array 64 :element-type 'u64 :initial-element 0) "and the PSW's first word then")
+(defparameter *ring-at* 0)
+
+(defun s390-say-ring ()
+  "the last instructions' addresses, the oldest first (log level 2: a stop's cause)"
+  (dotimes (i +ring+)
+    (let ((k (logand (+ *ring-at* i) (- +ring+ 1))))
+      (declare (type u32 k))
+      (say 2 "  at " (hex (aref *ring-pc* k) 6) " PSW " (hex (aref *ring-psw* k) 8))))
+  nil)
 
 (defun s390-say-psw (what)
   "the current PSW, after WHAT"
@@ -98,6 +112,9 @@
                    (when (s390-wait) (setq *stop-why* +stop-wait+))
                    (setq k (+ k 1)))
                  (progn
+                   (setf (aref *ring-pc* *ring-at*) (wrap 32 (s390-pc cpu))
+                         (aref *ring-psw* *ring-at*) (ash (s390-psw-hi cpu) -32))
+                   (setq *ring-at* (logand (+ *ring-at* 1) (- +ring+ 1)))
                    (s370-step cpu)
                    (setq k (+ k 1) *insns* (+ *insns* 1))
                    (s390-advance *tod-per-insn*)
