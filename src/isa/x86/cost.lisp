@@ -119,6 +119,8 @@
     (:vinsr pinsrb pinsrw pinsrd pinsrq)
     (:vpmovx pmovsxbw pmovsxbd pmovsxbq pmovsxwd pmovsxwq pmovsxdq
      pmovzxbw pmovzxbd pmovzxbq pmovzxwd pmovzxwq pmovzxdq)
+    (:vpmovn vpmovwb vpmovdb vpmovdw vpmovqb vpmovqw vpmovqd vpmovswb vpmovsdb vpmovsdw vpmovsqb vpmovsqw vpmovsqd
+     vpmovuswb vpmovusdb vpmovusdw vpmovusqb vpmovusqw vpmovusqd)
     (:vhadd phaddw phaddd phaddsw phsubw phsubd phsubsw haddps haddpd hsubps hsubpd)
     ;; vector float (the FMA families are prefixes, *X86-FORM-CLASS-PREFIXES*)
     (:vfadd addps addpd addss addsd subps subpd subss subsd addsubps addsubpd)

@@ -81,7 +81,7 @@
                   (:vinsert :vinsr)
                   (:vmovmsk :vmovmsk)
                   (:vtest :vtest)
-                  (:vwiden :vpmovx)
+                  (:vwiden :vpmovx :vpmovn)
                   (:vhadd :vhadd)
                   (:vsad :vsad)
                   (:vcvt :vcvt)
