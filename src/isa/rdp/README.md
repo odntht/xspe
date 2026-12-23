@@ -159,8 +159,9 @@ the one of 16 bits and that without a palette; palettes; point sampling,
 the three-tap filter, the colour convert unit; the chroma key; every
 colour image; the four Z modes; antialiasing and the blender, its divider
 a memory of its own (`divider`), as the perspective's table is
-(`reciprocal`). Not yet: copy and fill mode. A state with
-one of those has a word that is no instruction: `rdp-pixel-step` counts it
+(`reciprocal`). Copy mode into images of 8 and 16 bits, and fill
+mode, are short programs of their own. A state that is not described has
+a word that is no instruction: `rdp-pixel-step` counts it
 (`rdpx-refused`) and says the first.
 
 ## Not described: the gaps

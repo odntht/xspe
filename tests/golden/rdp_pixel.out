@@ -3,13 +3,13 @@ rdp: a colour image of 4-bit pixels is not described: drawn as 16-bit pixels
 rdp: LOD is not described: the primitive's tile, LOD fraction 0
 rdp-attributes-judge: 300 states, 19200 pixels; differ: the instructions 0; no graph was compared
 rdp: a read or write past RDRAM is not described: reads give 0, writes are dropped
-rdp-pixel-judge: 400 states, 25600 pixels, 14407 of them drawn; differ: the instructions 0; no graph was compared
+rdp-pixel-judge: 400 states, 25600 pixels, 16844 of them drawn; differ: the instructions 0; no graph was compared
 words without a rule: 0
-rdp: a pixel's stage 45 has no rule for the command's bits 284C3090E23F73
-rdp: a pixel's stage 48 has no rule for the command's bits B89C9004032B7A
-rdp: a pixel's stage 16 has no rule for the command's bits 320AA503D402B0
-rdp: a pixel's stage 8 has no rule for the command's bits 20DEF605B0C30C
-rdp: a pixel's stage 16 has no rule for the command's bits 28791D01DC63B5
-rdp: a pixel's stage 16 has no rule for the command's bits 3824F40486C3A0
+rdp: a pixel's stage 53 has no rule for the command's bits 302C9D07443020
+rdp: a pixel's stage 53 has no rule for the command's bits 3ACF9F0249BBD0
+rdp: a pixel's stage 16 has no rule for the command's bits 336E9207F32E00
+rdp: a pixel's stage 8 has no rule for the command's bits 201C3B00B24202
+rdp: a pixel's stage 8 has no rule for the command's bits 2AE85D06EC95D0
+rdp: a pixel's stage 8 has no rule for the command's bits 3B073E01583E09
 states not described that were taken: 0
 [exit 0]

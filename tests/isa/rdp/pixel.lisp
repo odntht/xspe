@@ -1,7 +1,7 @@
 ;;;; pixel.lisp - the RDP's pixel on random states: its instructions (src/isa/rdp/rules.lisp) against the reference (SHADE-PIXEL).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Each state is random commands of what rules.lisp describes: one cycle or two, every combiner selector, the key,
+;;;; Each state is random commands of what rules.lisp describes: one cycle or two, copy and fill mode, every combiner selector, the key,
 ;;;; both dithers, coverage and alpha in all their modes, antialiasing and blending with every selector, the four Z
 ;;;; modes, tiles of every texel format with every shift, mask, mirror and clamp, palettes, point sampling, the filter
 ;;;; and the colour convert unit, perspective, every colour image, the images anywhere in RDRAM and some past its end,
@@ -191,7 +191,12 @@
     (mem-write 16 b (logand (judge-in 12 i) #xFFFF)) (set-hid (ash b -1) (ash (judge-in 12 i) -16))
     (mem-write 16 c (logand (judge-in 13 i) #xFFFF)) (set-hid (ash c -1) (ash (judge-in 13 i) -16))
     (mem-write 16 a (logand (judge-in 11 i) #xFFFF)) (set-hid (ash a -1) (ash (judge-in 11 i) -16))
-    (shade-pixel *p* (sext 32 (judge-in 0 i)) (sext 32 (judge-in 1 i)) (logand (judge-in 2 i) 255))
+    (let ((x (sext 32 (judge-in 0 i))) (y (sext 32 (judge-in 1 i))))
+      (declare (type s32 x y))
+      (case (other-bits *p* 53 52)
+        (2 (copy-pixel *p* x y (sext 32 (judge-in 7 i)) (sext 32 (judge-in 8 i)) (logand (judge-in 2 i) 3)))
+        (3 (fb-fill *p* x y) (judge-drawn))
+        (t (shade-pixel *p* x y (logand (judge-in 2 i) 255)))))
     (unless (= (rdp-pixels *p*) n) (judge-drawn))
     (judge-give 1 (logior (mem-read 16 b) (ash (hid (ash b -1)) 16)))
     (judge-give 2 (logior (mem-read 16 c) (ash (hid (ash c -1)) 16)))
@@ -219,7 +224,8 @@
   (let* ((p *p*) (a (image-byte (rdp-ci-addr p) (rdp-ci-size p))) (b (image-byte (rdp-z-image p) 2)) (c (next-half a)))
     (declare (type u32 a b c))
     (put-half b (judge-in 12 i)) (put-half c (judge-in 13 i)) (put-half a (judge-in 11 i))
-    (setf (rdpx-x p) (judge-in 0 i) (rdpx-y p) (judge-in 1 i) (rdpx-mask p) (judge-in 2 i) (rdpx-keep p) 1
+    (setf (rdpx-x p) (judge-in 0 i) (rdpx-y p) (judge-in 1 i) (rdpx-mask p) (judge-in 2 i) (rdpx-step p) (logand (judge-in 2 i) 3)
+          (rdpx-keep p) 1
           (aref (rdpx-st p) 0) (wrap 16 (judge-in 7 i)) (aref (rdpx-st p) 1) (wrap 16 (judge-in 8 i))
           (rdpx-w p) (wrap 16 (judge-in 9 i)) (rdpx-zin p) (judge-in 10 i))
     (dotimes (k 4) (setf (aref (rdpx-attr p) k) (wrap 18 (judge-in (+ 3 k) i))))
@@ -267,9 +273,25 @@
   :made ((x y) (attributes-made x))
   :say ((say-state)))
 
+;;; ---- copy and fill mode --------------------------------------------------------------------------------
+
+(defun random-copy-state ()
+  "a random state in copy or fill mode, of an image and a tile that they have rules for"
+  (random-state)
+  (let ((fill (chance 3)))
+    (setf (rdp-other-modes *p*) (dpb (if fill 3 2) (byte 2 52) (rdp-other-modes *p*)))
+    (unless fill
+      (setf (rdp-ci-size *p*) (if (chance 2) +siz-16+ +siz-8+))
+      (when (= (aref (rdp-t-format *p*) *tile*) +fmt-yuv+) (setf (aref (rdp-t-format *p*) *tile*) +fmt-ci+))))
+  (send set-fill-color (color (any-word)))
+  (px-init *p* *tile* (judge-below 1000000))
+  (setq *steps* (rdp-pixel-program *p* *tile*))
+  nil)
+(defun random-any-state () (if (chance 5) (random-copy-state) (random-state)))
+
 (define-judge rdp-pixel-judge :size (64 1)
   :states (if (boundp 'isel::*rdp-pixel-states*) (symbol-value 'isel::*rdp-pixel-states*) 400) :lines 1 :words 3
-  :state ((random-state))
+  :state ((random-any-state))
   :line ((y) (dotimes (i 64) (random-pixel i)))
   :today ((x y) (today x))
   :made ((x y) (made x))
@@ -287,8 +309,9 @@
       (let ((om (logand (rdp-other-modes *p*) (lognot (ash 3 52)))))
         (declare (type u64 om))
         (case k
-          (0 (setf (rdp-other-modes *p*) (logior om (ash 2 52))))                 ; copy mode
-          (1 (setf (rdp-other-modes *p*) (logior om (ash 3 52))))                 ; fill mode
+          (0 (setf (rdp-other-modes *p*) (logior om (ash 2 52)) (rdp-ci-size *p*) +siz-32+))    ; copy mode, 32 bits
+          (1 (setf (rdp-other-modes *p*) (logior om (ash 2 52)) (rdp-ci-size *p*) +siz-16+)     ; copy mode of YUV
+             (setf (aref (rdp-t-format *p*) *tile*) +fmt-yuv+))
           (t (setf (aref (rdp-t-format *p*) *tile*) +fmt-yuv+ (aref (rdp-t-size *p*) *tile*) +siz-16+)))
         (case k
           (2 (setf (rdp-other-modes *p*) (logior om (ash 1 47))))                 ; YUV through a palette

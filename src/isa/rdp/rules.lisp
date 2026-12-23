@@ -20,8 +20,8 @@
 ;;;;
 ;;;; Described so far: 1-cycle and 2-cycle mode, every texel format (of YUV the one of 16 bits, without a palette),
 ;;;; point sampling, the filter, the colour convert unit, the key, every colour image, the four Z modes, antialiasing,
-;;;; blending. The encodings say so: the word of any other state is no instruction, and is counted and said
-;;;; (RDP-PIXEL-UNASSIGNED). Not here: copy and fill mode; which pixels a primitive covers and what is interpolated for
+;;;; blending; copy mode into images of 8 and 16 bits, and fill mode. The encodings say so: the word of any other state is
+;;;; no instruction, and is counted and said (RDP-PIXEL-UNASSIGNED). Not here: which pixels a primitive covers and what is interpolated for
 ;;;; them (raster.lisp). Nothing draws with this yet: pixel.lisp does, and the test rdp_pixel holds the two against each
 ;;;; other.
 ;;;;
@@ -42,7 +42,7 @@
   (zdx 0 :type u32) (zdy 0 :type u32) (dz-top 0 :type u32) (dz-log 0 :type u32) (seq 0 :type u32)
   (k (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (6)))
   ;; the pixel's
-  (x 0 :type u32) (y 0 :type u32) (mask 0 :type u32)
+  (x 0 :type u32) (y 0 :type u32) (mask 0 :type u32) (step 0 :type u32)
   (attr (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (st (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
   (w 0 :type u32) (zin 0 :type u32)
@@ -91,7 +91,7 @@
   ;; the render state that is a value alone
   (size :width 32 :slot rdp-rdram-size :doc "RDRAM's bytes: nothing is read or written past them")
   (prim :width 32 :slot rdp-prim :doc "colours, R in the top byte") (env :width 32 :slot rdp-env)
-  (blend :width 32 :slot rdp-blend) (fog :width 32 :slot rdp-fog)
+  (blend :width 32 :slot rdp-blend) (fog :width 32 :slot rdp-fog) (fill :width 32 :slot rdp-fill-color)
   (prim-lod :width 8 :slot rdp-prim-lod-frac)
   (key-width :count 3 :width 12 :storage 32 :slot rdp-key-width)
   (key-center :count 3 :width 8 :storage 32 :slot rdp-key-center) (key-scale :count 3 :width 8 :storage 32 :slot rdp-key-scale)
@@ -104,6 +104,7 @@
   ;; what the rasterizer gives a pixel
   (x :width 10 :storage 32) (y :width 10 :storage 32)
   (mask :width 8 :storage 32 :doc "the samples it covers (raster.lisp)")
+  (step :width 2 :storage 32 :doc "copy mode: which of the four pixels of a step it is")
   (attr :count 4 :width 18 :storage 32 :doc "R G B A at its corner, 9.2 with a sign and room above")
   (st :count 2 :width 16 :storage 32 :doc "S and T, signed, in 1/32 of a texel; divided by W where the primitive has perspective")
   (w :width 16 :storage 32 :doc "signed") (zin :width 22 :storage 32 :doc "the depth at its corner")
@@ -116,7 +117,7 @@
   (past :count 2 :width 1 :storage 32 :doc "1: past the tile's other corner")
   (last :count 2 :width 10 :storage 32 :doc "the tile's last texel")
   (frac :count 2 :width 5 :storage 32 :doc "how far the point lies from its texel to the next, in 1/32")
-  (tu :count 2 :width 12 :storage 32 :doc "the column of its texel, and of the next")
+  (tu :count 2 :width 13 :storage 32 :doc "the column of its texel, and of the next")
   (tv :count 2 :width 9 :storage 32 :doc "the row modulo 256, and the next")
   (raw :count 4 :width 32 :storage 32 :doc "the four texels as TMEM has them, or their numbers in the palette")
   (taps :count 16 :width 8 :storage 32
@@ -147,7 +148,8 @@
     '(index attributes prim-depth divide shift origin wrap single stored0 texel0 stored1 texel1 stored2 texel2 stored3 texel3
       number0 entry0 number1 entry1 number2 entry2 number3 entry3 filter filter-yuv first-texel second-filter second-filter-yuv
       noise combine combine-first between combine-second clamp keyed keyed-second dither first-alpha alpha
-      target unread overflow stored-depth depth-test alpha-test covered first-blend pass round coverage put-colour put-depth)
+      target unread overflow stored-depth depth-test alpha-test covered first-blend pass round coverage put-colour put-depth
+      run run-bytes copy-test copy fill)
     "a pixel's stages, in their order; a stage's place is its number")
   (defun rdp-pixel-stage (name)
     (or (position name *rdp-pixel-stages*)
@@ -781,14 +783,17 @@
       (when (and (= (reg keep) 1) (= p-there 1)) (set-reg colour p h) (set-reg colour-bits p n))
       (when (and (= (reg keep) 1) (= q-there 1)) (set-reg colour q k) (set-reg colour-bits q 0)))))
 
+(defmacro set-byte-of-image (addr value)
+  "VALUE as the pixel's byte; the second byte of a halfword has its lowest bit as both hidden bits"
+  `(with-byte-of-image ,addr
+     (let* ((byte ,value) (old (reg colour p)) (bits (reg colour-bits p))
+            (h (if (= low 1) (logior (logand old #xFF00) byte) (logior (logand old 255) (ash byte 8))))
+            (k (if (= low 1) (* 3 (logand byte 1)) bits)))
+       (when (and (= (reg keep) 1) (= there 1))
+         (set-reg colour p h) (set-reg colour-bits p k)))))
 (defrdpixel put-8 put-colour (set-color-image (size "01"))
-    "R in the pixel's byte; the second byte of a halfword has its lowest bit as both hidden bits"
-  (with-byte-of-image addr
-    (let* ((old (reg colour p)) (bits (reg colour-bits p))
-           (h (if (= low 1) (logior (logand old #xFF00) (reg c 0)) (logior (logand old 255) (ash (reg c 0) 8))))
-           (k (if (= low 1) (* 3 (logand (reg c 0) 1)) bits)))
-      (when (and (= (reg keep) 1) (= there 1))
-        (set-reg colour p h) (set-reg colour-bits p k)))))
+    "R in the pixel's byte"
+  (set-byte-of-image addr (reg c 0)))
 
 (defrdpixel put-depth put-depth (set-z-image)
     "the depth as the Z image's float, and the log2 of the pixel's range"
@@ -801,6 +806,55 @@
            (h (logior (ash e 13) (ash m 2) (ash n -2))) (k (logand n 3)))
       (when (and (= (reg keep) 1) (= there 1))
         (set-reg depth p h) (set-reg depth-bits p k)))))
+
+;;; ---- copy and fill mode --------------------------------------------------------------------------------
+
+(defmacro set-run (column)
+  "the texel in COLUMN of the tile's row, repeated or mirrored but never held; COLUMN of S, the first texel of the step.
+   There is no way between two texels"
+  `(let* ((s (ash (sext 17 (reg rel 0)) -5)) (v (ash (sext 17 (reg rel 1)) -5)))
+     (set-regs ((tu 0) (wrap 13 (repeated ,column ms masks))) ((tv 0) (logand (repeated v mt maskt) 255)) ((frac i 2) 0))))
+(defmacro repeated (c mirror mask)
+  "the texel C of a row that repeats every 2^MASK texels, every other time backwards where MIRROR is"
+  `(let* ((c ,c) (n (min ,mask 10)) (odd (if (= ,mirror 1) (logand (ash c (- n)) 1) 0)))
+     (if (= ,mask 0) c (logand (if (= odd 1) (lognot c) c) (- (ash 1 n) 1)))))
+(defrdpixel run run (set-tile (format "!001"))
+    "copy mode moves on by four pixels: a pixel's texel is the first one's plus its place among them"
+  (set-run (+ s (reg step))))
+(defrdpixel run-bytes run-bytes (set-tile (format "!001") (size "01"))
+    "of 8 bits without a palette: that and the third one's, then the even texels of two words"
+  (set-run (case (reg step) (0 s) (1 (+ s 2)) (2 (logand (+ s 2) -2)) (t (logand (+ s 3) -2)))))
+
+(defrdpixel copy-test copy-test (set-other-modes (cycle "10") (acmp "1"))
+    "with alpha compare a texel of alpha 0 is not written"
+  (set-regs (keep (if (= (reg taps 3) 0) 0 (reg keep)))))
+
+(defrdpixel copy-16 copy (set-color-image (size "10"))
+    "the texel, 5 5 5 1, and its last bit as both hidden bits"
+  (with-image (p there) addr
+    (let* ((bit (ash (reg taps 3) -7)) (k (* 3 bit))
+           (h (logior (ash (ash (reg taps 0) -3) 11) (ash (ash (reg taps 1) -3) 6) (ash (ash (reg taps 2) -3) 1) bit)))
+      (when (and (= (reg keep) 1) (= there 1))
+        (set-reg colour p h) (set-reg colour-bits p k)))))
+(defrdpixel copy-8 copy (set-color-image (size "01"))
+    "the texel's R"
+  (set-byte-of-image addr (reg taps 0)))
+
+(defrdpixel fill-16 fill (set-color-image (size "-0"))
+    "fill mode: the fill register's two halves in turn, their lowest bit as both hidden bits. An image of 4 bits is taken
+     for one of 16 (+GAP-IMAGE4+)"
+  (with-image (p there) addr
+    (let* ((h (if (= (logand (reg at) 1) 1) (logand (reg fill) #xFFFF) (ash (reg fill) -16))) (k (* 3 (logand h 1))))
+      (when (= there 1) (set-reg colour p h) (set-reg colour-bits p k)))))
+(defrdpixel fill-32 fill (set-color-image (size "11"))
+    "the whole register"
+  (with-pair-of-halves addr
+    (let* ((h (ash (reg fill) -16)) (k (logand (reg fill) #xFFFF)) (m (* 3 (logand h 1))) (n (* 3 (logand k 1))))
+      (when (= p-there 1) (set-reg colour p h) (set-reg colour-bits p m))
+      (when (= q-there 1) (set-reg colour q k) (set-reg colour-bits q n)))))
+(defrdpixel fill-8 fill (set-color-image (size "01"))
+    "its four bytes in turn, the highest first"
+  (set-byte-of-image addr (logand (ash (reg fill) (- (* 8 (- 3 (logand (reg at) 3))))) 255)))
 
 (defun rdp-pixel-unassigned (p word)
   "a word of no instruction, of a state that is not described yet: counted, and said the first time"
@@ -824,6 +878,21 @@
                                                                       (error "~S has no field ~S" name f)))
                                `(ash (ldb (byte ,width 0) ,value) ,at))))))
 
+(defun rdp-tile-word (p k)
+  "the Set Tile that made the tile K as it is"
+  (declare (type rdpx p) (type (unsigned-byte 3) k))
+  (rdp-command set-tile
+    (format (aref (rdp-t-format p) k)) (size (aref (rdp-t-size p) k)) (line (aref (rdp-t-line p) k))
+    (tmem (aref (rdp-t-tmem p) k)) (tile k) (palette (aref (rdp-t-palette p) k))
+    (ct (aref (rdp-t-clamp-t p) k)) (mt (aref (rdp-t-mirror-t p) k)) (maskt (aref (rdp-t-mask-t p) k))
+    (shiftt (aref (rdp-t-shift-t p) k)) (cs (aref (rdp-t-clamp-s p) k)) (ms (aref (rdp-t-mirror-s p) k))
+    (masks (aref (rdp-t-mask-s p) k)) (shifts (aref (rdp-t-shift-s p) k))))
+(defun rdp-corners-word (p k)
+  "and its Set Tile Size"
+  (declare (type rdpx p) (type (unsigned-byte 3) k))
+  (rdp-command set-tile-size (sl (aref (rdp-t-sl p) k)) (tl (aref (rdp-t-tl p) k)) (tile k)
+                             (sh (aref (rdp-t-sh p) k)) (th (aref (rdp-t-th p) k))))
+
 (defun rdp-pixel-program (p tile)
   "the program of a primitive of P's render state whose first tile is TILE -> its words; a rule that the state switches
    off has none. What the primitive gives (DX, DY, ZDX, ZDY, DZ-TOP, DZ-LOG, SEQ) is the caller's"
@@ -840,21 +909,28 @@
                (stages (word &rest names) `(progn ,@(mapcar (lambda (name) `(stage ,name ,word)) names)))
                (mode (bit) `(logbitp ,bit om)))
       (stage index image)
+      ;; fill and copy mode take nothing of what follows
+      (when (= (ldb (byte 2 52) om) 3)
+        (stage fill image)
+        (setf (rdpx-steps p) n)
+        (return-from rdp-pixel-program n))
+      (when (= (ldb (byte 2 52) om) 2)
+        (let* ((k (logand tile 7)) (tile-word (rdp-tile-word p k)))
+          (declare (type u8 k) (type u64 tile-word))
+          (stage shift tile-word) (stage origin (rdp-corners-word p k))
+          (if (and (= (aref (rdp-t-size p) k) +siz-8+) (not (mode 47))) (stage run-bytes tile-word) (stage run tile-word))
+          (cond ((mode 47) (stage number0 tile-word) (stage entry0 modes)) (t (stages tile-word stored0 texel0)))
+          (when (mode 0) (stage copy-test modes))
+          (stage copy image))
+        (setf (rdpx-steps p) n)
+        (return-from rdp-pixel-program n))
       (stage attributes modes)
       (when (mode 2) (stage prim-depth (rdp-command set-prim-depth (z (rdp-prim-z p)) (dz (rdp-prim-dz p)))))
       (when (mode 51) (stage divide modes))
       ;; in 2-cycle mode once more for the next tile
       (dotimes (again (if two 2 1))
         (let* ((k (logand (+ tile again) 7))
-               (tile-word
-                 (rdp-command set-tile
-                   (format (aref (rdp-t-format p) k)) (size (aref (rdp-t-size p) k)) (line (aref (rdp-t-line p) k))
-                   (tmem (aref (rdp-t-tmem p) k)) (tile k) (palette (aref (rdp-t-palette p) k))
-                   (ct (aref (rdp-t-clamp-t p) k)) (mt (aref (rdp-t-mirror-t p) k)) (maskt (aref (rdp-t-mask-t p) k))
-                   (shiftt (aref (rdp-t-shift-t p) k)) (cs (aref (rdp-t-clamp-s p) k)) (ms (aref (rdp-t-mirror-s p) k))
-                   (masks (aref (rdp-t-mask-s p) k)) (shifts (aref (rdp-t-shift-s p) k))))
-               (corners (rdp-command set-tile-size (sl (aref (rdp-t-sl p) k)) (tl (aref (rdp-t-tl p) k)) (tile k)
-                                     (sh (aref (rdp-t-sh p) k)) (th (aref (rdp-t-th p) k)))))
+               (tile-word (rdp-tile-word p k)) (corners (rdp-corners-word p k)))
           (declare (type u8 k) (type u64 tile-word corners))
           (stage shift tile-word) (stage origin corners) (stage wrap tile-word)
           (cond ((mode 47)
