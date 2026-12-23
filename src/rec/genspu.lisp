@@ -512,13 +512,23 @@
                                  ((and (= (length call) 2) (= (length rest) 1) (eq (car (car (first rest))) :reg) (equal (cdr (first rest)) call))
                                   (list :cell-load (second (car (first rest))) at)))))))))
 
-  (defvar *spu-guest-ways* (make-hash-table :test 'equal) "(isa word pc) -> SPU-GUEST-FIND-WAY's")
+  (defvar *spu-guest-pc-readers* (make-hash-table :test 'eq) "a DEFINSN -> (t) or (nil), whether what it does depends on its address")
+
+  (defun spu-guest-reads-pc-p (word)
+    (let ((insn (word-insn *spu-guest* word)))
+      (and insn
+           (car (or (gethash insn *spu-guest-pc-readers*)
+                    (setf (gethash insn *spu-guest-pc-readers*)
+                          (list (labels ((has (x) (or (eq x 'isel::pc) (and (consp x) (or (has (car x)) (has (cdr x)))))))
+                                  (and (has (guest-writes insn (guest-assumptions insn) :static-pc t)) t)))))))))
+
+  (defvar *spu-guest-ways* (make-hash-table :test 'equal) "(isa word pc cells) -> SPU-GUEST-FIND-WAY's, PC nil where nothing depends on it")
 
   (defun spu-guest-way (word pc)
     "how the guest's WORD at PC runs here: (:branch test target link), expressions, TEST nil for always; (:bytes ...),
      SPU-GUEST-BYTES's; SPU-GUEST-CELL's; (:let writes), SPU-LET-ALL's; nil: it
      is the caller's"
-    (let ((key (list *spu-guest* word pc *spu-guest-cells*)))
+    (let ((key (list *spu-guest* word (and (spu-guest-reads-pc-p word) pc) *spu-guest-cells*)))
       (multiple-value-bind (way found) (gethash key *spu-guest-ways*)
         (if found
             (values (car way) (cdr way))
