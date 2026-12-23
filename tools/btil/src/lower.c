@@ -4330,9 +4330,110 @@ static L host_entry(L sym)
 	}
 }
 
+static sbuf os_externs_out = {0, 0, 0};
+static char **os_externs_seen = NULL;
+static size_t os_externs_n = 0, os_externs_cap = 0;
+static int used_os_errno = 0;
+
+static void os_externs_reset(void)
+{
+	size_t i;
+	free(os_externs_out.p);
+	os_externs_out.p = NULL;
+	os_externs_out.n = 0;
+	os_externs_out.cap = 0;
+	for (i = 0; i < os_externs_n; i++)
+		free(os_externs_seen[i]);
+	free(os_externs_seen);
+	os_externs_seen = NULL;
+	os_externs_n = 0;
+	os_externs_cap = 0;
+	used_os_errno = 0;
+}
+
+static L os_plist_get(L plist, const char *kw)
+{
+	for (; CONSP(plist) && CONSP(CDR(plist)); plist = CDR(CDR(plist)))
+		if (is_keyword(CAR(plist)) && !strcmp(SYM_NAME(CAR(plist)), kw))
+			return car(CDR(plist));
+	return NIL;
+}
+
+static int os_type_tag(L spec)
+{
+	if (!is_keyword(spec))
+		return 0;
+	if (!strcmp(SYM_NAME(spec), ":PTR")) return 1;
+	if (!strcmp(SYM_NAME(spec), ":SIZE")) return 2;
+	if (!strcmp(SYM_NAME(spec), ":SSIZE")) return 3;
+	if (!strcmp(SYM_NAME(spec), ":LONG")) return 4;
+	if (!strcmp(SYM_NAME(spec), ":ULONG")) return 5;
+	if (!strcmp(SYM_NAME(spec), ":CPTR")) return 6;
+	return 0;
+}
+
+static const char *os_type_ctype(L spec, L form)
+{
+	if (spec == NIL)
+		return "void";
+	switch (os_type_tag(spec)) {
+	case 1: return "void *";
+	case 2: return "size_t";
+	case 3: return "intptr_t";
+	case 4: return "long";
+	case 5: return "unsigned long";
+	case 6: return "const void *";
+	default: return lt_ctype(lt_parse(spec, form));
+	}
+}
+
+static void os_extern_register(const char *cname, L params, L rt, int stdcall, int variadic_n, L form)
+{
+	size_t i;
+	L p;
+	for (i = 0; i < os_externs_n; i++)
+		if (!strcmp(os_externs_seen[i], cname))
+			return;
+	if (os_externs_n == os_externs_cap) {
+		size_t nc = os_externs_cap ? os_externs_cap * 2 : 16;
+		os_externs_seen = realloc(os_externs_seen, nc * sizeof *os_externs_seen);
+		os_externs_cap = nc;
+	}
+	{
+		size_t n = strlen(cname) + 1;
+		char *copy = malloc(n);
+		memcpy(copy, cname, n);
+		os_externs_seen[os_externs_n++] = copy;
+	}
+	sb_printf(&os_externs_out, "extern %s %s%s(", os_type_ctype(rt, form),
+		  stdcall ? "CTIL_OS_STDCALL " : "", cname);
+	if (params == NIL) {
+		sb_add(&os_externs_out, "void");
+	} else if (variadic_n > 0) {
+		int k = 0;
+		for (p = params; CONSP(p) && k < variadic_n; p = CDR(p), k++) {
+			if (k)
+				sb_add(&os_externs_out, ", ");
+			sb_add(&os_externs_out, os_type_ctype(car(CDR(CAR(p))), form));
+		}
+		sb_add(&os_externs_out, ", ...");
+	} else {
+		int first = 1;
+		for (p = params; CONSP(p); p = CDR(p)) {
+			if (!first)
+				sb_add(&os_externs_out, ", ");
+			first = 0;
+			sb_add(&os_externs_out, os_type_ctype(car(CDR(CAR(p))), form));
+		}
+	}
+	sb_add(&os_externs_out, ");\n");
+}
+
 static cv lw_host_call(fctx *c, L h, L form)
 {
 	L params = car(CDR(h)), rt = car(CDR(CDR(h))), p;
+	L meta = CONSP(CDR(CDR(CDR(h)))) ? car(CDR(CDR(CDR(h)))) : NIL;
+	L ext_sym = meta != NIL ? os_plist_get(meta, ":EXTERN") : NIL;
 	int n, i;
 	cv *v = lw_args(c, CDR(form), &n);
 	for (p = CDR(form); CONSP(p); p = CDR(p))
@@ -4341,6 +4442,62 @@ static cv lw_host_call(fctx *c, L h, L form)
 	if (n != list_length(params))
 		ctil_error(form, "host function %s takes %d arguments", SYM_NAME(CAR(h)), list_length(params));
 	pf_add(PF_HOST, 1);
+	if (ext_sym != NIL && KIND(ext_sym) == K_STR) {
+		const char *cname = STR_P(ext_sym);
+		int stdcall = is_keyword(os_plist_get(meta, ":CONV")) &&
+			      !strcmp(SYM_NAME(os_plist_get(meta, ":CONV")), ":STDCALL");
+		L var_v = os_plist_get(meta, ":VARIADIC");
+		int variadic_n = 0;
+		if (INTP(var_v)) {
+			int64_t vn = iv_to_i64(INT_IV(var_v));
+			if (vn > 0)
+				variadic_n = (int)vn;
+		} else if (var_v != NIL) {
+			variadic_n = 1;
+		}
+		os_extern_register(cname, params, rt, stdcall, variadic_n, form);
+		sb_printf(&b, "%s(", cname);
+		for (i = 0, p = params; i < n; i++, p = CDR(p)) {
+			L tspec = car(CDR(CAR(p)));
+			int tag = os_type_tag(tspec);
+			if (i)
+				sb_add(&b, ", ");
+			if (tag == 1)
+				sb_printf(&b, "(void *)(uintptr_t)(%s)", conv(c, v[i], lt_int(0, 64), form));
+			else if (tag == 6)
+				sb_printf(&b, "(const void *)(uintptr_t)(%s)", conv(c, v[i], lt_int(0, 64), form));
+			else if (tag == 2)
+				sb_printf(&b, "(size_t)(%s)", conv(c, v[i], lt_int(0, 64), form));
+			else if (tag == 3)
+				sb_printf(&b, "(intptr_t)(%s)", conv(c, v[i], lt_int(1, 64), form));
+			else if (tag == 4)
+				sb_printf(&b, "(long)(%s)", conv(c, v[i], lt_int(1, 64), form));
+			else if (tag == 5)
+				sb_printf(&b, "(unsigned long)(%s)", conv(c, v[i], lt_int(0, 64), form));
+			else {
+				lt *t = lt_parse(tspec, form);
+				if (!t)
+					ctil_error(form, "OS call parameter without a type");
+				sb_add(&b, conv(c, v[i], t, form));
+			}
+		}
+		sb_add(&b, ")");
+		if (rt == NIL) {
+			emit(c, "%s;", sb_take(&b));
+			return CV(NULL, lt_k(LT_NONE));
+		}
+		{
+			char *call = sb_take(&b);
+			int rtag = os_type_tag(rt);
+			if (rtag == 1)
+				return CV(fmt("((uint64_t)(uintptr_t)(%s))", call), lt_int(0, 64));
+			if (rtag == 2 || rtag == 5)
+				return CV(fmt("((uint64_t)(%s))", call), lt_int(0, 64));
+			if (rtag == 3 || rtag == 4)
+				return CV(fmt("((int64_t)(%s))", call), lt_int(1, 64));
+			return CV(call, lt_parse(rt, form));
+		}
+	}
 	if (c->sp && (text_host_p(CAR(h)) || !strcmp(SYM_NAME(CAR(h)), "HOST-WRITE-BUF")))
 		c->sp->has_text_host = 1;
 	{
@@ -9553,6 +9710,68 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	/* the number of the worker that runs an independent loop's iteration (lw_independent); 0 outside */
 	if (core_sym(op, NV(PAR_WORKER)) && a == NIL)
 		return CV("CTIL_PAR_WORKER()", lt_int(0, 5));
+	/* raw host memory, pointer, errno and charset primitives for Lisp host layers (src/core/host.lisp) */
+	if (!strncmp(n, "HOST-", 5) && SYM_HOME(op) && NV_EQ(SYM_HOME(op)->nv, NV(CORE))) {
+		if (!strcmp(n, "HOST-BUF-ADDR")) {
+			cv arr = lw(c, car(a), 1);
+			cv off = CONSP(CDR(a)) ? lw(c, car(CDR(a)), 1) : CV("UINT32_C(0)", lt_int(0, 32));
+			if (arr.t->k != LT_ARRAY)
+				ctil_error(form, "HOST-BUF-ADDR needs a typed array");
+			return CV(fmt("((uint64_t)(uintptr_t)&((%s)[%s]))", arr.e, conv(c, off, lt_int(0, 32), form)),
+				  lt_int(0, 64));
+		}
+		if (!strcmp(n, "HOST-PEEK8")) {
+			cv p = lw(c, car(a), 1);
+			return CV(fmt("ctil_peek8(%s)", conv(c, p, lt_int(0, 64), form)), lt_int(0, 8));
+		}
+		if (!strcmp(n, "HOST-PEEK16")) {
+			cv p = lw(c, car(a), 1);
+			return CV(fmt("ctil_peek16(%s)", conv(c, p, lt_int(0, 64), form)), lt_int(0, 16));
+		}
+		if (!strcmp(n, "HOST-PEEK32")) {
+			cv p = lw(c, car(a), 1);
+			return CV(fmt("ctil_peek32(%s)", conv(c, p, lt_int(0, 64), form)), lt_int(0, 32));
+		}
+		if (!strcmp(n, "HOST-PEEK64")) {
+			cv p = lw(c, car(a), 1);
+			return CV(fmt("ctil_peek64(%s)", conv(c, p, lt_int(0, 64), form)), lt_int(0, 64));
+		}
+		if (!strcmp(n, "HOST-POKE8") || !strcmp(n, "HOST-POKE16") || !strcmp(n, "HOST-POKE32") || !strcmp(n, "HOST-POKE64")) {
+			int w = atoi(n + 9);
+			int nargs;
+			cv *v = lw_args(c, a, &nargs);
+			if (nargs != 2)
+				ctil_error(form, "%s takes 2 arguments", n);
+			emit(c, "ctil_poke%d(%s, %s);", w, conv(c, v[0], lt_int(0, 64), form),
+			     conv(c, v[1], lt_int(0, w), form));
+			return CV("0", lt_k(LT_NIL));
+		}
+		if (!strcmp(n, "HOST-ATOMIC-LOAD32")) {
+			cv p = lw(c, car(a), 1);
+			return CV(fmt("ctil_atomic_load32(%s)", conv(c, p, lt_int(0, 64), form)), lt_int(0, 32));
+		}
+		if (!strcmp(n, "HOST-ATOMIC-STORE32")) {
+			int nargs;
+			cv *v = lw_args(c, a, &nargs);
+			if (nargs != 2)
+				ctil_error(form, "HOST-ATOMIC-STORE32 takes 2 arguments");
+			emit(c, "ctil_atomic_store32(%s, %s);", conv(c, v[0], lt_int(0, 64), form),
+			     conv(c, v[1], lt_int(0, 32), form));
+			return CV("0", lt_k(LT_NIL));
+		}
+		if (!strcmp(n, "HOST-OS-ERRNO")) {
+			used_os_errno = 1;
+			return CV("((int32_t)errno)", lt_int(1, 32));
+		}
+		if (!strcmp(n, "HOST-GUEST-TO-HOST-BYTE")) {
+			cv b = lw(c, car(a), 1);
+			return CV(fmt("ctil_guest_to_host_byte(%s)", conv(c, b, lt_int(0, 8), form)), lt_int(0, 8));
+		}
+		if (!strcmp(n, "HOST-HOST-TO-GUEST-BYTE")) {
+			cv b = lw(c, car(a), 1);
+			return CV(fmt("ctil_host_to_guest_byte(%s)", conv(c, b, lt_int(0, 8), form)), lt_int(0, 8));
+		}
+	}
 	if (sym_is(op, NV(MAKE_ARRAY)) && SYM_HOME(op) == pkg_cl)
 		return lw_local_array(c, form);
 	if (!strncmp(n, "%TEXT-", 6)) {
@@ -11816,6 +12035,8 @@ static void emit_preamble(FILE *out, const char *resolutes, const char *engine)
 	}
 	fprintf(out, "_\"\n");
 	fprintf(out, "#include <stddef.h>\n#include <stdint.h>\n#include <math.h>\n#include \"ctilrt.h\"\n");
+	if (used_os_errno)
+		fprintf(out, "#include <errno.h>\n");
 	if (engine)
 		fprintf(out, "#include \"engine.h\"\n");
 	{
@@ -11824,6 +12045,8 @@ static void emit_preamble(FILE *out, const char *resolutes, const char *engine)
 		for (tok = strtok(buf, ","); tok; tok = strtok(NULL, ","))
 			fprintf(out, "#include \"%s.h\"\n", tok);
 	}
+	if (os_externs_out.p)
+		fputs(os_externs_out.p, out);
 	fprintf(out, "\n");
 	/* independent loops' workers and GPU dispatch (lw_independent): a resolute with workers/GPU defines them;
 	 * else CPU fallback / plain C loop */
@@ -12068,6 +12291,7 @@ static void emit_gvars_block(FILE *out, sbuf *ginit, const char *storage, int em
 void lower_program(FILE *out, const char *resolutes, const char *engine)
 {
 	lower_syms_init();
+	os_externs_reset();
 	host_tab_sym = ABSENT;
 	host_tab_head = ABSENT;
 	text_host_sym = ABSENT;
