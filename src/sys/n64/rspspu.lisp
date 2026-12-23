@@ -100,7 +100,8 @@
      (return-from rsp-spu-open -1)))
 
 (declaim (type u8 *spu-check* *spu-ready*) (type u32 *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-nmissed* *spu-path* *spu-bad*)
-         (type u64 *spu-runs* *spu-ran* *spu-loads* *spu-checked* *spu-none* *spu-finds*)
+         (type u64 *spu-runs* *spu-ran* *spu-loads* *spu-checked* *spu-none* *spu-finds*
+               *spu-us-find* *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take* *spu-no-run*)
          (type (simple-array u64 (32)) *spu-hash*) (type (simple-array u32 (32)) *spu-at*))
 (defparameter *spu-check* 0 "1: --rsp-spu-check")
 (defparameter *spu-ready* 0 "1: the thread takes jobs")
@@ -111,6 +112,13 @@
 (defparameter *spu-count* 0 "the programs")
 (defparameter *spu-nmissed* 0 "contents of IMEM without a program, at most +SPU-MOST+")
 (defparameter *spu-finds* 0 "how often IMEM was looked at")
+;; where a job's time goes, in microseconds of the PPU's
+(defparameter *spu-us-find* 0 "looking for the program for a new IMEM")
+(defparameter *spu-us-load* 0 "the SPU fetching another program")
+(defparameter *spu-us-put* 0 "the registers and COP0's words to their page")
+(defparameter *spu-us-wait* 0 "from the job's word to its answer: both pages in, the run, both back")
+(defparameter *spu-us-take* 0 "the page back to the registers")
+(defparameter *spu-no-run* 0 "jobs in which nothing ran")
 (defparameter *spu-path* 0 "staging: a file's name")
 (defparameter *spu-bad* 0 "jobs that ended otherwise than the PPU")
 (defparameter *spu-runs* 0) (defparameter *spu-ran* 0) (defparameter *spu-loads* 0) (defparameter *spu-checked* 0)
@@ -118,6 +126,7 @@
 (defparameter *spu-hash* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0) "of the contents without a program")
 (defparameter *spu-at* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) "where each program is, its header first")
 (define-run-variables *spu-check* *spu-ready* *spu-seq* *spu-group* *spu-loaded* *spu-now* *spu-count* *spu-nmissed* *spu-finds* *spu-path*
+  *spu-us-find* *spu-us-load* *spu-us-put* *spu-us-wait* *spu-us-take* *spu-no-run*
   *spu-bad* *spu-runs* *spu-ran* *spu-loads* *spu-checked* *spu-none* *spu-hash* *spu-at*)
 
 (defun spu-addr (ea n) (declare (type u32 ea n)) (wrap 32 (host-dev-guest-addr ea n)))
@@ -253,31 +262,42 @@
     (when (= *spu-check* 1) (say 1 "rsp: the PPU runs each job again, and its result stands"))
     0))
 
+(defmacro spu-timed (sum &body body)
+  "BODY, its microseconds added to SUM"
+  `(let ((from (run:host-real-usec)))
+     (declare (type u64 from))
+     ,@body
+     (setq ,sum (+ ,sum (- (run:host-real-usec) from)))))
+
 (defun rsp-spu-steps (cpu max)
   "at most MAX instructions of the RSP's on the SPU -> how many ran; 0: the next is the PPU's"
   (declare (type mips cpu) (type u32 max))
-  (when (= *rsp-imem-new* 1) (spu-find))
+  (when (= *rsp-imem-new* 1) (spu-timed *spu-us-find* (spu-find)))
   (when (or (= *spu-now* 99) (/= (mips-bd cpu) 0))
     (setq *spu-none* (+ *spu-none* max))
     (return-from rsp-spu-steps (rsp-block-steps cpu max)))
   (when (/= *spu-loaded* *spu-now*)
     (let* ((at (aref *spu-at* *spu-now*)) (bytes (mem-read 32 (+ at 4))))
       (declare (type u32 at bytes))
-      (when (= (spu-job 0 (spu-addr (+ at +spu-head+) bytes) bytes (mem-read 32 (+ at 8))) 0) (return-from rsp-spu-steps 0)))
+      (spu-timed *spu-us-load* (setq bytes (spu-job 0 (spu-addr (+ at +spu-head+) bytes) bytes (mem-read 32 (+ at 8)))))
+      (when (= bytes 0) (return-from rsp-spu-steps 0)))
     (setq *spu-loaded* *spu-now* *spu-loads* (+ *spu-loads* 1)))
   (let ((pc (mips-pc cpu)) (k 0) (why 0))
     (declare (type u32 pc k why))
-    (spu-state-put cpu +spu-state+)
-    ;; COP0's registers that a program reads as words: all but the semaphore, whose read takes it
-    (dotimes (r 8) (when (/= r 7) (mem-write 32 (+ +spu-state+ #xF00 (* 4 r)) (sp-reg-read (* 4 r)))))
-    (dotimes (r 8) (mem-write 32 (+ +spu-state+ #xF20 (* 4 r)) (dp-reg-read (* 4 r))))
-    (mem-write 32 (+ +spu-state+ #xF80) max)
+    (spu-timed *spu-us-put*
+      (spu-state-put cpu +spu-state+)
+      ;; COP0's registers that a program reads as words: all but the semaphore, whose read takes it
+      (dotimes (r 8) (when (/= r 7) (mem-write 32 (+ +spu-state+ #xF00 (* 4 r)) (sp-reg-read (* 4 r)))))
+      (dotimes (r 8) (mem-write 32 (+ +spu-state+ #xF20 (* 4 r)) (dp-reg-read (* 4 r))))
+      (mem-write 32 (+ +spu-state+ #xF80) max))
     (when (= *spu-check* 1) (dotimes (i 512) (mem-write 64 (+ +spu-start+ (* 8 i)) (mem-read 64 (+ +dmem+ (* 8 i))))))
-    (when (= (spu-job 1 0 0 0) 0) (return-from rsp-spu-steps 0))
+    (spu-timed *spu-us-wait* (setq k (spu-job 1 0 0 0)))
+    (when (= k 0) (return-from rsp-spu-steps 0))
     (setq why (mem-read 32 (+ +spu-state+ #xF84)) k (mem-read 32 (+ +spu-state+ #xF88)))
     (setq *spu-runs* (+ *spu-runs* 1) *spu-ran* (+ *spu-ran* k))
+    (when (= k 0) (setq *spu-no-run* (+ *spu-no-run* 1)))
     (if (= *spu-check* 0)
-        (progn
+        (spu-timed *spu-us-take*
           (spu-state-take cpu +spu-state+)
           (sp-reg-write 0 (mem-read 32 (+ +spu-state+ #xF00)))
           (sp-reg-write 4 (mem-read 32 (+ +spu-state+ #xF04))))
@@ -308,4 +328,6 @@
     (setq *spu-ready* 0 *rsp-runner* 0))
   (say 1 "rsp: an SPU ran " (udec *spu-ran*) " of " (udec *rsp-insns*) " instructions in " (udec *spu-runs*) " jobs, " (udec *spu-loads*)
        " times another program, IMEM looked at " (udec *spu-finds*) " times; compared " (udec *spu-checked*) ", jobs that differ " (udec *spu-bad*))
+  (say 1 "rsp: the PPU's time for it, us: find " (udec *spu-us-find*) ", load " (udec *spu-us-load*) ", put " (udec *spu-us-put*) ", wait " (udec *spu-us-wait*)
+       ", take " (udec *spu-us-take*) "; jobs in which nothing ran " (udec *spu-no-run*))
   nil)
