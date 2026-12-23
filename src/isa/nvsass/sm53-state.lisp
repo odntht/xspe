@@ -148,6 +148,8 @@
   (done :width 1 :role :end :slot sm53-done)
   ;; 1 after KIL: the fragment is discarded (a translator's stage discards it at the end)
   (killed :width 1 :role :discard :slot sm53-killed)
+  ;; the lane's place in the 32-lane warp (0..31; read-only hardware invocation id)
+  (lane :width 5 :role :lane :slot sm53-lane)
   ;; the attribute spaces (io.lisp): word a/4 of each, so that a front reads ALD, AST and IPA as
   ;; reads and writes of a file (a translator maps the words onto its stage's interface)
   (ain :count 256 :width 32 :slot sm53-ain)

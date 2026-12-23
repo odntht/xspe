@@ -549,13 +549,13 @@
   (let* ((a (daz32 (reg gpr ra) b44))
          (b (daz32 (reg gpr rb) b44))
          (q (logand (sm53-lane cpu) 3))
-         (mode (logand (ash f28w8 (- (* 2 q) 6)) 3)))
+         (mode (logand (ash f28w8 (- (- 6 (ash q 1)))) 3)))
     (set-reg gpr rd
              (if (= mode 3)
                  b
-                 (let ((lhs (if (= mode 1) (fneg :f32 a) a))
-                       (rhs (if (= mode 2) (fneg :f32 b) b)))
-                   (ftz32 (canon :f32 (fadd :f32 0 lhs rhs)) b44))))))
+                 (let ((lhs (if (= mode 1) (ftz32 (fneg :f32 a) b44) a))
+                       (rhs (if (= mode 2) (ftz32 (fneg :f32 b) b44) b)))
+                   (canon :f32 (ftz32 (fadd :f32 0 (daz32 lhs b44) (daz32 rhs b44)) b44)))))))
 
 ;;; ---- the halves ([sm53_float.sail] execute_HARITH, execute_HSET2, execute_HSETP2;
 ;;;                  emit_float.c) ----------------------------------------------------
