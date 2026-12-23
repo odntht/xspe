@@ -1,2 +1,2 @@
-nvrm_kmd: 16 rm + 30 linux structs, 220+61 constants, QMD1 C0C0/C1C0, QMD2 C5C0, QMD3 C7C0/C9C0, 3D C097..C997 & ref ok
+nvrm_kmd: 16 rm + 30 linux structs, 225+61 constants, QMD1 C0C0/C1C0, QMD2 C5C0, QMD3 C7C0/C9C0, 3D C097..C997 & ref ok
 [exit 0]
