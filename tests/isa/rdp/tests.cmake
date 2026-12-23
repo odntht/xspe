@@ -47,7 +47,7 @@ if("voodoo" IN_LIST XSPE_ISAS)
     # the Voodoo2 combiner table, made once per build (cmake/vdgfxkeys.lisp)
     # and loaded before vdgfx.lisp, as the kit's is (cmake/kit.cmake)
     set(vdgfx_keys ${CMAKE_CURRENT_BINARY_DIR}/vdgfxkeys.lisp)
-    set(vdgfx_keys_in ${XSPE_CORE} ${rdp_t}/vdbuild.lisp ${XSPE_VOODOO} ${PROJECT_SOURCE_DIR}/src/present/vdgfx.lisp)
+    set(vdgfx_keys_in ${XSPE_CORE} ${rdp_t}/vdbuild.lisp ${XSPE_RTCACHE} ${XSPE_VOODOO} ${PROJECT_SOURCE_DIR}/src/present/vdgfx.lisp)
     add_custom_command(OUTPUT ${vdgfx_keys}
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${vdgfx_keys_in}"
             -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/vdgfxkeys.lisp -DOUT=${vdgfx_keys}
@@ -56,7 +56,7 @@ if("voodoo" IN_LIST XSPE_ISAS)
         COMMENT "present: the Voodoo2 combiner table, for the tests"
         VERBATIM)
     add_custom_target(vdgfx_keys ALL DEPENDS ${vdgfx_keys})
-    set(rdpvd_in ${XSPE_CORE} ${rdp_t}/vdbuild.lisp ${XSPE_RDP} ${XSPE_VOODOO} ${vdgfx_keys}
+    set(rdpvd_in ${XSPE_CORE} ${rdp_t}/vdbuild.lisp ${XSPE_RTCACHE} ${XSPE_RDP} ${XSPE_VOODOO} ${vdgfx_keys}
         ${PROJECT_SOURCE_DIR}/src/present/vdgfx.lisp ${PROJECT_SOURCE_DIR}/src/sys/n64/rdppair.lisp)
     # the adapter lowered: the draw cases through it, the C against the evaluator
     set(vd_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/voodoo)

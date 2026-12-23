@@ -451,7 +451,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         set(kit_keys ${XSPE_GEN_DIR}/vdgfxkeys.lisp)
         xspe_bulk_append_section(kit_bulk_manifest_exact kit_bulk_outs kit_bulk_deps "${kit_keys}"
             SCRIPT "${PROJECT_SOURCE_DIR}/cmake/vdgfxkeys.lisp"
-            LOAD ${XSPE_VOODOO} ${PROJECT_SOURCE_DIR}/src/present/vdgfx.lisp)
+            LOAD ${XSPE_RTCACHE} ${XSPE_VOODOO} ${PROJECT_SOURCE_DIR}/src/present/vdgfx.lisp)
         list(INSERT kit_lisp ${at} ${kit_keys})
     endif()
     # Emit the single bulk ctil invocation producing every kit plan file (tiles, pairs, grv*, vdgfxkeys)
