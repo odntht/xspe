@@ -453,10 +453,9 @@
                         (line-more "The messages of the build.")
                         (add-text (slot-address ui 7))))))))
       ((= c cat-messages)
-       (item (act-messages) icon-page ("All messages") ((plural *log-n* " line")) ("Output from builds and running games.")
-             :needs (can-build can-make))
-       (item (act-clear) icon-trash ("Clear messages") () ("The file log.txt of each build keeps them.")
-             :needs (can-build can-make)))
+       ;; (on every system: a game's words and the menu's own come here too, with no sources and no builder)
+       (item (act-messages) icon-page ("All messages") ((plural *log-n* " line")) ("Output from builds and running games."))
+       (item (act-clear) icon-trash ("Clear messages") () ("The file log.txt of each build keeps them.")))
       ((= c cat-settings)
        (item (act-jobs) icon-jobs ("Jobs at once")
              ((edit-words ui act-jobs 0
