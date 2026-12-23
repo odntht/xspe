@@ -40,7 +40,7 @@
 ;;;; up to the board's time before each register write (what played until
 ;;;; then is mixed as it was) and at each frame's end. It goes to the host as
 ;;;; the other machines' sound does (host-audio-block, host-audio-period,
-;;;; src/lib/hosts.lisp, as src/sys/n64/ai.lisp sends it): 48 kHz stereo f32
+;;;; src/lib/hosts.lisp, as src/sys/n64/interfaces.lisp sends it): 48 kHz stereo f32
 ;;;; frames, 256 a block, each mix sample repeated as the rates' ratio says
 ;;;; (the nearest one; no filter).
 

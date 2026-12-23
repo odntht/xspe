@@ -232,7 +232,7 @@ Switch's hid service (`nx-pad`, src/os/horizon/service/hid.lisp), the NES's cont
 src/sys/nes/pad.lisp), the Game Boy (`gb-pad`, src/sys/gb/joypad.lisp), the GBA (`gba-pad`,
 src/sys/gba/io.lisp), the Mega Drive (`md-pad`, src/sys/md/io.lisp), the DS (`nds-pad`,
 src/sys/nds/io.lisp), the 3DS (`ctr-pad`, src/sys/ctr/service/hid.lisp), the N64 (`n64-pad`,
-src/sys/n64/pif.lisp), and the Atari 2600 (`a2600-pad`, src/sys/a2600/riot.lisp). Their SAT-proved
+src/sys/n64/interfaces.lisp), and the Atari 2600 (`a2600-pad`, src/sys/a2600/riot.lisp). Their SAT-proved
 tests: `ps1_hidpad`, `ps2_hidpad`, `ps3_hidpad`, `orbis_hidpad`, `vita_hidpad`, `gc_hidpad`,
 `horizon_hidpad`, `nes_hidpad`, `gb_hidpad`, `gba_hidpad`, `md_hidpad`, `nds_hidpad`, `ctr_hidpad`,
 `n64_hidpad`, `a2600_hidpad`.

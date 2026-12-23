@@ -1246,7 +1246,7 @@ the interpreter build.
 **Speed.** FreeBSD/32 builds on the server's CPU, both measured the same
 way: 600 frames, no window, real time of the whole run (boot included).
 xspe: `kit --no-gpu --deterministic --no-audio --frames 600`; a frame is
-a VI field (`*frames*`, `src/sys/n64/vi.lisp`). [OPTN64] (master
+a VI field (`*frames*`, `src/sys/n64/interfaces.lisp`). [OPTN64] (master
 75bdb30): its debug shim (`--headless --frames 600`, no pacing) with its
 release HLE core, built in `~/.cache/optn64-b`; a frame is one image the
 core sends at each VI field (`vi_present`, `core/hle/rcp.s`); frame

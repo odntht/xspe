@@ -16,8 +16,8 @@
 ;;;;   0500_0000h  the cartridge: domain 2 address 1 (64DD registers),
 ;;;;               0600_0000h domain 1 address 1 (64DD IPL), 0800_0000h
 ;;;;               domain 2 address 2 (SRAM, FlashRAM), 1000_0000h domain
-;;;;               1 address 2 (the ROM) (pi.lisp)
-;;;;   1FC0_0000h  the PIF's ROM and, at 1FC0_07C0h, its RAM (pif.lisp)
+;;;;               1 address 2 (the ROM) (interfaces.lisp)
+;;;;   1FC0_0000h  the PIF's ROM and, at 1FC0_07C0h, its RAM (interfaces.lisp)
 ;;;;   1FD0_0000h  the cartridge: domain 1 address 3
 ;;;;
 ;;;; Anything else reads 0; writes there are dropped. The RCP's side is word

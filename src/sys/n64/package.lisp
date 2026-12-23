@@ -20,7 +20,7 @@
     #:n64-power-on #:n64-hle-boot #:n64-load-pif #:n64-saves-open #:n64-saves-flush #:*rsp-insns*
     ;; the picture (present.lisp)
     #:n64-frame-hash #:n64-vi-shot #:n64-show #:n64-show-close #:*hash-every* #:*present-every*
-    ;; audio (ai.lisp)
+    ;; audio (interfaces.lisp)
     #:*audio-on*
     ;; for the HLE of RSP tasks (src/sys/n64/gfx): the SP and DP registers, the task's event
     #:*rsp-hle* #:rsp-hle-start #:rsp-hle-booted #:rsp-hle-finish #:rsp-break

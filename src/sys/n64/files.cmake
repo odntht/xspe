@@ -14,12 +14,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/mi.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rdram.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cart.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/flash.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/pi.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/pif.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/si.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/vi.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/ai.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/interfaces.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bus.lisp

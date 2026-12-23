@@ -1,4 +1,4 @@
-;; hidpad.lisp - the N64 controller's solve onto the abstract HID state (src/sys/n64/pif.lisp N64-PAD),
+;; hidpad.lisp - the N64 controller's solve onto the abstract HID state (src/sys/n64/interfaces.lisp N64-PAD),
 ;; its button transform proved against its per-control rule (including C buttons on the right stick's directions)
 ;; and against the digital button mapping before the state: tests/lib/hidprove.lisp
 (in-package :sys.n64)

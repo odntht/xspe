@@ -3,7 +3,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; No CPU runs: the case writes the AI's registers as a game would and runs the machine's events, so each
-;;;; buffer that starts goes through the audio state's stream (src/sys/n64/ai.lisp) to the reference host's ring
+;;;; buffer that starts goes through the audio state's stream (src/sys/n64/interfaces.lisp) to the reference host's ring
 ;;;; at 48 kHz. The host asks for no rule (255), so the AI's own, LINEAR. Three buffers of a signal of our own
 ;;;; (a triangle on the left, an LCG's noise on the right) at about 32 kHz.
 ;;;;

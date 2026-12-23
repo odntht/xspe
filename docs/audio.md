@@ -969,7 +969,7 @@ On the audio state:
   as a held level sampled by HOLD over the dot clock at the ring's rate,
   level x 8 into the ring. The stream is the same as before, its step to
   s16 aside (`gb_audio`).
-* **The N64** (`src/sys/n64/ai.lisp`): each buffer that starts is an
+* **The N64** (`src/sys/n64/interfaces.lisp`): each buffer that starts is an
   `s16be` stream at the AI's rate (AI_DACRATE; a change sets the
   resampler again, from silence) into the ring by the host's rule, or
   LINEAR when the host asks for none, as before. Before, the AI made its
