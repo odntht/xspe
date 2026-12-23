@@ -2,6 +2,20 @@
 include(${PROJECT_SOURCE_DIR}/tools/gui/src/files.cmake)
 add_test(NAME gui_ctil0_sources
     COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_LIST_DIR}/ctil0_sources.cmake)
+# xspe's own builder (tools/gui: a menu's "Make it", xmb --build) reads the tree's CMake files as CMake does, and configures
+# a kit
+if(CMAKE_HOST_UNIX AND NOT CMAKE_CROSSCOMPILING)
+    include(${PROJECT_SOURCE_DIR}/tools/gui/src/builder.cmake)
+    xspe_gui_builder(gui_test_builder)
+    foreach(s cmakeprop cmakepath regex relpath)
+        add_test(NAME gui_builder_${s}
+            COMMAND ${CMAKE_COMMAND} -DBUILDER=$<TARGET_FILE:gui_test_builder>
+                -DSCRIPT=${PROJECT_SOURCE_DIR}/tools/gui/tests/${s}.cmake -P ${CMAKE_CURRENT_LIST_DIR}/builder.cmake)
+    endforeach()
+    add_test(NAME gui_builder_configures
+        COMMAND ${CMAKE_COMMAND} -DBUILDER=$<TARGET_FILE:gui_test_builder> -DMACHINE=subleq -DSRC=${PROJECT_SOURCE_DIR}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gui-builder-kit -P ${CMAKE_CURRENT_LIST_DIR}/builder.cmake)
+endif()
 # the menu with the C menu's tree of machines for its tests, which stays as it is when xspe gets another machine
 xspe_gui_machines(${CMAKE_CURRENT_BINARY_DIR}/gui-machines-test.lisp ${PROJECT_SOURCE_DIR}/tools/gui/tests/tree)
 string(REPLACE "/gui-machines.lisp" "/gui-machines-test.lisp" gui_test_tree "${XSPE_GUI}")
