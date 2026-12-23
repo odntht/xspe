@@ -57,6 +57,7 @@ MDEC: output words (10 macroblocks); DMA0 still busy, its MADR (2 blocks on): 78
 the next command: output words, MADR (2 more blocks): 780 20200
 MDEC busy (status bit 29): output all there, half read, all read: 1 1 0
 read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28): 20200 0 0 0
+DMA1's cycles for a block at 4 and at 8 bits, for a macroblock at 24 and at 15: 200 200 C00 C00
 mdec: the out FIFO is full (131072 words): decode 30000006 made 192 words, 72 taken, 120 dropped
 a full out FIFO: its words: 20000
 MotorOn: its INT, then after the acknowledge at once, 1999 cycles on, 2000 on: 3 0 0 2

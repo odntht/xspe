@@ -124,9 +124,13 @@
 (defun dma-word-cycles (ch to-dev)
   "the cycles a word of channel CH's transfer takes: the SPU's (DEV4, 1F801014h) by its access time; [PSXSPX]
    \"DMA Transfer Rates\" gives it 4 and doubts it, and a console moves 100h words in more than 666h cycles
-   ([PS1TESTS] spu/memory-transfer, testDMAWriteTiming); every other channel one"
+   ([PS1TESTS] spu/memory-transfer, testDMAWriteTiming); the MDEC's output by the decoder's (mdec.lisp); every other
+   channel one"
   (declare (type u8 ch to-dev))
-  (if (= ch 4) (dev-word-cycles (aref *memctl* 5) (aref *memctl* 8) to-dev) 1))
+  (case ch
+    (1 *mdec-word-cycles*)
+    (4 (dev-word-cycles (aref *memctl* 5) (aref *memctl* 8) to-dev))
+    (t 1)))
 
 (defun fetch-cycles (a p)
   "the cycles to fetch and run the instruction at virtual A, physical P: uncached, RAM's 7 (1 and 6 waitstates), the

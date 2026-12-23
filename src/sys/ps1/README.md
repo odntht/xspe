@@ -73,7 +73,8 @@ the BIOS is `SYS.PS1.BIOS`, the binary's entry `SYS.PS1.MAIN`.
   overflow IRQs, one-shot/repeat, pulse/toggle. Synchronisation modes:
   timer 2's stop modes, timer 1's reset at vblank; the others run free.
 * **DMA.** A transfer moves its words at once and completes after one
-  cycle a word (at least 64): CHCR.24 clears, DICR's flag and IRQ3.
+  cycle a word (at least 64; the SPU's by its access time, the MDEC's
+  output by the decoder's, 16 to 64): CHCR.24 clears, DICR's flag and IRQ3.
   Channels: MDEC in and out (DMA1 waits for the decoder's output), GPU
   (block, linked list, VRAM reads), CD-ROM, SPU, OTC.
 * **CD-ROM.** Command acknowledgement after 50401 cycles (Init 81102),

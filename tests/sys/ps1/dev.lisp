@@ -477,6 +477,17 @@
   (say-hex "read out, then DPCR written: MADR, words waiting, output words, DREQ0 (status bit 28)"
            (list (mips-bus-read32 #x1F801080) *mdec-need* *mdec-out-n* (bit-at (mips-bus-read32 #x1F801824) 28)))
   (mips-bus-write32 #x1F801088 0)
+  ;; DMA1 takes the decoder's time: 512 cycles for each block of 8 x 8, whatever a pixel's size
+  (mips-bus-write32 #x1F8010F0 (logior (mips-bus-read32 #x1F8010F0) #x80))
+  (say-hex "DMA1's cycles for a block at 4 and at 8 bits, for a macroblock at 24 and at 15"
+           (loop for (command blocks words) in '((#x20000001 1 8) (#x28000001 1 16) (#x30000006 6 192) (#x38000006 6 128))
+                 collect (progn
+                           (mips-bus-write32 #x1F801820 command)
+                           (dotimes (i blocks) (mips-bus-write32 #x1F801820 #xFE000000))
+                           (mips-bus-write32 #x1F801090 #x80030000)
+                           (mips-bus-write32 #x1F801094 (logior #x10000 words))
+                           (mips-bus-write32 #x1F801098 #x01000200)
+                           (let ((c (- (aref *dma-done-at* 1) *now*))) (advance c) c))))
   ;; a decode past the out FIFO's end says what it dropped: 192 words of one macroblock, 72 of them taken
   (setq *mdec-out-n* (- 131072 72) *mdec-out-pos* 0)
   (mips-bus-write32 #x1F801820 #x30000006)

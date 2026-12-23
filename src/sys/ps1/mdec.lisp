@@ -45,6 +45,10 @@
 (defparameter *mdec-ctrl* 0)            ; control bits 29-30 (the DMA requests)
 (defparameter *mdec-src* 0)             ; the halfword being decoded
 (defparameter *mdec-dropped* 0)         ; words of this decode past the out FIFO's end
+;; The decoder takes about 512 cycles for 8 x 8 values, on the average of many blocks ([BEETLEPSX] mdec.c,
+;; WriteImageData): 3072 for a colour macroblock's six. Here it decodes at once, and DMA1 takes the time for each word
+(declaim (type u32 *mdec-word-cycles*))
+(defparameter *mdec-word-cycles* 24)
 
 ;; "zagzig[0..63] (reversed zigzag table)" of [PSXSPX]'s zigzag table
 (defparameter *zagzig*
@@ -150,7 +154,8 @@
 (defun mdec-decode ()
   "MDEC(1): every macroblock of the parameters to the out FIFO"
   (let* ((cmd *mdec-cmd*) (depth (bit-field cmd 27 2)) (signed (bit-at cmd 26)) (bit15 (bit-at cmd 25)))
-    (setq *mdec-src* 0)
+    (setq *mdec-src* 0
+          *mdec-word-cycles* (case depth (0 (floor 512 8)) (1 (floor 512 16)) (2 (floor 3072 192)) (t (floor 3072 128))))
     (loop
       (if (>= depth 2)
           (progn
