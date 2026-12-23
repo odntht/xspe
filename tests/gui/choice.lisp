@@ -54,6 +54,22 @@
     (dotimes (i (* *cv-w* *cv-h*)) (setq hash (wrap 32 (+ (* 33 hash) (mem-read 32 (+ *cv-at* (* i 4)) :le)))))
     (host-write-udec hash) (host-newline)))
 
+(defun wave-rows (h)
+  "the plain ground H rows high: the fewest and the most rows of a column that a wave covers, both waves' stripes"
+  (declare (type u32 h))
+  (let ((least h) (most 0))
+    (declare (type u32 least most))
+    (screen-size 64 h)
+    (waves 3d0 1d0)
+    (dotimes (x 64)
+      (let ((n 0))
+        (declare (type u32 n))
+        (dotimes (y h)
+          ;; the ground's rows have 9 for red, no stripe has
+          (when (/= 9 (logand 255 (mem-read 32 (dot-at x y) :le))) (setq n (+ n 1))))
+        (setq least (min least n) most (max most n))))
+    (host-write-udec least) (host-write-char 32) (host-write-udec most) (host-newline)))
+
 (define-entry main "main" ()
   (let ((p #x1000) (root #x2000) (conf #x3000) (one #x4000) (two #x4100) (dots #x5000) (ui *menu*))
     (declare (type u32 p root conf one two dots) (type xmb ui))
@@ -129,6 +145,8 @@ games.0=/data/x
     (screen-draw ui 5d0) (screen-draw ui 9d0) (hash-picture)
     (setq *mark* 0)
     (screen-draw ui 9d0) (hash-picture)
+    ;; the waves are as thick as the picture is high: 20 and 7 rows of 360, less where they cross
+    (wave-rows 180) (wave-rows 360) (wave-rows 720) (wave-rows 1080)
     ;; what is no PNG is no mark
     (mark-open dots 16)
     (host-write-udec *mark*) (host-newline))

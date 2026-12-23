@@ -208,7 +208,7 @@
    a wave"
   (declare (type double-float seconds light))
   (let ((tick (logand 511 (truncate (* 60d0 seconds)))) (w *cv-w*) (h *cv-h*) (row 0) (dx 0))
-    (declare (type u32 tick w h row dx))
+    (declare (type u32 tick row dx) (type (unsigned-byte 13) w h))
     (part part-ground
       (dotimes (y h)
         (setq row (floor (* y 45) h))   ; 45 steps of blue from the top to the foot
@@ -216,8 +216,12 @@
     (part part-waves (dotimes (x w)
         (setq dx (floor (* x 320) w))
         (macrolet ((stripe (top thick col)
-                     `(let ((y (floor (* ,top h) 360)))
-                        (fill-box x y 1 (max 1 (- (floor (* (+ ,top ,thick) h) 360) y)) (dim (rgb ,col) light) 255))))
+                     ;; the names are the macro's own: TOP is a form that may have a Y in it
+                     (let ((at (gensym)) (row (gensym)))
+                       `(let* ((,at ,top) (,row (floor (* ,at h) 360)))
+                          (declare (type (unsigned-byte 16) ,at ,row))
+                          (fill-box x ,row 1 (max 1 (- (floor (* (+ ,at ,thick) h) 360) ,row)) (dim (rgb ,col) light)
+                                    255)))))
           (let ((y (+ 141 (arcs (+ tick dx dx)) (arcs (+ dx tick 97)))) (z (+ 158 (arcs (+ dx dx (- 512 tick))))))
             (declare (type u32 y z))
             (stripe y 20 #x1C5088)
