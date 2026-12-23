@@ -7640,14 +7640,17 @@ static L indep_greds = NIL;  /* global scalar reductions of the independent loop
 static sbuf *par_out;        /* the outlined functions of the spec being lowered */
 static int par_count;        /* outlined functions of the spec being lowered */
 
+/* 1 for (declare (independent)), 2 for (declare (independent :lanes)), a loop too short for workers whatever its body costs */
 static int indep_decl(L body)
 {
 	L decls = NIL, d, s;
 	parse_body(body, &decls, NULL);
 	for (d = decls; CONSP(d); d = CDR(d))
 		for (s = CDR(CAR(d)); CONSP(s); s = CDR(s))
-			if (CONSP(CAR(s)) && sym_is(CAR(CAR(s)), NV(INDEPENDENT)))
-				return 1;
+			if (CONSP(CAR(s)) && sym_is(CAR(CAR(s)), NV(INDEPENDENT))) {
+				L a = CDR(CAR(s));
+				return CONSP(a) && kw_is(CAR(a), NV(k_LANES)) ? 2 : 1;
+			}
 	return 0;
 }
 
@@ -8146,13 +8149,15 @@ static cv lw_independent(fctx *c, L form, int want)
 		fprintf(stderr, "\n");
 	}
 	/* ctil --independent: a plan it does not allow is the workers (the GPU's), the plan of one thread (the
-	 * workers'), or serial */
+	 * workers'), or serial; one that the loop does not want is the plan of one thread */
 	{
 		plan_segs all = segs;
-		int i;
+		int i, lanes = indep_decl(CDR(CDR(form))) == 2;
 		segs.n = 0;
 		for (i = 0; i < all.n; i++) {
 			int p = all.plan[i];
+			if (lanes && (p == PLAN_GPU || p == PLAN_WORKERS))
+				p = small;
 			if (p == PLAN_GPU && !indep_allows("gpu"))
 				p = indep_allows("workers") ? PLAN_WORKERS : small;
 			if (p == PLAN_WORKERS && !indep_allows("workers"))
