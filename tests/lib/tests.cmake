@@ -214,6 +214,10 @@ if(XSPE_TEST_SH)
         ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp
         ${CMAKE_CURRENT_LIST_DIR}/child.lisp NO_ECL ARGS ${XSPE_TEST_SH})
 endif()
+# A child whose path and words have letters outside ASCII: this program again, copied into a folder of such a name
+xspe_lower_run(lower_lib_childwords lib_childwords ${XSPE_CORE} ${XSPE_LIB}
+    ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/childwords.lisp NO_ECL)
 # The keys-file reader every machine's keys files go through (src/lib/keyfile.lisp): a key found by its name in a
 # made-up text, the names' and the values' forms it takes and refuses; evaluated and lowered (both print the same)
 set(lib_keyfile ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/keyfile.lisp)
