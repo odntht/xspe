@@ -133,8 +133,8 @@ fceq: 3 of 3 same
 fcgt: 3 of 3 same
 fcmeq: 3 of 3 same
 fcmgt: 3 of 3 same
-cflts: 3 of 3 same
-cfltu: 3 of 3 same
+cflts: 2 of 2 same (1 sample not native: a guard on its fields)
+cfltu: 2 of 2 same (1 sample not native: a guard on its fields)
 csflt: 3 of 3 same
 cuflt: 3 of 3 same
 dfa: 3 of 3 same
@@ -144,6 +144,8 @@ dfma: 3 of 3 same
 dfms: 3 of 3 same
 dfnms: 3 of 3 same
 dfnma: 3 of 3 same
+fesd: 3 of 3 same
+frds: 3 of 3 same
 fscrrd: 3 of 3 same
 fscrwr: 3 of 3 same
 lqd: 3 of 3 same

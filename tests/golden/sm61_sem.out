@@ -207,7 +207,7 @@ tld4 2d comp 2 (x)               01022011
 tld4 2d comp 2 (z)               21022011
 tld4.b 2d.array.dc comp 1        01615611
 tld4.b min-lod 1: refused        00000003
-tld4 aoffi 1: refused            00000003
+tld4 aoffi 1: ok                 00000000
 tld4 aoffi 3: illegal            00000001
 txd 2d (x)                       0102120F
 txd 2d (y)                       1102120F

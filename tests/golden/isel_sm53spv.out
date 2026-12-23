@@ -443,8 +443,17 @@ i2i-i [0] (:SLOT CC 4): 11 steps when 7 guards verified 8/8
 ldg [161709] (:GPR ISA.NVSASS::RD): 12 steps (:GPR (MIN 255 (+ ISA.NVSASS::RD 3))): 5 steps (:GPR (MIN 255 (+ ISA.NVSASS::RD 2))): 5 steps (:GPR (MIN 255 (+ ISA.NVSASS::RD 1))): 5 steps when 2 guards verified 8/8
 ldg [161709] (:GPR ISA.NVSASS::RD): 12 steps (:GPR (MIN 255 (+ ISA.NVSASS::RD 3))): 5 steps (:GPR (MIN 255 (+ ISA.NVSASS::RD 2))): 5 steps (:GPR (MIN 255 (+ ISA.NVSASS::RD 1))): 5 steps when 3 guards verified 8/8
 ldg [0] when 1 guards verified 8/8
-stg [49229] (:STORE): 4 steps when 6 guards verified 8/8
-stg [49229] (:STORE): 4 steps when 7 guards verified 8/8
+stg [49229] (:STORE): 2 steps when 2 guards verified 8/8
+stg [99483] (:STORE): 2 steps (:STORE): 3 steps when 3 guards verified 8/8
+stg [199991] (:STORE): 2 steps (:STORE): 3 steps (:STORE): 3 steps (:STORE): 3 steps when 3 guards verified 0/8
+stg [199991] (:STORE): 2 steps (:STORE): 3 steps (:STORE): 3 steps (:STORE): 3 steps when 3 guards verified 0/8
+stg [49229] (:STORE): 2 steps when 3 guards verified 8/8
+stg [99483] (:STORE): 2 steps (:STORE): 3 steps when 4 guards verified 8/8
+stg [199991] (:STORE): 2 steps (:STORE): 3 steps (:STORE): 3 steps (:STORE): 3 steps when 4 guards verified 0/8
+stg [199991] (:STORE): 2 steps (:STORE): 3 steps (:STORE): 3 steps (:STORE): 3 steps when 4 guards verified 0/8
+stg [99483] (:STORE): 2 steps (:STORE): 3 steps when 3 guards verified 8/8
+stg [199991] (:STORE): 2 steps (:STORE): 3 steps (:STORE): 3 steps (:STORE): 3 steps when 3 guards verified 8/8
+stg [199991] (:STORE): 2 steps (:STORE): 3 steps (:STORE): 3 steps (:STORE): 3 steps when 3 guards verified 8/8
 pset [13937] (:GPR ISA.NVSASS::RD): 657 steps when 3 guards verified 8/8
 pset [54756] (:SLOT CC 4): 1783 steps (:GPR ISA.NVSASS::RD): 657 steps when 3 guards verified 8/8
 pset [13937] (:GPR ISA.NVSASS::RD): 657 steps when 3 guards verified 8/8
@@ -906,6 +915,15 @@ ldg/2: proved
 ldg/3: proved
 stg: proved
 stg/2: proved
+stg/3: proved
+stg/4: proved
+stg/5: proved
+stg/6: proved
+stg/7: proved
+stg/8: proved
+stg/9: proved
+stg/10: proved
+stg/11: proved
 pset: proved
 pset/2: proved
 pset/3: proved
@@ -933,7 +951,7 @@ r2p-c: proved
 r2p-c/2: proved
 r2p-i: proved
 r2p-i/2: proved
-sm53 on spv: 461 coverings, proved 461
+sm53 on spv: 470 coverings, proved 470
 covered: 92 bfe-c bfe-i bfe-r bfi-i cset csetp flo-c flo-i flo-r i2i-c i2i-i i2i-r iadd-c iadd-i iadd-r iadd3-c iadd3-i iadd3-r iadd32i icmp-cr icmp-i icmp-r icmp-rc imad-cr imad-i imad-r imad-rc imad32i imnmx-c imnmx-i imnmx-r imul-c imul-i imul-r imul32i iscadd-c iscadd-i iscadd-r iscadd32i iset-c iset-i iset-r isetp-c isetp-i isetp-r ldg lea-hc lea-hr lea-lc lea-li lea-lr lop-c lop-i lop-r lop3-c lop3-i lop3-r lop32i mov-c mov-i mov-r mov32i p2r-c p2r-i p2r-r popc-c popc-i popc-r prmt-i pset psetp r2p-c r2p-i r2p-r sel-c sel-i sel-r shf-li shf-lr shf-ri shf-rr shl-c shl-i shl-r shr-c shr-i shr-r stg xmad-cr xmad-i xmad-r xmad-rc
 no-write: 6 bfi-cr bfi-r bfi-rc prmt-cr prmt-r prmt-rc
 front-fails: 0

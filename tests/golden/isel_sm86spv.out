@@ -308,7 +308,7 @@ hfma2-mma-ri: 2 plans, verified 0/0
 == wave2 memory and barriers
 ldg: 4 plans, verified 32/32
 ldg-nou: 3 plans, verified 24/24
-stg-nou: 3 plans, verified 24/24
+stg-nou: 13 plans, verified 72/72, 4 for the prover alone
 lds: 1 plans, verified 8/8
 ldl: 1 plans, verified 0/0
 bar: 1 plans, verified 0/0
@@ -323,11 +323,21 @@ ldg-nou/3: proved
 stg-nou: proved
 stg-nou/2: proved
 stg-nou/3: proved
+stg-nou/4: proved
+stg-nou/5: proved
+stg-nou/6: proved
+stg-nou/7: proved
+stg-nou/8: proved
+stg-nou/9: proved
+stg-nou/10: proved
+stg-nou/11: proved
+stg-nou/12: proved
+stg-nou/13: proved
 lds: proved
 ldl: proved
 bar: proved
 membar: proved
-wave2 memory and barriers: 14 coverings, proved 14
+wave2 memory and barriers: 24 coverings, proved 24
 == wave2 textures
 txq: 1 plans, verified 1/1
 txq-b: 2 plans, verified 2/2

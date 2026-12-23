@@ -122,6 +122,11 @@
             (unless (= (length regs) (length (remove-duplicates regs)))
               (error "~(~A~): the emitter stores one register twice at rd ~D: ~(~S~)" (first x) rd stores))))))))
 
+;; The sampler takes the first few registers. A plan for one register number near the end of the file (four words from R252
+;; to R254 on, where the numbers end at R255) is the prover's alone
+(defun sm86-last-registers-p (v)
+  (let ((d (cdr (assoc 'isa.nvsass::data (fourth v))))) (and d (< 251 d 255))))
+
 (let* ((names '(isa.nvsass::bar isa.nvsass::membar isa.nvsass::ldg isa.nvsass::ldg-nou isa.nvsass::lds
                 isa.nvsass::ldl isa.nvsass::stg-nou))
        (tilings (let ((*seed* *seed*))
@@ -130,11 +135,11 @@
   (format t "== wave2 memory and barriers~%")
   (sm86-check-stores tilings)
   (dolist (x tilings)
-    (let ((*print-pretty* nil) (*prove-isa* *isa*) (ok 0) (n 0))
-      (dolist (v (cdr x))
+    (let ((*print-pretty* nil) (*prove-isa* *isa*) (ok 0) (n 0) (last (count-if #'sm86-last-registers-p (cdr x))))
+      (dolist (v (remove-if #'sm86-last-registers-p (cdr x)))
         (multiple-value-bind (o m) (verify-guest-sampled *isa* *host* (first x) v 8)
           (incf ok o) (incf n m)))
-      (format t "~(~A~): ~D plans, verified ~D/~D~%" (first x) (length (cdr x)) ok n)))
+      (format t "~(~A~): ~D plans, verified ~D/~D~@[, ~D for the prover alone~]~%" (first x) (length (cdr x)) ok n (and (> last 0) last))))
   (dolist (row (let ((*prove-isa* *isa*)) (prove-guest-tilings *isa* *host* tilings)))
     (incf total)
     (when (eq (first (second row)) :proved) (incf proved))

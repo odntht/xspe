@@ -38,7 +38,7 @@ ibfe: a o w
 (floor p q): low bits no, whole no
 vset: 4 rows, proved 4
 vsetp: 3 rows, proved 3
-vmnmx: 6 rows, proved 6
+vmnmx: 7 rows, proved 7
 shr-r: 6 rows, proved 6
 shl-r: 3 rows, proved 3
 bfe-r: 8 rows, proved 8

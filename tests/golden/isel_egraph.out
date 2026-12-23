@@ -84,6 +84,12 @@ if-and-one-zero: proved for operands of its :widths ((core::a 1) (core::b 1)), 1
 if-and-zero-one: proved for operands of its :widths ((core::a 1) (core::b 1)), 1 instances (wider operands: refuted)
 if-or-zero-one: proved for operands of its :widths ((core::a 1) (core::b 1)), 1 instances (wider operands: refuted)
 if-or-one-zero: proved for operands of its :widths ((core::a 1) (core::b 1)), 1 instances (wider operands: refuted)
+fsubnormal-p-32-bits: proved, 1 instances
+fsubnormal-p-64-bits: proved, 1 instances
+b2i-fsubnormal-p-32-bits: proved, 1 instances
+b2i-fsubnormal-p-64-bits: proved, 1 instances
+fsign-32-is-bit-31: proved, 1 instances
+fsign-64-is-bit-63: proved, 1 instances
 carry-out-compare: proved for operands of its :widths ((a w)), 4 instances (wider operands: refuted)
 carry-out-compare-wide: proved, 4 instances
 carry-out-zero-cin: proved, 4 instances
@@ -139,7 +145,7 @@ add-lt-is-borrow: proved for operands of its :widths ((c w) (d w)), 4 instances 
 add-carry-lt-is-carry-out: proved for operands of its :widths ((c w)), 4 instances (wider operands: refuted)
 sub-lt-is-borrow-flat: proved for operands of its :widths ((c w) (d w)), 4 instances (wider operands: refuted)
 sub-lt-is-borrow-group: proved for operands of its :widths ((c w) (d w)), 4 instances (wider operands: refuted)
-axioms: 141, 0 not proved
+axioms: 147, 0 not proved
 a false axiom, (a | b) & m = a | (b & m): refuted
 a false axiom on a test, b2i (b2i t = 1) = b2i (not t): refuted
 a false axiom, sext n (x >> k) = sext (n + k - 1) x >> k: refuted
@@ -158,13 +164,13 @@ carry-out-compare in the e-graph: a register apart, a 4-bit value joined
 rlwinm's write: 4 rounds, 51 classes, 158 nodes
 rlwinm tiled over its classes: cost 504, forms rol.r/m32.imm8 and.r/m32.imm32
 cheaper: subf 4778 < 5030, proved
-cheaper: subf 5033 < 5784, proved
-cheaper: cmp 4780 < 5531, proved
-cheaper: andc 5283 < 6037, proved
-cheaper: extsb 5032 < 5783, proved
-cheaper: rlwinm 6290 < 7543, proved
-cheaper: rldicl 5788 < 6790, proved
 cheaper: lha 1264 < 1516, proved
 cheaper: lha 1264 < 1516, proved
-ppu e-graph tiling: 6 variants as cheap as the tree cover's, 9 cheaper, 0 new, 0 dearer, 0 lost
+dearer: subf 5033 > 4024
+dearer: cmp 4780 > 3771
+dearer: andc 5283 > 4277
+dearer: extsb 5032 > 4023
+dearer: rlwinm 6290 > 5281
+dearer: rldicl 5788 > 4528
+ppu e-graph tiling: 6 variants as cheap as the tree cover's, 3 cheaper, 0 new, 6 dearer, 0 lost
 [exit 0]
