@@ -97,7 +97,7 @@
   "the CPU at reset, its pc at PC"
   (declare (type u32 pc))
   (let ((c *bpmp*))
-    (arm-reset c)
+    (arm-reset-of arm7tdmi c)
     (setf (arm-pc c) pc (arm-exc c) 0))
   (bpmp-sync-lines)
   (setq *bpmp-insns* 0 *bpmp-next-frame* +frame-us+ *bpmp-stop* 0 *bpmp-tick* 0)

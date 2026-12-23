@@ -143,7 +143,7 @@
                (arm-spsr-of *bpmp*)
                (aref (arm-r *bpmp*) 14)
                (arm-pc *bpmp*))
-         (list 0 1 0 +mode-fiq+ #x1D1 #x93 (+ +iram-entry+ 4) +iram-fiq+))
+         (list 0 1 0 +mode-fiq+ #xD1 #x93 (+ +iram-entry+ 4) +iram-fiq+))
   (setq *bpmp-stop* 0)
   (bpmp-run-frame 2)
   (check "bpmp fiq: handler executes R7=0x44"
@@ -162,7 +162,7 @@
                (arm-exc *bpmp*)
                *bpmp-stop*
                *bpmp-insns*)
-         (list +iram-entry+ +mode-svc+ #x1D3 0 0 0 0 0))
+         (list +iram-entry+ +mode-svc+ #xD3 0 0 0 0 0))
   (check "bpmp irq wake: zero unmapped accesses" *soc-unmapped* 0))
 
 (run-bpmp-irq-wake-tests)

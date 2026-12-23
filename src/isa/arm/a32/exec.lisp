@@ -118,8 +118,8 @@
             (arm-step-insn ,m)))
          (t (arm-step-insn ,m))))))
 
-;; (arm-step-of model cpu), (arm-take-exception-of model cpu): one step of CPU, or its exception's entry
-;; (mode.lisp), on MODEL, one of the build's AArch32 models
+;; (arm-step-of model cpu), (arm-take-exception-of model cpu), (arm-reset-of model cpu): one step of CPU, its
+;; exception's entry or its reset (mode.lisp), on MODEL, one of the build's AArch32 models
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun a32-call-of (name model cpu)
     (unless (member (symbol-name model) (a32-models) :key #'symbol-name :test #'string=)
@@ -127,6 +127,7 @@
     `(,(a32-model-name name model) ,cpu)))
 (defmacro arm-step-of (model cpu) (a32-call-of 'arm-step model cpu))
 (defmacro arm-take-exception-of (model cpu) (a32-call-of 'arm-take-exception model cpu))
+(defmacro arm-reset-of (model cpu) (a32-call-of 'arm-reset model cpu))
 
 (defmacro arm-handle-exception (cpu (&key swi (vectors t)) &body fault)
   "After ARM-STEP, intercept SVC when SWI names a hook dispatcher. Other

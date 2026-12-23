@@ -70,4 +70,10 @@
 (run-on *eleven* nil #xE1A00000 #x1F)
 (want "arm11 IRQ: CPSR, A" (arm-cpsr *eleven*) #x192)
 
+;; the reset
+(arm-reset-of arm946e *nine*)
+(want "arm946e reset: CPSR, no A" (arm-cpsr *nine*) #xD3)
+(arm-reset *eleven*)
+(want "arm11 reset: CPSR, A" (arm-cpsr *eleven*) #x1D3)
+
 (format t "~A wrong~%" *fails*)
