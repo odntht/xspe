@@ -3,7 +3,7 @@ SPU :v128 tiles: 148, lane views: 143 (w8 23, w16 32, w32 68, w64 20)
 VMX :v128 tiles: 140, lane views: 124 (w8 26, w16 32, w32 60, w64 6)
 SPU tile SAT self-check: 148/148 tiles proved, 143/143 lane views proved
 VMX tile SAT self-check: 140/140 tiles proved, 124/124 lane views proved
-SPU (* (ash a -16) (ash b -16)): 3 proved (mpyu rotmi)
+SPU (* (ash a -16) (ash b -16)): 1 proved (mpyhhu)
 SPU (wrap 32 (* (logand a 65535) (ash b -16))): 2 proved (mpyu rotmi)
 
 === Representative x86-64 -> Cell SPU & VMX Plans ===
@@ -62,8 +62,8 @@ x86-64 xmm forms: 351, maps: 566
 === A64 NEON 128-bit Lane Maps -> Cell SPU & VMX ===
 A64 NEON exact lane tiles: 772
   Cell SPU: 311/772 covered, 311 proved, 0 refuted
-  Cell VMX: 381/772 covered, 381 proved, 0 refuted
-  Cell (SPU or VMX): 386/772 covered
+  Cell VMX: 389/772 covered, 389 proved, 0 refuted
+  Cell (SPU or VMX): 394/772 covered
 
 === Cross-Covering Cell VMX <-> Cell SPU ===
   VMX -> SPU: 56/106 covered, 56 proved, 0 refuted

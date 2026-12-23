@@ -45,6 +45,10 @@ b2i-fsubnormal-p-32-bits: :proved
 b2i-fsubnormal-p-64-bits: :proved
 fsign-32-is-bit-31: :proved
 fsign-64-is-bit-63: :proved
+gather-bits-8: :proved
+gather-bits-16: :proved
+gather-bits-32: :proved
+gather-bits-16-8: :proved
 simp of the guard: (B2I (OR (AND (= (LOGAND (:REG ST) 6) 0) (/= (LOGAND (:REG ST) 24) 0)) (OR (>= (WRAP 64 (- (WRAP 64 (+ (:REG RS) (SEXT 16 IMM))) 18446744071562067968)) 1073741824) (/= (LOGAND (WRAP 64 (+ (:REG RS) (SEXT 16 IMM))) 3) 0))))
 the guard and its normal form: :proved
 [exit 0]
