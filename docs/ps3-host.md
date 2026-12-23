@@ -164,7 +164,9 @@ LV2 gives a program no memory that may run. The recompiler writes its code into 
 segment writable too, and a console runs what is written there and what is written over it (system software 4.92). Each
 write is followed by `dcbst`, `sync`, `icbi`, `sync` and `isync`. The block tables are smaller than on a PC (the switch
 `rec-small`, on for LV2), since LV2 gives memory whole: 21 MiB with the region. A build recompiles when it says
-`-DXSPE_MACHINE_INTERP=OFF`; the default interprets. `cbcaot_ppc64` ahead-of-time compilation needs none of this.
+`-DXSPE_MACHINE_INTERP=OFF`; the default interprets. Such a build of a machine that names a guest for them
+(`XSPE_MACHINE_REC_SPU`, today the N64's RSP) also writes that guest's code for the SPUs: the switch `rec-spu`, on for it.
+`cbcaot_ppc64` ahead-of-time compilation needs none of this.
 
 ## Build configuration
 
