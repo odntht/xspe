@@ -11,7 +11,9 @@
 ;;;;   (mx-input-methods (ENGINE GFX KEY ZEROS :stream (s FORM) :index FORM) head word)
 ;;;;                                         the streams, the attributes, the index buffer and the restart. FORM is an
 ;;;;                                         address of the card's (default: the state's BUFFER and OFFSET). HEAD and WORD as
-;;;;                                         MX-STATE-METHODS has them
+;;;;                                         MX-STATE-METHODS has them. -> 0, or MX-INPUT-REFUSAL's reason, and then no
+;;;;                                         method is sent: an attribute whose format the card lacks is never one switched off
+;;;;   (mx-input-refusal-name WHY)           the reason in words
 ;;;;
 ;;;; A card reads no further than a stream's end: what lies behind it comes from ZEROS, the address of 16 bytes of 0 or more
 ;;;; (SET_VERTEX_STREAM_SUBSTITUTE). Without them a GTX 1050 and a GTX 1060 read address 0 there, and the channel is lost
@@ -68,6 +70,16 @@
            (setq why 2)))
        why)))
 
+(defun mx-input-refusal-name (why)
+  "MX-INPUT-REFUSAL's reason in words"
+  (declare (type (unsigned-byte 32) why))
+  (case why
+    (0 "none")
+    (1 "a vertex attribute's format is none of the card's")
+    (2 "a vertex stream's stride is too large")
+    (3 "a vertex attribute lies too far into its vertex")
+    (t "more vertex attributes or streams than 16")))
+
 (defmacro mx-input-methods ((engine gfx key zeros &key (stream `(s (wrap 64 (+ (gfx-ref ,gfx vertex-buffer s buffer) (gfx-ref ,gfx vertex-buffer s offset)))))
                                              (index `(wrap 64 (+ (gfx-ref ,gfx index buffer) (gfx-ref ,gfx index offset)))))
                             head word)
@@ -91,7 +103,9 @@
         (unless (and (= (stride 'set-vertex-attribute-a) 1) (= (stride 'set-vertex-stream-instance-a) 1)
                      (= (at 'set-vertex-attribute-b) (+ (at 'set-vertex-attribute-a) 16)))
           (error "the attributes, or the streams' instance switches, are not one after the other"))
-        `(progn
+        `(let ((why (mx-input-refusal (,engine ,gfx ,key))))
+           (declare (type (unsigned-byte 32) why))
+           (when (= why 0)
            (let ((zeros ,zeros))
              (declare (type (unsigned-byte 64) zeros))
              (,head ,(at 'set-vertex-stream-substitute-a) 2)
@@ -141,5 +155,5 @@
                           (t (mxw ,engine set-index-buffer-e (index-size four-bytes))))))
            (,head ,(at 'set-da-primitive-restart) 2)
            (,word (gfx-ref ,gfx primitive restart))
-           (,word (gfx-ref ,gfx primitive restart-index))
-           nil)))))
+           (,word (gfx-ref ,gfx primitive restart-index)))
+           why)))))
