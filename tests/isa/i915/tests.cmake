@@ -52,6 +52,8 @@ xspe_eval_test(i915_kmd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/kmd.lisp)
 # the model kbl as the host reads it (its properties, gen 9's from devinfo.lisp) and the chip check: its own device
 # taken, cfl's (3E98) refused with both ids named
 xspe_eval_test(i915_chip ${XSPE_CORE} ${XSPE_I915_KBL} ${i915_t}/chip.lisp)
+# cfl, a model of two device ids: each taken, kbl's (5921) refused with all three named
+xspe_eval_test(i915_chip_cfl ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/chip.lisp)
 # the request numbers (Linux's, kmd.lisp's) as the unix resolute hands them to this OS's kernel (unix/devioc.h):
 # each against this OS's own ioctl macros, the BSDs' re-encoding against KMD-IOC's :freebsd, 8192 bytes refused there
 if(NOT WIN32)

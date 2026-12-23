@@ -1010,8 +1010,9 @@
 
 ;;; ---- the operations -----------------------------------------------------------------------------------
 
-(declaim (type u32 *sw-draws* *sw-clears* *sw-skipped* *sw-flips* *sw-tris*) (type u64 *sw-frag-total*))
+(declaim (type u32 *sw-draws* *sw-card-draws* *sw-clears* *sw-skipped* *sw-flips* *sw-tris*) (type u64 *sw-frag-total*))
 (defparameter *sw-draws* 0)
+(defparameter *sw-card-draws* 0 "of these, the GPU host's (PRESENT-SW-GPU-DRAW, -VP); the processor drew the rest")
 (defparameter *sw-clears* 0)
 (defparameter *sw-skipped* 0)
 (defparameter *sw-flips* 0)
@@ -1611,7 +1612,7 @@
     (when (and (> count 0) (< *sw-rx0* *sw-rx1*) (< *sw-ry0* *sw-ry1*)
                (= (present-sw-gpu-draw-vp gfx count) 1))
       (sw-notes-gather)
-      (setq *sw-draws* (wrap 32 (+ *sw-draws* 1)))
+      (setq *sw-draws* (wrap 32 (+ *sw-draws* 1)) *sw-card-draws* (wrap 32 (+ *sw-card-draws* 1)))
       (return-from present-sw-draw 1))
     (when (> count 32768)
       (sw-refuse +sw-r-vertices+)
@@ -1639,7 +1640,12 @@
       (setq *sw-nvert* n *sw-ntri* 0))
     (sw-assemble gfx count))
   ;; the pixels: the GPU host's, or the tiles of the area (serial for tiny <= 4-tile CPU draws)
-  (when (and (> *sw-ntri* 0) (< *sw-rx0* *sw-rx1*) (< *sw-ry0* *sw-ry1*) (= (present-sw-gpu-draw gfx) 0))
+  (when (and (> *sw-ntri* 0) (< *sw-rx0* *sw-rx1*) (< *sw-ry0* *sw-ry1*))
+    (when (/= (present-sw-gpu-draw gfx) 0)
+      (sw-notes-gather)
+      (setq *sw-draws* (wrap 32 (+ *sw-draws* 1)) *sw-card-draws* (wrap 32 (+ *sw-card-draws* 1))
+            *sw-tris* (wrap 32 (+ *sw-tris* *sw-ntri*)))
+      (return-from present-sw-draw 1))
     (dotimes (u 20)
       (when (= (aref *sw-tx-on* u) 1)
         (present-sw-write-back (aref *sw-tx-address* u))))

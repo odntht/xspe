@@ -3,7 +3,8 @@
 ;;;;
 ;;;; Loaded with the model kbl (the test i915_chip): what kbl.lisp gives and what gen 9's entry adds, then
 ;;;; I915-DRM-CHECK-CHIP on the reference node reporting the model's own device (taken: 1) and Coffee Lake's
-;;;; 3E98, the other gen 9.5 GT2 (refused: 0, both ids named). The counts of subslices and EUs are the model's until
+;;;; 3E98, the other gen 9.5 GT2 (refused: 0, both ids named). Loaded with cfl (i915_chip_cfl), a model of two ids: both
+;;;; taken, Kaby Lake's 5921 refused with all three named. The counts of subslices and EUs are the model's until
 ;;;; the chip says its own: 23 EUs (an HD 620 with one fused off), then a kernel that refuses the question.
 
 (in-package :isa.i915)
@@ -26,7 +27,13 @@
   (unless (= (drm-eus d) 23) (error "the chip has 23 EUs, the host took ~D" (drm-eus d)))
   (setq *drm-ref-eus* -19)
   (format t "no EU count from the kernel: ~D, ~D EUs~%" (i915-drm-check-chip d) (drm-eus d))
-  (setq *drm-ref-eus* nil *drm-ref-chip* #x3E98)
-  (format t "device 3E98: ~D~%" (i915-drm-check-chip d))
+  (setq *drm-ref-eus* nil)
+  ;; every id of the model, then the other gen 9.5 GT2's
+  (dolist (id (rest (drm-model-ids)))
+    (setq *drm-ref-chip* id *drm-ref-eus* 23)
+    (unless (and (= (i915-drm-check-chip d) 1) (= (drm-eus d) 23)) (error "device ~4,'0X is the model's" id))
+    (format t "device ~4,'0X, the model's too, 23 EUs of its own: taken~%" id))
+  (setq *drm-ref-eus* nil *drm-ref-chip* (if (= (model-prop (i915-model) :device-id) #x3E98) #x5921 #x3E98))
+  (format t "device ~4,'0X: ~D~%" *drm-ref-chip* (i915-drm-check-chip d))
   (setq *drm-ref-chip* 0)
   (i915-drm-close d))

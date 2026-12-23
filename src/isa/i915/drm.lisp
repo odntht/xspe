@@ -14,7 +14,7 @@
 ;;;;   (i915-drm-open d)           the first render node (renderD128 to renderD191) whose driver is i915 or xe:
 ;;;;                               1, or 0 (DRM-DRIVER: +DRM-I915+ or +DRM-XE+)
 ;;;;   (i915-drm-check-chip d)     the device id (i915: I915_PARAM_CHIPSET_ID; xe: DEVICE_QUERY's CONFIG) against
-;;;;                               the model's :device-id: 1, or 0 with both named; then the chip's own counts of
+;;;;                               the model's (:device-id, :more-device-ids): 1, or 0 with all named; then the chip's own counts of
 ;;;;                               subslices and EUs (DRM-SUBSLICES, DRM-EUS) in place of the model's
 ;;;;   (i915-drm-context d)        i915: a context (GEM_CONTEXT_CREATE_EXT, no extension), not recoverable
 ;;;;                               and bannable (CONTEXT_SETPARAM: a hang resets and bans it alone); xe: a VM, the system
@@ -63,7 +63,18 @@
 
 (in-package :isa.i915)
 
-(defconstant +drm-device-id+ (model-prop (i915-model) :device-id) "the model's PCI device id")
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun drm-model-ids ()
+    "the PCI device ids the model takes: its :device-id, then its :more-device-ids"
+    (cons (model-prop (i915-model) :device-id) (getf (find-model (i915-model)) :more-device-ids))))
+(defmacro drm-model-id-p (id)
+  "ID, a variable, is one of the model's device ids"
+  `(or ,@(loop for i in (drm-model-ids) collect `(= ,id ,i))))
+(defmacro drm-say-model-ids ()
+  "the model's device ids, said: 3E98 or 3E9B"
+  `(progn ,@(loop for i in (drm-model-ids) for first = t then nil
+                  unless first collect '(host-write-string " or ")
+                  collect `(host-write-hex ,i 4))))
 (defconstant +drm-pat-wc+ (getf (find-model (i915-model)) :pat-wc #xFFFF)
   "the model's write-combined PAT index for xe's VM_BIND (FFFFh: the model has none, xe is refused)")
 (defconstant +drm-model-subslices+ (getf (find-model (i915-model)) :num-subslices 0)
@@ -254,16 +265,16 @@
         (if (< rc 0) (progn (drm-say-failed "I915_PARAM_CHIPSET_ID" (- rc)) 0) 1))))
 
 (defun i915-drm-check-chip (d)
-  "the device id the driver reports against the model's: 1 when they agree, else 0 with both named"
+  "the device id the driver reports against the model's: 1 when it is one of them, else 0 with it and all of them named"
   (declare (type i915-drm d))
-  (let ((ok (drm-chip-id d)))
-    (declare (type (unsigned-byte 32) ok))
+  (let* ((ok (drm-chip-id d)) (chip (drm-chip d)))
+    (declare (type (unsigned-byte 32) ok chip))
     (cond ((= ok 0) 0)
-          ((/= (drm-chip d) +drm-device-id+)
+          ((not (drm-model-id-p chip))
            (host-write-string "i915: the GPU is device ")
-           (host-write-hex (drm-chip d) 4)
+           (host-write-hex chip 4)
            (host-write-string ", the build's model ")
-           (host-write-hex +drm-device-id+ 4)
+           (drm-say-model-ids)
            (host-newline)
            0)
           (t (drm-topology d) (drm-facts d) 1))))
