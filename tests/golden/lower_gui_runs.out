@@ -1,0 +1,129 @@
+== disk_mark_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 6 lines
+  item Clear messages
+list: Messages (6 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img --commit hda
+  log kit: --hda WORK/d/win.img --commit hda
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+said: XPS H266 of the tests has stopped.
+== disk_mark_other_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/data.img
+  log kit: --hda WORK/d/data.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/data.img
+  log kit: --hda WORK/d/data.img
+said: XPS H266 of the tests has stopped.
+== disk_mark_emptied
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 6 lines
+  item Clear messages
+list: Messages (6 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+said: XPS H266 of the tests has stopped.
+== disk_mark_outside
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/data.img
+  log kit: --hda WORK/d/data.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/data.img
+  log kit: --hda WORK/d/data.img
+said: XPS H266 of the tests has stopped.
+== disk_mark_old
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 7 lines
+  item Clear messages
+list: Messages (7 lines)
+  log == hda was marked to be committed, and the mark does not say which image it was for: it is taken out, mark the disk again
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle --hda WORK/d/win.img
+  log kit: --hda WORK/d/win.img
+said: XPS H266 of the tests has stopped.
+== mem_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 3 lines
+  item Clear messages
+list: Messages (3 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle -m 32 -device sb16
+  log kit: -m 32 -device sb16
+said: XPS H266 of the tests has stopped.
+== mine_run
+bar: Games Home consoles Handhelds Arcade Computers Other machines Making [Messages] Settings
+> item All messages = 3 lines
+  item Clear messages
+list: Messages (3 lines)
+  log 
+  log $ WORK/tree/build-kit/xpsh266.lle/kit.xpsh266.pentium2.lle -m 48 -device ne2k
+  log kit: -m 48 -device ne2k
+said: My XPS has stopped.
+system beside
+== game_beside
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+> row Start it = Its disks
+    about: Start the machine with no game: it boots from its own disks.
+  row Choose a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== it runs
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+> item Stop XPS H266 of the tests = Running
+    about: It runs beside this menu.
+  item Alpha = .CUE
+  item Beta = .ISO
+  item Games folders = 1 folder
+said: Starting XPS H266 of the tests.
+== a second start
+0
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+> item Stop XPS H266 of the tests = Running
+    about: It runs beside this menu.
+  item Alpha = .CUE
+  item Beta = .ISO
+  item Games folders = 1 folder
+said: XPS H266 of the tests is running now. Stop it in Games first.
+== stopped
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+> item Alpha = .CUE
+    about: Disc image (.cue)
+  item Beta = .ISO
+  item Games folders = 1 folder
+said: XPS H266 of the tests was stopped.

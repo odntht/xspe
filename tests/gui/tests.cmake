@@ -42,7 +42,7 @@ set(gui_choice_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST
 xspe_eval_test(gui_choice ${gui_choice_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_test(gui_choice ${gui_choice_in})
 # the lists by the C menu's own text cases (panels.cmake), and on every system
-set(gui_panels_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/panels.lisp)
+set(gui_panels_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/cases.lisp ${CMAKE_CURRENT_LIST_DIR}/panels.lisp)
 xspe_eval_test(gui_panels ${gui_panels_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_test(gui_panels ${gui_panels_in})
 add_test(NAME gui_panels_same
@@ -53,7 +53,20 @@ add_test(NAME gui_panels_same
 if(NOT WIN32)
     xspe_lower_run(lower_gui_making gui_making ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp
         ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/making.lisp NO_ECL)
+    # the C menu's cases in which an emulator runs, beside the menu
+    xspe_lower_run(lower_gui_runs gui_runs ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/run/package.lisp
+        ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/cases.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/runs.lisp NO_ECL)
 endif()
+# both of them use the folder WORK, whose name is in the C menu's texts
+foreach(t lower_gui_panels lower_gui_panels_be lower_gui_panels_ecl gui_panels_ecl lower_gui_runs lower_gui_runs_be)
+    if(TEST ${t})
+        set_tests_properties(${t} PROPERTIES RESOURCE_LOCK gui_work_folder)
+    endif()
+endforeach()
+add_test(NAME gui_runs_same
+    COMMAND ${CMAKE_COMMAND} -DGOT=${PROJECT_SOURCE_DIR}/tests/golden/lower_gui_runs.out
+        -DWANT=${PROJECT_SOURCE_DIR}/tools/gui/tests/xmb.txt -P ${CMAKE_CURRENT_LIST_DIR}/panels.cmake)
 set(gui_frames_in ${XSPE_CORE} ${XSPE_LIB} ${gui_test_tree} ${CMAKE_CURRENT_LIST_DIR}/frames.lisp)
 xspe_eval_test(gui_frames ${gui_frames_in} ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 xspe_lower_test(gui_frames ${gui_frames_in})

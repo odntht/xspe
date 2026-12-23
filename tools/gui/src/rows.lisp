@@ -25,7 +25,7 @@
   act-picker act-fetch act-branch act-look act-quit act-folder act-folder-add act-theme act-ground act-category
   act-use act-up act-enter act-messages act-clear act-all act-mode act-make act-play act-driver act-flag act-path
   act-path-folder act-path-clear act-take act-make-stop act-make-again act-progress act-memory act-card
-  act-disk act-disk-add act-boot act-mine act-mine-save act-mine-remove)
+  act-disk act-disk-add act-boot act-mine act-mine-save act-mine-remove act-run-stop)
 
 ;;; the settings with a few values each (lists.lisp)
 (declaim (type (simple-array s32 (8)) *set*))

@@ -187,9 +187,9 @@
   nil)
 
 (defun screen-alive (ui)
-  "1 when the ground moves by itself"
+  "1 when the ground moves by itself; it stands still while a game runs"
   (declare (type xmb ui))
-  (let ((g (ground-shown ui))) (if (or (= g ground-gradient) (= g ground-flat)) 0 1)))
+  (let ((g (ground-shown ui))) (if (or (= g ground-gradient) (= g ground-flat) (= *running* 1)) 0 1)))
 
 (defun scale-apply (v)
   "Settings: Render scale is its V-th value now"

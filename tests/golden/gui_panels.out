@@ -605,6 +605,54 @@ list: XPS H266 of the tests (Ready)
   info Short name = xpsh266 (lle mode)
   info Emulator file = (not known)
   info Build folder = xpsh266.lle
+== disk_mark
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = win.img
+    about: hda · 12 blocks changed, in win.img.xov, not committed. The next run commits them.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
+== disk_mark_other
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+  row Make it again = Rebuild
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+> row Disk hda = data.img
+    about: hda · Its overlay data.img.xov has no changes.
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
 == mem_banks
 bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
 > item XPS H266 of the tests = Ready
@@ -800,6 +848,42 @@ list: Choose folder: WORK (4 folders)
   row g1 = Folder
   row g2 = Folder
   row tree = Folder
+== browse_folder
+bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
+  item Alpha = .CUE
+  item Beta = .ISO
+> item Delta = .Z64
+  item Gamma = .GBA
+  item Games folders = 2 folders
+list: Games folders (4 games)
+> row g1 = 2 games
+    about: WORK/g1
+  row g2 = 2 games
+  row Add a folder
+== browse_file
+bar: Games Home consoles Handhelds Arcade [Computers] Other machines Making Messages Settings
+> item XPS H266 of the tests = Ready
+  item Show fewer machines
+list: XPS H266 of the tests (Ready)
+  row Fast (HLE)
+  row Balanced (MLE)
+  row Accurate (LLE) = Selected
+> row Make it again = Rebuild
+    about: Ready to play. Rebuild after updating xspe.
+  row Play a game = Games
+  info Graphics driver = Vulkan
+  row the flash's contents = Not chosen
+  row Memory = Its own
+  row a Sound Blaster 16 = Off
+  row an NE2000 network card = Off
+  row Start it = Its disks
+  row Disk hda = bad.img
+  row Add a disk
+  row Save as my own machine
+  info Accuracy = Accurate (LLE)
+  info Short name = xpsh266 (lle mode)
+  info Emulator file = (not known)
+  info Build folder = xpsh266.lle
 == browse_cancel
 bar: [Games] Home consoles Handhelds Arcade Computers Other machines Making Messages Settings
   item Alpha = .CUE
@@ -927,7 +1011,7 @@ bar: [Games] Home consoles Handhelds Arcade Computers Making Messages Settings
   item Beta = .ISO
   item Games folders = 1 folder
 Jobs at once = All processors: Not kept: the settings file has 256 settings, and this would be one more than the 256 there is room for
-Jobs at once = All processors: nothing said
+Jobs at once = All processors: Not kept: the settings file has 256 settings, and this would be one more than the 256 there is room for
 > row g1 = 2 games
     about: WORK/g1
   row g2 = 2 games
@@ -944,7 +1028,7 @@ Jobs at once = 4: Not kept: the settings file could not be written
 | games.1=WORK/g2
 | jobs=4
 | ui.theme=Forest
-Jobs at once = 6: nothing said
+Jobs at once = 6: Not kept: the settings file could not be written
 -- the file after the next one
 | games.0=WORK/g1
 | jobs=6
@@ -1012,6 +1096,15 @@ bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Mess
   item Nintendo 64 of the tests = Unfinished
 > item PlayStation of the tests = Ready
   item Show fewer machines
+list: Choose file: WORK/g1 (2 items)
+> row .. = Parent folder
+  row Alpha.cue = File
+  row Beta.iso = File
+== page_browser_up
+bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
+  item Nintendo 64 of the tests = Unfinished
+> item PlayStation of the tests = Ready
+  item Show fewer machines
 list: Choose file: WORK (6 items)
 > row .. = Parent folder
   row d = Folder
@@ -1025,15 +1118,10 @@ bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Mess
   item Nintendo 64 of the tests = Unfinished
 > item PlayStation of the tests = Ready
   item Show fewer machines
-list: Choose file: WORK/d (7 items)
+list: Choose file: WORK/g1 (2 items)
 > row .. = Parent folder
-  row bad.img = File
-  row bad.img.xov = File
-  row data.img = File
-  row data.img.xov = File
-  row raw.img = File
-  row win.img = File
-  row win.img.xov = File
+  row Alpha.cue = File
+  row Beta.iso = File
 == page_chosen
 bar: Games [Home consoles] Handhelds Arcade Computers Other machines Making Messages Settings
   item Nintendo 64 of the tests = Unfinished
@@ -1043,10 +1131,10 @@ list: PlayStation of the tests (Not made yet)
   row Fast (HLE)
   row Balanced (MLE) = Selected
   row Accurate (LLE)
-  row Make it = Build
+> row Make it = Build
+    about: Before playing its games, xspe builds an emulator for this computer (takes a few minutes).
   info Graphics driver = Vulkan
-> row the BIOS's ROM image = bad.img
-    about: --bios
+  row the BIOS's ROM image = Alpha.cue
   row Clear chosen path
   row start the game with no logo = Off
   row a log of each call = Off
@@ -1066,7 +1154,7 @@ list: PlayStation of the tests (Not made yet)
   row Accurate (LLE)
   row Make it = Build
   info Graphics driver = Vulkan
-  row the BIOS's ROM image = bad.img
+  row the BIOS's ROM image = Alpha.cue
   row Clear chosen path
 > row start the game with no logo = On
     about: --fast-boot
@@ -1079,12 +1167,12 @@ list: PlayStation of the tests (Not made yet)
 -- the file after the page
 | games.0=WORK/g1
 | kit.ps1=WORK/kit.ps1.r3000.mle
-| opt.ps1.mle.--bios=WORK/d/bad.img
+| opt.ps1.mle.--bios=WORK/g1/Alpha.cue
 | opt.ps1.mle.--fast-boot=1
 start: 1 WORK/g1/Alpha.cue
   arg WORK/kit.ps1.r3000.mle
   arg --bios
-  arg WORK/d/bad.img
+  arg WORK/g1/Alpha.cue
   arg --fast-boot
   arg WORK/g1/Alpha.cue
 == page_cleared
@@ -1231,7 +1319,7 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
   Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
   Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
 == disk_start
-  Disk hda = win.img: hda · 12 blocks changed, in win.img.xov, not committed.
+  Disk hda = win.img: hda · 12 blocks changed, in win.img.xov, not committed. The next run commits them.
   Disk hdb = data.img: hdb · Its overlay data.img.xov has no changes.
   Add a disk = : --hdc: a hard disk's image, its writes in IMAGE.xov
   Save as my own machine = : A copy of these choices (memory, disks, cards, files) as a machine of your own, under this one.
@@ -1283,8 +1371,9 @@ dialog: [Choose another image] Commit at the next run Write in place Remove Canc
 | games.0=WORK/g1
 | opt.xpsh266.lle.--hdb=WORK/d/data.img
 | opt.xpsh266.lle.--hda-rw=WORK/d/bad.img
-  log == hda was marked to be committed with another image: the mark is taken out
-  log == hdb was marked to be committed with another image: the mark is taken out
+  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
+  log == hda was marked to be committed when it had WORK/d/win.img, and it has another image now: the mark is taken out
+  log == hdb was marked to be committed, and the mark does not say which image it was for: it is taken out, mark the disk again
 == disk_taken_out
   Disk hda = bad.img: hda · Written in place (--hda-rw).
   Add a disk = : --hdb: a hard disk's image, its writes in IMAGE.xov
@@ -1361,11 +1450,11 @@ list: My XPS (Ready)
   arg 48
   arg -device
   arg ne2k
-system 0 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3253638402:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 13:3447748920:2 13:3447748920:2 13:3447748920:2 1:2966942605:0 13:3253638402:0 13:2884038794:0 13:2884038794:0 15:903532284:0 15:903532284:0 17:2921275864:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
-system 1 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3253638402:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 13:3447748920:2 13:3447748920:2 13:3447748920:2 1:2966942605:0 13:3253638402:0 13:2884038794:0 13:2884038794:0 15:903532284:0 15:903532284:0 17:2921275864:0 11:2488064312:0 11:2488064312:0 11:2488064312:0 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
-system 2 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3253638402:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 13:3447748920:3 13:3447748920:3 13:3447748920:3 1:2966942605:0 13:3253638402:1 13:2884038794:1 13:2884038794:1 15:903532284:1 15:903532284:1 17:2921275864:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
-system 3 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3253638402:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 13:3447748920:3 13:3447748920:3 13:3447748920:3 1:2966942605:0 13:3253638402:1 13:2884038794:1 13:2884038794:1 15:903532284:1 15:903532284:1 17:2921275864:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
-system 4 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3253638402:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 13:3447748920:3 13:3447748920:3 13:3447748920:3 1:2966942605:0 13:3253638402:1 13:2884038794:1 13:2884038794:1 15:903532284:1 15:903532284:1 17:2921275864:1 11:2488064312:1 11:2488064312:1 11:2488064312:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 0 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3390236747:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 13:241819201:2 13:241819201:2 13:241819201:2 1:2966942605:0 13:3390236747:0 13:834255059:0 13:834255059:0 15:3467931269:0 15:3467931269:0 17:1504373473:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 1 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:0 2:625723248:0 9:1390315293:3 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3390236747:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 13:241819201:2 13:241819201:2 13:241819201:2 1:2966942605:0 13:3390236747:0 13:834255059:0 13:834255059:0 15:3467931269:0 15:3467931269:0 17:1504373473:0 11:3824303681:0 11:3824303681:0 11:3824303681:0 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 2 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:1 15:3467931269:1 17:1504373473:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 3 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:1 15:3467931269:1 17:1504373473:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
+system 4 1:1130726059:0 3:4156765141:0 2:2809327873:0 2:3246847919:0 3:1632296653:0 3:660186027:0 1:3528253935:1 2:625723248:2 9:1390315293:6 1:1100480006:0 9:1894299667:0 1:1757566700:0 12:3330319435:0 13:3390236747:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 13:241819201:3 13:241819201:3 13:241819201:3 1:2966942605:0 13:3390236747:1 13:834255059:1 13:834255059:1 15:3467931269:1 15:3467931269:1 17:1504373473:1 11:3824303681:1 11:3824303681:1 11:3824303681:1 2:1387963044:0 4:1981536191:0 4:3300947664:0 as the first
 Gradient 3 gradient
 One colour 4 flat
 Two thin waves 2 waves

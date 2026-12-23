@@ -166,13 +166,18 @@
       (return-from show-menu (menu-refused "there is no picture to draw into")))
     (loop while (and (= 0 (present:present-poll)) (= 1 (xmb-frame ui))) do
       (make-poll ui)
+      (run-poll ui)
       (when (/= 0 (ui-launch-pending ui))
         (when (and (= 0 (ui-launch-exec ui)) (> (cstr-len (slot-address ui 1154) slot-size) 0))
           (when (< (xmb-dispatch-launch ui) 0) (setf status 1))
           (return))
+        ;; beside the menu where it can be, else in its place
+        (when (and (= 1 (program-windows)) (= 1 (ui-launch-exec ui))) (run-start ui)))
+      (when (/= 0 (ui-launch-pending ui))
         (when (= 0 (launch ui)) (setf status 1) (return))
         (setq again 2))
       ;; drawn again when something of it is another: once for each of the screen's two pictures
+      (said-over ui (run:host-real-usec))
       (let ((now (run:host-real-usec))
             (state (logior (logand #xFFFFF (ui-changes ui)) (ash (ui-status ui) 20)
                            (ash (logand 255 (aref (ui-pad ui) 1)) 32)
@@ -187,7 +192,7 @@
         (let ((spent (- (run:host-real-usec) now)))
           (declare (type u64 spent))
           (when (< spent 16000) (run:host-sleep-usec (- 16000 spent))))))
-    (make-quit)
+    (children-quit)
     (present:present-close)
     status))
 

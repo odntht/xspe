@@ -88,6 +88,10 @@
   "a start of the machine C of the catalogue (MACHINE-TOTAL: it has none of that name) with the GAME (from 1), or with its own disks
    when that is 0 -> 1, or 0: it cannot be, which is said"
   (declare (type xmb ui) (type u32 c game))
+  (when (= 1 *running*)
+    (line-parts (add-running-name ui) " is running now. Stop it in Games first.")
+    (say-status ui)
+    (return-from start-prepare 0))
   (when (< c machine-total)
     (line-parts (machine-text c 0))
     (copy-text (slot-address ui 1153) *line* *line-n*))
@@ -114,6 +118,9 @@
     (when (or (= klen 0) (and (> game 0) (= glen 0)) (= ok 0))
       (setf (ui-status ui) 17)
       (return-from start-prepare 0))
+    ;; what the messages and the menu call it
+    (if (= game 0) (line-parts (add-page-name ui)) (line-parts (:text (aref (ui-name ui) game))))
+    (copy-text (slot-address ui run-name-slot) *line* *line-n*)
     (setf (ui-launch-game ui) game (ui-launch-pending ui) 1 (ui-status ui) (if (= game 0) 0 (+ 895 game)))
     1))
 

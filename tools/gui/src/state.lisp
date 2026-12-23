@@ -18,7 +18,10 @@
 (defconstant key-slots 1156)
 (defconstant value-slots 1412)
 (defconstant file-slots 1668)
-(defconstant total-slots 2180)
+(defconstant run-name-slot 2180 "the name of the game that runs")
+(defconstant run-part-slot 2181 "the line that it is in")
+(defconstant root-slot 2182 "the folder that the browser began with")
+(defconstant total-slots 2183)
 (defconstant max-folders 64)
 (defconstant config-limit 524288)
 
@@ -38,7 +41,7 @@
   (depth (make-array 129 :element-type 'u32 :initial-element 0) :type (simple-array u32 (129)))
   (mask (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257)))
   (name (make-array 257 :element-type 'u32 :initial-element 0) :type (simple-array u32 (257)))
-  (status 0 :type u32) (writable 0 :type u32)
+  (status 0 :type u32) (said 0 :type u64) (writable 0 :type u32) ; since when the message stands
   (previous 0 :type u32) (touch 0 :type u32) (quit 0 :type u32)
   (pad (make-array 6 :element-type 'u32 :initial-element 0) :type (simple-array u32 (6)))
   (launch-pending 0 :type u32) (launch-game 0 :type u32) (launch-machine 0 :type u32)

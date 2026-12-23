@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # What the menu's program knows of itself, as Lisp: OUT/commit.lisp (PROGRAM-COMMIT, the checkout's commit, with a + for
-# a tree with changes; "" with no git, and PROGRAM-PRESENTER, its XSPE_GPU, and PROGRAM-SYSTEM, its XSPE_PLATFORM) and OUT/mark.lisp (*MARK-PNG*, dist/mascot.svg at 256 by 256 dots; one byte
+# a tree with changes; "" with no git, and PROGRAM-PRESENTER, its XSPE_GPU, PROGRAM-SYSTEM, its XSPE_PLATFORM, and
+# PROGRAM-WINDOWS, 1 when it has a window among others, so that a game's fits beside it, not the whole screen) and OUT/mark.lisp (*MARK-PNG*, dist/mascot.svg at 256 by 256 dots; one byte
 # where rsvg-convert is not there). Run at each build, as cmake/commit.cmake is for the kit: a commit needs no configure.
 # Each file is written only when it is another one, so nothing is compiled again otherwise.
-# cmake -DSRC=<checkout> -DGPU=<XSPE_GPU> -DPLATFORM=<XSPE_PLATFORM> -DRSVG=<rsvg-convert, or empty> -DOUT=<folder> -P program.cmake
+# cmake -DSRC=<checkout> -DGPU=<XSPE_GPU> -DPLATFORM=<XSPE_PLATFORM> -DWINDOW=<XSPE_WINDOW_HOST_IS> -DRSVG=<rsvg-convert, or empty> -DOUT=<folder> -P program.cmake
 cmake_minimum_required(VERSION 3.28)
 function(put file text)
     set(old "")
@@ -24,11 +25,16 @@ if(commit MATCHES "\"([0-9a-f]+[+]?)\"")
 else()
     set(commit "")
 endif()
+set(windows 0)
+if(WINDOW MATCHES "^(x11|wayland|win)_" AND NOT WINDOW MATCHES "lease")
+    set(windows 1)
+endif()
 put(${OUT}/commit.lisp ";;;; made by tools/gui/src/program.cmake at each build
 (in-package :gui.xmb)
 (defmacro program-commit () \"${commit}\")
 (defmacro program-presenter () \"${GPU}\")
 (defmacro program-system () \"${PLATFORM}\")
+(defmacro program-windows () ${windows})
 ")
 set(bytes " 0")
 if(RSVG)
