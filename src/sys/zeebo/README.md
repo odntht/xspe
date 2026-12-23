@@ -16,7 +16,8 @@ The Zeebo machine (`-DXSPE_MACHINE=zeebo`, target `kit.zeebo.arm11.hle`), built 
   - `10000000h..101FFFFFh`: 2 MiB MDP framebuffer VRAM (`RGB565` / `XRGB8888`, up to 640x480)
   - `A0000000h..A000FFFFh`: 64 KiB MSM7201A / MDP / Gamepad / Timer / VIC / Audio / Adreno 130 MMIO
 - **Display & MMIO (`hw.lisp`, `present.lisp`, `show.lisp`):** MDP scan-out (320x240 default,
-  configurable up to 640x480, `RGB565` and `XRGB8888`) via `src/host/present`, gamepad button and
+  configurable up to 640x480, `RGB565` and `XRGB8888`) by the graphics card or by the processor, with
+  `src/isa/scanout`'s rules, gamepad button and
   analogue stick registers, monotonic microsecond timer, VIC status/mask/acknowledge, PCM audio
   sample tracking, and Adreno 130 identification/status registers.
 - **BREW vtable & SWI HLE (`brew.lisp`, `loader.lisp`):**

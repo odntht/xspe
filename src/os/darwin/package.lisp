@@ -3,7 +3,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :os.darwin
-  (:use :cl :core :lib)
+  (:use :cl :core :lib :dev.video.fbpicture)
   (:export
     ;; wide address space, shared run state & overridable clock hooks (mem.lisp)
     #:+page-size+ #:+aspace-bits+ #:+aspace-mask+ #:+screen-w+ #:+screen-h+
@@ -14,7 +14,7 @@
     #:ios-r8 #:ios-r16 #:ios-r32 #:ios-r64 #:ios-w8 #:ios-w16 #:ios-w32 #:ios-w64
     #:ios-peek32 #:darwin-clock-usec #:darwin-abstime #:darwin-timebase-numer #:darwin-timebase-denom
     ;; display scan-out & picture hash (present.lisp)
-    #:ios-size #:screen-pixel #:ios-frame-hash #:ios-show #:ios-frame #:*hash-every*
+    #:ios-size #:screen #:screen-pixel #:screen-latch #:ios-frame-hash #:ios-show #:ios-frame #:*hash-every*
     ;; Darwin/XNU constants, state, TLS page, allocators, console & ISA-parametric HLE (darwin.lisp)
     #:+mach-reply-port+ #:+mach-thread-self+ #:+mach-task-self+ #:+mach-host-self+
     #:+ebadf+ #:+enomem+ #:+einval+ #:+enosys+

@@ -5,7 +5,7 @@
 # - zeebo_kit_mod / zeebo_kit_elf: runs generated BREW .MOD and ARM ELF32 through kit.zeebo.arm11.hle.
 if(XSPE_MACHINE STREQUAL "zeebo")
     set(zb_t ${CMAKE_CURRENT_LIST_DIR})
-    set(zb_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_ZEEBO})
+    set(zb_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_A32} ${XSPE_SCANOUT} ${XSPE_FBPICTURE} ${XSPE_ZEEBO})
     xspe_eval_test(zeebo_dev ${zb_lisp} ${zb_t}/dev.lisp)
     xspe_eval_test(zeebo_low ${zb_lisp} ${zb_t}/low.lisp ${zb_t}/run.lisp)
     xspe_lower_test(zeebo_low ${zb_lisp} ${zb_t}/low.lisp)

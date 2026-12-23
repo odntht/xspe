@@ -17,7 +17,8 @@ The N-Gage machine built on `src/isa/a32` (ARMv4T `arm7tdmi` model, routed throu
   `UserAfter`, `HalGet`, `ChunkCreate`/`User::Alloc`, `ScreenFlush`, `KeypadRead`, `DebugPrint`,
   `AudioOpen`/`AudioWrite`, `ScreenSetPixel`, and `ScreenClear`.
 - **Display (`present.lisp`, `show.lisp`):** 176x208 LCD scan-out supporting 12-bit RGB444,
-  16-bit RGB565, and 32-bit XRGB8888 formats with FNV-1a frame hashing.
+  16-bit RGB565, and 32-bit XRGB8888 formats with FNV-1a frame hashing. A pixel is
+  `src/isa/scanout`'s, made by the graphics card or by the processor.
 - **Loader (`loader.lisp`, `main.lisp`):** Symbian E32 images (`"EPOC"` header, `.text`/`.data`/`.bss`,
   base relocations, UID1/UID3), little-endian ARM `ELF32` (`EM_ARM`), and raw ARMv4T binaries.
 

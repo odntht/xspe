@@ -38,7 +38,8 @@ the shared ISA-parametric Darwin/XNU OS/HLE layer ([src/os/darwin](../../os/darw
   - Bound `libSystem` HLE stubs (`SVC #0x1000+id; RET`): `_puts`, `_write`, `_malloc`, `_calloc`,
     `_free`, `_memcpy`, `_memset`, `_exit`/`__exit`, `_mach_absolute_time`, `_getpid`, `_pthread_self`.
 - **Display & Presenter (`src/os/darwin/present.lisp`, `show.lisp`, `main.lisp`):**
-  - 320x240 XRGB8888 display scan-out and frame hashing through the shared presenter (`--frame-hash`).
+  - 320x240 XRGB8888 display scan-out by the graphics card or by the processor, with `src/isa/scanout`'s rules, and
+    frame hashing (`--frame-hash`).
 
 ## Still to describe
 

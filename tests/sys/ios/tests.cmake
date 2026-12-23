@@ -9,7 +9,7 @@
 #            LC_SYMTAB, LC_DYLD_CHAINED_FIXUPS) through kit.ios.el0.hle.
 if(XSPE_MACHINE STREQUAL "ios")
     set(ios_t ${CMAKE_CURRENT_LIST_DIR})
-    set(os_darwin_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_DARWIN})
+    set(os_darwin_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_SCANOUT} ${XSPE_FBPICTURE} ${XSPE_DARWIN})
     set(ios_lisp ${os_darwin_lisp} ${XSPE_A64_EL0} ${XSPE_IOS})
     xspe_eval_test(os_darwin_dev ${os_darwin_lisp} ${ios_t}/os_dev.lisp)
     xspe_eval_test(ios_dev ${ios_lisp} ${ios_t}/dev.lisp)

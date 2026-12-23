@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (defpackage :sys.zeebo
-  (:use :cl :core :lib :isa.a32)
+  (:use :cl :core :lib :isa.a32 :dev.video.fbpicture)
   (:export
    ;; constants & memory map
    #:+cpu-hz+ #:+frame-hz+ #:+frame-ticks+
@@ -25,7 +25,7 @@
    ;; bus
    #:bus-reset #:zb-read8 #:zb-read16 #:zb-read32 #:zb-write8 #:zb-write16 #:zb-write32 #:zb-peek32
    ;; display & presenter
-   #:rgb565-to-rgb888 #:zeebo-size #:zeebo-screen-rgb #:zeebo-frame-hash #:zeebo-show #:zeebo-present-frame
+   #:rgb565-to-rgb888 #:zeebo-size #:zeebo-pixel #:zeebo-latch #:zeebo-frame-hash #:zeebo-show #:zeebo-present-frame
    ;; BREW HLE
    #:*brew-heap* #:*brew-class-id*
    #:brew-reset #:brew-install-tables #:brew-svc

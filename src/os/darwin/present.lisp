@@ -9,12 +9,9 @@
 (defun ios-size ()
   (+ +screen-w+ (ash +screen-h+ 16)))
 
-(defun screen-pixel (x y)
-  "Active 320x240 display pixel at (X, Y) as #x00RRGGBB from +fb-base+."
-  (declare (type u32 x y))
-  (let ((idx (+ x (* y +screen-w+))))
-    (declare (type u32 idx))
-    (logand (ios-r32 (wrap 64 (+ +fb-base+ (* idx 4)))) #xFFFFFF)))
+(define-fb-picture screen
+  :size (+screen-w+ +screen-h+) :format isa.scanout:+xrgb8888+ :stride +screen-w+
+  :word (i (ios-r32 (wrap 64 (+ +fb-base+ (* i 4))))))
 
 (define-picture-hash ios-frame-hash (ios-size) (x y) (screen-pixel x y))
 
@@ -22,5 +19,6 @@
 (defun ios-show () nil)
 
 (defun ios-frame ()
+  (screen-latch)
   (picture-frame-end *frames* 1 ios-show *hash-every* ios-frame-hash (ios-size))
   nil)

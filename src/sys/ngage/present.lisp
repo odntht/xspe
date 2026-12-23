@@ -1,5 +1,8 @@
 ;;;; present.lisp - N-Gage 176x208 LCD scan-out (RGB444/RGB565/XRGB8888), hashing and presenter hook.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A pixel out of the LCD's memory is src/isa/scanout/pixel.lisp's; here are where that memory is and what the
+;;;; controller's number of a format means.
 
 (in-package :sys.ngage)
 
@@ -9,31 +12,19 @@
 (defun ngage-size ()
   (+ +screen-w+ (ash +screen-h+ 16)))
 
-(defun rgb444-to-rgb888 (c)
-  (declare (type u16 c))
-  (let* ((r4 (ldb (byte 4 8) c))
-         (g4 (ldb (byte 4 4) c))
-         (b4 (ldb (byte 4 0) c))
-         (r (logior (ash r4 4) r4))
-         (g (logior (ash g4 4) g4))
-         (b (logior (ash b4 4) b4)))
-    (declare (type u8 r4 g4 b4 r g b))
-    (logior (ash r 16) (ash g 8) b)))
-
-(defun screen-pixel (x y)
-  "Active 176x208 LCD pixel at (X, Y) as #x00RRGGBB."
-  (declare (type u32 x y))
+(defun lcd-format ()
+  "the LCD's format, by the numbers of the frame buffer's description"
   (if (= (logand *lcd-ctrl* 1) 0)
-      0
-      (let ((fmt (ldb (byte 2 1) *lcd-ctrl*))
-            (idx (+ x (* y +screen-w+)))
-            (base *lcd-fb-addr*))
-        (declare (type u8 fmt) (type u32 idx base))
-        (case fmt
-          (0 (rgb444-to-rgb888 (mem-read 16 (wrap 32 (+ base (* idx 2))) :le)))
-          (1 (rgb565-to-rgb888 (mem-read 16 (wrap 32 (+ base (* idx 2))) :le)))
-          (2 (logand (mem-read 32 (wrap 32 (+ base (* idx 4))) :le) #xFFFFFF))
-          (t 0)))))
+      isa.scanout:+blank+
+      (case (ldb (byte 2 1) *lcd-ctrl*)
+        (0 isa.scanout:+rgb444+)
+        (1 isa.scanout:+rgb565+)
+        (2 isa.scanout:+xrgb8888+)
+        (t isa.scanout:+blank+))))
+
+(define-fb-picture screen
+  :size (+screen-w+ +screen-h+) :format (lcd-format) :stride +screen-w+
+  :word (i (mem-read 32 (wrap 32 (+ *lcd-fb-addr* (* i 4))) :le)))
 
 (define-picture-hash ngage-frame-hash (ngage-size) (x y) (screen-pixel x y))
 
@@ -41,5 +32,6 @@
 (defun ngage-show () nil)
 
 (defun ngage-frame ()
+  (screen-latch)
   (picture-frame-end *frames* 1 ngage-show *hash-every* ngage-frame-hash (ngage-size))
   nil)

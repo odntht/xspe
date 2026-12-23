@@ -9,6 +9,8 @@
     (setq *fail* (+ *fail* 1))
     (format t "FAIL ~A: got ~8,'0X want ~8,'0X~%" name got want)))
 
+(defun lcd-first () "the first pixel of the picture as it is now" (screen-latch) (screen-pixel 0 0))
+
 (defun run-dev-tests ()
   (ngage-reset)
   ;; 1. SDRAM, VRAM & hardware MMIO
@@ -21,13 +23,23 @@
   ;; 2. LCD RGB444, RGB565 and XRGB8888 pixel scan-out
   (ng-write32 #xFF000000 1)             ; enable, RGB444
   (ng-write16 +vram-base+ #x0F00)       ; pure red
-  (chk "lcd-rgb444" (screen-pixel 0 0) #xFF0000)
+  (chk "lcd-rgb444" (lcd-first) #xFF0000)
   (ng-write32 #xFF000000 3)             ; enable, RGB565
   (ng-write16 +vram-base+ #x07E0)       ; pure green
-  (chk "lcd-rgb565" (screen-pixel 0 0) #x00FF00)
+  (chk "lcd-rgb565" (lcd-first) #x00FF00)
   (ng-write32 #xFF000000 5)             ; enable, XRGB8888
   (ng-write32 +vram-base+ #x00123456)
-  (chk "lcd-xrgb" (screen-pixel 0 0) #x123456)
+  (chk "lcd-xrgb" (lcd-first) #x123456)
+  (ng-write32 #xFF000000 7)             ; enable, and no such format
+  (chk "lcd-no-format" (lcd-first) 0)
+  (ng-write32 #xFF000000 4)             ; off, XRGB8888
+  (chk "lcd-off" (lcd-first) 0)
+  ;; the picture ends where the memory does: RGB565 in the last bytes of VRAM
+  (ng-write32 #xFF000000 3)
+  (ng-write32 #xFF000004 (+ +vram-base+ +vram-size+ (- (* 176 208 2))))
+  (ng-write16 (+ +vram-base+ +vram-size+ -2) #x001F)
+  (chk "lcd-last" (progn (screen-latch) (screen-pixel 175 207)) #x0000FF)
+  (ng-write32 #xFF000004 +vram-base+)
   (ng-write32 #xFF000000 1)             ; back to RGB444
 
   ;; 3. Symbian SWI HLE: HalGet, ChunkCreate, KeypadRead, AudioOpen/Write
