@@ -102,7 +102,7 @@ kit is organised by what things are, not by the PS3:
   may use (ELF, ISO 9660, inflate, guest structs) and `src/core/crypto` the shared cryptographic algorithms (AES, SHA-1, SHA-256, HMAC-SHA1, AES-CMAC); `src/dev` the devices
   machines share, each described once and instantiated by each machine
   (`src/dev/timer/rcnt`, the root counters of the PS1 and of the PS2's IOP; `src/dev/usb/ohci`, a USB host
-  controller, the PS2's IOP's; `src/dev/usb/ehci`, a USB 2.0 one; `src/dev/usb/xhci`, an xHCI one; `src/dev/storage/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/bus/pci`, a PCI function's interrupts (MSI, MSI-X, INTx) and the messages they send; `src/dev/storage/nvme`, an NVM Express controller with its namespace; `src/dev/storage/blk`, the block medium over a host image that the SD card, the ATA devices and the NVMe namespace read; `src/dev/audio/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
+  controller, the PS2's IOP's; `src/dev/usb/ehci`, a USB 2.0 one; `src/dev/usb/xhci`, an xHCI one; `src/dev/storage/ata`, an ATA channel with its disk, ATAPI drive and bus master DMA; `src/dev/bus/pci`, a PCI function's interrupts (MSI, MSI-X, INTx) and the messages they send; `src/dev/bus/virtio`, virtio devices of every revision (0.9.5 to 1.3), their split and packed virtqueues and their PCI, MMIO and CCW transports; `src/dev/storage/nvme`, an NVM Express controller with its namespace; `src/dev/storage/blk`, the block medium over a host image that the SD card, the ATA devices and the NVMe namespace read; `src/dev/audio/psg`, the sound channels of the Game Boy and the GBA). The PS3 is the first; the
   PS1 (`-DXSPE_MACHINE=ps1`, src/sys/ps1/README.md) the second: its
   `machine.cmake` routes the R3000A's memory accesses through its memory
   map (the `mips-bus` switch) and runs its guests interpreted (`interp`),
@@ -684,6 +684,14 @@ src/dev/bus/pci       a PCI function's type 0 configuration header (IDs, CMD, ST
                   bit until they end. A message sent joins one queue for every function, with its
                   requester ID, address and data, which the machine drains and routes to its
                   interrupt controller (PCI-MSG-*); INTA# is the device's baseline line 0
+src/dev/bus/virtio    virtio ([VIRTIO095] to [VIRTIO13]): the device types, the status, feature negotiation
+                  by revision, the configuration space with its generation, the split ring (indirect
+                  descriptors, EVENT_IDX, the legacy layout) and the packed ring (wrap counters, event
+                  suppression), a device type declared with DEFVIRTIO; the transports PCI (the legacy
+                  I/O BAR, the 1.0+ capabilities, MSI-X and INTx through src/dev/bus/pci), MMIO
+                  (version 1 and 2) and CCW (revisions 0 to 2, not wired: no ESA/390 channel
+                  subsystem); guest memory and interrupts through notinline hooks; mapped by no
+                  machine yet
 src/dev/storage/nvme      an NVM Express controller on the baseline device: its PCI Express configuration
                   space, registers, admin and I/O queues, PRP lists, MSI-X and INTx interrupts through
                   src/dev/bus/pci, the Admin command set, one namespace over src/dev/storage/blk with Read, Write,

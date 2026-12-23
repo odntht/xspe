@@ -55,6 +55,7 @@
   * [Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60, src/isa/cdc48, src/isa/cdc16)](#control-data-the-160-the-6000-and-cyber-series-srcisacdc12-srcisacdc60-srcisacdc48-srcisacdc16)
   * [USB host controllers (src/dev/usb/ehci, src/dev/usb/xhci)](#usb-host-controllers-srcdevusbehci-srcdevusbxhci)
   * [PCI functions (src/dev/bus/pci)](#pci-functions-srcdevbuspci)
+  * [virtio (src/dev/bus/virtio)](#virtio-srcdevbusvirtio)
   * [Storage controllers (src/dev/storage/ata)](#storage-controllers-srcdevstorageata)
   * [File formats and algorithms](#file-formats-and-algorithms)
   * [The Q35 PC (src/sys/q35, the i386 system level, src/dev/irq/i8259 and the other PC devices)](#the-q35-pc-srcsysq35-the-i386-system-level-srcdevirqi8259-and-the-other-pc-devices)
@@ -4221,6 +4222,58 @@ The OpenHCI controller (src/dev/usb/ohci) is [OHCI], under the PS2 above.
   `726a86cbda3d280135977337c7b19ecbaefc7b5da61d27b774b99cf756d2bc24`),
   BSD-2-Clause: the same capabilities' bits and a table entry's Mask bit,
   against which src/dev/bus/pci's were checked. Read for facts, nothing copied.
+
+### virtio (src/dev/bus/virtio)
+
+The OASIS documents are kept outside git in `~/sh0inx/data/manuals/virtio/`.
+src/dev/bus/virtio cites their sections; its revision numbers are 9 (0.9.5)
+and 10 to 13 (1.0 to 1.3). Read for facts, nothing copied.
+
+- **[VIRTIO095]** Rusty Russell. *Virtio PCI Card Specification v0.9.5
+  DRAFT*, 2012 May 7, 62 pages, SHA-256
+  `e16cc7bd228d44407133fded970feed8142f03c99e1902019e84f293ded65498`
+  (https://ozlabs.org/~rusty/virtio-spec/virtio-0.9.5.pdf). The legacy
+  interface: the PCI IDs (2.1), the I/O BAR header (2.2.2), the ring
+  layout, the feature bits of appendix B, virtio-mmio version 1 (appendix
+  X).
+- **[VIRTIO10]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.0*,
+  Committee Specification 04, 03 March 2016, SHA-256
+  `264b25a0363fe4fe47461fc4279efeb03d1c480bb132a735e20718802c7097d4`
+  (https://docs.oasis-open.org/virtio/virtio/v1.0/cs04/virtio-v1.0-cs04.html).
+  The device types and features of revision 10.
+- **[VIRTIO11]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.1*,
+  Committee Specification 01, 11 April 2019, SHA-256
+  `214594f42450eb92316c5c9063d77658a103d53abe1a0b3292a5ca8905a1b935`
+  (https://docs.oasis-open.org/virtio/virtio/v1.1/cs01/virtio-v1.1-cs01.html).
+  The packed ring and the features 33 to 38, CCW revision 2.
+- **[VIRTIO12]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.2*,
+  Committee Specification 01, 01 July 2022, SHA-256
+  `b58d555d1d5ddaed8589bc147ab5e064ebe4f3d0eb9573d4fcc69cfa45421c40`
+  (https://docs.oasis-open.org/virtio/virtio/v1.2/cs01/virtio-v1.2-cs01.html).
+  Shared memory regions, RING_RESET and NOTIF_CONFIG_DATA, the common
+  configuration to 3Ch.
+- **[VIRTIO13]** OASIS. *Virtual I/O Device (VIRTIO) Version 1.3*,
+  Committee Specification Draft 01, 06 October 2023, SHA-256
+  `3423e9507f2c363fc8e7bbdd013afc0436ed2954b79aa34db55cbf9afa07d45d`
+  (https://docs.oasis-open.org/virtio/virtio/v1.3/csd01/virtio-v1.3-csd01.html;
+  the same bytes as https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html).
+  The primary source: status (2.1), features (2.2), the configuration
+  space (2.5), the split and packed rings (2.6-2.8), notifications (2.9),
+  the PCI (4.1), MMIO (4.2) and CCW (4.3) transports, the device types (5),
+  the reserved feature bits (6).
+- **[LNXVIRTIO]** Linux's uapi headers as Arch Linux's linux-api-headers
+  1:7.1-1 installs them in `/usr/include/linux/`: `virtio_ids.h` (SHA-256
+  `e9957fd3ce022c978b4d06e6e222e74d9cb4697d17cda4001608b635c9516c0f`),
+  `virtio_config.h`
+  (`f105ac7d1ef044091ed5f2bd2d6b53c9b9f8717cc5a454c76e36ec1ded723cab`),
+  `virtio_pci.h`
+  (`fbe121a1bdfedfe6bc511d293cdbff1de37db5acf62cd35048e81309de6dd512`),
+  `virtio_mmio.h`
+  (`562812983bfea61bf5e1b29d8368f6bec5c398aec2a1a79489266ff73905fd91`),
+  `virtio_ring.h`
+  (`37a41ddca1c8832ce55c097ded42984f58489381b3273753ac42d5bbad43dc2c`),
+  BSD-3-Clause. The device IDs, the register offsets, `vring_need_event`;
+  checked against [VIRTIO13], nothing copied.
 
 ### Storage controllers (src/dev/storage/ata)
 
