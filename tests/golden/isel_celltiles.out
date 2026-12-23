@@ -1,4 +1,4 @@
-spu: 148 tiles and 143 lane views, 24 runs each
+spu: 145 tiles and 137 lane views, 24 runs each
 ppu: 140 tiles and 124 lane views, 24 runs each
 AH that subtracts: found
 a lane view of MPYHH that reads the low half: found

@@ -268,32 +268,6 @@
   (defvar *cell-word-tile* (list :op :word :rkind :i64 :params '(v) :okinds '(:v128) :body `(bit-field v ,+cell-word-place+ 32))
     "a scalar as the register that holds it: no instruction")
 
-  (defvar *spu-vec-tiles* (make-hash-table :test 'eq) "SPU ISA -> derived :v128 tiles")
-  (defvar *spu-vec-lane-tiles* (make-hash-table :test 'eq) "SPU ISA -> derived lane tiles")
-
-  (defun spu-vec-tiles (&optional (isa (and (find-package :isa.spu) (intern "SPU" :isa.spu))))
-    "Every 128-bit vector tile derived from SPU DEFINSNs (zero hand-authored tables)."
-    (when (and isa (gethash isa core::*isas*))
-      (or (gethash isa *spu-vec-tiles*)
-          (setf (gethash isa *spu-vec-tiles*)
-                (cons *cell-word-tile*
-                      (remove nil (mapcar #'spu-derive-vec-tile (isa-insn-list isa))))))))
-
-  (defun spu-vec-lane-tiles (&optional (isa (and (find-package :isa.spu) (intern "SPU" :isa.spu))))
-    "Per-lane views (:lane8, :lane16, :lane32, :lane64) of SPU's derived :v128 tiles."
-    (when (and isa (gethash isa core::*isas*))
-      (or (gethash isa *spu-vec-lane-tiles*)
-          (setf (gethash isa *spu-vec-lane-tiles*)
-                (loop for tl in (spu-vec-tiles isa)
-                      append (loop for (w params body okinds) in (getf tl :lanes)
-                                   collect (list :op (getf tl :op) :rkind (lane-kind w)
-                                                 :params params :okinds okinds :body body
-                                                 :insn (getf tl :insn)
-                                                 :clobbers (getf tl :clobbers))))))))
-
-  (defun spu-vec-width-tiles (w &optional (isa (and (find-package :isa.spu) (intern "SPU" :isa.spu))))
-    (remove-if-not (lambda (tl) (eq (getf tl :rkind) (lane-kind w))) (spu-vec-lane-tiles isa)))
-
   ;; ---- Cell PPU VMX / AltiVec host vector tiles derived directly from src/isa/ppc DEFINSNs -----
 
   (defun vmx-vr-place-p (key)
@@ -368,32 +342,6 @@
                               (when fixed (list :fixed fixed))
                               (when (tree-has nj-place rhs0) (list :nj t)) ; right only while VSCR[NJ] is 0
                               (when clob-sat (list :clobbers '(:vscr-sat))))))))))))))
-
-  (defvar *vmx-vec-tiles* (make-hash-table :test 'eq) "PPU ISA -> derived VMX :v128 tiles")
-  (defvar *vmx-vec-lane-tiles* (make-hash-table :test 'eq) "PPU ISA -> derived VMX lane tiles")
-
-  (defun vmx-vec-tiles (&optional (isa (and (find-package :isa.ppc) (intern "PPU" :isa.ppc))))
-    "Every 128-bit VMX/AltiVec vector tile derived from PPU DEFINSNs (zero hand-authored tables)."
-    (when (and isa (gethash isa core::*isas*))
-      (or (gethash isa *vmx-vec-tiles*)
-          (setf (gethash isa *vmx-vec-tiles*)
-                (cons *cell-word-tile* (remove nil (mapcar #'vmx-derive-vec-tile (isa-insn-list isa))))))))
-
-  (defun vmx-vec-lane-tiles (&optional (isa (and (find-package :isa.ppc) (intern "PPU" :isa.ppc))))
-    "Per-lane views (:lane8, :lane16, :lane32, :lane64) of PPU VMX's derived :v128 tiles."
-    (when (and isa (gethash isa core::*isas*))
-      (or (gethash isa *vmx-vec-lane-tiles*)
-          (setf (gethash isa *vmx-vec-lane-tiles*)
-                (loop for tl in (vmx-vec-tiles isa)
-                      append (loop for (w params body okinds) in (getf tl :lanes)
-                                   collect (list :op (getf tl :op) :rkind (lane-kind w)
-                                                 :params params :okinds okinds :body body
-                                                 :insn (getf tl :insn)
-                                                 :fixed (getf tl :fixed) :nj (getf tl :nj)
-                                                 :clobbers (getf tl :clobbers))))))))
-
-  (defun vmx-vec-width-tiles (w &optional (isa (and (find-package :isa.ppc) (intern "PPU" :isa.ppc))))
-    (remove-if-not (lambda (tl) (eq (getf tl :rkind) (lane-kind w))) (vmx-vec-lane-tiles isa)))
 
   ;; ---- Cell host operand view, leaves, bind target and lane alternatives -----------------------
 
@@ -930,137 +878,95 @@
                                                                (lambda (e k) (cell-lane-alternatives e k target)))
               (if (and gc (or (null c) (< gc c))) (values gc gplan) (values c plan))))))))
 
-  (defun spu-vec-lane-cover (expr kind leaves memo)
-    (cell-vec-lane-cover expr kind leaves memo #'spu-vec-width-tiles :spu))
-
-  (defun vmx-vec-lane-cover (expr kind leaves memo)
-    (cell-vec-lane-cover expr kind leaves memo #'vmx-vec-width-tiles :vmx))
-
-  ;; ---- host tables for Cell SPU and Cell PPU VMX -----------------------------------------------
+  ;; ---- the two vector hosts: what is derived from an ISA's DEFINSNs, and its table -----------------
 
   (defun cell-vec-cost (op kind)
     (declare (ignore kind))
     (if (eq op :word) 0 1))
 
-  (when (find-package :isa.spu) (register-host-bytes :spu-vec (intern "SPU" :isa.spu)))
-  (define-isel-host :spu-vec
-    :tiles spu-vec-tiles
-    :leaf-p cell-vec-leaf-p
-    :leaf-cost cell-vec-leaf-cost
-    :cost cell-vec-cost
-    :bind-target cell-vec-bind-target :unify-hook insn-unify-hook-64 :word-place 96
-    :operand cell-vec-operand-value
-    :lane-cover spu-vec-lane-cover)
+  (defvar *cell-vec-tiles* (make-hash-table :test 'equal) "(ISA . :whole) -> its derived :v128 tiles, (ISA . :lanes) -> their lane views")
 
-  ;; The SPU whole: its vector tiles, and scalars, which have no registers of their own: a number is the preferred word
-  ;; of a register, the other words anything. A tile that works on each 32-bit lane by itself is a scalar tile as it
-  ;; stands, as its result's preferred word hangs on its operands' preferred words alone
-  (defun spu-word-tiles ()
-    "the tiles over 32-bit lanes with no operand read whole, as tiles over numbers of 32 bits: the operation (:word op)"
-    (let ((lane (lane-kind 32)))
-      (loop for x in (spu-vec-width-tiles 32)
-            for kinds = (getf x :okinds) for params = (getf x :params)
-            when (every (lambda (k) (or (eq k lane) (and (consp k) (eq (car k) :imm)))) kinds)
-              collect (list :op (list :word (getf x :op)) :rkind :i64 :params params
-                            :okinds (substitute :i64 lane kinds)
-                            :body (simp `(wrap 32 ,(sublis (loop for p in params for k in kinds when (eq k lane) collect (cons p `(wrap 32 ,p)))
-                                                           (getf x :body))))
-                            :insn (getf x :insn) :clobbers (getf x :clobbers)))))
+  (defmacro define-cell-vectors (tag isa-name package derive host &rest entries)
+    "TAG-VEC-TILES, every 128-bit tile derived by DERIVE from the DEFINSNs of ISA-NAME (no table by hand), TAG-VEC-LANE-TILES,
+     their views per lane, TAG-VEC-WIDTH-TILES, those of one width, TAG-VEC-LANE-COVER, and the host table HOST with ENTRIES"
+    (flet ((name (what) (intern (format nil "~A-VEC-~A" (symbol-name tag) what) :isel)))
+      (let ((isa `(isa (and (find-package ,package) (intern ,isa-name ,package)))) (whole (name "TILES")) (lanes (name "LANE-TILES")) (width (name "WIDTH-TILES")))
+        `(progn
+           (defun ,whole (&optional ,isa)
+             (when (and isa (gethash isa core::*isas*))
+               (or (gethash (cons isa :whole) *cell-vec-tiles*)
+                   (setf (gethash (cons isa :whole) *cell-vec-tiles*) (cons *cell-word-tile* (remove nil (mapcar #',derive (isa-insn-list isa))))))))
+           (defun ,lanes (&optional ,isa)
+             (when (and isa (gethash isa core::*isas*))
+               (or (gethash (cons isa :lanes) *cell-vec-tiles*)
+                   (setf (gethash (cons isa :lanes) *cell-vec-tiles*)
+                         (loop for tl in (,whole isa)
+                               append (loop for (w params body okinds) in (getf tl :lanes)
+                                            collect (list* :op (getf tl :op) :rkind (lane-kind w) :params params :okinds okinds :body body
+                                                           (loop for k in '(:insn :fixed :nj :clobbers) append (list k (getf tl k))))))))))
+           (defun ,width (w &optional ,isa)
+             (remove-if-not (lambda (tl) (eq (getf tl :rkind) (lane-kind w))) (,lanes isa)))
+           (defun ,(name "LANE-COVER") (expr kind leaves memo)
+             (cell-vec-lane-cover expr kind leaves memo #',width ,tag))
+           (when (find-package ,package) (register-host-bytes ,host (intern ,isa-name ,package)))
+           (define-isel-host ,host
+             :tiles ,whole :leaf-p cell-vec-leaf-p :leaf-cost cell-vec-leaf-cost :cost cell-vec-cost :bind-target cell-vec-bind-target
+             :operand cell-vec-operand-value :word-place 96 :lane-cover ,(name "LANE-COVER") ,@entries)))))
 
-  (defun spu-number-leaf-p (x)
-    "is X a register of the guest of at most 32 bits, or a constant"
-    (or (static-p x)
-        ;; (a GPR by what the guest's registers hold: its slot in the state may be wider)
-        (and (consp x) (eq (car x) :reg) *prove-isa* (<= (target-width *prove-isa* '(:gpr nil)) 32))
-        (and (consp x) (member (car x) '(:slot :rf)) (let ((u (uwidth x))) (and u (<= u 32))))))
+  (define-cell-vectors :spu "SPU" :isa.spu spu-derive-vec-tile :spu-vec :unify-hook insn-unify-hook-64)
+  (define-cell-vectors :vmx "PPU" :isa.ppc vmx-derive-vec-tile :vmx)
 
-  (defvar *spu-word-tiles* nil "SPU-WORD-TILES's answer")
-  (defun spu-word-tiles-once () (or *spu-word-tiles* (setq *spu-word-tiles* (spu-word-tiles))))
-  (defun spu-tiles () (append (spu-vec-tiles) (spu-word-tiles-once)))
-  (defun spu-leaf-p (x kind leaves) (if (eq kind :i64) (spu-number-leaf-p x) (cell-vec-leaf-p x kind leaves)))
-  (defun spu-leaf-cost (x kind) (if (eq kind :i64) (if (static-p x) 1 0) (cell-vec-leaf-cost x kind)))
-  (defun spu-bind-target (tile var kind sub)
-    (if (eq kind :i64) (funcall (width-bind-target 32) tile var kind sub) (cell-vec-bind-target tile var kind sub)))
-  (defun spu-number-plan (plan args)
-    "PLAN, of a register whose words each compute a number, as one of that number alone: ARGS ((leaf . number) ...); nil
-     when a step of it moves something between the words"
-    (labels ((number (x)
-               (let ((a (assoc x args :test #'equal)))
-                 (cond (a (cdr a))
-                       ((and (consp x) (eq (car x) 'vsplat) (eql (second x) 32)) (third x))
-                       ((and (integerp x) (= x (* (ldb (byte 32 0) x) (floor (1- (ash 1 128)) (1- (ash 1 32)))))) (ldb (byte 32 0) x))
-                       (t (return-from spu-number-plan nil)))))
-             (walk (p kind)
-               (cond ((eq (car p) :leaf) (if (and (consp kind) (eq (car kind) :imm)) p (list :leaf (number (second p)))))
-                     ((eq (car p) :static) (list :static (second p) (walk (third p) kind) (walk (fourth p) kind)))
-                     (t (destructuring-bind (op rkind kinds &rest children) (cdr p)
-                          (declare (ignore rkind))
-                          (let ((x (find (list :word op) (spu-word-tiles-once) :key (lambda (x) (getf x :op)) :test #'equal)))
-                            (unless x (return-from spu-number-plan nil))
-                            (list* :op (list :word op) :i64 (substitute-if :i64 #'atom kinds) (mapcar #'walk children kinds))))))))
-      (walk plan :v128)))
-
-  (defun spu-number-cover (expr leaves)
-    "the plan of EXPR, a number of at most 32 bits: what each word of a register computes from the words beside it"
-    (let ((args nil))
-      (labels ((walk (x)
-                 (cond ((or (atom x) (eq (car x) 'quote) (static-p x)) x)
-                       ((spu-number-leaf-p x)
-                        (car (or (find x args :key #'cddr :test #'equal)
-                                 (let ((v (intern (format nil "%NUMBER-~D" (length args)) :isel))) (car (push (list* v (list :slot v) x) args))))))
-                       (t (cons (car x) (mapcar #'walk (cdr x)))))))
-        (let ((body (walk expr)) (u (uwidth expr)))
-          (when (and args u (<= u 32))
-            (let* ((outer *uwidth-leaf*)
-                   (*uwidth-leaf* (lambda (x) (cond ((assoc x args) 32) ((find x args :key #'cadr :test #'equal) 128) (outer (funcall outer x))))))
-              (multiple-value-bind (c plan)
-                  (vec-lane-cover-body (list 32 (mapcar #'car args) body (mapcar #'cadr args)) leaves (make-hash-table :test 'equal)
-                                       #'spu-vec-width-tiles #'cell-vec-leaf-cost (lambda (e k) (cell-lane-alternatives e k :spu)))
-                (let ((number (and c (spu-number-plan plan (mapcar #'cdr args))))) (and number (values c number))))))))))
-
-  (defun spu-cover (expr kind leaves memo)
-    (if (eq kind :i64) (spu-number-cover expr leaves) (spu-vec-lane-cover expr kind leaves memo)))
-  (when (find-package :isa.spu) (register-host-bytes :spu (intern "SPU" :isa.spu)))
-  (define-isel-host :spu
-    :tiles spu-tiles
-    :leaf-p spu-leaf-p
-    :leaf-cost spu-leaf-cost
-    :cost cell-vec-cost
-    :bind-target spu-bind-target
-    :unify-hook insn-unify-hook-64 :word-place 96 :gpr-width 32
-    :operand cell-vec-operand-value
-    :lane-cover spu-cover)
-
-  (when (find-package :isa.ppc) (register-host-bytes :vmx (intern "PPU" :isa.ppc)))
-  (define-isel-host :vmx
-    :tiles vmx-vec-tiles
-    :leaf-p cell-vec-leaf-p
-    :leaf-cost cell-vec-leaf-cost
-    :cost cell-vec-cost
-    :bind-target cell-vec-bind-target :word-place 96
-    :operand cell-vec-operand-value
-    :lane-cover vmx-vec-lane-cover)
-
-  ;; PowerPC with VMX: the scalar host's tiles and these, an operand's or a result's kind saying whose it is. The flags
-  ;; of a guest's vector unit stay in vector registers, as nothing moves between those and the scalar ones but memory
-  (defun ppc-vector-kind-p (kind) (or (eq kind :v128) (and (lane-kind-width kind) t) (and (consp kind) (eq (car kind) :imm))))
+  ;; a scalar host's tiles and a vector host's in one table, an operand's or a result's kind saying whose it is
+  (defun cell-vector-kind-p (kind) (or (eq kind :v128) (and (lane-kind-width kind) t) (and (consp kind) (eq (car kind) :imm))))
   (defun nj-tile-p (tile) (getf tile :nj))
-  (defun ppc-with-vectors (scalar vector)
+  (defun cell-with-vectors (scalar vector lane-cover &rest entries)
     "the host table SCALAR with VECTOR's tiles beside its own, but those that need VSCR[NJ] at 0: no block sets it"
     (flet ((pick (key at)
              (let ((s (host-entry scalar key)) (v (host-entry vector key)))
-               (lambda (&rest args) (apply (if (ppc-vector-kind-p (nth at args)) v s) args))))
+               (lambda (&rest args) (apply (if (cell-vector-kind-p (nth at args)) v s) args))))
            (both (key)
              (let ((s (host-entry scalar key)) (v (host-entry vector :tiles)) (kept nil))
                (lambda (&rest args) (or kept (setq kept (append (apply s args) (remove-if #'nj-tile-p (apply v args)))))))))
       (let ((cost (host-entry scalar :cost)))
         (append (list :tiles (both :tiles) :search-tiles (both :search-tiles) :leaf-p (pick :leaf-p 1) :leaf-cost (pick :leaf-cost 1)
-                      :bind-target (pick :bind-target 2) :operand (pick :operand 0) :word-role :vector
-                      :cost (lambda (op kind) (if (eq op :word) 0 (funcall cost op kind))))
-                (list :word-place (getf vector :word-place)
-                      :lane-cover (lambda (expr kind leaves memo)
-                                    (cell-vec-lane-cover expr kind leaves memo (lambda (w) (remove-if #'nj-tile-p (vmx-vec-width-tiles w))) :vmx)))
-                scalar))))
+                      :bind-target (pick :bind-target 2) :operand (pick :operand 0) :cost (lambda (op kind) (if (eq op :word) 0 (funcall cost op kind)))
+                      :word-place (getf vector :word-place) :lane-cover lane-cover)
+                entries scalar))))
+  ;; PowerPC with VMX. The flags of a guest's vector unit stay in vector registers, as nothing moves between those and
+  ;; the scalar ones but memory
   (when (and (assoc :ppc *isel-hosts*) (find-package :isa.ppc))
-    (setf (cdr (assoc :ppc *isel-hosts*)) (ppc-with-vectors (cdr (assoc :ppc *isel-hosts*)) (cdr (assoc :vmx *isel-hosts*)))))
+    (setf (cdr (assoc :ppc *isel-hosts*))
+          (cell-with-vectors (cdr (assoc :ppc *isel-hosts*)) (isel-host :vmx)
+                             (lambda (expr kind leaves memo) (cell-vec-lane-cover expr kind leaves memo (lambda (w) (remove-if #'nj-tile-p (vmx-vec-width-tiles w))) :vmx))
+                             :word-role :vector)))
+
+  ;; The SPU whole. Its scalars have no registers of their own: a number is the preferred word of a register, the other
+  ;; words anything. A tile that works on each 32-bit lane by itself, (:word op), is one over numbers as it stands, and
+  ;; a number is covered as such a lane
+  (defun spu-number-tiles (kind)
+    "the tiles over 32-bit lanes with no operand read whole, their lanes numbers of KIND"
+    (loop for x in (spu-vec-width-tiles 32) for params = (getf x :params) for ks = (getf x :okinds) for lanes = (remove-if #'consp ks)
+          when (every (lambda (k) (eq k (lane-kind 32))) lanes)
+            collect (list :op (list :word (getf x :op)) :rkind kind :params params :okinds (substitute kind (lane-kind 32) ks) :insn (getf x :insn)
+                          :body (simp `(wrap 32 ,(sublis (loop for p in params for k in ks unless (consp k) collect (cons p `(wrap 32 ,p))) (getf x :body)))))))
+  (defun spu-number-leaf-p (x &optional kind leaves)
+    "is X a register of the guest of at most 32 bits, or a constant (a GPR by what it holds: its slot may be wider)"
+    (declare (ignore kind leaves))
+    (or (static-p x) (and (consp x) (<= (or (case (car x) (:reg (and *prove-isa* (target-width *prove-isa* '(:gpr nil)))) ((:slot :rf) (uwidth x))) 128) 32))))
+  (let ((lanes nil))
+    (defun spu-number-cover (expr kind leaves memo)
+      (if (not (eq kind :i64))
+          (spu-vec-lane-cover expr kind leaves memo)
+          (multiple-value-bind (body args) (core::number-as-lane expr #'spu-number-leaf-p #'static-p)
+            (when (and args (<= (or (uwidth expr) 64) 32))
+              (multiple-value-bind (c plan) (cover-lane-body body 32 (mapcar #'car args) (or lanes (setq lanes (spu-number-tiles (lane-kind 32)))) #'cell-vec-leaf-cost
+                                                             (lambda (e k) (cell-lane-alternatives e k :spu)))
+                (and c (values c (sublis (acons (lane-kind 32) :i64 args) plan)))))))))
+  (when (find-package :isa.spu)
+    (register-host-bytes :spu (intern "SPU" :isa.spu))
+    (push (cons :spu (cell-with-vectors (list :tiles (lambda () (spu-number-tiles :i64)) :search-tiles (lambda () (spu-number-tiles :i64)) :leaf-p #'spu-number-leaf-p
+                                              :leaf-cost (lambda (x kind) (declare (ignore kind)) (if (static-p x) 1 0)) :cost #'cell-vec-cost
+                                              :bind-target (width-bind-target 32) :operand #'cell-vec-operand-value)
+                                        (isel-host :spu-vec) #'spu-number-cover :unify-hook #'insn-unify-hook-64 :gpr-width 32 :numbers t))
+          *isel-hosts*))
 )

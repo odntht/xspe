@@ -14,7 +14,7 @@
   (defun tile-of (op)
     (unless *spu-host-tiles*
       (setq *spu-host-tiles* (make-hash-table :test 'equal))
-      (dolist (x (isel::spu-tiles)) (setf (gethash (getf x :op) *spu-host-tiles*) x)))
+      (dolist (x (funcall (getf (isel::isel-host :spu) :tiles))) (setf (gethash (getf x :op) *spu-host-tiles*) x)))
     (gethash op *spu-host-tiles*))
 
   (define-rec-gen-defaults :tied t)
