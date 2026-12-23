@@ -11,7 +11,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(*effectful-vocabulary* free-symbols-p core-macro-p plain-calls-p free-mention-p vmap-parts lane-normal *lane-field-memo*
             not-lanes lane-scalar lane-field lane-factor lane-value-alternatives lane-product-halves gather-bits-folded
-            lane-low-fields lane-no-zeros))
+            lane-low-fields lane-no-zeros number-as-lane))
 
   ;; ---- what a form reads -----------------------------------------------------------------------------------
 
@@ -299,6 +299,19 @@
             (setq x `(let ((r ,x)) (logior r (vmap 8 (lambda (l) (lane-le 8 r (logand (- l ,(* n b)) 15))) ,iota)))))
           (let ((k (floor at 8)))
             `(let ((r ,x)) (vmap 8 (lambda (l) (if (= l ,k) (lane-le 8 r ,(* 7 b)) ,(if (= w 8) `(if (= l ,(1+ k)) (lane-le 8 r 15) 0) 0))) ,iota)))))))
+
+  (defun number-as-lane (x leaf-p constant-p)
+    "X, a number computed from leaves (LEAF-P) and constants (CONSTANT-P), as what one lane computes: the same over a
+     variable for each leaf, and ((variable . leaf) ...). On a machine that keeps a number in one lane of a vector
+     register, whatever the lanes beside it hold, an operation on every lane by itself computes it"
+    (let ((args nil))
+      (labels ((walk (x)
+                 (cond ((or (atom x) (eq (car x) 'quote) (funcall constant-p x)) x)
+                       ((funcall leaf-p x)
+                        (car (or (rassoc x args :test #'equal)
+                                 (car (push (cons (intern (format nil "%NUMBER-~D" (length args)) :core) x) args)))))
+                       (t (cons (car x) (mapcar #'walk (cdr x)))))))
+        (let ((body (walk x))) (values body args)))))
 
   (defun lane-low-fields (x)
     "X, a lane's body, with a low field written one way, however it was read: (SEXT N V) and, of a lane, (WRAP N L)"

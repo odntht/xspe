@@ -482,8 +482,8 @@
   ;;                  loads to shift/mask reads and sub-word stores to read-modify-write stores
   ;;                  (HOST-MEMORY-MODEL)
   ;;   :word-place    the bit of a vector register at which the host holds a scalar in it (the SPU: 96, its
-  ;;                  preferred word); :word-role: only registers of that role (DEFREGS), for a host whose scalars
-  ;;                  have registers of their own (WORD-PLACE)
+  ;;                  preferred word); :word-role: only registers of that role (DEFREGS), for a host whose scalars have
+  ;;                  registers of their own (WORD-PLACE); :numbers t: :lane-cover covers a scalar of any form too
   ;;   :write-kind    (target) -> the cover's kind of a write to TARGET
   ;;                  (WRITE-KIND); absent: the kind from the target's form
   ;;   :trap-tiles    () -> tiles that trap themselves (their :traps: x86's
@@ -1291,9 +1291,7 @@
           (let ((lane-exact nil)
                 (stat-leaf (and best (null leaves) (member kind '(:i64 :k64)) *static-p* (funcall *static-p* expr))))
             (when (and *lane-cover* (not stat-leaf) (consp expr)
-                       (member (car expr) (if (member kind '(:i64 :k64)) (if (and (eq kind :i64) (getf *isel-host* :word-place) (null (getf *isel-host* :word-role)))
-                                                                             (list (car expr)) ; its numbers live in vector registers
-                                                                             '(logior wrap gather-bits))
+                       (member (car expr) (if (member kind '(:i64 :k64)) (if (and (eq kind :i64) (getf *isel-host* :numbers)) (list (car expr)) '(logior wrap gather-bits))
                                               '(vmap vsplat logand logior logxor wrap bswap dpb ash ldb bit-field rotl))))
               (multiple-value-bind (c plan exact) (funcall *lane-cover* expr kind leaves memo)
                 (when exact (setq lane-exact t))
