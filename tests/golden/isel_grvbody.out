@@ -1,4 +1,4 @@
-rows proved (words, rules): (36 27)
+rows proved (words, rules): (36 54)
 wrong row (< A B) (:SIGNED :SIGNED): REFUTED
 wrong row (ASH A (- B)) (:SIGNED :COUNT): REFUTED
 wrong row (FLOOR A B) (:SIGNED :DIVISOR): REFUTED

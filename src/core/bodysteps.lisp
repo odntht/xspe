@@ -68,14 +68,23 @@
     "((form operand ...) step class ...): FORM's low 32 bits, or a test's bit, as STEP on its operands' 32 bits, where
      each operand is of its CLASS (*BODY-CLASSES*); :ANY needs no range, only the low bits are read")
 
-  (defparameter *body-classes*
-    '((:unsigned 0 #xFFFFFFFF) (:signed #x-80000000 #x7FFFFFFF) (:count 0 31) (:divisor 1 #x7FFFFFFF))
-    "(class lo hi): the values an operand of CLASS may have")
+  (defvar *body-lane* 32 "the bits of a step's result: 32, or 16 where a host has twice the lanes for it (BODY-STEPS' third argument)")
+
+  (defun body-class (class)
+    "-> lo, hi: the values an operand of CLASS may have in a lane of *BODY-LANE* bits"
+    (let ((n (ash 1 *body-lane*)))
+      (ecase class (:unsigned (values 0 (1- n))) (:signed (values (- (ash n -1)) (1- (ash n -1)))) (:count (values 0 (1- *body-lane*)))
+                   (:divisor (values 1 (1- (ash n -1)))))))
+
+  (defun body-lane-rules ()
+    "*BODY-RULES* for lanes of *BODY-LANE* bits: the table is written for 32, and says 31 for a lane's highest bit"
+    (labels ((lane (x) (cond ((consp x) (cons (lane (car x)) (lane (cdr x)))) ((eql x 32) *body-lane*) ((eql x 31) (1- *body-lane*)) (t x))))
+      (if (= *body-lane* 32) *body-rules* (lane *body-rules*))))
 
   (defun body-value (a class)
-    "the whole number that the 32 bits A stand for in an operand of CLASS; of :ANY, one of 40 bits with A its low ones and
+    "the whole number that the lane A stands for in an operand of CLASS; of :ANY, one of 8 bits more with A its low ones and
      (body-above a) the rest"
-    (case class (:any `(sext 40 (logior ,a (ash ,(body-above a) 32)))) (:signed `(sext 32 ,a)) (t a)))
+    (case class (:any `(sext ,(+ *body-lane* 8) (logior ,a (ash ,(body-above a) ,*body-lane*)))) (:signed `(sext ,*body-lane* ,a)) (t a)))
 
   (defun body-above (a) "the name of what :ANY's operand A has above its 32 bits" (intern (format nil "~A-ABOVE" a) :core))
 
@@ -219,7 +228,7 @@
 
   (defun body-class-p (class lo hi)
     (or (eq class :any)
-        (destructuring-bind (l h) (cdr (assoc class *body-classes*)) (and lo (<= l lo) (<= hi h)))))
+        (multiple-value-bind (l h) (body-class class) (and lo (<= l lo) (<= hi h)))))
 
   (defun body-put (step env)
     "STEP with its operands' steps ENV put in, a constant count's arithmetic done, and a word that all bits or none of the
@@ -229,28 +238,28 @@
                (cond ((and (member op '(- logand)) (every #'integerp (cdr new))) (apply op (cdr new)))
                      ((not (member op '(logand logior logxor))) new)
                      ((and (eq op 'logand) (or (eql a 0) (eql b 0))) 0)
-                     ((eql b (if (eq op 'logand) #xFFFFFFFF 0)) a)
-                     ((eql a (if (eq op 'logand) #xFFFFFFFF 0)) b)
+                     ((eql b (if (eq op 'logand) (1- (ash 1 *body-lane*)) 0)) a)
+                     ((eql a (if (eq op 'logand) (1- (ash 1 *body-lane*)) 0)) b)
                      (t new))))))
 
   (defun body-divisor (d)
     "the divisor D, 1 to 2^31 - 1, as a word that is no other for any 32 bits: a kind that has no value at a divisor of 0
      is then right without anything being assumed"
-    (if (integerp d) d (let ((e `(logand ,d #x7FFFFFFF))) `(if (= (b2i (= ,e 0)) 1) 1 ,e))))
+    (if (integerp d) d (let ((e `(logand ,d ,(1- (ash 1 (1- *body-lane*)))))) `(if (= (b2i (= ,e 0)) 1) 1 ,e))))
 
   (defun body-step (x)
     "X, a form of whole numbers, as its row's step on its operands' own steps; a test as t, nil or its bit"
     ;; a shift by a constant: right where it is negative. Past the last bit nothing is left of a number that is not
     ;; negative; of the others the sign is, which 31 gives in the range that :SIGNED asks for
-    (let ((x (cond ((and (eq (car x) 'ash) (integerp (third x)) (< (third x) -31))
+    (let ((x (cond ((and (eq (car x) 'ash) (integerp (third x)) (< (third x) (- 1 *body-lane*)))
                     (multiple-value-bind (lo hi) (body-range (second x))
                       (when (and lo (>= lo 0) (= (ash hi (third x)) 0)) (return-from body-step 0)))
-                    `(ash ,(second x) (- 31)))
+                    `(ash ,(second x) (- ,(1- *body-lane*))))
                    ((and (eq (car x) 'ash) (integerp (third x)) (< (third x) 0)) `(ash ,(second x) (- ,(- (third x)))))
-                   ((and (eq (car x) 'ash) (integerp (third x)) (> (third x) 31)) (return-from body-step 0))
+                   ((and (eq (car x) 'ash) (integerp (third x)) (> (third x) (1- *body-lane*))) (return-from body-step 0))
                    (t x)))
           (ranges nil))
-      (dolist (row *body-rules* (apply #'body-refuse x ranges))
+      (dolist (row (body-lane-rules) (apply #'body-refuse x ranges))
         (destructuring-bind (form step &rest classes) row
           (when (and (eq (car form) (car x)) (= (length form) (length x)))
             (let ((args (loop for p in (cdr form) for v in (cdr x)
@@ -266,14 +275,14 @@
                                                  '(a b) args classes)))))))))))
 
   (defun body-bits (x)
-    "the low 32 bits of the whole number X (BODY-EXPAND's) as steps"
-    (cond ((integerp x) (ldb (byte 32 0) x))
+    "the low bits of the whole number X (BODY-EXPAND's), a lane of them, as steps"
+    (cond ((integerp x) (ldb (byte *body-lane* 0) x))
           ((atom x) x)
           ((gethash x *body-memo*))
           (t (setf (gethash x *body-memo*) (body-bits-1 x)))))
 
   (defun body-bits-1 (x)
-    (cond ((and (member (car x) '(wrap sext)) (integerp (second x)) (>= (second x) 32)) (body-bits (third x)))
+    (cond ((and (member (car x) '(wrap sext)) (integerp (second x)) (>= (second x) *body-lane*)) (body-bits (third x)))
           ((eq (car x) 'if)
            (let ((c (body-test (second x))))
              (flet ((arm (y truth)
@@ -318,10 +327,12 @@
            (*body-facts* (loop for (nil . v) in values for (nil lo hi) in ranges collect (list* v lo hi))))
       (with-body-facts (append (body-division-facts whole) *body-facts*) (funcall f whole))))
 
-  (defun body-steps (x ranges)
-    "the low 32 bits of the body X as steps on 32 bits; RANGES ((operand lo hi) ...); nil when a step has no rule"
+  (defun body-steps (x ranges &optional (lane 32))
+    "the low 32 bits of the body X as steps on 32 bits; RANGES ((operand lo hi) ...); nil when a step has no rule. LANE 16:
+     its low 16 bits as steps on 16, each operand its low 16 bits; a step that needs all of a number then has no rule
+     where the number may have more"
     (setq *body-why* nil)
-    (catch 'body-steps (body-on-ranges x ranges #'body-bits)))
+    (let ((*body-lane* lane)) (catch 'body-steps (body-on-ranges x ranges #'body-bits))))
 
   (defun body-bounds (x ranges)
     "-> lo, hi of the whole number that the body X is; nil when the caller's ranges do not say"

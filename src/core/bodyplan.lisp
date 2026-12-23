@@ -72,13 +72,13 @@
             (and plan (reduce (lambda (p c) (subst (third c) (list :leaf (first c)) p :test #'equal)) cuts :initial-value plan)))))))
 
   (defun body-prove-row (form step classes)
-    "is STEP the low 32 bits of FORM (a test: its bit) on every value of the operands in CLASSES? -> t, or what failed"
+    "is STEP the low bits of FORM (a lane of them; a test: its bit) on every value of the operands in CLASSES? -> t, or what failed"
     (let* ((operands (body-row-operands form))
            (whole (sublis (mapcar (lambda (x c) (cons x (body-value x c))) operands classes) form))
            (fields (loop for x in operands for c in classes
-                         collect (cons x (if (eq c :count) 5 32)) when (eq c :any) collect (cons (body-above x) 8)))
-           (assume (loop for x in operands for c in classes when (eq c :divisor) return `(and (< 0 ,x) (< ,x #x80000000))))
-           (r (funcall *body-prover* (if (member (car form) '(= /= < <= > >=)) `(b2i ,whole) `(wrap 32 ,whole)) step fields assume 40)))
+                         collect (cons x (if (eq c :count) (1- (integer-length *body-lane*)) *body-lane*)) when (eq c :any) collect (cons (body-above x) 8)))
+           (assume (loop for x in operands for c in classes when (eq c :divisor) return `(and (< 0 ,x) (< ,x ,(ash 1 (1- *body-lane*))))))
+           (r (funcall *body-prover* (if (member (car form) '(= /= < <= > >=)) `(b2i ,whole) `(wrap ,*body-lane* ,whole)) step fields assume (+ *body-lane* 8))))
       (if (eq (car r) :proved) t (list whole r))))
 
   (defun body-prove-word (word form)
@@ -99,7 +99,9 @@
       (dolist (f (list `(b2i (= ,d 0)) `(ash ,d -31)))
         (unless (eq (car (funcall *body-prover* f 0 '((d . 32)) nil 32)) :proved) (error "bodyplan: the divisor ~S can be what it must not" d))))
     (list (loop for (word form) in *body-words* sum (body-prove-word word form))
-          (loop for (form step . classes) in *body-rules*
-                for r = (body-prove-row form step classes)
-                do (unless (eq r t) (error "bodyplan: the rule ~S does not hold: ~S" form r))
-                count t))))
+          (loop for lane in '(32 16)
+                sum (let ((*body-lane* lane))
+                      (loop for (form step . classes) in (body-lane-rules)
+                            for r = (body-prove-row form step classes)
+                            do (unless (eq r t) (error "bodyplan: the rule ~S does not hold in ~D bits: ~S" form lane r))
+                            count t))))))
