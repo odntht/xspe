@@ -319,6 +319,7 @@ set(kernplan_lisp_base
     ${PROJECT_SOURCE_DIR}/src/core/vec.lisp
     ${PROJECT_SOURCE_DIR}/src/core/dag.lisp
     ${PROJECT_SOURCE_DIR}/src/core/flagbits.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/lanebits.lisp
     ${PROJECT_SOURCE_DIR}/src/core/crypto/aes.lisp
     ${PROJECT_SOURCE_DIR}/src/core/crypto/crc.lisp
     ${PROJECT_SOURCE_DIR}/src/core/undef.lisp
