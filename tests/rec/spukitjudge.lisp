@@ -1,4 +1,4 @@
-;;;; spukitjudge.lisp - a random start for both sides, and what differs after a run.
+;;;; spukitjudge.lisp - a random start for both sides, and what differs after a run (spukitrun.lisp, spuprogrun.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :rec)

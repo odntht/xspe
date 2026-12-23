@@ -64,9 +64,21 @@
 
 ;;; ---- the state --------------------------------------------------------------------------------------------
 
+;; what a block does to the state in the store, for who decides which registers stay (rspspu.lisp's programs): how many
+;; quadwords it loads and stores, and a bit for each 8 bytes of the state that it reaches
+(declaim (type u32 *rec-spu-loads* *rec-spu-stores*) (type (simple-array u64 (8)) *rec-spu-reached*))
+(define-tls *rec-spu-loads* *rec-spu-stores* *rec-spu-reached*)
+(defparameter *rec-spu-loads* 0)
+(defparameter *rec-spu-stores* 0)
+(defparameter *rec-spu-reached* (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0))
+
 (defun rec-spu-quad (load r at)
   "load (LOAD 1) or store R, the quadword that the local store's address AT is in"
   (declare (type u8 load r) (type u32 at))
+  (if (= load 1) (setq *rec-spu-loads* (+ *rec-spu-loads* 1)) (setq *rec-spu-stores* (+ *rec-spu-stores* 1)))
+  (let ((k (ash (- at +spu-state+) -3)))
+    (declare (type u32 k))
+    (when (< k 512) (setf (aref *rec-spu-reached* (ash k -6)) (logior (aref *rec-spu-reached* (ash k -6)) (wrap 64 (ash 1 (logand k 63)))))))
   (rec-spu (if (= load 1) (spuw lqa :rt r :i16 (ash (logandc2 at 15) -2)) (spuw stqa :rt r :i16 (ash (logandc2 at 15) -2))))
   nil)
 
@@ -198,11 +210,18 @@
         (rec-temp-free r d)
         d)))
 
+(declaim (type u32 *rec-spu-tables-at*))
+(define-tls *rec-spu-tables-at*)
+(defparameter *rec-spu-tables-at* 0 "the local store address of all the tables, which stay there; 0: each block has those it names")
+
 (defun rec-spu-table-in (table)
-  "a vector temporary with the address of TABLE, once it is known (REC-SPU-TABLES-FLUSH)"
+  "a vector temporary with the address of TABLE, or for a block with tables of its own the place for it (REC-SPU-TABLES-FLUSH)"
   (declare (type u32 table))
   (let ((r (rec-vtemp)))
     (declare (type u8 r))
+    (when (/= *rec-spu-tables-at* 0)
+      (rec-spu (spuw ila :rt r :i18 (+ *rec-spu-tables-at* (* 256 table))))
+      (return-from rec-spu-table-in r))
     (setf (aref *rec-spu-table-fix* (* 2 *rec-spu-ntable*)) *rec-pos*
           (aref *rec-spu-table-fix* (+ (* 2 *rec-spu-ntable*) 1)) table)
     (setq *rec-spu-ntable* (+ *rec-spu-ntable* 1))

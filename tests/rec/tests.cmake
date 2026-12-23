@@ -748,6 +748,9 @@ xspe_eval_test(rec_spuplans ${XSPE_CORE} ${XSPE_SPU} ${XSPE_ISEL_CORE} ${XSPE_IS
     ${CMAKE_CURRENT_LIST_DIR}/spuplans.lisp)
 set_tests_properties(rec_spuplans PROPERTIES PROCESSORS ${XSPE_CTIL_WORKERS} TIMEOUT 3600)
 xspe_ctil_opts(TESTS rec_spuplans OPTS --workers ${XSPE_CTIL_WORKERS})
+# and programs with branches, which grow piece by piece (spuprog.lisp), the same two ways
+xspe_eval_test(rec_spuprog ${rec_spukit} ${CMAKE_CURRENT_LIST_DIR}/spuprog.lisp ${rec_spukit_judge} ${CMAKE_CURRENT_LIST_DIR}/spuprogrun.lisp)
+xspe_lower_run(rec_spuprogc rec_spuprogc NO_ECL ${rec_spukit} ${CMAKE_CURRENT_LIST_DIR}/spuprog.lisp)
 
 if(NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
