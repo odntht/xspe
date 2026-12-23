@@ -28,6 +28,7 @@
 
 #include "lv2sc.h"
 #include "../window/window.h"
+#include "lv2math.h"
 
 #ifdef CTIL_LV2_LISP_HOST
 /* the host functions in Lisp (src/os/lv2/host.lisp) make LV2's calls by this one */
