@@ -5,6 +5,8 @@
 ;;;; have none. A float of 32 bits is every whole number from -2^24 to 2^24, and a sum, a difference or a product of such
 ;;;; numbers that is one of them again has no rounding (IEEE 754: the result is the exact one where a float is it). So a
 ;;;; node whose number stays within that limit becomes a float node with the same number, and nothing is approximate.
+;;;; What takes several steps keeps each of them within the limit, not the last one alone; and a float made of a number has
+;;;; +0 for 0, as grv's has (GW-MINUS-ZERO-P).
 ;;;;
 ;;;; Where each number stays, grv knows (GRV-P-BOUNDS: least and greatest, known bits). What does not fit is refused by
 ;;;; name and never rounded: *GRV-WHOLE-WHY*, *GRV-WHOLE-WHY-KIND*.
@@ -168,9 +170,13 @@
                  (declare (type u32 down top) (type s64 dl dh))
                  ;; the bits above the run go, where there can be any
                  (unless (or (= (+ p n) end) (and (>= dl 0) (<= dh top)))
-                   ;; they are what is left of the whole ones at 2^(P + N): the fraction, exact as the product is
-                   (setq down (gw-times (grv "ffract" (gw-times y (- (the s32 (+ p n))))) n) dl 0 dh top)
-                   (when (> p 0) (setq down (grv "ffloor" down))))
+                   ;; they are what is left of the whole ones at 2^(P + N): the fraction, which 24 bits hold; past them
+                   ;; (bit 24 of a number below zero) the whole ones are taken off
+                   (if (> (+ p n) 24)
+                       (setq down (grv "fsub" down (gw-times (gw-down y (the s32 (+ p n))) n)))
+                       (progn (setq down (gw-times (grv "ffract" (gw-times y (- (the s32 (+ p n))))) n))
+                              (when (> p 0) (setq down (grv "ffloor" down)))))
+                   (setq dl 0 dh top))
                  (setq down (gw-times down p) sl (+ sl (ash dl p)) sh (+ sh (ash dh p))
                        sum (if (= sum +grv-none+) down (grv "fadd" sum down))))
                (setq p (+ p n))))
@@ -264,7 +270,8 @@
   (declare (type u32 a c op))
   (if (= op 0)
       (gw-mask a c)
-      ;; the bits of A that are not in the constant stay; those that are become ones, or turn over
+      ;; the bits of A that are not in the constant stay; those that are become ones, or turn over. Each step is a number
+      ;; within the limit: the constant's bits that A has not, and for OP 2 A's that the constant has not
       (let* ((y (grv-whole-number a)) (lo *gw-l*) (hi *gw-h*) (both (gw-mask a c)) (bl *gw-l*) (bh *gw-h*) (v (sext 32 c)))
         (declare (type u32 y both) (type s64 lo hi bl bh) (type s32 v))
         (if (or (< v (- *gw-limit*)) (> v *gw-limit*))
@@ -275,8 +282,8 @@
               (cond ((= c 0) y)
                     ;; none of them is ever set in A
                     ((and (= bl 0) (= bh 0)) (grv "fadd" y k))
-                    ((= op 1) (grv "fadd" (grv "fsub" y both) k))
-                    (t (grv "fadd" (grv "fsub" y (grv "fadd" both both)) k))))))))
+                    ((= op 1) (grv "fadd" y (grv "fsub" k both)))
+                    (t (grv "fadd" (grv "fsub" y both) (grv "fsub" k both)))))))))
 
 (defun gw-choice (a b op)
   "GW-WITH for B a constant or a choice of such, else +GRV-NONE+"
@@ -307,7 +314,8 @@
 
 (defun gw-bitwise (x op)
   "X the bitwise OP of its operands: 0 and, 1 or, 2 xor. By a constant, or a choice of them, by its mask; two words by the
-   bits that both can have, eight at most: their sum less those once, or twice"
+   bits that both can have, eight at most: their sum less those once, or twice, taken off first, as the sum alone can pass
+   the limit"
   (declare (type u32 x op))
   (let* ((a (grv-arg-of x 0)) (b (grv-arg-of x 1)) (y (gw-choice a b op)))
     (declare (type u32 a b y))
@@ -323,8 +331,10 @@
                 (declare (type u32 both) (type s64 bh))
                 (cond ((= op 0) (gw-real x both 0 bh))
                       ((= bits 0) (gw-real x (grv "fadd" p q) (+ l l2) (+ h h2)))
-                      ((= op 1) (gw-real x (grv "fsub" (grv "fadd" p q) both) (- (+ l l2) bh) (+ h h2)))
-                      (t (gw-real x (grv "fsub" (grv "fadd" p q) (grv "fadd" both both)) (- (+ l l2) (* 2 bh)) (+ h h2))))))))))
+                      ;; from the one that is never below zero
+                      ((= op 1) (gw-real x (if (>= l2 0) (grv "fadd" p (grv "fsub" q both)) (grv "fadd" q (grv "fsub" p both)))
+                                         (- (+ l l2) bh) (+ h h2)))
+                      (t (gw-real x (grv "fadd" (grv "fsub" p both) (grv "fsub" q both)) (- (+ l l2) (* 2 bh)) (+ h h2))))))))))
 
 (defun grv-whole-number (x)
   (declare (type u32 x))
@@ -386,6 +396,24 @@
     (when (> n 2) (setq c (grv-whole-float (grv-arg-of x 2))))
     (grv-node (aref *grv-kind* x) (aref *grv-type* x) (aref *grv-imm* x) a b c n)))
 
+(defun gw-minus-zero-p (y fuel)
+  "can the number 0 be -0 in the float node Y? Only a product with a number below zero makes one; a sum with anything else
+   loses it. True where the walk of FUEL steps does not say"
+  (declare (type u32 y fuel))
+  (let ((k (aref *grv-kind* y)))
+    (declare (type u32 k))
+    (flet ((in (i) (declare (type u32 i)) (gw-minus-zero-p (grv-arg-of y i) (- fuel 1))))
+      (cond ((= fuel 0) t)
+            ((= k (grv-kind "fmul"))
+             (let ((c (grv-arg-of y 1)))
+               (declare (type u32 c))
+               ;; by a constant above zero, as a shift's, 0 keeps its sign
+               (or (not (grv-const-p c)) (= (grv-imm-of c) 0) (logbitp 31 (grv-imm-of c)) (in 0))))
+            ((or (= k (grv-kind "ffloor")) (= k (grv-kind "fsub"))) (in 0))
+            ((= k (grv-kind "fadd")) (and (in 0) (in 1)))
+            ((= k (grv-kind "select")) (or (in 1) (in 2)))
+            (t nil)))))
+
 (defun grv-whole-float (x)
   (declare (type u32 x))
   (when (= (aref *grv-type* x) +grv-bool+) (return-from grv-whole-float (grv-whole-test x)))
@@ -397,7 +425,9 @@
             ((or (float-p) (= k (grv-kind "select"))) (setq r (gw-again x)))
             ((or (= k (grv-kind "u2f")) (= k (grv-kind "i2f")))
              (setq r (grv-whole-number (grv-arg-of x 0)))
-             (when (and (= k (grv-kind "u2f")) (< *gw-l* 0)) (setq r (gw-refuse +grv-whole-r-sign+ x))))
+             (when (and (= k (grv-kind "u2f")) (< *gw-l* 0)) (setq r (gw-refuse +grv-whole-r-sign+ x)))
+             ;; a number has one 0, and a float made of it is +0
+             (when (and (<= *gw-l* 0) (>= *gw-h* 0) (gw-minus-zero-p r 12)) (setq r (grv "fadd" r (grv "const" :imm 0)))))
             (t (setq r (gw-refuse +grv-whole-r-kind+ x)))))
     (setf (aref *gw-float* x) (+ r 1))
     r))

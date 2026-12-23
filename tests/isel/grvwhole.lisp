@@ -3,7 +3,9 @@
 ;;;;
 ;;;; 1. Random graphs of grv's whole-number kinds on operands of 1 to 16 bits, some below zero: GRVRUN computes a number as
 ;;;;    grv has it and as the float that GRV-WHOLE-NUMBER gives, on eight lanes, and they have to be the same number. What is
-;;;;    refused is counted by its reason; a graph that a float cannot hold must not pass.
+;;;;    refused is counted by its reason; a graph that a float cannot hold must not pass. A float made of the number (I2F) has
+;;;;    to be the same bits, +0 for 0. Then again near the limit: operands of up to 24 bits, one of them known to lie below
+;;;;    zero, constants and masks around 2^24, and -1 and 0 among the lanes.
 ;;;; 2. Cases at the limit of 2^24, on both sides of it, and each way of reading a sign.
 ;;;; 3. Floats and tests with whole numbers inside.
 
@@ -23,6 +25,10 @@
   (grv-node (grv-kind-number name) (if (eq (grv-kind-prop name :type) :bool) +grv-bool+ +grv-u32+) 0
             (or (first args) 0) (or (second args) 0) (or (third args) 0) (length args)))
 
+(defvar *wnumbers* '((0 1 2 3 7 8 31 255 256 4095 -1 -16) (1 7 15 255 240 #xF0F #xFFFFFFF0 #xFFFFFF) (1 6 255 256 #xF0F))
+  "the random graphs' constants, masks, and constants of an OR or XOR")
+(defvar *wnear* nil "true: near the limit")
+(defun wpick (i) (let ((l (nth i *wnumbers*))) (wconst (nth (wany (length l)) l))))
 (defvar *wleaves* nil "((node least greatest) ...): leaf K is input K, and input 32 + K the float that holds it")
 (defun wleaf (lo hi)
   "a new operand, LO to HI"
@@ -33,12 +39,12 @@
 (defun wrandom (depth)
   "a node of a random graph; its operands are leaves, constants and such nodes"
   (if (or (= depth 0) (= (wany 5) 0))
-      (if (= (wany 4) 0) (wconst (nth (wany 12) '(0 1 2 3 7 8 31 255 256 4095 -1 -16))) (first (nth (wany (length *wleaves*)) *wleaves*)))
+      (if (= (wany 4) 0) (wpick 0) (first (nth (wany (length *wleaves*)) *wleaves*)))
       (let ((a (wrandom (1- depth))))
         (case (wany 15)
           ((0 1) (wmake "add" a (wrandom (1- depth)))) ((2 3) (wmake "sub" a (wrandom (1- depth)))) (4 (wmake "mul" a (wrandom (1- depth))))
-          (5 (wmake "and" a (wconst (nth (wany 8) '(1 7 15 255 240 #xF0F #xFFFFFFF0 #xFFFFFF)))))
-          (6 (let ((k (lambda () (wconst (nth (wany 5) '(1 6 255 256 #xF0F))))))
+          (5 (wmake "and" a (wpick 1)))
+          (6 (let ((k (lambda () (wpick 2))))
                (wmake (nth (wany 3) '("or" "xor" "and")) a (if (= (wany 2) 0) (funcall k) (wmake "select" (wtest 1) (funcall k) (funcall k))))))
           (7 (if (= (wany 2) 0) (wmake "not" a) (wmake (nth (wany 3) '("or" "xor" "and")) a (wrandom (1- depth))))) (8 (wmake "shl" a (wconst (wany 9)))) (9 (wmake "shr" a (wconst (wany 32)))) (10 (wmake "asr" a (wconst (wany 32))))
           (11 (wmake (if (= (wany 2) 0) "shr" "shl") a (grv "and" (wrandom (1- depth)) (wconst (nth (wany 3) '(3 7 12))))))
@@ -59,39 +65,55 @@
 
 (defun wcompare (x)
   "the node X as grv has it against its float -> :same, the lane's two values, or the reason and the kind that is refused"
+  (when (/= (aref *grv-type* x) +grv-bool+) (grv "i2f" x))      ; there before the bounds are taken
   (grv-p-bounds)
   (grv-whole-begin 16777216)
   (loop for (n lo hi) in *wleaves* for k from 0 do (grv-whole-given n (winput (+ 32 k)) lo hi))
-  (let* ((test (= (aref *grv-type* x) +grv-bool+)) (y (if test (grv-whole-test x) (grv-whole-number x))))
+  (let* ((test (= (aref *grv-type* x) +grv-bool+)) (y (if test (grv-whole-test x) (grv-whole-number x)))
+         (more (if test nil (list (grv "i2f" x) (grv-whole-float (grv "i2f" x))))))
     (when (/= *grv-whole-why* 0)
       (return-from wcompare (list (nth *grv-whole-why* '(nil :kind :range :sign :count)) (nth *grv-whole-why-kind* (cons nil (mapcar #'first (grv-kind-list)))))))
     (let ((s (grv "state0" :imm 0)))
-      (loop for v in (list x y) for i from 0
+      (loop for v in (list* x y more) for i from 0
             do (setq s (grv-node (grv-kind "output") +grv-state+ i s (if test (grv "select" v (wconst 1) (wconst 0)) v) 0 2)))
       (grv-root s))
     (setf (aref *wframe* +gf-ctl+) 255 (aref *wframe* (+ +gf-ctl+ 1)) 255)
     (loop for (nil lo hi) in *wleaves* for k from 0
           do (dotimes (l 8)
-               (let ((v (case l (0 lo) (1 hi) (t (+ lo (wany (1+ (- hi lo))))))))
+               (let ((v (cond ((= l 0) lo) ((= l 1) hi) ((and *wnear* (< l 4)) (max lo (min hi (- l 3))))
+                             (t (+ lo (wany (1+ (- hi lo))))))))
                  (setf (aref *wframe* (+ +gf-in+ (* 8 k) l)) (ldb (byte 32 0) v) (aref *wframe* (+ +gf-in+ (* 8 (+ 32 k)) l)) (wfloat v)))))
     (grvrun-prepare)
     (grvrun-wave *wframe* *wbanks* 0 0 0 0)
     (dotimes (l 8 :same)
       (let* ((want (aref *wframe* (+ +gf-out+ l))) (got (aref *wframe* (+ +gf-out+ 8 l))))
         (unless (if test (= want got) (wsame want got))
-          (return (list :different want got)))))))
+          (return (list :different want got)))
+        (when (and more (/= (aref *wframe* (+ +gf-out+ 16 l)) (aref *wframe* (+ +gf-out+ 24 l))))
+          (return (list :different (aref *wframe* (+ +gf-out+ 16 l)) (aref *wframe* (+ +gf-out+ 24 l)))))))))
 
-(let ((same 0) (different 0) (refused nil))
-  (dotimes (i 600)
-    (grv-reset)
-    (setq *wleaves* nil)
-    (dotimes (k 4) (let ((w (1+ (wany 16)))) (if (= (wany 3) 0) (wleaf (- (ash 1 (1- w))) (1- (ash 1 (1- w)))) (wleaf 0 (1- (ash 1 w))))))
-    (let ((r (wcompare (if (= (wany 4) 0) (wtest 3) (wrandom 4)))))
-      (cond ((eq r :same) (incf same))
-            ((eq (first r) :different) (incf different) (when (< different 6) (format t "graph ~D: ~S~%" i r)))
-            (t (let ((e (assoc (first r) refused))) (if e (incf (cdr e)) (push (cons (first r) 1) refused)))))))
-  (format t "random graphs: ~D the same number, ~D different; refused:~{ ~(~A~)~}~%" same different
-          (mapcar (lambda (e) (format nil "~D ~A" (cdr e) (car e))) (sort refused #'string< :key (lambda (e) (symbol-name (car e)))))))
+(defun wgraphs (name count bits)
+  "COUNT random graphs on operands of 1 to BITS bits"
+  (let ((same 0) (different 0) (refused nil))
+    (dotimes (i count)
+      (grv-reset)
+      (setq *wleaves* nil)
+      (dotimes (k 4) (let ((w (1+ (wany bits)))) (if (= (wany 3) 0) (wleaf (- (ash 1 (1- w))) (1- (ash 1 (1- w)))) (wleaf 0 (1- (ash 1 w))))))
+      (when *wnear*
+        (let* ((least (- (ash 1 (1+ (wany 23))))) (n (grv "or" (grv "and" (winput 4) (wconst (- -1 least))) (wconst least))))
+          (setq *wleaves* (append *wleaves* (list (list n least -1))))))
+      (let ((r (wcompare (if (= (wany 4) 0) (wtest 3) (wrandom 4)))))
+        (cond ((eq r :same) (incf same))
+              ((eq (first r) :different) (incf different) (when (< different 6) (format t "graph ~D: ~S~%" i r)))
+              (t (let ((e (assoc (first r) refused))) (if e (incf (cdr e)) (push (cons (first r) 1) refused)))))))
+    (format t "~A: ~D the same number, ~D different; refused:~{ ~(~A~)~}~%" name same different
+            (mapcar (lambda (e) (format nil "~D ~A" (cdr e) (car e))) (sort refused #'string< :key (lambda (e) (symbol-name (car e))))))))
+(wgraphs "random graphs" 600 16)
+(let ((*wnear* t)
+      (*wnumbers* '((0 1 2 3 7 255 256 -1 -16 -1024 #x7FFFFF #x800000 #xFF00FF #xFFFFFF #x1000000 #xFF000000 #xFF800000)
+                    (1 7 255 240 #xFFFFFFF0 #x7FF00000 #x800000 #xFF8000 #xFF00FF #xFFFFFF #x1000000 #xFF000000)
+                    (1 6 255 256 #xF0F0F0 #x7FFFFF #x800000 #xFFFFFF #x1000000 #xFF000000 #xFF800000 #xFFFFFC00 #xFFFFFFFF))))
+  (wgraphs "near the limit" 600 24))
 
 (defmacro wcase (name leaves form)
   "FORM on LEAVES ((variable least greatest) ...)"
@@ -124,6 +146,15 @@
 (wcase "a mask by a choice of constants" ((a -128 127) (b 0 1)) (grv "and" (grv "select" (grv "eq" b (wc 0)) (wc 15) (wc 240)) a))
 (wcase "a bit set above a number that never reaches it" ((a 0 200)) (grv "or" (grv "sub" (wc 200) a) (wc 256)))
 (wcase "two halves with no bit in common" ((a 0 255) (b 0 255)) (grv "or" a (grv "shl" b (wc 8))))
+;; the number fits, a sum on the way to it would not: each step has to stay within the limit
+(defmacro wbelow (a) `(grv "or" (grv "and" ,a (wc 1023)) (wc -1024)))
+(wcase "24 bits turned over in a number below zero" ((a 0 1023)) (grv "xor" (wbelow a) (wc #xFFFFFF)))
+(wcase "bit 24 set in a number below zero" ((a 0 1023)) (grv "or" (wbelow a) (wc #x1000000)))
+(wcase "bit 24 of a number down to -1" ((a -1 1023)) (grv "and" a (wc #x1000000)))
+(wcase "two words of 24 bits that share the highest" ((a 0 4095) (b 0 2047))
+       (grv "or" (grv "or" a (wc #x800000)) (grv "or" (grv "shl" b (wc 12)) (wc #x800000))))
+(wcase "the same, exclusive" ((a 0 4095) (b 0 2047)) (grv "xor" (grv "or" a (wc #x800000)) (grv "or" (grv "shl" b (wc 12)) (wc #x800000))))
+(wcase "0 times a number below zero, which as a float is +0" ((a 0 1)) (grv "mul" a (wc -3)))
 (wcase "a float's bits as a number" ((a 0 255)) (grv "add" (grv "fadd" (grv "u2f" a) (wc #x3F800000)) (wc 1)))
 
 ;; a float made of a whole number, and a test of floats in a choice of numbers: 255 - A as a colour, one half and more

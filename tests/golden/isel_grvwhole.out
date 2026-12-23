@@ -1,4 +1,5 @@
 random graphs: 521 the same number, 0 different; refused: 24 kind 27 range 28 sign
+near the limit: 424 the same number, 0 different; refused: 22 kind 115 range 39 sign
 a sum of 2^24: :same
 a sum of 2^24 + 1: (:range "add")
 a difference down to -2^24: :same
@@ -25,6 +26,12 @@ turned by a choice of constants: :same
 a mask by a choice of constants: :same
 a bit set above a number that never reaches it: :same
 two halves with no bit in common: :same
+24 bits turned over in a number below zero: :same
+bit 24 set in a number below zero: :same
+bit 24 of a number down to -1: :same
+two words of 24 bits that share the highest: :same
+the same, exclusive: :same
+0 times a number below zero, which as a float is +0: :same
 a float's bits as a number: (:kind "fadd")
 a test of a float of a number: :same
 that float is made of: const fmul fsub input
