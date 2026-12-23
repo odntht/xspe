@@ -135,14 +135,27 @@
 ;; the conditions: (rec-cond/<c> emit) for c of 0 to 13 -> the register
 ;; holding 1 when the condition holds (EMIT), or the scratch registers it takes
 (defmacro define-a32-conds ()
-  (let ((defs nil) (cases nil))
+  (let* ((defs nil) (cases nil) (reads nil)
+         (isa 'isa.a32::a32) (bits (isel:isa-flag-bit-map isa))
+         (fields (cdr (assoc 'isel::cpsr bits))))
     (dolist (c (isel:a32-cond-plans (host-layer (rec-host-key) :isel-host)))
       (when (third c)
         (let ((fn (intern (format nil "REC-COND/~D" (first c)) :rec)))
+          ;; The predicate sits outside the instruction plan. Its state view
+          ;; names precisely the fields that must survive a failed condition.
+          (let ((mask 0))
+            (dolist (atom (isel::collect-expr-reads isa (fourth c) bits nil))
+              (let ((field (assoc atom fields :test #'equal)))
+                (setq mask (logior mask (if field (ash (1- (ash 1 (third field))) (second field))
+                                           (isel:a32-live-mask))))))
+            (push `(,(first c) ,(if (zerop mask) (isel:a32-live-mask) mask)) reads))
           (push (gen-value-emitter fn (third c)) defs)
           (push `(,(first c) (,fn emit)) cases))))
     `(progn
        ,@(nreverse defs)
+       (defun rec-cond-reads (c)
+         (declare (type u32 c))
+         (case c ,@(nreverse reads) (t ,(isel:a32-live-mask))))
        (defun rec-cond-value (c emit)
          "the condition C's plan: with EMIT its code -> its register; else
           its scratch registers; 255 when it has none"
@@ -692,8 +705,8 @@
 ;;; ---- the flags' liveness in a block ----------------------------------------------------------------------
 ;;; Each flag an instruction writes (N, Z, C, V, Q, GE: the CPSR's fields isel's A32-LIVE-MASK names) is a commit of
 ;;; its own into the CPSR word in the state (emit.lisp, REC-STATE-FIELD-OUT). A flag is dead after an instruction
-;;; when a later one of the block writes it before any reads the CPSR (its plans read it, its condition is tested:
-;;; a cond field, an IT block; or the interpreter runs it); the block's end reads every flag. Each instruction is
+;;; when a later one overwrites it before a read. A condition reads its own fields. Plan reads of the CPSR,
+;;; interpreter calls and the end of the block keep all fields live. Each instruction is
 ;;; counted and emitted with the flags dead after it (*REC-DEAD-FIELDS*): their commits are left out, and a variant
 ;;; isel made under the contract that some are dead (a flag write no tiling covers left out, search.lisp) may be
 ;;; the one that holds, so an instruction that is interpreted elsewhere is native there.
@@ -866,6 +879,7 @@
 (defun rec-field-mask () (rec-flag-mask))
 (defun rec-field-probe (i dead) (declare (type u32 i dead)) (rec-flag-probe i dead))
 (defun rec-writes-sure-p () (= *rec-insn-cond* 14))
+(defun rec-predicate-reads () (rec-cond-reads *rec-insn-cond*))
 (defun rec-ends-interpreted-p (i)
   (declare (type u32 i))
   (setq *rec-last-native* 0)

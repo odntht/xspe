@@ -1310,6 +1310,7 @@
 ;;;                             and read of the slot noted (*REC-NOTED-WRITES*, *REC-NOTED-READ*) -> true when native
 ;;;   (rec-writes-sure-p)       are the writes the probe noted made whatever the state (an instruction under a
 ;;;                             condition that may fail writes nothing)?
+;;;   (rec-predicate-reads)     fields read by the condition when the writes are not certain
 ;;;   (rec-ends-interpreted-p i) would instruction I end its block, interpreted?
 ;;; (define-rec-fields-backward) in that glue makes both.
 
@@ -1341,8 +1342,11 @@
                     ;; the block ends after it: the fields after it are live, and interpreted it reads them all
                     (setq end (+ i 1) live (rec-field-mask))
                     (setf (aref *rec-dead-fields-at* i) 0))
-                   ((and native (= *rec-noted-read* 0) (rec-writes-sure-p))
-                    (setq live (logand live (lognot *rec-noted-writes*))))
+                   ((and native (= *rec-noted-read* 0))
+                    ;; A failed predicate preserves every live output.
+                    (setq live (if (rec-writes-sure-p)
+                                   (logand live (lognot *rec-noted-writes*))
+                                   (logior live (rec-predicate-reads)))))
                    (t (setq live (rec-field-mask))))))
          (setq *rec-counting* 1)
          end))))

@@ -48,6 +48,31 @@
   (run-one thumb 0)
   nil)
 
+(defun check-predicate-fields ()
+  "CMP r0,#1; ADD<cond> r1,r1,#1; CMP r0,#0; B . . Only the predicate's
+   inputs from the first compare survive until the second compare."
+  (mem-write 32 +org+ #xE3500001 :le)
+  (mem-write 32 (+ +org+ 8) #xE3500000 :le)
+  (mem-write 32 (+ +org+ 12) #xEAFFFFFE :le)
+  (dotimes (c 14)
+    (rec-reset)
+    (mem-write 32 (+ +org+ 4) (logior (ash c 28) #x02811001) :le)
+    (dotimes (j 4)
+      (let ((r0 (case j (0 0) (1 1) (2 2) (t #x80000000))))
+        (declare (type u32 r0))
+        (init *a* 0 r0)
+        (init *b* 0 r0)
+        (let ((n (rec-run-one *b* 100)))
+          (declare (type u32 n))
+          (dotimes (i n) (arm-step *a*))
+          (unless (and (= n 4) (same-p))
+            (host-write-string "predicate differs ") (host-write-udec c) (host-newline)))))
+    (let ((keep (case (ash c -1) (0 4) (1 2) (2 8) (3 1) (4 6) (5 9) (t 13))))
+      (declare (type u32 keep))
+      (unless (= (ash (aref *rec-dead-fields-at* 0) -28) (logxor keep 15))
+        (host-write-string "wrong live fields ") (host-write-udec c) (host-newline))))
+  nil)
+
 (define-entry main "main" ()
   ;; the instructions: loop: CMP r0, #0; B<c> loop; ADD r1, r1, #1; B .
   (host-write-string "A32 bne") (host-newline)
@@ -71,6 +96,7 @@
   (host-write-string "translated native ") (host-write-udec *rec-native*)
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
   (host-newline)
+  (check-predicate-fields)
   0)
 
 #-ctil (main)
