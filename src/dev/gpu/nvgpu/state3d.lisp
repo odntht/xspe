@@ -16,6 +16,9 @@
 ;;;;   (name KIND F)      a value with a name in the class header, as DEFINE-MX-NAMES gives it to a canonical one
 ;;;;   (low N F NAME)     the low N bits; the others are those of the value NAME
 ;;;;   (float F)          the bits of a single float
+;;;;   (constant KIND X)  the value X of the canonical KIND, whatever the method holds
+;;;;   (truth TEST)       1 where TEST holds of the method's own fields, else 0: (in F X ...), one of these values, and
+;;;;                      AND, OR and NOT of such
 ;;;;
 ;;;; Tests: (is METHOD F X) and (is-not METHOD F X), X a value's name or a number; an array method's own element.
 ;;;; Method, field and value names are the class header's ([OPENGPUDOC]), looked up in the class tables (mxcls.lisp).
@@ -27,7 +30,10 @@
 ;;;; only tested is a switch. For each setting of the switches the build picks one clause for each place, and at run
 ;;;; time the shortest setting that can say the state is taken: one equation for all targets when they are equal, one
 ;;;; for each when not. A method that gives two places one value (a one-sided stencil's back face is the front's) can
-;;;; say them when they are equal. A place that shows nothing in this state is free (DEFINE-MX-STATE-FREE): the equation
+;;;; say them when they are equal. A place that one of several methods gives, by what another method holds that is itself a
+;;;; place's (the depth bias by the polygon mode), is given by all of them. For the TRUTHs of one method the build goes
+;;;; through its fields' values and takes the first that give them, those of DEFINE-MX-STATE-PREFER before the others.
+;;;; A place that shows nothing in this state is free (DEFINE-MX-STATE-FREE): the equation
 ;;;; of a target that does not blend need not be equal to the others', nor one that the class has. MX-STATE-KNOWN-P is 0
 ;;;; for a state that the class cannot say, as one with an operation of the RSX's own.
 ;;;;
@@ -42,6 +48,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
   (defvar *mx-names* nil "((kind function (method field) (what fallback) (canonical name...) ...) ...)")
+  (defvar *mx-state-prefer* nil "((group (method (field value...) ...) ...) ...): the values that a host sends first")
   (defvar *mx-state* nil "((group (method count clause...) ...) ...); a clause (place value test...)")
 
   (defvar *mx-state-free* nil "((group ((group field...) (group field value)...) ...) ...): when places show nothing")
@@ -182,14 +189,27 @@
                       ,@(and (or (mx-state-count group method)
                                  (and (mx-switch-p group method) (mx-array-method-p engine method)))
                              (list element)))))
-  (defun mx-value-form (value field)
-    "a clause's VALUE, FIELD a function from a field's name to its form"
+  (defun mx-truth-form (test method field)
+    "TEST of a (truth TEST), FIELD as in MX-VALUE-FORM"
+    (let ((k (symbol-name (first test))))
+      (cond ((string= k "IN")
+             (let ((numbers (mapcar (lambda (x) (mx-number-of :3d method (second test) x)) (cddr test))))
+               `(or ,@(mapcar (lambda (n) `(= ,(funcall field (second test)) ,n)) numbers))))
+            ((string= k "AND") `(and ,@(mapcar (lambda (x) (mx-truth-form x method field)) (rest test))))
+            ((string= k "OR") `(or ,@(mapcar (lambda (x) (mx-truth-form x method field)) (rest test))))
+            ((string= k "NOT") `(not ,(mx-truth-form (second test) method field)))
+            (t (error "no test ~S" test)))))
+  (defun mx-constant-code (value) (gfx-enum-code (second value) (symbol-name (third value))))
+  (defun mx-value-form (value method field)
+    "a clause's VALUE of METHOD, FIELD a function from a field's name to its form"
     (let ((k (symbol-name (first value))) (f (rest value)))
       (cond ((string= k "FIELD") (funcall field (first f)))
             ((string= k "BITS") `(logior ,@(loop for x in f for n from 0 collect `(ash ,(funcall field x) ,n))))
             ((string= k "NAME") `(,(second (mx-names-of (first f))) ,(funcall field (second f))))
             ((string= k "LOW") `(ldb (byte ,(first f) 0) ,(funcall field (second f))))
             ((string= k "FLOAT") `(mx-f32 ,(funcall field (first f))))
+            ((string= k "CONSTANT") (mx-constant-code value))
+            ((string= k "TRUTH") `(if ,(mx-truth-form (first f) method field) 1 0))
             (t (error "no value ~S" value)))))
 
   ;; backward: which clause gives each place under a setting of the switches
@@ -200,7 +220,59 @@
   (defun mx-value-fields (value)
     (let ((k (symbol-name (first value))))
       (cond ((string= k "BITS") (rest value)) ((string= k "NAME") (list (third value)))
-            ((string= k "LOW") (list (third value))) (t (list (second value))))))
+            ((string= k "LOW") (list (third value)))
+            ;; no field of its own; and MX-TRUTH-FIELDS works out all of a method's together
+            ((or (string= k "CONSTANT") (string= k "TRUTH")) nil)
+            (t (list (second value))))))
+  (defun mx-test-fields (test)
+    "the fields that TEST of a (truth TEST) reads"
+    (if (mx-is-word (first test) "IN")
+        (list (second test))
+        (remove-duplicates (loop for x in (rest test) append (mx-test-fields x)) :test #'mx-same-name)))
+  (defun mx-test-true (engine method test values)
+    "TEST where VALUES, ((field . number) ...), are what METHOD holds"
+    (let ((k (symbol-name (first test))))
+      (cond ((string= k "IN")
+             (let ((v (cdr (mx-named (second test) values))))
+               (and (member v (mapcar (lambda (x) (mx-number-of engine method (second test) x)) (cddr test))) t)))
+            ((string= k "AND") (every (lambda (x) (mx-test-true engine method x values)) (rest test)))
+            ((string= k "OR") (and (some (lambda (x) (mx-test-true engine method x values)) (rest test)) t))
+            (t (not (mx-test-true engine method (second test) values))))))
+  (defun mx-field-choices (engine group method fields)
+    "((field . number) ...) for every setting of FIELDS by the header's named values, the preferred ones first"
+    (if (null fields)
+        (list nil)
+        (let* ((f (first fields)) (named (mapcar #'second (cdddr (mx-field-find engine method f))))
+               (first-ones (mapcar (lambda (x) (mx-number-of engine method f x))
+                                   (rest (mx-named f (rest (mx-named method (rest (mx-named group *mx-state-prefer*))))))))
+               (all (append first-ones (remove-if (lambda (n) (member n first-ones)) named)))
+               (others (mx-field-choices engine group method (rest fields))))
+          (loop for v in all append (mapcar (lambda (o) (cons (cons f v) o)) others)))))
+  (defun mx-truth-fields (engine group method truths)
+    "((field form) ...) of METHOD so that each of TRUTHS, ((test place's form) ...), holds what its place does"
+    (let* ((fields (remove-duplicates (loop for x in truths append (mx-test-fields (first x))) :test #'mx-same-name))
+           (choices (mx-field-choices engine group method fields))
+           (settings (loop for bits from 0 below (ash 1 (length truths))
+                           collect (or (find-if (lambda (c)
+                                                  (loop for x in truths for n from 0
+                                                        always (eq (mx-test-true engine method (first x) c) (logbitp n bits))))
+                                                choices)
+                                       (error "no value of ~A gives its ~D truths the bits ~B" method (length truths) bits))))
+           (held `(logior ,@(loop for x in truths for n from 0 collect `(ash (ldb (byte 1 0) ,(second x)) ,n)))))
+      (mapcar (lambda (f)
+                (list f `(case ,held
+                           ,@(loop for s in (rest settings) for bits from 1 collect (list bits (cdr (mx-named f s))))
+                           (otherwise ,(cdr (mx-named f (first settings)))))))
+              fields)))
+  (defun mx-usable-with-others (engine group writer env)
+    "can WRITER give its place under ENV beside the others that give it? Its tests are on switches that hold, and on
+     places that other methods give"
+    (destructuring-bind (m (place value &rest tests)) writer
+      (declare (ignore place value))
+      (every (lambda (x) (if (mx-switch-p group (second x))
+                             (mx-test-holds engine x env)
+                             (not (mx-same-name (second x) (first m)))))
+             tests)))
   (defun mx-usable (engine group writer env)
     "can WRITER give its place under ENV, by its own value alone?"
     (destructuring-bind (m (place value &rest tests)) writer
@@ -218,17 +290,21 @@
     "((key method clause) ...), a field of a method twice only for one value; :none when there is no such choice"
     (if (null places)
         nil
-        (dolist (w (rest (first places)) :none)
-          (let ((mine (mapcar (lambda (f) (list (symbol-name (first (first w))) (symbol-name f) (second (second w))))
-                              (mx-value-fields (second (second w))))))
-            (when (and (mx-usable engine group w env)
-                       (notany (lambda (x) (some (lambda (u) (and (equal (first x) (first u))
-                                                                  (equal (second x) (second u))
-                                                                  (not (equal (third x) (third u)))))
-                                                 used))
-                               mine))
+        ;; one writer, or all that hang on another method's place
+        (dolist (ws (append (mapcar #'list (remove-if-not (lambda (w) (mx-usable engine group w env)) (rest (first places))))
+                            (let ((all (remove-if-not (lambda (w) (mx-usable-with-others engine group w env)) (rest (first places)))))
+                              (and (rest all) (list all))))
+                    :none)
+          (let ((mine (loop for w in ws
+                            append (mapcar (lambda (f) (list (symbol-name (first (first w))) (symbol-name f) (second (second w))))
+                                           (mx-value-fields (second (second w)))))))
+            (when (notany (lambda (x) (some (lambda (u) (and (equal (first x) (first u))
+                                                             (equal (second x) (second u))
+                                                             (not (equal (third x) (third u)))))
+                                            used))
+                          mine)
               (let ((others (mx-choose engine group (rest places) env (append mine used))))
-                (unless (eq others :none) (return (cons (list* (first (first places)) w) others)))))))))
+                (unless (eq others :none) (return (append (mapcar (lambda (w) (list* (first (first places)) w)) ws) others)))))))))
   (defun mx-field-forms (engine method value p)
     "((field form) ...): the fields of METHOD that give VALUE where the place's form is P"
     (let ((k (symbol-name (first value))) (f (rest value)))
@@ -255,26 +331,41 @@
                        fields)))
   (defun mx-setting (engine group env gfx)
     "the methods under ENV: (conditions runs), RUNS as MX-RUNS gives them; nil when a place has no clause. A condition:
-     (key), its place equal in all elements, or (key other), equal to that of OTHER"
-    (let ((choice (mx-choose engine group (mx-state-places group) env nil)) (sent nil) (shared nil))
+     (key), its place equal in all elements, (key other), equal to that of OTHER, or (key (:is n)), equal to N"
+    (let ((choice (mx-choose engine group (mx-state-places group) env nil)) (sent nil) (shared nil) (truths nil))
       (unless (eq choice :none)
         (dolist (c choice)
           (destructuring-bind (key m (place value &rest tests)) c
             (declare (ignore tests))
             (let* ((all (and (= (length place) 3) (mx-is-word (second place) "ALL")))
                    (each (and (second m) (not all)))
-                   (fields (mx-field-forms engine (first m) value
-                                           (mx-said-form group gfx key
-                                                         (cond (each 'mx-i) ((mx-free-form group gfx key 0) 'mx-used) (t 0)))))
+                   (said (mx-said-form group gfx key
+                                       (cond (each 'mx-i) ((mx-free-form group gfx key 0) 'mx-used) (t 0))))
+                   (fields (mx-field-forms engine (first m) value said))
                    (at (find-if (lambda (s) (mx-same-name (first s) (first m))) sent))
                    ;; the place that this method gives the same value already
                    (twin (find-if (lambda (o) (and (eq (second o) m) (not (equal (first o) key))
                                                    (equal (second (third o)) value)))
                                   (subseq choice 0 (position c choice)))))
               (when all (push (list key) shared))
-              (cond (twin (push (list key (first twin)) shared))
+              (cond ((mx-is-word (first value) "CONSTANT")
+                     (when (mx-array-p key) (error "a constant for each element of ~S has no way back yet" key))
+                     (push (list key (list :is (mx-constant-code value))) shared))
+                    ((mx-is-word (first value) "TRUTH")
+                     (let ((has (find-if (lambda (s) (mx-same-name (first s) (first m))) truths)))
+                       (if has
+                           (setf (third has) (append (third has) (list (list (second value) said))))
+                           (push (list (first m) each (list (list (second value) said))) truths))))
+                    (twin (push (list key (first twin)) shared))
                     (at (setf (third at) (append (third at) fields)))
                     (t (push (list (first m) each fields) sent))))))
+        (dolist (s truths)
+          (let ((at (find-if (lambda (o) (mx-same-name (first o) (first s))) sent))
+                (fields (mx-truth-fields engine group (first s) (third s))))
+            (cond ((null at) (push (list (first s) (second s) fields) sent))
+                  ((some (lambda (f) (mx-named (first f) (third at))) fields)
+                   (error "a field of ~A is a truth's and another value's" (first s)))
+                  (t (setf (third at) (append (third at) fields))))))
         (dolist (e env)
           (let ((name (intern (first (car e)) :dev.gpu.nvgpu)))
             ;; an array's switch is held the same in all elements
@@ -306,15 +397,28 @@
     "for each of SETTINGS, does the condition PLACE have to hold?"
     (mapcar (lambda (s) (and (member place (first s) :test #'equal) t)) settings))
   (defun mx-settings (engine group gfx)
-    "(shared runs) of each setting of the switches, the shortest first"
-    (let ((switches (remove-if-not (lambda (w) (mx-switch-p group (first w))) (mx-state-tests group))))
-      (sort (remove nil (mapcar (lambda (env) (mx-setting engine group env gfx))
-                                (mx-environments engine group switches)))
-            #'< :key (lambda (s) (mx-runs-words (second s)))))))
+    "(shared runs) of each setting of the switches: those that say a place by a constant first, since the others may
+     lack that value, then the shortest"
+    (let* ((switches (remove-if-not (lambda (w) (mx-switch-p group (first w))) (mx-state-tests group)))
+           ;; a switch that DEFINE-MX-STATE-PREFER names is no choice: the state does not say what else it does
+           (held (loop for w in switches
+                       for f = (mx-named (second w) (rest (mx-named (first w) (rest (mx-named group *mx-state-prefer*)))))
+                       when f collect (cons (mapcar #'symbol-name w) (mx-number-of engine (first w) (second w) (second f)))))
+           (all (remove nil (mapcar (lambda (env) (mx-setting engine group env gfx))
+                                    (remove-if-not (lambda (env) (every (lambda (h) (member h env :test #'equal)) held))
+                                                   (mx-environments engine group switches))))))
+      (mapcar #'cdr
+              (sort (loop for s in all for n from 0
+                          collect (cons (+ (if (some #'mx-constant-condition-p (first s)) 0 1000000)
+                                           (* 1000 (mx-runs-words (second s))) n)
+                                        s))
+                    #'< :key #'car))))
+  (defun mx-constant-condition-p (c) (and (second c) (eq (first (second c)) :is))))
 
 (defmacro define-mx-names (kind (function method field what fallback) &rest rows)
   "the canonical values of KIND by the header's names of METHOD's FIELD: (canonical name ...), the first name the one a
-   host sends. MX-NAMES-FUNCTION defines FUNCTION; an unnamed number counts as WHAT (MX-ODD-VALUE) and is FALLBACK"
+   host sends. MX-NAMES-FUNCTION defines FUNCTION; an unnamed number counts as WHAT (MX-ODD-VALUE; nil: not at all) and
+   is FALLBACK"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *mx-names* (cons '(,kind ,function (,method ,field) (,what ,fallback) ,@rows)
                             (remove ',kind *mx-names* :key #'first :test #'mx-same-name)))))
@@ -328,7 +432,7 @@
        (declare (type (unsigned-byte 32) v))
        (case v
          ,@(mapcar (lambda (r) (list (rest r) (first r))) (mx-names-codes :3d kind))
-         (otherwise (mx-odd-value ,what v 0) ,(gfx-enum-code k (symbol-name fallback)))))))
+         (otherwise ,@(and what `((mx-odd-value ,what v 0))) ,(gfx-enum-code k (symbol-name fallback)))))))
 
 (defmacro define-mx-state (group &rest methods)
   "GROUP's methods, (METHOD () clause...) or (METHOD (I count) clause...), added to those it has"
@@ -342,6 +446,12 @@
    group's when none is named, where any of the tests holds, for an array's place at its own element"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *mx-state-free* (cons '(,group ,@rows) (remove ',group *mx-state-free* :key #'first :test #'mx-same-name)))))
+
+(defmacro define-mx-state-prefer (group &rest rows)
+  "(method (field value ...) ...): which of a field's values a host takes first for the TRUTHs of METHOD; and of a switch,
+   the only one that it sends"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *mx-state-prefer* (cons '(,group ,@rows) (remove ',group *mx-state-prefer* :key #'first :test #'mx-same-name)))))
 
 (defmacro define-mx-state-gates (group &rest rows)
   "(group field gate): a host says 0 for FIELD where GATE is 0, a field that no method gives"
@@ -375,7 +485,7 @@
                ;; KNOWN: ((writer variable) ...), the values that there are already
                (or (second (same-value w known))
                    (let ((at (same-value w stored))) (and at (mx-place-form gfx (second at) 0)))
-                   (mx-value-form (second (second w)) (lambda (f) (field (first (first w)) f (if (all-p w) 0 'mx-i))))))
+                   (mx-value-form (second (second w)) (first (first w)) (lambda (f) (field (first (first w)) f (if (all-p w) 0 'mx-i))))))
              (var () (intern (format nil "MX-VALUE-~D" (incf names)) :dev.gpu.nvgpu))
              (bound (vars body)
                (if vars
@@ -472,10 +582,17 @@
                (if (mx-array-p key) (push test each) (push test one)))))
       (dolist (p (mx-state-places group))
         (let* ((key (first p)) (form (mx-place-form gfx key 'mx-i)) (value (second (second (second p))))
-               (k (symbol-name (first value))))
+               (k (symbol-name (first value))) (values (mapcar (lambda (w) (second (second w))) (rest p)))
+               (named (find-if (lambda (v) (mx-is-word (first v) "NAME")) values)))
           (pushnew (first key) seen :test #'string=)
-          (cond ((string= k "NAME")
-                 (need key `(case ,form (,(mapcar #'first (mx-names-codes engine (second value))) t) (otherwise nil))))
+          (cond (named
+                 (need key `(case ,form
+                              (,(append (mapcar #'first (mx-names-codes engine (second named)))
+                                        (loop for v in values when (mx-is-word (first v) "CONSTANT") collect (mx-constant-code v)))
+                               t)
+                              (otherwise nil))))
+                ((string= k "TRUTH")
+                 (when (> (core::gfx-type-width (core::gff-type (mx-place-field key))) 1) (need key `(< ,form 2))))
                 ((string= k "LOW") (need key `(< ,form ,(ash 1 (second value)))))
                 ;; a place wider than the field
                 ((string= k "FIELD")
@@ -528,7 +645,12 @@
                        (when (= mx-used ,n) (setq mx-used 0))))
          ,@(loop for v in vars
                  for mine = (remove-if-not (lambda (p) (equal (mx-needed-by p settings) (car v))) places)
-                 for all = (remove-if #'second mine) for pairs = (remove-if-not #'second mine)
+                 for all = (remove-if #'second mine)
+                 for pairs = (remove-if #'mx-constant-condition-p (remove-if-not #'second mine))
+                 for constants = (remove-if-not #'mx-constant-condition-p mine)
+                 when constants
+                   collect `(unless (and ,@(mapcar (lambda (p) `(= ,(mx-place-form gfx (first p) 0) ,(second (second p)))) constants))
+                              (setq ,(cdr v) 0))
                  when all
                    collect `(dotimes (mx-i ,n)
                               (unless (and ,@(mapcar (lambda (p)
@@ -663,3 +785,43 @@
   ((depth bounds-min bounds-max) (depth bounds-test 0))
   ((alpha-test compare reference) (alpha-test enable 0))
   ((stencil-face) (stencil test 0)))
+;;; ---- the rasterizer: the faces, the polygon modes, the depth's clip and bias ---------------------------------------
+
+(define-mx-names polygon-mode (mx-polygon-mode set-front-polygon-mode v nil fill) (point point) (line line) (fill fill))
+(define-mx-names cull-mode (mx-cull-mode ogl-set-cull-face v nil back)
+  (front front) (back back) (front-and-back front-and-back))
+
+(define-mx-state raster
+  (set-raster-enable () ((raster discard) (truth (in v false))))
+  (ogl-set-cull-face () ((raster cull-mode) (constant cull-mode none) (is ogl-set-cull enable false))
+                        ((raster cull-mode) (name cull-mode v) (is ogl-set-cull enable true)))
+  ;; FLIP-Y mirrors the window's rows, and so the winding. A host leaves it off, and its window begins at the upper left
+  (ogl-set-front-face () ((raster front-face) (truth (in v cw)) (is set-window-origin flip-y false))
+                         ((raster front-face) (truth (not (in v cw))) (is set-window-origin flip-y true)))
+  (set-front-polygon-mode () ((raster polygon-mode-front) (name polygon-mode v)))
+  (set-back-polygon-mode () ((raster polygon-mode-back) (name polygon-mode v)))
+  (set-provoking-vertex () ((raster provoking-vertex) (truth (in v last))))
+  (set-point-size () ((raster point-size) (float v)))
+  (set-aliased-line-width-float () ((raster line-width) (float v) (is set-anti-aliased-line enable false)))
+  (set-line-width-float () ((raster line-width) (float v) (is set-anti-aliased-line enable true)))
+  ;; ScarletNX's: PASSTHRU, FRUSTUM_XYZ_CLIP and FRUSTUM_Z_CLIP clip the geometry's depth, the others clamp it; a depth
+  ;; past both ends of the clip range that the pixels clamp is no clip
+  (set-viewport-clip-control ()
+    ((raster depth-clamp) (truth (not (in geometry-clip passthru frustum-xyz-clip frustum-z-clip))))
+    ((raster depth-clip) (truth (or (in geometry-clip frustum-xyz-clip frustum-z-clip)
+                                    (not (and (in pixel-min-z clamp) (in pixel-max-z clamp)))))))
+  (set-viewport-z-clip () ((raster depth-negative-one) (truth (in range negative-w-to-positive-w))))
+  ;; the depth bias is the front faces' polygon mode's
+  (set-poly-offset-point () ((depth-bias enable) (field enable) (is set-front-polygon-mode v point)))
+  (set-poly-offset-line () ((depth-bias enable) (field enable) (is set-front-polygon-mode v line)))
+  (set-poly-offset-fill () ((depth-bias enable) (field enable) (is-not set-front-polygon-mode v point)
+                                                               (is-not set-front-polygon-mode v line)))
+  (set-depth-bias () ((depth-bias constant) (float v)))
+  (set-slope-scale-depth-bias () ((depth-bias slope) (float v)))
+  (set-depth-bias-clamp () ((depth-bias clamp) (float v))))
+(define-mx-state-prefer raster
+  (set-viewport-clip-control (geometry-clip frustum-xyz-clip frustum-xy-clip) (pixel-min-z clamp) (pixel-max-z clamp))
+  (set-window-origin (flip-y false))
+  (set-anti-aliased-line (enable false)))
+(define-mx-state-free raster
+  ((depth-bias constant slope clamp) (depth-bias enable 0)))

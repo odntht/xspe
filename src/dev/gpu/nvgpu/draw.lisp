@@ -297,6 +297,8 @@
 (mx-names-function stencil-op "a stencil operation, either numbering, as the canonical STENCIL-OP")
 (mx-names-function blend-factor "a blend factor, either numbering, as the canonical BLEND-FACTOR")
 (mx-names-function blend-op "a blend operation, either numbering, as the canonical BLEND-OP")
+(mx-names-function polygon-mode "a polygon mode as the canonical POLYGON-MODE")
+(mx-names-function cull-mode "the faces that are culled as the canonical CULL-MODE")
 
 (defun mx-topology (op)
   "a draw's topology (BEGIN's OP, a one-method draw's TOPOLOGY) as the canonical TOPOLOGY"
@@ -440,7 +442,6 @@
          (negy (mxw :3d set-viewport-coordinate-swizzle (x pos-x) (y neg-y) (z pos-z) (w pos-w))))
     (declare (type (unsigned-byte 32) on hz vt origin identity negy))
     (setf (gs viewport count) 16 (gs scissor count) 16
-          (gs raster depth-negative-one) (if from0 0 1)
           (gs coordinates origin-bottom) (mxf :3d set-window-origin mode origin)
           (gs coordinates origin-height) (mxf :3d set-surface-clip-vertical height vt))
     (dotimes (j 16)
@@ -474,71 +475,18 @@
                   (gs scissor j width) +mx-scissor-full+ (gs scissor j height) +mx-scissor-full+)))))
   nil)
 
-(defun mx-polygon-mode (v)
-  (declare (type (unsigned-byte 32) v))
-  (mx-value-case :3d set-front-polygon-mode v v
-    ((point) (gfx-code polygon-mode point))
-    ((line) (gfx-code polygon-mode line))
-    (otherwise (gfx-code polygon-mode fill))))
-
 (defun mx-derive-raster (ch gfx)
-  "the rasterizer, the depth bias, the multisampling"
+  "the rasterizer and the depth bias (state3d.lisp), the multisampling"
   (declare (type (unsigned-byte 32) ch) (type gfx gfx))
-  (let* ((cc (reg-3d ch set-viewport-clip-control)) (clip (mxf :3d set-viewport-clip-control geometry-clip cc))
-         (frustum-z (or (= clip (mxv :3d set-viewport-clip-control geometry-clip passthru))
-                        (= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-xyz-clip))
-                        (= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-z-clip))))
-         (clamp-min (mx-is :3d set-viewport-clip-control pixel-min-z clamp cc))
-         (clamp-max (mx-is :3d set-viewport-clip-control pixel-max-z clamp cc))
-         (front (mx-polygon-mode (reg-3d ch set-front-polygon-mode)))
-         (cw (mx-is :3d ogl-set-front-face v cw (reg-3d ch ogl-set-front-face)))
-         (flip (= (mxf :3d set-window-origin flip-y (reg-3d ch set-window-origin)) 1))
-         (face (reg-3d ch ogl-set-cull-face))
-         (aa (reg-3d ch set-anti-alias-alpha-control))
+  (mx-state-derive raster ch gfx)
+  (let* ((aa (reg-3d ch set-anti-alias-alpha-control))
          (mask (logior (logand (reg-3d ch set-sample-mask-x0-y0) #xFFFF)
                        (logand (reg-3d ch set-sample-mask-x1-y0) #xFFFF)
                        (logand (reg-3d ch set-sample-mask-x0-y1) #xFFFF)
                        (logand (reg-3d ch set-sample-mask-x1-y1) #xFFFF)))
          (tir-on (logbitp 0 (reg-3d ch set-tir))))
-    (declare (type (unsigned-byte 32) cc clip front face aa mask))
-    (setf (gs raster discard) (if (mx-is :3d set-raster-enable v true (reg-3d ch set-raster-enable)) 0 1)
-          ;; ScarletNX's: PASSTHRU, FRUSTUM_XYZ_CLIP and FRUSTUM_Z_CLIP clip the geometry's depth, the others clamp it;
-          ;; a depth past both ends of the clip range that the pixels clamp is no clip
-          (gs raster depth-clamp) (if frustum-z 0 1)
-          (gs raster depth-clip) (if (and (/= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-xyz-clip))
-                                          (/= clip (mxv :3d set-viewport-clip-control geometry-clip frustum-z-clip))
-                                          clamp-min clamp-max)
-                                     0 1)
-          (gs raster cull-mode) (if (= (mxf :3d ogl-set-cull enable (reg-3d ch ogl-set-cull)) 0)
-                                    (gfx-code cull-mode none)
-                                    (mx-value-case :3d ogl-set-cull-face v face
-                                      ((front) (gfx-code cull-mode front))
-                                      ((front-and-back) (gfx-code cull-mode front-and-back))
-                                      (otherwise (gfx-code cull-mode back))))
-          ;; FLIP-Y mirrors the window's rows, and so the winding
-          (gs raster front-face) (if (if flip (not cw) cw) (gfx-code front-face clockwise)
-                                     (gfx-code front-face counter-clockwise))
-          (gs raster polygon-mode-front) front
-          (gs raster polygon-mode-back) (mx-polygon-mode (reg-3d ch set-back-polygon-mode))
-          (gs raster line-width) (mx-f32 (if (= (mxf :3d set-anti-aliased-line enable
-                                                     (reg-3d ch set-anti-aliased-line))
-                                                1)
-                                             (reg-3d ch set-line-width-float)
-                                             (reg-3d ch set-aliased-line-width-float)))
-          (gs raster provoking-vertex) (if (mx-is :3d set-provoking-vertex v last (reg-3d ch set-provoking-vertex))
-                                           (gfx-code provoking-vertex last-vertex)
-                                           (gfx-code provoking-vertex first-vertex))
-          (gs raster point-size) (mx-f32 (reg-3d ch set-point-size))
-          (gs raster rules) (gfx-code raster-rules vulkan)
-          ;; the depth bias of the front faces' polygon mode
-          (gs depth-bias enable) (cond ((= front (gfx-code polygon-mode point))
-                                        (mxf :3d set-poly-offset-point enable (reg-3d ch set-poly-offset-point)))
-                                       ((= front (gfx-code polygon-mode line))
-                                        (mxf :3d set-poly-offset-line enable (reg-3d ch set-poly-offset-line)))
-                                       (t (mxf :3d set-poly-offset-fill enable (reg-3d ch set-poly-offset-fill))))
-          (gs depth-bias constant) (mx-f32 (reg-3d ch set-depth-bias))
-          (gs depth-bias slope) (mx-f32 (reg-3d ch set-slope-scale-depth-bias))
-          (gs depth-bias clamp) (mx-f32 (reg-3d ch set-depth-bias-clamp))
+    (declare (type (unsigned-byte 32) aa mask))
+    (setf (gs raster rules) (gfx-code raster-rules vulkan)
           (gs multisample samples) (mx-samples (mxf :3d set-anti-alias samples (reg-3d ch set-anti-alias)))
           ;; Under SET_TIR / SET_MULTISAMPLE_RASTER_ENABLE (0x3ED), the sample mask covers raster samples
           ;; apart from the target's; forcing all-ones here is an approximation that overrides the guest's

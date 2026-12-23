@@ -14,7 +14,17 @@ state to methods to state; the class cannot say: 0, differ: 0, words that class 
 words with more than a field's bits: 0
 a stencil test of one side in 252 of them; words: 25 to 33, in all 7884
 a reference of 256: 0, of 255: 1, a constant as the depth: 0
+300 states of the rasterizer; differ from the function before: 0
+state to methods to state; the class cannot say: 0, differ: 0, words that class C797 has otherwise: 0, with another origin or line: 0
+no face culled in 142 of them; words: 31 to 32, in all 9458
+a stippled line: 0
+65536 clip controls; differ: 0
+clamp 0, clip 0: 0818
+clamp 1, clip 0: 1018
+clamp 0, clip 1: 1818
+clamp 1, clip 1: 1008
 act by themselves: NIL
 SET-BLEND-COLOR-OP made to act: ((COLOUR SET-BLEND-COLOR-OP PLANTED))
 SET-DEPTH-FUNC made to act: ((TESTS SET-DEPTH-FUNC PLANTED))
+SET-DEPTH-BIAS made to act: ((RASTER SET-DEPTH-BIAS PLANTED))
 [exit 0]
