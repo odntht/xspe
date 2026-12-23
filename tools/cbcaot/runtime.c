@@ -1770,7 +1770,8 @@ static int disp_resolve_all(void)
 
 static void ensure_dispatched(void)
 {
-	if (cbc_disp_active)
+	/* each call from the host asks: once it is done, no lock */
+	if (__atomic_load_n(&cbc_disp_done, __ATOMIC_ACQUIRE) || cbc_disp_active)
 		return;
 	cbc_disp_lock();
 	if (!cbc_disp_done) {
@@ -1778,7 +1779,7 @@ static void ensure_dispatched(void)
 		if (disp_resolve_all() != 0)
 			load_status = -1;
 		cbc_disp_active = 0;
-		cbc_disp_done = 1;
+		__atomic_store_n(&cbc_disp_done, 1, __ATOMIC_RELEASE);
 	}
 	cbc_disp_unlock();
 }

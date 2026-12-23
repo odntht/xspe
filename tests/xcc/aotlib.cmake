@@ -57,3 +57,16 @@ if(MATCH)
 else()
     golden_check("${out}${err}" "${EXPECTED}")
 endif()
+# no lock a call: the runtime's one-time work is asked for with each, and answers by a read once it is done
+if(CMAKE_HOST_UNIX AND NOT CMAKE_HOST_APPLE AND NOT DEFINE)
+    execute_process(COMMAND ${CC} ${SRC}/aothost.c ${SRC}/aotlocks.c ${OUT}.o ${LIB} ${RESOLUTE} ${aot_link_libs}
+            -Wl,--wrap=pthread_mutex_lock -Wl,--wrap=kit_main -o ${OUT}_locks
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "linking aotlocks.c with ${OUT}.o failed (${rc}):\n${out}${err}")
+    endif()
+    execute_process(COMMAND ${OUT}_locks OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 120)
+    if(NOT "${out}" STREQUAL "0 locks in 1000 calls after the first, sum 9001\n")
+        message(FATAL_ERROR "${OUT}_locks (status ${rc}): 0 locks and sum 9001 expected:\n${out}${err}")
+    endif()
+endif()
