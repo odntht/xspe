@@ -39,11 +39,11 @@
           (values (subseq (isa.spu::spu-ls spu) #x2000 #x3000) (subseq (isa.spu::spu-ls spu) 0 #x1000)
                   (word (+ +rsp-left+ 4)) (word (+ +rsp-left+ 8)) (- n 1)))))))
 
-(defun rsp-program (words)
-  "the RSP's WORDS, from IMEM address 0 on, as (words origin entry) for an SPU"
+(defun rsp-program (words &rest options)
+  "the RSP's WORDS, from IMEM address 0 on, as (words origin entry) for an SPU; OPTIONS are SPU-GUEST-PROGRAM's"
   (let ((imem (make-array 1024 :initial-element 0)))
     (loop for w in words for i from 0 do (setf (aref imem i) w))
-    (multiple-value-bind (code entry table) (spu-guest-program 'isa.mips::rsp imem '(0))
+    (multiple-value-bind (code entry table) (apply #'spu-guest-program 'isa.mips::rsp imem '(0) options)
       (list (coerce code 'list) table entry))))
 
 (defun rsp-judge (name make program)
