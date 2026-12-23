@@ -3,7 +3,7 @@ rdp: a colour image of 4-bit pixels is not described: drawn as 16-bit pixels
 rdp: LOD is not described: the primitive's tile, LOD fraction 0
 rdp-attributes-judge: 300 states, 19200 pixels; differ: the instructions 0; no graph was compared
 rdp: a read or write past RDRAM is not described: reads give 0, writes are dropped
-rdp-pixel-judge: 400 states, 25600 pixels, 14414 of them drawn; differ: the instructions 0; no graph was compared
+rdp-pixel-judge: 400 states, 25600 pixels, 14407 of them drawn; differ: the instructions 0; no graph was compared
 words without a rule: 0
 rdp: a pixel's stage 45 has no rule for the command's bits 284C3090E23F73
 rdp: a pixel's stage 48 has no rule for the command's bits B89C9004032B7A

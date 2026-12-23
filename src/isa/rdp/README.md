@@ -175,7 +175,7 @@ counts stay over `rdp-reset`.
 | `+gap-opcode+` | an opcode that is no command (01h-07h, 10h-23h, 31h) | refused: nothing |
 | `+gap-field+` | Set Scissor with its interlace field on | every row of the box is drawn |
 | `+gap-span+` | a span register read or written | refused: a read gives 0 |
-| `+gap-noise+` | a primitive that reads noise: the combiner's NOISE, RGB or alpha dither 2, the dithered alpha compare (also in copy mode) | a stand-in: [AETHER64]'s hash of the command number and the pixel |
+| `+gap-noise+` | a primitive that reads noise: the combiner's NOISE, RGB or alpha dither 2, the dithered alpha compare (also in copy mode) | a stand-in: a formula of ours, of the command number and the pixel, in numbers below 2^24 (`noise-of`) |
 | `+gap-lod+` | other modes bits 48-50 (texture LOD, sharpen, detail), or the combiner's LOD fraction | the primitive's tile; the LOD fraction is 0 |
 | `+gap-image4+` | a colour image of 4-bit pixels | drawn as 16-bit pixels |
 | `+gap-copy32+` | copy mode into a 32-bit colour image | nothing is written |
@@ -184,7 +184,8 @@ counts stay over `rdp-reset`.
 The stand-ins are there because no source here describes the hardware:
 [N64BREW] "Reality Display Processor/Pipeline" names the copy pipeline's
 random threshold but not how the chip makes it, and the test-ROM sources
-(snapper64, RDP-Timing-Tests) do not measure it.
+(snapper64, RDP-Timing-Tests) do not measure it. No source is known that
+does: [PARALLELRDP]'s noise is a formula of its author's choice too.
 
 The perspective divide is the chip's as [PARALLELRDP] has it (`over-w`): a
 table of reciprocals, a straight line between two of them, one product, and

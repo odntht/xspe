@@ -59,7 +59,7 @@
   (taps (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (16)))
   (tex0 (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (tex (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
-  (grain 0 :type u32) (grain-dither 0 :type u32) (grain-alpha 0 :type u32)
+  (grain 0 :type u32)
   (sum (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (prev (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (4)))
   (c (make-array 3 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (3)))
@@ -100,7 +100,7 @@
   (dx :count 4 :width 13 :storage 32 :doc "R G B A a pixel to the right, coarse, signed") (dy :count 4 :width 13 :storage 32)
   (zdx :width 22 :storage 32 :doc "the depth's, signed") (zdy :width 22 :storage 32)
   (dz-top :width 16 :storage 32 :doc "the depth's range over a pixel: its top bit alone") (dz-log :width 4 :storage 32 :doc "its log2")
-  (seq :width 32 :doc "the primitive's number, for the noise")
+  (seq :width 12 :storage 32 :doc "the primitive's number, modulo 4096, for the noise")
   ;; what the rasterizer gives a pixel
   (x :width 10 :storage 32) (y :width 10 :storage 32)
   (mask :width 8 :storage 32 :doc "the samples it covers (raster.lisp)")
@@ -123,7 +123,7 @@
    :doc "the four texels, R G B A each: its own, the next, the one below, that one's next. A YUV one is U V Y Y")
   (tex :count 4 :width 9 :storage 32 :doc "the texel, R G B A; in 2-cycle mode the second tile's")
   (tex0 :count 4 :width 9 :storage 32 :doc "in 2-cycle mode the first tile's")
-  (grain :width 9 :storage 32 :doc "the combiner's NOISE") (grain-dither :width 12 :storage 32) (grain-alpha :width 8 :storage 32)
+  (grain :width 12 :storage 32 :doc "the pixel's noise")
   (prev :count 4 :width 9 :storage 32 :doc "the first cycle's result, COMBINED")
   (sum :count 4 :width 17 :storage 32 :doc "the combiner's sums: R G B with 8 fraction bits, A without")
   (c :count 3 :width 8 :storage 32 :doc "the colour")
@@ -475,16 +475,9 @@
 
 ;;; ---- noise, the combiner and the dither ----------------------------------------------------------------
 
-(defmacro noise-bits (salt)
-  "PIXEL-NOISE's hash of the primitive's number and the pixel's place"
-  `(let* ((a (logxor (wrap 32 (* (reg seq) #x9E3779B1)) (wrap 32 (* (reg x) #x85EBCA6B)) (wrap 32 (* (reg y) #xC2B2AE35)) ,salt))
-          (b (wrap 32 (* (logxor a (ash a -15)) #x2C1B3C6D))))
-     (ash (logxor b (ash b -12)) -8)))
 (defrdpixel noise noise (set-other-modes)
-    "STAND-IN for the chip's noise: three hashes, for the combiner, the dither and the alpha test"
-  (set-regs (grain (logior (ash (logand (noise-bits 0) 7) 6) #x20))
-            (grain-dither (logand (noise-bits 1) #xFFF))
-            (grain-alpha (logand (noise-bits 2) #xFF))))
+    "STAND-IN for the chip's noise (pixel.lisp, NOISE-OF): one number for the combiner, the dithers and the alpha test"
+  (set-regs (grain (noise-of (reg seq) (reg x) (reg y)))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun combiner-texels (cycle)
@@ -497,7 +490,7 @@
       `(,@(when combined `((0 (reg ,combined ,i))))
         (1 (reg ,texel0 ,i)) (2 (reg ,texel1 ,i)) (3 (channel (reg prim) ,i)) (4 (reg shade ,i)) (5 (channel (reg env) ,i))
         ,@(ecase slot
-            (:a '((6 #x100) (7 (reg grain))))
+            (:a '((6 #x100) (7 (noise-combiner (reg grain)))))
             (:b `((6 (reg key-center ,i)) (7 (reg k 4))))
             (:c `((6 (reg key-scale ,i)) ,@(when combined `((7 (reg ,combined 3)))) (8 (reg ,texel0 3)) (9 (reg ,texel1 3))
                   (10 (channel (reg prim) 3)) (11 (reg shade 3)) (12 (channel (reg env) 3)) (14 (reg prim-lod)) (15 (reg k 5))))
@@ -559,8 +552,8 @@
     "what is dithered with: the magic square or Bayer's matrix, noise, or 7, which changes nothing; for the alpha the
      same, its complement, noise, or 0"
   (let* ((p (if (= (logand rgbdither 1) 0) (dither-of (#x7160 #x3524 #x4253 #x0617)) (dither-of (#x5140 #x1504 #x6273 #x2637)))))
-    (set-regs (dc (case rgbdither (2 (logand (reg grain-dither) #x1FF)) (3 #x1FF) (t (* p #x49))))
-              (da (case alphadither (0 p) (1 (- 7 p)) (2 (ash (reg grain-dither) -9)) (t 0))))))
+    (set-regs (dc (case rgbdither (2 (noise-colour (reg grain))) (3 #x1FF) (t (* p #x49))))
+              (da (case alphadither (0 p) (1 (- 7 p)) (2 (noise-alpha (reg grain))) (t 0))))))
 
 (defmacro covered-share (alpha) "ALPHA (100h: full) of the coverage" `(ash (+ (* ,alpha (reg cvg)) 4) -3))
 (defrdpixel first-alpha first-alpha (set-other-modes (cycle "01"))
@@ -689,7 +682,7 @@
     "Z mode 3: on what is there, within the ranges"
   (with-depths (set-tested (and (= far 1) (= near 1) (= any 0)))))
 
-(defmacro threshold () '(if (= noisecmp 1) (reg grain-alpha) (channel (reg blend) 3)))
+(defmacro threshold () '(if (= noisecmp 1) (noise-threshold (reg grain)) (channel (reg blend) 3)))
 (defrdpixel alpha-test alpha-test (set-other-modes (cycle "00") (acmp "1"))
     "an alpha below the blend colour's, or below noise, is not drawn"
   (set-regs (keep (if (< (reg alpha) (threshold)) 0 (reg keep)))))

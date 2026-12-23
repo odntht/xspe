@@ -331,7 +331,7 @@
 ;;;                 does nothing (RDP-SPAN-READ, RDP-SPAN-WRITE)
 ;;;   +gap-noise+   a primitive that reads noise (the combiner's NOISE, RGB or alpha dither 2,
 ;;;                 the dithered alpha compare): no source describes the chip's generator; a
-;;;                 hash of the command number and the pixel ([AETHER64]) stands in for it
+;;;                 formula of the command number and the pixel (pixel.lisp, NOISE-OF) stands in
 ;;;   +gap-lod+     LOD (other modes bits 48-50, texture LOD, sharpen, detail; the combiner's
 ;;;                 LOD fraction): not described ([AETHER64] has none); the tile is the
 ;;;                 primitive's, the LOD fraction 0
