@@ -5,9 +5,9 @@ rec_spill: at the map's scratch registers, 3 variant orders keep a key there: th
 rec_spill: any set at the least price (SPILL-CHOOSE): 0 checks dearer, 0 cheaper (0 units saved), 0 fit where SPILL-SELECT's does not; at the map's, 0 cheaper, 0 fit
 rec_spill: 3 keys that a tied form reads before their last read, 3 copies in a register (priced in SPILL-KEY-COST)
 SPU: 185 variants, 633 orders, 12 without the spill; 621 problems, 171 with keys (at most 41), 0 where the walk differs, 0 where the sum is not the peak
-SPU: 3171 checks, 528 keeping a key in the spill area: 0 differences; 0 where a prefix fits and all do not
-SPU: at the map's scratch registers, 16 variant orders keep a key there: the solver places them
-SPU: any set at the least price (SPILL-CHOOSE): 0 checks dearer, 483 cheaper (4214094 units saved), 6 fit where SPILL-SELECT's does not; at the map's, 16 cheaper, 0 fit
+SPU: 3064 checks, 407 keeping a key in the spill area: 0 differences; 0 where a prefix fits and all do not
+SPU: at the map's scratch registers, 6 variant orders keep a key there: the solver places them
+SPU: any set at the least price (SPILL-CHOOSE): 0 checks dearer, 361 cheaper (3622525 units saved), 8 fit where SPILL-SELECT's does not; at the map's, 6 cheaper, 0 fit
 SPU: 278 keys that a tied form reads before their last read, 342 copies in a register (priced in SPILL-KEY-COST)
 SPU emitters: 184 instructions, the registers they take equal to the count 150, below it 34, above it 0
 SPU emitters that keep a key in the spill area: 0, above their count 0
