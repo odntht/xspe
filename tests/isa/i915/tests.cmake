@@ -64,6 +64,9 @@ endif()
 xspe_eval_test(i915_drm ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i915_t}/drm.lisp)
 # the same on the xe driver (the model lnl, Xe2): DEVICE_QUERY, a VM, a queue, binds, syncobj waits
 xspe_eval_test(i915_drm_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${i915_t}/drmxe.lisp)
+# a batch with the sync file of its own end: i915's by the batch, xe's from the syncobj that all batches share
+xspe_eval_test(i915_execfile ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i915_t}/execfile.lisp)
+xspe_eval_test(i915_execfile_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${i915_t}/execfilexe.lisp ${i915_t}/execfile.lisp)
 # the Pre_Xe encoder (src/isa/i915/euenc.lisp) against the words of Mesa's EU tests (skl)
 xspe_eval_test(i915_euenc ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_t}/euenc.lisp)
 # EU semantics across all 92 opcodes of gen/eu.lisp (src/isa/i915/eusem.lisp)

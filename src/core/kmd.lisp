@@ -210,10 +210,13 @@
   (declare (ignore n))
   (+ +dev-guest-base+ ea))
 (defhost host-dev-now-ns () u64 (incf *dev-now-ns* 1000000))
-;; the reference's batches are over when they are given
+;; the reference's batches are over when they are given, or, for a look with no time to wait, when *DEV-REF-FENCE-LATE* lets
+;; them be
+(defvar *dev-ref-fence-late* nil "a function of a sync file: true when a look at it finds its batch still running")
 (defhost host-dev-fence-wait ((fd s32) (deadline u64)) s32
-  (declare (ignore deadline))
-  (if (< fd 0) -9 1))
+  (cond ((< fd 0) -9)
+        ((and (= deadline 0) *dev-ref-fence-late* (funcall *dev-ref-fence-late* fd)) 0)
+        (t 1)))
 (declaim (notinline dev-ref-fence-merge dev-ref-fd-size))
 (defun dev-ref-fence-merge (a b)
   "the reference kernel's merge of two sync files (no driver's kernel: ENOSYS)"

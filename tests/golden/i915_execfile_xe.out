@@ -1,0 +1,13 @@
+open /dev/dri/renderD128: fd 3
+files two; the batches wrote C0FFEE15 C0FFEE15
+the first is done 1, the second 0; waited for 1
+i915: the batch is refused: dword 0 (10000002): MI_STORE_DATA_IMM's Address is in no buffer of ours
+a batch that is refused: -1
+open /dev/dri/renderD128: fd 3
+i915: a batch's sync file: error (errno 22)
+i915: no sync file of a batch from this kernel: its end is waited for in the driver
+files none; the batches wrote C0FFEE15 C0FFEE15
+answers -2 -2, waited for in the driver: 1
+i915: the batch is refused: dword 0 (10000002): MI_STORE_DATA_IMM's Address is in no buffer of ours
+a batch that is refused: -1
+[exit 0]

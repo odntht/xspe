@@ -324,7 +324,7 @@
     #:host-dev-guest-addr #:host-dev-fence-wait #:host-dev-fence-merge #:host-dev-fd-size
     #:host-dev-now-ns #:host-dev-errno #:host-dev-say-errno
     #:*dev-arg* #:*dev-errno* #:*dev-maps* #:*dev-now-ns* #:+dev-arg-base+ #:+dev-guest-base+ #:dev-ref-get #:dev-ref-set #:dev-ref-map-bytes
-    #:dev-ref-open #:dev-ref-ioctl #:dev-ref-map #:dev-ref-fence-merge #:dev-ref-fd-size
+    #:dev-ref-open #:dev-ref-ioctl #:dev-ref-map #:dev-ref-fence-merge #:dev-ref-fd-size #:*dev-ref-fence-late*
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; hooking shared by the HLE platforms: prototypes, formal types, ABIs (hook.lisp)
