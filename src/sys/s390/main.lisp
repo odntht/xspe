@@ -39,7 +39,14 @@
   (:path "--reply" *opt-reply* "RULES" "TEXT=REPLY rules split by ;: type REPLY on the console when a line it writes holds TEXT")
   (:number "--insn-time" *opt-insn-time* "UNITS" "TOD clock units per instruction (4096 a microsecond; default 1024)" :range (1 #x100000)))
 
-(define-state :packages (:sys.s390 :sys.s390.main :dev.bus.css))
+;; the unit-record devices' host files are the run's
+(define-state :packages (:sys.s390 :sys.s390.main :dev.bus.css :dev.storage.ckd)
+              :variables (dev.storage.blk:*blk-disks*) :except (sys.s390::*ur-file*))
+
+;; the disks' files are the run's and not the state's: a state made with others is refused (src/dev/storage/blk)
+(defun machine-before-save () (dev.storage.blk:blk-state-note) nil)
+(defun machine-before-load () (dev.storage.blk:blk-state-forget) nil)
+(defun machine-state-check (r) (declare (type (signed-byte 32) r)) (dev.storage.blk:blk-state-check r))
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3)
@@ -48,7 +55,7 @@
   nil)
 
 (defun virtual-usec () (ash (- (s390-tod *cpu*) *tod0*) -12))
-(define-machine-counters :frames *slices* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
+(define-machine-counters :frames *slices* :insns *insns* :clock (virtual-usec) :loaded ((apply-options) (dev.storage.ckd:ckd-forget)))
 
 (defun machine-peek (address)
   "the byte of main storage at ADDRESS"

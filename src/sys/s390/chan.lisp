@@ -12,8 +12,8 @@
 ;;;; A DASD's data are in its own buffer (*ckd-buf*): the channel's bytes are copied
 ;;;; there before each command, and the bytes the DASD gives are copied back.
 ;;;; Its writes go to the image's overlay (src/dev/storage/blk): IMAGE.xov beside
-;;;; the image, disk N's at (N + 1) x 256 GiB of the wide space, or to the image
-;;;; itself with --hdX-rw (docs/run.md, "Disks").
+;;;; the image, disk N's at (N + 1) x 256 GiB of the wide space (docs/run.md,
+;;;; "Disks"). This machine has no option that writes in an image.
 
 (in-package :sys.s390)
 

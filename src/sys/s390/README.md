@@ -20,13 +20,23 @@ MVS 3.8j (TK4-, [TK4]). It has no firmware, so `lle` is its only mode. The CPU r
 ## Run
 
 ```sh
-cd ~/sh0inx/data/tk4/tk4      # the TK4- tree, outside git
+cd tk4                        # the TK4- tree, outside git
 kit --ipl 0x148 --reply 'IEA101A=' conf/tk4-.cnf
 ```
 
 The console's lines go to the terminal. `--reply TEXT=REPLY` types REPLY on the console each time the console
 writes a line that holds TEXT (rules split by `;`). The DASDs' writes go to their overlays (`IMAGE.xov` beside each
 image).
+
+<!-- modes -->
+Modes: `lle` (`-DXSPE_MODE`).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--ipl ADDR` | none: refused | the device to IPL from, a channel address (`0x148`) |
+| `--reply RULES` | none | `TEXT=REPLY` rules, split by `;`, 16 at most: REPLY is typed when a line of the console holds TEXT |
+| `--insn-time UNITS` | 1024 | the TOD clock's units an instruction takes, 4096 a microsecond |
 
 ## Rules
 

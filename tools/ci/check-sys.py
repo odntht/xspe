@@ -313,6 +313,7 @@ STATE_LEFT_OUT = {
     ('q35', 'bus.pci'): _PCI,
     ('q35', 'input.ps2'): _KBC,
     ('q35', 'storage.blk'): _BLK,
+    ('s390', 'storage.blk'): _BLK,
     ('xpsh266', 'bus.pci'): _PCI,
     ('xpsh266', 'input.ps2'): _KBC,
     ('xpsh266', 'storage.blk'): _BLK,
