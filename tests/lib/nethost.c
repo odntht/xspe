@@ -33,6 +33,21 @@ void CTIL_N(host_mem_outside)(uint32_t ea)
 	fprintf(stderr, "outside: %08x\n", ea);
 	exit(2);
 }
+void CTIL_N(trap)(const char *msg, const char *where)
+{
+	fprintf(stderr, "trap (%s): %s\n", where ? where : "", msg ? msg : "");
+	exit(2);
+}
+void CTIL_N(host_mem_get_wrapped)(uint8_t *dst, uint32_t ea, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++)
+		dst[i] = CTIL_N(mem)[(uint32_t)(ea + i)];
+}
+void CTIL_N(host_mem_put_wrapped)(const uint8_t *src, uint32_t ea, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++)
+		CTIL_N(mem)[(uint32_t)(ea + i)] = src[i];
+}
 
 enum { ADDR = 0x100, SET = 0x200, T_OUT = 0x1000, T_IN = 0x2000, MEM = 0x4000 };
 
@@ -101,11 +116,27 @@ int main(void)
 	for (int i = 0; i < 256; i++)
 		CTIL_N(mem)[T_OUT + i] = (uint8_t)(i * 7 + 1);
 
+	/* bad open arguments and bad address family */
+	check("open bad domain", CTIL_N(host_net_open)(99, 2, 17), -97);
+	check("open bad type", CTIL_N(host_net_open)(2, 99, 17), -94);
+	check("open bad proto", CTIL_N(host_net_open)(2, 2, 99), -93);
+
 	/* datagrams both ways, with the sender */
 	a = CTIL_N(host_net_open)(2, 2, 17);
 	b = CTIL_N(host_net_open)(2, 2, 17);
 	check("open datagrams A", a >= 0, 1);
 	check("open datagrams B", b >= 0, 1);
+	memset(CTIL_N(mem) + ADDR, 0, 32);
+	put16(ADDR, 99);
+	check("bind bad family", CTIL_N(host_net_bind)(a, ADDR), -97);
+	check("connect bad family", CTIL_N(host_net_connect)(a, ADDR), -97);
+	check("send bad family", CTIL_N(host_net_send)(a, T_OUT, 4, 0, ADDR), -97);
+	check("SO_REUSEADDR on A", CTIL_N(host_net_setopt)(a, 1, 2, 1), 0);
+	check("SO_BROADCAST on A", CTIL_N(host_net_setopt)(a, 1, 6, 1), 0);
+	check("IP_TTL on A", CTIL_N(host_net_setopt)(a, 0, 2, 32), 0);
+	check("IP_MULTICAST_TTL on A", CTIL_N(host_net_setopt)(a, 0, 33, 1), 0);
+	check("IP_MULTICAST_LOOP on A", CTIL_N(host_net_setopt)(a, 0, 34, 1), 0);
+	check("shutdown bad how", CTIL_N(host_net_shutdown)(a, 3), -22);
 	addr4(0x7F000001, 0);
 	check("bind A to 127.0.0.1:0", CTIL_N(host_net_bind)(a, ADDR), 0);
 	check("name of A", CTIL_N(host_net_name)(a, 0, ADDR), 0);
@@ -239,13 +270,54 @@ int main(void)
 	CTIL_N(host_net_close)(c);
 	CTIL_N(host_net_close)(s);
 
-	/* a handle that is not open */
+	/* a handle that is not open across all operations */
+	check("close handle not open", CTIL_N(host_net_close)(200), -9);
 	check("bind a handle not open", CTIL_N(host_net_bind)(200, ADDR), -9);
+	check("connect handle not open", CTIL_N(host_net_connect)(200, ADDR), -9);
+	check("listen handle not open", CTIL_N(host_net_listen)(200, 4), -9);
+	check("accept handle not open", CTIL_N(host_net_accept)(200, ADDR), -9);
+	check("send handle not open", CTIL_N(host_net_send)(200, T_OUT, 4, 0, 0), -9);
+	check("recv handle not open", CTIL_N(host_net_recv)(200, T_IN, 4, 0, ADDR), -9);
+	check("shutdown handle not open", CTIL_N(host_net_shutdown)(200, 1), -9);
+	check("name handle not open", CTIL_N(host_net_name)(200, 0, ADDR), -9);
+	check("setopt handle not open", CTIL_N(host_net_setopt)(200, 1, 2, 1), -9);
+	check("error handle not open", CTIL_N(host_net_error)(200), -9);
+	check("pending handle not open", CTIL_N(host_net_pending)(200), -9);
+	check("poll count 0", CTIL_N(host_net_poll)(SET, 0), 0);
 	put32(SET, 200);
 	put32(SET + 4, 1);
 	put32(SET + 8, 0);
 	check("poll it", CTIL_N(host_net_poll)(SET, 1), 1);
 	check("its bits", get32(SET + 8), 0x20);
+
+	/* mixed invalid + valid + invalid poll set, plus host_net_reset closing open sockets */
+	{
+		int32_t m = CTIL_N(host_net_open)(2, 2, 17), n = CTIL_N(host_net_open)(2, 2, 17);
+		addr4(0x7F000001, 0);
+		CTIL_N(host_net_bind)(m, ADDR);
+		CTIL_N(host_net_name)(m, 0, ADDR);
+		CTIL_N(host_net_send)(n, T_OUT, 3, 0, ADDR);
+		poll_until((uint32_t)m, 1);
+		put32(SET, 200);
+		put32(SET + 4, 1);
+		put32(SET + 8, 0);
+		put32(SET + 12, (uint32_t)m);
+		put32(SET + 16, 1);
+		put32(SET + 20, 0);
+		put32(SET + 24, 201);
+		put32(SET + 28, 4);
+		put32(SET + 32, 0);
+		check("mixed poll count", CTIL_N(host_net_poll)(SET, 3), 3);
+		check("mixed poll[0] NVAL", get32(SET + 8), 0x20);
+		check("mixed poll[1] IN", get32(SET + 20) & 1, 1);
+		check("mixed poll[2] NVAL", get32(SET + 32), 0x20);
+		CTIL_N(host_net_reset)();
+		check("reset closed M", CTIL_N(host_net_close)(m), -9);
+		check("reset closed N", CTIL_N(host_net_close)(n), -9);
+		m = CTIL_N(host_net_open)(2, 2, 17);
+		check("open after reset reuses 0", m, 0);
+		CTIL_N(host_net_close)(m);
+	}
 
 	/* the host's interface: a record, or ENETDOWN on a host with no connection. Its values are the host's, so
 	   the check is their form alone: an address outside loopback, a name, at most 4 DNS servers */
@@ -275,6 +347,7 @@ int main(void)
 	}
 	check("a name of 256 bytes: EAI_NONAME", CTIL_N(host_net_resolve)(T_IN, 256, T_OUT, 16), -8);
 	check("the name of 127.0.0.1", CTIL_N(host_net_rname)(0x7F000001, T_OUT, 255) > 0, 1);
+	check("rname cut to 2 bytes", CTIL_N(host_net_rname)(0x7F000001, T_OUT, 2), 2);
 	CTIL_N(host_net_reset)();
 	return failed;
 }

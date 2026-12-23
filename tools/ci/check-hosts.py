@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RESOLUTES = 'tools/ctil/resolute'
 
 LAYERS = {
+    'src/hostisa/netbody.lisp': {'not': ()},
     'src/hostisa/gpu/none.lisp': {'not': ('vulkan', 'metal')},
     'src/hostisa/gpu/vkbody.lisp': {'not': ('metal', 'dx12')},
     'src/hostisa/gpu/dx12body.lisp': {'not': ('vulkan', 'metal')},
