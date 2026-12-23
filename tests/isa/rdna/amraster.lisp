@@ -18,14 +18,14 @@
 ;; Minimal PM4 Type-3 compute IB interpreter over *AM* BOs -> executes every DISPATCH_DIRECT on rdnaexec.lisp!
 (defun exec-pm4-ib (ib-dwords)
   (let* ((g (am-device))
-         (ib-m (aref (amdgpu-bo-map g) *amr-bo-ib*))
+         (ib-m (aref (amdgpu-bo-map g) (amr-slot-of *amr-bo-ib*)))
          (ib-base (rdna-ib-base *amr-ib*))
          (n-dispatches 0) (n-flushes 0) (n-acquires 0) (n-nops 0)
          (pgm-lo 0) (pgm-hi 0) (rsrc1 0) (rsrc2 0) (local-x 32) (ka-lo 0) (ka-hi 0)
          (pos 0))
     ;; Map all active raster BOs into rdnaexec at their exact GPU VAs
     (isa.rdna:rdna-exec-reset-mem)
-    (dolist (slot (list *amr-bo-sh* *amr-bo-ka* *amr-bo-mem* *amr-bo-up* *amr-bo-out* *amr-bo-rb*))
+    (dolist (slot (mapcar #'amr-slot-of (list *amr-bo-sh* *amr-bo-ka* *amr-bo-mem* *amr-bo-up* *amr-bo-out* *amr-bo-rb*)))
       (let ((va (aref (amdgpu-bo-va g) slot))
             (sz (aref (amdgpu-bo-bytes g) slot))
             (h  (aref (amdgpu-bo-handle g) slot))
@@ -89,7 +89,7 @@
                         (incf n-acquires)))
                      (incf pos (+ 1 cnt))))))
     ;; Write back VRAM mem, out, and readback BOs from rdnaexec to mock amdgpu maps
-    (dolist (slot (list *amr-bo-mem* *amr-bo-out* *amr-bo-rb*))
+    (dolist (slot (mapcar #'amr-slot-of (list *amr-bo-mem* *amr-bo-out* *amr-bo-rb*)))
       (let ((va (aref (amdgpu-bo-va g) slot))
             (sz (aref (amdgpu-bo-bytes g) slot))
             (h  (aref (amdgpu-bo-handle g) slot))
@@ -137,13 +137,13 @@
 (format t "open 64x64x32: ~D~%" (present-raster-memory 64 64 32))
 ;; Check BO domains: VRAM=4 for mem, GTT=2 for ib/sh/ka/up/out/rb
 (format t "domains: ib=~D sh=~D ka=~D mem=~D up=~D out=~D rb=~D~%"
-        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) *amr-bo-ib*))
-        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) *amr-bo-sh*))
-        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) *amr-bo-ka*))
-        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) *amr-bo-mem*))
-        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) *amr-bo-up*))
-        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) *amr-bo-out*))
-        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) *amr-bo-rb*)))
+        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) (amr-slot-of *amr-bo-ib*)))
+        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) (amr-slot-of *amr-bo-sh*)))
+        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) (amr-slot-of *amr-bo-ka*)))
+        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) (amr-slot-of *amr-bo-mem*)))
+        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) (amr-slot-of *amr-bo-up*)))
+        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) (amr-slot-of *amr-bo-out*)))
+        (isa.rdna::amdgpu-ref-bo-domain (aref (amdgpu-bo-handle (am-device)) (amr-slot-of *amr-bo-rb*))))
 
 ;; 3. Compile two SX -> grv -> grvrdna shaders into pipelines:
 ;;    Pipe 1: transform VRAM rect + bulk data into VRAM row+8 and RGBA8 output picture
@@ -185,8 +185,8 @@
     (present-raster-put32 (+ blk 1024 (* x 4)) (* x #x010101)))
   (present-raster-dispatch *p1* blk w h)
   ;; Also record readback copy of rows 8..11 before executing the single IB
-  (amr-record-rect-copy (aref (amdgpu-bo-va (am-device)) *amr-bo-mem*)
-                        (aref (amdgpu-bo-va (am-device)) *amr-bo-rb*)
+  (amr-record-rect-copy (aref (amdgpu-bo-va (am-device)) (amr-slot-of *amr-bo-mem*))
+                        (aref (amdgpu-bo-va (am-device)) (amr-slot-of *amr-bo-rb*))
                         0 8 0 0 w h *amr-mem-w* w 0)
   (let ((ib-dw (rdna-ib-pos *amr-ib*)))
     (multiple-value-bind (nd nf na nn r1 r2) (exec-pm4-ib ib-dw)
