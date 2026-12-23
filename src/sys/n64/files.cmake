@@ -9,6 +9,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../core/sched/files.cmake)
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/../../lib/savefile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${XSPE_CORE_DEVREG}
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rspthr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mi.lisp

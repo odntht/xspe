@@ -38,14 +38,14 @@
 (defun vi-picture-size ()
   "the picture's width + 65536 * height, or 0 when the VI shows nothing: blank, no line width, a
    scale that gives no pixels, or a picture larger than the presenter's (said once, not cut)"
-  (let* ((type (logand (aref *vi* vi-ctrl) 3)) (stride (logand (aref *vi* vi-width) #xFFF)))
+  (let* ((type (logand (devreg vi ctrl) 3)) (stride (logand (devreg vi width) #xFFF)))
     (if (or (< type 2) (= stride 0))
         0
-        (let* ((hv (aref *vi* vi-h-video)) (vv (aref *vi* vi-v-video))
+        (let* ((hv (devreg vi h-video)) (vv (devreg vi v-video))
                (h-span (logand (- (logand hv #x3FF) (logand (ash hv -16) #x3FF)) #xFFFFFFFF))
                (v-span (ash (logand (- (logand vv #x3FF) (logand (ash vv -16) #x3FF)) #xFFFFFFFF) -1))
-               (w (ash (* h-span (logand (aref *vi* vi-x-scale) #xFFF)) -10))
-               (h (ash (* v-span (logand (aref *vi* vi-y-scale) #xFFF)) -10)))
+               (w (ash (* h-span (logand (devreg vi x-scale) #xFFF)) -10))
+               (h (ash (* v-span (logand (devreg vi y-scale) #xFFF)) -10)))
           (declare (type u64 h-span v-span w h))
           (cond ((or (= w 0) (= h 0)) 0)
                 ((> (* w h) +picture-max+)
@@ -59,8 +59,8 @@
 (defun vi-pixel (x y)
   "the frame buffer's pixel X, Y as #xRRGGBBAA (opaque black past RDRAM)"
   (declare (type u32 x y))
-  (let* ((bpp (if (= (logand (aref *vi* vi-ctrl) 3) 3) 4 2))
-         (a (+ (logand (aref *vi* vi-origin) #xFFFFFF) (* (+ (* y (logand (aref *vi* vi-width) #xFFF)) x) bpp))))
+  (let* ((bpp (if (= (logand (devreg vi ctrl) 3) 3) 4 2))
+         (a (+ (logand (devreg vi origin) #xFFFFFF) (* (+ (* y (logand (devreg vi width) #xFFF)) x) bpp))))
     (declare (type u32 bpp) (type u64 a))
     (cond ((> (+ a bpp) *rdram-size*) #xFF)
           ((= bpp 4) (logior (mem-read 32 a) #xFF))

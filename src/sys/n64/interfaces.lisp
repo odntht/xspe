@@ -63,22 +63,29 @@
 (defconstant +pi-dma-setup+ 34)
 (defconstant +pi-dma-block+ 42)
 
-(declaim (type u32 *pi-dram* *pi-cart* *pi-rd-len* *pi-wr-len* *pi-status* *pi-latch*)
-         (type u64 *pi-io-until*)
-         (type (simple-array (unsigned-byte 8) (8)) *pi-timing*))
-(defparameter *pi-dram* 0)
-(defparameter *pi-cart* 0)
-(defparameter *pi-rd-len* 0)
-(defparameter *pi-wr-len* #x7F)
-(defparameter *pi-status* 0)
+(defdevice pi :size #x40)
+(defdevreg pi dram #x00 :keep #x00FFFFFE)
+(defdevreg pi cart #x04 :keep #xFFFFFFFE)
+(defdevreg pi rd-len #x08 :keep 0 :read #x7F :write ((pi-start-dma 0 v)))                       ; RDRAM -> cartridge
+(defdevreg pi wr-len #x0C :reset #x7F :read (logand (devreg pi wr-len) #x7F) :write ((pi-start-dma 1 v)))
+(defdevreg pi status #x10
+  :fields ((dma-busy 0 1 :ro) (io-busy 1 1 :is (if (pi-io-busy-p) 1 0)) (dma-error 2 1 :ro) (interrupt 3 1 :is (mi-pending +mi-pi+))
+           (abort 0 1 :act ((sched-cancel ev-pi-dma) (setf (devreg pi status) 0)))
+           (acknowledge 1 1 :act ((mi-clear +mi-pi+)))))
+;; the timing of domain 1 and of domain 2
+(defdevreg pi latency (#x14 :count 2 :stride 16) :keep #xFF)
+(defdevreg pi pulse (#x18 :count 2 :stride 16) :keep #xFF)
+(defdevreg pi page-size (#x1C :count 2 :stride 16) :keep #x0F)
+(defdevreg pi release (#x20 :count 2 :stride 16) :keep #x03)
+(define-device-access pi)
+
+(declaim (type u32 *pi-latch*) (type u64 *pi-io-until*))
 (defparameter *pi-latch* 0)            ; the last word a CPU write drove on the bus
 (defparameter *pi-io-until* 0)         ; that write is going out until this cycle
-;; LAT PWD PGS RLS of domain 1, then of domain 2
-(defparameter *pi-timing* (make-array 8 :element-type '(unsigned-byte 8) :initial-element 0))
 
 (defun pi-reset ()
-  (setq *pi-dram* 0 *pi-cart* 0 *pi-rd-len* 0 *pi-wr-len* #x7F *pi-status* 0 *pi-latch* 0 *pi-io-until* 0)
-  (dotimes (i 8) (setf (aref *pi-timing* i) 0))
+  (pi-registers-reset)
+  (setq *pi-latch* 0 *pi-io-until* 0)
   (guest-zero +isv-mem+ #x1000)
   (flash-reset))
 
@@ -136,12 +143,12 @@
 (defun pi-dma-cycles (cart len blocks)
   "a DMA's duration in PClocks"
   (declare (type u32 cart len blocks))
-  (let* ((d (if (or (and (>= cart #x05000000) (< cart #x06000000)) (in-save-p cart)) 4 0))
-         (page (ash 1 (+ (aref *pi-timing* (+ d 2)) 2)))
+  (let* ((d (if (or (and (>= cart #x05000000) (< cart #x06000000)) (in-save-p cart)) 1 0))       ; the domain
+         (page (ash 1 (+ (devreg pi page-size d) 2)))
          (pages (ceiling len page))
          (halfwords (ash (+ len 1) -1))
-         (rcp (+ (* pages (+ (aref *pi-timing* d) 1))
-                 (* halfwords (+ (aref *pi-timing* (+ d 1)) 1 (aref *pi-timing* (+ d 3)) 1)))))
+         (rcp (+ (* pages (+ (devreg pi latency d) 1))
+                 (* halfwords (+ (devreg pi pulse d) 1 (devreg pi release d) 1)))))
     (declare (type u64 page pages halfwords rcp))
     (+ +pi-dma-setup+ (* blocks +pi-dma-block+) (floor (* rcp 3) 2))))
 
@@ -172,15 +179,15 @@
 
 (defun pi-start-dma (to-rdram len-reg)
   (declare (type u8 to-rdram) (type u32 len-reg))
-  (if (logbitp 0 *pi-status*)
+  (if (= 1 (devfield pi status dma-busy))
       (progn (say 2 "pi: a DMA started while busy, ignored")
-             (setq *pi-status* (logior *pi-status* 4)))
+             (set-devfield pi status dma-error 1))
       (let ((len (+ (logand len-reg #x00FFFFFF) 1))
             (dram (logand *pi-dram* #x00FFFFFE)) (cart (logand *pi-cart* #xFFFFFFFE)))
         (declare (type u32 len dram cart))
         (cond ((and (= to-rdram 1) (not (in-save-p cart)))
                (let ((blocks (pi-dma-to-rdram len)))
-                 (setq *pi-status* (logior *pi-status* 1))
+                 (set-devfield pi status dma-busy 1)
                  (sched-in ev-pi-dma (pi-dma-cycles cart len blocks))))
               (t
                (when (and (in-save-p cart) (<= (+ dram len) *rdram-size*))
@@ -190,7 +197,7 @@
                (setq *pi-dram* (logand (logand (+ dram len 7) #xFFFFFFF8) #x00FFFFFF)
                      *pi-cart* (logand (+ cart len 1) #xFFFFFFFE))
                (when (= to-rdram 1) (setq *pi-wr-len* #x7F))
-               (setq *pi-status* (logior *pi-status* 1))
+               (set-devfield pi status dma-busy 1)
                (sched-in ev-pi-dma (pi-dma-cycles cart len 1))))))
   nil)
 
@@ -199,38 +206,8 @@
   (mi-raise +mi-pi+))
 
 (defun pi-dma-event ()
-  (setq *pi-status* (logand *pi-status* (lognot 3)))
+  (set-devfield pi status dma-busy 0)
   (mi-raise +mi-pi+))
-
-(defun pi-read (p)
-  (declare (type u32 p))
-  (let ((i (ash (logand p #x3F) -2)))
-    (cond ((= i 0) *pi-dram*)
-          ((= i 1) *pi-cart*)
-          ((= i 2) #x7F)
-          ((= i 3) (logand *pi-wr-len* #x7F))
-          ((= i 4) (logior *pi-status* (if (logbitp +mi-pi+ *mi-intr*) 8 0) (if (pi-io-busy-p) 2 0)))
-          ((<= i 12) (aref *pi-timing* (+ (if (>= i 9) 4 0) (mod (- i 5) 4))))
-          (t 0))))
-
-(defun pi-write (p v)
-  (declare (type u32 p v))
-  (let ((i (ash (logand p #x3F) -2)))
-    (cond ((= i 0) (setq *pi-dram* (logand v #x00FFFFFE)))
-          ((= i 1) (setq *pi-cart* (logand v #xFFFFFFFE)))
-          ((= i 2) (setq *pi-rd-len* v) (pi-start-dma 0 v))
-          ((= i 3) (setq *pi-wr-len* v) (pi-start-dma 1 v))
-          ((= i 4)
-           (when (logbitp 0 v)            ; reset: abort the DMA
-             (sched-cancel ev-pi-dma)
-             (setq *pi-status* 0))
-           (when (logbitp 1 v) (mi-clear +mi-pi+)))
-          ((<= i 12)
-           (let ((k (mod (- i 5) 4)))
-             (setf (aref *pi-timing* (+ (if (>= i 9) 4 0) k))
-                   (logand v (case k (0 #xFF) (1 #xFF) (2 #x0F) (t #x03))))))
-          (t nil)))
-  nil)
 
 ;;; ---- PIF --------------------------------------------------------------------------------------
 
@@ -643,18 +620,29 @@
 
 (defconstant +si-dma-cycles+ 4096)
 
-(declaim (type u32 *si-dram* *si-status*) (type u8 *si-4b-said*))
-(defparameter *si-dram* 0)
-(defparameter *si-status* 0)
+(defdevice si :size #x20)
+(defdevreg si dram #x00 :keep #x00FFFFF8)
+(defdevreg si read-64 #x04 :access :wo :keep 0 :write ((si-dma 1)))
+(defdevreg si write-4 #x08 :access :wo :keep 0 :write ((si-refuse-word)))
+(defdevreg si write-64 #x10 :access :wo :keep 0 :write ((si-dma 0)))
+(defdevreg si read-4 #x14 :access :wo :keep 0 :write ((si-refuse-word)))
+(defdevreg si status #x18
+  :fields ((dma-busy 0 1 :ro) (io-busy 1 1 :ro) (dma-error 3 1 :ro) (interrupt 12 1 :is (mi-pending +mi-si+)))
+  :write ((mi-clear +mi-si+)))
+(define-device-access si)
+
+(declaim (type u8 *si-4b-said*))
 (defparameter *si-4b-said* 0)
 
-(defun si-reset ()
-  (setq *si-dram* 0 *si-status* 0)
+(defun si-refuse-word ()
+  (when (= *si-4b-said* 0)
+    (setq *si-4b-said* 1)
+    (say 0 "si: the 4-byte PIF transfers are not modelled; refused"))
   nil)
 
 (defun si-dma (to-rdram)
   (declare (type u8 to-rdram))
-  (let ((dram (logand *si-dram* #x00FFFFF8)))
+  (let ((dram (devreg si dram)))
     (cond ((> (+ dram 64) *rdram-size*)
            (say 1 "si: a DMA at " (hex dram 8) " outside RDRAM"))
           ((= to-rdram 1)
@@ -663,32 +651,12 @@
           (t
            (guest-move +pif-ram+ dram 64)
            (pif-process))))
-  (setq *si-status* (logior *si-status* 1))
+  (set-devfield si status dma-busy 1)
   (sched-in ev-si-dma +si-dma-cycles+))
 
 (defun si-dma-event ()
-  (setq *si-status* (logand *si-status* (lognot 3)))
+  (set-devfield si status dma-busy 0)
   (mi-raise +mi-si+))
-
-(defun si-read (p)
-  (declare (type u32 p))
-  (case (ash (logand p #x1F) -2)
-    (0 *si-dram*)
-    (6 (logior *si-status* (if (logbitp +mi-si+ *mi-intr*) #x1000 0)))
-    (t 0)))
-
-(defun si-write (p v)
-  (declare (type u32 p v))
-  (case (ash (logand p #x1F) -2)
-    (0 (setq *si-dram* (logand v #x00FFFFF8)))
-    (1 (si-dma 1))
-    (4 (si-dma 0))
-    ((2 5) (when (= *si-4b-said* 0)
-             (setq *si-4b-said* 1)
-             (say 0 "si: the 4-byte PIF transfers are not modelled; refused")))
-    (6 (mi-clear +mi-si+))
-    (t nil))
-  nil)
 
 ;;; ---- VI ---------------------------------------------------------------------------------------
 
@@ -712,25 +680,24 @@
 ;;;;
 ;;;; LLE only: nothing.
 
-(defconstant vi-ctrl 0)
-(defconstant vi-origin 1)
-(defconstant vi-width 2)
-(defconstant vi-v-intr 3)
-(defconstant vi-v-current 4)
-(defconstant vi-v-sync 6)
-(defconstant vi-h-sync 7)
-(defconstant vi-h-video 9)
-(defconstant vi-v-video 10)
-(defconstant vi-x-scale 12)
-(defconstant vi-y-scale 13)
+(defdevice vi :size #x40 :lanes t)
+(defdevreg vi ctrl #x00 :keep #x0001FFFF)
+(defdevreg vi origin #x04 :keep #x00FFFFFF)
+(defdevreg vi width #x08 :keep #x00000FFF)
+(defdevreg vi v-intr #x0C :keep #x000003FF :reset #x3FF)          ; never matches until set
+(defdevreg vi v-current #x10 :access :ro :write ((mi-clear +mi-vi+)))      ; a write acknowledges the interrupt
+(defdevreg vi burst #x14 :keep #x3FFFFFFF)
+(defdevreg vi v-sync #x18 :keep #x000003FF)
+(defdevreg vi h-sync #x1C :keep #x001F0FFF)
+(defdevreg vi h-sync-leap #x20 :keep #x0FFF0FFF)
+(defdevreg vi h-video #x24 :keep #x03FF03FF)
+(defdevreg vi v-video #x28 :keep #x03FF03FF)
+(defdevreg vi v-burst #x2C :keep #x03FF03FF)
+(defdevreg vi x-scale #x30 :keep #x0FFF0FFF)
+(defdevreg vi y-scale #x34 :keep #x0FFF0FFF)
+(define-device-access vi)
 
-(declaim (type (simple-array (unsigned-byte 32) (14)) *vi* *vi-mask*) (type u32 *vi-field*))
-(defparameter *vi* (make-array 14 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *vi-mask*
-  (make-array 14 :element-type '(unsigned-byte 32)
-                 :initial-contents '(#x0001FFFF #x00FFFFFF #x00000FFF #x000003FF #x000003FF #x3FFFFFFF
-                                     #x000003FF #x001F0FFF #x0FFF0FFF #x03FF03FF #x03FF03FF #x03FF03FF
-                                     #x0FFF0FFF #x0FFF0FFF)))
+(declaim (type u32 *vi-field*))
 (defparameter *vi-field* 0)
 
 (defun vi-clock-hz ()
@@ -738,17 +705,16 @@
 
 (defun vi-line-cycles ()
   "a line in PClocks: H_SYNC's length + 1 VI clocks (the region's standard before the game sets it)"
-  (let ((h (logand (aref *vi* vi-h-sync) #xFFF)))
+  (let ((h (logand (devreg vi h-sync) #xFFF)))
     (when (= h 0) (setq h (if (= *tv* +tv-pal+) 3177 3093)))
     (floor (* (+ h 1) +cpu-hz+) (vi-clock-hz))))
 
 (defun vi-half-lines ()
-  (let ((v (logand (aref *vi* vi-v-sync) #x3FF)))
+  (let ((v (logand (devreg vi v-sync) #x3FF)))
     (if (= v 0) (if (= *tv* +tv-pal+) 625 525) v)))
 
 (defun vi-reset ()
-  (dotimes (i 14) (setf (aref *vi* i) 0))
-  (setf (aref *vi* vi-v-intr) #x3FF)      ; never matches until set
+  (vi-registers-reset)
   (setq *vi-field* 0)
   (sched-in ev-vi-line (vi-line-cycles)))
 
@@ -758,31 +724,17 @@
 
 (defun vi-line-event ()
   "a line ends"
-  (let ((line (+ (aref *vi* vi-v-current) 2)))
+  (let ((line (+ (devreg vi v-current) 2)))
     (declare (type u32 line))
     (when (>= line (vi-half-lines))
       ;; the next field; interlaced output alternates them, which moves V_CURRENT by one
-      (setq *vi-field* (if (logbitp 6 (aref *vi* vi-ctrl)) (logxor *vi-field* 1) 0))
+      (setq *vi-field* (if (logbitp 6 (devreg vi ctrl)) (logxor *vi-field* 1) 0))
       (setq line *vi-field* *frames* (+ *frames* 1))
       (n64-vblank))
-    (setf (aref *vi* vi-v-current) line)
-    (when (= (logand line #x3FE) (logand (aref *vi* vi-v-intr) #x3FE))
+    (setf (devreg vi v-current) line)
+    (when (= (logand line #x3FE) (logand (devreg vi v-intr) #x3FE))
       (mi-raise +mi-vi+)))
   (sched-in ev-vi-line (vi-line-cycles)))
-
-(defun vi-read (p)
-  (declare (type u32 p))
-  (let ((i (ash (logand p #x3F) -2)))
-    (if (< i 14) (aref *vi* i) 0)))
-
-(defun vi-write (p v mask)
-  (declare (type u32 p v mask))
-  (let ((i (ash (logand p #x3F) -2)))
-    (cond ((>= i 14) nil)
-          ((= i vi-v-current) (mi-clear +mi-vi+))          ; acknowledges the VI interrupt
-          (t (setf (aref *vi* i) (logand (logior (logand (aref *vi* i) (lognot mask)) (logand v mask))
-                                         (aref *vi-mask* i))))))
-  nil)
 
 ;;; ---- AI ---------------------------------------------------------------------------------------
 
@@ -815,14 +767,22 @@
 ;;;;
 ;;;; LLE only: nothing.
 
-(declaim (type u32 *ai-dram* *ai-control* *ai-dacrate* *ai-bitrate* *ai-rs-rate*)
+(defdevice ai :size #x20 :rest (ai-remaining))
+(defdevreg ai dram #x00 :access :wo :keep #x00FFFFF8)
+(defdevreg ai len #x04 :access :wo :keep 0 :write ((ai-queue (logand v #x0003FFF8))))
+(defdevreg ai control #x08 :access :wo :keep 1)
+(defdevreg ai status #x0C
+  :fields ((full 31 1 :is (if (>= *ai-count* 2) 1 0)) (busy 30 1 :is (if (> *ai-count* 0) 1 0))
+           (enabled 25 1 :is (devreg ai control)) (full-too 0 1 :is (if (>= *ai-count* 2) 1 0)))
+  :write ((mi-clear +mi-ai+)))
+(defdevreg ai dacrate #x10 :access :wo :keep #x3FFF)
+(defdevreg ai bitrate #x14 :access :wo :keep #xF)
+(define-device-access ai)
+
+(declaim (type u32 *ai-rs-rate*)
          (type (simple-array (unsigned-byte 32) (4)) *ai-fifo*)
          (type u8 *ai-count* *audio-on*)
          (type u64 *ai-started* *ai-duration*))
-(defparameter *ai-dram* 0)
-(defparameter *ai-control* 0)
-(defparameter *ai-dacrate* 0)
-(defparameter *ai-bitrate* 0)
 (defparameter *ai-fifo* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))  ; addr len, addr len
 (defparameter *ai-count* 0)            ; buffers held: 0, 1 or 2 (the first playing)
 (defparameter *ai-started* 0)          ; the cycle the playing buffer started
@@ -832,14 +792,14 @@
 (defparameter *ai-rs-rate* 0)          ; the rate *AI-RS* was set for (0: not yet)
 
 (defun ai-reset ()
-  (setq *ai-dram* 0 *ai-control* 0 *ai-dacrate* 0 *ai-bitrate* 0 *ai-count* 0 *ai-started* 0 *ai-duration* 0
-        *ai-rs-rate* 0)
+  (ai-registers-reset)
+  (setq *ai-count* 0 *ai-started* 0 *ai-duration* 0 *ai-rs-rate* 0)
   (dotimes (i 4) (setf (aref *ai-fifo* i) 0))
   nil)
 
 (defun ai-rate ()
   "the sample rate, Hz"
-  (max 1 (floor (vi-clock-hz) (+ *ai-dacrate* 1))))
+  (max 1 (floor (vi-clock-hz) (+ (devreg ai dacrate) 1))))
 
 (defun ai-deliver (addr len)
   "the buffer's frames into the audio state's stream, resampled to the host's ring"
@@ -881,26 +841,12 @@
       (logand (floor (* (aref *ai-fifo* 1) (- *ai-duration* (- *now* *ai-started*))) *ai-duration*)
               #xFFFFFFF8)))
 
-(defun ai-read (p)
-  (declare (type u32 p))
-  (if (= (ash (logand p #x1F) -2) 3)
-      (let ((full (if (>= *ai-count* 2) 1 0)))
-        (logior (ash full 31) (if (> *ai-count* 0) #x40000000 0) (ash (logand *ai-control* 1) 25) full))
-      (ai-remaining)))
-
-(defun ai-write (p v)
-  (declare (type u32 p v))
-  (case (ash (logand p #x1F) -2)
-    (0 (setq *ai-dram* (logand v #x00FFFFF8)))
-    (1 (let ((len (logand v #x0003FFF8)))
-         (cond ((= len 0) nil)
-               ((>= *ai-count* 2) (say 2 "ai: a buffer queued while the FIFO is full, dropped"))
-               (t (setf (aref *ai-fifo* (* 2 *ai-count*)) *ai-dram* (aref *ai-fifo* (+ (* 2 *ai-count*) 1)) len)
-                  (setq *ai-count* (+ *ai-count* 1))
-                  (when (= *ai-count* 1) (ai-start))))))
-    (2 (setq *ai-control* (logand v 1)))
-    (3 (mi-clear +mi-ai+))
-    (4 (setq *ai-dacrate* (logand v #x3FFF)))
-    (5 (setq *ai-bitrate* (logand v #xF)))
-    (t nil))
+(defun ai-queue (len)
+  "a buffer of LEN bytes at AI_DRAM_ADDR waits behind those held, or starts"
+  (declare (type u32 len))
+  (cond ((= len 0) nil)
+        ((>= *ai-count* 2) (say 2 "ai: a buffer queued while the FIFO is full, dropped"))
+        (t (setf (aref *ai-fifo* (* 2 *ai-count*)) (devreg ai dram) (aref *ai-fifo* (+ (* 2 *ai-count*) 1)) len)
+           (setq *ai-count* (+ *ai-count* 1))
+           (when (= *ai-count* 1) (ai-start))))
   nil)

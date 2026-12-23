@@ -1,0 +1,53 @@
+;;;; devreg.lisp - DEFDEVREG (src/core/devreg.lisp): what each kind of field does on a read and a write, and a derived device.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(in-package :core)
+
+(defun show (what &rest args) (format t "~A:~{ ~X~}~%" what args))
+
+(defun put (off v &optional (mask #xFFFFFFFF))
+  "a write, what it did, and what the register reads after it"
+  (setq *said* nil)
+  (box-write off v mask)
+  (show (format nil "~2,'0X <- ~8,'0X~@[ of ~8,'0X~]" off v (unless (= mask #xFFFFFFFF) mask)) (box-read off))
+  (when *said* (format t "  did ~S~%" (reverse *said*))))
+
+(show "at first" *box-plain* *box-status* *box-secret* (aref *box-timing* 2))
+(put #x00 #x12345678)
+(put #x00 #xAABBCCDD #x0000FF00)
+(put #x04 #xFFFFFFFF)
+(put #x08 #x00000003)
+(set-devfield box status error 1) (set-devfield box status busy 0)
+(show "an error, not busy" (box-read #x08) (devfield box status mode))
+(put #x08 #x00000002)
+(put #x08 #x00008112)
+(put #x0C #x00002A00)
+(put #x0C #x00000102)
+(put #x0C #x00000C03)
+(put #x10 #x33)
+(put #x14 #x44)
+(show "kept, and not read" (devreg box secret))
+(setf (devreg box count) 7)
+(put #x18 #x99)
+(put #x28 #xFF)
+(put #x30 #x2)
+(show "the three" (devreg box timing 0) (devreg box timing 1) (devreg box timing 2))
+(put #x2C #x55)
+(put #x38 1)
+(show "an address past the window" (box-read #x1000))
+(box-registers-reset)
+(show "reset" *box-plain* *box-status* *box-mask* *box-secret* (aref *box-timing* 1))
+
+(show "plain stores" (devreg-plain-store 'box #x00) (devreg-plain-store 'box #x04) (devreg-plain-store 'box #x08)
+      (devreg-plain-store 'box #x0C) (devreg-plain-store 'box #x10) (devreg-plain-store 'box #x14)
+      (devreg-plain-store 'box #x18) (devreg-plain-store 'box #x28) (devreg-plain-store 'box #x2C) (devreg-plain-store 'box #x38))
+
+(let ((p (make-port-regs)) (w (make-wide-port-regs)))
+  (port-write p 0 #xFFF) (wide-port-write w 0 #xFFF)
+  (show "the control of each" (port-read p 0) (wide-port-read w 0))
+  (wide-port-write w 4 5) (wide-port-write w 4 6)
+  (show "the derived one, by the first one's body" (wide-port-read w 4) (wide-port-read w 8) (wide-port-read w #x10))
+  (port-write p #x10 1)
+  (show "the first one's window is 16 bytes: its control" (port-read p 0))
+  (wide-port-registers-reset w)
+  (show "reset" (wide-port-read w 0) (wide-port-read w 8) (wide-port-read w #x10)))

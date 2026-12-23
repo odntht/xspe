@@ -1,0 +1,137 @@
+mi mode 00: 00000000, ones 000003FF, zeros 00000380
+mi version 04: 02020102, ones 02020102, zeros 02020102
+mi intr 08: 00000000, ones 00000000, zeros 00000000
+mi mask 0C: 00000000, ones 0000003F, zeros 0000003F
+pi dram 00: 00000000, ones 00FFFFFE, zeros 00000000
+pi cart 04: 00000000, ones FFFFFFFE, zeros 00000000
+pi status 10: 00000000, ones 00000000, zeros 00000000
+pi latency 14: 00000000, ones 000000FF, zeros 00000000
+pi pulse 18: 00000000, ones 000000FF, zeros 00000000
+pi page-size 1C: 00000000, ones 0000000F, zeros 00000000
+pi release 20: 00000000, ones 00000003, zeros 00000000
+pi latency 24: 00000000, ones 000000FF, zeros 00000000
+pi pulse 28: 00000000, ones 000000FF, zeros 00000000
+pi page-size 2C: 00000000, ones 0000000F, zeros 00000000
+pi release 30: 00000000, ones 00000003, zeros 00000000
+pi none 34: 00000000, ones 00000000, zeros 00000000
+pi none 38: 00000000, ones 00000000, zeros 00000000
+pi none 3C: 00000000, ones 00000000, zeros 00000000
+si dram 00: 00000000, ones 00FFFFF8, zeros 00000000
+si read-64 04: 00000000, ones 00000000 [18 00000001], zeros 00000000
+si write-4 08: 00000000si: the 4-byte PIF transfers are not modelled; refused
+, ones 00000000, zeros 00000000
+si none 0C: 00000000, ones 00000000, zeros 00000000
+si write-64 10: 00000000, ones 00000000 [18 00000001], zeros 00000000
+si read-4 14: 00000000, ones 00000000, zeros 00000000
+si status 18: 00000000, ones 00000000, zeros 00000000
+si none 1C: 00000000, ones 00000000, zeros 00000000
+vi ctrl 00: 00000000, ones 0001FFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00010000, byte 3 00000000
+vi origin 04: 00000000, ones 00FFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 00000000
+vi width 08: 00000000, ones 00000FFF, zeros 00000000, byte 0 000000FF, byte 1 00000F00, byte 2 00000000, byte 3 00000000
+vi v-intr 0C: 000003FF, ones 000003FF, zeros 00000000, byte 0 000003FF, byte 1 000003FF, byte 2 000003FF, byte 3 000003FF
+vi v-current 10: 00000000, ones 00000000, zeros 00000000, byte 0 00000000, byte 1 00000000, byte 2 00000000, byte 3 00000000
+vi burst 14: 00000000, ones 3FFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 3F000000
+vi v-sync 18: 00000000, ones 000003FF, zeros 00000000, byte 0 000000FF, byte 1 00000300, byte 2 00000000, byte 3 00000000
+vi h-sync 1C: 00000000, ones 001F0FFF, zeros 00000000, byte 0 000000FF, byte 1 00000F00, byte 2 001F0000, byte 3 00000000
+vi h-sync-leap 20: 00000000, ones 0FFF0FFF, zeros 00000000, byte 0 000000FF, byte 1 00000F00, byte 2 00FF0000, byte 3 0F000000
+vi h-video 24: 00000000, ones 03FF03FF, zeros 00000000, byte 0 000000FF, byte 1 00000300, byte 2 00FF0000, byte 3 03000000
+vi v-video 28: 00000000, ones 03FF03FF, zeros 00000000, byte 0 000000FF, byte 1 00000300, byte 2 00FF0000, byte 3 03000000
+vi v-burst 2C: 00000000, ones 03FF03FF, zeros 00000000, byte 0 000000FF, byte 1 00000300, byte 2 00FF0000, byte 3 03000000
+vi x-scale 30: 00000000, ones 0FFF0FFF, zeros 00000000, byte 0 000000FF, byte 1 00000F00, byte 2 00FF0000, byte 3 0F000000
+vi y-scale 34: 00000000, ones 0FFF0FFF, zeros 00000000, byte 0 000000FF, byte 1 00000F00, byte 2 00FF0000, byte 3 0F000000
+vi none 38: 00000000, ones 00000000, zeros 00000000, byte 0 00000000, byte 1 00000000, byte 2 00000000, byte 3 00000000
+vi none 3C: 00000000, ones 00000000, zeros 00000000, byte 0 00000000, byte 1 00000000, byte 2 00000000, byte 3 00000000
+ai dram 00: 00000000, ones 00000000, zeros 00000000
+ai len 04: 00000000, ones 0003FFF8 [00 0003FFF8] [08 0003FFF8] [0C 40000000] [10 0003FFF8] [14 0003FFF8] [18 0003FFF8] [1C 0003FFF8], zeros 0003FFF8
+ai control 08: 00000000, ones 00000000 [0C 02000000], zeros 00000000 [0C 00000000]
+ai status 0C: 00000000, ones 00000000, zeros 00000000
+ai dacrate 10: 00000000, ones 00000000, zeros 00000000
+ai bitrate 14: 00000000, ones 00000000, zeros 00000000
+ai none 18: 00000000, ones 00000000, zeros 00000000
+ai none 1C: 00000000, ones 00000000, zeros 00000000
+ri mode 00: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+ri config 04: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+ri current-load 08: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+ri select 0C: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+ri refresh 10: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+ri latency 14: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+ri error 18: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+ri bank-status 1C: 00000000, ones FFFFFFFF, zeros 00000000, byte 0 000000FF, byte 1 0000FF00, byte 2 00FF0000, byte 3 FF000000
+si: a DMA at 00D7A0D8 outside RDRAM
+si: a DMA at 00B5C678 outside RDRAM
+si: a DMA at 00B5C678 outside RDRAM
+si: a DMA at 00B5C678 outside RDRAM
+si: a DMA at 00B5C678 outside RDRAM
+si: a DMA at 00C7E278 outside RDRAM
+si: a DMA at 00C7E278 outside RDRAM
+si: a DMA at 00C7E278 outside RDRAM
+500 writes #(89 85 74 72 91 89): 8C56F2E277913540
+si: a DMA at 00C08000 outside RDRAM
+si: a DMA at 00C08000 outside RDRAM
+1000 writes #(174 171 148 152 170 185): 9DA11814FBFB2601
+si: a DMA at 0096CFF8 outside RDRAM
+si: a DMA at 0096CFF8 outside RDRAM
+si: a DMA at 00A50DE8 outside RDRAM
+si: a DMA at 00A50DE8 outside RDRAM
+si: a DMA at 00842800 outside RDRAM
+si: a DMA at 00842800 outside RDRAM
+si: a DMA at 00842800 outside RDRAM
+1500 writes #(257 247 240 244 259 253): E7516FC335C78024
+si: a DMA at 00C34108 outside RDRAM
+si: a DMA at 00C34108 outside RDRAM
+si: a DMA at 00A02010 outside RDRAM
+si: a DMA at 00A02010 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+si: a DMA at 00A80130 outside RDRAM
+2000 writes #(334 325 323 324 348 346): 34D509176629F88F
+si: a DMA at 00BC0100 outside RDRAM
+si: a DMA at 00BC0100 outside RDRAM
+si: a DMA at 00BC0100 outside RDRAM
+si: a DMA at 00BC0100 outside RDRAM
+si: a DMA at 00A94370 outside RDRAM
+si: a DMA at 00A94370 outside RDRAM
+si: a DMA at 00A94370 outside RDRAM
+2500 writes #(418 408 408 407 424 435): 6027E3EADDBD64E5
+si: a DMA at 00859F60 outside RDRAM
+si: a DMA at 00859F60 outside RDRAM
+si: a DMA at 00859F60 outside RDRAM
+si: a DMA at 00859F60 outside RDRAM
+si: a DMA at 008D8038 outside RDRAM
+si: a DMA at 00E80528 outside RDRAM
+si: a DMA at 00E80528 outside RDRAM
+si: a DMA at 00C008C0 outside RDRAM
+si: a DMA at 00C008C0 outside RDRAM
+si: a DMA at 00C008C0 outside RDRAM
+3000 writes #(482 490 492 493 517 526): E307BB72049CC3F3
+si: a DMA at 00983460 outside RDRAM
+3500 writes #(571 571 578 584 587 609): 6E2FD0AC22CEE7FF
+si: a DMA at 00C7C950 outside RDRAM
+si: a DMA at 00C7C950 outside RDRAM
+si: a DMA at 00E09690 outside RDRAM
+si: a DMA at 00E09690 outside RDRAM
+4000 writes #(639 647 665 672 675 702): 1EB0BA23E9E5D7C0
+si: a DMA at 00F37140 outside RDRAM
+si: a DMA at 00FE9160 outside RDRAM
+si: a DMA at 00FE9160 outside RDRAM
+si: a DMA at 00FE9160 outside RDRAM
+si: a DMA at 00FE9160 outside RDRAM
+si: a DMA at 00811670 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+si: a DMA at 00F20E28 outside RDRAM
+4500 writes #(717 718 747 755 777 786): 3B8B571AA53EAB2E
+si: a DMA at 00801000 outside RDRAM
+si: a DMA at 00D6F578 outside RDRAM
+5000 writes #(799 810 815 837 861 878): 18687A0E1E83FEFD

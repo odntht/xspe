@@ -1,0 +1,33 @@
+at first: 5 100 0 0
+00 <- 12345678: 12345678
+00 <- AABBCCDD of 0000FF00: 1234CC78
+04 <- FFFFFFFF: FF00FE
+08 <- 00000003: 9103
+  did (:WRITTEN)
+an error, not busy: 9013 3
+08 <- 00000002: 9012
+  did (:WRITTEN)
+08 <- 00008112: 9002
+  did ((:GO 33042 18) :STOP :WRITTEN)
+0C <- 00002A00: 7
+0C <- 00000102: 86
+0C <- 00000C03: 86
+10 <- 00000033: 7F
+  did ((:LENGTH 51))
+14 <- 00000044: DEAD
+kept, and not read: 44
+18 <- 00000099: 7
+  did ((:COUNT 153 7))
+28 <- 000000FF: F
+30 <- 00000002: 2
+the three: 0 F 2
+2C <- 00000055: DEAD
+  did ((:PAIR 1 85))
+38 <- 00000001: DEAD
+an address past the window: 1234CC78
+reset: 5 100 0 0 0
+plain stores: (*BOX-PLAIN* 4294967295) (*BOX-KEPT* 16711934) NIL NIL NIL (*BOX-SECRET* 4294967295) NIL ((AREF *BOX-TIMING* 1) 15) NIL NIL
+the control of each: F1 FF1
+the derived one, by the first one's body: 7 B 77
+the first one's window is 16 bytes: its control: 1
+reset: 0 0 77

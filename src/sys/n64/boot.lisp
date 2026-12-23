@@ -83,11 +83,11 @@
   (rdp-reset *rdp*)                     ; keeps RDRAM's hidden bits
   (sp-reset)
   (dp-reset)
-  (mi-reset)
+  (mi-registers-reset)
   (ai-reset)
   (pi-reset)
-  (si-reset)
-  (ri-reset)
+  (si-registers-reset)
+  (ri-registers-reset)
   (pif-reset)
   (vi-reset)                            ; schedules the first line
   (setq *eeprom-size* (cond ((= *save-type* +save-eeprom-16k+) 2048)
@@ -123,10 +123,10 @@
   (guest-move +dmem+ +rom-base+ +cart-boot-size+)
   ;; the PI's domain 1 timing from the header's first word
   (let ((bsd (mem-read 32 +rom-base+)))
-    (setf (aref *pi-timing* 0) (logand bsd #xFF) (aref *pi-timing* 1) (logand (ash bsd -8) #xFF)
-          (aref *pi-timing* 2) (logand (ash bsd -16) #xF) (aref *pi-timing* 3) (logand (ash bsd -20) 3)))
+    (setf (devreg pi latency 0) (logand bsd #xFF) (devreg pi pulse 0) (logand (ash bsd -8) #xFF)
+          (devreg pi page-size 0) (logand (ash bsd -16) #xF) (devreg pi release 0) (logand (ash bsd -20) 3)))
   ;; the RDRAM interface configured, as IPL3 leaves it
-  (setf (aref *ri* 0) #x0E (aref *ri* 1) #x40 (aref *ri* 3) #x14 (aref *ri* 4) #x00063634)
+  (setf (devreg ri mode) #x0E (devreg ri config) #x40 (devreg ri select) #x14 (devreg ri refresh) #x00063634)
   (rdram-reset-chips 1)
   (boot-registers)
   (if (or (/= *cart-cic* +cic-unknown+) (= cic-override 0))

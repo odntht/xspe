@@ -233,6 +233,9 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/pt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/kmd.lisp)
 set(XSPE_CORE ${XSPE_LISP})
+# the registers of devices, each declared once (core/devreg.lisp): the machines and devices that use it name it, and no
+# plan search reads it
+set(XSPE_CORE_DEVREG ${CMAKE_CURRENT_LIST_DIR}/core/devreg.lisp)
 # Compressed texture block decoders (package CORE, not loaded into XSPE_CORE directly; XSPE_CORE_CODEC):
 include(${CMAKE_CURRENT_LIST_DIR}/lib/texfmt/files.cmake)
 # Arch-neutral run-time RVSDG (grv) IR core, expansions, shared passes, and solver-derived peephole hook

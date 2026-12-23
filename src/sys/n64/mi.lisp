@@ -32,10 +32,17 @@
 
 (defconstant +mi-version+ #x02020102)
 
-(declaim (type u32 *mi-mode* *mi-intr* *mi-mask*))
-(defparameter *mi-mode* 0)
-(defparameter *mi-intr* 0)
-(defparameter *mi-mask* 0)
+;; at 0430_0000h
+(defdevice mi :size 16)
+(defdevreg mi mode #x00                     ; written: bits that clear, bits that set
+  :fields ((init-length 0 7) (init-mode 7 1 :clear-set 7) (ebus-test 8 1 :clear-set 9) (rdram-registers 9 1 :clear-set 12)
+           (acknowledge-dp 11 1 :act ((mi-clear +mi-dp+)))))
+(defdevreg mi version #x04 :access :ro :read +mi-version+)
+(defdevreg mi intr #x08 :access :ro)        ; the pending lines
+(defdevreg mi mask #x0C :fields ((lines 0 6 :clear-set 0)) :write ((mi-update)))    ; the enabled ones
+(define-device-access mi)
+
+(defmacro mi-pending (line) `(ldb (byte 1 ,line) (devreg mi intr)))
 
 (defun mi-update ()
   "the CPU's interrupt line 2 from the pending and enabled lines"
@@ -57,35 +64,3 @@
       (rsp-mi-change line 2)
       (progn (setq *mi-intr* (logand *mi-intr* (lognot (ash 1 line)) #x3F))
              (mi-update))))
-
-(defun mi-reset ()
-  (setq *mi-mode* 0 *mi-intr* 0 *mi-mask* 0)
-  nil)
-
-(defun mi-read (p)
-  (declare (type u32 p))
-  (case (ash (logand p #xF) -2)
-    (0 *mi-mode*)
-    (1 +mi-version+)
-    (2 *mi-intr*)
-    (t *mi-mask*)))
-
-(defun mi-write (p v)
-  (declare (type u32 p v))
-  (case (ash (logand p #xF) -2)
-    (0
-     (setq *mi-mode* (logior (logand *mi-mode* (lognot #x7F)) (logand v #x7F)))   ; init length
-     (when (logbitp 7 v) (setq *mi-mode* (logand *mi-mode* (lognot #x80))))       ; clear init mode
-     (when (logbitp 8 v) (setq *mi-mode* (logior *mi-mode* #x80)))                ; set init mode
-     (when (logbitp 9 v) (setq *mi-mode* (logand *mi-mode* (lognot #x100))))      ; clear ebus test
-     (when (logbitp 10 v) (setq *mi-mode* (logior *mi-mode* #x100)))              ; set ebus test
-     (when (logbitp 11 v) (mi-clear +mi-dp+))                                     ; acknowledge DP
-     (when (logbitp 12 v) (setq *mi-mode* (logand *mi-mode* (lognot #x200))))     ; clear RDRAM register mode
-     (when (logbitp 13 v) (setq *mi-mode* (logior *mi-mode* #x200))))             ; set it
-    (3
-     (dotimes (i 6)
-       (when (logbitp (* 2 i) v) (setq *mi-mask* (logand *mi-mask* (lognot (ash 1 i)))))
-       (when (logbitp (+ (* 2 i) 1) v) (setq *mi-mask* (logior *mi-mask* (ash 1 i)))))
-     (mi-update))
-    (t nil))
-  nil)

@@ -237,7 +237,7 @@
   (make-rom #x4000 #x80000400 #\E)
   (dotimes (i #x100) (mem-write 8 (+ +rom-base+ #x1000 i) i))
   (cart-parse #x4000)
-  (setf (aref *pi-timing* 0) #x40 (aref *pi-timing* 1) #x12 (aref *pi-timing* 2) 7 (aref *pi-timing* 3) 3)
+  (setf (devreg pi latency 0) #x40 (devreg pi pulse 0) #x12 (devreg pi page-size 0) 7 (devreg pi release 0) 3)
   (wr32 #x04600000 #x00200000)
   (wr32 #x04600004 #x10001000)
   (wr32 #x0460000C #xFF)                              ; 256 bytes

@@ -21,6 +21,8 @@ if(XSPE_MACHINE STREQUAL "n64")
     xspe_eval_test(n64_audio ${n64_lisp} ${n64_t}/audio.lisp)
     # the save files at the boot, on a host that has none, has them, or cannot give them (saves.lisp)
     xspe_eval_test(n64_saves ${n64_lisp} ${n64_t}/saves.lisp)
+    # every register of the MI, PI, SI, VI, AI and RI from its table, as the hand-written functions had it
+    xspe_eval_test(n64_devregs ${n64_lisp} ${xspe_tests}/core/devsweep.lisp ${n64_t}/devregs.lisp)
     # the pad's solve onto the abstract HID state, its transform proved (hidpad.lisp)
     xspe_eval_test(n64_hidpad ${n64_lisp} ${XSPE_HID_PROVE} ${n64_t}/hidpad.lisp)
     # a save state with a picture the presenter's device holds alone (tests/run/gpustate.cmake, gpustate.s): the RDP

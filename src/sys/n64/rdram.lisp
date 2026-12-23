@@ -119,7 +119,7 @@
     (t (let ((c (chip-at p)) (r (logand (ash p -2) #xF)))
          (cond ((/= (logand p #x80000) 0) 0)            ; broadcast: writes only
                ((or (= c 3) (>= r 10)) 0)
-               ((and (logbitp 0 r) (not (logbitp 9 *mi-mode*))) 0)
+               ((and (logbitp 0 r) (not (= 1 (devfield mi mode rdram-registers)))) 0)
                (t (let ((v (chip-reg c r)))
                     ;; Delay: each byte holds a 3-bit delay in bits 5:3, above its field's fixed width
                     (when (= r rr-delay) (setq v (logior (logand v #x38383838) #x03020303)))
@@ -139,22 +139,17 @@
 
 ;;; ---- the RI ---------------------------------------------------------------------------------------
 
-(declaim (type (simple-array (unsigned-byte 32) (8)) *ri*))
-(defparameter *ri* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0))
-
-(defun ri-read (p)
-  (declare (type u32 p))
-  (aref *ri* (ash (logand p #x1F) -2)))
-
-(defun ri-write (p v mask)
-  (declare (type u32 p v mask))
-  (let ((i (ash (logand p #x1F) -2)))
-    (setf (aref *ri* i) (logior (logand (aref *ri* i) (lognot mask)) (logand v mask))))
-  nil)
-
-(defun ri-reset ()
-  (dotimes (i 8) (setf (aref *ri* i) 0))
-  nil)
+;; at 0470_0000h ([N64BREW] "RDRAM Interface"): nothing here acts, a write is read back
+(defdevice ri :size 32 :lanes t)
+(defdevreg ri mode #x00)
+(defdevreg ri config #x04)
+(defdevreg ri current-load #x08)
+(defdevreg ri select #x0C)
+(defdevreg ri refresh #x10)
+(defdevreg ri latency #x14)
+(defdevreg ri error #x18)
+(defdevreg ri bank-status #x1C)
+(define-device-access ri)
 
 ;;; ---- code lines -----------------------------------------------------------------------------------
 ;; A recompiler (src/rec/mips.lisp) translates the CPU's code from

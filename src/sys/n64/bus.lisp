@@ -94,7 +94,7 @@
 
 (defmacro ebus-test-p (p)
   "MI_MODE's ebus test mode on, and P in RDRAM: a read answers with the hidden bits"
-  `(build-case (:hle nil) (t (and (logbitp 8 *mi-mode*) (< ,p *rdram-size*)))))
+  `(build-case (:hle nil) (t (and (= 1 (devfield mi mode ebus-test)) (< ,p *rdram-size*)))))
 
 (defun ebus-read (p size)
   "the hidden bits as a SIZE-byte read at P sees them in the ebus test mode"
@@ -141,12 +141,12 @@
 ;; store to RDRAM writes its pattern over INIT_LENGTH + 1 bytes from the store's address, within its
 ;; 2 KiB row, then disarms ([AETHER64] r4300.c rdram_repeat_write). libdragon's IPL3 and its
 ;; sys_hw_memset use it; it refuses to run without it.
-(defmacro repeat-armed-p () `(logbitp 7 *mi-mode*))
+(defmacro repeat-armed-p () '(= 1 (devfield mi mode init-mode)))
 
 (defun rdram-repeat (pa pattern wide)
   "the repeat write of PATTERN (32 bits, or 64 when WIDE is 1) from PA"
   (declare (type u32 pa) (type u64 pattern) (type u8 wide))
-  (let ((end (+ (logand pa #xFFFFFFF8) (logand *mi-mode* #x7F) 1)) (row (logand pa #xFFFFF800)))
+  (let ((end (+ (logand pa #xFFFFFFF8) (devfield mi mode init-length) 1)) (row (logand pa #xFFFFF800)))
     (declare (type u32 end row))
     (loop for a of-type u32 from pa below end do
       (let ((at (logior row (logand a #x7FF)))
@@ -164,7 +164,7 @@
                               (ldb (byte 8 (* 8 (- 2 (logand a 2)))) pattern))))
                  (rdp-hidden-write32 *rdp* at (ash (logand low 1) (* 8 (- 2 (logand at 2))))
                                      (ash #xFF (* 8 (- 3 (logand at 3)))))))))))
-    (setq *mi-mode* (logand *mi-mode* (lognot #x80))))
+    (set-devfield mi mode init-mode 0))
   nil)
 
 ;; SB and SH: LINES is the word the CPU drives on the 32 data lines, the

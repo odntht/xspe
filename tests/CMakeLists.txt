@@ -568,6 +568,13 @@ xspe_eval_test(core_texfmt_pad ${XSPE_CORE} ${xspe_tests}/core/texfmt_pad.lisp)
 xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
 # walks over plans, each shared piece once (src/core/bits.lisp, src/core/dag.lisp): one of 2^60 ways comes to an end
 xspe_eval_test(core_planwalk ${XSPE_CORE} ${xspe_tests}/core/planwalk.lisp)
+# a device's registers, each declared once (src/core/devreg.lisp): each kind of field, a derived device, each slip's reason
+xspe_eval_test(core_devreg ${XSPE_CORE} ${XSPE_CORE_DEVREG} ${xspe_tests}/core/devregbox.lisp ${xspe_tests}/core/devreg.lisp)
+list(JOIN XSPE_CORE "|" core_devreg_files)
+add_test(NAME core_devregslips COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil>
+    "-DFILES=${core_devreg_files}|${XSPE_CORE_DEVREG}|${xspe_tests}/core/devregbox.lisp" -DSLIPS=${xspe_tests}/core/devregslips.lisp
+    -DGOLDEN=${xspe_tests}/golden/core_devregslips.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/devregslips
+    -P ${xspe_tests}/core/devregslips.cmake)
 # the wide guest memory (the switch mem-wide, src/core/mem.lisp): an address past 4 GiB its own, modulo 2^39
 xspe_eval_test(core_memwide ${XSPE_CORE} ${xspe_tests}/core/memwmode.lisp ${xspe_tests}/core/memwide.lisp)
 # the build's models of its host (cmake/buildmodel.cmake, docs/build-models.md)
