@@ -145,6 +145,9 @@ extern void (*CTIL_N(vk_flush_barriers_fn))(VkCommandBuffer cb);
 
 #define MAX_IMAGES 2048
 #define UPLOAD_SIZE (256u << 20)    /* the upload space */
+#ifdef CTIL_HOST_BODY_HOST_VKP_UPLOAD_SIZE
+_Static_assert(UPLOAD_SIZE == 0x10000000u, "src/hostisa/gpu/vkbody.lisp has another UPLOAD_SIZE");
+#endif
 #ifdef CTIL_HAVE_HOST_VAR_VKP_STATE
 #define VKP_STATE_SYNC() do { \
 	CTIL_N(vkp_state).up_chunk = P.up_chunk; \

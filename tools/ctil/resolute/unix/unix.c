@@ -73,6 +73,7 @@
 #include "ntsync.h"    /* host_ntsync_* /dev/ntsync multi-object syncpoint wait */
 #include "setting.h" /* the settings the run was given: CTIL_N(setting)("FS_ROOT") */
 #include "blobcache.h" /* host_blobcache_* shared persistent blob cache */
+#include "chainrec.h"  /* the offsets of the record that recompiled blocks are given */
 #include "../dirent_cache.h"
 #if !defined(CTIL_AUDIO_HOST) && defined(CTIL_HAVE_SDL3)
 #define CTIL_AUDIO_SDL3 1   /* a build that names no audio host (a test's): SDL 3's, as before the option */
@@ -5688,17 +5689,7 @@ static __thread int code_runner;
 /* each host thread's: its blocks get its address as their third argument */
 #ifdef CTIL_HAVE_HOST_VAR_CODE_CHAIN
 #define code_chain CTIL_N(code_chain)
-_Static_assert(offsetof(struct CTIL_N(code_chain_s), total) == 0 &&
-	       offsetof(struct CTIL_N(code_chain_s), left) == 4 &&
-	       offsetof(struct CTIL_N(code_chain_s), last) == 8 &&
-	       offsetof(struct CTIL_N(code_chain_s), native) == 16 &&
-	       offsetof(struct CTIL_N(code_chain_s), pending_cell) == 20 &&
-	       offsetof(struct CTIL_N(code_chain_s), pending_pc) == 24 &&
-	       offsetof(struct CTIL_N(code_chain_s), pending_gen) == 32 &&
-	       offsetof(struct CTIL_N(code_chain_s), probed) == 36 &&
-	       offsetof(struct CTIL_N(code_chain_s), inst) == 40 &&
-	       offsetof(struct CTIL_N(code_chain_s), stamps) == 48,
-	       "host-code-chain Lisp struct layout must match recompiler ABI offsets");
+CTIL_CHAIN_LAYOUT(struct CTIL_N(code_chain_s));
 #else
 static __thread struct {
 	uint32_t total, left;
