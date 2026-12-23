@@ -507,7 +507,7 @@
     #:dag-tree-size #:dag-hoist #:dag-plan-fill #:plan-tile-ops #:dag-mentions-p #:dag-cover #:dag-cover-steps #:dag-replace #:exclusive-flags
     #:cheapest-cover
     #:guest-proof-guard-implied-p #:same-plans-p #:search-cache-text #:search-cache-plans
-    #:kept-search #:search-entry-foreign-p #:*search-doubt* #:keyed-plans #:plans-kept #:keep-plans #:*keyed-plans-kept* #:*keyed-plans-searched* #:insn-form-tag #:insn-in-part-p #:insn-part-names
+    #:kept-search #:search-entry-foreign-p #:*search-doubt* #:keyed-plans #:plan-set-file #:plan-set-read #:plan-set-write #:plan-set-search #:plan-set-entry #:equal-lists-once #:plan-set-plans #:plan-set-held #:plan-set-holds #:search-cache-form-file #:checked-plans #:plans-kept #:keep-plans #:*keyed-plans-kept* #:*keyed-plans-searched* #:insn-form-tag #:insn-in-part-p #:insn-part-names
     #:asm-operand-names #:resolve-field-alias #:parse-split-register-form
     #:resolve-split-register #:walk-with-field-aliases #:guest-combined-assumptions
     #:expr-undefined-p #:expr-never-equal-p #:rf-targets-alias-p #:tested-insn-fields

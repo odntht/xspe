@@ -348,8 +348,10 @@
              `((setq ,rsp (if (= *opt-interp* 1) 0 1))))))))
 
 (defmacro build-words ()
-  "\"machine M, mode MODE\" of this build, at build time (a binary with no build model: a test's)"
-  (format nil "machine ~(~A~), mode ~(~A~)" (build-value :machine :none) (build-value :mode :none)))
+  "\"machine M, mode MODE\" of this build, and the plan set its kit has (cmake/planset.cmake), at build time (a binary with
+   no build model: a test's)"
+  (format nil "machine ~(~A~), mode ~(~A~)~@[, plans of the set ~A~]" (build-value :machine :none) (build-value :mode :none)
+          (getf (find-model 'core::plan-set) :name)))
 
 (defmacro build-title-words ()
   "\"MACHINE-CPU-MODE\" of this build for a window's title, as \"ps3-cell-hle\": the machine, its main CPU's model

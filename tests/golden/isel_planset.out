@@ -1,0 +1,19 @@
+ok a search's file has its name in small letters, digits and single hyphens
+ok a set reads back as what was written
+ok equal plans have one text, whatever lists they share
+ok a search that the set has no file of
+ok every plan holds
+ok and is the plan found
+ok a plan that adds where the instruction subtracts is not used
+ok nor one with a tile that the host has not
+ok nor what is no plan: its error is not the build's
+ok a set's plans, each proved
+ok the next set has one other plan: that one is proved, four are kept
+ok one that does not hold and one that the set does not name have the plans of a search, kept by it
+ok and the others the set's
+ok one that the set says has no plan has none, with the set's reason
+ctil: r5900 -> x86, every instruction: the plan set: plans of 5 instructions proved here, 0 without a plan, 0 kept from before; left to the search: 0 whose plan does not hold here, 0 it does not name
+ctil: r5900 -> x86, every instruction: the plan set: plans of 1 instructions proved here, 0 without a plan, 4 kept from before; left to the search: 0 whose plan does not hold here, 0 it does not name
+ctil: r5900 -> x86, every instruction: the plan set: plans of 0 instructions proved here, 0 without a plan, 4 kept from before; left to the search: 1 whose plan does not hold here, 0 it does not name
+ctil: r5900 -> x86, every instruction: the plan set: plans of 0 instructions proved here, 1 without a plan, 4 kept from before; left to the search: 0 whose plan does not hold here, 0 it does not name
+[exit 0]

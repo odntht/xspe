@@ -157,7 +157,8 @@ A search's result follows from what ctil read before it, and from ctil
 itself. `digest.c` notes each input in order: the bytes of each file loaded,
 the path and the bytes of each file opened for reading, the path of a probed
 file and whether it is there, each setting the Lisp reads (`%setting`,
-ctil's `--set`). Not the
+ctil's `--set`), once however often it is read. Not where a plan set is
+(`plan-set`: [isel.md](isel.md#plan-sets)), and not the
 path of a file loaded: the same bytes from another file are the same input.
 
 * `(%input-digest NAME)` is SHA-256 of ctil's identity, the notes so far and

@@ -451,11 +451,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
         list(REMOVE_DUPLICATES kit_bulk_deps)
         add_custom_command(OUTPUT ${kit_bulk_outs}
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_rsp}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_plan_rsp}
                 "-DBASE=${kit_bulk_base}" -DBULK=${kit_bulk_manifest}
                 -DWORKERS=${XSPE_CTIL_WORKERS} ${xspe_isplans_cache}
                 -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
-            DEPENDS ctil ${kit_bulk_base} ${kit_bulk_deps} ${xspe_ctil_rsp} ${kit_bulk_manifest}
+            DEPENDS ctil ${kit_bulk_base} ${kit_bulk_deps} ${xspe_ctil_plan_rsp} ${kit_bulk_manifest}
                 ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: bulk plans for ${XSPE_MACHINE_PATH} (${XSPE_HOST})"
             JOB_POOL isel_plan

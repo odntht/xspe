@@ -476,12 +476,32 @@ void ctil_note_probe(const char *path, int there)
 		runcache_note("probe", canon, there ? "there" : "missing");
 }
 
+/* whether NAME's value, one for the whole run, is in the notes already: a search that ran has read settings that one a
+ * cache gave back has not, and what comes after both must have one name (CTIL_SETTINGS_NOTED: past it, noted again) */
+static int setting_noted(const char *name)
+{
+	enum { CTIL_SETTINGS_NOTED = 128 };
+	static char *noted[CTIL_SETTINGS_NOTED];
+	static size_t n;
+	size_t i, len = strlen(name) + 1;
+	for (i = 0; i < n; i++)
+		if (!strcmp(noted[i], name))
+			return 1;
+	if (n < CTIL_SETTINGS_NOTED && (noted[n] = malloc(len)))
+		memcpy(noted[n++], name, len);
+	return 0;
+}
+
+/* plan-set and plan-set-out (src/core/bits.lisp) are inputs of the run and of no search: what a set gives has the
+ * set's own words in its name */
 void ctil_note_setting(const char *name, const char *value)
 {
 	char hex[65];
+	int input = strcmp(name, "plan-set") && strcmp(name, "plan-set-out") && !setting_noted(name);
 	if (!strcmp(name, "search-cache")) {
 		const char *mode = (value && *value) ? "on" : "off";
-		ctil_note_input("set", name, strlen(name), mode, strlen(mode));
+		if (input)
+			ctil_note_input("set", name, strlen(name), mode, strlen(mode));
 		if (runcache_notes()) {
 			bytes_hex(mode, strlen(mode), hex);
 			runcache_note("set", name, hex);
@@ -491,8 +511,9 @@ void ctil_note_setting(const char *name, const char *value)
 	{
 		char cbuf[CTIL_LISP_PATH_MAX];
 		const char *canon = value ? ctil_canon_path(value, cbuf, sizeof cbuf) : NULL;
-		ctil_note_input(canon ? "set" : "no set", name, strlen(name), canon ? canon : "",
-				canon ? strlen(canon) : 0);
+		if (input)
+			ctil_note_input(canon ? "set" : "no set", name, strlen(name), canon ? canon : "",
+					canon ? strlen(canon) : 0);
 		if (runcache_notes()) {
 			if (canon)
 				bytes_hex(canon, strlen(canon), hex);

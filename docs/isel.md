@@ -8,6 +8,7 @@
   * [PowerPC → x86-64 (`ppcx86.lisp`)](#powerpc--x86-64-ppcx86lisp)
   * [Choosing a recompiler plan](#choosing-a-recompiler-plan)
   * [The search cache](#the-search-cache)
+  * [Plan sets](#plan-sets)
   * [The generic front (`front.lisp`)](#the-generic-front-frontlisp)
   * [Lane maps on x86-64 (`x86vec.lisp`)](#lane-maps-on-x86-64-x86veclisp)
   * [MIPS → MIPS (`mips.lisp`, `pair.lisp`)](#mips--mips-mipslisp-pairlisp)
@@ -764,6 +765,40 @@ its guest and host: `auto-pair-plans-for`).
 
 The plans become run-time emitters in the PPU recompiler, `src/rec`
 ([rec.md](rec.md)).
+
+### Plan sets
+
+A plan set holds the plans that another machine's searches found for one
+machine's kit: a file of `(plans . refusals)` for each search
+(`src/core/bits.lisp`, `PLAN-SET-FILE`). `XSPE_PLAN_SET` says which one
+a build takes (`cmake/planset.cmake`):
+
+* `OFF` (the default): none, each plan is searched here;
+* a folder: that set;
+* `auto` (the developer's default, `cmake/dev-cache.cmake`): the published
+  set of the machine, the mode and the processor, of the nearest commit
+  that HEAD holds. A build for its own processor takes that processor's
+  set, whose plans are those of a search here, else that of the highest
+  x86-64 level the processor has. With no such set, or no net, the build
+  searches, and the configure step says why.
+
+No plan of a set is used on its word. `AUTO-PAIR-PLANS` proves and samples
+each as it does a search's own, with this build's instructions, tiles and
+prover. It searches what does not hold here and what the set does not name,
+and says how many of each. An instruction that the set says has no plan has
+none here: it runs in the interpreter, which is right whoever says so. The solver's own answers are in no set: a false "no
+counterexample" would make each proof empty.
+
+A set's plan holds, but it may not be the cheapest: only a search finds what
+a new tile or a new price makes cheaper. So such a build keeps a proved plan
+in the search cache under a name of its own, with the set's words for that
+instruction in it: the same plan in the next set is not proved again. What
+it searches has a search's name, and every build shares it. The kit says the
+set's name (`run: machine ..., plans of the set ...`), and the tests always
+search. Two builds have the same plans when they took the same set.
+
+`XSPE_PLAN_SET_OUT` is a folder where the kit's searches write their set.
+[xspe-ci](https://github.com/DraChimeraVee/xspe-ci) makes the published ones.
 
 ### The generic front (`front.lisp`)
 

@@ -140,10 +140,10 @@ function(xspe_pair_plans out pair tiles)
             set(what ", part ${k}")
         endif()
         add_custom_command(OUTPUT ${file}
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_rsp} "-DINPUT=${in}"
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_plan_rsp} "-DINPUT=${in}"
                 "-DFORM=${form}" -DOUT=${file} -DWORKERS=${workers} ${xspe_isplans_cache}
                 -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
-            DEPENDS ctil ${in} ${xspe_ctil_rsp} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${in} ${xspe_ctil_plan_rsp} ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
                 ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
             COMMENT "isel: the ${pair} plans${what}"
             JOB_POOL isel_plan

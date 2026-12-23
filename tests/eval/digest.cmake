@@ -2,7 +2,7 @@
 # eval_digest: ctil's %INPUT-DIGEST (tools/btil/src/digest.c) over what an evaluation read. The same
 # inputs give the same digest, from a file of another name too; a changed byte, another setting's
 # value (--set), a file opened, read by %READ-FILE-FORMS or probed, another name give another; --workers and
-# what %CACHE-READ reads give none; %CACHE-WRITE's file reads back whole, and a missing one reads NIL.
+# what %CACHE-READ reads give none, nor does a setting read again, nor where a plan set is; %CACHE-WRITE's file reads back whole, and a missing one reads NIL.
 # %FORM-DIGEST (one tag's digest, without the other tags' forms): an edit of another tag's form gives the
 # same, of the tag's own form, of an untagged form (a helper) or of another file another; a tagged form
 # that defines a symbol its tags do not own is in every tag's digest.
@@ -32,7 +32,14 @@ file(WRITE ${OUT}/cache.lisp "
   (%cache-write \"${OUT}/kept.txt\" \"kept (with a newline)
 and a second line\")
   (format t \"written and read back: ~S~%\" (%cache-read \"${OUT}/kept.txt\"))
-  (format t \"what the cache read is an input: ~:[no~;yes~]~%\" (string/= before (%input-digest \"test\"))))
+  (format t \"what the cache read is an input: ~:[no~;yes~]~%\" (string/= before (%input-digest \"test\")))
+  (%setting \"plan-set\")
+  (format t \"where a plan set is, is an input: ~:[no~;yes~]~%\" (string/= before (%input-digest \"test\")))
+  (%setting \"probe\")
+  (let ((read (%input-digest \"test\")))
+    (format t \"a setting is an input: ~:[no~;yes~]\" (string/= before read))
+    (%setting \"probe\")
+    (format t \", and read again: ~:[no~;yes~]~%\" (string/= read (%input-digest \"test\")))))
 ")
 
 # the digest ctil prints after loading ARGN, with OPT: "-" none, probe=V (--set probe=V), workers=N (--workers N)
@@ -187,7 +194,7 @@ check("%form-digest: a tagged form that defines what its tag does not own" ${a1}
 
 execute_process(COMMAND ${CTIL} --eval ${OUT}/cache.lisp OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 string(REPLACE "\r\n" "\n" out "${out}")
-set(want "a missing file: NIL\nwritten and read back: \"kept (with a newline)\nand a second line\"\nwhat the cache read is an input: no\n")
+set(want "a missing file: NIL\nwritten and read back: \"kept (with a newline)\nand a second line\"\nwhat the cache read is an input: no\nwhere a plan set is, is an input: no\na setting is an input: yes, and read again: no\n")
 if(NOT rc EQUAL 0 OR NOT out STREQUAL want)
     message(FATAL_ERROR "%cache-read and %cache-write: exit ${rc}, output\n${out}\nnot\n${want}errors: ${err}")
 endif()

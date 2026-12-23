@@ -22,6 +22,7 @@
 #
 # The families (xspe_model_families) and their values:
 #   CPU     native, x86-64-v1 .. x86-64-v4 (the x86-64 psABI's levels [X86PSABI]),
+#           znver4, znver5 (one processor each),
 #           armv8.0-a, armv8.2-a, armv9.0-a, apple-m1, dynamic
 #   GPU     native, vk-1.3-desktop (VP_KHR_roadmap_2022), vk-1.3-mobile
 #           (VP_ANDROID_15_minimums), apple-m1, dynamic
@@ -42,7 +43,7 @@ include_guard(GLOBAL)
 
 # ---- the data ----
 set(xspe_model_families CPU GPU WINDOW)
-set(xspe_model_values_CPU native x86-64-v1 x86-64-v2 x86-64-v3 x86-64-v4 armv8.0-a armv8.2-a armv9.0-a apple-m1
+set(xspe_model_values_CPU native x86-64-v1 x86-64-v2 x86-64-v3 x86-64-v4 znver4 znver5 armv8.0-a armv8.2-a armv9.0-a apple-m1
     dynamic)
 set(xspe_model_values_GPU native vk-1.3-desktop vk-1.3-mobile apple-m1 dynamic)
 set(xspe_model_values_WINDOW native dynamic)
@@ -144,6 +145,12 @@ set(xspe_x86_level_1 sse sse2)
 set(xspe_x86_level_2 ${xspe_x86_level_1} sse3 ssse3 sse4-1 sse4-2 popcnt)
 set(xspe_x86_level_3 ${xspe_x86_level_2} avx avx2 bmi1 bmi2 f16c fma lzcnt movbe xsave)
 set(xspe_x86_level_4 ${xspe_x86_level_3} avx512f avx512bw avx512cd avx512dq avx512vl)
+# one processor and its cost model, with what hostcpu.c reads on it (znver5: what clang's -march=znver5 has beside znver4):
+# a build made elsewhere has its plans at its prices (cmake/planset.cmake)
+set(xspe_x86_processors znver4 znver5)
+set(xspe_x86_znver4 ${xspe_x86_level_4} avx512vbmi avx512vbmi2 avx512vnni avx512bitalg avx512vpopcntdq aes pclmulqdq vaes
+    vpclmulqdq gfni sha sse4a adx rdrand rdseed clwb rdpid prefetchw)
+set(xspe_x86_znver5 ${xspe_x86_znver4} avx-vnni movdiri)
 
 set(xspe_cpu ${XSPE_CPU_MODEL})
 if(xspe_cpu STREQUAL "dynamic")
@@ -169,6 +176,10 @@ elseif(xspe_cpu MATCHES "^x86-64-v([1-4])$")
         set(xspe_ccost x86v${xspe_n})
     endif()
     set(xspe_x86 ${xspe_x86_level_${xspe_n}})
+elseif(xspe_cpu IN_LIST xspe_x86_processors)
+    set(xspe_cflags -march=${xspe_cpu})
+    set(xspe_x86 ${xspe_x86_${xspe_cpu}})
+    set(xspe_ccost ${xspe_cpu})
 else()
     # AArch64: no x86 forms; the A64 host prices with core's generic-cpu (src/isa/arm/a64/cost.lisp)
     if(xspe_cpu STREQUAL "apple-m1")

@@ -1884,6 +1884,11 @@ file(CONFIGURE OUTPUT ${XSPE_HOST_WORDS_LISP} @ONLY CONTENT [[;;;; hostwords.lis
 (in-package :core)
 (defmodel host-words :role :facts :words "@xspe_host_words@")
 ]])
+# the plan set of the build's kit, beside it: none, until cmake/planset.cmake, which a check of the files alone does not
+# read (tools/ci/check-machines.py), says which
+if(NOT EXISTS ${XSPE_GEN_DIR}/planset.lisp)
+    file(WRITE ${XSPE_GEN_DIR}/planset.lisp "(in-package :core)\n(defmodel plan-set :role :facts :name nil)\n")
+endif()
 # the A64 system counter's frequency (CNTFRQ_EL0 and the rate of CNTPCT_EL0, src/isa/arm/a64/sys.lisp): a machine
 # whose counter is not the Switch's 19.2 MHz sets XSPE_A64_CNTFRQ in its machine.cmake (sys/ounce: 31.25 MHz), the
 # build model's :a64-cntfrq

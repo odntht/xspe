@@ -526,7 +526,88 @@
                                            (t (keep-plans n r f))))))))
       (incf *keyed-plans-kept* (- (length names) (length todo)))
       (setq *keyed-plans-searched* (append (reverse todo) *keyed-plans-searched*))
-      (cons (loop for r in each append (car r)) (loop for r in each append (cdr r))))))
+      (cons (loop for r in each append (car r)) (loop for r in each append (cdr r)))))
+
+  ;; A plan set (cmake/planset.cmake; --set plan-set=DIR, --set plan-set-out=DIR writes one): what another machine's searches
+  ;; found, a file of (plans . refusals) for each search. Who takes one proves it. What a set gives may not be the
+  ;; cheapest here, so it is kept apart from a search's own, under a name with the set's words for that instruction
+  ;; (PLAN-SET-ENTRY): the same plan in the next set is not proved again, and a plan that was searched is the search's,
+  ;; whichever build did it
+  (defun plan-set-file (dir what)
+    "the file of the search WHAT in DIR: WHAT in small letters and digits, a hyphen for what is between"
+    (let ((out nil))
+      (loop for c across (string-downcase what)
+            do (cond ((find c "abcdefghijklmnopqrstuvwxyz0123456789") (push c out))
+                     ((and out (char/= (car out) #\-)) (push #\- out))))
+      (format nil "~A/~A.lisp" dir (string-right-trim "-" (coerce (nreverse out) 'string)))))
+
+  (defun plan-set-read (what)
+    "the plan set's (plans . refusals) of the search WHAT, or nil: read as data, nothing in it is evaluated"
+    (let* ((dir (%setting "plan-set")) (text (and dir (string/= dir "") (%cache-read (plan-set-file dir what)))))
+      (and text (let ((*read-eval* nil)) (search-cache-plans text)))))
+
+  (defun plan-set-write (what plans)
+    "PLANS of the search WHAT as its file in the folder that --set plan-set-out names; nothing without one"
+    (let ((out (%setting "plan-set-out")))
+      (when (and out (string/= out "")) (%cache-write (plan-set-file out what) (search-cache-text plans)))))
+
+  (defun plan-set-search (what from)
+    "the name that the search WHAT is kept under when it is taken FROM a set, or from an instruction's entry in one; WHAT from none"
+    (if from (format nil "~A, from ~A" what (if (stringp from) from (search-cache-text from))) what))
+
+  (defun equal-lists-once (x)
+    "X with its equal lists one list each, so that it prints with the same #n= labels however it was made: which of them
+     a search shares follows from what its worker did before"
+    (let ((atoms (make-hash-table :test 'equal)) (pairs (make-hash-table :test 'equal)) (seen (make-hash-table :test 'eq)) (n 0))
+      (labels ((walk (y)                ; -> (number . list), one number for all that is equal
+                 (if (atom y)
+                     (cons (or (gethash y atoms) (setf (gethash y atoms) (incf n))) y)
+                     (or (gethash y seen)
+                         (setf (gethash y seen)
+                               (let* ((a (walk (car y))) (d (walk (cdr y))) (key (cons (car a) (car d))))
+                                 (or (gethash key pairs) (setf (gethash key pairs) (cons (incf n) (cons (cdr a) (cdr d)))))))))))
+        (cdr (walk x)))))
+
+  (defun plan-set-entry (set name)
+    "(plans . refusals) of the instruction NAME alone in SET, as a text that is the same for equal plans; nil when SET does not
+     name it"
+    (flet ((mine (entries) (loop for e in entries when (eq (first e) name) collect e)))
+      (let ((plans (mine (car set))) (notes (mine (cdr set))))
+        (and (or plans notes) (search-cache-text (equal-lists-once (cons plans notes)))))))
+
+  (defun plan-set-held (set names check limit)
+    "((name . (plans . refusals)) ...) of those of NAMES whose every plan in SET holds here (PLAN-SET-HOLDS): CHECK, of the
+     set's (name plan ...), gives CHECKED-PLANS' list. A check that ends in an error, or takes LIMIT seconds, holds nothing"
+    (remove nil (worker-map (lambda (e) (plan-set-holds set e (funcall check e)))
+                            (loop for n in names for e = (assoc n (car set)) when e collect e)
+                            :what "the plan set's proofs" :name #'first :limit limit
+                            :failed (lambda (e message) (declare (ignore e message)) nil))))
+
+  (defun search-cache-form-file (name tag)
+    "the search cache's file of the search NAME, after what ctil read so far less the forms of other tags than TAG; nil without a cache"
+    (let ((dir (%setting "search-cache")))
+      (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%form-digest name tag)))))
+
+  (defun plan-set-plans (what set names limit file-of check search)
+    "(plans . refusals) of NAMES for the search WHAT: with a SET those that hold (PLAN-SET-HELD: CHECK, LIMIT), none for a
+     name that SET says has none (it runs in the interpreter, which is right whoever says so), and SEARCH's (KEYED-PLANS')
+     for the others, which are counted. FILE-OF: a name's file of the search cache, of it and of SET's entry for it, nil
+     for a search's own"
+    (flet ((searched (names) (keyed-plans names (lambda (n) (funcall file-of n nil)) search)))
+      (if (null set)
+          (searched names)
+          (keyed-plans names (lambda (n) (funcall file-of n (plan-set-entry set n)))
+                       (lambda (todo)
+                         (let* ((held (plan-set-held set todo check limit))
+                                (none (loop for x in (cdr set) when (and (member (first x) todo) (not (assoc (first x) (car set)))) collect x))
+                                (left (remove-if (lambda (n) (or (assoc n held) (assoc n none))) todo))
+                                (bad (count-if (lambda (n) (assoc n (car set))) left))
+                                (new (if left (searched left) (cons nil nil))))
+                           #+ctil
+                           (%say (format nil "~A: the plan set: plans of ~D instructions proved here, ~D without a plan, ~D kept from before; left to the search: ~D whose plan does not hold here, ~D it does not name"
+                                         what (length held) (length none) (- (length names) (length todo)) bad (- (length left) bad)))
+                           (cons (append (loop for h in held append (second h)) (car new))
+                                 (append none (loop for h in held append (cddr h)) (cdr new))))))))))
 
 ;; 128-bit byte-bitgather expression matchers: pure syntax over core bit forms
 (eval-when (:compile-toplevel :load-toplevel :execute)

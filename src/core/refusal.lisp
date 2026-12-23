@@ -50,6 +50,24 @@
   "((NAME text)), the note that NAME's plans are proved given TRUSTS (PROOF-TRUSTS); nil when they trust nothing"
   (and trusts (list (list name (format nil "~A~{~A~^; ~}" *trust-note* trusts)))))
 
+(defun checked-plans (checked partial)
+  "(plans . refusals) of one instruction from CHECKED, (name plans-kept reasons-dropped unsampled-p trusts), and
+   PARTIAL, the reason why some of its cases have no plan, or nil"
+  (destructuring-bind (name kept why unsampled &optional trusts) checked
+    (declare (ignore why))
+    (cons (and kept (list (cons name kept)))
+          (append (and partial (list (list name partial)))
+                  (and kept unsampled (list (list name "warning: proved, 0 samples applied")))
+                  (and kept (trust-note name trusts))))))
+
+(defun plan-set-holds (set entry checked)
+  "(name . (plans . refusals)) of ENTRY, a plan set's (name plan ...), where CHECKED (CHECKED-PLANS') kept each of its
+   plans, else nil. The cases without a plan are SET's word; what the proof says is this build's"
+  (and (consp checked) (eq (first checked) (first entry)) (second checked) (null (third checked))
+       (cons (first entry)
+             (checked-plans checked (second (find-if (lambda (x) (and (eq (first x) (first entry)) (not (eql 0 (search "warning: " (second x))))))
+                                                     (cdr set)))))))
+
 (defun note-trusts (note)
   "the trusts that NOTE, (name text), names; nil for another note or a refusal"
   (when (eql 0 (search *trust-note* (second note)))

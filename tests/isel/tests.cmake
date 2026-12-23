@@ -989,6 +989,15 @@ xspe_mips_files(isel_eebus r5900 ON)
 set(isel_r5900_search_lisp ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_MIPSX86} ${PROJECT_SOURCE_DIR}/tests/rec/eeplans.lisp)
 xspe_eval_test(isel_r5900x86 ${isel_r5900_search_lisp} ${CMAKE_CURRENT_LIST_DIR}/r5900x86.lisp)
+# a plan set (XSPE_PLAN_SET, cmake/planset.cmake): each of its plans proved before its use, a spoiled one left to the search;
+# and which published set XSPE_PLAN_SET=auto takes
+xspe_eval_test(isel_planset ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_MIPSX86}
+    ${CMAKE_CURRENT_LIST_DIR}/planset.lisp)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/planset/cache)
+xspe_ctil_opts(TESTS isel_planset OPTS --workers 2 --set plan-set=${CMAKE_CURRENT_BINARY_DIR}/planset
+    --set search-cache=${CMAKE_CURRENT_BINARY_DIR}/planset/cache)
+add_test(NAME isel_plansetauto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/plansetauto
+    -P ${CMAKE_CURRENT_LIST_DIR}/plansetauto.cmake)
 # the recompiler's rows (MIPS-REC-ROWS): a partial auto row never takes a whole hand row's place
 xspe_eval_test(isel_eerows ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/eerows.lisp)

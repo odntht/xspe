@@ -226,15 +226,10 @@
                                                        (auto-pair-check isa host e :slots slots :files files
                                                                         :extra-readers extra-readers :fpr-compat fpr-compat
                                                                         :addr-slots addr-slots))))
-                                             (destructuring-bind (name kept why unsampled &optional trusts)
-                                                 (if (eq r :past-budget)
-                                                     (list (first e) nil (list (format nil "past the effort budget of ~D check steps" *auto-pair-budget*)) nil)
-                                                     r)
-                                               (let ((why (if uncov (append why (list uncov)) why)))
-                                                 (cons (and kept (list (cons name kept)))
-                                                       (append (and why (list (list name (refusal-reason why kept #'auto-pair-trivial-p))))
-                                                               (and kept unsampled (list (list name "warning: proved, 0 samples applied")))
-                                                               (and kept (trust-note name trusts)))))))))))))
+                                             (when (eq r :past-budget)
+                                               (setq r (list (first e) nil (list (format nil "past the effort budget of ~D check steps" *auto-pair-budget*)) nil)))
+                                             (let ((why (if uncov (append (third r) (list uncov)) (third r))))
+                                               (checked-plans r (and why (refusal-reason why (second r) #'auto-pair-trivial-p)))))))))))
       (flet ((at (e) (position (first e) todo)))
         (values (sort (loop for c in combined append (car c)) #'< :key #'at)
                 (sort (loop for c in combined append (cdr c)) #'< :key #'at)))))
@@ -248,22 +243,26 @@
     (let* ((one (auto-pair-what what :strategy strategy :limit limit :addr-slots addr-slots
                                      :narrow-scalar narrow-scalar))
            (what (if (= parts 1) one (format nil "~A, part ~D of ~D" one (1+ part) parts)))
-           (file (if cache-file-p cache-file (search-cache-file what)))
-           (dir (%setting "search-cache")))
-      ;; each instruction kept apart too, under what ctil read but the other instructions' forms: an edit of one searches
-      ;; that one again (KEYED-PLANS, INSN-FORM-TAG), and another build's entry of the whole pair is held to those
-      (kept-search what file
-                   (lambda ()
-                     (keyed-plans (insn-part-names isa part parts names)
-                                  (lambda (n) (and file dir (string/= dir "")
-                                                   (format nil "~A/~A.lisp" dir (%form-digest (stoke-count-name one) (insn-form-tag isa n)))))
-                                  (lambda (todo)
-                                    (multiple-value-call #'cons
-                                      (guest-plans isa host :names todo :seeds seeds :strategy strategy :limit limit
-                                                   :slots slots :files files :extra-readers extra-readers
-                                                   :fpr-compat fpr-compat :addr-slots addr-slots
-                                                   :narrow-scalar narrow-scalar)))))
-                   :doubt (lambda (f text) (declare (ignore f)) (search-entry-foreign-p text)))))
+           (set (plan-set-read what))
+           (file (if cache-file-p cache-file (search-cache-file (plan-set-search what set))))
+           (options (list :slots slots :files files :extra-readers extra-readers :fpr-compat fpr-compat :addr-slots addr-slots))
+           ;; each instruction kept apart too, under what ctil read but the other instructions' forms: an edit of one searches
+           ;; that one again (KEYED-PLANS, INSN-FORM-TAG), and another build's entry of the whole pair is held to those
+           (r (kept-search what file
+                           (lambda ()
+                             (plan-set-plans what set (insn-part-names isa part parts names) *auto-pair-limit*
+                                             (lambda (n from)
+                                               (and file (search-cache-form-file (plan-set-search (stoke-count-name one) from) (insn-form-tag isa n))))
+                                             (lambda (e) ; a set's plans, checked as a search's own
+                                               (let ((*trap-guests* (adjoin isa *trap-guests*)))
+                                                 (with-isel-host (host) (catch 'unprovable (apply #'auto-pair-check isa host e options)))))
+                                             (lambda (todo)
+                                               (multiple-value-call #'cons
+                                                 (apply #'guest-plans isa host :names todo :seeds seeds :strategy strategy
+                                                        :limit limit :narrow-scalar narrow-scalar options)))))
+                           :doubt (lambda (f text) (declare (ignore f)) (search-entry-foreign-p text)))))
+      (unless names (plan-set-write what r))
+      r))
 
   (defun print-auto-pair (title isa plans refusals &key (part 0) (parts 1))
     "the coverage of PLANS and REFUSALS (AUTO-PAIR-PLANS's) of ISA: the counts, then each refusal by its reason.

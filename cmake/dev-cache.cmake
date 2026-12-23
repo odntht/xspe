@@ -49,5 +49,9 @@ if(_xspe_dev_cache_root)
     unset(_xspe_dev_cpm)
 endif()
 
+# a kit's plans from the published set of the nearest commit, each proved here, instead of searched (cmake/planset.cmake)
+set(XSPE_PLAN_SET "auto" CACHE STRING
+    "the plan set that the kit's plans are taken from and proved again: OFF, auto or a set's folder (cmake/planset.cmake)")
+
 set(XSPE_CTIL_CACHE_MAX "8192" CACHE STRING "the most ctil's run cache may take, in MiB (0: no limit)")
 unset(_xspe_dev_cache_root)
