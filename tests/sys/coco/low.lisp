@@ -13,6 +13,8 @@
       #xCC #x0E #x60 #xFD #xFF #xF8
       ;; SAM display base = 0600h (F0=1, F1=1)
       #xB7 #xFF #xC7 #xB7 #xFF #xC9
+      ;; SAM display mode CG6 (V2=1, V1=1)
+      #xB7 #xFF #xC3 #xB7 #xFF #xC5
       ;; PIA1 Port A (DAC) & Port B (VDG CG6 = E0h) + CB2=1 (DAC enable)
       #x86 #x00 #xB7 #xFF #x21 #xB7 #xFF #x23
       #x86 #xFC #xB7 #xFF #x20 #x86 #xF8 #xB7 #xFF #x22
@@ -25,8 +27,8 @@
       ;; Sentinel C0h -> 0300h, CLR 0301h, unmask IRQ, idle loop
       #x86 #xC0 #xB7 #x03 #x00 #x7F #x03 #x01
       #x1C #xEF #x20 #xFE
-      ;; Padding 0E4Ch..0E5Fh (20 bytes)
-      0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+      ;; Padding 0E52h..0E5Fh (14 bytes)
+      0 0 0 0 0 0 0 0 0 0 0 0 0 0
       ;; 0E60h: IRQ handler: LDA $FF02; INC $0301; RTI
       #xB6 #xFF #x02 #x7C #x03 #x01 #x3B
       ;; CoCo .BIN trailer: flag=FF, len=0000, exec=0E00h

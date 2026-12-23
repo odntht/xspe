@@ -9,7 +9,7 @@
     #:*sound1* #:*sound2* #:*watchdog-kicks* #:*overlay*
     #:+rom+ #:+ram+
     #:mw-clock-usec #:mw-power-on #:mw-step #:mw-run
-    #:mw-peek8 #:mw-pad-set #:mw-dip-set #:mw-latch-picture #:*screen*
+    #:mw-peek8 #:mw-pad-set #:mw-dip-set #:mw-latch-picture
     #:*audio-on* #:*audio-samples* #:*audio-nonzero*
     #:mw-rom-load #:mw-rom-load-bytes
     #:mw-size #:screen-pixel #:mw-frame-hash #:mw-show #:*hash-every*))

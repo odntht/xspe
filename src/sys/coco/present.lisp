@@ -10,7 +10,7 @@
 
 (defun screen-pixel (x y)
   (declare (type u32 x y))
-  (vdg-pixel x y))
+  (coco-rows-pixel x y))
 
 (define-picture-hash coco-frame-hash (coco-size) (x y) (screen-pixel x y))
 

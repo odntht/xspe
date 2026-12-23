@@ -115,6 +115,7 @@
     ((and (>= addr #x0080) (<= addr #x00FF))
      (mem-write 8 (+ +iram+ (- addr #x0080)) v))
     ((and (>= addr #x4000) (< addr #x9000))
+     (mark-picture-page *ram-marks* 512 (- addr #x4000))
      (mem-write 8 (+ +ram+ (- addr #x4000)) v))
     ((and (>= addr #x9000) (< addr #xC000))
      (setq *vdg-latch* v

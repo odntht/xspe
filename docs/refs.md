@@ -25,6 +25,7 @@
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
   * [PlayStation Vita (src/sys/vita)](#playstation-vita-srcsysvita)
   * [The PS Vita's GPU shaders (src/isa/usse, src/isel/ussegrv.lisp)](#the-ps-vitas-gpu-shaders-srcisausse-srciselussegrvlisp)
+  * [Color Computer and MC-10 (src/isa/mc6847, src/sys/coco, src/sys/mc10)](#color-computer-and-mc-10-srcisamc6847-srcsyscoco-srcsysmc10)
   * [Atari 2600 (src/sys/a2600)](#atari-2600-srcsysa2600)
   * [Atari Jaguar (src/sys/jaguar)](#atari-jaguar-srcsysjaguar)
   * [AArch32 (src/isa/a32: the Switch's Cortex-A57, the PS Vita's Cortex-A9, the DS's ARM7TDMI and ARM946E-S, the 3DS's ARM11 MPCore)](#aarch32-srcisaa32-the-switchs-cortex-a57-the-ps-vitas-cortex-a9-the-dss-arm7tdmi-and-arm946e-s-the-3dss-arm11-mpcore)
@@ -2760,6 +2761,22 @@ they belong to.
   costs of a draw command, a state change, a vertex and an upload. To
   close: measure on a Vita (a homebrew program that times draws and
   programs of known lengths).
+
+### Color Computer and MC-10 (src/isa/mc6847, src/sys/coco, src/sys/mc10)
+
+- **[MC6847]** Motorola. *MC6847 MOS Video Display Generator (VDG)*, 1984, as
+  scanned at
+  https://archive.org/details/Motorola_MC6847_MOS_Video_Display_Generator_1984_Motorola.
+  xspe takes the display modes from it: how many dots and scan lines an element
+  has, its colours, and what the pins A/G, GM2 to GM0 and CSS choose.
+- **[MC6883]** Motorola. *SN74LS783 / MC6883 Synchronous Address Multiplexer*,
+  advance information, as scanned at
+  https://archive.org/details/Motorola_MC6883_Synchronous_Address_Multiplexer_Advance_Sheet_19xx_Motorola.
+  "VDG Address Counter" (page 8, 4-637 of the data book) and figure 5 (page 9)
+  say where a line of the CoCo's picture begins in memory: a counter that F6 to
+  F0 load in the vertical blanking, whose row bits go on after 12, 3, 2 or 1
+  lines by the bits V2 to V0; the programming guide (4-644) when a new F6 to F0
+  counts: "during the TV vertical synchronization pulse".
 
 ### Atari 2600 (src/sys/a2600)
 

@@ -13,5 +13,5 @@
     #:+ram+ #:+rom+ #:+screen-w+ #:+screen-h+
     #:coco-clock-usec #:coco-size #:screen-pixel #:coco-frame-hash #:coco-show
     #:coco-power-on #:coco-step #:coco-run #:coco-peek8
-    #:vdg-pixel #:vdg-palette-rgb
+    #:coco-line
     #:bin-load #:bin-load-bytes))

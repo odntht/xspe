@@ -1,6 +1,6 @@
 bin rc 0, entry 0E00
-frame 1 hash 787FA7739E63D095 size 256x192
-frame 2 hash 787FA7739E63D095 size 256x192
+frame 1 hash 0B4D4557F063B539 size 256x192
+frame 2 hash 84132941D8F27405 size 256x192
 frames 2, sentinel C0, irqs 2, audio-nz 1
 pixels g 00FF00 y FFFF00 b 0000FF r FF0000
 [exit 0]

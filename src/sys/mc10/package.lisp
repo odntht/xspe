@@ -9,6 +9,6 @@
     #:*scanline* #:*mc10-stop* #:*frame-done* #:*entry-addr* #:*rom-size*
     #:*vdg-latch* #:vdg-pins #:*sound-bit* #:*tcsr* #:*timer-cnt* #:*timer-ocr*
     #:*hash-every* #:*audio-on* #:*audio-samples* #:*audio-nonzero*
-    #:vdg-pixel #:mc10-read8 #:mc10-write8 #:mc10-clock-usec
+    #:mc10-line #:mc10-read8 #:mc10-write8 #:mc10-clock-usec
     #:mc10-load #:mc10-power-on #:mc10-step #:mc10-run
     #:mc10-size #:mc10-frame-hash #:mc10-show #:mc10-frame))

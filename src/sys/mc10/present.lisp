@@ -10,7 +10,7 @@
 
 (defun screen-pixel (x y)
   (declare (type u32 x y))
-  (vdg-pixel x y))
+  (mc10-rows-pixel x y))
 
 (define-picture-hash mc10-frame-hash (mc10-size) (x y) (screen-pixel x y))
 

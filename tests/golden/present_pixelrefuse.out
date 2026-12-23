@@ -4,13 +4,16 @@ a program that stores: the processor's
 present: dot-picture's program reads the register SPARE, which nothing gives: the processor makes the picture
 a register that nothing gives: the processor's
 a tone of 8 bits: made
-present: dot-picture's register TONE holds 000000FF at most and is given 00000100: the processor makes the picture
-a tone of 9: the processor's
-the same once more: the processor's
+picture rows: dot-rows's register TONE holds 000000FF at most and is given 00000100: its low bits are taken
+a tone of 9: made
+the same once more: made
 cells up to 255: made
-present: dot-picture's memory CELLS holds 000000FF at most and is given 00000100: the processor makes the picture
-cells up to 256: the processor's
+picture rows: dot-rows's memory CELLS holds 000000FF at most and is given 00000100: its low bits are taken
+cells up to 256: made
 a cell and the tone: made
-16 cells: NIL
-15 cells: define-pixel-picture DOT-PICTURE: the memory CELLS has 16 words, 15 are given
+right
+define-picture-rows DOT-ROWS: the memory CELLS has 16 words, 15 are given
+define-picture-rows DOT-ROWS: the memory CELLS has pages of 6 words; a power of two is taken, at least a packed word's and at most 4096 pages of 16 words
+define-picture-rows DOT-ROWS: the memory CELLS has pages of 2 words; a power of two is taken, at least a packed word's and at most 4096 pages of 16 words
+define-picture-rows DOT-ROWS: the memory CELLS has room for 3 copies, and a line may see its 4 pages
 [exit 0]

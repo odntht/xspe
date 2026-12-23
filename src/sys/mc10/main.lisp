@@ -21,7 +21,7 @@
 
 (defun virtual-usec () (mc10-clock-usec))
 (defun machine-size () (mc10-size))
-(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options) (mc10-line 0)))
 
 (defun machine-peek (address)
   "big-endian 32-bit peek at ADDRESS in MC-10 64 KiB space"

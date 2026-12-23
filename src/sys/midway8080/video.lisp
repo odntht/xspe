@@ -6,13 +6,13 @@
 
 (in-package :sys.midway8080)
 
-(declaim (type isa.mw8080:screen *screen*))
-(defvar *screen* (isa.mw8080:make-screen))
-;; made anew at each VBlank, before a frame is shown: no part of a state
-(define-run-variables *screen*)
+(define-picture-rows mw-rows
+  :isa isa.mw8080:screen :step isa.mw8080:screen-step :state (isa.mw8080:make-screen)
+  :size (224 256) :x isa.mw8080::x :y isa.mw8080::y :colour isa.mw8080::rgb
+  :program (2 k (isa.mw8080:screen-insn k *overlay*))
+  :memories ((isa.mw8080::memory 8192 i (if (< i isa.mw8080:+screen-bytes+) (mem-read 8 (+ +ram+ #x0400 i)) 0) :page 1024)))
 
 (defun mw-latch-picture ()
-  "keep the picture's memory as it is now, at VBlank: the program goes on writing before the frame is shown"
-  (let ((memory (isa.mw8080:screen-memory *screen*)))
-    (dotimes (i isa.mw8080:+screen-bytes+) (setf (aref memory i) (mem-read 8 (+ +ram+ #x0400 i)))))
+  "keep the picture as it is now, at VBlank: the program goes on writing before the frame is shown"
+  (dotimes (y +screen-h+) (mw-rows-line y))
   nil)

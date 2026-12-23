@@ -55,10 +55,3 @@
   (host-write-string "mw8080: no instruction of a pixel has the word ") (host-write-hex insn 2) (host-newline)
   nil)
 (define-executor screen-step screen :illegal screen-illegal)
-
-(defun screen-pixel (screen x y films)
-  "the pixel at X, Y of SCREEN's memory by its program, #xRRGGBB"
-  (declare (type screen screen) (type u32 x y films))
-  (setf (screen-x screen) x (screen-y screen) y)
-  (dotimes (k +screen-steps+) (screen-step screen (screen-insn k films)))
-  (screen-rgb screen))

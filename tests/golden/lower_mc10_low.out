@@ -1,4 +1,4 @@
-frame 1 hash 4F2E6693602A9C65 size 256x192
+frame 1 hash 1D8484312646A1ED size 256x192
 frame 2 hash 4F2E6693602A9C65 size 256x192
 frames 2, sentinel 10, irqs 3, mul 005B, audio-nz 1
 pixels y FFFF00 b 0000FF r FF0000 w FFFFFF

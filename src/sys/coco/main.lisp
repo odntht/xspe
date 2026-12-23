@@ -21,7 +21,7 @@
 
 (defun virtual-usec () (coco-clock-usec))
 (defun machine-size () (coco-size))
-(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options)))
+(define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec) :loaded ((apply-options) (coco-line 0)))
 
 (defun machine-peek (address)
   "big-endian 32-bit peek at ADDRESS in 64 KiB Color Computer space"

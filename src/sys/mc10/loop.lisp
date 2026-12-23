@@ -15,6 +15,7 @@
   (when (= *rom-size* 0)
     (mc10-install-default-rom))
   (m6800-reset *cpu*)
+  (mc10-line 0)
   nil)
 
 (defun mc10-advance (dt)
@@ -30,7 +31,8 @@
       (setq *scanline* 0
             *frames* (wrap 64 (+ *frames* 1))
             *frame-done* 1)
-      (mc10-frame)))
+      (mc10-frame))
+    (when (< *scanline* +screen-h+) (mc10-line *scanline*)))
   nil)
 
 (defun mc10-step (cpu)

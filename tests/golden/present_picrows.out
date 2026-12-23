@@ -1,0 +1,10 @@
+a change once in 1000 lines: 24 pictures, 0 pixels of the processor's differ; the graphics chip's 24 the same, 0 other, 0 not made; 1 draws and 2 bands at most
+a change once in 16 lines: 24 pictures, 0 pixels of the processor's differ; the graphics chip's 24 the same, 0 other, 0 not made; 4 draws and 6 bands at most
+present: dot-picture changed its memory more often than there is room for: the processor makes the picture
+a change once in 4 lines: 24 pictures, 0 pixels of the processor's differ; the graphics chip's 22 the same, 0 other, 2 not made; 8 draws and 12 bands at most
+present: dot-picture changed its memory more often than there is room for: the processor makes the picture
+a change once in 2 lines: 24 pictures, 0 pixels of the processor's differ; the graphics chip's 0 the same, 0 other, 24 not made; 12 draws and 8 bands at most
+present: dot-picture asks for more than 16 draws of one picture: the processor makes the picture
+a change once in 1 lines: 24 pictures, 0 pixels of the processor's differ; the graphics chip's 0 the same, 0 other, 24 not made; 22 draws and 10 bands at most
+a change that nobody marked: missed by the processor's, missed by the graphics chip's
+[exit 0]

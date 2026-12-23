@@ -21,6 +21,7 @@
   (mem-write 8 (+ +ram+ #xFFFE) (logand (ash *entry-addr* -8) #xFF))
   (mem-write 8 (+ +ram+ #xFFFF) (logand *entry-addr* #xFF))
   (m6809-reset *cpu*)
+  (coco-line 0)
   nil)
 
 (defun coco-advance (dt)
@@ -40,7 +41,8 @@
       (setq *scanline* 0
             *frames* (wrap 64 (+ *frames* 1))
             *frame-done* 1)
-      (coco-frame)))
+      (coco-frame))
+    (when (< *scanline* +screen-h+) (coco-line *scanline*)))
   nil)
 
 (defun coco-step (cpu)

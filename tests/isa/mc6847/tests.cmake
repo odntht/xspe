@@ -1,15 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The MC6847's pixel (src/isa/mc6847/pixel.lisp) against the CoCo's and the MC-10's: some lines of 24 random states
+# The MC6847's pixel (src/isa/mc6847/pixel.lisp) against the text that drew it before: some lines of 24 random states
 # evaluated, the whole pictures of 128 lowered. The graph's function is made here, with the search (cmake/pixelnodes.lisp).
 set(mc6847_t ${CMAKE_CURRENT_LIST_DIR})
 set(mc6847_judge ${XSPE_CORE} ${XSPE_MC6847} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
-    ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${XSPE_PIXEL_SEARCH}
-    ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
-    ${PROJECT_SOURCE_DIR}/src/dev/io/m6821/package.lisp ${PROJECT_SOURCE_DIR}/src/dev/io/m6821/m6821.lisp
-    ${XSPE_M6809} ${PROJECT_SOURCE_DIR}/src/sys/coco/package.lisp ${PROJECT_SOURCE_DIR}/src/sys/coco/sched.lisp
-    ${PROJECT_SOURCE_DIR}/src/sys/coco/vdg.lisp
-    ${XSPE_M6800} ${PROJECT_SOURCE_DIR}/src/sys/mc10/package.lisp ${PROJECT_SOURCE_DIR}/src/sys/mc10/sched.lisp
-    ${PROJECT_SOURCE_DIR}/src/sys/mc10/vdg.lisp)
+    ${PROJECT_SOURCE_DIR}/tests/grv/judge.lisp ${XSPE_PIXEL_SEARCH})
 xspe_eval_test(mc6847_pixel ${mc6847_judge} ${mc6847_t}/few.lisp ${mc6847_t}/pixel.lisp ${PROJECT_SOURCE_DIR}/tests/grv/run.lisp)
 xspe_lower_test(mc6847_pixel ${mc6847_judge} ${mc6847_t}/all.lisp ${mc6847_t}/pixel.lisp)
 # the picture made by the software GPU host (src/present/swgrvraster.lisp) from those rules, all 32 sets of pins

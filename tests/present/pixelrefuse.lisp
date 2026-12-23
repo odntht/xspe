@@ -1,11 +1,11 @@
 ;;;; pixelrefuse.lisp - what DEFINE-PIXEL-PICTURE (src/present/pixelpicture.lisp) refuses, and says, on the software host.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A chip of the test's own, one instruction a program: its picture is made, then one by one a program that stores, a
-;;;; register that nothing gives, a value and a memory's word too wide, and a memory too small. After a refusal that is of
-;;;; the values the same program makes its picture again.
+;;;; A chip of the test's own, one instruction a program: its picture is made, then one by one a program that stores, and a
+;;;; register that nothing gives. A value and a memory's word too wide are said once, and both makers take their low bits
+;;;; (src/lib/picrows.lisp). A memory of another size than its register file is no picture at all.
 
-(defpackage :pixel-refuse-test (:use :cl :core :present))
+(defpackage :pixel-refuse-test (:use :cl :core :lib :present))
 (in-package :pixel-refuse-test)
 
 (defstruct (dot (:conc-name dot-))
@@ -19,6 +19,9 @@
 (definsn dot spared "00000001" (:doc "a register that the picture does not give") (set-reg rgb (reg spare)))
 (definsn dot kept "00000010" (:doc "a store") (set-reg cells (reg x) (reg tone)))
 
+(define-executor dot-step dot :illegal dot-illegal)
+(defun dot-illegal (cpu insn) (declare (ignore cpu)) (error "no instruction ~X" insn))
+
 (in-package :isel)
 (macrolet ((nodes () (written-pixel-nodes 'core::dot-nodes 'pixel-refuse-test::dot))) (nodes))
 (in-package :pixel-refuse-test)
@@ -26,12 +29,14 @@
 (defvar *word* 0)
 (defvar *tone* 7)
 (defvar *cell* 9)
-(define-pixel-picture dot-picture
-  :nodes core::dot-nodes :size (16 16) :x x :y y
-  :program (1 k *word*) :values ((tone *tone*)) :memories ((cells 16 i (+ *cell* i))) :colour rgb)
+(define-picture-rows dot-rows
+  :isa dot :step dot-step :state (make-dot) :size (16 16) :x x :y y :colour rgb
+  :program (1 k *word*) :values ((tone *tone*)) :memories ((cells 16 i (+ *cell* i) :page 4)))
+(define-pixel-picture dot-picture :nodes core::dot-nodes :rows dot-rows)
 
 (defun shown (what word tone cell)
   (setq *word* word *tone* tone *cell* cell)
+  (dotimes (y 16) (dot-rows-line y))
   (format t "~A: ~A~%" what (if (= (dot-picture) 1) "made" "the processor's")))
 
 (present-open 16 16 2)
@@ -42,8 +47,8 @@
 (shown "a tone of 9" 0 256 9)
 (shown "the same once more" 0 256 9)
 (shown "cells up to 255" 0 7 240)
-(setq *dot-picture-said* 0)
+(setq *dot-rows-said* 0)
 (shown "cells up to 256" 0 7 241)
 (shown "a cell and the tone" 0 7 9)
-(format t "16 cells: ~A~%15 cells: ~A~%" (present::pixel-memory-short 'dot-picture 'dot 'cells 16)
-        (present::pixel-memory-short 'dot-picture 'dot 'cells 15))
+(dolist (m '((cells 16 i 0) (cells 15 i 0) (cells 16 i 0 :page 6) (cells 16 i 0 :page 2) (cells 16 i 0 :page 4 :copies 3)))
+  (format t "~A~%" (or (lib::rows-memory-wrong 'dot-rows 'dot m) "right")))

@@ -70,6 +70,7 @@
     ((and (>= addr #xFFC0) (< addr #xFFE0))
      (sam-write addr))
     (t
+     (mark-picture-page *ram-marks* 512 addr)
      (mem-write 8 (+ +ram+ addr) val)))
   nil)
 

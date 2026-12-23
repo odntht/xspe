@@ -17,10 +17,10 @@ loader.
 | `package.lisp` | `:sys.coco` package and exports |
 | `sched.lisp` | NTSC 0.895 MHz timing (57 cycles/line, 262 lines/frame) and memory layout |
 | `audio.lisp` | PIA1 6-bit DAC (with CB2 sound enable) resampled to 48 kHz stereo f32 |
-| `vdg.lisp` | Motorola MC6847 VDG 9-colour palette and 256x192 SG4/CG2/CG3/CG6/RG6 scanout |
+| `vdg.lisp` | What the MC6847 sees as each line begins: the pins, the SAM's row counter, the RAM. A pixel out of it is `src/isa/mc6847`'s |
 | `mem.lisp` | 64 KiB memory map, dual MC6821 PIAs, MC6883 SAM control bits, and `m6809` bus hooks |
 | `loader.lisp` | CoCo Disk BASIC `.BIN` chunked binary and Program Pak ROM loader |
-| `present.lisp`, `show.lisp` | 256x192 picture hashing and presenter hook; the picture is the graphics chip's own from the MC6847's rules (`src/isa/mc6847`), or `vdg.lisp`'s on a host without a compute rasterizer and with `--no-gpu` |
+| `present.lisp`, `show.lisp` | 256x192 picture hashing and presenter hook; the graphics chip makes the picture from the lines that `vdg.lisp` keeps, or the processor on a host without a compute rasterizer and with `--no-gpu` |
 | `loop.lisp`, `main.lisp` | Power-on reset, Field Sync VSync IRQ loop, and CLI entry |
 
 ## Options

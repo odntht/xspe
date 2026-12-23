@@ -11,27 +11,29 @@
 
 (in-package :mc6847-device-test)
 
-(declaim (type vdg *vdg*) (type u32 *pins* *seed*))
+(declaim (type vdg *vdg*) (type u32 *pins* *seed* *start*))
 (defvar *vdg* (make-vdg))
 (defparameter *pins* 0)
 (defparameter *seed* 1)
+(defparameter *start* 0)
 (defun random-below (n)
   (declare (type u32 n))
   (setq *seed* (wrap 32 (+ (* *seed* 1664525) 1013904223)))
   (mod (ash *seed* -8) n))
 
-(define-pixel-picture vdg-picture
-  :nodes core::mc6847-vdg-nodes
-  :size (+shown-w+ +shown-h+) :x isa.mc6847::x :y isa.mc6847::y
-  :program (4 k (aref (vdg-program *vdg*) k))
-  :values ((isa.mc6847::base (vdg-base *vdg*)))
-  :memories ((isa.mc6847::memory 65536 i (aref (vdg-memory *vdg*) i))
-             (isa.mc6847::palette 16 i (vdg-colour i)))
-  :colour isa.mc6847::rgb)
+(define-picture-rows vdg-rows
+  :isa isa.mc6847:vdg :step isa.mc6847:vdg-step :state (isa.mc6847:make-vdg)
+  :size (+shown-w+ +shown-h+) :x isa.mc6847::x :y isa.mc6847::y :colour isa.mc6847::rgb
+  :program (3 k (aref (vdg-program *vdg*) k))
+  :values ((isa.mc6847::row (vdg-row *vdg*)))
+  :memories ((isa.mc6847::memory 65536 i (aref (vdg-memory *vdg*) i) :page 512)
+             (isa.mc6847::palette 16 i (vdg-colour i))))
+(define-pixel-picture vdg-picture :nodes core::mc6847-vdg-nodes :rows vdg-rows)
 
+(defun row-of (y) "a start of its own for each line" (declare (type u32 y)) (wrap 16 (+ *start* (* y 77))))
 (defun vdg-made (x y)
   (declare (type u32 x y))
-  (setf (vdg-x *vdg*) x (vdg-y *vdg*) y)
+  (setf (vdg-x *vdg*) x (vdg-y *vdg*) y (vdg-row *vdg*) (row-of y))
   (dotimes (k +vdg-steps+) (vdg-step *vdg* (aref (vdg-program *vdg*) k)))
   (vdg-rgb *vdg*))
 (define-picture-hash vdg-hash (+ +shown-w+ (ash +shown-h+ 16)) (x y) (vdg-made x y))
@@ -45,9 +47,10 @@
         ;; twice round: the second time each program is there already, with another memory
         (dotimes (k 64)
           (setq *pins* (ash (logand k 31) 3))
-          (setf (vdg-base *vdg*) (random-below 65536))
+          (setq *start* (random-below 65536))
           (dotimes (i 65536) (setf (aref (vdg-memory *vdg*) i) (random-below 256)))
           (vdg-assemble *vdg* *pins*)
+          (dotimes (y +shown-h+) (setf (vdg-row *vdg*) (row-of y)) (vdg-rows-line y))
           (setq *picture-hash-made* 0 *picture-hash-due* 1)
           (if (or (= (vdg-picture) 0) (= *picture-hash-made* 0))
               (setq unmade (+ unmade 1))

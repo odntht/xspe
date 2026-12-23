@@ -3,5 +3,5 @@
 
 (defpackage :isa.mw8080
   (:use :cl :core)
-  (:export #:screen #:make-screen #:screen-memory #:screen-x #:screen-y #:screen-rgb #:screen-insn #:screen-step #:screen-pixel
+  (:export #:screen #:make-screen #:screen-memory #:screen-x #:screen-y #:screen-rgb #:screen-insn #:screen-step
            #:+screen-steps+ #:+screen-width+ #:+screen-height+ #:+screen-bytes+))

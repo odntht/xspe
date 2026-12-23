@@ -1,74 +1,36 @@
-;;;; vdg.lisp - Motorola MC6847 Video Display Generator (256x192 SG4 / CG2 / CG3 / CG6 / RG6).
+;;;; vdg.lisp - the CoCo's MC6847: what it sees of the machine as each line begins; a pixel is src/isa/mc6847's.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :sys.coco)
 
-;; Authentic 9-colour MC6847 VDG palette:
-;;   0=Green, 1=Yellow, 2=Blue, 3=Red, 4=Buff, 5=Cyan, 6=Magenta, 7=Orange, 8=Black
-(declaim (type (simple-array u32 (9)) *vdg-pal*))
-(defparameter *vdg-pal*
-  (make-array 9 :element-type 'u32 :initial-contents
-    '(#x00FF00 #xFFFF00 #x0000FF #xFF0000
-      #xFFFFFF #x00FFFF #xFF00FF #xFF8000
-      #x000000)))
+(declaim (type (simple-array u8 (128)) *ram-marks*))
+(defvar *ram-marks* (make-array 128 :element-type 'u8 :initial-element 0))     ; a page of 512 bytes was written
+(define-run-variables *ram-marks*)
 
-(defun vdg-palette-rgb (idx)
-  (declare (type u8 idx))
-  (aref *vdg-pal* (min idx 8)))
+;; The SAM addresses the picture's memory, and of the MC6847's own addresses only the lowest bit is connected. Its counter
+;; begins at F6 to F0 when the vertical sync ends, and its mode bits V2 to V0 say how many lines have the same bytes and how
+;; many bytes a row has ([MC6883], "VDG Address Counter" and figure 5). It is one counter for the picture, so a mode that
+;; changes on the way goes on from where it is. How far the count of a row's lines carries over is not said there: here it does.
+(declaim (type u16 *sam-row*) (type u8 *sam-count*))
+(defparameter *sam-row* 0)
+(defparameter *sam-count* 0)
+(define-run-variables *sam-row* *sam-count*)
 
-(defun vdg-pixel (x y)
-  "compute 24-bit RGB pixel at (X, Y) in 256x192 MC6847 VDG active display"
-  (declare (type u32 x y))
-  (when (or (>= x +screen-w+) (>= y +screen-h+))
-    (return-from vdg-pixel 0))
-  (let* ((ag  (if (logbitp 7 *vdg-ctrl*) 1 0))
-         (gm  (logand (ash *vdg-ctrl* -4) 7))
-         (css (if (logbitp 3 *vdg-ctrl*) 1 0))
-         (pal-off (if (= css 1) 4 0)))
-    (declare (type u8 ag gm css pal-off))
-    (if (= ag 0)
-        ;; Alphanumeric / Semigraphics-4 (32 cols x 16 rows, 8x12 pixels/cell)
-        (let* ((col (ash x -3))
-               (row (floor y 12))
-               (cx (logand x 7))
-               (cy (mod y 12))
-               (b (mem-read 8 (+ +ram+ (wrap 16 (+ *sam-vbase* (* row 32) col))))))
-          (declare (type u32 col row cx cy) (type u8 b))
-          (if (logbitp 7 b)
-              ;; Semigraphics-4: bits 6:4 = colour (0..7), bits 3:0 = 2x2 quadrants
-              (let* ((cidx (logand (ash b -4) 7))
-                     (qbit (+ (if (< cx 4) 1 0) (if (< cy 6) 2 0))))
-                (declare (type u8 cidx) (type u32 qbit))
-                (if (logbitp qbit b) (aref *vdg-pal* cidx) #x000000))
-              ;; Text cell background (dark green or black)
-              (if (logbitp 6 b) (aref *vdg-pal* pal-off) #x003300)))
-        ;; Graphics modes (A/G = 1)
-        (case gm
-          (7 ; RG6: 256x192 2-colour 1-bpp (32 bytes/row = 6144 bytes)
-           (let* ((b (mem-read 8 (+ +ram+ (wrap 16 (+ *sam-vbase* (* y 32) (ash x -3))))))
-                  (lit (logbitp (- 7 (logand x 7)) b)))
-             (declare (type u8 b))
-             (if lit (aref *vdg-pal* pal-off) #x000000)))
-          (6 ; CG6: 128x192 4-colour 2-bpp (32 bytes/row = 6144 bytes)
-           (let* ((px (ash x -1))
-                  (b (mem-read 8 (+ +ram+ (wrap 16 (+ *sam-vbase* (* y 32) (ash px -2))))))
-                  (shift (- 6 (* (logand px 3) 2)))
-                  (ci (logand (ash b (- 0 shift)) 3)))
-             (declare (type u32 px) (type u8 b ci) (type s32 shift))
-             (aref *vdg-pal* (+ pal-off ci))))
-          (4 ; CG3: 128x96 4-colour 2-bpp (32 bytes/row, 2 scanlines/row = 3072 bytes)
-           (let* ((px (ash x -1))
-                  (ry (ash y -1))
-                  (b (mem-read 8 (+ +ram+ (wrap 16 (+ *sam-vbase* (* ry 32) (ash px -2))))))
-                  (shift (- 6 (* (logand px 3) 2)))
-                  (ci (logand (ash b (- 0 shift)) 3)))
-             (declare (type u32 px ry) (type u8 b ci) (type s32 shift))
-             (aref *vdg-pal* (+ pal-off ci))))
-          (t ; CG2/default: 128x64 4-colour 2-bpp (32 bytes/row, 3 scanlines/row)
-           (let* ((px (ash x -1))
-                  (ry (floor y 3))
-                  (b (mem-read 8 (+ +ram+ (wrap 16 (+ *sam-vbase* (* ry 32) (ash px -2))))))
-                  (shift (- 6 (* (logand px 3) 2)))
-                  (ci (logand (ash b (- 0 shift)) 3)))
-             (declare (type u32 px ry) (type u8 b ci) (type s32 shift))
-             (aref *vdg-pal* (+ pal-off ci))))))))
+(defun coco-line (y)
+  "line Y of the picture begins"
+  (declare (type u32 y))
+  (if (= y 0)
+      (setq *sam-row* *sam-vbase* *sam-count* 0)
+      (next-picture-row *sam-row* *sam-count* (case *sam-vmode* (0 12) ((1 2) 3) ((3 4) 2) (t 1)) (case *sam-vmode* ((1 3 5) 16) (t 32))))
+  (coco-rows-line y)
+  nil)
+
+;; the pins are PIA1's port B, the memory the 64 KiB of RAM: a line reads 32 bytes
+(define-picture-rows coco-rows
+  :isa isa.mc6847:vdg :step isa.mc6847:vdg-step :state (isa.mc6847:make-vdg)
+  :size (256 192) :x isa.mc6847::x :y isa.mc6847::y :colour isa.mc6847::rgb
+  :program (3 k (isa.mc6847:vdg-insn k *vdg-ctrl*))
+  :values ((isa.mc6847::row *sam-row*))
+  :memories ((isa.mc6847::memory 65536 i (mem-read 8 (+ +ram+ i)) :page 512 :marks *ram-marks*
+                                 :seen (p (or (= p (ash *sam-row* -9)) (= p (ash (wrap 16 (+ *sam-row* 31)) -9)))))
+             (isa.mc6847::palette 16 i (isa.mc6847:vdg-colour i))))

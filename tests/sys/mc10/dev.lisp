@@ -19,8 +19,19 @@
   ;; 2. VDG latch & 1-bit sound bit at BFFFh
   (mc10-write8 #xBFFF #x80) ; Sound bit=1, SG4 mode
   (chk "snd-bit" (= *sound-bit* 1))
-  (chk "sg4-yellow" (= (vdg-pixel 2 2) #xFFFF00))
-  (chk "sg4-blue"   (= (vdg-pixel 10 2) #x0000FF))
+  (dotimes (y 3) (mc10-line y))
+  (chk "sg4-yellow" (= (screen-pixel 2 2) #xFFFF00))
+  (chk "sg4-blue"   (= (screen-pixel 10 2) #x0000FF))
+  ;; the latch's other bits: four colours with the second set, then two with the first
+  (mc10-write8 #x4000 #x1B)
+  (mc10-write8 #xBFFF #x78)
+  (mc10-line 0)
+  (chk "cg6-buff"   (= (screen-pixel 0 0) #xFFFFFF))
+  (chk "cg6-orange" (= (screen-pixel 7 0) #xFF8000))
+  (mc10-write8 #xBFFF #x3C)
+  (mc10-line 0)
+  (chk "rg6-black"  (= (screen-pixel 2 0) #x000000))
+  (chk "rg6-green"  (= (screen-pixel 3 0) #x00FF00))
   ;; 3. MC6803 Output Compare Timer (OCR = 100, TCSR EOCI = 08h)
   (mc10-write8 #x000B #x00)
   (mc10-write8 #x000C #x64)

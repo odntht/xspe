@@ -2,7 +2,7 @@
 # TRS-80 MC-10 (src/sys/mc10), in a build of it (XSPE_MACHINE=mc10).
 if(XSPE_MACHINE STREQUAL "mc10")
     set(mc10_t ${CMAKE_CURRENT_LIST_DIR})
-    set(mc10_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M6800} ${XSPE_MC10})
+    set(mc10_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M6800} ${XSPE_MC6847} ${XSPE_MC10})
     xspe_eval_test(mc10_dev ${mc10_lisp} ${mc10_t}/dev.lisp)
     xspe_eval_test(mc10_low ${mc10_lisp} ${mc10_t}/low.lisp ${mc10_t}/run.lisp)
     xspe_lower_test(mc10_low ${mc10_lisp} ${mc10_t}/low.lisp)

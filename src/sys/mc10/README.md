@@ -8,7 +8,7 @@
 | Subsystem | Implementation |
 |---|---|
 | CPU | Motorola MC6803 at 0.894886 MHz (`src/isa/m6800`): 128-byte internal RAM (`0080h–00FFh`), internal Ports 1/2 (`0000h–0003h`), 16-bit free-running timer & Output Compare (`0008h–000Eh`, `FFF4h` OCF vector, `FFF2h` TOF vector) |
-| Video | Motorola MC6847 VDG (`vdg.lisp`): 256×192 9-colour palette (SG4/Alphanumeric, CG2, CG3, CG6, RG6) reading VRAM from `4000h`, controlled by `BFFFh` latch. `show.lisp`: the same picture made by the graphics chip from the MC6847's rules (`src/isa/mc6847`); `vdg.lisp`'s is shown on a host without a compute rasterizer and with `--no-gpu` |
+| Video | Motorola MC6847 VDG: 256×192 9-colour palette (SG4/Alphanumeric, CG2, CG3, CG6, RG6) reading VRAM from `4000h`, controlled by `BFFFh` latch. `vdg.lisp` keeps what each line sees; a pixel out of it is `src/isa/mc6847`'s, made by the graphics chip (`show.lisp`) or by the processor on a host without a compute rasterizer and with `--no-gpu` |
 | Audio | 1-bit sound DAC (`BFFFh` bit 7), resampled to 48 kHz stereo `f32` |
 | Memory & I/O | 20 KiB RAM (`4000h–8FFFh`: 4 KiB internal + 16 KiB expansion pack), 8×7 keyboard matrix (`BFFFh` read / Port 1 row select), 8 KiB System ROM (`E000h–FFFFh`, mirrored at `C000h–DFFFh`) |
 | Loader | `MC10` binary image (6-byte header: magic `"MC10"` + u16 BE load/entry address) or raw 8 KiB ROM |

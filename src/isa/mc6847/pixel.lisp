@@ -1,36 +1,39 @@
 ;;;; pixel.lisp - a pixel of the MC6847's picture as a program of instructions.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The chip makes 256 x 192 pixels out of up to 6 KiB of its machine's memory, the pins A/G, GM2 to GM0 and CSS saying
-;;;; how. A pixel is a function of its place, those pins and the memory, in four steps: where its byte lies, the byte, the
-;;;; number of its colour, the colour.
+;;;; The chip makes 256 x 192 pixels out of its machine's memory, the pins A/G, GM2 to GM0 and CSS saying how. A pixel is a
+;;;; function of its place, those pins, where its line's bytes begin, and the memory, in three steps: the byte, the number
+;;;; of its colour, the colour.
+;;;;
+;;;; Where a line's bytes begin is counted from line to line, and by other parts in each machine: the CoCo's SAM, the MC-10's
+;;;; MC6847 itself. So it is a line's register here (ROW), and the machine counts (LIB:NEXT-PICTURE-ROW).
 ;;;;
 ;;;; An instruction's word is its step's number above the pins as one byte: A/G in bit 7, GM2 to GM0 in bits 6 to 4, CSS in
 ;;;; bit 3. So the pins choose the instruction as an opcode does, and a picture's program is VDG-ASSEMBLE's of that byte.
 ;;;; From the same bodies come the processor's code (VDG-STEP) and a graphics chip's graph (DEFINE-PIXEL-NODES).
 ;;;;
-;;;; The rules are as the two machines that have the chip drew it before (src/sys/coco, src/sys/mc10), and no more: a cell
-;;;; of text shows its background and no letter, and the modes 0, 1, 3 and 5 have the rows of mode 2.
+;;;; Not here: the letters of a cell of text, which shows its background, and the modes that have 16 bytes a line (GM 0, 1, 3
+;;;; and 5): they are drawn as mode 2's.
 
 (in-package :isa.mc6847)
 
 (defconstant +vdg-width+ 256)
 (defconstant +vdg-height+ 192)
-(defconstant +vdg-steps+ 4 "the instructions of a picture's program")
+(defconstant +vdg-steps+ 3 "the instructions of a picture's program")
 
 (defstruct (vdg (:conc-name vdg-))
   (memory (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (65536)))
   (palette (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (16)))
-  (base 0 :type u32) (x 0 :type u32) (y 0 :type u32)
-  (at 0 :type u32) (data 0 :type u32) (index 0 :type u32) (rgb 0 :type u32)
-  (program (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (4))))
+  (row 0 :type u32) (x 0 :type u32) (y 0 :type u32)
+  (data 0 :type u32) (index 0 :type u32) (rgb 0 :type u32)
+  (program (make-array 3 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (3))))
 
 (defregs vdg
   (memory :count 65536 :width 8 :doc "what the chip can address")
   (palette :count 16 :width 24 :storage 32 :doc "the colours by their numbers, #xRRGGBB: *VDG-COLOURS*")
-  (base :width 16 :storage 32 :doc "where the picture begins")
+  (row :width 16 :storage 32 :doc "where the line's bytes begin")
   (x :width 8 :storage 32) (y :width 8 :storage 32)
-  (at :width 16 :storage 32 :doc "where the pixel's byte lies") (data :width 8 :storage 32 :doc "the byte")
+  (data :width 8 :storage 32 :doc "the byte")
   (index :width 4 :storage 32 :doc "its colour's number") (rgb :width 24 :storage 32))
 
 (defisa vdg :width 8 :word 16 :endian :big :state vdg
@@ -48,31 +51,21 @@
   (declare (type u32 i))
   (macrolet ((colours () `(case i ,@(loop for c in *vdg-colours* for n from 0 collect (list n c)) (t 0)))) (colours)))
 
-(defmacro define-rows (name pins lines)
-  `(definsn vdg ,name ,(format nil "00000000 ~A" pins)
-     (:doc ,(format nil "where the pixel's byte lies: 32 bytes a row, a row ~D line~:P high" lines))
-     (set-reg at (wrap 16 (+ (reg base) (* 32 (floor (reg y) ,lines)) (ash (reg x) -3))))))
-(define-rows rows-text "0 --- - ---" 12)
-(define-rows rows-1 "1 11- - ---" 1)
-(define-rows rows-2 "1 100 - ---" 2)
-(define-rows rows-3 "1 0-- - ---" 3)
-(define-rows rows-3-mode-5 "1 101 - ---" 3)
+(definsn vdg fetch "00000000 - --- - ---" (:doc "the pixel's byte: 32 of them a line")
+  (set-reg data (reg memory (wrap 16 (+ (reg row) (ash (reg x) -3))))))
 
-(definsn vdg fetch "00000001 - --- - ---" (:doc "the byte of the machine's memory")
-  (set-reg data (reg memory (reg at))))
-
-(definsn vdg cell "00000010 0 --- css:1 ---"
+(definsn vdg cell "00000001 0 --- css:1 ---"
   (:doc "a cell of text: its background; with bit 7 a block of four quarters, bits 6 to 4 the colour of those lit by bits 3 to 0")
   (let* ((d (reg data)) (quarter (+ (if (< (logand (reg x) 7) 4) 1 0) (if (< (mod (reg y) 12) 6) 2 0))))
     (set-reg index (if (logbitp 7 d)
                        (if (= (logand (ash d (- quarter)) 1) 1) (logand (ash d -4) 7) +black+)
                        (if (logbitp 6 d) (ash css 2) +dark-green+)))))
-(definsn vdg two-colours "00000010 1 111 css:1 ---" (:doc "a bit a pixel, the leftmost first: lit, or black")
+(definsn vdg two-colours "00000001 1 111 css:1 ---" (:doc "a bit a pixel, the leftmost first: lit, or black")
   (set-reg index (if (= (logand (ash (reg data) (- (- 7 (logand (reg x) 7)))) 1) 1) (ash css 2) +black+)))
-(definsn vdg four-colours "00000010 1 gm:3!111 css:1 ---" (:doc "two bits a pixel of two dots")
+(definsn vdg four-colours "00000001 1 gm:3!111 css:1 ---" (:doc "two bits a pixel of two dots")
   (set-reg index (logior (ash css 2) (logand (ash (reg data) (- (- 6 (* 2 (logand (ash (reg x) -1) 3))))) 3))))
 
-(definsn vdg colour "00000011 - --- - ---" (:doc "the colour of the number")
+(definsn vdg colour "00000010 - --- - ---" (:doc "the colour of the number")
   (set-reg rgb (reg palette (reg index))))
 
 (defun vdg-illegal (cpu insn)
