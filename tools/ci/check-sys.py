@@ -29,6 +29,9 @@ Rules enforced across src/sys/, src/os/, and src/dev/:
   8. Machine hooks: a (defun machine-... in a src/sys/**/main.lisp or runmain.lisp is a symbol that run
      exports. One that is not makes a symbol of the machine's own package and run's default stays. A helper
      of the machine's own passes: run does not define the name and the machine's directory calls it.
+  9. State names: a variable that define-state or define-run-variables names is one that its file's package sees. A name
+     of a used package that does not give it out makes a new symbol, which names nothing: an exception then has no
+     effect, and a load takes over what the saving run had there.
 
 No rule names an ISA or API package as host-only: any of them (an AMDGPU, a Voodoo2, SPIR-V, ...) may be a
 guest that a machine or device runs, or a host that a pair targets, and the pair or machine picks the direction.
@@ -356,6 +359,69 @@ def _check_state_devices(root, failures, left_out, check_stale):
             )
     for key in sorted(set(left_out) - used) if check_stale else ():
         failures.add(f'src/sys/{key[0]}/machine.cmake', 0, f'stale STATE_LEFT_OUT entry for {key[1]}; drop it')
+
+
+_VAR_DEF_RE = re.compile(r'^\s*\((in-package|def[a-z-]*)\s+\(?([^\s()]+)', re.M | re.I)
+_STATE_NAMES_RE = re.compile(r'\((?:define-state|define-run-variables)(?=[\s)])', re.I)
+
+
+def _form_end(text, start):
+    """The offset past the form that opens at START; TEXT has no comments and no strings."""
+    depth = 0
+    for i in range(start, len(text)):
+        depth += (text[i] == '(') - (text[i] == ')')
+        if depth == 0:
+            return i + 1
+    return len(text)
+
+
+def _check_state_names(root, failures):
+    """Rule 9. A variable that a macro defines is not found by its text: a name that another file of the package has, or
+    another place of this one, or that another file calls by the package, is taken for one."""
+    src = root / 'src'
+    raw = {p: p.read_text(encoding='utf-8', errors='replace').lower() for p in sorted(src.rglob('*.lisp'))}
+    homes, uses, exports, files = {}, {}, {}, {}
+    for path, text in raw.items():
+        if '(defpackage' in text:
+            clean = strip_lisp_comments_and_strings(text)
+            for m in re.finditer(r'\(defpackage\s+#?:?([^\s()]+)', clean):
+                form = clean[m.start():_form_end(clean, m.start())]
+                uses[m.group(1)] = [u.lstrip('#:') for f in re.findall(r'\(:use\s([^()]*)\)', form) for u in f.split()]
+                exports[m.group(1)] = {n for f in re.findall(r'\(:export\s([^()]*)\)', form) for n in re.findall(r'#?:([^\s()]+)', f)}
+        package = ''
+        for m in _VAR_DEF_RE.finditer(text):
+            if m.group(1) == 'in-package':
+                package = m.group(2).lstrip('#:')
+                files.setdefault(package, set()).add(path)
+            elif m.group(2).startswith('*'):
+                homes.setdefault(m.group(2), set()).add(package)
+    for path, text in raw.items():
+        if '(define-state' not in text and '(define-run-variables' not in text:
+            continue
+        clean = strip_lisp_comments_and_strings(text)
+        starts = _line_starts(clean)
+        for m in _STATE_NAMES_RE.finditer(clean):
+            form = clean[m.start():_form_end(clean, m.start())]
+            package = ([p for p in re.findall(r'\(in-package\s+#?:?([^\s()]+)', clean[:m.start()])] or [''])[-1]
+            for n in re.finditer(r'(?<![^\s()])(?:([^\s():*]+)::?)?(\*[^\s():]+\*)(?=[\s()])', form):
+                qualifier, name = n.group(1), n.group(2)
+                if not (qualifier or package):
+                    continue
+                where = homes.get(name, set())
+                seen = {qualifier} if qualifier else {package} | {u for u in uses.get(package, ()) if name in exports.get(u, ())}
+                if where & seen:
+                    continue
+                mine = files.get(qualifier or package, set())
+                full = f'{qualifier or package}::{name}'
+                if any(name in raw[p] for p in mine if p != path) or any(full in raw[p] for p in raw if p != path) or (path in mine and name in clean[:m.start()] + clean[m.start() + len(form):]):
+                    continue
+                failures.add(
+                    path.relative_to(root).as_posix(),
+                    _line_of(starts, m.start() + n.start(2)),
+                    f'{name} here is a name of {qualifier or package} that no variable has'
+                    + (f' ({", ".join(sorted(where))} defines one, and does not give it out)' if where else '')
+                    + ': a save state would treat the variable as if it were not named',
+                )
 
 
 _HOOK_RE = re.compile(r'^\s*\(defun\s+(machine-[^\s()]+)', re.M | re.I)
@@ -702,6 +768,7 @@ def check(
     _check_dev_dir(root, failures)
     _check_state_devices(root, failures, state_left_out, check_stale)
     _check_machine_hooks(root, failures)
+    _check_state_names(root, failures)
 
     if check_stale:
         for rel in sorted(legacy_backend_files):

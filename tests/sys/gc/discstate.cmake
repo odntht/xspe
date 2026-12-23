@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A save state made by one run and loaded by another, with the disc stored in the same way, in another one, and with the second
+# run's buffers elsewhere (discstate.lisp, built by lower_gc_discstate as EXE).
+# cmake -DEXE=<program> -DOUT=dir -P discstate.cmake
+cmake_minimum_required(VERSION 3.28)
+file(REMOVE_RECURSE ${OUT})
+file(MAKE_DIRECTORY ${OUT})
+set(failed "")
+function(run what image kind room state)
+    execute_process(COMMAND ${EXE} ${what} ${image} ${kind} ${room} --load-state ${state} WORKING_DIRECTORY ${OUT}
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 120)
+    message(STATUS "${what} ${kind} ${room}:\n${out}${err}")
+    if(what STREQUAL "save")
+        set(want "end of the disc: 0 bytes wrong\nsaved: 0\n")
+    else()
+        set(want "loaded: 0, instructions 1234567\n.*the disc after it: 0 bytes wrong, then its end 0\n")
+    endif()
+    if(NOT rc EQUAL 0 OR NOT "${out}${err}" MATCHES "${want}")
+        set(failed "${failed}\n  ${what} kind ${kind} room ${room} (exit ${rc})" PARENT_SCOPE)
+    endif()
+endfunction()
+foreach(from 2 3)
+    run(save s${from}.img ${from} 0 state${from})
+    foreach(to 0 1 2 3)
+        run(load l${from}${to}.img ${to} 0 state${from})
+        run(load m${from}${to}.img ${to} 100 state${from})
+    endforeach()
+endforeach()
+if(failed)
+    message(FATAL_ERROR "not right:${failed}")
+endif()

@@ -23,4 +23,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/bus.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dol.lisp
     ${CMAKE_CURRENT_LIST_DIR}/present.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/loop.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/loop.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp)

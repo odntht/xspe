@@ -38,8 +38,15 @@ if(XSPE_MACHINE STREQUAL "gc")
     xspe_eval_test(gc_hidpad ${gc_lisp} ${XSPE_HID_PROVE} ${gc_t}/hidpad.lisp)
     xspe_eval_test(gc_low ${gc_lisp} ${gc_t}/low.lisp ${gc_t}/run.lisp)
     xspe_lower_test(gc_low ${gc_lisp} ${gc_t}/low.lisp)
-    xspe_eval_test(gc_rvz ${gc_lisp} ${gc_t}/rvz.lisp ${gc_t}/run.lisp)
-    xspe_lower_test(gc_rvz ${gc_lisp} ${gc_t}/rvz.lisp)
+    xspe_eval_test(gc_rvz ${gc_lisp} ${gc_t}/rvz_made.lisp ${gc_t}/rvz.lisp ${gc_t}/run.lisp)
+    xspe_lower_test(gc_rvz ${gc_lisp} ${gc_t}/rvz_made.lisp ${gc_t}/rvz.lisp)
+    # a save state with a disc in: the first run is this test's own, the others are discstate.cmake's
+    xspe_lower_run(lower_gc_discstate gc_discstate NO_ECL ${gc_lisp} ${gc_t}/rvz_made.lisp ${gc_t}/discstate.lisp
+        ARGS save ${CMAKE_CURRENT_BINARY_DIR}/lower/gc_discstate.img 2 0 --load-state ${CMAKE_CURRENT_BINARY_DIR}/lower/gc_discstate.state)
+    set_tests_properties(lower_gc_discstate PROPERTIES FIXTURES_SETUP gc_discstate)
+    add_test(NAME gc_discstate COMMAND ${CMAKE_COMMAND} -DEXE=${CMAKE_CURRENT_BINARY_DIR}/lower/gc_discstate${CMAKE_EXECUTABLE_SUFFIX}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gc_discstate -P ${gc_t}/discstate.cmake)
+    set_tests_properties(gc_discstate PROPERTIES FIXTURES_REQUIRED gc_discstate)
 endif()
 # - gc_rec: rec.s as a DOL (mkdol.cmake: llvm-mc and llvm-objcopy), code the recompiler runs a block at a time
 #   (the file's header lists what it checks): a function in MEM1 changed by a store between its runs, a loop of

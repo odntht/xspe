@@ -117,8 +117,32 @@ def hook_tree(main, exports='#:machine-before-save'):
     }
 
 
+# a machine whose variables are in the package foo, and whose state is described in NAMES, in the file and package HOME
+def names_tree(names, exports='', home='foo.main', more=''):
+    return {
+        'src/sys/foo/machine.cmake': '# none\n',
+        'src/sys/foo/package.lisp': f'(defpackage :foo (:use :cl) (:export #:run {exports}))\n(defpackage :foo.main (:use :cl :foo))\n',
+        'src/sys/foo/disc.lisp': '(in-package :foo)\n(defparameter *disc-buffer* 0)\n' + more,
+        'src/sys/foo/main.lisp': f'(in-package :{home})\n(define-state :packages (:foo) :except ({names}))\n',
+    }
+
+
 def main():
     cases = [
+        expect_case('a state name of the own package', names_tree('*disc-buffer*', home='foo'), ''),
+        expect_case('a state name that its package gives out', names_tree('*disc-buffer*', exports='#:*disc-buffer*'), ''),
+        expect_case(
+            'a state name that its package does not give out',
+            names_tree('*disc-buffer*'),
+            'src/sys/foo/main.lisp:2: *disc-buffer* here is a name of foo.main that no variable has (foo defines one',
+        ),
+        expect_case('a state name with its package', names_tree('foo::*disc-buffer*'), ''),
+        expect_case('a state name misspelled', names_tree('foo::*disc-bufer*'), '*disc-bufer* here is a name of foo that no variable has'),
+        expect_case(
+            'a state name that a macro defines',
+            names_tree('foo::*code-lines*', more='(define-code-lines foo)\n(defun mark () (setq *code-lines* 1))\n'),
+            '',
+        ),
         expect_case('a hook that run exports', hook_tree('(defun machine-before-save () nil)\n'), ''),
         expect_case(
             'a hook that run does not export',

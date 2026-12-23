@@ -1,9 +1,11 @@
 ok state-version included in define-state
-ok gc-state-version is 1
-ok before-save sets *state-version* to 1
-ok matching version 1 state is accepted
+ok gc-state-version is 2
+ok before-save sets *state-version* to 2
+ok matching version 2 state is accepted
 ok before-load resets *state-version* to 0
-run: the state was saved by another version of this machine's kit and is not loaded; the save files of the game are not touched (it is of version 0, this kit loads version 1)
+run: the state was saved by another version of this machine's kit and is not loaded; the save files of the game are not touched (it is of version 0, this kit loads version 2)
 ok old version 0 state is refused
+run: the state was saved by another version of this machine's kit and is not loaded; the save files of the game are not touched (it is of version 1, this kit loads version 2)
+ok version 1 state is refused
 ok host load error stays rejected
 [exit 0]

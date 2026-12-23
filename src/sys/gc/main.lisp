@@ -35,15 +35,11 @@
   (:path "--keys" *opt-keys* "FILE" "the Wii's common key, from your own console, for an encrypted disc: a line wii_common_key = 32 hex digits, or the key's 16 bytes alone (default: none, and such a disc is refused)")
   (:path "--titles" *opt-titles* "DIR" "the Wii's titles, from your own console: a folder for each, DIR/TITLE/VERSION, with its tmd, its tik and its contents (.app)"))
 
-;; the machine's state, for save states: the Gekko, the devices, MEM1, ARAM and locked cache in guest memory.
-;; Version 1 puts ARAM at 02000000h and the locked cache at 03000000h; states before it (version 0) had them elsewhere.
-(define-state :packages (:sys.gc) :variables (*state-version*)
-  :except (*di-fh* *di-size* *di-buf* *di-hdr-buf*
-           *di-sec-buf* *di-sec-cache* *wii-common-key* *wii-key-read*
-           *wbfs-active* *wbfs-sec-shift* *wbfs-n-blocks*
-           *wbfs-file-size* *wbfs-wlba*
-           *rvz-work* *rvz-stride* *rvz-cache*))
-(defconstant gc-state-version 1)
+;; the machine's state, for save states: the Gekko, the devices, MEM1, ARAM and locked cache in guest memory; what is the
+;; run's own of them, state.lisp says. Version 1 puts ARAM at 02000000h and the locked cache at 03000000h; version 2 has the
+;; addresses of the disc's reader with the memory they are of, and where the stage ended.
+(define-state :packages (:sys.gc) :variables (*state-version*))
+(defconstant gc-state-version 2)
 
 (defun apply-options ()
   "the options that set the machine's globals (again after a state is loaded)"
@@ -72,12 +68,12 @@
 
 (defun machine-size () (+ 640 (* 65536 480)))
 (define-machine-counters :frames *frames* :insns *insns* :clock (virtual-usec)
-                         :loaded ((apply-options) (rec-reset-if-any)))
+                         :loaded ((apply-options) (state-loaded) (rec-reset-if-any)))
 (defun machine-peek (address)
   (declare (type u32 address))
   (gc-read32 (logand address (if (= +gc-wii+ 1) #x3FFFFFFC #x01FFFFFC))))
 ;; GX's copies kept on the GPU: into memory before a state is saved, forgotten before one loads over it
-(defun machine-before-save () (gc-gpu-write-back-all) (setq *state-version* gc-state-version) nil)
+(defun machine-before-save () (gc-gpu-write-back-all) (state-note) (setq *state-version* gc-state-version) nil)
 (defun machine-before-load () (gc-gpu-forget-all) (setq *state-version* 0) nil)
 (defun machine-state-check (r)
   (declare (type (signed-byte 32) r))
