@@ -264,6 +264,24 @@ def main():
     bad.extend(c for c in cases if c)
 
     # Hard-lock: all three retired module-level allowlists must stay empty and reject re-population.
+    # rule 4: a list of the recompiler's files without the one its x86 layer reads
+    lists = {
+        'src/rec/files.cmake': 'list(APPEND L ${D}/emit${family}.lisp)\n',
+        'tests/rec/good.cmake': '# emitx86 alone in a comment\nforeach(f hosts emit ../isa/x86/shortwords emitx86 vec)\n'
+                                'set(rec_emitx86 ${S}/isa/x86/shortwords.lisp ${R}/emitx86.lisp)\nset(a ${rec_emitx86} emitx86idiom)\n',
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        write_tree(root, {**CLEAN_TREE, **lists})
+        got = list(check_pairings.check(root, check_stale=False))
+        if got:
+            bad.append(f'FAIL lists with the file: expected none, got {got}')
+        write_tree(root, {'tests/rec/bad.cmake': 'set(x a)\nforeach(f hosts emit emitx86 vec)\n',
+                          'tools/t/CMakeLists.txt': 'set(y ${R}/emitx86.lisp ${S}/isa/x86/shortwords.lisp)\n'})
+        got = [str(line) for line in check_pairings.check(root, check_stale=False)]
+        if len(got) != 2 or 'tests/rec/bad.cmake:2' not in got[0] or 'tools/t/CMakeLists.txt:1' not in got[1]:
+            bad.append(f'FAIL lists without the file: expected bad.cmake line 2 and CMakeLists.txt line 1, got {got}')
+
     if list(check_pairings.check_allowlists_locked()):
         bad.append(f'FAIL allowlist lock: expected empty module allowlists, got {list(check_pairings.check_allowlists_locked())}')
     for attr in ('LEGACY_PAIRING_FILES', 'LEGACY_HOST_EMITTING_FILES', 'REC_LEGACY_HOST_LAYERS'):

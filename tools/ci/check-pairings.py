@@ -20,6 +20,9 @@ Rules enforced across src/isel/ and src/rec/:
   3. Monotonic shrinking: every entry in LEGACY_PAIRING_FILES and
      LEGACY_HOST_EMITTING_FILES must still exist and still trigger its guard;
      stale entries fail with a removal prompt.
+  4. A CMake list that names a file of src/rec/ which reads one outside it (READ_BEFORE) names that one too, before
+     it. src/rec/files.cmake lists the recompiler for the kits; the tests and tools write their own lists, and one
+     that lacks the file stops only when somebody builds it, at an undefined function.
 """
 import argparse
 import re
@@ -125,6 +128,26 @@ CPU_HOST_NAMES_RE = re.compile(
     r'set\s*\(\s*XSPE_CPU_HOST_NAMES\s+([^)]+)\)',
     re.IGNORECASE,
 )
+
+
+# A file of src/rec/ (its stem in a list) and the file it reads, which is not isel's nor an ISA's own list's: whoever
+# names the first in a CMake list names the second before it (rule 4).
+READ_BEFORE = {
+    'emitx86': 'x86/shortwords',
+}
+CMAKE_CALL_RE = re.compile(r'\b[A-Za-z_]\w*\s*\(([^()]*)\)')
+
+
+def lists_without(text, stem, before):
+    """the lines of CMake TEXT whose call names the file STEM and not BEFORE ahead of it"""
+    code = re.sub(r'#[^\n]*', lambda m: ' ' * len(m[0]), text)
+    name = re.compile(r'(?:^|(?<=[\s/;"]))' + re.escape(stem) + r'(?:\.lisp)?(?=[\s;")]|$)')
+    lines = []
+    for call in CMAKE_CALL_RE.finditer(code):
+        hit = name.search(call[1])
+        if hit and before not in call[1][:hit.start()]:
+            lines.append(code.count('\n', 0, call.start(1) + hit.start()) + 1)
+    return lines
 
 
 class Failures:
@@ -399,6 +422,17 @@ def check(
             if emits and rel not in legacy_host_emitting_files:
                 for family, (count, lineno, first_tok) in sorted(emits.items()):
                     failures.add(rel, lineno, _host_emit_message(area, family, count, first_tok))
+
+    for area in ('src', 'cmake', 'tests', 'tools'):
+        area_dir = root / area
+        if not area_dir.is_dir():
+            continue
+        for path in in_order(p for g in ('*.cmake', 'CMakeLists.txt') for p in area_dir.rglob(g)):
+            text = path.read_text(encoding='utf-8', errors='replace')
+            for stem, before in sorted(READ_BEFORE.items()):
+                for line in lists_without(text, stem, before) if stem in text else ():
+                    failures.add(path.relative_to(root).as_posix(), line,
+                                 f'the list names {stem} without {before}.lisp before it, which it reads')
 
     if check_stale:
         for rel in sorted(legacy_pairing_files):
