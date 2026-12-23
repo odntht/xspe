@@ -277,7 +277,10 @@ stack. Variadic calls and struct parameters or results are refused. An object th
 signature is `*` and its third word its address, which an ahead-of-time
 object's link fills; the code reads the address there. A thread-local one is
 refused by name (each host thread has its own), and so is a static object's
-initialiser that takes one's address. The unix resolute's header
+initialiser that takes one's address. A variable that a kit's Lisp shares
+with the runtime (`define-host-var`) and that is thread-local is the
+runtime's in such a build (`resolute/common/hosttls.c`): the kit's C asks for
+its address once a thread (`__xspe_cc_native__`). The unix resolute's header
 (`tools/ctil/resolute/unix/unix.h`) takes another path where xcc compiles
 it (`__xspe_cc__`, which xcc defines), so that a kit's C asks for neither a
 host thread-local object nor a struct in or out: the local code table's

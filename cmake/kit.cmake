@@ -727,12 +727,12 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 "-DDEFS=$<JOIN:$<TARGET_PROPERTY:${XSPE_PREFIX},COMPILE_DEFINITIONS>,|>"
                 "-DINCS=$<JOIN:$<TARGET_PROPERTY:${XSPE_PREFIX},INCLUDE_DIRECTORIES>,|>" -DFMT=${xspe_cbcaot_obj_format}
                 -P ${PROJECT_SOURCE_DIR}/cmake/kitcc-aot.cmake
-            DEPENDS xcc ${xspe_cbcaot_host_target} ${kit_c} ${kit_rt_headers} ${PROJECT_SOURCE_DIR}/cmake/kitcc-aot.cmake
+            DEPENDS xcc ${xspe_cbcaot_host_target} ${kit_c} ${kit_host_h} ${kit_rt_headers} ${PROJECT_SOURCE_DIR}/cmake/kitcc-aot.cmake
             COMMENT "xcc and ${xspe_cbcaot_host_target}: the ${XSPE_MACHINE} machine's C to an object"
             VERBATIM)
     endif()
     if(XSPE_KIT_CC STREQUAL "xcc")
-        add_executable(${XSPE_PREFIX} ${kit_aot} ${xspe_os_rt} ${xspe_gpu_rt})
+        add_executable(${XSPE_PREFIX} ${kit_aot} ${xspe_os_rt} ${xspe_gpu_rt} ${xspe_rt}/common/hosttls.c)
         target_link_libraries(${XSPE_PREFIX} PRIVATE cbcaot_lib)
     elseif(XSPE_PLATFORM STREQUAL "android" AND NOT XSPE_ANDROID_ROOTED)
         # an app: the kit is the activity's library (cmake/android.cmake), lib<name>.so in the APK
@@ -1027,7 +1027,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         foreach(_kp IN LISTS kit_c_srcs)
             list(REMOVE_ITEM kit_srcs ${_kp})
         endforeach()
-        add_executable(${XSPE_PREFIX}_xcc EXCLUDE_FROM_ALL ${kit_aot} ${kit_srcs})
+        add_executable(${XSPE_PREFIX}_xcc EXCLUDE_FROM_ALL ${kit_aot} ${kit_srcs} ${xspe_rt}/common/hosttls.c)
         set_target_properties(${XSPE_PREFIX}_xcc PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME}.xcc)
         foreach(p COMPILE_DEFINITIONS COMPILE_OPTIONS INCLUDE_DIRECTORIES LINK_OPTIONS LINK_LIBRARIES
                 MANUALLY_ADDED_DEPENDENCIES)

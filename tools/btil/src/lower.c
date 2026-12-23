@@ -12176,20 +12176,29 @@ static void emit_tls_var_def(FILE *out, const char *storage)
 	fprintf(out, "};\n");
 }
 
-static void emit_host_var_decl(FILE *out, const gvar *g)
+/* G's type around the declarator NAME: "struct s NAME", "uint8_t NAME", "uint32_t NAME[8]" */
+static void emit_host_var_as(FILE *out, const gvar *g, const char *name)
 {
-	const char *tlsp = g->is_tls ? "CTIL_TLS " : "";
 	const char *volp = g->is_volatile ? "volatile " : "";
 	if (g->t->k == LT_STRUCT)
-		fprintf(out, "extern %s%sstruct %s %s;\n", tlsp, volp, struct_cname(g->t->sname), g->cname);
+		fprintf(out, "%sstruct %s %s", volp, struct_cname(g->t->sname), name);
 	else if (g->t->k == LT_ARRAY)
-		fprintf(out, "extern %s%s%s %s[%ld];\n", tlsp, volp,
+		fprintf(out, "%s%s %s[%ld]", volp,
 			g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 						   : lt_ctype(g->t->elem),
-			g->cname, g->t->n);
+			name, g->t->n);
 	else
-		fprintf(out, "extern %s%s%s %s;\n", tlsp, volp, lt_ctype(g->t), g->cname);
+		fprintf(out, "%s%s %s", volp, lt_ctype(g->t), name);
 }
+
+static void emit_host_var_decl(FILE *out, const gvar *g)
+{
+	fprintf(out, "extern %s", g->is_tls ? "CTIL_TLS " : "");
+	emit_host_var_as(out, g, g->cname);
+	fprintf(out, ";\n");
+}
+
+static void emit_gvar_def(FILE *out, sbuf *ginit, const gvar *g, const char *storage);
 
 static void emit_host_header(const char *path)
 {
@@ -12217,6 +12226,12 @@ static void emit_host_header(const char *path)
 		up = c_ident_case(g->host_cname, 1);
 		fprintf(tmp, "#define CTIL_HAVE_HOST_VAR_%s 1\n", up);
 		emit_host_var_decl(tmp, g);
+		if (g->is_tls) {
+			fprintf(tmp, "#ifdef CTIL_HOST_TLS_HERE\n");
+			emit_gvar_def(tmp, NULL, g, "");
+			emit_host_var_as(tmp, g, fmt("(*%s_here(void))", g->cname));
+			fprintf(tmp, " { return &%s; }\n#endif\n", g->cname);
+		}
 	}
 	{
 		L hb = sym_in("CORE", "*CTIL-HOST-BODIES*"), l;
@@ -12241,66 +12256,88 @@ static void emit_host_header(const char *path)
 		ctil_error(ABSENT, "cannot write %s", path);
 }
 
-static void emit_gvars_block(FILE *out, sbuf *ginit, const char *storage, int emit_tls_typedef)
+/* the global G defined, STORAGE its class; what GINIT gets sets a large one to its zeros */
+static void emit_gvar_def(FILE *out, sbuf *ginit, const gvar *g, const char *storage)
 {
-	gvar *g;
-	for (g = gvars; g; g = g->next) {
-		sbuf b = {0, 0, 0};
-		uint32_t galign = 0;
-		char abuf[32], gstbuf[64];
-		const char *apfx = "", *gst = storage;
-		if (g->is_tls && !g->is_host_var)
-			continue;
-		if (g->is_host_var) {
-			snprintf(gstbuf, sizeof gstbuf, "%s%s", g->is_tls ? "CTIL_TLS " : "",
-				 g->is_volatile ? "volatile " : "");
-			gst = gstbuf;
-		}
-		if (core_alist_u32("*CTIL-ALIGNED-GLOBALS*", g->sym, &galign) &&
-		    galign >= 8u && (galign & (galign - 1u)) == 0u) {
-			snprintf(abuf, sizeof abuf, "CTIL_ALIGN(%u) ", galign);
-			apfx = abuf;
-		}
-		if (!g->is_tls && (g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && leaves_of(g->t, GZERO_MIN) >= GZERO_MIN) {
-			sbuf z = {0, 0, 0};
-			if (gzero_stores(&z, g->t->k == LT_ARRAY ? fmt("(%s)", g->cname) : g->cname, SYM_VALUE(g->sym),
-					 g->t, ABSENT, 0, g->sym) >= 0) {
-				if (g->t->k == LT_STRUCT)
-					fprintf(out, "%s%sstruct %s %s;\n", apfx, gst, struct_cname(g->t->sname), g->cname);
-				else
-					fprintf(out, "%s%s%s %s[%ld];\n", apfx, gst,
-						g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
-									   : lt_ctype(g->t->elem),
-						g->cname, g->t->n);
-				sb_add(ginit, z.p ? z.p : "");
-				free(z.p);
-				continue;
-			}
-			free(z.p);
-		}
-		if ((g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && value_zero(SYM_VALUE(g->sym), g->t)) {
-			/* one {0}: no compiler asks for more braces around an all-zero aggregate */
+	sbuf b = {0, 0, 0};
+	uint32_t galign = 0;
+	char abuf[32], gstbuf[64];
+	const char *apfx = "", *gst = storage;
+	if (g->is_host_var) {
+		snprintf(gstbuf, sizeof gstbuf, "%s%s", g->is_tls ? "CTIL_TLS " : "",
+			 g->is_volatile ? "volatile " : "");
+		gst = gstbuf;
+	}
+	if (core_alist_u32("*CTIL-ALIGNED-GLOBALS*", g->sym, &galign) &&
+	    galign >= 8u && (galign & (galign - 1u)) == 0u) {
+		snprintf(abuf, sizeof abuf, "CTIL_ALIGN(%u) ", galign);
+		apfx = abuf;
+	}
+	if (!g->is_tls && (g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && leaves_of(g->t, GZERO_MIN) >= GZERO_MIN) {
+		sbuf z = {0, 0, 0};
+		if (gzero_stores(&z, g->t->k == LT_ARRAY ? fmt("(%s)", g->cname) : g->cname, SYM_VALUE(g->sym),
+				 g->t, ABSENT, 0, g->sym) >= 0) {
 			if (g->t->k == LT_STRUCT)
-				fprintf(out, "%s%sstruct %s %s = {0};\n", apfx, gst, struct_cname(g->t->sname), g->cname);
+				fprintf(out, "%s%sstruct %s %s;\n", apfx, gst, struct_cname(g->t->sname), g->cname);
 			else
-				fprintf(out, "%s%s%s %s[%ld] = {0};\n", apfx, gst,
+				fprintf(out, "%s%s%s %s[%ld];\n", apfx, gst,
 					g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 								   : lt_ctype(g->t->elem),
 					g->cname, g->t->n);
-			continue;
+			sb_add(ginit, z.p ? z.p : "");
+			free(z.p);
+			return;
 		}
-		emit_init(&b, SYM_VALUE(g->sym), g->t, g->sym);
+		free(z.p);
+	}
+	if ((g->t->k == LT_STRUCT || g->t->k == LT_ARRAY) && value_zero(SYM_VALUE(g->sym), g->t)) {
+		/* one {0}: no compiler asks for more braces around an all-zero aggregate */
 		if (g->t->k == LT_STRUCT)
-			fprintf(out, "%s%sstruct %s %s = %s;\n", apfx, gst, struct_cname(g->t->sname), g->cname, b.p);
-		else if (g->t->k == LT_ARRAY)
-			fprintf(out, "%s%s%s %s[%ld] = %s;\n", apfx, gst,
+			fprintf(out, "%s%sstruct %s %s = {0};\n", apfx, gst, struct_cname(g->t->sname), g->cname);
+		else
+			fprintf(out, "%s%s%s %s[%ld] = {0};\n", apfx, gst,
 				g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
 							   : lt_ctype(g->t->elem),
-				g->cname, g->t->n, b.p);
-		else
-			fprintf(out, "%s%s%s %s = %s;\n", apfx, gst, lt_ctype(g->t), g->cname, b.p);
-		free(b.p);
+				g->cname, g->t->n);
+		return;
 	}
+	emit_init(&b, SYM_VALUE(g->sym), g->t, g->sym);
+	if (g->t->k == LT_STRUCT)
+		fprintf(out, "%s%sstruct %s %s = %s;\n", apfx, gst, struct_cname(g->t->sname), g->cname, b.p);
+	else if (g->t->k == LT_ARRAY)
+		fprintf(out, "%s%s%s %s[%ld] = %s;\n", apfx, gst,
+			g->t->elem->k == LT_STRUCT ? fmt("struct %s", struct_cname(g->t->elem->sname))
+						   : lt_ctype(g->t->elem),
+			g->cname, g->t->n, b.p);
+	else
+		fprintf(out, "%s%s%s %s = %s;\n", apfx, gst, lt_ctype(g->t), g->cname, b.p);
+	free(b.p);
+}
+
+/* A thread-local variable that the runtime shares (DEFINE-HOST-VAR :TLS). xcc's thread-local objects are its image's own, and
+ * the runtime beside a kit.c of xcc's is another compiler's (__xspe_cc_native__). There the runtime has the object
+ * (emit_host_header, resolute/common/hosttls.c), and kit.c asks for its address once a thread, as for the
+ * recompiler's counters (unix.h) */
+static void emit_host_tls_def(FILE *out, const gvar *g)
+{
+	fprintf(out, "#ifdef __xspe_cc_native__\n");
+	emit_host_var_as(out, g, fmt("(*%s_here(void))", g->cname));
+	fprintf(out, ";\nstatic CTIL_TLS ");
+	emit_host_var_as(out, g, fmt("(*%s_at)", g->cname));
+	fprintf(out, ";\n#define %s (*(%s_at ? %s_at : (%s_at = %s_here())))\n#else\n", g->cname, g->cname, g->cname, g->cname,
+		g->cname);
+	emit_gvar_def(out, NULL, g, "");
+	fprintf(out, "#endif\n");
+}
+
+static void emit_gvars_block(FILE *out, sbuf *ginit, const char *storage, int emit_tls_typedef)
+{
+	gvar *g;
+	for (g = gvars; g; g = g->next)
+		if (g->is_host_var && g->is_tls)
+			emit_host_tls_def(out, g);
+		else if (!g->is_tls)
+			emit_gvar_def(out, ginit, g, storage);
 	if (gvar_has_tls()) {
 		if (emit_tls_typedef) {
 			fprintf(out, "\n");
