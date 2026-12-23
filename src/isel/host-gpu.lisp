@@ -71,14 +71,14 @@
       (t nil)))
 
   (defun gpu-word-arms (x)
-    "X, a uint that is read whole: itself where it is within 32 bits; a choice made at translation with those of its arms
-     that are, (:no-cover), which nothing covers, in the place of another; else nil"
+    "X, a uint that is read whole, where it is within 32 bits: itself; a choice made at translation, arm by arm; another
+     form of fields under the test that it is, (:no-cover), which nothing covers, for its other values; else nil"
     (cond ((or (and (consp x) (member (car x) '(:reg :rf :slot))) (gpu-scalar-array-word-p x)
-               (let ((w (gpu-scalar-width x))) (and w (<= w 32))))
-           x)
+               (let ((w (gpu-scalar-width x))) (and w (<= w 32)))) x)
           ((and (consp x) (eq (car x) 'if) (= (length x) 4) *static-p* (funcall *static-p* (second x)))
            (let ((a (gpu-word-arms (third x))) (b (gpu-word-arms (fourth x))))
-             (and (or a b) (list 'if (second x) (or a '(:no-cover)) (or b '(:no-cover))))))))
+             (and (or a b) (list 'if (second x) (or a '(:no-cover)) (or b '(:no-cover))))))
+          ((and *static-p* (funcall *static-p* x)) `(if (and (>= ,x 0) (<= ,x #xFFFFFFFF)) ,x (:no-cover)))))
 
   (defun gpu-scalar-array-word-p (expr)
     "is EXPR a word of a guest's global array of 32-bit words at an index
