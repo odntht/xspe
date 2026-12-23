@@ -16,7 +16,7 @@
     #:*evp-regs* #:evp-read #:evp-write #:evp-cop-vector
     #:*flow-cop-halt-reg* #:*flow-cop-halted* #:flow-cop-halted-p #:flow-cop-wake
     #:*flow-cpu-halted* #:*flow-cpu-pwrgated* #:flow-read #:flow-cpu-halted-p #:flow-cpu-sync
-    #:*soc-pmc-reset-req* #:soc-pmc-reboot #:*tsec-keys*
+    #:*soc-pmc-reset-req* #:*soc-pmc-reset-src* #:soc-pmc-reboot #:*tsec-keys*
     #:lic-cop-irq-pending-p #:lic-cop-fiq-pending-p
     #:soc-cpu-reset-vector #:soc-cpu-running #:soc-counter
     #:*ape-master* #:*amisc* #:*amc* #:*adma* #:*agic* #:*adsp-gic* #:*adsp-scu* #:*pl310* #:*aram*

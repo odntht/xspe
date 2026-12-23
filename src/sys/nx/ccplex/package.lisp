@@ -3,4 +3,4 @@
 
 (defpackage :sys.nx.ccplex
   (:use :cl :core :lib :isa.a64 :dev :dev.irq.gic :sys.nx :sys.nx.soc)
-  (:export #:+ccplex-cores+ #:*ccplex* #:*ccplex-insns* #:ccplex-reset #:ccplex-step #:ccplex-say-summary))
+  (:export #:+ccplex-cores+ #:*ccplex* #:*ccplex-insns* #:ccplex-reset #:ccplex-step #:ccplex-say-core #:ccplex-say-summary))

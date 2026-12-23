@@ -184,7 +184,8 @@
   (declare (type u32 n))
   (let ((c (aref *ccplex* n)))
     (say 0 "nx ccplex: core " (udec n) " pc " (hex (a64-pc c) 10) " EL" (udec (a64-el c)) " wait "
-         (udec (a64-wait c)) " (1 WFI, 2 WFE), " (udec (aref *ccplex-insns* n)) " instructions")
+         (udec (a64-wait c)) " (1 WFI, 2 WFE), " (udec (aref *ccplex-insns* n)) " instructions, x30 "
+         (hex (aref (a64-x c) 30) 10))
     (say 0 "nx ccplex: core " (udec n) " ELR_EL3 " (hex (aref (a64-sr c) +sr-elr-el3+) 10)
          " ESR_EL3 " (hex (aref (a64-sr c) +sr-esr-el3+) 8) ", ELR_EL1 " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
          " ESR_EL1 " (hex (aref (a64-sr c) +sr-esr-el1+) 8)))

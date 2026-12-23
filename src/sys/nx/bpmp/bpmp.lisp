@@ -167,6 +167,16 @@
 (declaim (type (unsigned-byte 8) *bpmp-sp-said*))
 (declaim (type (unsigned-byte 8) *bpmp-wild-said*))
 
+(defun bpmp-say-reset ()
+  "the whole machine is about to reset: what asked for it, PMC 840h (where the secure monitor leaves the
+   reason of an error reboot, [AMS] pkg1_error_types.hpp), and where each processor stands"
+  (say 0 "nx soc: the machine resets, source " (udec *soc-pmc-reset-src*)
+       " (1 a watchdog, 3 PMC_CNTRL's MAIN_RST), at " (udec *soc-us*) " us; PMC 840h "
+       (hex (dev-reg *pmc* #x840) 8) "; the BPMP at " (hex (arm-pc *bpmp*) 8))
+  (dotimes (n +ccplex-cores+)
+    (when (/= (soc-cpu-running n) 0) (ccplex-say-core n)))
+  nil)
+
 (defun bpmp-run-frame (limit)
   "the BPMP until the display's frame ends (16 667 µs of the machine's time), LIMIT instructions in all
    (0: none) or an exception -> 1 when the frame ended"
@@ -218,6 +228,7 @@
       (ccplex-step)
       (adsp-step)
       (when (/= *soc-pmc-reset-req* 0)
+        (bpmp-say-reset)
         (soc-pmc-reboot)
         (nx-cpu-direct-reset))
       (setq *bpmp-insns* (+ *bpmp-insns* 1) *bpmp-tick* (+ *bpmp-tick* 1))

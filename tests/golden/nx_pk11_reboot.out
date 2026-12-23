@@ -1,8 +1,10 @@
 ok initial BPMP PC is 4001_0000h without iROM
 ok PMC_CNTRL MAIN_RST sets *soc-pmc-reset-req*
+nx soc: the machine resets, source 3 (1 a watchdog, 3 PMC_CNTRL's MAIN_RST), at 0 us; PMC 840h 00000000; the BPMP at 40010004
 ok BPMP reboot clears reset-req, sets RST_STATUS=3, preserves SCRATCH0/SECURE_SCRATCH0
 ok BPMP reboot preserves loaded fuses and clears PMC_CRYPTO_OP
 ok load NOP iROM returns 1
+nx soc: the machine resets, source 3 (1 a watchdog, 3 PMC_CNTRL's MAIN_RST), at 0 us; PMC 840h 00000000; the BPMP at 00100004
 ok PMC reboot with iROM resets BPMP PC to +irom+ and preserves SCRATCH0
 ok PMC reboot test unmapped count is 0
 ok SECURE_SCRATCH8 readable before read-lock
