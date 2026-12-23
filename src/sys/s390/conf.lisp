@@ -1,0 +1,269 @@
+;;;; conf.lisp - the System/370's configuration from a Hercules configuration file: storage, CPU ID, devices.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The subset of Hercules' configuration statements ([HYPERION] config.c and the
+;;;; device handlers; [TK4] conf/tk4-.cnf is the file it must read) that says what the
+;;;; machine is:
+;;;;
+;;;;   MAINSIZE n        main storage in MiB (16 at most: 24-bit addresses)
+;;;;   CPUSERIAL h       the CPU ID's serial number (hex), CPUMODEL h its model,
+;;;;   CPUVERID h        its version code
+;;;;   ARCHMODE S/370    the only architecture of this machine (another is said)
+;;;;   NUMCPU n          one CPU (more are said)
+;;;;   INCLUDE file      the file's statements, at most 4 deep
+;;;;   addr type args    a device at the channel address ADDR (hex): 3215 or 3215-C (the
+;;;;                     console), 1403 or 3211 (a printer over the file args[0],
+;;;;                     "crlf" for CR LF line ends), 3505 (a reader of the deck
+;;;;                     args[0]; "eof" for unit exception after the last card; a
+;;;;                     socket device, "sockdev", has no deck), 3525 (a punch over
+;;;;                     args[0]), 2314 3330 3340 3350 3375 3380 3390 (a CKD DASD
+;;;;                     over the image args[0])
+;;;;
+;;;; ${NAME:=default} and ${NAME} give the default, or nothing: the machine reads no
+;;;; environment. A # starts a comment where a word starts; a line that starts with
+;;;; * or # is a comment. Paths are the host's, relative to the current directory, as
+;;;; Hercules opens them. Each other statement, and each device type not described
+;;;; (3270, 3287, 3420, 3088, 3705, 2703 and the others: not operational, condition
+;;;; code 3), is said once.
+
+(in-package :sys.s390)
+
+(defconstant +conf-max+ #x10000)
+(defconstant +conf-depth+ 4)
+(defconstant +line-max+ 1024)
+(defconstant +toks+ 16)
+(defconstant +said-max+ 32)
+
+(declaim (type u32 *line* *conf-depth* *conf-devices* *said-n*)
+         (type (simple-array u32 (16)) *tok-at* *tok-len*)
+         (type u32 *ntok*)
+         (type (simple-array u32 (4)) *conf-buf*)
+         (type (simple-array u32 (32)) *said*))
+(defparameter *line* 0 "the expanded line, in flat memory")
+(defvar *tok-at* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *tok-len* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *ntok* 0)
+(defvar *conf-buf* (make-array 4 :element-type 'u32 :initial-element 0) "a file's bytes at each depth")
+(defparameter *conf-depth* 0)
+(defparameter *conf-devices* 0)
+(defvar *said* (make-array 32 :element-type 'u32 :initial-element 0) "the statements and types said")
+(defparameter *said-n* 0)
+
+(defmacro tok-is (i s)
+  "token I is the literal S, case ignored"
+  `(and (< ,i *ntok*) (= (aref *tok-len* ,i) ,(length s)) (bytes-ci= (aref *tok-at* ,i) ,s)))
+
+(defun say-once (key)
+  "-> T the first time KEY is given"
+  (declare (type u32 key))
+  (dotimes (i *said-n*) (when (= (aref *said* i) key) (return-from say-once nil)))
+  (when (< *said-n* +said-max+)
+    (setf (aref *said* *said-n*) key)
+    (setq *said-n* (+ *said-n* 1)))
+  t)
+
+(defun tok-hex (i)
+  "token I as a hex number, or #xFFFFFFFF"
+  (declare (type u32 i))
+  (if (or (>= i *ntok*) (= (aref *tok-len* i) 0) (> (aref *tok-len* i) 8))
+      #xFFFFFFFF
+      (let ((v 0))
+        (declare (type u32 v))
+        (dotimes (k (aref *tok-len* i))
+          (let ((c (upcase8 (mem-read 8 (+ (aref *tok-at* i) k)))))
+            (declare (type u32 c))
+            (cond ((and (>= c 48) (<= c 57)) (setq v (logior (ash v 4) (- c 48))))
+                  ((and (>= c 65) (<= c 70)) (setq v (logior (ash v 4) (- c 55))))
+                  (t (return-from tok-hex #xFFFFFFFF)))))
+        v)))
+
+(defun tok-dec (i)
+  "token I as a decimal number, or #xFFFFFFFF"
+  (declare (type u32 i))
+  (if (or (>= i *ntok*) (= (aref *tok-len* i) 0) (> (aref *tok-len* i) 9))
+      #xFFFFFFFF
+      (let ((v 0))
+        (declare (type u32 v))
+        (dotimes (k (aref *tok-len* i))
+          (let ((c (mem-read 8 (+ (aref *tok-at* i) k))))
+            (declare (type u32 c))
+            (if (and (>= c 48) (<= c 57))
+                (setq v (+ (* v 10) (- c 48)))
+                (return-from tok-dec #xFFFFFFFF))))
+        v)))
+
+(defun tok-any (s0 lit-p)
+  "a token from S0 on that LIT-P (0 eof, 1 crlf, 2 sockdev) names"
+  (declare (type u32 s0 lit-p))
+  (let ((i s0))
+    (declare (type u32 i))
+    (loop while (< i *ntok*)
+          do (when (cond ((= lit-p 0) (tok-is i "eof"))
+                         ((= lit-p 1) (tok-is i "crlf"))
+                         (t (tok-is i "sockdev")))
+               (return-from tok-any 1))
+             (setq i (+ i 1))))
+  0)
+
+(defun expand (a n)
+  "the N bytes of a line at flat A into *line*, ${NAME:=default} and ${NAME} given their defaults -> its length"
+  (declare (type u32 a n))
+  (let ((i 0) (o 0))
+    (declare (type u32 i o))
+    (loop while (and (< i n) (< o (- +line-max+ 1)))
+          do (let ((c (mem-read 8 (+ a i))))
+               (declare (type u32 c))
+               (if (and (= c 36) (< (+ i 1) n) (= (mem-read 8 (+ a i 1)) 123))
+                   ;; ${ ... }: the text after := up to the }
+                   (let ((j (+ i 2)) (def 0))
+                     (declare (type u32 j def))
+                     (loop while (and (< j n) (/= (mem-read 8 (+ a j)) 125))
+                           do (when (and (= def 0) (= (mem-read 8 (+ a j)) 58) (< (+ j 1) n)
+                                         (= (mem-read 8 (+ a j 1)) 61))
+                                (setq def (+ j 2)))
+                              (setq j (+ j 1)))
+                     (unless (= def 0)
+                       (dotimes (k (- j def))
+                         (when (< o (- +line-max+ 1))
+                           (mem-write 8 (+ *line* o) (mem-read 8 (+ a def k)))
+                           (setq o (+ o 1)))))
+                     (setq i (+ j 1)))
+                   (progn (mem-write 8 (+ *line* o) c) (setq o (+ o 1) i (+ i 1))))))
+    o))
+
+(defun tokens (n)
+  "the words of *line*'s N bytes, up to a # that starts a word"
+  (declare (type u32 n))
+  (setq *ntok* 0)
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i n)
+          do (let ((c (mem-read 8 (+ *line* i))))
+               (declare (type u32 c))
+               (cond ((or (= c 32) (= c 9) (= c 13)) (setq i (+ i 1)))
+                     ((= c 35) (setq i n))
+                     (t (let ((s i))
+                          (declare (type u32 s))
+                          (loop while (and (< i n) (let ((d (mem-read 8 (+ *line* i))))
+                                                     (and (/= d 32) (/= d 9) (/= d 13))))
+                                do (setq i (+ i 1)))
+                          (when (< *ntok* +toks+)
+                            (setf (aref *tok-at* *ntok*) (+ *line* s) (aref *tok-len* *ntok*) (- i s))
+                            (setq *ntok* (+ *ntok* 1)))))))))
+  nil)
+
+(defun open-tok (i create)
+  "token I as a host path, opened (CREATE 1: created for writing) -> its handle, or -1"
+  (declare (type u32 i create))
+  (if (>= i *ntok*)
+      -1
+      (if (= create 1)
+          (host-file-create (aref *tok-at* i) (aref *tok-len* i))
+          (host-file-open (aref *tok-at* i) (aref *tok-len* i)))))
+
+(defun conf-device (addr)
+  "the device statement of *line*'s tokens at ADDR"
+  (declare (type u32 addr))
+  (let ((a (wrap 16 addr)) (ty (aref *tok-at* 1)) (tl (aref *tok-len* 1)))
+    (declare (type u16 a) (type u32 ty tl))
+    (setq *conf-devices* (+ *conf-devices* 1))
+    (cond ((or (tok-is 1 "3215") (tok-is 1 "3215-C") (tok-is 1 "1052") (tok-is 1 "1052-C"))
+           (when (= (ur-attach a #x3215 -1 0) +css-none+)
+             (say 0 "s390: the console " (hex addr 4) " is not attached")))
+          ((or (tok-is 1 "1403") (tok-is 1 "3211"))
+           (let ((h (open-tok 2 1)))
+             (declare (type s32 h))
+             (when (< h 0) (say 0 "s390: printer " (hex addr 4) ": its file does not open"))
+             (ur-attach a (if (tok-is 1 "1403") #x1403 #x3211) h (if (= (tok-any 3 1) 1) +ur-flag-crlf+ 0))))
+          ((tok-is 1 "3505")
+           (let* ((sock (tok-any 3 2)) (h (if (= sock 1) -1 (open-tok 2 0))))
+             (declare (type u32 sock) (type s32 h))
+             (when (and (= sock 0) (< h 0)) (say 0 "s390: reader " (hex addr 4) ": its deck does not open"))
+             (ur-attach a #x3505 h (logior (if (= (tok-any 3 0) 1) +ur-flag-eof+ 0)
+                                           (if (>= h 0) +ur-flag-deck+ 0)))))
+          ((tok-is 1 "3525")
+           (let ((h (open-tok 2 1)))
+             (declare (type s32 h))
+             (ur-attach a #x3525 h 0)))
+          ((or (tok-is 1 "2314") (tok-is 1 "3330") (tok-is 1 "3340") (tok-is 1 "3350") (tok-is 1 "3375")
+               (tok-is 1 "3380") (tok-is 1 "3390"))
+           (if (< *ntok* 3)
+               (say 0 "s390: DASD " (hex addr 4) " has no image")
+               (dasd-attach a (aref *tok-at* 2) (aref *tok-len* 2) 0)))
+          (t
+           (when (say-once (logior #x10000000 (tok-hex 1)))
+             (say 1 "s390: device type " (text ty (min tl 16))
+                  " is not described: its devices are not operational")))))
+  nil)
+
+(defun conf-statement (n)
+  "the statement of *line*'s N bytes"
+  (declare (type u32 n))
+  (tokens n)
+  (when (> *ntok* 0)
+    (let ((c0 (mem-read 8 (aref *tok-at* 0))))
+      (declare (type u32 c0))
+      (cond ((or (= c0 42) (= c0 35)) nil)
+            ((tok-is 0 "MAINSIZE")
+             (let ((m (tok-dec 1)))
+               (declare (type u32 m))
+               (if (or (= m 0) (> m 16))
+                   (say 0 "s390: MAINSIZE " (udec m) " is refused: 1 to 16 MiB")
+                   (setq *mainsize* (ash m 20)))))
+            ((tok-is 0 "CPUSERIAL") (setq *cpuserial* (logand (tok-hex 1) #xFFFFFF)))
+            ((tok-is 0 "CPUMODEL") (setq *cpumodel* (logand (tok-hex 1) #xFFFF)))
+            ((tok-is 0 "CPUVERID") (setq *cpuver* (logand (tok-hex 1) #xFF)))
+            ((tok-is 0 "ARCHMODE")
+             (unless (tok-is 1 "S/370")
+               (say 0 "s390: ARCHMODE " (text (aref *tok-at* 1) (min 16 (aref *tok-len* 1)))
+                    " is not this machine's: it is an S/370")))
+            ((tok-is 0 "NUMCPU")
+             (unless (= (tok-dec 1) 1) (say 0 "s390: NUMCPU: the machine has one CPU")))
+            ((tok-is 0 "INCLUDE")
+             (when (> *ntok* 1) (conf-file (aref *tok-at* 1) (aref *tok-len* 1))))
+            ((/= (tok-hex 0) #xFFFFFFFF)
+             (if (and (> *ntok* 1) (<= (tok-hex 0) #xFFFF))
+                 (conf-device (tok-hex 0))
+                 (say 0 "s390: the device statement at " (text (aref *tok-at* 0) (min 16 (aref *tok-len* 0)))
+                      " is refused")))
+            (t
+             (when (say-once (logior (ash (upcase8 c0) 16) (aref *tok-len* 0)
+                                     (ash (upcase8 (mem-read 8 (+ (aref *tok-at* 0) 1))) 8)))
+               (say 1 "s390: the statement " (text (aref *tok-at* 0) (min 16 (aref *tok-len* 0)))
+                    " is not described: ignored"))))))
+  nil)
+
+(defun conf-file (p n)
+  "the statements of the file named by the N bytes at flat P -> 1, or 0 (said)"
+  (declare (type u32 p n))
+  (if (>= *conf-depth* +conf-depth+)
+      (progn (say 0 "s390: INCLUDE more than " (udec +conf-depth+) " deep") 0)
+      (let ((h (host-file-open p n)))
+        (declare (type s32 h))
+        (if (< h 0)
+            (progn (say 0 "s390: the configuration " (text p (min n 200)) " does not open") 0)
+            (let ((buf (aref *conf-buf* *conf-depth*))
+                  (size (min +conf-max+ (max 0 (host-file-size (wrap 32 h))))))
+              (declare (type u32 buf) (type u64 size))
+              (when (= buf 0)
+                (setq buf (stage-alloc +conf-max+))
+                (setf (aref *conf-buf* *conf-depth*) buf))
+              (host-file-read (wrap 32 h) 0 buf (wrap 32 size))
+              (host-file-close (wrap 32 h))
+              (setq *conf-depth* (+ *conf-depth* 1))
+              ;; each line; INCLUDE reads the next depth's buffer, and *line* again after it
+              (let ((s 0) (i 0))
+                (declare (type u32 s i))
+                (loop while (<= i size)
+                      do (when (or (= i size) (= (mem-read 8 (+ buf i)) 10))
+                           (conf-statement (expand (+ buf s) (- i s)))
+                           (setq s (+ i 1)))
+                         (setq i (+ i 1))))
+              (setq *conf-depth* (- *conf-depth* 1))
+              1)))))
+
+(defun conf-load (p n)
+  "the machine configured from the file named by the N bytes at flat P -> 1, or 0"
+  (declare (type u32 p n))
+  (when (= *line* 0) (setq *line* (stage-alloc +line-max+)))
+  (conf-file p n))
