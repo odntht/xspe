@@ -567,7 +567,7 @@ if [ "$target" = linux-x86_64 ] && [ "$host" = linux-x86_64 ]; then
 	command -v ninja >/dev/null 2>&1 && gen='-G Ninja'
 	echo "dist.sh: cbcaot: configure and build in $cbw"
 	# shellcheck disable=SC2086
-	cmake -S "$tree" -B "$cbw" $gen -DCMAKE_C_COMPILER="$cc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=a2600 \
+	cmake -S "$tree" -B "$cbw" $gen -DXSPE_PLAN_SET=OFF -DCMAKE_C_COMPILER="$cc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=a2600 \
 		-DXSPE_BUILD_XCC=ON -DXSPE_ENABLE_TESTING=OFF -DXSPE_CPU_MODEL=x86-64-v3 -DXSPE_GPU_MODEL=dynamic \
 		-DXSPE_WINDOW_MODEL=dynamic >"$work/cbcaot.log" 2>&1 || {
 		tail -n 20 "$work/cbcaot.log"
@@ -587,7 +587,7 @@ elif [ "$target" = linux-arm64 ]; then
 	if [ "$host" = linux-arm64 ]; then
 		echo "dist.sh: cbcaot_a64 (native): configure and build in $cbw"
 		# shellcheck disable=SC2086
-		cmake -S "$tree" -B "$cbw" $gen -DCMAKE_C_COMPILER="$cc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=a2600 \
+		cmake -S "$tree" -B "$cbw" $gen -DXSPE_PLAN_SET=OFF -DCMAKE_C_COMPILER="$cc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=a2600 \
 			-DXSPE_BUILD_XCC=ON -DXSPE_ENABLE_TESTING=OFF -DXSPE_GPU_MODEL=dynamic \
 			-DXSPE_WINDOW_MODEL=dynamic >"$work/cbcaot-a64.log" 2>&1 || {
 			tail -n 20 "$work/cbcaot-a64.log"
@@ -607,7 +607,7 @@ elif [ "$target" = linux-arm64 ]; then
 		rm -rf "$cbw/CMakeCache.txt" "$cbw/CMakeFiles"
 		echo "dist.sh: cbcaot_a64 (cross via xcc_a64_dist): configure and build in $cbw"
 		# shellcheck disable=SC2086
-		cmake -S "$tree" -B "$cbw" $gen -DCMAKE_C_COMPILER="$hostcc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=cbc \
+		cmake -S "$tree" -B "$cbw" $gen -DXSPE_PLAN_SET=OFF -DCMAKE_C_COMPILER="$hostcc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=cbc \
 			-DXSPE_BUILD_XCC=ON -DXSPE_ENABLE_TESTING=OFF "-DXSPE_XCC_A64_CC=$cc" >"$work/cbcaot-a64.log" 2>&1 || {
 			tail -n 20 "$work/cbcaot-a64.log"
 			die "cbcaot_a64: the configure failed"
@@ -635,7 +635,7 @@ elif [ "$target" = macos-x86_64 ] || [ "$target" = macos-arm64 ]; then
 	fi
 	echo "dist.sh: $cb_tgt (macOS $arch): configure and build in $cbw"
 	# shellcheck disable=SC2086
-	cmake -S "$tree" -B "$cbw" $gen -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=a2600 \
+	cmake -S "$tree" -B "$cbw" $gen -DXSPE_PLAN_SET=OFF -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=a2600 \
 		-DXSPE_BUILD_XCC=ON -DXSPE_ENABLE_TESTING=OFF -DXSPE_GPU_MODEL=dynamic \
 		-DXSPE_WINDOW_MODEL=dynamic $cmake_args $cb_extra >"$work/cbcaot-macos.log" 2>&1 || {
 		tail -n 20 "$work/cbcaot-macos.log"
@@ -663,7 +663,7 @@ elif [ "$target" = windows-x86_64 ] || [ "$target" = windows-arm64 ]; then
 	rm -rf "$cbw/CMakeCache.txt" "$cbw/CMakeFiles"
 	echo "dist.sh: cbcaot ($target via xcc_${wslug}_dist): configure and build in $cbw"
 	# shellcheck disable=SC2086
-	cmake -S "$tree" -B "$cbw" $gen -DCMAKE_C_COMPILER="$hostcc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=cbc \
+	cmake -S "$tree" -B "$cbw" $gen -DXSPE_PLAN_SET=OFF -DCMAKE_C_COMPILER="$hostcc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=cbc \
 		-DXSPE_BUILD_XCC=ON -DXSPE_ENABLE_TESTING=OFF $wcpu "-D${wvar}=$cc" >"$work/cbcaot-$wslug.log" 2>&1 || {
 		tail -n 20 "$work/cbcaot-$wslug.log"
 		die "cbcaot ($target): the configure failed"
@@ -826,7 +826,7 @@ if [ "$target" = android-arm64 ]; then
 	rm -rf "$xaw/CMakeCache.txt" "$xaw/CMakeFiles"
 	echo "dist.sh: xcc for the app: configure and build xcc_a64_dist in $xaw"
 	# shellcheck disable=SC2086
-	cmake -S "$tree" -B "$xaw" $xgen -DCMAKE_C_COMPILER="$hostcc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=cbc \
+	cmake -S "$tree" -B "$xaw" $xgen -DXSPE_PLAN_SET=OFF -DCMAKE_C_COMPILER="$hostcc" -DCMAKE_BUILD_TYPE=Release -DXSPE_MACHINE=cbc \
 		-DXSPE_BUILD_XCC=ON -DXSPE_ENABLE_TESTING=OFF "-DXSPE_XCC_A64_CC=$cc" >"$work/xcc-a64.log" 2>&1 || {
 		tail -n 20 "$work/xcc-a64.log"
 		die "xcc for the app: the configure failed"

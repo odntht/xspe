@@ -2476,6 +2476,30 @@ static void glob_recurse(const char *dir, const char *rel, const char *pat, int 
 	closedir(d);
 }
 
+/* PATH with all that is under it; a link is taken away, and not what it names */
+static void remove_tree(const char *path)
+{
+	struct stat st;
+	if (lstat(path, &st))
+		return;
+	if (!S_ISDIR(st.st_mode)) {
+		unlink(path);
+		return;
+	}
+	DIR *d = opendir(path);
+	if (d) {
+		for (struct dirent *e; (e = readdir(d));) {
+			if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+				continue;
+			char *p = path_join(path, e->d_name);
+			remove_tree(p);
+			free(p);
+		}
+		closedir(d);
+	}
+	rmdir(path);
+}
+
 static int cm_file(Cmk *m, Strs *a)
 {
 	if (need(m, a, 1))
@@ -2624,9 +2648,13 @@ static int cm_file(Cmk *m, Strs *a)
 	}
 	if (!strcmp(op, "REMOVE") || !strcmp(op, "REMOVE_RECURSE")) {
 		for (size_t i = 1; i < a->n; i++) {
+			if (!*a->v[i])
+				continue;	/* an empty name is no file, and not the build folder */
 			char *p = path_join(cur_bin(m), a->v[i]);
-			if (unlink(p) && errno == EISDIR)
-				rmdir(p);
+			if (op[6])
+				remove_tree(p);
+			else
+				unlink(p);
 			free(p);
 		}
 		return ST_OK;
@@ -2644,6 +2672,10 @@ static int cm_file(Cmk *m, Strs *a)
 			return ST_FATAL;
 		char *from = path_join(cur_bin(m), a->v[1]), *to = path_join(cur_bin(m), a->v[2]);
 		int rc = 0;
+		const char *resv = NULL;
+		for (size_t i = 3; i + 1 < a->n; i++)
+			if (!strcmp(a->v[i], "RESULT"))
+				resv = a->v[i + 1];
 		if (op[0] == 'R')
 			rc = rename(from, to);
 		else if (op[0] == 'C' && op[1] == 'R') {
@@ -2661,7 +2693,11 @@ static int cm_file(Cmk *m, Strs *a)
 				free(t);
 			}
 		}
-		int st = rc ? fail(m, "file(%s) %s %s: %s", op, from, to, strerror(errno)) : ST_OK;
+		int st = ST_OK;
+		if (resv)	/* the caller's to read: 0, or what went wrong */
+			setvar(m, resv, rc ? strerror(errno) : "0");
+		else if (rc)
+			st = fail(m, "file(%s) %s %s: %s", op, from, to, strerror(errno));
 		free(from);
 		free(to);
 		return st;
@@ -2755,10 +2791,12 @@ static int cm_file(Cmk *m, Strs *a)
 		/* through the system's fetch(1) or curl(1); STATUS as CMake gives it: "<code>;<text>" */
 		if (need(m, a, 3))
 			return ST_FATAL;
-		const char *status = NULL;
+		const char *status = NULL, *most = NULL;
 		for (size_t i = 3; i + 1 < a->n; i++)
 			if (!strcmp(a->v[i], "STATUS"))
 				status = a->v[i + 1];
+			else if (!strcmp(a->v[i], "TIMEOUT"))	/* the seconds that the whole of it may take */
+				most = a->v[i + 1];
 		char *dir = xstrdup(a->v[2]);
 		char *slash = strrchr(dir, '/');
 		if (slash)
@@ -2769,8 +2807,10 @@ static int cm_file(Cmk *m, Strs *a)
 			snprintf(line, sizeof line, "download %s -> %s", a->v[1], a->v[2]);
 			m->say(m->user, "COMMAND", line);
 		}
-		char *cv[] = {"curl", "-fsSL", "-o", a->v[2], a->v[1], NULL};
-		char *fv[] = {"fetch", "-q", "-o", a->v[2], a->v[1], NULL};
+		char *cv[] = {"curl", "-fsSL", "-o", a->v[2], a->v[1], most ? "--max-time" : NULL, (char *)most, NULL};
+		char *fv[] = {"fetch", "-q", "-o", a->v[2], most ? "-T" : a->v[1], (char *)most, a->v[1], NULL};
+		if (!most)
+			fv[5] = NULL;
 		char *err = NULL;
 		int rc = run_capture(cv, NULL, NULL, &err, 1);
 		if (rc == 127) {
@@ -4739,6 +4779,11 @@ int cmk_main(int argc, char **argv, const char *self)
 			int rc = write_file(argv[4], t, n, "wb");
 			free(t);
 			return rc ? 1 : 0;
+		}
+		if (!strcmp(op, "tar") && argc == 5 && (!strcmp(argv[3], "tf") || !strcmp(argv[3], "xf"))) {
+			/* the list of an archive's files, or the files, in the working folder: the system's tar(1) */
+			char *tv[] = {"tar", argv[3], argv[4], NULL};
+			return proc_exec(tv);
 		}
 		if (!strcmp(op, "echo")) {
 			for (int i = 3; i < argc; i++)

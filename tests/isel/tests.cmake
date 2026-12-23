@@ -1036,6 +1036,10 @@ xspe_ctil_opts(TESTS isel_planset OPTS --workers 2 --set plan-set=${CMAKE_CURREN
     --set search-cache=${CMAKE_CURRENT_BINARY_DIR}/planset/cache)
 add_test(NAME isel_plansetauto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/plansetauto
     -P ${CMAKE_CURRENT_LIST_DIR}/plansetauto.cmake)
+if(Python3_EXECUTABLE)
+    add_test(NAME isel_plansetslow COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/plansetslow.py ${PROJECT_SOURCE_DIR}
+        ${CMAKE_CURRENT_BINARY_DIR}/plansetslow ${CMAKE_COMMAND})
+endif()
 # the recompiler's rows (MIPS-REC-ROWS): a partial auto row never takes a whole hand row's place
 xspe_eval_test(isel_eerows ${XSPE_CORE} ${isel_eebus} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_MIPSX86} ${CMAKE_CURRENT_LIST_DIR}/eerows.lisp)

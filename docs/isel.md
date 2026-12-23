@@ -780,14 +780,21 @@ machine's kit: a file of `(plans . refusals)` for each search
 (`src/core/bits.lisp`, `PLAN-SET-FILE`). `XSPE_PLAN_SET` says which one
 a build takes (`cmake/planset.cmake`):
 
-* `OFF` (the default): none, each plan is searched here;
-* a folder: that set;
-* `auto` (the developer's default, `cmake/dev-cache.cmake`): the published
-  set of the machine, the mode and the processor, of the nearest commit
-  that HEAD holds. A build for its own processor takes that processor's
-  set, whose plans are those of a search here, else that of the highest
-  x86-64 level the processor has. With no such set, or no net, the build
-  searches, and the configure step says why.
+* `auto` (the default): the published set of the machine, the mode and the
+  processor, of the nearest commit that HEAD holds. A build for its own
+  processor takes that processor's set, whose plans are those of a search
+  here, else that of the highest x86-64 level the processor has. With no net,
+  the build takes the set that an earlier build here fetched. With none, it
+  searches. The configure step waits 5 seconds at most for the list of the
+  sets, and 10 for a set;
+* `OFF`: none, each plan is searched here. A build that has to be the same
+  with no net says so (`tools/dist`, xspe-ci's searches), and so does a
+  race of two kits;
+* a folder: that set.
+
+The configure step says which set a build took, how many commits it is
+behind, and whether a file that decides a plan's price changed since; or why
+it took none.
 
 No plan of a set is used on its word. `AUTO-PAIR-PLANS` proves and samples
 each as it does a search's own, with this build's instructions, tiles and
@@ -797,9 +804,22 @@ none here: it runs in the interpreter, which is right whoever says so. The solve
 counterexample" would make each proof empty.
 
 A set's plan holds, but it may not be the cheapest: only a search finds what
-a new tile or a new price makes cheaper. So such a build keeps a proved plan
-in the search cache under a name of its own, with the set's words for that
-instruction in it: the same plan in the next set is not proved again. What
+a new tile or a new price makes cheaper. So `auto` looks at the tree's own
+work, which is what differs from the nearest commit of a remote's main:
+
+* in a file that decides a plan's price (`xspe_plan_set_judges`: each file that
+  a search reads, except the guests' instructions), the tree takes no set;
+* in a guest's instructions, the tree takes the set's plans and not its
+  refusals. The old plan of an instruction that changed does not hold, and
+  the build searches it. What the set has no plan for, the build searches
+  too.
+
+An edit has this effect at the next build, with no new configure step
+(`cmake/plansetuse.cmake`). Undo the edit, and the build has the set again.
+
+A build with a set keeps a proved plan in the search cache under a name of
+its own, with the set's words for that instruction in it: the same plan in
+the next set is not proved again. What
 it searches has a search's name, and every build shares it. The kit says the
 set's name (`run: machine ..., plans of the set ...`), and the tests always
 search. Two builds have the same plans when they took the same set.
