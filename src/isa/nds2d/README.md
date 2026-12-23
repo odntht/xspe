@@ -30,7 +30,7 @@ Package `ISA.NDS2D` (uses `CL` and `CORE`). Pair name: `nds2d`.
 | `obj.lisp` | the objects of a line: normal, affine and double-size, 16 and 256 colours (extended palettes), bitmap objects, the object window, mosaic |
 | `cap.lisp` | engine A's display capture: its graphics or the 3D picture, VRAM or the main memory display, or the two blended, into an LCDC bank |
 | `line.lisp` | `e2d-line`: each shown background's line made once (text, affine, extended map and bitmap, large, the 3D BG0), the windows' masks once a line, then at each pixel the two front layers by priority, the blends and BLDCNT's effects; the display modes, the master brightness |
-| `pixel.lisp` | `defisa p2`: the rules of a pixel as instructions, and the program a line's registers give, for the DS and the GBA; nothing draws by them yet |
+| `pixel.lisp` | `defisa p2`: the rules of a pixel as instructions, every kind of background among them, and the program a line's registers give, for the DS and the GBA; nothing draws by them yet |
 
 ## The interface for the machine
 
@@ -80,5 +80,7 @@ brightness. No label is worked out by hand: they hold the engine's
 pixels, so that a rewrite of how a line is made shows any pixel it
 changes. Lowered only (an evaluated frame takes seconds).
 
-`nds2d_pixel` and `lower_nds2d_pixel` (pixel.lisp): the rules of `pixel.lisp`, run as instructions and as a graph, against
-`e2d-line` on random registers and memories; each instruction left out in turn has to be missed.
+`nds2d_pixel` and `lower_nds2d_pixel` (pixel.lisp): the rules of
+`pixel.lisp`, run as instructions and as a graph, against `e2d-line` on
+random registers and memories. The compiled one leaves out each
+instruction in turn, which has to be missed.

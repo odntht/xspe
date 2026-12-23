@@ -2,15 +2,14 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The judge (tests/grv/judge.lisp): E2D-LINE makes a line of an engine whose registers, palette, OAM and VRAM are random,
-;;;; and leaves the objects' dots and each background's behind it. From these, but for the text backgrounds', which it makes
-;;;; itself, the program makes the pixel again, run by
-;;;; P2-STEP and as a graph (DEFINE-PIXEL-NODES), and gives what the engine showed. Each instruction is left out in turn,
-;;;; which must be missed. A window is on in about half of the
-;;;; states, and half are in mode 0. Engine A has the 3D picture as background 0 in half of its states.
+;;;; and leaves the objects' dots and the 3D picture's behind it. From these the program makes the pixel again, run by
+;;;; P2-STEP and as a graph (DEFINE-PIXEL-NODES), and gives what the engine showed. The compiled test
+;;;; leaves out each instruction in turn, which must be missed. A window is on in about half of the
+;;;; states, and a third are in mode 0. Engine A has the 3D picture as background 0 in half of its states.
 ;;;;
 ;;;; Then the same for the GBA's display, whose instructions are the DS's or its own.
 ;;;;
-;;;; Not in it: how an object's dot or a rotated background's is made, the display modes, the capture and the master brightness.
+;;;; Not in it: how an object's dot is made, the display modes, the capture and the master brightness.
 
 (in-package :isa.nds2d)
 
@@ -35,16 +34,16 @@
 
 ;; each judge leaves out the instructions of its own machine, the K-th of them the K-th time
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *ds-alone* '("PICTURE" "EXTENDED" "HOLD-BITMAP" "HOLD-LARGE" "MAP-TURNED-WIDE" "DIRECT-2" "DIRECT-3")
+    "how the names begin of what the GBA has not")
   (defun kind-numbers (agb)
     "the numbers of the instructions that the GBA (AGB true) or the DS has"
     (let* ((names (mapcar (lambda (i) (symbol-name (core::insn-name i))) (isa-insn-list 'p2)))
-           (own (lambda (n) (and (> (length n) 4) (string= (subseq n (- (length n) 4)) "-AGB")))))
+           (own (lambda (n) (and (> (length n) 4) (string= (subseq n (- (length n) 4)) "-AGB"))))
+           (ds (lambda (n) (or (member (concatenate 'string n "-AGB") names :test #'string=)
+                               (some (lambda (a) (and (>= (length n) (length a)) (string= (subseq n 0 (length a)) a))) *ds-alone*)))))
       (loop for n in names for k from 0
-            when (if agb
-                     (or (funcall own n)
-                         (not (or (member (concatenate 'string n "-AGB") names :test #'string=) (string= n "PICTURE")
-                                  (and (> (length n) 8) (string= (subseq n 0 8) "EXTENDED")))))
-                     (not (funcall own n)))
+            when (if agb (or (funcall own n) (not (funcall ds n))) (not (funcall own n)))
               collect k))))
 (defmacro place-among (number agb)
   `(case ,number ,@(loop for n in (kind-numbers agb) for k from 0 collect `(,n ,k)) (t 255)))
@@ -56,7 +55,7 @@
   (let ((at (cond ((= space +sp-bg+) offset) ((= space +sp-obj+) (+ #x80000 (logand offset #x1FFFF)))
                   (t (+ #x80000 (logand (+ (* space #x8000) offset) #x1FFFF))))))
     (declare (type u32 at))
-    (when (and (= space +sp-bg+) (>= offset (cond ((= (e2d-agb e) 1) #x10000) ((= (e2d-id e) 0) #x80000) (t #x20000)))) (return-from e2d-vram 0))
+    (when (and (= space +sp-bg+) (>= offset (cond ((= (e2d-agb e) 1) #x18000) ((= (e2d-id e) 0) #x80000) (t #x20000)))) (return-from e2d-vram 0))
     (if (= width 8) (aref *vr* at) (logior (aref *vr* at) (ash (aref *vr* (logior at 1)) 8)))))
 (defun e2d-pal (e width offset)
   (declare (type e2d e) (type u8 width) (type u32 offset) (ignore e width))
@@ -91,10 +90,11 @@
       (let ((at (+ #x20 (* 16 k))))
         (e2d-io-write e 32 at (logior (+ #xC0 (judge-below 128)) (ash (judge-below 64) 16)))
         (e2d-io-write e 32 (+ at 4) (logior (judge-below 64) (ash (+ #xC0 (judge-below 128)) 16)))
-        (e2d-io-write e 32 (+ at 8) (judge-below #x8000)) (e2d-io-write e 32 (+ at 12) (judge-below #x8000))))
-    ;; mode 0, whose four backgrounds are all text, in half of the states
-    (e2d-io-write e 32 0 (logior #x10000 (logand (judge-random) (if (= (judge-below 2) 0) #xFFFFFFFF #xFFFFFFF8)
-                                                 (if (= (judge-below 2) 0) #xFC78FF7F #xFC781F7F))
+        (e2d-io-write e 32 (+ at 8) (wrap 32 (- (judge-below #x8000) #x2000)))
+        (e2d-io-write e 32 (+ at 12) (wrap 32 (- (judge-below #x8000) #x2000)))))
+    ;; mode 0, whose four backgrounds are all text, in a third of the states
+    (e2d-io-write e 32 0 (logior #x10000 (if (= (judge-below 4) 0) 0 (judge-below 8))
+                                 (logand (judge-random) (if (= (judge-below 2) 0) #xFC78FF78 #xFC781F78))
                                  (if (= (judge-below 32) 0) #x80 0)
                                  ;; the extended palettes, in three states of four
                                  (if (= (judge-below 2) 0) #x40000000 0)))
@@ -108,15 +108,18 @@
   (declare (type u32 y))
   (let ((e (engine)))
     (declare (type e2d e))
+    ;; first the values, since the line moves the rotated backgrounds' points on
+    (p2-assemble *p2* e y)
     (e2d-line e y)
     (dotimes (x 256)
-      ;; a text background's dot is the program's to make: what the engine made is not given
-      (dotimes (n 4) (setf (judge-in n x) (if (p2-text-p e n) 0 (bgl n x))))
+      ;; the 3D picture's dot alone is given: the others are the program's to make
+      (dotimes (n 4) (setf (judge-in n x) (if (= (p2-ground e n) 6) (bgl n x) 0)))
       (setf (judge-in 4 x) (aref (e2d-o-col e) x) (judge-in 5 x) (aref (e2d-o-prio e) x) (judge-in 6 x) (aref (e2d-o-kind e) x)
             (judge-in 7 x) (aref (e2d-o-alpha e) x) (judge-in 8 x) (aref (e2d-o-win e) x)
             (judge-in 9 x) y (judge-in 10 x) (bit-field (e2d-dispcnt e) 8 4)
-            (judge-in 11 x) (p2-backdrop *p2*)))
-    (p2-assemble *p2* e y))
+            (judge-in 11 x) (p2-backdrop *p2*))
+      (dotimes (m 2)
+        (setf (judge-in (+ 12 m) x) (aref (p2-ref-x *p2*) m) (judge-in (+ 14 m) x) (aref (p2-ref-y *p2*) m)))))
   nil)
 
 (defun by-program (x)
@@ -184,6 +187,9 @@
                (hofs 2 (pixel-const (aref (p2-hofs p) 2))) (hofs 3 (pixel-const (aref (p2-hofs p) 3)))
                (vofs 0 (pixel-const (aref (p2-vofs p) 0))) (vofs 1 (pixel-const (aref (p2-vofs p) 1)))
                (vofs 2 (pixel-const (aref (p2-vofs p) 2))) (vofs 3 (pixel-const (aref (p2-vofs p) 3)))
+               (ref-x 0 (judge-input 12)) (ref-x 1 (judge-input 13)) (ref-y 0 (judge-input 14)) (ref-y 1 (judge-input 15))
+               (pa 0 (pixel-const (aref (p2-pa p) 0))) (pa 1 (pixel-const (aref (p2-pa p) 1)))
+               (pc 0 (pixel-const (aref (p2-pc p) 0))) (pc 1 (pixel-const (aref (p2-pc p) 1))) (frame (pixel-const (p2-frame p)))
                (win-h 0 (pixel-const (aref (p2-win-h p) 0))) (win-h 1 (pixel-const (aref (p2-win-h p) 1)))
                (win-v 0 (pixel-const (aref (p2-win-v p) 0))) (win-v 1 (pixel-const (aref (p2-win-v p) 1))))
     (dotimes (k (p2-steps p)) (p2-nodes (aref (p2-program p) k) *p2-nodes*))
@@ -198,15 +204,15 @@
   :today ((x y) (aref (e2d-shown (engine)) x))
   :made ((x y) (by-program x))
   :graph ((graph))
-  :without (length (kind-numbers nil)))
-(define-judge gba-2d-pixel :size (240 160) :states *p2-states-gba* :lines *p2-lines*
+  :without (and *p2-without* (length (kind-numbers nil))))
+(define-judge gba-2d-pixel :size (240 160) :states *p2-states* :lines *p2-lines*
   :state ((some-state 2))
   :line ((y) (some-line y))
   :say ((say-state))
   :today ((x y) (aref (e2d-shown (engine)) x))
   :made ((x y) (by-program x))
   :graph ((graph))
-  :without (length (kind-numbers t)))
+  :without (and *p2-without* (length (kind-numbers t))))
 
 (define-entry main "main" ()
   (fill-memories)

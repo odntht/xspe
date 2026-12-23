@@ -1,14 +1,14 @@
 ;;;; pixel.lisp - a pixel of the DS's 2D engines as a program of instructions: the windows, the layers, the colour effects.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; What line.lisp does to a pixel (BG-TEXT-LINE and COMPOSE-LINE; its header names the sources) once the objects' line is
+;;;; What line.lisp does to a pixel (BG-LINE and COMPOSE-LINE; its header names the sources) once the objects' line is
 ;;;; made, as rules from which the processor's loop and a GPU's graph both come (docs/plan.md, "Every machine's
 ;;;; graphics as grv graphs, both ways"). line.lisp is still what draws; the test nds2d_pixel compares the two.
 ;;;;
 ;;;; An instruction's word is its stage (*P2-STAGES*, 6 bits) and a background's number (2 bits, 0 where the stage has none)
 ;;;; above a register of the machine, of which it has only the bits that choose the instruction:
 ;;;;
-;;;;   DISPCNT   blank (bit 7), window (bits 13 to 15, all set where any window is on)
+;;;;   DISPCNT   screen-agb (bits 0 to 2, the mode), blank (bit 7), window (bits 13 to 15, all set where any window is on)
 ;;;;   BGxCNT    texel (bit 7: 256 colours)
 ;;;;   BLDCNT    effect (bits 6 and 7), and THREE (bit 28), 1 where background 0 is the 3D picture
 ;;;;
@@ -21,9 +21,11 @@
 ;;;; come in: the order of the layers, which of them DISPCNT shows and what the windows let through are values too.
 ;;;;
 ;;;; A text background's dot is made in four steps: its PLACE in the background, moved by the scroll and held by the mosaic; its
-;;;; tile's ENTRY in the MAP; the TEXEL, the number of its colour; the COLOUR, into BG. A background that DISPCNT does not
-;;;; show is made and not taken. The rotated, bitmap and large backgrounds and the 3D picture have no rules here: who runs
-;;;; the program puts their dots into BG before it begins.
+;;;; tile's ENTRY in the MAP; the TEXEL, the number of its colour; the COLOUR, into BG. A rotated one is TURNED by its matrix
+;;;; and HELD to its size, where it repeats or shows nothing (OUTSIDE). Then a map of tiles goes on as a text one, and a
+;;;; bitmap has its DOT's number, for a colour's number or the colour itself (DIRECT). A background that DISPCNT does not show
+;;;; is made and not taken; one that its mode does not have is not in the program. The 3D picture has no rules here: who runs
+;;;; the program puts its dot into BG before it begins.
 ;;;;
 ;;;; The memories are register files, each under the name of its use, in halfwords as the engine sees them: VRAM the
 ;;;; backgrounds' (engine B has 128 KiB), EXTENDED the four slots of extended palettes, PALETTE the palettes of both engines.
@@ -43,9 +45,13 @@
   (hofs (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (4)))
   (vofs (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (4)))
   (bgcnt (make-array 4 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (4)))
-  (win-on 0 :type u32) (bldcnt 0 :type u32) (bldalpha 0 :type u32) (mosaic-w 0 :type u32) (mosaic-h 0 :type u32) (tiles-at 0 :type u32) (maps-at 0 :type u32) (engine-b 0 :type u32)
+  (ref-x (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
+  (ref-y (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (2)))
+  (pa (make-array 2 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (2)))
+  (pc (make-array 2 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (2)))
+  (win-on 0 :type u32) (bldcnt 0 :type u32) (bldalpha 0 :type u32) (frame 0 :type u32) (mosaic-w 0 :type u32) (mosaic-h 0 :type u32) (tiles-at 0 :type u32) (maps-at 0 :type u32) (engine-b 0 :type u32)
   ;; the pixel's
-  (control 0 :type u32) (xo 0 :type u32) (yo 0 :type u32) (entry 0 :type u32) (index 0 :type u32)
+  (control 0 :type u32) (turned-x 0 :type u32) (turned-y 0 :type u32) (outside 0 :type u32) (dot 0 :type u32) (from 0 :type u32) (xo 0 :type u32) (yo 0 :type u32) (entry 0 :type u32) (index 0 :type u32)
   ;; the line's
   (on 0 :type u32) (y 0 :type u32) (backdrop 0 :type u32) (evy 0 :type u32) (winin 0 :type u32) (winout 0 :type u32)
   (win-h (make-array 2 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (2)))
@@ -60,15 +66,21 @@
 
 (defregs p2
   (vram :count 262144 :width 16) (extended :count 16384 :width 16) (palette :count 1024 :width 16)
-  (bgcnt :count 4 :width 16 :doc "BGxCNT") (control :width 16 :storage 32 :doc "that of the text background being made")
+  (bgcnt :count 4 :width 16 :doc "BGxCNT") (control :width 16 :storage 32 :doc "that of the background being made")
   (win-on :width 3 :storage 32 :doc "DISPCNT bits 13 to 15: window 0, window 1, the objects'")
   (bldcnt :width 16 :storage 32) (bldalpha :width 16 :storage 32)
   (hofs :count 4 :width 9 :storage 16) (vofs :count 4 :width 9 :storage 16)
+  (ref-x :count 2 :width 30 :storage 32 :doc "BG2's and BG3's point for the line, signed, 8 fraction bits; the mosaic block's first line's under mosaic")
+  (ref-y :count 2 :width 30 :storage 32) (pa :count 2 :width 16 :doc "what a dot to the right adds to it, signed") (pc :count 2 :width 16)
+  (frame :width 16 :storage 32 :doc "where the GBA's bitmap begins, in bytes: 0, or A000h by DISPCNT bit 4")
+  (turned-x :width 23 :storage 32 :doc "the dot's place in a rotated background, signed") (turned-y :width 23 :storage 32)
+  (outside :width 1 :storage 32 :doc "1: past the background's edge, which shows nothing")
+  (dot :width 20 :storage 32 :doc "in a bitmap: the dot's number from its first one") (from :width 19 :storage 32 :doc "and where that is, in bytes")
   (mosaic-w :width 4 :storage 32 :doc "MOSAIC: a background's block, its width and height less one") (mosaic-h :width 4 :storage 32)
   (tiles-at :width 3 :storage 32 :doc "DISPCNT bits 24 to 26, in 64 KiB; engine B has none")
   (maps-at :width 3 :storage 32 :doc "bits 27 to 29, for the maps")
   (engine-b :width 1 :storage 32 :doc "1: the second engine, whose palettes come after the first's")
-  (xo :width 9 :storage 32 :doc "the dot's place in the background") (yo :width 9 :storage 32)
+  (xo :width 10 :storage 32 :doc "the dot's place in the background") (yo :width 10 :storage 32)
   (entry :width 16 :storage 32 :doc "its tile's entry in the map") (index :width 8 :storage 32 :doc "its colour's number")
   (on :width 4 :storage 32 :doc "the backgrounds shown, DISPCNT bits 8 to 11")
   (y :width 8 :storage 32) (x :width 8 :storage 32)
@@ -88,7 +100,8 @@ bits and alpha in bits 24 to 28")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *p2-stages* '(blank begin window objects place map texel colour colour-extended layer picture effect
-                              blank-agb objects-agb layer-agb effect-agb)
+                              turn hold-map hold-bitmap hold-large map-turned map-turned-wide texel-bitmap direct
+                              blank-agb objects-agb layer-agb effect-agb screen-agb direct-agb)
     "a pixel's stages; a stage's place is its number")
   (defun p2-stage (name)
     (or (position name *p2-stages*) (error "no pixel stage ~S (the stages: ~{~(~A~)~^ ~})" name *p2-stages*))))
@@ -155,7 +168,7 @@ bits and alpha in bits 24 to 28")
 (for-each-background place place "--------------------------------" "where the dot lies in it, and its BGxCNT for the next steps"
   (let* ((c (reg bgcnt n)) (w (if (logbitp 6 c) (+ (reg mosaic-w) 1) 1)) (h (if (logbitp 6 c) (+ (reg mosaic-h) 1) 1))
          (x1 (* w (floor (reg x) w))) (y1 (* h (floor (reg y) h))))
-    (set-reg control c)
+    (set-reg control c) (set-reg outside 0)
     (set-reg xo (logand (+ x1 (reg hofs n)) #x1FF)) (set-reg yo (logand (+ y1 (reg vofs n)) #x1FF))))
 (defp2 map map "-- --------------------------------"
   (:doc "the entry of the dot's tile: maps of 32 x 32, up to two side by side and two one above the other")
@@ -176,13 +189,73 @@ bits and alpha in bits 24 to 28")
   (let* ((tx (in-tile 10 (reg xo))) (ty (in-tile 11 (reg yo)))
          (v (halfword (+ (* 8192 (+ (* 4 (reg tiles-at)) (bit-field (reg control) 2 4))) (* 32 (logand (reg entry) #x3FF)) (* 4 ty) (ash tx -1)))))
     (set-reg index (logand (ash v (- (* 8 (logand tx 1)))) 255))))
-(defmacro set-dot (n colour) "background N's dot: COLOUR, or none where its number is 0"
-  `(let* ((c ,colour)) (set-reg bg ,n (if (= (reg index) 0) 0 (logior #x10000 c)))))
+(defmacro set-dot (n colour) "background N's dot: COLOUR, or none where its number is 0 or it lies outside"
+  `(let* ((c ,colour)) (set-reg bg ,n (if (or (= (reg index) 0) (= (reg outside) 1)) 0 (logior #x10000 c)))))
 (for-each-background colour colour "--------------------------------" "its colour, by the engine's palette"
   (set-dot n (reg palette (+ (* 512 (reg engine-b)) (reg index)))))
 (for-each-background extended colour-extended "--------------------------------"
     "its colour, by the extended palettes: one of 16 in its slot, which is 2 more for backgrounds 0 and 1 with bit 13"
   (set-dot n (reg extended (+ (* 4096 (+ n (if (< n 2) (* 2 (bit-field (reg control) 13 1)) 0))) (* 256 (bit-field (reg entry) 12 4)) (reg index)))))
+
+;; a rotated background: BG2 and BG3
+
+(defmacro for-each-turned (name stage doc &body body)
+  "the instruction of STAGE for BG2 and BG3: N the background's number in BODY, M its place among the two"
+  `(progn ,@(loop for m below 2 for k = (+ m 2)
+                  collect `(defp2 ,(intern (format nil "~A-~D" name k)) ,stage ,(format nil "~2,'0B --------------------------------" k)
+                             (:doc ,(format nil "background ~D: ~A" k doc))
+                             ,@(subst m 'm (subst k 'n body))))))
+(defmacro byte-at (place) "the byte at PLACE of the backgrounds' VRAM"
+  `(let* ((b ,place) (v (halfword (ash b -1)))) (logand (ash v (- (* 8 (logand b 1)))) 255)))
+
+(for-each-turned turn turn "its point, moved by PA and PC a dot, in whole texels; and its BGxCNT for the next steps"
+  (let* ((c (reg bgcnt n)) (w (if (logbitp 6 c) (+ (reg mosaic-w) 1) 1)) (x1 (* w (floor (reg x) w))))
+    (set-reg control c)
+    (set-reg turned-x (wrap 23 (ash (+ (sext 30 (reg ref-x m)) (* (sext 16 (reg pa m)) x1)) -8)))
+    (set-reg turned-y (wrap 23 (ash (+ (sext 30 (reg ref-y m)) (* (sext 16 (reg pc m)) x1)) -8)))))
+(defmacro with-held ((w h &key (in-w `(- ,w 1)) (in-h `(- ,h 1)) (repeats '(logbitp 13 (reg control)))) &body body)
+  "BODY with U and V, the turned place held to W by H texels: it REPEATS, or it is OUTSIDE past the edge"
+  `(let* ((w ,w) (h ,h) (across (sext 23 (reg turned-x))) (down (sext 23 (reg turned-y)))
+          (u (logand (reg turned-x) ,(subst 'w w in-w))) (v (logand (reg turned-y) ,(subst 'h h in-h))))
+     (set-reg outside (if (or ,repeats (and (>= across 0) (>= down 0) (< across w) (< down h))) 0 1))
+     ,@body))
+(defp2 hold-map hold-map "-- --------------------------------"
+  (:doc "a map of tiles: 128 to 1024 texels a side")
+  (with-held ((ash 128 (bit-field (reg control) 14 2)) (ash 128 (bit-field (reg control) 14 2)))
+    (set-reg xo u) (set-reg yo v)))
+(defp2 hold-bitmap hold-bitmap "-- --------------------------------"
+  (:doc "the DS's bitmap: 128 x 128, 256 x 256, 512 x 256 or 512 x 512, in steps of 16 KiB")
+  (with-held ((case (bit-field (reg control) 14 2) (0 128) (1 256) (t 512)) (case (bit-field (reg control) 14 2) (0 128) (3 512) (t 256)))
+    (set-reg dot (+ (* v w) u)) (set-reg from (* 16384 (bit-field (reg control) 8 5)))))
+(defp2 hold-large hold-large "-- --------------------------------"
+  (:doc "mode 6's bitmap: 512 x 1024 or 1024 x 512, all of the VRAM")
+  (with-held ((if (logbitp 14 (reg control)) 1024 512) (if (logbitp 14 (reg control)) 512 1024))
+    (set-reg dot (+ (* v w) u)) (set-reg from 0)))
+(defp2 screen-agb screen-agb "-- --------------------------------"
+  (:doc "the GBA's bitmap of modes 3 and 4: 240 x 160")
+  (with-held (240 160 :in-w 255 :in-h 255 :repeats nil) (set-reg dot (+ (* v w) u)) (set-reg from (reg frame))))
+(defp2 small-screen-agb screen-agb "-- ----------------------------- 101"
+  (:doc "mode 5's: 160 x 128")
+  (with-held (160 128 :in-w 255 :in-h 255 :repeats nil) (set-reg dot (+ (* v w) u)) (set-reg from (reg frame))))
+
+(defmacro turned-cell () "the tile's number in a map as wide as it is tall"
+  '(+ (* (ash 16 (bit-field (reg control) 14 2)) (ash (reg yo) -3)) (ash (reg xo) -3)))
+(defp2 map-turned map-turned "-- --------------------------------"
+  (:doc "the entry of the dot's tile, a byte: its number alone")
+  (set-reg entry (byte-at (+ (* 2048 (+ (* 32 (reg maps-at)) (bit-field (reg control) 8 5))) (turned-cell)))))
+(defp2 map-turned-wide map-turned-wide "-- --------------------------------"
+  (:doc "the DS's extended background: an entry as a text background has it")
+  (set-reg entry (halfword (+ (* 1024 (+ (* 32 (reg maps-at)) (bit-field (reg control) 8 5))) (turned-cell)))))
+(defp2 texel-bitmap texel-bitmap "-- --------------------------------"
+  (:doc "a bitmap's colour by its number, a byte a dot")
+  (set-reg index (byte-at (+ (reg from) (reg dot)))))
+(for-each-turned direct direct "a bitmap's colour itself, 16 bits a dot; none without bit 15"
+  (let* ((c (halfword (+ (ash (reg from) -1) (reg dot)))))
+    (set-reg bg n (if (or (= (reg outside) 1) (not (logbitp 15 c))) 0 (logior #x10000 c)))))
+(defp2 direct-agb direct-agb "10 --------------------------------"
+  (:doc "the GBA's, 15 bits a dot: every one of them shows")
+  (let* ((c (halfword (+ (ash (reg from) -1) (reg dot)))))
+    (set-reg bg 2 (if (= (reg outside) 1) 0 (logior #x10000 (logand c #x7FFF))))))
 
 ;; the two front layers
 
@@ -250,15 +323,22 @@ bits and alpha in bits 24 to 28")
   `(setf (aref (p2-program p) (p2-steps p)) (logior (ash (logior ,(ash (p2-stage stage) 2) ,n) 32) ,register)
          (p2-steps p) (+ (p2-steps p) 1)))
 
-(defun p2-text-p (e n)
-  "is engine E's background N a text one in DISPCNT's mode? (BG-LINE)"
+(defun p2-ground (e n)
+  "what engine E's background N is in DISPCNT's mode (BG-LINE): 0 the mode has none, 1 text, 2 a rotated map, 3 the DS's
+   extended background, 4 its large bitmap, 5 the GBA's bitmap, 6 the 3D picture"
   (declare (type e2d e) (type u32 n))
   (let* ((cnt (e2d-dispcnt e)) (mode (logand cnt 7)))
     (declare (type u32 cnt mode))
-    (if (= (e2d-agb e) 1)
-        (or (= mode 0) (and (= mode 1) (< n 2)))
-        (and (not (and (= n 0) (= (e2d-id e) 0) (logbitp 3 cnt)))
-             (case n (0 t) (1 (/= mode 6)) (2 (or (< mode 2) (= mode 3))) (t (= mode 0)))))))
+    (cond ((= (e2d-agb e) 1)
+           (cond ((or (= mode 0) (and (= mode 1) (< n 2))) 1)
+                 ((or (and (= mode 1) (= n 2)) (and (= mode 2) (>= n 2))) 2)
+                 ((and (>= mode 3) (<= mode 5) (= n 2)) 5)
+                 (t 0)))
+          ((= n 0) (if (and (= (e2d-id e) 0) (logbitp 3 cnt)) 6 1))
+          ((= n 1) (if (= mode 6) 0 1))
+          ((>= mode 6) (if (and (= mode 6) (= n 2)) 4 0))
+          ((= n 2) (cond ((or (< mode 2) (= mode 3)) 1) ((= mode 5) 3) (t 2)))
+          (t (cond ((= mode 0) 1) ((>= mode 3) 3) (t 2))))))
 
 (defun p2-bind (p e)
   "the memories as the board maps them for engine E"
@@ -285,6 +365,14 @@ bits and alpha in bits 24 to 28")
       (setf (aref (p2-bgcnt p) n) (logand (bgcnt e n) (if (= agb 1) #xFFCF #xFFFF))
             (aref (p2-hofs p) n) (logand (reg16 e (+ #x10 (* 4 n))) #x1FF)
             (aref (p2-vofs p) n) (logand (reg16 e (+ #x12 (* 4 n))) #x1FF)))
+    ;; the points of the line; under mosaic those of its block's first line, which this line may be (MAKE-LINE)
+    (dotimes (m 2)
+      (let ((first (and (logbitp 6 (bgcnt e (+ m 2))) (/= (mod y (+ 1 (bit-field (reg16 e #x4C) 4 4))) 0))) (at (+ #x20 (* 16 m))))
+        (declare (type u32 at))
+        (setf (aref (p2-ref-x p) m) (wrap 30 (if first (aref (e2d-mref-x e) m) (aref (e2d-ref-x e) m)))
+              (aref (p2-ref-y p) m) (wrap 30 (if first (aref (e2d-mref-y e) m) (aref (e2d-ref-y e) m)))
+              (aref (p2-pa p) m) (reg16 e at) (aref (p2-pc p) m) (reg16 e (+ at 4)))))
+    (setf (p2-frame p) (if (and (= agb 1) (>= (logand cnt 7) 4) (logbitp 4 cnt)) #xA000 0))
     (setf (p2-mosaic-w p) (bit-field (reg16 e #x4C) 0 4) (p2-mosaic-h p) (bit-field (reg16 e #x4C) 4 4) (p2-engine-b p) (e2d-id e)
           (p2-tiles-at p) (if (= main 1) (bit-field cnt 24 3) 0) (p2-maps-at p) (if (= main 1) (bit-field cnt 27 3) 0))
     (dotimes (w 2)
@@ -295,14 +383,26 @@ bits and alpha in bits 24 to 28")
     (p2-emit begin 0 0) (p2-emit window 0 (if (= (p2-win-on p) 0) 0 #xE000))
     (if (= agb 1) (p2-emit objects-agb 0 0) (p2-emit objects 0 0))
     (dotimes (n 4)
-      (when (p2-text-p e n)
-        (let ((deep (logand (aref (p2-bgcnt p) n) #x80)))
-          (declare (type u32 deep))
-          (p2-emit place n 0) (p2-emit map 0 0) (p2-emit texel 0 deep)
-          (if (and (/= deep 0) (logbitp 30 cnt)) (p2-emit colour-extended n 0) (p2-emit colour n 0))))
-      (cond ((= agb 1) (p2-emit layer-agb n 0))
-            ((and (= n 0) (= three 1)) (p2-emit picture 0 0))
-            (t (p2-emit layer n 0))))
+      (let* ((bg (aref (p2-bgcnt p) n)) (deep (logand bg #x80)) (kind (p2-ground e n)) (bitmap (or (= kind 4) (and (= kind 3) (/= deep 0)))))
+        (declare (type u32 bg deep kind))
+        (cond ((= kind 1) (p2-emit place n 0) (p2-emit map 0 0) (p2-emit texel 0 deep)
+                          (if (and (/= deep 0) (logbitp 30 cnt)) (p2-emit colour-extended n 0) (p2-emit colour n 0)))
+              ((or (= kind 0) (= kind 6)) nil)
+              (t (p2-emit turn n 0)
+                 (cond ((= kind 5) (p2-emit screen-agb 0 (logand cnt 7)))
+                       ((= kind 4) (p2-emit hold-large 0 0))
+                       (bitmap (p2-emit hold-bitmap 0 0))
+                       (t (p2-emit hold-map 0 0)))
+                 (cond ((and (= kind 5) (/= (logand cnt 7) 4)) (p2-emit direct-agb n 0))
+                       ((and bitmap (= kind 3) (logbitp 2 bg)) (p2-emit direct n 0))
+                       ((or bitmap (= kind 5)) (p2-emit texel-bitmap 0 0) (p2-emit colour n 0))
+                       (t (if (= kind 3) (p2-emit map-turned-wide 0 0) (p2-emit map-turned 0 0))
+                          (p2-emit texel 0 #x80)
+                          (if (and (= kind 3) (logbitp 30 cnt)) (p2-emit colour-extended n 0) (p2-emit colour n 0))))))
+        (cond ((= kind 0) nil)
+              ((= agb 1) (p2-emit layer-agb n 0))
+              ((= kind 6) (p2-emit picture 0 0))
+              (t (p2-emit layer n 0)))))
     (let ((effect (logior (logand (p2-bldcnt p) #xC0) (ash three 28))))
       (declare (type u32 effect))
       (if (= agb 1) (p2-emit effect-agb 0 effect) (p2-emit effect 0 effect))))
