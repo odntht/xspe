@@ -22,14 +22,14 @@ want(auto 38 39 unix 39)
 # a host whose processes have 39 bits gives 2^38 at the most in one piece: the machine's least
 want(auto 37 38 unix 37)
 want(auto 38 38 unix 38)
-want(auto 38 37 unix "the guest's address space takes 38 bits at the least, and this host gives 37")
+want(auto 38 37 unix "the guest's address space takes 38 bits at the least, and this host gives 37 (for a kit that runs on another machine: XSPE_HOST_SPACE_BITS=39)")
 # not known: Android's least, elsewhere the console's as before
 want(auto 37 0 android 37)
 want(auto 37 0 win32 39)
 # asked by the user
 want(37 37 47 unix 37)
 want(39 37 0 android 39)
-want(39 37 38 unix "XSPE_GUEST_SPACE_BITS=39: this host gives a space of 38 bits at most")
+want(39 37 38 unix "XSPE_GUEST_SPACE_BITS=39: this host gives a space of 38 bits at most (for a kit that runs on another machine: XSPE_HOST_SPACE_BITS=39)")
 set(range "auto, or a number of bits from 37 (the machine's regions fit in no less) to 39 (the console's)")
 want(36 37 47 unix "XSPE_GUEST_SPACE_BITS=36: ${range}")
 want(40 37 47 unix "XSPE_GUEST_SPACE_BITS=40: ${range}")

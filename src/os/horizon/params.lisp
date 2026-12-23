@@ -26,7 +26,8 @@
 ;;;; that end (the ASLR region's size, QueryMemory), as [SCARLETNX]'s
 ;;;; src/nx/memory/mem.c does with the largest space that its host gives. An
 ;;;; A64 block takes an address to 39 bits (DEFMEM :space 39): one past the
-;;;; smaller space, which no answer of the kernel gives, is not caught.
+;;;; smaller space, which no answer of the kernel gives, is not caught and
+;;;; can be the kit's own memory (issue #4297).
 
 (in-package :os.horizon)
 

@@ -13,6 +13,8 @@
 # auto takes 39 where the host gives it. It takes the least where the host gives that and not 39, and on Android,
 # whose kernels are not known when the kit is built. A cross build for another system keeps 39.
 set(XSPE_GUEST_SPACE_FULL 39)
+# the way out of a refusal by what the building system gives: the kit may run on another one
+set(xspe_space_elsewhere "(for a kit that runs on another machine: XSPE_HOST_SPACE_BITS=${XSPE_GUEST_SPACE_FULL})")
 
 # the bits a build takes -> OUT, and why -> OUT_why; or, refused, OUT_error (OUT is then 0).
 # ASKED: auto or a number; LEAST: the machine's; HOST: the host's bits, or 0 when they are not known; PLATFORM
@@ -27,7 +29,7 @@ function(xspe_guest_space out asked least host platform)
             return()
         endif()
         if(host GREATER 0 AND host LESS asked)
-            set(${out}_error "XSPE_GUEST_SPACE_BITS=${asked}: this host gives a space of ${host} bits at most" PARENT_SCOPE)
+            set(${out}_error "XSPE_GUEST_SPACE_BITS=${asked}: this host gives a space of ${host} bits at most ${xspe_space_elsewhere}" PARENT_SCOPE)
             return()
         endif()
         set(${out} ${asked} PARENT_SCOPE)
@@ -47,7 +49,7 @@ function(xspe_guest_space out asked least host platform)
         set(${out} ${least} PARENT_SCOPE)
         set(${out}_why "the least the machine's regions fit in, not the console's ${full}: this host gives ${host}" PARENT_SCOPE)
     else()
-        set(${out}_error "the guest's address space takes ${least} bits at the least, and this host gives ${host}" PARENT_SCOPE)
+        set(${out}_error "the guest's address space takes ${least} bits at the least, and this host gives ${host} ${xspe_space_elsewhere}" PARENT_SCOPE)
     endif()
 endfunction()
 
@@ -58,7 +60,7 @@ function(xspe_host_space out)
         return()
     endif()
     set(cc ${CMAKE_C_COMPILER})
-    if(CMAKE_C_COMPILER_ID STREQUAL "xcc" AND XSPE_BUILD_CC)
+    if(CMAKE_C_COMPILER_ID STREQUAL "XCC" AND XSPE_BUILD_CC)
         set(cc ${XSPE_BUILD_CC})
     endif()
     set(bin ${CMAKE_BINARY_DIR}/gen/hostspace)
