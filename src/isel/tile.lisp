@@ -2490,6 +2490,10 @@
                         (let ((half (if signed
                                         `(ash (sext ,w (logxor ,a ,b)) -1)
                                         `(ash (wrap ,w (logxor ,a ,b)) -1))))
+                          ;; the rounded one of signed lanes is also the unsigned average of the lanes with their
+                          ;; sign bits flipped, flipped back (x86 has no shift of 8-bit lanes, and has PAVGB)
+                          (when (and signed round)
+                            (push `(logxor (wrap ,w (ash (+ (logxor ,a ,top) (logxor ,b ,top) 1) -1)) ,top) out))
                           (push (cond (round `(wrap ,w (- (logior ,a ,b) ,half)))
                                       ((eq op '+) `(wrap ,w (+ (logand ,a ,b) ,half)))
                                       (t `(wrap ,w (- ,half (logand (wrap ,w (lognot ,a)) ,b)))))
@@ -4694,7 +4698,16 @@
                  (if (and (if u (> u lw) (and (tree-has 'sext sub) (nth-value 0 (const-range sub))))
                           (multiple-value-bind (lo hi) (const-range sub)
                             (if u (not (and lo hi (>= lo 0) (< hi (ash 1 lw)))) (< lo 0)))
-                          (not (modular-only-p var `(wrap ,lw ,(getf tile :body)) lw)))
+                          ;; (a shift by a lane, which is not below 0, is one to the left: what is shifted is
+                          ;; read modulo 2^W, VPSLLVD's SRC1)
+                          (not (modular-only-p var (let ((body `(wrap ,lw ,(getf tile :body))))
+                                                     (if u body
+                                                         (dag-rewrite (lambda (x walk)
+                                                                        (if (and (eq (car x) 'ash) (third x) (symbolp (third x)))
+                                                                            (values `(+ (ash ,(funcall walk (second x)) 1) (%count ,(third x))) t)
+                                                                            (values nil nil)))
+                                                                      body)))
+                                               lw)))
                      :reject
                      (if outer (funcall outer tile var kind sub) sub))))
               (outer (funcall outer tile var kind sub))
