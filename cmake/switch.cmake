@@ -1767,6 +1767,18 @@ endif()
 if(NOT XSPE_MACHINE_NET_SOCKETS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "XSPE_MACHINE_NET_SOCKETS=${XSPE_MACHINE_NET_SOCKETS}: a count of sockets")
 endif()
+# :rt-targets, the render-target cache capacity (src/core/gfx/state.lisp, src/core/gfx/rtcache.lisp):
+# the machine's, from its machine.cmake (XSPE_MACHINE_RT_TARGETS), else 128
+if(NOT XSPE_MACHINE_RT_TARGETS)
+    set(XSPE_MACHINE_RT_TARGETS 128)
+endif()
+if(NOT XSPE_MACHINE_RT_TARGETS MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "XSPE_MACHINE_RT_TARGETS=${XSPE_MACHINE_RT_TARGETS}: a count of render targets")
+endif()
+math(EXPR xspe_rt_targets_pow2 "${XSPE_MACHINE_RT_TARGETS} & (${XSPE_MACHINE_RT_TARGETS} - 1)")
+if(NOT xspe_rt_targets_pow2 EQUAL 0)
+    message(FATAL_ERROR "XSPE_MACHINE_RT_TARGETS=${XSPE_MACHINE_RT_TARGETS}: must be a power of 2")
+endif()
 # :display-fourcc, the machine's display buffers' DRM format (XSPE_MACHINE_DISPLAY_FOURCC, 4 characters, from its
 # machine.cmake) as the number DRM gives it, the first character the low byte; 0 for a machine that names none
 set(xspe_display_fourcc 0)
@@ -2020,7 +2032,7 @@ string(CONCAT xspe_build_text
     "(defmodel build :family build :role :build :machine :${xspe_machine_id}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
     "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
     "  :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}${xspe_code_size_lisp}\n"
-    "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :display-fourcc ${xspe_display_fourcc}\n"
+    "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :rt-targets ${XSPE_MACHINE_RT_TARGETS} :display-fourcc ${xspe_display_fourcc}\n"
     "  :abi ${xspe_abi_lisp} :stack-ram ${xspe_stack_ram_lisp}\n"
     "  :platform :${xspe_platform_lisp} :os :${xspe_os_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"
     "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}${xspe_space_lisp}\n"

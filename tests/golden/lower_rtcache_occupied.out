@@ -10,4 +10,40 @@ ok record 9->0 occupied
 ok two slots occupied
 ok two slots overlaps
 ok clear twice no underflow
+ok cap slots occupied
+ok cap slots keep slot 0
+ok cap slots keep slot 1
+ok cap slots keep last
+ok cap slots wrap to 0
+ok chain match slot 0
+ok chain match slot 1
+ok chain match slot 2
+ok chain after del slot 0
+ok chain after del slot 1 miss
+ok chain after del slot 2 survives
+ok img-ht slot-of 203
+ok img-ht slot-of deleted 202
+ok live target count
+ok rtcache-at avg probes <= 2
+ok rtcache-at max probes bounded
+ok rtcache-find-match avg probes <= 2
+ok rtcache-find-match max probes bounded
+ok rtcache-slot-of avg probes <= 2
+ok rtcache-slot-of max probes bounded
+ok dirty empty
+ok dirty overlaps empty
+ok dirty count dedup
+ok dirty-p set
+ok dirty overlaps 3
+ok dirty swap-remove count
+ok dirty overlaps 2
+ok dirty drain visits 2
+ok dirty count after drain
+ok dirty-p after drain
+ok dirty-box adds to list
+ok clear-slot removes dirty
 ok reset occupied
+ok reset probe-steps
+ok reset clears rtcache-at
+ok reset clears rtcache-slot-of
+ok reset clears rtcache-find-match

@@ -24,6 +24,31 @@ ok target find slot 0
 ok target mru updated to 0
 ok target miss
 ok target reset mru
+ok target cap count
+ok target cap zero evicted
+ok target cap keeps slot 0
+ok target cap keeps last
+ok target evict returns slot 0 image
+ok target evict count
+ok target evicted image gone
+ok target reinserted image found
+ok target reinserted addr found
+ok target chain 0
+ok target chain 1
+ok target chain 2
+ok target drawn chain new flags
+ok target o1 live lookups ok
+ok target-at avg probes <= 2
+ok target-at max probes <= 16
+ok target-find avg probes <= 2
+ok target-find max probes <= 16
+ok target-img avg probes <= 2
+ok target-img max probes <= 16
+ok target close reset count
+ok target close reset probe-steps
+ok target close reset clears target-at
+ok target close reset clears find-slot
+ok target close reset clears has-image
 ok view full count
 ok view initial emits
 ok view all 2048 hit
