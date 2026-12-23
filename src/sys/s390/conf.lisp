@@ -21,7 +21,9 @@
 ;;;;                     default) or codepage=1047, this machine's own word: the EBCDIC of
 ;;;;                     their cards. 3705 (a communications
 ;;;;                     controller running an NCP, src/dev/net/c3705, with
-;;;;                     Hercules' keywords: lport=N lhost=A.B.C.D or *,
+;;;;                     Hercules' keywords: lport=N, lhost=A.B.C.D or *
+;;;;                     for every address (this host alone, 127.0.0.1, when
+;;;;                     there is none; Hercules: every address),
 ;;;;                     locsuba=N rmtsuba=N (1 to 31), locncpnm=NAME
 ;;;;                     rmtncpnm=NAME (8 characters at most), idblk=HHH
 ;;;;                     idnum=HHHHH, unitsz=N (42 to 512), ackspeed=N; rport,
@@ -205,7 +207,7 @@
   "a 3705 statement's keywords ([HYPERION] comm3705.c, commadpt_init_handler: Hercules defines no device
    when one is wrong) -> 1 when the controller is attached"
   (declare (type u16 a))
-  (let ((ok 1) (loc 7) (rmt 8) (blk #x17) (num #x17) (usz 256) (ack 0) (port 0) (host 0)
+  (let ((ok 1) (loc 7) (rmt 8) (blk #x17) (num #x17) (usz 256) (ack 0) (port 0) (host dev.net.c3705:+tn-here+)
         (lp 0) (ln 0) (rp 0) (rn 0))
     (declare (type u32 ok loc rmt blk num usz ack port host lp ln rp rn))
     (dotimes (i *ntok*)

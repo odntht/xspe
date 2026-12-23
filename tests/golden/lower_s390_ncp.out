@@ -1,0 +1,19 @@
+s390: 3705 0660, subareas 7 and 8, port 37051
+s390: 3705 0661, subareas 10 and 11, port 37052
+s390: 3705 0662, subareas 7 and 8, port 37053
+s390: 3705 0663: lhost localhost is refused: a dotted IPv4 address or * (the kit resolves no names)
+s390: 3705 0664: emu3791 (a 3791, FID2) is not described
+ok configured: 01
+ok the controllers: 03
+ok no lhost: this host alone: 7F000001
+ok its port: 90BB
+ok lhost=192.168.1.2: C0A80102
+ok lhost=*: every address: 00
+ok lhost=localhost: refused, no controller: 03
+ok emu3791: refused, no controller: 03
+3705 0660: clients on 127.0.0.1 port 37051
+3705 0661: port 37052 does not open (error 99)
+3705 0662: clients on 0.0.0.0 port 37053
+3705 0662: that is every address of the host: whoever reaches it can log on (lhost)
+ok a wait to 2 ms: 7D0
+failures: 0

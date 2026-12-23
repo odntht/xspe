@@ -7,7 +7,7 @@
     ;; the controllers (ca.lisp)
     #:+c3705-units+ #:+c3705-none+ #:c3705-reset #:c3705-attach #:c3705-count #:c3705-addr
     #:c3705-set-subareas #:c3705-set-name #:c3705-set-station #:c3705-set-unitsz #:c3705-set-ackspeed
-    #:c3705-set-listen
+    #:c3705-set-listen #:+tn-here+
     ;; what the machine calls: the channel's commands, the controllers' time
     #:c3705-ccw #:c3705-poll #:+c3705-never+
     ;; counts

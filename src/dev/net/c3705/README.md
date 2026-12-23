@@ -24,7 +24,18 @@ Telnet or TN3270 client at a time on its port is the remote NCP's switched PU an
 - **The machine gives the controllers their time.** `c3705-poll` takes the machine's time in microseconds and
   gives the next time a controller is due. Attention and the client's bytes happen only at a poll.
 - **The sockets are the run's.** The port opens through `src/lib/net.lisp`. With `--net loop` only the kit can
-  connect, and with `--net lan` or `--net host` a terminal emulator on the host can. `--net off` refuses the port.
+  connect, and with `--net lan` or `--net host` a terminal emulator can. `--net off` refuses the port.
+- **This host alone, until the configuration says more.** The port opens at LHOST, which is 127.0.0.1 when none is
+  given (`c3705-attach`; Hercules listens on every address then). Telnet hides nothing and asks nothing: whoever
+  reaches the port is at the guest's logon. LHOST=`*` opens it on every address of the host, and the run says so.
+- **VTAM says when the line is open.** The port takes a client only after VTAM's ACTCONNIN for the remote NCP's
+  link, and the next one only after its ABCONN for the last. A client that comes sooner waits in the port's backlog.
+- **One attention for one Read.** To VTAM a Read that finds nothing is an error of the line, and a few of them take
+  the NCP out of service. An attention is repeated only when no Read came for 150 ms and more.
+- **The client is a stranger.** Its input leaves 8 of the queue's 64 PIUs to the NCP's answers. A record goes to
+  the host whole or not at all. One record goes at each poll, and what came with it waits. When a client leaves,
+  its LU goes with it: the next client has one only after VTAM's next ACTLU, so it gets neither the output nor the
+  session of the one before.
 - **FID1 only.** The controller reads and writes FID1 PIUs alone, as Hercules does.
 
 ## Not described
@@ -39,4 +50,4 @@ Telnet or TN3270 client at a time on its port is the remote NCP's switched PU an
   asks a definite response gets a positive one.
 - **The NCP's handling of the nonstandard commands** (Write Start, Read Start, Restart Reset). They end at once.
 
-Tests: `tests/dev/net/c3705` (`dev_c3705`).
+Tests: `tests/dev/net/c3705` (`dev_c3705`: VTAM's side, `dev_c3705_client`: the client's).

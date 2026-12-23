@@ -26,7 +26,8 @@
 ;;;;
 ;;;; The NCP's PIUs wait in a queue of 64 for the host's Read commands, as
 ;;;; Hercules' 64 buffers; a PIU that finds the queue full is lost, counted in
-;;;; *c3705-lost* and said once. The PIUs the NCP sends unasked ([HYPERION]
+;;;; *c3705-lost* and said once. The client's input leaves 8 of them to the NCP's
+;;;; answers, and a record that finds no room is lost whole. The PIUs the NCP sends unasked ([HYPERION]
 ;;;; comm3705.c, make_sna_requests2 to 5):
 ;;;;
 ;;;;   * REQCONT ([SNARS] 4-137, X'010284') to the SSCP when a client connects:
@@ -62,19 +63,24 @@
 (defconstant +q-slots+ 64)              ; the PIUs that wait for the host
 (defconstant +q-slot+ 512)              ; the bytes of one; UNITSZ is at most 512
 (defconstant +q-full+ #xFFFFFFFF)
-(defconstant +in-max+ 2048)             ; the bytes of one record from the client
+(defconstant +tn-here+ #x7F000001)      ; 127.0.0.1: LHOST when none is given
+(defconstant +in-max+ 8192)             ; the bytes of one record from the client: a 27 x 132 screen, all modified
+(defconstant +q-own+ 8)                 ; the slots of the queue that the client's input leaves to the NCP's answers
 (defconstant +bufpd+ #x1C)              ; where a Read's PIU starts ([HYPERION] comm3705.c BUFPD)
 (defconstant +piu-hdr+ 13)              ; the TH and the RH
+(defconstant +line-off+ 0)              ; the switched line answers no call: VTAM has not enabled it
+(defconstant +line-free+ 1)             ; it answers the next one
+(defconstant +line-call+ 2)             ; a call, until VTAM has ended it (ABCONN), the client gone or not
 
 (declaim (type (simple-array u16 (4)) *ca-addr* *ca-locsuba* *ca-rmtsuba* *ca-idblk* *ca-unitsz*
                *ca-sscp* *ca-ncp* *ca-pu* *ca-lu* *ca-plu* *ca-seq-a* *ca-seq-b* *ca-seq-lu* *ca-rlen*)
          (type (simple-array u32 (4)) *ca-idnum* *ca-ackspeed* *ca-qhead* *ca-qtail*)
-         (type (simple-array u64 (4)) *ca-due*)
-         (type (simple-array u8 (4)) *ca-sense* *ca-bound* *ca-unack* *ca-sig* *ca-3270*)
+         (type (simple-array u64 (4)) *ca-due* *ca-asked*)
+         (type (simple-array u8 (4)) *ca-line* *ca-sense* *ca-bound* *ca-unack* *ca-sig* *ca-3270*)
          (type (simple-array u8 (64)) *ca-names*)
          (type (simple-array u8 (131072)) *ca-q*)
          (type (simple-array u16 (256)) *ca-qlen*)
-         (type (simple-array u8 (8192)) *ca-in*)
+         (type (simple-array u8 (32768)) *ca-in*)
          (type u32 *ca-count* *c3705-reads* *c3705-writes* *c3705-rejects* *c3705-lost* *c3705-load-writes*
                *ca-said*))
 
@@ -99,6 +105,8 @@
 (defvar *ca-bound* (make-array 4 :element-type 'u8 :initial-element 0) "1: the LU is bound")
 (defvar *ca-sense* (make-array 4 :element-type 'u8 :initial-element 0) "the channel adapter's sense byte")
 (defvar *ca-unack* (make-array 4 :element-type 'u8 :initial-element 0) "attentions not yet answered")
+(defvar *ca-asked* (make-array 4 :element-type 'u64 :initial-element 0) "the last attention, microseconds")
+(defvar *ca-line* (make-array 4 :element-type 'u8 :initial-element 0) "the remote NCP's switched line")
 (defvar *ca-sig* (make-array 4 :element-type 'u8 :initial-element 0) "1: the client interrupted")
 (defvar *ca-3270* (make-array 4 :element-type 'u8 :initial-element 0) "1: the client is a 3270")
 (defvar *ca-due* (make-array 4 :element-type 'u64 :initial-element 0) "the next poll, microseconds")
@@ -107,8 +115,8 @@
 (defvar *ca-qlen* (make-array 256 :element-type 'u16 :initial-element 0))
 (defvar *ca-qhead* (make-array 4 :element-type 'u32 :initial-element 0))
 (defvar *ca-qtail* (make-array 4 :element-type 'u32 :initial-element 0))
-;; the client's record being received, unit U's at U x 2048
-(defvar *ca-in* (make-array 8192 :element-type 'u8 :initial-element 0))
+;; the client's record being received, unit U's at U x 8192
+(defvar *ca-in* (make-array 32768 :element-type 'u8 :initial-element 0))
 (defvar *ca-rlen* (make-array 4 :element-type 'u16 :initial-element 0))
 (defparameter *ca-count* 0 "the controllers attached")
 (defparameter *ca-said* 0 "the things said once, a bit each")
@@ -189,11 +197,25 @@
          (setf (aref *ca-seq-b* u) (wrap 16 (+ (aref *ca-seq-b* u) 1))) (aref *ca-seq-b* u))
         (t 0)))
 
+;;; ---- the trace (log level 2) ----------------------------------------------------------------
+
+(defun piu-say (u at n out)
+  "a PIU of N bytes of *css-buf* at AT, written by the host (OUT 0) or read by it (1): 48 bytes at most"
+  (declare (type u32 u at n out))
+  (say-on 2 "3705 " (hex (aref *ca-addr* u) 4))
+  (if (= out 1) (say-on 2 " to the host:") (say-on 2 " to the NCP: "))
+  (dotimes (i (min n 48))
+    (when (or (= i 0) (= i 10) (= i 13)) (say-on 2 " "))
+    (say-on 2 (hex (aref *css-buf* (+ at i)) 2)))
+  (say 2 " (" (udec n) ")")
+  nil)
+
 ;;; ---- the PIUs the NCP sends unasked ---------------------------------------------------------
 
 (defun piu-reqcont (u pu-type)
   "REQCONT: a client of PU-TYPE (1 or 2) has connected to the remote NCP's switched line"
   (declare (type u32 u pu-type))
+  (setf (aref *ca-line* u) +line-call+)
   (let ((o (q-new u)) (ncp (aref *ca-ncp* u)) (id (logior (ash (logand (aref *ca-idblk* u) #xFFF) 20)
                                                           (logand (aref *ca-idnum* u) #xFFFFF))))
     (declare (type u32 o ncp id))
@@ -249,6 +271,16 @@
           (let ((c (aref *ca-in* (+ base len -1))))
             (declare (type u8 c))
             (when (or (= c #x0D) (= c #x25)) (setq len (- len 1)))))))
+    ;; whole or not at all: half a chain would leave VTAM waiting for its end; and never the slots that the NCP's
+    ;; answers to VTAM need
+    (let ((need (if (or (= (aref *ca-3270* u) 0) (= len 0)) 1 (floor (+ len room -1) room))))
+      (declare (type u32 need))
+      (when (> (+ (q-count u) need) (- +q-slots+ +q-own+))
+        (setq *c3705-lost* (+ *c3705-lost* 1))
+        (when (ca-say-once 4)
+          (say 1 "3705 " (hex (aref *ca-addr* u) 4) ": the host does not take the client's input: a record of "
+               (udec len) " bytes is lost"))
+        (return-from piu-input nil)))
     (loop
       (let ((o (q-new u)) (k (min room (- len at))))
         (declare (type u32 o k))

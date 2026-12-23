@@ -42,14 +42,18 @@
 ;;;;
 ;;;; Attention: the NCP asks the host to read with attention status
 ;;;; (asynchronous status, 10-10). Each controller is polled on its own time:
-;;;; at each poll its client is served (tn.lisp) and, when PIUs wait and fewer
-;;;; than 10 attentions are unanswered, it presents attention (when idle; the
-;;;; count goes up either way, as Hercules'). A Read, a Write or a Sense
-;;;; answers them all. The next poll is ACKSPEED x (n x n + 1) microseconds
-;;;; later, n the unanswered attentions, or with ACKSPEED 0 50000 + n x 100000;
-;;;; at most 999999 ([HYPERION] comm3705.c, commadpt_thread). Hercules serves
-;;;; the client every 50 ms on a thread of its own; here the client is served
-;;;; at each poll.
+;;;; at each poll its client is served (tn.lisp) and, when PIUs wait and none is
+;;;; owed a Read already, it presents attention (when idle). The host reads once
+;;;; for each attention, and to VTAM a Read that finds nothing is an error of the
+;;;; line: MVS 3.8j took an NCP out of service at the seventh (IEA000I UEX). So an
+;;;; attention is given again only when it was not answered for 50000 + n x 100000
+;;;; microseconds, n the unanswered ones, 10 at most. A Read answers them all; a
+;;;; Write or a Sense shows that the host is there, and leaves one, for its Read
+;;;; is still to come. The next poll is ACKSPEED x (n x n + 1) microseconds later,
+;;;; or with ACKSPEED 0 50000 + n x 100000; at most 999999 ([HYPERION] comm3705.c,
+;;;; commadpt_thread, which gives attention again at each poll: its host answers
+;;;; sooner than a CPU of 4 MIPS). Hercules serves the client every 50 ms on a
+;;;; thread of its own; here the client is served at each poll.
 
 (in-package :dev.net.c3705)
 
@@ -86,11 +90,12 @@
               (setf (aref *ca-addr* u) addr (aref *ca-locsuba* u) (ash 7 11) (aref *ca-rmtsuba* u) (ash 8 11)
                     (aref *ca-idblk* u) #x17 (aref *ca-idnum* u) #x17 (aref *ca-unitsz* u) 256
                     (aref *ca-ackspeed* u) 0 (aref *ca-sense* u) 0 (aref *ca-unack* u) 0 (aref *ca-sig* u) 0
-                    (aref *ca-bound* u) 0 (aref *ca-3270* u) 0 (aref *ca-due* u) 0
+                    (aref *ca-bound* u) 0 (aref *ca-3270* u) 0 (aref *ca-due* u) 0 (aref *ca-asked* u) 0
+                    (aref *ca-line* u) +line-off+
                     (aref *ca-qhead* u) 0 (aref *ca-qtail* u) 0 (aref *ca-rlen* u) 0
                     (aref *ca-sscp* u) 0 (aref *ca-ncp* u) 0 (aref *ca-pu* u) 0 (aref *ca-lu* u) 0
                     (aref *ca-plu* u) 0 (aref *ca-seq-a* u) 0 (aref *ca-seq-b* u) 0 (aref *ca-seq-lu* u) 0
-                    (aref *tn-lport* u) 0 (aref *tn-lhost* u) 0 (aref *tn-lsock* u) +net-fail+
+                    (aref *tn-lport* u) 0 (aref *tn-lhost* u) +tn-here+ (aref *tn-lsock* u) +net-fail+
                     (aref *tn-sock* u) +net-fail+ (aref *tn-state* u) +tn-closed+ (aref *tn-outn* u) 0)
               ;; "MHP3705 " and "MHPRMT1 ", EBCDIC
               (dotimes (i 16) (setf (aref *ca-names* (+ (* u 16) i)) #x40))
@@ -153,14 +158,23 @@
   (setf (aref *ca-unack* u) 0)
   (piu-sig u)
   (if (= (q-count u) 0)
-      (logior +ux+ (ash count 8))
+      (progn
+        (say 2 "3705 " (hex (aref *ca-addr* u) 4) " to the host: nothing")
+        (logior +ux+ (ash count 8)))
       (let* ((k (q-head-slot u)) (o (* k +q-slot+)) (len (aref *ca-qlen* k)) (n (+ +bufpd+ len)))
         (declare (type u32 k o len n))
         (setf (aref *css-buf* 0) +bufpd+)
         (dotimes (i (- +bufpd+ 1)) (setf (aref *css-buf* (+ i 1)) 0))
         (dotimes (i len) (setf (aref *css-buf* (+ +bufpd+ i)) (aref *ca-q* (+ o i))))
         (setf (aref *ca-qhead* u) (+ (aref *ca-qhead* u) 1))
+        (when (>= *fmt-verbose* 2) (piu-say u +bufpd+ len 1))
         (logior +ux+ (ash (if (> count n) (- count n) 0) 8) (if (> n count) +css-more+ 0)))))
+
+(defun ca-host-is-there (u)
+  "a Write or a Sense: of the attentions not answered one is left, its Read to come"
+  (declare (type u32 u))
+  (setf (aref *ca-unack* u) (min (aref *ca-unack* u) 1))
+  nil)
 
 (defun c3705-ccw (u cmd count)
   "command CMD of COUNT bytes of *css-buf* on controller U -> the channels' answer (src/dev/bus/css)"
@@ -170,7 +184,7 @@
   (cond
     ((or (= cmd #x01) (= cmd #x09))
      (setq *c3705-writes* (+ *c3705-writes* 1))
-     (setf (aref *ca-unack* u) 0)
+     (ca-host-is-there u)
      (ncp-write u count)
      +ok+)
     ((= cmd #x02) (ca-read u count))
@@ -180,7 +194,7 @@
        (say 1 "3705 " (hex (aref *ca-addr* u) 4) ": Write IPL: the load text is left (the controller runs no NCP code)"))
      +ok+)
     ((= cmd #x04)
-     (setf (aref *ca-unack* u) 0)
+     (ca-host-is-there u)
      (setf (aref *css-buf* 0) (aref *ca-sense* u))
      (logior +ok+ (ash (- count 1) 8)))
     ((= cmd #x03) (logior +ok+ +css-immed+))
@@ -211,9 +225,12 @@
         (when (and (= (aref *tn-state* u) +tn-idle+) (= (aref *tn-lsock* u) +net-fail+)) (tn-open u))
         (tn-poll u)
         (piu-sig u)
-        (when (and (> (q-count u) 0) (< (aref *ca-unack* u) 10))
-          (setf (aref *ca-unack* u) (+ (aref *ca-unack* u) 1))
-          (css-attention (aref *ca-addr* u)))
+        (let ((n (aref *ca-unack* u)))
+          (declare (type u8 n))
+          (when (and (> (q-count u) 0) (< n 10)
+                     (or (= n 0) (>= now (+ (aref *ca-asked* u) 50000 (* n 100000))))
+                     (= (css-attention (aref *ca-addr* u)) 1))
+            (setf (aref *ca-unack* u) (+ n 1) (aref *ca-asked* u) now)))
         (setf (aref *ca-due* u) (+ now (ca-delay u))))
       (setq next (min next (aref *ca-due* u))))
     next))

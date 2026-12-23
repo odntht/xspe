@@ -1,0 +1,80 @@
+ok attach: 0000000000000000
+ok with no LHOST: this machine alone: 000000007F000001
+3705 0660: clients on 127.0.0.1 port 3705
+ok the listener's address: 000000007F000001
+ok the listener's port: 0000000000000E79
+ok a client connects: 0000000000000000
+ok a client before ACTCONNIN waits: 0000000000000000
+ok ACTCONNIN of another link: it waits: 0000000000000000
+ok DO TERMINAL-TYPE: 0000000000000003
+ok half an answer: 0000000000000001
+ok SB TERMINAL-TYPE SEND: 0000000000000006
+ok its bytes: FFFA1801FFF00000
+ok half a name: 0000000000000002
+ok DO EOR, WILL EOR: 0000000000000006
+ok DO BINARY, WILL BINARY: 0000000000000006
+3705 0660: a 3270 client
+ok connected: 0000000000000006
+ok the greeting: 0000000000000017
+ok REQCONT waits: 000B000000180102
+3705 0660: input before VTAM activated the client's LU is lost
+ok input before ACTLU: none: 0000000000000000
+ok lost: 0000000000000001
+ok a record: 0003902000107D01
+ok two records in one piece: the first: 00039020000F7D03
+ok the second waits for the next poll: 0000000000000000
+ok the second: 00039020000E6D00
+ok a piece that ends at IAC: 0000000000000000
+ok IAC IAC is one X'FF': 0003902000107DFF
+ok empty records: none: 0000000000000000
+ok options in a record: 00039020000F7D07
+ok WONT 99, DONT 98: 0000000000000006
+ok its bytes: FFFC63FFFE620000
+ok a subnegotiation without end is no data: 0000000000000000
+ok its end, and a record: 00039020000E7D00
+ok Interrupt Process: SIG: 004B80000010C900
+3705 0660: a record of more than 8192 bytes from the client: the rest is lost
+ok bytes past the buffer are counted: 0000000000000329
+ok 8192 bytes in PIUs of 215: 0000000000000027
+ok the first: 0002900000E4C1C1
+ok the last: 000190200023C1C1
+3705 0660: the host does not take the client's input: a record of 1 bytes is lost
+ok the client fills 56 of 64: 0000000000000038
+ok 24 records lost: 0000000000000341
+ok an answer to VTAM still fits: 0000000000000039
+ok data for the client: 0000000000000006
+ok its bytes: F1FFFFC1FFEF0000
+ok a DCF past the count: 0000000000000003
+ok a DCF under the RH: 0000000000000002
+ok no RU: 0000000000000002
+3705 0660: a write that is not a FID1 PIU is left (3 bytes, first 1C)
+ok a PIU shorter than its header: nothing: 0000000000000000
+ok INOP: 000B000000130102
+ok the port listens: 0000000000000000
+ok a client connects: 0000000000000000
+ok the next client waits for VTAM's ABCONN of the last: 0000000000000000
+3705 0660: a 3270 client
+ok all in one piece: connected: 0000000000000006
+ok REQCONT: 000B000000180102
+ok the first client's data do not reach the second: 0000000000000000
+ok nor its input the first one's session: 0000000000000000
+ok after ACTLU and BIND it has its own: 00039020000F7D01
+ok a client connects: 0000000000000000
+3705 0660: a line-mode client
+ok xterm: connected: 0000000000000006
+ok a line, its CR and NL left out: 000380000010D3D6
+ok the line behind it: 00038000000EE300
+ok an NL that comes later is not the next line's: 00038000000EC100
+3705 0660: the client takes no more bytes now: 28 lost
+ok a client connects: 0000000000000000
+ok IBM-1234 is no terminal: closed: 0000000000000000
+ok a client connects: 0000000000000000
+ok a name that does not end: closed: 0000000000000000
+ok a client connects: 0000000000000000
+ok GET: closed: 0000000000000000
+ok a client connects: 0000000000000000
+ok a client in its negotiation: 0000000000000001
+ok ACTPU of the remote NCP: no client: 0000000000000000
+ok and no call is answered: 0000000000000000
+PASS
+[exit 0]

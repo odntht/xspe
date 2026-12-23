@@ -28,6 +28,16 @@
 ;;;;       ACTLU (X'0D'): the LU's address (the DAF) and the SSCP's (the OAF) are
 ;;;;         kept; the LU is not bound.
 ;;;;       DACTLU (X'0E'), ABCONN (X'01020F'): the client's connection ends.
+;;;;       ACTCONNIN (X'010216') of the remote NCP's link (RMTSUBA, element 1): from
+;;;;         now on it answers calls. VTAM sends it once, after the link's
+;;;;         ACTLINK. A client that connects before waits in the port's backlog
+;;;;         (Hercules takes it, and its REQCONT is lost on a VTAM that has no
+;;;;         such line yet: the terminal hangs).
+;;;;       ABCONN of that link: the call has ended, the line answers the next.
+;;;;         VTAM sends it some time after INOP. A client taken before it would
+;;;;         be the one it ends.
+;;;;       ACTPU of the remote NCP (ERP), DACTLINK (X'01020B') and DACTCONNIN
+;;;;         (X'010217') of the link: no calls, and the one there is ends.
 ;;;;       BIND (X'31'): the LU's partner (the OAF) is kept, the LU session's
 ;;;;         sequence number starts again from 0, the LU is bound.
 ;;;;       UNBIND (X'32') but type X'02' (unbind with BIND forthcoming): the LU
@@ -67,7 +77,7 @@
     (declare (type u8 r10 r11 rq r14 r15) (type u32 daf oaf hi))
     (unless (/= (logand r10 #x80) 0)
       ;; FMD data for the LU
-      (when (and (= (logand r10 #xFC) 0) (= daf (aref *ca-lu* u)))
+      (when (and (= (logand r10 #xFC) 0) (/= daf 0) (= daf (aref *ca-lu* u)))
         (tn-host-data u +piu-hdr+ (min (- (max (buf16 8) 3) 3) (- count +piu-hdr+)) (logand r10 1)))
       (when (= (logand r11 #xF0) #x80)
         (let ((o (q-new u)) (n 0))
@@ -85,7 +95,8 @@
                  (qb o 14 #x02)
                  (setq n 2)
                  (cond ((= hi (ash (aref *ca-rmtsuba* u) -8))
-                        (ncp-name u o 15 1) (setq n 10) (setf (aref *ca-seq-b* u) 0))
+                        (ncp-name u o 15 1) (setq n 10) (setf (aref *ca-seq-b* u) 0)
+                        (tn-line u +line-off+))
                        ((= hi (ash (aref *ca-locsuba* u) -8))
                         (ncp-name u o 15 0) (setq n 10) (setf (aref *ca-seq-a* u) 0))))
                 ((and (= rq #x11) (= r14 #x01))
@@ -98,7 +109,12 @@
                  (cond ((and (= r14 #x02) (= r15 #x19) (> count 21))
                         (tn-say-node u (buf16 20)))
                        ((and (= r14 #x02) (= r15 #x0F))
-                        (tn-hangup u))))
+                        (tn-hangup u)
+                        (when (/= (aref *ca-line* u) +line-off+) (setf (aref *ca-line* u) +line-free+)))
+                       ((or (/= r14 #x02) (< count 18) (/= (buf16 16) (logior (aref *ca-rmtsuba* u) 1))) nil)
+                       ((= r15 #x16)
+                        (when (= (aref *ca-line* u) +line-off+) (setf (aref *ca-line* u) +line-free+)))
+                       ((or (= r15 #x0B) (= r15 #x17)) (tn-line u +line-off+))))
                 ((= rq #x0D)
                  (setf (aref *ca-lu* u) daf (aref *ca-sscp* u) oaf (aref *ca-bound* u) 0))
                 ((= rq #x0E) (tn-hangup u))
@@ -128,6 +144,7 @@
 (defun ncp-write (u count)
   "the PIU of COUNT bytes the host wrote, in *css-buf*"
   (declare (type u32 u count))
+  (when (>= *fmt-verbose* 2) (piu-say u 0 count 0))
   (if (or (< count +piu-hdr+) (/= (logand (aref *css-buf* 0) #xF0) #x10))
       (when (ca-say-once 2)
         (say 1 "3705 " (hex (aref *ca-addr* u) 4) ": a write that is not a FID1 PIU is left (" (udec count)

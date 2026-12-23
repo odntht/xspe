@@ -25,8 +25,12 @@ kit --ipl 0x148 --reply 'IEA101A=' conf/tk4-.cnf
 ```
 
 Each 3705 takes one Telnet or TN3270 client on its `lport` (TK4- has 3705s at 660 and 661, ports 37051
-and 37052). Add `--net lan` so that a terminal emulator on the host can connect (with the default `--net loop`
-only the kit can). VTAM must activate the NCP first (TK4-'s `N07` and `N10`).
+and 37052). With the default `--net loop` only the kit can connect. `--net lan` opens the ports on the host, at
+127.0.0.1: a terminal emulator on this machine can connect, and nobody else. To let other machines in, give the
+statement an `lhost`: an address of the host, or `*` for all of them. Telnet is not encrypted and the guest's
+logon is the only lock (TK4-'s users and passwords are in its manual), so do that only on a network you trust.
+VTAM must activate the NCP first (TK4-'s `N07` and `N10`). A run is paced (the default) for a person at a
+terminal: `--unpaced` lets the guest's clock run ahead, and a session that waits for its user is soon ended.
 
 The console's lines go to the terminal. `--reply TEXT=REPLY` types REPLY on the console each time the console
 writes a line that holds TEXT (rules split by `;`). The DASDs' writes go to their overlays (`IMAGE.xov` beside each
