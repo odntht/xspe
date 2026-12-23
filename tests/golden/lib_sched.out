@@ -3,4 +3,7 @@ frame-limit: stop=1 fd=0 insns=2 frames=1 ended=1
 insn-limit: stop=1 fd=0 insns=4 frames=0 ended=0
 fault-preserved: stop=2 fd=0 insns=1 frames=1 ended=0
 exit-preserved: stop=3 fd=0 insns=1 frames=1 ended=1
+late-default: (slot now) ((0 10) (1 13) (0 20) (1 23) (0 30) (1 33) (0 40)), next 43
+late-deadline: (slot now) ((0 10) (1 13) (0 20) (1 23) (0 30) (1 33) (0 40)), next 43
+late-reached: (slot now) ((0 14) (1 21) (0 21) (1 28) (0 35) (1 42) (0 42)), next 45
 [exit 0]

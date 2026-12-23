@@ -1,7 +1,7 @@
 ;;;; sched.lisp - a machine's event slots: each device's next event at a cycle of the machine's clock.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; (DEFINE-EVENT-SLOTS COUNT N [DISPATCH]), in a machine's file, defines in
+;;;; (DEFINE-EVENT-SLOTS COUNT N [DISPATCH [CLOCK]]), in a machine's file, defines in
 ;;;; the package of COUNT's symbol (the machine's):
 ;;;;
 ;;;;   *NOW*, *NEXT-EVENT*     the clock (cycles, u64) and the earliest slot's cycle
@@ -12,8 +12,13 @@
 ;;;;   SCHED-RESET             every slot empty
 ;;;;   SCHED-RECOMPUTE         *NEXT-EVENT* from the slots
 ;;;;   RUN-EVENTS              with DISPATCH (a function of the slot number): every event due by
-;;;;                           *NOW*, in deadline order, each run with *NOW* at its deadline and its
-;;;;                           slot emptied first, then *NOW* back
+;;;;                           *NOW*, in deadline order, each with its slot emptied first
+;;;;
+;;;; CLOCK is what a handler that runs late finds in *NOW*: :DEADLINE (the
+;;;; default), the cycle it was due, and *NOW* goes back after the last one;
+;;;; :REACHED, the cycle the machine is at, which nothing here moves. With
+;;;; :REACHED a periodic event counts its next cycle from the one it was due,
+;;;; which its device keeps, never from *NOW*, or each one's lateness adds up.
 ;;;;
 ;;;; *NEXT-EVENT* is the earliest slot's cycle after each of these, so a
 ;;;; machine's step loop compares one number with *NOW*. The N64, the PS1
@@ -21,7 +26,9 @@
 
 (in-package :lib)
 
-(defmacro define-event-slots (count n &optional dispatch)
+(defmacro define-event-slots (count n &optional dispatch (clock :deadline))
+  (unless (member clock '(:deadline :reached))
+    (error "define-event-slots ~S: the clock is :deadline or :reached, not ~S" count clock))
   (let* ((pkg (symbol-package count))
          (now (intern "*NOW*" pkg)) (next (intern "*NEXT-EVENT*" pkg)) (slots (intern "*EV-AT*" pkg))
          (never (intern "EV-NEVER" pkg)) (recompute (intern "SCHED-RECOMPUTE" pkg))
@@ -60,23 +67,24 @@
          (setq ,next ,never)
          nil)
        ,@(when dispatch
-           `((defun ,run ()
-               "every event due at *NOW*, in deadline order, each with *NOW* at its deadline; then *NOW* back"
-               (let ((target ,now))
-                 (declare (type u64 target))
-                 (loop
-                   (let ((slot 255) (due ,never))
-                     (declare (type u8 slot) (type u64 due))
-                     (dotimes (i ,count)
-                       (when (and (<= (aref ,slots i) target) (< (aref ,slots i) due))
-                         (setq due (aref ,slots i) slot i)))
-                     (when (= slot 255) (return))
-                     (setf (aref ,slots slot) ,never)
-                     (setq ,now due)
-                     (,dispatch slot)))
-                 (setq ,now target)
-                 (,recompute))
-               nil))))))
+           (let ((limit (if (eq clock :deadline) 'target now)))
+             `((defun ,run ()
+                 "every event due at *NOW*, in deadline order"
+                 (let ((target ,now))
+                   (declare (type u64 target) (ignorable target))
+                   (loop
+                     (let ((slot 255) (due ,never))
+                       (declare (type u8 slot) (type u64 due))
+                       (dotimes (i ,count)
+                         (when (and (<= (aref ,slots i) ,limit) (< (aref ,slots i) due))
+                           (setq due (aref ,slots i) slot i)))
+                       (when (= slot 255) (return))
+                       (setf (aref ,slots slot) ,never)
+                       ,@(when (eq clock :deadline) `((setq ,now due)))
+                       (,dispatch slot)))
+                   ,@(when (eq clock :deadline) `((setq ,now target)))
+                   (,recompute))
+                 nil)))))))
 
 ;; (run-until-frame-end (STOP FRAME-DONE INSNS INSN-LIMIT FRAMES FRAME-LIMIT) STEP AT-FRAME-END...):
 ;; a machine's run of one frame, its variables named: STEP over and over until STOP is set or

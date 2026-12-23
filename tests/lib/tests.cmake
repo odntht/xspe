@@ -476,7 +476,8 @@ foreach(chip opl2 opl3 spkr)
     xspe_eval_test(lib_synprove_${chip} ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/aud${chip}.lisp ${XSPE_LIB}
         ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/synprove.lisp)
 endforeach()
-# run-until-frame-end (src/lib/sched.lisp): frame completion, insn/frame limits, and preserving fault/exit stop codes
+# run-until-frame-end (src/lib/sched.lisp): frame completion, insn/frame limits, and preserving fault/exit stop codes;
+# define-event-slots: what a handler that runs late finds in *NOW*, the cycle it was due or the one reached
 xspe_eval_test(lib_sched ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/sched.lisp)
 # arch-neutral periodic runtime profiling counters (src/lib/prof.lisp)
 xspe_eval_test(lib_prof ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/prof.lisp)
