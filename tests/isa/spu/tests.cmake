@@ -21,6 +21,8 @@ xspe_eval_test(spu_fpscr ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/fp
 # an hle build: the single-precision FPSCR flags left out (src/isa/spu/float.lisp, fpscr-or)
 xspe_eval_test(spu_fpscr_hle ${XSPE_CORE} ${spu_t}/hlebuild.lisp ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/fpscrhle.lisp)
 xspe_eval_test(spu_dma ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/util.lisp ${spu_t}/dma.lisp)
+# the channels and commands as facts, with the manual's page at each row, against that executor
+xspe_eval_test(spu_channels ${XSPE_CORE} ${XSPE_SPU} ${spu_t}/channels.lisp)
 # getllar, putllc and putlluc in their line's stripe (the spu-cas switch,
 # XSPE_THREADS_HOST): with one thread, the same results
 ctil_golden(spu_dma_cas --eval ${XSPE_GOLDEN_DIR}/spu_dma.out
