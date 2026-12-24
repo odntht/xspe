@@ -21,11 +21,13 @@
           (t 'nil))))
 
 (defmacro nx-present-draw (p gfx)
-  (let ((sym (find-symbol "PRESENT-DRAW" :present))
-        (sw (find-symbol "PRESENT-SW-DRAW" :present)))
-    (cond (sym `(,sym ,p ,gfx))
-          (sw `(,sw ,gfx))
-          (t `(nx-present-skip ,p 0)))))
+  (let ((sw (find-symbol "PRESENT-SW-DRAW" :present)))
+    (if sw `(,sw ,gfx) `(nx-present-skip ,p 0))))
+
+;; a presenter that keeps colour targets shows the one at GVA; the others show nothing here, as MX-SHOW's default
+(defmacro nx-present-show (gva width height)
+  (let ((sym (find-symbol "PRESENT-SHOW-TARGET" :present)))
+    (if sym `(,sym present:*present* ,gva ,width ,height) 0)))
 
 (defun mx-event (ch kind)
   "Forward 3D and compute engine events over the backend-neutral presenter interface."
@@ -37,3 +39,8 @@
                  ((= kind +mx-event-draw+) (nx-present-draw p *mx-gfx*))
                  ((= kind +mx-event-draw-texture+) (nx-present-skip p 0))))))
   nil)
+
+(defun mx-show (gva width height)
+  "the display shows the presenter's image of the colour target at GVA, WIDTH x HEIGHT -> 1; 0 when there is none"
+  (declare (type (unsigned-byte 64) gva) (type (unsigned-byte 32) width height) (ignorable gva width height))
+  (nx-present-show gva width height))

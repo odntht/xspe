@@ -16,6 +16,7 @@
     #:present-copy-gfx #:present-align #:present-skip #:present-mix #:present-texture-hash
     #:present-sampler-key #:present-surface-mtl-format
     #:present-target #:present-image-attach #:present-max-images #:present-gpu-open #:present-gpu-close
+    #:present-show-target
     #:present-video-mode #:present-fit-rect #:pr-aspect-w #:pr-aspect-h
     #:present-flush
     ;; state accessors

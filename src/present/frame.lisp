@@ -1831,20 +1831,6 @@
           (host-vkp-image-use crop 1))))
     crop))
 
-(defun present-show-target (p gva width height)
-  "End the frame showing the cached target at (GVA, WIDTH, HEIGHT) -> 1 when found, else 0."
-  (declare (type present p) (type u64 gva) (type u32 width height))
-  (let ((image 0))
-    (declare (type u32 image))
-    (when (= (pr-open p) 0) (return-from present-show-target 0))
-    (unless (= gva 0)
-      (dotimes (i (pr-target-count p))
-        (when (and (= image 0) (= (aref (pr-target-address p) i) gva)
-                   (= (aref (pr-target-width p) i) width) (= (aref (pr-target-height p) i) height))
-          (setq image (aref (pr-target-image p) i)))))
-    (present-frame-end p image)
-    (if (= image 0) 0 1)))
-
 (defmacro present-invalidate-targets (p gva bytes &optional drop-view-fn)
   "Drop and forget any cached render targets overlapping [GVA, GVA + BYTES)."
   (let ((pv (gensym "P")) (gv (gensym "GVA")) (bv (gensym "BYTES"))
