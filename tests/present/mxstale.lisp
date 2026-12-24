@@ -121,7 +121,7 @@
   (mxm (mxi set-depth-test) 1)
   (let ((p present:*present*))
     (labels ((state (write stencil) (mxm (mxi set-depth-write) write) (mxm (mxi set-stencil-test) stencil))
-             (draw () (mx-3d-derive 0 (gs primitive topology)) (present::present-pass p *mx-gfx*) (mx-vk-note-target-writes p 0))
+             (draw () (mx-3d-derive 0 (gfx-ref *mx-gfx* primitive topology)) (present::present-pass p *mx-gfx*) (mx-vk-note-target-writes p 0))
              (dirty () (aref (present:rtc-dirty present:*rtcache*) (present:rtcache-slot-of (present:rtcache-at #x240000)))))
       (macrolet ((after (what want &body body) `(progn (mx-flush-targets) ,@body (check ,what (dirty) ,want))))
         (state 1 0)
