@@ -8046,11 +8046,26 @@ void CTIL_N(host_sched_unlock)(void)
 uint8_t CTIL_N(host_sched_held)(void) { return sched_held; }
 #endif
 
+#if defined(__APPLE__)
+/* for a build with no SDL window; winsdl.c's definition replaces this one */
+__attribute__((weak)) void CTIL_N(host_main_pump)(void)
+{
+}
+#endif
+
 void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 {
 	struct timespec ts;
 	if (who >= SCHED_WHO)
 		return;
+#if defined(__APPLE__)
+	/* the main thread pumps the window's events, so its wait stays short */
+	if (pthread_main_np()) {
+		CTIL_N(host_main_pump)();
+		if (!usec || usec > 16000u)
+			usec = 16000u;
+	}
+#endif
 	if (!usec) {
 		pthread_cond_wait(&sched_cond[who], &sched_lock);
 		return;
