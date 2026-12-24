@@ -261,7 +261,8 @@
                      (set-dst uni shi))))
 
                (,defalu-mac imnmx (:doc "IMNMX: the minimum of a and b where the predicate at 87 holds, else the maximum")
-                 (if (or (/= x 0) (/= pred-x 7) (/= p 7) (/= q 7))
+                 ;; GA10F compiler output leaves PRED-X, P and Q all zero (unused fields), as well as all PT
+                 (if (or (/= x 0) (not (or (and (= pred-x 7) (= p 7) (= q 7)) (and (= pred-x 0) (= p 0) (= q 0)))))
                      (raise :not-described)
                      (let* ((a op-a) (b op-b)
                             (less (if (= signed 1) (b2i (< (sext 32 a) (sext 32 b))) (b2i (< a b)))))

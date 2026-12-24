@@ -278,9 +278,11 @@
                (dotimes (i (length words)) (setf (aref (isel:sm86spv-code xl) i) (aref words i)))
                (isel:sm86spv-translate xl (length words) 0 0))))
       (oz-check= "ftz spv ok" (> (xl-run '((fadd-rr :rd 0 :ra 1 :rb 2 :ftz 1) (exit))) 0) t)
-      (oz-check= "ftz denorm mode 2" (isa.spirv::sps-denorm (isel:sm86spv-sh xl)) 2)
+      (oz-check= "ftz denorm mode" (isa.spirv::sps-denorm (isel:sm86spv-sh xl))
+                         (if (isa.vk:vk-limit isa.vk::shader-denorm-flush-to-zero-float32) 2 0))
       (oz-check= "preserve spv ok" (> (xl-run '((fadd-rr :rd 0 :ra 1 :rb 2 :ftz 0) (exit))) 0) t)
-      (oz-check= "preserve denorm mode 1" (isa.spirv::sps-denorm (isel:sm86spv-sh xl)) 1)
+      (oz-check= "preserve denorm mode" (isa.spirv::sps-denorm (isel:sm86spv-sh xl))
+                         (if (isa.vk:vk-limit isa.vk::shader-denorm-preserve-float32) 1 0))
       (oz-check= "w2 int/ipa-u spv ok"
                  (> (xl-run '((ipa-u :rd 0 :ua 63 :attr #x20 :uidx 1 :roff 255 :pred-d 7)
                               (imad-wide-rr :rd 4 :ra 1 :rb 2 :rc 3 :p 0)

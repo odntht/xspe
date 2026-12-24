@@ -11,7 +11,18 @@
     (b-neg ftz) (c-neg ftz) (ftz sat)
     (b-abs b-neg) (b72 f75w2)
     (b78 b77) (b78 a-neg) (b78 b-neg) (b77 a-neg) (b77 b-neg)
-    (signed x) (signed c-neg) (signed sh))
+    (signed x) (signed c-neg) (signed sh)
+    (a-neg ftz) (a-abs ftz) (b80 pred-s-not) (hi right)
+    ;; the flag sets of one game's shaders that no set above holds, up to three flags
+    (c-neg ftz sat)
+    (a-abs b-abs ftz) (a-neg b-neg ftz) (b-abs b-neg ftz) (a-abs c-neg ftz) (a-neg c-neg ftz)
+    (c-abs c-neg ftz) (a-neg c-abs ftz) (a-abs c-abs ftz) (b-neg c-neg ftz)
+    (b-neg b80 b90) (a-neg b-neg b80) (a-neg b-neg b90)
+    (a-abs b80 pred-s-not) (b-neg b80 pred-s-not)
+    (b-abs b60 b73) (b-neg b60 b73) (b60 b72)
+    (pred-s-not signed) (hi w) (dc scr) (e ue)
+    (a-abs b-neg ftz) (a-abs a-neg ftz) (a-neg b-abs ftz) (a-abs ftz sat) (a-neg ftz sat)
+    (b-neg ftz sat) (b-abs ftz sat) (a-abs b-abs b80) (a-abs b80 b90) (b-abs b80 b90))
   "Field modifier pairs planned together by GUEST-FRONT (:combine).")
 
 (defparameter *sm86-modifier-sets* *sass128-modifier-sets*

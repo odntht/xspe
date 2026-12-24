@@ -13,7 +13,11 @@
   `(define-sm86-translator sm86spv
      :hosts ,(if (not (eq (build-value :mode :hle) :hle))
                  '(:spv-float-flush :spv-float)
-                 '(:spv-float-flush-any :spv-float-any))))
+                 '(:spv-float-flush-any :spv-float-any))
+     ;; only the float controls that the build's device has, as the SM53 translator does
+     :device-modes ,(append (and (isa.vk:vk-limit isa.vk::shader-signed-zero-inf-nan-preserve-float32) '(:nan-preserve))
+                            (and (isa.vk:vk-limit isa.vk::shader-denorm-preserve-float32) '(:denorm-preserve))
+                            (and (isa.vk:vk-limit isa.vk::shader-denorm-flush-to-zero-float32) '(:denorm-flush)))))
 (sm86-define-spv)
 
 (defpackage :sm86vk

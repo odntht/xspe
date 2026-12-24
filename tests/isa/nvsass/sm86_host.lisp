@@ -26,7 +26,7 @@
     (values buf (length words))))
 
 ;; 1. Modifier sets and bindless tag round-trip
-(want "modifier-sets count" (length *sm86-modifier-sets*) 16)
+(want "modifier-sets count" (length *sm86-modifier-sets*) 52)
 (let ((tag (sm86-btag-make 4 1 3 12 0 0 #x00100000)))
   (want "btag mode" (sm86-btag-mode tag) 4)
   (want "btag op" (sm86-btag-op tag) 1)
