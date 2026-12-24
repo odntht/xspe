@@ -456,6 +456,9 @@
                   (and (/= xfm 0) (or (/= xfm 1) (= (vk-format-host-bytes code :vertex) 0))))
           (return-from present-draw-state 3))
         (setf (gfx-ref pg vertex-attribute i format) (vk-format-of code :vertex)))))
+  ;; the pass draws at most 4 targets; slots 4..7 of the copy still hold guest codes, which are no VkFormat
+  (setf (gfx-ref pg color-target count) (min 4 (gfx-ref gfx color-target count)))
+  (setf (gfx-ref pg blend count) (min 4 (gfx-ref gfx blend count)))
   (dotimes (i 4)
     (let ((vkf (if (= (aref (pr-pass-color p) i) 0) 0 (present-surface-vk-format (gfx-ref gfx color-target i format)))))
       (declare (type u32 vkf))
