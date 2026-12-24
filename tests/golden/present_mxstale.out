@@ -44,5 +44,10 @@ a read beside it:
 ok   an array of two slices, one of them a target: 0
 ok   both of them targets: 1
 ok   with four levels, of which a target has one: 0
+ok   a depth target, written back: 0
+ok   a draw that only tests it: 0
+ok   a draw that writes depth: 1
+ok   and one that only tests it, before it is written back: 1
+ok   a draw with a stencil test: 1
 0 failed
 [exit 0]
