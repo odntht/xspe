@@ -49,5 +49,8 @@ ok   a draw that only tests it: 0
 ok   a draw that writes depth: 1
 ok   and one that only tests it, before it is written back: 1
 ok   a draw with a stencil test: 1
+ok   a clear of its depth, depth write off: 1
+ok   a clear of its stencil, stencil test off: 1
+ok   a clear of the colour beside it: 0
 0 failed
 [exit 0]

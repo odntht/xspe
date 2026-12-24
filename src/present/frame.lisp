@@ -1868,8 +1868,9 @@
                    (present-rtcache-evicted ,j)
                    (rtcache-clear-slot ,rc ,j))))))))))
 
-(defmacro present-note-target-writes (p gfx valid-va-fn bpp-fn span-fn)
-  "Bump write generation and record layout/span of active attachment images of GFX in *RTCACHE*."
+(defmacro present-note-target-writes (p gfx valid-va-fn bpp-fn span-fn depth-written)
+  "Record layout/span of active attachment images of GFX in *RTCACHE* and bump the write generation of the colour ones, and
+   of the depth one where DEPTH-WRITTEN is true (GFX-DEPTH-STATE-INFO's for a draw, the aspects' for a clear)."
   (let ((pv (gensym "P")) (gv (gensym "GFX")) (rc (gensym "RC")) (n (gensym "N"))
         (pw (gensym "PW")) (ph (gensym "PH")) (deferred (gensym "DEF"))
         (colors (gensym "COLS")) (pass-d (gensym "PASSD"))
@@ -1925,7 +1926,7 @@
                             (rtcache-record ,pick ,img 1 ,addr ,pw ,ph ,vkf ,fmt ,layout ,pitch ,tile ,span ,depth-p))))
                     ;; a depth target that the draw only tests stays clean: a texture read of it then
                     ;; writes it back one time, not at each draw
-                    (when (or (= ,depth-p 0) (= (gfx-ref ,gv depth write) 1) (= (gfx-ref ,gv stencil test) 1))
+                    (when (or (= ,depth-p 0) ,depth-written)
                       (rtcache-mark-dirty ,img))))))
          (dotimes (,i ,n)
            (,rec (aref ,colors ,i) (gfx-ref ,gv attachment ,i address) (gfx-ref ,gv color-target ,i format)

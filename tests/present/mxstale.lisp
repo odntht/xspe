@@ -121,7 +121,7 @@
   (mxm (mxi set-depth-test) 1)
   (let ((p present:*present*))
     (labels ((state (write stencil) (mxm (mxi set-depth-write) write) (mxm (mxi set-stencil-test) stencil))
-             (draw () (mx-3d-derive 0 (gs primitive topology)) (present::present-pass p *mx-gfx*) (mx-vk-note-target-writes p))
+             (draw () (mx-3d-derive 0 (gs primitive topology)) (present::present-pass p *mx-gfx*) (mx-vk-note-target-writes p 0))
              (dirty () (aref (present:rtc-dirty present:*rtcache*) (present:rtcache-slot-of (present:rtcache-at #x240000)))))
       (macrolet ((after (what want &body body) `(progn (mx-flush-targets) ,@body (check ,what (dirty) ,want))))
         (state 1 0)
@@ -130,7 +130,12 @@
         (after "a draw that only tests it" 0 (state 0 0) (draw))
         (after "a draw that writes depth" 1 (state 1 0) (draw))
         (after "and one that only tests it, before it is written back" 1 (state 1 0) (draw) (state 0 0) (draw))
-        (after "a draw with a stencil test" 1 (state 0 1) (draw))))))
+        (after "a draw with a stencil test" 1 (state 0 1) (draw))
+        ;; CLEAR_SURFACE takes its aspects from its own word: depth write and the stencil test have no say in it
+        (state 0 0)
+        (after "a clear of its depth, depth write off" 1 (mxm (mxi clear-surface) 1))
+        (after "a clear of its stencil, stencil test off" 1 (mxm (mxi clear-surface) 2))
+        (after "a clear of the colour beside it" 0 (mxm (mxi clear-surface) #x3C))))))
 
 (host-wmem-reserve 39)
 (maxwell-reset)

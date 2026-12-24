@@ -624,10 +624,14 @@
     (mx-vk-writeback-pixel fmt src dst bpp hbpp xfm))
   nil)
 
-(defun mx-vk-note-target-writes (p)
-  "bump write generation and record layout/span of every active attachment image in present:*rtcache*"
-  (declare (type present:present p))
-  (present:present-note-target-writes p *mx-gfx* mx-vk-valid-va-p isel:mxgfx-texfmt-bytes isel:mxgfx-target-span)
+(defun mx-vk-note-target-writes (p clear)
+  "bump write generation and record layout/span of every active attachment image in present:*rtcache*: after a clear (CLEAR 1),
+   which writes the depth target whatever the depth test's state says, or a draw (0)"
+  (declare (type present:present p) (type (unsigned-byte 1) clear))
+  (multiple-value-bind (active written) (gfx-depth-state-info *mx-gfx*)
+    (declare (ignore active))
+    (when (= clear 1) (setq written (/= (logand (gfx-ref *mx-gfx* clear aspects) 6) 0)))
+    (present:present-note-target-writes p *mx-gfx* mx-vk-valid-va-p isel:mxgfx-texfmt-bytes isel:mxgfx-target-span written))
   (let* ((gfx *mx-gfx*)
          (pw (gfx-ref gfx pass width))
          (ph (gfx-ref gfx pass height)))
@@ -975,7 +979,7 @@
   (let* ((gfx *mx-gfx*) (zt-ms (mx-depth-samples ch gfx)))
     (declare (type (unsigned-byte 32) zt-ms))
     (present:present-clear p gfx)
-    (mx-vk-note-target-writes p)
+    (mx-vk-note-target-writes p 1)
     (present:present-cov-clear-ms-depth p gfx zt-ms))
   nil)
 
@@ -1041,7 +1045,7 @@
           (if (mx-ms-special-p ch *mx-gfx*)
               (when (= (mx-vk-cov-draw p ch vs fs) 1)
                 (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
-                (mx-vk-note-target-writes p))
+                (mx-vk-note-target-writes p 0))
               (progn
                 (setf (present:pr-zpass-count p) (if (= zpass 1) 1 0))
                 (let ((ok (present::present-draw p *mx-gfx* vs fs)))
@@ -1049,7 +1053,7 @@
                   (setf (present:pr-zpass-count p) 0)
                   (when (= ok 1)
                     (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
-                    (mx-vk-note-target-writes p)))))))))
+                    (mx-vk-note-target-writes p 0)))))))))
   nil)
 
 (defun present::present-gpu-open (p)
@@ -1117,7 +1121,7 @@
                    1)
             (present:present-texpart-invalidate)
             (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
-            (mx-vk-note-target-writes p))))))
+            (mx-vk-note-target-writes p 0))))))
   nil)
 
 (defun mx-event (ch kind)
