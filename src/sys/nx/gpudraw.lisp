@@ -247,11 +247,17 @@
   "1 when the presenter is open and supports ZPASS_PIXEL_CNT occlusion queries"
   (if (= (present:pr-open present:*present*) 1) 1 0))
 
+;; no draw is counted before the guest's first clear or report of the count: a guest that enables the count and never
+;; reads it (SET_ZPASS_PIXEL_COUNT) pays for no query. A first report with no clear before it does not count earlier draws
+(declaim (type (unsigned-byte 8) *mx-zpass-used*))
+(defparameter *mx-zpass-used* 0)
+
 (defun mx-query-zpass ()
   "flush pending draws, wait for GPU completion, and return the accumulated ZPASS_PIXEL_CNT sample count"
   (let ((p present:*present*))
     (when (= (present:pr-open p) 0)
       (return-from mx-query-zpass 0))
+    (setq *mx-zpass-used* 1)
     (present:present-flush p)
     (present:present-gpu-wait)
     (present:present-query-count)))
@@ -259,6 +265,7 @@
 (defun mx-query-zpass-clear ()
   "reset the accumulated ZPASS_PIXEL_CNT sample count"
   (when (= (present:pr-open present:*present*) 1)
+    (setq *mx-zpass-used* 1)
     (present:present-query-clear))
   nil)
 
@@ -1047,7 +1054,7 @@
                 (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
                 (mx-vk-note-target-writes p))
               (progn
-                (setf (present:pr-zpass-count p) (if (= zpass 1) 1 0))
+                (setf (present:pr-zpass-count p) (if (and (= zpass 1) (= *mx-zpass-used* 1)) 1 0))
                 (let ((ok (present::present-draw p *mx-gfx* vs fs)))
                   (declare (type (unsigned-byte 8) ok))
                   (setf (present:pr-zpass-count p) 0)
@@ -1061,6 +1068,7 @@
   (declare (type present:present p) (ignorable p))
   (present::progs-reset)
   (present:present-query-clear)
+  (setq *mx-zpass-used* 0)
   (setq present:*progs-verbose* (if (>= lib:*fmt-verbose* 2) 1 0)
         *mx-vk-corner-in-place* 0 *mx-vk-corner-copy* 0 *mx-vk-fs-corner* 0 *mx-vk-fixed-data* 0 *mx-vk-data-at* 0)
   (dotimes (i 8) (setf (aref *mx-vk-corner-why* i) 0))
@@ -1117,7 +1125,9 @@
                     p gfx x0 y0 w h sx0 sy0 du dv
                     (max 1 (gs texture 0 width)) (max 1 (gs texture 0 height))
                     (if (= (gs texture 0 unnormalized) 1) 1 0) (if lower-left 1 0)
-                    (if (= (mxf :3d set-zpass-pixel-count enable (reg-3d ch set-zpass-pixel-count)) 1) 1 0))
+                    (if (and (= *mx-zpass-used* 1)
+                             (= (mxf :3d set-zpass-pixel-count enable (reg-3d ch set-zpass-pixel-count)) 1))
+                        1 0))
                    1)
             (present:present-texpart-invalidate)
             (setq *mx-vk-drawn* (+ *mx-vk-drawn* 1))
