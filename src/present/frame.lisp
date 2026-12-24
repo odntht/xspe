@@ -1923,7 +1923,10 @@
                             (when (/= (aref (rtc-image ,rc) ,pick) 0)
                               (present-rtcache-evicted ,pick))
                             (rtcache-record ,pick ,img 1 ,addr ,pw ,ph ,vkf ,fmt ,layout ,pitch ,tile ,span ,depth-p))))
-                    (rtcache-mark-dirty ,img)))))
+                    ;; a depth target that the draw only tests stays clean: a texture read of it then
+                    ;; writes it back one time, not at each draw
+                    (when (or (= ,depth-p 0) (= (gfx-ref ,gv depth write) 1) (= (gfx-ref ,gv stencil test) 1))
+                      (rtcache-mark-dirty ,img))))))
          (dotimes (,i ,n)
            (,rec (aref ,colors ,i) (gfx-ref ,gv attachment ,i address) (gfx-ref ,gv color-target ,i format)
                  (gfx-ref ,gv attachment ,i layout) (gfx-ref ,gv attachment ,i pitch)
