@@ -1,4 +1,4 @@
-;;;; mtlcleargpu.lisp - live Apple GPU test for masked colour clear (present-clear-masked).
+;;;; mtlcleargpu.lisp - live Apple GPU test for masked colour clear (present-clear-masked) and integer targets.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :present)
@@ -51,4 +51,47 @@
         (when (or (/= px #xFFFFFFFF) (/= (pr-clears p) 2))
           (host-write-string "FAIL: clearmask mismatch") (host-newline)
           (return-from main 1)))))
+  (unless (= (present-open 64 64 2) 0)
+    (return-from main 1))
+  ;; an integer target takes the register's bits as its value: R8Uint 7 and R8Sint -3, each alone and beside
+  ;; a float target
+  (let ((p *present*)
+        (g *mtl-clear-gfx*)
+        (u8u (mtl-value MTLPixelFormatR8Uint))
+        (u8s (mtl-value MTLPixelFormatR8Sint)))
+    (setf (gfx-ref g color-target 0 format) u8u
+          (gfx-ref g attachment 0 address) #x21000000
+          (gfx-ref g clear write-mask) #xF
+          (gfx-ref g clear r) (bits-f32 7))
+    (present-clear p g)
+    (let ((a (present-target p #x21000000 64 64 u8u)))
+      (present-frame-end p 0)
+      (host-mtlp-wait)
+      (host-mtlp-read-image a 64 64 0 1))
+    (let ((got (host-mtlp-get 0 1)))
+      (declare (type u32 got))
+      (host-write-string "r8uint=") (host-write-udec got) (host-newline)
+      (unless (= got 7) (host-write-string "FAIL: r8uint") (host-newline) (return-from main 1)))
+    (present-frame p)
+    (setf (gfx-ref g color-target count) 2
+          (gfx-ref g color-target 1 format) u8s
+          (gfx-ref g attachment 1 address) #x22000000
+          (gfx-ref g clear attachment) 1
+          (gfx-ref g clear r) (bits-f32 #xFFFFFFFD))
+    (present-clear p g)
+    (let ((b (present-target p #x22000000 64 64 u8s)))
+      (present-frame-end p 0)
+      (host-mtlp-wait)
+      (host-mtlp-read-image b 64 64 0 1))
+    (let ((got (host-mtlp-get 0 1)))
+      (declare (type u32 got))
+      (host-write-string "r8sint=") (host-write-udec got) (host-newline)
+      (unless (= got 253) (host-write-string "FAIL: r8sint") (host-newline) (return-from main 1)))
+    (host-write-string "integer clears=") (host-write-udec (pr-clears p))
+    (host-write-string " skipped=") (host-write-udec (pr-skipped p))
+    (host-newline)
+    (present-close)
+    (when (or (/= (pr-clears p) 2) (/= (pr-skipped p) 0))
+      (host-write-string "FAIL: integer clear skipped") (host-newline)
+      (return-from main 1)))
   0)

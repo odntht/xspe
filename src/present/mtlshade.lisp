@@ -67,6 +67,28 @@
         (ais-out sh i col)))
     (mtl-load-air-library a device sh)))
 
+(defun present-mtl-build-clear-fs (a device att kind)
+  "Build and load a clear fragment shader that writes colour attachment ATT alone, as floats (KIND 0),
+   unsigned (1) or signed (2) integers: the flat varying 0 holds the value as floats"
+  (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type u32 att kind))
+  (let ((sh *mtl-air-shader*)
+        (iface *mtl-air-iface*))
+    (shade-iface-reset iface (gfx-code shade-stage fragment))
+    (shade-iface-input iface 0 (gfx-code shade-slot frag-coord) 0 (gfx-code shade-interp noperspective))
+    (shade-iface-input iface 1 (gfx-code shade-slot varying) 0 (gfx-code shade-interp flat))
+    (setf (sif-in-used iface) #b11)
+    (shade-iface-output iface 0 (gfx-code shade-slot color) att)
+    (setf (sif-out-used iface) #b1)
+    (ais-begin-fragment sh iface)
+    (let ((v (ais-in sh 1)))
+      (unless (= kind 0)
+        (setf (aref (isa.air::ash-out-ty sh) 0) isa.air::+aty-v4i32+
+              (isa.air::ash-out-sint sh) (if (= kind 2) 1 0))
+        (setq v (isa.air::ais-cast sh isa.air::+aty-v4i32+
+                                   (if (= kind 2) isa.air::+cast-fptosi+ isa.air::+cast-fptoui+) v)))
+      (ais-out sh 0 v))
+    (mtl-load-air-library a device sh)))
+
 (defun present-mtl-compute-program (a device sh)
   "Load the finished AIR module SH as a Metal 4 compute pipeline -> it, or 0"
   (declare (type mtl-arena a) (type (unsigned-byte 64) device) (type air-shader sh))

@@ -27,6 +27,46 @@
        (case code (,codes 1) (otherwise 0)))))
 (define-mtl-host-surface-check)
 
+(defmacro define-mtl-surface-kind ()
+  (flet ((codes (kind)
+           (loop for f in isa.mtl::*mtl-formats*
+                 for code = (and (eq (getf (cdr f) :kind) kind) (isa.mtl::mtl-find-value (car f) nil))
+                 when code collect code)))
+    `(defun present-mtl-surface-kind (code)
+       "the class of the values of MTLPixelFormat CODE: 1 unsigned integers, 2 signed, 0 else"
+       (declare (type u32 code))
+       (case code (,(codes :uint) 1) (,(codes :sint) 2) (otherwise 0)))))
+(define-mtl-surface-kind)
+
+(defun present-clear-inexact-p (code values)
+  "true when a channel that the 32-bit integer format CODE holds is past 2^24, where a float is not exact;
+   narrower formats saturate, as the console's do"
+  (declare (type u32 code) (type (simple-array single-float (4)) values))
+  (let ((n (cond ((or (= code (mtl-value MTLPixelFormatR32Uint)) (= code (mtl-value MTLPixelFormatR32Sint))) 1)
+                 ((or (= code (mtl-value MTLPixelFormatRG32Uint)) (= code (mtl-value MTLPixelFormatRG32Sint))) 2)
+                 ((or (= code (mtl-value MTLPixelFormatRGBA32Uint)) (= code (mtl-value MTLPixelFormatRGBA32Sint))) 4)
+                 (t 0))))
+    (dotimes (i n)
+      (when (> (abs (aref values i)) 16777216.0)
+        (return-from present-clear-inexact-p t)))
+    nil))
+
+(defun present-integer-pass-p (g)
+  "1 when a colour target of G holds integers"
+  (declare (type gfx g))
+  (dotimes (i (min 4 (gfx-ref g color-target count)))
+    (unless (= (present-mtl-surface-kind (present-surface-mtl-format (gfx-ref g color-target i format))) 0)
+      (return-from present-integer-pass-p 1)))
+  0)
+
+(defun present-clear-number (value kind)
+  "the clear register VALUE of a target of integer KIND, as the number it holds"
+  (declare (type single-float value) (type u32 kind))
+  (let ((bits (f32-bits value)))
+    (cond ((= kind 1) (float bits 1.0))
+          ((= kind 2) (float (sext 32 bits) 1.0))
+          (t value))))
+
 (defun present-surface-mtl-format (code)
   "the MTLPixelFormat of surface format CODE (guest format or direct MTLPixelFormat), 0 for none"
   (declare (type u32 code))
@@ -714,6 +754,29 @@
         (texcache-clear-dirty i)
         (values y0 band-h)))))
 
+(declaim (type (simple-array single-float (4)) *present-clear-values*))
+(defvar *present-clear-values* (make-array 4 :element-type 'single-float :initial-element 0.0))
+
+(defun present-clear-typed-fs (p att kind)
+  "The one-output clear MTLFunction of colour attachment ATT and value KIND, built on first use; 0 for none"
+  (declare (type present p) (type u32 att kind))
+  (let* ((k (+ 5 (* 3 att) kind))
+         (fn (aref (pr-cfs-fn p) k)))
+    (declare (type u32 k) (type u64 fn))
+    (unless (= fn 0)
+      (return-from present-clear-typed-fs fn))
+    (let ((lib (present-mtl-build-clear-fs *present-arena* (pr-device p) att kind)))
+      (mtla-reset *present-arena*)
+      (when (= lib 0)
+        (return-from present-clear-typed-fs 0))
+      (let ((f (host-mtlp-library-function lib "fs_main")))
+        (when (= f 0)
+          (host-mtlp-release lib)
+          (return-from present-clear-typed-fs 0))
+        (setf (aref (pr-cfs-lib p) k) lib
+              (aref (pr-cfs-fn p) k) f)
+        f))))
+
 (defun present-clear-draw (p g att mask fs x y w h)
   "Draw a masked clear quad on colour attachment ATT using FS and write mask MASK"
   (declare (type present p) (type gfx g) (type u8 att) (type u4 mask) (type u64 fs) (type u32 x y w h))
@@ -721,7 +784,9 @@
          (pw (float (pr-pass-width p) 1.0)) (ph (float (pr-pass-height p) 1.0))
          (x0 (- (/ (* 2.0 (float x 1.0)) pw) 1.0)) (x1 (- (/ (* 2.0 (float (+ x w) 1.0)) pw) 1.0))
          (y0 (- 1.0 (/ (* 2.0 (float y 1.0)) ph))) (y1 (- 1.0 (/ (* 2.0 (float (+ y h) 1.0)) ph)))
-         (r (gfx-ref g clear r)) (gr (gfx-ref g clear g)) (b (gfx-ref g clear b)) (al (gfx-ref g clear a))
+         (kind (present-mtl-surface-kind (present-surface-mtl-format (gfx-ref g color-target att format))))
+         (r (present-clear-number (gfx-ref g clear r) kind)) (gr (present-clear-number (gfx-ref g clear g) kind))
+         (b (present-clear-number (gfx-ref g clear b) kind)) (al (present-clear-number (gfx-ref g clear a) kind))
          (vfmt (mtl-value MTLVertexFormatFloat4)))
     (present-copy-gfx cg g)
     (dotimes (i 8)
@@ -758,7 +823,12 @@
     (let ((pipeline (present-pipeline p cg))
           (ds (present-depth-stencil p cg))
           (at (present-align p)))
-      (when (or (= pipeline 0) (= ds 0) (> (+ at (* 6 32)) (pr-upload-size p)))
+      ;; shortcut: the value crosses as a float; a 32-bit channel past 2^24 is skipped until a game needs it
+      (setf (aref *present-clear-values* 0) r (aref *present-clear-values* 1) gr
+            (aref *present-clear-values* 2) b (aref *present-clear-values* 3) al)
+      (when (or (= pipeline 0) (= ds 0) (> (+ at (* 6 32)) (pr-upload-size p))
+                (present-clear-inexact-p (present-surface-mtl-format (gfx-ref g color-target att format))
+                                         *present-clear-values*))
         (setf (pr-skipped p) (+ (pr-skipped p) 1))
         (return-from present-clear-draw nil))
       (present-clear-vertex at x0 y0 r gr b al) (present-clear-vertex (+ at 32) x1 y0 r gr b al)
@@ -793,7 +863,10 @@
     (setf (pr-skipped p) (+ (pr-skipped p) 1))
     (return-from present-clear-masked nil))
   (let* ((n (max 1 (min 4 (gfx-ref *present-gfx* color-target count))))
-         (fs (present-clear-fs p n)))
+         (fs (if (= (present-integer-pass-p g) 0)
+                 (present-clear-fs p n)
+                 (present-clear-typed-fs p att (present-mtl-surface-kind
+                                                (present-surface-mtl-format (gfx-ref g color-target att format)))))))
     (when (= fs 0)
       (setf (pr-skipped p) (+ (pr-skipped p) 1))
       (return-from present-clear-masked nil))
@@ -814,6 +887,8 @@
                (= (gfx-ref g clear x) 0) (= (gfx-ref g clear y) 0)
                (>= (gfx-ref g clear width) pw) (>= (gfx-ref g clear height) ph)
                (logbitp 0 aspects)
+               ;; a load action's colour is one float colour for all targets: integer ones are drawn
+               (= (present-integer-pass-p g) 0)
                (= (gfx-ref g clear write-mask) #xF)
                (= (gfx-ref g clear stencil-mask) #xFF)
                (or (= (gfx-ref g depth-attachment address) 0) (logbitp 1 aspects)))

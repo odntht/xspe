@@ -24,11 +24,12 @@
   (fs-fn 0 :type u64)
   (vs-len 0 :type u32)
   (fs-len 0 :type u32)
-  ;; masked-clear fragment shaders by attachment count (2..4; 1 uses fs-lib / fs-fn)
-  (cfs-lib (make-array 5 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (5)))
-  (cfs-fn (make-array 5 :element-type '(unsigned-byte 64) :initial-element 0)
-   :type (simple-array (unsigned-byte 64) (5)))
+  ;; masked-clear fragment shaders: 2..4 by attachment count (1 uses fs-lib / fs-fn); from 5, at
+  ;; 5 + 3 * attachment + kind, the one-output shaders of a pass with an integer target
+  (cfs-lib (make-array 17 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (17)))
+  (cfs-fn (make-array 17 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (17)))
   (enc 0 :type u64)
   ;; third-frame retirement ring for triple-buffered Metal 4 frames in flight
   (pipe-retired-2 (make-array 1024 :element-type '(unsigned-byte 64) :initial-element 0)

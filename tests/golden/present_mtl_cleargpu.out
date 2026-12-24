@@ -1,1 +1,4 @@
 clearmask=#xFFFFFFFF clears=2
+r8uint=7
+r8sint=253
+integer clears=2 skipped=0

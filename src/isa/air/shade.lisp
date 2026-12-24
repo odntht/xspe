@@ -314,6 +314,8 @@
   (strtab (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 0)
    :type (simple-array (unsigned-byte 8) (1024)))
   (strtab-len 0 :type u32)
+  ;; output slots whose +ATY-V4I32+ value is signed: metadata says int4, else uint4
+  (out-sint 0 :type u32)
   (scratch (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (64)))
   (md-idx 0 :type u32)
@@ -338,7 +340,7 @@
   (declare (type air-shader sh) (type u8 stage))
   (setf (ash-stage sh) stage (ash-strict sh) 1 (ash-invariant-pos sh) 1 (ash-failed sh) 0
         (ash-v2f16 sh) 0
-        (ash-reads-color sh) 0 (ash-param-n sh) 0 (ash-out-n sh) 0 (ash-const-n sh) 0
+        (ash-reads-color sh) 0 (ash-param-n sh) 0 (ash-out-n sh) 0 (ash-out-sint sh) 0 (ash-const-n sh) 0
         (ash-bb-n sh) 1 (ash-cur-bb sh) 0 (ash-inst-n sh) 0
         (ash-color-in-handle sh) 0 (ash-harness-buf sh) 0 (ash-harness-tid sh) 0
         (ash-strtab-len sh) 0 (ash-md-idx sh) 0)
@@ -1252,7 +1254,9 @@
       (60 (ab-unabbrev-lit bc +md-code-string-old+ "texture3d<float, sample>"))
       (61 (ab-unabbrev-lit bc +md-code-string-old+ "texturecube<float, sample>"))
       (62 (ab-unabbrev-lit bc +md-code-string-old+ "depth2d<float, sample>"))
-      (63 (ab-unabbrev-lit bc +md-code-string-old+ "depthcube<float, sample>")))
+      (63 (ab-unabbrev-lit bc +md-code-string-old+ "depthcube<float, sample>"))
+      (64 (ab-unabbrev-lit bc +md-code-string-old+ "uint4"))
+      (65 (ab-unabbrev-lit bc +md-code-string-old+ "int4")))
     (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
     (ash-md-idx sh)))
 
@@ -1336,7 +1340,10 @@
                    (setf (aref out-md-ids i) (ais-md-node sh sc 6))))
                 ((= ok (gfx-code shade-slot color))
                  (setf (aref sc 0) s-rt (aref sc 1) (case oi (0 c0) (1 c1) (2 c2) (t c3))
-                       (aref sc 2) c0 (aref sc 3) s-tn (aref sc 4) s-f4)
+                       (aref sc 2) c0 (aref sc 3) s-tn
+                       (aref sc 4) (cond ((/= (aref (ash-out-ty sh) i) +aty-v4i32+) s-f4)
+                                         ((logbitp i (ash-out-sint sh)) (ais-md-str sh 65))
+                                         (t (ais-md-str sh 64))))
                  (setf (aref out-md-ids i) (ais-md-node sh sc 5)))
                 ((= ok (gfx-code shade-slot depth))
                  (setf (aref sc 0) s-dep (aref sc 1) s-tn (aref sc 2) s-f32)
