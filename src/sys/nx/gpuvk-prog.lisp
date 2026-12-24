@@ -51,6 +51,13 @@
           ((= stage (gfx-code shade-stage fragment)) (if (/= (logand stages #x10) 0) 1 0))
           (t 0))))
 
+(defun mx-vk-stage-unit-range (stage)
+  "the texture units (values base count) of Maxwell shader STAGE on the Vulkan presenter. A fragment program has all 20
+   bindings of set 0. Its units 16..19 are the vertex stage's bindings, so a draw that needs one of them twice is
+   refused (gpudraw.lisp)"
+  (declare (type (unsigned-byte 8) stage))
+  (if (= stage (gfx-code shade-stage vertex)) (values 16 4) (values 0 20)))
+
 (defmacro mx-define-vk-translate ()
   "Define MX-VK-TRANSLATE parameterized over the active SPVXL translator (SM86VK when loaded, else SM53 MXSPV)."
   (let* ((pkg (find-package :sm86vk))
@@ -73,8 +80,8 @@
          (declare (type present:present p) (type (unsigned-byte 8) stage) (type (unsigned-byte 64) a b key))
          (let* ((x ,xl) (half ,(if sm86 '(if (= a 0) 4096 2048) '(if (= a 0) 8192 4096))) (h 0))
            (declare (type (unsigned-byte 32) half) (type (unsigned-byte 64) h))
-           ;; set 0's units: the fragment stage's 0 .. 15, the vertex stage's 16 .. 19 (docs/shade.md)
-           (multiple-value-bind (ubase ucount) (isel:mxgfx-stage-unit-range stage)
+           ;; set 0's units: the fragment stage's 0 .. 19, the vertex stage's 16 .. 19 (docs/shade.md)
+           (multiple-value-bind (ubase ucount) (mx-vk-stage-unit-range stage)
              (declare (type (unsigned-byte 8) ubase ucount))
              (setf (,(slot "ARRAY-BASE") x) (* 18 (isel:mxgfx-stage-cbuf-group stage))
                    (,(slot "UNIT-BASE") x) ubase

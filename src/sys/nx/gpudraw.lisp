@@ -983,6 +983,20 @@
     (present:present-cov-clear-ms-depth p gfx zt-ms))
   nil)
 
+(defun mx-vk-high-units-ok-p (p ch ev ef)
+  "1 unless the fragment program of entry EF samples a unit 16..19 that the draw cannot give it: the vertex program
+   of entry EV samples the same binding, or the texture is an integer one (the unit kinds of the program key stop
+   at 16, so the module reads floats)"
+  (declare (type present:present p) (type (unsigned-byte 32) ch ev ef))
+  (dotimes (k 4 1)
+    (let* ((u (+ 16 k))
+           (word (present::progs-unit ef u)))
+      (declare (type (unsigned-byte 32) u word))
+      (when (and (/= word #xFFFFFFFF)
+                 (or (/= (present::progs-unit ev u) #xFFFFFFFF)
+                     (/= (mx-vk-unit-numeric-kind p ch (gfx-code shade-stage fragment) ef u word) 0)))
+        (return-from mx-vk-high-units-ok-p 0)))))
+
 (defun mx-vk-draw (p ch)
   "the draw of *MX-GFX*: its two programs, its data block, then the presenter's draw (src/present/pdraw.lisp)"
   (declare (type present:present p) (type (unsigned-byte 32) ch))
@@ -1029,6 +1043,10 @@
                 *mx-vk-fixed-data* (if (or (/= (ldb (byte 2 40) vs-base) 0)
                                            (/= (ldb (byte 3 24) fs-base) 0))
                                        1 0))
+          (when (= (mx-vk-high-units-ok-p p ch ev (aref *mx-vk-entry* 1)) 0)
+            (when (mx-say-once 57)
+              (say 0 "maxwell: a draw is not drawn: its fragment program needs a texture unit of 16 to 19 that it cannot have"))
+            (return-from mx-vk-draw (mx-vk-unshaded p 7)))
           ;; the data block first: its window takes 16 MiB of a chunk, the textures' uploads less
           (when (= (mx-vk-data p) 0) (return-from mx-vk-draw (mx-vk-unshaded p 5)))
           (let ((up-gen (present:pr-uploads p))
