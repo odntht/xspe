@@ -52,6 +52,8 @@ xspe_eval_test(present_fit ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT}
 xspe_eval_test(present_int64_refusal ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/int64_refusal.lisp)
 # presenter profiling hooks (lib:prof-present, prof-record-finish, prof-record-upload) with zero-overhead disabled path
 xspe_eval_test(present_prof ${XSPE_CORE} ${XSPE_LIB} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/prof.lisp)
+# shared Metal/VK upload helpers: present-upload-chunk-at, present-upload-room, present-align (#6271)
+xspe_eval_test(present_mtl_upload_regress ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/mtl_upload_regress.lisp)
 # unread page buckets skipped on writes while asked buckets invalidate readers (texcache.lisp, progs.lisp)
 xspe_eval_test(present_texcache_unread ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/texcache_unread.lisp)
 # persistent progs disk shader cache keys, pack/unpack round-trip, and corruption rejection (progs.lisp)
