@@ -1,7 +1,7 @@
 ;;;; frdefer.lisp - headless frames not waited for at their end: the next one records while the device runs it
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;
-;; The device layer runs two frames in flight offscreen too (tools/ctil/resolute/vulkan/present.c,
+;; The device layer runs several frames in flight offscreen too (tools/ctil/resolute/vulkan/present.c,
 ;; host_vkp_frame_end): a frame's end submits it and returns, and the slot's next frame_begin, a read
 ;; (host_vkp_wait) or a reader of the shown frame's pixels (host_vkp_pixel, host_vkp_dump) waits for it. Eight
 ;; frames, each a GS frame buffer of one colour sent by a transfer and shown as the picture
@@ -111,7 +111,9 @@
      (gs-priv-write *g* #x0000 1 64)                                       ; PMODE: circuit 1
      (gs-priv-write *g* #x0070 (logior 0 (ash 1 9) (ash 0 15)) 64)         ; DISPFB1: page 0, 64 wide, PSMCT32
      (gs-priv-write *g* #x0080 (logior (ash 63 32) (ash 31 44)) 64)       ; DISPLAY1: 64 x 32
-     (host-write-string "frames in flight ") (host-write-udec (host-vkp-in-flight)) (host-newline)
+     (let ((n (host-vkp-in-flight)))                                         ; the count is the host's
+       (host-write-string "frames in flight in 2..8: ")
+       (host-write-string (if (and (>= n 2) (<= n 8)) "yes" "no")) (host-newline))
      (dotimes (k 4) (frame k))
      (shown 3)
      (dotimes (k 4) (frame (+ k 4)))

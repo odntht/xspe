@@ -45,7 +45,6 @@ static uint32_t wmem_watch_active = 0u;
 static uint32_t wmem_watch_in_flight = 0u;
 static wmem_watch_word wmem_arming_seq = 0u;
 static uint32_t wmem_rearm_pending = 0u;
-static uint32_t wmem_guard_hi_active = 0u;
 static wmem_watch_word wmem_watch_gen[WMEM_WATCH_SLOTS];
 static wmem_watch_word wmem_noaccess_bits[WMEM_WATCH_BITSET_WORDS];
 static wmem_watch_word wmem_armed_bits[WMEM_WATCH_BITSET_WORDS];

@@ -91,6 +91,10 @@
 #include "unix.h"
 #include "../common/wmem_watch.h"
 #include "../common/async_wmem_watch.h"
+#if !CTIL_WMEM_NATIVE
+/* a guarded page lies past the bit sets: host_wmem_valid cannot answer for such a range from them */
+static uint32_t wmem_guard_hi_active = 0u;
+#endif
 #include "../common/page_watch.h"
 static size_t wmem_page_size = 0u; /* cached once; fault handler reads in one access */
 static pthread_mutex_t wmem_watch_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -9424,8 +9428,10 @@ int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
 	p1 = (ea + size - 1u) >> 12;
 	pthread_mutex_lock(&wmem_watch_lock);
 	if (on) {
+#if !CTIL_WMEM_NATIVE
 		if (p1 >= WMEM_WATCH_BITSET_PAGES)
 			__atomic_store_n(&wmem_guard_hi_active, 1u, __ATOMIC_RELEASE);
+#endif
 		for (k = p0; k <= p1; k++) {
 			wmem_bit_set(wmem_noaccess_bits, k);
 			wmem_bit_clear(wmem_armed_bits, k);

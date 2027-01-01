@@ -1,4 +1,4 @@
-frames in flight 2
+frames in flight in 2..8: yes
 A: words put apart from the span's 0, words of a page kept by a span past its end 2048
 B: words apart from the reference's 0
 B: transfers 24, dispatches 24 of their 36 chunks

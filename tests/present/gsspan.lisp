@@ -5,7 +5,7 @@
 ;; buffer by one HOST-VKP-PUT-SPAN64 a dispatch (XQ-DISPATCH), each word's low half first. The presenter is
 ;; opened as the PS2 opens it, its upload buffer never read back (mode 16): device memory the host writes where
 ;; the device has resizable BAR. Run with that buffer in chunks of 32 MB (--vk-upload-chunk), and again in host
-;; memory (--vk-upload-host), with two frames in flight; both print the same:
+;; memory (--vk-upload-host), with two or more frames in flight; both print the same:
 ;;   A. HOST-VKP-PUT-SPAN64 itself: random 64-bit words from an odd word of the span put at a page's upload
 ;;      room, uploaded (PRESENT-RASTER-UPLOAD) and read back: each the two 32-bit words it holds, low first;
 ;;      a span past its end puts nothing;
@@ -134,7 +134,9 @@
      (gs-priv-write *g* #x0000 1 64)                                       ; PMODE: circuit 1
      (gs-priv-write *g* #x0070 (logior 0 (ash 1 9) (ash 0 15)) 64)         ; DISPFB1: page 0, 64 wide, PSMCT32
      (gs-priv-write *g* #x0080 (logior (ash 63 32) (ash 31 44)) 64)       ; DISPLAY1: 64 x 32
-     (host-write-string "frames in flight ") (host-write-udec (host-vkp-in-flight)) (host-newline)
+     (let ((n (host-vkp-in-flight)))                                         ; the count is the host's
+       (host-write-string "frames in flight in 2..8: ")
+       (host-write-string (if (and (>= n 2) (<= n 8)) "yes" "no")) (host-newline))
      (let ((m (gsm-mem *g*))) (dotimes (i 1048576) (setf (aref m i) (rnd32))))
      (dotimes (p 512) (setf (aref *newer* p) 1))
      (sync)

@@ -45,6 +45,10 @@
 #include "../dirent_cache.h"
 #include "../common/wmem_watch.h"
 #include "../common/async_wmem_watch.h"
+#if !CTIL_WMEM_NATIVE
+/* a guarded page lies past the bit sets: host_wmem_valid cannot answer for such a range from them */
+static uint32_t wmem_guard_hi_active = 0u;
+#endif
 #if !defined(CTIL_AUDIO_HOST) && defined(CTIL_HAVE_SDL3)
 #define CTIL_AUDIO_SDL3 1 /* a build that names no audio host (a test's): SDL 3's, as before the option */
 #endif
@@ -7149,8 +7153,10 @@ int32_t CTIL_N(host_wmem_guard)(uint64_t ea, uint64_t size, uint8_t on)
 		return 0;
 	if (ea >= wmem_size || size > wmem_size - ea)
 		return -1;
+#if !CTIL_WMEM_NATIVE
 	if (on && ((ea + size - 1u) >> 12) >= WMEM_WATCH_BITSET_PAGES)
 		__atomic_store_n(&wmem_guard_hi_active, 1u, __ATOMIC_RELEASE);
+#endif
 	return guard_range(wmem_res_base, wmem_res_bytes, CTIL_N(wmem), wmem_has_ph, ea, size, on);
 }
 #endif

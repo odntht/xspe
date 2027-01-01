@@ -4,7 +4,7 @@
 ;; --frame-hashes on the PS2's --gs gpu (src/sys/ps2/show.lisp) asks for each picture's hash without a wait
 ;; (src/sys/ps2/gsqueue.lisp, GSVK-PICTURE-HASH-LATER; tools/ctil/resolute/vulkan/present.c, host_vkp_hash_later):
 ;; the frame copies the picture into its slot's area of the write-back buffer, and the device layer hashes the
-;; copy when that slot's fence is next waited for. Eight frames, two in flight, each a GS frame buffer of
+;; copy when that slot's fence is next waited for. Eight frames, two hash banks, each a GS frame buffer of
 ;; pixels of their own (a transfer) shown as the picture: after each frame's end, the hashes made by then
 ;; (none of the last two frames: their fences were not waited for) are taken, in the frames' order, each the
 ;; FNV-1a the CPU makes of that frame's picture (GS-DISPLAY-PIXEL, as src/sys/ps2/present.lisp does). Frame 5
@@ -154,7 +154,9 @@
      (gs-priv-write *g* #x0000 1 64)                                       ; PMODE: circuit 1
      (gs-priv-write *g* #x0070 (logior 0 (ash 1 9) (ash 0 15)) 64)         ; DISPFB1: page 0, 64 wide, PSMCT32
      (gs-priv-write *g* #x0080 (logior (ash 63 32) (ash 31 44)) 64)       ; DISPLAY1: 64 x 32
-     (host-write-string "frames in flight ") (host-write-udec (host-vkp-in-flight)) (host-newline)
+     (let ((n (host-vkp-in-flight)))                                         ; the count is the host's
+       (host-write-string "frames in flight in 2..8: ")
+       (host-write-string (if (and (>= n 2) (<= n 8)) "yes" "no")) (host-newline))
      (dotimes (k 8) (frame k))
      (host-write-string "settled") (host-newline)
      (gsvk-hashes-settle)

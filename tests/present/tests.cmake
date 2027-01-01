@@ -765,7 +765,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DEXPECTED=${present_t}/gsmirror.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gsmirror -DVALIDATE=ON
             -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
     set_tests_properties(present_gsmirror PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
-    # headless frames not waited for at their end (frdefer.lisp): two in flight, the shown frame's pixels the
+    # headless frames not waited for at their end (frdefer.lisp): several in flight, the shown frame's pixels the
     # last frame's when read
     add_test(NAME present_frdefer
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_frdefer.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
@@ -783,7 +783,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
             -DEXPECTED=${present_t}/gshash.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gshash -DVALIDATE=ON
             -DACCEPT=${XSPE_ACCEPT} -P ${present_t}/gpu.cmake)
     set_tests_properties(present_gshash PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
-    # the device's picture hashed once its frame has run, not waited for (gshashlater.lisp): two frames in flight,
+    # the device's picture hashed once its frame has run, not waited for (gshashlater.lisp): two hash banks,
     # the hashes made at their slots' next waits, in the frames' order, each the CPU's; one hashed at once
     add_test(NAME present_gshashlater
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${xspe_test_caches} -DCTIL_OPTS=@${xspe_ctil_optdir}/present_gshashlater.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
