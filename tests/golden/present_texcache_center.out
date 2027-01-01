@@ -1,0 +1,6 @@
+ok control: no write, recheck keeps entry clean
+ok untracked centre write: lookup reuses stale image
+ok hash recheck mismatch invalidates entry
+ok hash recheck match keeps entry clean
+ok tracked write bumps counter
+[exit 0]

@@ -123,6 +123,8 @@ xspe_eval_test(present_mesh_api_dx12 ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/
 xspe_eval_test(present_prof ${XSPE_CORE} ${XSPE_LIB} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/prof.lisp)
 # shared Metal/VK upload helpers: present-upload-chunk-at, present-upload-room, present-align (#6271)
 xspe_eval_test(present_mtl_upload_regress ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/mtl_upload_regress.lisp)
+# centre-only CPU write on a stable texture: stale reuse vs. full-hash recheck (texcache.lisp)
+xspe_eval_test(present_texcache_center ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/texcache_center.lisp)
 # unread page buckets skipped on writes while asked buckets invalidate readers (texcache.lisp, progs.lisp)
 xspe_eval_test(present_texcache_unread ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${present_t}/texcache_unread.lisp)
 # persistent progs disk shader cache keys, pack/unpack round-trip, and corruption rejection (progs.lisp)
