@@ -112,6 +112,15 @@
 
 (define-present-sampler-key present-sampler-key)
 
+(defun present-set-sampler (g u addr-u addr-v mag min &optional (max-lod 0.0))
+  "populate sampler unit U of G with 2D address modes, filters, clamp-to-edge W, mipmap none, and MAX-LOD"
+  (declare (type gfx g) (type u8 u addr-u addr-v mag min) (type single-float max-lod))
+  (setf (gfx-ref g sampler u address-u) addr-u (gfx-ref g sampler u address-v) addr-v
+        (gfx-ref g sampler u address-w) (gfx-code address-mode clamp-to-edge)
+        (gfx-ref g sampler u mag-filter) mag (gfx-ref g sampler u min-filter) min
+        (gfx-ref g sampler u mipmap-mode) (gfx-code mipmap-mode none) (gfx-ref g sampler u max-lod) max-lod)
+  nil)
+
 (defmacro define-present-key-fn (name fields-fn)
   "Define (NAME gfx): the key of the fields that FIELDS-FN returns, GFX-KEY-FORM's"
   `(defun ,name (gfx)

@@ -273,7 +273,8 @@ set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/winmode.lisp
     ${CMAKE_CURRENT_LIST_DIR}/conc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mtlframe.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/texcache.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/gfx/input.lisp)
 # on direct NVIDIA D3DKMT (XSPE_GPU=d3dkmt_nv): NVIDIA WDDM adapter via tools/ctil/resolute/{d3dkmt,d3dkmt_nv}
 # and src/hostisa/d3dkmt/{wddm,nv}.lisp, pictures shown on the platform's screen (vdhosts.lisp). The machine's draws are
 # the software rasterizer's, on the CPU, as on nvrm (nvsw.lisp)

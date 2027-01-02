@@ -122,6 +122,18 @@
 
 ;;; ---- opening, closing, and polling ---------------------------------------------------------------
 
+;; input.lisp marks a storage staging with it for PRESENT-GUEST-PUT
+(declaim (type u8 *present-ssbo-staging*))
+(defparameter *present-ssbo-staging* 0)
+
+;; PRESENT-SAMPLER's cache, taken over in turn: MTLSamplerState handles by PRESENT-SAMPLER-KEY
+(defmacro +present-mtl-samplers+ () 64)
+(declaim (type u32 *present-mtl-smp-next*))
+(defparameter *present-mtl-smp-next* 0)
+(defvar *present-mtl-smp-key* (make-array 64 :element-type 'u64 :initial-element 0))
+(defvar *present-mtl-smp-handle* (make-array 64 :element-type 'u64 :initial-element 0))
+(declaim (type (simple-array u64 (64)) *present-mtl-smp-key* *present-mtl-smp-handle*))
+
 (defun present-reset (p)
   (declare (type present p))
   (present-reset-common p)
@@ -232,6 +244,39 @@
         (pr-img-retired-count p) (+ (pr-img-retired-count p) 1))
   1)
 
+(defun present-upload-addr (p at)
+  "the GPU address of offset AT of the upload space"
+  (declare (type present p) (type u32 at))
+  (+ (present-upload-buffer-of p at) (present-upload-local p at)))
+
+(defun present-sampler (p g u)
+  "the MTLSamplerState of sampler unit U of G, cached -> its handle, 0 when it cannot be made"
+  (declare (type present p) (type gfx g) (type u8 u))
+  (let ((key (present-sampler-key g u)))
+    (declare (type u64 key))
+    (dotimes (i (+present-mtl-samplers+))
+      (when (and (= (aref *present-mtl-smp-key* i) key) (/= (aref *present-mtl-smp-handle* i) 0))
+        (return-from present-sampler (aref *present-mtl-smp-handle* i))))
+    (let ((handle (mtl-emit-sampler *present-arena* (pr-device p) g u))
+          (slot *present-mtl-smp-next*))
+      (declare (type u64 handle) (type u32 slot))
+      (mtla-reset *present-arena*)
+      (unless (= handle 0)
+        (unless (= (aref *present-mtl-smp-handle* slot) 0)
+          (present-retire-object p (aref *present-mtl-smp-handle* slot)))
+        (setf (aref *present-mtl-smp-key* slot) key
+              (aref *present-mtl-smp-handle* slot) handle)
+        (setq *present-mtl-smp-next* (mod (1+ slot) (+present-mtl-samplers+))))
+      handle)))
+
+(defun present-mtl-samplers-reset ()
+  "release the cached samplers"
+  (dotimes (i (+present-mtl-samplers+))
+    (unless (= (aref *present-mtl-smp-handle* i) 0)
+      (host-mtlp-release (aref *present-mtl-smp-handle* i)))
+    (setf (aref *present-mtl-smp-key* i) 0 (aref *present-mtl-smp-handle* i) 0))
+  (setq *present-mtl-smp-next* 0))
+
 (defun present-destroy-retired (p)
   (declare (type present p))
   ;; HOST-MTLP-IMAGE-FREE waits for the last submitted frame, so the images need no generations
@@ -292,6 +337,7 @@
         (host-mtlp-release (pr-arg-table-vs p))
         (setf (pr-arg-table-vs p) 0))
       (present-mtl-null-reset)
+      (present-mtl-samplers-reset)
       (host-mtlp-close)
       (present-targets-reset p)
       (rtcache-reset)

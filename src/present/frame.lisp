@@ -2353,15 +2353,6 @@
          (or (= check-scissor 0)
              (and (> (gfx-ref g scissor 0 width) 0) (> (gfx-ref g scissor 0 height) 0))))))
 
-(defun present-set-sampler (g u addr-u addr-v mag min &optional (max-lod 0.0))
-  "populate sampler unit U of G with 2D address modes, filters, clamp-to-edge W, mipmap none, and MAX-LOD"
-  (declare (type gfx g) (type u8 u addr-u addr-v mag min) (type single-float max-lod))
-  (setf (gfx-ref g sampler u address-u) addr-u (gfx-ref g sampler u address-v) addr-v
-        (gfx-ref g sampler u address-w) (gfx-code address-mode clamp-to-edge)
-        (gfx-ref g sampler u mag-filter) mag (gfx-ref g sampler u min-filter) min
-        (gfx-ref g sampler u mipmap-mode) (gfx-code mipmap-mode none) (gfx-ref g sampler u max-lod) max-lod)
-  nil)
-
 (defun present-prepare-pipeline-gfx (p pg g vs fs)
   "copy guest state G into pipeline state PG and populate pass VkFormats, shader modules VS/FS, and Vulkan
    dynamic-rendering defaults (viewport/scissor/sample counts, disabling depth/stencil when absent from pass)"
