@@ -885,8 +885,7 @@
                       (gfx-ref g primitive topology) (gfx-code topology triangle-list)
                       (gfx-ref g vertex-binding count) 1
                       (gfx-ref g vertex-binding 0 stride) (* 4 +dl-vfloats+)
-                      (gfx-ref g vertex-binding 0 input-rate) (gfx-code input-rate vertex)
-                      (gfx-ref g vertex-attribute count) 5)
+                      (gfx-ref g vertex-binding 0 input-rate) (gfx-code input-rate vertex))
                 (dotimes (a 5)
                   (setf (gfx-ref g vertex-attribute a enable) 1
                         (gfx-ref g vertex-attribute a binding) 0
@@ -1119,8 +1118,7 @@
                       (gfx-ref g primitive topology) (gfx-code topology triangle-list)
                       (gfx-ref g vertex-binding count) 1
                       (gfx-ref g vertex-binding 0 stride) (* 4 +dl-vfloats+)
-                      (gfx-ref g vertex-binding 0 input-rate) (gfx-code input-rate vertex)
-                      (gfx-ref g vertex-attribute count) 5)
+                      (gfx-ref g vertex-binding 0 input-rate) (gfx-code input-rate vertex))
                 (dotimes (a 5)
                   (setf (gfx-ref g vertex-attribute a enable) 1
                         (gfx-ref g vertex-attribute a binding) 0
