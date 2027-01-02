@@ -22,8 +22,7 @@ MTLDevice.newRenderPipelineStateWithDescriptor:error: @16={4026534061 4026534029
 MTLDevice.newDepthStencilStateWithDescriptor: @16={0 0 7 0 {0 0 0 0 255 255} {0 0 0 0 255 255}}
 MTL4RenderCommandEncoder.setRenderPipelineState: 2
 MTL4RenderCommandEncoder.setDepthStencilState: 2
-MTL4RenderCommandEncoder.setViewports:count: @16={0000000000000000 0000000000000000 4050000000000000 4050000000000000 0000000000000000 3FF0000000000000} 1
-MTL4RenderCommandEncoder.setScissorRects:count: @64={0 0 64 64} 1
+MTL4RenderCommandEncoder.setScissorRects:count: @16={0 0 64 64} 1
 MTL4RenderCommandEncoder.setCullMode: 0
 MTL4RenderCommandEncoder.setFrontFacingWinding: 1
 MTL4RenderCommandEncoder.setTriangleFillMode: 0

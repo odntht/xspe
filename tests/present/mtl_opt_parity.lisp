@@ -113,9 +113,11 @@
       (let ((h3c (present-emit-dynamic-state p a enc g)))
         (unless (/= (logand h3c +present-dyn-depth+) 0)
           (error "mtl_opt_parity: raster hint did not emit mutated depth-bias (got ~X)" h3c)))
-      ;; HIGH 4: present-clear-draw must reset all 7 pr-*-set flags & dyn hint so next draw re-emits
+      ;; A clear keeps the pass viewport but resets the other six flags and the dynamic hint.
       (let ((orig-pl (symbol-function 'present-pipeline))
             (orig-ds (symbol-function 'present-depth-stencil))
+            (orig-vp (symbol-function 'mtl-emit-viewport))
+            (vp-calls nil)
             (orig-usz (pr-upload-size p))
             (orig-up (pr-upload p)))
         (unwind-protect
@@ -126,12 +128,32 @@
                     (pr-upload-size p) 4096 (pr-upload p) 0)
               (present-dyn-hint-set 0)
               (present-clear-draw p g 0 #xF 0 0 1 0 0 64 64)
-              (unless (and (= (pr-viewport-set p) 0) (= (pr-scissor-set p) 0)
+              (unless (and (= (pr-scissor-set p) 0)
                            (= (pr-raster-set p) 0) (= (pr-fill-set p) 0)
                            (= (pr-stencil-ref-set p) 0) (= (pr-blend-const-set p) 0)
                            (= (pr-bias-set p) 0) (= (present-dyn-hint-get) +present-dyn-all+))
-                (error "mtl_opt_parity: present-clear-draw did not reset dynamic-state cache flags")))
-          (setf (symbol-function 'present-pipeline) orig-pl
+                (error "mtl_opt_parity: present-clear-draw did not reset dynamic-state cache flags"))
+              ;; Observe actual emissions on the first raster draw, even with no viewport hint.
+              (setf (symbol-function 'mtl-emit-viewport)
+                    (lambda (arena encoder x y w h near far)
+                      (push (list encoder x y w h near far) vp-calls)
+                      (funcall orig-vp arena encoder x y w h near far))
+                    (gfx-ref g viewport 0 width) 64.0)
+              (present-dyn-hint-set 0)
+              (present-emit-dynamic-state p a enc g)
+              (when vp-calls
+                (error "mtl_opt_parity: redundant viewport after clear: ~S" vp-calls))
+              (present-clear-draw p g 0 #xF 0 0 1 0 0 64 64)
+              (setf vp-calls nil
+                    (gfx-ref g viewport 0 x) 2.0 (gfx-ref g viewport 0 y) 3.0
+                    (gfx-ref g viewport 0 width) 48.0 (gfx-ref g viewport 0 height) 32.0
+                    (gfx-ref g viewport 0 min-depth) 0.25 (gfx-ref g viewport 0 max-depth) 0.75)
+              (present-dyn-hint-set 0)
+              (present-emit-dynamic-state p a enc g)
+              (unless (equal vp-calls (list (list enc 2.0 3.0 48.0 32.0 0.25 0.75)))
+                (error "mtl_opt_parity: expected one changed viewport after clear, got ~S" vp-calls)))
+          (setf (symbol-function 'mtl-emit-viewport) orig-vp
+                (symbol-function 'present-pipeline) orig-pl
                 (symbol-function 'present-depth-stencil) orig-ds
                 (pr-upload-size p) orig-usz
                 (pr-upload p) orig-up))))
