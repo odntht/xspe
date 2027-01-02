@@ -822,7 +822,7 @@
     (declare (type u32 mask dirty emitted) (type u8 first-raster))
     (setq *present-dyn-hint* +present-dyn-all+)
     (when (and (> (gfx-ref g viewport count) 0)
-               (or (= (pr-viewport-set p) 0) (/= (logand mask +present-dyn-vp+) 0))
+               (or (= first-raster 1) (= (pr-viewport-set p) 0) (/= (logand mask +present-dyn-vp+) 0))
                (= (present-set-viewport p a enc
                                         (gfx-ref g viewport 0 x) (gfx-ref g viewport 0 y)
                                         (gfx-ref g viewport 0 width) (gfx-ref g viewport 0 height)
@@ -1018,7 +1018,8 @@
       (isa.mtl::host-mtl-4-render-command-encoder-set-argument-table-at-stages
        enc (pr-arg-table p) (mtl-value MTLRenderStageFragment))
       (mtl-emit-draw a enc (gfx-code topology triangle-list) 0 6 1 0)
-      (setf (pr-viewport-set p) 0 (pr-scissor-set p) 0 (pr-raster-set p) 0
+      ;; Keep the pass viewport across clears. First-raster rechecks the guest viewport even without a hint.
+      (setf (pr-scissor-set p) 0 (pr-raster-set p) 0
             (pr-fill-set p) 0 (pr-stencil-ref-set p) 0 (pr-blend-const-set p) 0
             (pr-bias-set p) 0)
       (present-dyn-hint-reset)
