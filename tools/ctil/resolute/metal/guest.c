@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 #include "metal.h"
-#include "swapcopy.h"
+#include "../vulkan/swapcopy.h"
 #include "unix.h"
 
 /* 1 when guest memory is one flat host mapping with no software alias page table: its pages are contiguous
